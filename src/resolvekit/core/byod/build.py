@@ -345,17 +345,19 @@ def _run_build(
         ]
 
         # Pass raw record.codes; link_and_add and storage layers normalize independently.
+        # An augment record's name is an alias or code column standing in for a
+        # name, so it names only a minted entity.
         result = builder.link_and_add(
             codes=record.codes,
             names=names if names else None,
             attrs=record.attrs if record.attrs else None,
-            canonical_name=canonical_name,
-            entity_type=record.entity_type or domain,
             link_keys=link_keys,
             name_value_norm=name_value_norm,
             valid_systems=valid_systems,
             on_miss=on_miss,
             mint_entity_id=mint_entity_id,
+            mint_canonical_name=canonical_name,
+            mint_entity_type=record.entity_type or domain,
         )
 
         if result.is_success:
