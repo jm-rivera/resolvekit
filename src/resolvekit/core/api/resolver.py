@@ -1567,6 +1567,8 @@ class Resolver:
     ) -> frozenset[str] | None:
         if self._closed:
             raise RuntimeError("Resolver has been closed")
+        if domain is None and from_system is None:
+            return None
         domains = _normalize_domain(domain)
         self._query_preparer.validate_domains(
             domains, explicit_system=from_system is not None
@@ -1720,7 +1722,7 @@ class Resolver:
         ):
             result = self._query_cache.get_or_call(
                 raw_text=text,
-                context=self._query_preparer.effective_context(context),
+                context=context,
                 domains=normalized_domain,
                 from_system=from_system,
                 inner=decide,
@@ -1888,9 +1890,8 @@ class Resolver:
                 ``to=`` (contradictory).
             domain: Optional domain pack(s) — ``"geo"`` or ``["geo", "org"]``.
             context: Optional resolution context (as_of date, entity_types, etc.).
-            from_system: Force-disambiguate a code (default: auto-detect across
-                loaded code systems in priority order ``iso3 > iso2 > numeric >
-                dcid > wikidata > <standards> > <custom alphabetical>``).
+            from_system: Match only this exact code system. When omitted,
+                use the normal pack rules for the query, independent of output.
             include_entity: When True, populate ``result.entity`` with the full
                 :class:`EntityRecord`.  Defaults to ``False`` for
                 ``Resolver.resolve()`` to avoid per-call overhead.  When ``to``
@@ -1934,7 +1935,7 @@ class Resolver:
             include_entity=include_entity or pivoting,
             timeout=timeout,
         )
-        if result._explicit_candidates:
+        if from_system is not None and result._explicit_candidates:
             raise code_collision_error(result._explicit_candidates)
         if text is None:
             return result
@@ -2495,7 +2496,7 @@ class Resolver:
             include_entity=not as_result,
             timeout=timeout,
         )
-        if result._explicit_candidates:
+        if from_system is not None and result._explicit_candidates:
             raise code_collision_error(result._explicit_candidates)
         if as_result:
             return result
@@ -2636,7 +2637,7 @@ class Resolver:
             on_detailed=collect,
             trace_sink=trace_sink,
         )
-        if result._explicit_candidates:
+        if from_system is not None and result._explicit_candidates:
             raise code_collision_error(result._explicit_candidates)
         if pipeline is None or ReasonCode.TIMEOUT in result.reasons:
             return None, PipelineResult(result=result, pack_id=result.pack_id)

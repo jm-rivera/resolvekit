@@ -22,10 +22,14 @@ from collections.abc import Callable
 from threading import Lock
 from typing import TYPE_CHECKING, NamedTuple
 
-from resolvekit.core.model import ResolutionStatus
+from resolvekit.core.model import ResolutionContext, ResolutionStatus
 
 if TYPE_CHECKING:
-    from resolvekit.core.model import ResolutionContext, ResolutionResult
+    from resolvekit.core.model import ResolutionResult
+
+
+_EMPTY_DOMAINS: frozenset[str] = frozenset()
+_DEFAULT_KEY = ResolutionContext()._cache_key()
 
 
 class CacheInfo(NamedTuple):
@@ -93,8 +97,8 @@ class _QueryCache:
         domain set.  AUTO callers always pass ``None`` and share the empty
         frozenset.
         """
-        domain_key = frozenset(domains) if domains else frozenset()
-        ctx_key = () if context is None else context._cache_key()
+        domain_key = frozenset(domains) if domains else _EMPTY_DOMAINS
+        ctx_key = _DEFAULT_KEY if context is None else context._cache_key()
         key = (raw_text, ctx_key, domain_key, from_system)
         with self._lock:
             result = self._entries.get(key)
