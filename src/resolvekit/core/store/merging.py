@@ -2,16 +2,23 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+import re
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from datetime import date
+from typing import TYPE_CHECKING, TypeVar
 
 from resolvekit.core.merge import EntityMerger
 from resolvekit.core.model import EntityRecord
 from resolvekit.core.store.interface import EntityStore
+from resolvekit.core.store.sqlite import SQLiteEntityStore
 
 if TYPE_CHECKING:
     from resolvekit.core.linking import Normalizer
+
+
+_NameRow = TypeVar("_NameRow", bound=tuple[str, ...] | tuple[str, str, str, bool, str])
+_SearchHit = tuple[str, float, int]
 
 
 @dataclass(frozen=True)
@@ -143,26 +150,17 @@ class MergingCompositeStore(EntityStore):
         limit: int = 10,
     ) -> list[tuple[str, float, int]]:
         """Search fulltext, merging results from all stores."""
-        results: list[tuple[str, float, int]] = []
-        seen: set[str] = set()
 
-        for i, store in enumerate(self._stores):
-            remaining = limit - len(results)
-            if remaining <= 0:
-                break
-            for entity_id, score, rank in store.search_fulltext(
-                query_norm, fields, remaining
-            ):
-                if entity_id in seen:
-                    continue
-                if self._is_overlay_blocked(i, entity_id):
-                    continue
-                seen.add(entity_id)
-                results.append((entity_id, score, rank))
-                if len(results) >= limit:
-                    return results
+        def fallback(store: EntityStore, size: int) -> list[_SearchHit]:
+            if isinstance(store, SQLiteEntityStore) and len(query_norm.split()) > 1:
+                return store.search_fulltext(query_norm, fields, size, skip_phrase=True)
+            return []
 
-        return results
+        return self._search(
+            lambda store, size, _: store.search_fulltext(query_norm, fields, size),
+            limit,
+            fallback=fallback,
+        )
 
     def bulk_get_entities(self, entity_ids: list[str]) -> dict[str, EntityRecord]:
         """Bulk get entities, merging each from all stores."""
@@ -215,36 +213,299 @@ class MergingCompositeStore(EntityStore):
 
         return merged
 
+    def _ids_with_type(
+        self,
+        entity_ids: set[str],
+        include: frozenset[str] | None,
+        exclude: frozenset[str] | None = None,
+    ) -> set[str]:
+        # The merger preserves the first visible record's type.
+        types: dict[str, str] = {}
+        for i, store in enumerate(self._stores):
+            unresolved = entity_ids - types.keys()
+            if not unresolved:
+                break
+            allowed = {
+                eid for eid in unresolved if not self._is_overlay_blocked(i, eid)
+            }
+            types.update(store.entity_types_by_id(allowed))
+
+        def patterns(prefixes: frozenset[str] | None) -> list[re.Pattern[str]]:
+            # SQLite's direct type queries use LIKE, including its ASCII-only
+            # case folding and wildcard handling.
+            return [
+                re.compile(
+                    re.escape(prefix).replace("%", ".*").replace("_", "."),
+                    re.IGNORECASE | re.ASCII | re.DOTALL,
+                )
+                for prefix in prefixes or ()
+            ]
+
+        included, excluded = patterns(include), patterns(exclude)
+        return {
+            eid
+            for eid, entity_type in types.items()
+            if (not included or any(p.match(entity_type) for p in included))
+            and not any(p.match(entity_type) for p in excluded)
+        }
+
+    def all_entity_ids(self) -> set[str]:
+        return {
+            eid
+            for i, store in enumerate(self._stores)
+            for eid in store.all_entity_ids()
+            if not self._is_overlay_blocked(i, eid)
+        }
+
+    def _name_rows(
+        self,
+        read: Callable[
+            [EntityStore, frozenset[str] | None, frozenset[str] | None],
+            Iterator[_NameRow],
+        ],
+        include: frozenset[str] | None,
+        exclude: frozenset[str] | None = None,
+    ) -> Iterator[_NameRow]:
+        seen: set[_NameRow] = set()
+        for i, store in enumerate(self._stores):
+            matching_ids = None
+            if i and (include or exclude):
+                # Resolve type before opening the name stream: a SQLite store
+                # may have just one pooled connection. Later layers can carry
+                # a different type from the first record for the same ID.
+                matching_ids = self._ids_with_type(
+                    {
+                        eid
+                        for eid in store.all_entity_ids()
+                        if not self._is_overlay_blocked(i, eid)
+                    },
+                    include,
+                    exclude,
+                )
+                if not matching_ids:
+                    continue
+            for row in read(store, None if i else include, None if i else exclude):
+                eid = row[1]
+                if self._is_overlay_blocked(i, eid) or row in seen:
+                    continue
+                if matching_ids is not None and eid not in matching_ids:
+                    continue
+                seen.add(row)
+                yield row
+
+    def iter_names(
+        self,
+        *,
+        entity_type_prefixes: frozenset[str] | None = None,
+        with_name_meta: bool = False,
+    ) -> Iterator[tuple[str, str]] | Iterator[tuple[str, str, str, str]]:
+        return self._name_rows(
+            lambda store, include, _: store.iter_names(
+                entity_type_prefixes=include, with_name_meta=with_name_meta
+            ),
+            entity_type_prefixes,
+        )
+
+    def iter_suggest_names(
+        self,
+        *,
+        entity_type_prefixes: frozenset[str] | None = None,
+        entity_type_exclude_prefixes: frozenset[str] | None = None,
+    ) -> Iterator[tuple[str, str, str, bool, str]]:
+        return self._name_rows(
+            lambda store, include, exclude: store.iter_suggest_names(
+                entity_type_prefixes=include, entity_type_exclude_prefixes=exclude
+            ),
+            entity_type_prefixes,
+            entity_type_exclude_prefixes,
+        )
+
     def get_relations(
         self, entity_id: str, relation_type: str | None = None
     ) -> list[str]:
-        """Lookup relations, merging IDs from all stores."""
-        return self._merge_ids_indexed(
-            (i, store.get_relations(entity_id, relation_type))
+        return self._relation_ids(
+            entity_id, lambda store: store.get_relations(entity_id, relation_type)
+        )
+
+    def get_relations_as_of(
+        self, entity_id: str, relation_type: str, as_of: date
+    ) -> list[str]:
+        return self._relation_ids(
+            entity_id,
+            lambda store: store.get_relations(entity_id, relation_type),
+            lambda store: store.get_relations_as_of(entity_id, relation_type, as_of),
+        )
+
+    def get_reverse_relations(
+        self, target_id: str, relation_type: str, *, as_of: date | None = None
+    ) -> list[str]:
+        def read_active(store: EntityStore) -> list[str]:
+            return store.get_reverse_relations(target_id, relation_type, as_of=as_of)
+
+        return self._relation_ids(
+            target_id,
+            lambda store: store.get_reverse_relations(target_id, relation_type),
+            read_active if as_of is not None else None,
+            reverse=True,
+        )
+
+    def _visible_relation_endpoints(
+        self, ids: set[str], *, allow_external: bool
+    ) -> set[str]:
+        # Relation sources are local. Targets may be supplied by another domain
+        # or an unloaded module, so only targets known to be blocked are hidden.
+        if allow_external and self._base_entity_ids is None:
+            return ids
+        visible = ids & (self._base_entity_ids or set())
+        blocked: set[str] = set()
+        for i, store in enumerate(self._stores):
+            if self._base_entity_ids is not None and self._overlay_policies[i] is None:
+                continue
+            remaining = ids - visible
+            if not remaining:
+                break
+            for eid in store.entity_types_by_id(remaining):
+                if self._is_overlay_blocked(i, eid):
+                    blocked.add(eid)
+                else:
+                    visible.add(eid)
+        if allow_external:
+            visible.update(ids - blocked)
+        return visible
+
+    def _relation_ids(
+        self,
+        anchor: str,
+        read_all: Callable[[EntityStore], list[str]],
+        read_active: Callable[[EntityStore], list[str]] | None = None,
+        *,
+        reverse: bool = False,
+    ) -> list[str]:
+        if not self._visible_relation_endpoints({anchor}, allow_external=reverse):
+            return []
+        # Keep the first occurrence's order and the last visible edge's
+        # validity. An expired replacement must still shadow an active edge.
+        active_by_id: dict[str, bool] = {}
+        for i, store in enumerate(self._stores):
+            if not reverse and self._is_overlay_blocked(i, anchor):
+                continue
+            ids = read_all(store)
+            if not ids:
+                continue
+            active = set(read_active(store)) if read_active is not None else None
+            for eid in ids:
+                if not reverse or not self._is_overlay_blocked(i, eid):
+                    active_by_id[eid] = active is None or eid in active
+        visible = self._visible_relation_endpoints(
+            {eid for eid, active in active_by_id.items() if active},
+            allow_external=not reverse,
+        )
+        return [eid for eid in active_by_id if eid in visible]
+
+    def list_entities_by_type(self, entity_type: str) -> list[EntityRecord]:
+        ids = self._merge_ids_indexed(
+            (
+                i,
+                [
+                    entity.entity_id
+                    for entity in store.list_entities_by_type(entity_type)
+                ],
+            )
             for i, store in enumerate(self._stores)
         )
+        entities = self.bulk_get_entities(ids)
+        return [
+            entities[eid]
+            for eid in ids
+            if eid in entities and entities[eid].entity_type == entity_type
+        ]
+
+    def relation_types(self) -> frozenset[str] | None:
+        merged: set[str] = set()
+        for store in self._stores:
+            types = store.relation_types()
+            if types is None:
+                return None
+            merged.update(types)
+        return frozenset(merged)
 
     def search_prefix(
         self, query_norm: str, field: str, limit: int = 10
-    ) -> list[tuple[str, float, int]]:
-        """Search prefixes, merging results from all stores."""
-        results: list[tuple[str, float, int]] = []
+    ) -> list[_SearchHit]:
+        return self._search(
+            lambda store, size, _: store.search_prefix(query_norm, field, size),
+            limit,
+        )
+
+    def search_token_infix(
+        self,
+        query_norm: str,
+        *,
+        entity_type_prefixes: frozenset[str] | None = None,
+        limit: int = 10,
+    ) -> list[_SearchHit]:
+        return self._search(
+            lambda store, size, prefixes: store.search_token_infix(
+                query_norm, entity_type_prefixes=prefixes, limit=size
+            ),
+            limit,
+            entity_type_prefixes,
+        )
+
+    def _search(
+        self,
+        read: Callable[[EntityStore, int, frozenset[str] | None], list[_SearchHit]],
+        limit: int,
+        type_prefixes: frozenset[str] | None = None,
+        *,
+        fallback: Callable[[EntityStore, int], list[_SearchHit]] | None = None,
+    ) -> list[_SearchHit]:
+        results: list[_SearchHit] = []
         seen: set[str] = set()
         for i, store in enumerate(self._stores):
-            remaining = limit - len(results)
-            if remaining <= 0:
-                break
-            for entity_id, score, rank in store.search_prefix(
-                query_norm, field, remaining
-            ):
-                if entity_id in seen:
-                    continue
-                if self._is_overlay_blocked(i, entity_id):
-                    continue
-                seen.add(entity_id)
-                results.append((entity_id, score, rank))
-                if len(results) >= limit:
-                    return results
+            previous_count = len(results)
+            initial_size = limit - previous_count
+            size = initial_size
+            use_fallback = False
+            rejected: set[str] = set()
+            while size > 0:
+                if use_fallback and fallback is not None:
+                    page = fallback(store, size)
+                else:
+                    page = read(store, size, None if i else type_prefixes)
+                candidates = {
+                    eid
+                    for eid, _, _ in page
+                    if eid not in seen
+                    and eid not in rejected
+                    and not self._is_overlay_blocked(i, eid)
+                }
+                if i and type_prefixes:
+                    matching_ids = self._ids_with_type(candidates, type_prefixes)
+                    rejected.update(candidates - matching_ids)
+                    candidates = matching_ids
+                for hit in page:
+                    eid = hit[0]
+                    if eid not in candidates or eid in seen:
+                        continue
+                    seen.add(eid)
+                    results.append(hit)
+                    if len(results) >= limit:
+                        return results
+                if len(page) >= size:
+                    size *= 2
+                elif (
+                    page
+                    and fallback is not None
+                    and not use_fallback
+                    and len(results) == previous_count
+                ):
+                    # No visible phrase hit survived. Try SQLite's reordered
+                    # token match, which an otherwise matching phrase suppresses.
+                    use_fallback = True
+                    size = initial_size
+                else:
+                    break
         return results
 
     def code_systems(self) -> frozenset[str]:

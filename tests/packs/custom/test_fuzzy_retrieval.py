@@ -122,3 +122,43 @@ class TestCustomFuzzyRetrieval:
         assert median_ms < 5.0, (
             f"Median resolve('AWT') latency {median_ms:.2f} ms exceeded 5 ms ceiling"
         )
+
+
+def test_augment_preserves_custom_search_and_exposes_alias() -> None:
+    with (
+        Resolver.from_records(
+            [
+                {"id": "17", "name": "Copper Finch", "sku": "CF17"},
+                {"id": "18", "name": "Silver Fox", "sku": "SF18"},
+            ],
+            name="name",
+            id="id",
+            codes=["sku"],
+            cache=False,
+            warm=False,
+        ) as base,
+        base.augment(
+            [{"sku": "CF17", "alias": "Copper Bird"}],
+            link_on=["sku"],
+            add_aliases=["alias"],
+            cache=False,
+        ) as augmented,
+    ):
+        for resolver in (base, augmented):
+            assert resolver.resolve("Coper Fynch").entity_id == "custom/17"
+            assert [e.entity_id for e in resolver.suggest("finch", fuzzy="never")] == [
+                "custom/17"
+            ]
+            assert [
+                e.entity_id
+                for e in resolver.parse("Buy Copper Finch and Silver Fox").entities
+            ] == ["custom/17", "custom/18"]
+
+        assert augmented.resolve("Copper Bird").entity_id == "custom/17"
+        assert [e.entity_id for e in augmented.suggest("bird", fuzzy="never")] == [
+            "custom/17"
+        ]
+        assert [
+            e.entity_id
+            for e in augmented.parse("Buy Copper Bird and Silver Fox").entities
+        ] == ["custom/17", "custom/18"]

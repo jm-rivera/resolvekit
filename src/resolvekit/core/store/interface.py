@@ -132,6 +132,13 @@ class EntityStore(ABC):
         """Return all entity IDs in this store. Override for efficient implementation."""
         raise NotImplementedError("all_entity_ids not implemented for this store type")
 
+    def entity_types_by_id(self, entity_ids: set[str]) -> dict[str, str]:
+        """Return the types of known IDs without requiring callers to read records."""
+        return {
+            eid: entity.entity_type
+            for eid, entity in self.bulk_get_entities(list(entity_ids)).items()
+        }
+
     def iter_names(
         self,
         *,

@@ -1,10 +1,20 @@
 """Tests for MergingCompositeStore."""
 
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from resolvekit.core.linking import BaseNormalizer
 from resolvekit.core.model.entity import (
     CodeRecord,
     EntityRecord,
     NameRecord,
 )
+from resolvekit.core.store import EntityStore, SQLiteEntityStore
+from resolvekit.core.store.merging import MergingCompositeStore, OverlayPolicy
+from resolvekit.core.store.sqlite import SQLiteTuning
+from resolvekit.shared import BaseDataPackBuilder
 
 
 class MockNormalizer:
@@ -17,7 +27,7 @@ class MockNormalizer:
         return value.upper().strip()
 
 
-class MockStore:
+class MockStore(EntityStore):
     """Mock EntityStore for testing."""
 
     def __init__(self, entities: dict[str, EntityRecord] | None = None):
@@ -397,3 +407,191 @@ class TestMergingCompositeStore:
             "admin1/FR-IDF",
             "country/FRA",
         ]
+
+
+def test_overlay_names_keep_homonyms_case_and_merged_types(tmp_path: Path) -> None:
+    with BaseDataPackBuilder(output_dir=tmp_path / "base") as builder:
+        base_path = builder.create_database()
+        builder.add_entity("shared", "geo.country", "Country", "country")
+        builder.add_entity("other", "geo.country", "Other", "other")
+        builder.add_name("shared", "alias", "ABC", "abc")
+        builder.add_name("other", "alias", "ABC", "abc")
+        builder.finalize()
+    with BaseDataPackBuilder(output_dir=tmp_path / "overlay") as builder:
+        overlay_path = builder.create_database()
+        builder.add_entity("shared", "geo.city", "Country", "country")
+        builder.add_entity("blocked", "geo.country", "Blocked", "blocked")
+        builder.add_name("shared", "alias", "ABC", "abc", lang="en")
+        builder.add_name("shared", "alias", "Abc", "abc", lang="fr")
+        builder.add_name("shared", "alias", "Island Country", "island country")
+        builder.finalize()
+
+    tuning = SQLiteTuning(pool_size=1)
+    store = MergingCompositeStore(
+        [
+            SQLiteEntityStore(base_path, tuning=tuning),
+            SQLiteEntityStore(overlay_path, tuning=tuning),
+        ],
+        BaseNormalizer(),
+        [None, OverlayPolicy()],
+    )
+    try:
+        assert store.all_entity_ids() == {"shared", "other"}
+        countries = frozenset({"geo.country"})
+        cities = frozenset({"geo.city"})
+        assert sorted(row for row in store.iter_names() if row[0] == "abc") == [
+            ("abc", "other"),
+            ("abc", "shared"),
+        ]
+        assert sorted(
+            row
+            for row in store.iter_names(
+                entity_type_prefixes=countries, with_name_meta=True
+            )
+            if row[0] == "abc"
+        ) == [
+            ("abc", "other", "alias", "ABC"),
+            ("abc", "shared", "alias", "ABC"),
+            ("abc", "shared", "alias", "Abc"),
+        ]
+        assert list(store.iter_names(entity_type_prefixes=cities)) == []
+        suggest_names = list(
+            store.iter_suggest_names(
+                entity_type_prefixes=countries, entity_type_exclude_prefixes=cities
+            )
+        )
+        assert suggest_names.count(("abc", "shared", "alias", False, "ABC")) == 1
+        assert ("abc", "shared", "alias", False, "Abc") in suggest_names
+        assert (
+            list(store.iter_suggest_names(entity_type_exclude_prefixes=countries)) == []
+        )
+        assert store.search_token_infix("island", entity_type_prefixes=cities) == []
+        assert (
+            store.search_token_infix("island", entity_type_prefixes=countries)[0][0]
+            == "shared"
+        )
+        assert (
+            store.search_token_infix(
+                "island", entity_type_prefixes=frozenset({"GEO.COUNTR_"})
+            )[0][0]
+            == "shared"
+        )
+        assert store.list_entities_by_type("geo.city") == []
+        assert {e.entity_id for e in store.list_entities_by_type("geo.country")} == {
+            "shared",
+            "other",
+        }
+        assert store.relation_types() == frozenset()
+    finally:
+        store.close()
+
+
+def test_overlay_relation_precedence_and_visible_endpoints(tmp_path: Path) -> None:
+    with BaseDataPackBuilder(output_dir=tmp_path / "base") as builder:
+        base_path = builder.create_database()
+        builder.add_entity("member", "geo.country", "Member", "member")
+        builder.add_entity("group", "geo.group", "Group", "group")
+        builder.add_relation("member", "member_of", "group")
+        builder.add_relation("member", "member_of", "missing")
+        builder.finalize()
+    with BaseDataPackBuilder(output_dir=tmp_path / "overlay") as builder:
+        overlay_path = builder.create_database()
+        builder.add_entity("member", "geo.country", "Member", "member")
+        builder.add_entity("blocked", "geo.group", "Blocked", "blocked")
+        builder.add_relation("member", "member_of", "group", valid_until="2025-01-01")
+        builder.add_relation("member", "member_of", "blocked")
+        builder.add_relation("blocked", "member_of", "group")
+        builder.finalize()
+
+    base = SQLiteEntityStore(base_path)
+    store = MergingCompositeStore(
+        [base, SQLiteEntityStore(overlay_path)],
+        BaseNormalizer(),
+        [None, OverlayPolicy()],
+    )
+    try:
+        before, expiry = date(2024, 12, 31), date(2025, 1, 1)
+        assert base.get_reverse_relations("group", "member_of", as_of=expiry) == [
+            "member"
+        ]
+        assert store.get_reverse_relations("group", "member_of", as_of=before) == [
+            "member"
+        ]
+        assert store.get_reverse_relations("group", "member_of", as_of=expiry) == []
+        assert store.get_reverse_relations("group", "member_of") == ["member"]
+        assert store.get_relations_as_of("member", "member_of", before) == [
+            "group",
+            "missing",
+        ]
+        assert store.get_relations_as_of("member", "member_of", expiry) == ["missing"]
+        assert store.get_relations("member") == ["group", "missing"]
+        assert store.get_relations("blocked") == []
+        assert store.get_reverse_relations("missing", "member_of") == ["member"]
+        assert store.relation_types() == frozenset({"member_of"})
+    finally:
+        store.close()
+
+
+@pytest.mark.parametrize(
+    "method", ["search_fulltext", "search_prefix", "search_token_infix"]
+)
+def test_overlay_search_refills_blocked_and_duplicate_hits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, method: str
+) -> None:
+    with BaseDataPackBuilder(output_dir=tmp_path / "base") as builder:
+        base_path = builder.create_database()
+        builder.add_entity("first", "geo.country", "First", "first")
+        builder.add_entity("next", "geo.country", "Next", "next")
+        builder.finalize()
+    with BaseDataPackBuilder(output_dir=tmp_path / "overlay") as builder:
+        overlay_path = builder.create_database()
+        builder.add_entity("blocked", "geo.country", "Blocked", "blocked")
+        builder.add_entity("first", "geo.country", "First", "first")
+        builder.add_entity("next", "geo.country", "Next", "next")
+        builder.finalize()
+
+    base, overlay = SQLiteEntityStore(base_path), SQLiteEntityStore(overlay_path)
+    monkeypatch.setattr(base, method, lambda *args, **kwargs: [("first", 1.0, 1)])
+
+    def overlay_search(*args, **kwargs):
+        limit = kwargs["limit"] if "limit" in kwargs else args[-1]
+        return [("blocked", 1.0, 1), ("first", 0.9, 2), ("next", 0.8, 3)][:limit]
+
+    monkeypatch.setattr(overlay, method, overlay_search)
+    store = MergingCompositeStore(
+        [base, overlay], BaseNormalizer(), [None, OverlayPolicy()]
+    )
+    try:
+        args = ("test", "name") if method == "search_prefix" else ("test",)
+        assert getattr(store, method)(*args, limit=2) == [
+            ("first", 1.0, 1),
+            ("next", 0.8, 3),
+        ]
+    finally:
+        store.close()
+
+
+def test_filtered_phrase_does_not_hide_reordered_token_match(tmp_path: Path) -> None:
+    with BaseDataPackBuilder(output_dir=tmp_path / "base") as builder:
+        base_path = builder.create_database()
+        builder.add_entity("visible", "org.company", "Original", "original")
+        builder.finalize()
+    with BaseDataPackBuilder(output_dir=tmp_path / "overlay") as builder:
+        overlay_path = builder.create_database()
+        builder.add_entity("visible", "org.company", "Delta Alpha", "delta alpha")
+        builder.add_entity("blocked", "org.company", "Alpha Delta", "alpha delta")
+        builder.finalize()
+
+    overlay = SQLiteEntityStore(overlay_path)
+    store = MergingCompositeStore(
+        [SQLiteEntityStore(base_path), overlay],
+        BaseNormalizer(),
+        [None, OverlayPolicy()],
+    )
+    try:
+        assert [hit[0] for hit in overlay.search_fulltext("alpha delta")] == ["blocked"]
+        assert [hit[0] for hit in store.search_fulltext("alpha delta", limit=1)] == [
+            "visible"
+        ]
+    finally:
+        store.close()
