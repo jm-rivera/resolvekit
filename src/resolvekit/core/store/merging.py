@@ -26,6 +26,7 @@ class OverlayPolicy:
     """Enforcement policy for an overlay store."""
 
     allow_new_entities: bool = False
+    preserve_canonical_name: bool = False
 
 
 class MergingCompositeStore(EntityStore):
@@ -91,25 +92,29 @@ class MergingCompositeStore(EntityStore):
         in order (base first, overlays after). Overlay entities that
         introduce new IDs when allow_new_entities=False are filtered out.
         """
-        entities: list[EntityRecord] = []
+        return self._merge_entity(
+            entity_id,
+            ((i, store.get_entity(entity_id)) for i, store in enumerate(self._stores)),
+        )
 
-        for i, store in enumerate(self._stores):
-            entity = store.get_entity(entity_id)
-            if entity is not None:
-                if self._is_overlay_blocked(i, entity_id):
-                    continue
-                entities.append(entity)
-
-        if not entities:
-            return None
-
-        if len(entities) == 1:
-            return entities[0]
-
-        merged = entities[0]
-        for overlay in entities[1:]:
-            merged = self._merger.merge(merged, overlay)
-
+    def _merge_entity(
+        self,
+        entity_id: str,
+        records: Iterable[tuple[int, EntityRecord | None]],
+    ) -> EntityRecord | None:
+        merged: EntityRecord | None = None
+        for i, entity in records:
+            if entity is None or self._is_overlay_blocked(i, entity_id):
+                continue
+            if merged is None:
+                merged = entity
+                continue
+            policy = self._overlay_policies[i]
+            merged = self._merger.merge(
+                merged,
+                entity,
+                preserve_canonical_name=bool(policy and policy.preserve_canonical_name),
+            )
         return merged
 
     def lookup_code(self, system: str, value_norm: str) -> list[str]:
@@ -176,21 +181,10 @@ class MergingCompositeStore(EntityStore):
         all_ids = {eid for _, sr in store_results for eid in sr}
 
         for eid in all_ids:
-            entities = [
-                sr[eid]
-                for i, sr in store_results
-                if eid in sr and not self._is_overlay_blocked(i, eid)
-            ]
-
-            if not entities:
-                continue
-
-            if len(entities) == 1:
-                result[eid] = entities[0]
-            else:
-                merged = entities[0]
-                for overlay in entities[1:]:
-                    merged = self._merger.merge(merged, overlay)
+            merged = self._merge_entity(
+                eid, ((i, sr.get(eid)) for i, sr in store_results)
+            )
+            if merged is not None:
                 result[eid] = merged
 
         return result

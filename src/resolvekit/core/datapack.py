@@ -8,7 +8,15 @@ from pathlib import Path
 from typing import Any, Literal
 
 from packaging.version import InvalidVersion, Version
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 from resolvekit.core.errors import (
     DataPackNormalizerVersionError,
@@ -49,6 +57,24 @@ class PackContent(BaseModel):
     module_id: str
     datapack_id: str
     content_digest: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
+class ByodOverlayMetadata(BaseModel):
+    """Verified inputs and the IDs created by a BYOD overlay."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    version: int = Field(strict=True, ge=1, le=1)
+    base: tuple[PackContent, ...] = Field(min_length=1)
+    parents: tuple[PackContent, ...]
+    created_ids: tuple[str, ...]
+
+    @field_validator("created_ids")
+    @classmethod
+    def validate_created_ids(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        if any(not entity_id for entity_id in value) or len(set(value)) != len(value):
+            raise ValueError("created_ids must be nonempty and unique entity IDs")
+        return value
 
 
 class RemoteArtifactSpec(BaseModel):
@@ -153,8 +179,8 @@ class DataPackMetadata(BaseModel):
     )
 
     # Overlay-related fields
-    pack_type: Literal["base", "overlay"] = Field(
-        default="base", description="Pack type: 'base' or 'overlay'"
+    pack_type: Literal["base", "overlay", "byod_overlay"] = Field(
+        default="base", description="Base, generic overlay, or verified BYOD overlay"
     )
     store_type: str = Field(default="sqlite", description="Store implementation type")
     store_file: str = Field(
@@ -172,6 +198,7 @@ class DataPackMetadata(BaseModel):
         default=False,
         description="Whether overlay can create new entities (overlay only)",
     )
+    byod: ByodOverlayMetadata | None = None
     quality_metrics: dict[str, float | int] | None = Field(
         default=None,
         description=(
@@ -196,13 +223,25 @@ class DataPackMetadata(BaseModel):
 
     @model_validator(mode="after")
     def validate_module_fields(self) -> "DataPackMetadata":
-        if self.pack_type == "overlay":
+        if self.is_overlay:
             if not self.base_module_ids:
                 raise ValueError("overlay datapacks require base_module_ids")
             if not self.link_keys:
                 raise ValueError("overlay datapacks require link_keys")
         elif self.base_module_ids is not None:
             raise ValueError("base datapacks must not declare base_module_ids")
+
+        if self.pack_type == "byod_overlay":
+            if self.byod is None:
+                raise ValueError("byod_overlay datapacks require BYOD metadata")
+            if self.base_module_ids != [pack.module_id for pack in self.byod.base]:
+                raise ValueError("base_module_ids must match the ordered BYOD base")
+            if self.store_type != "sqlite" or not self.allow_new_entities:
+                raise ValueError(
+                    "byod_overlay datapacks require SQLite and allow_new_entities"
+                )
+        elif self.byod is not None:
+            raise ValueError("BYOD metadata requires pack_type='byod_overlay'")
 
         if self.distribution == "remote":
             if not self.remote_artifacts or "sqlite" not in self.remote_artifacts:
@@ -228,7 +267,17 @@ class DataPackMetadata(BaseModel):
     @property
     def is_overlay(self) -> bool:
         """Return True if this is an overlay pack."""
-        return self.pack_type == "overlay"
+        return self.pack_type in ("overlay", "byod_overlay")
+
+    @model_serializer(mode="wrap")
+    def serialize_metadata(
+        self, serialize: SerializerFunctionWrapHandler
+    ) -> dict[str, Any]:
+        data = serialize(self)
+        if self.byod is None:
+            # Keep the legacy wire shape and its content identity readable by old runtimes.
+            data.pop("byod", None)
+        return data
 
     @property
     def remote_url(self) -> str | None:
