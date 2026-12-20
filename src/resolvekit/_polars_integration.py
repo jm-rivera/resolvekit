@@ -93,9 +93,9 @@ def register() -> None:
                 Polars ``Expr`` of pivot values.
             """
             from resolvekit._convenience import _get_default
-            from resolvekit.core.api._bulk_native import _is_per_row_value
             from resolvekit.core.api._pivot import validate_scalar_pivot
             from resolvekit.core.api.bulk import _bulk_dispatch
+            from resolvekit.core.api.bulk.native import _is_per_row_value
             from resolvekit.core.api.query.context import (
                 _VALID_CONTEXT_KEYS,
             )

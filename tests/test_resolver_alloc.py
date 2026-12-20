@@ -56,7 +56,7 @@ def test_resolver_alloc_per_batch_one_weakref(monkeypatch: pytest.MonkeyPatch) -
         return ref
 
     monkeypatch.setattr(
-        "resolvekit.core.api.bulk.weakref", SimpleNamespace(ref=make_ref)
+        "resolvekit.core.api.bulk.rows.weakref", SimpleNamespace(ref=make_ref)
     )
 
     def spy(text, *, _self_ref=None, **options):

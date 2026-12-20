@@ -16,7 +16,7 @@ import warnings
 import weakref
 from typing import Any, cast
 
-from resolvekit.core.api._bulk_native import (
+from resolvekit.core.api.bulk.native import (
     _assemble_native,
     _capture_input,
     _is_per_row_value,

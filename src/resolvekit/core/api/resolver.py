@@ -2206,8 +2206,8 @@ class Resolver:
         _validate_confidence_threshold(confidence_threshold)
         self._validate_parse_domain(domain)
 
-        from resolvekit.core.api._bulk_native import _detect_input_kind
         from resolvekit.core.api._pivot import apply_to_pivot
+        from resolvekit.core.api.bulk.native import _detect_input_kind
         from resolvekit.core.parse.engine import coerce_to_str_list, parse_bulk_rows
         from resolvekit.core.parse.result import ParseResult
 
