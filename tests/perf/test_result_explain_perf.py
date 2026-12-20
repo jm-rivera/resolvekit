@@ -13,7 +13,6 @@ Assertion: result.explain() per-call cost <= 1.5x that of a fresh resolve().
 
 from __future__ import annotations
 
-import contextlib
 import statistics
 import time
 
@@ -41,58 +40,35 @@ def test_result_explain_overhead() -> None:
     """result.explain() per-call overhead is <= MAX_OVERHEAD_RATIO vs fresh resolve()."""
     from resolvekit.core.api.resolver import Resolver
 
-    # Disable query cache so resolve() times reflect pipeline cost.
-    resolver = Resolver.auto(cache_size=0)
-
-    n_needed = WARMUP_RUNS + MEASURED_RUNS
-    cycle_len = len(SAMPLE_TEXTS)
-    cached_results = []
-    for i in range(n_needed):
-        text = SAMPLE_TEXTS[i % cycle_len]
-        result = resolver.resolve(text, include_entity=False)
-        cached_results.append((text, result))
-
-    # Filter to results with a live _resolver back-ref and query_text.
-    explainable = [
-        (t, r) for t, r in cached_results if r._resolver is not None and r.query_text
-    ]
-
-    if not explainable:
-        pytest.skip(
-            "no explainable results (results lack _resolver back-ref or query_text)"
-        )
-
-    sample = explainable[:n_needed]
-    texts_to_measure = [t for t, _ in sample[WARMUP_RUNS:]]
-    results_to_measure = [r for _, r in sample[WARMUP_RUNS:]]
-
-    for text, result in sample[:WARMUP_RUNS]:
-        with contextlib.suppress(Exception):
-            result.explain()
-        resolver.resolve(text, include_entity=False)
-
-    explain_times: list[float] = []
-    explain_successes = 0
-    for result in results_to_measure:
-        t0 = time.perf_counter()
-        try:
-            result.explain()
-            explain_successes += 1
-        except Exception:
-            pass
-        explain_times.append(time.perf_counter() - t0)
-
-    if explain_successes == 0:
-        pytest.skip(
-            f"explain() raised on all {len(results_to_measure)} samples — "
-            "_resolver back-ref may not be set by this resolver path"
-        )
-
-    fresh_times: list[float] = []
-    for text in texts_to_measure:
-        t0 = time.perf_counter()
-        resolver.resolve(text, include_entity=False)
-        fresh_times.append(time.perf_counter() - t0)
+    with Resolver.auto(cache_size=0, warm=False) as resolver:
+        texts = [
+            SAMPLE_TEXTS[i % len(SAMPLE_TEXTS)]
+            for i in range(WARMUP_RUNS + MEASURED_RUNS)
+        ]
+        results = [
+            resolver.resolve(text, as_result=True, include_entity=False)
+            for text in texts
+        ]
+        explain_times: list[float] = []
+        fresh_times: list[float] = []
+        for i, (text, result) in enumerate(zip(texts, results, strict=True)):
+            assert result.entity_id is not None
+            # Alternate the order to share any benefit from warmed store reads.
+            start = time.perf_counter()
+            if i % 2:
+                scorecard = result.explain()
+                middle = time.perf_counter()
+                fresh = resolver.resolve(text, as_result=True, include_entity=False)
+                explain, resolve = middle - start, time.perf_counter() - middle
+            else:
+                fresh = resolver.resolve(text, as_result=True, include_entity=False)
+                middle = time.perf_counter()
+                scorecard = result.explain()
+                resolve, explain = middle - start, time.perf_counter() - middle
+            assert scorecard.entity_id == fresh.entity_id == result.entity_id
+            if i >= WARMUP_RUNS:
+                explain_times.append(explain)
+                fresh_times.append(resolve)
 
     explain_mean_ms = statistics.mean(explain_times) * 1000
     fresh_mean_ms = statistics.mean(fresh_times) * 1000
