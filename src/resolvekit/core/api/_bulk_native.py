@@ -196,21 +196,27 @@ def _assemble_native(
             for result, value in zip(source, values, strict=True)
         )
     )
-    if output == "record":
+    if output == "frame" and batch.kind in {"pandas", "polars"}:
+        columns = _frame_columns_from_output(source, values)
+        native = _build_frame_native(columns, batch, object_values=requires_object)
+    elif output in {"record", "frame"}:
+        # Non-dataframe inputs use the same rows for the frame fallback.
         records = [
-            _record_from_result(result, value)
+            _record_fields(
+                value,
+                result.status.value,
+                result.entity_id,
+                result.confidence,
+                result.pack_id,
+                result.query_text,
+            )
             for result, value in zip(source, values, strict=True)
         ]
-        native = _build_records_native(records, batch, object_values=requires_object)
-    elif output == "frame":
-        if batch.kind in {"pandas", "polars"}:
-            columns = _frame_columns_from_output(source, values)
-            native = _build_frame_native(columns, batch, object_values=requires_object)
-        else:
-            native = [
-                _record_from_result(result, value)
-                for result, value in zip(source, values, strict=True)
-            ]
+        native = (
+            records
+            if output == "frame"
+            else _build_records_native(records, batch, object_values=requires_object)
+        )
     else:
         native = _build_native(values, batch)
     return BulkResult(values=native, source=source, kind=batch.kind)
@@ -233,26 +239,6 @@ def _record_fields(
         "pack_id": pack_id,
         "query_text": query_text,
     }
-
-
-def _record_value(result: ResolutionResult, value: Any) -> Any:
-    # Without a pivot, store a primitive instead of a ResolutionResult model.
-    if result.status is not ResolutionStatus.ERROR and isinstance(
-        value, ResolutionResult
-    ):
-        return value.entity_id
-    return value
-
-
-def _record_from_result(result: ResolutionResult, value: Any) -> dict[str, Any]:
-    return _record_fields(
-        _record_value(result, value),
-        result.status.value,
-        result.entity_id,
-        result.confidence,
-        result.pack_id,
-        result.query_text,
-    )
 
 
 def _build_records_native(
@@ -285,7 +271,7 @@ def _frame_columns_from_output(
     col_pack_id: list[Any] = []
     col_query_text: list[Any] = []
     for result, value in zip(source, values, strict=True):
-        col_value.append(_record_value(result, value))
+        col_value.append(value)
         col_status.append(result.status.value)
         col_entity_id.append(result.entity_id)
         col_confidence.append(result.confidence)

@@ -384,6 +384,7 @@ def _resolve_rows(
 def _assemble_output(
     *,
     indexer: list[int | None],
+    record_output: bool,
     unique_results: list[ResolutionResult],
     originals: list[Any],
     missing: ResolutionResult,
@@ -433,7 +434,7 @@ def _assemble_output(
                 )
                 if fetched is not None:
                     coerced = coerced.model_copy(update={"entity": fetched})
-            unique_out.append(
+            value = (
                 _pivot_result(
                     coerced,
                     to,
@@ -444,6 +445,11 @@ def _assemble_output(
                 if pivoting
                 else coerced
             )
+            # Project models to IDs once per decision, before repeating rows.
+            # Kept error inputs bypass projection and retain their identity.
+            if record_output and isinstance(value, ResolutionResult):
+                value = value.entity_id
+            unique_out.append(value)
         else:
             unique_out.append(coerced)
 
@@ -568,6 +574,7 @@ def _bulk_dispatch(
         crosswalk=crosswalk,
     )
     out_values, out_source = _assemble_output(
+        record_output=output in {"record", "frame"},
         indexer=indexer,
         unique_results=unique_results,
         originals=originals,
