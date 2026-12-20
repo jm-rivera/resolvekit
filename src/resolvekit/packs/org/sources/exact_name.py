@@ -10,6 +10,9 @@ from resolvekit.core.model import (
 )
 from resolvekit.core.store.merging import MergingCompositeStore
 from resolvekit.core.util.iso_codes import iso3_to_iso2
+from resolvekit.core.util.normalization import TextNormalizer
+
+_LEGACY_NORMALIZER = TextNormalizer()
 
 
 class OrgExactNameSource(CandidateSource):
@@ -44,7 +47,14 @@ class OrgExactNameSource(CandidateSource):
                 break
 
         overlay_aliases = None
-        for eid in ctx.store.lookup_name_exact(text_norm, name_kinds={"alias"}):
+        aliases = ctx.store.lookup_name_exact(text_norm, name_kinds={"alias"})
+        # Older agency packs stored punctuation in the casefolded key.
+        # Only fall back on a miss so current matches retain precedence.
+        if not aliases and not matches and len(text_norm) > 3:
+            legacy = _LEGACY_NORMALIZER.normalize(ctx.query.raw_text)
+            if legacy != text_norm:
+                aliases = ctx.store.lookup_name_exact(legacy, name_kinds={"alias"})
+        for eid in aliases:
             # National agency abbreviations are scoped to a donor. A bare
             # "IN" or "DC" cannot identify Innovation Norway or Dubai Cares.
             # Keep BYOD aliases and multilateral acronyms available globally.

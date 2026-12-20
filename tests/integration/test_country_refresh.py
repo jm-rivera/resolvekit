@@ -127,3 +127,49 @@ def test_uppercase_subdivision_uses_geographic_routing() -> None:
         for query in ("US-GU", "us-gu"):
             assert resolver.resolve(query, as_result=True).entity_id == "country/GUM"
         assert resolver.resolve("US-CA", as_result=True).entity_id != "country/USA"
+
+
+def test_punctuation_in_legacy_government_aliases() -> None:
+    with Resolver.from_modules(
+        module_ids=["geo.countries", "org.governments"]
+    ) as resolver:
+        for spelling in ("Refugés", "Refugiés"):
+            result = resolver.resolve(
+                f"Immigration, {spelling} et Citoyenneté Canada", as_result=True
+            )
+            assert result.entity_id == "org/oecd:agency:CAN:10"
+            assert result.match_tier is not None
+            assert result.match_tier.value == "exact_name"
+
+
+def test_redirect_target_preferred_only_when_present() -> None:
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from resolvekit.core.model import ResolutionContext
+    from resolvekit.packs.geo.sources.exact_name import GeoExactNameSource
+
+    old, active = "wikidataId/Q26903248", "wikidataId/Q1291784"
+    store = Mock()
+    store.get_entity.return_value = SimpleNamespace(
+        entity_type="geo.admin2", attributes={}
+    )
+    ctx = Mock(
+        text_norm="ahar county",
+        query=SimpleNamespace(raw_text="Ahar County"),
+        context=ResolutionContext(),
+        store=store,
+        trace=Mock(),
+        budget=10,
+    )
+    hits = [old, active]
+    store.lookup_name_exact.side_effect = lambda text, name_kinds: (
+        hits if "canonical" in name_kinds else []
+    )
+    source = GeoExactNameSource()
+    assert [v.entity_id for v in source.generate(ctx)] == [active]
+    ctx.context = ResolutionContext(parent_ids=["some_parent"])
+    assert {v.entity_id for v in source.generate(ctx)} == {old, active}
+    ctx.context = ResolutionContext()
+    hits.pop()
+    assert [v.entity_id for v in source.generate(ctx)] == [old]

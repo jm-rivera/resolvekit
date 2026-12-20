@@ -72,3 +72,13 @@ The commands prepare local assets. The release script refuses a published
 tag. Keep the optional databases, dictionaries and compressed assets outside
 the wheel. Verify that every remote asset and dictionary downloads and that
 the retention check reports no losses before publishing.
+
+## Name collisions
+
+The wheel includes `packs/geo/data/name_redirects.json`. Its 940 pairs are
+the intersection of Wikidata redirects (owl:sameAs) for repaired IDs with
+admin records whose current destination already owns the same normalized
+name. If both match a query, exact name search prefers the active destination
+before truncating candidates. The original codes and IDs continue to work.
+A missing destination, explicit geographic, historical or language context,
+or a type restriction excluding the target preserves access to the old match.

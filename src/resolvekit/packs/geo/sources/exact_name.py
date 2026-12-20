@@ -1,5 +1,9 @@
 """Exact name source for geo entities."""
 
+import json
+from functools import cache
+from importlib.resources import files
+
 from resolvekit.core.engine import CandidateSource
 from resolvekit.core.engine.tier_utils import REASON_TO_MATCH_TIER
 from resolvekit.core.explain import emit_candidates_generated
@@ -10,6 +14,13 @@ from resolvekit.core.model import (
 )
 from resolvekit.packs.geo._specificity import geo_candidate_ordering_key
 from resolvekit.packs.geo.sources._short_input import short_input_blocked
+
+
+@cache
+def _name_redirects() -> dict[str, str]:
+    """Wikidata redirects whose two records share an exact admin name."""
+    path = files("resolvekit.packs.geo").joinpath("data/name_redirects.json")
+    return json.loads(path.read_bytes())
 
 
 class GeoExactNameSource(CandidateSource):
@@ -61,6 +72,27 @@ class GeoExactNameSource(CandidateSource):
         # 2. Hydrate via the LRU-cached get_entity. Tiny id sets; warms the cache
         #    the downstream GeoFeatureExtractor reads from.
         records = {eid: ctx.store.get_entity(eid) for eid in merged}
+
+        # Prefer the active owner only when both IDs match this exact name.
+        # Retain ID/code access, partial installs and explicitly scoped lookups.
+        scope = ctx.context
+        if len(merged) > 1 and not (
+            scope.parent_ids
+            or scope.country
+            or scope.as_of
+            or scope.attributes
+            or scope.languages
+        ):
+            redirects = _name_redirects()
+            for old in list(merged):
+                target = redirects.get(old)
+                if target and target in merged:
+                    active = records.get(target)
+                    if active is not None and (
+                        not scope.entity_types
+                        or active.entity_type in scope.entity_types
+                    ):
+                        del merged[old]
 
         # 3. Sort the id set BEFORE the budget cap. Type-specificity first:
         #    geo.country (rank 0) precedes admin/city (rank 99) regardless of
