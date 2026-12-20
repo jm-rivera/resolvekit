@@ -41,26 +41,21 @@ class BaseLinker:
         Tries each key in link_keys order.  Returns as soon as one produces
         a definitive result (linked or ambiguous).
 
-        The gate is OPEN: a key is accepted when it equals ``"name"`` (exact
-        normalised-name match against the base store) or when it is present in
-        ``valid_systems`` (the pre-computed open vocabulary from
-        ``base_store.code_systems()``).  When ``valid_systems`` is ``None`` a
-        live ``base_store.code_systems()`` call is made — prefer passing the
-        pre-computed set to avoid repeated database queries.
-
-        For the ``"name"`` strategy, the normalised name value must be injected
-        into ``overlay_row`` under the key ``"__name__"`` by the caller (see
-        ``BaseDataPackBuilder.link_and_add``).
+        Supply name forms separately for verified rows so that a real
+        code system called ``__name__`` remains usable. Independent builders
+        can still pass a normalized name as ``overlay_row["__name__"]``.
 
         Args:
-            overlay_row: Row data from overlay pack.  Code keys are looked up
-                directly; for ``"name"``, the normalised value must be stored
-                under ``overlay_row["__name__"]``.
+            overlay_row: Lookup values keyed by code system.
             link_keys: Ordered list of keys to try.
             base_store: Store to search for matching entities.
             valid_systems: Pre-computed ``frozenset`` of accepted code systems
                 (avoids a per-call ``SELECT DISTINCT``).  When ``None``,
                 falls back to ``base_store.code_systems()``.
+            name_value_norm: One or more normalized names. An empty tuple
+                disables the legacy name fallback.
+            normalize_code: Pack normalizer for raw input values. Independent
+                builders can omit it when supplying normalized strings.
 
         Returns:
             LinkResult with status linked/not_found/ambiguous/invalid_key.

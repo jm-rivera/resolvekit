@@ -131,7 +131,9 @@ them. Finish writes, checkpoint the WAL if used, and close the writer.
 
 For `link_on=["name"]`, use a `name` field or map another column with
 `columns={"name": "product_name"}`. The mapped column takes priority when
-populated. A legacy row with no name can link by its sole supplied alias. A
+populated. Name-only input also works for an attribute update or a link
+report without `add_codes` or `add_aliases`. A legacy row with no name can
+link by its sole supplied alias. A
 populated name that misses does not fall back to its alias. Linking preserves
 the target's visible canonical name and type. Repeated links combine aliases
 and disjoint attributes. The first value for an attribute and the last value
