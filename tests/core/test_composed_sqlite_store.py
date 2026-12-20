@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sqlite3
 import sys
 import threading
+from contextlib import closing
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -358,6 +361,146 @@ def test_cache_key_stable_across_pack_order(
     key_ab = _compose_cache_key("geo", [pack_a, pack_b])
     key_ba = _compose_cache_key("geo", [pack_b, pack_a])
     assert key_ab == key_ba, "Cache key must be stable regardless of input order"
+
+
+@pytest.mark.parametrize("replacement", [False, True], ids=["copy", "replacement"])
+def test_composed_cache_uses_content_instead_of_file_stat(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, replacement: bool
+) -> None:
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))
+    loader = DataPackLoader()
+    source = _make_datapack(
+        tmp_path / "source",
+        module_id="geo.a",
+        entity_rows=[("e/a", "geo.x", "Copper Finch")],
+    )
+    filler = loader.load(
+        _make_datapack(
+            tmp_path / "filler",
+            module_id="geo.b",
+            entity_rows=[("e/b", "geo.x", "Other")],
+        )
+    )
+    original = loader.load(source)
+    original_key = _compose_cache_key("geo", [original, filler])
+    stat = original.db_path.stat()
+    if not replacement:
+        copy_path = shutil.copytree(source, tmp_path / "copy")
+        copy_db = copy_path / original.db_path.name
+        os.utime(copy_db, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+        assert (
+            _compose_cache_key("geo", [loader.load(copy_path), filler]) == original_key
+        )
+        return
+
+    first_store = compose_base_module_store(
+        domain="geo", loaded_packs=[original, filler]
+    )
+    first_store.close()
+
+    with closing(sqlite3.connect(original.db_path)) as connection, connection:
+        connection.execute(
+            "UPDATE entities SET canonical_name = 'Silver Foxes', canonical_name_norm = 'silver foxes'"
+        )
+        connection.execute(
+            "UPDATE names SET value = 'Silver Foxes', value_norm = 'silver foxes'"
+        )
+    os.utime(original.db_path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    assert original.db_path.stat().st_size == stat.st_size
+    assert original.db_path.stat().st_mtime_ns == stat.st_mtime_ns
+
+    new_pack = loader.load(source)
+    second_store = compose_base_module_store(
+        domain="geo", loaded_packs=[new_pack, filler]
+    )
+    try:
+        assert second_store.lookup_name_exact("silver foxes") == ["e/a"]
+        assert second_store.lookup_name_exact("copper finch") == []
+    finally:
+        second_store.close()
+
+
+def test_snapshot_rejects_live_wal_at_symlink_target(tmp_path: Path) -> None:
+    from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
+
+    db_path = tmp_path / "source.sqlite"
+    alias = tmp_path / "alias.sqlite"
+    try:
+        alias.symlink_to(db_path)
+    except (NotImplementedError, OSError):
+        pytest.skip("symlinks are unavailable")
+    with closing(sqlite3.connect(db_path)) as writer:
+        writer.execute("PRAGMA journal_mode=WAL")
+        writer.execute("CREATE TABLE catalogue(value TEXT)")
+        writer.commit()
+        writer.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        writer.execute("INSERT INTO catalogue VALUES ('new')")
+        writer.commit()
+        with pytest.raises(ValueError, match="active journal"):
+            SQLiteSnapshot.capture(alias)
+
+
+def test_composition_does_not_publish_if_a_source_changes_during_build(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from resolvekit.core.store import composed_sqlite
+
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))
+    loader = DataPackLoader()
+    packs = [
+        loader.load(
+            _make_datapack(
+                tmp_path / label,
+                module_id=f"geo.{label}",
+                entity_rows=[(f"e/{label}", "geo.x", label)],
+            )
+        )
+        for label in ("alpha", "beta")
+    ]
+    compose = composed_sqlite._build_composed_db
+
+    def change_after_copy(**kwargs):
+        result = compose(**kwargs)
+        with closing(sqlite3.connect(packs[0].db_path)) as writer, writer:
+            writer.execute("UPDATE names SET value = 'gamma'")
+        return result
+
+    monkeypatch.setattr(composed_sqlite, "_build_composed_db", change_after_copy)
+    with pytest.raises(ValueError, match="changed since verification"):
+        compose_base_module_store(domain="geo", loaded_packs=packs)
+    assert list((tmp_path / "cache" / "composed").iterdir()) == []
+
+
+def test_pack_open_keeps_a_legacy_relation_expiration(tmp_path: Path) -> None:
+    pack_path = _make_datapack(
+        tmp_path / "legacy",
+        module_id="geo.legacy",
+        entity_rows=[("e/a", "geo.x", "Alpha"), ("e/b", "geo.x", "Beta")],
+        relation_rows=[("e/a", "member_of", "e/b")],
+    )
+    db_path = pack_path / "entities.sqlite"
+    with closing(sqlite3.connect(db_path)) as connection, connection:
+        connection.execute("ALTER TABLE relations ADD COLUMN valid_until TEXT")
+        connection.execute("UPDATE relations SET valid_until = '2025-01-01'")
+    data = db_path.read_bytes()
+    pack = DataPackLoader().load(pack_path)
+    store = compose_base_module_store(domain="geo", loaded_packs=[pack])
+    try:
+        assert store.get_relations_as_of("e/a", "member_of", date(2024, 1, 1)) == [
+            "e/b"
+        ]
+        assert store.get_relations_as_of("e/a", "member_of", date(2025, 1, 1)) == []
+        assert (
+            store.get_reverse_relations("e/b", "member_of", as_of=date(2025, 1, 1))
+            == []
+        )
+        assert (
+            store.bulk_get_entities(["e/a"])["e/a"].relations[0].valid_until
+            == "2025-01-01"
+        )
+    finally:
+        store.close()
+    assert db_path.read_bytes() == data
 
 
 def test_concurrent_builds_do_not_corrupt_cache(

@@ -28,9 +28,10 @@ def connect_sqlite(
     row_factory: Any | None = None,
     busy_timeout_ms: int | None = None,
     pragmas: Sequence[str] = (),
+    uri: bool = False,
 ) -> Iterator[sqlite3.Connection]:
     """Open and close a SQLite connection with optional baseline pragmas."""
-    conn = sqlite3.connect(db_path, timeout=timeout)
+    conn = sqlite3.connect(db_path, timeout=timeout, uri=uri)
     try:
         if row_factory is not None:
             conn.row_factory = row_factory
@@ -61,7 +62,7 @@ def attached_db(
     conn: sqlite3.Connection,
     *,
     alias: str,
-    db_path: Path,
+    db_path: Path | str,
 ) -> Iterator[None]:
     """Attach and later detach a secondary SQLite database."""
     if SQLITE_IDENTIFIER_RE.fullmatch(alias) is None:

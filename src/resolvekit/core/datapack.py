@@ -1,7 +1,9 @@
 """DataPack loading and management."""
 
+import hashlib
 import importlib.metadata
 import json
+from functools import cached_property
 from pathlib import Path
 from typing import Any, Literal
 
@@ -12,6 +14,7 @@ from resolvekit.core.errors import (
     DataPackNormalizerVersionError,
     DataPackRuntimeVersionError,
 )
+from resolvekit.core.sqlite_snapshot import SQLiteSnapshot, file_generation
 
 # Canonical entity schema version written into every built datapack. All builder
 # paths (base_builder, packaging, build_continents) import this constant so a bump
@@ -36,6 +39,16 @@ def _is_version_below(actual: str, required: str) -> bool:
         return Version(actual) < Version(required)
     except InvalidVersion:
         return actual < required
+
+
+class PackContent(BaseModel):
+    """Stable identity of a verified catalogue artifact."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    module_id: str
+    datapack_id: str
+    content_digest: str = Field(pattern=r"^[a-f0-9]{64}$")
 
 
 class RemoteArtifactSpec(BaseModel):
@@ -276,9 +289,57 @@ class LoadedDataPack:
         self,
         metadata: DataPackMetadata,
         base_path: Path,
+        *,
+        metadata_path: Path | None = None,
+        metadata_generation: tuple[int, int, int, int, int] | None = None,
     ):
         self._metadata = metadata
         self._base_path = base_path
+        self._metadata_path = metadata_path
+        self._metadata_generation = metadata_generation
+
+    @cached_property
+    def sqlite_snapshot(self) -> SQLiteSnapshot:
+        return SQLiteSnapshot.capture(self.db_path)
+
+    @cached_property
+    def content(self) -> PackContent:
+        self.assert_unchanged()
+        metadata = self.metadata.model_dump(
+            mode="json",
+            exclude={
+                "build_timestamp",
+                "description",
+                "quality_metrics",
+                "checksums",
+                "remote_artifacts",
+                "distribution",
+                "artifacts",
+                "store_file",
+                "source_datasets",
+            },
+        )
+        payload = json.dumps(
+            {"metadata": metadata, "sqlite": self.sqlite_snapshot.digest},
+            sort_keys=True,
+        )
+        return PackContent(
+            module_id=self.module_id,
+            datapack_id=self.metadata.datapack_id,
+            content_digest=hashlib.sha256(payload.encode()).hexdigest(),
+        )
+
+    def assert_unchanged(self) -> None:
+        self.sqlite_snapshot.assert_unchanged()
+        if self._metadata_path is not None:
+            try:
+                current = file_generation(self._metadata_path.stat())
+            except FileNotFoundError as exc:
+                raise ValueError(
+                    f"Datapack metadata changed: {self._metadata_path}"
+                ) from exc
+            if current != self._metadata_generation:
+                raise ValueError(f"Datapack metadata changed: {self._metadata_path}")
 
     @property
     def metadata(self) -> DataPackMetadata:
@@ -354,7 +415,7 @@ class DataPackLoader:
         if not path.is_dir():
             raise FileNotFoundError(f"DataPack directory not found: {path}")
 
-        meta_path = path / "metadata.json"
+        meta_path = path.absolute() / "metadata.json"
         if not meta_path.exists():
             raise FileNotFoundError(f"Metadata not found: {meta_path}")
 
@@ -363,6 +424,7 @@ class DataPackLoader:
         # on-disk metadata.json lags the manifest still behave correctly.
         # Ad-hoc paths (fixtures, third-party clones) keep their on-disk
         # distribution verbatim.
+        metadata_generation = file_generation(meta_path.stat())
         metadata = DataPackMetadata.from_file(meta_path)
         metadata = _overlay_manifest_if_canonical(metadata, path)
 
@@ -413,15 +475,21 @@ class DataPackLoader:
                         f"Artifact '{artifact_type}' not found: {artifact_path}"
                     )
 
-        # Optional: validate checksums
-        if self._validate_checksums and metadata.checksums:
-            self._validate_artifact_checksums(effective_path, metadata)
+        loaded = LoadedDataPack(
+            metadata,
+            effective_path,
+            metadata_path=meta_path,
+            metadata_generation=metadata_generation,
+        )
+        # Remote readiness can use a stat-based sidecar. Compare the verified
+        # bytes with the declared digest before building a catalogue from them.
+        if self._validate_checksums and (
+            metadata.checksums or metadata.remote_artifacts
+        ):
+            self._validate_artifact_checksums(loaded)
+        return loaded
 
-        return LoadedDataPack(metadata=metadata, base_path=effective_path)
-
-    def _validate_artifact_checksums(
-        self, base_path: Path, metadata: DataPackMetadata
-    ) -> None:
+    def _validate_artifact_checksums(self, loaded: LoadedDataPack) -> None:
         """Validate artifact checksums match metadata.
 
         For remote packs, expected checksums come from
@@ -429,6 +497,8 @@ class DataPackLoader:
         the flat ``checksums`` dict. Both sources reference the same on-disk
         filenames (sqlite at ``store_file``, others at ``artifacts[type]``).
         """
+        metadata = loaded.metadata
+        base_path = loaded.base_path
         expected: dict[str, str] = {}
         if metadata.remote_artifacts:
             expected.update(
@@ -462,7 +532,11 @@ class DataPackLoader:
             if path is None or not path.exists():
                 continue
 
-            actual_hash = _chunked_sha256(path)
+            actual_hash = (
+                loaded.sqlite_snapshot.digest
+                if artifact_type == "sqlite"
+                else _chunked_sha256(path)
+            )
             if actual_hash != expected_hash:
                 raise ValueError(
                     f"Checksum mismatch for {artifact_type}: "

@@ -83,8 +83,11 @@ def _build_domain_stores(
             continue
         if pack_id not in domain_stores:
             continue
+        loaded.assert_unchanged()
         domain_stores[pack_id].append(
-            SQLiteEntityStore(loaded.db_path, tuning=sqlite_tuning)
+            SQLiteEntityStore(
+                loaded.db_path, tuning=sqlite_tuning, snapshot=loaded.sqlite_snapshot
+            )
         )
         domain_overlay_policies[pack_id].append(
             OverlayPolicy(allow_new_entities=loaded.metadata.allow_new_entities)

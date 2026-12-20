@@ -322,21 +322,10 @@ def prepare_augment_pack(
     # Collect base module dirs and IDs from loaded_modules.
     base_dirs: list[Path] = []
     base_module_ids: list[str] = []
-    base_identity: list[tuple[str, str, int, float]] = []
-    for _pack_id, modules in loaded_modules.items():
-        for m in modules:
-            base_dirs.append(m.base_path)
-            base_module_ids.append(m.module_id)
-            db = m.db_path
-            stat = db.stat() if db.exists() else None
-            base_identity.append(
-                (
-                    m.module_id,
-                    m.metadata.datapack_id,
-                    stat.st_size if stat else 0,
-                    stat.st_mtime if stat else 0.0,
-                )
-            )
+    base_packs = loaded_modules[domain]
+    for pack in base_packs:
+        base_dirs.append(pack.base_path)
+        base_module_ids.append(pack.module_id)
 
     records = read_records(data)
 
@@ -376,7 +365,7 @@ def prepare_augment_pack(
         link_on=link_on,
         on_miss=on_miss,
         cache=cache,
-        cache_extra={"base_identity": base_identity},
+        base_packs=base_packs,
     )
 
     return AugmentPrep(

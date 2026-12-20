@@ -9,7 +9,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast
 
-from resolvekit.core.datapack import ENTITY_SCHEMA_VERSION, NORMALIZER_VERSION, DataPackMetadata
+from resolvekit.core.datapack import (
+    ENTITY_SCHEMA_VERSION,
+    NORMALIZER_VERSION,
+    DataPackMetadata,
+)
+from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
 from resolvekit.shared.build.schema import SCHEMA_SQL
 
 if TYPE_CHECKING:
@@ -324,19 +329,33 @@ class BaseDataPackBuilder:
             allow_new_entities=allow_new_entities,
         )
 
-    def _open_base_stores(self, base_paths: Sequence[str | Path]) -> None:
+    def _open_base_stores(
+        self, base_paths: Sequence[str | Path | SQLiteSnapshot]
+    ) -> None:
         """Open read-only stores for a base module composition."""
         from resolvekit.core.store import CompositeStore
         from resolvekit.core.store.sqlite import SQLiteEntityStore, SQLiteTuning
 
         single_conn_tuning = SQLiteTuning(pool_size=1)
-        stores = [
-            SQLiteEntityStore(
-                Path(base_path) / _read_store_file(Path(base_path)),
-                tuning=single_conn_tuning,
-            )
-            for base_path in base_paths
-        ]
+        stores: list[EntityStore] = []
+        try:
+            for base_path in base_paths:
+                snapshot = (
+                    base_path
+                    if isinstance(base_path, SQLiteSnapshot)
+                    else SQLiteSnapshot.capture(
+                        Path(base_path) / _read_store_file(Path(base_path))
+                    )
+                )
+                stores.append(
+                    SQLiteEntityStore(
+                        snapshot.path, tuning=single_conn_tuning, snapshot=snapshot
+                    )
+                )
+        except BaseException:
+            for store in stores:
+                store.close()
+            raise
         if not stores:
             raise ValueError("base_paths must not be empty")
         if len(stores) == 1:

@@ -7,20 +7,24 @@ from __future__ import annotations
 
 import itertools
 import re
+import shutil
 import unicodedata
 from pathlib import Path
 from typing import Any, NamedTuple
 
 from resolvekit.core.byod.cache import (
-    byod_cache_key,
+    BuildTally,
+    byod_build_identity,
+    cache_key_for_build,
     cached_pack_dir,
     commit_build,
-    is_cache_hit,
     prepare_build_dir,
-    read_tally,
-    write_tally,
+    read_cached_tally,
+    write_cache_manifest,
 )
-from resolvekit.core.byod.intake import ByodRecord, RecordSchema
+from resolvekit.core.byod.intake import RecordSchema
+from resolvekit.core.datapack import DataPackLoader, LoadedDataPack
+from resolvekit.core.linking.base_linker import BaseLinker
 
 # ---------------------------------------------------------------------------
 # Custom build-time normalizer
@@ -131,7 +135,7 @@ def build_byod_pack(
     link_on: list[str] | None = None,
     on_miss: str = "skip",
     cache: bool = True,
-    cache_extra: dict[str, Any] | None = None,
+    base_packs: list[LoadedDataPack] | None = None,
 ) -> ByodBuildOutcome:
     """Build a BYOD DataPack directory from normalised records.
 
@@ -155,8 +159,7 @@ def build_byod_pack(
             that don't link.
         cache: Whether to cache the built pack.  ``False`` builds to a fresh
             temp dir kept for the resolver's lifetime.
-        cache_extra: Optional extra context included in the cache key (e.g.
-            base-identity tuples for overlay packs).
+        base_packs: Already loaded base artifact snapshots, in lookup order.
 
     Returns:
         A ``ByodBuildOutcome`` with the pack directory and tally counters.
@@ -167,38 +170,34 @@ def build_byod_pack(
         "link_on": resolved_link_on,
         "on_miss": on_miss,
         "pack_type": pack_type,
+        "base_module_ids": base_module_ids or [],
     }
 
-    base_identity: list[tuple[str, str, int, float]] | None = None
-    if cache_extra and "base_identity" in cache_extra:
-        base_identity = cache_extra["base_identity"]
+    if base_packs is None:
+        loader = DataPackLoader()
+        base_packs = [loader.load(path) for path in base_paths or ()]
+    for pack in base_packs:
+        pack.assert_unchanged()
 
-    key = byod_cache_key(
+    identity = byod_build_identity(
         records=records,
         schema=schema,
         domain=domain,
         namespace=namespace,
         pack_type=pack_type,
         options=key_options,
-        base_identity=base_identity,
+        base_identity=[pack.content for pack in base_packs],
     )
+    key = cache_key_for_build(identity)
 
-    # Cache hit — return the existing directory without rebuilding.
     if cache:
         hit_dir = cached_pack_dir(key)
-        if is_cache_hit(hit_dir):
-            t = read_tally(hit_dir)
-            return ByodBuildOutcome(
-                pack_dir=hit_dir,
-                linked=t.get("linked", 0),
-                minted=t.get("minted", 0),
-                skipped=t.get("skipped", 0),
-                ambiguous=t.get("ambiguous", 0),
-                errors=[],
-            )
+        tally = read_cached_tally(hit_dir, key, len(records))
+        if tally is not None:
+            for pack in base_packs:
+                pack.assert_unchanged()
+            return ByodBuildOutcome(hit_dir, *_report_fields(tally))
 
-    # Prepare a build directory (temp sibling for cache=True, or system-temp
-    # directory for cache=False).
     build_dir, final_dir = prepare_build_dir(key, cache=cache)
 
     try:
@@ -208,53 +207,43 @@ def build_byod_pack(
             domain=domain,
             namespace=namespace,
             pack_type=pack_type,
-            base_paths=base_paths,
+            base_packs=base_packs,
             base_module_ids=base_module_ids,
             resolved_link_on=resolved_link_on,
             on_miss=on_miss,
             build_dir=build_dir,
-            cache_key=key,
+            identity=identity,
         )
-    except Exception:
-        import shutil
+        if final_dir is None:
+            for pack in base_packs:
+                pack.assert_unchanged()
+            return ByodBuildOutcome(build_dir, *_report_fields(tally))
 
+        write_cache_manifest(build_dir, key, tally)
+        for pack in base_packs:
+            pack.assert_unchanged()
+        commit_build(build_dir, final_dir)
+        winner = read_cached_tally(final_dir, key, len(records))
+        if winner is None:
+            raise ValueError(f"Published BYOD cache entry is missing: {final_dir}")
+        for pack in base_packs:
+            pack.assert_unchanged()
+        return ByodBuildOutcome(final_dir, *_report_fields(winner))
+    except BaseException:
         shutil.rmtree(build_dir, ignore_errors=True)
         raise
+    finally:
+        if final_dir is not None:
+            shutil.rmtree(build_dir, ignore_errors=True)
 
-    if cache and final_dir is not None:
-        write_tally(
-            build_dir,
-            linked=tally.linked,
-            minted=tally.minted,
-            skipped=tally.skipped,
-            ambiguous=tally.ambiguous,
-        )
-        commit_build(build_dir, final_dir)
-        pack_dir = final_dir
-    else:
-        pack_dir = build_dir
 
-    return ByodBuildOutcome(
-        pack_dir=pack_dir,
-        linked=tally.linked,
-        minted=tally.minted,
-        skipped=tally.skipped,
-        ambiguous=tally.ambiguous,
-        errors=tally.errors,
-    )
+def _report_fields(tally: BuildTally) -> tuple[int, int, int, int, list[str]]:
+    return tally.linked, tally.minted, tally.skipped, tally.ambiguous, tally.errors
 
 
 # ---------------------------------------------------------------------------
 # Internal build runner
 # ---------------------------------------------------------------------------
-
-
-class _Tally(NamedTuple):
-    linked: int
-    minted: int
-    skipped: int
-    ambiguous: int
-    errors: list[str]
 
 
 def _run_build(
@@ -264,141 +253,150 @@ def _run_build(
     domain: str,
     namespace: str,
     pack_type: str,
-    base_paths: list[Path] | None,
+    base_packs: list[LoadedDataPack],
     base_module_ids: list[str] | None,
     resolved_link_on: list[str],
     on_miss: str,
     build_dir: Path,
-    cache_key: str,
-) -> _Tally:
+    identity: str,
+) -> BuildTally:
     """Execute the build inside *build_dir* and return tallies."""
-    is_augment = pack_type == "overlay" and bool(base_paths)
+    is_augment = pack_type == "overlay" and bool(base_packs)
 
     builder_cls = _builder_class(domain)
-    builder = builder_cls(output_dir=build_dir)
-
-    if is_augment:
-        assert base_paths is not None
-        builder.set_base_modules(base_paths)
-        # Pre-compute valid code systems before the row loop.
-        assert builder._base_store is not None
-        valid_systems: frozenset[str] | None = builder._base_store.code_systems()
-    else:
-        # Pure-mint: wire only the normalizer (no base store needed).
+    with builder_cls(output_dir=build_dir) as builder:
         builder._normalizer = _domain_normalizer(domain)
-        valid_systems = None
 
-    builder.create_database()
+        if is_augment:
+            builder._open_base_stores([pack.sqlite_snapshot for pack in base_packs])
+            builder._linker = BaseLinker()
+            assert builder._base_store is not None
+            valid_systems: frozenset[str] | None = builder._base_store.code_systems()
+        else:
+            valid_systems = None
 
-    linked = 0
-    minted = 0
-    skipped = 0
-    ambiguous = 0
-    errors: list[str] = []
+        builder.create_database()
 
-    # Auto-sequence counter for rows without an id.
-    counter = itertools.count()
+        linked = 0
+        minted = 0
+        skipped = 0
+        ambiguous = 0
+        errors: list[str] = []
 
-    for row_index, row in enumerate(records):
-        record: ByodRecord = schema.row_to_record(row, normalizer=builder._normalizer)
-
-        # Determine the entity_id seed.
-        seed = (
-            record.entity_id_seed
-            if record.entity_id_seed is not None
-            else str(next(counter))
+        # Auto-sequence counter for rows without an id.
+        reserved_seeds = (
+            {
+                seed
+                for row in records
+                if (seed := schema.entity_id_seed(row)) is not None
+            }
+            if pack_type == "base"
+            else set()
         )
-        mint_entity_id = f"{namespace}/{seed}"
+        counter = (
+            str(index)
+            for index in itertools.count()
+            if str(index) not in reserved_seeds
+        )
 
-        # Guard: minting requires a non-empty name. Raise early so the error
-        # message names the row and column rather than surfacing an opaque
-        # RuntimeError from the builder internals.
-        canonical_name = record.canonical_name
-        if canonical_name is None and not resolved_link_on:
-            name_cols = schema.names
-            col_hint = name_cols[0] if len(name_cols) == 1 else str(name_cols)
-            raise ValueError(
-                f"record {row_index}: {col_hint!r} is empty — "
-                "every record must have a non-empty name"
+        for row_index, row in enumerate(records):
+            record = schema.row_to_record(row, normalizer=builder._normalizer)
+
+            # Determine the entity_id seed.
+            seed = (
+                record.entity_id_seed
+                if record.entity_id_seed is not None
+                else next(counter)
+            )
+            mint_entity_id = f"{namespace}/{seed}"
+
+            # Guard: minting requires a non-empty name. Raise early so the error
+            # message names the row and column rather than surfacing an opaque
+            # RuntimeError from the builder internals.
+            canonical_name = record.canonical_name
+            if canonical_name is None and not resolved_link_on:
+                name_cols = schema.names
+                col_hint = name_cols[0] if len(name_cols) == 1 else str(name_cols)
+                raise ValueError(
+                    f"record {row_index}: {col_hint!r} is empty — "
+                    "every record must have a non-empty name"
+                )
+
+            # Normalise canonical name for the "name" strategy.
+            name_value_norm: str | None = None
+            if canonical_name is not None:
+                name_value_norm = builder._normalizer.normalize_name(canonical_name)
+
+            # Preserve link_on order; include a key only when it is the "name"
+            # sentinel or the record actually carries a value for that code system.
+            link_keys: list[str] = [
+                s for s in resolved_link_on if s == "name" or s in record.codes
+            ]
+
+            # Build the alias names list.
+            names: list[dict[str, Any]] = [
+                {
+                    "name_kind": "alias",
+                    "value": alias,
+                    "value_norm": builder._normalizer.normalize_name(alias),
+                    "is_preferred": False,
+                }
+                for alias in record.aliases
+            ]
+
+            # Pass raw record.codes; link_and_add and storage layers normalize independently.
+            result = builder.link_and_add(
+                codes=record.codes,
+                names=names if names else None,
+                attrs=record.attrs if record.attrs else None,
+                canonical_name=canonical_name,
+                entity_type=record.entity_type or domain,
+                link_keys=link_keys,
+                name_value_norm=name_value_norm,
+                valid_systems=valid_systems,
+                on_miss=on_miss,
+                mint_entity_id=mint_entity_id,
             )
 
-        # Normalise canonical name for the "name" strategy.
-        name_value_norm: str | None = None
-        if canonical_name is not None:
-            name_value_norm = builder._normalizer.normalize_name(canonical_name)
-
-        # Preserve link_on order; include a key only when it is the "name"
-        # sentinel or the record actually carries a value for that code system.
-        link_keys: list[str] = [
-            s for s in resolved_link_on if s == "name" or s in record.codes
-        ]
-
-        # Build the alias names list.
-        names: list[dict[str, Any]] = [
-            {
-                "name_kind": "alias",
-                "value": alias,
-                "value_norm": builder._normalizer.normalize_name(alias),
-                "is_preferred": False,
-            }
-            for alias in record.aliases
-        ]
-
-        # Pass raw record.codes; link_and_add and storage layers normalize independently.
-        result = builder.link_and_add(
-            codes=record.codes,
-            names=names if names else None,
-            attrs=record.attrs if record.attrs else None,
-            canonical_name=canonical_name,
-            entity_type=record.entity_type or domain,
-            link_keys=link_keys,
-            name_value_norm=name_value_norm,
-            valid_systems=valid_systems,
-            on_miss=on_miss,
-            mint_entity_id=mint_entity_id,
-        )
-
-        if result.is_success:
-            # Minted entities have entity_id == mint_entity_id; otherwise linked.
-            if result.entity_id == mint_entity_id:
-                minted += 1
+            if result.is_success:
+                # Minted entities have entity_id == mint_entity_id; otherwise linked.
+                if result.entity_id == mint_entity_id:
+                    minted += 1
+                else:
+                    linked += 1
+            elif result.status == "ambiguous":
+                ambiguous += 1
             else:
-                linked += 1
-        elif result.status == "ambiguous":
-            ambiguous += 1
+                # not_found / invalid_key with on_miss="skip"
+                skipped += 1
+
+        builder.finalize()
+
+        # Write metadata appropriate to the pack type.
+        # Overlay ids embed a content-hash suffix so that two overlays in the same
+        # namespace get distinct module_ids and can coexist in _load_and_separate_datapacks
+        # (which keys overlay_packs by module_id; without the suffix the second overlay
+        # silently overwrites the first).  Same content → same key → same id, so caching
+        # still works.  Base packs keep the plain "<namespace>-byod" id (the caller
+        # controls namespace and intentionally reuses that id across base rebuilds).
+        if pack_type == "overlay":
+            datapack_id = f"{namespace}-byod-{identity[:12]}"
+            builder.build_overlay_metadata(
+                datapack_id=datapack_id,
+                source_datasets=[namespace],
+                link_keys=resolved_link_on,
+                base_module_ids=base_module_ids or [],
+                allow_new_entities=True,
+            )
         else:
-            # not_found / invalid_key with on_miss="skip"
-            skipped += 1
+            datapack_id = f"{namespace}-byod"
+            builder.build_metadata(
+                datapack_id=datapack_id,
+                source_datasets=[namespace],
+                module_id=namespace,
+            )
 
-    builder.finalize()
-
-    # Write metadata appropriate to the pack type.
-    # Overlay ids embed a content-hash suffix so that two overlays in the same
-    # namespace get distinct module_ids and can coexist in _load_and_separate_datapacks
-    # (which keys overlay_packs by module_id; without the suffix the second overlay
-    # silently overwrites the first).  Same content → same key → same id, so caching
-    # still works.  Base packs keep the plain "<namespace>-byod" id (the caller
-    # controls namespace and intentionally reuses that id across base rebuilds).
-    if pack_type == "overlay":
-        datapack_id = f"{namespace}-byod-{cache_key[:12]}"
-        builder.build_overlay_metadata(
-            datapack_id=datapack_id,
-            source_datasets=[namespace],
-            link_keys=resolved_link_on,
-            base_module_ids=base_module_ids or [],
-            allow_new_entities=True,
-        )
-    else:
-        datapack_id = f"{namespace}-byod"
-        builder.build_metadata(
-            datapack_id=datapack_id,
-            source_datasets=[namespace],
-            module_id=namespace,
-        )
-
-    builder.close()
-
-    return _Tally(
+    return BuildTally(
         linked=linked,
         minted=minted,
         skipped=skipped,

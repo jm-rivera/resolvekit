@@ -42,6 +42,9 @@ r.entity(sku="abc").entity_id      # 'custom/w1'
 | `entity_type` | Column name to read the type from each row, or a literal string to stamp on every entity | No |
 | `namespace` | Override the entity-ID prefix (defaults to `domain`) | No |
 
+Standalone builds reserve explicit IDs before assigning sequential IDs. For
+example, if any row supplies ID `0`, the first row without an ID receives `1`.
+
 **`codes` — list vs dict form.** Pass a list when the column name is also the system
 name you want to query by:
 
@@ -118,6 +121,13 @@ to the same entity.
 | `return_report` | If `True`, returns an `AugmentResult` instead of the resolver directly |
 
 `AugmentResult` fields: `resolver`, `linked`, `minted`, `skipped`, `ambiguous`, `errors`.
+
+The BYOD build cache checks the contents of source datapacks and verifies the
+saved build report before reuse. An unchanged copy of a source pack can reuse
+the same build. If a cached entry is incomplete, the error identifies its
+directory. Pass `cache=False` to build a fresh pack while leaving that entry
+available for inspection. Keep SQLite source packs finalized before loading
+them. Finish writes, checkpoint the WAL if used, and close the writer.
 
 **`link_on="name"`.** Canonical-name matching needs at least one of `add_aliases` or
 `add_codes` so augment can identify which column holds the name to match.

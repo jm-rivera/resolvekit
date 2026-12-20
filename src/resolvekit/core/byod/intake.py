@@ -36,6 +36,7 @@ class ByodRecord:
     codes: dict[str, str]
     attrs: dict[str, Any]
     entity_type: str | None
+    lookup_codes: dict[str, str] | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -200,6 +201,7 @@ class RecordSchema:
     attrs: list[str] | Literal["rest"] | None
     entity_type: str | None
     entity_type_is_literal: bool
+    lookup_codes: dict[str, str] | None = None
 
     @classmethod
     def resolve(
@@ -214,6 +216,7 @@ class RecordSchema:
         entity_type: str | None = None,
         columns: dict[str, str] | None = None,
         known_systems: frozenset[str] = frozenset(),
+        lookup_codes: dict[str, str] | None = None,
     ) -> RecordSchema:
         """Resolve a ``RecordSchema`` from user-supplied role arguments.
 
@@ -331,6 +334,14 @@ class RecordSchema:
                 if col in known_systems:
                     codes_dict[col] = col
 
+        if lookup_codes is not None:
+            for system, column in lookup_codes.items():
+                if avail and column not in avail:
+                    raise ValueError(
+                        f"lookup codes column {column!r} (for system {system!r}) "
+                        f"not found in records. Available columns: {sorted(avail)}"
+                    )
+
         # Resolve entity_type
         et_is_literal = False
         et_value = entity_type
@@ -351,11 +362,19 @@ class RecordSchema:
             id=id,
             names=name_cols,
             aliases=alias_cols,
-            codes=codes_dict,
+            codes=dict(sorted(codes_dict.items())),
             attrs=resolved_attrs,
             entity_type=et_value,
             entity_type_is_literal=et_is_literal,
+            lookup_codes=(
+                dict(sorted(lookup_codes.items())) if lookup_codes is not None else None
+            ),
         )
+
+    def entity_id_seed(self, row: dict[str, Any]) -> str | None:
+        """Read an explicit seed from the ID column or a keyed input record."""
+        value = row.get(self.id if self.id is not None else "__id__")
+        return None if _is_empty(value) else str(value)
 
     def row_to_record(self, row: dict[str, Any], *, normalizer: Any) -> ByodRecord:
         """Convert one raw row dict into a ``ByodRecord``.
@@ -371,17 +390,7 @@ class RecordSchema:
         Returns:
             A ``ByodRecord`` ready for the builder.
         """
-        # entity_id seed
-        seed: str | None = None
-        if self.id is not None:
-            raw_id = row.get(self.id)
-            if not _is_empty(raw_id):
-                seed = str(raw_id)
-        elif "__id__" in row:
-            # dict-input key injected by read_records
-            raw_id = row["__id__"]
-            if not _is_empty(raw_id):
-                seed = str(raw_id)
+        seed = self.entity_id_seed(row)
 
         # canonical name — first non-empty name column wins
         canonical_name: str | None = None
@@ -405,10 +414,20 @@ class RecordSchema:
             if not _is_empty(val):
                 codes[system] = str(val)
 
+        lookup_values: dict[str, str] | None = None
+        if self.lookup_codes is not None:
+            lookup_values = {}
+            for system, column in self.lookup_codes.items():
+                value = row.get(column)
+                if not _is_empty(value):
+                    lookup_values[system] = str(value)
+
         # attrs
         spoken_for: set[str] = (
             set(self.names) | set(self.aliases) | set(self.codes.values()) | {"__id__"}
         )
+        if self.lookup_codes is not None:
+            spoken_for.update(self.lookup_codes.values())
         if self.id is not None:
             spoken_for.add(self.id)
         if self.entity_type is not None and not self.entity_type_is_literal:
@@ -416,7 +435,8 @@ class RecordSchema:
 
         raw_attrs: dict[str, Any] = {}
         if self.attrs == "rest":
-            for col, val in row.items():
+            for col in sorted(row):
+                val = row[col]
                 if col not in spoken_for and not _is_empty(val):
                     raw_attrs[col] = val
         elif self.attrs is not None:
@@ -442,6 +462,7 @@ class RecordSchema:
             codes=codes,
             attrs=raw_attrs,
             entity_type=entity_type,
+            lookup_codes=lookup_values,
         )
 
 
