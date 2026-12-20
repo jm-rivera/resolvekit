@@ -38,6 +38,7 @@ jobs:
           echo "RESOLVEKIT_OFFLINE=1" >> "$GITHUB_ENV"
 
       - name: Run benchmark
+        id: evaluate
         env:
           PYTHONUNBUFFERED: "1"
         run: uv run --no-sync python -m benchmarks
@@ -48,6 +49,7 @@ jobs:
         run: uv run --no-sync python -m scripts.benchmark.check_eval_gate
 
       - name: Upload results
+        if: ${{ !cancelled() && steps.evaluate.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
           name: benchmark-results
@@ -57,4 +59,5 @@ jobs:
           retention-days: 30
 
       - name: Publish job summary
+        if: ${{ !cancelled() && steps.evaluate.outcome == 'success' }}
         run: cat benchmarks/results/latest.md >> "$GITHUB_STEP_SUMMARY"

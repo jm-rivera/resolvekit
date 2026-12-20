@@ -593,3 +593,18 @@ class TestSQLiteEntityStore:
         store = SQLiteEntityStore(db_path)
         result = store.relation_types()
         assert result == frozenset()
+
+
+def test_code_systems_listing_handles_repeated_keys_and_empty_table(test_db):
+    from resolvekit.core.store.sqlite import SQLiteEntityStore
+
+    with sqlite3.connect(test_db) as conn:
+        conn.execute("INSERT INTO codes VALUES ('other','iso2','AA','aa')")
+    store = SQLiteEntityStore(test_db)
+    try:
+        assert store.code_systems() == {"iso2", "iso3"}
+        with sqlite3.connect(test_db) as conn:
+            conn.execute("DELETE FROM codes")
+        assert store.code_systems() == frozenset()
+    finally:
+        store.close()

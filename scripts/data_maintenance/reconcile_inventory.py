@@ -24,6 +24,12 @@ def validate_plan(
 ) -> None:
     """Check all owners and parent levels before changing any database."""
     planned = dict(owners)
+    elstat_codes = {
+        row["id"]: row["codes"]["elstat"]
+        for changes in modules.values()
+        for row in changes
+        if "elstat" in row.get("codes", {})
+    }
     for module, changes in modules.items():
         for row in changes:
             key = row["id"]
@@ -91,6 +97,7 @@ def validate_plan(
                 }
                 if (
                     (module, parent_module) not in allowed
+                    or elstat_codes.get(parent, parent_code) != parent_code
                     or len(code) != len(parent_code) + 2
                     or not code.startswith(parent_code)
                     or (module == parent_module and parent not in owners)

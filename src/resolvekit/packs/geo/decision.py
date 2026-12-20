@@ -4,6 +4,7 @@ from typing import override
 
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
 from resolvekit.core.explain import TraceSink
+from resolvekit.core.explain.events import EventType, TraceEvent
 from resolvekit.core.model import (
     Candidate,
     MatchTier,
@@ -11,6 +12,7 @@ from resolvekit.core.model import (
     ReasonCode,
     ResolutionContext,
     ResolutionResult,
+    ResolutionStatus,
 )
 
 
@@ -94,6 +96,23 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
         dominant city (high prominence) can clear the gap while equal-prominence
         pairs still stay AMBIGUOUS.  All other cases use the parent logic unchanged.
         """
+        if len(candidates) > 1 and self._unrated_alias_collision(candidates):
+            # A missing prominence signal is scored neutrally. It cannot
+            # establish dominance over a known canonical local name.
+            ranked = sorted(
+                candidates, key=lambda c: c.scores.calibrated_score, reverse=True
+            )
+            result = ResolutionResult(
+                status=ResolutionStatus.AMBIGUOUS,
+                candidates=self._make_summaries(ranked),
+                reasons=(ReasonCode.AMBIGUOUS_LOW_GAP,),
+            )
+            trace.emit(
+                TraceEvent(
+                    event_type=EventType.DECIDED, data={"status": result.status.value}
+                )
+            )
+            return result
         if candidates and self._all_city_admin(candidates):
             original_min_gap = self._min_gap
             self._min_gap = self._city_admin_min_gap
@@ -102,6 +121,30 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
             finally:
                 self._min_gap = original_min_gap
         return super().decide(query, context, candidates, trace)
+
+    def _unrated_alias_collision(self, candidates: list[Candidate]) -> bool:
+        top = max(candidates, key=lambda c: c.scores.calibrated_score)
+        if (
+            (_hierarchy_rank(top) or 1.0) > _CITY_RANK
+            or getattr(top.features, "candidate_prominence", None) is not None
+            or any(e.match_tier == MatchTier.EXACT_CODE for e in top.sources)
+            or not any(
+                e.matched_field == "name.alias" and e.match_tier == MatchTier.EXACT_NAME
+                for e in top.sources
+            )
+        ):
+            return False
+        return any(
+            c.entity_id != top.entity_id
+            and c.scores.calibrated_score >= self._confidence_threshold
+            and (_hierarchy_rank(c) or 1.0) <= _CITY_RANK
+            and any(
+                e.matched_field == "name.canonical"
+                and e.match_tier == MatchTier.EXACT_NAME
+                for e in c.sources
+            )
+            for c in candidates
+        )
 
     def _all_city_admin(self, candidates: list[Candidate]) -> bool:
         """Return True when every candidate is a city or admin2-and-below entity."""

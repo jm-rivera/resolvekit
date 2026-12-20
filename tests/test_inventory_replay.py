@@ -57,3 +57,30 @@ def test_inventory_coverage():
     assert counts["org"] == 6
     assert counts["coordinates"] == 4431
     assert len({r["id"] for r in rows if r["op"] in {"add", "org"}}) == 5105
+
+
+def test_register_parent_code_matches_planned_parent_id():
+    parent = {
+        "op": "add",
+        "id": "wikidataId/Q2",
+        "parent": "wikidataId/Q1",
+        "name": "Unit",
+        "lang": "en",
+        "source": "elstat_2026",
+        "reference": "230301",
+        "codes": {"elstat": "230301"},
+        "attrs": {"elstat_parent": "2303"},
+    }
+    child = parent | {
+        "id": "wikidataId/Q3",
+        "parent": parent["id"],
+        "name": "Settlement",
+        "reference": "24040101",
+        "codes": {"elstat": "24040101"},
+        "attrs": {"elstat_parent": "240401"},
+    }
+    with pytest.raises(ValueError, match="ELSTAT hierarchy"):
+        validate_plan(
+            {"geo.admin5": [child], "geo.admin4": [parent]},
+            {"wikidataId/Q1": "geo.admin2"},
+        )

@@ -117,3 +117,64 @@ class TestGeoResolvedReason:
 
         assert result.status == ResolutionStatus.RESOLVED
         assert result.entity_id == "geo/Springfield_IL"
+
+
+def test_unrated_local_alias_cannot_displace_canonical_name():
+    from resolvekit.core.explain import NullTraceSink
+    from resolvekit.core.model import (
+        Candidate,
+        CandidateEvidence,
+        MatchTier,
+        NormalizedText,
+        Query,
+        ResolutionContext,
+        ResolutionStatus,
+        RetrievalSummary,
+        ScoreSummary,
+    )
+    from resolvekit.packs.geo.decision import GeoDecisionPolicy
+    from resolvekit.packs.geo.features import GeoFeaturesV1
+
+    def candidate(key, field, score, prominence):
+        return Candidate(
+            entity_id=key,
+            sources=[
+                CandidateEvidence(
+                    entity_id=key,
+                    source_name="geo_exact_name",
+                    raw_score=1,
+                    matched_field=field,
+                    match_tier=MatchTier.EXACT_NAME,
+                )
+            ],
+            retrieval=RetrievalSummary(best_source="geo_exact_name"),
+            features=GeoFeaturesV1(
+                exact_name_hit=True,
+                hierarchy_rank=0.35,
+                candidate_prominence=prominence,
+            ),
+            scores=ScoreSummary(raw_score=score, calibrated_score=score),
+        )
+
+    query = Query(
+        raw_text="Town", normalized=NormalizedText(original="Town", normalized="town")
+    )
+    policy = GeoDecisionPolicy()
+    canonical = candidate("geo/1", "name.canonical", 0.82, 0.0)
+    alias = candidate("geo/2", "name.alias", 0.92, None)
+    result = policy.decide(
+        query, ResolutionContext(), [canonical, alias], NullTraceSink()
+    )
+    assert result.status == ResolutionStatus.AMBIGUOUS
+    assert {c.entity_id for c in result.candidates} == {"geo/1", "geo/2"}
+    assert (
+        policy.decide(query, ResolutionContext(), [alias], NullTraceSink()).entity_id
+        == "geo/2"
+    )
+    rated = candidate("geo/2", "name.alias", 0.92, 1.0)
+    assert (
+        policy.decide(
+            query, ResolutionContext(), [canonical, rated], NullTraceSink()
+        ).entity_id
+        == "geo/2"
+    )

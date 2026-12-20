@@ -492,7 +492,17 @@ class SQLiteEntityStore(EntityStore):
 
     def code_systems(self) -> frozenset[str]:
         with self._connection() as conn:
-            rows = conn.execute("SELECT DISTINCT system FROM codes").fetchall()
+            # Jump to the next key in idx_codes_lookup. DISTINCT scans every
+            # code in a large composed pack for each explicit lookup.
+            rows = conn.execute("""
+                WITH RECURSIVE systems(system) AS (
+                    SELECT min(system) FROM codes
+                    UNION ALL
+                    SELECT (SELECT min(c.system) FROM codes c WHERE c.system > s.system)
+                    FROM systems s WHERE s.system IS NOT NULL
+                )
+                SELECT system FROM systems WHERE system IS NOT NULL
+            """).fetchall()
             return frozenset(r["system"] for r in rows)
 
     @override

@@ -11,7 +11,7 @@ from resolvekit.core.model import (
     ReasonCode,
 )
 from resolvekit.shared.sources.code_helpers import (
-    EXPLICIT_CODE_SYSTEMS,
+    EXPLICIT_CODE_PACKS,
     evidence_from_code_hits,
 )
 
@@ -66,7 +66,7 @@ class OrgExactCodeSource(CandidateSource):
                 [
                     hit
                     for hit in ctx.store.lookup_code_any(text)
-                    if hit[1] not in EXPLICIT_CODE_SYSTEMS
+                    if EXPLICIT_CODE_PACKS.get(hit[1]) != "org"
                 ],
                 source_name=self.name,
                 matched_value=ctx.query.raw_text,

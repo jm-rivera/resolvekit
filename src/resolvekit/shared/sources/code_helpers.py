@@ -4,7 +4,7 @@ from resolvekit.core.model import CandidateEvidence, MatchTier
 
 # A publisher's short code can also be a country, agency or common word.
 # Resolve these only when the caller identifies the code system.
-EXPLICIT_CODE_SYSTEMS = frozenset({"wb:ids:counterpart", "fec:party", "elstat"})
+EXPLICIT_CODE_PACKS = {"wb:ids:counterpart": "org", "fec:party": "org", "elstat": "geo"}
 
 
 def evidence_from_code_hits(

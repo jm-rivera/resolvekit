@@ -155,3 +155,35 @@ def test_registry_codes_require_a_system_for_colliding_values():
             resolver.resolve(cik, from_system="sec:cik", as_result=True).entity_id
             == "figi/BBG019C1BQS3"
         )
+
+
+def test_custom_registry_collision_preserved_on_code_conversion():
+    with resolvekit.Resolver.from_records(
+        [
+            {"name": "First", "party": "COM", "country": None},
+            {"name": "Second", "party": None, "country": "COM"},
+        ],
+        name="name",
+        codes={"fec:party": "party", "iso3": "country"},
+        cache=False,
+    ) as resolver:
+        assert resolver.resolve("COM", as_result=True).is_ambiguous
+        with pytest.raises(resolvekit.AmbiguousResolutionError):
+            resolver.resolve("COM", to="iso3")
+
+
+def test_existing_short_cik_keys_stay_addressable():
+    with resolvekit.Resolver.from_records(
+        [
+            {"name": "Short key", "cik": "52988"},
+            {"name": "Padded key", "cik": "0000052988"},
+        ],
+        domain="org",
+        name="name",
+        codes={"sec:cik": "cik"},
+        cache=False,
+    ) as resolver:
+        for code, expected in [("52988", "Short key"), ("0000052988", "Padded key")]:
+            entity = resolver.entity(**{"sec:cik": code})
+            assert entity is not None and entity.canonical_name == expected
+            assert resolver.resolve_id(code, from_system="sec:cik") == entity.entity_id
