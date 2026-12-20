@@ -387,16 +387,18 @@ class RecordSchema:
         canonical_name: str | None = None
         for col in self.names:
             val = row.get(col)
+            if col in self.aliases and isinstance(val, (list, tuple)):
+                val = next((value for value in val if not _is_empty(value)), None)
             if not _is_empty(val):
                 canonical_name = str(val)
                 break
 
-        # aliases
+        # Alias columns accept a scalar or a list of aliases.
         aliases: list[str] = []
         for col in self.aliases:
             val = row.get(col)
-            if not _is_empty(val):
-                aliases.append(str(val))
+            values = val if isinstance(val, (list, tuple)) else (val,)
+            aliases.extend(str(value) for value in values if not _is_empty(value))
 
         # codes
         codes: dict[str, str] = {}
