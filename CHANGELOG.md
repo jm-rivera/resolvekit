@@ -2,9 +2,9 @@
 
 ## 0.1.14 (unreleased)
 
-**Data snapshot 2026.12** covers 260 country, territory and historical records. All 249 current ISO 3166-1 entries have alpha-2, alpha-3 and numeric codes. Twelve territories moved from `geo.admin1` to `geo.countries`. The admin2–5 and city payloads carry forward from 2026.10. Country names now include Swahili and use CLDR 49, updated GeoNames and Wikidata aliases.
+**Data snapshot 2026.12** covers 260 country, territory and historical records. All 249 current ISO 3166-1 entries have alpha-2, alpha-3 and numeric codes. Twelve territories moved from `geo.admin1` to `geo.countries`. The city payload carries forward from 2026.10. We replaced 47,908 admin2–5 identifier placeholders with language-tagged names, preserving IDs, parents, codes and existing labels. The candidate restores seven search keys and recomputes country and regional prominence. See the [reconciliation inventory](scripts/data_maintenance/snapshots/README.md) for sources and qualifications. Country names now include Swahili and use CLDR 49, updated GeoNames and Wikidata aliases.
 
-**Geography and groups** now include 86 World Bank high-income economies and 43 least developed countries after Lao PDR's graduation. Czechoslovakia, East Germany and Yugoslavia have dated regional and UN memberships. Country-only M49 searches stop at country boundaries to avoid counting overseas territories in two regions. The OECD DAC source lists, government names, geographic regions and data sources have been refreshed.
+**Geography and groups** now include 86 World Bank high-income economies and 43 least developed countries after Lao PDR's graduation. Czechoslovakia, East Germany and Yugoslavia have dated regional and UN memberships. M49 searches ignore political links between countries to avoid counting overseas territories in two regions. The OECD DAC source lists, government names, geographic regions and data sources have been refreshed.
 
 **New API** `resolvekit.catalogues.development_finance()` opens an offline DFO and UN resolver with 255 entities and `dcid`, `dac` and `undata:org` identifiers. The geographic packs support `undata:coo` and `undata:counterpart`.
 

@@ -39,6 +39,7 @@ class ContainmentAPI:
         max_depth: int | None,
         as_of: date | None,
         stop_at: str | None = None,
+        exclude_nested_countries: bool = False,
     ) -> list[EntityRecord]:
         """Reverse BFS from *container_id* over *relation* edges.
 
@@ -58,6 +59,7 @@ class ContainmentAPI:
             recursive: Walk transitively when ``True``.  ``False`` ⇒ one hop.
             max_depth: Bound the descent in hops.  ``None`` means unbounded.
             stop_at: Include nodes of this type without traversing their children.
+            exclude_nested_countries: Ignore political country-to-country edges.
             as_of: Edge validity filter (half-open ``[valid_from, valid_until)``).
                 ``None`` returns all edges regardless of date.
 
@@ -76,12 +78,30 @@ class ContainmentAPI:
             if max_depth is not None and depth >= max_depth:
                 break
             next_frontier: list[str] = []
+            # A territory may have both a geographic parent and an
+            # administrative country parent. Skip the latter edge before
+            # marking it visited so a geographic path can still reach it.
+            parents = (
+                self._runner.bulk_get_entities(frontier)
+                if exclude_nested_countries
+                else {}
+            )
             for node in frontier:
-                for child in self._runner.get_reverse_relations(
+                children = self._runner.get_reverse_relations(
                     entity_id=node,
                     relation_type=relation,
                     as_of=as_of,
-                ):
+                )
+                if node in parents and parents[node].entity_type == "geo.country":
+                    children = list(children)
+                    records_by_id = self._runner.bulk_get_entities(children)
+                    children = [
+                        key
+                        for key in children
+                        if key not in records_by_id
+                        or records_by_id[key].entity_type != "geo.country"
+                    ]
+                for child in children:
                     if child in visited:
                         continue
                     visited.add(child)

@@ -5,6 +5,7 @@ from collections.abc import Iterator
 import pytest
 
 from resolvekit import Resolver
+from resolvekit.core.model.entity import EntityRecord
 
 
 @pytest.fixture(scope="module")
@@ -46,7 +47,11 @@ def test_territories_have_geographic_parents(geo: Resolver) -> None:
         "wikidataId/Q51": "ATB ATA",
     }
     for region, codes in expected.items():
-        members = {e.entity_id for e in geo.within(region, entity_type="geo.country")}
+        members = {
+            e.entity_id
+            for e in geo.within(region, entity_type="geo.country")
+            if isinstance(e, EntityRecord)
+        }
         assert {f"country/{code}" for code in codes.split()} <= members
     # Political ties should not put Pacific territories in Northern America.
     assert set(geo.within("wikidataId/Q49", entity_type="geo.country", to="iso3")) == {
@@ -98,3 +103,27 @@ def test_un_geography_dimensions(geo: Resolver) -> None:
         assert geo.resolve(dcid, to="dcid") == place
         assert geo.resolve(place, to=system) == dcid
     assert geo.resolve_id("undata/COO-G00001610", from_system="undata:coo") is None
+
+
+def test_geographic_country_filter_is_a_projection(geo: Resolver) -> None:
+    for root in ("Europe", "wikidataId/Q49"):
+        countries = {
+            e.entity_id
+            for e in geo.within(root, entity_type="geo.country")
+            if isinstance(e, EntityRecord)
+        }
+        for types in (None, ["geo.country", "geo.subregion"]):
+            assert countries == {
+                e.entity_id
+                for e in geo.within(root, entity_type=types)
+                if isinstance(e, EntityRecord) and e.entity_type == "geo.country"
+            }
+
+
+def test_uppercase_subdivision_uses_geographic_routing() -> None:
+    with Resolver.from_modules(
+        module_ids=["geo.countries", "org.governments"]
+    ) as resolver:
+        for query in ("US-GU", "us-gu"):
+            assert resolver.resolve(query, as_result=True).entity_id == "country/GUM"
+        assert resolver.resolve("US-CA", as_result=True).entity_id != "country/USA"

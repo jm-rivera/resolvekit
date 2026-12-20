@@ -548,7 +548,7 @@ except EntityNotFoundError:
 
 ### `within(container, *, entity_type=None, recursive=True, max_depth=None, as_of=None, to=None)`
 
-Walk the containment graph and return entities geographically contained in `container`. Returns descendants — not the container node itself.
+Walk the containment graph and return entities geographically contained in `container`. Continent and M.49 subregion walks exclude administrative links between countries, so Guam appears under Micronesia and a direct walk from the United States still includes Guam. Returns descendants — not the container node itself.
 
 **Parameters**
 

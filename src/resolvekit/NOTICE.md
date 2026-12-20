@@ -50,6 +50,14 @@ The mappings and any errors in them are ResolveKit's responsibility.
 - **License:** Creative Commons CC0 1.0 Universal (public domain dedication)
   https://creativecommons.org/publicdomain/zero/1.0/
 
+## Eurostat
+
+The December 2026 geography repair uses the English names of 75 NUTS codes
+from the [Eurostat GEO code list](https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/codelist/ESTAT/GEO)
+retrieved on 20 December 2026. Historical designations were retained. ResolveKit
+matched IDs and normalized the labels for search. See the [Eurostat copyright
+and reuse policy](https://ec.europa.eu/eurostat/about-us/policies/copyright).
+
 ## Unicode CLDR (Common Locale Data Repository)
 
 - **Contributes:** canonical country names and locale-specific display names
