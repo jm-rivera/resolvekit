@@ -87,3 +87,54 @@ def test_reopen_chained_augmentation_without_runtime_defaults(tmp_path, monkeypa
         assert (
             fresh.resolve("X123", from_system="inventory", to="name") == "Copper Finch"
         )
+
+
+def test_enrichment_of_a_prior_mint_survives_parent_close(tmp_path, monkeypatch):
+    from resolvekit.core.explain import MemoryTraceSink
+
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path))
+    trace = MemoryTraceSink()
+    with ExitStack() as stack:
+        base = stack.enter_context(
+            Resolver.from_records(
+                [{"name": "Copper Finch", "sku": "CF17"}],
+                name="name",
+                codes=["sku"],
+                warm=False,
+                cache=False,
+                trace=trace,
+            )
+        )
+        first = stack.enter_context(
+            base.augment(
+                [{"sku": "ZZ9", "label": "Snowcap"}],
+                link_on=["sku"],
+                add_aliases="label",
+                on_miss="mint",
+                cache=False,
+            )
+        )
+        minted = first.resolve_id("ZZ9", from_system="sku")
+        assert minted and minted != "custom/0"
+        child = stack.enter_context(
+            first.augment(
+                [{"sku": "ZZ9", "inventory": "X123"}],
+                link_on=["sku"],
+                add_codes=["inventory"],
+                on_miss="skip",
+                cache=False,
+            )
+        )
+        assert child._runner.trace_sink is trace
+        base.close()
+        first.close()
+        assert child.resolve_id("X123", from_system="inventory") == minted
+        paths = [
+            p.base_path
+            for p in [*child._loaded_modules["custom"], *child._loaded_overlays]
+        ]
+        reopened = stack.enter_context(
+            Resolver.from_datapacks(datapack_paths=paths, warm=False)
+        )
+        assert reopened.resolve_id("X123", from_system="inventory") == minted
+        assert reopened.entity(minted).canonical_name == "Snowcap"
