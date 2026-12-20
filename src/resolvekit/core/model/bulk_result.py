@@ -389,8 +389,8 @@ class BulkResult:
     ) -> Crosswalk:
         """Merge auto-resolved entries with a filled review file into a Crosswalk.
 
-        Auto-map is built from all RESOLVED rows that have both ``query_text``
-        and ``entity_id`` set (deduped).  If *review* is given, each row with
+        Auto-map is built from resolved rows with consistent decisions and
+        contexts for each input value. If *review* is given, each row with
         a non-empty ``chosen`` column overrides (or adds to) the auto-map:
         ``chosen == "IGNORE"`` maps the value to the IGNORE sentinel; any other
         non-empty value is treated as an entity-id.  The review file's ``value``
@@ -419,14 +419,26 @@ class BulkResult:
             ``chosen``).
         """
         auto: dict[str, str] = {}
-        for r in self.source:
-            if (
-                r.status == ResolutionStatus.RESOLVED
-                and r.query_text is not None
-                and r.entity_id is not None
-                and r.query_text not in auto
-            ):
-                auto[r.query_text] = r.entity_id
+        outcomes: dict[str, tuple[object, ...]] = {}
+        conflicts: set[str] = set()
+        for row in self.source:
+            if row.query_text is None:
+                continue
+            key = row.query_text
+            outcome = (
+                row.status,
+                row.entity_id,
+                row._resolve_domain,
+                row._resolve_context._cache_key()
+                if row._resolve_context is not None
+                else row._recorded_context_key,
+            )
+            if outcomes.setdefault(key, outcome) != outcome:
+                conflicts.add(key)
+            if row.is_resolved and row.entity_id is not None:
+                auto[key] = row.entity_id
+        for key in conflicts:
+            auto.pop(key, None)
 
         # Overlay manual decisions from the review file.
         # Values: str (entity-id) or _Ignore sentinel; typed as Any to keep

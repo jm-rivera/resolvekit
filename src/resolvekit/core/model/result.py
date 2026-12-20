@@ -262,10 +262,36 @@ class ResolutionResult(BaseModel):
     # while the serializable candidate summary remains bounded.
     _explicit_candidates: tuple[CandidateSummary, ...] = PrivateAttr(default=())
 
-    # Original call options stored so explain() can reproduce the exact resolution.
-    # None means "not set" (default options were used).
-    _resolve_domain: str | list[str] | None = PrivateAttr(default=None)
+    # Call-owned provenance, attached after decision caching.
+    _resolve_domain: tuple[str, ...] | None = PrivateAttr(default=None)
     _resolve_context: ResolutionContext | None = PrivateAttr(default=None)
+    _recorded_context_key: tuple[Any, ...] | None = PrivateAttr(default=None)
+    _resolve_timeout: float | None = PrivateAttr(default=None)
+    _explanation_source: str | None = PrivateAttr(default=None)
+    _raw_decision: ResolutionResult | None = PrivateAttr(default=None)
+
+    def _bind_explanation(
+        self,
+        ref: weakref.ref[Explainer],
+        *,
+        domain: frozenset[str] | None = None,
+        context: ResolutionContext | None = None,
+        timeout: float | None = None,
+        source: str | None = None,
+    ) -> ResolutionResult:
+        self._explainer = ref
+        self._resolve_domain = tuple(sorted(domain)) if domain is not None else None
+        self._resolve_context = (
+            context.model_copy(deep=True)
+            if context is not None and source is None
+            else None
+        )
+        self._recorded_context_key = (
+            context._cache_key() if context is not None and source is not None else None
+        )
+        self._resolve_timeout = timeout
+        self._explanation_source = source
+        return self
 
     # ------------------------------------------------------------------
     # Pickle support — drop the unpicklable weakref on serialization
@@ -343,17 +369,12 @@ class ResolutionResult(BaseModel):
         *,
         verbosity: Literal["minimal", "standard", "full"] | Verbosity = "standard",
     ) -> Scorecard:
-        """Re-run the pipeline with full tracing and return a Scorecard.
+        """Explain the original decision, replaying ordinary queries with tracing.
 
-        Re-executes the resolution for ``self.query_text`` via the stored
-        ``_explainer`` weakref.  Useful for diagnosing why a particular result
-        was returned without repeating the original call.
-
-        Note:
-            Re-execution cost: this calls back into the resolver and runs the
-            full pipeline with a ``MemoryTraceSink``.  Cached ``resolve()``
-            calls stay cheap; ``explain()`` pays the tracing cost only when
-            invoked.
+        Overrides, invalid input, explicit code lookups, and errors use their
+        recorded outcome. Ordinary queries replay with the original options.
+        A bulk display value selected by ``on_ambiguous="best"`` explains the
+        underlying ambiguous decision.
 
         Args:
             verbosity: Scorecard detail level.  Accepts the ``Verbosity`` enum
@@ -379,22 +400,51 @@ class ResolutionResult(BaseModel):
         if resolver is None:
             raise ExplainNotAvailableError()
 
-        query_text = self.query_text or ""
-        if not query_text:
-            raise ExplainNotAvailableError(
-                hint="query_text is empty; result was not produced by a text resolution"
-            )
+        from resolvekit.core.explain.scorecard import ScorecardBuilder
 
+        if self._raw_decision is not None:
+            return self._raw_decision.explain(verbosity=verbosity)
         if isinstance(verbosity, str):
             verbosity = _Verbosity(verbosity)
 
+        if (
+            self._explanation_source is not None
+            or self.status == ResolutionStatus.ERROR
+        ):
+            return ScorecardBuilder(verbosity=verbosity).build(
+                query=None, result=self, source=self._explanation_source
+            )
+        if not self.query_text:
+            raise ExplainNotAvailableError(hint="the original query was unavailable")
+
+        options: dict[str, Any] = {}
+        if self._resolve_timeout is not None:
+            options["timeout"] = self._resolve_timeout
         explained = resolver.resolve_explained(
-            query_text,
-            domain=self._resolve_domain,
+            self.query_text,
+            domain=list(self._resolve_domain)
+            if self._resolve_domain is not None
+            else None,
             context=self._resolve_context,
             verbosity=verbosity,
+            **options,
         )
+        if self._decision_signature() != explained.result._decision_signature():
+            raise ExplainNotAvailableError(hint="replay produced a different decision")
         return explained.scorecard
+
+    def _decision_signature(self) -> tuple[object, ...]:
+        return (
+            self.status,
+            self.entity_id,
+            self.confidence,
+            self.reasons,
+            self.pack_id,
+            self.match_tier,
+            tuple((c.pack_id, c.entity_id, c.confidence) for c in self.candidates)
+            if self.is_ambiguous
+            else (),
+        )
 
     # ------------------------------------------------------------------
     # Status helpers

@@ -45,7 +45,10 @@ class TextRenderer(ScorecardRenderer):
 
         # Query info
         lines.append(f'Query: "{scorecard.query_text}"')
-        if scorecard.normalized_text != scorecard.query_text:
+        if (
+            scorecard.normalized_text
+            and scorecard.normalized_text != scorecard.query_text
+        ):
             lines.append(f'Normalized: "{scorecard.normalized_text}"')
 
         # Status
@@ -53,6 +56,12 @@ class TextRenderer(ScorecardRenderer):
 
         # Result info (if resolved)
         self._render_resolved_info(scorecard, lines)
+        if scorecard.reasons:
+            lines.append(f"Reasons: {', '.join(str(r) for r in scorecard.reasons)}")
+        if scorecard.primary_source and not (
+            scorecard.winner and scorecard.winner.sources
+        ):
+            lines.append(f"Primary Source: {scorecard.primary_source}")
 
         # Pack ID if available
         if scorecard.pack_id:
@@ -88,8 +97,6 @@ class TextRenderer(ScorecardRenderer):
         lines.append(f"Entity: {scorecard.entity_id}")
         if scorecard.confidence is not None:
             lines.append(f"Confidence: {scorecard.confidence * 100:.1f}%")
-        if scorecard.reasons:
-            lines.append(f"Reasons: {', '.join(str(r) for r in scorecard.reasons)}")
 
     def _render_alternatives(self, scorecard: Scorecard, lines: list[str]) -> None:
         """Render alternatives section."""
@@ -199,7 +206,10 @@ class MarkdownRenderer(ScorecardRenderer):
 
         # Query info
         lines.append(f'**Query:** "{scorecard.query_text}"')
-        if scorecard.normalized_text != scorecard.query_text:
+        if (
+            scorecard.normalized_text
+            and scorecard.normalized_text != scorecard.query_text
+        ):
             lines.append(f'**Normalized:** "{scorecard.normalized_text}"')
         lines.append("")
 
@@ -218,9 +228,13 @@ class MarkdownRenderer(ScorecardRenderer):
             lines.append(f"**Entity:** `{scorecard.entity_id}`")
             if scorecard.confidence is not None:
                 lines.append(f"**Confidence:** {scorecard.confidence * 100:.1f}%")
-            if scorecard.reasons:
-                reasons_str = ", ".join(f"`{r}`" for r in scorecard.reasons)
-                lines.append(f"**Reasons:** {reasons_str}")
+        if scorecard.reasons:
+            reasons_str = ", ".join(f"`{r}`" for r in scorecard.reasons)
+            lines.append(f"**Reasons:** {reasons_str}")
+        if scorecard.primary_source and not (
+            scorecard.winner and scorecard.winner.sources
+        ):
+            lines.append(f"**Primary Source:** `{scorecard.primary_source}`")
 
         if scorecard.pack_id:
             lines.append(f"**Pack:** `{scorecard.pack_id}`")

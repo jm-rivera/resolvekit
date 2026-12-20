@@ -52,12 +52,6 @@ def _closest_match(value: str, choices: tuple[str, ...]) -> str | None:
     return matches[0] if matches else None
 
 
-# Sentinel for crosswalk IGNORE entries — bypasses _apply_not_found.
-_IGNORE_RESULT: ResolutionResult = ResolutionResult(
-    status=ResolutionStatus.NO_MATCH,
-    reasons=(ReasonCode.SENTINEL_BLOCKED,),
-)
-
 _InputKind = Literal["pandas", "polars", "numpy", "list", "tuple", "dict"]
 
 
@@ -267,12 +261,14 @@ def _apply_not_found(
             # Return a synthetic RESOLVED result wrapping the top candidate.
             top = result.candidates[0] if result.candidates else None
             if top is not None:
-                return result.model_copy(
+                displayed = result.model_copy(
                     update={
                         "status": ResolutionStatus.RESOLVED,
                         "entity_id": top.entity_id,
                     }
                 )
+                displayed._raw_decision = result
+                return displayed
         return None  # on_ambiguous="null"
 
     # NO_MATCH or ERROR
@@ -372,7 +368,12 @@ def _crosswalk_results(
         if hit is _MISSING:
             continue
         if hit is None:
-            results[text] = _IGNORE_RESULT
+            results[text] = ResolutionResult(
+                status=ResolutionStatus.NO_MATCH,
+                query_text=text,
+                reasons=(ReasonCode.SENTINEL_BLOCKED,),
+            )
+            results[text]._explanation_source = "crosswalk_ignore"
             continue
         entity_id = cast("str", hit)
         entity = resolver._runner.get_entity(entity_id)
@@ -391,6 +392,7 @@ def _crosswalk_results(
                 query_text=text,
                 reasons=(ReasonCode.EXACT_CODE_MATCH,),
             )
+        results[text]._explanation_source = "crosswalk"
     if crosswalk.strict and offenders:
         raise CrosswalkError(offenders)
     return results
@@ -407,8 +409,11 @@ def _resolve_rows(
     include_entity: bool,
     on_error: str,
     crosswalk: Crosswalk | None,
-) -> tuple[list[ResolutionResult], list[Any], list[int | None]]:
+) -> tuple[list[ResolutionResult], list[Any], list[int | None], ResolutionResult]:
     ref = weakref.ref(resolver)
+    missing = ResolutionResult(
+        status=ResolutionStatus.NO_MATCH, reasons=(ReasonCode.INVALID_QUERY,)
+    )._bind_explanation(ref, source="missing_input")
     timeout = resolver._lookup_timeout(None)
     fixed_context = (
         coerce_context(context, resolver=resolver) if columns is None else None
@@ -459,7 +464,9 @@ def _resolve_rows(
                 indexer.append(prior)
                 continue
             if review_result is not None:
-                result = review_result
+                result = review_result._bind_explanation(
+                    ref, source=review_result._explanation_source
+                )
             else:
                 result = resolver._resolve_inner(
                     text,
@@ -482,6 +489,8 @@ def _resolve_rows(
                 reason = ReasonCode.INTERNAL_ERROR
             result = ResolutionResult(
                 status=ResolutionStatus.ERROR, query_text=text, reasons=(reason,)
+            )._bind_explanation(
+                ref, source="timeout" if reason == ReasonCode.TIMEOUT else "row_error"
             )
         if result.status is ResolutionStatus.ERROR and on_error == "raise":
             raise _resolution_error(text or "", result)
@@ -491,7 +500,7 @@ def _resolve_rows(
         results.append(result)
         originals.append(original)
 
-    return results, originals, indexer
+    return results, originals, indexer, missing
 
 
 def _assemble_output(
@@ -499,6 +508,7 @@ def _assemble_output(
     indexer: list[int | None],
     unique_results: list[ResolutionResult],
     originals: list[Any],
+    missing: ResolutionResult,
     to: Any,
     spec: OutputSpec | None,
     not_found: str,
@@ -519,16 +529,11 @@ def _assemble_output(
     handling: typos still raise; a known system absent from this entity honours
     ``on_missing``.
     """
-    _null_sentinel = ResolutionResult(
-        status=ResolutionStatus.NO_MATCH,
-        reasons=(ReasonCode.INVALID_QUERY,),
-    )
-
     pivoting = spec is not None or to is not None
 
     unique_out: list[Any] = []  # pivot result per unique (len == len(uniques))
     for i, r in enumerate(unique_results):
-        if r is _IGNORE_RESULT:
+        if r._explanation_source == "crosswalk_ignore":
             # IGNORE entry bypasses _apply_not_found, so not_found="raise" never fires.
             unique_out.append(None)
             continue
@@ -568,7 +573,7 @@ def _assemble_output(
     for index in indexer:
         if index is None:
             out_values.append(None)
-            out_source.append(_null_sentinel)
+            out_source.append(missing)
         else:
             out_values.append(unique_out[index])
             out_source.append(unique_results[index])
@@ -682,7 +687,7 @@ def _bulk_dispatch(
             )
         columns = _context_columns(context, len(items))
 
-    unique_results, originals, indexer = _resolve_rows(
+    unique_results, originals, indexer, missing = _resolve_rows(
         resolver=resolver,
         items=items,
         domains=domains,
@@ -697,6 +702,7 @@ def _bulk_dispatch(
         indexer=indexer,
         unique_results=unique_results,
         originals=originals,
+        missing=missing,
         to=to if has_pivot else None,
         spec=effective_spec,
         not_found=not_found,
