@@ -8,14 +8,11 @@ and is deliberately immune to the bound spec.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import Any, Literal, cast, overload
 
 from resolvekit.core.api.output_spec import UNSET, OutputSpec
-
-if TYPE_CHECKING:
-    from resolvekit.core.api.resolver import (
-        Resolver,  # noqa: F401 — used in class docstring cross-ref
-    )
+from resolvekit.core.api.resolver import Resolver
+from resolvekit.core.model import ResolutionContext, ResolutionResult
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,19 +30,52 @@ class OutputView:
         view.resolve_id("France")  # → "country/FRA"  (entity_id, not pivoted)
     """
 
-    _resolver: Any  # Resolver — typed via TYPE_CHECKING to avoid import cycle
+    _resolver: Resolver
     _spec: OutputSpec
 
+    @overload
+    def resolve(
+        self,
+        text: object,
+        *,
+        as_result: Literal[True],
+        domain: str | list[str] | None = None,
+        context: ResolutionContext | dict[str, Any] | None = None,
+        from_system: str | None = None,
+        timeout: float | None = None,
+    ) -> ResolutionResult: ...
+    @overload
+    def resolve(
+        self,
+        text: object,
+        *,
+        as_result: Literal[False] = False,
+        domain: str | list[str] | None = None,
+        context: ResolutionContext | dict[str, Any] | None = None,
+        from_system: str | None = None,
+        timeout: float | None = None,
+    ) -> str | None: ...
+    @overload
+    def resolve(
+        self,
+        text: object,
+        *,
+        as_result: bool,
+        domain: str | list[str] | None = None,
+        context: ResolutionContext | dict[str, Any] | None = None,
+        from_system: str | None = None,
+        timeout: float | None = None,
+    ) -> ResolutionResult | str | None: ...
     def resolve(
         self,
         text: object,
         *,
         as_result: bool = False,
         domain: str | list[str] | None = None,
-        context: Any = None,
+        context: ResolutionContext | dict[str, Any] | None = None,
         from_system: str | None = None,
         timeout: float | None = None,
-    ) -> Any:
+    ) -> ResolutionResult | str | None:
         """Resolve *text* applying the bound output spec.
 
         Args:
@@ -98,9 +128,10 @@ class OutputView:
         Returns:
             Entity ID string, or ``None`` if no match.
         """
+        # The resolver validates the policy and reports invalid values.
         return self._resolver.resolve_id(
             text,
-            on_ambiguous=on_ambiguous,
+            on_ambiguous=cast("Literal['raise', 'null', 'best']", on_ambiguous),
             from_system=from_system,
             domain=domain,
             context=context,
@@ -160,7 +191,7 @@ class OutputView:
         max_distance: float = 0.5,
         domain: str | list[str] | None = None,
         context: Any = None,
-    ) -> Any:
+    ) -> str | None:
         """Snap *query* to the closest candidate and return the configured output.
 
         Args:

@@ -9,7 +9,7 @@ layers fallback chains and ``on_missing`` policy on top.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from resolvekit.core.errors import UnknownCodeSystemError
 from resolvekit.core.model.name_grammar import apply_name, parse_name_grammar
@@ -24,6 +24,71 @@ if TYPE_CHECKING:
 KNOWN_PIVOTS: frozenset[str] = frozenset(
     {"name", "flag", "continent", "iso2", "iso3", "numeric", "aliases"}
 )
+
+# Code systems in the bundled datapacks. No bundled attribute shares one of
+# these names, so pivoting to one returns a code string or None.
+type _BundledCodeSystem = Literal[
+    "archinformlocationid",
+    "babelnetid",
+    "bbcthingsid",
+    "czechnkcrautid",
+    "dcid",
+    "encyclopediabritannicaonlineid",
+    "encyclopediauniversalisid",
+    "facebookid",
+    "fastid",
+    "fec:party",
+    "figi:share_class",
+    "finlandysoid",
+    "fips104",
+    "franceidrefid",
+    "francenationallibraryid",
+    "gacsid",
+    "gettythesaurusofgeographicnamesid",
+    "gndid",
+    "greatrussianencyclopediaonlineid",
+    "gs1countrycode",
+    "hdsid",
+    "ioccountrycode",
+    "iso2",
+    "iso3",
+    "iso3166_2",
+    "iso_numeric",
+    "israelnationallibraryid",
+    "ituisoiecobjectid",
+    "itulettercode",
+    "japangeonlpid",
+    "lemondediplomatiquesubjectid",
+    "libraryofcongressauthorityid",
+    "m49",
+    "musicbrainzareaid",
+    "nationaldietlibraryid",
+    "norwaysnlid",
+    "oecd:agency",
+    "oecd:dotstat",
+    "oecd:provider",
+    "oecd:recipient",
+    "osmrelationid",
+    "quoratopicid",
+    "sec:cik",
+    "statoidsid",
+    "stwthesaurusforeconomicsid",
+    "swedishnationalencyclopediaid",
+    "uicalphabeticalcountrycode",
+    "uicnumericalcountrycode",
+    "undata",
+    "undata:coo",
+    "undata:counterpart",
+    "unescothesaurusid",
+    "unitedkingdomparliamentthesaurusid",
+    "unitedstatesnationalarchivesidentifier",
+    "viafid",
+    "wb:ids:counterpart",
+    "whosonfirstid",
+    "wikidata",
+    "wipost3id",
+    "worldcatidentitiesid",
+]
 
 # ---------------------------------------------------------------------------
 # Flag computation

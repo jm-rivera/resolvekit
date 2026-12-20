@@ -20,10 +20,11 @@ from resolvekit.core.config import _UNSET as _CONFIG_UNSET
 if TYPE_CHECKING:
     from resolvekit.core.api.modules import ModuleInfo
     from resolvekit.core.api.output_view import OutputView
-    from resolvekit.core.api.resolver import Resolver
+    from resolvekit.core.api.resolver import Resolver, _ResolveTarget, _ResolveValue
     from resolvekit.core.model import EntityRecord, ResolutionContext
     from resolvekit.core.model.crosswalk import Crosswalk
     from resolvekit.core.parse.result import ParseResult
+    from resolvekit.core.util.lookup_input import _LookupText
 
 logger = logging.getLogger(__name__)
 
@@ -221,16 +222,16 @@ def to(
 
 
 def resolve(
-    text: str,
+    text: _LookupText | None,
     *,
-    to: Any = ...,  # UNSET sentinel — actual type is str|None|_Unset; deferred import
+    to: _ResolveTarget = ...,
     as_result: bool = False,
     domain: str | list[str] | None = None,
-    context: ResolutionContext | dict | None = None,
+    context: ResolutionContext | dict[str, Any] | None = None,
     from_system: str | None = None,
     include_entity: bool = True,
     timeout: float | None = None,
-) -> Any:
+) -> _ResolveValue:
     """Resolve a single text string using the default resolver.
 
     Module-level ``resolve()`` defaults ``include_entity=True`` so notebook
@@ -244,8 +245,8 @@ def resolve(
             on numeric columns.  ``None`` returns a NO_MATCH result silently.
             ``bool`` and all other types raise ``TypeError``.
         to: Target representation pivot (e.g. ``"iso3"``, ``"name"``).
-            Omit (default) to use the configured ``default_to`` spec, or
-            returns a raw :class:`ResolutionResult` when no default is set.
+            Omit or pass ``...`` to use the configured ``default_to`` spec.
+            When no default is set, both return a :class:`ResolutionResult`.
             Pass ``None`` to always return a raw :class:`ResolutionResult`.
         as_result: Return the full :class:`ResolutionResult` even when a
             default output is configured — the readable equivalent of
@@ -258,8 +259,11 @@ def resolve(
         timeout: Maximum seconds to wait.
 
     Returns:
-        :class:`~resolvekit.ResolutionResult` when no default spec is set or
-        ``as_result=True``; otherwise the configured output value (str or None).
+        A :class:`~resolvekit.ResolutionResult` for an explicit raw request,
+        when ``text is None``, or when both the target and configured output
+        are absent. An explicit target returns the requested code, attribute,
+        or entity record, or ``None`` on a miss. A configured output returns
+        a string or ``None``.
     """
     from resolvekit.core.api.output_spec import UNSET
 

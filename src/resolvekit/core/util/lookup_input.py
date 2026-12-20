@@ -4,6 +4,8 @@ from decimal import Decimal
 from numbers import Real
 from typing import SupportsInt, cast
 
+type _LookupText = str | int | float | Real
+
 
 def _numeric_to_str(value: Real | Decimal | int | float) -> str:
     """Canonicalize integral values without narrowing high-precision inputs."""
