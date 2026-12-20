@@ -1,4 +1,4 @@
-"""Unit tests for _apply_group_preference_tiebreak and _resolve_group_id adapter.
+"""Tests for group preference and the outcomes exposed by membership.
 
 Tests use a stub ResolverBackend whose _packs dict carries real GeoPack() and
 OrgPack() instances (for pack metadata lookups) and a tiny custom-pack stub
@@ -8,6 +8,7 @@ constructed synthetically — no datapack files are required.
 
 import pytest
 
+from resolvekit.core.api.group_api import GroupAPI
 from resolvekit.core.api.resolver import Resolver
 from resolvekit.core.errors import (
     AmbiguousResolutionError,
@@ -63,11 +64,11 @@ class _StubBackend:
     """Minimal ResolverBackend stub for unit tests.
 
     Packs expose GeoPack / OrgPack / _CustomPack instances so that
-    _apply_group_preference_tiebreak can look up pack metadata via the
+    apply_group_preference_tiebreak can look up pack metadata via the
     new ResolverBackend methods (get_pack_group_types, available_group_types, etc.).
 
     _resolve_result, when set, is returned by resolve() — used only for
-    _resolve_group_id adapter tests.
+    membership tests.
 
     _stores, when set, is used by known_groups() tests.
     """
@@ -151,6 +152,8 @@ class _StubBackend:
         relation_type: str,
         as_of: "object | None" = None,
     ) -> list[str]:
+        if entity_id == "groups/G7" and relation_type == "member_of":
+            return ["country/CAN"]
         return []
 
     def get_relations_as_of(
@@ -249,17 +252,12 @@ def _non_group_cand(
     )
 
 
-def _make_resolver(
-    packs: dict[str, object] | None = None,
-    resolve_result: ResolutionResult | None = None,
-    stores: dict[str, _StubStore] | None = None,
-) -> Resolver:
-    backend = _StubBackend(packs=packs, resolve_result=resolve_result, stores=stores)
-    return Resolver(runner=backend)  # type: ignore[arg-type]
+def _make_group_api() -> GroupAPI:
+    return GroupAPI(runner=_StubBackend())  # type: ignore[arg-type]
 
 
 # ---------------------------------------------------------------------------
-# _apply_group_preference_tiebreak — rule-fires tests
+# apply_group_preference_tiebreak — rule-fires tests
 # ---------------------------------------------------------------------------
 
 
@@ -269,8 +267,8 @@ def test_rule_fires_when_unique_group_in_top_two() -> None:
     other = _non_group_cand(confidence=0.91)
     result = _ambiguous([group, other])
 
-    resolver = _make_resolver()
-    out = resolver._apply_group_preference_tiebreak(result)
+    group_api = _make_group_api()
+    out = group_api.apply_group_preference_tiebreak(result)
 
     assert out.is_resolved
     assert out.entity_id == group.entity_id
@@ -286,8 +284,8 @@ def test_rule_fires_when_group_at_rank_two() -> None:
     group = _group_cand(confidence=0.91)
     result = _ambiguous([other, group])
 
-    resolver = _make_resolver()
-    out = resolver._apply_group_preference_tiebreak(result)
+    group_api = _make_group_api()
+    out = group_api.apply_group_preference_tiebreak(result)
 
     assert out.is_resolved
     assert out.entity_id == group.entity_id
@@ -298,7 +296,7 @@ def test_rule_fires_when_group_at_rank_two() -> None:
 
 
 # ---------------------------------------------------------------------------
-# _apply_group_preference_tiebreak — no-op tests
+# apply_group_preference_tiebreak — no-op tests
 # ---------------------------------------------------------------------------
 
 
@@ -309,8 +307,8 @@ def test_rule_no_op_when_group_at_rank_three() -> None:
     group = _group_cand(confidence=0.85)
     result = _ambiguous([other1, other2, group])
 
-    resolver = _make_resolver()
-    out = resolver._apply_group_preference_tiebreak(result)
+    group_api = _make_group_api()
+    out = group_api.apply_group_preference_tiebreak(result)
 
     assert out.is_ambiguous
     assert out.reasons == result.reasons  # original reasons preserved verbatim
@@ -324,8 +322,8 @@ def test_rule_no_op_when_two_groups_tied_at_top() -> None:
     )
     result = _ambiguous([group1, group2])
 
-    resolver = _make_resolver()
-    out = resolver._apply_group_preference_tiebreak(result)
+    group_api = _make_group_api()
+    out = group_api.apply_group_preference_tiebreak(result)
 
     assert out.is_ambiguous
 
@@ -336,8 +334,8 @@ def test_rule_no_op_when_zero_groups() -> None:
     other2 = _non_group_cand("region/B", confidence=0.91)
     result = _ambiguous([other1, other2])
 
-    resolver = _make_resolver()
-    out = resolver._apply_group_preference_tiebreak(result)
+    group_api = _make_group_api()
+    out = group_api.apply_group_preference_tiebreak(result)
 
     assert out.is_ambiguous
 
@@ -345,29 +343,29 @@ def test_rule_no_op_when_zero_groups() -> None:
 def test_rule_no_op_when_already_resolved() -> None:
     """RESOLVED result is returned unchanged (identity)."""
     result = _resolved()
-    resolver = _make_resolver()
-    out = resolver._apply_group_preference_tiebreak(result)
+    group_api = _make_group_api()
+    out = group_api.apply_group_preference_tiebreak(result)
     assert out is result
 
 
 def test_rule_no_op_when_no_match() -> None:
     """NO_MATCH result is returned unchanged."""
     result = _no_match()
-    resolver = _make_resolver()
-    out = resolver._apply_group_preference_tiebreak(result)
+    group_api = _make_group_api()
+    out = group_api.apply_group_preference_tiebreak(result)
     assert out is result
 
 
 def test_rule_no_op_when_empty_candidates() -> None:
     """AMBIGUOUS with no candidates is returned unchanged (defensive guard)."""
     result = _ambiguous([])
-    resolver = _make_resolver()
-    out = resolver._apply_group_preference_tiebreak(result)
+    group_api = _make_group_api()
+    out = group_api.apply_group_preference_tiebreak(result)
     assert out.is_ambiguous
 
 
 # ---------------------------------------------------------------------------
-# _apply_group_preference_tiebreak — pack metadata consultation
+# apply_group_preference_tiebreak — pack metadata consultation
 # ---------------------------------------------------------------------------
 
 
@@ -386,8 +384,8 @@ def test_rule_consults_pack_metadata_per_candidate() -> None:
     )
     result_a = _ambiguous([geo_group, org_region])
 
-    resolver = _make_resolver()
-    out_a = resolver._apply_group_preference_tiebreak(result_a)
+    group_api = _make_group_api()
+    out_a = group_api.apply_group_preference_tiebreak(result_a)
 
     assert out_a.is_resolved, "Sub-case A: expected rule to fire for geo.organization"
     assert out_a.pack_id == "geo"
@@ -401,7 +399,7 @@ def test_rule_consults_pack_metadata_per_candidate() -> None:
     )
     result_b = _ambiguous([org_group, org_region])
 
-    out_b = resolver._apply_group_preference_tiebreak(result_b)
+    out_b = group_api.apply_group_preference_tiebreak(result_b)
 
     assert out_b.is_ambiguous, (
         "Sub-case B: org pack has empty group_entity_types → no fire"
@@ -409,18 +407,18 @@ def test_rule_consults_pack_metadata_per_candidate() -> None:
 
 
 # ---------------------------------------------------------------------------
-# _resolve_group_id adapter tests
+# membership tests
 # ---------------------------------------------------------------------------
 
 
-def test_resolve_group_id_returns_id_when_resolved() -> None:
-    """_resolve_group_id returns entity_id when resolve() returns RESOLVED."""
+def test_members_of_reads_edges_from_resolved_group() -> None:
+    """Membership uses the resolved group ID for the reverse edge lookup."""
     backend = _StubBackend(resolve_result=_resolved("groups/G7"))
     resolver = Resolver(runner=backend)  # type: ignore[arg-type]
-    assert resolver._resolve_group_id("G7") == "groups/G7"
+    assert resolver.members_of("G7") == ["country/CAN"]
 
 
-def test_resolve_group_id_raises_ambiguous_on_two_groups() -> None:
+def test_members_of_raises_ambiguous_on_two_groups() -> None:
     """Two group candidates both in top 2 → rule does not fire → adapter raises AmbiguousResolutionError."""
     group1 = _group_cand("groups/G7", confidence=0.92, entity_type="geo.organization")
     group2 = _group_cand(
@@ -430,12 +428,12 @@ def test_resolve_group_id_raises_ambiguous_on_two_groups() -> None:
     resolver = Resolver(runner=backend)  # type: ignore[arg-type]
 
     with pytest.raises(AmbiguousResolutionError) as exc_info:
-        resolver._resolve_group_id("G")
+        resolver.members_of("G")
 
     assert len(exc_info.value.candidates) == 2
 
 
-def test_resolve_group_id_raises_for_rank_three_group() -> None:
+def test_members_of_raises_for_rank_three_group() -> None:
     """Group at rank 3 → rule does not fire → adapter raises AmbiguousResolutionError."""
     other1 = _non_group_cand("region/A", confidence=0.93)
     other2 = _non_group_cand("region/B", confidence=0.90)
@@ -444,19 +442,19 @@ def test_resolve_group_id_raises_for_rank_three_group() -> None:
     resolver = Resolver(runner=backend)  # type: ignore[arg-type]
 
     with pytest.raises(AmbiguousResolutionError):
-        resolver._resolve_group_id("somequery")
+        resolver.members_of("somequery")
 
 
-def test_resolve_group_id_raises_group_not_found_on_no_match() -> None:
+def test_members_of_raises_group_not_found_on_no_match() -> None:
     """NO_MATCH result → adapter raises GroupNotFoundError."""
     backend = _StubBackend(resolve_result=_no_match())
     resolver = Resolver(runner=backend)  # type: ignore[arg-type]
 
     with pytest.raises(GroupNotFoundError):
-        resolver._resolve_group_id("UnknownGroup")
+        resolver.members_of("UnknownGroup")
 
 
-def test_resolve_group_id_raises_resolution_error_on_error() -> None:
+def test_members_of_raises_resolution_error_on_error() -> None:
     """ERROR result → adapter raises ResolutionError (NOT GroupNotFoundError).
 
     Ensures store outages surface as ResolutionError and are not silently swallowed
@@ -466,7 +464,7 @@ def test_resolve_group_id_raises_resolution_error_on_error() -> None:
     resolver = Resolver(runner=backend)  # type: ignore[arg-type]
 
     with pytest.raises(ResolutionError) as exc_info:
-        resolver._resolve_group_id("StoreFailing")
+        resolver.members_of("StoreFailing")
 
     # Must be ResolutionError but NOT GroupNotFoundError (GroupNotFoundError subclasses
     # ResolutionError with NO_MATCH status; ERROR status is distinct).
@@ -484,8 +482,8 @@ def test_rule_no_op_when_single_candidate() -> None:
     single = _group_cand(confidence=0.92)
     result = _ambiguous([single])
 
-    resolver = _make_resolver()
-    out = resolver._apply_group_preference_tiebreak(result)
+    group_api = _make_group_api()
+    out = group_api.apply_group_preference_tiebreak(result)
 
     assert out.is_ambiguous
     assert out.reasons == result.reasons  # original reasons preserved verbatim
@@ -513,8 +511,7 @@ def test_known_groups_includes_pack_declared_types() -> None:
     backend = _StubBackend(packs=packs, stores={"custom": stub_store})
     resolver = Resolver(runner=backend)  # type: ignore[arg-type]
 
-    # _all_pack_group_types() should union across all packs including custom.
-    all_types = resolver._all_pack_group_types()
+    all_types = backend.available_group_types
     assert "geo.alliance" in all_types
     assert "geo.organization" in all_types
     assert "geo.continental_union" in all_types

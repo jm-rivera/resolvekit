@@ -97,7 +97,7 @@ def test_group_resolves_to_expected_entity(
 
 @pytest.mark.integration
 def test_g7_via_members_of(geo_resolver) -> None:  # type: ignore[no-untyped-def]
-    """G7 disambiguates via _resolve_group_id when accessed through members_of."""
+    """G7 disambiguates during membership lookup."""
     members = geo_resolver.members_of("G7", as_codes="iso3")
     assert sorted(members) == ["CAN", "DEU", "FRA", "GBR", "ITA", "JPN", "USA"]
 
