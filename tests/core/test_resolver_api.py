@@ -1,5 +1,6 @@
 """Tests for Resolver facade."""
 
+from contextlib import ExitStack
 from pathlib import Path
 
 import pytest
@@ -621,9 +622,13 @@ class TestResolverFromDatapacks:
         base_packs, overlay_packs = _load_and_separate_datapacks(
             [pack1_dir, pack2_dir], pack_filter={"geo"}
         )
-        _domain_stores, domain_primary_loaded, _policies, domain_all_base_loaded = (
-            _build_domain_stores(base_packs, overlay_packs, pack_filter={"geo"})
-        )
+        with ExitStack() as cleanup:
+            _, domain_primary_loaded, _, domain_all_base_loaded = _build_domain_stores(
+                base_packs,
+                overlay_packs,
+                pack_filter={"geo"},
+                domain_cleanup={"geo": cleanup},
+            )
         available_packs, _profiles, _normalizers = _create_pack_instances(
             domain_primary_loaded, domain_all_base_loaded
         )

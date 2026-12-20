@@ -365,28 +365,28 @@ class Resolver:
             default_output_spec=self._output_spec,
         )
 
-        # Background warm-up: pre-build lazily-constructed source indexes so
-        # the first fuzzy/symspell query does not pay the build cost inline.
         if warm:
-            runner_warm = getattr(self._runner, "warm", None)
-            if callable(runner_warm):
+            self._start_background_warmup()
 
-                def _warm_runner() -> None:
-                    try:
-                        runner_warm()
-                    except Exception:
-                        logger.debug(
-                            "Background warm-up raised an exception; "
-                            "sources will build lazily on first use.",
-                            exc_info=True,
-                        )
+    def _start_background_warmup(self) -> None:
+        """Start lazy index builds once the resolver is ready for use."""
+        self._warm_on_init = True
+        runner_warm = getattr(self._runner, "warm", None)
+        if not callable(runner_warm):
+            return
 
-                t = threading.Thread(
-                    target=_warm_runner,
-                    name="resolvekit-warm",
-                    daemon=True,
+        def _warm_runner() -> None:
+            try:
+                runner_warm()
+            except Exception:
+                logger.debug(
+                    "Background warm-up failed. Sources will build lazily on first use.",
+                    exc_info=True,
                 )
-                t.start()
+
+        threading.Thread(
+            target=_warm_runner, name="resolvekit-warm", daemon=True
+        ).start()
 
     def _apply_confidence_threshold_override(self, value: float) -> None:
         """Set confidence_threshold on every pack's decision policy.
@@ -2840,12 +2840,20 @@ class Resolver:
         )
 
         with cleanup_failed_open(outcome.pack_dir, cache=cache):
-            return cls.from_datapacks(
+            # A failed open must be able to delete private files immediately.
+            resolver = cls.from_datapacks(
                 datapack_paths=[outcome.pack_dir],
                 domains=[domain],
-                warm=warm,
+                warm=False,
                 **resolver_kwargs,
             )
+            if warm:
+                try:
+                    resolver._start_background_warmup()
+                except BaseException:
+                    resolver.close()
+                    raise
+            return resolver
 
     @overload
     def augment(
@@ -3016,7 +3024,7 @@ class Resolver:
             sentinel_blocklist=self._sentinel_blocklist,
             default_to=self._default_to_raw,
             on_missing=self._on_missing_raw,
-            warm=self._warm_on_init,
+            warm=False,
         )
         try:
             for pack in expected:
@@ -3029,6 +3037,9 @@ class Resolver:
                 raise ValueError(
                     "The catalogue changed while opening the augmented resolver"
                 )
+            # Validation can still reject the newly opened files. Start readers last.
+            if self._warm_on_init:
+                child._start_background_warmup()
         except BaseException:
             child.close()
             raise
