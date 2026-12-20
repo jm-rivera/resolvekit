@@ -121,8 +121,8 @@ def get_release_base_url() -> str | None:
 
     URL shape contract: the returned value always ends with a trailing slash
     and points at the directory that contains release asset files.  Callers
-    append the asset filename verbatim, so the
-    resulting URL looks like::
+    append the asset filename verbatim. The release preparation script uses
+    the parent URL and appends the tag itself. At runtime the URL is::
 
         <RESOLVEKIT_RELEASE_BASE_URL><asset_filename>
 

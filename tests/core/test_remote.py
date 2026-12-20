@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import json
 from collections.abc import Generator
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -221,13 +222,21 @@ class TestDownloadModuleData:
         with pytest.raises(DataPackNotAvailableError):
             download_module_data(remote_metadata, package_dir)
 
+    @pytest.mark.parametrize("uppercase", [False, True])
     def test_copies_metadata_and_downloads_sqlite(
         self,
         remote_metadata: DataPackMetadata,
         package_dir: Path,
+        uppercase: bool,
     ) -> None:
         """metadata.json is copied from the wheel; sqlite is fetched + renamed."""
         sqlite_content = b"fake sqlite content for testing"
+        if uppercase:
+            assert remote_metadata.remote_artifacts
+            spec = remote_metadata.remote_artifacts["sqlite"]
+            remote_metadata.remote_artifacts["sqlite"] = spec.model_copy(
+                update={"sha256": spec.sha256.upper()}
+            )
 
         def fake_fetch(
             fname: str, progressbar: bool = False, processor: object = None
@@ -251,6 +260,7 @@ class TestDownloadModuleData:
             assert (result / "metadata.json").exists()
             assert (result / "entities.sqlite").exists()
             assert (result / "entities.sqlite").read_bytes() == sqlite_content
+            assert is_cached(remote_metadata)
 
     def test_rejects_mismatched_decompressed_bytes(
         self, remote_metadata: DataPackMetadata, package_dir: Path
@@ -264,8 +274,12 @@ class TestDownloadModuleData:
 
         with patch("resolvekit.core.remote._make_fetcher") as fetcher:
             fetcher.return_value.fetch.side_effect = wrong_content
-            with pytest.raises(ValueError, match="Checksum mismatch"):
+            with (
+                patch("resolvekit.core.remote.shutil.move") as publish,
+                pytest.raises(ValueError, match="Checksum mismatch"),
+            ):
                 download_module_data(remote_metadata, package_dir)
+            publish.assert_not_called()
         assert not is_cached(remote_metadata)
         assert not (cache_dir / "entities.sqlite.sha256").exists()
 
@@ -551,3 +565,43 @@ def test_cache_override_keeps_downloads_inside_module(
     assert remote_metadata.remote_artifacts
     fetcher = _make_fetcher(remote_metadata, remote_metadata.remote_artifacts["sqlite"])
     assert fetcher.abspath == _module_cache_dir(remote_metadata.module_id).resolve()
+
+
+def test_recheck_legacy_sidecar_once(remote_metadata: DataPackMetadata) -> None:
+    assert remote_metadata.remote_artifacts
+    expected = remote_metadata.remote_artifacts["sqlite"].sha256
+    folder = _module_cache_dir(remote_metadata.module_id)
+    folder.mkdir(parents=True)
+    asset = folder / "entities.sqlite"
+    for content, valid in [
+        (b"wrong", False),
+        (b"fake sqlite content for testing", True),
+    ]:
+        asset.write_bytes(content)
+        stat = asset.stat()
+        (folder / "entities.sqlite.sha256").write_text(
+            json.dumps(
+                {"hash": expected, "size": stat.st_size, "mtime": stat.st_mtime}
+            ),
+            encoding="utf-8",
+        )
+        assert is_cached(remote_metadata) is valid
+    with patch("resolvekit.core.remote._chunked_sha256") as rehash:
+        assert is_cached(remote_metadata)
+        rehash.assert_not_called()
+
+
+def test_explicit_validation_checks_remote_dictionary(
+    remote_metadata_multi: DataPackMetadata, tmp_path: Path
+) -> None:
+    from resolvekit.core.datapack import NORMALIZER_VERSION, DataPackLoader
+
+    folder = _module_cache_dir(remote_metadata_multi.module_id)
+    folder.mkdir(parents=True)
+    (folder / "entities.sqlite").write_bytes(b"fake sqlite content for testing")
+    (folder / "symspell.dict").write_bytes(b"corrupted")
+    remote_metadata_multi.model_copy(
+        update={"normalizer_version": NORMALIZER_VERSION}
+    ).to_file(tmp_path / "metadata.json")
+    with pytest.raises(ValueError, match="Checksum mismatch for symspell"):
+        DataPackLoader(validate_checksums=True).load(tmp_path)
