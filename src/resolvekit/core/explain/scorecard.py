@@ -329,9 +329,7 @@ class ScorecardBuilder:
             timing = self._extract_timing(trace_events)
 
         return Scorecard(
-            query_text=result.query_text
-            if result.query_text is not None
-            else (query.raw_text if query else ""),
+            query_text=query.raw_text if query else result.query_text or "",
             normalized_text=query.normalized.normalized if query else "",
             status=result.status,
             entity_id=result.entity_id,
