@@ -10,7 +10,11 @@ import logging
 from collections import deque
 from pathlib import Path
 
-from resolvekit.core.datapack import DataPackMetadata, LoadedDataPack
+from resolvekit.core.datapack import (
+    DataPackMetadata,
+    LoadedDataPack,
+    _overlay_manifest_if_canonical,
+)
 from resolvekit.core.errors import (
     DataModuleNotFoundError,
     DataPackNotAvailableError,
@@ -61,16 +65,11 @@ def _ensure_remote_data_available(
     ``_load_and_separate_datapacks`` will apply later.
     """
     from resolvekit.core.config import get_auto_download, get_offline
-    from resolvekit.core.module_registry import (
-        get_manifest_overrides,
-        load_module_metadata,
-    )
     from resolvekit.core.remote import (
         download_module_data,
         is_cached,
     )
 
-    manifest_overrides = get_manifest_overrides()
     missing: list[tuple[DataPackMetadata, Path]] = []
 
     for path_or_name in datapack_paths:
@@ -78,11 +77,9 @@ def _ensure_remote_data_available(
         meta_path = path / "metadata.json"
         if not meta_path.exists():
             continue
-        # ``module_id`` is needed to key manifest overrides, but we only have
-        # it after parsing metadata — load once, then apply overrides.
-        base = DataPackMetadata.from_file(meta_path)
-        metadata = load_module_metadata(
-            base.module_id, path, overrides=manifest_overrides
+        # Match DataPackLoader.load: a local copy can share a manifest ID.
+        metadata = _overlay_manifest_if_canonical(
+            DataPackMetadata.from_file(meta_path), path
         )
         if pack_filter and metadata.domain_pack_id not in pack_filter:
             continue
