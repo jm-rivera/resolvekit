@@ -1,0 +1,62 @@
+"""Count row resolutions through the public bulk path."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from typing import Any
+
+import pytest
+
+from resolvekit import Resolver
+from resolvekit.core.model import ResolutionContext, ResolutionResult, ResolutionStatus
+
+
+@pytest.fixture
+def resolver() -> Iterator[Resolver]:
+    with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as instance:
+        yield instance
+
+
+@pytest.mark.parametrize(
+    ("pairs", "repeats"),
+    [
+        ([("Paris", country) for country in ("FR", "DE", "GB", "US", "IT")], 10),
+        ([(f"City{i}", "FR") for i in range(10)], 1),
+        ([("Paris", "fr"), ("Paris", "FR")], 1),
+        ([("Paris", "FR"), ("Berlin", "DE"), ("Paris", "DE"), ("Berlin", "FR")], 250),
+    ],
+    ids=["five-repeated", "all-unique", "equivalent-contexts", "four-repeated"],
+)
+def test_bulk_resolves_each_typed_pair_once(
+    resolver: Resolver,
+    monkeypatch: pytest.MonkeyPatch,
+    pairs: list[tuple[str, str]],
+    repeats: int,
+) -> None:
+    calls: list[tuple[str, str]] = []
+
+    def resolve_row(
+        text: str, *, context: ResolutionContext, **options: Any
+    ) -> ResolutionResult:
+        assert context.country is not None
+        calls.append((text, context.country))
+        return ResolutionResult(
+            status=ResolutionStatus.RESOLVED,
+            entity_id=f"{text}/{context.country}",
+        )
+
+    monkeypatch.setattr(resolver, "_resolve_inner", resolve_row)
+    values, countries = zip(*(pairs * repeats), strict=True)
+    typed_pairs = [(text, country.upper()) for text, country in pairs]
+    expected_ids = [f"{text}/{country}" for text, country in typed_pairs * repeats]
+
+    result = resolver.bulk(
+        values=values,
+        context={"country": list(countries)},
+        output="record",
+        on_error="raise",
+    )
+
+    assert calls == list(dict.fromkeys(typed_pairs))
+    assert [row["value"] for row in result.values] == expected_ids
+    assert [row.entity_id for row in result.source] == expected_ids
