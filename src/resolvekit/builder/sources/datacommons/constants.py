@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DATACOMMONS_SOURCE = "datacommons"
 PUBLIC_DC_INSTANCE = "datacommons.org"
-DEFAULT_DC_INSTANCE = "datacommons.one.org"
+DEFAULT_DC_INSTANCE = PUBLIC_DC_INSTANCE
 DEFAULT_CHUNK_SIZE = 1000
 # Concurrent in-flight HTTP requests against a single instance. Kept low because
 # the public Data Commons instances are fronted by a WAF that returns HTTP 429

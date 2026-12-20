@@ -493,3 +493,24 @@ def test_discover_entities_filtered_incremental_admin_specific_vs_generic_parity
     assert _ALL_ADMIN1.issubset(specific_set)
     assert _ALL_ADMIN2.issubset(specific_set)
     assert _ALL_CITIES.issubset(specific_set)
+
+
+def test_transitive_country_queries_reach_admin5_with_no_admin4() -> None:
+    from ._stubs import StubGeoDcApiWithCallback
+
+    class TransitiveApi(StubGeoDcApiWithCallback):
+        supports_typed_descendants = True
+
+    api = TransitiveApi(
+        place_types=[f"AdministrativeArea{i}" for i in range(1, 6)],
+        geo_region_types=[],
+        root_children={"Country": ["country/CMR"]},
+        children_by_parent={("AdministrativeArea5", "country/CMR"): ["maroua"]},
+    )
+    result = discover_entities_filtered(
+        dc_api=api,
+        with_retries=noop_with_retries,
+        include_entity_types=["geo.admin5"],
+        include_relation_targets=False,
+    )
+    assert result == ["maroua"]

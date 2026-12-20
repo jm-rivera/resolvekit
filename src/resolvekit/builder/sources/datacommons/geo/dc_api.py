@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from functools import cached_property
 from typing import Any, override
@@ -29,7 +30,9 @@ from resolvekit.builder.sources.datacommons.geo.mappings import (
     PLACE_TYPE_PARENT_NODES,
     admin_level_from_raw_type,
 )
+from resolvekit.builder.sources.datacommons.models import FetchedName
 from resolvekit.builder.sources.datacommons.node import (
+    node_scalar_string,
     node_string,
     select_preferred_type,
     walk_type_families,
@@ -43,6 +46,49 @@ class GeoDcApi(BaseDcApi):
     _code_properties = CODES_PROPERTIES
     _attr_properties = ATTR_PROPERTIES
     _codes_chunk_size = CODES_CHUNK_SIZE
+
+    @property
+    def supports_typed_descendants(self) -> bool:
+        """Public typed child queries use transitive containedInPlace+."""
+        return self._runtime.is_public_instance
+
+    def get_fallback_names(self, entity_ids: list[str]) -> dict[str, FetchedName]:
+        """Recover missing labels without guessing between competing translations."""
+        raw = self._get_property_values(
+            entity_ids, ["name", "nameWithLanguage"], chunk_size=250
+        )
+        recovered = {}
+        for entity_id in entity_ids:
+            props = raw.get(entity_id, {})
+            base = {
+                text
+                for node in props.get("name", [])
+                if (text := node_scalar_string(node)) and text != entity_id
+            }
+            if base:
+                if len(base) == 1:
+                    recovered[entity_id] = FetchedName(next(iter(base)), "en", "name")
+                continue
+            labels: set[tuple[str, str]] = set()
+            for node in props.get("nameWithLanguage", []):
+                value = node_scalar_string(node)
+                if not value:
+                    continue
+                text, _, lang = value.rpartition("@")
+                text, lang = text.strip(), lang.lower()
+                if (
+                    text
+                    and text != entity_id
+                    and re.fullmatch(r"[a-z]{2,3}(?:-[a-z0-9]{2,8})*", lang)
+                ):
+                    labels.add((text, lang))
+            english = {pair for pair in labels if pair[1] == "en"}
+            english_variants = {pair for pair in labels if pair[1].startswith("en-")}
+            choices = english or english_variants or labels
+            if len({text for text, _ in choices}) == 1:
+                text, lang = min(choices, key=lambda pair: (len(pair[1]), pair[1]))
+                recovered[entity_id] = FetchedName(text, lang, "nameWithLanguage")
+        return recovered
 
     def get_place_types(self) -> list[str]:
         props = self._get_property_values(
