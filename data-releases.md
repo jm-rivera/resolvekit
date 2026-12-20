@@ -67,6 +67,26 @@ bundled data, and remote tiers download from the new release on first use.
         `geo.countries`, restore the calibrator afterwards — see
         [Troubleshooting](#troubleshooting).
 
+    **Check for lost records and names across modules.** Compare the previous
+    wheel's unpacked `resolvekit/_data` directory with the completed build.
+    Keep the previous remote cache separate from the candidate cache.
+
+    ```bash
+    uv run python -m scripts.release.check_retention \
+        previous/resolvekit/_data src/resolvekit/_data \
+        --before-cache previous/cache > retention.jsonl
+    ```
+
+    Each remote store must be in its pack folder or under
+    `<cache>/<module_id>/entities.sqlite`. Supply `--after-cache` if needed.
+    The check verifies SQLite digests and compares stable IDs across modules
+    using a temporary SQLite database. It exits with status 1 for findings.
+    Review each JSON line for a removed ID, a name replaced by its ID,
+    a lost normalized search key or a missing prominence score. Account for
+    deliberate corrections in the PR and fix unintended losses before
+    cutting the release. This check does not evaluate ranking changes,
+    new additions, codes or relationship changes.
+
 2. **Cut the release.**
 
     ```bash
