@@ -28,6 +28,7 @@ from resolvekit.core.model import (
     Candidate,
     CandidateSummary,
     EntityRecord,
+    MatchTier,
     Query,
     ReasonCode,
     RefinementHint,
@@ -621,6 +622,33 @@ class MultiPackRunner:
             for pack_id, r in successful_results.items()
             if r.status == ResolutionStatus.RESOLVED
         ]
+
+        # Exact aliases can be homonyms of codes in another domain. Do not
+        # let the confidence calibration silently choose between the two.
+        for code_pack, code in resolved_results:
+            if code.match_tier != MatchTier.EXACT_CODE:
+                continue
+            conflicts = [
+                (pack, result)
+                for pack, result in successful_results.items()
+                if pack != code_pack
+                and result.status
+                in (ResolutionStatus.RESOLVED, ResolutionStatus.AMBIGUOUS)
+                and any(
+                    candidate.entity_id != code.entity_id
+                    and candidate.match_tier == MatchTier.EXACT_NAME
+                    and any(
+                        e.matched_field == "name.alias" for e in candidate.top_evidence
+                    )
+                    for candidate in result.candidates
+                    if result.entity_id is None
+                    or candidate.entity_id == result.entity_id
+                )
+            ]
+            if conflicts:
+                return self._build_ambiguous_result(
+                    [(code_pack, code), *conflicts], context
+                ), None
 
         if not resolved_results:
             return self._find_best_non_resolved(successful_results, context)

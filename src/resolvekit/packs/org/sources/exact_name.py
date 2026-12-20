@@ -8,12 +8,14 @@ from resolvekit.core.model import (
     GenerationContext,
     ReasonCode,
 )
+from resolvekit.core.store.merging import MergingCompositeStore
+from resolvekit.core.util.iso_codes import iso3_to_iso2
 
 
 class OrgExactNameSource(CandidateSource):
     """Exact name lookup for org entities.
 
-    Searches canonical, legal, and short name kinds.
+    Searches aliases alongside the highest-priority matching name kind.
     """
 
     @property
@@ -29,31 +31,62 @@ class OrgExactNameSource(CandidateSource):
 
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         text_norm = ctx.text_norm
-        evidence: list[CandidateEvidence] = []
-
         _tier = REASON_TO_MATCH_TIER.get(self.reason_code)
-        # Try high-priority name kinds first
+        matches: dict[str, tuple[str, float]] = {}
         for name_kind, score in [
             ("canonical", 1.0),
             ("legal", 0.98),
             ("short", 0.95),
         ]:
-            entity_ids = ctx.store.lookup_name_exact(text_norm, name_kinds={name_kind})
-            for eid in entity_ids[: ctx.budget - len(evidence)]:
-                evidence.append(
-                    CandidateEvidence(
-                        entity_id=eid,
-                        source_name=self.name,
-                        raw_score=score,
-                        rank=len(evidence) + 1,
-                        matched_field=f"name.{name_kind}",
-                        matched_value=text_norm,
-                        match_tier=_tier,
-                    )
-                )
+            for eid in ctx.store.lookup_name_exact(text_norm, name_kinds={name_kind}):
+                matches[eid] = (name_kind, score)
+            if matches:
+                break
 
-            if evidence:
-                break  # Stop at first match tier
+        overlay_aliases = None
+        for eid in ctx.store.lookup_name_exact(text_norm, name_kinds={"alias"}):
+            # National agency abbreviations are scoped to a donor. A bare
+            # "IN" or "DC" cannot identify Innovation Norway or Dubai Cares.
+            # Keep BYOD aliases and multilateral acronyms available globally.
+            if eid.startswith("org/oecd:agency:"):
+                donor = eid.split(":")[2]
+                country = (ctx.context.country or "").upper()
+                matches_donor = (
+                    country == donor
+                    or country == iso3_to_iso2(donor)
+                    or f"country/{donor}" in (ctx.context.parent_ids or ())
+                )
+                if text_norm.isdecimal() or (
+                    donor.isalpha() and len(text_norm) <= 3 and not matches_donor
+                ):
+                    if overlay_aliases is None:
+                        overlay_aliases = (
+                            set(
+                                ctx.store.lookup_overlay_name_exact(
+                                    text_norm, {"alias"}
+                                )
+                            )
+                            if isinstance(ctx.store, MergingCompositeStore)
+                            else set()
+                        )
+                    if eid not in overlay_aliases:
+                        continue
+            matches.setdefault(eid, ("alias", 0.95))
+
+        evidence = [
+            CandidateEvidence(
+                entity_id=eid,
+                source_name=self.name,
+                raw_score=score,
+                rank=rank,
+                matched_field=f"name.{kind}",
+                matched_value=text_norm,
+                match_tier=_tier,
+            )
+            for rank, (eid, (kind, score)) in enumerate(
+                list(matches.items())[: ctx.budget], start=1
+            )
+        ]
 
         emit_candidates_generated(
             ctx.trace,
