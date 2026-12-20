@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -17,6 +19,7 @@ from resolvekit.core.datapack import NORMALIZER_VERSION
 
 if TYPE_CHECKING:
     from resolvekit.core.api.resolver import Resolver
+    from resolvekit.core.store.sqlite import SQLiteEntityStore
 
 
 @pytest.fixture(scope="session")
@@ -122,3 +125,18 @@ def parse_geo_resolver(parse_geo_datapack: Path) -> Resolver:
     from resolvekit.core.api.resolver import Resolver
 
     return Resolver.from_datapacks(datapack_paths=[parse_geo_datapack])
+
+
+@pytest.fixture(scope="module")
+def countries_store() -> Iterator[SQLiteEntityStore]:
+    """Keep the bundled database immutable while other workers verify it."""
+    from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
+    from resolvekit.core.store.sqlite import SQLiteEntityStore
+
+    path = (
+        Path(__file__).parents[2] / "src/resolvekit/_data/geo/countries/entities.sqlite"
+    )
+    snapshot = SQLiteSnapshot.capture(path)
+    with closing(SQLiteEntityStore(path, snapshot=snapshot)) as store:
+        yield store
+    snapshot.assert_unchanged()
