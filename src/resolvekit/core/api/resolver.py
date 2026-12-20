@@ -1579,6 +1579,10 @@ class Resolver:
         effective = timeout if timeout is not None else self._default_timeout
         if effective is not None and effective <= 0:
             raise ValueError("timeout must be positive")
+        # Budgets below one nanosecond have already elapsed by the time
+        # a query can run. Coarse clocks may otherwise report the same tick.
+        if effective is not None and effective < 1e-9:
+            return 0.0
         return effective
 
     def _sentinel_result(self, text: str) -> ResolutionResult | None:
