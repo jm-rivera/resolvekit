@@ -10,8 +10,14 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from resolvekit.core.api.resolver import Resolver
 from resolvekit.core.datapack import NORMALIZER_VERSION
+from resolvekit.core.linking import BaseNormalizer
+from resolvekit.core.model.query import ResolutionContext
+from resolvekit.core.store import SQLiteEntityStore
+from resolvekit.core.store.merging import MergingCompositeStore, OverlayPolicy
 from resolvekit.shared import BaseDataPackBuilder
 
 # ---------------------------------------------------------------------------
@@ -279,3 +285,111 @@ class TestAugmentComposeReturnReport:
         # And both overlays are present on the returned resolver.
         assert report.resolver.resolve("Frankreich").entity_id == "geo/FRA"
         assert report.resolver.resolve("Allemagne").entity_id == "geo/DEU"
+
+
+class TestAugmentedResolverSurfaces:
+    """parse(), suggest() and entity names on a resolver built by augment()."""
+
+    @pytest.fixture
+    def augmented(self, tmp_path: Path) -> Resolver:
+        base = Resolver.from_datapacks(
+            datapack_paths=[_write_geo_base(tmp_path)], domains=["geo"]
+        )
+        return base.augment(
+            [
+                {"iso3": "DEU", "local": "Ujerumani"},
+                {"iso3": "FRA", "local": "Jamhuri ya Ufaransa"},
+            ],
+            link_on=["iso3"],
+            add_aliases=["local"],
+            cache=False,
+        )
+
+    @pytest.mark.parametrize("entity_types", [None, frozenset({"geo.country"})])
+    def test_parse_finds_base_names_and_overlay_aliases(
+        self, augmented: Resolver, entity_types: frozenset[str] | None
+    ) -> None:
+        pytest.importorskip("ahocorasick_rs")
+        context = ResolutionContext(entity_types=entity_types) if entity_types else None
+        result = augmented.parse("Ujerumani and Brazil", context=context)
+        assert [e.entity_id for e in result.entities] == ["geo/DEU", "geo/BRA"]
+
+    @pytest.mark.parametrize(
+        ("query", "entity_id"),
+        [
+            ("Braz", "geo/BRA"),
+            ("Ujeru", "geo/DEU"),
+            ("Germny", "geo/DEU"),
+            ("ufaransa", "geo/FRA"),
+        ],
+        ids=["base-prefix", "alias-prefix", "base-typo", "alias-inner-word"],
+    )
+    def test_suggest_ranks_the_entity_first(
+        self, augmented: Resolver, query: str, entity_id: str
+    ) -> None:
+        assert augmented.suggest(query)[0].entity_id == entity_id
+
+    @pytest.mark.parametrize(
+        ("record", "adds"),
+        [
+            ({"iso3": "DEU", "local": "Ujerumani"}, {"add_aliases": ["local"]}),
+            ({"iso3": "DEU", "gdp": 4}, {"add_attrs": ["gdp"]}),
+        ],
+        ids=["alias", "attribute"],
+    )
+    def test_linked_entity_keeps_its_name(
+        self, tmp_path: Path, record: dict, adds: dict
+    ) -> None:
+        base = Resolver.from_datapacks(
+            datapack_paths=[_write_geo_base(tmp_path)], domains=["geo"]
+        )
+        augmented = base.augment([record], link_on=["iso3"], cache=False, **adds)
+        assert augmented.resolve("DEU", to="name") == "Germany"
+
+    def test_minted_entity_takes_the_record_name(self, tmp_path: Path) -> None:
+        base = Resolver.from_datapacks(
+            datapack_paths=[_write_geo_base(tmp_path)], domains=["geo"]
+        )
+        augmented = base.augment(
+            [{"iso3": "XKX", "local": "Kosovo"}],
+            link_on=["iso3"],
+            add_aliases=["local"],
+            on_miss="mint",
+            cache=False,
+        )
+        assert augmented.resolve("XKX", to="name") == "Kosovo"
+
+    def test_blocked_overlay_entity_adds_no_names(self, tmp_path: Path) -> None:
+        """An overlay barred from adding entities lists names for base entities only."""
+        base_dir = _write_geo_base(tmp_path)
+        overlay_dir = tmp_path / "overlay"
+        overlay_dir.mkdir()
+        builder = BaseDataPackBuilder(output_dir=overlay_dir)
+        builder.create_database()
+        for entity_id, name in [("geo/DEU", "Ujerumani"), ("geo/XKX", "Kosovo")]:
+            builder.add_entity(
+                entity_id=entity_id,
+                entity_type="geo.country",
+                canonical_name=name,
+                canonical_name_norm=name.lower(),
+                attrs={},
+            )
+            builder.add_name(entity_id, "alias", name, name.lower(), lang="sw")
+        builder.finalize()
+        builder.close()
+
+        store = MergingCompositeStore(
+            [
+                SQLiteEntityStore(base_dir / "entities.sqlite"),
+                SQLiteEntityStore(overlay_dir / "entities.sqlite"),
+            ],
+            BaseNormalizer(),
+            [None, OverlayPolicy(allow_new_entities=False)],
+        )
+        listed = {row[1] for row in store.iter_names()}
+        suggested = {row[1] for row in store.iter_suggest_names()}
+        infix = [row[0] for row in store.search_token_infix("kosovo")]
+        store.close()
+
+        assert listed == suggested == {"geo/FRA", "geo/DEU", "geo/BRA"}
+        assert infix == []
