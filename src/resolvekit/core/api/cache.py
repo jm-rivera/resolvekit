@@ -28,7 +28,6 @@ if TYPE_CHECKING:
     from resolvekit.core.model import ResolutionResult
 
 
-_EMPTY_DOMAINS: frozenset[str] = frozenset()
 _DEFAULT_KEY = ResolutionContext()._cache_key()
 
 
@@ -71,7 +70,8 @@ class _QueryCache:
     def __init__(self, *, maxsize: int) -> None:
         self._maxsize = max(0, maxsize)
         self._entries: OrderedDict[
-            tuple[str, tuple[object, ...], frozenset[str], str | None], ResolutionResult
+            tuple[str, tuple[object, ...], frozenset[str] | None, str | None],
+            ResolutionResult,
         ] = OrderedDict()
         self._lock = Lock()
         self._generation = 0
@@ -94,10 +94,10 @@ class _QueryCache:
 
         Domains participate in the key so EXPLICIT/HYBRID routing modes don't
         leak a result from one domain set to a sibling call with a different
-        domain set.  AUTO callers always pass ``None`` and share the empty
-        frozenset.
+        domain set. An empty scope can exclude all packs for explicit codes,
+        while ``None`` allows all packs.
         """
-        domain_key = frozenset(domains) if domains else _EMPTY_DOMAINS
+        domain_key = frozenset(domains) if domains is not None else None
         ctx_key = _DEFAULT_KEY if context is None else context._cache_key()
         key = (raw_text, ctx_key, domain_key, from_system)
         with self._lock:
