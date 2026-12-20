@@ -226,16 +226,21 @@ def test_augment_store_callbacks_preserve_options(
 
 
 def test_snapshot_preserves_column_lookup_and_code_iteration(base: Resolver) -> None:
+    backing = {"SKU": "primary"}
+
     class Columns(dict[str, str]):
         def get(self, key: str, default: str | None = None) -> str | None:  # ty: ignore[invalid-method-override]
-            return super().get(key.upper(), default)
+            return backing.get(key.upper(), default)
 
     class Codes(list[str]):
         def __iter__(self) -> Iterator[str]:
             return (code.lower() for code in super().__iter__())
 
     with base.augment(
-        [{"primary": "A1", "extra": "X1"}],
+        _Rows(
+            {"primary": "A1", "other": "B2", "extra": "X1"},
+            lambda: backing.update(SKU="other"),
+        ),
         link_on=["sku"],
         columns=Columns(SKU="primary"),
         add_codes=Codes(["EXTRA"]),

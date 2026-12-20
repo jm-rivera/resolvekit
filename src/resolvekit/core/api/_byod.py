@@ -5,7 +5,6 @@ from __future__ import annotations
 import shutil
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from copy import copy
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
@@ -221,10 +220,6 @@ def prepare_augment_pack(
 
     # Capture options before consulting the backend or reading rows.
     link_on = list(link_on)
-    if columns is not None:
-        # Preserve custom column lookup semantics (e.g. case-insensitive keys).
-        captured = copy(columns)
-        columns = captured if captured is not columns else dict(columns)
     if isinstance(add_codes, dict):
         add_codes = dict(add_codes.items())
     elif isinstance(add_codes, list):
@@ -233,6 +228,23 @@ def prepare_augment_pack(
         add_aliases = list(add_aliases)
     if isinstance(add_attrs, list):
         add_attrs = list(add_attrs)
+
+    # A custom mapping may compute lookups from a mutable backing index.
+    # Capture only the roles the schema consumes, including the distinction
+    # between a declared link column and a default supplied by get().
+    explicit_links = None
+    id_column = "id" if columns and "id" in columns else None
+    if columns:
+        aliases = [add_aliases] if isinstance(add_aliases, str) else add_aliases or []
+        roles = dict.fromkeys(["name", *aliases, *link_on, *(add_codes or ())])
+        if id_column:
+            roles[id_column] = None
+        explicit_links = frozenset(key for key in link_on if key in columns)
+        columns = {
+            key: value for key in roles if (value := columns.get(key)) is not None
+        }
+    elif columns is not None:
+        columns = {}
 
     store = store_for_domain(domain)
     available_systems = store.code_systems()
@@ -250,7 +262,8 @@ def prepare_augment_pack(
     schema = RecordSchema.resolve(
         records,
         name="name",
-        id="id" if columns and "id" in columns else None,
+        id=id_column,
+        explicit_links=explicit_links,
         codes=add_codes or [],
         aliases=add_aliases,
         attrs=add_attrs,
