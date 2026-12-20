@@ -64,3 +64,16 @@ def test_closer_spelling_in_another_type_does_not_hide_lender() -> None:
                 as_result=True,
             )
             assert result.entity_id == "World_Trade_Organization"
+
+
+def test_closest_eligible_spelling_excludes_farther_competitors() -> None:
+    with Resolver.from_modules(
+        module_ids=["org.lenders"], routing_mode=RoutingMode.EXPLICIT
+    ) as resolver:
+        result = resolver.resolve(
+            "world bank ibr",
+            domain="org",
+            context={"entity_types": ["org.lending_entity"]},
+            as_result=True,
+        )
+        assert result.entity_id == "World_Bank_IBRD"

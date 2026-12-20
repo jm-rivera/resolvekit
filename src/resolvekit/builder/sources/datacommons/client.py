@@ -280,7 +280,8 @@ class DataCommons:
 
     @property
     def is_public_instance(self) -> bool:
-        return self._dc_instance.strip().strip("/") in ("", PUBLIC_DC_INSTANCE)
+        instance = self._dc_instance.strip().rstrip("/")
+        return instance in ("", PUBLIC_DC_INSTANCE, "https://api.datacommons.org/v2")
 
     def _resolved_api_key(self) -> str | None:
         """Resolve API key from explicit config or environment."""

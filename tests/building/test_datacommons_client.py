@@ -596,7 +596,16 @@ def test_public_key_is_scoped_to_public_instance(
         DataCommons(dc_instance=" datacommons.org/ ")._resolved_api_key()
         == "public-only"
     )
+    for url in ("https://api.datacommons.org/v2", "https://api.datacommons.org/v2/"):
+        public = DataCommons(dc_instance=url)
+        assert public.is_public_instance and public._resolved_api_key() == "public-only"
     assert DataCommons(dc_instance="custom.example")._resolved_api_key() is None
+    assert (
+        DataCommons(
+            dc_instance="https://api.datacommons.org.example/v2"
+        )._resolved_api_key()
+        is None
+    )
 
 
 def test_retry_sparse_admin_parents_before_callback_and_cache(tmp_path: Path) -> None:

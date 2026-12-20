@@ -591,17 +591,15 @@ def test_recheck_legacy_sidecar_once(remote_metadata: DataPackMetadata) -> None:
         rehash.assert_not_called()
 
 
-def test_explicit_validation_checks_remote_dictionary(
+def test_corrupt_remote_dictionary_triggers_cache_repair(
     remote_metadata_multi: DataPackMetadata, tmp_path: Path
 ) -> None:
-    from resolvekit.core.datapack import NORMALIZER_VERSION, DataPackLoader
-
     folder = _module_cache_dir(remote_metadata_multi.module_id)
     folder.mkdir(parents=True)
     (folder / "entities.sqlite").write_bytes(b"fake sqlite content for testing")
     (folder / "symspell.dict").write_bytes(b"corrupted")
-    remote_metadata_multi.model_copy(
-        update={"normalizer_version": NORMALIZER_VERSION}
-    ).to_file(tmp_path / "metadata.json")
-    with pytest.raises(ValueError, match="Checksum mismatch for symspell"):
-        DataPackLoader(validate_checksums=True).load(tmp_path)
+    assert not is_cached(remote_metadata_multi)
+    configure(auto_download=True)
+    with patch("resolvekit.core.remote.download_module_data") as download:
+        ensure_datapack_ready(remote_metadata_multi, tmp_path)
+        download.assert_called_once_with(remote_metadata_multi, tmp_path)
