@@ -14,10 +14,16 @@ import difflib
 import time
 import warnings
 import weakref
+from collections.abc import Iterable
 from typing import Any, Literal, cast
 
 from resolvekit.core.api.code_lookup import code_collision_error
-from resolvekit.core.api.context_input import _validate_context_keys, coerce_context
+from resolvekit.core.api.context_input import (
+    _prepare_context,
+    _validate_context_keys,
+    _with_resolved_country,
+    coerce_context,
+)
 from resolvekit.core.api.loading import _resolution_error
 from resolvekit.core.api.output_spec import UNSET as _UNSET
 from resolvekit.core.api.output_spec import (
@@ -33,6 +39,7 @@ from resolvekit.core.errors import (
 )
 from resolvekit.core.linking.exact_code import check_deadline
 from resolvekit.core.model import (
+    EntityRecord,
     ResolutionResult,
     ResolutionStatus,
 )
@@ -416,9 +423,13 @@ def _resolve_rows(
         status=ResolutionStatus.NO_MATCH, reasons=(ReasonCode.INVALID_QUERY,)
     )._bind_explanation(ref, source="missing_input")
     timeout = resolver._lookup_timeout(None)
-    fixed_context = (
-        coerce_context(context, resolver=resolver) if columns is None else None
+    fixed_context, country_name = (
+        _prepare_context(context) if columns is None else (None, None)
     )
+    if country_name is not None and timeout is None:
+        assert fixed_context is not None
+        fixed_context = _with_resolved_country(fixed_context, country_name, resolver)
+        country_name = None
     typed_contexts: dict[Any, tuple[Any, Any]] = {}
     reviewed = (
         _crosswalk_results(items, crosswalk, resolver) if crosswalk is not None else {}
@@ -441,6 +452,7 @@ def _resolve_rows(
         deadline = time.monotonic() + timeout if timeout is not None else None
         text = None
         key = None
+        resolving_fixed_country = False
         try:
             text = (
                 original if isinstance(original, str) else coerce_lookup_input(original)
@@ -478,6 +490,15 @@ def _resolve_rows(
                     ref, source=review_result._explanation_source
                 )
             else:
+                if country_name is not None:
+                    assert fixed_context is not None
+                    resolving_fixed_country = True
+                    fixed_context = _with_resolved_country(
+                        fixed_context, country_name, resolver, deadline
+                    )
+                    resolving_fixed_country = False
+                    country_name = None
+                    row_context = fixed_context
                 result = resolver._resolve_inner(
                     text,
                     normalized_domain=domains,
@@ -490,7 +511,9 @@ def _resolve_rows(
                     records=records,
                 )
         except Exception as exc:
-            if on_error == "raise" and not isinstance(exc, TimeoutError):
+            if (resolving_fixed_country or on_error == "raise") and not isinstance(
+                exc, TimeoutError
+            ):
                 raise
             if isinstance(exc, TimeoutError):
                 reason = ReasonCode.TIMEOUT
@@ -843,9 +866,11 @@ def _build_records_native(
     if kind == "polars":
         import polars as pl
 
-        # Polars Struct fields cannot hold objects. Keep the record as an
-        # object only when retaining a non-string value that failed resolution.
-        dtype = pl.Object if object_values else None
+        # A Struct field cannot hold Object values, so retain the entire row.
+        use_object = object_values or _polars_needs_object(
+            row["value"] for row in records
+        )
+        dtype = pl.Object if use_object else None
         return pl.Series(name=orig_polars_name or "", values=records, dtype=dtype)
     if kind == "numpy":
         import numpy as np
@@ -913,7 +938,7 @@ def _build_frame_native(
     if kind == "polars":
         import polars as pl
 
-        if object_values:
+        if object_values or _polars_needs_object(columns["value"]):
             return pl.DataFrame(columns, schema_overrides={"value": pl.Object})
         return pl.DataFrame(columns)
     # Non-DataFrame kinds: reconstruct list-of-dicts for backward compatibility.
@@ -922,6 +947,24 @@ def _build_frame_native(
     return [
         dict(zip(col_names, row, strict=True)) for row in zip(*col_lists, strict=True)
     ]
+
+
+def _polars_needs_object(values: Iterable[object]) -> bool:
+    """Detect values Polars would reject or coerce to a different Python type."""
+    first_type = None
+    for value in values:
+        if value is None:
+            continue
+        if isinstance(value, EntityRecord):
+            return True
+        # Older Polars versions infer signed Int64 for Python integers.
+        if isinstance(value, int) and not -(2**63) <= value < 2**63:
+            return True
+        value_type = type(value)
+        if first_type is not None and value_type is not first_type:
+            return True
+        first_type = value_type
+    return False
 
 
 def _build_native(

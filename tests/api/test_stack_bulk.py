@@ -1,0 +1,104 @@
+import csv
+
+import pytest
+
+from resolvekit import Crosswalk, Resolver
+from resolvekit.core.model import ReasonCode, ResolutionResult, ResolutionStatus
+
+
+def test_ignored_crosswalk_row_is_explained_but_not_queued_for_review(tmp_path):
+    with Resolver.auto(warm=False) as resolver:
+        bulk = resolver.bulk(
+            values=["Ignore this", "zzzzzzzzzzzzzzzz"],
+            to=None,
+            crosswalk=Crosswalk.from_dict({"Ignore this": None}),
+        )
+        assert bulk.explain()[0].primary_source == "crosswalk_ignore"
+        review = tmp_path / "review.csv"
+        bulk.to_review(review)
+        with review.open(newline="") as stream:
+            assert [row["value"] for row in csv.DictReader(stream)] == [
+                "zzzzzzzzzzzzzzzz"
+            ]
+
+
+def test_bulk_fixed_country_name_context_obeys_each_row_deadline():
+    with Resolver.auto(warm=False, default_timeout=1e-12) as resolver:
+        bulk = resolver.bulk(
+            values=["France", None, "Italy"],
+            context={"country": "Canada"},
+            to=None,
+            on_error="null",
+        )
+        assert bulk.values == [None, None, None]
+        assert [(row.status, row.reasons) for row in bulk.source] == [
+            (ResolutionStatus.ERROR, (ReasonCode.TIMEOUT,)),
+            (ResolutionStatus.NO_MATCH, (ReasonCode.INVALID_QUERY,)),
+            (ResolutionStatus.ERROR, (ReasonCode.TIMEOUT,)),
+        ]
+        with pytest.raises(ValueError, match="entity_types"):
+            resolver.bulk(
+                values=[],
+                context={"country": "Canada", "entity_types": "invalid"},
+                to=None,
+                on_error="null",
+            )
+
+
+def test_bulk_retries_timed_out_country_name_before_reusing_context(monkeypatch):
+    with Resolver.auto(warm=False, default_timeout=10.0) as resolver:
+        original_resolve = resolver.resolve
+        country_lookups = []
+
+        def resolve_country(text, **kwargs):
+            country_lookups.append(text)
+            if len(country_lookups) == 1:
+                return ResolutionResult(
+                    status=ResolutionStatus.ERROR, reasons=(ReasonCode.TIMEOUT,)
+                )
+            return original_resolve(text, **kwargs)
+
+        monkeypatch.setattr(resolver, "resolve", resolve_country)
+        bulk = resolver.bulk(
+            values=["Canada", "Canada", "Canada"],
+            context={"country": "Canada", "entity_types": {"geo.country"}},
+            to=None,
+            on_error="null",
+        )
+        assert country_lookups == ["Canada", "Canada"]
+        assert bulk.source[0].reasons == (ReasonCode.TIMEOUT,)
+        assert bulk.source[1] is bulk.source[2]
+        assert bulk.source[1].status is not ResolutionStatus.ERROR
+        assert bulk.source[1]._resolve_context.country == "CA"
+
+
+@pytest.mark.parametrize("output", ["record", "frame"])
+@pytest.mark.parametrize("metrics", [(0, "unknown", 1.5), (1, 10**100, -1)])
+def test_polars_bulk_preserves_attribute_types(output, metrics):
+    pl = pytest.importorskip("polars")
+    with Resolver.from_records(
+        [
+            {"name": "Copper Finch", "metric": metrics[0]},
+            {"name": "Indigo Wren", "metric": metrics[1]},
+            {"name": "Scarlet Tanager", "metric": metrics[2]},
+        ],
+        name="name",
+        attrs=["metric"],
+        cache=False,
+        warm=False,
+    ) as resolver:
+        bulk = resolver.bulk(
+            values=pl.Series(
+                "birds", ["Copper Finch", "Indigo Wren", "Scarlet Tanager"]
+            ),
+            to="metric",
+            output=output,
+        )
+    if output == "record":
+        assert bulk.values.dtype == pl.Object
+        values = [record["value"] for record in bulk.values.to_list()]
+    else:
+        assert bulk.values.schema["value"] == pl.Object
+        values = bulk.values["value"].to_list()
+    assert values == list(metrics)
+    assert [type(value) for value in values] == [type(value) for value in metrics]
