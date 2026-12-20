@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -136,6 +136,16 @@ class MergingCompositeStore(EntityStore):
             for i, store in enumerate(self._stores)
         )
 
+    def lookup_overlay_name_exact(
+        self, value_norm: str, name_kinds: set[str] | None = None
+    ) -> list[str]:
+        """Return names supplied by overlays, respecting their entity policies."""
+        return self._merge_ids_indexed(
+            (i, store.lookup_name_exact(value_norm, name_kinds))
+            for i, store in enumerate(self._stores)
+            if self._overlay_policies[i] is not None
+        )
+
     def search_fulltext(
         self,
         query_norm: str,
@@ -253,3 +263,60 @@ class MergingCompositeStore(EntityStore):
         for store in self._stores:
             merged.update(store.code_systems())
         return frozenset(merged)
+
+    def iter_names(
+        self,
+        *,
+        entity_type_prefixes: frozenset[str] | None = None,
+        with_name_meta: bool = False,
+    ) -> Iterator[tuple[str, str]] | Iterator[tuple[str, str, str, str]]:
+        """Yield every store's name rows, base first, without blocked overlay entities.
+
+        An overlay that aliases a base entity adds rows to it, so each distinct
+        row is yielded once and no store's rows hide another's.
+        """
+        seen: set[tuple] = set()
+        for i, store in enumerate(self._stores):
+            for row in store.iter_names(
+                entity_type_prefixes=entity_type_prefixes,
+                with_name_meta=with_name_meta,
+            ):
+                if row in seen or self._is_overlay_blocked(i, row[1]):
+                    continue
+                seen.add(row)
+                yield row
+
+    def iter_suggest_names(
+        self,
+        *,
+        entity_type_prefixes: frozenset[str] | None = None,
+        entity_type_exclude_prefixes: frozenset[str] | None = None,
+    ) -> Iterator[tuple[str, str, str, bool, str]]:
+        """Yield every store's suggest rows, base first, without blocked overlay entities."""
+        seen: set[tuple[str, str, str, bool, str]] = set()
+        for i, store in enumerate(self._stores):
+            for row in store.iter_suggest_names(
+                entity_type_prefixes=entity_type_prefixes,
+                entity_type_exclude_prefixes=entity_type_exclude_prefixes,
+            ):
+                if row in seen or self._is_overlay_blocked(i, row[1]):
+                    continue
+                seen.add(row)
+                yield row
+
+    def search_token_infix(
+        self,
+        query_norm: str,
+        *,
+        entity_type_prefixes: frozenset[str] | None = None,
+        limit: int = 10,
+    ) -> list[tuple[str, float, int]]:
+        """Search name tokens in every store, base first, one result per entity."""
+        results: dict[str, tuple[str, float, int]] = {}
+        for i, store in enumerate(self._stores):
+            for row in store.search_token_infix(
+                query_norm, entity_type_prefixes=entity_type_prefixes, limit=limit
+            ):
+                if not self._is_overlay_blocked(i, row[0]):
+                    results.setdefault(row[0], row)
+        return list(results.values())[:limit]
