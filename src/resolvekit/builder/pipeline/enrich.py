@@ -119,8 +119,8 @@ def _build_multilingual_names_contribution(db_path: Path) -> GraphContribution:
     with the name rows; the pipeline writes them via ``apply_contribution``.
     """
     # Import the leaf module directly to avoid loading the calibration
-    # adapters package umbrella, which pulls gecko in via synthetic.py.
-    # geo builds with the `data` extra (no `calibration`) would otherwise
+    # adapters package umbrella, which pulls in NumPy and pandas via synthetic.py.
+    # Geo builds with the `data` extra (no `calibration`) would otherwise
     # fail with ModuleNotFoundError at this import.
     from resolvekit.calibration.adapters.multilingual_names import (
         generate_name_rows,

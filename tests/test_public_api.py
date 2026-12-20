@@ -13,11 +13,9 @@ import pytest
 
 import resolvekit
 
-# resolvekit.builder pulls gecko-syndata (calibration extra), whose lxml<6 pin
-# has no Python 3.14 wheel; skip the builder __all__ freezes when it's absent.
-_requires_gecko = pytest.mark.skipif(
-    importlib.util.find_spec("gecko") is None,
-    reason="requires the calibration extra (gecko-syndata)",
+_requires_calibration = pytest.mark.skipif(
+    any(importlib.util.find_spec(dep) is None for dep in ("numpy", "pandas")),
+    reason="requires NumPy and pandas from the calibration extra",
 )
 
 
@@ -287,7 +285,7 @@ def test_resolvekit_core_all() -> None:
     assert _all("resolvekit.core") == _EXPECTED["resolvekit.core"]
 
 
-@_requires_gecko
+@_requires_calibration
 def test_resolvekit_builder_all() -> None:
     assert _all("resolvekit.builder") == _EXPECTED["resolvekit.builder"]
 
@@ -296,18 +294,18 @@ def test_resolvekit_extensions_all() -> None:
     assert _all("resolvekit.extensions") == _EXPECTED["resolvekit.extensions"]
 
 
-@_requires_gecko
+@_requires_calibration
 def test_resolvekit_builder_pipeline_all() -> None:
     assert (
         _all("resolvekit.builder.pipeline") == _EXPECTED["resolvekit.builder.pipeline"]
     )
 
 
-@_requires_gecko
+@_requires_calibration
 def test_resolvekit_builder_sources_all() -> None:
     assert _all("resolvekit.builder.sources") == _EXPECTED["resolvekit.builder.sources"]
 
 
-@_requires_gecko
+@_requires_calibration
 def test_resolvekit_builder_sqlite_all() -> None:
     assert _all("resolvekit.builder.sqlite") == _EXPECTED["resolvekit.builder.sqlite"]

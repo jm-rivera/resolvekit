@@ -31,6 +31,8 @@ aeon co., ltd.	1
 ag	20
 agc	1
 agc inc.	1
+agnt	1
+agnt inc	1
 agricultural	1
 agricultural bank of china limited	1
 air	3
@@ -149,8 +151,9 @@ berry global group, inc.	1
 beschrã¤nkter	1
 best	1
 best buy co., inc.	1
-bhp	1
+bhp	2
 bhp group limited	1
+bhp group ltd	1
 biological	1
 black	1
 bloomin'	1
@@ -227,7 +230,8 @@ chartered	1
 chase	1
 chastine	1
 cheesecake	1
-chevron	1
+chevron	2
+chevron corp	1
 chevron corporation	1
 china	14
 china eastern airlines corporation limited	1
@@ -245,8 +249,9 @@ chn	1
 chn energy investment group co., ltd	1
 chongqing	1
 chongqing zhifei biological products co., ltd.	1
-cigna	1
+cigna	2
 cigna corporation	1
+cigna group	1
 cintas	1
 cintas corporation	1
 cisco	1
@@ -254,7 +259,7 @@ cisco systems, inc.	1
 citigroup	1
 citigroup inc.	1
 claude	1
-co	1
+co	3
 co.	6
 co.,	37
 co.,ltd.	5
@@ -286,7 +291,7 @@ controls	1
 copco	1
 corning	1
 corning incorporated	1
-corp	1
+corp	6
 corp.	4
 corporation	100
 costco	1
@@ -303,6 +308,7 @@ cummins	1
 cummins inc.	1
 cushman	1
 cushman & wakefield plc	1
+cv	2
 cvs	1
 cvs health corporation	1
 dai	1
@@ -321,7 +327,7 @@ darden restaurants, inc.	1
 data	1
 davita	1
 davita inc.	1
-de	4
+de	6
 decker,	1
 deere	1
 deere & company	1
@@ -373,7 +379,8 @@ east japan railway company	1
 eastern	1
 ecolab	1
 ecolab inc.	1
-econã³mico	1
+econã³mico	2
+económico	1
 edwards	1
 edwards lifesciences corp	1
 eiffage	1
@@ -423,7 +430,7 @@ fedex	1
 fedex corporation	1
 fidelity	1
 fidelity national financial, inc.	1
-financial	4
+financial	5
 financial,	2
 financiero	1
 first	1
@@ -433,15 +440,18 @@ fiserv, inc.	1
 fisher	1
 fluor	1
 fluor corporation	1
-fomento	1
+fomento	3
+fomento econã³mico mexicano sab de cv	1
 fomento econã³mico mexicano, s.a.b. de c.v.	1
+fomento económico mexicano sab de cv	1
 fond	1
 foods	2
 foods,	2
 foodstuff	1
 foot	1
 foot locker, inc.	1
-ford	1
+ford	2
+ford motor co	1
 ford motor company	1
 formaal	1
 france	1
@@ -455,7 +465,7 @@ fujitsu	1
 fujitsu limited	1
 furukawa	1
 furukawa electric co.,ltd.	1
-gamble	1
+gamble	2
 gap	1
 gemdale	1
 gemdale corporation	1
@@ -484,7 +494,7 @@ greenland	1
 greenland holdings corporation limited	1
 grid	1
 grill,	1
-group	30
+group	33
 group,	5
 groupe	1
 grumman	1
@@ -568,7 +578,7 @@ icici bank limited	1
 illinois	1
 illinois tool works inc.	1
 inbursa,	2
-inc	15
+inc	17
 inc.	133
 incorporated	8
 india	1
@@ -696,6 +706,7 @@ liberty global plc	1
 life	1
 lifesciences	1
 limited	42
+limitednv	1
 linde	1
 linde public limited company	1
 lines,	1
@@ -719,7 +730,7 @@ louis	1
 lowe's	1
 lowe's companies, inc.	1
 lp	1
-ltd	2
+ltd	3
 ltd.	46
 lumen	1
 lumen technologies, inc.	1
@@ -759,6 +770,7 @@ metallurgical corporation of china ltd.	1
 metlife,	1
 metlife, inc.	1
 mexican	1
+mexicano	2
 mexicano,	1
 mgm	1
 mgm resorts international	1
@@ -766,7 +778,8 @@ microchip	1
 microchip technology inc	1
 micron	1
 micron technology, inc.	1
-microsoft	1
+microsoft	2
+microsoft corp	1
 microsoft corporation	1
 midea	1
 midea group co., ltd.	1
@@ -791,7 +804,7 @@ morgan	2
 morgan stanley	1
 morris	1
 motherson	1
-motor	8
+motor	9
 motors	3
 murata	1
 murata manufacturing co.,ltd.	1
@@ -823,9 +836,10 @@ nike,	1
 nike, inc.	1
 ningbo	1
 ningbo joyson electronic corp.	1
-nippon	3
+nippon	4
 nippon steel corporation	1
 nippon telegraph and telephone corporation	1
+nippon telegraph telephone corp	1
 nissan	1
 nissan motor co., ltd.	1
 nok	1
@@ -898,7 +912,8 @@ ppg industries, inc.	1
 printing	1
 procedes	1
 processing,	1
-procter	1
+procter	2
+procter gamble co	1
 produce	1
 products	1
 progressive	1
@@ -957,6 +972,7 @@ s.a.,	1
 s.a.b.	2
 s/a	1
 sa	2
+sab	2
 sachs	1
 saint-gobain	1
 salesforce,	1
@@ -1004,6 +1020,8 @@ shopping	1
 siemens	1
 siemens ag	1
 skf	1
+slb	1
+slb limitednv	1
 smart	1
 smurfit	1
 smurfit kappa group public limited company	1
@@ -1017,7 +1035,8 @@ softbank group corp.	1
 sohgo	1
 sohgo security services co.,ltd.	1
 solutions	2
-sony	1
+sony	2
+sony group corp	1
 sony group corporation	1
 southern	1
 southwest	1
@@ -1087,11 +1106,11 @@ technologies	5
 technologies,	2
 technology	8
 technology,	1
-telegraph	1
+telegraph	2
 telekom	1
 teleperformance	1
 teleperformance se	1
-telephone	1
+telephone	2
 tenet	1
 tenet healthcare corporation	1
 tenneco	1
@@ -1160,7 +1179,8 @@ travelers	1
 tree,	1
 trinet	1
 trinet group, inc.	1
-truist	1
+truist	2
+truist financial corp	1
 truist financial corporation	1
 tsusho	1
 ttec	1
@@ -1241,7 +1261,8 @@ world	1
 worldwide	2
 worley	1
 worley limited	1
-xpo	1
+xpo	2
+xpo inc	1
 xpo logistics, inc.	1
 yamaha	1
 yamaha motor co., ltd.	1

@@ -16,11 +16,12 @@
     "fts": "fts5",
     "symspell": "symspell.dict"
   },
-  "build_timestamp": "2026-12-20T18:36:54.076000+00:00",
+  "build_timestamp": "2026-12-20T20:00:00+00:00",
   "source_datasets": [
     "datacommons",
-    "wikidata",
-    "eurostat_geo"
+    "elstat_2026",
+    "eurostat_geo",
+    "wikidata"
   ],
   "artifacts": {
     "symspell": "symspell.dict"
@@ -31,14 +32,14 @@
   "remote_artifacts": {
     "sqlite": {
       "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin2-entities.sqlite.gz",
-      "sha256": "1512e5576369a10021898fe672f22daba8ac792b1123a18c4079abc1f47e50a0",
-      "gz_sha256": "8609e409a9f6b3666b504d25725a521433b22e5b5ee9fee929979c3ac3549465",
-      "size_mb": 97.6
+      "sha256": "5779335fcc5bf9af3a7fa19dc7d70ad2dc402ad78c0dd9b73baa1401db65b408",
+      "gz_sha256": "7701eb7c74404f68138bef12b828cc6ea1ba68d636973bb3e1ec33b744e39af1",
+      "size_mb": 97.61
     },
     "symspell": {
       "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin2-symspell.dict.gz",
-      "sha256": "59b15dd73cba2a75003572b25e0c12adef38215bdc9e0d756711bedb12cae43e",
-      "gz_sha256": "292fb6d07a1808fea1377399569eaca4f28eb439a55925aaab30357dbb43ca37",
+      "sha256": "e6958bb7d067c92463fc9bab47bd7647d071d24e2c5cb53c3a1cd09e5bf229be",
+      "gz_sha256": "7537e9824d7821ed28793210540b62e8b5d9835300b3187f5be4b09182796586",
       "size_mb": 1.98
     }
   },
@@ -51,13 +52,13 @@
   "base_module_ids": null,
   "allow_new_entities": false,
   "quality_metrics": {
-    "entity_count": 58817,
-    "names_count": 118933,
+    "entity_count": 58819,
+    "names_count": 118939,
     "canonical_placeholder_count": 0,
-    "codes_count": 236574,
-    "relations_count": 64976,
+    "codes_count": 236580,
+    "relations_count": 64978,
     "names_coverage": 1.0,
     "codes_coverage": 1.0,
-    "relations_density": 1.1047146233231888
+    "relations_density": 1.104711062751832
   }
 }

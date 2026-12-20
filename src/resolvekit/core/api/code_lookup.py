@@ -21,6 +21,7 @@ from resolvekit.core.model import (
     ResolutionResult,
     ResolutionStatus,
 )
+from resolvekit.shared.sources.code_helpers import EXPLICIT_CODE_SYSTEMS
 
 if TYPE_CHECKING:
     from resolvekit.core.engine.interfaces import ResolverBackend
@@ -204,6 +205,8 @@ class CodeLookup:
             systems = self.sorted_code_systems()
             hits: dict[str, str] = {}  # system → entity_id (first unique)
             for system in systems:
+                if system in EXPLICIT_CODE_SYSTEMS:
+                    continue
                 # Normalize per-system: different packs apply distinct transforms
                 # (e.g. DUNS dash-strip in org vs plain casefold in geo).
                 value_norm = self._runner.normalize_code_value(

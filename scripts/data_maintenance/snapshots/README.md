@@ -51,33 +51,76 @@ The seven compatibility spellings lost during the preceding refresh are
 nonpreferred aliases. The revised French spelling remains available. US-GU
 is also indexed as an ISO subdivision code.
 
-## Replay
+## Inventory and parent evidence
 
-Use a disposable checkout of the staged candidate at `e8b5b24`. Copy the
-repair module and this folder into it. Provide the six uncompressed optional
-packs matching that checkout's metadata under their respective module
-folders. Admin2–5 and cities are the 2026.10 assets. Admin1 is the staged
-territory migration with twelve rows already moved into countries.
-From that checkout, with the development dependencies installed, run
+`inventory-2026-12.json.gz` stores the SHA-256 of every staged input database
+and per-module operations with source and reference fields. The second pass
+adds 152 admin1 and 16,805 city labels. It updates selected city coordinates,
+parent links and registry codes. Verified additions by source are as follows.
+
+| Register | Records | How to interpret the hierarchy |
+| --- | ---: | --- |
+| ELSTAT 2026 | 4,605 | 31 December 2025 register. Parent and child codes differ by two digits. Some existing municipalities and regional units share a pack. |
+| Albania and Bangladesh | 18 | OCHA administrative codes, plus one union with a Bangladesh geocode. |
+| Côte d’Ivoire | 91 | Sous-préfectures link to their department. |
+| Cameroon | 205 | Two arrondissements and 203 communes link to their department. Municipalities retain the pack's admin5 convention. An arrondissement code is never used as a commune ID. |
+| Yemen CSO | 180 | Dated 2004 census units in Ibb, including 55 villages. Three existing children now have their missing village links. |
+
+Pack numbers follow the stored source classification. They can skip a level.
+For undated work, check the census year and local class. Do not infer the
+legal status of an area from a statistical identifier. The historical China
+catalogue ships separately. Each row has an NBS code, parent and vintage.
+
+The organization review covers 906 existing records in four packs. It adds
+six entities, retains old spellings and uses the publisher's native codes.
+Explicitly name the systems `fec:party`, `wb:ids:counterpart` and `elstat`
+when resolving codes. Registry identifiers were withheld for conflicting
+issuer and share-class identities.
+
+## Replay the optional packs
+
+From this checkout, use the same uv-managed Python 3.12.14 on Linux as CI
+(SQLite 3.53.1). The replay verifies the compressed and unpacked October
+inputs, applies the territory migration, both label passes and the inventory,
+rebuilds the search indexes and compares every output with package metadata.
+It creates a **new** cache directory only on success.
 
 ```bash
-python -m scripts.data_maintenance.repair_candidate src/resolvekit/_data
-RESOLVEKIT_RELEASE_CALVER=2026.12 RESOLVEKIT_RELEASE_EXECUTE=1 python -m scripts.release.release_data
-python -m scripts.release.sync_manifest
-RESOLVEKIT_VERIFY_STRICT=1 python -m scripts.release.verify_bundled_data
-python -m scripts.release.check_retention "$PREVIOUS_DATA_ROOT" src/resolvekit/_data --before-cache "$PREVIOUS_PACK_CACHE"
+uv sync --frozen --all-groups --all-extras
+uv run --no-sync python -m scripts.data_maintenance.replay_remote ../december-cache
+export RESOLVEKIT_CACHE_DIR="$PWD/../december-cache"
+export RESOLVEKIT_OFFLINE=1
+uv run --no-sync python -m benchmarks
+uv run --no-sync python -m scripts.benchmark.check_eval_gate
 ```
 
-The commands prepare local assets. The release script refuses a published
-tag. Keep the optional databases, dictionaries and compressed assets outside
-the wheel. Verify that every remote asset and dictionary downloads and that
-the retention check reports no losses before publishing.
+For offline input add `--inputs DIRECTORY` to the replay command. Supply
+the six `geo-*-entities.sqlite.gz` files from [data-v2026.10](https://github.com/jm-rivera/resolvekit/releases/tag/data-v2026.10).
+The dictionary files are regenerated. The package already contains the
+other ten modules.
+
+## Replay all inventory changes on the intermediate build
+
+For the full inventory pass, stage the ten bundled modules from commit
+`4bbc0fd` and the six corresponding uncompressed remote databases under
+`STAGED_ROOT/{geo,org}/MODULE` with that commit's metadata. Use a disposable
+copy. This is the intermediate build after the earlier `repair_candidate`
+step. Avoid applying either pass twice.
+
+```bash
+python -m scripts.data_maintenance.reconcile_inventory "$STAGED_ROOT"
+```
+
+The script verifies the 16 input fingerprints before any writes. After a
+successful replay, follow [the release procedure](../../../data-releases.md)
+to prepare assets and sync the manifest. Compare against the previous
+release using the retention check before publishing.
 
 ## Name collisions
 
-The wheel includes `packs/geo/data/name_redirects.json`. Its 940 pairs are
+The wheel includes `packs/geo/data/name_redirects.json`. Its 946 pairs are
 the intersection of Wikidata redirects (owl:sameAs) for repaired IDs with
-admin records whose current destination already owns the same normalized
+geographic records whose current destination already owns the same normalized
 name. If both match a query, exact name search prefers the active destination
 before truncating candidates. The original codes and IDs continue to work.
 A missing destination, explicit geographic, historical or language context,

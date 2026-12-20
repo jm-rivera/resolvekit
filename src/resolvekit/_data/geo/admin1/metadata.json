@@ -17,8 +17,10 @@
     "fts": "fts5",
     "symspell": "symspell.dict"
   },
-  "build_timestamp": "2026-12-20T17:23:31.253578+00:00",
+  "build_timestamp": "2026-12-20T20:00:00+00:00",
   "source_datasets": [
+    "Eurostat GEO",
+    "Wikidata",
     "datacommons"
   ],
   "artifacts": {
@@ -30,15 +32,15 @@
   "remote_artifacts": {
     "sqlite": {
       "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin1-entities.sqlite.gz",
-      "sha256": "384c4bd1b18f863338691ebee1927385e30d72982bde99439bcfb13a2a911caa",
-      "gz_sha256": "39a197939d124c6f1421a42c16276ce8ff0fc4e73bbe3431368f842a53c551f5",
-      "size_mb": 11.47
+      "sha256": "9372fdc5698b1c2a88e1142996fec79194d4dfe002674bbe77cc470001ab655d",
+      "gz_sha256": "a79809331e106d7923039e278d736863da3c3fd31fec85148cd245f2ae0b80ba",
+      "size_mb": 11.55
     },
     "symspell": {
       "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin1-symspell.dict.gz",
-      "sha256": "ff2711188b2d4d67162b51fcb5e3e0111aaf09d65cc06a43ff7d6872b24843e1",
-      "gz_sha256": "be7169dba968408a4db8bf44a73ac07a9999bac0d8dd4ee0dc26b91147998794",
-      "size_mb": 0.26
+      "sha256": "3bdac458961a8582f832c5a7b4cdc23e8cb335de8da5010dfd4d9d6553a4f065",
+      "gz_sha256": "71816fc8b8c6b3f689dfa63fb6f4be9b2b11d2e8ea946d019af7ea91034015b3",
+      "size_mb": 0.27
     }
   },
   "data_version": "2026.12",
@@ -52,6 +54,7 @@
   "quality_metrics": {
     "entity_count": 4783,
     "names_count": 15262,
+    "canonical_placeholder_count": 0,
     "codes_count": 37471,
     "relations_count": 4993,
     "names_coverage": 1.0,

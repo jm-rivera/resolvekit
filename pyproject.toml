@@ -48,7 +48,8 @@ dependencies = [
 
 [project.optional-dependencies]
 calibration = [
-    "gecko-syndata>=0.6.4",
+    "numpy>=1.26.4",
+    "pandas>=2.0",
     "scikit-learn>=1.8.0",
 ]
 data = [
@@ -80,12 +81,6 @@ Issues = "https://github.com/jm-rivera/resolvekit/issues"
 requires = ["uv_build>=0.11.7,<0.15"]
 build-backend = "uv_build"
 
-
-[tool.uv]
-# NumPy 2 provides Windows cp313 wheels. The lock keeps NumPy 2.4 because
-# Gecko's keyboard mutator uses np.chararray, which NumPy 2.5 removed.
-# Require lxml 6.1+ for the fix to CVE-2026-41066 in the workspace.
-override-dependencies = ["numpy>=2.1,<2.5", "lxml>=6.1,<7"]
 
 [tool.uv.build-backend]
 # Two classes of files are excluded from the sdist and wheel:

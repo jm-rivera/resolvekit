@@ -41,7 +41,9 @@ class OrgNormalizer(BaseNormalizer):
         return self._LEGAL_SUFFIXES.sub("", result).strip()
 
     def _normalize_code_extra(self, system: str, value: str) -> str:
-        """Strip dashes from DUNS codes."""
+        """Normalize SEC filing identifiers and strip dashes from DUNS codes."""
+        if system == "sec:cik" and value.isascii() and value.isdigit():
+            return value.zfill(10)
         if system == "duns":
             return value.replace("-", "")
         return value

@@ -114,3 +114,44 @@ def test_catalogue_ambiguous_alias_and_code_near_miss(
         development_finance.resolve("0915", as_result=True).status
         == ResolutionStatus.NO_MATCH
     )
+
+
+def test_statistical_areas_offline(tmp_path, monkeypatch):
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path))
+    monkeypatch.setenv("RESOLVEKIT_OFFLINE", "1")
+    source = files("resolvekit.catalogues").joinpath(
+        "data", "china_statistical_areas_2023.json"
+    )
+    records = json.loads(source.read_text(encoding="utf-8"))
+    assert len(records) == 1326
+    with resolvekit.catalogues.china_statistical_areas_2023() as resolver:
+        for record in records:
+            area = resolver.entity(**{"cn:nbs:2023": record["code"]})
+            assert area is not None
+            assert area.entity_id == "cn_nbs_2023/" + record["code"]
+            assert area.codes_dict["dcid"] == record["dcid"]
+            assert area.attributes["as_of"] == "2023-06-30"
+            assert record["code"].startswith(area.attributes["parent_code"])
+        assert (
+            resolver.resolve("Wanghai Community", as_result=True).entity_id
+            == "cn_nbs_2023/150702008008"
+        )
+
+
+def test_registry_codes_require_a_system_for_colliding_values():
+    resolver = resolvekit.default()
+    for system, code, expected in [
+        ("fec:party", "COM", "politicalParty/CommunistParty"),
+        ("wb:ids:counterpart", "948", "Entente_Council"),
+    ]:
+        assert (
+            resolver.resolve(code, from_system=system, as_result=True).entity_id
+            == expected
+        )
+        assert resolver.resolve(code, as_result=True).entity_id != expected
+    assert resolver.resolve("COM", as_result=True).entity_id == "country/COM"
+    for cik in ("52988", "0000052988"):
+        assert (
+            resolver.resolve(cik, from_system="sec:cik", as_result=True).entity_id
+            == "figi/BBG019C1BQS3"
+        )

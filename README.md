@@ -145,6 +145,23 @@ rk.resolve("undata/GEOGRAPHY_COUNTERPART-G00001060",
 
 Use a code when the source provides one. The name “World Bank” can refer to both IBRD and IDA. Country-of-origin and counterpart identifiers are separate dimensions. A place can have one without the other.
 
+### Look up registry identifiers and statistical areas
+
+Use `from_system` for FEC party codes, World Bank IDS counterpart codes and Greek ELSTAT codes. These registries reuse numbers and abbreviations from other systems. SEC CIKs accept the short and ten-digit forms.
+
+```python
+import resolvekit as rk
+
+rk.resolve("COM", from_system="fec:party", as_result=True).entity_id  # politicalParty/CommunistParty
+rk.resolve("948", from_system="wb:ids:counterpart", as_result=True).entity_id  # Entente_Council
+
+with rk.catalogues.china_statistical_areas_2023() as areas:
+    area = areas.entity(**{"cn:nbs:2023": "150702008008"})
+    print(area.canonical_name, area.attributes["parent_name"])  # 望海社区 东山街道
+```
+
+This offline catalogue contains 1,326 statistical areas cross-checked against the Chinese NBS register as of 30 June 2023. It is separate from the default geography packs. Use the date and parent code when comparing vintages.
+
 ### Bring your own data
 
 `Resolver.from_records()` builds a resolver from a list of dicts, a DataFrame, or a CSV — no schema, no server:

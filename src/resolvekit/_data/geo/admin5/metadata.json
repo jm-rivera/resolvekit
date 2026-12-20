@@ -16,10 +16,13 @@
     "fts": "fts5",
     "symspell": "symspell.dict"
   },
-  "build_timestamp": "2026-12-20T18:37:05.769021+00:00",
+  "build_timestamp": "2026-12-20T20:00:00+00:00",
   "source_datasets": [
+    "cvuc_cameroon",
     "datacommons",
-    "wikidata"
+    "elstat_2026",
+    "wikidata",
+    "yemen_cso_2004"
   ],
   "artifacts": {
     "symspell": "symspell.dict"
@@ -30,15 +33,15 @@
   "remote_artifacts": {
     "sqlite": {
       "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin5-entities.sqlite.gz",
-      "sha256": "02b82c0eee1691c39333d3b8a6221035d926edb1de178b58cc1aadb9a968b8e8",
-      "gz_sha256": "4a99f8549698b679712d32eaf40f1ce9bbe893766c1697a168715303942f1b8a",
-      "size_mb": 1.9
+      "sha256": "6c7b302bcbd2b3a0ccc844449626c5d571542c3e0f8583dee1e9a6d33ca20336",
+      "gz_sha256": "30d029f3454290cc793701a61e574b40b02609704e198f5c3eb3e12de55a4bfc",
+      "size_mb": 9.59
     },
     "symspell": {
       "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin5-symspell.dict.gz",
-      "sha256": "b8b950adf9f007de3651446174e1c670702b0dfe200f76e1effa28e21bdff3f4",
-      "gz_sha256": "891aa6ddd73b6c0180e2e59e955ef0e9097d0f7237c13b1d2774798b304fe408",
-      "size_mb": 0.03
+      "sha256": "a2f13381b32c020adbdf8fcc4dcc53ebafccc4ec5b6d3b1d79003c3cd5fefda6",
+      "gz_sha256": "0ff2f86804f1facfa2205fc476c1c24180b58d06c75923fedaf63f6f2a8468cd",
+      "size_mb": 0.52
     }
   },
   "data_version": "2026.12",
@@ -50,13 +53,13 @@
   "base_module_ids": null,
   "allow_new_entities": false,
   "quality_metrics": {
-    "entity_count": 1458,
-    "names_count": 1605,
+    "entity_count": 5707,
+    "names_count": 13778,
     "canonical_placeholder_count": 0,
-    "codes_count": 3185,
-    "relations_count": 1777,
+    "codes_count": 15604,
+    "relations_count": 6029,
     "names_coverage": 1.0,
     "codes_coverage": 1.0,
-    "relations_density": 1.218792866941015
+    "relations_density": 1.056421937970913
   }
 }

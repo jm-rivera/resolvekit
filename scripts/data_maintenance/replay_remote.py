@@ -1,0 +1,114 @@
+"""Rebuild the six December 2026 remote packs from verified October assets."""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import gzip
+import json
+import shutil
+import sqlite3
+import tempfile
+from contextlib import closing
+from pathlib import Path
+from urllib.request import urlopen
+
+from resolvekit.builder.sqlite import copy_subset_to_datapack, rebuild_fts
+from resolvekit.builder.utils import sha256_file
+
+from .reconcile_inventory import SNAPSHOT, apply
+from .repair_candidate import SNAPSHOTS, repair_labels
+
+DATA = Path(__file__).resolve().parents[2] / "src" / "resolvekit" / "_data"
+
+
+def replay(destination: Path, inputs: Path | None = None) -> None:
+    """Populate a new cache, installing only byte-identical verified outputs."""
+    assets = json.loads((SNAPSHOTS / "remote-2026-10.json").read_bytes())
+    with gzip.open(SNAPSHOT, "rt", encoding="utf-8") as file:
+        plan = json.load(file)
+    for field in ("base", "modules"):
+        plan[field] = {key: plan[field][key] for key in assets}
+    with gzip.open(
+        SNAPSHOTS / "admin-names-2026-12.csv.gz", "rt", encoding="utf-8"
+    ) as file:
+        labels = list(csv.DictReader(file))
+
+    destination.parent.mkdir(exist_ok=True, parents=True)
+    if destination.exists():
+        raise FileExistsError(destination)
+    with tempfile.TemporaryDirectory(dir=destination.parent) as temp:
+        stage = Path(temp)
+        result = stage / "cache"
+        result.mkdir()
+        for module, asset in assets.items():
+            name = module.split(".")[1]
+            print(f"Preparing {module}", flush=True)
+            folder = stage / "geo" / name
+            folder.mkdir(parents=True)
+            shutil.copyfile(
+                DATA / "geo" / name / "metadata.json", folder / "metadata.json"
+            )
+            filename = f"geo-{name}-entities.sqlite.gz"
+            if inputs is None:
+                source = stage / filename
+                with (
+                    urlopen(asset["url"], timeout=120) as response,
+                    source.open("wb") as stream,
+                ):
+                    shutil.copyfileobj(response, stream)
+            else:
+                source = inputs / filename
+            if sha256_file(source) != asset["gz_sha256"]:
+                raise ValueError(f"Bad compressed input for {module}")
+            target = folder / "entities.sqlite"
+            raw = target if name != "admin1" else stage / "previous-admin1.sqlite"
+            with gzip.open(source, "rb") as compressed, raw.open("wb") as stream:
+                shutil.copyfileobj(compressed, stream)
+            if sha256_file(raw) != asset["sha256"]:
+                raise ValueError(f"Bad input for {module}")
+            if name == "admin1":
+                with closing(sqlite3.connect(raw)) as db:
+                    ids = {
+                        k
+                        for (k,) in db.execute(
+                            "SELECT entity_id FROM entities WHERE entity_id NOT LIKE 'country/%'"
+                        )
+                    }
+                copy_subset_to_datapack(raw, target, ids)
+            elif name != "cities":
+                with closing(sqlite3.connect(target)) as db, db:
+                    repair_labels(
+                        db, [r for r in labels if "admin" + r["level"] == name]
+                    )
+                rebuild_fts(target)
+        subset = stage / "remote.json.gz"
+        with gzip.open(subset, "wt", encoding="utf-8") as stream:
+            json.dump(plan, stream)
+        apply(stage, subset)
+        for module in assets:
+            folder = stage.joinpath(*module.split("."))
+            meta = DATA.joinpath(*module.split("."), "metadata.json")
+            published = json.loads(meta.read_bytes())
+            for kind, filename in {
+                "sqlite": published["store_file"],
+                **published["artifacts"],
+            }.items():
+                if (
+                    sha256_file(folder / filename)
+                    != published["remote_artifacts"][kind]["sha256"]
+                ):
+                    raise ValueError(f"Candidate hash mismatch for {module} {kind}")
+            shutil.copyfile(meta, folder / "metadata.json")
+            folder.rename(result / module)
+        result.rename(destination)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("destination", type=Path)
+    parser.add_argument(
+        "--inputs", type=Path, help="Local directory of October gzip files"
+    )
+    args = parser.parse_args()
+    replay(args.destination, args.inputs)

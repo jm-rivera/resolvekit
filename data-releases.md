@@ -41,7 +41,11 @@ Rebuild countries and continents together. Compare entity IDs, names, code
 systems and relations with the previous release before accepting a new graph.
 The public graph lacks several older providers, political parties and DAC
 nodes. Narrow descendant queries can also return more places than wide
-requests. Retain the previous tier when discovery is incomplete. Check
+requests. Compare each proposed ID with every existing owner. Match local
+register codes, names and parent chains before admitting new units. Retain
+unmatched older IDs for explicit lookup and record unresolved conflicts.
+For December 2026, follow the [inventory replay](scripts/data_maintenance/snapshots/README.md)
+to rebuild all six optional packs from the checked October assets. Check
 country and admin1 IDs for overlap after moving territories.
 
 After packaging, verify DFO region and group mappings offline. Seven DFO IDs

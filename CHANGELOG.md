@@ -2,15 +2,17 @@
 
 ## 0.1.14 (unreleased)
 
-**Data snapshot 2026.12** covers 260 country, territory and historical records. All 249 current ISO 3166-1 entries have alpha-2, alpha-3 and numeric codes. Twelve territories moved from `geo.admin1` to `geo.countries`. The city payload carries forward from 2026.10. We replaced 47,908 admin2–5 identifier placeholders with language-tagged names, preserving IDs, parents, codes and existing labels. The candidate restores seven search keys and recomputes country and regional prominence. See the [reconciliation inventory](scripts/data_maintenance/snapshots/README.md) for sources and qualifications. Country names now include Swahili and use CLDR 49, updated GeoNames and Wikidata aliases.
+**Data snapshot 2026.12** covers 260 country, territory and historical records. All 249 current ISO 3166-1 entries have alpha-2, alpha-3 and numeric codes. Twelve territories moved from `geo.admin1` to `geo.countries`. We replaced 64,865 geographic ID placeholders with language-tagged names across admin1–5 and cities. We added 5,099 administrative records, restored three missing Yemen parent links and supplied 4,825 city Wikidata codes and 4,431 missing coordinate pairs. The candidate restores seven search keys and recomputes country and regional prominence. See the [reconciliation inventory](scripts/data_maintenance/snapshots/README.md) for sources and qualifications. Country names now include Swahili and use CLDR 49, updated GeoNames and Wikidata aliases.
 
 **Geography and groups** now include 86 World Bank high-income economies and 43 least developed countries after Lao PDR's graduation. Czechoslovakia, East Germany and Yugoslavia have dated regional and UN memberships. M49 searches ignore political links between countries to avoid counting overseas territories in two regions. The OECD DAC source lists, government names, geographic regions and data sources have been refreshed.
 
-**New API** `resolvekit.catalogues.development_finance()` opens an offline DFO and UN resolver with 255 entities and `dcid`, `dac` and `undata:org` identifiers. The geographic packs support `undata:coo` and `undata:counterpart`.
+**Organization data** adds six entities and publisher identifiers for share-class FIGIs, SEC CIKs, World Bank IDS counterpart areas and FEC party codes. Use explicit systems for codes shared by different registries.
+
+**New API** `resolvekit.catalogues.development_finance()` opens an offline DFO and UN resolver with 255 entities and `dcid`, `dac` and `undata:org` identifiers. The separate `resolvekit.catalogues.china_statistical_areas_2023()` resolver covers 1,326 verified historical statistical areas. The geographic packs support `undata:coo` and `undata:counterpart`.
 
 **Matching fixes** preserve the base name and type when augmenting a resolver, enable parsing and suggestions on augmented resolvers, and stop lowercase country codes from matching ordinary words. Organization aliases now support lists, punctuation and exact lookup. Module ordering is deterministic.
 
-**Build changes** switch the default Data Commons source to datacommons.org, refresh the dependency lock and fix the gzip timestamp for release assets. The development lock uses lxml 6.2.1. Installing the optional calibration extra outside the workspace still inherits Gecko's older lxml requirement.
+**Build changes** switch the default Data Commons source to datacommons.org, refresh the dependency lock and fix the gzip timestamp for release assets. The optional calibration extra uses NumPy and pandas for synthetic character edits and preserves results for existing seeds. It installs through standard package resolvers without bringing in Gecko or lxml.
 
 ## 0.1.13 (2026-10-12)
 
