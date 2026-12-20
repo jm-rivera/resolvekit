@@ -1,8 +1,8 @@
 """Google Data Commons /resolve adapter - online, cached.
 
-Reads cached responses from ``benchmarks/cache/data_commons/`` when
-available; otherwise calls the live endpoint at
-``datacommons.org``. Set DATACOMMONS_API_KEY for public API access.
+Checks the pinned public snapshot and then the graph-specific local cache
+before requesting uncached names from the graph. The public instance
+uses DATACOMMONS_API_KEY when supplied.
 
 The official ``datacommons-client`` library calls ``requests.post``
 without a timeout, which occasionally hangs for 150+ seconds per call
@@ -18,9 +18,12 @@ language={"en"}.
 from __future__ import annotations
 
 import contextlib
+import gzip
 import hashlib
+import json
 import os
 import socket
+from functools import cache
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -32,6 +35,16 @@ from benchmarks.tools.jsoncache import JsonCache
 _DEFAULT_CACHE = Path("benchmarks/cache/data_commons")
 _DC_INSTANCE = "datacommons.org"
 _DEFAULT_TIMEOUT_S = 10.0
+_SNAPSHOT = Path(__file__).resolve().parents[1] / "data" / "data_commons.json.gz"
+
+
+@cache
+def _snapshot() -> dict[str, list[str]]:
+    with gzip.open(_SNAPSHOT, "rt", encoding="utf-8") as f:
+        data = json.load(f)
+    if data["instance"] != _DC_INSTANCE:
+        raise ValueError("Data Commons cache belongs to another instance")
+    return data["candidates"]
 
 
 class DataCommonsAdapter:
@@ -54,6 +67,11 @@ class DataCommonsAdapter:
         root = Path(cache_dir) if cache_dir is not None else _DEFAULT_CACHE
         graph = hashlib.sha256(self._dc_instance.encode()).hexdigest()[:16]
         self._cache = JsonCache(root / graph)
+        # The public resolver sends just the text. Custom graphs, caller-owned
+        # caches and live refreshes must never use the public snapshot.
+        self._use_snapshot = (
+            cache_dir is None and self._dc_instance == _DC_INSTANCE and not refresh
+        )
         self._refresh = refresh
         self._timeout = timeout
         self._client: Any = None
@@ -84,21 +102,26 @@ class DataCommonsAdapter:
                     kwargs["api_key"] = key
             self._client = self._client_class(**kwargs)
 
-    def _call_live(self, query: str) -> dict[str, Any]:
+    def fetch_names(self, names: list[str]) -> dict[str, Any]:
+        """Request a public or custom graph without reading cached results."""
         assert self._client is not None, "call warmup() first"
-        response = self._client.resolve.fetch_dcids_by_name(names=[query])
+        response = self._client.resolve.fetch_dcids_by_name(names=names)
         return response.to_dict()
 
     def resolve(self, query: Query) -> Response:
         text = query.text.strip()
         if not text:
             return Response(status="no_match")
+        if self._use_snapshot:
+            ids = _snapshot().get(text)
+            if ids is not None:
+                return _answer(ids)
         payload: dict[str, Any] | None = None
         if not self._refresh:
             payload = self._cache.read(text, query.language)
         if payload is None:
             try:
-                payload = self._call_live(text)
+                payload = self.fetch_names([text])
             except Exception as exc:
                 return Response(status="error", error=repr(exc))
             with contextlib.suppress(OSError):
@@ -110,17 +133,21 @@ class DataCommonsAdapter:
                 dcid = cand.get("dcid")
                 if dcid:
                     candidates.append(str(dcid))
-        if not candidates:
-            return Response(status="no_match")
-        if len(candidates) == 1:
-            return Response(
-                status="match",
-                match_ids=(candidates[0],),
-            )
-        return Response(
-            status="ambiguous",
-            match_ids=tuple(candidates),
-        )
+        return _answer(candidates)
 
     def version(self) -> str | None:
         return _pkg_version(self.spec.distribution)
+
+
+def _answer(candidates: list[str]) -> Response:
+    if not candidates:
+        return Response(status="no_match")
+    if len(candidates) == 1:
+        return Response(
+            status="match",
+            match_ids=(candidates[0],),
+        )
+    return Response(
+        status="ambiguous",
+        match_ids=tuple(candidates),
+    )
