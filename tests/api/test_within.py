@@ -7,7 +7,6 @@ with containment data.  They are skipped automatically if missing.
 
 from __future__ import annotations
 
-from datetime import date
 from typing import cast
 
 import pytest
@@ -969,9 +968,8 @@ class TestWithinAsOf:
             names={"africa": ["wikidataId/Q15"]},
         )
 
-        result = resolver.within("Africa", as_of=date(2025, 1, 1))
-
-        assert result == []
+        assert resolver.within("Africa", as_of="1950-01-01") == [old_child]
+        assert resolver.within("Africa", as_of="1990-01-01") == []
 
 
 # ---------------------------------------------------------------------------

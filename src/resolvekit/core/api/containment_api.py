@@ -19,6 +19,18 @@ if TYPE_CHECKING:
     from resolvekit.core.model import EntityRecord
 
 
+def select_geographic_container(
+    entity_ids: list[str], *, runner: ResolverBackend, hierarchy_types: frozenset[str]
+) -> str | None:
+    """Choose the sole geographic hierarchy node among exact matches."""
+    canonical_ids: list[str] = []
+    for entity_id in entity_ids:
+        record = runner.get_entity(entity_id)
+        if record is not None and record.entity_type in hierarchy_types:
+            canonical_ids.append(entity_id)
+    return canonical_ids[0] if len(canonical_ids) == 1 else None
+
+
 class ContainmentAPI:
     """Geographic containment traversal.  Constructed once in ``Resolver.__init__``.
 

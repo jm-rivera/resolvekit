@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from resolvekit.core.api.relations import unresolved_relations
+
 if TYPE_CHECKING:
     from resolvekit.core.api.cache import CacheInfo
     from resolvekit.core.api.resolver import Resolver
@@ -158,19 +160,6 @@ class _DiagnosticsNamespace:
             raise RuntimeError("Resolver has been closed")
 
         entity = self._resolver._resolve_entity_arg(entity_or_id)
-        runner = self._resolver._runner
-
-        result: list[dict[str, object]] = []
-        for rel in entity.relations:
-            if relation is not None and rel.relation_type != relation:
-                continue
-            if runner.get_entity(rel.target_id) is None:
-                result.append(
-                    {
-                        "relation_type": rel.relation_type,
-                        "target_id": rel.target_id,
-                        "valid_from": rel.valid_from,
-                        "valid_until": rel.valid_until,
-                    }
-                )
-        return result
+        return unresolved_relations(
+            entity, runner=self._resolver._runner, relation=relation
+        )

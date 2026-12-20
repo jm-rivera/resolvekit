@@ -1,10 +1,4 @@
-"""Scalar pivot validation and application helpers for relation-based queries.
-
-``validate_scalar_pivot`` and ``pivot_entities`` provide the ``to=`` validation
-and apply logic used by ``Resolver.within`` (and available for future callers).
-The equivalent inline logic in ``related()`` is intentionally left untouched —
-the duplication is load-bearing for stability.
-"""
+"""Scalar pivot validation and application helpers for relation-based queries."""
 
 from __future__ import annotations
 

@@ -19,6 +19,7 @@ from resolvekit.core.errors import (
     AmbiguousResolutionError,
     EntityNotFoundError,
     UnknownCodeSystemError,
+    UnknownOutputError,
 )
 from resolvekit.core.explain import NullTraceSink
 from resolvekit.core.model import (
@@ -42,6 +43,7 @@ def _make_resolver(
     *,
     names: dict[str, list[str]] | None = None,
     pack_id: str = "geo",
+    resolver_type: type[Resolver] = Resolver,
 ) -> Resolver:
     """Build a test resolver backed by a MockEntityStore.
 
@@ -56,7 +58,7 @@ def _make_resolver(
         decision_policy=_DEFAULT_POLICY,
         pack_id=pack_id,
     )
-    return Resolver(runner=runner)
+    return resolver_type(runner=runner)
 
 
 def _country(
@@ -82,6 +84,190 @@ def _region(entity_id: str, name: str) -> EntityRecord:
         canonical_name=name,
         canonical_name_norm=name.lower(),
     )
+
+
+def test_reference_and_date_error_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    resolver = _make_resolver({})
+    reads: list[str] = []
+
+    def get_entity(entity_id: str) -> None:
+        reads.append(entity_id)
+
+    monkeypatch.setattr(resolver._runner, "get_entity", get_entity)
+
+    with pytest.raises(EntityNotFoundError, match="no entity found for id"):
+        resolver.related("missing/id", as_of="invalid")
+    assert reads == ["missing/id"]
+
+    reads.clear()
+    with pytest.raises(ValueError, match="as_of"):
+        resolver.within("missing/id", as_of="invalid")
+    assert not reads
+
+
+def test_reference_entry_points_use_subclass_overrides() -> None:
+    child = _country(
+        "country/NEW",
+        "Child",
+        relations=[
+            RelationRecord(relation_type="contained_in", target_id="region/parent")
+        ],
+    )
+    parent = _region("region/parent", "Parent")
+    source = _country(
+        "country/SRC",
+        "Source",
+        relations=[
+            RelationRecord(relation_type="contained_in", target_id=parent.entity_id),
+            RelationRecord(relation_type="contained_in", target_id="missing/id"),
+        ],
+    )
+
+    class CustomResolver(Resolver):
+        def _resolve_entity_arg(self, entity_or_id: str | EntityRecord) -> EntityRecord:
+            assert entity_or_id == "custom-source"
+            return source
+
+        def _resolve_container(self, container: str | EntityRecord) -> EntityRecord:
+            assert container == "custom-container"
+            return parent
+
+    resolver = _make_resolver(
+        {parent.entity_id: parent, child.entity_id: child},
+        resolver_type=CustomResolver,
+    )
+
+    assert resolver.related("custom-source") == [parent]
+    assert [
+        edge["target_id"]
+        for edge in resolver.diagnostics.unresolved_relations("custom-source")
+    ] == ["missing/id"]
+    assert resolver.within("custom-container") == [child]
+
+
+@pytest.mark.parametrize(
+    ("hierarchy_types", "selected"),
+    [
+        (frozenset({"geo.region"}), "region/parent"),
+        (frozenset({"geo.country"}), "country/parent"),
+        (frozenset({"geo.continent"}), None),
+        (frozenset({"geo.region", "geo.country"}), None),
+    ],
+)
+def test_exact_alias_ambiguity_and_container_preference(
+    monkeypatch: pytest.MonkeyPatch,
+    hierarchy_types: frozenset[str],
+    selected: str | None,
+) -> None:
+    class CustomResolver(Resolver):
+        _GEO_HIERARCHY_TYPES = hierarchy_types
+
+    country = _country("country/parent", "Country")
+    region = _region("region/parent", "Region")
+    records = {country.entity_id: country, region.entity_id: region}
+    resolver = _make_resolver({}, resolver_type=CustomResolver)
+    matches = [
+        ("other", country.entity_id),
+        ("geo", country.entity_id),
+        ("geo", region.entity_id),
+    ]
+    reads: list[str] = []
+
+    def lookup_name_exact(*, value: str) -> list[tuple[str, str]]:
+        assert value == "alias"
+        return matches
+
+    def get_entity(entity_id: str) -> EntityRecord | None:
+        reads.append(entity_id)
+        return records.get(entity_id)
+
+    monkeypatch.setattr(resolver._runner, "lookup_name_exact", lookup_name_exact)
+    monkeypatch.setattr(resolver._runner, "get_entity", get_entity)
+
+    for lookup in (resolver.related, resolver.diagnostics.unresolved_relations):
+        with pytest.raises(AmbiguousResolutionError) as exc_info:
+            lookup("ALIAS")
+        assert [(c.entity_id, c.confidence) for c in exc_info.value.candidates] == [
+            (country.entity_id, None),
+            (region.entity_id, None),
+        ]
+        assert (
+            exc_info.value.hint
+            == "matched entities: ['country/parent', 'region/parent']"
+        )
+        assert not reads
+
+    if selected is None:
+        with pytest.raises(AmbiguousResolutionError):
+            resolver.within("ALIAS")
+        assert reads == list(records)
+    else:
+        assert resolver.within("ALIAS") == []
+        assert reads == [*records, selected]
+
+        def get_disappearing_entity(entity_id: str) -> EntityRecord | None:
+            record = get_entity(entity_id)
+            if entity_id == selected and record is not None:
+                del records[entity_id]
+            return record
+
+        monkeypatch.setattr(resolver._runner, "get_entity", get_disappearing_entity)
+        with pytest.raises(
+            EntityNotFoundError, match="no entity found for name 'ALIAS'"
+        ) as missing:
+            resolver.within("ALIAS")
+        assert missing.value.hint is None
+        monkeypatch.setattr(resolver._runner, "get_entity", get_entity)
+        records.update({country.entity_id: country, region.entity_id: region})
+
+    matches.pop()
+    for lookup in (
+        resolver.related,
+        resolver.diagnostics.unresolved_relations,
+        resolver.within,
+    ):
+        reads.clear()
+        assert lookup("ALIAS") == []
+        assert reads == [country.entity_id]
+
+
+def test_relation_pivot_validation_preserves_discovery_order(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class CustomResolver(Resolver):
+        _NON_SCALAR_PIVOTS = frozenset({"aliases", "sku"})
+
+    resolver = _make_resolver({}, resolver_type=CustomResolver)
+    code_reads: list[str] = []
+
+    def code_systems(_runner: PipelineRunner) -> frozenset[str]:
+        code_reads.append("code_systems")
+        return frozenset({"sku"})
+
+    monkeypatch.setattr(
+        PipelineRunner, "available_code_systems", property(code_systems)
+    )
+
+    for lookup, expected_reads in ((resolver.related, 0), (resolver.within, 1)):
+        with pytest.raises(TypeError):
+            lookup("missing/id", to=cast(str, []), as_of="invalid")
+        assert len(code_reads) == expected_reads
+        code_reads.clear()
+
+        with pytest.raises(UnknownOutputError):
+            lookup("missing/id", to="name:", as_of="invalid")
+        assert len(code_reads) == expected_reads
+        code_reads.clear()
+
+        with pytest.raises(UnknownCodeSystemError):
+            lookup("missing/id", to="unknown", as_of="invalid")
+        assert len(code_reads) == (2 if lookup == resolver.related else 1)
+        code_reads.clear()
+
+    with pytest.raises(UnknownCodeSystemError, match="sku"):
+        resolver.related("missing/id", to="sku")
+    with pytest.raises(EntityNotFoundError, match="missing/id"):
+        resolver.within("missing/id", to="sku")
 
 
 # ---------------------------------------------------------------------------
@@ -310,14 +496,12 @@ class TestRelatedTemporalFiltering:
         )
         resolver = _make_resolver({"groups/EU": eu, "country/GBR": uk})
 
-        # After Brexit
-        after = resolver.related(uk, relation="member_of", as_of=date(2025, 1, 1))
+        after = resolver.related(uk, relation="member_of", as_of="2020-02-01")
         assert after == []
 
-        # Before Brexit
         before = cast(
             list[EntityRecord],
-            resolver.related(uk, relation="member_of", as_of=date(2018, 1, 1)),
+            resolver.related(uk, relation="member_of", as_of="1973-01-01"),
         )
         assert len(before) == 1
         assert before[0].entity_id == "groups/EU"
@@ -509,15 +693,18 @@ class TestUnresolvedRelations:
             relations=[
                 RelationRecord(relation_type="contained_in", target_id="WesternEurope"),
                 RelationRecord(relation_type="contained_in", target_id="Earth"),
+                RelationRecord(relation_type="contained_in", target_id="WesternEurope"),
             ],
         )
         resolver = _make_resolver({"country/FRA": france})
 
         result = resolver.diagnostics.unresolved_relations(france)
 
-        assert len(result) == 2
-        target_ids = {d["target_id"] for d in result}
-        assert target_ids == {"WesternEurope", "Earth"}
+        assert [d["target_id"] for d in result] == [
+            "WesternEurope",
+            "Earth",
+            "WesternEurope",
+        ]
         # Each dict has the documented keys.
         for d in result:
             assert set(d.keys()) == {

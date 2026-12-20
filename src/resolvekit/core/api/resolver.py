@@ -24,8 +24,12 @@ if TYPE_CHECKING:
 from resolvekit.core.api._pivot import pivot_entities, validate_scalar_pivot
 from resolvekit.core.api.cache import _QueryCache
 from resolvekit.core.api.code_lookup import CodeLookup, code_collision_error
-from resolvekit.core.api.containment_api import ContainmentAPI
+from resolvekit.core.api.containment_api import (
+    ContainmentAPI,
+    select_geographic_container,
+)
 from resolvekit.core.api.context_input import coerce_context
+from resolvekit.core.api.entity_lookup import resolve_exact_reference
 from resolvekit.core.api.group_api import GroupAPI
 from resolvekit.core.api.loading import (
     _build_resolver_from_paths,
@@ -41,6 +45,7 @@ from resolvekit.core.api.output_spec import (
     compile_output_spec,
 )
 from resolvekit.core.api.query_prep import QueryPreparer
+from resolvekit.core.api.relations import related_entities
 from resolvekit.core.api.resolve_flow import ResolveFlow
 from resolvekit.core.api.suggest_flow import SuggestFlow
 from resolvekit.core.datapack import DataPackMetadata, LoadedDataPack
@@ -48,7 +53,6 @@ from resolvekit.core.engine import PipelineResult, RoutingMode
 from resolvekit.core.engine.interfaces import _TIMEOUT_RESULT, ResolverBackend
 from resolvekit.core.errors import (
     AmbiguousResolutionError,
-    EntityNotFoundError,
     NoModulesInstalledError,
     UnknownCodeSystemError,
     UnknownDomainError,
@@ -757,17 +761,6 @@ class Resolver:
             raise RuntimeError("Resolver has been closed")
         return self._group_api.known_groups()
 
-    def _resolve_group_id(self, text: str) -> str:
-        return self._group_api.resolve_group_id(text, resolve_fn=self.resolve)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
-
-    def _apply_group_preference_tiebreak(
-        self, result: ResolutionResult
-    ) -> ResolutionResult:
-        return self._group_api.apply_group_preference_tiebreak(result)
-
-    def _all_pack_group_types(self) -> frozenset[str]:
-        return self._runner.available_group_types
-
     def __repr__(self) -> str:
         domains = self.domains
         mode = self._routing_mode.value if self._routing_mode else "auto"
@@ -1213,59 +1206,8 @@ class Resolver:
     _NON_SCALAR_PIVOTS: frozenset[str] = frozenset({"aliases"})
 
     def _resolve_entity_arg(self, entity_or_id: "str | EntityRecord") -> EntityRecord:
-        """Resolve *entity_or_id* to an EntityRecord deterministically (no fuzzy).
-
-        Used by related() and diagnostics.unresolved_relations() so the
-        no-fuzzy contract lives in one place.
-
-        Resolution order:
-        - EntityRecord → returned directly.
-        - str containing '/' → get_entity() exact ID lookup (None → EntityNotFoundError).
-        - bare str → lookup_name_exact() exact name/alias match:
-            * 0 distinct entity_ids → EntityNotFoundError
-            * >1 distinct entity_ids → AmbiguousResolutionError
-            * exactly 1 → get_entity() on that id
-
-        Raises:
-            EntityNotFoundError: String matches no entity.
-            AmbiguousResolutionError: String matches more than one entity.
-        """
-        if isinstance(entity_or_id, EntityRecord):
-            return entity_or_id
-
-        text = entity_or_id
-        if "/" in text:
-            entity = self._runner.get_entity(text)
-            if entity is None:
-                raise EntityNotFoundError(
-                    f"no entity found for id {text!r}",
-                    hint="check that the entity ID is correct and the pack is loaded",
-                )
-            return entity
-
-        # Exact name/alias lookup — normalize to lowercase (same as inspect.py).
-        normalized = text.lower()
-        pairs = self._runner.lookup_name_exact(value=normalized)
-        # Judge ambiguity on distinct entity_ids, not pair count — the same
-        # entity appearing in multiple packs is not ambiguous.
-        distinct_ids = list(dict.fromkeys(eid for _pack_id, eid in pairs))
-        if len(distinct_ids) == 0:
-            raise EntityNotFoundError(
-                f"no entity found for name {text!r}",
-                hint="use resolver.entity() for fuzzy / code-based lookup",
-            )
-        if len(distinct_ids) > 1:
-            raise AmbiguousResolutionError(
-                candidates=[
-                    CandidateSummary(entity_id=eid, confidence=None)
-                    for eid in distinct_ids
-                ],
-                hint=f"matched entities: {distinct_ids}",
-            )
-        entity = self._runner.get_entity(distinct_ids[0])
-        if entity is None:
-            raise EntityNotFoundError(f"no entity found for name {text!r}")
-        return entity
+        """Resolve the source of a relation by exact ID or name."""
+        return resolve_exact_reference(entity_or_id, runner=self._runner)
 
     def related(
         self,
@@ -1344,115 +1286,26 @@ class Resolver:
         entity = self._resolve_entity_arg(entity_or_id)
 
         as_of_date = _coerce_as_of(as_of)
-        effective_as_of_str: str | None = (
-            as_of_date.isoformat() if as_of_date is not None else None
+        records = related_entities(
+            entity, runner=self._runner, relation=relation, as_of=as_of_date
         )
-        seen: set[str] = set()
-        out: list[EntityRecord] = []
-        for rel in entity.relations:
-            if relation is not None and rel.relation_type != relation:
-                continue
-            if effective_as_of_str is not None:
-                # Half-open interval: [valid_from, valid_until)
-                if rel.valid_from is not None and effective_as_of_str < rel.valid_from:
-                    continue
-                if (
-                    rel.valid_until is not None
-                    and effective_as_of_str >= rel.valid_until
-                ):
-                    continue
-            # Exact ID lookup only — no fuzzy fallback.
-            target = self._runner.get_entity(rel.target_id)
-            if target is None or target.entity_id in seen:
-                continue
-            seen.add(target.entity_id)
-            out.append(target)
-
         if to is None:
-            return out
+            return records
 
-        # Pivot branch: cast to list[str | None] since EntityRecord.to() -> object
-        # but we've validated to= is a scalar pivot above.
-        return cast(
-            "list[str | None]",
-            [target.to(to) for target in out],
-        )
+        return pivot_entities(records, to)
 
     # Entity types that identify canonical geographic hierarchy nodes.
     # ``geo.subregion`` covers UN M.49 sub-regions; ``geo.continent`` covers continents.
     _GEO_HIERARCHY_TYPES: frozenset[str] = frozenset({"geo.continent", "geo.subregion"})
 
-    def _resolve_container(self, container: "str | EntityRecord") -> "EntityRecord":
-        """Resolve *container* to an EntityRecord for use by ``within()`` only.
-
-        Identical to ``_resolve_entity_arg`` for EntityRecord inputs and
-        ``"/"``-containing strings (direct entity-ID path).  For bare name
-        strings that match more than one distinct entity, applies a
-        geographic-hierarchy preference: if exactly one candidate has
-        ``entity_type`` in ``_GEO_HIERARCHY_TYPES``, that candidate is chosen
-        automatically.
-        If zero or more than one canonical node remains after filtering,
-        falls back to ``AmbiguousResolutionError`` (unchanged behaviour for
-        genuinely-ambiguous non-geographic cases).
-
-        Do NOT use this for ``related()`` or other callers — they keep the
-        strict no-preference contract of ``_resolve_entity_arg``.
-
-        Raises:
-            EntityNotFoundError: String matches no entity.
-            AmbiguousResolutionError: String matches multiple non-geographic
-                entities, or multiple canonical geographic nodes.
-        """
-        if isinstance(container, EntityRecord):
-            return container
-
-        text = container
-        if "/" in text:
-            entity = self._runner.get_entity(text)
-            if entity is None:
-                raise EntityNotFoundError(
-                    f"no entity found for id {text!r}",
-                    hint="check that the entity ID is correct and the pack is loaded",
-                )
-            return entity
-
-        normalized = text.lower()
-        pairs = self._runner.lookup_name_exact(value=normalized)
-        distinct_ids = list(dict.fromkeys(eid for _pack_id, eid in pairs))
-
-        if len(distinct_ids) == 0:
-            raise EntityNotFoundError(
-                f"no entity found for name {text!r}",
-                hint="use resolver.entity() for fuzzy / code-based lookup",
-            )
-        if len(distinct_ids) == 1:
-            entity = self._runner.get_entity(distinct_ids[0])
-            if entity is None:
-                raise EntityNotFoundError(f"no entity found for name {text!r}")
-            return entity
-
-        # Multiple matches: prefer canonical geographic hierarchy nodes.
-        # A node is canonical if its entity_type is in _GEO_HIERARCHY_TYPES
-        # (geo.subregion for UN M.49 sub-regions, geo.continent for continents).
-        def _is_geo_hierarchy(eid: str) -> bool:
-            record = self._runner.get_entity(eid)
-            return (
-                record is not None and record.entity_type in self._GEO_HIERARCHY_TYPES
-            )
-
-        canonical_ids = [eid for eid in distinct_ids if _is_geo_hierarchy(eid)]
-        if len(canonical_ids) == 1:
-            entity = self._runner.get_entity(canonical_ids[0])
-            if entity is None:
-                raise EntityNotFoundError(f"no entity found for name {text!r}")
-            return entity
-
-        # Zero or multiple canonical nodes — raise as genuinely ambiguous.
-        raise AmbiguousResolutionError(
-            candidates=[
-                CandidateSummary(entity_id=eid, confidence=None) for eid in distinct_ids
-            ],
-            hint=f"matched entities: {distinct_ids}",
+    def _resolve_container(self, container: "str | EntityRecord") -> EntityRecord:
+        """Resolve a container by exact reference, preferring geographic hierarchy nodes."""
+        return resolve_exact_reference(
+            container,
+            runner=self._runner,
+            select_ambiguous_id=lambda ids: select_geographic_container(
+                ids, runner=self._runner, hierarchy_types=self._GEO_HIERARCHY_TYPES
+            ),
         )
 
     def within(

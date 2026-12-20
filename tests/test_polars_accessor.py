@@ -116,6 +116,22 @@ def test_resolve_bad_to_raises_unknown_code_system():
         df.with_columns(pl.col("country").resolvekit.resolve(to="iso33").alias("out"))
 
 
+def test_resolve_validates_policy_before_pivot_before_domain_and_context():
+    import resolvekit.polars  # noqa: F401
+    from resolvekit.core.errors import UnknownCodeSystemError, UnknownDomainError
+
+    resolve = pl.col("country").resolvekit.resolve
+    options = {"domain": "bad_xyz", "context": {"unknown_key": True}}
+    with pytest.raises(ValueError, match="on_error="):
+        resolve(to="aliases", on_error="typo", on_ambiguous="typo", **options)
+    with pytest.raises(ValueError, match="on_ambiguous="):
+        resolve(to="aliases", on_ambiguous="typo", **options)
+    with pytest.raises(UnknownCodeSystemError):
+        resolve(to="aliases", **options)
+    with pytest.raises(UnknownDomainError):
+        resolve(to="iso3", **options)
+
+
 def test_resolve_bad_domain_raises_unknown_domain():
     """resolve(domain='bad_xyz') must raise UnknownDomainError, not all-None."""
     import resolvekit.polars  # noqa: F401
