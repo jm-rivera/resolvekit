@@ -112,10 +112,10 @@ to the same entity.
 
 | Kwarg | What it does |
 |---|---|
-| `link_on` | Ordered list of code systems to match on, or `"name"` for canonical-name matching |
-| `columns` | `{"role_or_system": "column"}` rename map — use when incoming column names differ from the system names in `link_on` |
-| `add_codes` | Columns to register as new code systems on matched entities |
-| `add_aliases` | Columns to add as resolvable aliases on matched entities |
+| `link_on` | Ordered code systems or `"name"` for an exact match against stored names and aliases |
+| `columns` | `{"role_or_system": "column"}` mapping for lookup systems, the name field, and explicit ID seeds |
+| `add_codes` | Code columns to write, as a list or a `{"system": "column"}` dict |
+| `add_aliases` | Alias columns. Each cell can contain one alias or a list of aliases |
 | `add_attrs` | Columns to attach as attributes on matched entities |
 | `on_miss` | What to do when a row doesn't match: `"skip"` (default), `"mint"` (create a new entity), or `"error"` |
 | `return_report` | If `True`, returns an `AugmentResult` instead of the resolver directly |
@@ -129,20 +129,58 @@ directory. Pass `cache=False` to build a fresh pack while leaving that entry
 available for inspection. Keep SQLite source packs finalized before loading
 them. Finish writes, checkpoint the WAL if used, and close the writer.
 
-**`link_on="name"`.** Canonical-name matching needs at least one of `add_aliases` or
-`add_codes` so augment can identify which column holds the name to match.
+For `link_on=["name"]`, use a `name` field or map another column with
+`columns={"name": "product_name"}`. The mapped column takes priority when
+populated. A legacy row with no name can link by its sole supplied alias. A
+populated name that misses does not fall back to its alias. Linking preserves
+the target's visible canonical name and type. Repeated links combine aliases
+and disjoint attributes. The first value for an attribute and the last value
+for a code system take precedence within one build.
 
-**`on_miss="mint"`.** Rows that don't link to an existing entity are minted as new
-entities in the same domain. Their count appears in `report.minted`.
+Use `columns={"sku": "previous_sku"}` with `link_on=["sku"]` and
+`add_codes={"sku": "new_sku"}` to match on one column and add a code from
+another. A linked row writes only requested enrichments. A minted row also
+keeps its supplied lookup codes, with an explicit output value taking precedence
+for the same system. A code added by one augmentation is available to later
+augmentations.
+
+With `on_miss="mint"`, a row can create an entity after a usable key was checked
+and no match was found. The row needs a name or a sole supplied alias for its
+label. Ambiguity stops key evaluation. Rows without a usable key are skipped
+with a diagnostic. Use `on_miss="error"` to raise for an unlinked row. The
+report counts linked, minted, skipped, and ambiguous input rows once each.
+
+Use `columns={"id": "stable_id"}` or keyed record input to keep a minted ID
+across changed source rows. An explicit mint cannot claim a visible or sibling
+entity ID. Generated IDs stay stable for the same rows, options, and parents.
 
 !!! warning "Heads up"
     `augment` requires a **single-domain** base resolver — pass `Resolver.lite()`,
     `Resolver.auto(domains=["geo"])`, or a `from_records` base, not a multi-domain
     `Resolver.auto()`. `link_on` accepts **code systems** (`iso3`, `dcid`, `wikidata`, …) and
-    the `"name"` sentinel. Code-based linking normalises values case-insensitively (so `"FRA"`,
-    `"fra"`, and `"Fra"` all link to the same entity). Name-based linking (`link_on=["name"]`)
-    requires at least one of `add_aliases` or `add_codes` to identify the name column, and also
-    links case-insensitively.
+    the `"name"` sentinel. Code values match case-insensitively. ISO numeric
+    keys accept both `"004"` and `"4"` for the same code unless they match
+    different entities.
+
+## Reopen or migrate saved overlays
+
+Save the base and overlay paths in load order. Reopen with
+`Resolver.from_datapacks(datapack_paths=[base_path, *overlay_paths], ...)` and
+pass the runtime options you need, such as `default_to` and `on_missing`.
+An overlay built with earlier layers present requires that complete ordered
+prefix. Independent overlays on the same base can be combined when their
+creation claims do not conflict.
+
+A legacy BYOD overlay can still be read and is reported as unverified. To
+migrate, keep the old files and reader available. Point `RESOLVEKIT_CACHE_DIR`
+at a separate directory and load the original verified base paths. Run
+`augment` with the original rows and mappings, from the oldest layer to the
+newest. Supply each old minted ID's seed explicitly when continuity is needed.
+Compare resolved IDs and exported values between the original and rebuilt
+catalogues before changing the paths in production. Leave a layer on the
+previous compatible runtime if its input rows are missing or an identity
+conflict cannot be resolved. To roll back, stop new writes and restore the old
+reader together with its original pack paths.
 
 ## Next
 

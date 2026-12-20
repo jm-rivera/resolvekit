@@ -1,0 +1,360 @@
+"""Verified augmentation through the public resolver."""
+
+from __future__ import annotations
+
+import sqlite3
+from contextlib import ExitStack, closing
+from pathlib import Path
+
+import pytest
+
+from resolvekit import Resolver
+from resolvekit.core.errors import OverlayConstraintError
+
+
+def _paths(resolver: Resolver, domain: str = "custom") -> list[Path]:
+    return [
+        pack.base_path
+        for pack in [*resolver._loaded_modules[domain], *resolver._loaded_overlays]
+    ]
+
+
+def test_same_system_keeps_lookup_and_enrichment_columns_separate() -> None:
+    with (
+        Resolver.from_records(
+            [{"name": "Copper Finch", "sku": "CF17"}],
+            name="name",
+            codes=["sku"],
+            cache=False,
+            warm=False,
+        ) as base,
+        base.augment(
+            [{"prior_sku": "CF17", "new_sku": "X123", "label": "Sunbird"}],
+            link_on=["sku"],
+            columns={"sku": "prior_sku"},
+            add_codes={"sku": "new_sku"},
+            add_aliases="label",
+            cache=False,
+        ) as child,
+    ):
+        assert child.resolve_id("CF17", from_system="sku") == "custom/0"
+        assert child.resolve_id("X123", from_system="sku") == "custom/0"
+        assert child.resolve("Sunbird", to="name") == "Copper Finch"
+        assert child.resolve("Sunbird", to="sku") == "X123"
+
+
+def test_numeric_link_uses_both_iso_numeric_spellings_after_reopen() -> None:
+    with (
+        Resolver.from_records(
+            [{"name": "Afghanistan", "iso_numeric": "004"}],
+            domain="geo",
+            name="name",
+            codes=["iso_numeric"],
+            cache=False,
+            warm=False,
+        ) as base,
+        ExitStack() as stack,
+    ):
+        report = base.augment(
+            [{"iso_numeric": 4.0, "inventory": "country-one"}],
+            link_on=["iso_numeric"],
+            add_codes=["inventory"],
+            return_report=True,
+            cache=False,
+        )
+        child = stack.enter_context(report.resolver)
+        assert report.linked == 1
+        reopened = stack.enter_context(
+            Resolver.from_datapacks(datapack_paths=_paths(child, "geo"), warm=False)
+        )
+        for resolver in (child, reopened):
+            assert (
+                resolver.resolve_id("country-one", from_system="inventory") == "geo/0"
+            )
+            for value in ("004", "4"):
+                assert resolver.resolve_id(value, from_system="iso_numeric") == "geo/0"
+
+
+def test_numeric_link_collision_stops_before_later_unique_key() -> None:
+    with Resolver.from_records(
+        [
+            {"name": "Afghanistan", "iso_numeric": "004", "iso3": "AFG"},
+            {"name": "Andorra", "iso_numeric": "4", "iso3": "AND"},
+        ],
+        domain="geo",
+        name="name",
+        codes=["iso_numeric", "iso3"],
+        cache=False,
+        warm=False,
+    ) as base:
+        report = base.augment(
+            [{"name": "New Country", "iso_numeric": 4, "iso3": "AFG"}],
+            link_on=["iso_numeric", "iso3"],
+            on_miss="mint",
+            return_report=True,
+            cache=False,
+        )
+        with report.resolver:
+            assert (report.linked, report.minted, report.ambiguous) == (0, 0, 1)
+
+
+def test_count_actual_actions_and_reuse_report(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path))
+    with Resolver.from_records(
+        [
+            {"name": "Copper Finch", "sku": "CF17", "group": "birds"},
+            {"name": "Silver Fox", "sku": "SF18", "group": "birds"},
+        ],
+        name="name",
+        codes=["sku", "group"],
+        cache=False,
+        warm=False,
+    ) as base:
+        rows = [
+            {"sku": "CF17", "label": "Sunbird"},
+            {"sku": "ZZ9", "label": "Zebra"},
+            {"group": "birds", "sku": "SF18", "label": "Ambiguous"},
+            {"name": "Missing lookup"},
+        ]
+        reports = [
+            base.augment(
+                rows,
+                link_on=["group", "sku"],
+                add_aliases="label",
+                on_miss="mint",
+                return_report=True,
+            )
+            for _ in range(2)
+        ]
+        with reports[0].resolver, reports[1].resolver:
+            for report in reports:
+                assert (
+                    report.linked,
+                    report.minted,
+                    report.skipped,
+                    report.ambiguous,
+                ) == (
+                    1,
+                    1,
+                    1,
+                    1,
+                )
+                assert report.errors
+                assert report.resolver.resolve("Sunbird", to="name") == "Copper Finch"
+                minted = report.resolver.resolve_id("ZZ9", from_system="sku")
+                assert minted is not None and minted != "custom/0"
+            assert reports[0].errors == reports[1].errors
+            assert _paths(reports[0].resolver) == _paths(reports[1].resolver)
+
+
+def test_name_roles_and_list_aliases_preserve_visible_name() -> None:
+    rows = [
+        {
+            "product_name": "Copper Finch",
+            "name": "Silver Fox",
+            "alias": ["Sunbird", "SUNBIRD"],
+        },
+        {"name": "Copper Finch", "alias": "Sunbird"},
+    ]
+    with Resolver.from_records(
+        [{"name": "Copper Finch"}, {"name": "Silver Fox"}],
+        name="name",
+        cache=False,
+        warm=False,
+    ) as base:
+        report = base.augment(
+            rows,
+            link_on=["name"],
+            columns={"name": "product_name"},
+            add_aliases="alias",
+            cache=False,
+            return_report=True,
+        )
+        with report.resolver as child:
+            assert report.linked == 2
+            assert child.entity("custom/0").aliases == ["Sunbird"]
+            assert child.resolve("Sunbird", to="name") == "Copper Finch"
+            assert child.entity("custom/1").aliases == []
+
+
+def test_bare_name_and_legacy_name_fallback_are_distinct() -> None:
+    with (
+        Resolver.from_records(
+            [{"name": "Copper Finch"}], name="name", cache=False, warm=False
+        ) as base,
+        ExitStack() as stack,
+    ):
+        bare = base.augment(
+            [{"name": "Copper Finch", "note": "bare name"}],
+            link_on=["name"],
+            add_attrs=["note"],
+            return_report=True,
+            cache=False,
+        )
+        bare_child = stack.enter_context(bare.resolver)
+        assert bare.linked == 1
+        assert bare_child.entity("custom/0").attributes["note"] == "bare name"
+
+        report = base.augment(
+            [
+                {"name": "Silver Fox", "alias": "Copper Finch", "note": "must skip"},
+                {"name": " ", "alias": "Copper Finch", "note": "legacy alias fallback"},
+            ],
+            link_on=["name"],
+            add_aliases="alias",
+            add_attrs=["note"],
+            return_report=True,
+            cache=False,
+        )
+        child = stack.enter_context(report.resolver)
+        assert (report.linked, report.skipped) == (1, 1)
+        assert child.entity("custom/0").attributes["note"] == "legacy alias fallback"
+
+
+def test_missing_lookup_columns_skip_with_diagnostics_or_raise() -> None:
+    with Resolver.from_records(
+        [{"name": "Copper Finch", "sku": "CF17"}],
+        name="name",
+        codes=["sku"],
+        cache=False,
+        warm=False,
+    ) as base:
+        rows = [{"name": "Silver Fox", "alias": "Fox"}]
+        report = base.augment(
+            rows, link_on=["sku"], add_aliases="alias", return_report=True, cache=False
+        )
+        with report.resolver:
+            assert (report.linked, report.minted, report.skipped) == (0, 0, 1)
+            assert report.errors
+        with pytest.raises(ValueError, match="link key"):
+            base.augment(rows, link_on=["sku"], on_miss="error", cache=False)
+
+
+def test_lookup_only_columns_are_not_written_on_enrichment() -> None:
+    with (
+        Resolver.from_records(
+            [{"name": "Copper Finch", "sku": "CF17"}],
+            name="name",
+            codes=["sku"],
+            cache=False,
+            warm=False,
+        ) as base,
+        base.augment(
+            [
+                {"prior_sku": "CF17", "label": "Sunbird", "note": "linked"},
+                {"prior_sku": "ZZ9", "replacement": "ZB1", "label": "Zebra"},
+            ],
+            link_on=["sku"],
+            columns={"sku": "prior_sku"},
+            add_aliases="label",
+            add_codes={"sku": "replacement"},
+            add_attrs="rest",
+            on_miss="mint",
+            cache=False,
+        ) as child,
+    ):
+        assert child.entity("custom/0").attributes == {"note": "linked"}
+        minted_id = child.resolve_id("ZB1", from_system="sku")
+        assert minted_id is not None
+        assert child.resolve_id("ZZ9", from_system="sku") is None
+        with closing(sqlite3.connect(_paths(child)[-1] / "entities.sqlite")) as conn:
+            assert conn.execute(
+                "SELECT entity_id, system, value FROM codes"
+            ).fetchall() == [(minted_id, "sku", "ZB1")]
+
+
+def test_name_sentinel_coexists_with_code_system_named_dunder_name() -> None:
+    with Resolver.from_records(
+        [{"name": "Copper Finch", "__name__": "CF17"}],
+        name="name",
+        codes=["__name__"],
+        cache=False,
+        warm=False,
+    ) as base:
+        report = base.augment(
+            [
+                {"name": "Other", "__name__": "CF17", "first": 1, "shared": 1},
+                {"name": "Copper Finch", "__name__": False, "second": 2, "shared": 2},
+                {"name": "Missing", "__name__": True},
+            ],
+            link_on=["name", "__name__"],
+            add_attrs="rest",
+            on_miss="mint",
+            return_report=True,
+            cache=False,
+        )
+        with report.resolver as child:
+            assert (report.linked, report.minted, report.skipped) == (2, 0, 1)
+            assert report.errors and "Invalid link key" in report.errors[0]
+            assert child.entity("custom/0").attributes == {
+                "first": 1,
+                "second": 2,
+                "shared": 1,
+            }
+
+
+def test_visible_and_sibling_explicit_mints_conflict() -> None:
+    with (
+        Resolver.from_records(
+            [{"name": "Copper Finch", "sku": "CF17"}],
+            name="name",
+            codes=["sku"],
+            cache=False,
+            warm=False,
+        ) as base,
+        ExitStack() as stack,
+    ):
+        with pytest.raises(ValueError, match="custom/0"):
+            base.augment(
+                {"0": {"name": "Zebra", "sku": "ZZ9"}},
+                link_on=["sku"],
+                on_miss="mint",
+                cache=False,
+            )
+
+        siblings = [
+            stack.enter_context(
+                base.augment(
+                    {"extra": {"name": name, "sku": sku}},
+                    link_on=["sku"],
+                    on_miss="mint",
+                    cache=False,
+                )
+            )
+            for name, sku in (("Zebra", "ZZ9"), ("Quail", "QU8"))
+        ]
+        for left, right in (siblings, reversed(siblings)):
+            with pytest.raises(OverlayConstraintError, match="custom/extra"):
+                Resolver.from_datapacks(
+                    datapack_paths=[*_paths(left), _paths(right)[-1]], warm=False
+                )
+
+
+def test_generated_sibling_mints_have_distinct_stable_ids() -> None:
+    with (
+        Resolver.from_records(
+            [{"name": "Copper Finch", "sku": "CF17"}],
+            name="name",
+            codes=["sku"],
+            cache=False,
+            warm=False,
+        ) as base,
+        ExitStack() as stack,
+    ):
+        rows = [{"name": "Zebra", "sku": "ZZ9"}, {"name": "Quail", "sku": "QU8"}]
+        zebra, quail, zebra_copy = [
+            stack.enter_context(
+                base.augment([row], link_on=["sku"], on_miss="mint", cache=False)
+            )
+            for row in [*rows, rows[0]]
+        ]
+        zebra_id = zebra.resolve_id("ZZ9", from_system="sku")
+        quail_id = quail.resolve_id("QU8", from_system="sku")
+        assert len({zebra_id, quail_id, "custom/0", None}) == 4
+        assert zebra_copy.resolve_id("ZZ9", from_system="sku") == zebra_id
+        for left, right in ((zebra, quail), (quail, zebra)):
+            with Resolver.from_datapacks(
+                datapack_paths=[*_paths(left), _paths(right)[-1]], warm=False
+            ) as reopened:
+                assert reopened.resolve_id("ZZ9", from_system="sku") == zebra_id
+                assert reopened.resolve_id("QU8", from_system="sku") == quail_id

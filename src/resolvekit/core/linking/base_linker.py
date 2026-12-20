@@ -1,7 +1,9 @@
 """Base linker with common link resolution logic."""
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+from resolvekit.core.linking.exact_code import lookup_exact_code
 from resolvekit.core.linking.linker import LinkResult
 
 if TYPE_CHECKING:
@@ -31,6 +33,8 @@ class BaseLinker:
         base_store: "EntityStore",
         *,
         valid_systems: frozenset[str] | None = None,
+        name_value_norm: str | tuple[str, ...] | None = None,
+        normalize_code: Callable[[str, str], str] | None = None,
     ) -> LinkResult:
         """Attempt to link an overlay row to a base entity.
 
@@ -65,17 +69,24 @@ class BaseLinker:
             valid_systems if valid_systems is not None else base_store.code_systems()
         )
 
+        evaluated = False
         for key in link_keys:
             is_name_key = key == "name"
 
             # Resolve the value first: a key absent from this row is not an error —
             # it just means the key doesn't apply to this row, so skip silently.
             if is_name_key:
-                lookup_value = overlay_row.get("__name__")
+                lookup_value = (
+                    name_value_norm
+                    if name_value_norm is not None
+                    else overlay_row.get("__name__")
+                )
             else:
                 lookup_value = overlay_row.get(key)
 
-            if lookup_value is None:
+            if lookup_value is None or (
+                isinstance(lookup_value, (str, tuple)) and not lookup_value
+            ):
                 continue
 
             # Gate check only after confirming a value is present: a key with a
@@ -84,15 +95,39 @@ class BaseLinker:
                 return LinkResult.invalid_key(f"Unknown code system: {key}")
 
             if is_name_key:
-                matches = base_store.lookup_name_exact(lookup_value)
+                forms = (
+                    (lookup_value,) if isinstance(lookup_value, str) else lookup_value
+                )
+                matches = list(
+                    dict.fromkeys(
+                        entity_id
+                        for form in forms
+                        for entity_id in base_store.lookup_name_exact(form)
+                    )
+                )
             else:
-                # The overlay value was pre-normalized by the builder's normalizer
-                # before resolve_link is called, so a direct lookup is correct.
-                # Assert the type: overlay_row.get() is typed as object; a non-str
-                # slipping through indicates a schema bug that should fail loud.
-                assert isinstance(lookup_value, str)
-                matches = base_store.lookup_code(key, lookup_value)
+                if normalize_code is not None:
+                    from resolvekit.core.api.query_prep import coerce_lookup_input
 
+                    try:
+                        lookup_value = coerce_lookup_input(lookup_value)
+                    except TypeError as exc:
+                        return LinkResult.invalid_key(
+                            f"Invalid link key {key!r}: {exc}"
+                        )
+                    if lookup_value is None:
+                        continue
+                assert isinstance(lookup_value, str)
+                normalized, matches = lookup_exact_code(
+                    key,
+                    lookup_value,
+                    normalize=normalize_code or _identity_code,
+                    lookup=base_store.lookup_code,
+                )
+                if not normalized:
+                    continue
+
+            evaluated = True
             if len(matches) == 1:
                 return LinkResult.linked(matches[0])
             elif len(matches) > 1:
@@ -101,4 +136,10 @@ class BaseLinker:
                     f"Multiple entities match {key}={lookup_value}",
                 )
 
+        if not evaluated and normalize_code is not None:
+            return LinkResult.invalid_key("No usable link key")
         return LinkResult.not_found("No match for any link key")
+
+
+def _identity_code(_system: str, value: str) -> str:
+    return value

@@ -128,44 +128,24 @@ class TestOverlayUniqueIds:
         base_dir = _write_geo_base(tmp_path)
         r0 = Resolver.from_datapacks(datapack_paths=[base_dir], domains=["geo"])
 
-        # Build the two overlay packs independently so we can pass their dirs
-        # directly to from_datapacks.
-        from resolvekit.core.api._byod import prepare_augment_pack
-
-        prep_a = prepare_augment_pack(
-            data=[{"iso3": "FRA", "local": "Frankreich"}],
+        r1 = r0.augment(
+            [{"iso3": "FRA", "local": "Frankreich"}],
             link_on=["iso3"],
-            columns=None,
-            add_codes=None,
             add_aliases="local",
-            add_attrs=None,
-            on_miss="skip",
-            namespace=None,
             cache=False,
-            loaded_modules=r0._loaded_modules,
-            loaded_overlays=r0._loaded_overlays,
-            available_systems=r0.code_systems(),
         )
-        prep_b = prepare_augment_pack(
-            data=[{"iso3": "DEU", "local": "Allemagne"}],
+        r2 = r0.augment(
+            [{"iso3": "DEU", "local": "Allemagne"}],
             link_on=["iso3"],
-            columns=None,
-            add_codes=None,
             add_aliases="local",
-            add_attrs=None,
-            on_miss="skip",
-            namespace=None,
             cache=False,
-            loaded_modules=r0._loaded_modules,
-            loaded_overlays=r0._loaded_overlays,
-            available_systems=r0.code_systems(),
         )
 
         combined = Resolver.from_datapacks(
             datapack_paths=[
                 base_dir,
-                prep_a.outcome.pack_dir,
-                prep_b.outcome.pack_dir,
+                r1._loaded_overlays[0].base_path,
+                r2._loaded_overlays[0].base_path,
             ],
             domains=["geo"],
         )

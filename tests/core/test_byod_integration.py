@@ -321,20 +321,6 @@ class TestErrorCases:
                 namespace="../evil",
             )
 
-    def test_link_on_name_only_without_aliases_or_codes_raises(
-        self, tmp_path: Path
-    ) -> None:
-        """augment(link_on=['name']) with no add_aliases/add_codes raises ValueError."""
-        pack_dir = _write_geo_base(tmp_path)
-        r = Resolver.from_datapacks(datapack_paths=[pack_dir], domains=["geo"])
-
-        with pytest.raises(ValueError, match="add_aliases or add_codes"):
-            r.augment(
-                [{"name": "France"}],
-                link_on=["name"],
-                # intentionally no add_aliases, no add_codes
-            )
-
 
 # ---------------------------------------------------------------------------
 # 7. Multi-row-per-entity e2e (regression guard)

@@ -2849,7 +2849,7 @@ class Resolver:
         *,
         link_on: list[str],
         columns: "dict[str, str] | None" = None,
-        add_codes: "list[str] | None" = None,
+        add_codes: "list[str] | dict[str, str] | None" = None,
         add_aliases: "str | list[str] | None" = None,
         add_attrs: "list[str] | Literal['rest'] | None" = None,
         on_miss: "Literal['mint', 'skip', 'error']" = "skip",
@@ -2865,7 +2865,7 @@ class Resolver:
         *,
         link_on: list[str],
         columns: "dict[str, str] | None" = None,
-        add_codes: "list[str] | None" = None,
+        add_codes: "list[str] | dict[str, str] | None" = None,
         add_aliases: "str | list[str] | None" = None,
         add_attrs: "list[str] | Literal['rest'] | None" = None,
         on_miss: "Literal['mint', 'skip', 'error']" = "skip",
@@ -2880,7 +2880,7 @@ class Resolver:
         *,
         link_on: list[str],
         columns: "dict[str, str] | None" = None,
-        add_codes: "list[str] | None" = None,
+        add_codes: "list[str] | dict[str, str] | None" = None,
         add_aliases: "str | list[str] | None" = None,
         add_attrs: "list[str] | Literal['rest'] | None" = None,
         on_miss: "Literal['mint', 'skip', 'error']" = "skip",
@@ -2890,15 +2890,15 @@ class Resolver:
     ) -> "Resolver | AugmentResult":
         """Attach extra codes, aliases, or attributes to this resolver's base entities.
 
-        Builds an OVERLAY pack by linking each row to an existing entity via the
-        ordered ``link_on`` systems, then composing a new resolver from the
-        original base plus the overlay.  The original resolver is unchanged.
+        Links each row against the visible catalogue, then creates a resolver
+        with a verified overlay and fresh query caches.
 
         ``data`` is positional — consistent with the rest of the BYOD/resolve
         surface.
 
-        ``"name"`` in *link_on* is a strategy sentinel meaning "match by exact
-        normalised canonical name"; it is not a column reference.
+        ``"name"`` in *link_on* matches exact stored names and aliases. The
+        input label comes from ``columns["name"]`` or the ordinary ``name``
+        field, with a sole supplied alias as a fallback for legacy rows.
 
         *namespace* is used only when ``on_miss="mint"``; it prefixes newly
         minted entity IDs.  When unset, the base domain is used.
@@ -2910,15 +2910,15 @@ class Resolver:
                 ``self.code_systems()``.  Empty list is rejected (use
                 :meth:`from_records` to stand up a standalone pack).
             columns: Role/system → column-name override for the record schema.
-            add_codes: Code-column names to add to linked/minted entities. To
-                map a logical system name to a differently-named column, pass
-                ``columns={"<system>": "<column>"}``.
+            add_codes: Code columns to write. A dict maps systems to output
+                columns independently from the lookup columns in ``columns``.
             add_aliases: Alias column name(s) to add.
             add_attrs: Attribute columns to add, or ``"rest"`` for all
                 unlisted columns.
             on_miss: Behaviour for rows that do not link —
                 ``"skip"`` (default, drops the row),
-                ``"mint"`` (creates a new entity under *namespace*),
+                ``"mint"`` (creates a new entity after an evaluated miss with
+                a usable label),
                 ``"error"`` (raises ``ValueError``).
             namespace: Entity-ID prefix for minted rows.  Required when
                 ``on_miss="mint"`` and the default domain prefix is not
@@ -2964,7 +2964,7 @@ class Resolver:
             cache=cache,
             loaded_modules=self._loaded_modules,
             loaded_overlays=self._loaded_overlays,
-            available_systems=self.code_systems(),
+            store_for_domain=self.store_for_domain,
         )
 
         try:
@@ -2989,8 +2989,15 @@ class Resolver:
 
     def _open_augmented(self, prep: "AugmentPrep") -> "Resolver":
         """Reopen the original catalogue with one extra layer and fresh caches."""
-        parents = [*self._loaded_modules[prep.domain], *self._loaded_overlays]
-        for pack in parents:
+        output = prep.outcome.verified_pack
+        if output is None:
+            raise ValueError("Augmentation requires a verified output pack")
+        expected = [
+            *self._loaded_modules[prep.domain],
+            *(pack for pack in self._loaded_overlays if pack.pack_id == prep.domain),
+            output,
+        ]
+        for pack in expected:
             pack.assert_unchanged()
         child = type(self).from_datapacks(
             datapack_paths=[
@@ -3013,13 +3020,13 @@ class Resolver:
             warm=self._warm_on_init,
         )
         try:
-            for pack in parents:
+            for pack in expected:
                 pack.assert_unchanged()
             reopened = [
                 *child._loaded_modules[prep.domain],
-                *child._loaded_overlays[:-1],
+                *child._loaded_overlays,
             ]
-            if [p.content for p in reopened] != [p.content for p in parents]:
+            if [p.content for p in reopened] != [p.content for p in expected]:
                 raise ValueError(
                     "The catalogue changed while opening the augmented resolver"
                 )
