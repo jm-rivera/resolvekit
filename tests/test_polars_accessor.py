@@ -194,3 +194,54 @@ def test_resolve_on_error_default_is_raise():
     df = pl.DataFrame({"country": ["France"]})
     with pytest.raises(UnknownCodeSystemError):
         df.with_columns(pl.col("country").resolvekit.resolve(to="iso33").alias("out"))
+
+
+@pytest.mark.parametrize("mode", ["empty", "uniform", "mixed"])
+def test_lazy_expression_captures_context_and_domains(mode, monkeypatch):
+    import resolvekit.polars  # noqa: F401
+    from resolvekit import Resolver
+    from resolvekit.types import RoutingMode
+
+    context = {} if mode == "empty" else {"entity_types": {"geo.country"}}
+    if mode == "mixed":
+        context["as_of"] = pl.col("when")
+        context["country"] = pl.col("hint")
+
+    with Resolver.from_modules(
+        module_ids=["geo.countries"], routing_mode=RoutingMode.EXPLICIT, warm=False
+    ) as resolver:
+        monkeypatch.setattr("resolvekit._convenience._get_default", lambda: resolver)
+        domains = ["geo"]
+        frame = pl.LazyFrame(
+            {
+                "hint": [None, None],
+                "country": ["France", "Italy"],
+                "when": ["2020-01-01", "2021-01-01"],
+            }
+        )
+        expr = pl.col("country").resolvekit.resolve(
+            to="iso3", context=context, domain=domains
+        )
+        plan = frame.select(expr.alias("result"))
+        assert plan.collect()["result"].to_list() == ["FRA", "ITA"]
+
+        context.clear()
+        context["entity_types"] = {"geo.city"}
+        assert plan.collect()["result"].to_list() == ["FRA", "ITA"]
+        domains[:] = ["invalid"]
+        assert plan.collect()["result"].to_list() == ["FRA", "ITA"]
+
+
+def test_lazy_policy_hint_and_unknown_context_are_eager():
+    import resolvekit.polars  # noqa: F401
+    from resolvekit.core.errors import UnknownContextKeyError
+
+    resolve = pl.col("country").resolvekit.resolve
+    with pytest.raises(ValueError, match="on_error=None"):
+        resolve(to="iso3", on_error=None)
+    with pytest.raises(ValueError, match="on_ambiguous=42"):
+        resolve(to="iso3", on_ambiguous=42)
+    with pytest.raises(ValueError, match="did you mean 'raise'"):
+        resolve(to="iso3", on_error="rais")
+    with pytest.raises(UnknownContextKeyError):
+        resolve(to="iso3", context={"not_a_key": pl.col("country")})

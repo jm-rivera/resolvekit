@@ -80,6 +80,9 @@ def register() -> None:
                     ``as_of``. An empty dict is treated as no context. Unknown keys raise
                     ``UnknownContextKeyError`` listing the valid keys.
                     Dict values may be a ``pl.Expr`` or ``pl.Series`` for per-row context.
+                    The expression captures the domain list and top-level context
+                    entries at construction. Per-row lists become literals. Mutable
+                    objects inside scalar hints remain shared.
                 from_system: Force code-system for lookup.
                 not_found: ``"null"`` (default), ``"raise"``, or sentinel.
                 on_error: ``"raise"`` (default), ``"null"``, or ``"keep"``.
@@ -96,128 +99,58 @@ def register() -> None:
             from resolvekit.core.api._pivot import validate_scalar_pivot
             from resolvekit.core.api.bulk import _bulk_dispatch
             from resolvekit.core.api.bulk.native import _is_per_row_value
-            from resolvekit.core.api.query.context import (
-                _VALID_CONTEXT_KEYS,
-            )
-            from resolvekit.core.errors import (
-                UnknownContextKeyError,
-            )
+            from resolvekit.core.api.bulk.rows import _validate_row_policies
+            from resolvekit.core.api.query.context import _validate_context_keys
 
-            # Validate on_error / on_ambiguous eagerly — these are caller mistakes
-            # that must raise directly, not be swallowed inside map_batches.
-            if on_error not in {"raise", "null", "keep"}:
-                raise ValueError(
-                    f"on_error={on_error!r} is not valid; "
-                    "expected one of 'raise', 'null', 'keep'"
-                )
-            if on_ambiguous not in {"raise", "null", "best"}:
-                raise ValueError(
-                    f"on_ambiguous={on_ambiguous!r} is not valid; "
-                    "expected one of 'raise', 'null', 'best'"
-                )
-
+            # Raise configuration errors directly, before Polars can wrap them.
+            _validate_row_policies(on_error=on_error, on_ambiguous=on_ambiguous)
             resolver = _get_default()
-
-            # Validate to= eagerly so UnknownCodeSystemError propagates directly
-            # rather than being mangled by polars's map_batches exception reconstruction.
             validate_scalar_pivot(to, available_code_systems=resolver.code_systems())
+            domains = list(domain) if isinstance(domain, list) else domain
+            resolver._validate_lookup_options(domains, from_system)
 
-            # Validate domain eagerly so UnknownDomainError propagates directly
-            # rather than being mangled by polars's map_batches exception reconstruction.
-            resolver._validate_lookup_options(domain, from_system)
-
-            # Eager context validation: unknown-key check and scalar country-name
-            # coercion run before map_batches so errors surface with a clean traceback.
-            # Per-row (Expr/Series) values are deferred — only their keys are checked here.
-            _has_per_row_ctx = False
-            _per_row_ctx_keys: list[str] = []  # keys with Expr/Series values
-            _scalar_ctx: dict[str, object] = {}  # scalar context entries
-
-            if isinstance(context, dict) and context:
-                from typing import cast
-
-                ctx_as_dict: dict[str, Any] = cast("dict[str, Any]", context)
-                unknown = sorted(set(ctx_as_dict) - _VALID_CONTEXT_KEYS)
-                if unknown:
-                    from resolvekit.core.api.query.context import (
-                        _VALID_CONTEXT_KEYS_SORTED,
-                    )
-
-                    raise UnknownContextKeyError(unknown, _VALID_CONTEXT_KEYS_SORTED)
-                for k, v in ctx_as_dict.items():
-                    if isinstance(v, (pl.Expr, pl.Series)) or _is_per_row_value(v):
-                        _has_per_row_ctx = True
-                        _per_row_ctx_keys.append(k)
+            # Capture bindings now. Country lookups and row validation stay
+            # inside bulk dispatch at collection time.
+            fields: dict[str, pl.Expr] = {}
+            scalars: dict[str, Any] = {}
+            if isinstance(context, dict):
+                _validate_context_keys(context)
+                for key, value in context.items():
+                    if isinstance(value, pl.Expr):
+                        expr = value
+                    elif isinstance(value, pl.Series):
+                        expr = pl.lit(value)
+                    elif _is_per_row_value(value):
+                        expr = pl.lit(pl.Series(values=list(value)))
                     else:
-                        _scalar_ctx[k] = v
+                        scalars[key] = value
+                        continue
+                    fields[key] = expr.alias(f"__ctx_{key}")
+                context = scalars
 
-            if not _has_per_row_ctx:
-                # Uniform context — simple closure, single map_batches.
-                def _apply(series: pl.Series) -> pl.Series:
-                    result = _bulk_dispatch(
-                        resolver=resolver,
-                        values=series,
-                        to=to,
-                        output="series",
-                        domain=domain,
-                        context=context,
-                        from_system=from_system,
-                        not_found=not_found,
-                        on_error=on_error,
-                        on_ambiguous=on_ambiguous,
-                    )
-                    vals = (
-                        result.to_list()
-                        if isinstance(result, pl.Series)
-                        else list(result)
-                    )
-                    if on_error == "keep":
-                        vals = [None if value is None else str(value) for value in vals]
-                    return pl.Series(values=vals, dtype=pl.String)
+            source = self._expr
+            if fields:
+                source = pl.struct([self._expr.alias("__value__"), *fields.values()])
 
-                return self._expr.map_batches(_apply, return_dtype=pl.String)
+            field_names = tuple(fields)
 
-            # Per-row context path: pack value + per-row context columns into a
-            # single struct so map_batches receives them aligned in one Series.
-            # ctx_as_dict is always set here because _has_per_row_ctx is True.
-            ctx_dict: dict[str, Any] = ctx_as_dict  # type: ignore[possibly-undefined]
-
-            # Build a list of (field_name, Expr) for each per-row context key.
-            ctx_exprs: list[pl.Expr] = []
-            ctx_field_names: list[str] = []
-            for k in _per_row_ctx_keys:
-                v = ctx_dict[k]
-                if isinstance(v, pl.Expr):
-                    ctx_exprs.append(v.alias(f"__ctx_{k}"))
-                elif isinstance(v, pl.Series):
-                    ctx_exprs.append(pl.lit(v).alias(f"__ctx_{k}"))
-                else:
-                    # list / np.ndarray — convert to Series first
-                    ctx_exprs.append(
-                        pl.lit(pl.Series(values=list(v))).alias(f"__ctx_{k}")
-                    )
-                ctx_field_names.append(k)
-
-            # Pack [value_col, ctx_col_0, ..., ctx_col_N] into a struct.
-            struct_expr = pl.struct([self._expr.alias("__value__"), *ctx_exprs])
-
-            def _apply_struct(struct_series: pl.Series) -> pl.Series:
-                # Unpack struct fields column-oriented; avoids materialising N dicts.
-                unpacked = struct_series.to_frame("__s").unnest("__s")
-                value_list = unpacked["__value__"].to_list()
-
-                # Build a per-row context dict where per-row keys map to lists.
-                per_row_ctx: dict[str, object] = dict(_scalar_ctx)
-                for k in ctx_field_names:
-                    per_row_ctx[k] = unpacked[f"__ctx_{k}"].to_list()
+            def _apply(series: pl.Series) -> pl.Series:
+                values: pl.Series | list[Any] = series
+                batch_context = context
+                if field_names:
+                    columns = series.to_frame("__s").unnest("__s")
+                    values = columns["__value__"].to_list()
+                    batch_context = scalars.copy()
+                    for key in field_names:
+                        batch_context[key] = columns[f"__ctx_{key}"].to_list()
 
                 result = _bulk_dispatch(
                     resolver=resolver,
-                    values=value_list,  # pass list directly; avoids a pl.Series → .to_list() round-trip during input capture
+                    values=values,
                     to=to,
                     output="series",
-                    domain=domain,
-                    context=per_row_ctx,
+                    domain=domains,
+                    context=batch_context,
                     from_system=from_system,
                     not_found=not_found,
                     on_error=on_error,
@@ -230,6 +163,6 @@ def register() -> None:
                     vals = [None if value is None else str(value) for value in vals]
                 return pl.Series(values=vals, dtype=pl.String)
 
-            return struct_expr.map_batches(_apply_struct, return_dtype=pl.String)
+            return source.map_batches(_apply, return_dtype=pl.String)
 
     _REGISTERED = True
