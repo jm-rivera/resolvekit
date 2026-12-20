@@ -652,11 +652,16 @@ class SymSpellSource(CandidateSource):
         """
         evidence: list[CandidateEvidence] = []
         rank = start_rank
+        closest_eligible: int | None = None
         for i, suggestion in enumerate(suggestions):
             if i % 4 == 0 and deadline is not None and time.monotonic() >= deadline:
                 break
             corrected = suggestion.term
             edit_distance = suggestion.distance
+            # SymSpell ALL is distance-sorted. Once a tier has eligible
+            # suggestions, farther spellings should not compete with them.
+            if closest_eligible is not None and edit_distance > closest_eligible:
+                break
             if corrected == text_norm:
                 continue
             if (
@@ -674,6 +679,8 @@ class SymSpellSource(CandidateSource):
                     for eid in entity_ids
                     if eid in entities and entities[eid].entity_type in entity_types
                 ]
+                if entity_ids:
+                    closest_eligible = edit_distance
             for entity_id in entity_ids:
                 rank += 1
                 evidence.extend(
