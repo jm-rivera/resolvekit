@@ -18,7 +18,6 @@ from __future__ import annotations
 import csv
 import pathlib
 from typing import Any
-from unittest.mock import MagicMock
 
 import pytest
 
@@ -31,6 +30,7 @@ from resolvekit.core.model.result import (
     ResolutionResult,
     ResolutionStatus,
 )
+from tests.bulk_stub import mock_resolver
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -98,26 +98,6 @@ def _make_bulk_result(
     if values is None:
         values = [None] * len(source)
     return BulkResult(values=values, source=source, kind="list")
-
-
-def _mock_resolver_with_entity(entities_by_id: dict[str, object]) -> MagicMock:
-    from resolvekit.core.model.result import ResolutionResultList
-
-    resolver = MagicMock()
-    resolver._routing_mode = None
-    resolver._runner.available_packs = frozenset({"geo"})
-    resolver._runner.get_entity.side_effect = entities_by_id.get
-    resolver._resolve_many_internal.side_effect = lambda texts, **kw: (
-        ResolutionResultList(
-            [
-                ResolutionResult(
-                    status=ResolutionStatus.NO_MATCH, reasons=[ReasonCode.NO_CANDIDATES]
-                )
-                for _ in texts
-            ]
-        )
-    )
-    return resolver
 
 
 # ---------------------------------------------------------------------------
@@ -400,7 +380,6 @@ def test_review_roundtrip_e2e(tmp_path: pathlib.Path) -> None:
     bulk() call without touching the normal resolution path.
     """
     from resolvekit.core.model.entity import CodeRecord, EntityRecord
-    from resolvekit.core.model.result import ResolutionResultList
 
     cod_entity = EntityRecord(
         entity_id="country/COD",
@@ -411,14 +390,8 @@ def test_review_roundtrip_e2e(tmp_path: pathlib.Path) -> None:
     )
 
     # First resolver returns ambiguous for Congo.
-    resolver1 = MagicMock()
-    resolver1._routing_mode = None
-    resolver1._runner.available_packs = frozenset({"geo"})
-    resolver1._runner.get_entity.side_effect = lambda eid: (
-        cod_entity if eid == "country/COD" else None
-    )
-    resolver1._resolve_many_internal.side_effect = lambda texts, **kw: (
-        ResolutionResultList([_make_ambiguous(t) for t in texts])
+    resolver1 = mock_resolver(
+        {"Congo": _make_ambiguous("Congo")}, {"country/COD": cod_entity}
     )
 
     br = _bulk_dispatch(
@@ -457,22 +430,7 @@ def test_review_roundtrip_e2e(tmp_path: pathlib.Path) -> None:
     assert cw._get("Congo") == "country/COD"
 
     # Second bulk() call with the crosswalk resolves Congo.
-    resolver2 = MagicMock()
-    resolver2._routing_mode = None
-    resolver2._runner.available_packs = frozenset({"geo"})
-    resolver2._runner.get_entity.side_effect = lambda eid: (
-        cod_entity if eid == "country/COD" else None
-    )
-    resolver2._resolve_many_internal.side_effect = lambda texts, **kw: (
-        ResolutionResultList(
-            [
-                ResolutionResult(
-                    status=ResolutionStatus.NO_MATCH, reasons=[ReasonCode.NO_CANDIDATES]
-                )
-                for _ in texts
-            ]
-        )
-    )
+    resolver2 = mock_resolver({}, {"country/COD": cod_entity})
 
     result = _bulk_dispatch(
         resolver=resolver2,
@@ -505,7 +463,6 @@ def test_pandas_absent_review_path(
     monkeypatch.setitem(sys.modules, "polars", None)  # type: ignore[arg-type]
 
     from resolvekit.core.model.entity import CodeRecord, EntityRecord
-    from resolvekit.core.model.result import ResolutionResultList
 
     fra_entity = EntityRecord(
         entity_id="country/FRA",
@@ -522,24 +479,7 @@ def test_pandas_absent_review_path(
         reasons=[ReasonCode.EXACT_NAME_MATCH],
     )
 
-    resolver = MagicMock()
-    resolver._routing_mode = None
-    resolver._runner.available_packs = frozenset({"geo"})
-    resolver._runner.get_entity.side_effect = lambda eid: (
-        fra_entity if eid == "country/FRA" else None
-    )
-    resolver._resolve_many_internal.side_effect = lambda texts, **kw: (
-        ResolutionResultList(
-            [
-                fra_result
-                if t == "France"
-                else ResolutionResult(
-                    status=ResolutionStatus.NO_MATCH, reasons=[ReasonCode.NO_CANDIDATES]
-                )
-                for t in texts
-            ]
-        )
-    )
+    resolver = mock_resolver({"France": fra_result}, {"country/FRA": fra_entity})
 
     # Run bulk with a list input (not pandas/polars).
     br = _bulk_dispatch(

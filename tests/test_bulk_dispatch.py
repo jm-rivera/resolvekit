@@ -19,6 +19,7 @@ import pytest
 from resolvekit.core.api.bulk import _bulk_dispatch, _detect_input_kind
 from resolvekit.core.model.bulk_result import BulkResult
 from resolvekit.core.model.result import ReasonCode, ResolutionResult, ResolutionStatus
+from tests.bulk_stub import mock_resolver as _mock_resolver
 
 # ---------------------------------------------------------------------------
 # Helpers: minimal mock resolver
@@ -51,28 +52,6 @@ def _make_entity(entity_id: str = "country/USA", iso3: str = "USA") -> MagicMock
             CodeRecord(system="iso2", value="US", value_norm="us"),
         ],
     )
-
-
-def _mock_resolver(results_by_text: dict[str, ResolutionResult]) -> MagicMock:
-    """Build a minimal mock Resolver with _resolve_many_internal returning fixed results."""
-    from resolvekit.core.model.result import ResolutionResultList
-
-    resolver = MagicMock()
-    resolver._routing_mode = None
-    resolver._runner.available_packs = frozenset({"geo"})
-
-    def _resolve_many_internal(
-        texts, *, domain=None, context=None, include_entity=False, timeout=None
-    ):
-        return ResolutionResultList(
-            [
-                results_by_text.get(t, _make_result(ResolutionStatus.NO_MATCH, None))
-                for t in texts
-            ]
-        )
-
-    resolver._resolve_many_internal.side_effect = _resolve_many_internal
-    return resolver
 
 
 # ---------------------------------------------------------------------------
@@ -265,19 +244,9 @@ def test_pandas_to_none_returns_bulk_result_with_pandas_kind():
 def test_dedup_calls_resolve_once_per_unique():
     pd = pytest.importorskip("pandas")
 
-    call_log: list[list[str]] = []
-    from resolvekit.core.model.result import ResolutionResultList
-
-    def _resolve_many_internal(
-        texts, *, domain=None, context=None, include_entity=False, timeout=None
-    ):
-        call_log.append(list(texts))
-        return ResolutionResultList([_make_result() for _ in texts])
-
-    resolver = MagicMock()
-    resolver._routing_mode = None
-    resolver._runner.available_packs = frozenset({"geo"})
-    resolver._resolve_many_internal.side_effect = _resolve_many_internal
+    resolver = _mock_resolver(
+        {"United States": _make_result(), "Germany": _make_result()}
+    )
 
     s = pd.Series(["United States", "United States", "Germany", "United States"])
     _bulk_dispatch(
@@ -292,9 +261,10 @@ def test_dedup_calls_resolve_once_per_unique():
         on_error="raise",
         on_ambiguous="null",
     )
-    # resolve_many called once; texts = unique values only
-    assert len(call_log) == 1
-    assert sorted(call_log[0]) == ["Germany", "United States"]
+    assert [call.args[0] for call in resolver._resolve_inner.call_args_list] == [
+        "United States",
+        "Germany",
+    ]
 
 
 # ---------------------------------------------------------------------------

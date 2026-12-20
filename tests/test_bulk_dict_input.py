@@ -16,6 +16,7 @@ from unittest.mock import MagicMock
 from resolvekit.core.api.bulk import _bulk_dispatch, _detect_input_kind
 from resolvekit.core.model.bulk_result import BulkResult
 from resolvekit.core.model.result import ReasonCode, ResolutionResult, ResolutionStatus
+from tests.bulk_stub import mock_resolver as _mock_resolver
 
 # ---------------------------------------------------------------------------
 # Helpers: minimal mock resolver (mirrors test_bulk_dispatch.py conventions)
@@ -47,28 +48,6 @@ def _make_entity(entity_id: str = "country/FRA", iso3: str = "FRA") -> MagicMock
             CodeRecord(system="iso3", value=iso3, value_norm=iso3.lower()),
         ],
     )
-
-
-def _mock_resolver(results_by_text: dict[str, ResolutionResult]) -> MagicMock:
-    """Build a minimal mock Resolver with _resolve_many_internal returning fixed results."""
-    from resolvekit.core.model.result import ResolutionResultList
-
-    resolver = MagicMock()
-    resolver._routing_mode = None
-    resolver._runner.available_packs = frozenset({"geo"})
-
-    def _resolve_many_internal(
-        texts, *, domain=None, context=None, include_entity=False, timeout=None
-    ):
-        return ResolutionResultList(
-            [
-                results_by_text.get(t, _make_result(ResolutionStatus.NO_MATCH, None))
-                for t in texts
-            ]
-        )
-
-    resolver._resolve_many_internal.side_effect = _resolve_many_internal
-    return resolver
 
 
 def _dispatch(resolver: MagicMock, values: dict, **kwargs) -> object:
@@ -132,30 +111,18 @@ def test_dict_values_resolve_same_keyed():
 
 def test_dict_repeated_values_dedup():
     """Two keys mapping to the same value result in a single resolver call."""
-    from resolvekit.core.model.result import ResolutionResultList
 
-    call_log: list[list[str]] = []
-
-    def _resolve_many_internal(
-        texts, *, domain=None, context=None, include_entity=False, timeout=None
-    ):
-        call_log.append(list(texts))
-        fra_entity = _make_entity("country/FRA", "FRA")
-        fra_result = _make_result(entity_id="country/FRA").model_copy(
-            update={"entity": fra_entity}
-        )
-        return ResolutionResultList([fra_result for _ in texts])
-
-    resolver = MagicMock()
-    resolver._routing_mode = None
-    resolver._runner.available_packs = frozenset({"geo"})
-    resolver._resolve_many_internal.side_effect = _resolve_many_internal
+    france = _make_result(entity_id="country/FRA").model_copy(
+        update={"entity": _make_entity("country/FRA", "FRA")}
+    )
+    resolver = _mock_resolver({"France": france})
 
     out = _dispatch(resolver, {"a": "France", "b": "France"}, to="iso3")
 
     # Resolved once for the single unique value "France"
-    assert len(call_log) == 1
-    assert call_log[0] == ["France"]
+    assert [call.args[0] for call in resolver._resolve_inner.call_args_list] == [
+        "France"
+    ]
 
     assert isinstance(out, dict)
     assert out["a"] == "FRA"
