@@ -4,6 +4,8 @@ import errno
 import hashlib
 import importlib.metadata
 import json
+import os
+import stat
 from functools import cached_property
 from pathlib import Path
 from typing import Any, Literal
@@ -19,6 +21,7 @@ from pydantic import (
     model_validator,
 )
 
+from resolvekit.core import sqlite_snapshot
 from resolvekit.core.errors import (
     DataPackNormalizerVersionError,
     DataPackRuntimeVersionError,
@@ -327,6 +330,28 @@ class DataPackMetadata(BaseModel):
 
 
 _FileGeneration = tuple[int, int, int, int, int]
+_ArtifactGeneration = tuple[_FileGeneration, str | None]
+
+
+def _artifact_generation(path: Path) -> _ArtifactGeneration:
+    """Track in-place edits even when ctime records only file creation."""
+    info = path.stat()
+    generation = file_generation(info)
+    if sqlite_snapshot._RELIABLE_CTIME:
+        return generation, None
+    if not stat.S_ISREG(info.st_mode):
+        raise ValueError(f"Expected a regular datapack artifact: {path}")
+    with path.open("rb") as stream:
+        opened = os.fstat(stream.fileno())
+        if not stat.S_ISREG(opened.st_mode):
+            raise ValueError(f"Expected a regular datapack artifact: {path}")
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        # Windows path and descriptor metadata can differ. Compare like with like.
+        if file_generation(opened) != file_generation(os.fstat(stream.fileno())):
+            raise ValueError(f"Datapack artifact changed while reading: {path}")
+    if generation != file_generation(path.stat()):
+        raise ValueError(f"Datapack artifact changed while reading: {path}")
+    return generation, digest
 
 
 class LoadedDataPack:
@@ -345,7 +370,7 @@ class LoadedDataPack:
         *,
         metadata_path: Path | None = None,
         metadata_generation: _FileGeneration | None = None,
-        artifact_generations: tuple[tuple[Path, _FileGeneration], ...] = (),
+        artifact_generations: tuple[tuple[Path, _ArtifactGeneration], ...] = (),
     ):
         self._metadata = metadata
         self._base_path = base_path
@@ -400,7 +425,7 @@ class LoadedDataPack:
         """Check declared auxiliary files before using this pack in a reopen."""
         for path, generation in self._artifact_generations:
             try:
-                current = file_generation(path.stat())
+                current = _artifact_generation(path)
             except (FileNotFoundError, NotADirectoryError) as exc:
                 raise ValueError(f"Datapack artifact changed: {path}") from exc
             if current != generation:
@@ -549,14 +574,14 @@ class DataPackLoader:
             raise FileNotFoundError(f"SQLite database not found: {db_path}")
 
         # Save auxiliary artifact generations during the existing availability check.
-        artifact_generations: list[tuple[Path, _FileGeneration]] = []
+        artifact_generations: list[tuple[Path, _ArtifactGeneration]] = []
         for artifact_type, filename in (metadata.artifacts or {}).items():
             if artifact_type == "sqlite":
                 continue  # SQLiteSnapshot captures the store independently.
             artifact_path = effective_path / filename
             absolute_path = artifact_path.absolute()
             try:
-                generation = file_generation(absolute_path.stat())
+                generation = _artifact_generation(absolute_path)
             except OSError as exc:
                 if exc.errno not in (errno.ENOENT, errno.ENOTDIR, errno.ELOOP):
                     raise
@@ -618,6 +643,11 @@ class DataPackLoader:
 
         from resolvekit.core.remote import _chunked_sha256
 
+        captured = {
+            path: digest
+            for path, (_, digest) in loaded._artifact_generations
+            if digest is not None
+        }
         for artifact_type, expected_hash in expected.items():
             path = checksum_targets.get(artifact_type)
             if path is None or not path.exists():
@@ -626,7 +656,7 @@ class DataPackLoader:
             actual_hash = (
                 loaded.sqlite_snapshot.digest
                 if artifact_type == "sqlite"
-                else _chunked_sha256(path)
+                else captured.get(path.absolute()) or _chunked_sha256(path)
             )
             if actual_hash != expected_hash:
                 raise ValueError(
