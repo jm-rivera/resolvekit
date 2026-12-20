@@ -50,7 +50,8 @@ def _write_sidecar(asset_path: Path, verified_hash: str) -> None:
     """
     stat = asset_path.stat()
     record = {
-        "hash": verified_hash,
+        "version": 2,
+        "hash": verified_hash.lower(),
         "size": stat.st_size,
         "mtime": stat.st_mtime,
     }
@@ -84,12 +85,16 @@ def _fast_hash_check(asset_path: Path, expected_hash: str) -> bool:
         return False
     try:
         record = json.loads(sidecar.read_text(encoding="utf-8"))
+        # Earlier releases recorded the expected digest without checking
+        # the decompressed bytes. Rehash those files once on upgrade.
+        if not isinstance(record, dict) or record.get("version") != 2:
+            return False
         stat = asset_path.stat()
         if record.get("size") != stat.st_size:
             return False
         if record.get("mtime") != stat.st_mtime:
             return False
-        return record.get("hash") == expected_hash
+        return record.get("hash") == expected_hash.lower()
     except (OSError, json.JSONDecodeError, KeyError):
         return False
 
@@ -135,7 +140,6 @@ def _make_fetcher(metadata: DataPackMetadata, spec: RemoteArtifactSpec) -> pooch
         path=_module_cache_dir(metadata.module_id),
         base_url=base_url,
         registry={fname: f"sha256:{spec.gz_sha256}"},
-        env="RESOLVEKIT_CACHE_DIR",
     )
 
 
@@ -256,6 +260,9 @@ def _download_one_artifact(
     # (e.g. geo-cities-entities.sqlite -> entities.sqlite). shutil.move is used
     # instead of copy to avoid keeping two full copies of large files.
     downloaded = Path(downloaded_path)
+    # Only expose the canonical filename after checking the unpacked bytes.
+    if _chunked_sha256(downloaded) != spec.sha256.lower():
+        raise ValueError(f"Checksum mismatch for {metadata.module_id}/{artifact_type}")
     if downloaded != target:
         shutil.move(str(downloaded), target)
 
@@ -263,9 +270,6 @@ def _download_one_artifact(
     if gz_leftover.exists() and gz_leftover != target:
         gz_leftover.unlink()
 
-    # Write a sidecar so the next is_cached() call skips the full rehash.
-    # spec.sha256 is already verified by pooch (gz hash) + decompression, so
-    # we trust it as the ground truth for the decompressed file.
     if artifact_type == "sqlite":
         _write_sidecar(target, spec.sha256)
 
@@ -302,7 +306,7 @@ def is_cached(metadata: DataPackMetadata) -> bool:
         sqlite_path, sqlite_spec.sha256
     ):
         actual = _chunked_sha256(sqlite_path)
-        if actual != sqlite_spec.sha256:
+        if actual != sqlite_spec.sha256.lower():
             return False
         _write_sidecar(sqlite_path, actual)
 

@@ -100,7 +100,11 @@ def validate_domain_db(
         codes_count = _count(conn, "SELECT COUNT(*) FROM codes")
         relations_count = _count(conn, "SELECT COUNT(*) FROM relations")
         entities_with_names = _count(
-            conn, "SELECT COUNT(DISTINCT entity_id) FROM names"
+            conn,
+            "SELECT COUNT(DISTINCT entity_id) FROM names WHERE TRIM(value) <> entity_id AND TRIM(value) <> ''",
+        )
+        placeholder_count = _count(
+            conn, "SELECT COUNT(*) FROM entities WHERE TRIM(canonical_name) = entity_id"
         )
         entities_with_codes = _count(
             conn, "SELECT COUNT(DISTINCT entity_id) FROM codes"
@@ -109,6 +113,7 @@ def validate_domain_db(
     metrics = {
         "entity_count": entity_count,
         "names_count": names_count,
+        "canonical_placeholder_count": placeholder_count,
         "codes_count": codes_count,
         "relations_count": relations_count,
         "names_coverage": entities_with_names / entity_count if entity_count else 0.0,

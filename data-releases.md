@@ -24,6 +24,21 @@ bundled data, and remote tiers download from the new release on first use.
 
 1. **Build the data.**
 
+    Set `DATACOMMONS_API_KEY` for the public Data Commons graph. The public
+    instance also accepts `DATA_COMMONS` via the builder. For a different
+    graph, set `BuildDataSettings.datacommons_instance`. Use a clean staging
+    directory or `scratch=True` to refresh previously completed geo units.
+
+    Review `canonical_placeholder_count` in each pack's quality metrics.
+    Entries with only an identifier for a name reduce `names_coverage`.
+    A missing English name triggers a lookup of tagged labels. Competing
+    translations without a unique English label require review.
+
+    Graph coverage can vary by source and request grouping. Compare stable
+    IDs, parent links, aliases and prominence against the previous release
+    across all packs before publishing. Investigate missing records directly
+    before treating them as deletions.
+
     ```bash
     uv run python -m scripts.build.build_data
     ```
@@ -66,6 +81,32 @@ bundled data, and remote tiers download from the new release on first use.
         hand-curated overrides) gets wiped. If you rebuild
         `geo.countries`, restore the calibrator afterwards — see
         [Troubleshooting](#troubleshooting).
+
+    **Check for lost records and names across modules.** Compare the previous
+    wheel's unpacked `resolvekit/_data` directory with the completed build.
+    Keep the previous remote cache separate from the candidate cache.
+
+    ```bash
+    uv run python -m scripts.release.check_retention \
+        previous/resolvekit/_data src/resolvekit/_data \
+        --before-cache previous/cache --after-build > retention.jsonl
+    ```
+
+    Each remote store must be in its pack folder or under
+    `<cache>/<module_id>/entities.sqlite`. Supply `--after-cache` if needed.
+    Omit `--after-build` when comparing two released wheels. Published
+    inputs use their own manifests. A pre-sync build uses the current module
+    catalog and staged metadata. Close writers and checkpoint each database
+    first. The comparison reads the standalone file shipped in the release.
+    Invalid inputs exit with status 2.
+
+    The check verifies SQLite digests and compares stable IDs across modules
+    using a temporary SQLite database. It exits with status 1 for findings.
+    Review each JSON line for a removed ID, a name replaced by its ID,
+    a lost normalized search key or a missing prominence score. Account for
+    deliberate corrections in the PR and fix unintended losses before
+    cutting the release. This check does not evaluate ranking changes,
+    new additions, codes or relationship changes.
 
 2. **Cut the release.**
 
@@ -353,12 +394,10 @@ Then re-add it to the module's `metadata.json` under `artifacts` and
 
 Re-run step 3 (`sync_manifest`) and step 4 (`verify_bundled_data`).
 
-**Gzip hashes differ between two runs of the same CalVer.** Expected.
-`gzip.open` embeds the current timestamp in the header by default, so
-`gz_sha256` shifts on every re-run even with identical decompressed
-content. Always re-stage assets from the most recent `release_data` run
-before uploading — the metadata's hashes are what runtime verifies
-against.
+**Gzip hashes differ between runs.** Release compression uses a zero
+timestamp and level 6. Check the source bytes, asset name and compression
+library version. Upload the files from the same run as the staged metadata
+so the compressed and unpacked checksums both match.
 
 **Pre-commit hook auto-fix conflicts with unstaged WIP.** Pre-commit
 stashes unstaged changes before running hooks; if a hook then modifies

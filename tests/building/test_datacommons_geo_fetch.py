@@ -243,3 +243,62 @@ def test_fetch_raw_chunk_merges_wikidata_en_aliases() -> None:
 
     alias_texts = {a.alias_text for a in payload.aliases.get("country/a", [])}
     assert "Historic Land A" in alias_texts
+
+
+def test_fallback_language_survives_geo_fetch_and_normalization() -> None:
+    from resolvekit.builder.sources.datacommons import (
+        FetchedName,
+        normalize_bundle_to_rows,
+    )
+    from resolvekit.builder.sources.datacommons.geo.profile import GEO_DOMAIN_PROFILE
+
+    class MissingNames(_FakeGeoApi):
+        def get_fallback_names(self, entity_ids):
+            assert entity_ids == ["v1", "v2"]
+            return {"v1": FetchedName("南岗村", "zh", "nameWithLanguage")}
+
+    chunk = fetch_raw_chunk(
+        entity_ids=["country/a", "v1", "v2"],
+        dc_api=cast(GeoDcApi, MissingNames()),
+        languages=[],
+    )
+    rows = normalize_bundle_to_rows(
+        domain="geo",
+        raw_chunk=chunk.model_dump(),
+        profile=GEO_DOMAIN_PROFILE,
+        text_normalize=str.lower,
+    )
+    preferred = {n.entity_id: (n.value, n.lang) for n in rows.names if n.is_preferred}
+    assert preferred == {
+        "country/a": ("Country A", "en"),
+        "v1": ("南岗村", "zh"),
+        "v2": ("v2", "und"),
+    }
+    assert {c.value for c in rows.codes if c.system == "dcid"} == {
+        "country/a",
+        "v1",
+        "v2",
+    }
+
+
+def test_recovered_canonical_preserves_other_locales() -> None:
+    from resolvekit.builder.sources.datacommons import FetchedName
+
+    class MultiLocale(_FakeGeoApi):
+        def get_fallback_names(self, entity_ids):
+            return {"a": FetchedName("Chêne-Thônex", "de", "nameWithLanguage")}
+
+        def get_aliases(self, entity_ids, *, languages, canonical_names):
+            assert "a" not in canonical_names
+            return {
+                "a": [
+                    {"alias_text": "Chêne-Thônex", "language": lang}
+                    for lang in languages
+                ]
+            }
+
+    chunk = fetch_raw_chunk(
+        entity_ids=["a"], dc_api=cast(GeoDcApi, MultiLocale()), languages=["de", "fr"]
+    )
+    assert chunk.entities["a"].canonical_language == "de"
+    assert [row.language for row in chunk.aliases["a"]] == ["fr"]

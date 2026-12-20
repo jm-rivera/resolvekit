@@ -214,6 +214,8 @@ def test_client_or_raise_uses_public_instance_for_datacommons_org(
         "_load_datacommons_client_class",
         lambda: _CapturingClient,
     )
+    for key in ("DATACOMMONS_API_KEY", "DATA_COMMONS_API_KEY", "DATA_COMMONS"):
+        monkeypatch.delenv(key, raising=False)
     runtime = DataCommons(dc_instance="datacommons.org")
 
     runtime.client_or_raise()
@@ -516,7 +518,7 @@ def test_genuine_empty_children_cached_and_not_refetched(tmp_path: Path) -> None
 def test_corrupt_cache_file_is_treated_as_miss(tmp_path: Path) -> None:
     node = _FakeNode()
     runtime = _runtime_with_cache(_FakeClient(node), cache_dir=tmp_path)
-    cache_name = runtime._place_cache_name("children", "Country", ["Earth"])
+    cache_name = runtime._place_cache_name("children_chunk_v3", "Country", ["Earth"])
     (tmp_path / cache_name).write_text("{ not valid json", encoding="utf-8")
 
     result = runtime.fetch_place_children(place_type="Country", parent_place="Earth")
@@ -579,3 +581,79 @@ def test_call_limited_gives_up_after_max_429_retries(
     with pytest.raises(_FakeHTTPError):
         runtime._call_limited(always_429)
     assert attempts["n"] == client_module._RATE_LIMIT_MAX_RETRIES + 1
+
+
+def test_public_key_is_scoped_to_public_instance(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("DATACOMMONS_API_KEY", raising=False)
+    monkeypatch.delenv("DATA_COMMONS_API_KEY", raising=False)
+    monkeypatch.setenv("DATA_COMMONS", "public-only")
+    assert (
+        DataCommons(dc_instance="datacommons.org")._resolved_api_key() == "public-only"
+    )
+    assert (
+        DataCommons(dc_instance=" datacommons.org/ ")._resolved_api_key()
+        == "public-only"
+    )
+    assert DataCommons(dc_instance="custom.example")._resolved_api_key() is None
+
+
+def test_retry_sparse_admin_parents_before_callback_and_cache(tmp_path: Path) -> None:
+    class SparseNode(_FakeNode):
+        def fetch_place_children(self, *, place_dcids, children_type):
+            self.calls.append(tuple(place_dcids))
+            if len(place_dcids) > 1:
+                return {"a": [{"dcid": "a1"}], "b": []}
+            parent = place_dcids[0]
+            return {parent: [{"dcid": parent + "1"}]}
+
+    node = SparseNode()
+    runtime = _runtime_with_cache(_FakeClient(node), cache_dir=tmp_path)
+    parents = ["a", "b", "c"]
+    kind = "AdministrativeArea5"
+    runtime._cache_write(runtime._place_cache_name("children_chunk", kind, parents), {})
+    completed = []
+    for _ in range(2):
+        result = runtime.fetch_place_children_for_parents(
+            place_type=kind,
+            parent_places=parents,
+            on_chunk_complete=lambda _, chunk, rows: completed.append((chunk, rows)),
+        )
+        assert result == {"a": ["a1"], "b": ["b1"], "c": ["c1"]}
+    assert completed == [(parents, result)] * 2
+    assert node.calls == [("a", "b", "c"), ("b",), ("c",)]
+
+
+def test_unreported_parents_are_not_cached_as_empty(tmp_path: Path) -> None:
+    class MissingNode(_FakeNode):
+        def fetch_place_children(self, *, place_dcids, children_type):
+            self.calls.append(tuple(place_dcids))
+            return {} if len(self.calls) == 1 else {"a": [{"dcid": "a1"}]}
+
+    runtime = _runtime_with_cache(_FakeClient(MissingNode()), cache_dir=tmp_path)
+    assert (
+        runtime.fetch_place_children(place_type="AdministrativeArea4", parent_place="a")
+        == []
+    )
+    assert runtime.fetch_place_children(
+        place_type="AdministrativeArea4", parent_place="a"
+    ) == ["a1"]
+
+
+def test_sparse_large_group_verified_individually(tmp_path: Path) -> None:
+    class GroupSensitive(_FakeNode):
+        def fetch_place_children(self, *, place_dcids, children_type):
+            self.calls.append(tuple(place_dcids))
+            if place_dcids == ["p0"]:
+                return {"p0": [{"dcid": "real"}]}
+            return {p: [] for p in place_dcids}
+
+    node = GroupSensitive()
+    runtime = _runtime_with_cache(_FakeClient(node), cache_dir=tmp_path)
+    for _ in range(2):
+        result = runtime.fetch_place_children_for_parents(
+            place_type="AdministrativeArea5", parent_places=[f"p{i}" for i in range(9)]
+        )
+        assert result["p0"] == ["real"]
+    assert len(node.calls) == 10
