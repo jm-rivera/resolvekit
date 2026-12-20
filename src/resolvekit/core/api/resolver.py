@@ -1619,7 +1619,12 @@ class Resolver:
         )
         value = coerce_lookup_input(text)
         if value is None:
-            return self._invalid_query_result(ReasonCode.INVALID_INPUT_TYPE)
+            reason = (
+                ReasonCode.INVALID_INPUT_TYPE
+                if text is None
+                else ReasonCode.INVALID_QUERY
+            )
+            return self._invalid_query_result(reason)
         try:
             typed_context = coerce_context(context, resolver=self, deadline=deadline)
             check_deadline(deadline)
