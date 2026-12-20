@@ -47,6 +47,11 @@ class GeoDcApi(BaseDcApi):
     _attr_properties = ATTR_PROPERTIES
     _codes_chunk_size = CODES_CHUNK_SIZE
 
+    @property
+    def supports_typed_descendants(self) -> bool:
+        """Public typed child queries use transitive containedInPlace+."""
+        return self._runtime.is_public_instance
+
     def get_fallback_names(self, entity_ids: list[str]) -> dict[str, FetchedName]:
         """Recover missing labels without guessing between competing translations."""
         raw = self._get_property_values(
@@ -78,7 +83,8 @@ class GeoDcApi(BaseDcApi):
                 ):
                     labels.add((text, lang))
             english = {pair for pair in labels if pair[1] == "en"}
-            choices = english or labels
+            english_variants = {pair for pair in labels if pair[1].startswith("en-")}
+            choices = english or english_variants or labels
             if len({text for text, _ in choices}) == 1:
                 text, lang = min(choices, key=lambda pair: (len(pair[1]), pair[1]))
                 recovered[entity_id] = FetchedName(text, lang, "nameWithLanguage")

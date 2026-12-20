@@ -279,3 +279,26 @@ def test_fallback_language_survives_geo_fetch_and_normalization() -> None:
         "v1",
         "v2",
     }
+
+
+def test_recovered_canonical_preserves_other_locales() -> None:
+    from resolvekit.builder.sources.datacommons import FetchedName
+
+    class MultiLocale(_FakeGeoApi):
+        def get_fallback_names(self, entity_ids):
+            return {"a": FetchedName("Chêne-Thônex", "de", "nameWithLanguage")}
+
+        def get_aliases(self, entity_ids, *, languages, canonical_names):
+            assert "a" not in canonical_names
+            return {
+                "a": [
+                    {"alias_text": "Chêne-Thônex", "language": lang}
+                    for lang in languages
+                ]
+            }
+
+    chunk = fetch_raw_chunk(
+        entity_ids=["a"], dc_api=cast(GeoDcApi, MultiLocale()), languages=["de", "fr"]
+    )
+    assert chunk.entities["a"].canonical_language == "de"
+    assert [row.language for row in chunk.aliases["a"]] == ["fr"]

@@ -518,7 +518,7 @@ def test_genuine_empty_children_cached_and_not_refetched(tmp_path: Path) -> None
 def test_corrupt_cache_file_is_treated_as_miss(tmp_path: Path) -> None:
     node = _FakeNode()
     runtime = _runtime_with_cache(_FakeClient(node), cache_dir=tmp_path)
-    cache_name = runtime._place_cache_name("children_chunk_v2", "Country", ["Earth"])
+    cache_name = runtime._place_cache_name("children_chunk_v3", "Country", ["Earth"])
     (tmp_path / cache_name).write_text("{ not valid json", encoding="utf-8")
 
     result = runtime.fetch_place_children(place_type="Country", parent_place="Earth")
@@ -592,6 +592,10 @@ def test_public_key_is_scoped_to_public_instance(
     assert (
         DataCommons(dc_instance="datacommons.org")._resolved_api_key() == "public-only"
     )
+    assert (
+        DataCommons(dc_instance=" datacommons.org/ ")._resolved_api_key()
+        == "public-only"
+    )
     assert DataCommons(dc_instance="custom.example")._resolved_api_key() is None
 
 
@@ -635,3 +639,21 @@ def test_unreported_parents_are_not_cached_as_empty(tmp_path: Path) -> None:
     assert runtime.fetch_place_children(
         place_type="AdministrativeArea4", parent_place="a"
     ) == ["a1"]
+
+
+def test_sparse_large_group_verified_individually(tmp_path: Path) -> None:
+    class GroupSensitive(_FakeNode):
+        def fetch_place_children(self, *, place_dcids, children_type):
+            self.calls.append(tuple(place_dcids))
+            if place_dcids == ["p0"]:
+                return {"p0": [{"dcid": "real"}]}
+            return {p: [] for p in place_dcids}
+
+    node = GroupSensitive()
+    runtime = _runtime_with_cache(_FakeClient(node), cache_dir=tmp_path)
+    for _ in range(2):
+        result = runtime.fetch_place_children_for_parents(
+            place_type="AdministrativeArea5", parent_places=[f"p{i}" for i in range(9)]
+        )
+        assert result["p0"] == ["real"]
+    assert len(node.calls) == 10

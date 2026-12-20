@@ -50,7 +50,6 @@ def fetch_raw_chunk(
         names = names_f.result()
         missing = [eid for eid in entity_ids if names.get(eid, "").strip() in {"", eid}]
         fallbacks = dc_api.get_fallback_names(missing) if missing else {}
-        names.update({eid: row.value for eid, row in fallbacks.items()})
         aliases_f = executor.submit(
             dc_api.get_aliases,
             entity_ids,
@@ -63,6 +62,16 @@ def fetch_raw_chunk(
         descriptions = descriptions_f.result()
         parents = parents_f.result()
         aliases = aliases_f.result()
+
+    # A fallback can have the same spelling in several languages. Only
+    # suppress rows matching both the new canonical text and its locale.
+    for eid, row in fallbacks.items():
+        names[eid] = row.value
+        aliases[eid] = [
+            alias
+            for alias in aliases.get(eid, [])
+            if (alias["alias_text"], alias.get("language")) != (row.value, row.language)
+        ]
 
     en_aliases = fetch_wikidata_en_aliases(
         codes_by_entity=codes,

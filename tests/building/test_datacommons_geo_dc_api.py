@@ -132,3 +132,24 @@ def test_fallback_names_reject_identifiers_and_conflicting_labels() -> None:
         "e": ("Cairo", "en"),
         "g": ("الرياض", "ar"),
     }
+
+
+def test_agreeing_english_variants_can_supply_a_missing_label() -> None:
+    api = GeoDcApi(
+        cast(
+            DataCommons,
+            _FakeRuntime(
+                {
+                    "a": {
+                        "nameWithLanguage": [
+                            "Makarti@en-ca",
+                            "Makarti@en-gb",
+                            "Other@id",
+                        ]
+                    }
+                }
+            ),
+        )
+    )
+    name = api.get_fallback_names(["a"])["a"]
+    assert (name.value, name.language) == ("Makarti", "en-ca")

@@ -2,7 +2,7 @@
 
 Reads cached responses from ``benchmarks/cache/data_commons/`` when
 available; otherwise calls the live endpoint at
-``datacommons.org``. Set DATA_COMMONS for public API access.
+``datacommons.org``. Set DATACOMMONS_API_KEY for public API access.
 
 The official ``datacommons-client`` library calls ``requests.post``
 without a timeout, which occasionally hangs for 150+ seconds per call
@@ -18,6 +18,7 @@ language={"en"}.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import os
 import socket
 from pathlib import Path
@@ -49,11 +50,11 @@ class DataCommonsAdapter:
         dc_instance: str = _DC_INSTANCE,
         timeout: float = _DEFAULT_TIMEOUT_S,
     ) -> None:
-        self._cache = JsonCache(
-            Path(cache_dir) if cache_dir is not None else _DEFAULT_CACHE
-        )
+        self._dc_instance = dc_instance.strip().strip("/") or _DC_INSTANCE
+        root = Path(cache_dir) if cache_dir is not None else _DEFAULT_CACHE
+        graph = hashlib.sha256(self._dc_instance.encode()).hexdigest()[:16]
+        self._cache = JsonCache(root / graph)
         self._refresh = refresh
-        self._dc_instance = dc_instance
         self._timeout = timeout
         self._client: Any = None
         try:
@@ -73,8 +74,14 @@ class DataCommonsAdapter:
         socket.setdefaulttimeout(self._timeout)
         if self._client is None:
             kwargs = {"dc_instance": self._dc_instance}
-            if self._dc_instance == _DC_INSTANCE and os.getenv("DATA_COMMONS"):
-                kwargs["api_key"] = os.environ["DATA_COMMONS"]
+            if self._dc_instance == _DC_INSTANCE:
+                key = (
+                    os.getenv("DATACOMMONS_API_KEY")
+                    or os.getenv("DATA_COMMONS_API_KEY")
+                    or os.getenv("DATA_COMMONS")
+                )
+                if key:
+                    kwargs["api_key"] = key
             self._client = self._client_class(**kwargs)
 
     def _call_live(self, query: str) -> dict[str, Any]:

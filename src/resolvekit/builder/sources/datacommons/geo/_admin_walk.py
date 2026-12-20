@@ -226,6 +226,14 @@ def _discover_admin_hierarchy_by_specific_types_incremental(
     )
     if not frontier:
         frontier = list(countries)
+    # Typed containedInPlace+ is transitive on the public graph. Looking up
+    # each tier from countries also reaches places that skip a parent level.
+    transitive = getattr(dc_api, "supports_typed_descendants", False) is True
+    admin_batch_size = (
+        min(discovery_parent_batch_size, 5)
+        if transitive
+        else discovery_parent_batch_size
+    )
     skip_levels = {level for level, _ in admin_place_types if level < start_level}
 
     for level, place_type in admin_place_types:
@@ -240,7 +248,7 @@ def _discover_admin_hierarchy_by_specific_types_incremental(
             dc_api=dc_api,
             with_retries=with_retries,
             place_type=place_type,
-            parent_places=frontier,
+            parent_places=country_frontier if transitive else frontier,
             unit=unit,
             emit_entities=emit_entities,
             emit_progress=emit_progress,
@@ -248,11 +256,15 @@ def _discover_admin_hierarchy_by_specific_types_incremental(
             progress=StreamProgressContext(
                 raw_type=place_type,
                 level=level,
-                source_unit="countries" if level == 1 else f"admin{level - 1}",
+                source_unit="countries"
+                if transitive or level == 1
+                else f"admin{level - 1}",
             ),
-            discovery_parent_batch_size=discovery_parent_batch_size,
+            discovery_parent_batch_size=admin_batch_size,
         )
         if not next_frontier:
+            if transitive:
+                continue
             break
         frontier = next_frontier
         if include_cities and (level + 1) not in city_scanned_levels:

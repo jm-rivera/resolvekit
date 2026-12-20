@@ -278,12 +278,16 @@ class DataCommons:
         kwargs["dc_instance"] = normalized_instance or PUBLIC_DC_INSTANCE
         return kwargs
 
+    @property
+    def is_public_instance(self) -> bool:
+        return self._dc_instance.strip().strip("/") in ("", PUBLIC_DC_INSTANCE)
+
     def _resolved_api_key(self) -> str | None:
         """Resolve API key from explicit config or environment."""
         if self._api_key:
             return self._api_key
         key = os.getenv("DATACOMMONS_API_KEY") or os.getenv("DATA_COMMONS_API_KEY")
-        if not key and self._dc_instance == PUBLIC_DC_INSTANCE:
+        if not key and self.is_public_instance:
             return os.getenv("DATA_COMMONS")
         return key
 
@@ -466,7 +470,7 @@ class DataCommons:
         and is not separately cached — only the merged chunk result is.
         """
         cache_name = self._place_cache_name(
-            "children_chunk_v2", place_type, parent_chunk
+            "children_chunk_v3", place_type, parent_chunk
         )
         cached = self._cache_read(cache_name)
         if cached is not None:
@@ -477,17 +481,15 @@ class DataCommons:
             parent_chunk=parent_chunk,
         )
         # Typed queries can silently lose parents even on HTTP 200. Only
-        # replay the sparse part. Cap fan-out for large, mostly empty levels.
+        # replay sparse parents individually. Public typed discovery queries
+        # country roots, keeping the number of retries bounded by country count.
         if place_type.startswith("AdministrativeArea") and len(parent_chunk) > 1:
             sparse = [parent for parent in parent_chunk if not result.get(parent)]
             for parent in sparse:
                 result.pop(parent, None)
-            retry_size = 1 if len(sparse) <= 8 else len(sparse) // 2
-            for batch in self.chunks(sparse, size=retry_size):
                 result.update(
-                    self._fetch_place_children_with_split(
-                        place_type=place_type,
-                        parent_chunk=batch,
+                    self._fetch_chunk_cached(
+                        place_type=place_type, parent_chunk=[parent]
                     )
                 )
 
