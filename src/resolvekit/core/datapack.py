@@ -464,10 +464,8 @@ class DataPackLoader:
             if path is None or not path.exists():
                 continue
 
-            if (
-                artifact_type == "sqlite"
-                and metadata.distribution == "remote"
-                and _fast_hash_check(path, expected_hash)
+            if metadata.distribution == "remote" and _fast_hash_check(
+                path, expected_hash
             ):
                 continue
             actual_hash = _chunked_sha256(path)
