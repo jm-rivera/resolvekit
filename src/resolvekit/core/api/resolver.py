@@ -4,12 +4,12 @@ import logging
 import threading
 import time
 import weakref
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import date, datetime
 from functools import cached_property
 from pathlib import Path
 from types import EllipsisType
-from typing import TYPE_CHECKING, Any, Literal, cast, overload
+from typing import TYPE_CHECKING, Any, Literal, TypedDict, cast, overload
 
 if TYPE_CHECKING:
     from resolvekit.core.api.diagnostics import _DiagnosticsNamespace
@@ -38,6 +38,7 @@ from resolvekit.core.api.loading import (
 )
 from resolvekit.core.api.output_spec import (
     UNSET,
+    OnMissing,
     OutputSpec,
     _Unset,
     apply_resolved_output,
@@ -51,6 +52,11 @@ from resolvekit.core.api.query.codes import (
 from resolvekit.core.api.query.context import _normalize_domain, coerce_context
 from resolvekit.core.api.query.flow import ResolveFlow
 from resolvekit.core.api.query.prepare import QueryPreparer
+from resolvekit.core.api.resolver_spec import (
+    DEFAULT_CACHE_SIZE,
+    DEFAULT_MAX_QUERY_LENGTH,
+    ResolverSpec,
+)
 from resolvekit.core.api.search.suggest import SuggestFlow
 from resolvekit.core.datapack import DataPackMetadata, LoadedDataPack
 from resolvekit.core.engine import PipelineResult, RoutingMode
@@ -102,9 +108,6 @@ type _StringTargetResult = str | int | float | bool | list[str] | None
 type _ResolveValue = ResolutionResult | EntityRecord | _StringTargetResult
 
 logger = logging.getLogger(__name__)
-
-# Default maximum query length for safety
-DEFAULT_MAX_QUERY_LENGTH = 1000
 
 # Accepted on_ambiguous policy values for resolve_id().
 _ON_AMBIGUOUS_VALUES = ("raise", "null", "best")
@@ -187,6 +190,20 @@ assert ResolutionContext.model_config.get("frozen", False), (
 __all__ = ["ExplainedResolution", "Resolver"]
 
 
+class _ResolverLoadOptions(TypedDict):
+    routing_mode: RoutingMode
+    trace: bool | TraceSink
+    normalizer: TextNormalizer | None
+    max_query_length: int
+    cache_size: int
+    sqlite_tuning: SQLiteTuning | None
+    default_timeout: float | None
+    sentinel_blocklist: SentinelBlocklist | None
+    default_to: str | list[str] | None
+    on_missing: OnMissing
+    warm: bool
+
+
 class Resolver:
     """High-level API for entity resolution.
 
@@ -223,7 +240,7 @@ class Resolver:
         routing_mode: RoutingMode | None = None,
         loaded_modules: dict[str, list[LoadedDataPack]] | None = None,
         loaded_overlays: list[LoadedDataPack] | None = None,
-        cache_size: int = 1024,
+        cache_size: int = DEFAULT_CACHE_SIZE,
         sqlite_tuning: SQLiteTuning | None = None,
         default_timeout: float | None = None,
         confidence_threshold: float | None = None,
@@ -818,6 +835,57 @@ class Resolver:
         )
 
     @classmethod
+    def from_spec(
+        cls,
+        spec: ResolverSpec | Mapping[str, object],
+        *,
+        trace: bool | TraceSink | None = None,
+        normalizer: TextNormalizer | None = None,
+        sqlite_tuning: SQLiteTuning | None = None,
+        sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
+    ) -> "Resolver":
+        """Open a resolver from validated configuration or a mapping.
+
+        ``trace`` overrides the spec's trace setting when supplied. Pass a
+        custom ``normalizer``, ``sqlite_tuning``, or ``sentinel_blocklist``
+        here and use ``sentinel_blocklist=None`` to disable the default blocklist.
+        The returned resolver owns its stores and supports context management.
+        """
+        spec = ResolverSpec.model_validate(spec)
+        default_to = spec.default_to
+        options: _ResolverLoadOptions = {
+            "routing_mode": spec.routing_mode,
+            "trace": spec.trace if trace is None else trace,
+            "normalizer": normalizer,
+            "max_query_length": spec.max_query_length,
+            "cache_size": spec.cache_size,
+            "sqlite_tuning": sqlite_tuning,
+            "default_timeout": spec.default_timeout,
+            "sentinel_blocklist": sentinel_blocklist,
+            "default_to": list(default_to)
+            if isinstance(default_to, tuple)
+            else default_to,
+            "on_missing": spec.on_missing,
+            "warm": spec.warm,
+        }
+        domains = list(spec.domains) if spec.domains is not None else None
+        module_ids = list(spec.module_ids) if spec.module_ids is not None else None
+        match spec.source:
+            case "auto":
+                return cls.auto(domains=domains, **options)
+            case "lite":
+                return cls.lite(module_ids=module_ids, **options)
+            case "modules":
+                return cls.from_modules(
+                    module_ids=module_ids, domains=domains, **options
+                )
+            case "datapacks":
+                assert spec.datapack_paths is not None
+                return cls.from_datapacks(
+                    datapack_paths=list(spec.datapack_paths), domains=domains, **options
+                )
+
+    @classmethod
     def from_datapacks(
         cls,
         *,
@@ -827,7 +895,7 @@ class Resolver:
         trace: bool | TraceSink = False,
         normalizer: TextNormalizer | None = None,
         max_query_length: int = DEFAULT_MAX_QUERY_LENGTH,
-        cache_size: int = 1024,
+        cache_size: int = DEFAULT_CACHE_SIZE,
         sqlite_tuning: SQLiteTuning | None = None,
         default_timeout: float | None = None,
         confidence_threshold: float | None = None,
@@ -894,7 +962,7 @@ class Resolver:
         trace: bool | TraceSink = False,
         normalizer: TextNormalizer | None = None,
         max_query_length: int = DEFAULT_MAX_QUERY_LENGTH,
-        cache_size: int = 1024,
+        cache_size: int = DEFAULT_CACHE_SIZE,
         sqlite_tuning: SQLiteTuning | None = None,
         default_timeout: float | None = None,
         confidence_threshold: float | None = None,
@@ -972,7 +1040,7 @@ class Resolver:
         trace: bool | TraceSink = False,
         normalizer: TextNormalizer | None = None,
         max_query_length: int = DEFAULT_MAX_QUERY_LENGTH,
-        cache_size: int = 1024,
+        cache_size: int = DEFAULT_CACHE_SIZE,
         sqlite_tuning: SQLiteTuning | None = None,
         default_timeout: float | None = None,
         confidence_threshold: float | None = None,
@@ -1088,7 +1156,7 @@ class Resolver:
         trace: bool | TraceSink = False,
         normalizer: TextNormalizer | None = None,
         max_query_length: int = DEFAULT_MAX_QUERY_LENGTH,
-        cache_size: int = 1024,
+        cache_size: int = DEFAULT_CACHE_SIZE,
         sqlite_tuning: SQLiteTuning | None = None,
         default_timeout: float | None = None,
         confidence_threshold: float | None = None,

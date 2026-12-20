@@ -10,7 +10,7 @@ from resolvekit import Resolver
 
 ## Constructors
 
-All four constructors are class methods with keyword-only arguments. They share a common set of tuning options described in [Shared options](#shared-options) below.
+The four data-loading constructors share a common set of tuning options described in [Shared options](#shared-options) below.
 
 ---
 
@@ -85,9 +85,36 @@ Each path must point to a directory containing a `metadata.json` file.
 
 ---
 
+### `Resolver.from_spec()`
+
+Use a dictionary or a `ResolverSpec` to open a resolver with declarative settings. Validate JSON and inspect or save the settings before opening any data.
+
+```python
+from pathlib import Path
+
+from resolvekit import Resolver, ResolverSpec
+
+spec = ResolverSpec.model_validate_json(Path("resolver.json").read_bytes())
+with Resolver.from_spec(spec) as resolver:
+    print(resolver.resolve_id("Germany"))
+```
+
+| `source` | Data selection |
+|---|---|
+| `"auto"` | Discover locally available installed modules. Optionally supply `domains`. |
+| `"lite"` | Use the curated country-level selection or supply `module_ids` to override it. |
+| `"modules"` | Supply one or more `module_ids`. Optionally supply `domains`. |
+| `"datapacks"` | Supply one or more `datapack_paths`. Optionally supply `domains`. Relative paths are interpreted from the process working directory. |
+
+The spec also accepts `routing_mode`, `trace` (a boolean), `max_query_length`, `cache_size`, `default_timeout`, `default_to`, `on_missing`, and `warm`. Use arrays in JSON and tuples when constructing a typed `ResolverSpec` in Python. `model_dump_json()` saves the settings, and `model_json_schema()` describes individual fields for editors. Use `model_validate()` or `model_validate_json()` to check combinations of fields, such as the required `module_ids` for `source="modules"`.
+
+Pass a custom `trace` sink, `normalizer`, `sqlite_tuning`, or `sentinel_blocklist` to `Resolver.from_spec()` in Python. The `trace` argument also accepts a boolean override. Data selection and output code systems are checked when the resolver opens. Use [the existing BYOD APIs](../how-to/bring-your-own-data.md) to build or augment a pack from records.
+
+---
+
 ## Shared options
 
-Every constructor accepts these keyword arguments:
+The four data-loading constructors accept these keyword arguments. With `from_spec()`, put serializable settings in the spec and pass runtime objects separately. A spec has no `confidence_threshold` field.
 
 | Option | Type | Default | Description |
 |---|---|---|---|
