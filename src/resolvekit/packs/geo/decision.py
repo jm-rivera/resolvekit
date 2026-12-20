@@ -96,9 +96,9 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
         dominant city (high prominence) can clear the gap while equal-prominence
         pairs still stay AMBIGUOUS.  All other cases use the parent logic unchanged.
         """
-        if len(candidates) > 1 and self._unrated_alias_collision(candidates):
-            # A missing prominence signal is scored neutrally. It cannot
-            # establish dominance over a known canonical local name.
+        if len(candidates) > 1 and self._local_name_collision(candidates, context):
+            # Preserve exact local alternatives when a scoped name is
+            # shared or an unmeasured alias would displace a canonical name.
             ranked = sorted(
                 candidates, key=lambda c: c.scores.calibrated_score, reverse=True
             )
@@ -122,27 +122,40 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
                 self._min_gap = original_min_gap
         return super().decide(query, context, candidates, trace)
 
-    def _unrated_alias_collision(self, candidates: list[Candidate]) -> bool:
+    def _local_name_collision(
+        self, candidates: list[Candidate], context: ResolutionContext
+    ) -> bool:
         top = max(candidates, key=lambda c: c.scores.calibrated_score)
+        rank = _hierarchy_rank(top)
         if (
-            (_hierarchy_rank(top) or 1.0) > _CITY_RANK
-            or getattr(top.features, "candidate_prominence", None) is not None
-            or any(e.match_tier == MatchTier.EXACT_CODE for e in top.sources)
-            or not any(
-                e.matched_field == "name.alias" and e.match_tier == MatchTier.EXACT_NAME
-                for e in top.sources
-            )
+            rank is None
+            or rank > _CITY_RANK
+            or self._early_accept(top, candidates) is not None
         ):
+            return False
+
+        def exact(c: Candidate, field: str) -> bool:
+            return any(
+                e.matched_field == field and e.match_tier == MatchTier.EXACT_NAME
+                for e in c.sources
+            )
+
+        unrated = (
+            exact(top, "name.alias")
+            and getattr(top.features, "candidate_prominence", None) is None
+        )
+        scoped = bool(context.parent_ids and context.entity_types) and exact(
+            top, "name.canonical"
+        )
+        if not (unrated or scoped):
             return False
         return any(
             c.entity_id != top.entity_id
             and c.scores.calibrated_score >= self._confidence_threshold
-            and (_hierarchy_rank(c) or 1.0) <= _CITY_RANK
-            and any(
-                e.matched_field == "name.canonical"
-                and e.match_tier == MatchTier.EXACT_NAME
-                for e in c.sources
-            )
+            and (other_rank := _hierarchy_rank(c)) is not None
+            and other_rank <= _CITY_RANK
+            and (unrated or other_rank == rank)
+            and exact(c, "name.canonical")
             for c in candidates
         )
 

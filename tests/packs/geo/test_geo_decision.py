@@ -178,3 +178,16 @@ def test_unrated_local_alias_cannot_displace_canonical_name():
         ).entity_id
         == "geo/2"
     )
+    old_code = CandidateEvidence(
+        entity_id=alias.entity_id, source_name="custom_exact_code", raw_score=1
+    )
+    coded = alias.model_copy(update={"sources": [*alias.sources, old_code]})
+    assert (
+        policy.decide(
+            query, ResolutionContext(), [canonical, coded], NullTraceSink()
+        ).entity_id
+        == alias.entity_id
+    )
+    same = candidate("geo/3", "name.canonical", 0.92, 1.0)
+    scoped = ResolutionContext(parent_ids=["geo/P"], entity_types=["geo.admin4"])
+    assert policy.decide(query, scoped, [canonical, same], NullTraceSink()).is_ambiguous

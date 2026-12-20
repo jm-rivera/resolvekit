@@ -68,6 +68,13 @@ def _iso_numeric_lookup_value(value_norm: str) -> str:
     return value_norm.lstrip("0") or "0"
 
 
+def padded_cik(system: str, key: str) -> str | None:
+    """Return a filing-format CIK only for a valid short numeric key."""
+    if system == "sec:cik" and len(key) < 10 and key.isascii() and key.isdigit():
+        return key.zfill(10)
+    return None
+
+
 def lookup_explicit_code(
     runner: ResolverBackend, system: str, value: str, pack_filter: frozenset[str] | None
 ) -> list[str]:
@@ -76,14 +83,8 @@ def lookup_explicit_code(
     if system == "iso_numeric":
         key = _iso_numeric_lookup_value(key)
     ids = runner.lookup_code(system, key, pack_filter=pack_filter)
-    if (
-        not ids
-        and system == "sec:cik"
-        and len(key) < 10
-        and key.isascii()
-        and key.isdigit()
-    ):
-        return runner.lookup_code(system, key.zfill(10), pack_filter=pack_filter)
+    if not ids and (alternate := padded_cik(system, key)):
+        return runner.lookup_code(system, alternate, pack_filter=pack_filter)
     return ids
 
 

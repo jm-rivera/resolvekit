@@ -11,7 +11,10 @@ from resolvekit.core.model import (
 from resolvekit.packs.geo._specificity import geo_candidate_ordering_key
 from resolvekit.packs.geo.constraints.redirects import name_redirects, prefer_active
 from resolvekit.packs.geo.constraints.type_constraint import GeoTypeConstraint
-from resolvekit.packs.geo.sources._short_input import short_input_blocked
+from resolvekit.packs.geo.sources._short_input import (
+    is_degenerate_token,
+    short_input_blocked,
+)
 
 
 class GeoExactNameSource(CandidateSource):
@@ -41,6 +44,21 @@ class GeoExactNameSource(CandidateSource):
         # this single boolean. Gating both paths together prevents canonical
         # matches from hiding alias matches.
         gated = short_input_blocked(raw_text, text_norm, ctx.context)
+        # A caller supplying a local tier and a parent can distinguish
+        # short place names such as Ndu from unscoped code-like text.
+        if (
+            gated
+            and ctx.context.parent_ids
+            and ctx.context.entity_types
+            and any(
+                t.startswith("geo.admin") or t == "geo.city"
+                for t in ctx.context.entity_types
+            )
+            and 2 <= len(raw_text.strip()) <= 3
+            and raw_text.strip().isalpha()
+            and not is_degenerate_token(raw_text)
+        ):
+            gated = False
 
         # 1. Merge canonical + alias by entity_id; canonical wins on collision.
         #    dict[entity_id -> (name_kind, raw_score, matched_field)]

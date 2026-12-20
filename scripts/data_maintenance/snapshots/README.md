@@ -60,11 +60,14 @@ parent links and registry codes. Verified additions by source are as follows.
 
 | Register | Records | How to interpret the hierarchy |
 | --- | ---: | --- |
-| ELSTAT 2026 | 4,605 | 31 December 2025 register. Parent and child codes differ by two digits. Some existing municipalities and regional units share a pack. |
+| ELSTAT 2026 | 4,664 | 31 December 2025 register. Parent and child codes differ by two digits. Some existing municipalities and regional units share a pack. |
 | Albania and Bangladesh | 18 | OCHA administrative codes, plus one union with a Bangladesh geocode. |
 | Côte d’Ivoire | 91 | Sous-préfectures link to their department. |
 | Cameroon | 205 | Two arrondissements and 203 communes link to their department. Municipalities retain the pack's admin5 convention. An arrondissement code is never used as a commune ID. |
 | Yemen CSO | 180 | Dated 2004 census units in Ibb, including 55 villages. Three existing children now have their missing village links. |
+
+The ELSTAT review also restored 83 direct parent links on previously
+published communes. Their codes are indexed in the register namespace.
 
 Pack numbers follow the stored source classification. They can skip a level.
 For undated work, check the census year and local class. Do not infer the
@@ -118,10 +121,10 @@ release using the retention check before publishing.
 
 ## Name collisions
 
-The wheel includes `packs/geo/data/name_redirects.json`. Its 946 pairs are
-the intersection of Wikidata redirects (owl:sameAs) for repaired IDs with
-geographic records whose current destination already owns the same normalized
-name. If both match a query, exact name search prefers the active destination
+The wheel includes `packs/geo/data/name_redirects.json`. Its 947 pairs are
+verified Wikidata redirects (owl:sameAs) whose current destination
+already owns the same normalized name. They include the historical ID
+Q12712755 for Yoko, now Q2600586. If both match a query, exact name search prefers the active destination
 before truncating candidates. The original codes and IDs continue to work.
 A missing destination, explicit geographic, historical or language context,
 or a type restriction excluding the target preserves access to the old match.

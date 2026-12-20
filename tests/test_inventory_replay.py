@@ -53,10 +53,10 @@ def test_inventory_coverage():
     rows = [r for group in plan["modules"].values() for r in group]
     counts = Counter(r["op"] for r in rows)
     assert counts["label"] == 16957
-    assert counts["add"] == 5099
+    assert counts["add"] == 5158
     assert counts["org"] == 6
     assert counts["coordinates"] == 4431
-    assert len({r["id"] for r in rows if r["op"] in {"add", "org"}}) == 5105
+    assert len({r["id"] for r in rows if r["op"] in {"add", "org"}}) == 5164
 
 
 def test_register_parent_code_matches_planned_parent_id():

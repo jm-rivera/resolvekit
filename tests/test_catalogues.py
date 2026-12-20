@@ -187,3 +187,12 @@ def test_existing_short_cik_keys_stay_addressable():
             entity = resolver.entity(**{"sec:cik": code})
             assert entity is not None and entity.canonical_name == expected
             assert resolver.resolve_id(code, from_system="sec:cik") == entity.entity_id
+
+
+def test_short_cik_diagnostics_use_stored_code():
+    with resolvekit.Resolver.auto(domains=["org"]) as resolver:
+        hits = resolver.diagnostics.inspect("52988").exact_code_matches
+        assert any(
+            hit.entity_id == "figi/BBG019C1BQS3" and hit.matched_value == "0000052988"
+            for hit in hits
+        )
