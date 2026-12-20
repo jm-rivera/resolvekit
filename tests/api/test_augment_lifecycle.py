@@ -523,7 +523,11 @@ def test_augment_warmup_failure_releases_child_and_preserves_parent(
 
 
 @pytest.mark.parametrize("after_reopen", [False, True])
-def test_augment_rejects_changed_optional_artifact(tmp_path, monkeypatch, after_reopen):
+@pytest.mark.parametrize("restored_mtime", [False, True])
+def test_augment_rejects_changed_optional_artifact(
+    tmp_path, monkeypatch, after_reopen, restored_mtime
+):
+    import os
     from pathlib import Path
     from shutil import copyfile
 
@@ -552,6 +556,21 @@ def test_augment_rejects_changed_optional_artifact(tmp_path, monkeypatch, after_
     dictionary.write_text("first dictionary", encoding="utf-8")
     factory_models = []
 
+    if restored_mtime:
+        from resolvekit.core import datapack, sqlite_snapshot
+
+        # On Windows, ctime records creation, not the last change.
+        generation = datapack.file_generation
+        monkeypatch.setattr(sqlite_snapshot, "_RELIABLE_CTIME", False)
+        monkeypatch.setattr(
+            datapack, "file_generation", lambda st: (*generation(st)[:-1], 0)
+        )
+
+    def rewrite(path):
+        previous = path.stat()
+        path.write_bytes(path.read_bytes().replace(b"first", b"other"))
+        os.utime(path, ns=(previous.st_atime_ns, previous.st_mtime_ns))
+
     class ReadingPack(GenericPack):
         def __init__(self, *, model_path):
             factory_models.append(Path(model_path).read_text(encoding="utf-8"))
@@ -562,7 +581,9 @@ def test_augment_rejects_changed_optional_artifact(tmp_path, monkeypatch, after_
     class Rows:
         def iter_rows(self, *, named):
             assert named
-            if not after_reopen:
+            if restored_mtime and not after_reopen:
+                rewrite(model)
+            elif not after_reopen:
                 replacement = tmp_path / "replacement.txt"
                 replacement.write_text("second model", encoding="utf-8")
                 replacement.replace(model)
@@ -575,7 +596,9 @@ def test_augment_rejects_changed_optional_artifact(tmp_path, monkeypatch, after_
         def reopen(cls, **kwargs):
             child = original_reopen(**kwargs)
             children.append(child)
-            if after_reopen:
+            if after_reopen and restored_mtime:
+                rewrite(dictionary)
+            elif after_reopen:
                 dictionary.unlink()
             return child
 

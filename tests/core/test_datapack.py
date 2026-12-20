@@ -208,6 +208,30 @@ class TestDataPackLoader:
         pack = DataPackLoader(validate_checksums=True).load(tmp_path)
         assert pack.db_path == sqlite_path
 
+    def test_auxiliary_digest_with_unreliable_ctime(self, tmp_path, monkeypatch):
+        from resolvekit.core import sqlite_snapshot
+
+        monkeypatch.setattr(sqlite_snapshot, "_RELIABLE_CTIME", False)
+        _write_sqlite(tmp_path / "entities.sqlite")
+        model = tmp_path / "model.txt"
+        model.write_bytes(b"first")
+        metadata = _base_metadata(
+            artifacts={"model": model.name},
+            checksums={"model": sha256(b"first").hexdigest()},
+        )
+        (tmp_path / "metadata.json").write_text(json.dumps(metadata))
+        loader = DataPackLoader(validate_checksums=True)
+        loader.load(tmp_path).assert_artifacts_unchanged()
+
+        model.write_bytes(b"other")
+        with pytest.raises(ValueError, match="Checksum mismatch for model"):
+            loader.load(tmp_path)
+
+        model.unlink()
+        model.mkdir()
+        with pytest.raises(ValueError, match="regular datapack artifact"):
+            loader.load(tmp_path)
+
     def test_raises_on_missing_directory(self) -> None:
         with pytest.raises(FileNotFoundError, match="not found"):
             DataPackLoader().load(Path("/nonexistent/path"))
