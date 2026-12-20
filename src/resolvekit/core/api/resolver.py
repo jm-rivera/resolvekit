@@ -896,7 +896,8 @@ class Resolver:
                 by country context). The load set therefore depends only on this
                 argument, never on which packs happen to be cached or shipped,
                 so resolution is identical on a dev box and a lean deployment.
-                Modules are loaded in registry order regardless of the order given.
+                Bundled modules load in manifest order, then third-party modules
+                in module ID order, regardless of the order given.
                 Overlay base modules are the one exception (an overlay is not a
                 standalone dataset, so its base is always pulled in). Pass
                 ``None`` to load all installed modules (same as ``auto()``).

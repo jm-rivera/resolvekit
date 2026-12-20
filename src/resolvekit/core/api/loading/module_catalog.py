@@ -297,10 +297,11 @@ def _resolve_requested_module_paths(
     if auto_mode:
         return resolved
 
-    # A module selection is a set. Use registry order to retain the default
-    # precedence for domain artifacts and overlays regardless of request order.
-    return {
-        module_id: path
-        for module_id, path in available.items()
-        if module_id in resolved
-    }
+    # Keep the bundled precedence, then use a stable order for third-party
+    # packs. Registration and entry-point enumeration can vary across hosts.
+    from resolvekit.core.module_registry import get_canonical_manifest_paths
+
+    manifest = get_canonical_manifest_paths()
+    ordered = [key for key in manifest if key in resolved]
+    ordered.extend(sorted(resolved.keys() - manifest.keys()))
+    return {key: resolved[key] for key in ordered}
