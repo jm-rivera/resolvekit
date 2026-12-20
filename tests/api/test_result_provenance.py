@@ -1,5 +1,6 @@
 """Explanations retain the inputs and raw decision of the call they describe."""
 
+import csv
 from pathlib import Path
 
 import pytest
@@ -143,6 +144,143 @@ def test_typed_contexts_with_the_same_id_are_not_exported(resolver):
 
     assert [row.entity_id for row in result.source] == ["country/FRA"] * 2
     assert "France" not in result.to_crosswalk()
+
+
+@pytest.mark.parametrize(
+    ("value", "context", "from_system"),
+    [
+        ("Springfield", {"country": ["US", "CA"], "entity_types": {"geo.city"}}, None),
+        ("France", {"entity_types": [{"geo.country"}, {"geo.city"}]}, None),
+        ("FR", {"country": ["US", "CA"]}, "iso2"),
+        ("Congo", {"attributes": [{"flag": True}, {"flag": 1}]}, None),
+    ],
+)
+def test_review_export_refuses_conflicted_values_before_opening_file(
+    tmp_path, value, context, from_system
+):
+    with Resolver.lite(warm=False) as resolver:
+        result = resolver.bulk(
+            values=[value, value],
+            context=context,
+            to=None,
+            from_system=from_system,
+            on_error="null",
+        )
+    review = tmp_path / "review.csv"
+    review.write_text("previous file", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="conflicting recorded contexts"):
+        result.to_review(review)
+
+    assert review.read_text(encoding="utf-8") == "previous file"
+
+
+@pytest.mark.parametrize("failure", ["raised", "returned"])
+@pytest.mark.parametrize(
+    ("value", "context", "refuses"),
+    [
+        ("Springfield", {"country": ["US", "CA"], "entity_types": {"geo.city"}}, True),
+        ("Congo", None, False),
+        # Blocklisted text ends before lookup in any scope.
+        ("N/A", {"country": "US"}, False),
+    ],
+)
+def test_review_export_compares_the_scope_of_failed_rows(
+    monkeypatch, tmp_path, value, context, refuses, failure
+):
+    with Resolver.lite(warm=False) as resolver:
+        resolve_inner = resolver._resolve_inner
+        calls = 0
+
+        def fail_first_row(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            if calls > 1:
+                return resolve_inner(*args, **kwargs)
+            if failure == "raised":
+                raise TimeoutError
+            # An expired deadline makes the resolver return a timeout row.
+            return resolve_inner(*args, **{**kwargs, "deadline": 0.0})
+
+        monkeypatch.setattr(resolver, "_resolve_inner", fail_first_row)
+        result = resolver.bulk(
+            values=[value, value], context=context, to=None, on_error="null"
+        )
+    assert result.source[0].status is ResolutionStatus.ERROR
+    assert result.source[1].status is not ResolutionStatus.ERROR
+
+    review = tmp_path / "review.csv"
+    if refuses:
+        with pytest.raises(ValueError, match="conflicting recorded contexts"):
+            result.to_review(review)
+        assert value not in result.to_crosswalk()
+    else:
+        result.to_review(review)
+        assert value in review.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("value", "context", "statuses"),
+    [
+        # Blank and blocklisted inputs end before the context is used.
+        ("N/A", {"country": ["US", "CA"]}, ["no_match", "no_match"]),
+        (" ", {"country": ["US", "CA"]}, ["no_match", "no_match"]),
+        # A failed row neither blocks the value nor supplies a decision.
+        ("Congo", {"country": [None, 17]}, ["ambiguous", "error"]),
+    ],
+)
+def test_review_export_ignores_rows_that_never_used_their_context(
+    tmp_path, value, context, statuses
+):
+    with Resolver.lite(warm=False) as resolver:
+        result = resolver.bulk(
+            values=[value, value], context=context, to=None, on_error="null"
+        )
+    assert [row.status.value for row in result.source] == statuses
+
+    review = tmp_path / "review.csv"
+    result.to_review(review)
+
+    with review.open(encoding="utf-8", newline="") as fh:
+        assert [row["value"] for row in csv.DictReader(fh)] == [value]
+
+
+@pytest.mark.parametrize(
+    ("chosen", "strict"), [("country/FRA", True), ("IGNORE", False)]
+)
+def test_review_import_refuses_conflicted_manual_decision(
+    resolver, tmp_path, chosen, strict
+):
+    result = resolver.bulk(
+        values=["France", "France"],
+        context={"entity_types": [{"geo.country"}, {"geo.city"}]},
+        to=None,
+    )
+    review = tmp_path / "review.csv"
+    review.write_text(f"value,chosen\nFrance,{chosen}\n", encoding="utf-8")
+
+    with pytest.raises(
+        ValueError, match=r"Cannot apply review decision for 'France'.*conflicting"
+    ):
+        result.to_crosswalk(review=review, strict=strict)
+
+
+def test_review_allows_unrelated_decisions_when_resolved_values_conflict(
+    resolver, tmp_path
+):
+    result = resolver.bulk(
+        values=["France", "France", "Congo"],
+        context={"attributes": [{"flag": True}, {"flag": 1}, {}]},
+        to=None,
+    )
+    review = tmp_path / "review.csv"
+    result.to_review(review)
+    assert "Congo" in review.read_text(encoding="utf-8")
+
+    review.write_text("value,chosen\nFrance,\nCongo,country/COG\n", encoding="utf-8")
+    crosswalk = result.to_crosswalk(review=review)
+    assert "France" not in crosswalk
+    assert crosswalk._get("Congo") == "country/COG"
 
 
 @pytest.mark.parametrize(

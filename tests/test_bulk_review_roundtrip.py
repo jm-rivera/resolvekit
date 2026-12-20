@@ -219,6 +219,19 @@ def test_to_review_skips_resolved(tmp_path: pathlib.Path) -> None:
     assert rows[0]["value"] == "Congo"
 
 
+def test_to_review_refuses_conflict_with_previously_ignored_row(
+    tmp_path: pathlib.Path,
+) -> None:
+    ignored = _make_no_match("Ruritania")
+    ignored._explanation_source = "crosswalk_ignore"
+    result = _make_bulk_result([ignored, _make_no_match("Ruritania")])
+
+    with pytest.raises(
+        ValueError, match="conflicting recorded contexts or resolution outcomes"
+    ):
+        result.to_review(tmp_path / "review.csv")
+
+
 # ---------------------------------------------------------------------------
 # to_review: zero hard cases → header-only
 # ---------------------------------------------------------------------------
@@ -517,3 +530,25 @@ def test_pandas_absent_review_path(
         crosswalk=cw,
     )
     assert result == ["FRA"]
+
+
+def test_review_rejects_disjoint_candidates_for_same_value(tmp_path: pathlib.Path):
+    first = _make_ambiguous("Congo")
+    second = _make_ambiguous("Congo", [CandidateSummary(entity_id="river/Congo")])
+    combined = _make_bulk_result([first, second])
+    review = tmp_path / "review.csv"
+    review.write_text("value,chosen\nCongo,country/COD\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="conflicting"):
+        combined.to_review(review)
+    with pytest.raises(ValueError, match="conflicting"):
+        combined.to_crosswalk(review)
+
+
+def test_review_requires_consistent_duplicate_choices(tmp_path: pathlib.Path):
+    result = _make_bulk_result([_make_ambiguous("Congo")])
+    review = tmp_path / "review.csv"
+    review.write_text(
+        "value,chosen\nCongo,country/COD\nCongo,IGNORE\n", encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match="Conflicting review decisions"):
+        result.to_crosswalk(review, strict=False)
