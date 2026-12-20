@@ -17,6 +17,7 @@ from resolvekit.core.datapack import (
     DataPackMetadata,
 )
 from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
+from resolvekit.core.util.lookup_input import coerce_lookup_input
 from resolvekit.shared.build.schema import SCHEMA_SQL
 
 if TYPE_CHECKING:
@@ -654,8 +655,6 @@ class BaseDataPackBuilder:
             )
             mint_codes = codes
             if lookup_codes:
-                from resolvekit.core.api.query_prep import coerce_lookup_input
-
                 mint_codes = {
                     system: value
                     for system, raw_value in lookup_codes.items()

@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 from resolvekit.core.linking.exact_code import lookup_exact_code
 from resolvekit.core.linking.linker import LinkResult
+from resolvekit.core.util.lookup_input import coerce_lookup_input
 
 if TYPE_CHECKING:
     from resolvekit.core.store import EntityStore
@@ -80,7 +81,7 @@ class BaseLinker:
                 lookup_value = overlay_row.get(key)
 
             if lookup_value is None or (
-                isinstance(lookup_value, (str, tuple)) and not lookup_value
+                (is_name_key or isinstance(lookup_value, str)) and not lookup_value
             ):
                 continue
 
@@ -102,13 +103,11 @@ class BaseLinker:
                 )
             else:
                 if normalize_code is not None:
-                    from resolvekit.core.api.query_prep import coerce_lookup_input
-
                     try:
                         lookup_value = coerce_lookup_input(lookup_value)
-                    except TypeError as exc:
+                    except TypeError:
                         return LinkResult.invalid_key(
-                            f"Invalid link key {key!r}: {exc}"
+                            f"Invalid link key {key!r}: expected a single string or number"
                         )
                     if lookup_value is None:
                         continue

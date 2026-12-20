@@ -41,7 +41,7 @@ from resolvekit.core.api.output_spec import (
     apply_resolved_output,
     compile_output_spec,
 )
-from resolvekit.core.api.query_prep import QueryPreparer, coerce_lookup_input
+from resolvekit.core.api.query_prep import QueryPreparer
 from resolvekit.core.api.resolve_flow import ResolveFlow
 from resolvekit.core.api.suggest_flow import SuggestFlow
 from resolvekit.core.datapack import DataPackMetadata, LoadedDataPack
@@ -77,6 +77,7 @@ from resolvekit.core.model.entity_attributes import KNOWN_PIVOTS, validate_pivot
 from resolvekit.core.model.name_grammar import parse_name_grammar
 from resolvekit.core.module_registry import list_available_modules
 from resolvekit.core.store.sqlite import SQLiteTuning
+from resolvekit.core.util.lookup_input import coerce_lookup_input
 from resolvekit.core.util.normalization import (
     NormalizationProfile,
     TextNormalizer,

@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from resolvekit.core.api.query_prep import _numeric_to_str, coerce_lookup_input
+from resolvekit.core.util.lookup_input import _numeric_to_str, coerce_lookup_input
 
 # ---------------------------------------------------------------------------
 # _numeric_to_str unit tests
@@ -154,3 +154,43 @@ class TestResolveTypeErrors:
     def test_bool_resolve_id_raises(self, resolver: Any) -> None:
         with pytest.raises(TypeError, match="bool"):
             resolver.resolve_id(True)
+
+
+def test_integral_values_wider_than_float_keep_their_own_identity():
+    from fractions import Fraction
+
+    from resolvekit import Resolver
+
+    high = 2**53 + 1
+    exact = Fraction(high, 1)
+    assert coerce_lookup_input(exact) == str(high)
+    with Resolver.from_records(
+        [{"name": "Neighbour", "sku": high - 1}, {"name": "Target", "sku": exact}],
+        name="name",
+        codes=["sku"],
+        cache=False,
+        warm=False,
+    ) as r:
+        assert r.resolve(exact, from_system="sku", to="name") == "Target"
+        assert r.bulk(
+            values=[high - 1, exact, str(high)], from_system="sku", to="name"
+        ) == ["Neighbour", "Target", "Target"]
+        assert r.resolve(exact, from_system="sku").explain().query_text == str(high)
+
+
+def test_numpy_extended_precision_is_not_narrowed():
+    np = pytest.importorskip("numpy")
+    if np.finfo(np.longdouble).nmant <= 52:
+        pytest.skip("longdouble has no additional precision on this platform")
+    assert coerce_lookup_input(np.longdouble("9007199254740993")) == "9007199254740993"
+
+
+def test_extended_float_beyond_integer_digit_limit_keeps_scientific_spelling():
+    import sys
+
+    np = pytest.importorskip("numpy")
+    limit = sys.get_int_max_str_digits()
+    if not limit or limit >= np.finfo(np.longdouble).maxexp * math.log10(2) - 2:
+        pytest.skip("extended float range is within the integer digit limit")
+    value = np.longdouble(f"1e{limit + 1}")
+    assert coerce_lookup_input(value) == str(value)

@@ -25,7 +25,6 @@ from resolvekit.core.api.output_spec import (
     _coerce_on_missing,
     apply_output,
 )
-from resolvekit.core.api.query_prep import coerce_lookup_input
 from resolvekit.core.errors import (
     AmbiguousResolutionError,
     CrosswalkError,
@@ -44,6 +43,7 @@ from resolvekit.core.model.entity_attributes import (
     validate_pivot_target,
 )
 from resolvekit.core.model.result import ReasonCode
+from resolvekit.core.util.lookup_input import coerce_lookup_input
 
 
 def _closest_match(value: str, choices: tuple[str, ...]) -> str | None:

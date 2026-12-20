@@ -13,8 +13,11 @@ import json
 import math
 import re
 from dataclasses import dataclass
+from numbers import Real
 from pathlib import Path
 from typing import Any, Literal, cast
+
+from resolvekit.core.util.lookup_input import coerce_lookup_input
 
 # ---------------------------------------------------------------------------
 # Types
@@ -434,7 +437,14 @@ class RecordSchema:
         for system, col in self.codes.items():
             val = row.get(col)
             if not _is_empty(val):
-                codes[system] = str(val)
+                # Float columns are common after a dataframe acquires missing
+                # values. Match numeric lookup semantics and preserve literal text.
+                if isinstance(val, Real) and not isinstance(val, bool):
+                    value = coerce_lookup_input(val)
+                    if value is not None:
+                        codes[system] = value
+                else:
+                    codes[system] = str(val)
         lookup_values: dict[str, object] | None = None
         if self.lookup_codes is not None:
             lookup_values = {}

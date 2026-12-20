@@ -152,9 +152,19 @@ label. Ambiguity stops key evaluation. Rows without a usable key are skipped
 with a diagnostic. Use `on_miss="error"` to raise for an unlinked row. The
 report counts linked, minted, skipped, and ambiguous input rows once each.
 
+Supply numeric codes as text when the spelling matters. For example, numeric
+`4.0` is read and written as `"4"`. Literal `"4.0"` stays distinct.
+Older packs may contain `"4.0"` for a numeric source column. Link to those
+packs using the stored string, or rebuild the base and its dependent layers
+from the source rows. Check matches before using `on_miss="mint"` to avoid
+creating duplicates.
+
 Use `columns={"id": "stable_id"}` or keyed record input to keep a minted ID
 across changed source rows. An explicit mint cannot claim a visible or sibling
 entity ID. Generated IDs stay stable for the same rows, options, and parents.
+Within one build, repeated explicit IDs refer to one entity. The first
+canonical name and the last value for each code system win. Two minted
+rows can therefore produce one entity. Use distinct IDs for distinct records.
 
 !!! warning "Heads up"
     `augment` requires a **single-domain** base resolver — pass `Resolver.lite()`,

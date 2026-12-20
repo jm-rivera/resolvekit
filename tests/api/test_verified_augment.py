@@ -358,3 +358,92 @@ def test_generated_sibling_mints_have_distinct_stable_ids() -> None:
             ) as reopened:
                 assert reopened.resolve_id("ZZ9", from_system="sku") == zebra_id
                 assert reopened.resolve_id("QU8", from_system="sku") == quail_id
+
+
+def test_numeric_codes_round_trip_after_write_and_reopen(tmp_path, monkeypatch):
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path))
+    with Resolver.from_records(
+        [{"name": "Finch", "sku": 4.0}, {"name": "Crow", "sku": "4.0"}],
+        name="name",
+        codes=["sku"],
+        warm=False,
+    ) as base:
+        assert base.resolve(4.0, from_system="sku", to="name") == "Finch"
+        assert base.resolve("4.0", from_system="sku", to="name") == "Crow"
+        rows = [
+            {"sku": 4.0, "inventory": 10.0},
+            {"sku": 5.0, "name": "Raven", "inventory": 11.0},
+        ]
+        for _ in range(2):
+            report = base.augment(
+                rows,
+                link_on=["sku"],
+                add_codes=["sku", "inventory"],
+                on_miss="mint",
+                return_report=True,
+            )
+            with (
+                report.resolver as child,
+                Resolver.from_datapacks(
+                    datapack_paths=_paths(child), warm=False
+                ) as fresh,
+            ):
+                assert (report.linked, report.minted) == (1, 1)
+                for r in child, fresh:
+                    assert r.bulk(
+                        values=[4, 5.0, "4.0"], from_system="sku", to="name"
+                    ) == ["Finch", "Raven", "Crow"]
+                    assert r.bulk(
+                        values=[10.0, 11], from_system="inventory", to="name"
+                    ) == ["Finch", "Raven"]
+
+
+def test_repeated_explicit_id_counts_rows_and_keeps_one_creation():
+    with Resolver.from_records(
+        [{"name": "Finch", "sku": "A"}],
+        name="name",
+        codes=["sku"],
+        warm=False,
+        cache=False,
+    ) as base:
+        report = base.augment(
+            [
+                {"key": "shared", "sku": "B", "name": "Crow"},
+                {"key": "shared", "sku": "C", "name": "Raven"},
+            ],
+            columns={"id": "key"},
+            link_on=["sku"],
+            on_miss="mint",
+            return_report=True,
+            cache=False,
+        )
+        with report.resolver as child:
+            assert report.minted == 2
+            assert child._loaded_overlays[0].metadata.byod.created_ids == (
+                "custom/shared",
+            )
+            assert child.resolve("C", from_system="sku", to="name") == "Crow"
+            assert child.resolve_id("B", from_system="sku") is None
+
+
+def test_invalid_collection_link_key_has_same_diagnostic_on_cache_hit(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path))
+    with Resolver.from_records(
+        [{"name": "Finch", "sku": "A"}], name="name", codes=["sku"], warm=False
+    ) as base:
+        errors = []
+        for value, cache in [((), False), ([], True), ((), True)]:
+            report = base.augment(
+                [{"name": "Raven", "sku": value}],
+                link_on=["name", "sku"],
+                on_miss="mint",
+                return_report=True,
+                cache=cache,
+            )
+            with report.resolver:
+                assert (report.skipped, report.minted) == (1, 0)
+                assert report.errors
+                errors.append(report.errors)
+        assert errors[0] == errors[1] == errors[2]
