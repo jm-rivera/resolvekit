@@ -9,10 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from resolvekit.core.api.code_lookup import (
-    _CODE_SYSTEM_PRIORITY,
-    _iso_numeric_lookup_value,
-)
+from resolvekit.core.linking.exact_code import iso_numeric_lookup_value
 from resolvekit.core.model.entity import CodeRecord, EntityRecord, NameRecord
 
 # ---------------------------------------------------------------------------
@@ -58,29 +55,29 @@ def _make_country(
 
 
 # ---------------------------------------------------------------------------
-# Finding #2 — iso_numeric zero-padding: _iso_numeric_lookup_value helper
+# Finding #2 — iso_numeric zero-padding: iso_numeric_lookup_value helper
 # ---------------------------------------------------------------------------
 
 
 class TestIsoNumericLookupValue:
     def test_padded_input_strips_leading_zeros(self) -> None:
-        assert _iso_numeric_lookup_value("004") == "4"
+        assert iso_numeric_lookup_value("004") == "4"
 
     def test_unpadded_input_unchanged(self) -> None:
-        assert _iso_numeric_lookup_value("4") == "4"
+        assert iso_numeric_lookup_value("4") == "4"
 
     def test_three_digit_no_leading_zeros_unchanged(self) -> None:
-        assert _iso_numeric_lookup_value("840") == "840"
+        assert iso_numeric_lookup_value("840") == "840"
 
     def test_two_leading_zeros_stripped(self) -> None:
-        assert _iso_numeric_lookup_value("004") == "4"
-        assert _iso_numeric_lookup_value("040") == "40"
+        assert iso_numeric_lookup_value("004") == "4"
+        assert iso_numeric_lookup_value("040") == "40"
 
     def test_all_zeros_returns_zero(self) -> None:
-        assert _iso_numeric_lookup_value("000") == "0"
+        assert iso_numeric_lookup_value("000") == "0"
 
     def test_already_unpadded_250(self) -> None:
-        assert _iso_numeric_lookup_value("250") == "250"
+        assert iso_numeric_lookup_value("250") == "250"
 
 
 # ---------------------------------------------------------------------------
@@ -202,26 +199,6 @@ class TestEntityNumericProperty:
             ],
         )
         assert entity.numeric == "250"
-
-
-# ---------------------------------------------------------------------------
-# Finding #2 — _CODE_SYSTEM_PRIORITY: 'iso_numeric' not 'numeric'
-# ---------------------------------------------------------------------------
-
-
-class TestCodeSystemPriority:
-    def test_iso_numeric_in_priority_list(self) -> None:
-        assert "iso_numeric" in _CODE_SYSTEM_PRIORITY
-
-    def test_dead_numeric_not_in_priority_list(self) -> None:
-        assert "numeric" not in _CODE_SYSTEM_PRIORITY
-
-    def test_iso_numeric_before_dcid_and_wikidata(self) -> None:
-        idx_iso_numeric = _CODE_SYSTEM_PRIORITY.index("iso_numeric")
-        idx_dcid = _CODE_SYSTEM_PRIORITY.index("dcid")
-        idx_wikidata = _CODE_SYSTEM_PRIORITY.index("wikidata")
-        assert idx_iso_numeric < idx_dcid
-        assert idx_iso_numeric < idx_wikidata
 
 
 # ---------------------------------------------------------------------------

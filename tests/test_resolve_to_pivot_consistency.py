@@ -104,8 +104,6 @@ def test_resolve_to_iso3_equals_entity_to_iso3() -> None:
 
 def test_bulk_to_iso3_per_row_equals_resolve_to_iso3() -> None:
     """``bulk(values=[text], to="iso3")`` returns the same value as ``resolve``."""
-    from resolvekit.core.model.result import ResolutionResultList
-
     entity = _make_entity()
     resolved_result = _resolved(entity)
 
@@ -117,14 +115,7 @@ def test_bulk_to_iso3_per_row_equals_resolve_to_iso3() -> None:
     # Scalar resolve path.
     via_resolve = resolver.resolve("United States", to="iso3")
 
-    # bulk path — mock _resolve_many_internal.
-    def mock_many(
-        texts, *, domain=None, context=None, include_entity=False, timeout=None
-    ):
-        return ResolutionResultList([resolved_result] * len(texts))
-
-    resolver._resolve_many_internal = mock_many  # type: ignore[method-assign]
-
+    # Bulk uses the same decision stub as scalar resolution.
     bulk_result = _bulk_dispatch(
         resolver=resolver,
         values=["United States"],

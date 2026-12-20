@@ -82,7 +82,7 @@ def register() -> None:
                     Controls what happens when a per-row resolution raises an
                     unexpected error.  ``"raise"`` propagates the exception;
                     ``"null"`` silently returns ``None``; ``"keep"`` returns the
-                    original input string.
+                    original input value.
                 on_ambiguous: ``"null"`` (default), ``"raise"``, or ``"best"``.
 
             Returns:
@@ -133,7 +133,7 @@ def register() -> None:
                     Controls what happens when a per-row resolution raises an
                     unexpected error.  ``"raise"`` propagates the exception;
                     ``"null"`` silently returns ``None``; ``"keep"`` returns the
-                    original input string.
+                    original input value.
                 on_ambiguous: ``"null"`` (default), ``"raise"``, or ``"best"``.
 
             Returns:

@@ -2,20 +2,19 @@
 
 Covers:
 - _numeric_to_str: int / float canonical string conversion
-- _coerce_item_to_str: collection-element coercion (used in _flatten_input)
+- coerce_lookup_input: scalar and collection-element coercion
 - bulk() _flatten_input paths: list, tuple, dict, pandas, polars, numpy
 - resolve() / resolve_id() TypeError surface for bool and unsupported types
 """
 
 from __future__ import annotations
 
-import importlib.util
 import math
 from typing import Any
 
 import pytest
 
-from resolvekit.core.api.bulk import _coerce_item_to_str, _numeric_to_str
+from resolvekit.core.api.query_prep import _numeric_to_str, coerce_lookup_input
 
 # ---------------------------------------------------------------------------
 # _numeric_to_str unit tests
@@ -59,158 +58,60 @@ class TestNumericToStr:
 # ---------------------------------------------------------------------------
 
 
-class TestCoerceItemToStr:
-    def test_str_passthrough(self) -> None:
-        assert _coerce_item_to_str("France") == "France"
+class TestLookupInputCoercion:
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            ("France", "France"),
+            (840, "840"),
+            (840.0, "840"),
+            (840.5, "840.5"),
+            (None, None),
+            (float("nan"), None),
+        ],
+    )
+    def test_supported_values(self, value: object, expected: str | None) -> None:
+        assert coerce_lookup_input(value) == expected
 
-    def test_int_coerced(self) -> None:
-        assert _coerce_item_to_str(840) == "840"
-
-    def test_integral_float_coerced(self) -> None:
-        assert _coerce_item_to_str(840.0) == "840"
-
-    def test_non_integral_float_str(self) -> None:
-        assert _coerce_item_to_str(840.5) == "840.5"
-
-    def test_bool_true_not_coerced_numerically(self) -> None:
-        # bool is an int subclass, but _coerce_item_to_str must NOT
-        # call _numeric_to_str for bool — it falls back to str().
-        assert _coerce_item_to_str(True) == "True"
-        assert _coerce_item_to_str(False) == "False"
-
-    def test_arbitrary_object_fallback(self) -> None:
-        assert _coerce_item_to_str(None) == "None"  # caller should filter None first
+    @pytest.mark.parametrize("value", [True, False, b"US", []])
+    def test_invalid_values_raise(self, value: object) -> None:
+        with pytest.raises(TypeError):
+            coerce_lookup_input(value)
 
 
-# ---------------------------------------------------------------------------
-# _flatten_input list/tuple/dict paths
-# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("kind", ["list", "tuple", "dict", "numpy", "pandas", "polars"])
+def test_bulk_numeric_and_null_across_shapes(kind: str) -> None:
+    from resolvekit import Resolver
+
+    values: Any = [840.0, None]
+    if kind == "tuple":
+        values = tuple(values)
+    elif kind == "dict":
+        values = {"first": 840.0, "second": None}
+    elif kind == "numpy":
+        np = pytest.importorskip("numpy")
+        values = np.array([840.0, float("nan")], dtype=np.float64)
+    elif kind == "pandas":
+        pd = pytest.importorskip("pandas")
+        values = pd.Series(values, dtype="Float64")
+    elif kind == "polars":
+        pl = pytest.importorskip("polars")
+        values = pl.Series(values, dtype=pl.Float64)
+    with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver:
+        result = resolver.bulk(values=values, from_system="iso_numeric")
+        assert [row.entity_id for row in result.source] == ["country/USA", None]
 
 
-class TestFlattenInputListPath:
-    """_flatten_input uses _coerce_item_to_str for list/tuple/dict values."""
+def test_bulk_accepts_numpy_scalars_in_mixed_and_pandas_object_rows() -> None:
+    np = pytest.importorskip("numpy")
+    pd = pytest.importorskip("pandas")
+    from resolvekit import Resolver
 
-    def _flatten(self, kind: str, raw: Any) -> list[str | None]:
-        from resolvekit.core.api.bulk import _flatten_input
-
-        items, *_ = _flatten_input(kind, raw)  # type: ignore[arg-type]
-        return items
-
-    def test_list_int_coerced(self) -> None:
-        assert self._flatten("list", [840, None, "France"]) == ["840", None, "France"]
-
-    def test_list_integral_float_coerced(self) -> None:
-        assert self._flatten("list", [840.0, None]) == ["840", None]
-
-    def test_tuple_int_coerced(self) -> None:
-        assert self._flatten("tuple", (840,)) == ["840"]
-
-    def test_dict_values_coerced(self) -> None:
-        result = self._flatten("dict", {"a": 840, "b": None, "c": "France"})
-        assert result == ["840", None, "France"]
-
-    def test_bool_values_unchanged_in_bulk(self) -> None:
-        # bulk() does NOT reject bools — they become "True"/"False" (existing behaviour).
-        assert self._flatten("list", [True, False]) == ["True", "False"]
-
-
-# ---------------------------------------------------------------------------
-# Pandas/numpy paths (conditional on library presence)
-# ---------------------------------------------------------------------------
-
-_HAS_NUMPY = importlib.util.find_spec("numpy") is not None
-_HAS_PANDAS = importlib.util.find_spec("pandas") is not None
-_HAS_POLARS = importlib.util.find_spec("polars") is not None
-
-
-@pytest.mark.skipif(not _HAS_NUMPY, reason="numpy not installed")
-class TestFlattenInputNumpyPath:
-    def _flatten(self, raw: Any) -> list[str | None]:
-        from resolvekit.core.api.bulk import _flatten_input
-
-        items, *_ = _flatten_input("numpy", raw)
-        return items
-
-    def test_float64_integral_coerced(self) -> None:
-        import numpy as np
-
-        arr = np.array([840.0, 250.0], dtype=np.float64)
-        result = self._flatten(arr)
-        assert result == ["840", "250"]
-
-    def test_int_array_coerced(self) -> None:
-        import numpy as np
-
-        arr = np.array([840, 250], dtype=np.int64)
-        result = self._flatten(arr)
-        assert result == ["840", "250"]
-
-    def test_nan_becomes_none(self) -> None:
-        import numpy as np
-
-        arr = np.array([840.0, float("nan")], dtype=np.float64)
-        result = self._flatten(arr)
-        assert result == ["840", None]
-
-
-@pytest.mark.skipif(not _HAS_PANDAS, reason="pandas not installed")
-class TestFlattenInputPandasPath:
-    def _flatten(self, raw: Any) -> list[str | None]:
-        from resolvekit.core.api.bulk import _flatten_input
-
-        items, *_ = _flatten_input("pandas", raw)
-        return items
-
-    def test_float64_integral_coerced(self) -> None:
-        import pandas as pd
-
-        s = pd.Series([840.0, 250.0])
-        result = self._flatten(s)
-        assert result == ["840", "250"]
-
-    def test_int_series_coerced(self) -> None:
-        import pandas as pd
-
-        s = pd.Series([840, 250], dtype=int)
-        result = self._flatten(s)
-        assert result == ["840", "250"]
-
-    def test_na_becomes_none(self) -> None:
-        import pandas as pd
-
-        s = pd.Series([840.0, float("nan")])
-        result = self._flatten(s)
-        assert result == ["840", None]
-
-
-@pytest.mark.skipif(not _HAS_POLARS, reason="polars not installed")
-class TestFlattenInputPolarsPath:
-    def _flatten(self, raw: Any) -> list[str | None]:
-        from resolvekit.core.api.bulk import _flatten_input
-
-        items, *_ = _flatten_input("polars", raw)
-        return items
-
-    def test_float_integral_coerced(self) -> None:
-        import polars as pl
-
-        s = pl.Series([840.0, 250.0])
-        result = self._flatten(s)
-        assert result == ["840", "250"]
-
-    def test_int_series_coerced(self) -> None:
-        import polars as pl
-
-        s = pl.Series([840, 250])
-        result = self._flatten(s)
-        assert result == ["840", "250"]
-
-    def test_null_becomes_none(self) -> None:
-        import polars as pl
-
-        s = pl.Series([840.0, None])
-        result = self._flatten(s)
-        assert result == ["840", None]
+    values = [np.int32(4), np.float32(4), "France"]
+    with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver:
+        assert resolver.bulk(values=values, to="iso3") == ["AFG", "AFG", "FRA"]
+        series = pd.Series(values, dtype=object)
+        assert resolver.bulk(values=series, to="iso3").tolist() == ["AFG", "AFG", "FRA"]
 
 
 # ---------------------------------------------------------------------------

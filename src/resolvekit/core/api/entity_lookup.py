@@ -19,9 +19,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from resolvekit.core.api.code_lookup import _iso_numeric_lookup_value
+from resolvekit.core.api.code_lookup import code_collision_error
 from resolvekit.core.errors import AmbiguousResolutionError
-from resolvekit.core.model import CandidateSummary
+from resolvekit.core.model import CandidateSummary, ResolutionContext
 
 if TYPE_CHECKING:
     from resolvekit.core.api.resolver import Resolver
@@ -85,24 +85,20 @@ def _entity_dispatch(
 
     if named_codes:
         system, value = next(iter(named_codes.items()))
-        # Normalize through the owning pack's code normalizer (same object the
-        # builder used) so the query value matches value_norm in the store by
-        # construction — one normalized value, one lookup.
-        value_norm = resolver._runner.normalize_code_value(
-            system, value, pack_filter=pack_filter
+        matches, _ = resolver._code_lookup._matches(
+            system, value, ResolutionContext(), domains=pack_filter, deadline=None
         )
-        if system == "iso_numeric":
-            value_norm = _iso_numeric_lookup_value(value_norm)
-        entity_ids = resolver._runner.lookup_code(
-            system, value_norm, pack_filter=pack_filter
-        )
-        if not entity_ids:
+        if not matches:
             return None
-        if len(entity_ids) > 1:
-            raise AmbiguousResolutionError(
-                candidates=[CandidateSummary(entity_id=eid) for eid in entity_ids]
+        if len(matches) > 1:
+            raise code_collision_error(
+                [
+                    CandidateSummary(entity_id=eid, pack_id=pack_id)
+                    for pack_id, eid in matches
+                ]
             )
-        return resolver._runner.get_entity(entity_ids[0])
+        pack_id, entity_id = matches[0]
+        return resolver._code_lookup.get_entity(pack_id, entity_id)
 
     if text_or_id is None:
         return None

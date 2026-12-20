@@ -50,6 +50,21 @@ By default resolvekit auto-detects whether the input is a name, ISO code, or
 other identifier. When your input column contains codes that could be ambiguous
 (two-letter codes especially), use `from_system` to pin the interpretation.
 
+Scalar calls, output views and batches use the same pack rules when you omit
+`from_system`. Changing `to=` or adding a row to a batch leaves the input
+interpretation the same. If an earlier release converted a code-shaped column
+automatically, pass the column's known system explicitly:
+
+```python
+rk.bulk(values=["us", "NA", "ca"], from_system="iso2", to="iso3")
+# ["USA", "NAM", "CAN"]
+```
+
+`"NA"` is a missing marker for implicit geography lookup. Declaring
+`from_system="iso2"` interprets the literal code as Namibia. Actual nulls still
+remain null. Explicit inputs are checked against the requested domain and any
+hard constraints. They cannot fall back to a name match.
+
 Auto-detection is deliberately case-sensitive for codes: `"US"` resolves as an
 ISO code, but `"us"` does not — lowercase two- and three-letter strings are
 indistinguishable from ordinary words (`"in"`, `"it"`, `"no"`), so treating

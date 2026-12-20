@@ -11,32 +11,38 @@ The public surface lives at :func:`resolvekit.bulk` (convenience layer) and
 from __future__ import annotations
 
 import difflib
-import math
+import time
 import warnings
 import weakref
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
-from resolvekit.core.api.code_lookup import looks_like_code as _looks_like_code
+from resolvekit.core.api.code_lookup import code_collision_error
+from resolvekit.core.api.context_input import _validate_context_keys, coerce_context
+from resolvekit.core.api.loading import _resolution_error
 from resolvekit.core.api.output_spec import UNSET as _UNSET
 from resolvekit.core.api.output_spec import (
     OutputSpec,
     _coerce_on_missing,
     apply_output,
 )
+from resolvekit.core.api.query_prep import coerce_lookup_input
 from resolvekit.core.errors import (
     AmbiguousResolutionError,
     CrosswalkError,
     ResolutionError,
     UnknownCodeSystemError,
-    UnknownDomainError,
 )
+from resolvekit.core.linking.exact_code import check_deadline
 from resolvekit.core.model import (
     ResolutionResult,
     ResolutionStatus,
 )
 from resolvekit.core.model.bulk_result import BulkResult
 from resolvekit.core.model.crosswalk import _MISSING, Crosswalk
-from resolvekit.core.model.entity_attributes import dispatch_pivot
+from resolvekit.core.model.entity_attributes import (
+    dispatch_pivot,
+    validate_pivot_target,
+)
 from resolvekit.core.model.result import ReasonCode
 
 
@@ -44,53 +50,6 @@ def _closest_match(value: str, choices: tuple[str, ...]) -> str | None:
     """Return the closest match to *value* from *choices*, or None."""
     matches = difflib.get_close_matches(value, choices, n=1, cutoff=0.6)
     return matches[0] if matches else None
-
-
-def _validate_domain_available(domain: str | list[str] | None, resolver: Any) -> None:
-    """Raise ``UnknownDomainError`` when *domain* names a pack the resolver lacks.
-
-    No-op when *domain* is None or the resolver reports no available packs.
-    """
-    from resolvekit.core.api.loading import _normalize_domain
-
-    norm_domain = _normalize_domain(domain)
-    if norm_domain is None:
-        return
-    available = resolver._runner.available_packs
-    if not available:
-        return
-    unknown = sorted(norm_domain - available)
-    if unknown:
-        raise UnknownDomainError(unknown, sorted(available))
-
-
-def _numeric_to_str(v: int | float) -> str:
-    """Coerce an ``int`` or ``float`` to its canonical string form.
-
-    Integral floats (``840.0``) produce the same string as the equivalent
-    integer (``"840"``), matching the numeric codes stored in data packs.
-    Non-integral floats (``840.5``) are left to plain ``str()`` — they will
-    not match any code, but the string is well-defined.
-
-    This is the shared coercion kernel used by both the scalar resolve path
-    and ``_flatten_input`` so the two can never diverge.
-    """
-    if isinstance(v, float) and math.isfinite(v) and v == int(v):
-        # Integral float — strip the decimal part.
-        return str(int(v))
-    return str(v)
-
-
-def _coerce_item_to_str(v: object) -> str:
-    """Coerce a non-null collection element to ``str``.
-
-    ``int`` and ``float`` values are passed through ``_numeric_to_str`` so
-    that integral floats (``840.0``) map to ``"840"`` rather than
-    ``"840.0"``.  All other types fall back to ``str()``.
-    """
-    if isinstance(v, (int, float)) and not isinstance(v, bool):
-        return _numeric_to_str(v)  # type: ignore[arg-type]
-    return str(v)
 
 
 # Sentinel for crosswalk IGNORE entries — bypasses _apply_not_found.
@@ -178,60 +137,6 @@ def _detect_input_kind(values: Any) -> tuple[_InputKind, Any]:
     raise TypeError(_base_msg + (f"; {_df_hint}" if _df_hint else ""))
 
 
-def _dedup_list(
-    items: list[str | None],
-) -> tuple[list[str], list[int | None]]:
-    """Return (uniques, indexer) for *items*.
-
-    ``uniques`` is the ordered list of distinct non-null strings.
-    ``indexer[i]`` is the position of ``items[i]`` in ``uniques``, or
-    ``None`` when ``items[i]`` is null.
-    """
-    seen: dict[str, int] = {}
-    uniques: list[str] = []
-    for v in items:
-        if v is not None and v not in seen:
-            seen[v] = len(uniques)
-            uniques.append(v)
-    indexer: list[int | None] = [None if v is None else seen[v] for v in items]
-    return uniques, indexer
-
-
-def _dedup_pairs(
-    items: list[str | None],
-    contexts: list[Any],
-) -> tuple[list[tuple[str, Any]], list[int | None]]:
-    """Return (unique_pairs, indexer) for per-row context resolution.
-
-    ``unique_pairs`` is a list of ``(text, context)`` tuples for distinct
-    non-null ``(text, context._cache_key())`` pairs.  ``indexer[i]`` is the
-    position of row ``i`` in ``unique_pairs``, or ``None`` when ``items[i]``
-    is null.
-
-    Uses ``context._cache_key()`` for identity so that structurally-equal
-    ``ResolutionContext`` objects deduplicate — the same guarantee provided by
-    ``_QueryCache`` and ``BatchResolver``.
-    """
-    # Compute (value, ctx_key, ctx) once per row — avoids calling ctx._cache_key() twice.
-    row_keys: list[tuple[str | None, tuple, Any]] = [
-        (v, (() if ctx is None else ctx._cache_key()), ctx)
-        for v, ctx in zip(items, contexts, strict=True)
-    ]
-    seen: dict[tuple, int] = {}
-    unique_pairs: list[tuple[str, Any]] = []
-    for v, ctx_key, ctx in row_keys:
-        if v is None:
-            continue
-        pair_key = (v, ctx_key)
-        if pair_key not in seen:
-            seen[pair_key] = len(unique_pairs)
-            unique_pairs.append((v, ctx))
-    indexer: list[int | None] = [
-        None if v is None else seen[(v, ctx_key)] for v, ctx_key, _ in row_keys
-    ]
-    return unique_pairs, indexer
-
-
 def _is_per_row_value(v: Any) -> bool:
     """Return True when *v* is a Series, list, or numpy array (per-row context value)."""
     if isinstance(v, list):
@@ -290,7 +195,10 @@ def _to_plain_list(v: Any) -> list[Any]:
         import pandas as pd
 
         if isinstance(v, pd.Series):
-            return v.tolist()
+            return [
+                None if missing else value
+                for value, missing in zip(v.tolist(), v.isna().tolist(), strict=True)
+            ]
     except ImportError:
         pass
     try:
@@ -310,42 +218,27 @@ def _to_plain_list(v: Any) -> list[Any]:
     return list(v)
 
 
-def _expand_per_row_contexts(
-    context_dict: dict[str, Any],
-    n: int,
-    *,
-    resolver: Any,
-) -> list[Any]:
-    """Expand a per-row context dict into a list of *n* ResolutionContext objects.
+def _context_columns(context: dict[str, Any], n: int) -> dict[str, list[Any]]:
+    _validate_context_keys(context)
+    return {
+        key: _extract_scalar_list(value, n, key)
+        if _is_per_row_value(value)
+        else [value] * n
+        for key, value in context.items()
+    }
 
-    Validates lengths, broadcasts scalars to length-*n*, then deduplicates by
-    frozenset signature before construction — coercing each unique signature
-    once rather than once per row.
 
-    Country-name coercion happens inside ``coerce_context`` — once per unique
-    value, not per row.  Returns a ``list[ResolutionContext | None]`` of length *n*.
-    """
-    from resolvekit.core.api.context_input import coerce_context
-
-    # Validate lengths and convert per-row values to column lists.
-    columns: dict[str, list[Any]] = {}
-    for key, val in context_dict.items():
-        if _is_per_row_value(val):
-            columns[key] = _extract_scalar_list(val, n, key)
-        else:
-            columns[key] = [val] * n
-
-    # Dedup-before-construct — group rows by frozenset signature.
-    # Signature uses scalar values only; per-row country coercion handled in coerce_context.
-    sig_to_ctx: dict[frozenset, Any] = {}
-    result: list[Any] = []
-    for i in range(n):
-        row = {key: col[i] for key, col in columns.items()}
-        sig: frozenset = frozenset((k, str(v)) for k, v in row.items())
-        if sig not in sig_to_ctx:
-            sig_to_ctx[sig] = coerce_context(row, resolver=resolver)
-        result.append(sig_to_ctx[sig])
-    return result
+def _typed_key(value: Any) -> Any:
+    """Fingerprint typed context input without conflating null and strings."""
+    if isinstance(value, dict):
+        data = frozenset((key, _typed_key(item)) for key, item in value.items())
+    elif isinstance(value, (set, frozenset)):
+        data = frozenset(_typed_key(item) for item in value)
+    elif isinstance(value, (list, tuple)):
+        data = tuple(_typed_key(item) for item in value)
+    else:
+        data = value
+    return type(value), data
 
 
 def _apply_not_found(
@@ -364,8 +257,12 @@ def _apply_not_found(
         return result  # pivot applied later
 
     if result.status == ResolutionStatus.AMBIGUOUS:
-        if on_ambiguous == "raise":
-            raise AmbiguousResolutionError(candidates=list(result.candidates))
+        if on_ambiguous == "raise" or (
+            on_ambiguous == "best" and result._explicit_candidates
+        ):
+            if result._explicit_candidates:
+                raise code_collision_error(result._explicit_candidates)
+            raise AmbiguousResolutionError(candidates=result.candidates)
         if on_ambiguous == "best":
             # Return a synthetic RESOLVED result wrapping the top candidate.
             top = result.candidates[0] if result.candidates else None
@@ -434,193 +331,179 @@ def _pivot_result(
         ):
             return None  # known system, this entity just lacks it
         raise  # genuine typo or unknown system: surface loudly
-    except Exception:
-        return None
 
 
 def _flatten_input(
     kind: _InputKind,
     raw: Any,
-) -> tuple[list[str | None], Any, Any, str | None, list[str] | None]:
-    """Flatten *raw* to a Python list of ``str | None`` and capture shape metadata.
-
-    Returns ``(items, orig_index, orig_name, orig_polars_name, orig_keys)``.
-    ``orig_index`` / ``orig_name`` are ``None`` for non-pandas input;
-    ``orig_polars_name`` is ``None`` for non-polars input;
-    ``orig_keys`` holds the dict's key list in order for ``kind="dict"``,
-    and ``None`` for all other input kinds.
-    """
-    orig_index: Any = None
-    orig_name: Any = None
-    orig_polars_name: str | None = None
-    orig_keys: list[str] | None = None
-
+) -> tuple[list[Any], Any, Any, str | None, list[str] | None]:
+    """Capture native shape metadata without interpreting individual rows."""
     if kind == "pandas":
-        import pandas as pd
-
-        orig_index = raw.index
-        orig_name = raw.name
-        # Coerce to object before map so typed Series (Int64, categorical) don't reject ""
-        items: list[str | None] = [
-            None if pd.isna(v) else _coerce_item_to_str(v) for v in raw.astype(object)
-        ]
-    elif kind == "polars":
-        orig_polars_name = raw.name
-        items = [None if v is None else _coerce_item_to_str(v) for v in raw.to_list()]
-    elif kind == "numpy":
-        import numpy as np
-
+        mask = raw.isna().tolist()
         items = [
-            None
-            if (v is None or (isinstance(v, float) and np.isnan(v)))
-            else _coerce_item_to_str(v)
-            for v in raw.tolist()
+            None if missing else value
+            for value, missing in zip(raw.astype(object), mask, strict=True)
         ]
-    elif kind == "dict":
-        orig_keys = list(raw.keys())
-        items = [None if v is None else _coerce_item_to_str(v) for v in raw.values()]
-    elif kind == "tuple":
-        items = [None if v is None else _coerce_item_to_str(v) for v in raw]
-    else:  # list
-        items = [None if v is None else _coerce_item_to_str(v) for v in raw]
+        return items, raw.index, raw.name, None, None
+    if kind == "polars":
+        return raw.to_list(), None, None, raw.name, None
+    if kind == "numpy":
+        return raw.tolist(), None, None, None, None
+    if kind == "dict":
+        return list(raw.values()), None, None, None, list(raw)
+    return list(raw), None, None, None, None
 
-    return items, orig_index, orig_name, orig_polars_name, orig_keys
 
-
-def _resolve_uniques(
-    *,
-    resolver: Any,
-    uniques: list[str],
-    from_system: str | None,
-    domain: str | list[str] | None,
-    context: Any,
-    include_entity: bool,
-    on_error: str,
-    crosswalk: Crosswalk | None = None,
-) -> list[ResolutionResult]:
-    """Resolve each unique value and return one ``ResolutionResult`` per unique.
-
-    When *crosswalk* is provided, values present in it skip name resolution
-    entirely.  Synthetic RESOLVED results (or ``_IGNORE_RESULT`` for IGNORE entries)
-    are placed directly in ``unique_results`` for broadcast by ``_assemble_output``.
-    Unknown entity-ids under ``strict=True`` raise ``CrosswalkError`` before
-    the remainder is resolved.
-
-    Uses the code-input short-circuit when all uniques look like codes or
-    ``from_system`` is set; otherwise dispatches to ``_resolve_many_internal``.
-    """
-    unique_results: list[ResolutionResult | None] = [None] * len(uniques)
-    to_resolve_idx: list[int] = []
+def _crosswalk_results(
+    items: list[Any], crosswalk: Crosswalk, resolver: Any
+) -> dict[str, ResolutionResult]:
+    results: dict[str, ResolutionResult] = {}
+    seen: set[str] = set()
     offenders: list[str] = []
-
-    for i, u in enumerate(uniques):
-        hit = crosswalk._get(u) if crosswalk is not None else _MISSING
+    for item in items:
+        try:
+            text = coerce_lookup_input(item)
+        except TypeError:
+            continue
+        if text is None or text in seen:
+            continue
+        seen.add(text)
+        hit = crosswalk._get(text)
         if hit is _MISSING:
-            to_resolve_idx.append(i)
             continue
         if hit is None:
-            unique_results[i] = _IGNORE_RESULT
+            results[text] = _IGNORE_RESULT
             continue
-        # Crosswalk hit: verify entity exists via the runner.
-        eid: str = hit  # ty: ignore[invalid-assignment]  # type: ignore[assignment]
-        entity = resolver._runner.get_entity(eid)  # type: ignore[union-attr]
+        entity_id = cast("str", hit)
+        entity = resolver._runner.get_entity(entity_id)
         if entity is None:
-            offenders.append(eid)
-            unique_results[i] = ResolutionResult(
+            offenders.append(entity_id)
+            results[text] = ResolutionResult(
                 status=ResolutionStatus.NO_MATCH,
-                query_text=u,
+                query_text=text,
                 reasons=(ReasonCode.SENTINEL_BLOCKED,),
             )
-            continue
-        # Entity found — synthetic RESOLVED result with entity attached.
-        unique_results[i] = ResolutionResult(
-            status=ResolutionStatus.RESOLVED,
-            entity_id=eid,
-            entity=entity,
-            query_text=u,
-            reasons=(ReasonCode.EXACT_CODE_MATCH,),
-        )
-
-    # Fail fast on unknown ids when strict mode is active.
-    if crosswalk is not None and crosswalk.strict and offenders:
+        else:
+            results[text] = ResolutionResult(
+                status=ResolutionStatus.RESOLVED,
+                entity_id=entity_id,
+                entity=entity,
+                query_text=text,
+                reasons=(ReasonCode.EXACT_CODE_MATCH,),
+            )
+    if crosswalk.strict and offenders:
         raise CrosswalkError(offenders)
+    return results
 
-    to_resolve = [uniques[i] for i in to_resolve_idx]
 
-    # Code-path detection runs over the to-resolve subset only (never the full
-    # uniques list) so a fully-crosswalked batch routes the empty remainder correctly.
-    use_code_path = from_system is not None or (
-        bool(to_resolve) and all(_looks_like_code(u) for u in to_resolve)
+def _resolve_rows(
+    *,
+    resolver: Any,
+    items: list[Any],
+    domains: frozenset[str] | None,
+    from_system: str | None,
+    context: Any,
+    columns: dict[str, list[Any]] | None,
+    include_entity: bool,
+    on_error: str,
+    crosswalk: Crosswalk | None,
+) -> tuple[list[ResolutionResult], list[Any], list[int | None]]:
+    ref = weakref.ref(resolver)
+    timeout = resolver._lookup_timeout(None)
+    fixed_context = (
+        coerce_context(context, resolver=resolver) if columns is None else None
     )
+    typed_contexts: dict[Any, tuple[Any, Any]] = {}
+    reviewed = (
+        _crosswalk_results(items, crosswalk, resolver) if crosswalk is not None else {}
+    )
+    seen: dict[str | tuple[str, Any], int] = {}
+    results: list[ResolutionResult] = []
+    originals: list[Any] = []
+    indexer: list[int | None] = []
 
-    if use_code_path:
-        resolved_subset: list[ResolutionResult] = []
-        for u in to_resolve:
-            try:
-                r = resolver._code_lookup.resolve_or_lookup(
-                    u,
-                    explainer_ref=weakref.ref(resolver),
-                    from_system=from_system,
-                    domain=domain,
-                    context=context,
-                    include_entity=include_entity,
-                    timeout=None,
-                    resolve_inner_fn=resolver._resolve_inner,
-                )
-            except Exception:
-                if on_error == "raise":
-                    raise
-                if on_error == "null":
-                    r = ResolutionResult(
-                        status=ResolutionStatus.ERROR,
-                        reasons=(ReasonCode.INTERNAL_ERROR,),
-                    )
-                else:  # keep — pass through original input string as query_text
-                    r = ResolutionResult(
-                        status=ResolutionStatus.NO_MATCH,
-                        reasons=(ReasonCode.INTERNAL_ERROR,),
-                        query_text=u,
-                    )
-            resolved_subset.append(r)
-    elif to_resolve:
-        # Batch resolve via resolve_many (with include_entity when pivoting).
+    for row_index, original in enumerate(items):
+        deadline = time.monotonic() + timeout if timeout is not None else None
+        text = None
+        key = None
         try:
-            _validate_domain_available(domain, resolver)
-            raw_results = resolver._resolve_many_internal(
-                to_resolve,
-                domain=domain,
-                context=context,
-                include_entity=include_entity,
+            text = (
+                original if isinstance(original, str) else coerce_lookup_input(original)
             )
-            resolved_subset = list(raw_results)
-        except Exception:
-            if on_error == "raise":
+            if text is None:
+                indexer.append(None)
+                continue
+            row_context = fixed_context
+            key = text
+            if columns is not None:
+                raw_context = {
+                    key: values[row_index] for key, values in columns.items()
+                }
+                signature = _typed_key(raw_context)
+                if signature not in typed_contexts:
+                    validated = coerce_context(
+                        raw_context, resolver=resolver, deadline=deadline
+                    )
+                    check_deadline(deadline)
+                    validated_key = (
+                        validated._cache_key() if validated is not None else ()
+                    )
+                    typed_contexts[signature] = (validated, validated_key)
+                row_context, context_key = typed_contexts[signature]
+                key = (text, context_key)
+            review_result = reviewed.get(text) if reviewed else None
+            if deadline is not None and review_result is None:
+                check_deadline(deadline)
+            prior = seen.get(key)
+            if prior is not None:
+                indexer.append(prior)
+                continue
+            if review_result is not None:
+                result = review_result
+            else:
+                result = resolver._resolve_inner(
+                    text,
+                    normalized_domain=domains,
+                    context=row_context,
+                    include_entity=include_entity,
+                    timeout=timeout,
+                    from_system=from_system,
+                    deadline=deadline,
+                    _self_ref=ref,
+                )
+        except Exception as exc:
+            if on_error == "raise" and not isinstance(exc, TimeoutError):
                 raise
-            _batch_sentinel = ResolutionResult(
-                status=ResolutionStatus.ERROR,
-                reasons=(ReasonCode.INTERNAL_ERROR,),
+            if isinstance(exc, TimeoutError):
+                reason = ReasonCode.TIMEOUT
+            elif text is None:
+                reason = ReasonCode.INVALID_INPUT_TYPE
+            else:
+                reason = ReasonCode.INTERNAL_ERROR
+            result = ResolutionResult(
+                status=ResolutionStatus.ERROR, query_text=text, reasons=(reason,)
             )
-            resolved_subset = [_batch_sentinel] * len(to_resolve)
-    else:
-        resolved_subset = []
+        if result.status is ResolutionStatus.ERROR and on_error == "raise":
+            raise _resolution_error(text or "", result)
+        if result.status is not ResolutionStatus.ERROR and key is not None:
+            seen[key] = len(results)
+        indexer.append(len(results))
+        results.append(result)
+        originals.append(original)
 
-    # Scatter resolved results back to their original unique indices.
-    for list_pos, orig_idx in enumerate(to_resolve_idx):
-        unique_results[orig_idx] = resolved_subset[list_pos]
-
-    return unique_results  # ty: ignore[invalid-return-type]  # type: ignore[return-value]
+    return results, originals, indexer
 
 
 def _assemble_output(
     *,
-    items: list[str | None],
     indexer: list[int | None],
     unique_results: list[ResolutionResult],
-    uniques: list[str],
+    originals: list[Any],
     to: Any,
     spec: OutputSpec | None,
     not_found: str,
     on_ambiguous: str,
+    on_error: str,
     resolver: Any,
     on_missing: str = "auto",
     known_systems: frozenset[str] | None = None,
@@ -649,7 +532,12 @@ def _assemble_output(
             # IGNORE entry bypasses _apply_not_found, so not_found="raise" never fires.
             unique_out.append(None)
             continue
-        coerced = _apply_not_found(r, uniques[i], not_found, on_ambiguous)
+        if r.status is ResolutionStatus.ERROR:
+            unique_out.append(originals[i] if on_error == "keep" else None)
+            continue
+        coerced = _apply_not_found(
+            r, r.query_text or str(originals[i]), not_found, on_ambiguous
+        )
         if coerced is None or isinstance(coerced, str):
             unique_out.append(coerced)
         elif hasattr(coerced, "status"):
@@ -677,15 +565,13 @@ def _assemble_output(
     # Broadcast back to original order.
     out_values: list[Any] = []
     out_source: list[ResolutionResult] = []
-    for idx, item in enumerate(items):
-        if item is None:
+    for index in indexer:
+        if index is None:
             out_values.append(None)
             out_source.append(_null_sentinel)
         else:
-            ui = indexer[idx]
-            if ui is not None:  # mypy narrowing
-                out_values.append(unique_out[ui])
-                out_source.append(unique_results[ui])
+            out_values.append(unique_out[index])
+            out_source.append(unique_results[index])
 
     return out_values, out_source
 
@@ -784,87 +670,42 @@ def _bulk_dispatch(
         else:
             effective_spec = output_spec
 
-    # Per-row context (Series/list values) uses _dedup_pairs instead of _dedup_list.
-    # Crosswalk is incompatible with per-row context.
-    _context_is_per_row = _context_has_per_row_value(context)
-
-    if _context_is_per_row:
+    domains = resolver._validate_lookup_options(domain, from_system)
+    if has_pivot:
+        validate_pivot_target(to)
+    columns = None
+    if _context_has_per_row_value(context):
         if crosswalk is not None:
             raise ValueError(
                 "crosswalk= is not supported together with per-row context; "
                 "remove either crosswalk= or the per-row context column(s)"
             )
-        # Expand per-row context into a list of ResolutionContext | None per row.
-        n = len(items)
-        row_contexts = _expand_per_row_contexts(context, n, resolver=resolver)
+        columns = _context_columns(context, len(items))
 
-        # Deduplicate by (text, ctx._cache_key()) to avoid redundant resolutions.
-        unique_pairs, pair_indexer = _dedup_pairs(items, row_contexts)
-
-        unique_texts = [p[0] for p in unique_pairs]
-        unique_ctxs = [p[1] for p in unique_pairs]
-
-        # Resolve the unique (text, context) pairs.
-        try:
-            _validate_domain_available(domain, resolver)
-            raw_results = resolver._resolve_many_internal(
-                unique_texts,
-                domain=domain,
-                context=unique_ctxs,
-                include_entity=include_entity_for_call,
-            )
-            unique_results: list[ResolutionResult] = list(raw_results)
-        except Exception:
-            if on_error == "raise":
-                raise
-            _batch_sentinel = ResolutionResult(
-                status=ResolutionStatus.ERROR,
-                reasons=(ReasonCode.INTERNAL_ERROR,),
-            )
-            unique_results = [_batch_sentinel] * len(unique_pairs)
-
-        # Re-use _assemble_output with the per-row indexer.
-        # ``uniques`` here are the unique texts (for not_found messages).
-        out_values, out_source = _assemble_output(
-            items=items,
-            indexer=pair_indexer,
-            unique_results=unique_results,
-            uniques=unique_texts,
-            to=to if has_pivot else None,
-            spec=effective_spec,
-            not_found=not_found,
-            on_ambiguous=on_ambiguous,
-            resolver=resolver,
-            on_missing=on_missing,
-            known_systems=resolver.code_systems() if has_pivot else None,
-        )
-    else:
-        # Uniform (scalar or None) context.
-        uniques, indexer = _dedup_list(items)
-
-        unique_results = _resolve_uniques(
-            resolver=resolver,
-            uniques=uniques,
-            from_system=from_system,
-            domain=domain,
-            context=context,
-            include_entity=include_entity_for_call,
-            on_error=on_error,
-            crosswalk=crosswalk,
-        )
-        out_values, out_source = _assemble_output(
-            items=items,
-            indexer=indexer,
-            unique_results=unique_results,
-            uniques=uniques,
-            to=to if has_pivot else None,
-            spec=effective_spec,
-            not_found=not_found,
-            on_ambiguous=on_ambiguous,
-            resolver=resolver,
-            on_missing=on_missing,
-            known_systems=resolver.code_systems() if has_pivot else None,
-        )
+    unique_results, originals, indexer = _resolve_rows(
+        resolver=resolver,
+        items=items,
+        domains=domains,
+        from_system=from_system,
+        context=context,
+        columns=columns,
+        include_entity=include_entity_for_call,
+        on_error=on_error,
+        crosswalk=crosswalk,
+    )
+    out_values, out_source = _assemble_output(
+        indexer=indexer,
+        unique_results=unique_results,
+        originals=originals,
+        to=to if has_pivot else None,
+        spec=effective_spec,
+        not_found=not_found,
+        on_ambiguous=on_ambiguous,
+        on_error=on_error,
+        resolver=resolver,
+        on_missing=on_missing,
+        known_systems=resolver.code_systems() if has_pivot else None,
+    )
 
     # After assembling values, check whether every RESOLVED row came back None.
     # Warn only when the column is wholly empty among resolved rows — a partial
@@ -900,6 +741,14 @@ def _bulk_dispatch(
             orig_keys=orig_keys,
         )
 
+    object_values = (
+        kind == "polars"
+        and on_error == "keep"
+        and any(
+            result.status is ResolutionStatus.ERROR and not isinstance(value, str)
+            for result, value in zip(out_source, out_values, strict=True)
+        )
+    )
     if output == "record":
         # Series-of-struct: each element is a dict of per-row diagnostics.
         records = [
@@ -913,13 +762,16 @@ def _bulk_dispatch(
             orig_name=orig_name,
             orig_polars_name=orig_polars_name,
             orig_keys=orig_keys,
+            object_values=object_values,
         )
         return BulkResult(values=native, source=out_source, kind=kind)
 
     if output == "frame":
         # Flat DataFrame: one column per record field, built column-oriented.
         frame_cols = _frame_columns_from_output(out_source, out_values)
-        native = _build_frame_native(frame_cols, kind, orig_index=orig_index)
+        native = _build_frame_native(
+            frame_cols, kind, orig_index=orig_index, object_values=object_values
+        )
         return BulkResult(values=native, source=out_source, kind=kind)
 
     # Default: wrap the native series of pivot/result values in BulkResult.
@@ -945,7 +797,9 @@ def _record_from_result(result: ResolutionResult, pivot_value: Any) -> dict[str,
     object.  We extract ``entity_id`` as a primitive rather than embedding the
     model — polars cannot store nested pydantic objects in a Struct Series.
     """
-    if isinstance(pivot_value, ResolutionResult):
+    if result.status is not ResolutionStatus.ERROR and isinstance(
+        pivot_value, ResolutionResult
+    ):
         # No pivot was applied; use entity_id as the scalar "value".
         value: Any = pivot_value.entity_id
     else:
@@ -968,6 +822,7 @@ def _build_records_native(
     orig_name: Any,
     orig_polars_name: str | None,
     orig_keys: list[str] | None = None,
+    object_values: bool = False,
 ) -> Any:
     """Series-of-dict assembly for ``output='record'``."""
     if kind == "pandas":
@@ -977,8 +832,10 @@ def _build_records_native(
     if kind == "polars":
         import polars as pl
 
-        # Let polars infer the struct dtype from records; bare pl.Struct raises.
-        return pl.Series(name=orig_polars_name or "", values=records)
+        # Polars Struct fields cannot hold objects. Keep the record as an
+        # object only when retaining a non-string value that failed resolution.
+        dtype = pl.Object if object_values else None
+        return pl.Series(name=orig_polars_name or "", values=records, dtype=dtype)
     if kind == "numpy":
         import numpy as np
 
@@ -1004,7 +861,7 @@ def _frame_columns_from_output(
     col_pack_id: list[Any] = []
     col_query_text: list[Any] = []
     for r, v in zip(out_source, out_values, strict=True):
-        if isinstance(v, ResolutionResult):
+        if r.status is not ResolutionStatus.ERROR and isinstance(v, ResolutionResult):
             col_value.append(v.entity_id)
         else:
             col_value.append(v)
@@ -1028,6 +885,7 @@ def _build_frame_native(
     kind: _InputKind,
     *,
     orig_index: Any,
+    object_values: bool = False,
 ) -> Any:
     """DataFrame assembly for ``output='frame'``.
 
@@ -1044,6 +902,8 @@ def _build_frame_native(
     if kind == "polars":
         import polars as pl
 
+        if object_values:
+            return pl.DataFrame(columns, schema_overrides={"value": pl.Object})
         return pl.DataFrame(columns)
     # Non-DataFrame kinds: reconstruct list-of-dicts for backward compatibility.
     col_names = list(columns)

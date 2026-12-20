@@ -150,26 +150,14 @@ def test_resolve_to_iso3_ambiguous_raises() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Auto-detect from_system via code-shape
+# Implicit pack policy is independent of projection.
 # ---------------------------------------------------------------------------
 
 
 def test_resolve_code_input_auto_detect_iso2_to_iso3() -> None:
-    """``resolve("US", to="iso3")`` with no from_system returns "USA"."""
-    entity = _make_entity()
-
-    runner = MagicMock()
-    runner.available_packs = frozenset({"geo"})
-    # CodeLookup calls runner.available_code_systems (not resolver.code_systems)
-    # to determine which code systems to probe in priority order.
-    runner.available_code_systems = frozenset({"iso2", "iso3"})
-    runner.lookup_code.return_value = ["country/USA"]
-    runner.get_entity.return_value = entity
-
-    resolver = Resolver(runner=runner, cache_size=0)
-
-    result = resolver.resolve("US", to="iso3")
-    assert result == "USA"
+    with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver:
+        assert resolver.resolve("US", to=None).entity_id == "country/USA"
+        assert resolver.resolve("US", to="iso3") == "USA"
 
 
 # ---------------------------------------------------------------------------

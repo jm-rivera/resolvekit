@@ -38,7 +38,7 @@ class OutputView:
 
     def resolve(
         self,
-        text: str,
+        text: object,
         *,
         as_result: bool = False,
         domain: str | list[str] | None = None,

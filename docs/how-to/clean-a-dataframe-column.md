@@ -121,24 +121,24 @@ df = df.with_columns(
 )
 ```
 
-The accessor accepts the same parameters as `rk.bulk()`. By default, parameter mistakes (unknown `to=`, bad `domain=`, unknown `from_system=`) raise immediately rather than silently producing all-`None` output.
+The accessor accepts the same parameters as `rk.bulk()`. Invalid configuration such as an unknown `from_system` or domain raises even with `on_error="null"` or an empty input. Polars expressions also validate `to=` against their supported scalar targets.
 
 ### Control per-row errors with `on_error`
 
-`on_error` governs what happens when an individual row's resolution raises an unexpected error at runtime:
+`on_error` governs what happens when an individual row has invalid input, times out or fails during resolution:
 
 | value | behaviour |
 |-------|-----------|
 | `"raise"` (default) | propagate the exception |
 | `"null"` | return `None` for that row |
-| `"keep"` | return the original input string |
+| `"keep"` | return the original input value |
 
 ```python
 # Silently drop failed rows instead of raising
 df["iso3"] = df["country"].resolvekit.resolve(to="iso3", on_error="null")
 ```
 
-Note: `not_found` (for rows that simply don't match any entity) is independent of `on_error` (for rows that hit an unexpected runtime error). The defaults — `not_found="null"`, `on_error="raise"` — match `rk.bulk()`.
+A missing match follows `not_found`. A failed row follows `on_error`. Polars expressions use a String output column, so `"keep"` represents a retained non-string input as text there.
 
 ## Per-row context
 

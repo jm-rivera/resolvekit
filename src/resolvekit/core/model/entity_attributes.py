@@ -117,6 +117,10 @@ def dispatch_pivot(
         available = sorted(set(list(codes) + list(KNOWN_PIVOTS)))
         raise UnknownCodeSystemError(target, available)
 
+    raise _invalid_pivot_type(target)
+
+
+def _invalid_pivot_type(target: object) -> TypeError:
     if isinstance(target, list):
         err = TypeError(
             "to= takes a single target string; "
@@ -124,8 +128,20 @@ def dispatch_pivot(
             "use rk.to([...]) or default_to=[...]"
         )
         setattr(err, "hint", "use rk.to([...]) or default_to=[...] for chains")  # noqa: B010
-        raise err
+        return err
 
-    raise TypeError(
+    return TypeError(
         f"to= must be str, EntityRecord, or None; got {type(target).__name__}"
     )
+
+
+def validate_pivot_target(target: object) -> None:
+    """Validate explicit pivot syntax without assuming a catalogue's attributes."""
+    from resolvekit.core.model.entity import EntityRecord
+    from resolvekit.core.model.name_grammar import parse_name_grammar
+
+    if isinstance(target, str):
+        if target.startswith("name:"):
+            parse_name_grammar(target)
+    elif target is not EntityRecord:
+        raise _invalid_pivot_type(target)

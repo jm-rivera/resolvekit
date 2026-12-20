@@ -97,7 +97,6 @@ def register() -> None:
             from resolvekit.core.api.bulk import (
                 _bulk_dispatch,
                 _is_per_row_value,
-                _validate_domain_available,
             )
             from resolvekit.core.api.context_input import (
                 _VALID_CONTEXT_KEYS,
@@ -127,7 +126,7 @@ def register() -> None:
 
             # Validate domain eagerly so UnknownDomainError propagates directly
             # rather than being mangled by polars's map_batches exception reconstruction.
-            _validate_domain_available(domain, resolver)
+            resolver._validate_lookup_options(domain, from_system)
 
             # Eager context validation: unknown-key check and scalar country-name
             # coercion run before map_batches so errors surface with a clean traceback.
@@ -174,6 +173,8 @@ def register() -> None:
                         if isinstance(result, pl.Series)
                         else list(result)
                     )
+                    if on_error == "keep":
+                        vals = [None if value is None else str(value) for value in vals]
                     return pl.Series(values=vals, dtype=pl.String)
 
                 return self._expr.map_batches(_apply, return_dtype=pl.String)
@@ -227,6 +228,8 @@ def register() -> None:
                 vals = (
                     result.to_list() if isinstance(result, pl.Series) else list(result)
                 )
+                if on_error == "keep":
+                    vals = [None if value is None else str(value) for value in vals]
                 return pl.Series(values=vals, dtype=pl.String)
 
             return struct_expr.map_batches(_apply_struct, return_dtype=pl.String)
