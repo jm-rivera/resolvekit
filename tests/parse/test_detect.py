@@ -6,8 +6,6 @@ and domain priority, NIL vs RESOLVED resolution, and non-overlapping span surviv
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 from resolvekit.core.model.result import ResolutionResult, ResolutionStatus
@@ -16,24 +14,17 @@ from resolvekit.core.parse.detect import _LinkedSpan, arbitrate_cross_pack
 from resolvekit.packs.geo.pack import GEO_NORMALIZATION_PROFILE
 
 # ---------------------------------------------------------------------------
-# Bundled geo countries store path
+# Bundled geo countries automaton
 # ---------------------------------------------------------------------------
-
-_COUNTRIES_DB = (
-    Path(__file__).parent.parent.parent
-    / "src/resolvekit/_data/geo/countries/entities.sqlite"
-)
 
 
 @pytest.fixture
-def countries_automaton() -> PackAutomaton:
+def countries_automaton(countries_store) -> PackAutomaton:
     """SMALL geo automaton over the bundled countries data."""
-    from resolvekit.core.store.sqlite import SQLiteEntityStore
     from resolvekit.packs.geo.sources.symspell import _SMALL_ENTITY_TYPE_PREFIXES
 
-    store = SQLiteEntityStore(_COUNTRIES_DB)
     return PackAutomaton(
-        store=store,
+        store=countries_store,
         profile=GEO_NORMALIZATION_PROFILE,
         pack_id="geo",
         small_prefixes=_SMALL_ENTITY_TYPE_PREFIXES,
