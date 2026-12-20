@@ -202,22 +202,26 @@ def _build_resolver_from_paths(
     # because domain_all_base_loaded contains only base packs.
     loaded_overlays = list(overlay_packs.values())
 
-    resolver = cls(
-        runner=runner,
-        normalizer=normalizer,
-        pack_profiles=pack_profiles,
-        max_query_length=max_query_length,
-        routing_mode=routing_mode,
-        loaded_modules=loaded_modules,
-        loaded_overlays=loaded_overlays,
-        cache_size=cache_size,
-        sqlite_tuning=sqlite_tuning,
-        default_timeout=default_timeout,
-        confidence_threshold=confidence_threshold,
-        sentinel_blocklist=sentinel_blocklist,
-        default_to=default_to,
-        on_missing=on_missing,
-        warm=warm,
-    )
+    try:
+        resolver = cls(
+            runner=runner,
+            normalizer=normalizer,
+            pack_profiles=pack_profiles,
+            max_query_length=max_query_length,
+            routing_mode=routing_mode,
+            loaded_modules=loaded_modules,
+            loaded_overlays=loaded_overlays,
+            cache_size=cache_size,
+            sqlite_tuning=sqlite_tuning,
+            default_timeout=default_timeout,
+            confidence_threshold=confidence_threshold,
+            sentinel_blocklist=sentinel_blocklist,
+            default_to=default_to,
+            on_missing=on_missing,
+            warm=warm,
+        )
+    except BaseException:
+        runner.close()
+        raise
     resolver._trace_option = trace
     return resolver

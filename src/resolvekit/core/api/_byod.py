@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import shutil
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
@@ -11,6 +13,17 @@ if TYPE_CHECKING:
     from resolvekit.core.byod.build import ByodBuildOutcome
     from resolvekit.core.datapack import LoadedDataPack
     from resolvekit.core.store.interface import EntityStore
+
+
+@contextmanager
+def cleanup_failed_open(pack_dir: Path, *, cache: bool) -> Iterator[None]:
+    """Discard a private build if opening fails. Cached packs may be shared."""
+    try:
+        yield
+    except BaseException:
+        if not cache:
+            shutil.rmtree(pack_dir, ignore_errors=True)
+        raise
 
 
 # ---------------------------------------------------------------------------

@@ -212,3 +212,20 @@ def test_legacy_overlay_migration_requires_original_rows(tmp_path, monkeypatch, 
             assert rebuilt._loaded_overlays[0].metadata.byod is not None
             assert rebuilt.resolve_id("Local-17", from_system="tag") == "custom/0"
         assert metadata_path.read_bytes() == saved
+
+
+def test_failed_standalone_open_discards_private_pack(tmp_path, monkeypatch):
+    import tempfile
+
+    from resolvekit.core.errors import UnknownOutputError
+
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    with pytest.raises(UnknownOutputError):
+        Resolver.from_records(
+            [{"name": "Finch"}],
+            name="name",
+            cache=False,
+            default_to="no_such_code_system",
+            warm=False,
+        )
+    assert not list(tmp_path.glob("resolvekit-byod-*"))

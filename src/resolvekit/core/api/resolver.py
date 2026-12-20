@@ -2821,7 +2821,10 @@ class Resolver:
             ValueError: If *name* is missing or a *codes* column does not exist
                 in the records.
         """
-        from resolvekit.core.api._byod import prepare_standalone_pack
+        from resolvekit.core.api._byod import (
+            cleanup_failed_open,
+            prepare_standalone_pack,
+        )
 
         outcome = prepare_standalone_pack(
             data=data,
@@ -2836,12 +2839,13 @@ class Resolver:
             cache=cache,
         )
 
-        return cls.from_datapacks(
-            datapack_paths=[outcome.pack_dir],
-            domains=[domain],
-            warm=warm,
-            **resolver_kwargs,
-        )
+        with cleanup_failed_open(outcome.pack_dir, cache=cache):
+            return cls.from_datapacks(
+                datapack_paths=[outcome.pack_dir],
+                domains=[domain],
+                warm=warm,
+                **resolver_kwargs,
+            )
 
     @overload
     def augment(
@@ -2950,7 +2954,7 @@ class Resolver:
         if self._closed:
             raise RuntimeError("Resolver has been closed")
 
-        from resolvekit.core.api._byod import prepare_augment_pack
+        from resolvekit.core.api._byod import cleanup_failed_open, prepare_augment_pack
         from resolvekit.core.byod.result import AugmentResult
 
         prep = prepare_augment_pack(
@@ -2968,14 +2972,8 @@ class Resolver:
             store_for_domain=self.store_for_domain,
         )
 
-        try:
+        with cleanup_failed_open(prep.outcome.pack_dir, cache=cache):
             new_resolver = self._open_augmented(prep)
-        except BaseException:
-            if not cache:
-                import shutil
-
-                shutil.rmtree(prep.outcome.pack_dir, ignore_errors=True)
-            raise
 
         if return_report:
             return AugmentResult(
