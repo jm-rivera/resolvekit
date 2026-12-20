@@ -48,10 +48,17 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Six UN official languages plus Portuguese/Italian/Japanese for breadth.
+# Six UN official languages plus Portuguese, Italian, Japanese, German and Swahili.
 # CLDR ships authoritative names for all of these.
 UN_OFFICIAL_LANGUAGES: tuple[str, ...] = ("en", "es", "fr", "ru", "zh", "ar")
-EXTENDED_LANGUAGES: tuple[str, ...] = (*UN_OFFICIAL_LANGUAGES, "pt", "it", "ja", "de")
+EXTENDED_LANGUAGES: tuple[str, ...] = (
+    *UN_OFFICIAL_LANGUAGES,
+    "pt",
+    "it",
+    "ja",
+    "de",
+    "sw",
+)
 
 # CLDR variants we ingest. ``short`` gives compact aliases (e.g. "USA",
 # "UK", "EE.UU."). ``variant`` and region-specific markers (``biot``,
@@ -154,7 +161,7 @@ def generate_name_rows(
     Args:
         store: Entity store providing ``lookup_code('iso2', code)``.
         languages: 2-letter language codes to ingest. Defaults to
-            :data:`EXTENDED_LANGUAGES` (6 UN official + pt/it/ja/de).
+            :data:`EXTENDED_LANGUAGES` (6 UN official + pt/it/ja/de/sw).
         cache_dir: Pooch cache for the CLDR zip download. Default is
             the Pooch user cache.
         include_short_variants: When ``True`` (default), CLDR
