@@ -8,6 +8,7 @@ and offline-safe.
 from __future__ import annotations
 
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,7 @@ import pytest
 from resolvekit.core.datapack import NORMALIZER_VERSION
 from resolvekit.core.parse.automaton import PackAutomaton
 from resolvekit.core.store.sqlite import SQLiteEntityStore
+from resolvekit.core.util.normalization import NormalizationProfile
 from resolvekit.packs.geo.pack import GEO_NORMALIZATION_PROFILE
 from resolvekit.packs.org.pack import ORG_NORMALIZATION_PROFILE
 
@@ -696,6 +698,88 @@ def test_build_or_get_automaton_caches(
         data_version_summary="v1",
     )
     assert a3 is not a1
+
+
+def test_automaton_cache_uses_effective_index_inputs(tmp_path: Path) -> None:
+    from resolvekit.core.parse.automaton import build_or_get_automaton, invalidate
+
+    class CustomProfile(NormalizationProfile):
+        labels: list[str]
+
+    with closing(_build_org_store(tmp_path)) as store:
+
+        def automaton(
+            profile: NormalizationProfile, pack_id: str, prefix: str
+        ) -> PackAutomaton:
+            return build_or_get_automaton(
+                store=store,
+                profile=profile,
+                pack_id=pack_id,
+                small_or_full="small",
+                small_prefixes=frozenset({prefix}),
+                data_version_summary="same-store-version",
+            )
+
+        try:
+            profile = CustomProfile(strip_punctuation=True, labels=["not hashable"])
+            first = automaton(profile, "org", "org.company")
+            (hit,) = first.find("an AT&T office")
+            assert (hit.start, hit.end, hit.surface, hit.pack_id) == (
+                3,
+                7,
+                "AT&T",
+                "org",
+            )
+            assert first is automaton(ORG_NORMALIZATION_PROFILE, "org", "org.company")
+            assert not automaton(NormalizationProfile(), "org", "org.company").find(
+                "AT&T"
+            )
+            assert not automaton(profile, "org", "org.igo").find("AT&T")
+            (other,) = automaton(profile, "custom", "org.company").find("AT&T")
+            assert other.pack_id == "custom"
+
+            invalidate(store)
+            assert first is not automaton(profile, "org", "org.company")
+        finally:
+            invalidate(store)
+
+
+def test_automaton_cache_bounds_scoped_entries_per_store(tmp_path: Path) -> None:
+    from resolvekit.core.parse.automaton import (
+        _AUTOMATON_CACHE,
+        _MAX_SCOPED_AUTOMATA,
+        build_or_get_automaton,
+        invalidate,
+    )
+
+    with closing(_build_org_store(tmp_path)) as store:
+
+        def automaton(prefixes: frozenset[str] | None) -> PackAutomaton:
+            return build_or_get_automaton(
+                store=store,
+                profile=ORG_NORMALIZATION_PROFILE,
+                pack_id="org",
+                small_or_full="full" if prefixes is None else "small",
+                small_prefixes=prefixes,
+                data_version_summary="v",
+            )
+
+        try:
+            full = automaton(None)
+            scopes = [frozenset({f"org.t{i}"}) for i in range(_MAX_SCOPED_AUTOMATA + 2)]
+            first = automaton(scopes[0])
+            for scope in scopes[1:]:
+                automaton(scope)
+                automaton(scopes[0])  # keep the first scope recently used
+
+            kept = {k[4] for k in _AUTOMATON_CACHE if k[0] == id(store)}
+            assert len(kept - {None}) == _MAX_SCOPED_AUTOMATA
+            assert None in kept
+            assert automaton(None) is full
+            assert automaton(scopes[0]) is first
+            assert scopes[1] not in kept
+        finally:
+            invalidate(store)
 
 
 def test_resolver_close_evicts_automaton_cache(tmp_path: Path) -> None:

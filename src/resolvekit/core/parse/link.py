@@ -38,12 +38,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
+from resolvekit.core.registry.parsing import parse_policy_for
+
 if TYPE_CHECKING:
     from resolvekit.core.model.query import ResolutionContext
     from resolvekit.core.model.result import ResolutionResult
     from resolvekit.core.parse.automaton import _RawHit
     from resolvekit.core.parse.detect import _LinkedSpan
     from resolvekit.core.parse.result import DroppedSpan
+    from resolvekit.core.registry import ParsePolicy
     from resolvekit.core.store.interface import EntityStore
     from resolvekit.core.util.normalization import TextNormalizer
 
@@ -114,6 +117,7 @@ def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-
     confidence_threshold: float | None,
     ctx_cache: dict,
     include_nil: bool,
+    policy: ParsePolicy | None = None,
 ) -> _LinkedSpan | DroppedSpan:
     """Link one detected span to an entity via the resolution engine.
 
@@ -138,6 +142,7 @@ def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-
         include_nil: When False, below-threshold spans return ``DroppedSpan``
             with ``reason="below_threshold"``; when True, they return a
             ``_LinkedSpan`` with ``status=NO_MATCH``.
+        policy: Policy already selected for this hit's pack, if available.
 
     Returns:
         ``_LinkedSpan`` on RESOLVED, AMBIGUOUS, or NIL (when ``include_nil``);
@@ -195,16 +200,9 @@ def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-
         ctx_cache=ctx_cache,
     )
 
-    # Short-input gate (geo-specific): contexts with entity_types like
-    # "geo.country" unlock short ISO codes that would otherwise be rejected.
-    if hit.pack_id == "geo":
-        from resolvekit.packs.geo.sources._short_input import short_input_blocked
-
-        # Simple NFC+casefold normalization for the gate's punctuation-noise
-        # detection; the primary gate is entity_types in context.
-        norm_approx = hit.surface.strip().casefold()
-        if short_input_blocked(hit.surface, norm_approx, ctx):
-            return _dropped("short_input")
+    policy = policy if policy is not None else parse_policy_for(backend, hit.pack_id)
+    if policy.blocks_short_input and policy.blocks_short_input(hit.surface, ctx):
+        return _dropped("short_input")
 
     # Resolve via backend (full pipeline; result carries live _explainer weakref).
     result = backend._resolve_one(
@@ -316,11 +314,6 @@ def _entity_types_from_ids(
             prefix = eid.split("/")[0]
             if "." in prefix:
                 types.add(prefix)
-            elif pack_id == "geo":
-                # geo store uses bare prefixes like "country", "admin1".
-                types.add(f"geo.{prefix}")
-            elif pack_id == "org":
-                types.add(f"org.{prefix}")
             else:
                 types.add(f"{pack_id}.{prefix}")
 

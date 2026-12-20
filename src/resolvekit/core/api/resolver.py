@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from resolvekit.core.explain.protocol import Explainer
     from resolvekit.core.model.crosswalk import Crosswalk
     from resolvekit.core.parse.result import ParseResult
+    from resolvekit.core.registry import ParsePolicy
     from resolvekit.core.store import EntityStore
 
 from resolvekit.core.api._pivot import pivot_entities, validate_scalar_pivot
@@ -554,6 +555,13 @@ class Resolver:
     def pack_normalizers(self) -> dict[str, "TextNormalizer"]:
         """Per-pack ``TextNormalizer`` instances keyed by pack ID."""
         return self._pack_normalizers
+
+    def _parse_policy_for(self, pack_id: str) -> "ParsePolicy":
+        from resolvekit.core.registry.parsing import _resolve_parse_policy
+
+        get_pack = getattr(self._runner, "_pack_definition", None)
+        pack = get_pack(pack_id) if callable(get_pack) else None
+        return _resolve_parse_policy(pack_id, self.pack_normalizers.get(pack_id), pack)
 
     @property
     def available_packs(self) -> frozenset[str]:

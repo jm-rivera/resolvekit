@@ -106,9 +106,9 @@ def test_import_automaton_module_succeeds_without_dep(
     )
 
 
-def test_parse_modules_do_not_import_api() -> None:
+def test_parse_modules_do_not_import_api_or_packs() -> None:
     parse_package = "resolvekit.core.parse"
-    api_package = "resolvekit.core.api"
+    forbidden_packages = ("resolvekit.core.api", "resolvekit.packs")
     violations: list[str] = []
     for path in files(parse_package).iterdir():
         if not path.name.endswith(".py"):
@@ -125,8 +125,9 @@ def test_parse_modules_do_not_import_api() -> None:
             else:
                 continue
             if any(
-                name == api_package or name.startswith(f"{api_package}.")
+                name == package or name.startswith(f"{package}.")
                 for name in imports
+                for package in forbidden_packages
             ):
                 violations.append(f"{path.name}:{node.lineno}")
     assert not violations

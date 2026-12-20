@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from resolvekit.core.engine import (
     CandidateSource,
@@ -13,7 +14,7 @@ from resolvekit.core.engine import (
     StopCondition,
 )
 from resolvekit.core.linking import Normalizer
-from resolvekit.core.registry import RoutingHints
+from resolvekit.core.registry import ParsePolicy, RoutingHints
 from resolvekit.core.util.normalization import NormalizationProfile
 from resolvekit.packs._artifacts import load_scoring_artifacts
 from resolvekit.packs.geo._specificity import geo_candidate_ordering_key
@@ -37,6 +38,14 @@ from resolvekit.packs.geo.sources import (
     GeoFuzzySource,
     GeoSymSpellSource,
 )
+from resolvekit.packs.geo.sources._short_input import short_input_blocked
+from resolvekit.packs.geo.sources.symspell import (
+    _SMALL_ENTITY_TYPE_PREFIXES,
+    _is_small_only_entity_types,
+)
+
+if TYPE_CHECKING:
+    from resolvekit.core.model.query import ResolutionContext
 
 # Geo normalization profile: conservative, preserves diacritics.
 # Markdown/HTML preprocessing is on by default so real-world inputs like
@@ -49,6 +58,27 @@ GEO_NORMALIZATION_PROFILE = NormalizationProfile(
     preserve_digits=True,
     strip_markdown_formatting=True,
     decode_html_entities=True,
+)
+
+
+def _parse_index_prefixes(
+    entity_types: frozenset[str] | None,
+) -> frozenset[str] | None:
+    return (
+        _SMALL_ENTITY_TYPE_PREFIXES
+        if _is_small_only_entity_types(entity_types)
+        else None
+    )
+
+
+def _parse_short_input_blocked(surface: str, context: ResolutionContext) -> bool:
+    return short_input_blocked(surface, surface.strip().casefold(), context)
+
+
+_GEO_PARSE_POLICY = ParsePolicy(
+    profile=GEO_NORMALIZATION_PROFILE,
+    index_prefixes=_parse_index_prefixes,
+    blocks_short_input=_parse_short_input_blocked,
 )
 
 # Skip downstream retrieval when early sources already produced a decisive hit.
@@ -145,6 +175,7 @@ class GeoPack:
     Both indexes are built lazily and independently per-instance.
     """
 
+    parse_policy = _GEO_PARSE_POLICY
     DATAPACK_DIR: Path = Path(__file__).parent / "data"
     GROUP_ENTITY_TYPES: frozenset[str] = frozenset(
         {"geo.organization", "geo.continental_union"}
