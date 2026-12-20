@@ -23,7 +23,6 @@ if TYPE_CHECKING:
 
 from resolvekit.core.api._pivot import pivot_entities, validate_scalar_pivot
 from resolvekit.core.api.cache import _QueryCache
-from resolvekit.core.api.code_lookup import CodeLookup, code_collision_error
 from resolvekit.core.api.context_input import coerce_context
 from resolvekit.core.api.entities.containment import (
     ContainmentAPI,
@@ -45,8 +44,9 @@ from resolvekit.core.api.output_spec import (
     apply_resolved_output,
     compile_output_spec,
 )
-from resolvekit.core.api.query_prep import QueryPreparer
-from resolvekit.core.api.resolve_flow import ResolveFlow
+from resolvekit.core.api.query.codes import CodeLookup, code_collision_error
+from resolvekit.core.api.query.flow import ResolveFlow
+from resolvekit.core.api.query.prepare import QueryPreparer
 from resolvekit.core.api.suggest_flow import SuggestFlow
 from resolvekit.core.datapack import DataPackMetadata, LoadedDataPack
 from resolvekit.core.engine import PipelineResult, RoutingMode

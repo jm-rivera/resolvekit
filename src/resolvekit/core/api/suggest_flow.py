@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
     from resolvekit.core.api.output_spec import OutputSpec
-    from resolvekit.core.api.query_prep import QueryPreparer
+    from resolvekit.core.api.query.prepare import QueryPreparer
     from resolvekit.core.engine.interfaces import ResolverBackend
     from resolvekit.core.engine.suggest_rank import SuggestCandidate
     from resolvekit.core.model.entity import EntityRecord

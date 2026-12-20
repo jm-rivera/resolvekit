@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from resolvekit.core.api.query_prep import QueryPreparer
+from resolvekit.core.api.query.prepare import QueryPreparer
 from resolvekit.core.api.resolver import Resolver
 from resolvekit.core.engine import PipelineResult, RoutingMode
 from resolvekit.core.model import (
@@ -210,7 +210,7 @@ class TestQueryPreparer:
         import importlib
         import sys
 
-        mod = importlib.import_module("resolvekit.core.api.query_prep")
+        mod = importlib.import_module("resolvekit.core.api.query.prepare")
         for name, m in sys.modules.items():
             if "api.resolver" in name:
                 # query_prep should not have pulled resolver.py into sys.modules

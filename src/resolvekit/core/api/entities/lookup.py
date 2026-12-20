@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from resolvekit.core.api.code_lookup import code_collision_error
+from resolvekit.core.api.query.codes import code_collision_error
 from resolvekit.core.errors import AmbiguousResolutionError, EntityNotFoundError
 from resolvekit.core.model import CandidateSummary, EntityRecord, ResolutionContext
 
