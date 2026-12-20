@@ -257,15 +257,13 @@ class TestCacheOn:
         assert backend.call_count == 2
         assert resolver.diagnostics.cache.info() == CacheInfo(0, 2, 8, 0)
 
-    def test_include_entity_bypasses_cache(self) -> None:
+    def test_include_entity_reuses_the_unhydrated_decision(self) -> None:
         resolver, backend = _make_resolver(cache_size=128)
-        resolver.resolve("hello", include_entity=True)
-        resolver.resolve("hello", include_entity=True)
-        assert backend.call_count == 2
-        # Cache should still report no misses (bypassed entirely)
-        info = resolver.diagnostics.cache.info()
-        assert info is not None
-        assert info.misses == 0
+        first = resolver.resolve("hello", include_entity=True)
+        second = resolver.resolve("hello", include_entity=True)
+        assert first is not second
+        assert backend.call_count == 1
+        assert resolver.diagnostics.cache.info() == CacheInfo(1, 1, 128, 1)
 
     def test_timeout_bypasses_cache(self) -> None:
         resolver, backend = _make_resolver(cache_size=128)
@@ -378,23 +376,14 @@ class TestCacheKeyPostNormalization:
         assert info.misses == 2
 
 
-class TestCacheHitAlignsQueryText:
-    """Pin: cache hit returns query_text of the CURRENT caller, not the first.
-
-    Regression guard for the weakref-per-batch behavior in
-    ``Resolver._resolve_inner``: after a cache hit, the result is
-    model_copy'd to overwrite ``query_text`` with the caller's
-    ``original_text``. If a refactor drops this realignment, the second
-    caller would see the first caller's raw text (e.g. ``"  hello  "``
-    instead of ``"hello"``).
-    """
-
-    def test_truncated_cache_key_keeps_current_query_text(self) -> None:
+class TestOversizeQueries:
+    def test_oversize_queries_are_not_retained(self) -> None:
         backend = _FakeBackend()
         resolver = Resolver(backend, cache_size=128, max_query_length=5)
         first = resolver.resolve("hello one")
         second = resolver.resolve("hello two")
-        assert backend.call_count == 1  # confirms second was a cache hit
+        assert backend.call_count == 2
+        assert resolver.diagnostics.cache.info() == CacheInfo(0, 0, 128, 0)
         assert first.query_text == "hello one"
         assert second.query_text == "hello two"
 

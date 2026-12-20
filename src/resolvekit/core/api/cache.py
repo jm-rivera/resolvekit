@@ -1,7 +1,7 @@
 """Query-level LRU cache for ``Resolver.resolve()``.
 
 Each ``_QueryCache`` instance owns a cached lookup keyed by
-``(raw_text, context_key, domains)``
+``(raw_text, context_key, domains, from_system)``
 where ``context_key`` is ``context._cache_key()`` (a stable content-based
 tuple) rather than ``id(context)``.  Two structurally-equal ``ResolutionContext``
 objects therefore share the same cache entry — this is required for per-row
@@ -58,9 +58,7 @@ def _detach_mutables(result: ResolutionResult) -> ResolutionResult:
         )
     if result.trace is not None:
         updates["trace"] = result.trace.model_copy(deep=True)
-    copy = result.model_copy(update=updates)
-    copy._explainer = result._explainer
-    return copy
+    return result.model_copy(update=updates)
 
 
 class _QueryCache:
@@ -69,7 +67,7 @@ class _QueryCache:
     def __init__(self, *, maxsize: int) -> None:
         self._maxsize = max(0, maxsize)
         self._entries: OrderedDict[
-            tuple[str, tuple[object, ...], frozenset[str]], ResolutionResult
+            tuple[str, tuple[object, ...], frozenset[str], str | None], ResolutionResult
         ] = OrderedDict()
         self._lock = Lock()
         self._generation = 0
@@ -83,6 +81,7 @@ class _QueryCache:
         context: ResolutionContext | None,
         domains: frozenset[str] | set[str] | None,
         inner: Callable[[], ResolutionResult],
+        from_system: str | None = None,
     ) -> ResolutionResult:
         """Return a cached result or call *inner* and cache the result.
 
@@ -96,7 +95,7 @@ class _QueryCache:
         """
         domain_key = frozenset(domains) if domains else frozenset()
         ctx_key = () if context is None else context._cache_key()
-        key = (raw_text, ctx_key, domain_key)
+        key = (raw_text, ctx_key, domain_key, from_system)
         with self._lock:
             result = self._entries.get(key)
             generation = self._generation
@@ -108,6 +107,10 @@ class _QueryCache:
 
         if result is None:
             result = inner()
+            # Exact collisions retain an unbounded candidate list for exceptions.
+            # Don't cache or share it with another caller.
+            if from_system is not None and result.status is ResolutionStatus.AMBIGUOUS:
+                return result
             if (
                 self._maxsize
                 and result.status != ResolutionStatus.ERROR
