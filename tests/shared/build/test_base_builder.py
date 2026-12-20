@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from contextlib import closing
 
 import pytest
 
@@ -1215,3 +1216,90 @@ class TestLinkAndAddMintOnMiss:
         conn.close()
         assert row is not None
         assert row[0] == "Ruritania"
+
+
+@pytest.mark.parametrize("verified", [False, True], ids=["legacy", "verified"])
+def test_link_and_add_preserves_direct_caller_policy(tmp_path, verified):
+    from resolvekit.core.store.sqlite import SQLiteEntityStore
+    from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
+
+    base_dir = tmp_path / "base"
+    _make_base_module(base_dir)
+    output_dir = tmp_path / "overlay"
+    allocations = []
+
+    def mint():
+        allocations.append("geo/local")
+        return allocations[-1]
+
+    store = SQLiteEntityStore(base_dir / "entities.sqlite")
+    borrowed_store = store if verified else None
+    try:
+        with GeoDataPackBuilder(output_dir=output_dir) as builder:
+            builder.create_database()
+            builder.set_base_modules([base_dir])
+            linked = builder.link_and_add(
+                codes={"local_id": "linked"},
+                canonical_name="France override",
+                name_value_norm=("unused", "france"),
+                link_keys=["name"],
+                on_miss="mint",
+                mint_entity_id=mint,
+                borrowed_store=borrowed_store,
+            )
+            invalid = builder.link_and_add(
+                codes={"unknown_system": "value"},
+                canonical_name="Local entity",
+                link_keys=["unknown_system"],
+                on_miss="mint",
+                mint_entity_id=mint,
+                borrowed_store=borrowed_store,
+            )
+        assert store.get_entity("geo/FRA") is not None
+    finally:
+        store.close()
+
+    assert (linked.action, linked.status, linked.entity_id) == (
+        "link",
+        "linked",
+        "geo/FRA",
+    )
+    with closing(sqlite3.connect(output_dir / "entities.sqlite")) as conn:
+        entities = conn.execute(
+            "SELECT entity_id, canonical_name FROM entities ORDER BY entity_id"
+        ).fetchall()
+        canonical_rows = conn.execute(
+            "SELECT value FROM names WHERE name_kind = 'canonical' ORDER BY value"
+        ).fetchall()
+
+    if verified:
+        assert (invalid.action, invalid.status, invalid.entity_id) == (
+            "skip",
+            "invalid_key",
+            None,
+        )
+        assert allocations == []
+        assert entities == [("geo/FRA", "France")]
+        assert canonical_rows == []
+    else:
+        assert (invalid.action, invalid.status, invalid.entity_id) == (
+            "mint",
+            "linked",
+            "geo/local",
+        )
+        assert allocations == ["geo/local"]
+        assert entities == [
+            ("geo/FRA", "France override"),
+            ("geo/local", "Local entity"),
+        ]
+        assert canonical_rows == [("France override",), ("Local entity",)]
+
+
+def test_byod_mode_is_fixed_for_the_build(tmp_path):
+    from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
+    from resolvekit.packs.geo.normalizer import GeoNormalizer
+
+    with GeoDataPackBuilder(output_dir=tmp_path) as builder:
+        builder.configure_byod("verified", normalizer=GeoNormalizer())
+        with pytest.raises(RuntimeError, match="already configured"):
+            builder.configure_byod("standalone", normalizer=GeoNormalizer())

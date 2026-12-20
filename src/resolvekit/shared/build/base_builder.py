@@ -8,7 +8,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple, cast
 
 from resolvekit.core.datapack import (
     ENTITY_SCHEMA_VERSION,
@@ -23,6 +23,17 @@ from resolvekit.shared.build.schema import SCHEMA_SQL
 if TYPE_CHECKING:
     from resolvekit.core.linking.linker import LinkResult
     from resolvekit.core.store.interface import EntityStore
+
+
+type ByodWriteMode = Literal["standalone", "verified", "legacy"]
+
+
+class _RowWrite(NamedTuple):
+    codes: dict[str, str]
+    canonical_name: str
+    canonical_name_norm: str
+    entity_type: str
+    write_canonical: bool
 
 
 class BaseDataPackBuilder:
@@ -48,6 +59,7 @@ class BaseDataPackBuilder:
         self._base_store: EntityStore | None = None
         self._linker: Any = None
         self._normalizer: Any = None
+        self._byod_write_mode: ByodWriteMode | None = None
         # Track entity_ids written in this build: when a row links to an
         # entity already seen (e.g. two input rows for one base entity), skip
         # add_entity — the canonical name and type from the first occurrence
@@ -60,6 +72,32 @@ class BaseDataPackBuilder:
         raise NotImplementedError(
             "set_base_modules() must be implemented by subclasses"
         )
+
+    def configure_byod(
+        self,
+        mode: ByodWriteMode,
+        *,
+        normalizer: Any,
+        base_snapshots: Sequence[SQLiteSnapshot] = (),
+    ) -> frozenset[str] | None:
+        """Set BYOD row policy and return code systems from any owned stores.
+
+        Verified augmentation supplies its visible store to ``link_and_add``.
+        Only legacy BYOD builds open and own their base stores here.
+        """
+        from resolvekit.core.linking.base_linker import BaseLinker
+
+        if self._byod_write_mode is not None or self._base_store is not None:
+            raise RuntimeError("Builder already configured for linking")
+        self._byod_write_mode = mode
+        self._normalizer = normalizer
+        if mode != "standalone":
+            self._linker = BaseLinker()
+        if mode == "legacy":
+            self._open_base_stores(base_snapshots)
+            assert self._base_store is not None
+            return self._base_store.code_systems()
+        return None
 
     def create_database(self, db_name: str = "entities.sqlite") -> Path:
         """Create SQLite database with schema."""
@@ -531,10 +569,61 @@ class BaseDataPackBuilder:
         if not self._conn:
             raise RuntimeError("Database not created. Call create_database first.")
 
+        mode = self._byod_write_mode
+        if mode is None:
+            # Independent callers chose verified policy by passing a store.
+            mode = "verified" if borrowed_store is not None else "legacy"
+        base_store = borrowed_store if mode == "verified" else self._base_store
+        result, write = self._plan_row(
+            mode=mode,
+            base_store=base_store,
+            codes=codes,
+            lookup_codes=lookup_codes,
+            link_keys=link_keys,
+            name_value_norm=name_value_norm,
+            valid_systems=valid_systems,
+            canonical_name=canonical_name,
+            canonical_name_norm=canonical_name_norm,
+            entity_type=entity_type,
+            on_miss=on_miss,
+            mint_entity_id=mint_entity_id,
+        )
+        if write is not None:
+            assert result.entity_id is not None
+            self._write_row(
+                entity_id=result.entity_id,
+                codes=write.codes,
+                names=names,
+                attrs=attrs,
+                canonical_name=write.canonical_name,
+                canonical_name_norm=write.canonical_name_norm,
+                entity_type=write.entity_type,
+                valid_from=valid_from,
+                valid_until=valid_until,
+                write_canonical=write.write_canonical,
+            )
+        return result
+
+    def _plan_row(
+        self,
+        *,
+        mode: ByodWriteMode,
+        base_store: EntityStore | None,
+        codes: dict[str, str],
+        lookup_codes: dict[str, object] | None,
+        link_keys: list[str] | None,
+        name_value_norm: str | tuple[str, ...] | None,
+        valid_systems: frozenset[str] | None,
+        canonical_name: str | None,
+        canonical_name_norm: str | None,
+        entity_type: str | None,
+        on_miss: Literal["mint", "skip", "error"],
+        mint_entity_id: str | Callable[[], str] | None,
+    ) -> tuple[LinkResult, _RowWrite | None]:
+        """Resolve the row and prepare its write without persisting anything."""
+        verified = mode == "verified"
         # Pure-mint path: no base needed when link_keys is empty and on_miss=mint.
-        has_link_keys = bool(link_keys)
-        pure_mint = on_miss == "mint" and not has_link_keys and borrowed_store is None
-        base_store = borrowed_store if borrowed_store is not None else self._base_store
+        pure_mint = on_miss == "mint" and not link_keys and not verified
 
         if not pure_mint and (base_store is None or self._linker is None):
             raise RuntimeError(
@@ -550,7 +639,7 @@ class BaseDataPackBuilder:
             link_codes = lookup_codes if lookup_codes is not None else codes
             # Keep the independent builder's linker convention.
             lookup_kwargs = {}
-            if borrowed_store is not None:
+            if verified:
                 lookup_kwargs["name_value_norm"] = name_value_norm or ()
                 lookup_kwargs["normalize_code"] = self._normalizer.normalize_code
                 lookup_values = link_codes
@@ -584,20 +673,18 @@ class BaseDataPackBuilder:
 
             # Fetch base entity data for defaults when not supplied
             if base_store is not None and (
-                borrowed_store is not None
-                or canonical_name is None
-                or entity_type is None
+                verified or canonical_name is None or entity_type is None
             ):
                 base_entity = base_store.get_entity(entity_id)
-                if borrowed_store is not None and base_entity is None:
+                if verified and base_entity is None:
                     raise ValueError(
                         f"Linked entity {entity_id!r} is no longer visible"
                     )
                 if base_entity is not None:
-                    if borrowed_store is not None or canonical_name is None:
+                    if verified or canonical_name is None:
                         canonical_name = base_entity.canonical_name
                         canonical_name_norm = base_entity.canonical_name_norm
-                    if borrowed_store is not None or entity_type is None:
+                    if verified or entity_type is None:
                         entity_type = base_entity.entity_type
 
             if canonical_name is None or entity_type is None:
@@ -608,19 +695,9 @@ class BaseDataPackBuilder:
             if canonical_name_norm is None:
                 canonical_name_norm = self._normalizer.normalize_name(canonical_name)
 
-            self._write_row(
-                entity_id=entity_id,
-                codes=codes,
-                names=names,
-                attrs=attrs,
-                canonical_name=canonical_name,
-                canonical_name_norm=canonical_name_norm,
-                entity_type=entity_type,
-                valid_from=valid_from,
-                valid_until=valid_until,
-                write_canonical=borrowed_store is None,
+            return replace(result, action="link"), _RowWrite(
+                codes, canonical_name, canonical_name_norm, entity_type, not verified
             )
-            return replace(result, action="link")
 
         # Resolution failed — apply on_miss policy
         if on_miss == "error":
@@ -628,17 +705,18 @@ class BaseDataPackBuilder:
                 f"Entity linking failed ({result.status}): {result.message}"
             )
 
-        if on_miss == "mint" and (
-            borrowed_store is None or result.status == "not_found"
-        ):
+        if on_miss == "mint" and (not verified or result.status == "not_found"):
             if mint_entity_id is None:
                 raise ValueError("mint_entity_id must be provided when on_miss='mint'")
 
             if canonical_name is None:
-                if borrowed_store is not None:
-                    return replace(
-                        LinkResult.invalid_key("No usable label for minting"),
-                        action="skip",
+                if verified:
+                    return (
+                        replace(
+                            LinkResult.invalid_key("No usable label for minting"),
+                            action="skip",
+                        ),
+                        None,
                     )
                 raise RuntimeError(
                     "canonical_name is required for minting (no base to fetch from)"
@@ -661,20 +739,11 @@ class BaseDataPackBuilder:
                     if (value := coerce_lookup_input(raw_value)) is not None
                     and self._normalizer.normalize_code(system, value)
                 } | codes
-            self._write_row(
-                entity_id=entity_id,
-                codes=mint_codes,
-                names=names,
-                attrs=attrs,
-                canonical_name=canonical_name,
-                canonical_name_norm=canonical_name_norm,
-                entity_type=entity_type,
-                valid_from=valid_from,
-                valid_until=valid_until,
+            return replace(LinkResult.linked(entity_id), action="mint"), _RowWrite(
+                mint_codes, canonical_name, canonical_name_norm, entity_type, True
             )
-            return replace(LinkResult.linked(entity_id), action="mint")
 
-        return replace(result, action="skip")
+        return replace(result, action="skip"), None
 
     def commit(self) -> None:
         """Commit current transaction. Call periodically for large imports."""

@@ -25,12 +25,12 @@ from resolvekit.core.byod.cache import (
 )
 from resolvekit.core.byod.intake import RecordSchema
 from resolvekit.core.datapack import ByodOverlayMetadata, DataPackLoader, LoadedDataPack
-from resolvekit.core.linking.base_linker import BaseLinker
 from resolvekit.core.overlay_loader import OverlayLoader, is_legacy_byod
 from resolvekit.core.util.normalization import NormalizationError, TextNormalizer
 
 if TYPE_CHECKING:
     from resolvekit.core.store.interface import EntityStore
+    from resolvekit.shared.build.base_builder import ByodWriteMode
 
 # ---------------------------------------------------------------------------
 # Custom build-time normalizer
@@ -84,10 +84,7 @@ def _builder_class(domain: str) -> type:
 
 
 def _domain_normalizer(domain: str) -> Any:
-    """Return a normalizer instance for *domain* (used on the pure-mint path).
-
-    Wires only the normalizer without opening a base store.
-    """
+    """Return the build-time normalizer for *domain*."""
     if domain == "geo":
         from resolvekit.packs.geo.normalizer import GeoNormalizer
 
@@ -187,6 +184,13 @@ def build_byod_pack(
     if base_packs is None:
         loader = DataPackLoader()
         base_packs = [loader.load(path) for path in base_paths or ()]
+    mode: ByodWriteMode
+    if borrowed_store is not None:
+        mode = "verified"
+    elif pack_type == "overlay" and base_packs:
+        mode = "legacy"
+    else:
+        mode = "standalone"
     parents = parents or []
     for pack in parents:
         if is_legacy_byod(pack.metadata):
@@ -194,7 +198,7 @@ def build_byod_pack(
                 f"Unverified legacy BYOD overlay {pack.module_id!r}. "
                 "Rebuild it from its original rows and verified parents before augmenting."
             )
-    if borrowed_store is not None:
+    if mode == "verified":
         key_options["verified_overlay"] = True
         key_options["parents"] = [
             pack.content.model_dump(mode="json") for pack in parents
@@ -205,7 +209,7 @@ def build_byod_pack(
 
     def validate_output(path: Path) -> LoadedDataPack | None:
         pack = None
-        if borrowed_store is not None:
+        if mode == "verified":
             pack = DataPackLoader().load(path)
             if pack.metadata.byod is None:
                 raise ValueError(f"Missing verified BYOD metadata at {path}")
@@ -246,6 +250,7 @@ def build_byod_pack(
             domain=domain,
             namespace=namespace,
             pack_type=pack_type,
+            mode=mode,
             base_packs=base_packs,
             base_module_ids=base_module_ids,
             resolved_link_on=resolved_link_on,
@@ -294,6 +299,7 @@ def _run_build(
     domain: str,
     namespace: str,
     pack_type: str,
+    mode: ByodWriteMode,
     base_packs: list[LoadedDataPack],
     base_module_ids: list[str] | None,
     resolved_link_on: list[str],
@@ -304,22 +310,21 @@ def _run_build(
     borrowed_store: EntityStore | None,
 ) -> BuildTally:
     """Execute the build inside *build_dir* and return tallies."""
-    is_augment = pack_type == "overlay" and bool(base_packs)
+    verified = mode == "verified"
+    normalizer = _domain_normalizer(domain)
 
     builder_cls = _builder_class(domain)
     with builder_cls(output_dir=build_dir) as builder:
-        builder._normalizer = _domain_normalizer(domain)
-
-        if borrowed_store is not None:
-            builder._linker = BaseLinker()
+        valid_systems = builder.configure_byod(
+            mode,
+            normalizer=normalizer,
+            base_snapshots=[pack.sqlite_snapshot for pack in base_packs]
+            if mode == "legacy"
+            else (),
+        )
+        if verified:
+            assert borrowed_store is not None
             valid_systems = borrowed_store.code_systems()
-        elif is_augment:
-            builder._open_base_stores([pack.sqlite_snapshot for pack in base_packs])
-            builder._linker = BaseLinker()
-            assert builder._base_store is not None
-            valid_systems: frozenset[str] | None = builder._base_store.code_systems()
-        else:
-            valid_systems = None
 
         builder.create_database()
 
@@ -336,11 +341,11 @@ def _run_build(
                 for row in records
                 if (seed := schema.entity_id_seed(row)) is not None
             }
-            if pack_type == "base" or borrowed_store is not None
+            if pack_type == "base" or verified
             else set()
         )
         counter = itertools.count()
-        scope = f"{identity[:24]}-" if borrowed_store is not None else ""
+        scope = f"{identity[:24]}-" if verified else ""
 
         def allocate_id(seed: str | None) -> str:
             if seed is not None:
@@ -370,7 +375,7 @@ def _run_build(
             query_normalizer = TextNormalizer(ORG_NORMALIZATION_PROFILE)
 
         def name_forms(name: str) -> tuple[str, ...]:
-            stored = builder._normalizer.normalize_name(name)
+            stored = normalizer.normalize_name(name)
             if query_normalizer is not None:
                 try:
                     return tuple(
@@ -383,7 +388,7 @@ def _run_build(
             return (stored,) if stored else ()
 
         for row_index, row in enumerate(records):
-            record = schema.row_to_record(row, normalizer=builder._normalizer)
+            record = schema.row_to_record(row, normalizer=normalizer)
 
             # Guard: minting requires a non-empty name. Raise early so the error
             # message names the row and column rather than surfacing an opaque
@@ -397,17 +402,13 @@ def _run_build(
                     "every record must have a non-empty name"
                 )
 
-            if (
-                borrowed_store is not None
-                and canonical_name is None
-                and len(record.aliases) == 1
-            ):
+            if verified and canonical_name is None and len(record.aliases) == 1:
                 canonical_name = record.aliases[0]
             name_value_norm = (
                 name_forms(canonical_name) if canonical_name is not None else ()
             )
             link_keys = resolved_link_on
-            if borrowed_store is None:
+            if not verified:
                 link_keys = [
                     s for s in resolved_link_on if s == "name" or s in record.codes
                 ]
@@ -438,12 +439,10 @@ def _run_build(
                     on_miss=on_miss,
                     mint_entity_id=partial(allocate_id, record.entity_id_seed),
                     borrowed_store=borrowed_store,
-                    lookup_codes=record.lookup_codes
-                    if borrowed_store is not None
-                    else None,
+                    lookup_codes=record.lookup_codes if verified else None,
                 )
             except ValueError as exc:
-                if borrowed_store is None:
+                if not verified:
                     raise
                 raise ValueError(f"record {row_index}: {exc}") from exc
 
@@ -465,7 +464,7 @@ def _run_build(
         if pack_type == "overlay":
             byod = None
             suffix = identity[:12]
-            if borrowed_store is not None:
+            if verified:
                 suffix = identity[:24]
                 base_module_ids = [pack.module_id for pack in base_packs]
                 byod = ByodOverlayMetadata(
