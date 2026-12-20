@@ -3,7 +3,7 @@
 Covers:
 - _numeric_to_str: int / float canonical string conversion
 - coerce_lookup_input: scalar and collection-element coercion
-- bulk() _flatten_input paths: list, tuple, dict, pandas, polars, numpy
+- bulk() input containers include list, tuple, dict, pandas, polars, numpy
 - resolve() / resolve_id() TypeError surface for bool and unsupported types
 """
 

@@ -4,7 +4,7 @@ import logging
 import threading
 import time
 import weakref
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from datetime import date, datetime
 from functools import cached_property
 from pathlib import Path
@@ -22,7 +22,6 @@ if TYPE_CHECKING:
     from resolvekit.core.store import EntityStore
 
 from resolvekit.core.api._pivot import pivot_entities, validate_scalar_pivot
-from resolvekit.core.api.batch import BatchResolver
 from resolvekit.core.api.cache import _QueryCache
 from resolvekit.core.api.code_lookup import CodeLookup, code_collision_error
 from resolvekit.core.api.containment_api import ContainmentAPI
@@ -70,7 +69,6 @@ from resolvekit.core.model import (
     ReasonCode,
     ResolutionContext,
     ResolutionResult,
-    ResolutionResultList,
     ResolutionStatus,
 )
 from resolvekit.core.model.entity_attributes import KNOWN_PIVOTS, validate_pivot_target
@@ -334,7 +332,6 @@ class Resolver:
         self._code_lookup = CodeLookup(runner=runner)
         self._group_api = GroupAPI(runner=runner)
         self._containment_api = ContainmentAPI(runner=runner)
-        self._batch_resolver = BatchResolver(default_timeout=default_timeout)
         self._resolve_flow = ResolveFlow(
             runner=runner,
             query_preparer=self._query_preparer,
@@ -2155,32 +2152,6 @@ class Resolver:
             timeout=timeout,
         )
 
-    def _resolve_many_internal(
-        self,
-        texts: list[str],
-        *,
-        domain: str | list[str] | None = None,
-        context: ResolutionContext | Sequence[ResolutionContext | None] | None = None,
-        include_entity: bool = False,
-        timeout: float | None = None,
-    ) -> ResolutionResultList:
-        """Resolve multiple texts — internal bulk path used by ``bulk()``.
-
-        Runs a serial loop with per-batch deduplication.  Identical
-        ``(text, context)`` pairs are resolved once and reused.
-        """
-        if self._closed:
-            raise RuntimeError("Resolver has been closed")
-        return self._batch_resolver.resolve_many_internal(
-            texts,
-            domain=domain,
-            context=context,
-            include_entity=include_entity,
-            timeout=timeout,
-            resolve_inner_fn=self._resolve_inner,
-            explainer_ref_factory=lambda: weakref.ref(self),
-        )
-
     def bulk(
         self,
         *,
@@ -2400,7 +2371,7 @@ class Resolver:
         _validate_confidence_threshold(confidence_threshold)
         self._validate_parse_domain(domain)
 
-        from resolvekit.core.api.bulk import _detect_input_kind
+        from resolvekit.core.api._bulk_native import _detect_input_kind
         from resolvekit.core.parse._pivot import apply_to_pivot, coerce_to_str_list
         from resolvekit.core.parse.engine import parse_bulk_rows
         from resolvekit.core.parse.result import ParseResult

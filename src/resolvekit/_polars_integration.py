@@ -93,11 +93,9 @@ def register() -> None:
                 Polars ``Expr`` of pivot values.
             """
             from resolvekit._convenience import _get_default
+            from resolvekit.core.api._bulk_native import _is_per_row_value
             from resolvekit.core.api._pivot import validate_scalar_pivot
-            from resolvekit.core.api.bulk import (
-                _bulk_dispatch,
-                _is_per_row_value,
-            )
+            from resolvekit.core.api.bulk import _bulk_dispatch
             from resolvekit.core.api.context_input import (
                 _VALID_CONTEXT_KEYS,
             )
@@ -215,7 +213,7 @@ def register() -> None:
 
                 result = _bulk_dispatch(
                     resolver=resolver,
-                    values=value_list,  # pass list directly; avoids a pl.Series → .to_list() round-trip in _flatten_input
+                    values=value_list,  # pass list directly; avoids a pl.Series → .to_list() round-trip during input capture
                     to=to,
                     output="series",
                     domain=domain,
