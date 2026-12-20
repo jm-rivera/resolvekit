@@ -96,7 +96,7 @@ def register() -> None:
             from resolvekit.core.api._bulk_native import _is_per_row_value
             from resolvekit.core.api._pivot import validate_scalar_pivot
             from resolvekit.core.api.bulk import _bulk_dispatch
-            from resolvekit.core.api.context_input import (
+            from resolvekit.core.api.query.context import (
                 _VALID_CONTEXT_KEYS,
             )
             from resolvekit.core.errors import (
@@ -139,7 +139,7 @@ def register() -> None:
                 ctx_as_dict: dict[str, Any] = cast("dict[str, Any]", context)
                 unknown = sorted(set(ctx_as_dict) - _VALID_CONTEXT_KEYS)
                 if unknown:
-                    from resolvekit.core.api.context_input import (
+                    from resolvekit.core.api.query.context import (
                         _VALID_CONTEXT_KEYS_SORTED,
                     )
 

@@ -26,7 +26,7 @@ def test_no_private_runner_reachins() -> None:
 
 
 def test_query_collaborators_do_not_import_api_consumers() -> None:
-    """Check import edges without initializing the root package."""
+    """Reject runtime dependencies including deferred imports in functions."""
     api = "resolvekit.core.api"
     consumers = {
         f"{api}.{name}"
@@ -34,7 +34,18 @@ def test_query_collaborators_do_not_import_api_consumers() -> None:
     }
     for path in sorted((_API_DIR / "query").glob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        # Context coercion refers to Resolver only in type annotations.
+        type_only = {
+            child
+            for guard in tree.body
+            if isinstance(guard, ast.If)
+            and isinstance(guard.test, ast.Name)
+            and guard.test.id == "TYPE_CHECKING"
+            for child in guard.body
+        }
         for node in ast.walk(tree):
+            if node in type_only:
+                continue
             if isinstance(node, ast.Import):
                 targets = [alias.name for alias in node.names]
             elif isinstance(node, ast.ImportFrom):
