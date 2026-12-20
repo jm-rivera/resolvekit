@@ -317,6 +317,9 @@ def test_cache_key_changes_when_datapack_id_changes(
         )
     )
 
+    with pytest.raises(ValueError, match="Duplicate module IDs"):
+        compose_base_module_store(domain="geo", loaded_packs=[pack_v1, pack_v2])
+
     # Need a second pack because single-pack shortcut bypasses key logic.
     filler = loader.load(
         _make_datapack(

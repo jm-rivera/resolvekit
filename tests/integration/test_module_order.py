@@ -49,3 +49,18 @@ def test_org_resolution_is_independent_of_module_order(
         results.append((foundation.to_dict(), company.to_dict()))
 
     assert results[0] == results[1] == results[2]
+
+
+@pytest.mark.integration
+def test_closer_spelling_in_another_type_does_not_hide_lender() -> None:
+    for modules in (["org.providers", "org.lenders"], ["org.lenders", "org.providers"]):
+        with Resolver.from_modules(
+            module_ids=modules, routing_mode=RoutingMode.EXPLICIT
+        ) as resolver:
+            result = resolver.resolve(
+                "world trade rganisation",
+                domain="org",
+                context={"entity_types": ["org.lending_entity"]},
+                as_result=True,
+            )
+            assert result.entity_id == "World_Trade_Organization"
