@@ -135,7 +135,6 @@ def _make_fetcher(metadata: DataPackMetadata, spec: RemoteArtifactSpec) -> pooch
         path=_module_cache_dir(metadata.module_id),
         base_url=base_url,
         registry={fname: f"sha256:{spec.gz_sha256}"},
-        env="RESOLVEKIT_CACHE_DIR",
     )
 
 
@@ -263,9 +262,10 @@ def _download_one_artifact(
     if gz_leftover.exists() and gz_leftover != target:
         gz_leftover.unlink()
 
-    # Write a sidecar so the next is_cached() call skips the full rehash.
-    # spec.sha256 is already verified by pooch (gz hash) + decompression, so
-    # we trust it as the ground truth for the decompressed file.
+    # Pooch checks the compressed asset. Verify the installed bytes against
+    # the separate content digest before recording a successful cache hit.
+    if _chunked_sha256(target) != spec.sha256:
+        raise ValueError(f"Checksum mismatch for {metadata.module_id}/{artifact_type}")
     if artifact_type == "sqlite":
         _write_sidecar(target, spec.sha256)
 

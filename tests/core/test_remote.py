@@ -252,6 +252,23 @@ class TestDownloadModuleData:
             assert (result / "entities.sqlite").exists()
             assert (result / "entities.sqlite").read_bytes() == sqlite_content
 
+    def test_rejects_mismatched_decompressed_bytes(
+        self, remote_metadata: DataPackMetadata, package_dir: Path
+    ) -> None:
+        cache_dir = _module_cache_dir(remote_metadata.module_id)
+
+        def wrong_content(*args, **kwargs):
+            path = cache_dir / "downloaded.sqlite"
+            path.write_bytes(b"unexpected content")
+            return str(path)
+
+        with patch("resolvekit.core.remote._make_fetcher") as fetcher:
+            fetcher.return_value.fetch.side_effect = wrong_content
+            with pytest.raises(ValueError, match="Checksum mismatch"):
+                download_module_data(remote_metadata, package_dir)
+        assert not is_cached(remote_metadata)
+        assert not (cache_dir / "entities.sqlite.sha256").exists()
+
     def test_downloads_every_remote_artifact(
         self,
         remote_metadata_multi: DataPackMetadata,
@@ -526,3 +543,11 @@ class TestProgressbarFallback:
             for call in fetcher.fetch.call_args_list:
                 assert call.kwargs["progressbar"] is False
             assert (result / "entities.sqlite").exists()
+
+
+def test_cache_override_keeps_downloads_inside_module(
+    remote_metadata: DataPackMetadata,
+) -> None:
+    assert remote_metadata.remote_artifacts
+    fetcher = _make_fetcher(remote_metadata, remote_metadata.remote_artifacts["sqlite"])
+    assert fetcher.abspath == _module_cache_dir(remote_metadata.module_id).resolve()
