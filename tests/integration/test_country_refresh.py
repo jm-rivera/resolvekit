@@ -173,3 +173,27 @@ def test_redirect_target_preferred_only_when_present() -> None:
     ctx.context = ResolutionContext()
     hits.pop()
     assert [v.entity_id for v in source.generate(ctx)] == [old]
+
+
+def test_redirect_cannot_reenter_through_fuzzy_sources() -> None:
+    from unittest.mock import Mock
+
+    from resolvekit.core.model import Candidate, MatchTier, ResolutionContext
+    from resolvekit.packs.geo.constraints.redirects import GeoRedirectConstraint
+
+    constraint = GeoRedirectConstraint()
+    retired = Mock(
+        entity_id="wikidataId/Q25177379", sources=[Mock(match_tier=MatchTier.FTS)]
+    )
+    active = Mock(
+        entity_id="wikidataId/Q129369", sources=[Mock(match_tier=MatchTier.EXACT_NAME)]
+    )
+    candidates: list[Candidate] = [retired, active]
+    assert constraint.apply(
+        Mock(), ResolutionContext(), candidates, Mock(), Mock()
+    ) == [active]
+    retired.sources = [Mock(match_tier=MatchTier.EXACT_CODE)]
+    assert (
+        constraint.apply(Mock(), ResolutionContext(), candidates, Mock(), Mock())
+        == candidates
+    )
