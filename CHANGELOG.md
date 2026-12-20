@@ -10,7 +10,7 @@
 
 **New API** `resolvekit.catalogues.development_finance()` opens an offline DFO and UN resolver with 255 entities and `dcid`, `dac` and `undata:org` identifiers. The separate `resolvekit.catalogues.china_statistical_areas_2023()` resolver covers 1,326 verified historical statistical areas. The geographic packs support `undata:coo` and `undata:counterpart`.
 
-**Matching fixes** preserve the base name and type when augmenting a resolver, enable parsing and suggestions on augmented resolvers, and stop lowercase country codes from matching ordinary words. Organization aliases now support lists, punctuation and exact lookup. Module ordering is deterministic.
+**Matching fixes** preserve the base name and type when augmenting a resolver, enable parsing and suggestions on augmented resolvers, and stop lowercase country codes from matching ordinary words. Organization aliases now support lists, punctuation and exact lookup. Country and parent filters now follow deep administrative paths. Shared village names preserve exact alternatives above the confidence floor. Module ordering is deterministic.
 
 **Build changes** switch the default Data Commons source to datacommons.org, refresh the dependency lock and fix the gzip timestamp for release assets. The optional calibration extra uses NumPy and pandas for synthetic character edits and preserves results for existing seeds. It installs through standard package resolvers without bringing in Gecko or lxml.
 

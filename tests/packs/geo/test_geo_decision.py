@@ -206,3 +206,10 @@ def test_unrated_local_alias_cannot_displace_canonical_name():
         result = policy.decide(query, ResolutionContext(), choices, NullTraceSink())
         assert result.is_ambiguous
         assert {c.entity_id for c in result.candidates[:2]} == {"geo/1", "geo/3"}
+
+    weak = [
+        village(candidate(key, "name.canonical", 0.24, None))
+        for key in ["geo/1", "geo/3"]
+    ]
+    result = policy.decide(query, ResolutionContext(), weak, NullTraceSink())
+    assert result.status == ResolutionStatus.NO_MATCH

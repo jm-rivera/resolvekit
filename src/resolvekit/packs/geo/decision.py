@@ -138,7 +138,8 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
         top = max(candidates, key=lambda c: c.scores.calibrated_score)
         rank = _hierarchy_rank(top)
         if (
-            rank is None
+            top.scores.calibrated_score < self._confidence_threshold
+            or rank is None
             or rank > _CITY_RANK
             or self._early_accept(top, candidates) is not None
         ):
