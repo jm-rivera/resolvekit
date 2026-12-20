@@ -1,5 +1,5 @@
 {
-  "datapack_id": "geo.admin1-v2026.10",
+  "datapack_id": "geo.admin1-v2026.12",
   "module_id": "geo.admin1",
   "domain_pack_id": "geo",
   "module_dependencies": [
@@ -17,7 +17,7 @@
     "fts": "fts5",
     "symspell": "symspell.dict"
   },
-  "build_timestamp": "2026-06-12T05:45:26.185584+00:00",
+  "build_timestamp": "2026-12-20T17:23:31.253578+00:00",
   "source_datasets": [
     "datacommons"
   ],
@@ -29,19 +29,19 @@
   "distribution": "remote",
   "remote_artifacts": {
     "sqlite": {
-      "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.10/geo-admin1-entities.sqlite.gz",
-      "sha256": "071b8a258e5f5eff94a11be2385c04bbbfc491f7f84783ca92de97fff7d511cc",
-      "gz_sha256": "50862fb1cc13443a8d1742b479b062e0c48d1d9140cf8e7dd35f895398ee4e44",
-      "size_mb": 11.54
+      "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin1-entities.sqlite.gz",
+      "sha256": "384c4bd1b18f863338691ebee1927385e30d72982bde99439bcfb13a2a911caa",
+      "gz_sha256": "39a197939d124c6f1421a42c16276ce8ff0fc4e73bbe3431368f842a53c551f5",
+      "size_mb": 11.47
     },
     "symspell": {
-      "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.10/geo-admin1-symspell.dict.gz",
-      "sha256": "eb40c9f872c158e257c9f8acc4b4a1447f7af88790efd9f7600ee0494c2f7f80",
-      "gz_sha256": "d0dbbca468777fc3689c930cfe5ea176de58677c9ea98f30089fa28ad214ad7b",
-      "size_mb": 0.27
+      "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin1-symspell.dict.gz",
+      "sha256": "ff2711188b2d4d67162b51fcb5e3e0111aaf09d65cc06a43ff7d6872b24843e1",
+      "gz_sha256": "be7169dba968408a4db8bf44a73ac07a9999bac0d8dd4ee0dc26b91147998794",
+      "size_mb": 0.26
     }
   },
-  "data_version": "2026.10",
+  "data_version": "2026.12",
   "min_resolvekit_version": "0.1.0a1",
   "pack_type": "base",
   "store_type": "sqlite",
@@ -50,12 +50,12 @@
   "base_module_ids": null,
   "allow_new_entities": false,
   "quality_metrics": {
-    "entity_count": 4795,
-    "names_count": 15472,
-    "codes_count": 37805,
-    "relations_count": 5013,
+    "entity_count": 4783,
+    "names_count": 15262,
+    "codes_count": 37471,
+    "relations_count": 4993,
     "names_coverage": 1.0,
     "codes_coverage": 1.0,
-    "relations_density": 1.0454640250260687
+    "relations_density": 1.0439054986410203
   }
 }

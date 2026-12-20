@@ -333,10 +333,11 @@ def test_cache_key_changes_when_datapack_id_changes(
     assert key_v1 != key_v2, "datapack_id change must produce a different cache key"
 
 
-def test_cache_key_stable_across_pack_order(
+def test_composition_stable_across_pack_order(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Cache key is order-independent (sorted by module_id)."""
+    """A cache key describes the same database regardless of build order."""
     loader = DataPackLoader()
     pack_a = loader.load(
         _make_datapack(
@@ -358,6 +359,16 @@ def test_cache_key_stable_across_pack_order(
     key_ab = _compose_cache_key("geo", [pack_a, pack_b])
     key_ba = _compose_cache_key("geo", [pack_b, pack_a])
     assert key_ab == key_ba, "Cache key must be stable regardless of input order"
+
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache-ab"))
+    store_ab = compose_base_module_store(domain="geo", loaded_packs=[pack_a, pack_b])
+    store_ab.close()
+
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache-ba"))
+    store_ba = compose_base_module_store(domain="geo", loaded_packs=[pack_b, pack_a])
+    store_ba.close()
+
+    assert store_ab._db_path.read_bytes() == store_ba._db_path.read_bytes()
 
 
 def test_concurrent_builds_do_not_corrupt_cache(

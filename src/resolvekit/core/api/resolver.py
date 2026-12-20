@@ -896,6 +896,7 @@ class Resolver:
                 by country context). The load set therefore depends only on this
                 argument, never on which packs happen to be cached or shipped,
                 so resolution is identical on a dev box and a lean deployment.
+                Modules are loaded in registry order regardless of the order given.
                 Overlay base modules are the one exception (an overlay is not a
                 standalone dataset, so its base is always pulled in). Pass
                 ``None`` to load all installed modules (same as ``auto()``).
@@ -1513,7 +1514,9 @@ class Resolver:
             entity_type: Restrict OUTPUT to these types (e.g. ``"geo.country"``,
                 ``"geo.subregion"`` for UN M.49 sub-regions, ``"geo.region"`` for
                 statistical aggregates). Intermediate regions are traversed
-                regardless. Accepts a single string or a list of strings.
+                regardless. Country-only queries under continents or M.49
+                subregions stop at countries to exclude administrative ties.
+                Accepts a single string or a list of strings.
             recursive: Walk transitively (default). False ⇒ direct children only.
             max_depth: Bound the descent in hops (1 = direct children). None =
                 unbounded.
@@ -1561,6 +1564,14 @@ class Resolver:
 
         records = self._containment_api.within(
             container_id=container_entity.entity_id,
+            # M.49 countries are geographic leaves. Administrative links
+            # (e.g. Guam -> USA) would put territories in two subregions.
+            stop_at=(
+                "geo.country"
+                if entity_type_set == {"geo.country"}
+                and container_entity.entity_type in {"geo.continent", "geo.subregion"}
+                else None
+            ),
             entity_type=entity_type_set,
             recursive=recursive,
             max_depth=max_depth,

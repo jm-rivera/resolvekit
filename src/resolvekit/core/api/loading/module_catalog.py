@@ -294,4 +294,13 @@ def _resolve_requested_module_paths(
                     continue
                 queue.append(dependency)
 
-    return resolved
+    if auto_mode:
+        return resolved
+
+    # A module selection is a set. Use registry order to retain the default
+    # precedence for domain artifacts and overlays regardless of request order.
+    return {
+        module_id: path
+        for module_id, path in available.items()
+        if module_id in resolved
+    }

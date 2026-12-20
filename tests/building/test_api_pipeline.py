@@ -517,7 +517,16 @@ def make_org_family_entities() -> dict[str, dict[str, Any]]:
 
 
 def patch_adapters(monkeypatch, adapter_by_domain: dict[str, StaticAdapter]) -> None:
-    """Patch adapter registry used by BuildContext."""
+    """Use only the synthetic fixtures in pipeline tests."""
+    # Avoid network and large external snapshots for static builds.
+    monkeypatch.setattr(
+        "resolvekit.calibration.adapters.multilingual_names.generate_name_rows",
+        lambda *, store: [],
+    )
+    monkeypatch.setattr(
+        "resolvekit.builder.country_geonames_aliases._load_geoname_to_iso2",
+        lambda cache_dir: {},
+    )
     monkeypatch.setattr(
         building_pipeline,
         "build_adapter_registry",

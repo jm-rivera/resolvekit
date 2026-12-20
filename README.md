@@ -100,8 +100,9 @@ r.members_of("EU", as_codes="iso3")                          # 27 codes
 r.is_member("United Kingdom", "EU")                          # False — left in 2020
 r.is_member("United Kingdom", "EU", as_of=date(2018, 1, 1))  # True
 r.within("Eastern Africa", entity_type="geo.country", to="iso3")
-# ['BDI', 'COM', 'DJI', 'ERI', 'ETH', 'KEN', 'MDG', 'MOZ', 'MUS',
-#  'MWI', 'MYT', 'RWA', 'SOM', 'SSD', 'SYC', 'TZA', 'UGA', 'ZMB', 'ZWE']
+# ['ATF', 'BDI', 'COM', 'DJI', 'ERI', 'ETH', 'IOT', 'KEN', 'MDG', 'MOZ',
+#  'MUS', 'MWI', 'MYT', 'REU', 'RWA', 'SOM', 'SSD', 'SYC', 'TZA', 'UGA',
+#  'ZMB', 'ZWE']
 ```
 
 `as_of` drops candidates outside their existence window before scoring — it's a hard filter, not a score penalty.
@@ -122,6 +123,27 @@ for e in rk.parse("Leaders from Kenya, Uganda and the United States met to discu
 ```
 
 `parse_bulk()` runs over a list or Series and tags each span with its source row index.
+
+### Resolve development finance and UN identifiers
+
+The optional offline catalogue combines 252 organizations and aggregates from the [Development Finance Observatory](https://developmentfinance.org/) repository with 11 organization identifiers from [UN System Data Commons](https://data.un.org/). Eight organizations appear in both sources. The catalogue has its own resolver so its acronyms stay separate from country codes.
+
+```python
+import resolvekit as rk
+
+with rk.catalogues.development_finance() as finance:
+    finance.resolve("AfDB", to="dac")                # "913"
+    finance.entity(dac="915").canonical_name        # "Asian Development Bank"
+    finance.resolve("World Bank", as_result=True).is_ambiguous  # True
+    imf = finance.entity(**{"undata:org": "undata/INTERNATIONAL_ORGANIZATION-ORG200010"})
+    imf.codes_dict["dcid"]                          # "InternationalMonetaryFund"
+
+rk.resolve("France", to="undata:coo")  # "undata/COO-G00001060"
+rk.resolve("undata/GEOGRAPHY_COUNTERPART-G00001060",
+           from_system="undata:counterpart", to="iso3")  # "FRA"
+```
+
+Use a code when the source provides one. The name “World Bank” can refer to both IBRD and IDA. Country-of-origin and counterpart identifiers are separate dimensions. A place can have one without the other.
 
 ### Bring your own data
 

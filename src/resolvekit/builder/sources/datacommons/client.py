@@ -282,7 +282,10 @@ class DataCommons:
         """Resolve API key from explicit config or environment."""
         if self._api_key:
             return self._api_key
-        return os.getenv("DATACOMMONS_API_KEY") or os.getenv("DATA_COMMONS_API_KEY")
+        key = os.getenv("DATACOMMONS_API_KEY") or os.getenv("DATA_COMMONS_API_KEY")
+        if not key and self._dc_instance == PUBLIC_DC_INSTANCE:
+            return os.getenv("DATA_COMMONS")
+        return key
 
     def _resolve_base_url(self, value: str) -> str:
         """Normalize an instance or URL into a v2 API base URL."""

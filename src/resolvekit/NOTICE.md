@@ -25,6 +25,23 @@ license requires attribution, that attribution is given below.
 - **Modifications:** data was extracted, filtered, normalized, and repackaged
   into SQLite.
 
+## Development Finance Observatory
+
+The offline development finance catalogue uses the organization and aggregate
+export and curated aliases from [Development Finance Observatory APIs](https://github.com/DevelopmentFinanceObservatory/apis/tree/9c2916be5c2242dada67dbd50baa252cbdda3475).
+Country spellings were checked against the same repository's place names.
+The repository's MIT notice is included in `catalogues/data/DFO-LICENSE`.
+The [Observatory](https://developmentfinance.org/) does not maintain this snapshot.
+
+## UN System Data Commons
+
+[UN Data](https://data.un.org/) supplies the identifiers and labels for
+country of origin, geography counterpart and international organization
+dimension members. ResolveKit maps these to places and organizations offline.
+The data comes from the [UN System Data Commons deployment](https://unsd-datacommons.gcp.un-icc.cloud/).
+See the [United Nations terms of use](https://www.un.org/en/about-us/terms-of-use).
+The mappings and any errors in them are ResolveKit's responsibility.
+
 ## Wikidata
 
 - **Contributes:** labels, aliases, and entity relationships for geo and

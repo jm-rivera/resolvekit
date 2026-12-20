@@ -4,7 +4,7 @@ resolvekit is an offline-first library for resolving messy place and organizatio
 
 Buckets are versions, not dates. Items move between buckets as beta feedback comes in — [issues](https://github.com/jm-rivera/resolvekit/issues) are the right place to push on priorities.
 
-*Last updated alongside the 0.1.4 release (June 2026).*
+*Data coverage updated for the December 2026 release candidate.*
 
 ## Now (0.1)
 
@@ -19,7 +19,7 @@ Resolution and lookup:
 
 Entity data:
 
-- Geo, bundled in the wheel: countries (239 entities), regions, continents, continental unions.
+- Geo, bundled in the wheel: countries (260 entities), regions, continents, continental unions.
 - Geo, remote on demand: admin1 through admin5 and cities, fetched from the pinned data release.
 - Org, all bundled: providers, lenders, political parties, companies, governments, data sources.
 

@@ -21,6 +21,8 @@ from resolvekit.core.byod.cache import (
     write_tally,
 )
 from resolvekit.core.byod.intake import ByodRecord, RecordSchema
+from resolvekit.core.linking import Normalizer
+from resolvekit.core.util.normalization import NormalizationError, TextNormalizer
 
 # ---------------------------------------------------------------------------
 # Custom build-time normalizer
@@ -73,7 +75,7 @@ def _builder_class(domain: str) -> type:
     return GenericDataPackBuilder
 
 
-def _domain_normalizer(domain: str) -> Any:
+def _domain_normalizer(domain: str) -> Normalizer:
     """Return a normalizer instance for *domain* (used on the pure-mint path).
 
     Wires only the normalizer without opening a base store.
@@ -87,6 +89,18 @@ def _domain_normalizer(domain: str) -> Any:
 
         return OrgNormalizer()
     return _CustomBuildNormalizer()
+
+
+def _normalize_stored_name(
+    value: str, build_normalizer: Normalizer, query_normalizer: TextNormalizer | None
+) -> str:
+    if query_normalizer is not None:
+        try:
+            return query_normalizer.normalize(value)
+        except NormalizationError:
+            # Keep accepting labels the query profile reduces to an empty string.
+            pass
+    return build_normalizer.normalize_name(value)
 
 
 # ---------------------------------------------------------------------------
@@ -288,6 +302,12 @@ def _run_build(
         builder._normalizer = _domain_normalizer(domain)
         valid_systems = None
 
+    query_normalizer = None
+    if domain == "org":
+        from resolvekit.packs.org.pack import ORG_NORMALIZATION_PROFILE
+
+        query_normalizer = TextNormalizer(ORG_NORMALIZATION_PROFILE)
+
     builder.create_database()
 
     linked = 0
@@ -322,26 +342,35 @@ def _run_build(
                 "every record must have a non-empty name"
             )
 
-        # Normalise canonical name for the "name" strategy.
-        name_value_norm: str | None = None
-        if canonical_name is not None:
-            name_value_norm = builder._normalizer.normalize_name(canonical_name)
-
         # Preserve link_on order; include a key only when it is the "name"
         # sentinel or the record actually carries a value for that code system.
         link_keys: list[str] = [
             s for s in resolved_link_on if s == "name" or s in record.codes
         ]
 
-        # Build the alias names list.
-        names: list[dict[str, Any]] = [
-            {
-                "name_kind": "alias",
-                "value": alias,
-                "value_norm": builder._normalizer.normalize_name(alias),
-                "is_preferred": False,
-            }
-            for alias in record.aliases
+        canonical_name_norm: str | None = None
+        name_value_norm: str | tuple[str, str] | None = None
+        if canonical_name is not None:
+            canonical_name_norm = _normalize_stored_name(
+                canonical_name, builder._normalizer, query_normalizer
+            )
+            if "name" in link_keys:
+                # Older org packs use the deduplication normalizer for names.
+                legacy_name_norm = builder._normalizer.normalize_name(canonical_name)
+                name_value_norm = canonical_name_norm
+                if legacy_name_norm != canonical_name_norm:
+                    name_value_norm = (legacy_name_norm, canonical_name_norm)
+
+        # Keep the first spelling of each normalized alias.
+        aliases_by_norm: dict[str, str] = {}
+        for alias in record.aliases:
+            alias_norm = _normalize_stored_name(
+                alias, builder._normalizer, query_normalizer
+            )
+            aliases_by_norm.setdefault(alias_norm, alias)
+        names = [
+            {"name_kind": "alias", "value": alias, "value_norm": alias_norm}
+            for alias_norm, alias in aliases_by_norm.items()
         ]
 
         # Pass raw record.codes; link_and_add and storage layers normalize independently.
@@ -357,6 +386,7 @@ def _run_build(
             on_miss=on_miss,
             mint_entity_id=mint_entity_id,
             mint_canonical_name=canonical_name,
+            mint_canonical_name_norm=canonical_name_norm,
             mint_entity_type=record.entity_type or domain,
         )
 

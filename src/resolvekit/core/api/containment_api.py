@@ -38,6 +38,7 @@ class ContainmentAPI:
         recursive: bool,
         max_depth: int | None,
         as_of: date | None,
+        stop_at: str | None = None,
     ) -> list[EntityRecord]:
         """Reverse BFS from *container_id* over *relation* edges.
 
@@ -56,6 +57,7 @@ class ContainmentAPI:
                 ``EntityRecord.entity_type`` is in this set.  ``None`` keeps all.
             recursive: Walk transitively when ``True``.  ``False`` ⇒ one hop.
             max_depth: Bound the descent in hops.  ``None`` means unbounded.
+            stop_at: Include nodes of this type without traversing their children.
             as_of: Edge validity filter (half-open ``[valid_from, valid_until)``).
                 ``None`` returns all edges regardless of date.
 
@@ -89,6 +91,13 @@ class ContainmentAPI:
             if not recursive:
                 # recursive=False ≡ max_depth=1 — stop after the first hop.
                 break
+            if stop_at and next_frontier:
+                nodes = self._runner.bulk_get_entities(next_frontier)
+                next_frontier = [
+                    eid
+                    for eid in next_frontier
+                    if eid not in nodes or nodes[eid].entity_type != stop_at
+                ]
             frontier = next_frontier
 
         # Hydrate in one batch — bulk bypasses the per-entity SQLite LRU cache, which is

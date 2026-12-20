@@ -54,6 +54,7 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "UnknownDomainError",
         "UnknownOutputError",
         "bulk",
+        "catalogues",
         "configure",
         "download",
         "entity",
@@ -262,7 +263,7 @@ def test_resolvekit_all() -> None:
 
 
 def test_resolvekit_all_count() -> None:
-    assert len(resolvekit.__all__) == 39
+    assert len(resolvekit.__all__) == 40
 
 
 def test_resolvekit_all_excludes_removed_names() -> None:

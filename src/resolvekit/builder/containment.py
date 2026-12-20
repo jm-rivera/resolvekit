@@ -64,7 +64,43 @@ def build_containment_contribution(db_path: Path) -> GraphContribution:
             ).fetchall()
         }
 
-    contribution = GraphContribution()
+        # Historical states have no current M.49 assignment. Use the
+        # territory they occupied and the dates from entity_validity.yaml.
+        historical = {
+            "country/CSK": "m49/151",
+            "country/DDR": "m49/155",
+            "country/YUG": "m49/039",
+        }
+        dated_edges = [
+            {
+                "entity_id": eid,
+                "relation_type": "contained_in",
+                "target_id": historical[eid],
+                "valid_from": start,
+                "valid_until": end,
+            }
+            for eid, start, end in conn.execute(
+                "SELECT entity_id, valid_from, valid_until FROM entities "
+                "WHERE entity_type = 'geo.country' AND valid_until IS NOT NULL"
+            )
+            if eid in historical
+        ]
+        # Antarctica has no M.49 subregion. Link the British Antarctic
+        # Territory directly to the continent, without assigning an ISO code.
+        if conn.execute(
+            "SELECT 1 FROM entities WHERE entity_id='country/ATB' AND entity_type='geo.country'"
+        ).fetchone():
+            dated_edges.append(
+                {
+                    "entity_id": "country/ATB",
+                    "relation_type": "contained_in",
+                    "target_id": "wikidataId/Q51",
+                    "valid_from": None,
+                    "valid_until": None,
+                }
+            )
+
+    contribution = GraphContribution(relations=dated_edges)
 
     # ── Mint each M49Region ──────────────────────────────────────────────────
     for region in M49_REGIONS:

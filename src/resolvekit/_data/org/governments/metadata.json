@@ -1,5 +1,5 @@
 {
-  "datapack_id": "org.governments-v2026.10",
+  "datapack_id": "org.governments-v2026.12",
   "module_id": "org.governments",
   "domain_pack_id": "org",
   "module_dependencies": [
@@ -12,21 +12,22 @@
     "fts": "fts5",
     "symspell": "symspell.dict"
   },
-  "build_timestamp": "2026-05-31T15:20:16.302616+00:00",
+  "build_timestamp": "2026-12-20T17:25:01.311291+00:00",
   "source_datasets": [
-    "datacommons"
+    "datacommons",
+    "oecd_dac"
   ],
   "artifacts": {
     "symspell": "symspell.dict"
   },
   "description": null,
   "checksums": {
-    "sqlite": "12a6914f33f102504105e4c536de1827ebf5d8f2eb0894087e285244471907dd",
-    "symspell": "85a1c6e057e37291383f3ae384b18b2bddbb9cfa5205c1c32e261c72faf35e38"
+    "sqlite": "ec35ee70f94ad28e819c1ac246b81e6958420ff3a5f0e296e47f5636fed8af6e",
+    "symspell": "14083ca60927826ca3d23018b381c0359b1c85a03b9f60c0db626a0b3abc0092"
   },
   "distribution": "bundled",
   "remote_artifacts": null,
-  "data_version": "2026.10",
+  "data_version": "2026.12",
   "min_resolvekit_version": "0.1.0a1",
   "pack_type": "base",
   "store_type": "sqlite",
@@ -36,7 +37,7 @@
   "allow_new_entities": false,
   "quality_metrics": {
     "entity_count": 1374,
-    "names_count": 3507,
+    "names_count": 3519,
     "codes_count": 1374,
     "relations_count": 1374,
     "names_coverage": 0.9992721979621543,

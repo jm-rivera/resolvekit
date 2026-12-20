@@ -51,7 +51,8 @@ class BaseLinker:
         Args:
             overlay_row: Row data from overlay pack.  Code keys are looked up
                 directly; for ``"name"``, the normalised value must be stored
-                under ``overlay_row["__name__"]``.
+                under ``overlay_row["__name__"]`` as a string or a pair with a
+                fallback normalization.
             link_keys: Ordered list of keys to try.
             base_store: Store to search for matching entities.
             valid_systems: Pre-computed ``frozenset`` of accepted code systems
@@ -84,7 +85,15 @@ class BaseLinker:
                 return LinkResult.invalid_key(f"Unknown code system: {key}")
 
             if is_name_key:
-                matches = base_store.lookup_name_exact(lookup_value)
+                if isinstance(lookup_value, tuple):
+                    primary, fallback = lookup_value
+                    lookup_value = primary
+                    matches = base_store.lookup_name_exact(primary)
+                    if not matches:
+                        lookup_value = fallback
+                        matches = base_store.lookup_name_exact(fallback)
+                else:
+                    matches = base_store.lookup_name_exact(lookup_value)
             else:
                 # The overlay value was pre-normalized by the builder's normalizer
                 # before resolve_link is called, so a direct lookup is correct.

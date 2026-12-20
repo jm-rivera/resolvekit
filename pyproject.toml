@@ -1,6 +1,6 @@
 [project]
 name = "resolvekit"
-version = "0.1.13"
+version = "0.1.14"
 description = "Entity and place resolution system that maps messy place/entity strings and codes to canonical entities"
 requires-python = ">=3.12"
 
@@ -77,15 +77,15 @@ Documentation = "https://jm-rivera.github.io/resolvekit/"
 Issues = "https://github.com/jm-rivera/resolvekit/issues"
 
 [build-system]
-requires = ["uv_build>=0.11.7,<0.12.0"]
+requires = ["uv_build>=0.11.7,<0.15"]
 build-backend = "uv_build"
 
 
 [tool.uv]
-# gecko-syndata (calibration extra, dev-only) caps numpy<2 conservatively, but
-# imports nothing removed in numpy 2. Override the cap so the project resolves
-# numpy 2.x, which also has cp313 wheels for Windows.
-override-dependencies = ["numpy>=2.1"]
+# NumPy 2 provides Windows cp313 wheels. The lock keeps NumPy 2.4 because
+# Gecko's keyboard mutator uses np.chararray, which NumPy 2.5 removed.
+# Require lxml 6.1+ for the fix to CVE-2026-41066 in the workspace.
+override-dependencies = ["numpy>=2.1,<2.5", "lxml>=6.1,<7"]
 
 [tool.uv.build-backend]
 # Two classes of files are excluded from the sdist and wheel:
@@ -154,7 +154,7 @@ wheel-exclude = [
 
 [dependency-groups]
 dev = [
-    "uv-build>=0.11.7",
+    "uv-build>=0.11.7,<0.15",
     "pre-commit>=4.6.0",
     "ruff>=0.15.12",
     "ty>=0.0.32",

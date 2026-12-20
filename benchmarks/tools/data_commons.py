@@ -2,12 +2,11 @@
 
 Reads cached responses from ``benchmarks/cache/data_commons/`` when
 available; otherwise calls the live endpoint at
-``datacommons.one.org`` (the public, free ONE-hosted instance).
-No API key required.
+``datacommons.org``. Set DATA_COMMONS for public API access.
 
 The official ``datacommons-client`` library calls ``requests.post``
 without a timeout, which occasionally hangs for 150+ seconds per call
-against the ONE-hosted instance. We install a socket-level default
+against the live instance. We install a socket-level default
 timeout in ``warmup()`` so those hangs surface as errors instead of
 stalling the benchmark. Individual calls are still ~500ms when the
 endpoint is warm.
@@ -19,6 +18,7 @@ language={"en"}.
 from __future__ import annotations
 
 import contextlib
+import os
 import socket
 from pathlib import Path
 from typing import Any, ClassVar
@@ -29,7 +29,7 @@ from benchmarks.tools._util import _pkg_version
 from benchmarks.tools.jsoncache import JsonCache
 
 _DEFAULT_CACHE = Path("benchmarks/cache/data_commons")
-_DC_INSTANCE = "datacommons.one.org"
+_DC_INSTANCE = "datacommons.org"
 _DEFAULT_TIMEOUT_S = 10.0
 
 
@@ -72,7 +72,10 @@ class DataCommonsAdapter:
         # error instead of wedging the benchmark.
         socket.setdefaulttimeout(self._timeout)
         if self._client is None:
-            self._client = self._client_class(dc_instance=self._dc_instance)
+            kwargs = {"dc_instance": self._dc_instance}
+            if self._dc_instance == _DC_INSTANCE and os.getenv("DATA_COMMONS"):
+                kwargs["api_key"] = os.environ["DATA_COMMONS"]
+            self._client = self._client_class(**kwargs)
 
     def _call_live(self, query: str) -> dict[str, Any]:
         assert self._client is not None, "call warmup() first"

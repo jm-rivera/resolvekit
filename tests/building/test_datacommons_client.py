@@ -214,6 +214,8 @@ def test_client_or_raise_uses_public_instance_for_datacommons_org(
         "_load_datacommons_client_class",
         lambda: _CapturingClient,
     )
+    for key in ("DATACOMMONS_API_KEY", "DATA_COMMONS_API_KEY", "DATA_COMMONS"):
+        monkeypatch.delenv(key, raising=False)
     runtime = DataCommons(dc_instance="datacommons.org")
 
     runtime.client_or_raise()
@@ -579,3 +581,15 @@ def test_call_limited_gives_up_after_max_429_retries(
     with pytest.raises(_FakeHTTPError):
         runtime._call_limited(always_429)
     assert attempts["n"] == client_module._RATE_LIMIT_MAX_RETRIES + 1
+
+
+def test_public_key_is_scoped_to_public_instance(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("DATACOMMONS_API_KEY", raising=False)
+    monkeypatch.delenv("DATA_COMMONS_API_KEY", raising=False)
+    monkeypatch.setenv("DATA_COMMONS", "public-only")
+    assert (
+        DataCommons(dc_instance="datacommons.org")._resolved_api_key() == "public-only"
+    )
+    assert DataCommons(dc_instance="custom.example")._resolved_api_key() is None
