@@ -5,6 +5,7 @@ from __future__ import annotations
 import shutil
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from copy import copy
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
@@ -122,8 +123,10 @@ def prepare_standalone_pack(
         name = list(name)
     if isinstance(aliases, list):
         aliases = list(aliases)
-    if isinstance(codes, (list, dict)):
-        codes = codes.copy()
+    if isinstance(codes, dict):
+        codes = dict(codes.items())
+    elif isinstance(codes, list):
+        codes = list(codes)
     if isinstance(attrs, list):
         attrs = list(attrs)
 
@@ -219,9 +222,13 @@ def prepare_augment_pack(
     # Capture options before consulting the backend or reading rows.
     link_on = list(link_on)
     if columns is not None:
-        columns = dict(columns)
-    if isinstance(add_codes, (list, dict)):
-        add_codes = add_codes.copy()
+        # Preserve custom column lookup semantics (e.g. case-insensitive keys).
+        captured = copy(columns)
+        columns = captured if captured is not columns else dict(columns)
+    if isinstance(add_codes, dict):
+        add_codes = dict(add_codes.items())
+    elif isinstance(add_codes, list):
+        add_codes = list(add_codes)
     if isinstance(add_aliases, list):
         add_aliases = list(add_aliases)
     if isinstance(add_attrs, list):

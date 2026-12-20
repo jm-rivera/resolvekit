@@ -13,6 +13,11 @@ from resolvekit.core.byod.result import AugmentResult
 from resolvekit.core.store import EntityStore
 
 
+class _AliasedMapping(dict[str, str]):
+    def copy(self) -> dict[str, str]:
+        return self
+
+
 class _Rows:
     def __init__(self, row: dict[str, str], mutate: Callable[[], None]) -> None:
         self.row = row
@@ -102,7 +107,7 @@ def test_from_records_row_callback_preserves_code_mapping(
 ) -> None:
     monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path))
     row = {"primary": "A1", "other": "B2", "alias": "Sunbird"}
-    codes = {"sku": "primary"}
+    codes = _AliasedMapping(sku="primary")
 
     def import_records(data: object) -> Resolver:
         return Resolver.from_records(
@@ -155,13 +160,13 @@ def test_from_records_row_callback_preserves_option_lists() -> None:
         assert resolver.resolve("A1", from_system="sku", to="color") == "red"
 
 
-@pytest.mark.parametrize("hook", ["store_for_domain", "code_systems"])
+@pytest.mark.parametrize("hook", ["store_for_domain", "code_systems", "descriptor"])
 def test_augment_store_callbacks_preserve_options(
     hook: str, base: Resolver, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     link_on = ["sku"]
     columns = {"sku": "primary"}
-    add_codes = {"extra": "code"}
+    add_codes = _AliasedMapping(extra="code")
     add_aliases = ["alias"]
     add_attrs = ["color"]
 
@@ -184,7 +189,14 @@ def test_augment_store_callbacks_preserve_options(
         mutate()
         return get_systems()
 
-    if hook == "store_for_domain":
+    if hook == "descriptor":
+
+        def bind(_resolver: Resolver) -> Callable[[str], EntityStore]:
+            mutate()
+            return lambda domain: store
+
+        monkeypatch.setattr(Resolver, "store_for_domain", property(bind))
+    elif hook == "store_for_domain":
         monkeypatch.setattr(base, hook, store_for_domain)
     else:
         monkeypatch.setattr(store, hook, code_systems)
@@ -211,3 +223,22 @@ def test_augment_store_callbacks_preserve_options(
         assert report.linked == 1
         assert child.resolve_id("Sunbird") == "custom/copper"
         assert child.resolve("C3", from_system="extra", to="color") == "red"
+
+
+def test_snapshot_preserves_column_lookup_and_code_iteration(base: Resolver) -> None:
+    class Columns(dict[str, str]):
+        def get(self, key: str, default: str | None = None) -> str | None:  # ty: ignore[invalid-method-override]
+            return super().get(key.upper(), default)
+
+    class Codes(list[str]):
+        def __iter__(self) -> Iterator[str]:
+            return (code.lower() for code in super().__iter__())
+
+    with base.augment(
+        [{"primary": "A1", "extra": "X1"}],
+        link_on=["sku"],
+        columns=Columns(SKU="primary"),
+        add_codes=Codes(["EXTRA"]),
+        cache=False,
+    ) as child:
+        assert child.resolve_id("X1", from_system="extra") == "custom/copper"
