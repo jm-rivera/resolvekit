@@ -13,6 +13,15 @@ def file_generation(stat: os.stat_result) -> tuple[int, int, int, int, int]:
     return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
 
 
+def _database_generation(path: Path) -> tuple[int, int, int, int, int]:
+    # Windows path stat and descriptor fstat need not describe the device
+    # and timestamps identically. Compare like with like at every check.
+    if not _RELIABLE_CTIME:
+        with path.open("rb") as stream:
+            return file_generation(os.fstat(stream.fileno()))
+    return file_generation(path.stat())
+
+
 def _require_finalized(path: Path) -> None:
     for suffix in ("-wal", "-journal"):
         sidecar = path.with_name(path.name + suffix)
@@ -54,7 +63,7 @@ class SQLiteSnapshot:
         mount_path = path.absolute()
         path = mount_path.resolve(strict=True)
         _require_finalized(path)
-        generation = file_generation(path.stat())
+        generation = _database_generation(path)
         # Windows ctime currently means creation time. Stat cannot identify
         # an in-place, same-size replacement with a restored mtime there.
         read_digest = _memoized_digest if _RELIABLE_CTIME else _read_verified_digest
@@ -71,7 +80,7 @@ class SQLiteSnapshot:
         _require_finalized(self.path)
         try:
             target = self._mount_path.resolve(strict=True)
-            generation = file_generation(self.path.stat())
+            generation = _database_generation(self.path)
         except FileNotFoundError as exc:
             raise ValueError(
                 f"SQLite artifact changed since verification: {self.path}"
