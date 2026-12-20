@@ -359,7 +359,7 @@ def _run_build(
                 legacy_name_norm = builder._normalizer.normalize_name(canonical_name)
                 name_value_norm = canonical_name_norm
                 if legacy_name_norm != canonical_name_norm:
-                    name_value_norm = (legacy_name_norm, canonical_name_norm)
+                    name_value_norm = (canonical_name_norm, legacy_name_norm)
 
         # Keep the first spelling of each normalized alias.
         aliases_by_norm: dict[str, str] = {}

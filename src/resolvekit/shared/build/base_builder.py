@@ -132,6 +132,7 @@ class BaseDataPackBuilder:
             INSERT INTO names (
                 entity_id, name_kind, value, value_norm, lang, script, is_preferred
             ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(entity_id, name_kind, value_norm, lang, script) DO NOTHING
             """,
             (
                 entity_id,

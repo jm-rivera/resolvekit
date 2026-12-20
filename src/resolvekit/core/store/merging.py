@@ -136,6 +136,16 @@ class MergingCompositeStore(EntityStore):
             for i, store in enumerate(self._stores)
         )
 
+    def lookup_overlay_name_exact(
+        self, value_norm: str, name_kinds: set[str] | None = None
+    ) -> list[str]:
+        """Return names supplied by overlays, respecting their entity policies."""
+        return self._merge_ids_indexed(
+            (i, store.lookup_name_exact(value_norm, name_kinds))
+            for i, store in enumerate(self._stores)
+            if self._overlay_policies[i] is not None
+        )
+
     def search_fulltext(
         self,
         query_norm: str,

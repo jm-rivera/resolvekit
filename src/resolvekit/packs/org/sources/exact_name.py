@@ -8,6 +8,8 @@ from resolvekit.core.model import (
     GenerationContext,
     ReasonCode,
 )
+from resolvekit.core.store.merging import MergingCompositeStore
+from resolvekit.core.util.iso_codes import iso3_to_iso2
 
 
 class OrgExactNameSource(CandidateSource):
@@ -41,19 +43,34 @@ class OrgExactNameSource(CandidateSource):
             if matches:
                 break
 
+        overlay_aliases = None
         for eid in ctx.store.lookup_name_exact(text_norm, name_kinds={"alias"}):
             # National agency abbreviations are scoped to a donor. A bare
             # "IN" or "DC" cannot identify Innovation Norway or Dubai Cares.
             # Keep BYOD aliases and multilateral acronyms available globally.
             if eid.startswith("org/oecd:agency:"):
                 donor = eid.split(":")[2]
+                country = (ctx.context.country or "").upper()
+                matches_donor = (
+                    country == donor
+                    or country == iso3_to_iso2(donor)
+                    or f"country/{donor}" in (ctx.context.parent_ids or ())
+                )
                 if text_norm.isdecimal() or (
-                    donor.isalpha()
-                    and len(text_norm) <= 3
-                    and not ctx.context.country
-                    and not ctx.context.parent_ids
+                    donor.isalpha() and len(text_norm) <= 3 and not matches_donor
                 ):
-                    continue
+                    if overlay_aliases is None:
+                        overlay_aliases = (
+                            set(
+                                ctx.store.lookup_overlay_name_exact(
+                                    text_norm, {"alias"}
+                                )
+                            )
+                            if isinstance(ctx.store, MergingCompositeStore)
+                            else set()
+                        )
+                    if eid not in overlay_aliases:
+                        continue
             matches.setdefault(eid, ("alias", 0.95))
 
         evidence = [

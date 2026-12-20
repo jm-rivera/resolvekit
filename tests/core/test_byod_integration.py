@@ -617,3 +617,44 @@ class TestFromRecordsOrgDomain:
             assert (
                 augmented.resolve("CAF", as_result=True).entity_id == "org/foundation"
             )
+
+    def test_exact_name_precedes_legacy_suffix_match(self) -> None:
+        with (
+            Resolver.from_records(
+                [{"id": "bare", "name": "Acme"}, {"id": "inc", "name": "Acme Inc."}],
+                domain="org",
+                name="name",
+                id="id",
+                cache=False,
+            ) as base,
+            base.augment(
+                [{"label": ["Acme Inc.", "Telltale"]}],
+                link_on=["name"],
+                add_aliases="label",
+                on_miss="error",
+                cache=False,
+            ) as augmented,
+        ):
+            assert augmented.resolve("Telltale", as_result=True).entity_id == "org/inc"
+
+    def test_duplicate_alias_across_rows_and_augmentations(self) -> None:
+        records = [
+            {"id": "one", "name": "Foundation", "alias": alias}
+            for alias in ("C&A", "CA")
+        ]
+        with Resolver.from_records(
+            records, domain="org", name="name", id="id", aliases="alias", cache=False
+        ) as resolver:
+            result = resolver.resolve("CA", as_result=True, include_entity=True)
+            assert result.entity_id == "org/one"
+            assert result.entity is not None
+            assert [n.value for n in result.entity.names if n.kind == "alias"] == [
+                "C&A"
+            ]
+            with resolver.augment(
+                [{"label": ["Foundation", name]} for name in ("X&YZ", "XYZ")],
+                link_on=["name"],
+                add_aliases="label",
+                cache=False,
+            ) as augmented:
+                assert augmented.resolve("XYZ", as_result=True).entity_id == "org/one"
