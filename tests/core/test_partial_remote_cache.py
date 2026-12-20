@@ -22,8 +22,10 @@ from pathlib import Path
 
 import pytest
 
+from resolvekit import Resolver
 from resolvekit.core.api.loading import module_catalog
 from resolvekit.core.datapack import DataPackMetadata, LoadedDataPack
+from resolvekit.core.errors import DataPackNotAvailableError
 
 
 def _metadata(
@@ -54,6 +56,24 @@ def _metadata(
             ),
         }
     return DataPackMetadata(**kwargs)
+
+
+def test_from_datapacks_preflight_skips_uncached_excluded_domain(
+    tmp_path, monkeypatch, geo_test_datapack
+):
+    monkeypatch.setenv("RESOLVEKIT_OFFLINE", "1")
+    monkeypatch.setattr("resolvekit.core.remote.is_cached", lambda metadata: False)
+    remote = tmp_path / "uncached"
+    remote.mkdir()
+    _metadata("org.remote", distribution="remote").to_file(remote / "metadata.json")
+
+    with Resolver.from_datapacks(
+        datapack_paths=[remote, geo_test_datapack], domains=["geo"], warm=False
+    ) as resolver:
+        assert resolver.domains == ["geo"]
+
+    with pytest.raises(DataPackNotAvailableError, match=r"org\.remote"):
+        Resolver.from_datapacks(datapack_paths=[remote, geo_test_datapack], warm=False)
 
 
 @pytest.fixture()

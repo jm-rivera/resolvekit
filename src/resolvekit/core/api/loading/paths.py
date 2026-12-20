@@ -1,5 +1,4 @@
-"""Datapack path resolution, domain normalization, router construction, and the
-``_build_resolver_from_paths`` orchestrator.
+"""Domain normalization, router construction, and resolver assembly.
 
 This is the top-level module in the loading subpackage — it imports from its
 siblings (pack_loader, store_builder, module_catalog) and orchestrates the
@@ -9,9 +8,7 @@ full construction sequence.
 from __future__ import annotations
 
 import logging
-from collections import defaultdict
 from contextlib import ExitStack
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from resolvekit.core.engine import (
@@ -27,6 +24,8 @@ from resolvekit.core.model import ResolutionResult
 from resolvekit.core.util.normalization import TextNormalizer
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from resolvekit.core.api.resolver import Resolver
     from resolvekit.core.store.sqlite import SQLiteTuning
     from resolvekit.core.util.sentinel import SentinelBlocklist
@@ -77,28 +76,6 @@ def _build_router(
         return AutoRouter(available_packs=available_packs, pack_hints=pack_hints)
 
 
-def _resolve_datapack_path(path_or_name: str | Path) -> Path:
-    """Resolve an explicit datapack path to a filesystem path."""
-    p = Path(path_or_name)
-
-    # Path objects are always treated as filesystem paths
-    if isinstance(path_or_name, Path):
-        return p
-
-    if p.is_dir() and (p / "metadata.json").is_file():
-        return p
-
-    raise FileNotFoundError(
-        f"Explicit datapack path not found or missing metadata.json: {path_or_name}. "
-        "Use Resolver.from_modules() for installed module discovery."
-    )
-
-
-def _expand_datapack_input(path_or_name: str | Path) -> list[Path]:
-    """Normalize a datapack input to a single explicit datapack directory."""
-    return [_resolve_datapack_path(path_or_name)]
-
-
 def _build_resolver_from_paths(
     *,
     cls: type[Resolver],
@@ -142,23 +119,15 @@ def _build_resolver_from_paths(
     _validate_overlay_relationships(overlay_packs, base_packs, pack_filter)
 
     with ExitStack() as cleanup:
-        # A domain without a registered factory can be released independently.
-        domain_cleanup = defaultdict(lambda: cleanup.enter_context(ExitStack()))
-
-        (
-            domain_stores,
-            domain_primary_loaded,
-            domain_overlay_policies,
-            domain_all_base_loaded,
-        ) = _build_domain_stores(
+        domains = _build_domain_stores(
             base_packs,
             overlay_packs,
             pack_filter,
+            cleanup=cleanup,
             sqlite_tuning=sqlite_tuning,
-            domain_cleanup=domain_cleanup,
         )
         available_packs, pack_profiles, pack_normalizers_for_merge = (
-            _create_pack_instances(domain_primary_loaded, domain_all_base_loaded)
+            _create_pack_instances(domains)
         )
 
         if not available_packs:
@@ -167,14 +136,11 @@ def _build_resolver_from_paths(
                 f"Filter: {pack_filter or 'none'}, paths: {datapack_paths}"
             )
 
-        for pack_id in domain_stores.keys() - available_packs.keys():
-            domain_cleanup[pack_id].close()
+        for pack_id in domains.keys() - available_packs.keys():
+            domains[pack_id].cleanup.close()
 
         stores = _build_final_stores(
-            domain_stores,
-            available_packs,
-            pack_normalizers_for_merge,
-            domain_overlay_policies,
+            domains, available_packs, pack_normalizers_for_merge
         )
 
         pack_hints = {}
@@ -206,14 +172,11 @@ def _build_resolver_from_paths(
         )
 
         loaded_modules = {
-            pack_id: list(modules)
-            for pack_id, modules in domain_all_base_loaded.items()
-            if pack_id in available_packs
+            pack_id: list(domains[pack_id].bases) for pack_id in available_packs
         }
 
         # Capture the loaded overlay packs so the Resolver can carry them forward
-        # into chained augment() calls — prior overlays would otherwise be dropped
-        # because domain_all_base_loaded contains only base packs.
+        # into chained augment() calls.
         loaded_overlays = list(overlay_packs.values())
 
         resolver = cls(

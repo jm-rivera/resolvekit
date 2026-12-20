@@ -7,13 +7,17 @@ loaded datapack metadata into live ``DomainPack`` instances.
 from __future__ import annotations
 
 import inspect
-from typing import Any
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any
 
 from resolvekit.core.datapack import LoadedDataPack
 from resolvekit.core.errors import IncompatibleFeatureSchemaError
 from resolvekit.core.linking import Normalizer
 from resolvekit.core.registry import DomainPack, get_pack_factory
 from resolvekit.core.util.normalization import NormalizationProfile
+
+if TYPE_CHECKING:
+    from resolvekit.core.api.loading.store_builder import _DomainStores
 
 _DOMAIN_ARTIFACT_PARAMS: dict[str, str] = {
     "calibrator": "calibrator_path",
@@ -24,7 +28,7 @@ _DOMAIN_ARTIFACT_PARAMS: dict[str, str] = {
 def _create_pack_instance(
     pack_factory: type,
     loaded: Any,
-    all_loaded: list[Any] | None = None,
+    all_loaded: Sequence[LoadedDataPack] | None = None,
 ) -> Any:
     """Create pack instance, passing artifact paths for accepted parameters.
 
@@ -140,8 +144,7 @@ def _validate_feature_schema(pack: DomainPack, loaded: LoadedDataPack) -> None:
 
 
 def _create_pack_instances(
-    domain_primary_loaded: dict[str, LoadedDataPack],
-    domain_all_base_loaded: dict[str, list[LoadedDataPack]] | None = None,
+    domains: dict[str, _DomainStores],
 ) -> tuple[
     dict[str, DomainPack], dict[str, NormalizationProfile], dict[str, Normalizer]
 ]:
@@ -150,13 +153,13 @@ def _create_pack_instances(
     pack_profiles: dict[str, NormalizationProfile] = {}
     pack_normalizers_for_merge: dict[str, Normalizer] = {}
 
-    for pack_id, loaded in domain_primary_loaded.items():
+    for pack_id, domain in domains.items():
         pack_factory = get_pack_factory(pack_id)
         if pack_factory is None:
             continue
 
-        all_loaded = (domain_all_base_loaded or {}).get(pack_id)
-        pack = _create_pack_instance(pack_factory, loaded, all_loaded=all_loaded)
+        loaded = domain.bases[0]
+        pack = _create_pack_instance(pack_factory, loaded, all_loaded=domain.bases)
         _validate_feature_schema(pack, loaded)
         available_packs[pack_id] = pack
 

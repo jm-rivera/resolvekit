@@ -10,7 +10,6 @@ import logging
 from collections import deque
 from pathlib import Path
 
-from resolvekit.core.api.loading.paths import _expand_datapack_input
 from resolvekit.core.datapack import DataPackMetadata, LoadedDataPack
 from resolvekit.core.errors import (
     DataModuleNotFoundError,
@@ -23,6 +22,28 @@ from resolvekit.core.module_registry import list_available_modules
 from resolvekit.core.overlay_loader import OverlayLoader
 
 logger = logging.getLogger(__name__)
+
+
+def _resolve_datapack_path(path_or_name: str | Path) -> Path:
+    """Resolve an explicit datapack path to a filesystem path."""
+    p = Path(path_or_name)
+
+    # Path objects are always treated as filesystem paths
+    if isinstance(path_or_name, Path):
+        return p
+
+    if p.is_dir() and (p / "metadata.json").is_file():
+        return p
+
+    raise FileNotFoundError(
+        f"Explicit datapack path not found or missing metadata.json: {path_or_name}. "
+        "Use Resolver.from_modules() for installed module discovery."
+    )
+
+
+def _expand_datapack_input(path_or_name: str | Path) -> list[Path]:
+    """Normalize a datapack input to a single explicit datapack directory."""
+    return [_resolve_datapack_path(path_or_name)]
 
 
 def _ensure_remote_data_available(

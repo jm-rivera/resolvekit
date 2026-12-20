@@ -5,8 +5,10 @@ Re-exports the symbols that sibling API modules need to reach by short name.
 
 from resolvekit.core.api.loading.module_catalog import (
     _ensure_remote_data_available,
+    _expand_datapack_input,
     _load_and_separate_datapacks,
     _module_data_locally_available,
+    _resolve_datapack_path,
     _resolve_requested_module_paths,
     _validate_module_dependencies,
     _validate_overlay_relationships,
@@ -19,10 +21,8 @@ from resolvekit.core.api.loading.pack_loader import (
 from resolvekit.core.api.loading.paths import (
     _build_resolver_from_paths,
     _build_router,
-    _expand_datapack_input,
     _normalize_domain,
     _resolution_error,
-    _resolve_datapack_path,
 )
 from resolvekit.core.api.loading.store_builder import (
     _build_domain_stores,
