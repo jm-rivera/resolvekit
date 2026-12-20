@@ -117,6 +117,16 @@ def prepare_standalone_pack(
                 "Pass an explicit namespace= if you want a different entity-ID prefix."
             ) from None
 
+    # Row adapters may run user code before schema inference.
+    if isinstance(name, list):
+        name = list(name)
+    if isinstance(aliases, list):
+        aliases = list(aliases)
+    if isinstance(codes, (list, dict)):
+        codes = codes.copy()
+    if isinstance(attrs, list):
+        attrs = list(attrs)
+
     records = read_records(data)
 
     # Inference hints for known code systems come from the domain's linker.
@@ -205,6 +215,17 @@ def prepare_augment_pack(
             "a single-domain base — pass a domain-filtered resolver"
         )
     domain = loaded_domains[0]
+
+    # Capture options before consulting the backend or reading rows.
+    link_on = list(link_on)
+    if columns is not None:
+        columns = dict(columns)
+    if isinstance(add_codes, (list, dict)):
+        add_codes = add_codes.copy()
+    if isinstance(add_aliases, list):
+        add_aliases = list(add_aliases)
+    if isinstance(add_attrs, list):
+        add_attrs = list(add_attrs)
 
     store = store_for_domain(domain)
     available_systems = store.code_systems()
