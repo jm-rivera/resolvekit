@@ -1,5 +1,6 @@
 """DataPack loading and management."""
 
+import errno
 import hashlib
 import importlib.metadata
 import json
@@ -556,7 +557,9 @@ class DataPackLoader:
             absolute_path = artifact_path.absolute()
             try:
                 generation = file_generation(absolute_path.stat())
-            except (FileNotFoundError, NotADirectoryError) as exc:
+            except OSError as exc:
+                if exc.errno not in (errno.ENOENT, errno.ENOTDIR, errno.ELOOP):
+                    raise
                 raise FileNotFoundError(
                     f"Artifact '{artifact_type}' not found: {artifact_path}"
                 ) from exc

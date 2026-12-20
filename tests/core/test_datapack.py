@@ -157,7 +157,13 @@ class TestDataPackLoader:
         with pytest.raises(FileNotFoundError, match=r"entities\.sqlite"):
             DataPackLoader().load(tmp_path)
 
-    def test_validates_declared_artifacts(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize("loop", [False, True])
+    def test_validates_declared_artifacts(self, tmp_path: Path, loop: bool) -> None:
+        if loop:
+            try:
+                (tmp_path / "missing.txt").symlink_to("missing.txt")
+            except (OSError, NotImplementedError):
+                pytest.skip("symlinks unavailable")
         (tmp_path / "metadata.json").write_text(
             json.dumps(
                 _base_metadata(
