@@ -8,7 +8,6 @@ and offline-safe.
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Generator
 from pathlib import Path
 
 import pytest
@@ -18,23 +17,6 @@ from resolvekit.core.parse.automaton import PackAutomaton
 from resolvekit.core.store.sqlite import SQLiteEntityStore
 from resolvekit.packs.geo.pack import GEO_NORMALIZATION_PROFILE
 from resolvekit.packs.org.pack import ORG_NORMALIZATION_PROFILE
-
-# ---------------------------------------------------------------------------
-# Bundled geo countries store path
-# ---------------------------------------------------------------------------
-
-_COUNTRIES_DB = (
-    Path(__file__).parent.parent.parent
-    / "src/resolvekit/_data/geo/countries/entities.sqlite"
-)
-
-
-@pytest.fixture
-def countries_store() -> Generator[SQLiteEntityStore, None, None]:
-    """Open the bundled countries store (read-only)."""
-    store = SQLiteEntityStore(_COUNTRIES_DB)
-    yield store
-    store.close()
 
 
 @pytest.fixture
