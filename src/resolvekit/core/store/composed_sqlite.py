@@ -49,7 +49,7 @@ from resolvekit.core.store.sqlite_helpers import (
 logger = logging.getLogger(__name__)
 
 # Bump this when composition logic or schema changes incompatibly.
-CACHE_FORMAT_VERSION = "1"
+CACHE_FORMAT_VERSION = "2"
 
 # Sub-directory inside the resolvekit cache dir for composed DBs.
 _COMPOSED_SUBDIR = "composed"
@@ -220,7 +220,10 @@ def _build_composed_db(
             conn.execute(
                 "CREATE TABLE composed_sources(entity_id TEXT PRIMARY KEY, module_id TEXT NOT NULL)"
             )
-            for index, loaded in enumerate(loaded_packs):
+            # Match the cache key's module ordering so cold builds are equivalent
+            # even when input order differs. Insertion order affects FTS ties.
+            ordered_packs = sorted(loaded_packs, key=lambda pack: pack.module_id)
+            for index, loaded in enumerate(ordered_packs):
                 alias = f"src_{index}"
                 with attached_db(conn, alias=alias, db_path=loaded.db_path):
                     _copy_attached_module(

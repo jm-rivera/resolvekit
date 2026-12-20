@@ -242,7 +242,12 @@ class TestResolveRequestedModulePaths:
         resolved = module_catalog._resolve_requested_module_paths(
             ["geo.cities", "geo.countries"]
         )
-        assert set(resolved) == {"geo.cities", "geo.countries"}
+        reversed_request = module_catalog._resolve_requested_module_paths(
+            ["geo.countries", "geo.cities"]
+        )
+        assert (
+            list(resolved) == list(reversed_request) == ["geo.cities", "geo.countries"]
+        )
 
     def test_auto_mode_skips_uncached_remote_modules(self, fake_registry):
         fake_registry(
