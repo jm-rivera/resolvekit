@@ -19,6 +19,7 @@ from resolvekit.core.module_registry import _reset_manifest_cache
 @pytest.fixture(autouse=True)
 def empty_manifest(
     monkeypatch: pytest.MonkeyPatch,
+    request: pytest.FixtureRequest,
 ) -> Generator[None, None, None]:
     """Make manifest discovery return no entries for every test.
 
@@ -27,6 +28,10 @@ def empty_manifest(
     cache is cleared at fixture teardown so the next test starts with a
     fresh parser state regardless of how the current one mutated it.
     """
+    if request.node.get_closest_marker("requires_remote_data"):
+        yield
+        _reset_manifest_cache()
+        return
     monkeypatch.setattr(
         "resolvekit.core.module_registry._iter_manifest_modules",
         lambda: iter(()),

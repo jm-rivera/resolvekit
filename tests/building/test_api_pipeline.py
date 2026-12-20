@@ -517,7 +517,16 @@ def make_org_family_entities() -> dict[str, dict[str, Any]]:
 
 
 def patch_adapters(monkeypatch, adapter_by_domain: dict[str, StaticAdapter]) -> None:
-    """Patch adapter registry used by BuildContext."""
+    """Use only the synthetic fixtures in pipeline tests."""
+    # Avoid network and large external snapshots for static builds.
+    monkeypatch.setattr(
+        "resolvekit.calibration.adapters.multilingual_names.generate_name_rows",
+        lambda *, store: [],
+    )
+    monkeypatch.setattr(
+        "resolvekit.builder.country_geonames_aliases._load_geoname_to_iso2",
+        lambda cache_dir: {},
+    )
     monkeypatch.setattr(
         building_pipeline,
         "build_adapter_registry",
@@ -2160,3 +2169,19 @@ def test_release_data_records_first_module_in_ledger_on_partial_failure(
     assert len(all_releases) >= 1, (
         "At least one module must be in the ledger after a partial failure"
     )
+
+
+def test_release_gzip_has_stable_header(tmp_path: Path) -> None:
+    import gzip
+
+    from scripts.release.release_data import _gzip_file
+
+    source = tmp_path / "entities.sqlite"
+    target = tmp_path / "entities.sqlite.gz"
+    source.write_bytes(b"pack data")
+    _gzip_file(source, target)
+    first = target.read_bytes()
+    assert first[4:8] == bytes(4)
+    assert gzip.decompress(first) == source.read_bytes()
+    _gzip_file(source, target)
+    assert first == target.read_bytes()

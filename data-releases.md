@@ -368,12 +368,10 @@ Then re-add it to the module's `metadata.json` under `artifacts` and
 
 Re-run step 3 (`sync_manifest`) and step 4 (`verify_bundled_data`).
 
-**Gzip hashes differ between two runs of the same CalVer.** Expected.
-`gzip.open` embeds the current timestamp in the header by default, so
-`gz_sha256` shifts on every re-run even with identical decompressed
-content. Always re-stage assets from the most recent `release_data` run
-before uploading — the metadata's hashes are what runtime verifies
-against.
+**Gzip hashes differ between runs.** Release compression uses a zero
+timestamp and level 6. Check the source bytes, asset name and compression
+library version. Upload the files from the same run as the staged metadata
+so the compressed and unpacked checksums both match.
 
 **Pre-commit hook auto-fix conflicts with unstaged WIP.** Pre-commit
 stashes unstaged changes before running hooks; if a hook then modifies
