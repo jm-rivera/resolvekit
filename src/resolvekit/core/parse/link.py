@@ -170,7 +170,7 @@ def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-
     if is_denied(hit.surface) and not (hit.surface.isascii() and hit.surface.isupper()):
         return _dropped("deny_list")
 
-    # Case-sensitive code channel: code-shaped patterns (all-caps aliases) are
+    # Case-sensitive code channel: code-shaped patterns (short single-case aliases) are
     # admitted only when the surface is all-uppercase ASCII.  "AND" (Andorra) →
     # admitted; "and" / "And" → code_case_mismatch.  The deny-list owns function
     # words; the code channel owns ISO/org acronyms.
