@@ -293,7 +293,11 @@ def test_ranked_best_preserves_the_bulk_raw_decision(
     assert hydration == [("geo", "country/FRA")]
 
 
-def test_explicit_lookup_honors_deadline(countries: Resolver) -> None:
+def test_explicit_lookup_honors_deadline(
+    countries: Resolver, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Simulate both clock reads landing in a single tick on Windows.
+    monkeypatch.setattr("time.monotonic", lambda: 10.0)
     scalar = countries.resolve("FR", from_system="iso2", timeout=1e-12)
     assert scalar.status is ResolutionStatus.ERROR
     assert scalar.reasons == (ReasonCode.TIMEOUT,)

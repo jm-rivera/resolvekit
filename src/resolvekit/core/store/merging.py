@@ -6,7 +6,7 @@ import re
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from datetime import date
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING, TypeVar, cast
 
 from resolvekit.core.merge import EntityMerger
 from resolvekit.core.model import EntityRecord
@@ -293,11 +293,16 @@ class MergingCompositeStore(EntityStore):
         entity_type_prefixes: frozenset[str] | None = None,
         with_name_meta: bool = False,
     ) -> Iterator[tuple[str, str]] | Iterator[tuple[str, str, str, str]]:
-        return self._name_rows(
-            lambda store, include, _: store.iter_names(
-                entity_type_prefixes=include, with_name_meta=with_name_meta
+        # All stores receive the same with_name_meta flag, so every row
+        # in this iterator has the same shape.
+        return cast(
+            "Iterator[tuple[str, str]] | Iterator[tuple[str, str, str, str]]",
+            self._name_rows(
+                lambda store, include, _: store.iter_names(
+                    entity_type_prefixes=include, with_name_meta=with_name_meta
+                ),
+                entity_type_prefixes,
             ),
-            entity_type_prefixes,
         )
 
     def iter_suggest_names(

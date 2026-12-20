@@ -322,27 +322,20 @@ def test_org_gap_lowercase_dropped(org_gap_resolver: Resolver) -> None:
 # Bundled data e2e — Kenya and Somalia (automaton-level, no full Resolver)
 # ---------------------------------------------------------------------------
 
-_COUNTRIES_DB = (
-    Path(__file__).parent.parent.parent
-    / "src/resolvekit/_data/geo/countries/entities.sqlite"
-)
-
 
 @pytest.fixture(scope="module")
-def bundled_countries_automaton() -> object:
+def bundled_countries_automaton(countries_store) -> object:
     """PackAutomaton built from the bundled countries store (offline-safe).
 
     Uses the store directly to avoid the multi-pack dependency check that
     `Resolver.from_datapacks` enforces.  Returns the automaton object.
     """
     from resolvekit.core.parse.automaton import PackAutomaton
-    from resolvekit.core.store.sqlite import SQLiteEntityStore
     from resolvekit.packs.geo.pack import GEO_NORMALIZATION_PROFILE
     from resolvekit.packs.geo.sources.symspell import _SMALL_ENTITY_TYPE_PREFIXES
 
-    store = SQLiteEntityStore(_COUNTRIES_DB)
     automaton = PackAutomaton(
-        store=store,
+        store=countries_store,
         profile=GEO_NORMALIZATION_PROFILE,
         pack_id="geo",
         small_prefixes=_SMALL_ENTITY_TYPE_PREFIXES,
