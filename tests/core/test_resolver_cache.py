@@ -6,7 +6,9 @@ modules.
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from threading import Event
 from typing import Any
 
 from resolvekit.core.api.cache import CacheInfo, _QueryCache
@@ -15,6 +17,7 @@ from resolvekit.core.engine.interfaces import PipelineResult
 from resolvekit.core.model import (
     EntityRecord,
     Query,
+    ReasonCode,
     ResolutionContext,
     ResolutionResult,
     ResolutionStatus,
@@ -137,6 +140,17 @@ class TestCacheOn:
         assert info.misses == 2
         assert info.hits == 0
 
+    def test_equal_valued_attributes_of_different_types_have_distinct_entries(
+        self,
+    ) -> None:
+        resolver, backend = _make_resolver(cache_size=8)
+        for value in (True, 1, 1.0, False, 0, 0.0):
+            context = ResolutionContext(attributes={"flag": value})
+            resolver.resolve("France", context=context)
+            resolver.resolve("France", context=context)
+        assert backend.call_count == 6
+        assert resolver.diagnostics.cache.info() == CacheInfo(6, 6, 8, 6)
+
     def test_same_context_object_gives_cache_hit(self) -> None:
         resolver, backend = _make_resolver(cache_size=128)
         ctx = ResolutionContext()
@@ -170,6 +184,78 @@ class TestCacheOn:
         assert info is not None
         assert info.misses == 1
         assert backend.call_count == 2  # called again after clear
+
+    def test_in_flight_miss_cannot_publish_after_clear(self) -> None:
+        cache = _QueryCache(maxsize=8)
+        computing, release = Event(), Event()
+        france = ResolutionResult(
+            status=ResolutionStatus.RESOLVED, entity_id="country/FRA"
+        )
+        italy = ResolutionResult(
+            status=ResolutionStatus.RESOLVED, entity_id="country/ITA"
+        )
+
+        def blocked_miss() -> ResolutionResult:
+            computing.set()
+            assert release.wait(5)
+            return france
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            miss = pool.submit(
+                cache.get_or_call,
+                raw_text="France",
+                context=None,
+                domains=None,
+                inner=blocked_miss,
+            )
+            try:
+                assert computing.wait(5)
+                pool.submit(cache.clear).result(timeout=5)
+                assert cache.info() == CacheInfo(0, 0, 8, 0)
+                assert (
+                    cache.get_or_call(
+                        raw_text="Italy",
+                        context=None,
+                        domains=None,
+                        inner=lambda: italy,
+                    ).entity_id
+                    == "country/ITA"
+                )
+            finally:
+                release.set()
+            assert miss.result(timeout=5).entity_id == "country/FRA"
+        assert cache.info() == CacheInfo(0, 1, 8, 1)
+
+    def test_error_result_is_retried(self) -> None:
+        resolver, backend = _make_resolver(cache_size=8)
+        backend.result = ResolutionResult(
+            status=ResolutionStatus.ERROR, reasons=(ReasonCode.STORE_ERROR,)
+        )
+        assert resolver.resolve("France").status == ResolutionStatus.ERROR
+        assert resolver.diagnostics.cache.info() == CacheInfo(0, 1, 8, 0)
+        backend.result = ResolutionResult(
+            status=ResolutionStatus.RESOLVED, entity_id="country/FRA"
+        )
+        assert resolver.resolve("France").entity_id == "country/FRA"
+        assert resolver.resolve("France").entity_id == "country/FRA"
+        assert resolver.diagnostics.cache.info() == CacheInfo(1, 2, 8, 1)
+
+    def test_backend_hydrated_result_is_not_cached(self) -> None:
+        resolver, backend = _make_resolver(cache_size=8)
+        backend.result = ResolutionResult(
+            status=ResolutionStatus.RESOLVED,
+            entity_id="country/FRA",
+            entity=EntityRecord(
+                entity_id="country/FRA",
+                entity_type="geo.country",
+                canonical_name="France",
+                canonical_name_norm="france",
+            ),
+        )
+        assert resolver.resolve("France").entity is not None
+        assert resolver.resolve("France").entity is not None
+        assert backend.call_count == 2
+        assert resolver.diagnostics.cache.info() == CacheInfo(0, 2, 8, 0)
 
     def test_include_entity_bypasses_cache(self) -> None:
         resolver, backend = _make_resolver(cache_size=128)
@@ -262,17 +348,15 @@ class TestCacheInfoTyping:
 
 
 class TestCacheKeyPostNormalization:
-    def test_whitespace_variants_share_cache_entry(self) -> None:
-        """Whitespace-trimmed raw text means whitespace-variant inputs share entries."""
+    def test_whitespace_variants_have_separate_cache_entries(self) -> None:
         backend = _FakeBackend()
         resolver = Resolver(backend, cache_size=128)
         resolver.resolve("Italy")
         resolver.resolve("  Italy  ")
-        # Both strip to "Italy", so backend should be called only once.
-        info = resolver.diagnostics.cache.info()
-        assert info is not None
-        assert backend.call_count == 1
-        assert info.hits == 1
+        resolver.resolve("Italy")
+        resolver.resolve("  Italy  ")
+        assert backend.call_count == 2
+        assert resolver.diagnostics.cache.info() == CacheInfo(2, 2, 128, 2)
 
     def test_case_variants_get_distinct_cache_entries(self) -> None:
         """Cache key preserves case so source decisions on raw casing don't collide.
@@ -305,13 +389,14 @@ class TestCacheHitAlignsQueryText:
     instead of ``"hello"``).
     """
 
-    def test_whitespace_variant_cache_hit_keeps_current_query_text(self) -> None:
-        resolver, backend = _make_resolver(cache_size=128)
-        first = resolver.resolve("  hello  ")
-        second = resolver.resolve("hello")
+    def test_truncated_cache_key_keeps_current_query_text(self) -> None:
+        backend = _FakeBackend()
+        resolver = Resolver(backend, cache_size=128, max_query_length=5)
+        first = resolver.resolve("hello one")
+        second = resolver.resolve("hello two")
         assert backend.call_count == 1  # confirms second was a cache hit
-        assert first.query_text == "  hello  "
-        assert second.query_text == "hello"  # NOT "  hello  "
+        assert first.query_text == "hello one"
+        assert second.query_text == "hello two"
 
 
 class TestResolveManyInternalDedup:

@@ -548,7 +548,7 @@ def parse(
     pipeline run.  Repeated surfaces of the same entity-type within one call
     hit the query cache; distinct surfaces miss.  When ``to=`` is set, one
     ``get_entity`` hydration per RESOLVED span is added (SQLite point read).
-    Use one Resolver per thread (the query cache is not thread-safe).
+    Use one Resolver per worker thread.
 
     Args:
         text: Free-text input string.

@@ -3,14 +3,12 @@
 from typing import override
 
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
-from resolvekit.core.explain import TraceSink
 from resolvekit.core.model import (
     Candidate,
     MatchTier,
     Query,
     ReasonCode,
     ResolutionContext,
-    ResolutionResult,
 )
 
 
@@ -77,31 +75,13 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
         )
         self._exact_code_min_score = exact_code_min_score
         self._city_admin_min_gap = city_admin_min_gap
-        self._tiebreak_winner_id: str | None = None
 
     @override
-    def decide(
-        self,
-        query: Query,
-        context: ResolutionContext,
-        candidates: list[Candidate],
-        trace: TraceSink,
-    ) -> ResolutionResult:
-        """Resolve with a per-tier gap: city/admin2 ties use a lower min_gap.
-
-        When the top candidates are all city or admin2 entities, substitutes
-        ``city_admin_min_gap`` for the default ``min_gap`` so that a genuinely
-        dominant city (high prominence) can clear the gap while equal-prominence
-        pairs still stay AMBIGUOUS.  All other cases use the parent logic unchanged.
-        """
-        if candidates and self._all_city_admin(candidates):
-            original_min_gap = self._min_gap
-            self._min_gap = self._city_admin_min_gap
-            try:
-                return super().decide(query, context, candidates, trace)
-            finally:
-                self._min_gap = original_min_gap
-        return super().decide(query, context, candidates, trace)
+    def _effective_gap(self, query: Query, candidates: list[Candidate]) -> float:
+        """Use a lower gap when all candidates are city or admin2 entities."""
+        if self._all_city_admin(candidates):
+            return self._city_admin_min_gap
+        return super()._effective_gap(query, candidates)
 
     def _all_city_admin(self, candidates: list[Candidate]) -> bool:
         """Return True when every candidate is a city or admin2-and-below entity."""
@@ -136,7 +116,7 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
         candidates: list[Candidate],
         context: ResolutionContext,
         gap: float,
-    ) -> Candidate | None:
+    ) -> tuple[Candidate, ReasonCode] | None:
         """Break a near-tie when the top candidate strictly outranks its rivals.
 
         When the top candidate sits within ``gap`` of one or more runners-up but
@@ -146,7 +126,6 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
         between equal-rank entities (two cities named "Springfield") is left
         AMBIGUOUS.
         """
-        self._tiebreak_winner_id = None
         top = candidates[0]
         top_rank = _hierarchy_rank(top)
         if top_rank is None:
@@ -163,13 +142,4 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
             if rival_rank is None or rival_rank >= top_rank:
                 return None
 
-        self._tiebreak_winner_id = top.entity_id
-        return top
-
-    @override
-    def _resolved_reason(self, top: Candidate) -> ReasonCode:
-        """Emit HIERARCHY_PREFERENCE_TIEBREAK when the rank tiebreak won."""
-        if self._tiebreak_winner_id == top.entity_id:
-            self._tiebreak_winner_id = None  # clear after use
-            return ReasonCode.HIERARCHY_PREFERENCE_TIEBREAK
-        return super()._resolved_reason(top)
+        return top, ReasonCode.HIERARCHY_PREFERENCE_TIEBREAK

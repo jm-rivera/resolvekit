@@ -45,18 +45,17 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
             max_candidates=max_candidates,
         )
         self._acronym_gap = acronym_min_gap
-        self._tiebreak_winner_id: str | None = None
 
     # ------------------------------------------------------------------
     # Hook overrides
     # ------------------------------------------------------------------
 
     @override
-    def _effective_gap(self, query: Query) -> float:
+    def _effective_gap(self, query: Query, candidates: list[Candidate]) -> float:
         """Use stricter gap for acronym-like queries."""
         if self._is_acronym_like(query.normalized.original):
             return self._acronym_gap
-        return self._min_gap
+        return super()._effective_gap(query, candidates)
 
     @override
     def _tiebreak(
@@ -64,13 +63,11 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
         candidates: list[Candidate],
         context: ResolutionContext,
         gap: float,
-    ) -> Candidate | None:
+    ) -> tuple[Candidate, ReasonCode] | None:
         """Attempt to break a tie using parent org context.
 
         Reads outcome.role == ConstraintRole.PARENT_SCOPE (not constraint_name).
-        Stores the winner's entity_id so _resolved_reason can emit the correct code.
         """
-        self._tiebreak_winner_id = None
         if not context.parent_ids:
             return None
 
@@ -84,17 +81,8 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
         ]
 
         if len(with_parent) == 1:
-            self._tiebreak_winner_id = with_parent[0].entity_id
-            return with_parent[0]
+            return with_parent[0], ReasonCode.PARENT_CONTEXT_TIEBREAK
         return None
-
-    @override
-    def _resolved_reason(self, top: Candidate) -> ReasonCode:
-        """Emit PARENT_CONTEXT_TIEBREAK when tiebreak won; else delegate to base."""
-        if self._tiebreak_winner_id == top.entity_id:
-            self._tiebreak_winner_id = None  # clear after use
-            return ReasonCode.PARENT_CONTEXT_TIEBREAK
-        return super()._resolved_reason(top)
 
     # ------------------------------------------------------------------
     # decide() override: patch acronym-ambiguous reason code

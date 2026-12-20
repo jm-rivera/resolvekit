@@ -6,11 +6,13 @@ import json
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
+from threading import Event
 
 import pytest
 
 from resolvekit.core.api import Resolver
 from resolvekit.core.datapack import NORMALIZER_VERSION
+from resolvekit.core.model import ResolutionContext
 
 
 @pytest.fixture
@@ -49,12 +51,16 @@ def countries_datapack(tmp_path: Path) -> Path:
         );
         CREATE VIRTUAL TABLE names_fts USING fts5(entity_id, value_norm);
         INSERT INTO entities VALUES
-            ('country/USA', 'geo.country', 'United States', 'united states', NULL, NULL);
+            ('country/USA', 'geo.country', 'United States', 'united states', NULL, NULL),
+            ('country/FRA', 'geo.country', 'France', 'france', NULL, NULL),
+            ('country/ITA', 'geo.country', 'Italy', 'italy', NULL, NULL);
         INSERT INTO codes VALUES
             ('country/USA', 'iso2', 'US', 'us'),
             ('country/USA', 'iso3', 'USA', 'usa');
         INSERT INTO names VALUES
-            ('country/USA', 'canonical', 'United States', 'united states', 'en', 1);
+            ('country/USA', 'canonical', 'United States', 'united states', 'en', 1),
+            ('country/FRA', 'canonical', 'France', 'france', 'en', 1),
+            ('country/ITA', 'canonical', 'Italy', 'italy', 'en', 1);
         INSERT INTO names_fts(entity_id, value_norm) VALUES
             ('country/USA', 'united states');
         """
@@ -111,3 +117,38 @@ def test_concurrent_resolve_is_consistent(countries_datapack: Path) -> None:
     unique = set(results)
     assert len(unique) == 1, f"Inconsistent results across threads: {unique}"
     assert "country/USA" in unique
+
+
+def test_overlapping_cache_keys_keep_their_own_decisions(
+    countries_datapack: Path,
+) -> None:
+    france_entered, italy_entered, france_finished = Event(), Event(), Event()
+
+    class FranceContext(ResolutionContext):
+        def _cache_key(self) -> tuple:
+            france_entered.set()
+            assert italy_entered.wait(5)
+            return super()._cache_key()
+
+    class ItalyContext(ResolutionContext):
+        def _cache_key(self) -> tuple:
+            italy_entered.set()
+            assert france_finished.wait(5)
+            return super()._cache_key()
+
+    with (
+        Resolver.from_datapacks(datapack_paths=[countries_datapack]) as resolver,
+        ThreadPoolExecutor(max_workers=2) as pool,
+    ):
+        france = pool.submit(resolver.resolve, "France", context=FranceContext())
+        assert france_entered.wait(5)
+        italy = pool.submit(resolver.resolve, "Italy", context=ItalyContext())
+        try:
+            assert france.result(timeout=5).entity_id == "country/FRA"
+        finally:
+            france_finished.set()
+        assert italy.result(timeout=5).entity_id == "country/ITA"
+        assert resolver.resolve("France").entity_id == "country/FRA"
+        info = resolver.diagnostics.cache.info()
+        assert info is not None
+        assert (info.hits, info.misses, info.currsize) == (1, 2, 2)

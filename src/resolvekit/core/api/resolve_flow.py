@@ -7,8 +7,7 @@ construction time.
 Cache / weakref invariants:
 - One ``weakref.ref[Explainer]`` per batch, allocated by the caller.
 - Cache enabled only when ``include_entity=False`` and ``timeout is None``.
-- Cache-hit ``query_text`` realignment: ``model_copy`` keeps the current
-  caller's original_text, not the first caller's.
+- A cache hit rebinds the current caller's query text and explainer.
 """
 
 from __future__ import annotations
@@ -139,16 +138,15 @@ class ResolveFlow:
         # they bypass the cache.
         if self._query_cache is not None and not include_entity and timeout is None:
             cached = self._query_cache.get_or_call(
-                raw_text=query.raw_text.strip(),
+                raw_text=query.raw_text,
                 context=ctx,
                 domains=query.domains,
                 inner=_do_resolve,
             )
-            # Keep the user-visible query_text aligned with THIS caller's input
-            # rather than the first caller's raw text (e.g. "us" vs "US").
+            # The key holds the prepared query, which can be length-truncated.
             if cached.query_text != original_text:
                 cached = cached.model_copy(update={"query_text": original_text})
-                cached._explainer = ref
+            cached._explainer = ref
             return cached
         return _do_resolve()
 

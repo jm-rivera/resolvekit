@@ -101,7 +101,7 @@ Every constructor accepts these keyword arguments:
 | `warm` | `bool` | `True` | Start a background daemon thread during construction that pre-builds all lazily-constructed indexes (the SymSpell typo index). `False` keeps construction fully lazy; the index builds on the first query that reaches the fuzzy tier. See [`Resolver.warm()`](#resolverwarm). |
 
 !!! warning "Heads up"
-    The LRU cache is not thread-safe. For concurrent workloads, either build one `Resolver` per worker thread or pass `cache_size=0`.
+    Use one `Resolver` per worker thread for concurrent workloads. The query cache preserves the case and whitespace of the prepared input, so text variants get separate entries.
 
     ```python
     # ✅ One resolver per worker
