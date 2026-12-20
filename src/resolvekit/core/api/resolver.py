@@ -24,13 +24,14 @@ if TYPE_CHECKING:
 from resolvekit.core.api._pivot import pivot_entities, validate_scalar_pivot
 from resolvekit.core.api.cache import _QueryCache
 from resolvekit.core.api.code_lookup import CodeLookup, code_collision_error
-from resolvekit.core.api.containment_api import (
+from resolvekit.core.api.context_input import coerce_context
+from resolvekit.core.api.entities.containment import (
     ContainmentAPI,
     select_geographic_container,
 )
-from resolvekit.core.api.context_input import coerce_context
-from resolvekit.core.api.entity_lookup import resolve_exact_reference
-from resolvekit.core.api.group_api import GroupAPI
+from resolvekit.core.api.entities.groups import GroupAPI
+from resolvekit.core.api.entities.lookup import resolve_exact_reference
+from resolvekit.core.api.entities.relations import related_entities
 from resolvekit.core.api.loading import (
     _build_resolver_from_paths,
     _normalize_domain,
@@ -45,7 +46,6 @@ from resolvekit.core.api.output_spec import (
     compile_output_spec,
 )
 from resolvekit.core.api.query_prep import QueryPreparer
-from resolvekit.core.api.relations import related_entities
 from resolvekit.core.api.resolve_flow import ResolveFlow
 from resolvekit.core.api.suggest_flow import SuggestFlow
 from resolvekit.core.datapack import DataPackMetadata, LoadedDataPack
@@ -1186,7 +1186,7 @@ class Resolver:
         """
         if self._closed:
             raise RuntimeError("Resolver has been closed")
-        from resolvekit.core.api.entity_lookup import _entity_dispatch
+        from resolvekit.core.api.entities.lookup import _entity_dispatch
 
         return _entity_dispatch(
             resolver=self,

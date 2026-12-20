@@ -20,7 +20,7 @@ from resolvekit.core.model import (
 )
 
 if TYPE_CHECKING:
-    from resolvekit.core.api.group_api import GroupAPI
+    from resolvekit.core.api.entities.groups import GroupAPI
     from resolvekit.core.api.query_prep import QueryPreparer
     from resolvekit.core.engine.interfaces import PipelineResult, ResolverBackend
     from resolvekit.core.explain import TraceSink

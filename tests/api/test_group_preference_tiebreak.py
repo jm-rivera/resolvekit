@@ -8,7 +8,7 @@ constructed synthetically — no datapack files are required.
 
 import pytest
 
-from resolvekit.core.api.group_api import GroupAPI
+from resolvekit.core.api.entities.groups import GroupAPI
 from resolvekit.core.api.resolver import Resolver
 from resolvekit.core.errors import (
     AmbiguousResolutionError,

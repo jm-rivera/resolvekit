@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from resolvekit.core.api.relations import unresolved_relations
+from resolvekit.core.api.entities.relations import unresolved_relations
 
 if TYPE_CHECKING:
     from resolvekit.core.api.cache import CacheInfo

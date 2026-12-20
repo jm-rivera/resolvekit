@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from resolvekit.core.api.containment_api import ContainmentAPI
+from resolvekit.core.api.entities.containment import ContainmentAPI
 from resolvekit.core.model import EntityRecord
 from resolvekit.core.store.store_view import StoreView
 from tests.conftest import MockEntityStore
