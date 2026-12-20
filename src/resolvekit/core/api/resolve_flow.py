@@ -120,24 +120,7 @@ class ResolveFlow:
         fallback_pack_id = pack_id or self._runner.lookup_pack_id()
         enriched_count = len(result.candidates)
         builtin_runner = isinstance(self._runner, (PipelineRunner, MultiPackRunner))
-        if builtin_runner and all(c._origin_pack_id is not None for c in candidates):
-            # A summary can exist without full details. Exclude the visible
-            # identities before taking the remaining ranks.
-            visible = {
-                (
-                    summary.pack_id or result.pack_id or fallback_pack_id,
-                    summary.entity_id,
-                )
-                for summary in result.candidates
-            }
-            tail = [
-                candidate
-                for candidate in candidates
-                if (candidate._origin_pack_id, candidate.entity_id) not in visible
-            ][: top_k - enriched_count]
-        else:
-            tail = candidates[enriched_count:top_k]
-
+        # A policy may replace visible summaries without changing the ranked tail.
         extras = [
             _enrich_summary(
                 build_candidate_summary(c),
@@ -145,7 +128,7 @@ class ResolveFlow:
                 runner=self._runner,
                 origin_pack_id=c._origin_pack_id if builtin_runner else None,
             )
-            for c in tail
+            for c in candidates[enriched_count:top_k]
         ]
         return list(result.candidates) + extras
 

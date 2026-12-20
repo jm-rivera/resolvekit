@@ -246,15 +246,44 @@ class _TreatyStore(MockEntityStore):
         return [(f"same/{i}", 1.0 / i, i) for i in range(1, 6)][:limit]
 
 
-@pytest.mark.parametrize("order", [("geo", "org"), ("org", "geo")])
-@pytest.mark.parametrize("missing", [None, "record", "store"])
-def test_search_overflow_hydrates_from_producing_pack(monkeypatch, order, missing):
-    treaties = {
+def _treaties():
+    return {
         f"same/{i}": _entity(
             f"same/{i}", "org.agreement", f"Treaty {i}" if i else "Paris"
         )
         for i in range(6)
     }
+
+
+def test_overflow_preserves_rank_when_policy_replaces_a_visible_summary(monkeypatch):
+    runner = _runner(
+        ("geo", "org"),
+        {
+            "geo": MockEntityStore(),
+            "org": _TreatyStore(entities=_treaties(), names={"paris": ["same/0"]}),
+        },
+    )
+    detailed = runner.resolve_detailed
+
+    def replace_fifth(*args, **kwargs):
+        pipeline = detailed(*args, **kwargs)
+        summaries = pipeline.result.candidates
+        other = summaries[-1].model_copy(update={"entity_id": "same/9"})
+        pipeline.result = pipeline.result.model_copy(
+            update={"candidates": (*summaries[:-1], other)}
+        )
+        return pipeline
+
+    monkeypatch.setattr(runner, "resolve_detailed", replace_fifth)
+    with Resolver(runner=runner, warm=False) as resolver:
+        hits = resolver.diagnostics.search("Paris", domain="org", top_k=6)
+        assert [hit.entity_id for hit in hits[-2:]] == ["same/9", "same/5"]
+
+
+@pytest.mark.parametrize("order", [("geo", "org"), ("org", "geo")])
+@pytest.mark.parametrize("missing", [None, "record", "store"])
+def test_search_overflow_hydrates_from_producing_pack(monkeypatch, order, missing):
+    treaties = _treaties()
     runner = _runner(
         order,
         {
