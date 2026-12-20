@@ -296,7 +296,12 @@ def _build_frame_native(
     if batch.kind == "pandas":
         import pandas as pd
 
-        return pd.DataFrame(columns, index=batch.index)
+        frame = pd.DataFrame(columns, index=batch.index)
+        # Keep missing strings as None across pandas 2 and 3.
+        for column, values in columns.items():
+            if isinstance(frame[column].dtype, pd.StringDtype):
+                frame[column] = pd.Series(values, index=frame.index, dtype=object)
+        return frame
 
     import polars as pl
 
