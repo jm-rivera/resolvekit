@@ -2144,7 +2144,7 @@ class Resolver:
         _validate_confidence_threshold(confidence_threshold)
         self._validate_parse_domain(domain)
 
-        from resolvekit.core.parse._pivot import apply_to_pivot
+        from resolvekit.core.api._pivot import apply_to_pivot
         from resolvekit.core.parse.engine import parse_one
         from resolvekit.core.parse.result import ParseResult
 
@@ -2225,8 +2225,8 @@ class Resolver:
         self._validate_parse_domain(domain)
 
         from resolvekit.core.api._bulk_native import _detect_input_kind
-        from resolvekit.core.parse._pivot import apply_to_pivot, coerce_to_str_list
-        from resolvekit.core.parse.engine import parse_bulk_rows
+        from resolvekit.core.api._pivot import apply_to_pivot
+        from resolvekit.core.parse.engine import coerce_to_str_list, parse_bulk_rows
         from resolvekit.core.parse.result import ParseResult
 
         _kind, raw_values = _detect_input_kind(values)

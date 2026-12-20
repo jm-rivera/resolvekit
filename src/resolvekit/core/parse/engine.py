@@ -23,8 +23,9 @@ No quadratic cost in overlap/arbitration (greedy sweep is ``O(m log m)``).
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from resolvekit.core.model.query import ResolutionContext
@@ -162,6 +163,27 @@ def parse_one(
     entities.sort(key=lambda e: e.start)
 
     return entities, dropped_spans
+
+
+def coerce_to_str_list(values: Any) -> list[str]:
+    """Coerce a sequence of values to ``list[str]`` for ``parse_bulk_rows``.
+
+    None and NaN-like values become empty strings so the engine skips them
+    (empty/whitespace rows produce zero entities in ``parse_one``).
+
+    Args:
+        values: Any iterable whose elements will be coerced to strings.
+
+    Returns:
+        List of strings, one per input element.
+    """
+    result: list[str] = []
+    for v in values:
+        if v is None or (isinstance(v, float) and math.isnan(v)):
+            result.append("")
+        else:
+            result.append(str(v))
+    return result
 
 
 def parse_bulk_rows(

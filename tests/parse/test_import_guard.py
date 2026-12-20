@@ -7,8 +7,10 @@ helpful error message with pip install hint; module-level imports succeed.
 
 from __future__ import annotations
 
+import ast
 import importlib
 import sys
+from importlib.resources import files
 
 import pytest
 
@@ -102,3 +104,29 @@ def test_import_automaton_module_succeeds_without_dep(
     assert hasattr(mod, "build_or_get_automaton"), (
         "build_or_get_automaton should be defined in the module"
     )
+
+
+def test_parse_modules_do_not_import_api() -> None:
+    parse_package = "resolvekit.core.parse"
+    api_package = "resolvekit.core.api"
+    violations: list[str] = []
+    for path in files(parse_package).iterdir():
+        if not path.name.endswith(".py"):
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                imports = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                module = importlib.util.resolve_name(
+                    "." * node.level + (node.module or ""), parse_package
+                )
+                imports = [module, *(f"{module}.{alias.name}" for alias in node.names)]
+            else:
+                continue
+            if any(
+                name == api_package or name.startswith(f"{api_package}.")
+                for name in imports
+            ):
+                violations.append(f"{path.name}:{node.lineno}")
+    assert not violations

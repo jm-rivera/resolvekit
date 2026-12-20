@@ -1,4 +1,4 @@
-"""Unit tests for core/parse/_pivot.py.
+"""Unit tests for parser row coercion and API output projection.
 
 Tests apply_to_pivot and coerce_to_str_list helpers without constructing
 a full Resolver. apply_to_pivot covers both the store_for_domain path and
@@ -13,12 +13,13 @@ from typing import Any
 
 import pytest
 
+from resolvekit.core.api._pivot import apply_to_pivot
 from resolvekit.core.model import (
     EntityRecord,
     ResolutionResult,
     ResolutionStatus,
 )
-from resolvekit.core.parse._pivot import apply_to_pivot, coerce_to_str_list
+from resolvekit.core.parse.engine import coerce_to_str_list
 from resolvekit.core.parse.result import ParsedEntity
 
 # ---------------------------------------------------------------------------
@@ -121,7 +122,7 @@ def _make_entity(
 
 def _make_parsed_entity(
     entity_id: str = "country/USA",
-    pack_id: str = "geo",
+    pack_id: str | None = "geo",
     status: ResolutionStatus = ResolutionStatus.RESOLVED,
 ) -> ParsedEntity:
     resolution = ResolutionResult(
@@ -194,26 +195,66 @@ class TestApplyToPivotFallback:
         assert len(result) == 1
         assert result[0].output is None
 
-    def test_store_success_path_populates_output(self) -> None:
-        """When store_for_domain works, bulk_get_entities is used."""
+    def test_bulk_hydration_is_pack_qualified_and_deduplicates_only_within_pack(
+        self,
+    ) -> None:
+        shared_id = "country/USA"
+        missing_id = "country/missing"
+        calls: list[tuple[str, list[str]]] = []
 
         class _MockStore:
+            def __init__(self, pack: str) -> None:
+                self.pack = pack
+
             def bulk_get_entities(
                 self, entity_ids: list[str]
             ) -> dict[str, EntityRecord]:
-                return {"country/USA": _make_entity()}
+                calls.append((self.pack, entity_ids))
+                return {
+                    shared_id: _make_entity(
+                        iso3={"geo": "USA", "other": "ALT"}[self.pack]
+                    )
+                }
 
         class _SuccessRunner(_MockRunner):
-            def store_for_domain(self, domain: str) -> Any:
-                return _MockStore()
+            def store_for_domain(self, domain: str) -> _MockStore:
+                return _MockStore(domain)
 
-        runner = _SuccessRunner()
-        entities = [_make_parsed_entity(entity_id="country/USA", pack_id="geo")]
+        runner = _SuccessRunner(
+            entities={missing_id: _make_entity(entity_id=missing_id)}
+        )
+        entities = [
+            _make_parsed_entity(pack_id="other"),
+            _make_parsed_entity(pack_id="geo"),
+            _make_parsed_entity(pack_id="other"),
+            _make_parsed_entity(entity_id=missing_id, pack_id="geo"),
+        ]
         result = apply_to_pivot(
             entities, "iso3", runner=runner, code_systems=frozenset({"iso3"})
         )
 
-        assert len(result) == 1
+        assert [entity.output for entity in result] == ["ALT", "USA", "ALT", None]
+        assert result[3] is entities[3]
+        assert calls == [("other", [shared_id]), ("geo", [shared_id, missing_id])]
+
+    @pytest.mark.parametrize("seam_error", [ValueError, AttributeError])
+    def test_missing_pack_falls_back_to_unqualified_lookup(
+        self, seam_error: type[Exception]
+    ) -> None:
+        class _UnavailableRunner(_MockRunner):
+            def store_for_domain(self, domain: str) -> Any:
+                assert domain == ""
+                raise seam_error
+
+        entity = _make_entity()
+        runner = _UnavailableRunner(entities={entity.entity_id: entity})
+        result = apply_to_pivot(
+            [_make_parsed_entity(pack_id=None)],
+            "iso3",
+            runner=runner,
+            code_systems=frozenset({"iso3"}),
+        )
+
         assert result[0].output == "USA"
 
     def test_to_none_returns_unchanged(self) -> None:
