@@ -113,3 +113,36 @@ class TestSearchClosed:
         r.close()
         with pytest.raises(RuntimeError, match="closed"):
             r.diagnostics.search("United States")
+
+
+def test_ranked_search_keeps_backend_calls_outside_the_cache(geo_resolver, monkeypatch):
+    resolver = geo_resolver
+    resolver.resolve("United States")
+    calls = 0
+    detailed = resolver._runner.resolve_detailed
+
+    def counted(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return detailed(*args, **kwargs)
+
+    monkeypatch.setattr(resolver._runner, "resolve_detailed", counted)
+    search = resolver.diagnostics.search
+    assert search("   ", domain="missing") == []
+    assert calls == 0
+    assert search("United States", top_k=0) == []
+    assert calls == 1
+    ranked = search("United States", top_k=5)
+    assert ranked and ranked[0].entity_id == "country/USA"
+    assert search("United States", top_k=-1) == ranked[:-1]
+    assert calls == 3
+
+
+def test_snap_closed_guard_keeps_bound_candidate_filtering(geo_resolver):
+    bound = geo_resolver.to("iso3")
+    geo_resolver.close()
+    with pytest.raises(RuntimeError, match="closed"):
+        geo_resolver.snap(query="United", candidates=[])
+    assert bound.snap(query="United", candidates=[]) is None
+    with pytest.raises(RuntimeError, match="closed"):
+        bound.snap(query="United", candidates=["country/USA"])

@@ -484,8 +484,15 @@ class Resolver:
         """Internal search implementation delegated to by ``diagnostics.search``."""
         if self._closed:
             raise RuntimeError("Resolver has been closed")
-        return self._resolve_flow.search_internal(
-            text, top_k=top_k, domain=domain, context=context
+        from resolvekit.core.api.search.ranked import ranked_search
+
+        return ranked_search(
+            self._runner,
+            self._query_preparer,
+            text,
+            top_k=top_k,
+            domain=domain,
+            context=context,
         )
 
     def _resolve_one(
