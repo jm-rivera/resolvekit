@@ -138,3 +138,77 @@ def test_enrichment_of_a_prior_mint_survives_parent_close(tmp_path, monkeypatch)
         )
         assert reopened.resolve_id("X123", from_system="inventory") == minted
         assert reopened.entity(minted).canonical_name == "Snowcap"
+
+
+def test_published_output_replaced_before_reopen(tmp_path, monkeypatch):
+    from shutil import copyfile
+
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path))
+    with Resolver.from_records(
+        [{"name": "Copper Finch", "sku": "CF17"}],
+        name="name",
+        codes=["sku"],
+        warm=False,
+    ) as base:
+        with base.augment(
+            [{"sku": "CF17", "label": "Wrong"}], link_on=["sku"], add_aliases="label"
+        ) as other:
+            other_path = other._loaded_overlays[0].base_path
+        reopen = base._open_augmented
+
+        def replace(prep):
+            for file in ("metadata.json", "entities.sqlite"):
+                copyfile(other_path / file, prep.outcome.pack_dir / file)
+            return reopen(prep)
+
+        monkeypatch.setattr(base, "_open_augmented", replace)
+        with pytest.raises(ValueError, match="changed"):
+            base.augment(
+                [{"sku": "CF17", "label": "Right"}],
+                link_on=["sku"],
+                add_aliases="label",
+            )
+        assert base.resolve_id("Wrong") is None
+
+
+def test_legacy_overlay_migration_requires_original_rows(tmp_path, monkeypatch, caplog):
+    import json
+    from shutil import copytree
+
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path))
+    rows = [{"sku": "CF17", "tag": "Local-17"}]
+    with Resolver.from_records(
+        [{"name": "Copper Finch", "sku": "CF17"}],
+        name="name",
+        codes=["sku"],
+        warm=False,
+    ) as base:
+        base_dir = base._loaded_modules["custom"][0].base_path
+        with base.augment(
+            rows, link_on=["sku"], add_codes=["tag"], cache=False
+        ) as fixture:
+            legacy = copytree(
+                fixture._loaded_overlays[0].base_path, tmp_path / "legacy"
+            )
+
+        metadata_path = legacy / "metadata.json"
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        del metadata["byod"]
+        metadata.update(
+            pack_type="overlay",
+            module_id="custom-byod-abcdef123456",
+            datapack_id="custom-byod-abcdef123456",
+        )
+        metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+        saved = metadata_path.read_bytes()
+        with Resolver.from_datapacks(
+            datapack_paths=[base_dir, legacy], warm=False
+        ) as old:
+            assert "Unverified legacy BYOD" in caplog.text
+            assert old.resolve_id("Local-17", from_system="tag") == "custom/0"
+            with pytest.raises(ValueError, match="Unverified legacy BYOD"):
+                old.augment(rows, link_on=["sku"], add_codes=["tag"])
+        with base.augment(rows, link_on=["sku"], add_codes=["tag"]) as rebuilt:
+            assert rebuilt._loaded_overlays[0].metadata.byod is not None
+            assert rebuilt.resolve_id("Local-17", from_system="tag") == "custom/0"
+        assert metadata_path.read_bytes() == saved
