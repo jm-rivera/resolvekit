@@ -5,14 +5,13 @@ import functools
 import json
 import logging
 import sqlite3
+import weakref
 from collections import defaultdict
 from collections.abc import Generator, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from queue import Empty, Queue
-from threading import Lock
 from typing import Any, override
 from urllib.parse import quote
 
@@ -23,6 +22,7 @@ from resolvekit.core.model import (
     RelationRecord,
 )
 from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
+from resolvekit.core.store._sqlite_pool import SQLitePool
 from resolvekit.core.store.interface import EntityStore
 from resolvekit.core.store.sqlite_helpers import (
     escape_fts5_query,
@@ -110,23 +110,25 @@ class SQLiteEntityStore(EntityStore):
         self._tuning = tuning if tuning is not None else SQLiteTuning()
         self._snapshot = snapshot
 
-        # Connection pool
-        self._pool: Queue[sqlite3.Connection] = Queue(maxsize=self._tuning.pool_size)
         self._pool_size = self._tuning.pool_size
-        self._pool_lock = Lock()
-        self._initialized = False
-        self._closed = False
         self._open_read_only = snapshot is not None
+        if snapshot is None:
+            self._migrate_relations_temporal_if_writable()
+        else:
+            snapshot.assert_unchanged()
 
-        # Initialize the pool
+        self._pool = SQLitePool(self._pool_size, self._create_connection)
+        # Keep the cleanup independent of the store and its bound-method cache.
+        weakref.finalize(self, self._pool.close)
         try:
-            self._init_pool()
+            if snapshot is not None:
+                with self._connection() as conn:
+                    self._set_relation_date_columns(conn)
             self._has_fts = self._check_fts5_available()
             if snapshot is not None:
                 snapshot.assert_unchanged()
         except BaseException:
-            while not self._pool.empty():
-                self._pool.get_nowait().close()
+            self._pool.close()
             raise
 
         # Per-instance LRU cache for get_entity lookups
@@ -141,25 +143,6 @@ class SQLiteEntityStore(EntityStore):
                 "SELECT name FROM sqlite_master WHERE type='table' AND name='names_fts'"
             ).fetchone()
             return row is not None
-
-    def _init_pool(self) -> None:
-        """Initialize connection pool with optimized connections."""
-        # Migrate the relations table to add temporal columns if missing.
-        # Idempotent and harmless on already-migrated DBs; required for
-        # legacy datapacks (and inline test fixtures) that predate the
-        # schema delta.
-        if self._snapshot is None:
-            self._migrate_relations_temporal_if_writable()
-        else:
-            self._snapshot.assert_unchanged()
-
-        for _ in range(self._pool_size):
-            conn = self._create_connection()
-            self._pool.put(conn)
-        self._initialized = True
-        if self._snapshot is not None:
-            with self._connection() as conn:
-                self._set_relation_date_columns(conn)
 
     def _set_relation_date_columns(self, conn: sqlite3.Connection) -> set[str]:
         existing = {row[1] for row in conn.execute("PRAGMA table_info(relations)")}
@@ -200,26 +183,22 @@ class SQLiteEntityStore(EntityStore):
 
     def _create_connection(self) -> sqlite3.Connection:
         """Create a new optimized SQLite connection."""
-        conn = self._open_connection(read_only=self._open_read_only)
-        conn.row_factory = sqlite3.Row
-
         try:
-            self._configure_connection(conn, read_only=self._open_read_only)
+            return self._configured_connection()
         except sqlite3.OperationalError as exc:
             if self._open_read_only or not self._is_read_only_error(exc):
-                conn.close()
                 raise
-
-            conn.close()
             self._open_read_only = True
-            conn = self._open_connection(read_only=True)
-            conn.row_factory = sqlite3.Row
-            try:
-                self._configure_connection(conn, read_only=True)
-            except Exception:
-                conn.close()
-                raise
+            return self._configured_connection()
 
+    def _configured_connection(self) -> sqlite3.Connection:
+        conn = self._open_connection(read_only=self._open_read_only)
+        try:
+            conn.row_factory = sqlite3.Row
+            self._configure_connection(conn, read_only=self._open_read_only)
+        except BaseException:
+            conn.close()
+            raise
         return conn
 
     def _open_connection(self, *, read_only: bool) -> sqlite3.Connection:
@@ -265,63 +244,17 @@ class SQLiteEntityStore(EntityStore):
             or "attempt to write" in message
         )
 
-    def _is_closed(self) -> bool:
-        """Return the live closed flag.
-
-        Read through a method (not the attribute directly) so that re-checks
-        after the precondition guard see the current value: ``close()`` may
-        flip ``self._closed`` on another thread while a borrowed connection is
-        in use.
-        """
-        return self._closed
-
-    # Seconds to wait for a pool slot before re-checking the closed flag.
-    # Large enough that a legitimately-busy-but-open pool slot is never
-    # spuriously dropped; small enough that a close() on another thread is
-    # detected promptly.
-    _POOL_GET_TIMEOUT = 5.0
-
     @contextmanager
     def _connection(self) -> Generator[sqlite3.Connection, None, None]:
-        """Context manager for pooled database connections."""
-        if self._closed:
-            raise RuntimeError("SQLiteEntityStore has been closed")
-        conn: sqlite3.Connection | None = None
-        while conn is None:
-            try:
-                conn = self._pool.get(timeout=self._POOL_GET_TIMEOUT)
-            except Empty:
-                # Timeout — re-check whether close() raced us.
-                if self._is_closed():
-                    raise RuntimeError("SQLiteEntityStore has been closed") from None
-                # Pool is legitimately busy; retry.
+        conn = self._pool.acquire()
         try:
             yield conn
         finally:
-            # If close() raced the yield on another thread it already drained
-            # the pool, so close this orphaned connection rather than returning
-            # it to a dead pool.
-            if self._is_closed():
-                conn.close()
-            else:
-                self._pool.put(conn)
+            self._pool.release(conn)
 
     def close(self) -> None:
-        """Close all pooled connections."""
-        if self._closed:
-            return
-        self._closed = True
-        while True:
-            try:
-                conn = self._pool.get_nowait()
-            except Empty:
-                break
-            conn.close()
-
-    def __del__(self) -> None:
-        """Cleanup: close all pooled connections on garbage collection."""
-        with contextlib.suppress(Exception):
-            self.close()
+        """Wake waiting readers and close connections as their leases end."""
+        self._pool.close()
 
     @override
     def all_entity_ids(self) -> set[str]:
@@ -389,8 +322,9 @@ class SQLiteEntityStore(EntityStore):
                 )
             else:
                 cur = conn.execute("SELECT value_norm, entity_id FROM names")
-            for row in cur:
-                yield row[0], row[1]
+            with contextlib.closing(cur):
+                for row in cur:
+                    yield row[0], row[1]
 
     def _iter_names_meta(
         self, *, entity_type_prefixes: frozenset[str] | None
@@ -418,8 +352,9 @@ class SQLiteEntityStore(EntityStore):
                 cur = conn.execute(
                     "SELECT value_norm, entity_id, name_kind, value FROM names"
                 )
-            for row in cur:
-                yield row[0], row[1], row[2], row[3]
+            with contextlib.closing(cur):
+                for row in cur:
+                    yield row[0], row[1], row[2], row[3]
 
     def get_entity(self, entity_id: str) -> EntityRecord | None:
         record = self._get_entity_cached(entity_id)
@@ -936,8 +871,9 @@ class SQLiteEntityStore(EntityStore):
                     "SELECT value_norm, entity_id, name_kind, is_preferred, value"
                     " FROM names"
                 )
-            for row in cur:
-                yield row[0], row[1], row[2], bool(row[3]), row[4]
+            with contextlib.closing(cur):
+                for row in cur:
+                    yield row[0], row[1], row[2], bool(row[3]), row[4]
 
     @override
     def search_token_infix(
