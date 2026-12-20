@@ -94,6 +94,8 @@ class ResolveFlow:
         Delegated to by ``diagnostics.search``.
         """
         from resolvekit.core.engine import build_candidate_summary
+        from resolvekit.core.engine.multi_runner import MultiPackRunner
+        from resolvekit.core.engine.runner import PipelineRunner
         from resolvekit.core.util.normalization import NormalizationError
 
         if not isinstance(text, str) or not text or not text.strip():
@@ -117,11 +119,33 @@ class ResolveFlow:
         # Slow path: top_k exceeds the enriched-candidates cap.
         fallback_pack_id = pack_id or self._runner.lookup_pack_id()
         enriched_count = len(result.candidates)
+        builtin_runner = isinstance(self._runner, (PipelineRunner, MultiPackRunner))
+        if builtin_runner and all(c._origin_pack_id is not None for c in candidates):
+            # A summary can exist without full details. Exclude the visible
+            # identities before taking the remaining ranks.
+            visible = {
+                (
+                    summary.pack_id or result.pack_id or fallback_pack_id,
+                    summary.entity_id,
+                )
+                for summary in result.candidates
+            }
+            tail = [
+                candidate
+                for candidate in candidates
+                if (candidate._origin_pack_id, candidate.entity_id) not in visible
+            ][: top_k - enriched_count]
+        else:
+            tail = candidates[enriched_count:top_k]
+
         extras = [
             _enrich_summary(
-                build_candidate_summary(c), fallback_pack_id, runner=self._runner
+                build_candidate_summary(c),
+                fallback_pack_id,
+                runner=self._runner,
+                origin_pack_id=c._origin_pack_id if builtin_runner else None,
             )
-            for c in candidates[enriched_count:top_k]
+            for c in tail
         ]
         return list(result.candidates) + extras
 
@@ -131,13 +155,26 @@ def _enrich_summary(
     pack_id: str | None,
     *,
     runner: ResolverBackend,
+    origin_pack_id: str | None,
 ) -> CandidateSummary:
     """Enrich a CandidateSummary with entity data from the runner."""
-    entity = runner.get_entity(summary.entity_id)
+    if origin_pack_id is None:
+        entity = runner.get_entity(summary.entity_id)
+    else:
+        entity = None
+        # store_for_domain accepts prefix matches. Here the producing pack is
+        # already known, so a similarly named pack cannot stand in for it.
+        if origin_pack_id in runner.available_packs:
+            try:
+                store = runner.store_for_domain(origin_pack_id)
+            except ValueError:
+                pass
+            else:
+                entity = store.get_entity(summary.entity_id)
     return summary.model_copy(
         update={
             "canonical_name": entity.canonical_name if entity else None,
             "entity_type": entity.entity_type if entity else None,
-            "pack_id": summary.pack_id or pack_id,
+            "pack_id": origin_pack_id or summary.pack_id or pack_id,
         }
     )

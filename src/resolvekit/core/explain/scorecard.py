@@ -5,7 +5,6 @@ This module provides human-readable explanation capabilities for resolution resu
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from datetime import datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
@@ -300,20 +299,30 @@ class ScorecardBuilder:
         timing = None
         events_data: list[dict[str, Any]] = []
 
-        winner_candidate: Candidate | None = None
+        winner_pack_id = result.pack_id or pack_id
+        winner_summary = None
         if (
             result.status == ResolutionStatus.RESOLVED
             and result.entity_id
             and (query is not None or result.candidates or candidates)
         ):
-            winner_candidate = self._find_candidate(candidates, result.entity_id)
-            winner = self._build_winner_scorecard(result, candidates, winner_candidate)
+            winner_candidate = self._find_candidate(
+                candidates, result, result.entity_id, winner_pack_id, winner_pack_id
+            )
+            winner_summary = self._find_winner_summary(
+                result, result.entity_id, winner_pack_id, candidates
+            )
+            winner = self._build_winner_scorecard(
+                result, result.entity_id, winner_candidate, winner_summary
+            )
             primary_source = source or self._derive_primary_source(
                 winner_candidate, winner
             )
 
         if self._verbosity in (Verbosity.STANDARD, Verbosity.FULL):
-            alternatives = self._build_alternatives(result, candidates)
+            alternatives = self._build_alternatives(
+                result, candidates, winner_pack_id, winner_summary
+            )
 
         if self._verbosity == Verbosity.FULL:
             if trace_events:
@@ -342,28 +351,23 @@ class ScorecardBuilder:
             alternatives=alternatives,
             trace_events=events_data,
             timing=timing,
-            pack_id=pack_id or result.pack_id,
+            pack_id=winner_pack_id,
         )
 
     def _build_winner_scorecard(
         self,
         result: ResolutionResult,
-        candidates: list[Candidate] | None,
-        full_candidate: Candidate | None = None,
-    ) -> CandidateScorecard | None:
+        entity_id: str,
+        full_candidate: Candidate | None,
+        summary: CandidateSummary | None,
+    ) -> CandidateScorecard:
         """Build scorecard for the winning candidate."""
-        if not result.entity_id:
-            return None
-
-        if full_candidate is None:
-            full_candidate = self._find_candidate(candidates, result.entity_id)
-        summary = self._find_summary(result.candidates, result.entity_id)
         sources, constraints, key_features, evidence_text = (
             self._extract_candidate_details(full_candidate, summary)
         )
 
         return CandidateScorecard(
-            entity_id=result.entity_id,
+            entity_id=entity_id,
             confidence=result.confidence,
             rank=1,
             sources=sources,
@@ -376,18 +380,24 @@ class ScorecardBuilder:
         self,
         result: ResolutionResult,
         candidates: list[Candidate] | None,
+        winner_pack_id: str | None,
+        winner_summary: CandidateSummary | None,
     ) -> list[CandidateScorecard]:
         """Build scorecards for alternative candidates."""
-        candidate_lookup = {c.entity_id: c for c in (candidates or [])}
         alternatives: list[CandidateScorecard] = []
 
         for rank, summary in enumerate(result.candidates, start=1):
-            if summary.entity_id == result.entity_id:
+            if winner_summary is not None and (summary.entity_id, summary.pack_id) == (
+                winner_summary.entity_id,
+                winner_summary.pack_id,
+            ):
                 continue
             if len(alternatives) >= self._max_alternatives:
                 break
 
-            full_candidate = candidate_lookup.get(summary.entity_id)
+            full_candidate = self._find_candidate(
+                candidates, result, summary.entity_id, summary.pack_id, winner_pack_id
+            )
             sources, constraints, key_features, evidence_text = (
                 self._extract_candidate_details(full_candidate, summary)
             )
@@ -419,20 +429,59 @@ class ScorecardBuilder:
         return None
 
     def _find_candidate(
-        self, candidates: list[Candidate] | None, entity_id: str
+        self,
+        candidates: list[Candidate] | None,
+        result: ResolutionResult,
+        entity_id: str,
+        pack_id: str | None,
+        winner_pack_id: str | None,
     ) -> Candidate | None:
-        """Find a candidate by entity_id."""
-        if not candidates:
+        """Prefer a qualified match; allow legacy evidence for an uncontested ID."""
+        matches = [c for c in candidates or () if c.entity_id == entity_id]
+        if pack_id is not None:
+            exact = [c for c in matches if c._origin_pack_id == pack_id]
+            if len(exact) == 1:
+                return exact[0]
+        if len(matches) != 1:
             return None
-        return next((c for c in candidates if c.entity_id == entity_id), None)
 
-    def _find_summary(
-        self, summaries: Sequence[CandidateSummary] | None, entity_id: str
-    ) -> CandidateSummary | None:
-        """Find a candidate summary by entity_id."""
-        if not summaries:
+        visible_packs = [
+            s.pack_id for s in result.candidates if s.entity_id == entity_id
+        ]
+        if len(visible_packs) > 1 and None in visible_packs:
             return None
-        return next((s for s in summaries if s.entity_id == entity_id), None)
+        if result.entity_id == entity_id:
+            visible_packs.append(winner_pack_id)
+        known_packs = {
+            pack
+            for pack in (*visible_packs, pack_id, matches[0]._origin_pack_id)
+            if pack is not None
+        }
+        return matches[0] if len(known_packs) <= 1 else None
+
+    def _find_winner_summary(
+        self,
+        result: ResolutionResult,
+        entity_id: str,
+        pack_id: str | None,
+        candidates: list[Candidate] | None,
+    ) -> CandidateSummary | None:
+        """Find the winner's own summary when full evidence is unavailable."""
+        matches = [s for s in result.candidates if s.entity_id == entity_id]
+        if pack_id is not None:
+            for summary in matches:
+                if summary.pack_id == pack_id:
+                    return summary
+        if len(matches) != 1:
+            return None
+
+        known_packs = {
+            c._origin_pack_id
+            for c in candidates or ()
+            if c.entity_id == entity_id and c._origin_pack_id is not None
+        }
+        known_packs.update(p for p in (pack_id, matches[0].pack_id) if p is not None)
+        return matches[0] if len(known_packs) <= 1 else None
 
     def _extract_candidate_details(
         self,
