@@ -21,7 +21,9 @@
   "source_datasets": [
     "Eurostat GEO",
     "Wikidata",
-    "datacommons"
+    "datacommons",
+    "published_hierarchy",
+    "wikidata"
   ],
   "artifacts": {
     "symspell": "symspell.dict"
@@ -32,8 +34,8 @@
   "remote_artifacts": {
     "sqlite": {
       "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin1-entities.sqlite.gz",
-      "sha256": "9372fdc5698b1c2a88e1142996fec79194d4dfe002674bbe77cc470001ab655d",
-      "gz_sha256": "a79809331e106d7923039e278d736863da3c3fd31fec85148cd245f2ae0b80ba",
+      "sha256": "fff726a722157c4e7ebb6b1d94d9ba42e50f3100c856449fe8e8554b7a8222e2",
+      "gz_sha256": "b24360a8fda516fd070b1acea6dd36e9a78a027c613c059703fafdeb634a9dac",
       "size_mb": 11.55
     },
     "symspell": {
@@ -56,9 +58,9 @@
     "names_count": 15262,
     "canonical_placeholder_count": 0,
     "codes_count": 37471,
-    "relations_count": 4993,
+    "relations_count": 5017,
     "names_coverage": 1.0,
     "codes_coverage": 1.0,
-    "relations_density": 1.0439054986410203
+    "relations_density": 1.0489232699142796
   }
 }

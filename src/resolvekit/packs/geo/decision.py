@@ -14,6 +14,14 @@ from resolvekit.core.model import (
     ResolutionResult,
     ResolutionStatus,
 )
+from resolvekit.packs.geo.extractor import GEO_HIERARCHY_RANK
+
+
+def _canonical_hit(c: Candidate) -> bool:
+    return any(
+        e.matched_field == "name.canonical" and e.match_tier == MatchTier.EXACT_NAME
+        for e in c.sources
+    )
 
 
 def _hierarchy_rank(candidate: Candidate) -> float | None:
@@ -100,7 +108,9 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
             # Preserve exact local alternatives when a scoped name is
             # shared or an unmeasured alias would displace a canonical name.
             ranked = sorted(
-                candidates, key=lambda c: c.scores.calibrated_score, reverse=True
+                candidates,
+                key=lambda c: (_canonical_hit(c), c.scores.calibrated_score),
+                reverse=True,
             )
             result = ResolutionResult(
                 status=ResolutionStatus.AMBIGUOUS,
@@ -134,18 +144,30 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
         ):
             return False
 
-        def exact(c: Candidate, field: str) -> bool:
-            return any(
-                e.matched_field == field and e.match_tier == MatchTier.EXACT_NAME
-                for e in c.sources
+        # Multiple exact village names cannot be disambiguated by a
+        # better-scoring fuzzy match or an arbitrary prominence gap.
+        if (
+            rank == GEO_HIERARCHY_RANK["geo.admin5"]
+            and len(
+                {
+                    c.entity_id
+                    for c in candidates
+                    if _hierarchy_rank(c) == rank and _canonical_hit(c)
+                }
             )
+            > 1
+        ):
+            return True
 
         unrated = (
-            exact(top, "name.alias")
+            any(
+                e.matched_field == "name.alias" and e.match_tier == MatchTier.EXACT_NAME
+                for e in top.sources
+            )
             and getattr(top.features, "candidate_prominence", None) is None
         )
-        scoped = bool(context.parent_ids and context.entity_types) and exact(
-            top, "name.canonical"
+        scoped = bool(context.parent_ids and context.entity_types) and _canonical_hit(
+            top
         )
         if not (unrated or scoped):
             return False
@@ -155,7 +177,7 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
             and (other_rank := _hierarchy_rank(c)) is not None
             and other_rank <= _CITY_RANK
             and (unrated or other_rank == rank)
-            and exact(c, "name.canonical")
+            and _canonical_hit(c)
             for c in candidates
         )
 

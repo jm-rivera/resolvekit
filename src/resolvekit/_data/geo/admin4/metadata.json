@@ -34,9 +34,9 @@
   "remote_artifacts": {
     "sqlite": {
       "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin4-entities.sqlite.gz",
-      "sha256": "cbbd2534a84ed613a5469dfb60fae22f439116785bfab39de8b1e00ba6700236",
-      "gz_sha256": "5b4e7f3a7edd290df46671e93898e839bc06749a226fdaf2bed317dd2d28dac7",
-      "size_mb": 376.76
+      "sha256": "5c19d380424f085d784f100067508e25a4e2d8512ad823e97b7e8c08ae09c6b4",
+      "gz_sha256": "f082f7c7ec16a4263c8941acbcb605353a907c2a6b840a38e3351c39d949c612",
+      "size_mb": 377.18
     },
     "symspell": {
       "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin4-symspell.dict.gz",
@@ -58,9 +58,9 @@
     "names_count": 355057,
     "canonical_placeholder_count": 0,
     "codes_count": 742031,
-    "relations_count": 341259,
+    "relations_count": 343229,
     "names_coverage": 1.0,
     "codes_coverage": 1.0,
-    "relations_density": 1.1634913707868233
+    "relations_density": 1.170207905736671
   }
 }

@@ -21,6 +21,7 @@
     "datacommons",
     "elstat_2026",
     "eurostat_geo",
+    "published_hierarchy",
     "wikidata"
   ],
   "artifacts": {
@@ -32,9 +33,9 @@
   "remote_artifacts": {
     "sqlite": {
       "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin2-entities.sqlite.gz",
-      "sha256": "5779335fcc5bf9af3a7fa19dc7d70ad2dc402ad78c0dd9b73baa1401db65b408",
-      "gz_sha256": "7701eb7c74404f68138bef12b828cc6ea1ba68d636973bb3e1ec33b744e39af1",
-      "size_mb": 97.61
+      "sha256": "b520f04edeb3f0a5e16016fe5995e98aa5c3cca5b481c4208bd18e34035a4886",
+      "gz_sha256": "aec58177d76e518ee4d6d88c2f1524a0f544123506239b7fbdcd063f9c58dc30",
+      "size_mb": 97.65
     },
     "symspell": {
       "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin2-symspell.dict.gz",
@@ -56,9 +57,9 @@
     "names_count": 118939,
     "canonical_placeholder_count": 0,
     "codes_count": 236580,
-    "relations_count": 64978,
+    "relations_count": 65061,
     "names_coverage": 1.0,
     "codes_coverage": 1.0,
-    "relations_density": 1.104711062751832
+    "relations_density": 1.1061221714071983
   }
 }

@@ -72,12 +72,43 @@ def validate_plan(
                 "label",
                 "extend",
                 "link",
+                "ancestor",
+                "drop_self",
                 "recoded",
                 "coordinates",
             }:
                 raise ValueError(f"Unexpected operation or owner for {key}")
     for module, changes in modules.items():
         for row in changes:
+            if row["op"] in {"ancestor", "drop_self"}:
+                key = row["id"]
+                if not re.fullmatch(r"geo[.]admin[1-5]", module):
+                    raise ValueError(f"Invalid administrative owner for {key}")
+                if row["op"] == "drop_self":
+                    if not row["retained"] or any(
+                        p == key or p not in owners for p in row["retained"]
+                    ):
+                        raise ValueError(f"Missing retained parent for {key}")
+                    continue
+                path = row["path"]
+                parent = row["parent"]
+                target = owners.get(parent, "")
+                if (
+                    len(path) < 2
+                    or path[0] != key
+                    or path[-1] != parent
+                    or len(set(path)) != len(path)
+                    or owners.get(row["country"]) != "geo.countries"
+                    or not (
+                        (target == "geo.countries" and parent == row["country"])
+                        or (
+                            re.fullmatch(r"geo[.]admin[1-5]", target)
+                            and target < module
+                        )
+                    )
+                ):
+                    raise ValueError(f"Invalid ancestor path for {key}")
+                continue
             if row["op"] not in {"add", "link"}:
                 continue
             parent = row["parent"]
@@ -220,7 +251,24 @@ def change(
             )
             if op == "add":
                 codes.update(dcid=key, wikidata=key.split("/")[1])
-    if op in {"add", "link"}:
+    if op == "drop_self":
+        # Only the undated reflexive edge can be removed. Require the exact
+        # reviewed set of other parents to survive.
+        deleted = db.execute(
+            "DELETE FROM relations WHERE entity_id=? AND relation_type='contained_in' "
+            "AND target_id=? AND valid_from IS NULL AND valid_until IS NULL",
+            (key, key),
+        )
+        retained = sorted(
+            t
+            for (t,) in db.execute(
+                "SELECT target_id FROM relations WHERE entity_id=? AND relation_type='contained_in'",
+                (key,),
+            )
+        )
+        if deleted.rowcount != 1 or not retained or retained != row["retained"]:
+            raise ValueError(f"Unexpected self-containment for {key}")
+    if op in {"add", "link", "ancestor"}:
         if db.execute(
             "SELECT 1 FROM relations WHERE entity_id=? AND relation_type='contained_in'",
             (key,),

@@ -54,6 +54,8 @@ def test_inventory_coverage():
     counts = Counter(r["op"] for r in rows)
     assert counts["label"] == 16957
     assert counts["add"] == 5158
+    assert counts["ancestor"] == 2190
+    assert counts["drop_self"] == 4
     assert counts["org"] == 6
     assert counts["coordinates"] == 4431
     assert len({r["id"] for r in rows if r["op"] in {"add", "org"}}) == 5164
@@ -84,3 +86,52 @@ def test_register_parent_code_matches_planned_parent_id():
             {"geo.admin5": [child], "geo.admin4": [parent]},
             {"wikidataId/Q1": "geo.admin2"},
         )
+
+
+def test_higher_ancestor_requires_a_valid_path_and_country():
+    owners = {"child": "geo.admin4", "area": "geo.admin1", "country": "geo.countries"}
+    row = {
+        "op": "ancestor",
+        "source": "datacommons",
+        "reference": "record",
+        "id": "child",
+        "country": "country",
+        "parent": "area",
+        "path": ["child", "intermediate", "area"],
+    }
+    validate_plan({"geo.admin4": [row]}, owners)
+    for bad in [
+        {"path": ["child", "area", "area"]},
+        {"path": ["other", "area"]},
+        {"path": ["child", "missing"], "parent": "missing"},
+        {"country": "area"},
+        {"path": ["child"], "parent": "child"},
+    ]:
+        with pytest.raises(ValueError, match="Invalid ancestor"):
+            validate_plan({"geo.admin4": [row | bad]}, owners)
+
+
+def test_self_link_repair_preserves_other_edges():
+    import sqlite3
+    from contextlib import closing
+
+    from resolvekit.core.util.normalization import TextNormalizer
+    from resolvekit.packs.geo.pack import GEO_NORMALIZATION_PROFILE
+    from scripts.data_maintenance.reconcile_inventory import change
+
+    norm = TextNormalizer(GEO_NORMALIZATION_PROFILE)
+    row = {"op": "drop_self", "id": "child", "retained": ["area"]}
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.execute(
+            "CREATE TABLE relations(entity_id, relation_type, target_id, valid_from, valid_until)"
+        )
+        db.executemany(
+            "INSERT INTO relations VALUES('child','contained_in',?,NULL,NULL)",
+            [("area",), ("child",)],
+        )
+        db.commit()
+        with pytest.raises(ValueError, match="Unexpected self-containment"), db:
+            change(db, "geo.admin2", row | {"retained": ["wrong"]}, norm)
+        with db:
+            change(db, "geo.admin2", row, norm)
+        assert db.execute("SELECT target_id FROM relations").fetchall() == [("area",)]

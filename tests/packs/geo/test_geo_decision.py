@@ -191,3 +191,18 @@ def test_unrated_local_alias_cannot_displace_canonical_name():
     same = candidate("geo/3", "name.canonical", 0.92, 1.0)
     scoped = ResolutionContext(parent_ids=["geo/P"], entity_types=["geo.admin4"])
     assert policy.decide(query, scoped, [canonical, same], NullTraceSink()).is_ambiguous
+
+    def village(c):
+        return c.model_copy(
+            update={"features": c.features.model_copy(update={"hierarchy_rank": 0.25})}
+        )
+
+    places = [village(canonical), village(same)]
+    nearby = village(candidate("geo/4", "name.fuzzy", 0.99, 1.0))
+    nearby.sources[0] = nearby.sources[0].model_copy(
+        update={"match_tier": MatchTier.FUZZY}
+    )
+    for choices in [places, [nearby, *places]]:
+        result = policy.decide(query, ResolutionContext(), choices, NullTraceSink())
+        assert result.is_ambiguous
+        assert {c.entity_id for c in result.candidates[:2]} == {"geo/1", "geo/3"}

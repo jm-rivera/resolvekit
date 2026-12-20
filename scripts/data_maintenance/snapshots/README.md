@@ -128,3 +128,25 @@ Q12712755 for Yoko, now Q2600586. If both match a query, exact name search prefe
 before truncating candidates. The original codes and IDs continue to work.
 A missing destination, explicit geographic, historical or language context,
 or a type restriction excluding the target preserves access to the old match.
+
+## Administrative ancestor audit
+
+Of 2,291 previously unlinked records across admin1–4, 2,190 now have a
+verified ancestor. The inventory stores the evidence path, including any
+intermediate DCIDs absent from the packs. A link can skip tiers. It expresses
+geographic containment and does not imply immediate legal parentage.
+
+- 2,115 paths use public Data Commons containment checked against Wikidata
+  country statements or the NUTS country code. Fourteen American Samoa
+  counties use Census geography under 60 and the existing territorial link.
+- Four paths use Wikidata P131 with a matching country and 57 use P17
+  country scope alone. Four undated reflexive links were removed while
+  retaining the other verified parents.
+- 101 historical or conflicting records retain their IDs without a new
+  undated parent. These include 67 with no corresponding country in the pack,
+  17 with missing or competing countries, 16 with a dissolution or successor,
+  and one school whose place type needs review.
+
+All paths were checked on 20 December 2026. Data Commons records can be
+inspected at https://datacommons.org/browser/ followed by the DCID. Wikidata
+statements are CC0. See the package notice for Data Commons attribution.
