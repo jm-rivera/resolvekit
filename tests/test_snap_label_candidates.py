@@ -14,7 +14,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from resolvekit.core.api.snap import _apply_to, _snap_dispatch
+from resolvekit.core.api.search.snap import _apply_to, _snap_dispatch
 from resolvekit.core.errors import UnknownCodeSystemError
 from resolvekit.core.model.entity import CodeRecord, EntityRecord
 from resolvekit.core.model.result import CandidateSummary
