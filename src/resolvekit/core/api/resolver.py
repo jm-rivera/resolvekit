@@ -2981,6 +2981,7 @@ class Resolver:
         expected = (*prep.base_packs, *expected_overlays)
         for pack in expected:
             pack.assert_unchanged()
+            pack.assert_artifacts_unchanged()
         child = type(self).from_datapacks(
             datapack_paths=[pack.load_path for pack in expected],
             domains=[prep.domain],
@@ -3002,6 +3003,7 @@ class Resolver:
             reopened_overlays = child._loaded_overlays
             for pack in (*expected, *reopened_bases, *reopened_overlays):
                 pack.assert_unchanged()
+                pack.assert_artifacts_unchanged()
             for selected, reopened in (
                 (prep.base_packs, reopened_bases),
                 (expected_overlays, reopened_overlays),

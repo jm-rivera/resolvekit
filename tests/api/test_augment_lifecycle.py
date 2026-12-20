@@ -520,3 +520,73 @@ def test_augment_warmup_failure_releases_child_and_preserves_parent(
         assert output_path.exists() == cache
         assert not list(tmp_path.glob("resolvekit-byod-*"))
         assert parent.resolve_id("CF17", from_system="sku") == "custom/0"
+
+
+@pytest.mark.parametrize("after_reopen", [False, True])
+def test_augment_rejects_changed_optional_artifact(tmp_path, monkeypatch, after_reopen):
+    from pathlib import Path
+    from shutil import copyfile
+
+    from resolvekit.core.api.loading import pack_loader
+    from resolvekit.core.datapack import DataPackMetadata
+    from resolvekit.packs.custom.pack import GenericPack
+
+    origin = tmp_path / "pack"
+    origin.mkdir()
+    with Resolver.from_records(
+        [{"name": "Copper Finch", "sku": "CF17"}],
+        name="name",
+        codes=["sku"],
+        cache=False,
+        warm=False,
+    ) as fixture:
+        pack = fixture._loaded_modules["custom"][0]
+        copyfile(pack.db_path, origin / pack.db_path.name)
+        metadata = pack.metadata.model_dump()
+
+    metadata.update(artifacts={"model": "model.txt", "symspell": "dictionary.txt"})
+    DataPackMetadata.model_validate(metadata).to_file(origin / "metadata.json")
+    model = origin / "model.txt"
+    dictionary = origin / "dictionary.txt"
+    model.write_text("first model", encoding="utf-8")
+    dictionary.write_text("first dictionary", encoding="utf-8")
+    factory_models = []
+
+    class ReadingPack(GenericPack):
+        def __init__(self, *, model_path):
+            factory_models.append(Path(model_path).read_text(encoding="utf-8"))
+            super().__init__()
+
+    monkeypatch.setattr(pack_loader, "get_pack_factory", lambda domain: ReadingPack)
+
+    class Rows:
+        def iter_rows(self, *, named):
+            assert named
+            if not after_reopen:
+                replacement = tmp_path / "replacement.txt"
+                replacement.write_text("second model", encoding="utf-8")
+                replacement.replace(model)
+            yield {"sku": "CF17", "alias": "Sunbird"}
+
+    with Resolver.from_datapacks(datapack_paths=[origin], warm=False) as parent:
+        original_reopen = Resolver.from_datapacks
+        children = []
+
+        def reopen(cls, **kwargs):
+            child = original_reopen(**kwargs)
+            children.append(child)
+            if after_reopen:
+                dictionary.unlink()
+            return child
+
+        monkeypatch.setattr(Resolver, "from_datapacks", classmethod(reopen))
+        with pytest.raises(ValueError, match="Datapack artifact changed"):
+            parent.augment(Rows(), link_on=["sku"], add_aliases="alias", cache=False)
+        if after_reopen:
+            assert factory_models == ["first model", "first model"]
+            assert len(children) == 1
+            assert children[0]._closed
+            assert not children[0]._loaded_overlays[0].base_path.exists()
+        else:
+            assert factory_models == ["first model"]
+            assert children == []

@@ -325,6 +325,9 @@ class DataPackMetadata(BaseModel):
         )
 
 
+_FileGeneration = tuple[int, int, int, int, int]
+
+
 class LoadedDataPack:
     """A loaded DataPack ready for use.
 
@@ -340,12 +343,14 @@ class LoadedDataPack:
         base_path: Path,
         *,
         metadata_path: Path | None = None,
-        metadata_generation: tuple[int, int, int, int, int] | None = None,
+        metadata_generation: _FileGeneration | None = None,
+        artifact_generations: tuple[tuple[Path, _FileGeneration], ...] = (),
     ):
         self._metadata = metadata
         self._base_path = base_path
         self._metadata_path = metadata_path
         self._metadata_generation = metadata_generation
+        self._artifact_generations = artifact_generations
 
     @cached_property
     def sqlite_snapshot(self) -> SQLiteSnapshot:
@@ -390,6 +395,16 @@ class LoadedDataPack:
             if current != self._metadata_generation:
                 raise ValueError(f"Datapack metadata changed: {self._metadata_path}")
 
+    def assert_artifacts_unchanged(self) -> None:
+        """Check declared auxiliary files before using this pack in a reopen."""
+        for path, generation in self._artifact_generations:
+            try:
+                current = file_generation(path.stat())
+            except (FileNotFoundError, NotADirectoryError) as exc:
+                raise ValueError(f"Datapack artifact changed: {path}") from exc
+            if current != generation:
+                raise ValueError(f"Datapack artifact changed: {path}")
+
     @property
     def metadata(self) -> DataPackMetadata:
         return self._metadata
@@ -407,11 +422,12 @@ class LoadedDataPack:
         return self._base_path
 
     def matches_generation(self, other: "LoadedDataPack") -> bool:
-        """Check that two loads selected the same metadata and SQLite generation."""
+        """Check that two loads selected the same file generations."""
         return (
             self.load_path == other.load_path
             and self._metadata_generation == other._metadata_generation
             and self.sqlite_snapshot == other.sqlite_snapshot
+            and self._artifact_generations == other._artifact_generations
             and self.metadata == other.metadata
         )
 
@@ -531,20 +547,27 @@ class DataPackLoader:
         if not db_path.exists():
             raise FileNotFoundError(f"SQLite database not found: {db_path}")
 
-        # Validate optional artifacts
-        if metadata.artifacts:
-            for artifact_type, filename in metadata.artifacts.items():
-                artifact_path = effective_path / filename
-                if not artifact_path.exists():
-                    raise FileNotFoundError(
-                        f"Artifact '{artifact_type}' not found: {artifact_path}"
-                    )
+        # Save auxiliary artifact generations during the existing availability check.
+        artifact_generations: list[tuple[Path, _FileGeneration]] = []
+        for artifact_type, filename in (metadata.artifacts or {}).items():
+            if artifact_type == "sqlite":
+                continue  # SQLiteSnapshot captures the store independently.
+            artifact_path = effective_path / filename
+            absolute_path = artifact_path.absolute()
+            try:
+                generation = file_generation(absolute_path.stat())
+            except (FileNotFoundError, NotADirectoryError) as exc:
+                raise FileNotFoundError(
+                    f"Artifact '{artifact_type}' not found: {artifact_path}"
+                ) from exc
+            artifact_generations.append((absolute_path, generation))
 
         loaded = LoadedDataPack(
             metadata,
             effective_path,
             metadata_path=meta_path,
             metadata_generation=metadata_generation,
+            artifact_generations=tuple(artifact_generations),
         )
         # Remote readiness can use a stat-based sidecar. Compare the verified
         # bytes with the declared digest before building a catalogue from them.
