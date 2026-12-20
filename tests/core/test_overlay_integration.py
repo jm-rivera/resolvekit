@@ -369,13 +369,20 @@ class TestResolverOverlayPrecedence:
             base_module_ids=["geo.base"],
         )
 
-        merged = MergingCompositeStore(
-            stores=[
-                SQLiteEntityStore(base_dir / "entities.sqlite"),
-                SQLiteEntityStore(overlay_dir / "entities.sqlite"),
-            ],
-            normalizer=GeoNormalizer(),
-        ).get_entity("geo/FRA")
+        from contextlib import closing
+
+        # Finish the writable WAL connections before the resolver captures
+        # its immutable snapshot of these same two files.
+        with closing(
+            MergingCompositeStore(
+                stores=[
+                    SQLiteEntityStore(base_dir / "entities.sqlite"),
+                    SQLiteEntityStore(overlay_dir / "entities.sqlite"),
+                ],
+                normalizer=GeoNormalizer(),
+            )
+        ) as store:
+            merged = store.get_entity("geo/FRA")
         assert merged is not None
         assert merged.canonical_name == "French Republic"
         assert merged.attributes["source"] == "overlay"
