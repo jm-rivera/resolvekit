@@ -658,3 +658,28 @@ class TestFromRecordsOrgDomain:
                 cache=False,
             ) as augmented:
                 assert augmented.resolve("XYZ", as_result=True).entity_id == "org/one"
+
+    def test_legacy_punctuation_collision_uses_original_spelling(
+        self, tmp_path: Path
+    ) -> None:
+        with OrgDataPackBuilder(output_dir=tmp_path) as builder:
+            builder.create_database()
+            builder.add_org(
+                "org/punct", "foundation", "C&A Foundation", "c&a foundation"
+            )
+            builder.add_org("org/plain", "foundation", "CA Foundation", "ca foundation")
+            builder.finalize()
+            builder.build_metadata(datapack_id="org-base", source_datasets=["test"])
+        with (
+            Resolver.from_datapacks(datapack_paths=[tmp_path]) as base,
+            base.augment(
+                [{"label": ["C&A Foundation", "Telltale"]}],
+                link_on=["name"],
+                add_aliases="label",
+                on_miss="error",
+                cache=False,
+            ) as augmented,
+        ):
+            assert (
+                augmented.resolve("Telltale", as_result=True).entity_id == "org/punct"
+            )

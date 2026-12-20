@@ -51,8 +51,8 @@ class BaseLinker:
         Args:
             overlay_row: Row data from overlay pack.  Code keys are looked up
                 directly; for ``"name"``, the normalised value must be stored
-                under ``overlay_row["__name__"]`` as a string or a pair with a
-                fallback normalization.
+                under ``overlay_row["__name__"]`` as a string or a tuple of
+                current key, legacy key and original display text.
             link_keys: Ordered list of keys to try.
             base_store: Store to search for matching entities.
             valid_systems: Pre-computed ``frozenset`` of accepted code systems
@@ -86,12 +86,33 @@ class BaseLinker:
 
             if is_name_key:
                 if isinstance(lookup_value, tuple):
-                    primary, fallback = lookup_value
-                    lookup_value = primary
-                    matches = base_store.lookup_name_exact(primary)
-                    if not matches:
-                        lookup_value = fallback
-                        matches = base_store.lookup_name_exact(fallback)
+                    primary, legacy, original = lookup_value
+                    lookup_value = original
+                    matches = list(
+                        dict.fromkeys(
+                            [
+                                *base_store.lookup_name_exact(primary),
+                                *base_store.lookup_name_exact(legacy),
+                            ]
+                        )
+                    )
+                    if len(matches) > 1:
+                        # Current and legacy forms can point at different
+                        # owners. Only the original spelling can break a tie.
+                        entities = base_store.bulk_get_entities(matches)
+                        exact = [
+                            eid
+                            for eid in matches
+                            if (entity := entities.get(eid)) is not None
+                            and (
+                                entity.canonical_name.casefold() == original.casefold()
+                                or any(
+                                    name.value.casefold() == original.casefold()
+                                    for name in entity.names
+                                )
+                            )
+                        ]
+                        matches = exact or matches
                 else:
                     matches = base_store.lookup_name_exact(lookup_value)
             else:

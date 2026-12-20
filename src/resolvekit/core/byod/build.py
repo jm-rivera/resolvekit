@@ -349,7 +349,7 @@ def _run_build(
         ]
 
         canonical_name_norm: str | None = None
-        name_value_norm: str | tuple[str, str] | None = None
+        name_value_norm: str | tuple[str, str, str] | None = None
         if canonical_name is not None:
             canonical_name_norm = _normalize_stored_name(
                 canonical_name, builder._normalizer, query_normalizer
@@ -359,7 +359,11 @@ def _run_build(
                 legacy_name_norm = builder._normalizer.normalize_name(canonical_name)
                 name_value_norm = canonical_name_norm
                 if legacy_name_norm != canonical_name_norm:
-                    name_value_norm = (canonical_name_norm, legacy_name_norm)
+                    name_value_norm = (
+                        canonical_name_norm,
+                        legacy_name_norm,
+                        canonical_name,
+                    )
 
         # Keep the first spelling of each normalized alias.
         aliases_by_norm: dict[str, str] = {}
