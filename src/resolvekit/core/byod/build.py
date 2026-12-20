@@ -6,12 +6,11 @@ and base-linked overlay (``Resolver.augment``) construction."""
 from __future__ import annotations
 
 import itertools
-import re
 import shutil
-import unicodedata
+from collections.abc import Sequence
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 from resolvekit.core.byod.cache import (
     BuildTally,
@@ -30,70 +29,28 @@ from resolvekit.core.util.normalization import NormalizationError, TextNormalize
 
 if TYPE_CHECKING:
     from resolvekit.core.store.interface import EntityStore
-    from resolvekit.shared.build.base_builder import ByodWriteMode
-
-# ---------------------------------------------------------------------------
-# Custom build-time normalizer
-# ---------------------------------------------------------------------------
+    from resolvekit.shared.build.base_builder import BaseDataPackBuilder, ByodWriteMode
 
 
-class _CustomBuildNormalizer:
-    """Build-time normalizer for the custom domain.
-
-    Applies NFC + casefold + whitespace collapse — matching the query-time
-    ``CUSTOM_NORMALIZATION_PROFILE`` in ``packs/custom/pack.py`` exactly.
-    Using NFKC here would decompose compatibility characters (™ → TM, ² → 2,
-    ℠ → SM, etc.) at build time while the query side preserves them, making
-    labels with those characters unreachable by their stored form.
-    """
-
-    _WHITESPACE = re.compile(r"\s+")
-
-    def normalize_name(self, value: str) -> str:
-        result = unicodedata.normalize("NFC", value)
-        result = self._WHITESPACE.sub(" ", result).strip()
-        return result.casefold()
-
-    def normalize_code(self, system: str, value: str) -> str:
-        return value.strip().casefold()
-
-
-# ---------------------------------------------------------------------------
-# Builder registry
-# ---------------------------------------------------------------------------
-
-
-def _builder_class(domain: str) -> type:
-    """Return the builder class for *domain*.
-
-    The build-time normalizer must match the domain's query-time normalizer
-    so codes round-trip correctly.
-    """
+def _builder_for_domain(domain: str) -> tuple[type[BaseDataPackBuilder], Any]:
+    """Select a builder and its matching build-time normalizer lazily."""
     if domain == "geo":
         from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
-
-        return GeoDataPackBuilder
-    if domain == "org":
-        from resolvekit.packs.org.build.builder import OrgDataPackBuilder
-
-        return OrgDataPackBuilder
-    # "custom" and any future domains fall through to the generic builder.
-    from resolvekit.core.byod.builder import GenericDataPackBuilder
-
-    return GenericDataPackBuilder
-
-
-def _domain_normalizer(domain: str) -> Any:
-    """Return the build-time normalizer for *domain*."""
-    if domain == "geo":
         from resolvekit.packs.geo.normalizer import GeoNormalizer
 
-        return GeoNormalizer()
+        return GeoDataPackBuilder, GeoNormalizer()
     if domain == "org":
+        from resolvekit.packs.org.build.builder import OrgDataPackBuilder
         from resolvekit.packs.org.normalizer import OrgNormalizer
 
-        return OrgNormalizer()
-    return _CustomBuildNormalizer()
+        return OrgDataPackBuilder, OrgNormalizer()
+
+    from resolvekit.core.byod.builder import (
+        GenericDataPackBuilder,
+        _CustomBuildNormalizer,
+    )
+
+    return GenericDataPackBuilder, _CustomBuildNormalizer()
 
 
 # ---------------------------------------------------------------------------
@@ -137,10 +94,10 @@ def build_byod_pack(
     base_paths: list[Path] | None = None,
     base_module_ids: list[str] | None = None,
     link_on: list[str] | None = None,
-    on_miss: str = "skip",
+    on_miss: Literal["mint", "skip", "error"] = "skip",
     cache: bool = True,
-    base_packs: list[LoadedDataPack] | None = None,
-    parents: list[LoadedDataPack] | None = None,
+    base_packs: Sequence[LoadedDataPack] | None = None,
+    parents: Sequence[LoadedDataPack] | None = None,
     borrowed_store: EntityStore | None = None,
 ) -> ByodBuildOutcome:
     """Build a BYOD DataPack directory from normalised records.
@@ -183,7 +140,9 @@ def build_byod_pack(
 
     if base_packs is None:
         loader = DataPackLoader()
-        base_packs = [loader.load(path) for path in base_paths or ()]
+        base_packs = tuple(loader.load(path) for path in base_paths or ())
+    else:
+        base_packs = tuple(base_packs)
     mode: ByodWriteMode
     if borrowed_store is not None:
         mode = "verified"
@@ -191,7 +150,7 @@ def build_byod_pack(
         mode = "legacy"
     else:
         mode = "standalone"
-    parents = parents or []
+    parents = tuple(parents) if parents is not None else ()
     for pack in parents:
         if is_legacy_byod(pack.metadata):
             raise ValueError(
@@ -203,7 +162,7 @@ def build_byod_pack(
         key_options["parents"] = [
             pack.content.model_dump(mode="json") for pack in parents
         ]
-    inputs = [*base_packs, *parents]
+    inputs = (*base_packs, *parents)
     for pack in inputs:
         pack.assert_unchanged()
 
@@ -300,20 +259,18 @@ def _run_build(
     namespace: str,
     pack_type: str,
     mode: ByodWriteMode,
-    base_packs: list[LoadedDataPack],
+    base_packs: Sequence[LoadedDataPack],
     base_module_ids: list[str] | None,
     resolved_link_on: list[str],
-    on_miss: str,
+    on_miss: Literal["mint", "skip", "error"],
     build_dir: Path,
     identity: str,
-    parents: list[LoadedDataPack],
+    parents: Sequence[LoadedDataPack],
     borrowed_store: EntityStore | None,
 ) -> BuildTally:
     """Execute the build inside *build_dir* and return tallies."""
     verified = mode == "verified"
-    normalizer = _domain_normalizer(domain)
-
-    builder_cls = _builder_class(domain)
+    builder_cls, normalizer = _builder_for_domain(domain)
     with builder_cls(output_dir=build_dir) as builder:
         valid_systems = builder.configure_byod(
             mode,

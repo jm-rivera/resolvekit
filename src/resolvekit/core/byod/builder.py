@@ -2,10 +2,33 @@
 
 from __future__ import annotations
 
+import re
+import unicodedata
 from collections.abc import Sequence
 from pathlib import Path
 
 from resolvekit.shared.build.base_builder import BaseDataPackBuilder
+
+
+class _CustomBuildNormalizer:
+    """Build-time normalizer for the custom domain.
+
+    Applies NFC + casefold + whitespace collapse — matching the query-time
+    ``CUSTOM_NORMALIZATION_PROFILE`` in ``packs/custom/pack.py`` exactly.
+    Using NFKC here would decompose compatibility characters (™ → TM, ² → 2,
+    ℠ → SM, etc.) at build time while the query side preserves them, making
+    labels with those characters unreachable by their stored form.
+    """
+
+    _WHITESPACE = re.compile(r"\s+")
+
+    def normalize_name(self, value: str) -> str:
+        result = unicodedata.normalize("NFC", value)
+        result = self._WHITESPACE.sub(" ", result).strip()
+        return result.casefold()
+
+    def normalize_code(self, system: str, value: str) -> str:
+        return value.strip().casefold()
 
 
 class GenericDataPackBuilder(BaseDataPackBuilder):
@@ -30,7 +53,6 @@ class GenericDataPackBuilder(BaseDataPackBuilder):
         Args:
             base_paths: Paths to datapack directories in the base composition.
         """
-        from resolvekit.core.byod.build import _CustomBuildNormalizer
         from resolvekit.core.linking.base_linker import BaseLinker
 
         self._open_base_stores(base_paths)

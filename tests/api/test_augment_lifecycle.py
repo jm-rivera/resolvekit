@@ -229,3 +229,294 @@ def test_failed_standalone_open_discards_private_pack(tmp_path, monkeypatch):
             warm=False,
         )
     assert not list(tmp_path.glob("resolvekit-byod-*"))
+
+
+@pytest.mark.parametrize("replace_origin", [False, True])
+def test_augment_reopens_remote_origin_and_uses_effective_artifacts(
+    tmp_path, monkeypatch, replace_origin
+):
+    from hashlib import sha256
+    from shutil import copyfile
+
+    from resolvekit.core import module_registry
+    from resolvekit.core.api.loading import pack_loader
+    from resolvekit.core.datapack import DataPackMetadata
+    from resolvekit.packs.custom.pack import GenericPack
+
+    cache = tmp_path / "cache"
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(cache))
+    monkeypatch.setenv("RESOLVEKIT_OFFLINE", "1")
+    origin = tmp_path / "installed"
+    origin.mkdir()
+    with Resolver.from_records(
+        [{"name": "Copper Finch", "sku": "CF17"}],
+        name="name",
+        codes=["sku"],
+        cache=False,
+        warm=False,
+    ) as fixture:
+        pack = fixture._loaded_modules["custom"][0]
+        effective = cache / pack.module_id
+        effective.mkdir(parents=True)
+        copyfile(pack.db_path, effective / pack.db_path.name)
+        metadata = pack.metadata.model_dump()
+
+    metadata["artifacts"] = {"symspell": "current.txt", "model": "current.json"}
+    DataPackMetadata.model_validate(metadata).to_file(origin / "metadata.json")
+    stale_metadata = DataPackMetadata.model_validate(
+        {**metadata, "artifacts": {"symspell": "old.txt", "model": "old.json"}}
+    )
+    stale_metadata.to_file(effective / "metadata.json")
+    remote_artifacts = {}
+    for kind, filename in {
+        "sqlite": pack.db_path.name,
+        **metadata["artifacts"],
+    }.items():
+        artifact = effective / filename
+        if kind != "sqlite":
+            artifact.write_text("test artifact", encoding="utf-8")
+        digest = sha256(artifact.read_bytes()).hexdigest()
+        remote_artifacts[kind] = {
+            "url": f"https://example.invalid/{filename}.gz",
+            "sha256": digest,
+            "gz_sha256": digest,
+        }
+    entry = {
+        "module_id": pack.module_id,
+        "domain": "custom",
+        "distribution": "remote",
+        "remote_artifacts": remote_artifacts,
+    }
+    monkeypatch.setattr(
+        module_registry,
+        "iter_manifest_entries",
+        lambda: ((pack.module_id, origin, entry),),
+    )
+
+    factory_calls = []
+
+    class RecordingPack(GenericPack):
+        def __init__(self, *, symspell_dict_path, model_path):
+            factory_calls.append((symspell_dict_path, model_path))
+            super().__init__()
+
+    monkeypatch.setattr(pack_loader, "get_pack_factory", lambda domain: RecordingPack)
+    expected_paths = (str(effective / "current.txt"), str(effective / "current.json"))
+    with ExitStack() as stack:
+        parent = stack.enter_context(
+            Resolver.from_datapacks(datapack_paths=[origin], warm=False)
+        )
+        if replace_origin:
+            original_reopen = Resolver.from_datapacks
+            children = []
+
+            def reopen(cls, **kwargs):
+                child = original_reopen(**kwargs)
+                children.append(child)
+                destination = origin / "metadata.json"
+                replacement = tmp_path / "replacement.json"
+                copyfile(destination, replacement)
+                replacement.replace(destination)
+                return child
+
+            monkeypatch.setattr(Resolver, "from_datapacks", classmethod(reopen))
+            with pytest.raises(ValueError, match="Datapack metadata changed"):
+                parent.augment(
+                    [{"sku": "CF17", "alias": "Sunbird"}],
+                    link_on=["sku"],
+                    add_aliases="alias",
+                    cache=False,
+                )
+            assert len(children) == 1
+            assert children[0]._closed
+            assert not children[0]._loaded_overlays[0].base_path.exists()
+            return
+
+        first = stack.enter_context(
+            parent.augment(
+                [{"sku": "CF17", "stock": "17A"}],
+                link_on=["sku"],
+                add_codes=["stock"],
+            )
+        )
+        second = stack.enter_context(
+            first.augment(
+                [{"stock": "17A", "alias": "Sunbird"}],
+                link_on=["stock"],
+                add_aliases="alias",
+            )
+        )
+        assert factory_calls == [expected_paths] * 3
+        base = second._loaded_modules["custom"][0]
+        assert base.load_path == origin
+        assert base.base_path == effective
+        assert base.metadata.distribution == "remote"
+
+        parent.close()
+        first.close()
+        assert second.resolve_id("Sunbird") == "custom/0"
+        assert second.resolve_id("17A", from_system="stock") == "custom/0"
+
+
+def test_augment_keeps_selected_bases_and_overlays_through_row_intake(
+    tmp_path, monkeypatch
+):
+    from resolvekit.core.byod import build
+    from resolvekit.shared.build import base_builder
+
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))
+    fixed_time = "2024-01-15T10:00:00+00:00"
+    monkeypatch.setattr(base_builder, "_utc_now_iso", lambda: fixed_time)
+    original_identity = build.byod_build_identity
+    options = []
+
+    def record_options(**kwargs):
+        options.append(kwargs["options"])
+        return original_identity(**kwargs)
+
+    monkeypatch.setattr(build, "byod_build_identity", record_options)
+    with ExitStack() as stack:
+        base_paths = []
+        for namespace, name, sku in (("z", "Finch", "F1"), ("a", "Fox", "F2")):
+            fixture = stack.enter_context(
+                Resolver.from_records(
+                    [{"name": name, "sku": sku}],
+                    name="name",
+                    namespace=namespace,
+                    codes=["sku"],
+                    warm=False,
+                )
+            )
+            base_paths.append(fixture._loaded_modules["custom"][0].base_path)
+        base = stack.enter_context(
+            Resolver.from_datapacks(datapack_paths=base_paths, warm=False)
+        )
+        parent = stack.enter_context(
+            base.augment(
+                [{"sku": "F1", "stock": "F17"}],
+                link_on=["sku"],
+                add_codes=["stock"],
+            )
+        )
+        base_packs = parent._loaded_modules["custom"]
+        prior_overlays = parent._loaded_overlays
+        ordered_base = tuple(pack.content for pack in base_packs)
+        selected_overlays = tuple(prior_overlays)
+        ordered_parents = tuple(pack.content for pack in selected_overlays)
+        rows = [{"stock": "F17", "alias": "Sunbird"}]
+        augment_options = {"link_on": ["stock"], "add_aliases": "alias"}
+        cached = parent.augment(rows, return_report=True, **augment_options)
+        stack.enter_context(cached.resolver)
+        expected = cached.resolver._loaded_overlays[-1]
+        manifest = expected.base_path / "byod_cache.json"
+        manifest_before = manifest.read_bytes()
+
+        class RearrangingRows:
+            def iter_rows(self, *, named):
+                assert named
+                base_packs.reverse()
+                prior_overlays.clear()
+                yield from rows
+
+        for cache in [True, False]:
+            report = parent.augment(
+                RearrangingRows(),
+                return_report=True,
+                cache=cache,
+                **augment_options,
+            )
+            stack.enter_context(report.resolver)
+            base_packs.reverse()
+            prior_overlays[:] = selected_overlays
+            assert report.resolver.resolve_id("Sunbird") == "z/0"
+            assert (report.linked, report.minted, report.skipped) == (1, 0, 0)
+            assert report.ambiguous == cached.ambiguous == 0
+            assert report.errors == cached.errors == []
+            assert manifest.read_bytes() == manifest_before
+            latest = report.resolver._loaded_overlays[-1]
+            assert (latest.base_path == expected.base_path) == cache
+            assert latest.metadata == expected.metadata
+            assert latest.metadata.build_timestamp == fixed_time
+            assert latest.metadata.base_module_ids == ["z", "a"]
+            assert latest.metadata.byod is not None
+            assert latest.metadata.byod.base == ordered_base
+            assert latest.metadata.byod.parents == ordered_parents
+            assert options[-1]["base_module_ids"] == []
+
+
+@pytest.mark.parametrize("cache", [True, False])
+def test_parent_close_during_intake_preserves_cache_hit_only(
+    tmp_path, monkeypatch, cache
+):
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))
+    with Resolver.from_records(
+        [{"name": "Copper Finch", "sku": "CF17"}],
+        name="name",
+        codes=["sku"],
+        warm=False,
+    ) as parent:
+        rows = [{"sku": "CF17", "alias": "Sunbird"}]
+        with parent.augment(rows, link_on=["sku"], add_aliases="alias"):
+            pass
+
+        class ClosingRows:
+            def iter_rows(self, *, named):
+                assert named
+                parent.close()
+                yield from rows
+
+        if cache:
+            with parent.augment(
+                ClosingRows(), link_on=["sku"], add_aliases="alias"
+            ) as child:
+                assert child.resolve_id("Sunbird") == "custom/0"
+        else:
+            with pytest.raises(RuntimeError, match="closed"):
+                parent.augment(
+                    ClosingRows(), link_on=["sku"], add_aliases="alias", cache=False
+                )
+
+
+@pytest.mark.parametrize("cache", [True, False])
+def test_augment_warmup_failure_releases_child_and_preserves_parent(
+    tmp_path, monkeypatch, cache
+):
+    import tempfile
+
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))
+    with Resolver.from_records(
+        [{"name": "Copper Finch", "sku": "CF17"}],
+        name="name",
+        codes=["sku"],
+        warm=False,
+    ) as parent:
+        parent._warm_on_init = True
+        warming = []
+        closed = []
+        original_close = Resolver.close
+
+        def fail_warmup(child):
+            warming.append(child)
+            raise RuntimeError("simulated warm-up failure")
+
+        def close(child):
+            closed.append(child)
+            original_close(child)
+
+        monkeypatch.setattr(Resolver, "_start_background_warmup", fail_warmup)
+        monkeypatch.setattr(Resolver, "close", close)
+        with pytest.raises(RuntimeError, match="simulated warm-up failure"):
+            parent.augment(
+                [{"sku": "CF17", "alias": "Sunbird"}],
+                link_on=["sku"],
+                add_aliases="alias",
+                cache=cache,
+            )
+        assert len(warming) == 1
+        assert closed == warming
+        assert warming[0]._closed
+        output_path = warming[0]._loaded_overlays[0].base_path
+        assert output_path.exists() == cache
+        assert not list(tmp_path.glob("resolvekit-byod-*"))
+        assert parent.resolve_id("CF17", from_system="sku") == "custom/0"

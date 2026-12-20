@@ -26,34 +26,14 @@ def cleanup_failed_open(pack_dir: Path, *, cache: bool) -> Iterator[None]:
         raise
 
 
-# ---------------------------------------------------------------------------
-# AugmentPrep: thin carrier returned by prepare_augment_pack
-# ---------------------------------------------------------------------------
-
-
 @dataclass(frozen=True)
 class AugmentPrep:
-    """Outcome of ``prepare_augment_pack``.
-
-    Attributes:
-        outcome: Build outcome (pack_dir, tally counters).
-        base_dirs: Ordered base datapack directories for the composed resolver.
-        prior_overlay_dirs: Ordered prior-overlay datapack directories, oldest
-            first.  Empty for a first-generation augment.  Carried forward so
-            ``augment()`` can compose ``[*base_dirs, *prior_overlay_dirs, new_overlay]``
-            and preserve all earlier overlays.
-        domain: The single base domain resolved from the resolver's loaded modules.
-    """
+    """Verified build outcome and the ordered catalogue selected for it."""
 
     outcome: ByodBuildOutcome
-    base_dirs: list[Path]
-    prior_overlay_dirs: list[Path]
+    base_packs: tuple[LoadedDataPack, ...]
+    prior_overlays: tuple[LoadedDataPack, ...]
     domain: str
-
-
-# ---------------------------------------------------------------------------
-# prepare_standalone_pack
-# ---------------------------------------------------------------------------
 
 
 def prepare_standalone_pack(
@@ -166,11 +146,6 @@ def prepare_standalone_pack(
     )
 
 
-# ---------------------------------------------------------------------------
-# prepare_augment_pack
-# ---------------------------------------------------------------------------
-
-
 def prepare_augment_pack(
     *,
     data: Any,
@@ -256,8 +231,8 @@ def prepare_augment_pack(
             f"Available: {sorted(available_systems)}"
         )
 
-    base_packs = loaded_modules[domain]
-    parents = [pack for pack in loaded_overlays if pack.pack_id == domain]
+    base_packs = tuple(loaded_modules[domain])
+    parents = tuple(pack for pack in loaded_overlays if pack.pack_id == domain)
     records = read_records(data)
     schema = RecordSchema.resolve(
         records,
@@ -285,7 +260,7 @@ def prepare_augment_pack(
     )
     return AugmentPrep(
         outcome=outcome,
-        base_dirs=[pack.base_path for pack in base_packs],
-        prior_overlay_dirs=[pack.base_path for pack in parents],
+        base_packs=base_packs,
+        prior_overlays=parents,
         domain=domain,
     )

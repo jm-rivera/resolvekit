@@ -400,6 +400,22 @@ class LoadedDataPack:
         return self._base_path
 
     @property
+    def load_path(self) -> Path:
+        """Directory from which the loader read metadata."""
+        if self._metadata_path is not None:
+            return self._metadata_path.parent
+        return self._base_path
+
+    def matches_generation(self, other: "LoadedDataPack") -> bool:
+        """Check that two loads selected the same metadata and SQLite generation."""
+        return (
+            self.load_path == other.load_path
+            and self._metadata_generation == other._metadata_generation
+            and self.sqlite_snapshot == other.sqlite_snapshot
+            and self.metadata == other.metadata
+        )
+
+    @property
     def pack_id(self) -> str:
         return self._metadata.domain_pack_id
 

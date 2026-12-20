@@ -11,10 +11,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast, overload
 
 if TYPE_CHECKING:
-    from resolvekit.core.api._byod import AugmentPrep
     from resolvekit.core.api.diagnostics import _DiagnosticsNamespace
     from resolvekit.core.api.info import ResolverInfo
     from resolvekit.core.api.output_view import OutputView
+    from resolvekit.core.byod.prepare import AugmentPrep
     from resolvekit.core.byod.result import AugmentResult
     from resolvekit.core.explain.protocol import Explainer
     from resolvekit.core.model.crosswalk import Crosswalk
@@ -2792,7 +2792,7 @@ class Resolver:
             ValueError: If *name* is missing or a *codes* column does not exist
                 in the records.
         """
-        from resolvekit.core.api._byod import (
+        from resolvekit.core.byod.prepare import (
             cleanup_failed_open,
             prepare_standalone_pack,
         )
@@ -2933,7 +2933,10 @@ class Resolver:
         if self._closed:
             raise RuntimeError("Resolver has been closed")
 
-        from resolvekit.core.api._byod import cleanup_failed_open, prepare_augment_pack
+        from resolvekit.core.byod.prepare import (
+            cleanup_failed_open,
+            prepare_augment_pack,
+        )
         from resolvekit.core.byod.result import AugmentResult
 
         # Bind subclass callbacks only after preparation captures the options.
@@ -2974,19 +2977,12 @@ class Resolver:
         output = prep.outcome.verified_pack
         if output is None:
             raise ValueError("Augmentation requires a verified output pack")
-        expected = [
-            *self._loaded_modules[prep.domain],
-            *(pack for pack in self._loaded_overlays if pack.pack_id == prep.domain),
-            output,
-        ]
+        expected_overlays = (*prep.prior_overlays, output)
+        expected = (*prep.base_packs, *expected_overlays)
         for pack in expected:
             pack.assert_unchanged()
         child = type(self).from_datapacks(
-            datapack_paths=[
-                *prep.base_dirs,
-                *prep.prior_overlay_dirs,
-                prep.outcome.pack_dir,
-            ],
+            datapack_paths=[pack.load_path for pack in expected],
             domains=[prep.domain],
             routing_mode=self._routing_mode or RoutingMode.AUTO,
             trace=self._trace_option,
@@ -3002,16 +2998,21 @@ class Resolver:
             warm=False,
         )
         try:
-            for pack in expected:
+            reopened_bases = child._loaded_modules.get(prep.domain, ())
+            reopened_overlays = child._loaded_overlays
+            for pack in (*expected, *reopened_bases, *reopened_overlays):
                 pack.assert_unchanged()
-            reopened = [
-                *child._loaded_modules[prep.domain],
-                *child._loaded_overlays,
-            ]
-            if [p.content for p in reopened] != [p.content for p in expected]:
-                raise ValueError(
-                    "The catalogue changed while opening the augmented resolver"
-                )
+            for selected, reopened in (
+                (prep.base_packs, reopened_bases),
+                (expected_overlays, reopened_overlays),
+            ):
+                if len(selected) != len(reopened) or any(
+                    not original.matches_generation(current)
+                    for original, current in zip(selected, reopened, strict=True)
+                ):
+                    raise ValueError(
+                        "The catalogue changed while opening the augmented resolver"
+                    )
             # Validation can still reject the newly opened files. Start readers last.
             if self._warm_on_init:
                 child._start_background_warmup()
