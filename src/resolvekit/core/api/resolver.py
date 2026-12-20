@@ -2617,7 +2617,11 @@ class Resolver:
         verbosity: "Verbosity | str" = Verbosity.STANDARD,
         timeout: float | None = None,
     ) -> ExplainedResolution:
-        """Resolve with tracing and return the decision and its scorecard."""
+        """Resolve with tracing and return the decision and its scorecard.
+
+        This method implements the ``Explainer`` protocol used by
+        ``result.explain()`` to replay a query.
+        """
         if isinstance(verbosity, str):
             verbosity = Verbosity(verbosity)
         sink = MemoryTraceSink()
