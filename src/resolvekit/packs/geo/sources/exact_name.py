@@ -10,6 +10,7 @@ from resolvekit.core.model import (
 )
 from resolvekit.packs.geo._specificity import geo_candidate_ordering_key
 from resolvekit.packs.geo.constraints.redirects import name_redirects, prefer_active
+from resolvekit.packs.geo.constraints.type_constraint import GeoTypeConstraint
 from resolvekit.packs.geo.sources._short_input import short_input_blocked
 
 
@@ -68,13 +69,17 @@ class GeoExactNameSource(CandidateSource):
         scope = ctx.context
         if len(merged) > 1 and prefer_active(scope):
             redirects = name_redirects()
+            allowed = (
+                GeoTypeConstraint().acceptable_types(scope.entity_types)
+                if scope.entity_types
+                else None
+            )
             for old in list(merged):
                 target = redirects.get(old)
                 if target and target in merged:
                     active = records.get(target)
                     if active is not None and (
-                        not scope.entity_types
-                        or active.entity_type in scope.entity_types
+                        not allowed or active.entity_type in allowed
                     ):
                         del merged[old]
 

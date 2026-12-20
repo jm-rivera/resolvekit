@@ -168,6 +168,10 @@ def test_redirect_target_preferred_only_when_present() -> None:
     )
     source = GeoExactNameSource()
     assert [v.entity_id for v in source.generate(ctx)] == [active]
+    ctx.context = ResolutionContext(entity_types=frozenset({"geo.city"}))
+    assert [v.entity_id for v in source.generate(ctx)] == [active]
+    ctx.context = ResolutionContext(entity_types=frozenset({"geo.admin4"}))
+    assert {v.entity_id for v in source.generate(ctx)} == {old, active}
     ctx.context = ResolutionContext(parent_ids=["some_parent"])
     assert {v.entity_id for v in source.generate(ctx)} == {old, active}
     ctx.context = ResolutionContext()
