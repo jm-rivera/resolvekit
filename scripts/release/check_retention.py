@@ -23,9 +23,13 @@ def _packs(root: Path, cache: Path | None, *, build: bool = False) -> dict[str, 
     if build:
         modules = [entry.module_id for entry in catalog_entries()]
     else:
-        entries = json.loads((root / "manifest.json").read_text(encoding="utf-8"))[
-            "modules"
-        ]
+        manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+        entries = manifest.get("modules") if isinstance(manifest, dict) else None
+        if not isinstance(entries, list) or not all(
+            isinstance(entry, dict) and isinstance(entry.get("module_id"), str)
+            for entry in entries
+        ):
+            raise ValueError(f"Invalid manifest in {root}")
         modules = [entry["module_id"] for entry in entries]
         for entry in entries:
             overrides[entry["module_id"]] = {
@@ -37,6 +41,10 @@ def _packs(root: Path, cache: Path | None, *, build: bool = False) -> dict[str, 
             raise ValueError(f"Duplicate module {module} in {root}")
         folder = module_pack_dir(module_id=module, datapacks_root=root)
         if not (folder / "metadata.json").is_file():
+            # Match sync_manifest: the catalog also includes unbuilt recipes.
+            # A missing previously shipped pack still surfaces as removed IDs.
+            if build:
+                continue
             raise ValueError(f"Missing module {module} in {root}")
         meta = load_module_metadata(module, folder, overrides=overrides)
         if meta.module_id != module:
@@ -46,7 +54,7 @@ def _packs(root: Path, cache: Path | None, *, build: bool = False) -> dict[str, 
             if not meta.remote_artifacts or "sqlite" not in meta.remote_artifacts:
                 raise ValueError(f"Missing remote SQLite spec for {module}")
             expected = meta.remote_artifacts["sqlite"].sha256
-            if cache is not None:
+            if cache is not None and (cache / module / meta.store_file).is_file():
                 path = cache / module / meta.store_file
         else:
             expected = (meta.checksums or {}).get("sqlite")

@@ -131,9 +131,16 @@ def test_remote_cache_required_and_verified(
 
     monkeypatch.setattr(
         "scripts.release.check_retention.catalog_entries",
-        lambda: [SimpleNamespace(module_id="geo.countries")],
+        lambda: [
+            SimpleNamespace(module_id="geo.countries"),
+            SimpleNamespace(module_id="org.igos"),
+        ],
     )
     assert _packs(after, None, build=True) == {"geo.countries": new}
+    in_pack = folder / "entities.sqlite"
+    path.rename(in_pack)
+    assert _packs(root, cache) == {"geo.admin1": in_pack}
+    in_pack.rename(path)
     path.write_bytes(b"corrupt")
     with pytest.raises(ValueError, match="checksum"):
         _packs(root, cache)
@@ -161,3 +168,13 @@ def test_compare_standalone_bytes_and_only_numeric_scores(tmp_path: Path) -> Non
             ("lost_prominence", "a"),
             ("removed", "b"),
         ]
+
+
+def test_invalid_manifest_is_not_reported_as_a_loss(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "manifest.json").write_text('{"modules":null}', encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["check_retention", str(tmp_path), str(tmp_path)])
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 2
