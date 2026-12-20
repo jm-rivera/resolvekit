@@ -1,4 +1,4 @@
-"""Characterization tests for the loading/ subpackage split.
+"""Characterization tests for module loading and lookup domain normalization.
 
 Verifies that:
 1. Each loading/ module is importable independently.
@@ -42,8 +42,6 @@ class TestModuleImports:
     def test_import_paths(self):
         from resolvekit.core.api.loading import paths
 
-        assert hasattr(paths, "_normalize_domain")
-        assert hasattr(paths, "_resolution_error")
         assert hasattr(paths, "_build_router")
         assert hasattr(paths, "_build_resolver_from_paths")
 
@@ -62,8 +60,6 @@ class TestModuleImports:
             "_expand_datapack_input",
             "_load_and_separate_datapacks",
             "_module_data_locally_available",
-            "_normalize_domain",
-            "_resolution_error",
             "_resolve_datapack_path",
             "_resolve_requested_module_paths",
             "_validate_feature_schema",
@@ -78,30 +74,30 @@ class TestNormalizeDomain:
     """Tests for _normalize_domain behaviour."""
 
     def test_none_returns_none(self):
-        from resolvekit.core.api.loading.paths import _normalize_domain
+        from resolvekit.core.api.query.context import _normalize_domain
 
         assert _normalize_domain(None) is None
 
     def test_string_returns_frozenset(self):
-        from resolvekit.core.api.loading.paths import _normalize_domain
+        from resolvekit.core.api.query.context import _normalize_domain
 
         result = _normalize_domain("geo")
         assert result == frozenset({"geo"})
 
     def test_list_returns_frozenset(self):
-        from resolvekit.core.api.loading.paths import _normalize_domain
+        from resolvekit.core.api.query.context import _normalize_domain
 
         result = _normalize_domain(["geo", "org"])
         assert result == frozenset({"geo", "org"})
 
     def test_dotted_domain_raises(self):
-        from resolvekit.core.api.loading.paths import _normalize_domain
+        from resolvekit.core.api.query.context import _normalize_domain
 
         with pytest.raises(ValueError, match="dotted"):
             _normalize_domain("geo.admin1")
 
     def test_result_is_hashable(self):
-        from resolvekit.core.api.loading.paths import _normalize_domain
+        from resolvekit.core.api.query.context import _normalize_domain
 
         result = _normalize_domain("geo")
         # frozenset is hashable; this would raise if it were a plain set

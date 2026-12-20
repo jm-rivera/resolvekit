@@ -28,7 +28,6 @@ from resolvekit.core.api.context_input import (
     _with_resolved_country,
     coerce_context,
 )
-from resolvekit.core.api.loading import _resolution_error
 from resolvekit.core.api.output_spec import UNSET as _UNSET
 from resolvekit.core.api.output_spec import (
     OutputSpec,
@@ -41,6 +40,7 @@ from resolvekit.core.errors import (
     CrosswalkError,
     ResolutionError,
     UnknownCodeSystemError,
+    _resolution_error,
 )
 from resolvekit.core.linking.exact_code import check_deadline
 from resolvekit.core.model import (

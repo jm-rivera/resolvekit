@@ -21,8 +21,6 @@ from resolvekit.core.api.loading.pack_loader import (
 from resolvekit.core.api.loading.paths import (
     _build_resolver_from_paths,
     _build_router,
-    _normalize_domain,
-    _resolution_error,
 )
 from resolvekit.core.api.loading.store_builder import (
     _build_domain_stores,
@@ -40,8 +38,6 @@ __all__ = [
     "_expand_datapack_input",
     "_load_and_separate_datapacks",
     "_module_data_locally_available",
-    "_normalize_domain",
-    "_resolution_error",
     "_resolve_datapack_path",
     "_resolve_requested_module_paths",
     "_validate_feature_schema",

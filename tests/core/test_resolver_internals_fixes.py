@@ -13,7 +13,7 @@ from __future__ import annotations
 import pytest
 
 from resolvekit.core.api import Resolver
-from resolvekit.core.api.loading import _normalize_domain
+from resolvekit.core.api.query.context import _normalize_domain
 from resolvekit.core.errors import UnknownCodeSystemError
 from resolvekit.core.model import ResolutionContext, ResolutionStatus
 

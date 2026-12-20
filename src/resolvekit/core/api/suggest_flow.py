@@ -130,7 +130,7 @@ class SuggestFlow:
                 {entity_type} if isinstance(entity_type, str) else entity_type
             )
 
-        # domain validation mirrors _normalize_domain (paths.py); build a
+        # domain validation mirrors _normalize_domain (query/context.py); build a
         # pack_filter frozenset that MultiPackRunner uses to skip non-matching
         # packs (single-pack runners accept and ignore it).
         pack_filter: frozenset[str] | None = None

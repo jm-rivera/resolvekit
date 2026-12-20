@@ -1,4 +1,4 @@
-"""Domain normalization, router construction, and resolver assembly.
+"""Router construction and resolver assembly.
 
 This is the top-level module in the loading subpackage — it imports from its
 siblings (pack_loader, store_builder, module_catalog) and orchestrates the
@@ -18,9 +18,7 @@ from resolvekit.core.engine import (
     MultiPackRunner,
     RoutingMode,
 )
-from resolvekit.core.errors import ResolutionError
 from resolvekit.core.explain import MemoryTraceSink, NullTraceSink, TraceSink
-from resolvekit.core.model import ResolutionResult
 from resolvekit.core.util.normalization import TextNormalizer
 
 if TYPE_CHECKING:
@@ -31,35 +29,6 @@ if TYPE_CHECKING:
     from resolvekit.core.util.sentinel import SentinelBlocklist
 
 logger = logging.getLogger(__name__)
-
-
-def _resolution_error(text: str, result: ResolutionResult) -> ResolutionError:
-    """Build a ResolutionError for a non-resolved, non-ambiguous result."""
-    return ResolutionError(
-        status=result.status,
-        candidates=list(result.candidates),
-        message=f"Resolution error for {text!r}: "
-        f"reasons={[r.value for r in result.reasons]}",
-    )
-
-
-def _normalize_domain(domain: str | list[str] | None) -> frozenset[str] | None:
-    """Convert the public ``domain`` parameter to an internal ``frozenset[str] | None``.
-
-    Returns a frozenset (immutable + hashable) so callers can use it as a
-    pack_filter without defensive copying.
-    """
-    if domain is None:
-        return None
-    domains = {domain} if isinstance(domain, str) else set(domain)
-    dotted = sorted(d for d in domains if "." in d)
-    if dotted:
-        raise ValueError(
-            f"Domain names must be simple strings (e.g., 'geo'), not dotted. "
-            f"Got: {dotted}. Did you mean entity_types={set(dotted)!r} "
-            f"in ResolutionContext?"
-        )
-    return frozenset(domains)
 
 
 def _build_router(

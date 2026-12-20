@@ -10,6 +10,8 @@ import pytest
 from resolvekit.core.api.query.prepare import QueryPreparer
 from resolvekit.core.api.resolver import Resolver
 from resolvekit.core.engine import PipelineResult, RoutingMode
+from resolvekit.core.errors import UnknownDomainError
+from resolvekit.core.explain import MemoryTraceSink
 from resolvekit.core.model import (
     EntityRecord,
     Query,
@@ -205,20 +207,115 @@ class TestQueryPreparer:
         with pytest.raises(ValueError, match="AUTO routing mode"):
             preparer.prepare_query("US", None, frozenset({"geo"}))
 
-    def test_no_resolver_import(self) -> None:
-        """QueryPreparer module must not import from api/resolver.py."""
-        import importlib
-        import sys
 
-        mod = importlib.import_module("resolvekit.core.api.query.prepare")
-        for name, m in sys.modules.items():
-            if "api.resolver" in name:
-                # query_prep should not have pulled resolver.py into sys.modules
-                # via its own import chain
-                assert "query_prep" not in getattr(m, "__file__", ""), (
-                    f"query_prep imported api.resolver ({name})"
+class TestQueryDecisions:
+    def test_only_text_is_truncated_and_both_long_inputs_bypass_cache(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        runner = _StubRunner()
+        literal_values: list[str] = []
+
+        def lookup_code(
+            system: str, value_norm: str, *, pack_filter: frozenset[str] | None = None
+        ) -> list[str]:
+            literal_values.append(value_norm)
+            return ["country/USA"] if value_norm == "long-code" else []
+
+        monkeypatch.setattr(runner, "lookup_code", lookup_code)
+        with Resolver(runner=runner, max_query_length=4, cache_size=8) as resolver:
+            for _ in range(2):
+                inferred = resolver.resolve("LONG-CODE", as_result=True)
+                literal = resolver.resolve(
+                    "LONG-CODE", from_system="iso2", as_result=True
                 )
-        _ = mod  # used
+                assert inferred.entity_id == "entity/LONG"
+                assert literal.entity_id == "country/USA"
+                assert inferred.query_text == literal.query_text == "LONG-CODE"
+            cache = resolver.diagnostics.cache.info()
+            assert cache is not None
+            assert (cache.hits, cache.misses, cache.currsize) == (0, 0, 0)
+        assert runner.call_count == 2
+        assert literal_values == ["long-code", "long-code"]
+
+    def test_domain_checks_precede_scalar_cache_and_follow_raw_early_exits(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        runner = _StubRunner(_available_packs=frozenset({"geo"}))
+        with Resolver(runner=runner, cache_size=8) as resolver:
+            assert resolver.resolve("France", domain="geo", as_result=True).is_resolved
+            cache = resolver.diagnostics.cache.info()
+            monkeypatch.setattr(runner, "_available_packs", frozenset({"org"}))
+            with pytest.raises(UnknownDomainError, match="geo"):
+                resolver.resolve("France", domain="geo")
+            with pytest.raises(UnknownDomainError, match="geo"):
+                resolver.resolve(None, domain="geo")
+            assert resolver.diagnostics.cache.info() == cache
+
+            assert resolver.entity(" ", domain="geo") is None
+            assert resolver.entity("N/A", domain="geo") is None
+            with pytest.raises(UnknownDomainError, match="geo"):
+                resolver.entity("Germany", domain="geo")
+        assert runner.call_count == 1
+
+    def test_empty_and_omitted_domain_have_separate_cache_entries(self) -> None:
+        with Resolver(runner=_StubRunner(), cache_size=8) as resolver:
+            for domain in (None, []):
+                for _ in range(2):
+                    assert resolver.resolve_id(
+                        "US", domain=domain, from_system="iso2"
+                    ) == ("country/USA")
+            cache = resolver.diagnostics.cache.info()
+            assert cache is not None
+            assert (cache.hits, cache.misses, cache.currsize) == (2, 2, 2)
+
+    def test_aggregate_trace_and_per_call_capture_keep_cache_policy(self) -> None:
+        aggregate = MemoryTraceSink()
+        with Resolver.from_modules(
+            module_ids=["geo.countries"], trace=aggregate, warm=False, cache_size=8
+        ) as resolver:
+            assert resolver.resolve_id("France") == "country/FRA"
+            events = aggregate.get_events()
+            assert events
+            assert resolver.resolve_id("France") == "country/FRA"
+            assert aggregate.get_events() == events
+
+            explained = resolver.resolve_explained("France", verbosity="full")
+            assert explained.result.entity_id == "country/FRA"
+            assert explained.scorecard.trace_events
+            assert aggregate.get_events() == events
+            cache = resolver.diagnostics.cache.info()
+            assert cache is not None
+            assert (cache.hits, cache.misses, cache.currsize) == (1, 1, 1)
+
+    def test_detailed_callback_runs_before_group_preference(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        runner = _StubRunner()
+        observed: list[str | None] = []
+
+        def prefer_group(result: ResolutionResult) -> ResolutionResult:
+            assert observed == ["entity/France"]
+            return result.model_copy(update={"entity_id": "group/preferred"})
+
+        def capture(query: Query, details: PipelineResult) -> None:
+            assert query.raw_text == "France"
+            observed.append(details.result.entity_id)
+
+        with Resolver(runner=runner, cache_size=8) as resolver:
+            monkeypatch.setattr(resolver._resolve_flow, "_prefer_group", prefer_group)
+            result = resolver._resolve_inner(
+                "France",
+                normalized_domain=None,
+                context=None,
+                include_entity=False,
+                timeout=None,
+                on_detailed=capture,
+                trace_sink=MemoryTraceSink(),
+            )
+            assert result.entity_id == "group/preferred"
+            cache = resolver.diagnostics.cache.info()
+            assert cache is not None
+            assert (cache.hits, cache.misses, cache.currsize) == (0, 0, 0)
 
 
 class TestBulkResolution:

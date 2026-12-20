@@ -1,11 +1,7 @@
 """ResolveFlow — per-call resolution orchestrator.
 
-Owns lookup preparation, pipeline execution, and result finalization.
-Depends on ``ResolverBackend`` (protocol) and collaborators injected at
-construction time.
-
-The facade caches decisions before entity hydration on ordinary untimed calls.
-The facade attaches call provenance after a decision leaves the cache.
+Owns literal and text dispatch, pipeline execution, and decision caching.
+The facade hydrates results and attaches call provenance.
 """
 
 from __future__ import annotations
@@ -13,14 +9,15 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from resolvekit.core.api.loading import _normalize_domain
+from resolvekit.core.api.query.context import _normalize_domain
 from resolvekit.core.model import (
     ResolutionContext,
     ResolutionResult,
 )
 
 if TYPE_CHECKING:
-    from resolvekit.core.api.entities.groups import GroupAPI
+    from resolvekit.core.api.cache import _QueryCache
+    from resolvekit.core.api.query.codes import CodeLookup
     from resolvekit.core.api.query.prepare import QueryPreparer
     from resolvekit.core.engine.interfaces import PipelineResult, ResolverBackend
     from resolvekit.core.explain import TraceSink
@@ -35,7 +32,10 @@ class ResolveFlow:
     Args:
         runner: ``ResolverBackend`` for the hot resolve/get_entity paths.
         query_preparer: ``QueryPreparer`` for normalize/prepare/invalid helpers.
-        group_api: ``GroupAPI`` for the group-preference tiebreak step.
+        prefer_group: Apply the group-preference tiebreak after detail capture.
+        code_lookup: ``CodeLookup`` for explicit code systems.
+        cache: Shared decision cache, if enabled.
+        max_query_length: Upper bound on the raw input length eligible for caching.
     """
 
     def __init__(
@@ -43,13 +43,66 @@ class ResolveFlow:
         *,
         runner: ResolverBackend,
         query_preparer: QueryPreparer,
-        group_api: GroupAPI,
+        prefer_group: Callable[[ResolutionResult], ResolutionResult],
+        code_lookup: CodeLookup,
+        cache: _QueryCache | None,
+        max_query_length: int,
     ) -> None:
         self._runner = runner
         self._query_preparer = query_preparer
-        self._group_api = group_api
+        self._prefer_group = prefer_group
+        self._code_lookup = code_lookup
+        self._cache = cache
+        self._max_query_length = max_query_length
 
-    def resolve_inner(
+    def decide(
+        self,
+        text: str,
+        *,
+        normalized_domain: frozenset[str] | None,
+        context: ResolutionContext | None,
+        from_system: str | None,
+        deadline: float | None = None,
+        on_detailed: Callable[[Query, PipelineResult], None] | None = None,
+        trace_sink: TraceSink | None = None,
+    ) -> ResolutionResult:
+        """Resolve a row before hydration, reusing eligible decisions."""
+
+        def run() -> ResolutionResult:
+            if from_system is not None:
+                return self._code_lookup.resolve(
+                    text,
+                    from_system,
+                    domains=normalized_domain,
+                    context=self._query_preparer.effective_context(context),
+                    deadline=deadline,
+                )
+            return self._resolve_text(
+                text,
+                normalized_domain=normalized_domain,
+                context=context,
+                deadline=deadline,
+                on_detailed=on_detailed,
+                trace_sink=trace_sink,
+            )
+
+        # Timed calls and per-call detail capture require a fresh decision.
+        if (
+            self._cache is not None
+            and deadline is None
+            and on_detailed is None
+            and len(text) <= self._max_query_length
+        ):
+            return self._cache.get_or_call(
+                raw_text=text,
+                context=context,
+                domains=normalized_domain,
+                from_system=from_system,
+                inner=run,
+            )
+        return run()
+
+    def _resolve_text(
         self,
         text: str,
         *,
@@ -77,9 +130,7 @@ class ResolveFlow:
             )
             on_detailed(query, details)
             result = details.result
-        return self._group_api.apply_group_preference_tiebreak(
-            result.model_copy(update={"query_text": text})
-        )
+        return self._prefer_group(result.model_copy(update={"query_text": text}))
 
     def search_internal(
         self,

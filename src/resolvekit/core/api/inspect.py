@@ -31,7 +31,7 @@ def _run_inspection(
     Returns:
         InspectionReport — always returns a report, never raises on bad input.
     """
-    from resolvekit.core.api.loading import _normalize_domain
+    from resolvekit.core.api.query.context import _normalize_domain
 
     if not isinstance(text, str) or not text.strip():
         return InspectionReport(
