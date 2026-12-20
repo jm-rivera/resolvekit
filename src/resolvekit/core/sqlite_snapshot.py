@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
+_RELIABLE_CTIME = os.name != "nt"
+
 
 def file_generation(stat: os.stat_result) -> tuple[int, int, int, int, int]:
     return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
@@ -21,10 +23,9 @@ def _require_finalized(path: Path) -> None:
             pass
 
 
-@lru_cache(maxsize=32)
-def _verified_digest(path: Path, generation: tuple[int, int, int, int, int]) -> str:
-    # Reuse an already verified local generation within this process. A
-    # persistent result always depends on the content digest, not a file stat.
+def _read_verified_digest(
+    path: Path, generation: tuple[int, int, int, int, int]
+) -> str:
     with path.open("rb") as file:
         if file_generation(os.fstat(file.fileno())) != generation:
             raise ValueError(f"SQLite artifact changed while opening: {path}")
@@ -32,6 +33,11 @@ def _verified_digest(path: Path, generation: tuple[int, int, int, int, int]) -> 
         if file_generation(os.fstat(file.fileno())) != generation:
             raise ValueError(f"SQLite artifact changed while reading: {path}")
     return digest
+
+
+# A persistent key always depends on content, even when this process has
+# previously verified the local file generation.
+_memoized_digest = lru_cache(maxsize=32)(_read_verified_digest)
 
 
 @dataclass(frozen=True)
@@ -49,7 +55,10 @@ class SQLiteSnapshot:
         path = mount_path.resolve(strict=True)
         _require_finalized(path)
         generation = file_generation(path.stat())
-        digest = _verified_digest(path, generation)
+        # Windows ctime currently means creation time. Stat cannot identify
+        # an in-place, same-size replacement with a restored mtime there.
+        read_digest = _memoized_digest if _RELIABLE_CTIME else _read_verified_digest
+        digest = read_digest(path, generation)
         snapshot = cls(path, digest, generation, mount_path)
         snapshot.assert_unchanged()
         return snapshot

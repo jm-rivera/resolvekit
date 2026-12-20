@@ -440,6 +440,29 @@ def test_snapshot_rejects_live_wal_at_symlink_target(tmp_path: Path) -> None:
             SQLiteSnapshot.capture(alias)
 
 
+def test_snapshot_rehashes_when_ctime_is_unreliable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from resolvekit.core import sqlite_snapshot
+
+    db_path = tmp_path / "source.sqlite"
+    db_path.write_bytes(b"first")
+    original = db_path.stat()
+    monkeypatch.setattr(sqlite_snapshot, "_RELIABLE_CTIME", False)
+    monkeypatch.setattr(
+        sqlite_snapshot,
+        "file_generation",
+        lambda stat: (0, 0, stat.st_size, stat.st_mtime_ns, 0),
+    )
+    first = sqlite_snapshot.SQLiteSnapshot.capture(db_path)
+
+    db_path.write_bytes(b"other")
+    os.utime(db_path, ns=(original.st_atime_ns, original.st_mtime_ns))
+    second = sqlite_snapshot.SQLiteSnapshot.capture(db_path)
+
+    assert first.digest != second.digest
+
+
 def test_composition_does_not_publish_if_a_source_changes_during_build(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
