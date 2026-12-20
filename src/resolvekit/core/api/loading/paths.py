@@ -202,7 +202,7 @@ def _build_resolver_from_paths(
     # because domain_all_base_loaded contains only base packs.
     loaded_overlays = list(overlay_packs.values())
 
-    return cls(
+    resolver = cls(
         runner=runner,
         normalizer=normalizer,
         pack_profiles=pack_profiles,
@@ -219,3 +219,5 @@ def _build_resolver_from_paths(
         on_missing=on_missing,
         warm=warm,
     )
+    resolver._trace_option = trace
+    return resolver

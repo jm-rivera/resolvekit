@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast, overload
 
 if TYPE_CHECKING:
+    from resolvekit.core.api._byod import AugmentPrep
     from resolvekit.core.api.diagnostics import _DiagnosticsNamespace
     from resolvekit.core.api.info import ResolverInfo
     from resolvekit.core.api.output_view import OutputView
@@ -303,9 +304,11 @@ class Resolver:
         self._default_timeout = default_timeout
         self._confidence_threshold = confidence_threshold
         self._sentinel_blocklist = sentinel_blocklist
-        # sqlite_tuning kwarg accepted for parity with from_*; not consumed
-        # here because the runner is passed in pre-built.
-        del sqlite_tuning
+        # Augmented resolvers use independent handles with the same options.
+        self._sqlite_tuning = sqlite_tuning
+        self._warm_on_init = warm
+        self._trace_option: bool | TraceSink = False
+        self._cache_size = cache_size
         # Apply confidence_threshold override to all loaded pack decision policies.
         if confidence_threshold is not None:
             self._apply_confidence_threshold_override(confidence_threshold)
@@ -340,7 +343,9 @@ class Resolver:
         # Compile the default output spec now that collaborators (and thus
         # code_systems()) are available.  Store the raw args too so bulk()
         # can recompile with a per-call on_missing override cheaply.
-        self._default_to_raw = default_to
+        self._default_to_raw = (
+            default_to.copy() if isinstance(default_to, list) else default_to
+        )
         self._on_missing_raw = on_missing
         self._output_spec: OutputSpec | None = (
             compile_output_spec(
@@ -2962,27 +2967,9 @@ class Resolver:
             available_systems=self.code_systems(),
         )
 
-        # Compose a new resolver: base dirs + prior overlay dirs + new overlay dir.
-        # Prior overlays appear before the new overlay so composition order is
-        # oldest-first, newest-last (highest precedence).
-        source_packs = [*self._loaded_modules[prep.domain], *self._loaded_overlays]
-        new_resolver = None
         try:
-            for pack in source_packs:
-                pack.assert_unchanged()
-            new_resolver = type(self).from_datapacks(
-                datapack_paths=[
-                    *prep.base_dirs,
-                    *prep.prior_overlay_dirs,
-                    prep.outcome.pack_dir,
-                ],
-                domains=[prep.domain],
-            )
-            for pack in source_packs:
-                pack.assert_unchanged()
+            new_resolver = self._open_augmented(prep)
         except BaseException:
-            if new_resolver is not None:
-                new_resolver.close()
             if not cache:
                 import shutil
 
@@ -2999,3 +2986,44 @@ class Resolver:
                 errors=prep.outcome.errors,
             )
         return new_resolver
+
+    def _open_augmented(self, prep: "AugmentPrep") -> "Resolver":
+        """Reopen the original catalogue with one extra layer and fresh caches."""
+        parents = [*self._loaded_modules[prep.domain], *self._loaded_overlays]
+        for pack in parents:
+            pack.assert_unchanged()
+        child = type(self).from_datapacks(
+            datapack_paths=[
+                *prep.base_dirs,
+                *prep.prior_overlay_dirs,
+                prep.outcome.pack_dir,
+            ],
+            domains=[prep.domain],
+            routing_mode=self._routing_mode or RoutingMode.AUTO,
+            trace=self._trace_option,
+            normalizer=self._normalizer,
+            max_query_length=self._max_query_length,
+            cache_size=self._cache_size,
+            sqlite_tuning=self._sqlite_tuning,
+            default_timeout=self._default_timeout,
+            confidence_threshold=self._confidence_threshold,
+            sentinel_blocklist=self._sentinel_blocklist,
+            default_to=self._default_to_raw,
+            on_missing=self._on_missing_raw,
+            warm=self._warm_on_init,
+        )
+        try:
+            for pack in parents:
+                pack.assert_unchanged()
+            reopened = [
+                *child._loaded_modules[prep.domain],
+                *child._loaded_overlays[:-1],
+            ]
+            if [p.content for p in reopened] != [p.content for p in parents]:
+                raise ValueError(
+                    "The catalogue changed while opening the augmented resolver"
+                )
+        except BaseException:
+            child.close()
+            raise
+        return child
