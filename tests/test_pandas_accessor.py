@@ -170,3 +170,21 @@ def test_bulk_on_error_default_is_raise():
     s = pd.Series(["France"])
     with pytest.raises(UnknownCodeSystemError):
         s.resolvekit.bulk(to="iso33")
+
+
+def test_resolve_uses_scoped_resolver():
+    import resolvekit as rk
+    import resolvekit.pandas
+
+    series = pd.Series(["France"])
+    with (
+        rk.Resolver.from_modules(module_ids=["geo.countries"], warm=False) as countries,
+        rk.Resolver.from_modules(
+            module_ids=["geo.continents"], warm=False
+        ) as continents,
+        rk.override(continents),
+    ):
+        assert series.resolvekit.resolve(to="name").tolist() == [None]
+        with rk.override(countries):
+            assert series.resolvekit.resolve(to="name").tolist() == ["France"]
+        assert series.resolvekit.resolve(to="name").tolist() == [None]

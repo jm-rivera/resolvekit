@@ -58,6 +58,7 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "download",
         "entity",
         "modules",
+        "override",
         "parse",
         "parse_bulk",
         "resolve",
@@ -262,7 +263,7 @@ def test_resolvekit_all() -> None:
 
 
 def test_resolvekit_all_count() -> None:
-    assert len(resolvekit.__all__) == 41
+    assert len(resolvekit.__all__) == 42
 
 
 def test_resolvekit_all_excludes_removed_names() -> None:

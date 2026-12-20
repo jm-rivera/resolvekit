@@ -1,6 +1,6 @@
 """Module-level convenience functions for resolvekit.
 
-Provides singleton-managed access to a default Resolver so users can write:
+Lookups use the active override or the shared process default. For example,
 
     import resolvekit
     resolvekit.resolve_id("United States")  # -> "country/USA"
@@ -12,12 +12,16 @@ import atexit
 import logging
 import os
 import threading
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from resolvekit.core.config import _UNSET as _CONFIG_UNSET
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from resolvekit.core.api.modules import ModuleInfo
     from resolvekit.core.api.output_view import OutputView
     from resolvekit.core.api.resolver import Resolver, _ResolveTarget, _ResolveValue
@@ -31,21 +35,24 @@ logger = logging.getLogger(__name__)
 _lock = threading.Lock()
 _default: Resolver | None = None
 _default_pid: int | None = None
+_override: ContextVar[tuple[int, Resolver] | None] = ContextVar(
+    "resolvekit_override", default=None
+)
 
 
 def _reset_default_after_fork() -> None:
     """Module-level fork hook: discard the parent's default after fork.
 
-    Runs in the child process with the world stopped, so it does not need
-    to take ``_lock``. Subsequent ``_get_default()`` calls in the child
-    construct a fresh ``Resolver`` against the child's pid.
+    Replace the singleton lock in case a vanished thread held it at fork.
+    Subsequent singleton access in the child constructs a fresh resolver.
 
     Do NOT call ``_default.close()`` here: the inherited SQLite connection
     pool was opened by the parent; closing it from the child can deadlock
     or write to the WAL under another process's lock. Drop the reference
     and let GC run; the parent will close its own copy at exit.
     """
-    global _default, _default_pid
+    global _default, _default_pid, _lock
+    _lock = threading.Lock()
     _default = None
     _default_pid = None
 
@@ -55,7 +62,7 @@ if hasattr(os, "register_at_fork"):
 
 
 def _get_default() -> Resolver:
-    """Return the cached default resolver, creating one on first call.
+    """Return the scoped resolver or lazily create the process default.
 
     After a fork, ``os.register_at_fork(after_in_child=...)`` clears the
     inherited resolver so the child constructs its own.  Reads ``default_to``
@@ -63,6 +70,16 @@ def _get_default() -> Resolver:
     honoured on the next resolver build.
     """
     global _default, _default_pid
+    scoped = _override.get()
+    if scoped is not None:
+        pid, resolver = scoped
+        # A token reset or a copied context can restore a pre-fork binding.
+        if pid != os.getpid():
+            raise RuntimeError(
+                "The active resolver override was inherited across a fork. "
+                "Use override() with a resolver constructed in the child."
+            )
+        return resolver
     if _default is not None:
         return _default
     with _lock:
@@ -80,14 +97,36 @@ def _get_default() -> Resolver:
         return _default
 
 
+@contextmanager
+def override(resolver: Resolver) -> Iterator[Resolver]:
+    """Temporarily use a caller-owned resolver for module-level lookups.
+
+    Yields the resolver and restores the previous binding on exit. The
+    binding follows Python's context variable rules. A forked child must
+    supply its own resolver to use lookups inside an inherited scope.
+
+    Raises:
+        TypeError: If ``resolver`` is not a :class:`Resolver`.
+        RuntimeError: If ``resolver`` is closed.
+    """
+    from resolvekit.core.api.resolver import Resolver
+
+    if not isinstance(resolver, Resolver):
+        raise TypeError("resolver must be a Resolver")
+    if resolver._closed:
+        raise RuntimeError("Cannot override with a closed Resolver")
+    token = _override.set((os.getpid(), resolver))
+    try:
+        yield resolver
+    finally:
+        _override.reset(token)
+
+
 def default() -> Resolver:
-    """Return the singleton default resolver.
+    """Return the active override or the singleton default resolver.
 
-    Creates it on first call using :meth:`Resolver.auto`. The same instance
-    is reused until :func:`reset` or :func:`configure` is called.
-
-    Returns:
-        The cached :class:`Resolver` instance.
+    The process default is created on first use with :meth:`Resolver.auto`
+    and reused until :func:`reset` or :func:`configure` is called.
     """
     return _get_default()
 
@@ -102,8 +141,8 @@ def configure(
     """Configure resolvekit runtime behavior and invalidate the singleton.
 
     Calling this function discards the cached default resolver so the next
-    call to :func:`resolve` (or any module-level function) rebuilds it
-    with the updated configuration.
+    lookup that uses the process default rebuilds it with the updated
+    configuration. Scoped bindings established by :func:`override` stay active.
 
     Omitting a parameter leaves any previously configured value unchanged.
 
@@ -183,7 +222,7 @@ def configure(
 
 
 def reset() -> None:
-    """Close and discard the cached default resolver."""
+    """Close and discard the process default. Scoped bindings stay in place."""
     global _default, _default_pid
     with _lock:
         if _default is not None:
@@ -200,9 +239,9 @@ def to(
     *,
     on_missing: Literal["raise", "null", "auto"] = "auto",
 ) -> OutputView:
-    """Return an :class:`~resolvekit.core.api.output_view.OutputView` from the default resolver.
+    """Return an :class:`~resolvekit.core.api.output_view.OutputView` from the active resolver.
 
-    Convenience wrapper around :meth:`Resolver.to` on the singleton default
+    Convenience wrapper around :meth:`Resolver.to` on the active
     resolver.  The view binds *output* as a fixed output spec so every call
     through it returns the configured representation.
 
@@ -232,7 +271,7 @@ def resolve(
     include_entity: bool = True,
     timeout: float | None = None,
 ) -> _ResolveValue:
-    """Resolve a single text string using the default resolver.
+    """Resolve a single text string using the active resolver.
 
     Module-level ``resolve()`` defaults ``include_entity=True`` so notebook
     users get the rich entity object without an extra call.  Use
@@ -340,9 +379,9 @@ def bulk(
     on_ambiguous: Literal["null", "raise", "best"] = "null",
     crosswalk: Crosswalk | None = None,
 ) -> Any:
-    """Bulk resolution using the default resolver.
+    """Bulk resolution using the active resolver.
 
-    Delegates to :meth:`Resolver.bulk` with the singleton default resolver.
+    Delegates to :meth:`Resolver.bulk` with the active resolver.
 
     Args:
         values: Input collection (list, pd.Series, pl.Series, np.ndarray,
@@ -405,7 +444,7 @@ def snap(
 ) -> Any:
     """Return the closest match from an explicit candidate list.
 
-    Delegates to :meth:`Resolver.snap` with the singleton default resolver.
+    Delegates to :meth:`Resolver.snap` with the active resolver.
 
     Args:
         query: Text to match.
@@ -448,7 +487,7 @@ def entity(
 ) -> EntityRecord | None:
     """Look up a fully hydrated entity by text, ID, or code.
 
-    Delegates to :meth:`Resolver.entity` with the singleton default resolver.
+    Delegates to :meth:`Resolver.entity` with the active resolver.
 
     Returns:
         :class:`~resolvekit.EntityRecord` if found, ``None`` otherwise.
@@ -533,7 +572,7 @@ def parse(
 ) -> ParseResult:
     """Extract and link every pack-known entity mention in ``text``.
 
-    Module-level wrapper; delegates to the singleton default resolver's
+    Delegates to the active resolver's
     :meth:`~resolvekit.core.api.resolver.Resolver.parse`.
 
     Returns a :class:`~resolvekit.core.parse.result.ParseResult` of
@@ -598,7 +637,7 @@ def suggest(
 ) -> list:
     """Return a ranked typeahead suggestion list for *prefix*.
 
-    Module-level wrapper; delegates to the singleton default resolver's
+    Delegates to the active resolver's
     :meth:`~resolvekit.core.api.resolver.Resolver.suggest`.
 
     Args:
@@ -642,7 +681,7 @@ def warm() -> None:
     Useful for servers and batch jobs that want to ensure full query
     performance before handling the first real request.
 
-    Note: constructing the default resolver already starts a background
+    Note: constructing the process default already starts a background
     warm-up (``warm=True`` is the default); call this function when you
     need to block until that warm-up is complete.
     """
@@ -661,7 +700,7 @@ def parse_bulk(
 ) -> ParseResult:
     """Parse a column of free-text values into a ragged ParseResult.
 
-    Module-level wrapper; delegates to the singleton default resolver's
+    Delegates to the active resolver's
     :meth:`~resolvekit.core.api.resolver.Resolver.parse_bulk`.
 
     Each row produces zero or more

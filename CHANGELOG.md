@@ -21,6 +21,9 @@
 opening resolver configuration from dictionaries or JSON. Construction uses the
 existing module and datapack loaders, with Python arguments for runtime objects.
 
+**Added.** `with rk.override(resolver):` temporarily uses an existing resolver
+for module-level lookups in the current Python context.
+
 ## 0.1.13 (2026-10-12)
 
 **Updated.** Data snapshot `2026.10` carries the World Bank FY27 income-group
