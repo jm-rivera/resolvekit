@@ -68,3 +68,60 @@ def test_deadlines_still_run_on_warmed_results(cache_size):
             assert r.info.cache.hits == 1
         else:
             assert r.info.cache is None
+
+
+def test_alias_rows_have_independent_record_containers():
+    with Resolver.from_modules(module_ids=["geo.countries"]) as r:
+        rows = r.bulk(values=["France", "French Republic"], to="iso3", output="record")
+        rows.source[0].entity.codes.clear()
+        assert rows.source[1].entity.iso3 == "FRA"
+
+
+def test_explicit_hydration_respects_store_timeout():
+    with Resolver.from_modules(module_ids=["geo.countries"]) as r:
+        r.resolve("FR", from_system="iso2")
+        store = r.store_for_domain("geo")
+        with patch.object(store, "get_entity", side_effect=TimeoutError):
+            result = r.resolve("FR", from_system="iso2", include_entity=True)
+            assert result.status.value == "error"
+            assert result.explain().primary_source == "timeout"
+        assert r.resolve("FR", from_system="iso2", to="iso3") == "FRA"
+
+
+def test_pack_qualified_exports_for_shared_ids(tmp_path):
+    import json
+    from shutil import copytree
+
+    paths = []
+    for domain, kind, name, sku in [
+        ("geo", "geo.country", "Copperland", "GL"),
+        ("org", "org.company", "Magpie Association", "OL"),
+    ]:
+        with Resolver.from_records(
+            [{"name": name, "sku": sku}],
+            domain=domain,
+            entity_type=kind,
+            name="name",
+            namespace="same",
+            codes=["sku"],
+            cache=False,
+            warm=False,
+        ) as base:
+            path = copytree(
+                base._loaded_modules[domain][0].base_path, tmp_path / domain
+            )
+        # Separate modules may use the same local ID namespace.
+        metadata = path / "metadata.json"
+        data = json.loads(metadata.read_text(encoding="utf-8"))
+        data.update(datapack_id=f"{domain}-shared-id", module_id=f"{domain}.shared")
+        metadata.write_text(json.dumps(data), encoding="utf-8")
+        paths.append(path)
+    with Resolver.from_datapacks(datapack_paths=paths, warm=False) as r:
+        names = ["Copperland", "Magpie Association"]
+        assert [r.resolve(n, to="sku") for n in names] == ["GL", "OL"]
+        assert r.bulk(values=names, to="sku") == ["GL", "OL"]
+        spans = r.parse(" and ".join(names), to="sku").entities
+        assert [(s.entity_id, s.pack_id, s.output) for s in spans] == [
+            ("same/0", "geo", "GL"),
+            ("same/0", "org", "OL"),
+        ]

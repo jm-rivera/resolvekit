@@ -20,10 +20,7 @@ from resolvekit.core.model import (
 )
 
 if TYPE_CHECKING:
-    import weakref
-
     from resolvekit.core.engine.interfaces import ResolverBackend
-    from resolvekit.core.explain.protocol import Explainer
 
 
 def code_collision_error(
@@ -95,8 +92,6 @@ class CodeLookup:
         domains: frozenset[str] | None,
         context: ResolutionContext,
         deadline: float | None,
-        explainer_ref: weakref.ref[Explainer],
-        include_entity: bool,
     ) -> ResolutionResult:
         """Make an unranked exact-code decision from eligible IDs."""
         try:
@@ -117,12 +112,10 @@ class CodeLookup:
                 )
             elif len(matches) == 1:
                 pack_id, entity_id = matches[0]
-                entity = self.get_entity(pack_id, entity_id) if include_entity else None
                 check_deadline(deadline)
                 result = ResolutionResult(
                     status=ResolutionStatus.RESOLVED,
                     entity_id=entity_id,
-                    entity=entity,
                     pack_id=pack_id,
                     match_tier=MatchTier.EXACT_CODE,
                     reasons=(ReasonCode.EXACT_CODE_MATCH,),
@@ -143,7 +136,6 @@ class CodeLookup:
         except TimeoutError:
             result = _TIMEOUT_RESULT.model_copy(update={"query_text": value})
 
-        result._explainer = explainer_ref
         return result
 
     def get_entity(self, pack_id: str | None, entity_id: str) -> EntityRecord | None:

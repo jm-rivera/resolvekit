@@ -104,6 +104,19 @@ class EntityRecord(BaseModel):
     # Convenience properties (pycountry-compatible attribute access)
     # ------------------------------------------------------------------
 
+    def _detached(self) -> EntityRecord:
+        """Return a record whose mutable containers belong to the caller."""
+        # The model and its child records are frozen, but their containers
+        # are mutable. A caller may edit a returned list without owning the LRU.
+        return self.model_copy(
+            update={
+                "names": self.names.copy(),
+                "codes": self.codes.copy(),
+                "relations": self.relations.copy(),
+                "attributes": self.attributes.copy(),
+            }
+        )
+
     @property
     def codes_dict(self) -> dict[str, str]:
         """All code records as a ``{system: value}`` mapping.

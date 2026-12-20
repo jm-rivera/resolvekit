@@ -425,16 +425,7 @@ class SQLiteEntityStore(EntityStore):
         record = self._get_entity_cached(entity_id)
         if record is None:
             return None
-        # The model and its child records are frozen, but their containers
-        # are mutable. A caller may edit a returned list without owning the LRU.
-        return record.model_copy(
-            update={
-                "names": record.names.copy(),
-                "codes": record.codes.copy(),
-                "relations": record.relations.copy(),
-                "attributes": record.attributes.copy(),
-            }
-        )
+        return record._detached()
 
     def _get_entity_uncached(self, entity_id: str) -> EntityRecord | None:
         with self._connection() as conn:
