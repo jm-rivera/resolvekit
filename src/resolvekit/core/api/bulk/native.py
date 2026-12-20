@@ -10,6 +10,11 @@ from resolvekit.core.model import EntityRecord, ResolutionResult, ResolutionStat
 from resolvekit.core.model.bulk_result import BulkResult
 
 _InputKind = Literal["pandas", "polars", "numpy", "list", "tuple", "dict"]
+_BUILTIN_KINDS: tuple[tuple[type, _InputKind], ...] = (
+    (list, "list"),
+    (tuple, "tuple"),
+    (dict, "dict"),
+)
 
 
 def _detect_input_kind(values: Any) -> tuple[_InputKind, Any]:
@@ -18,6 +23,12 @@ def _detect_input_kind(values: Any) -> tuple[_InputKind, Any]:
     Returns a ``(kind, values)`` pair.  Raises ``TypeError`` for unsupported
     types (generators, arbitrary iterables, etc.).
     """
+    # Exact builtins cannot also be third-party containers. Keep subclasses
+    # on the existing optional-type checks below.
+    for builtin_type, builtin_kind in _BUILTIN_KINDS:
+        if type(values) is builtin_type:
+            return builtin_kind, values
+
     # Check pandas first (before numpy — pd.Series IS array-like).
     try:
         import pandas as pd
@@ -43,12 +54,9 @@ def _detect_input_kind(values: Any) -> tuple[_InputKind, Any]:
     except ImportError:
         pass
 
-    if isinstance(values, list):
-        return "list", values
-    if isinstance(values, tuple):
-        return "tuple", values
-    if isinstance(values, dict):
-        return "dict", values
+    for builtin_type, builtin_kind in _BUILTIN_KINDS:
+        if isinstance(values, builtin_type):
+            return builtin_kind, values
 
     # Generators and other iterables: refuse with a hint.
     if hasattr(values, "__iter__") and not hasattr(values, "__len__"):
@@ -92,6 +100,16 @@ def _is_per_row_value(v: Any) -> bool:
     """Return True when *v* is a Series, list, or numpy array (per-row context value)."""
     if isinstance(v, list):
         return True
+    # Exact scalar builtins cannot be a third-party per-row container.
+    value_type = type(v)
+    if (
+        value_type is str
+        or value_type is int
+        or value_type is float
+        or value_type is bool
+        or value_type is type(None)
+    ):
+        return False
     try:
         import pandas as pd
 
