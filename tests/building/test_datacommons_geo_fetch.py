@@ -281,8 +281,16 @@ def test_fallback_language_survives_geo_fetch_and_normalization() -> None:
     }
 
 
-def test_recovered_canonical_preserves_other_locales() -> None:
+def test_recovered_canonical_preserves_other_locales(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from resolvekit.builder.sources.datacommons import FetchedName
+
+    def check_endonyms(**kwargs):
+        assert kwargs["foreign_names_by_entity"]["a"] == {"Chêne-Thônex"}
+        return {}
+
+    monkeypatch.setattr(_WIKIDATA_ALIASES_PATH, check_endonyms)
 
     class MultiLocale(_FakeGeoApi):
         def get_fallback_names(self, entity_ids):

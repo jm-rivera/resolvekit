@@ -65,7 +65,10 @@ def fetch_raw_chunk(
 
     # A fallback can have the same spelling in several languages. Only
     # suppress rows matching both the new canonical text and its locale.
+    foreign_names = _foreign_names_from_aliases(aliases)
     for eid, row in fallbacks.items():
+        if row.language.split("-")[0] != "en":
+            foreign_names.setdefault(eid, set()).add(row.value)
         names[eid] = row.value
         aliases[eid] = [
             alias
@@ -75,7 +78,7 @@ def fetch_raw_chunk(
 
     en_aliases = fetch_wikidata_en_aliases(
         codes_by_entity=codes,
-        foreign_names_by_entity=_foreign_names_from_aliases(aliases),
+        foreign_names_by_entity=foreign_names,
         cache_dir=wikidata_cache_dir,
         batch_size=200,
     )
