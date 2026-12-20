@@ -11,19 +11,8 @@ from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
-from resolvekit.builder.sources.datacommons.geo.prominence import (
-    compute_containment_prominence,
-    compute_prominence,
-)
-from resolvekit.builder.sqlite import (
-    build_symspell_dictionary,
-    rebuild_fts,
-    validate_domain_db,
-)
-from resolvekit.builder.utils import sha256_file
 from resolvekit.core.datapack import DataPackMetadata
 from resolvekit.core.util.normalization import TextNormalizer
-from scripts.build.enrich_prominence import _load_region_members
 
 SNAPSHOTS = Path(__file__).with_name("snapshots")
 # Only the old search keys. The corrected French spelling stays in the pack.
@@ -82,6 +71,12 @@ def repair_labels(db: sqlite3.Connection, rows: list[dict[str, str]]) -> None:
 
 def scores(root: Path) -> dict[str, dict[str, float]]:
     """Reconstruct the shared country/region graph before normalizing each tier."""
+    from resolvekit.builder.sources.datacommons.geo.prominence import (
+        compute_containment_prominence,
+        compute_prominence,
+    )
+    from scripts.build.enrich_prominence import _load_region_members
+
     inputs = json.loads((SNAPSHOTS / "sitelinks-2026-12.json").read_bytes())
     country = compute_prominence(
         sitelinks={key: count for key, (_, count) in inputs.items()}, populations={}
@@ -157,6 +152,14 @@ def restore_search(db: sqlite3.Connection, module: str) -> None:
 
 
 def apply(root: Path) -> None:
+    # Full builds require the calibration extra. Label replay does not.
+    from resolvekit.builder.sqlite import (
+        build_symspell_dictionary,
+        rebuild_fts,
+        validate_domain_db,
+    )
+    from resolvekit.builder.utils import sha256_file
+
     with gzip.open(
         SNAPSHOTS / "admin-names-2026-12.csv.gz", "rt", encoding="utf-8"
     ) as f:
