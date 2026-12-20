@@ -617,3 +617,69 @@ class TestFromRecordsOrgDomain:
             assert (
                 augmented.resolve("CAF", as_result=True).entity_id == "org/foundation"
             )
+
+    def test_exact_name_precedes_legacy_suffix_match(self) -> None:
+        with (
+            Resolver.from_records(
+                [{"id": "bare", "name": "Acme"}, {"id": "inc", "name": "Acme Inc."}],
+                domain="org",
+                name="name",
+                id="id",
+                cache=False,
+            ) as base,
+            base.augment(
+                [{"label": ["Acme Inc.", "Telltale"]}],
+                link_on=["name"],
+                add_aliases="label",
+                on_miss="error",
+                cache=False,
+            ) as augmented,
+        ):
+            assert augmented.resolve("Telltale", as_result=True).entity_id == "org/inc"
+
+    def test_duplicate_alias_across_rows_and_augmentations(self) -> None:
+        records = [
+            {"id": "one", "name": "Foundation", "alias": alias}
+            for alias in ("C&A", "CA")
+        ]
+        with Resolver.from_records(
+            records, domain="org", name="name", id="id", aliases="alias", cache=False
+        ) as resolver:
+            result = resolver.resolve("CA", as_result=True, include_entity=True)
+            assert result.entity_id == "org/one"
+            assert result.entity is not None
+            assert [n.value for n in result.entity.names if n.kind == "alias"] == [
+                "C&A"
+            ]
+            with resolver.augment(
+                [{"label": ["Foundation", name]} for name in ("X&YZ", "XYZ")],
+                link_on=["name"],
+                add_aliases="label",
+                cache=False,
+            ) as augmented:
+                assert augmented.resolve("XYZ", as_result=True).entity_id == "org/one"
+
+    def test_legacy_punctuation_collision_uses_original_spelling(
+        self, tmp_path: Path
+    ) -> None:
+        with OrgDataPackBuilder(output_dir=tmp_path) as builder:
+            builder.create_database()
+            builder.add_org(
+                "org/punct", "foundation", "C&A Foundation", "c&a foundation"
+            )
+            builder.add_org("org/plain", "foundation", "CA Foundation", "ca foundation")
+            builder.finalize()
+            builder.build_metadata(datapack_id="org-base", source_datasets=["test"])
+        with (
+            Resolver.from_datapacks(datapack_paths=[tmp_path]) as base,
+            base.augment(
+                [{"label": ["C&A Foundation", "Telltale"]}],
+                link_on=["name"],
+                add_aliases="label",
+                on_miss="error",
+                cache=False,
+            ) as augmented,
+        ):
+            assert (
+                augmented.resolve("Telltale", as_result=True).entity_id == "org/punct"
+            )

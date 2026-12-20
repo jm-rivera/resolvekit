@@ -292,7 +292,7 @@ def compose_base_module_store(
     (no composition needed).
 
     Raises:
-        ValueError: if ``loaded_packs`` is empty.
+        ValueError: if ``loaded_packs`` is empty or repeats a module ID.
         ModuleConflictError: if two modules share an ``entity_id`` (only on
             a cache miss; a hit implies the build previously succeeded).
     """
@@ -300,6 +300,9 @@ def compose_base_module_store(
         raise ValueError("loaded_packs must be non-empty")
     if len(loaded_packs) == 1:
         return SQLiteEntityStore(loaded_packs[0].db_path, tuning=sqlite_tuning)
+
+    if len({pack.module_id for pack in loaded_packs}) != len(loaded_packs):
+        raise ValueError("Duplicate module IDs in loaded_packs")
 
     cache_key = _compose_cache_key(domain, loaded_packs)
     cache_path = _cache_path_for_key(cache_key)

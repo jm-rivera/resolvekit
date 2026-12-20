@@ -6,9 +6,8 @@ with ``indent=2, sort_keys=True``. This module centralises that logic so
 the two adapters compose a ``JsonCache`` instead of duplicating ~40 lines.
 
 **Cache compatibility guarantee:** the key scheme and on-disk format are
-byte-identical to the prior per-adapter implementation, so existing cache
-files under ``benchmarks/cache/data_commons/`` and ``benchmarks/cache/ror/``
-continue to hit without regeneration.
+byte-identical within a directory. Data Commons uses one directory per
+graph to avoid reusing results from a different instance.
 """
 
 from __future__ import annotations

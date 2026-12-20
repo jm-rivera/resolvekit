@@ -152,3 +152,44 @@ def test_country_specific_codes_win_regardless_of_property_order() -> None:
     codes = api.get_codes(["country/GUF", "country/ALB"])
     assert codes["country/GUF"][0]["code_value"] == "GF"
     assert codes["country/ALB"][0]["code_value"] == "008"
+
+
+def test_fallback_names_reject_identifiers_and_conflicting_labels() -> None:
+    payload = {
+        "a": {"nameWithLanguage": [SimpleNamespace(value="南岗村@zh-cn"), "南岗村@zh"]},
+        "b": {"nameWithLanguage": ["First@fr", "Second@de"]},
+        "c": {"name": ["c"], "nameWithLanguage": ["c@ar", "broken", "@fr", "London@?"]},
+        "d": {"nameWithLanguage": ["الرياض@ar", "Riyadh@en"]},
+        "e": {"name": ["Cairo"], "nameWithLanguage": ["القاهرة@ar"]},
+        "f": {"name": ["One", "Two"]},
+        "g": {"nameWithLanguage": ["الرياض@ar"]},
+    }
+    api = GeoDcApi(cast(DataCommons, _FakeRuntime(payload)))
+    rows = api.get_fallback_names(list(payload))
+    assert {key: (row.value, row.language) for key, row in rows.items()} == {
+        "a": ("南岗村", "zh"),
+        "d": ("Riyadh", "en"),
+        "e": ("Cairo", "en"),
+        "g": ("الرياض", "ar"),
+    }
+
+
+def test_agreeing_english_variants_can_supply_a_missing_label() -> None:
+    api = GeoDcApi(
+        cast(
+            DataCommons,
+            _FakeRuntime(
+                {
+                    "a": {
+                        "nameWithLanguage": [
+                            "Makarti@en-ca",
+                            "Makarti@en-gb",
+                            "Other@id",
+                        ]
+                    }
+                }
+            ),
+        )
+    )
+    name = api.get_fallback_names(["a"])["a"]
+    assert (name.value, name.language) == ("Makarti", "en-ca")

@@ -132,6 +132,7 @@ class BaseDataPackBuilder:
             INSERT INTO names (
                 entity_id, name_kind, value, value_norm, lang, script, is_preferred
             ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(entity_id, name_kind, value_norm, lang, script) DO NOTHING
             """,
             (
                 entity_id,
@@ -415,7 +416,7 @@ class BaseDataPackBuilder:
         names: list[dict] | None = None,
         link_keys: list[str] | None = None,
         *,
-        name_value_norm: str | tuple[str, str] | None = None,
+        name_value_norm: str | tuple[str, str, str] | None = None,
         valid_systems: frozenset[str] | None = None,
         on_miss: Literal["mint", "skip", "error"] = "skip",
         mint_entity_id: str | None = None,
@@ -451,8 +452,8 @@ class BaseDataPackBuilder:
                 all codes keys).
             name_value_norm: Normalised canonical name used when ``"name"`` is
                 in ``link_keys`` (the ``"name"`` strategy performs an exact
-                normalised-name lookup on the base store). A tuple specifies
-                primary and fallback forms.
+                normalised-name lookup on the base store). A tuple includes the
+                current key, legacy key and original display text.
             valid_systems: Pre-computed ``frozenset`` of accepted code systems
                 passed through to ``resolve_link`` (avoids a per-row
                 ``SELECT DISTINCT``).
@@ -500,7 +501,7 @@ class BaseDataPackBuilder:
             result: LinkResult = LinkResult.not_found("Pure-mint path: no link keys")
         else:
             # Normalise code values before passing to linker
-            normalized_codes: dict[str, str | tuple[str, str]] = {
+            normalized_codes: dict[str, str | tuple[str, str, str]] = {
                 system: self._normalizer.normalize_code(system, value)
                 for system, value in codes.items()
             }
