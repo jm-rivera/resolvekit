@@ -160,6 +160,9 @@ def test_augment_checks_parent_generation_after_reopen(
         original_reopen = Resolver.from_datapacks
 
         def reopen(cls, **kwargs):
+            # Release the pooled reader before the swap on Windows. The
+            # resolver still retains the original verified parent generation.
+            base.store_for_domain("custom").close()
             os.replace(new_file, base_db)
             return original_reopen(**kwargs)
 
