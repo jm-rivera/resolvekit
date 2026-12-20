@@ -13,47 +13,6 @@ from datetime import date
 import pytest
 
 # ---------------------------------------------------------------------------
-# Module-level guard
-# ---------------------------------------------------------------------------
-
-
-def _geo_pack_has_groups() -> bool:
-    try:
-        from resolvekit import Resolver
-
-        r = Resolver.with_modules(
-            "geo.countries", "geo.regions", "geo.continental_unions"
-        )
-        try:
-            return len(r.known_groups()) > 0
-        finally:
-            r.close()
-    except Exception:
-        return False
-
-
-_GEO_PACK_HAS_GROUPS = _geo_pack_has_groups()
-pytestmark = pytest.mark.skipif(
-    not _GEO_PACK_HAS_GROUPS,
-    reason="geo pack does not include groups data; rebuild with build_group_contribution",
-)
-
-
-# ---------------------------------------------------------------------------
-# Session-scoped resolver
-# ---------------------------------------------------------------------------
-
-
-@pytest.fixture(scope="module")
-def geo_resolver():  # type: ignore[no-untyped-def]
-    from resolvekit import Resolver
-
-    r = Resolver.with_modules("geo.countries", "geo.regions", "geo.continental_unions")
-    yield r
-    r.close()
-
-
-# ---------------------------------------------------------------------------
 # Snapshot entity resolution tests
 # ---------------------------------------------------------------------------
 
@@ -71,12 +30,12 @@ _SNAPSHOT_CASES = [
     "alias,expected_id", _SNAPSHOT_CASES, ids=[c[0] for c in _SNAPSHOT_CASES]
 )
 def test_snapshot_alias_resolves_to_expected_entity(
-    geo_resolver,  # type: ignore[no-untyped-def]
+    group_resolver,  # type: ignore[no-untyped-def]
     alias: str,
     expected_id: str,
 ) -> None:
     """Each snapshot alias resolves to its expected entity_id."""
-    result = geo_resolver.resolve(alias)
+    result = group_resolver.resolve(alias)
     assert result.is_resolved, (
         f"{alias!r}: expected RESOLVED but got status={result.status.value!r}"
     )
@@ -103,15 +62,16 @@ _THREE_DATES = [date(2000, 1, 1), date(2018, 6, 1), date(2035, 1, 1)]
 @pytest.mark.integration
 @pytest.mark.parametrize("alias", _SNAPSHOT_STABILITY_CASES)
 def test_snapshot_members_stable_across_as_of(
-    geo_resolver,
+    group_resolver,
     alias: str,  # type: ignore[no-untyped-def]
 ) -> None:
     """members_of on a snapshot returns identical results for any as_of."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", UserWarning)
-        results = [geo_resolver.members_of(alias, as_of=d) for d in _THREE_DATES]
+        results = [group_resolver.members_of(alias, as_of=d) for d in _THREE_DATES]
 
     first = results[0]
+    assert first, f"{alias} has no members"
     for subsequent in results[1:]:
         assert subsequent == first, (
             f"{alias}: snapshot membership changed with as_of — "
@@ -125,16 +85,16 @@ def test_snapshot_members_stable_across_as_of(
 
 
 @pytest.mark.integration
-def test_canonical_eu_includes_gbr_in_2018(geo_resolver) -> None:  # type: ignore[no-untyped-def]
+def test_canonical_eu_includes_gbr_in_2018(group_resolver) -> None:  # type: ignore[no-untyped-def]
     """Canonical EU (time-aware) includes UK on 2018-06-01."""
-    members = geo_resolver.members_of("EU", as_of=date(2018, 6, 1))
+    members = group_resolver.members_of("EU", as_of=date(2018, 6, 1))
     assert "country/GBR" in members, "Expected GBR in EU on 2018-06-01"
 
 
 @pytest.mark.integration
-def test_canonical_eu_excludes_gbr_in_2021(geo_resolver) -> None:  # type: ignore[no-untyped-def]
+def test_canonical_eu_excludes_gbr_in_2021(group_resolver) -> None:  # type: ignore[no-untyped-def]
     """Canonical EU (time-aware) excludes UK on 2021-01-01 (post-Brexit)."""
-    members = geo_resolver.members_of("EU", as_of=date(2021, 1, 1))
+    members = group_resolver.members_of("EU", as_of=date(2021, 1, 1))
     assert "country/GBR" not in members, "Expected GBR not in EU on 2021-01-01"
 
 
@@ -144,18 +104,18 @@ def test_canonical_eu_excludes_gbr_in_2021(geo_resolver) -> None:  # type: ignor
 
 
 @pytest.mark.integration
-def test_snapshot_eu28_includes_gbr_pre_brexit(geo_resolver) -> None:  # type: ignore[no-untyped-def]
+def test_snapshot_eu28_includes_gbr_pre_brexit(group_resolver) -> None:  # type: ignore[no-untyped-def]
     """Snapshot EU28 includes UK even at a pre-Brexit date (snapshot semantics)."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", UserWarning)
-        result = geo_resolver.is_member("GBR", "EU28", as_of=date(2018, 6, 1))
+        result = group_resolver.is_member("GBR", "EU28", as_of=date(2018, 6, 1))
     assert result is True
 
 
 @pytest.mark.integration
-def test_snapshot_eu28_includes_gbr_post_brexit(geo_resolver) -> None:  # type: ignore[no-untyped-def]
+def test_snapshot_eu28_includes_gbr_post_brexit(group_resolver) -> None:  # type: ignore[no-untyped-def]
     """Snapshot EU28 includes UK at a post-Brexit date (snapshot semantics)."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", UserWarning)
-        result = geo_resolver.is_member("GBR", "EU28", as_of=date(2025, 1, 1))
+        result = group_resolver.is_member("GBR", "EU28", as_of=date(2025, 1, 1))
     assert result is True

@@ -352,17 +352,20 @@ class TestResolveDetailedFinalization:
         """resolve_detailed().result must reflect the group tiebreak that
         resolve() applies — both promote the unique group candidate to RESOLVED.
         """
-        backend = _AmbiguousGroupBackend()
-        resolver = Resolver(backend, cache_size=0)
+        with Resolver(_AmbiguousGroupBackend(), cache_size=8) as resolver:
+            simple = resolver.resolve("EU", as_result=True)
+            cached = resolver.resolve("EU", as_result=True)
+            detailed = resolver.resolve_detailed("EU")
+            explained = resolver.resolve_explained("EU")
 
-        simple = resolver.resolve("EU")
-        detailed = resolver.resolve_detailed("EU")
-
-        assert simple.status == ResolutionStatus.RESOLVED
-        assert simple.entity_id == "group/EU"
-        assert detailed.result.status == ResolutionStatus.RESOLVED
-        assert detailed.result.entity_id == "group/EU"
-        assert detailed.result.entity_id == simple.entity_id
+            for result in (simple, cached, detailed.result, explained.result):
+                assert result.status == ResolutionStatus.RESOLVED
+                assert result.entity_id == "group/EU"
+                assert result.reasons == (ReasonCode.GROUP_PREFERENCE_TIEBREAK,)
+            assert explained.scorecard.status == ResolutionStatus.RESOLVED
+            assert explained.scorecard.entity_id == "group/EU"
+            info = resolver.diagnostics.cache.info()
+            assert info is not None and info.hits == 1
 
     def test_resolve_detailed_sets_explainer_ref(self) -> None:
         """result._explainer is set so .result.explain() works, matching resolve()."""
