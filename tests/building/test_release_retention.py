@@ -78,8 +78,31 @@ def test_remote_cache_required_and_verified(
     folder = root / "geo" / "admin1"
     folder.mkdir(parents=True)
     meta.to_file(folder / "metadata.json")
+    (root / "manifest.json").write_text(
+        json.dumps(
+            {
+                "modules": [
+                    {
+                        "module_id": "geo.admin1",
+                        "distribution": "remote",
+                        "remote_artifacts": meta.model_dump()["remote_artifacts"],
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
     with pytest.raises(FileNotFoundError):
         _packs(root, None)
+    assert _packs(root, cache) == {"geo.admin1": path}
+    # Published manifest takes precedence over stale on-disk metadata.
+    meta.model_copy(
+        update={
+            "distribution": "bundled",
+            "checksums": {"sqlite": "0" * 64},
+            "remote_artifacts": None,
+        }
+    ).to_file(folder / "metadata.json")
     assert _packs(root, cache) == {"geo.admin1": path}
     after = tmp_path / "after"
     new = _store(after / "geo" / "countries" / "entities.sqlite", changed=True)
@@ -91,6 +114,9 @@ def test_remote_cache_required_and_verified(
             "remote_artifacts": None,
         }
     ).to_file(new.parent / "metadata.json")
+    (after / "manifest.json").write_text(
+        '{"modules":[{"module_id":"geo.countries"}]}', encoding="utf-8"
+    )
     monkeypatch.setattr(
         sys,
         "argv",
@@ -98,11 +124,40 @@ def test_remote_cache_required_and_verified(
     )
     assert main() == 1
     assert len([json.loads(line) for line in capsys.readouterr().out.splitlines()]) == 4
-    (root / "manifest.json").write_text(
-        '{"modules":[{"module_id":"geo.cities"}]}', encoding="utf-8"
+    (after / "manifest.json").write_text(
+        '{"modules":[{"module_id":"geo.retired"}]}', encoding="utf-8"
     )
-    with pytest.raises(ValueError, match="Missing modules"):
-        _packs(root, cache)
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(
+        "scripts.release.check_retention.catalog_entries",
+        lambda: [SimpleNamespace(module_id="geo.countries")],
+    )
+    assert _packs(after, None, build=True) == {"geo.countries": new}
     path.write_bytes(b"corrupt")
     with pytest.raises(ValueError, match="checksum"):
         _packs(root, cache)
+    (root / "manifest.json").write_text(
+        '{"modules":[{"module_id":"geo.cities"}]}', encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match="Missing module"):
+        _packs(root, cache)
+
+
+def test_compare_standalone_bytes_and_only_numeric_scores(tmp_path: Path) -> None:
+    old = _store(tmp_path / "old.sqlite")
+    new = _store(tmp_path / "new.sqlite")
+    with closing(sqlite3.connect(new)) as writer:
+        writer.execute(
+            "UPDATE entities SET attrs_json=json_object('prominence','0') WHERE entity_id='a'"
+        )
+        writer.execute("DELETE FROM entities WHERE entity_id='b'")
+        writer.commit()
+        writer.execute("PRAGMA journal_mode=WAL")
+        writer.execute("INSERT INTO entities VALUES ('b','Beta','{}')")
+        writer.commit()
+        findings = list(losses({"old": old}, {"new": new}))
+        assert [(row["issue"], row["entity_id"]) for row in findings] == [
+            ("lost_prominence", "a"),
+            ("removed", "b"),
+        ]

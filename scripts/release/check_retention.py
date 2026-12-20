@@ -11,40 +11,51 @@ from collections.abc import Iterator
 from contextlib import closing
 from pathlib import Path
 
-from resolvekit.builder.datapack_layout import iter_datapack_dirs
+from resolvekit.builder.datapack_layout import module_pack_dir
+from resolvekit.builder.module_catalog import catalog_entries
 from resolvekit.builder.utils import sha256_file
-from resolvekit.core.datapack import DataPackMetadata
+from resolvekit.core.module_registry import load_module_metadata
 
 
-def _packs(root: Path, cache: Path | None) -> dict[str, Path]:
-    """Require every declared SQLite store, with the expected content digest."""
+def _packs(root: Path, cache: Path | None, *, build: bool = False) -> dict[str, Path]:
+    """Use published manifest overrides or the current pre-sync build catalog."""
+    overrides = {}
+    if build:
+        modules = [entry.module_id for entry in catalog_entries()]
+    else:
+        entries = json.loads((root / "manifest.json").read_text(encoding="utf-8"))[
+            "modules"
+        ]
+        modules = [entry["module_id"] for entry in entries]
+        for entry in entries:
+            overrides[entry["module_id"]] = {
+                k: entry[k] for k in ("distribution", "remote_artifacts") if k in entry
+            }
     packs: dict[str, Path] = {}
-    for folder in iter_datapack_dirs(datapacks_root=root):
-        meta = DataPackMetadata.from_file(folder / "metadata.json")
-        module = meta.module_id
+    for module in modules:
         if module in packs:
             raise ValueError(f"Duplicate module {module} in {root}")
+        folder = module_pack_dir(module_id=module, datapacks_root=root)
+        if not (folder / "metadata.json").is_file():
+            raise ValueError(f"Missing module {module} in {root}")
+        meta = load_module_metadata(module, folder, overrides=overrides)
+        if meta.module_id != module:
+            raise ValueError(f"Incorrect metadata for {module} in {root}")
         path = folder / meta.store_file
         if meta.distribution == "remote":
             if not meta.remote_artifacts or "sqlite" not in meta.remote_artifacts:
                 raise ValueError(f"Missing remote SQLite spec for {module}")
             expected = meta.remote_artifacts["sqlite"].sha256
-            if not path.is_file() and cache is not None:
+            if cache is not None:
                 path = cache / module / meta.store_file
         else:
             expected = (meta.checksums or {}).get("sqlite")
-        if not expected or sha256_file(path) != expected:
+        if not expected or sha256_file(path) != expected.lower():
             raise ValueError(
                 f"Missing or mismatched SQLite checksum for {module} in {root}"
             )
         packs[module] = path
 
-    manifest = root / "manifest.json"
-    if manifest.exists():
-        entries = json.loads(manifest.read_text(encoding="utf-8"))["modules"]
-        missing = {entry["module_id"] for entry in entries} - packs.keys()
-        if missing:
-            raise ValueError(f"Missing modules in {root} {sorted(missing)}")
     if not packs:
         raise ValueError(f"No data packs in {root}")
     return packs
@@ -52,12 +63,17 @@ def _packs(root: Path, cache: Path | None) -> dict[str, Path]:
 
 def _load(db: sqlite3.Connection, side: int, packs: dict[str, Path]) -> None:
     for module, path in packs.items():
-        db.execute("ATTACH DATABASE ? AS pack", (path.resolve().as_uri() + "?mode=ro",))
+        db.execute(
+            "ATTACH DATABASE ? AS pack",
+            (path.resolve().as_uri() + "?mode=ro&immutable=1",),
+        )
         try:
             with db:
                 db.execute(
                     """INSERT INTO records
-                       SELECT ?, entity_id, ?, canonical_name, json_extract(attrs_json, '$.prominence')
+                       SELECT ?, entity_id, ?, canonical_name,
+                              CASE WHEN json_type(attrs_json, '$.prominence') IN ('integer','real')
+                                   THEN json_extract(attrs_json, '$.prominence') END
                        FROM pack.entities""",
                     (side, module),
                 )
@@ -124,13 +140,21 @@ def main() -> int:
     parser.add_argument("after", type=Path)
     parser.add_argument("--before-cache", type=Path)
     parser.add_argument("--after-cache", type=Path)
+    parser.add_argument(
+        "--after-build",
+        action="store_true",
+        help="Use current build catalog before syncing the candidate manifest",
+    )
     args = parser.parse_args()
-    before = _packs(args.before, args.before_cache)
-    after = _packs(args.after, args.after_cache)
     totals: Counter[str] = Counter()
-    for row in losses(before, after):
-        totals[str(row["issue"])] += 1
-        print(json.dumps(row, sort_keys=True))
+    try:
+        before = _packs(args.before, args.before_cache)
+        after = _packs(args.after, args.after_cache, build=args.after_build)
+        for row in losses(before, after):
+            totals[str(row["issue"])] += 1
+            print(json.dumps(row, sort_keys=True))
+    except (OSError, ValueError, KeyError, sqlite3.Error) as error:
+        parser.error(str(error))
     print(f"Retention findings {dict(totals)}", file=sys.stderr)
     return int(bool(totals))
 

@@ -74,11 +74,17 @@ bundled data, and remote tiers download from the new release on first use.
     ```bash
     uv run python -m scripts.release.check_retention \
         previous/resolvekit/_data src/resolvekit/_data \
-        --before-cache previous/cache > retention.jsonl
+        --before-cache previous/cache --after-build > retention.jsonl
     ```
 
     Each remote store must be in its pack folder or under
     `<cache>/<module_id>/entities.sqlite`. Supply `--after-cache` if needed.
+    Omit `--after-build` when comparing two released wheels. Published
+    inputs use their own manifests. A pre-sync build uses the current module
+    catalog and staged metadata. Close writers and checkpoint each database
+    first. The comparison reads the standalone file shipped in the release.
+    Invalid inputs exit with status 2.
+
     The check verifies SQLite digests and compares stable IDs across modules
     using a temporary SQLite database. It exits with status 1 for findings.
     Review each JSON line for a removed ID, a name replaced by its ID,
