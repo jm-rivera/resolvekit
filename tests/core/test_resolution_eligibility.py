@@ -223,7 +223,7 @@ def test_evidence_dependent_extension_constraint_runs_once_after_fallback():
         def __init__(self):
             self.calls = 0
 
-        def apply(self, query, context, candidates, store, trace):
+        def apply(self, *, query, context, candidates, store, trace):
             self.calls += 1
             return [
                 candidate

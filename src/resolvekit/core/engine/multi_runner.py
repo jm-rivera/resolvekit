@@ -483,12 +483,13 @@ class MultiPackRunner:
             winning_candidates = self._find_winning_candidates(
                 merged_result, candidates_by_pack, winning_pack_id
             )
-            return PipelineResult(
+            details = PipelineResult(
                 result=merged_result,
                 candidates=winning_candidates,
                 pack_id=winning_pack_id,
-                pack_normalizations=tuple(pack_normalizations),
             )
+            details._set_pack_normalizations(tuple(pack_normalizations))
+            return details
 
         except Exception as e:
             trace.emit(

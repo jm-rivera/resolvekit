@@ -2874,12 +2874,11 @@ class Resolver:
             raise code_collision_error(result._explicit_candidates)
         if pipeline is None or ReasonCode.TIMEOUT in result.reasons:
             return None, PipelineResult(result=result, pack_id=result.pack_id)
-        return query, PipelineResult(
-            result=result,
-            candidates=pipeline.candidates,
-            pack_id=pipeline.pack_id,
-            pack_normalizations=pipeline.pack_normalizations,
+        details = PipelineResult(
+            result=result, candidates=pipeline.candidates, pack_id=pipeline.pack_id
         )
+        details._set_pack_normalizations(pipeline._pack_normalizations)
+        return query, details
 
     def resolve_explained(
         self,
@@ -2914,7 +2913,7 @@ class Resolver:
             pack_id=pipeline.pack_id,
             trace_events=sink.get_events() if query is not None else None,
             source=pipeline.result._explanation_source,
-            pack_normalizations=pipeline.pack_normalizations,
+            pack_normalizations=pipeline._pack_normalizations,
         )
         return ExplainedResolution(pipeline.result, card)
 

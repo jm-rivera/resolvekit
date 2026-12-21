@@ -58,7 +58,15 @@ class PipelineResult:
     result: ResolutionResult
     candidates: list[Candidate] | None = None
     pack_id: str | None = None
-    pack_normalizations: tuple[tuple[str, str], ...] | None = None
+
+    @property
+    def _pack_normalizations(self) -> tuple[tuple[str, str], ...] | None:
+        return getattr(self, "_matched_pack_keys", None)
+
+    def _set_pack_normalizations(
+        self, values: tuple[tuple[str, str], ...] | None
+    ) -> None:
+        self._matched_pack_keys = values
 
 
 _TIMEOUT_RESULT = ResolutionResult(

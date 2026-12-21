@@ -243,7 +243,11 @@ class RetrievalScope:
         if pending:
             scoped = [_scope_candidate(eid) for eid in pending]
             retained = constraint.apply(
-                self.query, self.context, scoped, self.store, self.trace
+                query=self.query,
+                context=self.context,
+                candidates=scoped,
+                store=self.store,
+                trace=self.trace,
             )
             allowed = {candidate.entity_id for candidate in retained}
             cached.update(
@@ -271,7 +275,11 @@ class RetrievalScope:
     ) -> list[Candidate]:
         if id(constraint) not in self._checked:
             return constraint.apply(
-                self.query, self.context, candidates, self.store, self.trace
+                query=self.query,
+                context=self.context,
+                candidates=candidates,
+                store=self.store,
+                trace=self.trace,
             )
         verdicts = self._verdicts(
             constraint, [candidate.entity_id for candidate in candidates]
