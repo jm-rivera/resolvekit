@@ -1,46 +1,86 @@
 """Fixed-size SQLite pool shared by the store and its finalizer."""
 
+import inspect
 import os
 import sqlite3
+import weakref
 from collections import deque
 from collections.abc import Callable
 from threading import Condition
 
+_pools: weakref.WeakSet["SQLitePool"] = weakref.WeakSet()
+
+# Connections a forked child inherited. SQLite forbids using them across fork,
+# and garbage collection would close them, which can checkpoint or delete the
+# parent's WAL. The child keeps them referenced and never touches them.
+_inherited: list[sqlite3.Connection] = []
+
+
+def _reset_pools_after_fork() -> None:
+    for pool in list(_pools):
+        pool._reset_after_fork()
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_reset_pools_after_fork)
+
 
 class SQLitePool:
-    """Stop admitting readers on close. Let outstanding leases finish normally."""
+    """Stop admitting readers on close. Let outstanding leases finish normally.
+
+    A forked child gets an empty pool with a fresh lock and opens its own
+    connections on demand.
+    """
 
     def __init__(self, size: int, connect: Callable[[], sqlite3.Connection]):
-        self._owner = os.getpid()
+        self._size = size
+        # A bound method would keep its store alive through the store's finalizer.
+        self._connect: Callable[[], Callable[[], sqlite3.Connection] | None] = (
+            weakref.WeakMethod(connect)
+            if inspect.ismethod(connect)
+            else lambda: connect
+        )
         self._available = Condition()
         self._closed = False
         self._idle: deque[sqlite3.Connection] = deque()
+        # Connections this process opened and has not yet closed.
+        self._live: set[sqlite3.Connection] = set()
         self.on_drained: Callable[[], None] | None = None
         try:
             for _ in range(size):
-                self._idle.append(connect())
+                conn = connect()
+                self._idle.append(conn)
+                self._live.add(conn)
         except BaseException:
             for conn in self._idle:
                 conn.close()
             raise
-        self._remaining = size
+        _pools.add(self)
 
     def acquire(self) -> sqlite3.Connection:
-        if self._owner != os.getpid():
-            raise RuntimeError("Open a new SQLiteEntityStore after fork")
         with self._available:
-            while not self._idle and not self._closed:
+            while not self._idle and len(self._live) >= self._size:
+                if self._closed:
+                    break
                 # A finite wait lets older Windows Pythons handle interrupts.
                 self._available.wait(timeout=5.0)
             if self._closed:
                 raise RuntimeError("SQLiteEntityStore has been closed")
-            return self._idle.popleft()
+            if self._idle:
+                return self._idle.popleft()
+            connect = self._connect()
+            if connect is None:
+                raise RuntimeError("SQLiteEntityStore has been closed")
+            conn = connect()
+            self._live.add(conn)
+            return conn
 
     def release(self, conn: sqlite3.Connection) -> None:
-        # A child can finalize an inherited iterator even without using the store.
-        if self._owner != os.getpid():
-            return
         with self._available:
+            if conn not in self._live:
+                # Leased before a fork; it belongs to the parent process.
+                _inherited.append(conn)
+                return
             if not self._closed:
                 self._idle.append(conn)
                 self._available.notify()
@@ -48,23 +88,33 @@ class SQLitePool:
         self._retire(conn)
 
     def close(self) -> None:
-        # A forked child must not run a parent's cleanup or acquire inherited locks.
-        if self._owner != os.getpid():
-            return
         with self._available:
             if self._closed:
                 return
             self._closed = True
             idle, self._idle = self._idle, deque()
+            drained = not self._live
             self._available.notify_all()
         for conn in idle:
             self._retire(conn)
+        if drained and self.on_drained is not None:
+            self.on_drained()
 
     def _retire(self, conn: sqlite3.Connection) -> None:
         # Count idle and borrowed connections until close actually completes.
         conn.close()
         with self._available:
-            self._remaining -= 1
-            drained = self._remaining == 0
+            self._live.discard(conn)
+            drained = not self._live
         if drained and self.on_drained is not None:
             self.on_drained()
+
+    def _reset_after_fork(self) -> None:
+        # Only the forking thread survives, so the inherited lock may be held
+        # by a thread that no longer exists. Replace it before anything else.
+        self._available = Condition()
+        _inherited.extend(self._live)
+        self._live = set()
+        self._idle = deque()
+        # Backing files belong to the parent; the child must not remove them.
+        self.on_drained = None

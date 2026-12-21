@@ -732,26 +732,38 @@ def test_abandoned_temporary_store_removes_database(test_db):
     assert not directory.exists()
 
 
-def test_child_does_not_touch_parent_pool_or_cleanup(test_db, monkeypatch):
+def test_child_does_not_touch_parent_pool_or_cleanup(test_db):
+    import shutil
+
+    from resolvekit.core.store import _sqlite_pool
     from resolvekit.core.store.composed_sqlite import TemporarySQLiteEntityStore
 
     directory = test_db.parent / "temporary"
     directory.mkdir()
     database = test_db.rename(directory / "entities.sqlite")
     store = TemporarySQLiteEntityStore(database, temp_dir=directory)
-    with store._connection() as borrowed:
-        with monkeypatch.context() as child:
-            # Simulate the inherited pool. Its lock could be held at fork.
-            child.setattr(store._pool, "_owner", -1)
-            child.setattr(store._pool, "_available", None)
-            store.close()
-            store._pool.release(borrowed)
-            with pytest.raises(RuntimeError, match="after fork"):
-                store.all_entity_ids()
-        assert borrowed.execute("SELECT 1").fetchone()[0] == 1
+    pool = store._pool
+    parent_connections = set(pool._live)
+    borrowed = pool.acquire()
+    # Simulate the child's view: a lease and the lock were held at fork.
+    held = pool._available
+    held.acquire()
+    try:
+        pool._reset_after_fork()
+        assert store.all_entity_ids() == {"country/USA"}
+        pool.release(borrowed)
+        assert borrowed not in pool._idle
+        store.close()
         assert database.exists()
-    store.close()
-    assert not directory.exists()
+    finally:
+        held.release()
+        _sqlite_pool._inherited[:] = [
+            conn for conn in _sqlite_pool._inherited if conn not in parent_connections
+        ]
+    assert borrowed.execute("SELECT 1").fetchone()[0] == 1
+    for conn in parent_connections:
+        conn.close()
+    shutil.rmtree(directory)
 
 
 def test_code_systems_listing_handles_repeated_keys_and_empty_table(test_db):
