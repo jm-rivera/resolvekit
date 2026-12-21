@@ -111,18 +111,11 @@ def test_suggest_cote_finds_cote_divoire(resolver: Resolver) -> None:
 
 @pytest.mark.requires_remote_data
 def test_suggest_york_returns_new_york_admin1(resolver: Resolver) -> None:
-    """'york' is a non-leading token in 'New York'; should surface via token-infix.
-
-    Places literally named 'York' have exact_match=True so they rank ahead of New
-    York (which only contains 'york' as a non-leading token).  A top_k=30 window
-    is enough to see New York while leaving room for the higher-ranked Yorks.
-    """
-    results = resolver.suggest("york", top_k=30)
-    entity_ids = [r.entity_id for r in results]
-    # New York admin1 entity is geoId/36
-    assert "geoId/36" in entity_ids, (
-        f"Expected geoId/36 (New York admin1) in suggest('york') top_k=30; got: {entity_ids}"
-    )
+    """A complete non-leading token in New York is an infix hit."""
+    results = resolver.suggest("york", entity_type="geo.admin1", fuzzy="never")
+    ny = next((r for r in results if r.entity_id == "geoId/36"), None)
+    assert ny is not None
+    assert ny.match_class == MatchClass.INFIX
 
 
 # ---------------------------------------------------------------------------
@@ -150,14 +143,11 @@ def test_suggest_default_to_with_on_missing_raise_does_not_raise() -> None:
     """A resolver configured ``default_to=..., on_missing='raise'`` must not
     raise from suggest() when a result lacks that code — the suggest contract
     coerces display misses to None regardless of the resolver's miss policy."""
-    r = Resolver.auto(default_to="iso3", on_missing="raise")
-    # 'york' surfaces New York (a region) which has no iso3 code.  Use a
-    # larger window because cities literally named 'York' (exact_match=True)
-    # now rank above the token-infix hit for New York.
-    results = r.suggest("york", top_k=30, fuzzy="auto")
-    assert results, "expected at least one suggestion for 'york'"
+    with Resolver.auto(default_to="iso3", on_missing="raise") as resolver:
+        results = resolver.suggest("new yor")
     ny = next((s for s in results if s.entity_id == "geoId/36"), None)
-    assert ny is not None, "expected New York (geoId/36) in results (top_k=30)"
+    assert ny is not None
+    assert ny.match_class == MatchClass.EXACT_PREFIX
     assert ny.display is None, f"expected None display on iso3 miss; got {ny.display!r}"
 
 
