@@ -88,8 +88,8 @@ def _load(db: sqlite3.Connection, side: int, packs: dict[str, Path]) -> None:
                 db.execute(
                     """INSERT OR IGNORE INTO labels
                        SELECT ?, entity_id, value_norm FROM pack.names
-                       WHERE value <> entity_id""",
-                    (side,),
+                       WHERE ? = 1 OR value <> entity_id""",
+                    (side, side),
                 )
         except sqlite3.IntegrityError as exc:
             raise ValueError(f"Duplicate or invalid entity in {module}") from exc

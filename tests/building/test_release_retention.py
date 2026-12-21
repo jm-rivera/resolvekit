@@ -170,6 +170,23 @@ def test_compare_standalone_bytes_and_only_numeric_scores(tmp_path: Path) -> Non
         ]
 
 
+def test_key_kept_by_id_valued_name_row_is_not_lost(tmp_path: Path) -> None:
+    def store(path: Path, names: list[tuple[str, str]]) -> Path:
+        with closing(sqlite3.connect(path)) as db, db:
+            db.execute("CREATE TABLE entities(entity_id, canonical_name, attrs_json)")
+            db.execute("CREATE TABLE names(entity_id, value, value_norm)")
+            db.execute("INSERT INTO entities VALUES ('AdaptationFund','Fund','{}')")
+            db.executemany("INSERT INTO names VALUES ('AdaptationFund', ?, ?)", names)
+        return path
+
+    before = store(
+        tmp_path / "before.sqlite",
+        [("AdaptationFund", "adaptationfund"), ("adaptationfund", "adaptationfund")],
+    )
+    after = store(tmp_path / "after.sqlite", [("AdaptationFund", "adaptationfund")])
+    assert not list(losses({"m": before}, {"m": after}))
+
+
 def test_invalid_manifest_is_not_reported_as_a_loss(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
