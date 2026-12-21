@@ -11,6 +11,8 @@ from __future__ import annotations
 import re
 from typing import Final
 
+from resolvekit.packs.geo.sources.query_shapes import SUBDIVISION_PATTERN
+
 # ISO code patterns (2-letter and 3-letter country codes)
 _ISO2_PATTERN: Final = re.compile(r"^[A-Za-z]{2}$")
 _ISO3_PATTERN: Final = re.compile(r"^[A-Za-z]{3}$")
@@ -60,7 +62,7 @@ def geo_scoring_fn(text: str, text_lower: str) -> float:
     """
     score = 0.5  # Base score
 
-    if _ISO2_PATTERN.match(text):
+    if _ISO2_PATTERN.match(text) or SUBDIVISION_PATTERN.match(text):
         score += 0.3
     elif _ISO3_PATTERN.match(text):
         score += 0.2

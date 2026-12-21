@@ -1,0 +1,203 @@
+"""Regression checks against the distributed country and UN snapshots."""
+
+from collections.abc import Iterator
+
+import pytest
+
+from resolvekit import Resolver
+from resolvekit.core.model.entity import EntityRecord
+
+
+@pytest.fixture(scope="module")
+def geo() -> Iterator[Resolver]:
+    with Resolver.from_modules(
+        module_ids=[
+            "geo.countries",
+            "geo.continents",
+            "geo.regions",
+            "geo.continental_unions",
+        ]
+    ) as resolver:
+        yield resolver
+
+
+def test_current_iso_codes_round_trip(geo: Resolver) -> None:
+    pycountry = pytest.importorskip("pycountry")
+    for country in pycountry.countries:
+        eid = f"country/{country.alpha_3}"
+        for system, value in [
+            ("iso2", country.alpha_2),
+            ("iso3", country.alpha_3),
+            ("iso_numeric", country.numeric),
+            ("iso_numeric", str(int(country.numeric))),
+        ]:
+            assert geo.resolve_id(value, from_system=system) == eid, (system, value)
+
+
+def test_territories_have_geographic_parents(geo: Resolver) -> None:
+    expected = {
+        "m49/014": "REU IOT",
+        "m49/029": "GLP MTQ",
+        "m49/053": "CCK CXR NFK HMD",
+        "m49/057": "GUM UMI",
+        "m49/061": "ASM PCN",
+        "m49/154": "FRO",
+        "wikidataId/Q18": "GUF FLK SGS",
+        "wikidataId/Q49": "GRL",
+        "wikidataId/Q51": "ATB ATA",
+    }
+    for region, codes in expected.items():
+        members = {
+            e.entity_id
+            for e in geo.within(region, entity_type="geo.country")
+            if isinstance(e, EntityRecord)
+        }
+        assert {f"country/{code}" for code in codes.split()} <= members
+    # Political ties should not put Pacific territories in Northern America.
+    assert set(geo.within("wikidataId/Q49", entity_type="geo.country", to="iso3")) == {
+        "BMU",
+        "CAN",
+        "GRL",
+        "SPM",
+        "USA",
+    }
+    assert "GUM" in geo.within("country/USA", entity_type="geo.country", to="iso3")
+    assert "GUF" not in geo.within("Europe", entity_type="geo.country", to="iso3")
+
+
+def test_dated_former_states(geo: Resolver) -> None:
+    historic = set(geo.members_of("UN", as_of="1980-01-01", as_codes="iso3"))
+    assert {"CSK", "DDR", "YUG"} <= historic
+    assert len(geo.members_of("UN", as_of="2026-12-01")) == 193
+    for code, region, end in [
+        ("DDR", "m49/155", "1990-10-03"),
+        ("CSK", "m49/151", "1993-01-01"),
+        ("YUG", "m49/039", "1992-04-27"),
+    ]:
+        assert code in geo.within(
+            region, entity_type="geo.country", as_of="1980-01-01", to="iso3"
+        )
+        assert code not in geo.within(
+            region, entity_type="geo.country", as_of=end, to="iso3"
+        )
+        assert code not in geo.members_of("UN", as_of=end, as_codes="iso3")
+
+
+def test_group_snapshots(geo: Resolver) -> None:
+    high = set(geo.members_of("HIC", as_codes="iso3"))
+    assert len(high) == 86
+    assert {"ASM", "FRO", "GRL", "GUM"} <= high
+    ldc = geo.members_of("LDC", as_codes="iso3")
+    assert len(ldc) == 43
+    assert "LAO" not in ldc
+    assert {"BGD", "NPL"} <= set(ldc)
+
+
+def test_un_geography_dimensions(geo: Resolver) -> None:
+    for system, dcid, place in [
+        ("undata:coo", "undata/COO-G00001060", "country/FRA"),
+        ("undata:counterpart", "undata/GEOGRAPHY_COUNTERPART-G00001610", "country/XKS"),
+        ("undata:counterpart", "undata/GEOGRAPHY_COUNTERPART-G00100000", "m49/001"),
+    ]:
+        assert geo.resolve_id(dcid, from_system=system) == place
+        assert geo.resolve(dcid, to="dcid") == place
+        assert geo.resolve(place, to=system) == dcid
+    assert geo.resolve_id("undata/COO-G00001610", from_system="undata:coo") is None
+
+
+def test_geographic_country_filter_is_a_projection(geo: Resolver) -> None:
+    for root in ("Europe", "wikidataId/Q49"):
+        countries = {
+            e.entity_id
+            for e in geo.within(root, entity_type="geo.country")
+            if isinstance(e, EntityRecord)
+        }
+        for types in (None, ["geo.country", "geo.subregion"]):
+            assert countries == {
+                e.entity_id
+                for e in geo.within(root, entity_type=types)
+                if isinstance(e, EntityRecord) and e.entity_type == "geo.country"
+            }
+
+
+def test_uppercase_subdivision_uses_geographic_routing() -> None:
+    with Resolver.from_modules(
+        module_ids=["geo.countries", "org.governments"]
+    ) as resolver:
+        for query in ("US-GU", "us-gu"):
+            assert resolver.resolve(query, as_result=True).entity_id == "country/GUM"
+        assert resolver.resolve("US-CA", as_result=True).entity_id != "country/USA"
+
+
+def test_punctuation_in_legacy_government_aliases() -> None:
+    with Resolver.from_modules(
+        module_ids=["geo.countries", "org.governments"]
+    ) as resolver:
+        for spelling in ("Refugés", "Refugiés"):
+            result = resolver.resolve(
+                f"Immigration, {spelling} et Citoyenneté Canada", as_result=True
+            )
+            assert result.entity_id == "org/oecd:agency:CAN:10"
+            assert result.match_tier is not None
+            assert result.match_tier.value == "exact_name"
+
+
+def test_redirect_target_preferred_only_when_present() -> None:
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from resolvekit.core.model import ResolutionContext
+    from resolvekit.packs.geo.sources.exact_name import GeoExactNameSource
+
+    old, active = "wikidataId/Q26903248", "wikidataId/Q1291784"
+    store = Mock()
+    store.get_entity.return_value = SimpleNamespace(
+        entity_type="geo.admin2", attributes={}
+    )
+    ctx = Mock(
+        text_norm="ahar county",
+        query=SimpleNamespace(raw_text="Ahar County"),
+        context=ResolutionContext(),
+        store=store,
+        trace=Mock(),
+        budget=10,
+    )
+    hits = [old, active]
+    store.lookup_name_exact.side_effect = lambda text, name_kinds: (
+        hits if "canonical" in name_kinds else []
+    )
+    source = GeoExactNameSource()
+    assert [v.entity_id for v in source.generate(ctx)] == [active]
+    ctx.context = ResolutionContext(entity_types=frozenset({"geo.city"}))
+    assert [v.entity_id for v in source.generate(ctx)] == [active]
+    ctx.context = ResolutionContext(entity_types=frozenset({"geo.admin4"}))
+    assert {v.entity_id for v in source.generate(ctx)} == {old, active}
+    ctx.context = ResolutionContext(parent_ids=["some_parent"])
+    assert {v.entity_id for v in source.generate(ctx)} == {old, active}
+    ctx.context = ResolutionContext()
+    hits.pop()
+    assert [v.entity_id for v in source.generate(ctx)] == [old]
+
+
+def test_redirect_cannot_reenter_through_fuzzy_sources() -> None:
+    from unittest.mock import Mock
+
+    from resolvekit.core.model import Candidate, MatchTier, ResolutionContext
+    from resolvekit.packs.geo.constraints.redirects import GeoRedirectConstraint
+
+    constraint = GeoRedirectConstraint()
+    retired = Mock(
+        entity_id="wikidataId/Q25177379", sources=[Mock(match_tier=MatchTier.FTS)]
+    )
+    active = Mock(
+        entity_id="wikidataId/Q129369", sources=[Mock(match_tier=MatchTier.EXACT_NAME)]
+    )
+    candidates: list[Candidate] = [retired, active]
+    assert constraint.apply(
+        Mock(), ResolutionContext(), candidates, Mock(), Mock()
+    ) == [active]
+    retired.sources = [Mock(match_tier=MatchTier.EXACT_CODE)]
+    assert (
+        constraint.apply(Mock(), ResolutionContext(), candidates, Mock(), Mock())
+        == candidates
+    )

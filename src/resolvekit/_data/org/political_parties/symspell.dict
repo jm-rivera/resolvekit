@@ -1,19 +1,23 @@
+-nonpartisan	1
 ace	1
 ace party	1
 affiliation	1
 alaskan	1
 alaskan independence party	1
-american	5
+american	6
 american independent conservative	1
 american independent party	1
 american party	1
+american people's freedom party	1
 american peoples freedom party	1
-and	2
+and	3
 choice	1
 christian	1
 citizen	1
 citizens	2
 citizens party	1
+citizens'	1
+citizens' party	1
 commandments	1
 commandments party	1
 communist	1
@@ -28,16 +32,20 @@ constitution party	1
 constitutional	1
 dc	1
 dc statehood green party	1
-democratic	4
+delaware	1
+democratic	6
+democratic -nonpartisan league	1
 democratic farmer labor	1
 democratic party	1
+democratic-farmer-labor	1
 desert	1
 desert green party	1
 earth	1
 equality	1
 farmer	1
 federalist	1
-freedom	6
+for	1
+freedom	7
 freedom labor party	1
 freedom party	1
 george	1
@@ -45,28 +53,34 @@ george wallace party	1
 government	1
 green	5
 green party	1
+green-rainbow	1
 human	1
 human rights party	1
 in	1
 independence	3
 independence party	1
-independent	6
+independent	7
 independent american party	1
 independent conservative democratic	1
 independent green	1
 independent party	1
+independent party of delaware	1
 industrial	1
 industrial government party	1
 jersey	1
 jewish	1
 jewish christian national	1
+jewishchristian	1
+jewishchristian national	1
 la	1
 la raza unida	1
 labor	5
 labor party	1
 law	1
+league	1
 liberal	1
 liberal party	1
+liberation	1
 libertarian	1
 libertarian party	1
 liberty	1
@@ -74,7 +88,7 @@ liberty union party	1
 life	1
 mountain	1
 mountain party	1
-national	1
+national	2
 natural	1
 natural law party	1
 new	2
@@ -85,27 +99,33 @@ no party affiliation	1
 no party preference	1
 non	1
 non party	1
+non-party	1
 none	1
 nonpartisan	1
-of	1
+of	2
 one	1
 one earth party	1
 other	1
 over	1
 pacific	1
 pacific green	1
-party	56
+party	62
+party for socialism and liberation	1
 peace	3
 peace and freedom	1
 peace and freedom party	1
 peace freedom party	1
 people	2
 people over politics	1
+people's	2
+people's party	1
 peoples	2
 peoples party	1
 personal	1
 personal choice party	1
 politics	1
+popular	1
+popular democratic party	1
 preference	1
 progressive	2
 progressive party	1
@@ -125,6 +145,7 @@ rican	1
 right	1
 right to life	1
 rights	1
+socialism	1
 socialist	5
 socialist equality party	1
 socialist labor party	1
@@ -138,6 +159,7 @@ tea party	1
 the	1
 theo	1
 theo democratic	1
+theo-democratic	1
 to	1
 unaffiliated	1
 unida	2
@@ -158,3 +180,4 @@ we the people	1
 workers	1
 write	1
 write in	1
+write-in	1

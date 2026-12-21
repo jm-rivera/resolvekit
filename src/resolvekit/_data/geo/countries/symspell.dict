@@ -1,6 +1,8 @@
+'murica	1
 'straya	1
 (-1984)	1
 (alto	1
+(american)	1
 (antilles	1
 (archipel)	1
 (birmania)	2
@@ -9,8 +11,8 @@
 (bolivarian	1
 (brazzaville)	2
 (british)	1
-(burma)	1
-(china)	1
+(burma)	2
+(china)	2
 (country)	1
 (demokratische	1
 (drc)	1
@@ -26,8 +28,12 @@
 (holy	1
 (islamic	1
 (islamische	1
+(keeling)	7
 (kingdom	1
 (kinshasa)	2
+(les)	1
+(malouines)	1
+(malvinas)	2
 (myanmar)	2
 (part	1
 (parte	1
@@ -38,34 +44,43 @@
 (republic	1
 (republik	3
 (república	3
-(royaume	1
+(royaume	2
 (république	5
 (sakartvelo)	1
 (slowakische	1
 (south)	1
 (taiwan)	2
 (union	1
+(us)	1
+(usa)	1
 (vatican	1
 (état	2
 (états	1
 (île)	1
 (бирма)	1
 (великобритания)	1
-(сар)	1
+(сар)	2
+(сша)	2
 (بورما)	1
+(كيلينغ)	1
+(منطقة	1
 (ビルマ)	1
 +256	1
 3166-1:an	1
+3166-1:as	1
 3166-1:bh	1
 3166-1:cw	1
+3166-1:gu	1
 3166-1:jo	1
 3166-1:mp	1
+3166-1:re	1
+971	1
 [drc]	1
 [fyrom]	1
 [republic]	1
 abchasien	1
 abjasia	1
-abkhazia	1
+abkhazia	2
 abkhazie	1
 abode	2
 acuña	1
@@ -79,15 +94,19 @@ affghanisthan	1
 affghaunistan	1
 afganistán	1
 afghania	1
-afghanistan	5
+afghanistan	6
 afghanisthan	1
 afghaunistan	1
 afghaunistaun	1
 africa	7
 african	2
+afrika	2
+afrika kusini	1
 afrique	1
 afrique du sud	1
 agawej	1
+aisilandi	1
+ajentina	1
 al	1
 al hind	1
 al-bahrain	1
@@ -99,40 +118,59 @@ al-qamar	1
 al-qumur	1
 al-qumurī	1
 al-sudan	1
+aland	4
+aland islands	1
+alandinseln	1
 albania	6
 albanie	1
 albanien	1
 albânia	1
+alejadas	1
 alemanha	1
 alemania	1
 alg	1
 algeria	3
 algerien	1
 algérie	1
+aljeria	1
 allemagne	1
 america	5
-american	1
+american	5
+american samoa	2
+american sāmoa	1
 american virgin islands	1
+americana	2
+americanas	1
+americane	2
 amerika	1
+amerikanisch-samoa	1
+amerikanische	3
+amerikanische jungferninseln	1
+amerikanische überseeinseln	1
 américa	1
-américaines	1
+américaines	2
 ancienne	1
 ancienne république yougoslave de macédoine	1
-and	72
-andorra	6
+and	81
+andorra	7
 andorre	1
-angola	7
+angola	8
 anguila	2
-anguilla	5
+anguilla	6
 ant	1
+antaktiki	1
+antarctic	2
 antarctica	2
 antarctique	1
+antarctiques	2
 antarktis	1
+antarktisgebiete	1
 antartide	1
-antigua	7
+antigua	8
 antigua & barbuda	1
 antigua and barbuda	2
 antigua e barbuda	1
+antigua na barbuda	1
 antigua und barbuda	1
 antigua y barbuda	1
 antigua-barbuda	1
@@ -148,6 +186,7 @@ antilles	7
 antilles néerlandaises	1
 antilles/west	1
 antillies	1
+antártico	1
 antártida	2
 antígua	1
 antígua e barbuda	1
@@ -174,49 +213,59 @@ argentine	2
 argentine republic	1
 argentinien	1
 argélia	1
-armenia	4
+armenia	5
 armenien	1
 arménie	1
 armênia	1
 aru	1
-aruba	7
+aruba	8
 aruba,	2
 aruba, kingdom of the netherlands	1
 arábia	1
 arábia saudita	1
+as	1
 as-sudan	1
 as-sūdān	1
-ascension	5
+ascension	6
 ascension,	3
 ascensión	1
 aserbaidschan	1
 asociado	1
 atlantic/bermuda	1
+atlantic/faroe	1
 aussieland	1
-australia	4
+australes	5
+australi	2
+australia	5
 australie	1
 australien	1
-austria	4
+austria	5
 austrália	1
 authority	2
 autonomiegebiete	1
 autriche	1
+ayalandi	1
 ayiti	1
 aze	1
 azerbaigian	1
 azerbaijan	2
+azerbaijani	1
 azerbaijão	1
 azerbaiyán	1
 azerbaïdjan	1
 azteca	1
 azərbaycan	1
 azərbaycan respublikası	1
+b&h	1
 ba	1
+babadosi	1
 bahama	1
 bahama islands	1
 bahamas	7
 bahamas,	1
 bahamas, the	1
+bahareni	1
+bahari	1
 bahrain	3
 bahrein	2
 bahrein islands	1
@@ -246,19 +295,20 @@ bangla	1
 bangla desh	1
 bangladesch	1
 bangladesh	6
+bangladeshi	1
 bangladés	1
 bank	1
 barbade	1
 barbades	1
 barbadoes	1
 barbados	6
-barbuda	7
+barbuda	8
 barein	1
 barmuda	1
 barmuda islands	1
 barmudas	1
 barth	3
-barthelemy	4
+barthelemy	5
 bartholomäus	1
 barths	3
 barthélemy	5
@@ -272,8 +322,9 @@ bassi	1
 bb	1
 bd	1
 be	1
-belarus	3
+belarus	4
 belarus'	1
+belarusi	1
 belarús	1
 belau	1
 belge	1
@@ -287,13 +338,14 @@ belgisch congo	1
 belgisch kongo	1
 belgium	2
 belice	1
-belize	6
+belize	7
 belorussia	1
 bengal	2
-benin	7
+benin	8
+benini	1
 benín	1
 bermoothes	1
-bermuda	4
+bermuda	5
 bermuda islands	1
 bermudas	4
 bermudes	1
@@ -309,7 +361,7 @@ bharat ganarajya	1
 bharata	1
 bharatvarsh	1
 bhoutan	1
-bhutan	5
+bhutan	6
 bhután	1
 bi	1
 bielaruś	1
@@ -337,17 +389,21 @@ bolivie	1
 bolivie (état plurinational de)	1
 bolivien	1
 bolívia	1
-bonaire,	6
+bonaire	1
+bonaire,	8
 bonaire, saint eustatius and saba	1
+bonaire, saint eustatius, and saba	1
 bonaire, saint-eustache et saba	1
 bonaire, san eustaquio y saba	1
 bonaire, sint eustatius and saba	2
+bonaire, sint eustatius und saba	1
 borinquen	1
-bosnia	9
+bosnia	10
 bosnia & herzegovina	1
 bosnia and hercegovina	1
 bosnia and herzegovina	2
 bosnia ed erzegovina	1
+bosnia na hezegovina	1
 bosnia y herzegovina	1
 bosnia-herzegovina	2
 bosnie-et-herzégovine	1
@@ -355,8 +411,10 @@ bosnie-herzégovine	1
 bosnien	1
 bosnien und herzegowina	1
 botsuana	3
-botswana	6
-bouvet	7
+botswana	7
+bourbon	2
+bourbon island	1
+bouvet	8
 bouvet island	2
 bouvetinsel	1
 br	1
@@ -364,21 +422,29 @@ br venezuela	1
 brasil	3
 brasile	1
 brasilien	1
-brazil	2
-brazzaville	1
+brazil	3
+brazili	1
+brazzaville	2
 bretaña	1
 britain	5
 britanniche	1
-britannique	1
+britannico	1
+britannique	3
 britanniques	1
 britische	1
 britische jungferninseln	1
-british	3
+britisches	1
+britisches territorium im indischen ozean	1
+british	7
+british antarctic territory	1
+british indian ocean territory	2
 british virgin islands	2
 británicas	1
+británico	2
 britânicas	1
+britânico	1
 brn	1
-brunei	6
+brunei	7
 brunei darussalam	4
 brunei,	2
 brunéi	1
@@ -386,7 +452,8 @@ brunéi darussalam	1
 brésil	1
 bs	1
 bt	1
-bulgaria	4
+bukinafaso	1
+bulgaria	5
 bulgarian	1
 bulgarian republic	1
 bulgarie	1
@@ -400,7 +467,7 @@ burkina fasso (alto volta)	1
 burma	2
 burquina	1
 burquina faso	1
-burundi	7
+burundi	8
 bután	1
 butão	1
 bvi	1
@@ -415,10 +482,11 @@ bósnia	1
 bósnia e herzegovina	1
 cabo	7
 cabo verde	5
-caicos	8
+caicos	9
 caicosinseln	1
 caimán	1
-caledonia	5
+cal	1
+caledonia	6
 caledônia	1
 camarões	1
 cambodge	2
@@ -437,8 +505,8 @@ canadá	2
 canton	1
 canton and enderbury islands	1
 cap-vert	1
-cape	5
-cape verde	2
+cape	6
+cape verde	3
 cape verde islands	1
 capo	1
 capo verde	1
@@ -452,7 +520,7 @@ caribe neerlandés	1
 caribenhos	1
 caribéens	1
 catar	2
-cayman	4
+cayman	5
 cayman islands	2
 caymans	1
 cazaquistão	1
@@ -460,6 +528,7 @@ caïman	1
 caïmanes	2
 caïmans	1
 caïques	2
+cc	1
 ce	1
 cechia	1
 cedro	1
@@ -474,17 +543,20 @@ central africa	1
 central african republic	2
 centro-africana	1
 centroafricana	1
+cernogoria	1
 ceylan	1
 ceylon	1
-cha	1
-chad	3
+cha	5
+chad	4
 chade	1
+chadi	1
 checa	1
+chechia	1
 chequia	1
 chi	1
-chile	5
+chile	6
 chili	1
-china	36
+china	44
 china (people's republic of)	1
 china pr	1
 china,	7
@@ -499,13 +571,20 @@ chine (république populaire de)	1
 chine,	2
 chine, région administrative spéciale de hong kong	1
 chine, région administrative spéciale de macao	1
-chinese	2
+chinese	3
 chinese republic	1
 chinese taipei	1
+chinese taiwan	1
 chinois	1
-chinoise	1
+chinoise	2
 chipre	2
 choson	1
+christmas	9
+christmas island	2
+christmas island, other territories	1
+christmas island, other territories, australia	1
+christmas,	1
+christmas, île	1
 christopher	6
 chunghwa	2
 chunghwa minkuo	1
@@ -533,22 +612,27 @@ co	1
 co-operative	2
 co-operative republic of guyana	1
 coast	6
+cocos	11
+cocos (keeling) islands	2
+cocos islands	1
 cok	1
 collectivite	1
 collectivite de saint-barthelemy	1
-collectivity	6
+collectivity	7
 collectivity of saint barthelemy	1
 collectivity of saint barthélemy	1
 collectivity of saint martin	1
-collectivité	3
+collectivité	4
 collectivité de saint-barthélemy	1
 collectivité de saint-martin	1
 collectivité territoriale de saint-barthélemy	1
+collectivité territoriale de saint-pierre et miquelon	1
 colombia	4
 colombie	1
 colombiá	1
-colony	1
+colony	2
 colony of bermuda	1
+colony of the falkland islands	1
 colômbia	1
 com	1
 commonwealth	13
@@ -559,8 +643,9 @@ commonwealth of puerto rico	1
 commonwealth of the bahamas	1
 commonwealth of the northern maria islands	1
 commonwealth of the northern mariana islands	1
-communist	1
+communist	2
 communist china	1
+communist germany	1
 comoras	1
 comore	1
 comores	7
@@ -572,7 +657,7 @@ confoederatio	1
 confoederatio helvetica	1
 confédération	1
 confédération suisse	1
-congo	34
+congo	35
 congo (brazzaville)	1
 congo (drc)	1
 congo (kinshasa)	1
@@ -592,7 +677,7 @@ congo, republic of the	1
 congo, the democratic republic of	1
 congo-brazzaville	3
 congo-kinshasa	2
-cook	8
+cook	9
 cook group	1
 cook islands	2
 cook-inseln	1
@@ -609,47 +694,52 @@ corée	5
 corée (république de)	1
 corée du nord	1
 corée du sud	1
-costa	12
+costa	13
+costa de marfil	1
 costa do marfim	1
 costa d’avorio	1
 costa rica	7
-cote	5
+cote	6
 cote d'ivoire	1
 cote d'lvoire	1
+cote d’ivoire	1
 cote ivoire	1
 cote-d'ivoire	1
-country	3
+country	4
 country of aruba	1
 country of bengal	1
 country of curaçao	1
+country of sint maarten	1
 cri	1
 cristóbal	2
 cristóvão	1
 croacia	1
-croatia	2
+croatia	3
 croatie	1
 croazia	1
 croácia	1
 cub	1
 cuba	6
-cunha	8
-curacao	1
+cunha	9
+curacao	2
 curacau	1
-curazao	1
-curaçao	3
+curazao	2
+curaçao	6
 curaçao,	2
 curaçao, kingdom of the netherlands	1
 curaçoa	1
 curaσao	1
 curocao	1
 cv	1
+cx	1
 cypriot	1
 cyprus	3
 cze	1
 czech	3
 czech republic	2
 czechia	1
-czechoslovakia	1
+czecho-slovakia	1
+czechoslovakia	2
 côte	12
 côte d'ivoire	3
 côte d’ivoire	4
@@ -660,25 +750,28 @@ d'irlande	1
 d'ivoire	9
 d'lvoire	1
 d'érythrée	1
-da	9
+da	11
 daehan	1
 daehan minguk	1
 daehanminguk	1
 dahomey	1
-danemark	1
+danemark	2
 dania	1
 danimarca	1
 danmark	1
 darussalam	7
 dawlat	1
 dawlat al-bahrain	1
-de	98
+de	122
+de nederlanden	1
 de)	9
-del	28
+degli	1
+del	35
 del)	1
 della	1
+dell’oceano	1
 dem.	4
-democratic	34
+democratic	36
 democratic cambodia	1
 democratic federal macedonia	1
 democratic kampuchea	1
@@ -692,33 +785,37 @@ democratic republic of timor-leste	1
 democratic socialist republic of sri lanka	1
 democrática	5
 democrático	1
-demokratische	3
+demokratische	4
 demokratische republik kongo	1
 demokratische republik são tomé und príncipe	1
 demokratische volksrepublik korea	1
+denmaki	1
 denmark	5
 denmark proper	1
 department	1
 department of mayotte	1
-dependencies	4
-der	1
-des	10
+dependencies	5
+der	2
+des	14
 des)	1
 desh	1
+deutsche	1
+deutsche demokratische republik	1
 deutschland	2
 devil's	1
 devil's isles	1
 devils	1
-di	3
-die	1
+di	4
+die	2
 dinamarca	2
 diocese	1
+distantes	1
 djazaïr	1
 djibouti	4
 djibuti	2
 dm	1
 dnk	1
-do	9
+do	13
 dom.	1
 dom. republik	1
 domingo	2
@@ -729,12 +826,14 @@ dominicaine, république	1
 dominican	3
 dominican republic	2
 dominicana	5
+dominika	1
 dominikanische	1
 dominikanische republik	1
 dominion	1
 dominion of new zealand	1
 dominique	1
 domrep	1
+dos	1
 down	1
 down under	1
 dpr	1
@@ -747,9 +846,10 @@ dronning	2
 dronning maud land	2
 dschamahirija	1
 dschibuti	1
-du	28
+du	33
 du)	1
 duchy	2
+ducie	1
 dutch	5
 dutch antillean	1
 dutch antilles	1
@@ -763,16 +863,18 @@ dépendances	1
 d’avorio	1
 d’eswatini	1
 d’haïti	1
-d’ivoire	6
-east	2
+d’ivoire	7
+east	5
+east germany	1
+east samoa	1
 east timor	2
 eastern	2
 eastern republic of uruguay	1
-ecuador	5
+ecuador	6
 ecuadorian	1
 ecuatorial	3
 ed	1
-ee.	1
+ee.	3
 ee. uu.	1
 eesti	1
 eesti vabariik	1
@@ -787,10 +889,11 @@ egypte	1
 ehemalige	1
 ehemalige jugoslawische republik mazedonien	1
 eidgenossenschaft	1
-el	13
+ekwado	1
+el	14
 el país azteca	1
 el país del cedro	1
-el salvador	7
+el salvador	8
 el vaticano	1
 elena	1
 elena,	1
@@ -811,13 +914,15 @@ emirats arabes unis	1
 empire	1
 empire of iran	1
 enderbury	1
+eneo	1
+eneo la uingereza katika bahari hindi	1
 equador	1
 equateur	1
 equator	2
 equatorial	5
 equatorial guinea	2
 equatoriale	1
-eritrea	5
+eritrea	6
 eritreia	1
 ertrā	1
 erythrée	1
@@ -834,32 +939,35 @@ español	3
 española	1
 españolas	1
 españoles	1
-especial	2
+especial	3
 essuatíni	1
 est	1
 establishments	1
-estado	3
+estado	4
+estado de palestina	1
 estado español	1
 estado libre asociado de puerto rico	1
 estado plurinacional de bolivia	1
-estados	6
+estados	8
 estados federados de micronesia	1
 estados unidos	2
 estados unidos de américa	1
 estados unidos de venezuela	1
 estados unidos mexicanos	1
+estadounidense	1
+esterne	1
 estland	2
-estonia	4
+estonia	5
 estonie	1
 estroict	1
 estroict de sibyle	1
 estônia	1
 esuatini	1
-eswatini	6
-et	13
+eswatini	7
+et	20
 etats-unis	1
 eth	1
-ethiopia	2
+ethiopia	3
 ethiopie	1
 etiopia	1
 etiopía	1
@@ -871,7 +979,44 @@ european	2
 european france	1
 european part of france	1
 eustaquio	1
-eustatius	4
+eustatius	5
+eustatius,	1
+faer	1
+faer oer	1
+faeroe	4
+faeroe is	1
+faeroe islands	1
+faeroe isles	1
+faeroer	1
+faeroerne	1
+faeroes	1
+faeroyene	1
+falkland	10
+falkland islands	2
+falkland islands (malvinas)	1
+falkland islands dependencies	1
+falkland-inseln	1
+falklandinseln	1
+falklands	1
+falme	1
+falme za kiarabu	1
+far	1
+far oer	1
+fareo	1
+fareo islands	1
+faroe	6
+faroe island	1
+faroe islands	2
+faroe isles	1
+faroer	1
+faroes	1
+faroese	1
+faroese islands	1
+faroé	1
+farre	1
+farre islands	1
+faröe	1
+faröe islands	1
 faso	9
 fasso	1
 fed.	2
@@ -888,7 +1033,8 @@ federal republic of somalia	1
 federated	7
 federated states of micronesia	2
 federated states of micronesia, fsm	1
-federation	10
+federation	11
+federation of czechoslovakia	1
 federation of malaysia	1
 federation of russia	1
 federation of saint christopher and nevis	1
@@ -896,11 +1042,12 @@ federation of saint kitts and nevis	1
 federative	4
 federative republic of brazil	1
 felix	1
+feroe	1
 fi	1
 fidji	1
 fidschi	1
 figi	1
-fiji	4
+fiji	5
 fijī	1
 fijī gaṇarājya	1
 filipinas	2
@@ -916,51 +1063,72 @@ fm	1
 former	3
 former yugoslav republic of macedonia	1
 formosa	1
+foroyar	1
 fort-hercule	1
 fr-mf	1
 fr-nc	1
 fr-pm	1
-france	9
+france	10
 france (part in europe)	1
 france métropolitaine	1
-francesa	2
-francese	1
+francesa	4
+francese	2
+franceses	2
+francesi	1
 francia	2
+francia metropolitana	1
 frankreich	1
+französisch-guayana	1
 französisch-polynesien	1
+französische	1
+französische süd- und antarktisgebiete	1
 frança	1
-française	3
+française	4
 française)	1
+françaises	4
 françaises)	1
 free	1
 free china	1
-french	10
+french	13
 french establishments in oceania	1
+french guiana	2
 french oceania	1
 french polynesia	2
 french republic	1
 french settlements in oceania	1
+french southern and antarctic lands	1
 french southern territories	2
 friendly	1
 friendly islands	1
 fsm	1
-futuna	9
+futuna	10
 fyr	1
 fyr macedonia	1
 fyrom	1
+färöer	1
+färöer-inseln	1
+fær	2
+fær øer	1
+færeyjar	1
+færoes	1
+færøer	1
+færøerne	1
+færøyene	1
 fédérale	2
 fédération	1
 fédération de russie	1
 fédérés	2
+féroé	2
 föderation	2
 föderation st. kitts und nevis	1
 föderierte	1
 föderierte staaten von mikronesien	1
+føroyar	1
 fürstentum	1
 fürstentum liechtenstein	1
 g b	1
 ga	1
-gabon	4
+gabon	5
 gabonaise	3
 gabonese	2
 gabonese republic	1
@@ -978,26 +1146,35 @@ garden city	1
 gaza	2
 gaṇarājya	1
 gb-gsy	1
-georgia	4
+gdr	1
+georgia	11
 georgia (country)	1
 georgia (sakartvelo)	1
+georgia del sud e sandwich australi	1
 georgian	1
 georgian soviet socialist republic	1
+georgias	1
 georgien	1
+german	2
+german democratic republic	2
 germania	1
-germany	3
+germany	7
 geórgia	1
 gha	1
-ghana	6
+ghana	7
 giamaica	1
 giappone	1
 gib	1
 gibilterra	1
-gibraltar	6
+gibraltar	7
 gibuti	1
 giernési	1
+gine	1
+ginebisau	1
 giordania	2
+gl	1
 gn	1
+goboni	1
 golfo	2
 gouvernement	1
 gouvernement du burundi	1
@@ -1022,13 +1199,18 @@ greek	4
 greek administration of southern cyprus	1
 greek cypriot state	1
 greek republic	1
-grenada	4
+greenland	3
+greenlandia	1
+grenada	5
 grenade	1
 grenadine	1
 grenadinen	1
-grenadines	7
+grenadines	8
 griechenland	1
 grn	1
+groenland	2
+groenlandia	2
+groenlândia	1
 grossbritannien	2
 grossbritannien und nordirland	1
 grossherzogtum	1
@@ -1036,17 +1218,33 @@ grossherzogtum luxemburg	1
 group	1
 grèce	1
 grécia	1
+grönland	1
 grünen	1
+gs	1
+gu	1
 gua	1
-guatemala	7
+guadalupa	1
+guadalupe	2
+guadeloupe	5
+guahan	1
+guam	8
+guam (usa)	1
+guatemala	8
+guayana	1
+guayana francesa	1
 guernesey	2
-guernsey	5
+guernsey	6
 guernési	1
-guiana	1
-guinea	22
+guiana	5
+guiana francesa	1
+guiana ya ufaransa	1
+guiana,	1
+guiana, france	1
+guinea	24
 guinea ecuatorial	1
 guinea equatoriale	1
 guinea española	1
+guinea ya ikweta	1
 guinea-bissau	5
 guinea-bissáu	1
 guinea-bisáu	1
@@ -1059,15 +1257,23 @@ guinée équatoriale	1
 guinée-bissau	1
 guinée-conakry	1
 guy	1
-guyana	6
-guyane	1
+guyana	7
+guyana francese	1
+guyane	2
 guyane britannique	1
+guyane française	1
+guåhan	1
+guåhån	1
 gw	1
+gwada	1
+gwadloup	1
 gànnaar	1
 gâmbia	1
-géorgie	1
+géorgie	2
+géorgie du sud et îles sandwich du sud	1
+géorgie du sud-et-les îles sandwich du sud	1
 hai	1
-haiti	5
+haiti	6
 haitian	1
 haitian republic	1
 haití	1
@@ -1081,30 +1287,47 @@ hayastani	1
 hayastani hanrapetut’yun	1
 hayti	1
 haïti	1
+heard	12
+heard & mcdonald islands	1
+heard and macdonald islands	1
+heard and mcdonald islands	1
+heard island & mcdonald islands	1
+heard island and mcdonald islands	1
+heard und mcdonaldinseln	1
+heard-	1
+heard- und mcdonald-inseln	1
+heard-et-macdonald	1
 heart	1
 heart of south america	1
-helena	9
-helena,	7
+helena	10
+helena,	8
 hellas	1
 hellas,	1
 hellas, greece	1
 hellenic	2
 hellenic republic	1
 helvetica	1
+henderson,	1
 hercegovina	1
 hervey	1
 hervey islands	1
 herzegovina	8
 herzegowina	1
 hewanorra	1
+hezegovina	1
 hibernia	1
 hill	1
 hills	1
+himaya	1
+himaya za kusini za kifaranza	1
+himi	1
 hind	1
+hindi	1
 hindoostan	1
 hindustan	1
 hkg	1
 hksar	1
+hm	1
 hnd	1
 holanda	1
 holandesa)	1
@@ -1116,19 +1339,23 @@ holy see	1
 holy see (vatican city state)	1
 honduran	1
 honduran republic	1
-honduras	7
-hong	12
-hong kong	1
+honduras	8
+hong	26
+hong kong	8
+hong kong s.a.r	1
 hong kong sar	1
+hong kong sar china	2
 hong kong sar, china	1
 hong kong special administrative region	1
 hong kong special administrative region of china	1
 hong kong special administrative region of the people's republic of china	1
 hong kong, china	1
 hong kong, chine	1
-hongkong	1
+hong kong, rae da china	1
+hongkong	2
 hongrie	1
 hu	1
+hungaria	1
 hungary	3
 hungria	1
 hungría	1
@@ -1141,27 +1368,42 @@ icelandic	1
 icelandic republic	1
 idn	1
 iersey	1
+ikweta	1
 il	1
-ile	3
+ile	4
 ile bouvet	1
+ile de norfolk	1
 ile saint-barthelemy	1
 ile saint-barthélemy	1
-iles	4
+iles	5
 iles caïmanes	1
 iles cook	1
+iles féroé	1
 iles marshall	1
 iles salomon	1
-ilha	2
+ilha	4
 ilha bouvet	1
+ilha christmas	1
 ilha de man	1
-ilhas	7
+ilha norfolk	1
+ilhas	16
+ilhas aland	1
 ilhas cayman	1
+ilhas cocos (keeling)	1
 ilhas cook	1
+ilhas faroé	1
+ilhas geórgia do sul e sandwich do sul	1
+ilhas heard e mcdonald	1
+ilhas malvinas	1
 ilhas marianas do norte	1
 ilhas marshall	1
+ilhas menores distantes dos eua	1
+ilhas pitcairn	1
 ilhas salomão	1
 ilhas turcas e caicos	1
+ilhas virgens americanas	1
 ilhas virgens britânicas	1
+im	1
 in	3
 inde	1
 independent	4
@@ -1169,10 +1411,13 @@ independent state of papua new guinea	1
 independent state of samoa	1
 indes	1
 indes orientales néerlandaises	1
-india	4
-indien	1
+india	5
+indian	3
+indiano	1
+indien	2
 indies	1
-indonesia	4
+indischen	1
+indonesia	5
 indonesien	1
 indonésia	1
 indonésie	1
@@ -1181,8 +1426,10 @@ insel	1
 insel man	1
 inseln	2
 inseln des grünen vorgebirges	1
+io	1
 iq	1
 irak	3
+iraki	1
 iran	7
 iran (islamic republic of)	1
 iran (islamische republik)	1
@@ -1205,13 +1452,16 @@ irán	2
 irán (república islámica del)	1
 irán (república islámica)	1
 irã	1
-isla	7
+is	1
+isla	10
 isla bouvet	1
 isla de malta	1
 isla de man	1
-isla de san martín	1
+isla de navidad	1
+isla de san martín	2
 isla juana	1
 isla niue	1
+isla norfolk	1
 isla trapobana	1
 islamic	15
 islamic republic of afghanistan	1
@@ -1220,58 +1470,89 @@ islamic republic of mauritania	1
 islamic republic of pakistan	1
 islamic republic of the gambia	1
 islamique	4
-island	9
+island	24
 island of aruba	1
 island of dominica	1
+island of guam	1
 island of montserrat	1
 island territory of curaçao	1
+island,	5
 islanda	1
 islande	1
 islandia	1
-islands	53
+islands	96
 islands,	1
-islas	9
+islas	24
+islas aland	1
 islas caimán	1
+islas cocos	1
 islas cook	1
+islas de åland	1
+islas falkland (malvinas)	1
+islas feroe	1
+islas georgia del sur y sandwich del sur	1
+islas georgias del sur y sandwich del sur	1
+islas heard y mcdonald	1
+islas malvinas	1
 islas marianas del norte	1
 islas marianas septentrionales	1
 islas marshall	1
+islas menores alejadas de ee. uu.	1
+islas pitcairn	1
 islas salomón	1
 islas turcas y caicos	1
+islas ultramarinas de estados unidos	1
 islas vírgenes	1
 islas vírgenes británicas	1
+islas vírgenes de ee. uu.	1
+islas vírgenes de los estados unidos	1
+islas åland	1
 isle	7
 isle of devils	1
 isle of jersey	1
 isle of man	3
 isle of mann	1
-isles	5
+isles	7
 islámica	1
 islámica)	1
 islândia	1
-iso	5
+iso	8
 iso 3166-1:an	1
+iso 3166-1:as	1
 iso 3166-1:bh	1
 iso 3166-1:cw	1
+iso 3166-1:gu	1
 iso 3166-1:jo	1
 iso 3166-1:mp	1
-isola	2
+iso 3166-1:re	1
+isola	4
 isola bouvet	1
+isola christmas	1
 isola di man	1
-isole	7
+isola norfolk	1
+isole	15
 isole cayman	1
+isole cocos (keeling)	1
 isole cook	1
+isole falkland	1
+isole fær øer	1
+isole heard e mcdonald	1
 isole marianne settentrionali	1
 isole marshall	1
+isole minori esterne degli stati uniti	1
+isole pitcairn	1
 isole salomone	1
 isole turks e caicos	1
+isole vergini americane	1
 isole vergini britanniche	1
+isole åland	1
 israel	5
 israele	1
+israeli	1
 israël	1
 isv	1
 it	1
-italia	3
+italia	4
 italian	2
 italian republic	1
 italiana	1
@@ -1290,60 +1571,84 @@ jamahiriya	3
 jamahiriya arabe libyenne	1
 jamahiriyah	1
 jamaica	4
-jamaika	1
+jamaika	2
 jamaïque	1
-jan	9
+jamhuri	3
+jamhuri ya afrika ya kati	1
+jamhuri ya dominika	1
+jamhuri ya kidemokrasia ya kongo	1
+jan	10
 japan	3
+japani	1
 japon	1
 japão	1
 japón	1
 jemen	1
 jerri	1
-jersey	7
+jersey	8
 jersey island	1
+jibuti	1
+jojia	1
 jordan	5
 jordania	1
 jordanie	1
 jordanien	1
 jordânia	1
+jouanacaëra	1
 juana	1
 jugoslawische	1
-jungferninseln	1
+jungferninseln	2
 juzur	2
 juzur al-qamar	1
 juzur al-qumur	1
 jèrri	1
 jībūtī	1
 kaimaninseln	1
+kalaallit	1
+kalaallit nunaat	1
+kambodia	1
 kambodscha	1
 kambodzha	1
 kamboja	1
 kamerun	1
+kameruni	1
 kampuchea	3
 kampuchea démocratique	1
-kanada	1
+kanada	2
 kanaky	1
 kap	1
 kap verde	1
 kapverden	1
 kapverdische	1
 kapverdische inseln	1
+karibiani	1
 karibische	1
 karibische niederlande	1
+karukera	1
 kasachstan	1
+kaskazini	3
 katar	1
+katari	1
+kati	1
+katika	1
 kaz	1
 kazajistán	1
 kazajstán	1
 kazakhstan	3
 kazakistan	1
+kazakistani	1
 ke	1
+keeling	1
+keeling islands	1
 kenia	2
-kenya	5
+kenya	6
 kgz	1
 khmer	1
 khmer republic	1
 khmère	1
+kiarabu	1
+kidemokrasia	1
+kifaranza	1
 kingdom	54
 kingdom of bahrain	1
 kingdom of belgium	1
@@ -1364,7 +1669,7 @@ kingdom of sweden	1
 kingdom of thailand	1
 kingdom of the netherlands	1
 kingdom of tonga	1
-kinshasa	3
+kinshasa	4
 kir	1
 kirghizistan	2
 kirghizstan	1
@@ -1373,25 +1678,41 @@ kirgistan	1
 kirgizistán	1
 kirguistán	1
 kirguizistán	1
-kiribati	6
-kitts	16
+kiribati	7
+kirigizistani	1
+kisiwa	5
+kisiwa cha bouvet	1
+kisiwa cha heard na visiwa vya mcdonald	1
+kisiwa cha krismasi	1
+kisiwa cha man	1
+kisiwa cha norfolk	1
+kitts	17
 kitts & nevis	1
 kitts and nevis	1
+kleinere	1
+kleinere amerikanische überseeinseln	1
 kn	1
+kokosinseln	1
+kolombia	1
 kolumbien	1
 komoren	1
 komori	2
-kong	10
-kong,	2
-kongo	4
+komoro	1
+kong	23
+kong,	3
+kongo	7
 kongo (republik kongo)	1
+kongo - brazzaville	1
+kongo - kinshasa	1
 kongo)	1
 kongo-brazzaville	1
 kongo-kinshasa	1
-korea	16
+korea	18
 korea (demokratische volksrepublik, nordkorea)	1
 korea (republik korea, südkorea)	1
 korea (south)	1
+korea kaskazini	1
+korea kusini	1
 korea republic	1
 korea,	11
 korea, dem. people's rep.	1
@@ -1401,14 +1722,17 @@ korea, rep.	1
 korea, republic of	1
 korea, south	1
 kosova	1
-kosovo	7
+kosovo	8
+kostarika	1
 koweit	1
 koweït	1
+krismasi	1
 kroatien	1
 ksa	1
-kuba	1
+kuba	2
 kubuli	2
-kuwait	6
+kusini	6
+kuwait	7
 kw	1
 ky	1
 kyrgyz	2
@@ -1418,30 +1742,37 @@ kòrsou	1
 königreich	4
 königreich belgien	1
 königreich dänemark	1
-la	10
+l'océan	1
+l'île	1
+la	17
 la madre patria	1
 la piel de toro	1
+la reunion	2
 la république socialiste démocratique de sri lanka	1
+la réunion	2
+la réunion island	1
 lakes	1
 land	7
 land of bengal	1
 land of rising sun	1
 land of the rising sun	1
 land of thousand lakes	1
-lanka	11
+lands	1
+lanka	12
 lanka,	1
 lanka, sri	1
 lao	7
 lao pdr	1
 lao people's democratic republic	1
 lao people’s democratic republic	1
-laos	7
+laos	8
 las	1
+lasembagi	1
 lat	1
 latveja	1
 latvejas	1
 latvejas republika	1
-latvia	2
+latvia	3
 latvian	1
 latvian republic	1
 latvija	1
@@ -1458,9 +1789,10 @@ lefatshe la botswana	1
 leoa	1
 leona	1
 leone	7
+leoni	1
 les	1
 lesotho	6
-lesoto	2
+lesoto	3
 leste	1
 letonia	1
 lettland	1
@@ -1473,7 +1805,7 @@ liban	1
 libano	1
 libanon	1
 liber	1
-liberia	6
+liberia	7
 libia	2
 libia,	1
 libia, república árabe	1
@@ -1489,34 +1821,36 @@ libysch-arabische	1
 libysch-arabische dschamahirija	1
 libéria	2
 lie	1
-liechtenstein	7
+liechtenstein	8
 lietuva	1
 lion	1
 lion city	1
 lisia	1
 litauen	1
-lithuania	2
+lithuania	3
 lithuanian	1
 lithuanian soviet socialist republic	1
 lituania	2
 lituanie	1
 lituânia	1
 lmaġrib	1
+los	1
 los)	1
 lu	1
 lubnan	1
-lucia	8
+lucia	9
 lucía	1
 lussemburgo	1
-luxembourg	3
+luxembourg	4
 luxemburg	1
 luxemburgo	2
 ly	1
 líbano	2
 líbia	1
 lúcia	1
+l’océan	1
 ma	1
-maarten	7
+maarten	13
 macao	14
 macao s.a.r	1
 macao sar	1
@@ -1532,6 +1866,7 @@ macau special administrative region	1
 macau special administrative region of the people's republic of china	1
 macau,	1
 macau, rae da china	1
+macdonald	1
 macedonia	17
 macedonia (fyr)	1
 macedonia [fyrom]	1
@@ -1546,63 +1881,86 @@ macédoine	2
 macédoine du nord	1
 mad	1
 madagascar	6
+madagaska	1
 madagaskar	1
+madiana	1
+madinina	1
 madre	1
+maeneo	1
+maeneo ya palestina	1
+magharibi	1
 mainland	1
 mainland france	1
+makau	1
+makau sar china	1
+makedonia	1
 malagascar	1
 malagaskar	1
 malaisie	1
 malasia	1
 malaui	2
-malawi	6
+malawi	7
 malaysia	4
 malaysia federation	1
 malaysien	1
 maldivas	2
 maldive	1
 maldives	3
+maldivi	1
 malediven	1
-mali	7
+malesia	1
+mali	8
 malliouhana	1
-malta	6
+malouines	1
+malta	7
 malta island	1
 malte	1
+malvinas	3
+malvinas islands	1
 malásia	1
 malí	1
 mamlakat	1
 mamlakat al-baḥrayn	1
-man	10
+man	11
 man (île)	1
 mann	1
 manx	1
+marekani	3
+marfil	1
 marfim	1
 maria	1
-mariana	5
+mariana	6
 marianas	4
 marianen	1
 marianne	1
 mariannes	1
-marino	10
-maroc	1
+marino	11
+maroc	2
 marocain	1
 marocco	2
 marokko	1
 marrocos	1
 marruecos	1
-marshall	9
+marshall	10
 marshall islands	2
 marshall,	1
 marshall, îles	1
 marshall-inseln	1
 marshallinseln	1
-martin	19
+martin	20
 martinho	1
-martín	3
+martinica	3
+martinique	5
+martín	5
+masedonia	1
+masedonia ya kaskazini	1
 massiwa	1
 massiwa ya komori	1
 matanitu	1
 matanitu tugalala o viti	1
+matinik	1
+matinino	1
+matnik	1
 maud	2
 mauretania	1
 mauretanien	1
@@ -1614,16 +1972,22 @@ mauritius	4
 mauritânia	1
 maurício	1
 maw	1
-mayen	9
-mayotte	3
+mayen	10
+mayotte	8
 mazedonien	1
+mcdonald	10
+mcdonald-inseln	1
+mcdonaldinseln	1
 mda	1
 mejicana	1
+meksiko	1
+menores	2
 merica	1
 messico	1
 metropolitan	2
 metropolitan denmark	1
 metropolitan france	1
+metropolitana	1
 mex	1
 mexican	5
 mexican republic	1
@@ -1645,12 +2009,21 @@ micronesia, federated states of	1
 micronésia	1
 micronésie	2
 micronésie (états fédérés de)	1
+mikronesia	1
 mikronesien	1
+mineures	1
 minguk	1
 minkuo	1
 minkwo	1
-miquelon	11
+minor	3
+minori	1
+miquelon	17
+miquelão	1
+miquelón	1
 misr	1
+misri	1
+mji	1
+mji wa vatican	1
 ml	1
 mlt	1
 mm	1
@@ -1668,23 +2041,27 @@ moldova, republic of	1
 moldávia	1
 mon	1
 monaco	6
+monako	1
 mongol	2
 mongol peoples republic	1
 mongol state	1
 mongolei	1
-mongolia	4
+mongolia	5
 mongolian	1
 mongolian people’s republic	1
 mongolie	1
 mongólia	1
-montenegro	6
-montserrat	7
+montenegro	7
+montserrat	8
 monténégro	1
 moris	1
+morisi	1
 moritani	1
+moritania	1
 moroccan	1
 moroccan sahara	1
-morocco	2
+morocco	3
+moroko	1
 mosambik	1
 most	2
 most serene republic of san marino	1
@@ -1694,15 +2071,19 @@ mozambico	1
 mozambique	4
 moçambique	2
 ms	1
+msumbiji	1
+municipio	1
+municipio especial de bonaire	1
 murica	1
 muritanya	1
 murutaane	1
+muungano	1
 mu̍negu	1
 mv	1
-myanmar	9
+myanmar	10
 myanmar (birmania)	2
 myanmar (birmanie)	1
-myanmar (burma)	1
+myanmar (burma)	2
 myanmar (union de)	1
 myanmar,	2
 myanmar, republic of the union of	1
@@ -1714,13 +2095,13 @@ méxico	2
 mónaco	1
 mônaco	1
 mùnegu	1
-na	1
+na	12
 naija	1
 naipala	1
 naipál	1
 naipála	1
 nam	7
-namibia	5
+namibia	6
 namibie	1
 namíbia	1
 naoero	1
@@ -1729,12 +2110,14 @@ nation of brunei, the abode of peace	1
 national	1
 nationalist	1
 nationalist china	1
-nauru	7
+nauru	8
+navidad	1
 nc	1
 ne	1
 ne-pel	1
 necbal	1
 nederland	1
+nederlanden	1
 nederlandse	1
 nederlandse antillen	1
 neerlandés	1
@@ -1744,7 +2127,7 @@ nehpal	1
 nei-pal	1
 nekbal	1
 nekpal	1
-nepal	6
+nepal	7
 nepal (republic of)	1
 nepall	1
 nepaul	1
@@ -1761,9 +2144,10 @@ netherlands antilles	1
 netherlands-antilles	1
 neukaledonien	1
 neuseeland	1
-nevis	23
-new	13
-new caledonia	2
+nevis	24
+new	16
+new cal	1
+new caledonia	3
 new holland	1
 new hollandia	1
 new zealand	2
@@ -1780,17 +2164,19 @@ niederländische antillen	1
 niepal	1
 nieves	1
 niger	7
-nigeria	6
+nigeria	7
 nigéria	2
 nihon	1
 nihon-koku	1
 nikaragua	1
+nikaragwa	1
 nioué	1
 nipal	1
 nippon-koku	1
-niue	7
+niue	8
 niué	1
 niuē	1
+nje	1
 nl-sx	1
 nord	6
 nordirland	2
@@ -1798,6 +2184,14 @@ nordkorea	1
 nordkorea)	1
 nordmazedonien	1
 nordrhodesien	1
+norfolk	12
+norfolk island	2
+norfolk island, australia	1
+norfolk island, other territories	1
+norfolk island, other territories, australia	1
+norfolk,	1
+norfolk, île	1
+norfolkinsel	1
 norte	8
 north	8
 north korea	2
@@ -1811,7 +2205,7 @@ noruega	2
 norvegia	1
 norvège	1
 norvège‏	1
-norway	2
+norway	3
 norwegen	1
 nouvelle-calédonie	1
 nouvelle-zélande	1
@@ -1824,9 +2218,11 @@ nueva	5
 nueva caledonia	1
 nueva españa	1
 nueva zelanda	1
+nunaat	1
 nuova	3
 nuova caledonia	1
 nuova zelanda	1
+nyuzilandi	1
 nzl	1
 néerlandaise)	1
 néerlandaises	2
@@ -1837,30 +2233,41 @@ névis	1
 níger	2
 nördliche	1
 nördliche marianen	1
+occas	1
+occas island	1
 occidental	2
 occidentale	1
 occupied	1
 occupied palestinian territory	1
+ocean	3
 oceania	3
+oceano	1
 ocidental	1
-of	541
+océano	1
+oeno	1
+oer	2
+of	557
 of)	6
 og	1
 olandesi	1
 om	1
-oman	5
+oman	6
+omani	1
 omán	1
 omã	1
 opt	1
-oriental	5
+oriental	6
 oriental republic of uruguay	1
 orientales	1
 osttimor	1
+other	4
 ouanalao	1
-ouganda	1
+ouganda	2
+outlying	4
 ouvoimoja	1
 ouvoimoja wakomori	1
 ouzbékistan	1
+ozean	1
 pa	1
 pa-eul-pou	1
 pa-le-pou	1
@@ -1870,10 +2277,11 @@ paesi bassi	1
 pai-pou	1
 pakistan	5
 pakistan oriental	1
+pakistani	1
 pakistán	1
 palaos	2
-palau	6
-palestina	3
+palau	7
+palestina	4
 palestine	3
 palestinesi	1
 palestinian	6
@@ -1888,13 +2296,13 @@ palpou	1
 palästina	1
 palästinensische	1
 palästinensische autonomiegebiete	1
-panama	5
+panama	6
 panamá	3
 papal	1
 papal state	1
 papouasie-nouvelle-guinée	1
-papua	6
-papua new guinea	2
+papua	7
+papua new guinea	3
 papua nueva guinea	1
 papua nuova guinea	1
 papua-neuguinea	1
@@ -1906,7 +2314,8 @@ papúa-nueva	1
 papúa-nueva guinea	1
 paquistão	1
 paraguai	1
-paraguay	6
+paraguay	7
+paragwai	1
 part	1
 part)	8
 part),	2
@@ -1914,7 +2323,9 @@ patria	1
 pays-bas	2
 pays-bas (royaume des)	1
 pays-bas caribéens	1
-país	2
+pays-bas)	1
+país	3
+país de curazao	1
 países	4
 países baixos	1
 países baixos caribenhos	1
@@ -1925,15 +2336,17 @@ pdr	2
 peace	2
 pearl	1
 pearl of africa	1
+pedro	2
 peeloo	1
 pelew	1
 pelew islands	1
 pellew	1
-people's	19
+people's	21
 people's democratic republic of algeria	1
 people's republic of albania	1
 people's republic of bangladesh	1
 people's republic of china	1
+people's republic of czechoslovakia	1
 people's socialist republic of albania	1
 peoples	2
 peoples republic of macedonia	1
@@ -1944,7 +2357,7 @@ per	1
 persia	2
 persian	1
 persien	1
-peru	4
+peru	5
 perù	1
 perú	2
 pf	1
@@ -1954,7 +2367,12 @@ philippine islands	1
 philippinen	1
 philippines	3
 piel	1
-pierre	7
+pierre	8
+pitcairn	7
+pitcairn islands	2
+pitcairn,	1
+pitcairn, henderson, ducie and oeno islands	1
+pitcairninseln	1
 pk	1
 pl	1
 pleasant	1
@@ -1964,7 +2382,8 @@ plurinational	5
 plurinational state of bolivia	1
 pm	1
 png	1
-poland	2
+poland	3
+polandi	1
 polen	1
 polinesia	2
 polinesia francesa	1
@@ -1973,7 +2392,8 @@ polinésia	1
 polinésia francesa	1
 pologne	1
 polonia	2
-polynesia	3
+polynesia	4
+polynesia ya ufaransa	1
 polynésie	2
 polynésie française	1
 polônia	1
@@ -1993,7 +2413,7 @@ pr	3
 pr china	1
 prathet	1
 prathet thai	1
-prc	1
+prc	2
 principado	2
 principado de andorra	1
 principado de mónaco	1
@@ -2009,13 +2429,15 @@ principatu	1
 principatu de mu̍negu	1
 principauté	2
 principauté de monaco	2
-principe	4
+principe	5
 prinçipatu	1
 prinçipatu de mùnegu	1
 prk	1
 proper	1
-province	7
+province	9
 province of sahara	1
+province of åland	1
+province,	2
 provinces	1
 provincia	3
 provincia de la guinea ecuatorial	1
@@ -2024,12 +2446,12 @@ provincia del sáhara español	1
 prt	1
 príncipe	11
 ps	1
-puerto	7
-puerto rico	4
+puerto	8
+puerto rico	5
 py	1
 pérou	1
 qat	1
-qatar	5
+qatar	6
 qazaqstan	2
 quirguistão	1
 quiribati	1
@@ -2037,17 +2459,21 @@ quisqueya	1
 quênia	1
 quốc	1
 r.-u.	1
-r.a.s.	1
+r.a.s.	2
+r.a.s. chinoise de hong kong	1
 r.a.s. chinoise de macao	1
 r.o.c.	1
-rae	2
+rae	4
+rae de hong kong (china)	1
 rae de macao (china)	1
-ras	1
+ras	2
+ras di hong kong	1
 ras di macao	1
 ratcha-anachak	1
 ratcha-anachak thai	1
 rb	2
 rdc	2
+re	1
 red	1
 red china	1
 region	12
@@ -2065,7 +2491,7 @@ rep.	14
 repubblica	2
 repubblica centrafricana	1
 repubblica dominicana	1
-republic	410
+republic	416
 republic niger	1
 republic of abkhazia	1
 republic of albania	1
@@ -2147,6 +2573,7 @@ republic of montenegro	1
 republic of mozambique	1
 republic of myanmar	1
 republic of namibia	1
+republic of naoero	1
 republic of nauru	1
 republic of nicaragua	1
 republic of niger	1
@@ -2202,7 +2629,7 @@ republica argentina	1
 republica del peru	1
 republica dominicana	1
 republica moldova	1
-republik	17
+republik	18
 republik botsuana	1
 republik côte d’ivoire	1
 republik kongo	1
@@ -2224,7 +2651,7 @@ republiken finland	1
 republique	2
 republique du congo	1
 republique gabonaise	1
-república	47
+república	49
 república argentina	1
 república bolivariana de venezuela	1
 república centro-africana	1
@@ -2232,6 +2659,7 @@ república centroafricana	1
 república checa	1
 república de bolivia	1
 república de chile	2
+república de china	1
 república de colombia	1
 república de corea	1
 república de costa rica	1
@@ -2248,6 +2676,7 @@ república de moçambique	1
 república de nicaragua	1
 república de panamá	1
 república de santo domingo	1
+república de sudán del sur	1
 república de venezuela	1
 república del congo	1
 república del ecuador	1
@@ -2270,16 +2699,21 @@ respublika	2
 respublika belarus'	1
 respublika bielaruś	1
 respublikası	1
+reunion	3
+reunion island	1
+reunião	1
+reunión	1
 rh	1
 rhodesia	4
 rica	10
-rico	9
+rico	10
 rising	2
+riunione	1
 ro	1
 roc	2
 rock	1
 rok	1
-romania	3
+romania	4
 românia	1
 romênia	1
 roumania	1
@@ -2294,7 +2728,7 @@ royaume-uni	1
 royaume-uni de grande-bretagne et d'irlande du nord	1
 ru	2
 ruanda	4
-rumania	1
+rumania	2
 rumanía	1
 rumänien	1
 rusia	1
@@ -2310,11 +2744,11 @@ russische föderation	1
 russland	1
 ruthenia	1
 rw	1
-rwanda	4
+rwanda	5
 rwandese	2
 rwandese republic	1
 région	2
-république	45
+république	46
 république arabe syrienne	1
 république centrafricaine	1
 république de chine	1
@@ -2333,7 +2767,7 @@ république du burundi	1
 république du bénin	1
 république du cambodge	1
 république du cameroun	1
-république du congo	1
+république du congo	2
 république du mali	1
 république du monténégro	1
 république du niger	1
@@ -2357,18 +2791,20 @@ république tchèque	1
 république togolaise	1
 république-unie	1
 république-unie de tanzanie	1
+réunion	4
 rússia	1
 s'pore	1
-s.a.r	1
+s.a.r	2
 saara	1
 saara ocidental	1
-saba	6
-sahara	10
+saba	8
+sahara	11
+sahara magharibi	1
 sahara marocain	1
 sahara occidental	1
 sahara occidentale	1
 saharaui	1
-saint	44
+saint	45
 saint barth	1
 saint barthelemy	1
 saint barths	1
@@ -2401,15 +2837,17 @@ saint-christophe-et-niévès	1
 saint-eustache	1
 saint-kitts-et-nevis	1
 saint-marin	1
-saint-martin	5
+saint-martin	7
 saint-martin (antilles françaises)	1
 saint-martin (partie française)	1
 saint-martin (partie néerlandaise)	1
+saint-martin (royaume des pays-bas)	1
 saint-martin collectivity	1
-saint-pierre	3
+saint-pierre	6
 saint-pierre & miquelon	1
 saint-pierre and miquelon	1
-saint-pierre et miquelon	1
+saint-pierre e miquelon	1
+saint-pierre et miquelon	2
 saint-pierre-et-miquelon	1
 saint-siège	2
 saint-siège (etat de la cité du vatican)	1
@@ -2421,6 +2859,7 @@ sainte-hélène	1
 sainte-hélène,	1
 sainte-hélène, ascension et tristan da cunha	1
 sainte-lucie	1
+saiprasi	1
 sakartvelo	1
 salomon	2
 salomone	1
@@ -2428,17 +2867,28 @@ salomonen	1
 salomoninseln	1
 salomão	1
 salomón	1
-salvador	10
+salvador	11
 sambia	1
-samoa	7
-san	18
+samoa	15
+samoa (american)	1
+samoa americana	2
+samoa americane	1
+samoa américaines	1
+samoa estadounidense	1
+samoa ya marekani	1
+samoa,	1
+samoa, united states	1
+san	22
 san bartolomé	1
 san cristóbal y nevis	1
 san cristóbal y nieves	1
-san marino	6
-san martín	1
+san marino	7
+san martín	2
 san martín (parte holandesa)	1
+san pedro y miquelón	1
 san vicente y las granadinas	1
+sandwich	11
+sandwichinseln	1
 sankt	1
 sankt bartholomäus	1
 santa	7
@@ -2449,20 +2899,24 @@ santa lucía	1
 santa lúcia	1
 santa sede	1
 santa sede (estado de la ciudad del vaticano)	1
+santapierre	1
+santapierre na miquelon	1
 santo	4
 santo domingo	1
 santo tomé y príncipe	1
 sant’elena	1
-sao	5
+sao	6
 sao tome & principe	1
 sao tome and principe	1
+sao tome na principe	1
 sao tomé-et-principe	1
 saoudite	1
-sar	4
+sar	7
 sar,	3
 saudi	4
 saudi arabia	2
 saudi-arabien	1
+saudia	1
 saudita	3
 saudí	1
 schweden	1
@@ -2475,8 +2929,9 @@ see	2
 see)	1
 seicheles	1
 senegal	6
+senegali	1
 septentrionales	1
-serbia	4
+serbia	5
 serbie	1
 serbien	1
 serendib	1
@@ -2491,35 +2946,40 @@ sfr	1
 sfr yugoslavia	1
 sfry	1
 sg	1
+sgssi	1
 sh	1
+sheep	1
+sheep islands	1
 shqiperise	2
 shqipërisë	1
 siam	2
 sibyle	1
+siera	1
+siera leoni	1
 sierra	8
 sierra leona	1
 sierra leone	5
 silla	1
 simbabwe	1
-singapore	3
+singapore	4
 singapore city	1
 singapour	1
 singapur	2
 singapura	1
-sint	11
-sint maarten	3
+sint	18
+sint maarten	8
 sint maarten (dutch part)	1
 sint maarten (dutch part), kingdom of the netherlands	1
 sint martin	1
-siria	2
+siria	3
 sle	1
 slovacchia	1
 slovak	2
 slovak republic	1
-slovakia	2
+slovakia	3
 slovaque	1
 slovaquie	1
-slovenia	3
+slovenia	4
 slovenija	1
 slovénie	1
 slowakei	1
@@ -2528,7 +2988,8 @@ slowenien	1
 sm	1
 sn	1
 so	1
-socialist	16
+socialist	17
+socialist germany	1
 socialist people’s libyan arab jamahiriya	1
 socialist republic of macedonia	1
 socialist republic of montenegro	1
@@ -2536,27 +2997,34 @@ socialist republic of viet nam	1
 socialist republic of vietnam	1
 socialiste	3
 sol	1
-solomon	2
+solomon	4
 solomon islands	2
 solomon-inseln	1
 somali	1
-somalia	5
+somalia	6
 somalie	1
 somers	3
 somers islands	1
 somers isles	1
 somália	1
-sonderverwaltungsregion	1
+sonderverwaltungsregion	2
+sonderverwaltungsregion hongkong	1
 sonderverwaltungsregion macau	1
-sonderverwaltungszone	1
+sonderverwaltungszone	2
+sonderverwaltungszone hongkong der volksrepublik china	1
 sonderverwaltungszone macau	1
-soudan	1
+soudan	2
 soudan du sud	1
-south	14
+south	22
 south africa	2
+south georgia	1
+south georgia & south sandwich islands	1
+south georgia and south sandwich islands	1
+south georgia and the south sandwich islands	1
 south korea	2
+south sandwich islands	1
 south sudan	2
-southern	7
+southern	8
 southern ireland	1
 southern provinces	1
 southern rhodesia	1
@@ -2576,8 +3044,8 @@ spitzbergen	1
 spitzbergen und jan mayen	1
 spéciale	2
 srbija	1
-sri	12
-sri lanka	7
+sri	13
+sri lanka	8
 srilanka	1
 ss	1
 st	26
@@ -2605,35 +3073,40 @@ st pierre and miquelon	1
 st vincent	1
 st vincent and grenadines	1
 st vincent and the grenadines	1
-st-pierre	1
+st-pierre	2
 st-pierre & miquelon	1
-st.	34
+st-pierre et miquelon	1
+st.	42
 st. barth	1
-st. barthelemy	1
+st. barthelemy	2
 st. barths	1
 st. barthélemy	2
 st. barthélémy	1
 st. barts	1
 st. bartz	1
 st. christopher and nevis	1
-st. helena	2
+st. helena	3
 st. helena and dependencies	1
+st. helena, ascension & tristan da cunha	1
 st. helena, ascension and tristan da cunha	1
 st. helena, ascension und tristan da cunha	1
 st. helena, ascension, and tristan da cunha	1
 st. kitts & nevis	1
 st. kitts and nevis	1
+st. kitts na nevis	1
 st. kitts und nevis	1
-st. lucia	2
-st. martin	3
+st. lucia	3
+st. martin	4
 st. martin (dutch part)	1
 st. martin (france)	1
 st. martin (french part)	1
 st. pierre & miquelon	1
 st. pierre and miquelon	1
+st. pierre und miquelon	1
 st. vincent	1
 st. vincent & grenadines	1
 st. vincent and the grenadines	1
+st. vincent na grenadines	1
 st. vincent und die grenadinen	1
 staat	3
 staat der vatikanstadt	1
@@ -2653,8 +3126,8 @@ state of palestine	1
 state of qatar	1
 state of vatican city	1
 state)	1
-states	22
-stati	1
+states	24
+stati	2
 stati uniti	1
 stato	1
 stato della città del vaticano	1
@@ -2666,19 +3139,23 @@ straya	1
 stria	1
 strip	1
 sts.	2
-sud	5
+sud	9
 sud sudan	1
+sud-et-les	1
+sud-soudan	1
 sudafrica	1
-sudan	12
+sudan	13
+sudan kusini	1
+sudani	1
 sudáfrica	1
-sudán	1
+sudán	2
 sudán del sur	1
 sudão	1
 sudão do sul	1
 suecia	1
 suisse	1
 suiza	1
-sul	3
+sul	6
 sultanate	2
 sultanate of oman	1
 summer's	1
@@ -2689,22 +3166,23 @@ sun	2
 suomen	1
 suomen tasavalta	1
 suomi	1
-sur	2
+sur	7
 surie	1
 surinam	3
-suriname	7
+suriname	8
 surrinam	1
 surya	1
 suède	1
 suécia	1
 suíça	1
-svalbard	8
+svalbard	9
 svalbard & jan mayen	1
 svalbard and jan mayen	1
 svalbard and jan mayen islands	1
 svalbard e jan mayen	2
 svalbard et jan mayen	1
 svalbard et île jan mayen	1
+svalbard na jan mayen	1
 svalbard y jan mayen	1
 svezia	1
 svizzera	1
@@ -2722,7 +3200,7 @@ swiss confederation	1
 switzerland	2
 syc	1
 syr	1
-syria	2
+syria	3
 syrian	1
 syrian arab republic	1
 syrie	1
@@ -2730,10 +3208,11 @@ syrien	1
 syrienne	1
 sáhara	3
 sáhara occidental	1
-são	15
+são	16
 são bartolomeu	1
 são cristóvão e névis	1
 são martinho	1
+são pedro e miquelão	1
 são tomé & príncipe	1
 são tomé and príncipe	1
 são tomé e príncipe	2
@@ -2745,32 +3224,44 @@ são vicente e granadinas	1
 sénégal	1
 sérvia	1
 síria	1
+süd-	1
 südafrika	1
+südgeorgien	1
+südgeorgien und die südlichen sandwichinseln	1
 südkorea	1
 südkorea)	1
+südlichen	1
 südrhodesien	1
 südsudan	1
+sāmoa	1
+sūriyā	1
 tabago	1
 tadjikistan	1
 tadjiquistão	1
 tadschikistan	1
 tagikistan	1
+tailandi	1
 tailandia	1
 tailândia	1
 taipei	2
 taipei chinois	1
-taiwan	6
+taiwan	10
+taiwan province	1
 taiwan province of china	1
+taiwan province, people's republic of china	1
+taiwan province, prc	1
 taiwan r.o.c.	1
 taiwan roc	1
-taiwan,	4
+taiwan,	5
+taiwan, china	1
 taiwan, province of china	1
 taiwan, republic of china	1
 taiwán	1
 tajikistan	2
+tajikistani	1
 tanganyika	1
 tansania	1
-tanzania	4
+tanzania	5
 tanzania,	1
 tanzania, united republic of	1
 tanzanie	1
@@ -2786,28 +3277,56 @@ tchéquia	1
 tchéquie	1
 tci	1
 tenjiku	1
-territoire	4
+terre	1
+terre australi francesi	1
+terres	4
+terres australes et antarctiques françaises	1
+terres australes françaises	1
+terres australes françaises (les)	1
+territoire	9
+territoire britannique de l'océan indien	1
+territoire britannique de l’océan indien	1
+territoire de l'île christmas	1
 territoire de la polynésie française	1
 territoire des comores	1
 territoire des nouvelle-calédonie et dépendances	1
+territoire des terres australes et antarctiques françaises	1
+territoire des îles cocos	1
 territoire des îles wallis et futuna	1
 territoires	1
 territoires palestiniens	1
 territori	1
 territori palestinesi	1
-territorial	2
+territorial	3
+territorial collectivity of martinique	1
 territorial collectivity of saint pierre and miquelon	1
 territorial collectivity of saint-barthélemy	1
-territoriale	1
-territories	4
-territorios	2
+territoriale	2
+territories	6
+territories,	2
+territorio	3
+territorio antártico británico	1
+territorio britannico dell’oceano indiano	1
+territorio británico del océano índico	1
+territorios	3
+territorios australes franceses	1
 territorios españoles del golfo de guinea	1
 territorios palestinos	1
-territory	6
+territorium	1
+territory	16
+territory of american samoa	1
 territory of bermuda	1
+territory of christmas island	1
 territory of french polynesia	1
+territory of guam	1
+territory of heard island and mcdonald islands	1
 territory of new caledonia and dependencies	1
-territórios	1
+territory of norfolk island	1
+territory of the cocos (keeling) islands	1
+território	1
+território britânico do oceano índico	1
+territórios	2
+territórios franceses do sul	1
 territórios palestinos	1
 tga	1
 th	1
@@ -2815,7 +3334,7 @@ thai	2
 thailand	3
 thailandia	1
 thaïlande	1
-the	388
+the	398
 the arab republic of egypt	1
 the argentine republic	1
 the aruba, kingdom of the netherlands	1
@@ -2824,6 +3343,7 @@ the bolivarian republic of venezuela	1
 the bolivia, plurinational state of	1
 the bonaire, sint eustatius and saba	1
 the bosnia and herzegovina	1
+the british indian ocean territory	1
 the british virgin islands	1
 the brunei darussalam	1
 the burma	1
@@ -2863,10 +3383,13 @@ the dprk	1
 the dr congo	1
 the drc	1
 the dutch antilles	1
+the east germany	1
 the eastern republic of uruguay	1
 the ecuadorian state	1
 the egypt, arab rep.	1
 the emirates	1
+the faeroe islands	1
+the faroe islands	1
 the federal democratic republic of ethiopia	1
 the federal democratic republic of nepal	1
 the federal republic of germany	1
@@ -2883,6 +3406,7 @@ the french republic	1
 the fyrom	1
 the gabonese republic	1
 the gambia	1
+the gdr	1
 the grand duchy of luxembourg	1
 the greek republic	1
 the hashemite kingdom of jordan	1
@@ -2960,6 +3484,7 @@ the prc	1
 the principality of andorra	1
 the principality of liechtenstein	1
 the principality of monaco	1
+the republic of abkhazia	1
 the republic of albania	1
 the republic of angola	1
 the republic of argentina	1
@@ -3090,6 +3615,7 @@ the sint maarten (dutch part)	1
 the sint maarten (dutch part), kingdom of the netherlands	1
 the slovak republic	1
 the socialist republic of viet nam	1
+the solomon islands	1
 the somali republic	1
 the somers isles	1
 the st kitts and nevis	1
@@ -3142,43 +3668,44 @@ the zaire	1
 the)	1
 thousand	2
 tianzhu	1
-timor	5
+timor	6
 timor est	1
 timor leste	1
-timor oriental	1
-timor-leste	5
+timor oriental	2
+timor-leste	6
 timor-oriental	1
 tj	1
 tkm	1
 tl	1
 tn	1
-tobago	10
+tobago	11
 tog	1
-togo	7
+togo	8
 togolaise	1
 togolese	2
 togolese republic	1
-tokelau	7
+tokelau	8
 tokelau islands	1
 tokélaou	1
-tome	4
+tome	5
 tomé	11
 tomé-et-principe	2
 tomé-et-príncipe	1
-tonga	7
+tonga	8
 tonga islands	1
 toro	1
 trapobana	1
-trinidad	11
+trinidad	12
 trinidad & tobago	1
 trinidad and tobago	2
 trinidad e tobago	2
 trinidad et tobago	1
+trinidad na tobago	1
 trinidad und tobago	1
 trinidad y tabago	1
 trinidad y tobago	1
 trinité-et-tobago	1
-tristan	8
+tristan	9
 tristán	1
 tschad	1
 tschechien	1
@@ -3187,7 +3714,7 @@ tschechische republik	1
 tto	1
 tugalala	1
 tunesien	1
-tunisia	3
+tunisia	4
 tunisian	1
 tunisian republic	1
 tunisie	1
@@ -3199,10 +3726,10 @@ turcomenistão	1
 turkey	2
 turkiye	2
 turkmenia	1
-turkmenistan	5
+turkmenistan	6
 turkmenistán	1
 turkménistan	1
-turks	7
+turks	8
 turks & caicos	1
 turks & caicos islands	1
 turks and caicos	1
@@ -3215,7 +3742,7 @@ turques-et-caïques	1
 turquia	1
 turquie	1
 turquía	1
-tuvalu	7
+tuvalu	8
 tv	1
 tw	1
 tz	1
@@ -3228,34 +3755,50 @@ u k	1
 u.a.e.	1
 u.k	1
 u.k.	1
-u.s.	1
-u.s. virgin islands	1
+u.s.	4
+u.s. minor outlying islands	1
+u.s. outlying islands	1
+u.s. virgin islands	2
 u.s.a.	1
 uae	1
+ubelgiji	1
+uchina	1
 ucraina	1
 ucrania	1
 ucrânia	1
 udzima	1
 udzima wa komori	1
+ufalme	1
+ufalme wa muungano	1
+ufaransa	2
+ufilipino	1
+ufini	1
 uga	1
-uganda	6
+uganda	7
 ugandah	1
+ugiriki	1
+uhispania	1
+uholanzi	1
+uholanzi ya karibiani	1
+uingereza	2
+ujerumani	1
 uk	3
 ukr	1
 ukraina	1
-ukraine	4
+ukraine	5
 ukrainia	1
 ukraïna	1
+ultramarinas	1
 uman	1
 umbuso	1
 umbuso weswatini	1
-und	14
+und	20
 under	1
 ungarn	1
 ungheria	1
 unida	1
 unido	3
-unidos	7
+unidos	9
 union	11
 union des comores	2
 union islands	1
@@ -3263,7 +3806,7 @@ union of burma	1
 union of south africa	1
 union of the comoros	1
 unis	2
-united	28
+united	30
 united arab emirates	2
 united kingdom	2
 united kingdom of great britain and northern ireland	1
@@ -3271,38 +3814,52 @@ united mexican states	1
 united republic of tanganyika and zanzibar	1
 united republic of tanzania	1
 united states	2
+united states minor outlying islands	1
 united states of america	1
 united states of mexico	1
 united states of venezuela	1
 united states virgin islands	1
-uniti	2
+uniti	3
 unito	1
 unión	1
 unión india	1
 upper	3
 upper volta	1
+ureno	1
 uruguai	1
-uruguay	6
-us	7
+uruguay	7
+urugwai	1
+urusi	1
+us	9
+us minor outlying islands	1
 us of a	1
 us of america	1
 us of m	1
+us samoa	1
 us virgin islands	1
+us-gu	1
 us-mp	1
+us-um	1
 usa	4
 usbekistan	1
-uu.	1
+ushelisheli	1
+usmoi	1
+uswidi	1
+uswisi	1
+uturuki	1
+uu.	3
 uy	1
 uz	1
 uzbekistan	3
 uzbekistán	1
 uzbequistão	1
+uzibekistani	1
 vabariik	1
 vabāmо̄	1
 valleys	1
 van	1
-vanuatu	7
-vatican	10
+vanuatu	8
+vatican	11
 vatican city	2
 vatican city state	1
 vatican city state (holy see)	1
@@ -3320,7 +3877,7 @@ venezuela (république bolivarienne du)	1
 venezuela,	3
 venezuela, bolivarian republic of	1
 venezuela, rb	1
-verde	14
+verde	15
 vereinigte	3
 vereinigte arabische emirate	1
 vereinigte königreich grossbritannien und nordirland	1
@@ -3329,51 +3886,75 @@ vereinigten	1
 vereinigten staaten von amerika	1
 vereinigtes	1
 vereinigtes königreich	1
-vergini	1
+vergini	2
 vicente	2
+vidogo	1
 vierges	4
 viet	5
 viet nam	3
 vietnam	6
+vietnamu	1
 vietnã	1
-vincent	11
-virgens	1
-virgin	13
+vincent	12
+virgens	2
+virgin	15
 virgin islands (british)	1
+virgin islands (us)	1
 virgin islands of the united kingdom	1
 virgin islands of the united states	1
 virgin islands, united kingdom	1
+virgin,	2
 virgineola	1
+visiwa	16
+visiwa vidogo vya nje vya marekani	1
+visiwa vya aland	1
+visiwa vya cayman	1
+visiwa vya cocos (keeling)	1
+visiwa vya cook	1
+visiwa vya falkland	1
+visiwa vya faroe	1
+visiwa vya georgia kusini na sandwich kusini	1
+visiwa vya mariana vya kaskazini	1
+visiwa vya marshall	1
+visiwa vya pitcairn	1
+visiwa vya solomon	1
+visiwa vya turks na caicos	1
+visiwa vya virgin, marekani	1
+visiwa vya virgin, uingereza	1
 viti	1
 viêt	1
 viêt nam	1
 việt	1
 việt nam	1
 vn	1
-volksrepublik	2
+volksrepublik	3
 volksrepublik china	1
 volksrepublik,	1
 volta	3
 volta)	1
 von	2
 vorgebirges	1
+vya	18
 vzla	1
 vénézuéla	1
-vírgenes	2
-wa	1
+vírgenes	4
+wa	3
 wai'tu	1
 wai'tu kubuli	1
 wai‘tu	1
 wai‘tu kubuli	1
 wakomori	1
-wallis	9
+wallis	10
 wallis & futuna	1
 wallis and futuna	2
 wallis and futuna islands	1
 wallis e futuna	2
+wallis na futuna	1
 wallis und futuna	1
 wallis y futuna	1
 wallis-et-futuna	1
+wanakaera	1
+weihnachtsinsel	1
 weissrussland	1
 west	3
 west bank and gaza strip	1
@@ -3392,13 +3973,14 @@ ws	1
 xa-gg	1
 xkx	1
 y'uburundi	1
-ya	1
+ya	13
 yarden	1
 ye	1
 yemen	4
 yemen,	4
 yemen, rep.	1
 yemen, republic of	1
+yemeni	1
 yibuti	1
 yisrael	1
 yougoslave	1
@@ -3408,9 +3990,10 @@ yugoslava	1
 yugoslavia	2
 yul	1
 yémen	1
+za	3
 zaire	3
 zam	1
-zambia	4
+zambia	5
 zambie	1
 zanzibar	1
 zaïre	1
@@ -3421,7 +4004,7 @@ zentralafrikanische	1
 zentralafrikanische republik	1
 zim	1
 zimbabue	1
-zimbabwe	5
+zimbabwe	6
 zimbabwe rhodesia	1
 zimbawe	1
 zimbábue	1
@@ -3435,41 +4018,59 @@ zâmbia	1
 ägypten	1
 äquatorialguinea	1
 äthiopien	1
-åland	1
-åland islands	1
+åland	7
+åland islands	2
+ålandinseln	1
 é.-u.	1
 égypte	1
+éloignées	1
 émirats	1
 émirats arabes unis	1
 équateur	1
 équatoriale	1
 érythrée	1
-état	4
+état	5
 état comorien	1
 état d'érythrée	1
 état de la cité du vatican	1
 état de palestine	1
+état de saint-martin	1
 états	1
 états fédérés de micronésie	1
-états-unis	2
+états-unis	3
 états-unis d'amérique	1
 éthiopie	1
 índia	1
-île	7
+índico	2
+île	14
 île bouvet	1
+île christmas	1
+île de bourbon	1
 île de france	1
+île de la réunion	1
 île de man	1
+île heard et îles mcdonald	1
 île maurice	1
+île norfolk	1
 île saint-barthélemy	1
 île sainte-hélène	1
-îles	18
+îles	32
 îles caïman	1
 îles caïmanes	1
 îles caïmans	1
+îles cocos	1
+îles cocos (keeling)	1
 îles cook	1
+îles falkland	1
+îles falkland (malouines)	1
 îles fidji	1
+îles féroé	1
+îles heard-et-macdonald	1
+îles malouines	1
 îles mariannes du nord	1
 îles marshall	1
+îles mineures éloignées des états-unis	1
+îles pitcairn	1
 îles salomon	1
 îles turks et caïques	1
 îles turks-et-caïcos	1
@@ -3479,12 +4080,20 @@ zâmbia	1
 îles vierges américaines	1
 îles vierges britanniques	1
 îles vierges des états-unis	1
+îles åland	1
 österreich	2
+øer	2
+überseeinseln	2
+československo	1
 австралия	1
 австрия	1
 азербайджан	1
+аландские	1
+аландские о-ва	1
 албания	1
 алжир	1
+американское	1
+американское самоа	1
 ангилья	1
 ангола	1
 андорра	1
@@ -3517,6 +4126,8 @@ zâmbia	1
 браззавиль	1
 бразилия	1
 британия	1
+британская	1
+британская территория в индийском океане	1
 бруней	1
 буве	1
 буркина-фасо	1
@@ -3527,8 +4138,11 @@ zâmbia	1
 великобритания	1
 венгрия	1
 венесуэла	1
-виргинские	1
+виргинские	2
 виргинские о-ва (великобритания)	1
+виргинские о-ва (сша)	1
+внешние	1
+внешние малые о-ва (сша)	1
 восточный	1
 восточный тимор	1
 вьетнам	1
@@ -3537,18 +4151,25 @@ zâmbia	1
 гайана	1
 гамбия	1
 гана	1
+гваделупа	1
 гватемала	1
+гвиана	1
 гвинея	2
 гвинея-бисау	1
+георгия	1
 германия	1
 гернси	1
 герцеговина	1
 гибралтар	1
 гондурас	1
+гонконг	1
+гонконг (сар)	1
 гренада	1
 гренадины	1
+гренландия	1
 греция	1
 грузия	1
+гуам	1
 дания	1
 джерси	1
 джибути	1
@@ -3563,6 +4184,7 @@ zâmbia	1
 зеландия	1
 зимбабве	1
 израиль	1
+индийском	1
 индия	1
 индонезия	1
 иордания	1
@@ -3589,6 +4211,8 @@ zâmbia	1
 кирибати	1
 китай	1
 кндр	1
+кокосовые	1
+кокосовые о-ва	1
 колумбия	1
 коморы	1
 конго	2
@@ -3601,6 +4225,7 @@ zâmbia	1
 куба	1
 кувейт	1
 кука	1
+кюрасао	1
 лаос	1
 латвия	1
 лесото	1
@@ -3613,19 +4238,24 @@ zâmbia	1
 маврикий	1
 мавритания	1
 мадагаскар	1
+майотта	1
 макао	1
 макао (сар)	1
+макдональд	1
 македония	1
 малави	1
 малайзия	1
 мали	1
+малые	1
 мальдивы	1
 мальта	1
 марианские	1
 марокко	1
+мартиника	1
 маршалловы	1
 маршалловы о-ва	1
 мексика	1
+микелон	1
 микронезии	1
 мозамбик	1
 молдова	1
@@ -3648,14 +4278,20 @@ zâmbia	1
 новая зеландия	1
 новая каледония	1
 норвегия	1
-о-в	3
+норфолк	1
+о-в	5
 о-в буве	1
 о-в мэн	1
+о-в норфолк	1
+о-в рождества	1
 о-в св. елены	1
-о-ва	8
+о-ва	17
 о-ва кайман	1
 о-ва кука	1
+о-ва питкэрн	1
+о-ва херд и макдональд	1
 оаэ	1
+океане	1
 оман	1
 пакистан	1
 палау	1
@@ -3667,6 +4303,7 @@ zâmbia	1
 папуа — новая гвинея	1
 парагвай	1
 перу	1
+питкэрн	1
 полинезия	1
 польша	1
 португалия	1
@@ -3674,6 +4311,8 @@ zâmbia	1
 пуэрто-рико	1
 республика	4
 республика корея	1
+реюньон	1
+рождества	1
 россия	1
 руанда	1
 румыния	1
@@ -3683,6 +4322,7 @@ zâmbia	1
 сан-марино	1
 сан-томе	1
 сан-томе и принсипи	1
+сандвичевы	1
 саудовская	1
 саудовская аравия	1
 сахара	1
@@ -3695,6 +4335,8 @@ zâmbia	1
 сейшельские о-ва	1
 сен-бартелеми	1
 сен-мартен	1
+сен-пьер	1
+сен-пьер и микелон	1
 сенегал	1
 сент-винсент	1
 сент-винсент и гренадины	1
@@ -3703,6 +4345,7 @@ zâmbia	1
 сент-люсия	1
 сербия	1
 сингапур	1
+синт-мартен	1
 синт-эстатиус	1
 сирия	1
 словакия	1
@@ -3720,7 +4363,8 @@ zâmbia	1
 таиланд	1
 тайвань	1
 танзания	1
-территории	1
+территории	2
+территория	1
 тимор	1
 тобаго	1
 того	1
@@ -3740,15 +4384,23 @@ zâmbia	1
 уоллис	1
 уоллис и футуна	1
 уругвай	1
+фарерские	1
+фарерские о-ва	1
 федеративные	1
 федеративные штаты микронезии	1
 фиджи	1
 филиппины	1
 финляндия	1
+фолклендские	1
+фолклендские о-ва	1
 франция	1
-французская	1
+французская	2
+французская гвиана	1
 французская полинезия	1
+французские	1
+французские южные территории	1
 футуна	1
+херд	1
 хорватия	1
 центрально-африканская	1
 центрально-африканская республика	1
@@ -3769,14 +4421,18 @@ zâmbia	1
 эсватини	1
 эстония	1
 эфиопия	1
+южная	1
+южная георгия и южные сандвичевы о-ва	1
 южно-африканская	1
 южно-африканская республика	1
+южные	2
 южный	1
 южный судан	1
 ямайка	1
 ян-майен	1
 япония	1
 հայաստան	1
+آلاند	1
 آيسلندا	1
 أذربيجان	1
 أرمينيا	1
@@ -3798,6 +4454,7 @@ zâmbia	1
 أوكرانيا	1
 أيرلندا	1
 إثيوبيا	1
+إدارية	1
 إريتريا	1
 إسبانيا	1
 إستونيا	1
@@ -3812,7 +4469,12 @@ zâmbia	1
 الأرجنتين	1
 الأردن	1
 الأسود	1
+الأقاليم	1
+الأقاليم الجنوبية الفرنسية	1
+الأمريكية	2
 الإدارية	1
+الإقليم	1
+الإقليم البريطاني في المحيط الهندي	1
 الإكوادور	1
 الإمارات	1
 الإمارات العربية المتحدة	1
@@ -3820,6 +4482,7 @@ zâmbia	1
 البحرين	1
 البرازيل	1
 البرتغال	1
+البريطاني	1
 البريطانية	1
 البهاما	1
 البوسنة	1
@@ -3829,7 +4492,7 @@ zâmbia	1
 الجبل الأسود	1
 الجديدة	2
 الجزائر	1
-الجنوبية	1
+الجنوبية	4
 الخاصة	1
 الدانمرك	1
 الدومينيكان	1
@@ -3845,13 +4508,14 @@ zâmbia	1
 الصحراء الغربية	1
 الصومال	1
 الصين	1
+الصينية	1
 العاج	1
 العراق	1
 العربية	2
 الغابون	1
 الغربية	1
 الفاتيكان	1
-الفرنسية	1
+الفرنسية	3
 الفلبين	1
 الفلسطينية	1
 القمر	1
@@ -3861,19 +4525,23 @@ zâmbia	1
 الكونغو - برازافيل	1
 الكونغو - كينشاسا	1
 الكويت	1
+المارتينيك	1
 المالديف	1
-المتحدة	3
+المتحدة	4
+المحيط	1
 المغرب	1
 المكسيك	1
 المملكة	2
 المملكة العربية السعودية	1
 المملكة المتحدة	1
+النائية	1
 النرويج	1
 النمسا	1
 النيجر	1
 الهند	1
+الهندي	1
 الوسطى	1
-الولايات	1
+الولايات	2
 الولايات المتحدة	1
 اليابان	1
 اليمن	1
@@ -3905,9 +4573,11 @@ zâmbia	1
 بوليفيا	1
 بولينيزيا	1
 بولينيزيا الفرنسية	1
+بيتكيرن	1
 بيرو	1
 بيساو	1
 بيلاروس	1
+بيير	1
 تايلاند	1
 تايوان	1
 تركمانستان	1
@@ -3929,21 +4599,32 @@ zâmbia	1
 جامايكا	1
 جبل	1
 جبل طارق	1
-جزر	11
+جزر	19
+جزر آلاند	1
 جزر البهاما	1
 جزر القمر	1
+جزر المارتينيك	1
 جزر المالديف	1
+جزر الولايات المتحدة النائية	1
+جزر بيتكيرن	1
 جزر توركس وكايكوس	1
 جزر سليمان	1
+جزر فارو	1
+جزر فوكلاند	1
+جزر فيرجن الأمريكية	1
 جزر فيرجن البريطانية	1
 جزر كايمان	1
 جزر كوك	1
+جزر كوكوس (كيلينغ)	1
 جزر مارشال	1
 جزر ماريانا الشمالية	1
 جزر والس وفوتونا	1
-جزيرة	2
+جزيرة	5
 جزيرة بوفيه	1
+جزيرة كريسماس	1
 جزيرة مان	1
+جزيرة نورفولك	1
+جزيرة هيرد وجزر ماكدونالد	1
 جمهورية	2
 جمهورية أفريقيا الوسطى	1
 جمهورية الدومينيكان	1
@@ -3951,26 +4632,33 @@ zâmbia	1
 جنوب أفريقيا	1
 جنوب السودان	1
 جورجيا	1
+جورجيا الجنوبية وجزر ساندويتش الجنوبية	1
 جيبوتي	1
 جيرسي	1
+خاصة)	1
 دومينيكا	1
 رواندا	1
 روسيا	1
 رومانيا	1
+روينيون	1
 زامبيا	1
 زيمبابوي	1
 ساحل	1
 ساحل العاج	1
 ساموا	1
-سان	3
+ساموا الأمريكية	1
+سان	4
 سان بارتليمي	1
+سان بيير ومكويلون	1
 سان مارتن	1
 سان مارينو	1
-سانت	4
+سانت	5
 سانت فنسنت وجزر غرينادين	1
 سانت كيتس ونيفيس	1
 سانت لوسيا	1
+سانت مارتن	1
 سانت هيلينا	1
+ساندويتش	1
 ساو	1
 ساو تومي وبرينسيبي	1
 سريلانكا	1
@@ -3993,12 +4681,18 @@ zâmbia	1
 غانا	1
 غرينادا	1
 غرينادين	1
+غرينلاند	1
 غواتيمالا	1
+غوادلوب	1
+غوام	1
+غويانا	1
+غويانا الفرنسية	1
 غيانا	1
 غيرنزي	1
 غينيا	3
 غينيا الاستوائية	1
 غينيا بيساو	1
+فارو	1
 فاسو	1
 فانواتو	1
 فرنسا	1
@@ -4006,9 +4700,11 @@ zâmbia	1
 فنزويلا	1
 فنسنت	1
 فنلندا	1
+فوكلاند	1
+في	1
 فيتنام	1
 فيجي	1
-فيرجن	1
+فيرجن	2
 قبرص	1
 قطر	1
 قيرغيزستان	1
@@ -4017,16 +4713,20 @@ zâmbia	1
 كاليدونيا الجديدة	1
 كايمان	1
 كرواتيا	1
+كريسماس	1
 كمبوديا	1
 كندا	1
 كوبا	1
+كوراساو	1
 كوريا	2
 كوريا الجنوبية	1
 كوريا الشمالية	1
 كوستاريكا	1
 كوسوفو	1
 كوك	1
+كوكوس	1
 كولومبيا	1
+كونغ	2
 كيتس	1
 كيريباتي	1
 كينشاسا	1
@@ -4042,16 +4742,18 @@ zâmbia	1
 ليختنشتاين	1
 ليسوتو	1
 ليشتي	1
-مارتن	1
+مارتن	2
 مارشال	1
 ماريانا	1
 مارينو	1
 ماكاو	1
+ماكدونالد	1
 مالطا	1
 مالي	1
 ماليزيا	1
 مان	1
 ماين	1
+مايوت	1
 مدغشقر	1
 مصر	1
 مقدونيا	1
@@ -4072,6 +4774,7 @@ zâmbia	1
 ميكرونيزيا	1
 ناميبيا	1
 ناورو	1
+نورفولك	1
 نيبال	1
 نيجيريا	1
 نيكاراغوا	1
@@ -4082,6 +4785,10 @@ zâmbia	1
 هنغاريا	1
 هولندا	1
 هولندا الكاريبية	1
+هونغ	2
+هونغ كونغ	1
+هونغ كونغ الصينية (منطقة إدارية خاصة)	1
+هيرد	1
 هيلينا	1
 والس	1
 والهرسك	1
@@ -4089,9 +4796,10 @@ zâmbia	1
 وبرينسيبي	1
 وتوباغو	1
 وجان	1
-وجزر	1
+وجزر	3
 وفوتونا	1
 وكايكوس	1
+ومكويلون	1
 ونيفيس	1
 アイスランド	1
 アイルランド	1
@@ -4134,6 +4842,7 @@ zâmbia	1
 オランダ領カリブ	1
 オーストラリア	1
 オーストリア	1
+オーランド諸島	1
 カザフスタン	1
 カタール	1
 カナダ	1
@@ -4146,6 +4855,7 @@ zâmbia	1
 ガーナ	1
 ガーンジー	1
 キプロス	1
+キュラソー	1
 キューバ	1
 キリバス	1
 キルギス	1
@@ -4154,11 +4864,16 @@ zâmbia	1
 ギリシャ	1
 クウェート	1
 クック諸島	1
+クリスマス島	1
 クロアチア	1
 グアテマラ	1
+グアドループ	1
+グアム	1
+グリーンランド	1
 グレナダ	1
 ケイマン諸島	1
 ケニア	1
+ココス(キーリング)諸島	1
 コスタリカ	1
 コソボ	1
 コモロ	1
@@ -4167,8 +4882,10 @@ zâmbia	1
 コンゴ民主共和国(キンシャサ)	1
 コートジボワール	1
 サウジアラビア	1
+サウスジョージア・サウスサンドウィッチ諸島	1
 サモア	1
 サントメ・プリンシペ	1
+サンピエール島・ミクロン島	1
 サンマリノ	1
 サン・バルテルミー	1
 サン・マルタン	1
@@ -4176,6 +4893,7 @@ zâmbia	1
 シエラレオネ	1
 シリア	1
 シンガポール	1
+シント・マールテン	1
 ジブチ	1
 ジブラルタル	1
 ジャマイカ	1
@@ -4229,8 +4947,10 @@ zâmbia	1
 ニュージーランド	1
 ネパール	1
 ノルウェー	1
+ノーフォーク島	1
 ハイチ	1
 ハンガリー	1
+ハード島・マクドナルド諸島	1
 バチカン市国	1
 バヌアツ	1
 バハマ	1
@@ -4245,9 +4965,12 @@ zâmbia	1
 パラグアイ	1
 パレスチナ	1
 パレスチナ自治区	1
+ピトケアン諸島	1
 フィジー	1
 フィリピン	1
 フィンランド	1
+フェロー諸島	1
+フォークランド諸島	1
 フランス	1
 ブラジル	1
 ブルガリア	1
@@ -4272,9 +4995,11 @@ zâmbia	1
 ポーランド	1
 マカオ	1
 マダガスカル	1
+マヨット	1
 マラウイ	1
 マリ	1
 マルタ	1
+マルティニーク	1
 マレーシア	1
 マン島	1
 マーシャル諸島	1
@@ -4304,13 +5029,16 @@ zâmbia	1
 ルーマニア	1
 レソト	1
 レバノン	1
+レユニオン	1
 ロシア	1
 不丹	1
 东帝汶	1
 中国	2
 中国澳门特别行政区	1
+中国香港特别行政区	1
 中央アフリカ共和国	1
 中華人民共和国マカオ特別行政区	1
+中華人民共和国香港特別行政区	1
 中非共和国	1
 丹麦	1
 乌克兰	1
@@ -4320,7 +5048,9 @@ zâmbia	1
 乍得	1
 也门	1
 亚美尼亚	1
+仏領ギアナ	1
 仏領ポリネシア	1
+仏領極南諸島	1
 以色列	1
 伊拉克	1
 伊朗	1
@@ -4329,6 +5059,7 @@ zâmbia	1
 俄罗斯	1
 保加利亚	1
 克罗地亚	1
+关岛	1
 冈比亚	1
 冰岛	1
 几内亚	1
@@ -4349,6 +5080,7 @@ zâmbia	1
 北马里亚纳群岛	1
 南アフリカ	1
 南スーダン	1
+南乔治亚和南桑威奇群岛	1
 南极洲	1
 南極	1
 南苏丹	1
@@ -4365,6 +5097,7 @@ zâmbia	1
 叙利亚	1
 古巴	1
 台湾	2
+合衆国領有小離島	1
 吉尔吉斯斯坦	1
 吉布提	1
 哈萨克斯坦	1
@@ -4379,6 +5112,8 @@ zâmbia	1
 圣多美和普林西比	1
 圣巴泰勒米	1
 圣文森特和格林纳丁斯	1
+圣皮埃尔和密克隆群岛	1
+圣诞岛	1
 圣赫勒拿	1
 圣马力诺	1
 圭亚那	1
@@ -4396,6 +5131,7 @@ zâmbia	1
 多哥	1
 多米尼克	1
 多米尼加共和国	1
+奥兰群岛	1
 奥地利	1
 委内瑞拉	1
 孟加拉国	1
@@ -4424,6 +5160,7 @@ zâmbia	1
 希腊	1
 帕劳	1
 库克群岛	1
+库拉索	1
 开曼群岛	1
 德国	1
 意大利	1
@@ -4452,6 +5189,7 @@ zâmbia	1
 柬埔寨	1
 根西岛	1
 格林纳达	1
+格陵兰	1
 格鲁吉亚	1
 梵蒂冈	1
 比利时	1
@@ -4460,8 +5198,11 @@ zâmbia	1
 汤加	1
 沙特阿拉伯	1
 法国	1
+法属南部领地	1
 法属圣马丁	1
+法属圭亚那	1
 法属波利尼西亚	1
+法罗群岛	1
 波兰	1
 波多黎各	1
 波斯尼亚和黑塞哥维那	1
@@ -4481,18 +5222,25 @@ zâmbia	1
 瑙鲁	1
 瑞典	1
 瑞士	1
+瓜德罗普	1
 瓦利斯和富图纳	1
 瓦努阿图	1
+留尼汪	1
 白俄罗斯	1
 百慕大	1
+皮特凯恩群岛	1
 直布罗陀	1
+福克兰群岛	1
 科威特	1
 科摩罗	1
 科特迪瓦	1
+科科斯（基林）群岛	1
 科索沃	1
 秘鲁	1
 突尼斯	1
 立陶宛	1
+米領サモア	1
+米領ヴァージン諸島	1
 索马里	1
 约旦	1
 纳米比亚	1
@@ -4500,16 +5248,22 @@ zâmbia	1
 缅甸	1
 罗马尼亚	1
 美国	1
+美国本土外小岛屿	1
+美属维尔京群岛	1
+美属萨摩亚	1
 老挝	1
 肯尼亚	1
 芬兰	1
 苏丹	1
 苏里南	1
 英国	2
+英属印度洋领地	1
 英属维尔京群岛	1
+英領インド洋地域	1
 英領ヴァージン諸島	1
 荷兰	1
 荷属加勒比区	1
+荷属圣马丁	1
 莫桑比克	1
 莱索托	1
 菲律宾	1
@@ -4521,10 +5275,12 @@ zâmbia	1
 西サハラ	1
 西撒哈拉	1
 西班牙	1
+诺福克岛	1
 贝宁	1
 赞比亚	1
 赤道ギニア	1
 赤道几内亚	1
+赫德岛和麦克唐纳群岛	1
 越南	1
 阿塞拜疆	1
 阿富汗	1
@@ -4536,10 +5292,13 @@ zâmbia	1
 阿鲁巴	1
 韓国	1
 韩国	1
+香港	2
 马尔代夫	1
 马恩岛	1
 马拉维	1
+马提尼克	1
 马来西亚	1
+马约特	1
 马绍尔群岛	1
 马耳他	1
 马达加斯加	1
@@ -4548,5 +5307,6 @@ zâmbia	1
 黑山	1
 🇩🇰	1
 🇪🇸	1
+🇫🇴	1
 🇸🇯	1
 🇹🇫	1

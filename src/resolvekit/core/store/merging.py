@@ -6,7 +6,7 @@ import re
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from datetime import date
-from typing import TYPE_CHECKING, TypeVar, cast
+from typing import TYPE_CHECKING, TypeVar
 
 from resolvekit.core.merge import EntityMerger
 from resolvekit.core.model import EntityRecord
@@ -148,6 +148,32 @@ class MergingCompositeStore(EntityStore):
             for i, store in enumerate(self._stores)
         )
 
+    def lookup_user_code(self, system: str, value_norm: str) -> list[str]:
+        """Lookup by code in overlays and in the user rows of base stores."""
+        return self._merge_ids_indexed(
+            (
+                i,
+                store.lookup_code(system, value_norm)
+                if self._overlay_policies[i] is not None
+                else store.lookup_user_code(system, value_norm),
+            )
+            for i, store in enumerate(self._stores)
+        )
+
+    def lookup_user_name_exact(
+        self, value_norm: str, name_kinds: set[str] | None = None
+    ) -> list[str]:
+        """Lookup by exact name in overlays and in the user rows of base stores."""
+        return self._merge_ids_indexed(
+            (
+                i,
+                store.lookup_name_exact(value_norm, name_kinds)
+                if self._overlay_policies[i] is not None
+                else store.lookup_user_name_exact(value_norm, name_kinds),
+            )
+            for i, store in enumerate(self._stores)
+        )
+
     def search_fulltext(
         self,
         query_norm: str,
@@ -260,32 +286,60 @@ class MergingCompositeStore(EntityStore):
         include: frozenset[str] | None,
         exclude: frozenset[str] | None = None,
     ) -> Iterator[_NameRow]:
-        seen: set[_NameRow] = set()
+        """Stream base rows as the base yields them, then new overlay rows.
+
+        Only an overlay row can repeat a base row, so the overlay rows are held
+        in memory (an augment is small) and each base row drops its twin from
+        them. Base rows are never collected, so a base with millions of names
+        costs no extra memory.
+        """
+        overlay_rows: dict[_NameRow, None] = {}
         for i, store in enumerate(self._stores):
-            matching_ids = None
-            if i and (include or exclude):
-                # Resolve type before opening the name stream: a SQLite store
-                # may have just one pooled connection. Later layers can carry
-                # a different type from the first record for the same ID.
-                matching_ids = self._ids_with_type(
-                    {
-                        eid
-                        for eid in store.all_entity_ids()
-                        if not self._is_overlay_blocked(i, eid)
-                    },
-                    include,
-                    exclude,
-                )
-                if not matching_ids:
-                    continue
-            for row in read(store, None if i else include, None if i else exclude):
-                eid = row[1]
-                if self._is_overlay_blocked(i, eid) or row in seen:
-                    continue
-                if matching_ids is not None and eid not in matching_ids:
-                    continue
-                seen.add(row)
-                yield row
+            if self._overlay_policies[i] is not None:
+                for row in self._store_name_rows(i, store, read, include, exclude):
+                    overlay_rows.setdefault(row)
+        for i, store in enumerate(self._stores):
+            if self._overlay_policies[i] is None:
+                for row in self._store_name_rows(i, store, read, include, exclude):
+                    overlay_rows.pop(row, None)
+                    yield row
+        yield from overlay_rows
+
+    def _store_name_rows(
+        self,
+        store_index: int,
+        store: EntityStore,
+        read: Callable[
+            [EntityStore, frozenset[str] | None, frozenset[str] | None],
+            Iterator[_NameRow],
+        ],
+        include: frozenset[str] | None,
+        exclude: frozenset[str] | None,
+    ) -> Iterator[_NameRow]:
+        i = store_index
+        matching_ids = None
+        if i and (include or exclude):
+            # Resolve type before opening the name stream: a SQLite store
+            # may have just one pooled connection. Later layers can carry
+            # a different type from the first record for the same ID.
+            matching_ids = self._ids_with_type(
+                {
+                    eid
+                    for eid in store.all_entity_ids()
+                    if not self._is_overlay_blocked(i, eid)
+                },
+                include,
+                exclude,
+            )
+            if not matching_ids:
+                return
+        for row in read(store, None if i else include, None if i else exclude):
+            eid = row[1]
+            if self._is_overlay_blocked(i, eid):
+                continue
+            if matching_ids is not None and eid not in matching_ids:
+                continue
+            yield row
 
     def iter_names(
         self,
@@ -293,16 +347,11 @@ class MergingCompositeStore(EntityStore):
         entity_type_prefixes: frozenset[str] | None = None,
         with_name_meta: bool = False,
     ) -> Iterator[tuple[str, str]] | Iterator[tuple[str, str, str, str]]:
-        # All stores receive the same with_name_meta flag, so every row
-        # in this iterator has the same shape.
-        return cast(
-            "Iterator[tuple[str, str]] | Iterator[tuple[str, str, str, str]]",
-            self._name_rows(
-                lambda store, include, _: store.iter_names(
-                    entity_type_prefixes=include, with_name_meta=with_name_meta
-                ),
-                entity_type_prefixes,
+        yield from self._name_rows(
+            lambda store, include, _: store.iter_names(
+                entity_type_prefixes=include, with_name_meta=with_name_meta
             ),
+            entity_type_prefixes,
         )
 
     def iter_suggest_names(
@@ -459,9 +508,48 @@ class MergingCompositeStore(EntityStore):
         *,
         fallback: Callable[[EntityStore, int], list[_SearchHit]] | None = None,
     ) -> list[_SearchHit]:
+        """Merge base and overlay hits into at most ``limit`` rows, one per entity.
+
+        Base stores and overlays each fill their own pool of ``limit`` visible
+        hits. Entities an overlay hit always survive; base hits fill the
+        remaining slots in base order, so a base that alone fills ``limit``
+        cannot push an overlay's alias out. Base rows come first, and an entity
+        hit by both keeps its base row.
+        """
+        base = self._search_pool(
+            read, limit, type_prefixes, fallback=fallback, overlays=False
+        )
+        overlay = self._search_pool(
+            read, limit, type_prefixes, fallback=fallback, overlays=True
+        )
+        overlay_hit = {hit[0] for hit in overlay}
+        base_slots = limit - len(overlay_hit)
+        results: list[_SearchHit] = []
+        for hit in base:
+            if hit[0] in overlay_hit:
+                results.append(hit)
+                overlay_hit.discard(hit[0])
+            elif base_slots > 0:
+                results.append(hit)
+                base_slots -= 1
+        results.extend(hit for hit in overlay if hit[0] in overlay_hit)
+        return results
+
+    def _search_pool(
+        self,
+        read: Callable[[EntityStore, int, frozenset[str] | None], list[_SearchHit]],
+        limit: int,
+        type_prefixes: frozenset[str] | None,
+        *,
+        fallback: Callable[[EntityStore, int], list[_SearchHit]] | None,
+        overlays: bool,
+    ) -> list[_SearchHit]:
+        """Collect up to ``limit`` visible hits from the base or overlay stores."""
         results: list[_SearchHit] = []
         seen: set[str] = set()
         for i, store in enumerate(self._stores):
+            if (self._overlay_policies[i] is not None) != overlays:
+                continue
             previous_count = len(results)
             initial_size = limit - previous_count
             size = initial_size

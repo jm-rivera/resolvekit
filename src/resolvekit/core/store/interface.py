@@ -111,6 +111,21 @@ class EntityStore(ABC):
         """
         return []
 
+    # User data is every row outside resolvekit's shipped (bundled or remote)
+    # modules: from_records and BYOD datapacks, third-party modules and augment
+    # overlays. A store that does not track where its rows came from treats
+    # them all as user data.
+
+    def lookup_user_code(self, system: str, value_norm: str) -> list[str]:
+        """Like ``lookup_code``, keeping only hits whose code row is user data."""
+        return self.lookup_code(system, value_norm)
+
+    def lookup_user_name_exact(
+        self, value_norm: str, name_kinds: set[str] | None = None
+    ) -> list[str]:
+        """Like ``lookup_name_exact``, keeping only hits whose name row is user data."""
+        return self.lookup_name_exact(value_norm, name_kinds)
+
     def get_relations(
         self, entity_id: str, relation_type: str | None = None
     ) -> list[str]:

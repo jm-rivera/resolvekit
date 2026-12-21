@@ -21,6 +21,7 @@ from resolvekit.core.util.lookup_input import coerce_lookup_input
 from resolvekit.shared.build.schema import SCHEMA_SQL
 
 if TYPE_CHECKING:
+    from resolvekit.core.linking.base_linker import NameLinkKey
     from resolvekit.core.linking.linker import LinkResult
     from resolvekit.core.store.interface import EntityStore
 
@@ -179,6 +180,7 @@ class BaseDataPackBuilder:
             INSERT INTO names (
                 entity_id, name_kind, value, value_norm, lang, script, is_preferred
             ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(entity_id, name_kind, value_norm, lang, script) DO NOTHING
             """,
             (
                 entity_id,
@@ -503,10 +505,13 @@ class BaseDataPackBuilder:
         names: list[dict] | None = None,
         link_keys: list[str] | None = None,
         *,
-        name_value_norm: str | tuple[str, ...] | None = None,
+        name_value_norm: str | tuple[str, ...] | NameLinkKey | None = None,
         valid_systems: frozenset[str] | None = None,
         on_miss: Literal["mint", "skip", "error"] = "skip",
         mint_entity_id: str | Callable[[], str] | None = None,
+        mint_canonical_name: str | None = None,
+        mint_canonical_name_norm: str | None = None,
+        mint_entity_type: str | None = None,
         borrowed_store: EntityStore | None = None,
         lookup_codes: dict[str, object] | None = None,
     ) -> LinkResult:
@@ -539,7 +544,8 @@ class BaseDataPackBuilder:
                 all codes keys).
             name_value_norm: Normalised canonical name used when ``"name"`` is
                 in ``link_keys`` (the ``"name"`` strategy performs an exact
-                normalised-name lookup on the base store).
+                normalised-name lookup on the base store). A ``NameLinkKey``
+                carries the current key, legacy key and original display text.
             valid_systems: Pre-computed ``frozenset`` of accepted code systems
                 passed through to ``resolve_link`` (avoids a per-row
                 ``SELECT DISTINCT``).
@@ -548,6 +554,12 @@ class BaseDataPackBuilder:
                 ``"error"`` — raise ``ValueError``.
                 ``"mint"`` — create a new entity using ``mint_entity_id``.
             mint_entity_id: Entity ID or allocator used when a row mints.
+            mint_canonical_name: Canonical name for a minted entity when
+                ``canonical_name`` is ``None``.  A linked row ignores it and
+                keeps the base entity's name.
+            mint_canonical_name_norm: Normalised form of ``mint_canonical_name``.
+            mint_entity_type: Entity type for a minted entity when
+                ``entity_type`` is ``None``.  A linked row ignores it.
             borrowed_store: Live read-only store. Linked rows preserve its
                 visible entity name and type. This builder does not close it.
             lookup_codes: Uncoerced values for the declared lookup systems.
@@ -587,6 +599,9 @@ class BaseDataPackBuilder:
             entity_type=entity_type,
             on_miss=on_miss,
             mint_entity_id=mint_entity_id,
+            mint_canonical_name=mint_canonical_name,
+            mint_canonical_name_norm=mint_canonical_name_norm,
+            mint_entity_type=mint_entity_type,
         )
         if write is not None:
             assert result.entity_id is not None
@@ -612,13 +627,16 @@ class BaseDataPackBuilder:
         codes: dict[str, str],
         lookup_codes: dict[str, object] | None,
         link_keys: list[str] | None,
-        name_value_norm: str | tuple[str, ...] | None,
+        name_value_norm: str | tuple[str, ...] | NameLinkKey | None,
         valid_systems: frozenset[str] | None,
         canonical_name: str | None,
         canonical_name_norm: str | None,
         entity_type: str | None,
         on_miss: Literal["mint", "skip", "error"],
         mint_entity_id: str | Callable[[], str] | None,
+        mint_canonical_name: str | None,
+        mint_canonical_name_norm: str | None,
+        mint_entity_type: str | None,
     ) -> tuple[LinkResult, _RowWrite | None]:
         """Resolve the row and prepare its write without persisting anything."""
         verified = mode == "verified"
@@ -710,6 +728,10 @@ class BaseDataPackBuilder:
                 raise ValueError("mint_entity_id must be provided when on_miss='mint'")
 
             if canonical_name is None:
+                canonical_name = mint_canonical_name
+                if canonical_name_norm is None:
+                    canonical_name_norm = mint_canonical_name_norm
+            if canonical_name is None:
                 if verified:
                     return (
                         replace(
@@ -726,7 +748,7 @@ class BaseDataPackBuilder:
                 canonical_name_norm = self._normalizer.normalize_name(canonical_name)
 
             if entity_type is None:
-                entity_type = "custom"
+                entity_type = mint_entity_type or "custom"
 
             entity_id = (
                 mint_entity_id if isinstance(mint_entity_id, str) else mint_entity_id()

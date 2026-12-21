@@ -15,6 +15,13 @@ def iso_numeric_lookup_value(value: str) -> str:
     return (value.lstrip("0") or "0") if value.isascii() and value.isdigit() else value
 
 
+def padded_cik(system: str, key: str) -> str | None:
+    """Return the ten-digit filing form of a short numeric ``sec:cik`` key."""
+    if system == "sec:cik" and len(key) < 10 and key.isascii() and key.isdigit():
+        return key.zfill(10)
+    return None
+
+
 def lookup_exact_code(
     system: str,
     value: str,
@@ -36,5 +43,9 @@ def lookup_exact_code(
     for key in keys:
         check_deadline(deadline)
         matches.update(dict.fromkeys(lookup(system, key)))
+        check_deadline(deadline)
+    # A stored short CIK stays authoritative; the padded form is a fallback.
+    if not matches and (padded := padded_cik(system, normalized)):
+        matches.update(dict.fromkeys(lookup(system, padded)))
         check_deadline(deadline)
     return normalized, list(matches)
