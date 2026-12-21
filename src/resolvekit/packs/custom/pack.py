@@ -85,8 +85,10 @@ class GenericPack:
             self._sources.extend((CustomExactCodeSource(), CustomExactNameSource()))
         if plan is None or plan.includes(FullTextSearch):
             self._sources.append(CustomFTSSource())
+        if plan is None or plan.fuzzy_retrieval:
+            self._sources.append(CustomFuzzyRetrievalSource())
         if plan is None or plan.includes(FuzzyMatching):
-            self._sources.extend((CustomFuzzyRetrievalSource(), CustomFuzzySource()))
+            self._sources.append(CustomFuzzySource())
 
         self._constraints: list[Constraint] = []
 

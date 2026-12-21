@@ -8,7 +8,9 @@ duplication.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass
+from itertools import islice
 from typing import Final, Literal
 
 from resolvekit.core.model.result import MatchClass
@@ -231,9 +233,28 @@ def name_kind_rank(name_kind: str, *, is_preferred: bool) -> int:
 # ---------------------------------------------------------------------------
 
 
+type NameRow = tuple[str, str, str, bool, str]
+
+
+def collect_fuzzy_names(
+    rows: Iterator[NameRow],
+    limit: int | None,
+) -> list[NameRow] | None:
+    """Return all eligible names, or None as soon as the cap is exceeded."""
+    try:
+        if limit is None:
+            return list(rows)
+        names = list(islice(rows, limit + 1))
+        return names if len(names) <= limit else None
+    finally:
+        # A partially consumed SQLite generator still holds a pool connection.
+        if (close := getattr(rows, "close", None)) is not None:
+            close()
+
+
 def fuzzy_candidates(
     query_norm: str,
-    names: list[tuple[str, str, str, bool, str]],
+    names: list[NameRow],
     *,
     top_k: int,
     choices: list[str] | None = None,

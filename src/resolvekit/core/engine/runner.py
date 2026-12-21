@@ -5,10 +5,10 @@ from __future__ import annotations
 import logging
 import time
 import traceback
-from collections import OrderedDict, defaultdict
+from collections import defaultdict
 from collections.abc import Callable
 from datetime import date
-from functools import cached_property
+from functools import cached_property, lru_cache
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
@@ -49,9 +49,7 @@ from resolvekit.core.store.store_view import StoreView
 
 logger = logging.getLogger(__name__)
 
-# Maximum number of distinct entity_type_prefixes filter keys retained in the
-# per-runner suggest-names LRU cache.  Each slot can hold ~1-7 MB of name
-# tuples; 8 slots is well under typical process RSS budgets.
+# Bound the number of per-runner fuzzy pools retained across filters and modes.
 _SUGGEST_NAMES_CACHE_MAX = 8
 
 
@@ -122,12 +120,6 @@ class PipelineRunner:
             country_relation_prefixes=country_relation_prefixes,
         )
         self._view = StoreView([(pack_id, store)] if store is not None else [])
-        # Bounded LRU cache for suggest names: maps entity_type_prefixes key →
-        # name list. Capped at _SUGGEST_NAMES_CACHE_MAX entries; oldest entry
-        # evicted when full. Each entry holds up to ~25k tuples (~1-7 MB).
-        self._suggest_names_cache: OrderedDict[
-            frozenset[str] | None, list[tuple[str, str, str, bool, str]]
-        ] = OrderedDict()
 
     def warm(self) -> None:
         """Eagerly build all lazily-constructed source indexes.
@@ -434,6 +426,41 @@ class PipelineRunner:
     # suggest_prefix — autocomplete path (bypasses resolution pipeline)
     # ------------------------------------------------------------------
 
+    @cached_property
+    def _suggest_names_cache(self):
+        """Keep capped automatic pools separate from explicitly unbounded ones."""
+        from resolvekit.core.engine.suggest_rank import (
+            FUZZY_AUTO_MAX_NAMES,
+            FUZZY_DENYLIST_PREFIXES,
+            NameRow,
+            collect_fuzzy_names,
+        )
+
+        store = self._require_store()
+
+        @lru_cache(maxsize=_SUGGEST_NAMES_CACHE_MAX)
+        def load(prefixes: frozenset[str] | None, auto: bool) -> list[NameRow] | None:
+            limit = FUZZY_AUTO_MAX_NAMES if auto else None
+            if auto and prefixes is None:
+                # Exclude denylisted tiers before counting eligible names.
+                try:
+                    return collect_fuzzy_names(
+                        store.iter_suggest_names(
+                            entity_type_exclude_prefixes=FUZZY_DENYLIST_PREFIXES
+                        ),
+                        limit,
+                    )
+                except (NotImplementedError, TypeError):
+                    pass  # Legacy stores may only support inclusion filters.
+            try:
+                return collect_fuzzy_names(
+                    store.iter_suggest_names(entity_type_prefixes=prefixes), limit
+                )
+            except NotImplementedError:
+                return []
+
+        return load
+
     def suggest_prefix(
         self,
         *,
@@ -476,7 +503,6 @@ class PipelineRunner:
         """
         from resolvekit.core.engine import suggest_rank
         from resolvekit.core.engine.suggest_rank import (
-            FUZZY_AUTO_MAX_NAMES,
             FUZZY_DENYLIST_PREFIXES,
             MatchClass,
             SuggestCandidate,
@@ -534,7 +560,7 @@ class PipelineRunner:
         # the brute-force phase to stay within the 10 ms warm budget.
         fast_path_full = fuzzy == "auto" and len(entity_class) >= top_k
 
-        if fuzzy != "never" and not over_deadline and not fast_path_full:
+        if fuzzy in ("auto", "always") and not over_deadline and not fast_path_full:
             # Determine whether the denylist blocks fuzzy for this filter set.
             denylist_active = (
                 entity_type_prefixes is not None
@@ -546,66 +572,11 @@ class PipelineRunner:
                 )
             )
 
-            if not denylist_active or fuzzy == "always":
-                # Lazily materialize the name list (memoized per filter set).
-                # When fuzzy="auto" with no entity-type filter, the full name
-                # set may include large denylist tiers (e.g. cities) that would
-                # push the count past FUZZY_AUTO_MAX_NAMES and suppress fuzzy
-                # for all bundled tiers.  Use a denylist-excluded pool so the
-                # size check reflects only the fuzzy-eligible name rows.
-                if fuzzy == "auto" and entity_type_prefixes is None:
-                    # Sentinel key: "auto with denylist types excluded" differs
-                    # from the unfiltered (always) case.
-                    _auto_denylist_key: frozenset[str] = frozenset(
-                        {"__auto_denylist_excluded__"}
-                    )
-                    names_key: frozenset[str] | None = _auto_denylist_key
-                    if names_key not in self._suggest_names_cache:
-                        try:
-                            # Exclude denylist entity-type rows using the
-                            # store's entity_type_exclude_prefixes parameter
-                            # so the size check reflects only fuzzy-eligible
-                            # name rows.
-                            _names = list(
-                                store.iter_suggest_names(
-                                    entity_type_exclude_prefixes=FUZZY_DENYLIST_PREFIXES
-                                )
-                            )
-                        except (NotImplementedError, TypeError):
-                            # Store doesn't support the exclude param — fall
-                            # back to unfiltered.  This means auto-fuzzy will
-                            # be suppressed on packs with > 20k total names.
-                            _names = list(
-                                store.iter_suggest_names(entity_type_prefixes=None)
-                            )
-                        self._suggest_names_cache[names_key] = _names
-                        if len(self._suggest_names_cache) > _SUGGEST_NAMES_CACHE_MAX:
-                            self._suggest_names_cache.popitem(last=False)
-                    else:
-                        self._suggest_names_cache.move_to_end(names_key)
-                else:
-                    names_key = entity_type_prefixes
-                    if names_key not in self._suggest_names_cache:
-                        try:
-                            _names = list(
-                                store.iter_suggest_names(
-                                    entity_type_prefixes=entity_type_prefixes
-                                )
-                            )
-                        except NotImplementedError:
-                            _names = []
-                        self._suggest_names_cache[names_key] = _names
-                        if len(self._suggest_names_cache) > _SUGGEST_NAMES_CACHE_MAX:
-                            self._suggest_names_cache.popitem(last=False)
-                    else:
-                        self._suggest_names_cache.move_to_end(names_key)
-                names_list = self._suggest_names_cache[names_key]
-
-                run_fuzzy = fuzzy == "always" or (
-                    fuzzy == "auto" and len(names_list) <= FUZZY_AUTO_MAX_NAMES
+            if not denylist_active:
+                names_list = self._suggest_names_cache(
+                    entity_type_prefixes, fuzzy == "auto"
                 )
-
-                if run_fuzzy and names_list:
+                if names_list:
                     fuzzy_cands = suggest_rank.fuzzy_candidates(
                         query_norm, names_list, top_k=top_k
                     )

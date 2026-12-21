@@ -8,10 +8,15 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Sequence
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
-from resolvekit.capabilities._compiler import CompiledCapabilities, DomainAvailability
-from resolvekit.capabilities._profile import Availability
+from resolvekit.capabilities import FuzzyMatching
+from resolvekit.capabilities._compiler import (
+    CompiledCapabilities,
+    DomainAvailability,
+    DomainPlan,
+)
 from resolvekit.core.datapack import LoadedDataPack
 from resolvekit.core.errors import IncompatibleFeatureSchemaError
 from resolvekit.core.linking import Normalizer
@@ -19,6 +24,7 @@ from resolvekit.core.registry import DomainPack, get_pack_factory
 from resolvekit.core.util.normalization import NormalizationProfile
 
 if TYPE_CHECKING:
+    from resolvekit.capabilities._profile import Availability
     from resolvekit.core.api.loading.store_builder import _DomainStores
 
 _DOMAIN_ARTIFACT_PARAMS: dict[str, str] = {
@@ -145,6 +151,47 @@ def _validate_feature_schema(pack: DomainPack, loaded: LoadedDataPack) -> None:
     )
 
 
+def _builtin_paths(
+    factory: type,
+    domain: _DomainStores,
+    plan: DomainPlan,
+) -> dict[str, str | list[str]]:
+    """Bind the selected artifacts for built-ins without probing signatures."""
+    from resolvekit.packs.custom import GenericPack
+    from resolvekit.packs.geo import GeoPack
+
+    paths: dict[str, str | list[str]] = {}
+    bases = domain.bases
+    key = bases[0].pack_id
+    if factory is GenericPack:
+        return paths
+    for role, parameter in _DOMAIN_ARTIFACT_PARAMS.items():
+        for pack in bases:
+            if (path := pack.artifact_path(role)) is not None:
+                paths[parameter] = str(path)
+                break
+    if plan.includes(FuzzyMatching):
+        if key == "geo":
+            for pack in bases:
+                if (path := pack.artifact_path("symspell")) is not None:
+                    tier = (
+                        "large"
+                        if pack.module_id in GeoPack._LARGE_TIER_MODULE_IDS
+                        else "small"
+                    )
+                    parameter = f"symspell_dict_paths_{tier}"
+                    group = paths.setdefault(parameter, [])
+                    assert isinstance(group, list)
+                    group.append(str(path))
+        else:
+            for pack in bases:
+                if (path := pack.artifact_path("symspell")) is not None:
+                    group = paths.setdefault("symspell_dict_paths", [])
+                    assert isinstance(group, list)
+                    group.append(str(path))
+    return paths
+
+
 def _coverage(present: set[bool]) -> Availability:
     if len(present) > 1:
         return "partial"
@@ -159,6 +206,10 @@ def _domain_availability(
     from resolvekit.core.engine.suggest_rank import FUZZY_AUTO_MAX_NAMES
     from resolvekit.core.store.merging import bounded_merged_suggest_name_count
     from resolvekit.packs.custom import GenericPack
+    from resolvekit.packs.geo import GeoPack
+    from resolvekit.packs.org import OrgPack
+
+    builtins = {"geo": GeoPack, "org": OrgPack}
 
     facts = {}
     for key, factory in factories.items():
@@ -167,17 +218,22 @@ def _domain_availability(
         fts = {reader.has_full_text_index for reader in readers}
         facts[key] = DomainAvailability(
             fts=_coverage(fts),
-            supports_selection=factory is GenericPack,
+            supports_selection=factory is GenericPack or factory is builtins.get(key),
             spelling=_coverage(
                 {
                     path is not None and path.is_file()
-                    for pack in (domain.bases if key == "geo" else domain.bases[:1])
+                    for pack in (
+                        domain.bases[:1] if factory is GenericPack else domain.bases
+                    )
                     for path in [pack.artifact_path("symspell")]
                 }
             ),
-            fuzzy_name_count=(
-                bounded_merged_suggest_name_count(
-                    domain.base_store, domain.overlays, limit=FUZZY_AUTO_MAX_NAMES + 1
+            count_fuzzy_names=(
+                partial(
+                    bounded_merged_suggest_name_count,
+                    domain.base_store,
+                    domain.overlays,
+                    limit=FUZZY_AUTO_MAX_NAMES + 1,
                 )
                 if factory is GenericPack
                 else None
@@ -232,7 +288,7 @@ def _create_pack_instances(
         loaded = domain.bases[0]
         plan = compiled.plans[pack_id] if compiled is not None else None
         if plan is not None and not plan.opaque_default:
-            pack = pack_factory(plan=plan)
+            pack = pack_factory(plan=plan, **_builtin_paths(pack_factory, domain, plan))
         else:
             pack = _create_pack_instance(pack_factory, loaded, all_loaded=domain.bases)
             if apply_threshold and plan is not None and plan.threshold is not None:

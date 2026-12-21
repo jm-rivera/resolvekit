@@ -9,6 +9,7 @@ import pytest
 from pydantic import ValidationError
 
 from resolvekit import Resolver, ResolverSpec, SentinelBlocklist, UnknownOutputError
+from resolvekit.capabilities import ConfidenceThreshold, DefaultMatching
 from resolvekit.core.engine import RoutingMode
 from resolvekit.core.explain import MemoryTraceSink
 from resolvekit.core.store.sqlite import SQLiteTuning
@@ -63,7 +64,12 @@ def test_json_round_trip_preserves_order_and_values() -> None:
         ({"source": "auto", "default_to": "name:english_too_long"}, "default_to"),
         ({"source": "auto", "default_timeout": float("inf")}, "default_timeout"),
         ({"source": "auto", "default_timeout": 0}, "default_timeout"),
-        ({"source": "auto", "confidence_threshold": 0.8}, "confidence_threshold"),
+        ({"source": "auto", "confidence_threshold": 0.8}, "ConfidenceThreshold"),
+        ({"source": "auto", "confidence_threshold": None}, "ConfidenceThreshold"),
+        *(
+            ({"source": "auto", "version": version}, "unsupported .* version")
+            for version in (0, 2, True, 1.0, "1", None)
+        ),
         ({"source": "auto", "max_query_length": 0}, "max_query_length"),
         ({"source": "auto", "cache_size": True}, "cache_size"),
         ({"source": "auto", "warm": "false"}, "warm"),
@@ -149,7 +155,8 @@ def test_dispatch_reuses_subclass_constructors_and_defaults(
         for name, param in inspect.signature(original).parameters.items()
         if param.default is not inspect.Parameter.empty
     }
-    # An unset selection leaves a subclass override's own defaults in force.
+    # from_spec passes capabilities only when the spec sets them and omits
+    # confidence_threshold, so a subclass override's own defaults apply.
     expected.pop("capabilities")
     expected.pop("confidence_threshold")
     expected.update(selection)
@@ -177,6 +184,7 @@ def test_opens_datapack_with_runtime_dependencies(
             "cache_size": 0,
             "max_query_length": 80,
             "default_timeout": 10,
+            "capabilities": [DefaultMatching(), ConfidenceThreshold(0.6)],
             "trace": True,
             "warm": False,
         }
@@ -201,6 +209,7 @@ def test_opens_datapack_with_runtime_dependencies(
         assert resolver._sqlite_tuning is tuning
         assert resolver._sentinel_blocklist is blocklist
         assert resolver._default_timeout == 10
+        assert resolver.profile.for_domain("geo").confidence_threshold == 0.6
         assert resolver._warm_on_init is False
     assert resolver.info.closed
 

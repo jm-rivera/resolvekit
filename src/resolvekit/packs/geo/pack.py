@@ -5,6 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from resolvekit.capabilities import ExactMatching, FullTextSearch, FuzzyMatching
+from resolvekit.capabilities._compiler import DomainPlan
 from resolvekit.core.engine import (
     CandidateSource,
     Constraint,
@@ -194,6 +196,8 @@ class GeoPack:
         symspell_dict_paths_large: list[str] | None = None,
         calibrator_path: str | None = None,
         model_path: str | None = None,
+        *,
+        plan: DomainPlan | None = None,
     ):
         """Initialize GeoPack.
 
@@ -218,52 +222,36 @@ class GeoPack:
             calibrator_path: Optional path to a JSON calibrator file.
             model_path: Optional path to a JSON logistic scoring model file.
         """
-        # Resolve SMALL-group paths (prefer explicit, fall back to legacy).
-        if symspell_dict_paths_small is not None:
+        self._sources: list[CandidateSource] = []
+        if plan is None or plan.includes(ExactMatching):
+            self._sources.extend((GeoExactCodeSource(), GeoExactNameSource()))
+        if plan is None or plan.includes(FullTextSearch):
+            self._sources.append(GeoFTSSource())
+        if plan is None or plan.includes(FuzzyMatching):
+            # Legacy paths refer to the small group when no split paths are supplied.
             small_paths = symspell_dict_paths_small
-        elif symspell_dict_paths is not None:
-            small_paths = symspell_dict_paths
-        elif symspell_dict_path is not None:
-            small_paths = [symspell_dict_path]
-        else:
-            small_paths = []
-
-        large_paths: list[str] = symspell_dict_paths_large or []
-
-        # SMALL index: full params (7, 2). Country typo recall depends on this.
-        small_source, small_fuzzy_retrieval = _build_symspell_pair(
-            paths=small_paths,
-            symspell_name="geo_symspell",
-            fuzzy_name="geo_fuzzy_retrieval",
-            large_tier=False,
-        )
-
-        # LARGE index: full params (7, 2), built lazily only if large-tier
-        # dictionaries are actually provided (admin2-5 / cities).
-        large_source: GeoSymSpellSource | None = None
-        large_fuzzy_retrieval: GeoFuzzyRetrievalSource | None = None
-        if large_paths:
-            large_source, large_fuzzy_retrieval = _build_symspell_pair(
-                paths=large_paths,
-                symspell_name="geo_symspell_large",
-                fuzzy_name="geo_fuzzy_retrieval_large",
-                large_tier=True,
+            if small_paths is None:
+                small_paths = symspell_dict_paths
+            if small_paths is None:
+                small_paths = [symspell_dict_path] if symspell_dict_path else []
+            self._sources.extend(
+                _build_symspell_pair(
+                    paths=small_paths,
+                    symspell_name="geo_symspell",
+                    fuzzy_name="geo_fuzzy_retrieval",
+                    large_tier=False,
+                )
             )
-
-        sources: list[CandidateSource] = [
-            GeoExactCodeSource(),
-            GeoExactNameSource(),
-            GeoFTSSource(),
-            small_source,
-            small_fuzzy_retrieval,
-        ]
-        if large_source is not None:
-            sources.append(large_source)
-        if large_fuzzy_retrieval is not None:
-            sources.append(large_fuzzy_retrieval)
-        sources.append(GeoFuzzySource())
-
-        self._sources: list[CandidateSource] = sources
+            if symspell_dict_paths_large:
+                self._sources.extend(
+                    _build_symspell_pair(
+                        paths=symspell_dict_paths_large,
+                        symspell_name="geo_symspell_large",
+                        fuzzy_name="geo_fuzzy_retrieval_large",
+                        large_tier=True,
+                    )
+                )
+            self._sources.append(GeoFuzzySource())
 
         self._constraints: list[Constraint] = [
             GeoTypeConstraint(),
@@ -282,7 +270,11 @@ class GeoPack:
 
         t = self._scorer.decision_thresholds
         self._decision_policy: DecisionPolicy = GeoDecisionPolicy(
-            confidence_threshold=t.confidence_threshold,
+            confidence_threshold=(
+                plan.threshold
+                if plan is not None and plan.threshold is not None
+                else t.confidence_threshold
+            ),
             min_gap=t.min_gap,
             exact_code_min_score=t.exact_code_min_score,
         )

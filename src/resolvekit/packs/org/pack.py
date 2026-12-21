@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from resolvekit.capabilities import ExactMatching, FullTextSearch, FuzzyMatching
+from resolvekit.capabilities._compiler import DomainPlan
 from resolvekit.core.engine import (
     DEFAULT_PACK_PIPELINE_CONFIG,
     CandidateSource,
@@ -67,24 +69,28 @@ class OrgPack:
         model_path: str | None = None,
         *,
         symspell_dict_paths: list[str] | None = None,
+        plan: DomainPlan | None = None,
     ):
         self._model_path = model_path
 
-        paths = symspell_dict_paths
-        if paths is None:
-            paths = [symspell_dict_path] if symspell_dict_path else []
-        symspell = OrgSymSpellSource(dictionary_path=paths[0] if paths else None)
-        for path in paths[1:]:
-            symspell.load_additional_dictionary(path)
-
-        self._sources: list[CandidateSource] = [
-            OrgExactCodeSource(),
-            OrgExactNameSource(),
-            OrgAcronymSource(),
-            symspell,
-            OrgFTSSource(),
-            OrgFuzzySource(),
-        ]
+        self._sources: list[CandidateSource] = []
+        if plan is None or plan.includes(ExactMatching):
+            self._sources.extend(
+                (OrgExactCodeSource(), OrgExactNameSource(), OrgAcronymSource())
+            )
+        use_fuzzy = plan is None or plan.includes(FuzzyMatching)
+        if use_fuzzy:
+            paths = symspell_dict_paths
+            if paths is None:
+                paths = [symspell_dict_path] if symspell_dict_path else []
+            symspell = OrgSymSpellSource(dictionary_path=paths[0] if paths else None)
+            for path in paths[1:]:
+                symspell.load_additional_dictionary(path)
+            self._sources.append(symspell)
+        if plan is None or plan.includes(FullTextSearch):
+            self._sources.append(OrgFTSSource())
+        if use_fuzzy:
+            self._sources.append(OrgFuzzySource())
 
         self._constraints: list[Constraint] = [
             OrgTypeConstraint(),
@@ -103,7 +109,11 @@ class OrgPack:
 
         t = self._scorer.decision_thresholds
         self._decision_policy: DecisionPolicy = OrgDecisionPolicy(
-            confidence_threshold=t.confidence_threshold,
+            confidence_threshold=(
+                plan.threshold
+                if plan is not None and plan.threshold is not None
+                else t.confidence_threshold
+            ),
             min_gap=t.min_gap,
         )
 

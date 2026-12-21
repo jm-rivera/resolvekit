@@ -976,6 +976,8 @@ class Resolver:
             "on_missing": spec.on_missing,
             "warm": spec.warm,
         }
+        if spec.capabilities is not None:
+            options["capabilities"] = spec.capabilities
         domains = list(spec.domains) if spec.domains is not None else None
         module_ids = list(spec.module_ids) if spec.module_ids is not None else None
         match spec.source:

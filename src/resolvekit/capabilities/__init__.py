@@ -5,6 +5,7 @@ from resolvekit.capabilities._declarations import (
     ConfidenceThreshold,
     DefaultMatching,
     ExactMatching,
+    ForDomain,
     FullTextSearch,
     FuzzyMatching,
 )
@@ -17,6 +18,7 @@ __all__ = [
     "DomainProfile",
     "ExactMatching",
     "Feature",
+    "ForDomain",
     "FullTextSearch",
     "FuzzyMatching",
     "ResolverProfile",

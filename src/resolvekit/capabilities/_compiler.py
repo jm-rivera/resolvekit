@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from importlib.util import find_spec
 from types import MappingProxyType
@@ -60,7 +60,7 @@ class DomainAvailability:
     code_systems: frozenset[str] = frozenset()
     code_systems_complete: bool = False
     supports_selection: bool = True
-    fuzzy_name_count: int | None = None
+    count_fuzzy_names: Callable[[], int | None] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,6 +70,7 @@ class DomainPlan:
     matchers: frozenset[Matching]
     threshold: float | None
     opaque_default: bool = False
+    fuzzy_retrieval: bool = False
 
     def includes(self, matching: Matching) -> bool:
         return matching in self.matchers
@@ -284,17 +285,17 @@ def _compile_domain(
             ),
         )
 
-    fuzzy_retrieval, fuzzy_reason = _fuzzy_availability(domain, availability)
+    fuzzy = _fuzzy_feature(domain, availability, declarations.get(FuzzyMatching))
     if not (
         ExactMatching in declarations
         or (FullTextSearch in declarations and availability.fts != "unavailable")
-        or (FuzzyMatching in declarations and fuzzy_retrieval != "unavailable")
+        or fuzzy.enabled
     ):
         detail = ""
         if FullTextSearch in declarations and availability.fts == "unavailable":
             detail += f" Full-text index missing for {declarations[FullTextSearch]}."
-        if FuzzyMatching in declarations and fuzzy_retrieval == "unavailable":
-            detail += f" {fuzzy_reason} ({declarations[FuzzyMatching]})."
+        if fuzzy.declaration and not fuzzy.enabled:
+            detail += f" {fuzzy.reason} ({fuzzy.declaration})."
         raise ValueError(f"Domain {domain!r} has no candidate generator.{detail}")
 
     if availability.fts == "unavailable" and explicit_fulltext is not None:
@@ -302,7 +303,11 @@ def _compile_domain(
             f"Domain {domain!r}: full-text index missing for {explicit_fulltext}"
         )
 
-    plan = DomainPlan(frozenset(declarations), threshold)
+    plan = DomainPlan(
+        frozenset(declarations),
+        threshold,
+        fuzzy_retrieval=bool(fuzzy.enabled),
+    )
     profile = DomainProfile(
         exact_matching=_feature(declarations.get(ExactMatching), "available"),
         full_text_search=_feature(
@@ -314,9 +319,7 @@ def _compile_domain(
                 "unknown": "Full-text index availability is unknown",
             }.get(availability.fts),
         ),
-        fuzzy_retrieval=_feature(
-            declarations.get(FuzzyMatching), fuzzy_retrieval, fuzzy_reason
-        ),
+        fuzzy_retrieval=fuzzy,
         fuzzy_reranking=_feature(
             declarations.get(FuzzyMatching),
             "conditional",
@@ -341,22 +344,26 @@ def _add_matching(
     declarations[matching] = path
 
 
-def _fuzzy_availability(
-    domain: str, availability: DomainAvailability
-) -> tuple[Availability, str]:
+def _fuzzy_feature(
+    domain: str, availability: DomainAvailability, path: str | None
+) -> Feature:
     if domain in ("geo", "org"):
-        return _spelling_availability(domain, availability.spelling)
-    if availability.fuzzy_name_count == 0:
-        return "unavailable", "No names are available for fuzzy retrieval"
-    if (
-        availability.fuzzy_name_count is not None
-        and availability.fuzzy_name_count > FUZZY_AUTO_MAX_NAMES
-    ):
-        return (
+        return _feature(path, *_spelling_availability(domain, availability.spelling))
+    if path is None:
+        return _feature(None, "unknown")
+    count = availability.count_fuzzy_names() if availability.count_fuzzy_names else None
+    if count == 0:
+        return _feature(
+            path, "unavailable", "No names are available for fuzzy retrieval"
+        )
+    if count is not None and count > FUZZY_AUTO_MAX_NAMES:
+        return _feature(
+            path,
             "unavailable",
             f"Name count exceeds the {FUZZY_AUTO_MAX_NAMES:,}-name fuzzy retrieval cap",
         )
-    return (
+    return _feature(
+        path,
         "conditional",
         f"Brute-force retrieval runs for eligible queries over at most {FUZZY_AUTO_MAX_NAMES:,} stored names",
     )

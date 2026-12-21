@@ -27,7 +27,11 @@ import time
 from typing import Any
 
 from resolvekit.core.engine import CandidateSource
-from resolvekit.core.engine.suggest_rank import FUZZY_AUTO_MAX_NAMES, fuzzy_candidates
+from resolvekit.core.engine.suggest_rank import (
+    FUZZY_AUTO_MAX_NAMES,
+    collect_fuzzy_names,
+    fuzzy_candidates,
+)
 from resolvekit.core.explain import emit_candidates_generated
 from resolvekit.core.model import (
     CandidateEvidence,
@@ -239,14 +243,15 @@ class FuzzyRetrievalBruteSource(CandidateSource):
             if self._built:
                 return
             try:
-                names = list(
+                names = collect_fuzzy_names(
                     store.iter_suggest_names(
                         entity_type_prefixes=self._entity_type_prefixes
-                    )
+                    ),
+                    self._max_names,
                 )
-                choices = [row[0] for row in names]
-                self._names_cache = names
-                self._choices_cache = choices
+                if names is not None:
+                    self._names_cache = names
+                    self._choices_cache = [row[0] for row in names]
             except Exception as exc:
                 logger.debug(
                     "FuzzyRetrievalBruteSource '%s': iter_suggest_names failed: %s",
@@ -300,7 +305,7 @@ class FuzzyRetrievalBruteSource(CandidateSource):
             )
             return []
 
-    def _generate_inner(self, ctx: GenerationContext) -> list[CandidateEvidence]:  # noqa: PLR0911
+    def _generate_inner(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         # 1. Cooperative deadline check.
         if ctx.deadline is not None and time.monotonic() >= ctx.deadline:
             return []
@@ -321,30 +326,18 @@ class FuzzyRetrievalBruteSource(CandidateSource):
         names = self._names_cache
         choices = self._choices_cache
         if names is None or choices is None:
-            # Build failed (iter_suggest_names raised or is not implemented).
+            # A completed build with no cached list exceeded the size cap.
             emit_candidates_generated(
                 ctx.trace,
                 self._name,
                 0,
                 entity_ids=[],
                 query=query_norm,
-                reason="no_names",
+                reason="cap_exceeded" if self._built else "no_names",
             )
             return []
 
-        # 5. Cap check — skip brute-force on very large stores.
-        if len(names) > self._max_names:
-            emit_candidates_generated(
-                ctx.trace,
-                self._name,
-                0,
-                entity_ids=[],
-                query=query_norm,
-                reason="cap_exceeded",
-            )
-            return []
-
-        # 6. Brute-force fuzzy candidates.
+        # 5. Brute-force fuzzy candidates.
         raw = fuzzy_candidates(
             query_norm,
             names,
@@ -362,7 +355,7 @@ class FuzzyRetrievalBruteSource(CandidateSource):
             )
             return []
 
-        # 7. Dedupe: keep best hit per entity_id (lowest typo_count wins, then
+        # 6. Dedupe: keep best hit per entity_id (lowest typo_count wins, then
         #    highest match_score, mirroring runner.suggest_prefix dedup logic).
         best: dict[str, Any] = {}
         for cand in raw:
@@ -377,7 +370,7 @@ class FuzzyRetrievalBruteSource(CandidateSource):
                 ):
                     best[eid] = cand
 
-        # 8. Map to CandidateEvidence, stamping match_tier=FUZZY explicitly.
+        # 7. Map to CandidateEvidence, stamping match_tier=FUZZY explicitly.
         evidence: list[CandidateEvidence] = []
         for rank, cand in enumerate(best.values(), start=1):
             evidence.append(
