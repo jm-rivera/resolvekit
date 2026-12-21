@@ -15,8 +15,11 @@ import re
 import sys
 from collections.abc import Iterable
 from dataclasses import dataclass
+from numbers import Real
 from pathlib import Path
 from typing import Any, Literal, cast
+
+from resolvekit.core.util.lookup_input import coerce_lookup_input
 
 # ---------------------------------------------------------------------------
 # Types
@@ -38,7 +41,7 @@ class ByodRecord:
     codes: dict[str, str]
     attrs: dict[str, Any]
     entity_type: str | None
-    lookup_codes: dict[str, str] | None = None
+    lookup_codes: dict[str, object] | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -236,6 +239,7 @@ class RecordSchema:
         entity_type: str | None = None,
         columns: dict[str, str] | None = None,
         known_systems: frozenset[str] = frozenset(),
+        link_on: list[str] | None = None,
         lookup_codes: dict[str, str] | None = None,
     ) -> RecordSchema:
         """Resolve a ``RecordSchema`` from user-supplied role arguments.
@@ -253,7 +257,8 @@ class RecordSchema:
         Args:
             rows: The already-read row list; the union of all rows' keys defines
                 the available column set for schema inference.
-            name: Required canonical name column or list of columns.
+            name: Required canonical name column or list of columns. The
+                first non-empty column names the row.
             id: Column whose values become entity_id seeds.  Auto-sequence when
                 ``None``.
             aliases: Alias column name(s).
@@ -288,7 +293,7 @@ class RecordSchema:
         if rows:
             for row in rows:
                 avail |= row.keys()
-        elif columns:
+        elif columns and link_on is None:
             avail = set(columns.values())
 
         # Normalise name to a list
@@ -314,7 +319,11 @@ class RecordSchema:
 
         # Validate the name column(s) exist. A typo here otherwise surfaces far
         # downstream as an opaque "canonical_name is required for minting".
-        if avail:
+        if link_on is not None:
+            # A literal ``name`` column follows a remapped one and precedes the
+            # fallback columns that name a row without either.
+            name_cols = list(dict.fromkeys([name_cols[0], "name", *name_cols[1:]]))
+        elif avail:
             missing_name = next((c for c in name_cols if c not in avail), None)
             if missing_name is not None:
                 raise ValueError(
@@ -324,12 +333,27 @@ class RecordSchema:
 
         # Resolve codes dict
         codes_dict: dict[str, str] = {}
+        if link_on is not None:
+            lookup_codes = {
+                system: (columns or {}).get(system, system)
+                for system in link_on
+                if system != "name"
+            }
         if codes is not None:
             if isinstance(codes, dict):
                 # dict form: {system: column} — column already explicit; columns=
                 # does not further remap it (user named the column directly).
                 # Validate every column is present.
                 for system, col in codes.items():
+                    mapped_col = (columns or {}).get(system, col)
+                    if (
+                        link_on is not None
+                        and system not in link_on
+                        and col != mapped_col
+                    ):
+                        raise ValueError(
+                            f"Conflicting output columns for code system {system!r}"
+                        )
                     if avail and col not in avail:
                         raise ValueError(
                             f"codes column {col!r} (for system {system!r}) not found in "
@@ -356,7 +380,11 @@ class RecordSchema:
 
         if lookup_codes is not None:
             for system, column in lookup_codes.items():
-                if avail and column not in avail:
+                if (
+                    avail
+                    and column not in avail
+                    and (link_on is None or (columns and system in columns))
+                ):
                     raise ValueError(
                         f"lookup codes column {column!r} (for system {system!r}) "
                         f"not found in records. Available columns: {sorted(avail)}"
@@ -438,15 +466,21 @@ class RecordSchema:
         for system, col in self.codes.items():
             val = row.get(col)
             if not _is_empty(val):
-                codes[system] = str(val)
-
-        lookup_values: dict[str, str] | None = None
+                # Float columns are common after a dataframe acquires missing
+                # values. Match numeric lookup semantics and preserve literal text.
+                if isinstance(val, Real) and not isinstance(val, bool):
+                    value = coerce_lookup_input(val)
+                    if value is not None:
+                        codes[system] = value
+                else:
+                    codes[system] = str(val)
+        lookup_values: dict[str, object] | None = None
         if self.lookup_codes is not None:
             lookup_values = {}
             for system, column in self.lookup_codes.items():
                 value = row.get(column)
                 if not _is_empty(value):
-                    lookup_values[system] = str(value)
+                    lookup_values[system] = value
 
         # attrs
         spoken_for: set[str] = (

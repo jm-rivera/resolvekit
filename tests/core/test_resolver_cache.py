@@ -388,34 +388,32 @@ class TestOversizeQueries:
         assert second.query_text == "hello two"
 
 
-class TestResolveManyInternalDedup:
-    """Pin: same (text, context) pair is resolved once across the batch.
-
-    Counts calls via the runner-level _FakeBackend.call_count rather than
-    mocking Resolver. The dedup loop key is ``(text, id(ctx))`` — two
-    repeats with the same context must hit the runner exactly once.
-    """
+class TestBulkDedup:
+    """Count runner calls for repeated text and context with the cache off."""
 
     def test_repeat_text_same_context_resolves_once(self) -> None:
         resolver, backend = _make_resolver(cache_size=0)  # cache OFF — isolate dedup
         ctx = ResolutionContext()
-        results = resolver._resolve_many_internal(
-            ["Italy", "Italy", "Germany"], context=ctx
+        results = resolver.bulk(
+            values=["Italy", "Italy", "Germany"], to=None, context=ctx
         )
-        assert len(results) == 3
+        assert len(results.source) == 3
         assert backend.call_count == 2
 
-    def test_repeat_text_distinct_context_resolves_twice(self) -> None:
+    def test_repeat_text_resolves_once_per_typed_context(self) -> None:
         resolver, backend = _make_resolver(cache_size=0)
-        ctx_a = ResolutionContext(country="FR")
-        ctx_b = ResolutionContext(country="DE")
-        resolver._resolve_many_internal(["Italy", "Italy"], context=[ctx_a, ctx_b])
-        assert backend.call_count == 2
+        batch = resolver.bulk(
+            values=["Italy"] * 4,
+            to=None,
+            context={"attributes": [{"flag": value} for value in (True, 1, 1.0, True)]},
+        )
+        assert backend.call_count == 3
+        assert batch.source[0] is batch.source[3]
 
     def test_none_context_dedup_uses_shared_default(self) -> None:
         """None context distributes to all rows and deduplicates as a shared default."""
         resolver, backend = _make_resolver(cache_size=0)
-        resolver._resolve_many_internal(["Italy", "Italy", "Italy"], context=None)
+        resolver.bulk(values=["Italy", "Italy", "Italy"], to=None, context=None)
         assert backend.call_count == 1
 
 

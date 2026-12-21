@@ -7,8 +7,6 @@ facade.
 
 from __future__ import annotations
 
-import math
-from numbers import Integral, Real
 from typing import TYPE_CHECKING
 
 from resolvekit.core.engine import RoutingMode
@@ -25,34 +23,6 @@ from resolvekit.core.util.normalization import TextNormalizer
 
 if TYPE_CHECKING:
     from resolvekit.core.engine.interfaces import ResolverBackend
-
-
-def _numeric_to_str(value: int | float) -> str:
-    if isinstance(value, float) and math.isfinite(value) and value == int(value):
-        return str(int(value))
-    return str(value)
-
-
-def coerce_lookup_input(value: object) -> str | None:
-    if value is None or isinstance(value, str):
-        return value
-    if not isinstance(value, bool):
-        if isinstance(value, Integral):
-            return _numeric_to_str(int(value))
-        if isinstance(value, Real):
-            number = float(value)
-            if math.isnan(number):
-                return None
-            return _numeric_to_str(number) if number.is_integer() else str(value)
-    if isinstance(value, (list, tuple)) and value:
-        err = TypeError(
-            "resolve() takes a single string; for bulk lookup use rk.bulk(values=[...])"
-        )
-        setattr(err, "hint", "rk.bulk(values=[...])")  # noqa: B010
-        raise err
-    raise TypeError(
-        f"resolve() text must be a str, int, or float; got {type(value).__name__!r}"
-    )
 
 
 def _auto_routing_domain_error() -> str:

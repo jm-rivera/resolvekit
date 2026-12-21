@@ -1,17 +1,14 @@
-"""Verify QueryPreparer and BatchResolver depend on the
-ResolverBackend protocol and construct without importing the Resolver facade.
-"""
+"""Verify QueryPreparer can use the ResolverBackend protocol on its own."""
 
 from __future__ import annotations
 
-import weakref
 from dataclasses import dataclass, field
 from typing import Any
 
 import pytest
 
-from resolvekit.core.api.batch import BatchResolver
 from resolvekit.core.api.query_prep import QueryPreparer
+from resolvekit.core.api.resolver import Resolver
 from resolvekit.core.engine import PipelineResult, RoutingMode
 from resolvekit.core.model import (
     EntityRecord,
@@ -19,7 +16,6 @@ from resolvekit.core.model import (
     ReasonCode,
     ResolutionContext,
     ResolutionResult,
-    ResolutionResultList,
     ResolutionStatus,
 )
 from resolvekit.core.util.normalization import TextNormalizer
@@ -225,95 +221,59 @@ class TestQueryPreparer:
         _ = mod  # used
 
 
-# ---------------------------------------------------------------------------
-# BatchResolver
-# ---------------------------------------------------------------------------
+class TestBulkResolution:
+    def test_bulk_deduplicates_and_preserves_input_order(self) -> None:
+        runner = _StubRunner()
+        with Resolver(runner=runner, cache_size=0) as resolver:
+            batch = resolver.bulk(values=["Italy", "Germany", "Italy"], to=None)
 
-
-class TestBatchResolver:
-    def _make(self) -> BatchResolver:
-        return BatchResolver(default_timeout=None)
-
-    def _fake_resolve_inner(self, text: str, **kwargs: object) -> ResolutionResult:
-        return ResolutionResult(
-            status=ResolutionStatus.RESOLVED,
-            entity_id=f"entity/{text}",
-            confidence=0.9,
-            reasons=[ReasonCode.FTS_MATCH],
-            query_text=text,
-        )
-
-    class _Sentinel:
-        """Weakref-able sentinel for batch tests."""
-
-    def _explainer_ref_factory(self) -> weakref.ref:
-        sentinel = self._Sentinel()
-        self._sentinel = sentinel  # keep alive
-        return weakref.ref(sentinel)  # type: ignore[return-value]
-
-    def test_resolve_many_deduplicates_same_text(self) -> None:
-        batch = self._make()
-        resolve_calls: list[str] = []
-
-        def tracking_inner(text: str, **kwargs: object) -> ResolutionResult:
-            resolve_calls.append(text)
-            return self._fake_resolve_inner(text)
-
-        results = batch.resolve_many_internal(
-            ["Italy", "Italy", "Germany"],
-            resolve_inner_fn=tracking_inner,
-            explainer_ref_factory=self._explainer_ref_factory,
-        )
-        assert len(results) == 3
-        # Italy resolved once, Germany once — dedup in effect
-        assert resolve_calls.count("Italy") == 1
-        assert resolve_calls.count("Germany") == 1
-
-    def test_resolve_many_preserves_order(self) -> None:
-        batch = self._make()
-        texts = ["Alpha", "Beta", "Gamma"]
-        results = batch.resolve_many_internal(
-            texts,
-            resolve_inner_fn=self._fake_resolve_inner,
-            explainer_ref_factory=self._explainer_ref_factory,
-        )
-        assert [r.entity_id for r in results] == [
-            "entity/Alpha",
-            "entity/Beta",
-            "entity/Gamma",
+        assert [row.entity_id for row in batch.source] == [
+            "entity/Italy",
+            "entity/Germany",
+            "entity/Italy",
         ]
+        assert runner.call_count == 2
+        assert batch.source[0] is batch.source[2]
 
-    def test_resolve_many_returns_resolution_result_list(self) -> None:
-        batch = self._make()
-        results = batch.resolve_many_internal(
-            ["X"],
-            resolve_inner_fn=self._fake_resolve_inner,
-            explainer_ref_factory=self._explainer_ref_factory,
-        )
-        assert isinstance(results, ResolutionResultList)
+    def test_bulk_context_length_mismatch_raises(self) -> None:
+        with (
+            Resolver(runner=_StubRunner()) as resolver,
+            pytest.raises(ValueError, match=r"context\['country'\] length 1 != 2"),
+        ):
+            resolver.bulk(values=["Italy", "Germany"], context={"country": ["IT"]})
 
-    def test_resolve_many_context_length_mismatch_raises(self) -> None:
-        batch = self._make()
-        ctx1 = ResolutionContext()
-        with pytest.raises(ValueError, match="contexts length"):
-            batch.resolve_many_internal(
-                ["A", "B"],
-                context=[ctx1],  # mismatched length
-                resolve_inner_fn=self._fake_resolve_inner,
-                explainer_ref_factory=self._explainer_ref_factory,
-            )
+    def test_bulk_negative_default_timeout_raises(self) -> None:
+        with (
+            Resolver(runner=_StubRunner(), default_timeout=-1.0) as resolver,
+            pytest.raises(ValueError, match="timeout must be positive"),
+        ):
+            resolver.bulk(values=["Italy"])
 
-    def test_resolve_many_negative_timeout_raises(self) -> None:
-        batch = self._make()
-        with pytest.raises(ValueError, match="timeout must be positive"):
-            batch.resolve_many_internal(
-                ["A"],
-                timeout=-1.0,
-                resolve_inner_fn=self._fake_resolve_inner,
-                explainer_ref_factory=self._explainer_ref_factory,
-            )
+    def test_bulk_retries_after_timeout_then_reuses_success(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        runner = _StubRunner()
+        with Resolver(runner=runner, cache_size=0, default_timeout=10.0) as resolver:
+            resolve_inner = resolver._resolve_inner
+            attempts = 0
 
-    def test_no_resolver_in_batch_dependencies(self) -> None:
-        """BatchResolver must be constructable without importing Resolver."""
-        batch = self._make()
-        assert batch is not None
+            def timeout_once(text: str, **options: Any) -> ResolutionResult:
+                nonlocal attempts
+                attempts += 1
+                if attempts == 1:
+                    return ResolutionResult(
+                        status=ResolutionStatus.ERROR,
+                        query_text=text,
+                        reasons=(ReasonCode.TIMEOUT,),
+                    )
+                return resolve_inner(text, **options)
+
+            monkeypatch.setattr(resolver, "_resolve_inner", timeout_once)
+            batch = resolver.bulk(values=["Italy"] * 3, to=None, on_error="null")
+
+        assert attempts == 2
+        assert batch.values[0] is None
+        assert batch.source[0].status is ResolutionStatus.ERROR
+        assert batch.source[0].reasons == (ReasonCode.TIMEOUT,)
+        assert batch.source[1].entity_id == "entity/Italy"
+        assert batch.source[1] is batch.source[2]

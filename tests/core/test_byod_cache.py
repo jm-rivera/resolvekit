@@ -26,6 +26,7 @@ from resolvekit.core.byod.cache import (
 )
 from resolvekit.core.byod.intake import RecordSchema
 from resolvekit.core.datapack import PackContent
+from resolvekit.core.errors import OverlayConstraintError
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -167,7 +168,7 @@ def test_augment_checks_parent_generation_after_reopen(
             return original_reopen(**kwargs)
 
         monkeypatch.setattr(Resolver, "from_datapacks", classmethod(reopen))
-        with pytest.raises(ValueError, match="changed since verification"):
+        with pytest.raises(OverlayConstraintError, match="ordered base content"):
             base.augment(
                 [{"sku": "CF17", "alias": "Sunbird"}],
                 link_on=["sku"],

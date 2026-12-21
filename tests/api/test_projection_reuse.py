@@ -125,3 +125,19 @@ def test_pack_qualified_exports_for_shared_ids(tmp_path):
             ("same/0", "geo", "GL"),
             ("same/0", "org", "OL"),
         ]
+
+
+@pytest.mark.parametrize("first", [None, []])
+def test_unscoped_and_empty_scope_keep_distinct_exact_decisions(first):
+    with Resolver.from_modules(
+        module_ids=["geo.countries", "org.providers"], warm=False
+    ) as r:
+        for scope in (first, None, [], None):
+            expected = "country/DEU" if scope is None else None
+            assert r.resolve_id("DEU", from_system="iso3", domain=scope) == expected
+            assert (
+                r.bulk(values=["DEU"], from_system="iso3", domain=scope)
+                .source[0]
+                .entity_id
+                == expected
+            )

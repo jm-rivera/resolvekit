@@ -4,13 +4,14 @@ import logging
 import threading
 import time
 import weakref
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from datetime import date, datetime
 from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast, overload
 
 if TYPE_CHECKING:
+    from resolvekit.core.api._byod import AugmentPrep
     from resolvekit.core.api.diagnostics import _DiagnosticsNamespace
     from resolvekit.core.api.info import ResolverInfo
     from resolvekit.core.api.output_view import OutputView
@@ -21,7 +22,6 @@ if TYPE_CHECKING:
     from resolvekit.core.store import EntityStore
 
 from resolvekit.core.api._pivot import pivot_entities, validate_scalar_pivot
-from resolvekit.core.api.batch import BatchResolver
 from resolvekit.core.api.cache import _QueryCache
 from resolvekit.core.api.code_lookup import CodeLookup, code_collision_error
 from resolvekit.core.api.containment_api import ContainmentAPI
@@ -40,7 +40,7 @@ from resolvekit.core.api.output_spec import (
     apply_resolved_output,
     compile_output_spec,
 )
-from resolvekit.core.api.query_prep import QueryPreparer, coerce_lookup_input
+from resolvekit.core.api.query_prep import QueryPreparer
 from resolvekit.core.api.resolve_flow import ResolveFlow
 from resolvekit.core.api.suggest_flow import SuggestFlow
 from resolvekit.core.datapack import DataPackMetadata, LoadedDataPack
@@ -69,13 +69,13 @@ from resolvekit.core.model import (
     ReasonCode,
     ResolutionContext,
     ResolutionResult,
-    ResolutionResultList,
     ResolutionStatus,
 )
 from resolvekit.core.model.entity_attributes import KNOWN_PIVOTS, validate_pivot_target
 from resolvekit.core.model.name_grammar import parse_name_grammar
 from resolvekit.core.module_registry import list_available_modules
 from resolvekit.core.store.sqlite import SQLiteTuning
+from resolvekit.core.util.lookup_input import coerce_lookup_input
 from resolvekit.core.util.normalization import (
     NormalizationProfile,
     TextNormalizer,
@@ -303,9 +303,11 @@ class Resolver:
         self._default_timeout = default_timeout
         self._confidence_threshold = confidence_threshold
         self._sentinel_blocklist = sentinel_blocklist
-        # sqlite_tuning kwarg accepted for parity with from_*; not consumed
-        # here because the runner is passed in pre-built.
-        del sqlite_tuning
+        # Augmented resolvers use independent handles with the same options.
+        self._sqlite_tuning = sqlite_tuning
+        self._warm_on_init = warm
+        self._trace_option: bool | TraceSink = False
+        self._cache_size = cache_size
         # Apply confidence_threshold override to all loaded pack decision policies.
         if confidence_threshold is not None:
             self._apply_confidence_threshold_override(confidence_threshold)
@@ -330,7 +332,6 @@ class Resolver:
         self._code_lookup = CodeLookup(runner=runner)
         self._group_api = GroupAPI(runner=runner)
         self._containment_api = ContainmentAPI(runner=runner)
-        self._batch_resolver = BatchResolver(default_timeout=default_timeout)
         self._resolve_flow = ResolveFlow(
             runner=runner,
             query_preparer=self._query_preparer,
@@ -340,7 +341,9 @@ class Resolver:
         # Compile the default output spec now that collaborators (and thus
         # code_systems()) are available.  Store the raw args too so bulk()
         # can recompile with a per-call on_missing override cheaply.
-        self._default_to_raw = default_to
+        self._default_to_raw = (
+            default_to.copy() if isinstance(default_to, list) else default_to
+        )
         self._on_missing_raw = on_missing
         self._output_spec: OutputSpec | None = (
             compile_output_spec(
@@ -359,28 +362,28 @@ class Resolver:
             default_output_spec=self._output_spec,
         )
 
-        # Background warm-up: pre-build lazily-constructed source indexes so
-        # the first fuzzy/symspell query does not pay the build cost inline.
         if warm:
-            runner_warm = getattr(self._runner, "warm", None)
-            if callable(runner_warm):
+            self._start_background_warmup()
 
-                def _warm_runner() -> None:
-                    try:
-                        runner_warm()
-                    except Exception:
-                        logger.debug(
-                            "Background warm-up raised an exception; "
-                            "sources will build lazily on first use.",
-                            exc_info=True,
-                        )
+    def _start_background_warmup(self) -> None:
+        """Start lazy index builds once the resolver is ready for use."""
+        self._warm_on_init = True
+        runner_warm = getattr(self._runner, "warm", None)
+        if not callable(runner_warm):
+            return
 
-                t = threading.Thread(
-                    target=_warm_runner,
-                    name="resolvekit-warm",
-                    daemon=True,
+        def _warm_runner() -> None:
+            try:
+                runner_warm()
+            except Exception:
+                logger.debug(
+                    "Background warm-up failed. Sources will build lazily on first use.",
+                    exc_info=True,
                 )
-                t.start()
+
+        threading.Thread(
+            target=_warm_runner, name="resolvekit-warm", daemon=True
+        ).start()
 
     def _apply_confidence_threshold_override(self, value: float) -> None:
         """Set confidence_threshold on every pack's decision policy.
@@ -2164,32 +2167,6 @@ class Resolver:
             timeout=timeout,
         )
 
-    def _resolve_many_internal(
-        self,
-        texts: list[str],
-        *,
-        domain: str | list[str] | None = None,
-        context: ResolutionContext | Sequence[ResolutionContext | None] | None = None,
-        include_entity: bool = False,
-        timeout: float | None = None,
-    ) -> ResolutionResultList:
-        """Resolve multiple texts — internal bulk path used by ``bulk()``.
-
-        Runs a serial loop with per-batch deduplication.  Identical
-        ``(text, context)`` pairs are resolved once and reused.
-        """
-        if self._closed:
-            raise RuntimeError("Resolver has been closed")
-        return self._batch_resolver.resolve_many_internal(
-            texts,
-            domain=domain,
-            context=context,
-            include_entity=include_entity,
-            timeout=timeout,
-            resolve_inner_fn=self._resolve_inner,
-            explainer_ref_factory=lambda: weakref.ref(self),
-        )
-
     def bulk(
         self,
         *,
@@ -2409,7 +2386,7 @@ class Resolver:
         _validate_confidence_threshold(confidence_threshold)
         self._validate_parse_domain(domain)
 
-        from resolvekit.core.api.bulk import _detect_input_kind
+        from resolvekit.core.api._bulk_native import _detect_input_kind
         from resolvekit.core.parse._pivot import apply_to_pivot, coerce_to_str_list
         from resolvekit.core.parse.engine import parse_bulk_rows
         from resolvekit.core.parse.result import ParseResult
@@ -2830,7 +2807,10 @@ class Resolver:
             ValueError: If *name* is missing or a *codes* column does not exist
                 in the records.
         """
-        from resolvekit.core.api._byod import prepare_standalone_pack
+        from resolvekit.core.api._byod import (
+            cleanup_failed_open,
+            prepare_standalone_pack,
+        )
 
         outcome = prepare_standalone_pack(
             data=data,
@@ -2845,12 +2825,21 @@ class Resolver:
             cache=cache,
         )
 
-        return cls.from_datapacks(
-            datapack_paths=[outcome.pack_dir],
-            domains=[domain],
-            warm=warm,
-            **resolver_kwargs,
-        )
+        with cleanup_failed_open(outcome.pack_dir, cache=cache):
+            # A failed open must be able to delete private files immediately.
+            resolver = cls.from_datapacks(
+                datapack_paths=[outcome.pack_dir],
+                domains=[domain],
+                warm=False,
+                **resolver_kwargs,
+            )
+            if warm:
+                try:
+                    resolver._start_background_warmup()
+                except BaseException:
+                    resolver.close()
+                    raise
+            return resolver
 
     @overload
     def augment(
@@ -2859,7 +2848,7 @@ class Resolver:
         *,
         link_on: list[str],
         columns: "dict[str, str] | None" = None,
-        add_codes: "list[str] | None" = None,
+        add_codes: "list[str] | dict[str, str] | None" = None,
         add_aliases: "str | list[str] | None" = None,
         add_attrs: "list[str] | Literal['rest'] | None" = None,
         on_miss: "Literal['mint', 'skip', 'error']" = "skip",
@@ -2875,7 +2864,7 @@ class Resolver:
         *,
         link_on: list[str],
         columns: "dict[str, str] | None" = None,
-        add_codes: "list[str] | None" = None,
+        add_codes: "list[str] | dict[str, str] | None" = None,
         add_aliases: "str | list[str] | None" = None,
         add_attrs: "list[str] | Literal['rest'] | None" = None,
         on_miss: "Literal['mint', 'skip', 'error']" = "skip",
@@ -2890,7 +2879,7 @@ class Resolver:
         *,
         link_on: list[str],
         columns: "dict[str, str] | None" = None,
-        add_codes: "list[str] | None" = None,
+        add_codes: "list[str] | dict[str, str] | None" = None,
         add_aliases: "str | list[str] | None" = None,
         add_attrs: "list[str] | Literal['rest'] | None" = None,
         on_miss: "Literal['mint', 'skip', 'error']" = "skip",
@@ -2900,15 +2889,15 @@ class Resolver:
     ) -> "Resolver | AugmentResult":
         """Attach extra codes, aliases, or attributes to this resolver's base entities.
 
-        Builds an OVERLAY pack by linking each row to an existing entity via the
-        ordered ``link_on`` systems, then composing a new resolver from the
-        original base plus the overlay.  The original resolver is unchanged.
+        Links each row against the visible catalogue, then creates a resolver
+        with a verified overlay and fresh query caches.
 
         ``data`` is positional — consistent with the rest of the BYOD/resolve
         surface.
 
-        ``"name"`` in *link_on* is a strategy sentinel meaning "match by exact
-        normalised canonical name"; it is not a column reference.
+        ``"name"`` in *link_on* matches exact stored names and aliases. The
+        input label comes from ``columns["name"]`` or the ordinary ``name``
+        field, with a sole supplied alias as a fallback for legacy rows.
 
         *namespace* is used only when ``on_miss="mint"``; it prefixes newly
         minted entity IDs.  When unset, the base domain is used.
@@ -2920,15 +2909,15 @@ class Resolver:
                 ``self.code_systems()``.  Empty list is rejected (use
                 :meth:`from_records` to stand up a standalone pack).
             columns: Role/system → column-name override for the record schema.
-            add_codes: Code-column names to add to linked/minted entities. To
-                map a logical system name to a differently-named column, pass
-                ``columns={"<system>": "<column>"}``.
+            add_codes: Code columns to write. A dict maps systems to output
+                columns independently from the lookup columns in ``columns``.
             add_aliases: Alias column name(s) to add.
             add_attrs: Attribute columns to add, or ``"rest"`` for all
                 unlisted columns.
             on_miss: Behaviour for rows that do not link —
                 ``"skip"`` (default, drops the row),
-                ``"mint"`` (creates a new entity under *namespace*),
+                ``"mint"`` (creates a new entity after an evaluated miss with
+                a usable label),
                 ``"error"`` (raises ``ValueError``).
             namespace: Entity-ID prefix for minted rows.  Required when
                 ``on_miss="mint"`` and the default domain prefix is not
@@ -2959,7 +2948,7 @@ class Resolver:
         if self._closed:
             raise RuntimeError("Resolver has been closed")
 
-        from resolvekit.core.api._byod import prepare_augment_pack
+        from resolvekit.core.api._byod import cleanup_failed_open, prepare_augment_pack
         from resolvekit.core.byod.result import AugmentResult
 
         prep = prepare_augment_pack(
@@ -2974,35 +2963,11 @@ class Resolver:
             cache=cache,
             loaded_modules=self._loaded_modules,
             loaded_overlays=self._loaded_overlays,
-            available_systems=self.code_systems(),
+            store_for_domain=self.store_for_domain,
         )
 
-        # Compose a new resolver: base dirs + prior overlay dirs + new overlay dir.
-        # Prior overlays appear before the new overlay so composition order is
-        # oldest-first, newest-last (highest precedence).
-        source_packs = [*self._loaded_modules[prep.domain], *self._loaded_overlays]
-        new_resolver = None
-        try:
-            for pack in source_packs:
-                pack.assert_unchanged()
-            new_resolver = type(self).from_datapacks(
-                datapack_paths=[
-                    *prep.base_dirs,
-                    *prep.prior_overlay_dirs,
-                    prep.outcome.pack_dir,
-                ],
-                domains=[prep.domain],
-            )
-            for pack in source_packs:
-                pack.assert_unchanged()
-        except BaseException:
-            if new_resolver is not None:
-                new_resolver.close()
-            if not cache:
-                import shutil
-
-                shutil.rmtree(prep.outcome.pack_dir, ignore_errors=True)
-            raise
+        with cleanup_failed_open(prep.outcome.pack_dir, cache=cache):
+            new_resolver = self._open_augmented(prep)
 
         if return_report:
             return AugmentResult(
@@ -3014,3 +2979,54 @@ class Resolver:
                 errors=prep.outcome.errors,
             )
         return new_resolver
+
+    def _open_augmented(self, prep: "AugmentPrep") -> "Resolver":
+        """Reopen the original catalogue with one extra layer and fresh caches."""
+        output = prep.outcome.verified_pack
+        if output is None:
+            raise ValueError("Augmentation requires a verified output pack")
+        expected = [
+            *self._loaded_modules[prep.domain],
+            *(pack for pack in self._loaded_overlays if pack.pack_id == prep.domain),
+            output,
+        ]
+        for pack in expected:
+            pack.assert_unchanged()
+        child = type(self).from_datapacks(
+            datapack_paths=[
+                *prep.base_dirs,
+                *prep.prior_overlay_dirs,
+                prep.outcome.pack_dir,
+            ],
+            domains=[prep.domain],
+            routing_mode=self._routing_mode or RoutingMode.AUTO,
+            trace=self._trace_option,
+            normalizer=self._normalizer,
+            max_query_length=self._max_query_length,
+            cache_size=self._cache_size,
+            sqlite_tuning=self._sqlite_tuning,
+            default_timeout=self._default_timeout,
+            confidence_threshold=self._confidence_threshold,
+            sentinel_blocklist=self._sentinel_blocklist,
+            default_to=self._default_to_raw,
+            on_missing=self._on_missing_raw,
+            warm=False,
+        )
+        try:
+            for pack in expected:
+                pack.assert_unchanged()
+            reopened = [
+                *child._loaded_modules[prep.domain],
+                *child._loaded_overlays,
+            ]
+            if [p.content for p in reopened] != [p.content for p in expected]:
+                raise ValueError(
+                    "The catalogue changed while opening the augmented resolver"
+                )
+            # Validation can still reject the newly opened files. Start readers last.
+            if self._warm_on_init:
+                child._start_background_warmup()
+        except BaseException:
+            child.close()
+            raise
+        return child

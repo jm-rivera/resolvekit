@@ -18,9 +18,9 @@ import os
 import shutil
 import sqlite3
 import tempfile
-import weakref
+from contextlib import closing
 from pathlib import Path
-from queue import Empty, Queue
+from uuid import uuid4
 
 from resolvekit.core.config import get_cache_dir
 from resolvekit.core.datapack import LoadedDataPack
@@ -81,28 +81,10 @@ class TemporarySQLiteEntityStore(SQLiteEntityStore):
         super().__init__(
             db_path, tuning=tuning, snapshot=SQLiteSnapshot.capture(Path(db_path))
         )
-        # Drive cleanup through one finalizer so the connection pool is always
-        # drained before the directory is removed — on the garbage-collection
-        # and interpreter-exit paths, not only an explicit close(). An open
-        # SQLite handle blocks directory removal on Windows (WinError 32), so a
-        # bare TemporaryDirectory, whose own finalizer can rmtree while the pool
-        # is still open, races that ordering and fails there.
-        self._finalizer = weakref.finalize(self, _cleanup, self._pool, str(temp_dir))
-
-    def close(self) -> None:
-        super().close()
-        self._finalizer()
-
-
-def _cleanup(pool: Queue[sqlite3.Connection], temp_dir: str) -> None:
-    """Close any pooled connections, then remove the temporary directory."""
-    while True:
-        try:
-            conn = pool.get_nowait()
-        except Empty:
-            break
-        conn.close()
-    shutil.rmtree(temp_dir, ignore_errors=True)
+        # On Windows the last SQLite handle must close before removing files.
+        # Capture only the path, so the pool finalizer cannot retain the store.
+        directory = Path(temp_dir)
+        self._pool.on_drained = lambda: shutil.rmtree(directory, ignore_errors=True)
 
 
 # ---------------------------------------------------------------------------
@@ -139,6 +121,20 @@ def _cache_path_for_key(cache_key: str) -> Path:
     return _composed_cache_dir() / cache_key / "entities.sqlite"
 
 
+def _cached_snapshot(cache_path: Path) -> SQLiteSnapshot | None:
+    """Distinguish a missing or corrupt entry from a transient open failure."""
+    try:
+        manifest = json.loads(
+            cache_path.with_name("cache.json").read_text(encoding="utf-8")
+        )
+        snapshot = SQLiteSnapshot.capture(cache_path)
+    except (FileNotFoundError, json.JSONDecodeError, UnicodeDecodeError):
+        return None
+    if manifest != {"key": cache_path.parent.name, "sqlite": snapshot.digest}:
+        return None
+    return snapshot
+
+
 def _try_open_cached(
     cache_path: Path,
     *,
@@ -147,12 +143,9 @@ def _try_open_cached(
     if not cache_path.parent.exists():
         return None
     try:
-        manifest = json.loads(
-            cache_path.with_name("cache.json").read_text(encoding="utf-8")
-        )
-        snapshot = SQLiteSnapshot.capture(cache_path)
-        if manifest != {"key": cache_path.parent.name, "sqlite": snapshot.digest}:
-            raise ValueError(f"Invalid composition cache manifest: {cache_path.parent}")
+        snapshot = _cached_snapshot(cache_path)
+        if snapshot is None:
+            return None
         return PersistentSQLiteEntityStore(cache_path, tuning=tuning, snapshot=snapshot)
     except (OSError, ValueError, sqlite3.Error) as exc:
         logger.debug("Ignoring invalid composition cache at %s: %s", cache_path, exc)
@@ -204,6 +197,33 @@ def _build_composed_db(
         raise
 
 
+def _quarantine_corrupt_entry(cache_path: Path) -> None:
+    """Make room for a rebuild without displacing another publisher's valid entry."""
+    directory = cache_path.parent
+    if directory.is_symlink() or cache_path.is_symlink():
+        return
+    # SQLite releases the advisory write lock even on process death. Keep the
+    # empty file separate from the directory being moved. Never wait for a peer.
+    with closing(
+        sqlite3.connect(directory.with_suffix(".repair-lock"), timeout=0)
+    ) as lock:
+        lock.execute("BEGIN IMMEDIATE")
+        # The previous publisher may have finished while we built the replacement.
+        # Only move a confirmed invalid, inactive cache. Preserve it for inspection.
+        if not directory.is_dir() or any(
+            sidecar.stat().st_size for sidecar in directory.glob("entities.sqlite-*")
+        ):
+            return
+        try:
+            if _cached_snapshot(cache_path) is not None:
+                return
+        except ValueError:
+            return  # Snapshot changed during verification.
+        backup = directory.with_suffix(f".invalid-{uuid4().hex}")
+        directory.rename(backup)
+        logger.warning("Moved corrupt composition cache to %s", backup)
+
+
 def _write_to_cache_atomically(
     src_db_path: Path,
     cache_path: Path,
@@ -225,6 +245,12 @@ def _write_to_cache_atomically(
         )
         for pack in loaded_packs:
             pack.assert_unchanged()
+        if final_dir.is_dir():
+            try:
+                _quarantine_corrupt_entry(cache_path)
+            except sqlite3.Error as exc:
+                logger.debug("Composition repair unavailable: %s", exc)
+                return
         try:
             os.replace(staging_dir, final_dir)
         except OSError:

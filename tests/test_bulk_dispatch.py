@@ -16,7 +16,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from resolvekit.core.api.bulk import _bulk_dispatch, _detect_input_kind
+from resolvekit.core.api._bulk_native import _detect_input_kind
+from resolvekit.core.api.bulk import _bulk_dispatch
 from resolvekit.core.model.bulk_result import BulkResult
 from resolvekit.core.model.result import ReasonCode, ResolutionResult, ResolutionStatus
 from tests.bulk_stub import mock_resolver as _mock_resolver
@@ -564,3 +565,40 @@ def test_bulk_result_to_list_returns_pivot_values():
     )
     assert isinstance(out, BulkResult)
     assert len(out.to_list()) == 2
+
+
+@pytest.mark.parametrize("output", ["record", "frame"])
+def test_kept_error_value_is_not_inspected_again(output, geo_test_datapack):
+    from resolvekit import Resolver
+
+    class InvalidInput:
+        @property
+        def __class__(self):
+            raise RuntimeError("cannot inspect input")
+
+    original = InvalidInput()
+    with Resolver.from_datapacks(
+        datapack_paths=[geo_test_datapack], warm=False
+    ) as resolver:
+        result = resolver.bulk(
+            values=[original], output=output, to=None, on_error="keep"
+        )
+    assert result.source[0].status is ResolutionStatus.ERROR
+    assert result.values[0]["value"] is original
+
+
+@pytest.mark.parametrize("output", ["record", "frame"])
+def test_repeated_rows_share_decisions_but_have_independent_records(
+    output, geo_test_datapack
+):
+    from resolvekit import Resolver
+
+    with Resolver.from_datapacks(
+        datapack_paths=[geo_test_datapack], warm=False
+    ) as resolver:
+        result = resolver.bulk(values=["United States"] * 2, output=output, to=None)
+    assert result.source[0] is result.source[1]
+    first, second = result.values
+    assert first == second
+    first["value"] = "changed"
+    assert second["value"] == "country/USA"

@@ -241,13 +241,13 @@ class TestMultiPackIntegration:
         assert result.status == ResolutionStatus.RESOLVED
         assert result.entity_id == "country/USA"
 
-    def test_resolve_many_mixed_domains(self, multi_test_datapacks):
+    def test_bulk_mixed_domains(self, multi_test_datapacks):
         from resolvekit.core.api import Resolver
         from resolvekit.core.model import ResolutionStatus
 
         resolver = Resolver.from_datapacks(datapack_paths=multi_test_datapacks)
 
-        results = list(resolver._resolve_many_internal(["US", "EU", "Paris"]))
+        results = resolver.bulk(values=["US", "EU", "Paris"], to=None).source
 
         assert len(results) == 3
         # US should resolve to geo

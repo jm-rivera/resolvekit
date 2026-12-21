@@ -325,7 +325,8 @@ class BulkResult:
         Each unique ``query_text`` that is AMBIGUOUS or NO_MATCH gets one row.
         Rows are deduped: a value that appears multiple times in ``source``
         produces a single review row.  RESOLVED and ERROR rows are omitted.
-        ``query_text=None`` rows are skipped (can't key them).
+        Rows explicitly ignored by a crosswalk and rows with ``query_text=None``
+        are omitted as well.
 
         The file always includes the header even when there are zero hard cases
         (header-only file, no error raised).
@@ -351,6 +352,8 @@ class BulkResult:
         seen: set[str] = set()
         rows: list[dict[str, Any]] = []
         for r in self.source:
+            if r._explanation_source == "crosswalk_ignore":
+                continue
             if r.status not in (ResolutionStatus.AMBIGUOUS, ResolutionStatus.NO_MATCH):
                 continue
             qt = r.query_text

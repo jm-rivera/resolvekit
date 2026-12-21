@@ -540,7 +540,9 @@ def test_pack_open_keeps_a_legacy_relation_expiration(tmp_path: Path) -> None:
     assert db_path.read_bytes() == data
 
 
+@pytest.mark.parametrize("damage_first", [False, True])
 def test_concurrent_builds_do_not_corrupt_cache(
+    damage_first: bool,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -563,6 +565,13 @@ def test_concurrent_builds_do_not_corrupt_cache(
             entity_rows=[("e/B", "geo.x", "Beta")],
         )
     )
+
+    if damage_first:
+        with closing(
+            compose_base_module_store(domain="geo", loaded_packs=[pack_a, pack_b])
+        ) as initial:
+            damaged = initial._db_path
+        damaged.write_bytes(b"broken")
 
     stores: list[SQLiteEntityStore] = []
     errors: list[Exception] = []
@@ -598,6 +607,10 @@ def test_concurrent_builds_do_not_corrupt_cache(
 
     cache_path = _cache_path_for_key(_compose_cache_key("geo", [pack_a, pack_b]))
     assert cache_path.exists()
+    if damage_first:
+        assert cache_path == damaged
+        assert cache_path.read_bytes() != b"broken"
+        assert len(list(cache_path.parent.parent.glob("*.invalid-*"))) == 1
 
 
 @pytest.mark.skipif(
@@ -648,3 +661,60 @@ def test_compose_falls_back_to_temp_store_when_cache_unwritable(
 
 
 from resolvekit.core.store.sqlite import SQLiteEntityStore  # noqa: E402
+
+
+@pytest.mark.parametrize("damage", ["db", "manifest", "missing"])
+def test_corrupt_composition_is_repaired_once(tmp_path, monkeypatch, damage):
+    from resolvekit.core.store import composed_sqlite
+
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))
+    packs = [
+        DataPackLoader().load(
+            _make_datapack(
+                tmp_path / name,
+                module_id=f"geo.{name}",
+                entity_rows=[(f"e/{name}", "geo.x", name)],
+            )
+        )
+        for name in ("alpha", "beta")
+    ]
+
+    def open_store():
+        return compose_base_module_store(domain="geo", loaded_packs=packs)
+
+    with closing(open_store()) as store:
+        path = store._db_path
+    manifest = path.with_name("cache.json")
+    if damage == "db":
+        path.write_bytes(b"damaged")
+    elif damage == "manifest":
+        manifest.write_text("{", encoding="utf-8")
+    else:
+        manifest.unlink()
+
+    # A live journal prevents quarantine. An empty, finalized one permits it.
+    journal = path.with_name("entities.sqlite-wal")
+    journal.write_bytes(b"active")
+    with closing(open_store()) as busy:
+        assert isinstance(busy, TemporarySQLiteEntityStore)
+    journal.write_bytes(b"")
+
+    # A busy repair never delays readers or moves the entry under its owner.
+    with closing(sqlite3.connect(path.parent.with_suffix(".repair-lock"))) as peer:
+        peer.execute("BEGIN IMMEDIATE")
+        with closing(open_store()) as temporary:
+            assert isinstance(temporary, TemporarySQLiteEntityStore)
+            assert temporary.lookup_name_exact("beta") == ["e/beta"]
+        assert not list(path.parent.parent.glob("*.invalid-*"))
+
+    with closing(open_store()) as repaired:
+        assert isinstance(repaired, PersistentSQLiteEntityStore)
+        assert repaired._db_path == path
+        assert repaired.lookup_name_exact("beta") == ["e/beta"]
+
+    def unexpected_rebuild(**kwargs):
+        pytest.fail("the repaired cache should serve subsequent requests")
+
+    monkeypatch.setattr(composed_sqlite, "_build_composed_db", unexpected_rebuild)
+    with closing(open_store()) as reopened:
+        assert reopened.lookup_name_exact("alpha") == ["e/alpha"]

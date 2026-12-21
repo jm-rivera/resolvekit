@@ -1,0 +1,32 @@
+"""Convert public lookup values and numeric catalogue codes to consistent text."""
+
+from numbers import Real
+from typing import SupportsInt, cast
+
+
+def _numeric_to_str(value: Real | int | float) -> str:
+    """Canonicalize integral values without narrowing high-precision inputs."""
+    try:
+        integer = int(cast(SupportsInt, value))
+        if value == integer:
+            return str(integer)
+    except (ValueError, OverflowError):
+        # Infinity or an extended float beyond Python's integer digit limit.
+        pass
+    return str(value)
+
+
+def coerce_lookup_input(value: object) -> str | None:
+    if value is None or isinstance(value, str):
+        return value
+    if isinstance(value, Real) and not isinstance(value, bool):
+        return None if value != value else _numeric_to_str(value)  # noqa: PLR0124 - NaN without narrowing
+    if isinstance(value, (list, tuple)) and value:
+        err = TypeError(
+            "resolve() takes a single string; for bulk lookup use rk.bulk(values=[...])"
+        )
+        setattr(err, "hint", "rk.bulk(values=[...])")  # noqa: B010
+        raise err
+    raise TypeError(
+        f"resolve() text must be a str, int, or float; got {type(value).__name__!r}"
+    )

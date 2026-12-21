@@ -1,24 +1,29 @@
-"""BYOD prep helpers — free functions for standalone and overlay pack preparation.
-
-``prepare_standalone_pack`` and ``prepare_augment_pack`` own the imperative
-schema-prep work that does not belong in the Resolver facade.  Both functions
-take explicit arguments; the facade methods keep their overloads/signatures and
-delegate the prep step here.
-
-``_infer_augment_schema`` is a pure helper that derives ``name_col`` and
-``all_codes_raw`` from the augment keyword args. It is intentionally
-``_``-prefixed and lives in this ``_``-prefixed module; it is not re-exported
-from any ``__all__``.
-"""
+"""Prepare standalone and overlay BYOD packs for the resolver."""
 
 from __future__ import annotations
 
+import shutil
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 if TYPE_CHECKING:
     from resolvekit.core.byod.build import ByodBuildOutcome
+    from resolvekit.core.datapack import LoadedDataPack
+    from resolvekit.core.store.interface import EntityStore
+
+
+@contextmanager
+def cleanup_failed_open(pack_dir: Path, *, cache: bool) -> Iterator[None]:
+    """Discard a private build if opening fails. Cached packs may be shared."""
+    try:
+        yield
+    except BaseException:
+        if not cache:
+            shutil.rmtree(pack_dir, ignore_errors=True)
+        raise
 
 
 # ---------------------------------------------------------------------------
@@ -44,78 +49,6 @@ class AugmentPrep:
     base_dirs: list[Path]
     prior_overlay_dirs: list[Path]
     domain: str
-
-
-# ---------------------------------------------------------------------------
-# _infer_augment_schema
-# ---------------------------------------------------------------------------
-
-
-def _infer_augment_schema(
-    *,
-    link_on: list[str],
-    add_aliases: str | list[str] | None,
-    add_codes: list[str] | dict[str, str] | None,
-) -> tuple[str | list[str], list[str] | None]:
-    """Derive ``name_col`` and ``all_codes_raw`` for an augment schema resolution.
-
-    The name column for overlay rows is not the canonical-name column (overlays
-    don't carry one); instead it is inferred from ``add_aliases`` or from the
-    first non-sentinel entry in ``link_on``.  The code schema merges link_on
-    code systems with ``add_codes``.
-
-    Args:
-        link_on: Ordered list of systems to try for linking (may include the
-            sentinel ``"name"`` meaning "match by normalised canonical name").
-        add_aliases: Alias column name(s) to add.  When present, the first
-            alias column doubles as the schema's name proxy.
-        add_codes: Code columns to add.  ``list`` form → system name equals
-            column name; ``dict`` form → ``{system: column}``.
-
-    Returns:
-        A 2-tuple ``(name_col, all_codes_raw)`` suitable for passing to
-        ``RecordSchema.resolve``.
-
-    Raises:
-        ValueError: When ``link_on == ["name"]`` and neither ``add_aliases``
-            nor ``add_codes`` is provided — there is no way to identify a
-            name-proxy column for the schema.
-    """
-    # Guard: link_on=["name"] with nothing to infer a name column from.
-    if link_on == ["name"] and not add_aliases and not add_codes:
-        raise ValueError(
-            "link_on=['name'] requires add_aliases or add_codes to identify "
-            "which column holds the name value.  Pass add_aliases=['<col>'] "
-            "to specify the alias column, or add an explicit code column via "
-            "add_codes= so the schema resolver can infer the name role."
-        )
-
-    name_col: str | list[str]
-    if add_aliases:
-        name_cols = [add_aliases] if isinstance(add_aliases, str) else list(add_aliases)
-        name_col = name_cols[0] if len(name_cols) == 1 else name_cols
-    else:
-        non_sentinel = [s for s in link_on if s != "name"]
-        if non_sentinel:
-            name_col = non_sentinel[0]
-        else:
-            # link_on=["name"] + add_codes present (guarded above: add_codes must be set).
-            assert add_codes, "guarded above: add_codes must be set here"
-            first_code = (
-                next(iter(add_codes)) if isinstance(add_codes, dict) else add_codes[0]
-            )
-            name_col = first_code
-
-    # Build the merged code schema: link_on code entries + add_codes.
-    code_list: list[str] = [s for s in link_on if s != "name"]
-    if add_codes:
-        if isinstance(add_codes, dict):
-            code_list.extend(add_codes.keys())
-        else:
-            code_list.extend(add_codes)
-    all_codes_raw: list[str] | None = code_list if code_list else None
-
-    return name_col, all_codes_raw
 
 
 # ---------------------------------------------------------------------------
@@ -226,6 +159,27 @@ def prepare_standalone_pack(
 # ---------------------------------------------------------------------------
 
 
+def _augment_name_fallback(
+    link_on: list[str],
+    add_aliases: str | list[str] | None,
+    add_codes: list[str] | dict[str, str] | None,
+) -> list[str]:
+    """Return the column that names a row when its ``name`` column is empty.
+
+    The first alias column comes first, then the first linked code system,
+    then the first added code column. An alias column holding several values
+    names the row with its first non-empty value.
+    """
+    if add_aliases:
+        return [add_aliases if isinstance(add_aliases, str) else add_aliases[0]]
+    linked_codes = [system for system in link_on if system != "name"]
+    if linked_codes:
+        return linked_codes[:1]
+    if isinstance(add_codes, dict):
+        return list(add_codes.values())[:1]
+    return list(add_codes or ())[:1]
+
+
 def prepare_augment_pack(
     *,
     data: Any,
@@ -237,49 +191,11 @@ def prepare_augment_pack(
     on_miss: Literal["mint", "skip", "error"],
     namespace: str | None,
     cache: bool,
-    loaded_modules: dict[str, list[Any]],
-    loaded_overlays: list[Any],
-    available_systems: frozenset[str],
+    loaded_modules: dict[str, list[LoadedDataPack]],
+    loaded_overlays: list[LoadedDataPack],
+    store_for_domain: Callable[[str], EntityStore],
 ) -> AugmentPrep:
-    """Build an overlay BYOD pack from user-supplied records.
-
-    Owns namespace validation, empty-``link_on`` guard, link_on-vs-code_systems
-    validation, single-domain resolution from ``loaded_modules``,
-    base-dir/base-identity assembly, ``read_records``, schema inference,
-    ``RecordSchema.resolve``, and ``build_byod_pack`` for ``pack_type="overlay"``.
-
-    Args:
-        data: Records in any supported BYOD source.
-        link_on: Ordered list of systems to try for linking.
-        columns: Role/system → column-name override for the record schema.
-        add_codes: Code columns to add.
-        add_aliases: Alias column name(s) to add.
-        add_attrs: Attribute columns to add, or ``"rest"`` for all unlisted.
-        on_miss: Behaviour for rows that do not link.
-        namespace: Entity-ID prefix for minted rows.
-        cache: Cache the overlay pack on disk.
-        loaded_modules: Resolver's ``_loaded_modules`` dict
-            (``{pack_id: [LoadedDataPack, ...]}``) — source of base dirs and
-            identity tuples.
-        loaded_overlays: Resolver's ``_loaded_overlays`` list — prior overlay
-            packs from earlier ``augment()`` calls.  Their base_path values are
-            carried forward into the composed resolver so that chained augments
-            compose rather than replace.
-        available_systems: Resolver's current code systems (``self.code_systems()``).
-
-    Returns:
-        ``AugmentPrep`` carrying the build outcome, base dirs, prior overlay
-        dirs, and domain.
-
-    Raises:
-        ValueError: If *namespace* contains disallowed characters.
-        ValueError: If *link_on* is empty.
-        ValueError: If any *link_on* entry is not ``"name"`` and not in
-            ``available_systems``.
-        ValueError: If *loaded_modules* has zero or more than one domain.
-        ValueError: ``_infer_augment_schema`` footgun guard
-            (``link_on=["name"]`` with no aliases/codes).
-    """
+    """Build a verified overlay against the resolver's visible catalogue."""
     from resolvekit.core.byod.build import build_byod_pack
     from resolvekit.core.byod.intake import (
         RecordSchema,
@@ -290,20 +206,14 @@ def prepare_augment_pack(
     # Validate namespace before any filesystem work.
     if namespace is not None:
         validate_namespace(namespace)
+    if on_miss not in {"mint", "skip", "error"}:
+        raise ValueError(f"Unknown on_miss policy {on_miss!r}")
 
     # Reject empty link_on: each overlaid row must link via some system.
     if not link_on:
         raise ValueError(
             "link_on cannot be empty; use Resolver.from_records to stand up "
             "a standalone pack"
-        )
-
-    # Validate every link_on entry against the live code systems.
-    invalid = [s for s in link_on if s != "name" and s not in available_systems]
-    if invalid:
-        raise ValueError(
-            f"link_on contains unknown system(s) {invalid!r}. "
-            f"Available: {sorted(available_systems)}"
         )
 
     # Resolve the single base domain.
@@ -317,60 +227,45 @@ def prepare_augment_pack(
         )
     domain = loaded_domains[0]
 
-    effective_namespace = namespace or domain
+    store = store_for_domain(domain)
+    available_systems = store.code_systems()
+    # Validate every link_on entry against the live code systems.
+    invalid = [s for s in link_on if s != "name" and s not in available_systems]
+    if invalid:
+        raise ValueError(
+            f"link_on contains unknown system(s) {invalid!r}. "
+            f"Available: {sorted(available_systems)}"
+        )
 
-    # Collect base module dirs and IDs from loaded_modules.
-    base_dirs: list[Path] = []
-    base_module_ids: list[str] = []
     base_packs = loaded_modules[domain]
-    for pack in base_packs:
-        base_dirs.append(pack.base_path)
-        base_module_ids.append(pack.module_id)
-
+    parents = [pack for pack in loaded_overlays if pack.pack_id == domain]
     records = read_records(data)
-
-    # Derive name_col and all_codes_raw (may raise ValueError for the footgun case).
-    name_col, all_codes_raw = _infer_augment_schema(
-        link_on=link_on,
-        add_aliases=add_aliases,
-        add_codes=add_codes,
-    )
-
     schema = RecordSchema.resolve(
         records,
-        name=name_col,
-        codes=all_codes_raw,
+        name=["name", *_augment_name_fallback(link_on, add_aliases, add_codes)],
+        id="id" if columns and "id" in columns else None,
+        codes=add_codes or [],
         aliases=add_aliases,
         attrs=add_attrs,
         columns=columns,
+        link_on=link_on,
     )
-
-    # Collect prior overlay dirs (oldest first) from the resolver's tracked
-    # overlays.  These are passed back to augment() so it can compose
-    # [*base_dirs, *prior_overlay_dirs, new_overlay] rather than dropping them.
-    # The new overlay declares only TRUE base module ids so
-    # _validate_overlay_relationships doesn't treat prior overlays as missing
-    # base deps — prior overlays merge by being in datapack_paths, not via
-    # base_module_ids declaration.
-    prior_overlay_dirs: list[Path] = [m.base_path for m in loaded_overlays]
-
     outcome = build_byod_pack(
         records=records,
         schema=schema,
         domain=domain,
-        namespace=effective_namespace,
+        namespace=namespace or domain,
         pack_type="overlay",
-        base_paths=base_dirs,
-        base_module_ids=base_module_ids,
         link_on=link_on,
         on_miss=on_miss,
         cache=cache,
         base_packs=base_packs,
+        parents=parents,
+        borrowed_store=store,
     )
-
     return AugmentPrep(
         outcome=outcome,
-        base_dirs=base_dirs,
-        prior_overlay_dirs=prior_overlay_dirs,
+        base_dirs=[pack.base_path for pack in base_packs],
+        prior_overlay_dirs=[pack.base_path for pack in parents],
         domain=domain,
     )

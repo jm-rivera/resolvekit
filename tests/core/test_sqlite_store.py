@@ -595,6 +595,165 @@ class TestSQLiteEntityStore:
         assert result == frozenset()
 
 
+def test_configuration_failure_closes_current_and_previous_connections(
+    test_db, monkeypatch
+):
+    from resolvekit.core.store.sqlite import SQLiteEntityStore
+
+    opened = []
+
+    def configure(self, conn, *, read_only):
+        opened.append(conn)
+        if len(opened) == 2:
+            raise ValueError("configuration failed")
+
+    monkeypatch.setattr(SQLiteEntityStore, "_configure_connection", configure)
+    with pytest.raises(ValueError, match="configuration failed") as retained:
+        SQLiteEntityStore(test_db)
+    assert retained.traceback and len(opened) == 2
+    for conn in opened:
+        with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+            conn.execute("SELECT 1")
+
+
+@pytest.mark.parametrize("kind", ["names", "metadata", "suggest"])
+def test_temp_cleanup_after_stream_close(test_db, monkeypatch, kind):
+    import shutil
+    from collections.abc import Generator
+    from pathlib import Path
+
+    from resolvekit.core.store.composed_sqlite import TemporarySQLiteEntityStore
+
+    directory = test_db.parent / "temporary"
+    directory.mkdir()
+    database = test_db.rename(directory / "entities.sqlite")
+    store = TemporarySQLiteEntityStore(database, temp_dir=directory)
+    removed = []
+    rmtree = shutil.rmtree
+
+    def observe_cleanup(path, **kw):
+        if Path(path) == directory:
+            removed.append(path)
+            if Path("/proc/self/fd").is_dir():
+                assert not any(
+                    fd.resolve() == database for fd in Path("/proc/self/fd").iterdir()
+                )
+        rmtree(path, **kw)
+
+    monkeypatch.setattr(shutil, "rmtree", observe_cleanup)
+    rows = (
+        store.iter_suggest_names()
+        if kind == "suggest"
+        else store.iter_names(with_name_meta=kind == "metadata")
+    )
+    next(rows)
+    store.close()
+    store.close()
+    assert database.exists()
+    with pytest.raises(RuntimeError, match="closed"):
+        store.all_entity_ids()
+    assert isinstance(rows, Generator)
+    rows.close()
+    assert not directory.exists()
+    assert len(removed) == 1
+
+
+@pytest.mark.parametrize("return_first", [False, True])
+def test_pool_closes_idle_and_late_returns_once(test_db, return_first):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from resolvekit.core.store.sqlite import SQLiteEntityStore, SQLiteTuning
+
+    store = SQLiteEntityStore(test_db, tuning=SQLiteTuning(pool_size=1))
+    acquired, resume = Event(), Event()
+
+    def borrow():
+        with store._connection() as conn:
+            acquired.set()
+            assert resume.wait(5)
+            assert conn.execute("SELECT 1").fetchone()[0] == 1
+            return conn
+
+    with ThreadPoolExecutor(1) as pool:
+        future = pool.submit(borrow)
+        try:
+            assert acquired.wait(5)
+            if not return_first:
+                store.close()
+        finally:
+            resume.set()
+        returned = future.result(timeout=5)
+        store.close()
+        with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+            returned.execute("SELECT 1")
+    assert test_db.exists()
+
+
+def test_closing_wakes_blocked_reader_without_waiting_for_lease(test_db, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from resolvekit.core.store.sqlite import SQLiteEntityStore, SQLiteTuning
+
+    store = SQLiteEntityStore(test_db, tuning=SQLiteTuning(pool_size=1))
+    blocked = Event()
+    wait = store._pool._available.wait
+
+    def observed_wait(timeout=None):
+        blocked.set()
+        return wait(timeout)
+
+    with ThreadPoolExecutor(1) as workers, store._connection() as held:
+        monkeypatch.setattr(store._pool._available, "wait", observed_wait)
+        future = workers.submit(store.all_entity_ids)
+        assert blocked.wait(3)
+        store.close()
+        with pytest.raises(RuntimeError, match="closed"):
+            future.result(timeout=2)
+        assert held.execute("SELECT 1").fetchone()[0] == 1
+
+
+def test_abandoned_temporary_store_removes_database(test_db):
+    import gc
+    import weakref
+
+    from resolvekit.core.store.composed_sqlite import TemporarySQLiteEntityStore
+
+    directory = test_db.parent / "temporary"
+    directory.mkdir()
+    database = test_db.rename(directory / "entities.sqlite")
+    store = TemporarySQLiteEntityStore(database, temp_dir=directory)
+    ref = weakref.ref(store)
+    assert store.all_entity_ids()
+    del store
+    gc.collect()
+    assert ref() is None
+    assert not directory.exists()
+
+
+def test_child_does_not_touch_parent_pool_or_cleanup(test_db, monkeypatch):
+    from resolvekit.core.store.composed_sqlite import TemporarySQLiteEntityStore
+
+    directory = test_db.parent / "temporary"
+    directory.mkdir()
+    database = test_db.rename(directory / "entities.sqlite")
+    store = TemporarySQLiteEntityStore(database, temp_dir=directory)
+    with store._connection() as borrowed:
+        with monkeypatch.context() as child:
+            # Simulate the inherited pool. Its lock could be held at fork.
+            child.setattr(store._pool, "_owner", -1)
+            child.setattr(store._pool, "_available", None)
+            store.close()
+            store._pool.release(borrowed)
+            with pytest.raises(RuntimeError, match="after fork"):
+                store.all_entity_ids()
+        assert borrowed.execute("SELECT 1").fetchone()[0] == 1
+        assert database.exists()
+    store.close()
+    assert not directory.exists()
+
+
 def test_code_systems_listing_handles_repeated_keys_and_empty_table(test_db):
     from resolvekit.core.store.sqlite import SQLiteEntityStore
 

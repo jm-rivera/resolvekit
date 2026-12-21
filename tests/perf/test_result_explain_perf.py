@@ -41,33 +41,37 @@ def test_result_explain_overhead() -> None:
     from resolvekit.core.api.resolver import Resolver
 
     # Disable query cache so resolve() times reflect pipeline cost.
-    with Resolver.from_modules(module_ids=["geo.countries"], cache_size=0) as resolver:
-        n_needed = WARMUP_RUNS + MEASURED_RUNS
-        cycle_len = len(SAMPLE_TEXTS)
-        sample = []
-        for i in range(n_needed):
-            text = SAMPLE_TEXTS[i % cycle_len]
-            result = resolver.resolve(text, include_entity=False, as_result=True)
-            sample.append((text, result))
-
-        texts_to_measure = [t for t, _ in sample[WARMUP_RUNS:]]
-        results_to_measure = [r for _, r in sample[WARMUP_RUNS:]]
-
-        for text, result in sample[:WARMUP_RUNS]:
-            result.explain()
-            resolver.resolve(text, include_entity=False, as_result=True)
-
+    with Resolver.from_modules(
+        module_ids=["geo.countries"], cache_size=0, warm=False
+    ) as resolver:
+        texts = [
+            SAMPLE_TEXTS[i % len(SAMPLE_TEXTS)]
+            for i in range(WARMUP_RUNS + MEASURED_RUNS)
+        ]
+        results = [
+            resolver.resolve(text, as_result=True, include_entity=False)
+            for text in texts
+        ]
         explain_times: list[float] = []
-        for result in results_to_measure:
-            t0 = time.perf_counter()
-            result.explain()
-            explain_times.append(time.perf_counter() - t0)
-
         fresh_times: list[float] = []
-        for text in texts_to_measure:
-            t0 = time.perf_counter()
-            resolver.resolve(text, include_entity=False, as_result=True)
-            fresh_times.append(time.perf_counter() - t0)
+        for i, (text, result) in enumerate(zip(texts, results, strict=True)):
+            assert result.entity_id is not None
+            # Alternate the order to share any benefit from warmed store reads.
+            start = time.perf_counter()
+            if i % 2:
+                scorecard = result.explain()
+                middle = time.perf_counter()
+                fresh = resolver.resolve(text, as_result=True, include_entity=False)
+                explain, resolve = middle - start, time.perf_counter() - middle
+            else:
+                fresh = resolver.resolve(text, as_result=True, include_entity=False)
+                middle = time.perf_counter()
+                scorecard = result.explain()
+                resolve, explain = middle - start, time.perf_counter() - middle
+            assert scorecard.entity_id == fresh.entity_id == result.entity_id
+            if i >= WARMUP_RUNS:
+                explain_times.append(explain)
+                fresh_times.append(resolve)
 
     explain_mean_ms = statistics.mean(explain_times) * 1000
     fresh_mean_ms = statistics.mean(fresh_times) * 1000

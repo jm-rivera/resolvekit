@@ -13,7 +13,8 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-from resolvekit.core.api.bulk import _bulk_dispatch, _detect_input_kind
+from resolvekit.core.api._bulk_native import _detect_input_kind
+from resolvekit.core.api.bulk import _bulk_dispatch
 from resolvekit.core.model.bulk_result import BulkResult
 from resolvekit.core.model.result import ReasonCode, ResolutionResult, ResolutionStatus
 from tests.bulk_stub import mock_resolver as _mock_resolver

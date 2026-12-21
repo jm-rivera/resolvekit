@@ -7,6 +7,9 @@ to ``MultiPackRunner``.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from contextlib import ExitStack
+
 from resolvekit.core.datapack import LoadedDataPack
 from resolvekit.core.linking import BaseNormalizer, Normalizer
 from resolvekit.core.module_registry import get_canonical_manifest_paths
@@ -27,6 +30,7 @@ def _build_domain_stores(
     pack_filter: set[str],
     *,
     sqlite_tuning: SQLiteTuning | None = None,
+    domain_cleanup: Mapping[str, ExitStack],
 ) -> tuple[
     dict[str, list[EntityStore]],
     dict[str, LoadedDataPack],
@@ -41,6 +45,7 @@ def _build_domain_stores(
         pack_filter: When non-empty, restrict to packs in this set.
         sqlite_tuning: SQLite connection tuning parameters forwarded to all
             created stores.
+        domain_cleanup: Per-domain stacks that own stores during construction.
 
     Returns:
         Tuple of (domain_stores, domain_primary_loaded, domain_overlay_policies,
@@ -68,13 +73,13 @@ def _build_domain_stores(
             domain_base_loaded[pack_id] = []
         domain_base_loaded[pack_id].append(loaded)
     for pack_id, loaded_list in domain_base_loaded.items():
-        store = compose_base_module_store(
-            domain=pack_id,
-            loaded_packs=loaded_list,
-            sqlite_tuning=sqlite_tuning,
+        cleanup = domain_cleanup[pack_id]
+        base = compose_base_module_store(
+            domain=pack_id, loaded_packs=loaded_list, sqlite_tuning=sqlite_tuning
         )
-        _mark_shipped_rows(store, pack_id, loaded_list, sqlite_tuning=sqlite_tuning)
-        domain_stores[pack_id].append(store)
+        cleanup.callback(base.close)
+        _mark_shipped_rows(base, pack_id, loaded_list, sqlite_tuning=sqlite_tuning)
+        domain_stores[pack_id].append(base)
         domain_overlay_policies[pack_id].append(None)
 
     # Add overlay stores (overlays appended last - highest precedence)
@@ -85,11 +90,12 @@ def _build_domain_stores(
         if pack_id not in domain_stores:
             continue
         loaded.assert_unchanged()
-        domain_stores[pack_id].append(
-            SQLiteEntityStore(
-                loaded.db_path, tuning=sqlite_tuning, snapshot=loaded.sqlite_snapshot
-            )
+        cleanup = domain_cleanup[pack_id]
+        overlay = SQLiteEntityStore(
+            loaded.db_path, tuning=sqlite_tuning, snapshot=loaded.sqlite_snapshot
         )
+        cleanup.callback(overlay.close)
+        domain_stores[pack_id].append(overlay)
         domain_overlay_policies[pack_id].append(
             OverlayPolicy(
                 allow_new_entities=loaded.metadata.allow_new_entities,

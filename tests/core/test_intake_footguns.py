@@ -1,24 +1,9 @@
-"""Tests for intake footguns: ragged link_on columns and name-strategy guard.
-
-Covers the behaviour of ``RecordSchema.resolve``:
-  - ``avail`` is the UNION of keys across ALL rows, not just ``rows[0]``.
-  - A code column absent from a particular row at runtime produces no link for
-    that row and routes it to on_miss (existing build-loop behaviour).
-  - ``link_on=['name']`` with neither add_aliases nor add_codes raises a clear
-    ValueError (guard in ``_infer_augment_schema:80``).
-
-Schema-level tests use ``RecordSchema.resolve`` directly. Tests here use the
-private helper (``_infer_augment_schema``) to stay independent of the full
-augment() path.
-"""
+"""Test schema inference across ragged input rows."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-import pytest
-
-from resolvekit.core.api._byod import _infer_augment_schema
 from resolvekit.core.byod.intake import RecordSchema
 
 # ---------------------------------------------------------------------------
@@ -181,57 +166,3 @@ class TestRaggedLinkColAbsentInRow0PresentLater:
         assert "iso3" in schema.codes
         assert "iso2" in schema.codes
         assert "wikidata" in schema.codes
-
-
-# ---------------------------------------------------------------------------
-# 2 — name strategy without add_aliases raises a clear error
-# ---------------------------------------------------------------------------
-
-
-class TestNameStrategyFootgun:
-    """link_on=['name'] without add_aliases and without add_codes raises ValueError.
-
-    The guard lives in ``_infer_augment_schema:80`` (``_byod.py``) and was
-    already in place before Slice 3.4.  Tests here confirm it via the private
-    helper directly (mirrors ``test_byod_schema_inference.py`` style) to keep
-    the test independent of the full augment() path.
-    """
-
-    def test_link_on_name_no_aliases_no_codes_raises(self) -> None:
-        """link_on=['name'] with neither add_aliases nor add_codes → clear ValueError."""
-        with pytest.raises(ValueError, match="link_on=\\['name'\\]"):
-            _infer_augment_schema(
-                link_on=["name"],
-                add_aliases=None,
-                add_codes=None,
-            )
-
-    def test_error_message_mentions_add_aliases(self) -> None:
-        """The error message must name add_aliases as a remedy."""
-        with pytest.raises(ValueError, match="add_aliases"):
-            _infer_augment_schema(
-                link_on=["name"],
-                add_aliases=None,
-                add_codes=None,
-            )
-
-    def test_link_on_name_with_add_aliases_accepted(self) -> None:
-        """link_on=['name'] WITH add_aliases must not raise."""
-        name_col, codes = _infer_augment_schema(
-            link_on=["name"],
-            add_aliases="local_name",
-            add_codes=None,
-        )
-        assert name_col == "local_name"
-        assert codes is None  # no code columns
-
-    def test_link_on_name_with_add_codes_accepted(self) -> None:
-        """link_on=['name'] WITH add_codes must not raise; name_col inferred from codes."""
-        name_col, codes = _infer_augment_schema(
-            link_on=["name"],
-            add_aliases=None,
-            add_codes=["iso3"],
-        )
-        # First code column becomes name proxy when no add_aliases given.
-        assert name_col == "iso3"
-        assert codes == ["iso3"]

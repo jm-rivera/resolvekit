@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
 # Bump when the build logic or cache layout changes in a way that
 # invalidates all existing cached BYOD packs.
-BYOD_CACHE_VERSION = "6"
+BYOD_CACHE_VERSION = "7"
 
 _TALLY_FILE = "byod_tally.json"
 _MANIFEST_FILE = "byod_cache.json"

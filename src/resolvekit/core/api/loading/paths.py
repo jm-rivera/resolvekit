@@ -9,6 +9,8 @@ full construction sequence.
 from __future__ import annotations
 
 import logging
+from collections import defaultdict
+from contextlib import ExitStack
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -139,83 +141,99 @@ def _build_resolver_from_paths(
     _validate_module_dependencies(base_packs, overlay_packs, pack_filter)
     _validate_overlay_relationships(overlay_packs, base_packs, pack_filter)
 
-    (
-        domain_stores,
-        domain_primary_loaded,
-        domain_overlay_policies,
-        domain_all_base_loaded,
-    ) = _build_domain_stores(
-        base_packs, overlay_packs, pack_filter, sqlite_tuning=sqlite_tuning
-    )
-    available_packs, pack_profiles, pack_normalizers_for_merge = _create_pack_instances(
-        domain_primary_loaded, domain_all_base_loaded
-    )
+    with ExitStack() as cleanup:
+        # A domain without a registered factory can be released independently.
+        domain_cleanup = defaultdict(lambda: cleanup.enter_context(ExitStack()))
 
-    if not available_packs:
-        raise ValueError(
-            f"No valid packs found in datapacks. "
-            f"Filter: {pack_filter or 'none'}, paths: {datapack_paths}"
+        (
+            domain_stores,
+            domain_primary_loaded,
+            domain_overlay_policies,
+            domain_all_base_loaded,
+        ) = _build_domain_stores(
+            base_packs,
+            overlay_packs,
+            pack_filter,
+            sqlite_tuning=sqlite_tuning,
+            domain_cleanup=domain_cleanup,
+        )
+        available_packs, pack_profiles, pack_normalizers_for_merge = (
+            _create_pack_instances(domain_primary_loaded, domain_all_base_loaded)
         )
 
-    stores = _build_final_stores(
-        domain_stores,
-        available_packs,
-        pack_normalizers_for_merge,
-        domain_overlay_policies,
-    )
+        if not available_packs:
+            raise ValueError(
+                f"No valid packs found in datapacks. "
+                f"Filter: {pack_filter or 'none'}, paths: {datapack_paths}"
+            )
 
-    pack_hints = {}
-    for pack_id, pack in available_packs.items():
-        if pack.routing_hints is not None:
-            pack_hints[pack_id] = pack.routing_hints
+        for pack_id in domain_stores.keys() - available_packs.keys():
+            domain_cleanup[pack_id].close()
 
-    router = _build_router(
-        routing_mode, list(available_packs.keys()), pack_hints=pack_hints
-    )
-    if isinstance(trace, TraceSink):
-        trace_sink: TraceSink = trace
-    elif trace:
-        trace_sink = MemoryTraceSink()
-    else:
-        trace_sink = NullTraceSink()
-    pack_normalizers = {
-        pack_id: TextNormalizer(profile) for pack_id, profile in pack_profiles.items()
-    }
+        stores = _build_final_stores(
+            domain_stores,
+            available_packs,
+            pack_normalizers_for_merge,
+            domain_overlay_policies,
+        )
 
-    runner = MultiPackRunner(
-        router=router,
-        packs=available_packs,
-        stores=stores,
-        trace_sink=trace_sink,
-        pack_normalizers=pack_normalizers,
-        pack_code_normalizers=pack_normalizers_for_merge,
-    )
+        pack_hints = {}
+        for pack_id, pack in available_packs.items():
+            if pack.routing_hints is not None:
+                pack_hints[pack_id] = pack.routing_hints
 
-    loaded_modules = {
-        pack_id: list(modules)
-        for pack_id, modules in domain_all_base_loaded.items()
-        if pack_id in available_packs
-    }
+        router = _build_router(
+            routing_mode, list(available_packs.keys()), pack_hints=pack_hints
+        )
+        if isinstance(trace, TraceSink):
+            trace_sink: TraceSink = trace
+        elif trace:
+            trace_sink = MemoryTraceSink()
+        else:
+            trace_sink = NullTraceSink()
+        pack_normalizers = {
+            pack_id: TextNormalizer(profile)
+            for pack_id, profile in pack_profiles.items()
+        }
 
-    # Capture the loaded overlay packs so the Resolver can carry them forward
-    # into chained augment() calls — prior overlays would otherwise be dropped
-    # because domain_all_base_loaded contains only base packs.
-    loaded_overlays = list(overlay_packs.values())
+        runner = MultiPackRunner(
+            router=router,
+            packs=available_packs,
+            stores=stores,
+            trace_sink=trace_sink,
+            pack_normalizers=pack_normalizers,
+            pack_code_normalizers=pack_normalizers_for_merge,
+        )
 
-    return cls(
-        runner=runner,
-        normalizer=normalizer,
-        pack_profiles=pack_profiles,
-        max_query_length=max_query_length,
-        routing_mode=routing_mode,
-        loaded_modules=loaded_modules,
-        loaded_overlays=loaded_overlays,
-        cache_size=cache_size,
-        sqlite_tuning=sqlite_tuning,
-        default_timeout=default_timeout,
-        confidence_threshold=confidence_threshold,
-        sentinel_blocklist=sentinel_blocklist,
-        default_to=default_to,
-        on_missing=on_missing,
-        warm=warm,
-    )
+        loaded_modules = {
+            pack_id: list(modules)
+            for pack_id, modules in domain_all_base_loaded.items()
+            if pack_id in available_packs
+        }
+
+        # Capture the loaded overlay packs so the Resolver can carry them forward
+        # into chained augment() calls — prior overlays would otherwise be dropped
+        # because domain_all_base_loaded contains only base packs.
+        loaded_overlays = list(overlay_packs.values())
+
+        resolver = cls(
+            runner=runner,
+            normalizer=normalizer,
+            pack_profiles=pack_profiles,
+            max_query_length=max_query_length,
+            routing_mode=routing_mode,
+            loaded_modules=loaded_modules,
+            loaded_overlays=loaded_overlays,
+            cache_size=cache_size,
+            sqlite_tuning=sqlite_tuning,
+            default_timeout=default_timeout,
+            confidence_threshold=confidence_threshold,
+            sentinel_blocklist=sentinel_blocklist,
+            default_to=default_to,
+            on_missing=on_missing,
+            warm=warm,
+        )
+        resolver._trace_option = trace
+        # The runner now owns the final stores, including the children of composites.
+        cleanup.pop_all()
+        return resolver

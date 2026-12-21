@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 from resolvekit.core.linking.exact_code import check_deadline
 from resolvekit.core.model.query import ResolutionContext
+from resolvekit.core.model.result import ReasonCode
 
 if TYPE_CHECKING:
     from resolvekit.core.api.resolver import Resolver
@@ -81,6 +82,8 @@ def _resolve_country_name(
         timeout=timeout,
     )
     check_deadline(deadline)
+    if ReasonCode.TIMEOUT in result.reasons:
+        raise TimeoutError("country name lookup timed out")
 
     unresolvable = ValueError(
         f"cannot resolve country name {name!r} to an ISO code; "
@@ -92,6 +95,7 @@ def _resolve_country_name(
             # Prefer the already-hydrated entity's iso2 to skip a store read.
             iso2 = getattr(result.entity, "iso2", None) if result.entity else None
             code = iso2 or _iso2_or_id_tail(result.entity_id, resolver)
+            check_deadline(deadline)
             if code:
                 return code
         raise unresolvable
@@ -101,6 +105,7 @@ def _resolve_country_name(
             _iso2_or_id_tail(c.entity_id, resolver) or c.entity_id.split("/", 1)[-1]
             for c in result.candidates[:2]
         ]
+        check_deadline(deadline)
         if len(codes) >= 2:
             raise ValueError(
                 f"cannot resolve country name {name!r} — ambiguous "
@@ -145,10 +150,19 @@ def coerce_context(
         ValueError: When a dict-form ``country`` value cannot be resolved to
             an ISO code (unresolvable or ambiguous name).
     """
-    if value is None:
-        return None
-    if isinstance(value, ResolutionContext):
-        return value
+    context, country_name = _prepare_context(value)
+    if country_name is None:
+        return context
+    assert context is not None
+    return _with_resolved_country(context, country_name, resolver, deadline)
+
+
+def _prepare_context(
+    value: ResolutionContext | dict[str, Any] | None,
+) -> tuple[ResolutionContext | None, str | None]:
+    """Validate context shape and defer a country-name lookup to its caller."""
+    if value is None or isinstance(value, ResolutionContext):
+        return value, None
 
     # Dict path.
     if not isinstance(value, dict):
@@ -158,7 +172,7 @@ def coerce_context(
         )
 
     if not value:
-        return None
+        return None, None
 
     # Key validation — pure dict-key check, no store access needed.
     _validate_context_keys(value)
@@ -167,6 +181,18 @@ def coerce_context(
     coerced = dict(value)
     raw_country = coerced.get("country")
     if isinstance(raw_country, str) and not _looks_like_iso_code(raw_country):
-        coerced["country"] = _resolve_country_name(raw_country, resolver, deadline)
+        coerced["country"] = None
+        return ResolutionContext.model_validate(coerced), raw_country
 
-    return ResolutionContext.model_validate(coerced)
+    return ResolutionContext.model_validate(coerced), None
+
+
+def _with_resolved_country(
+    context: ResolutionContext,
+    country_name: str,
+    resolver: Resolver,
+    deadline: float | None = None,
+) -> ResolutionContext:
+    return context.replace(
+        country=_resolve_country_name(country_name, resolver, deadline)
+    )

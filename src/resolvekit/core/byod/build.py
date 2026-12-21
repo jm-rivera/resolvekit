@@ -9,8 +9,9 @@ import itertools
 import re
 import shutil
 import unicodedata
+from functools import partial
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from resolvekit.core.byod.cache import (
     BuildTally,
@@ -23,10 +24,15 @@ from resolvekit.core.byod.cache import (
     write_cache_manifest,
 )
 from resolvekit.core.byod.intake import RecordSchema
-from resolvekit.core.datapack import DataPackLoader, LoadedDataPack
+from resolvekit.core.datapack import ByodOverlayMetadata, DataPackLoader, LoadedDataPack
 from resolvekit.core.linking import Normalizer
-from resolvekit.core.linking.base_linker import BaseLinker, NameLinkKey
+from resolvekit.core.linking.base_linker import NameLinkKey
+from resolvekit.core.overlay_loader import OverlayLoader, is_legacy_byod
 from resolvekit.core.util.normalization import NormalizationError, TextNormalizer
+
+if TYPE_CHECKING:
+    from resolvekit.core.store.interface import EntityStore
+    from resolvekit.shared.build.base_builder import ByodWriteMode
 
 # ---------------------------------------------------------------------------
 # Custom build-time normalizer
@@ -80,10 +86,7 @@ def _builder_class(domain: str) -> type:
 
 
 def _domain_normalizer(domain: str) -> Normalizer:
-    """Return a normalizer instance for *domain* (used on the pure-mint path).
-
-    Wires only the normalizer without opening a base store.
-    """
+    """Return the build-time normalizer for *domain*."""
     if domain == "geo":
         from resolvekit.packs.geo.normalizer import GeoNormalizer
 
@@ -93,18 +96,6 @@ def _domain_normalizer(domain: str) -> Normalizer:
 
         return OrgNormalizer()
     return _CustomBuildNormalizer()
-
-
-def _normalize_stored_name(
-    value: str, build_normalizer: Normalizer, query_normalizer: TextNormalizer | None
-) -> str:
-    if query_normalizer is not None:
-        try:
-            return query_normalizer.normalize(value)
-        except NormalizationError:
-            # Keep accepting labels the query profile reduces to an empty string.
-            pass
-    return build_normalizer.normalize_name(value)
 
 
 # ---------------------------------------------------------------------------
@@ -130,6 +121,7 @@ class ByodBuildOutcome(NamedTuple):
     skipped: int
     ambiguous: int
     errors: list[str]
+    verified_pack: LoadedDataPack | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -150,12 +142,14 @@ def build_byod_pack(
     on_miss: str = "skip",
     cache: bool = True,
     base_packs: list[LoadedDataPack] | None = None,
+    parents: list[LoadedDataPack] | None = None,
+    borrowed_store: EntityStore | None = None,
 ) -> ByodBuildOutcome:
     """Build a BYOD DataPack directory from normalised records.
 
     Called by both ``Resolver.from_records`` (``pack_type="base"``,
     ``base_paths=None``, all rows mint) and ``Resolver.augment``
-    (``pack_type="overlay"``, ``base_paths`` given).
+    (``pack_type="overlay"``, ``borrowed_store`` given).
 
     Args:
         records: Raw row dicts from ``read_records``.
@@ -174,6 +168,8 @@ def build_byod_pack(
         cache: Whether to cache the built pack.  ``False`` builds to a fresh
             temp dir kept for the resolver's lifetime.
         base_packs: Already loaded base artifact snapshots, in lookup order.
+        parents: Prior overlay artifacts in visible composition order.
+        borrowed_store: Live read-only catalogue used by public augmentation.
 
     Returns:
         A ``ByodBuildOutcome`` with the pack directory and tally counters.
@@ -190,8 +186,41 @@ def build_byod_pack(
     if base_packs is None:
         loader = DataPackLoader()
         base_packs = [loader.load(path) for path in base_paths or ()]
-    for pack in base_packs:
+    mode: ByodWriteMode
+    if borrowed_store is not None:
+        mode = "verified"
+    elif pack_type == "overlay" and base_packs:
+        mode = "legacy"
+    else:
+        mode = "standalone"
+    parents = parents or []
+    for pack in parents:
+        if is_legacy_byod(pack.metadata):
+            raise ValueError(
+                f"Unverified legacy BYOD overlay {pack.module_id!r}. "
+                "Rebuild it from its original rows and verified parents before augmenting."
+            )
+    if mode == "verified":
+        key_options["verified_overlay"] = True
+        key_options["parents"] = [
+            pack.content.model_dump(mode="json") for pack in parents
+        ]
+    inputs = [*base_packs, *parents]
+    for pack in inputs:
         pack.assert_unchanged()
+
+    def validate_output(path: Path) -> LoadedDataPack | None:
+        pack = None
+        if mode == "verified":
+            pack = DataPackLoader().load(path)
+            if pack.metadata.byod is None:
+                raise ValueError(f"Missing verified BYOD metadata at {path}")
+            OverlayLoader().validate_stack(
+                {base.module_id: base for base in base_packs}, [*parents, pack]
+            )
+        for source in inputs:
+            source.assert_unchanged()
+        return pack
 
     identity = byod_build_identity(
         records=records,
@@ -206,11 +235,13 @@ def build_byod_pack(
 
     if cache:
         hit_dir = cached_pack_dir(key)
-        tally = read_cached_tally(hit_dir, key, len(records))
-        if tally is not None:
-            for pack in base_packs:
-                pack.assert_unchanged()
-            return ByodBuildOutcome(hit_dir, *_report_fields(tally))
+        if hit_dir.exists():
+            verified_pack = validate_output(hit_dir)
+            tally = read_cached_tally(hit_dir, key, len(records))
+            if tally is not None:
+                if verified_pack is not None:
+                    verified_pack.assert_unchanged()
+                return ByodBuildOutcome(hit_dir, *_report_fields(tally), verified_pack)
 
     build_dir, final_dir = prepare_build_dir(key, cache=cache)
 
@@ -221,28 +252,31 @@ def build_byod_pack(
             domain=domain,
             namespace=namespace,
             pack_type=pack_type,
+            mode=mode,
             base_packs=base_packs,
             base_module_ids=base_module_ids,
             resolved_link_on=resolved_link_on,
             on_miss=on_miss,
             build_dir=build_dir,
             identity=identity,
+            parents=parents,
+            borrowed_store=borrowed_store,
         )
+        verified_pack = validate_output(build_dir)
         if final_dir is None:
-            for pack in base_packs:
-                pack.assert_unchanged()
-            return ByodBuildOutcome(build_dir, *_report_fields(tally))
+            return ByodBuildOutcome(build_dir, *_report_fields(tally), verified_pack)
 
         write_cache_manifest(build_dir, key, tally)
-        for pack in base_packs:
+        for pack in inputs:
             pack.assert_unchanged()
         commit_build(build_dir, final_dir)
+        verified_pack = validate_output(final_dir)
         winner = read_cached_tally(final_dir, key, len(records))
         if winner is None:
             raise ValueError(f"Published BYOD cache entry is missing: {final_dir}")
-        for pack in base_packs:
-            pack.assert_unchanged()
-        return ByodBuildOutcome(final_dir, *_report_fields(winner))
+        if verified_pack is not None:
+            verified_pack.assert_unchanged()
+        return ByodBuildOutcome(final_dir, *_report_fields(winner), verified_pack)
     except BaseException:
         shutil.rmtree(build_dir, ignore_errors=True)
         raise
@@ -267,33 +301,32 @@ def _run_build(
     domain: str,
     namespace: str,
     pack_type: str,
+    mode: ByodWriteMode,
     base_packs: list[LoadedDataPack],
     base_module_ids: list[str] | None,
     resolved_link_on: list[str],
     on_miss: str,
     build_dir: Path,
     identity: str,
+    parents: list[LoadedDataPack],
+    borrowed_store: EntityStore | None,
 ) -> BuildTally:
     """Execute the build inside *build_dir* and return tallies."""
-    is_augment = pack_type == "overlay" and bool(base_packs)
+    verified = mode == "verified"
+    normalizer = _domain_normalizer(domain)
 
     builder_cls = _builder_class(domain)
     with builder_cls(output_dir=build_dir) as builder:
-        builder._normalizer = _domain_normalizer(domain)
-
-        if is_augment:
-            builder._open_base_stores([pack.sqlite_snapshot for pack in base_packs])
-            builder._linker = BaseLinker()
-            assert builder._base_store is not None
-            valid_systems: frozenset[str] | None = builder._base_store.code_systems()
-        else:
-            valid_systems = None
-
-        query_normalizer = None
-        if domain == "org":
-            from resolvekit.packs.org.pack import ORG_NORMALIZATION_PROFILE
-
-            query_normalizer = TextNormalizer(ORG_NORMALIZATION_PROFILE)
+        valid_systems = builder.configure_byod(
+            mode,
+            normalizer=normalizer,
+            base_snapshots=[pack.sqlite_snapshot for pack in base_packs]
+            if mode == "legacy"
+            else (),
+        )
+        if verified:
+            assert borrowed_store is not None
+            valid_systems = borrowed_store.code_systems()
 
         builder.create_database()
 
@@ -302,33 +335,62 @@ def _run_build(
         skipped = 0
         ambiguous = 0
         errors: list[str] = []
+        created_ids: dict[str, None] = {}
 
-        # Auto-sequence counter for rows without an id.
         reserved_seeds = (
             {
                 seed
                 for row in records
                 if (seed := schema.entity_id_seed(row)) is not None
             }
-            if pack_type == "base"
+            if pack_type == "base" or verified
             else set()
         )
-        counter = (
-            str(index)
-            for index in itertools.count()
-            if str(index) not in reserved_seeds
-        )
+        counter = itertools.count()
+        scope = f"{identity[:24]}-" if verified else ""
+
+        def allocate_id(seed: str | None) -> str:
+            if seed is not None:
+                entity_id = f"{namespace}/{seed}"
+                if (
+                    borrowed_store is not None
+                    and borrowed_store.get_entity(entity_id) is not None
+                ):
+                    raise ValueError(f"Cannot mint existing entity {entity_id!r}")
+                return entity_id
+            for index in counter:
+                generated = f"{scope}{index}"
+                entity_id = f"{namespace}/{generated}"
+                if generated in reserved_seeds:
+                    continue
+                if (
+                    borrowed_store is None
+                    or borrowed_store.get_entity(entity_id) is None
+                ):
+                    return entity_id
+            raise RuntimeError("Entity ID allocator exhausted")
+
+        query_normalizer = None
+        if domain == "org":
+            from resolvekit.packs.org.pack import ORG_NORMALIZATION_PROFILE
+
+            query_normalizer = TextNormalizer(ORG_NORMALIZATION_PROFILE)
+
+        def name_forms(name: str) -> tuple[str, ...]:
+            stored = normalizer.normalize_name(name)
+            if query_normalizer is not None:
+                try:
+                    return tuple(
+                        dict.fromkeys(
+                            filter(None, (query_normalizer.normalize(name), stored))
+                        )
+                    )
+                except NormalizationError:
+                    pass
+            return (stored,) if stored else ()
 
         for row_index, row in enumerate(records):
-            record = schema.row_to_record(row, normalizer=builder._normalizer)
-
-            # Determine the entity_id seed.
-            seed = (
-                record.entity_id_seed
-                if record.entity_id_seed is not None
-                else next(counter)
-            )
-            mint_entity_id = f"{namespace}/{seed}"
+            record = schema.row_to_record(row, normalizer=normalizer)
 
             # Guard: minting requires a non-empty name. Raise early so the error
             # message names the row and column rather than surfacing an opaque
@@ -342,89 +404,91 @@ def _run_build(
                     "every record must have a non-empty name"
                 )
 
-            # Preserve link_on order; include a key only when it is the "name"
-            # sentinel or the record actually carries a value for that code system.
-            link_keys: list[str] = [
-                s for s in resolved_link_on if s == "name" or s in record.codes
+            if verified and canonical_name is None and len(record.aliases) == 1:
+                canonical_name = record.aliases[0]
+            forms = name_forms(canonical_name) if canonical_name is not None else ()
+            # Older org packs store names under the build normalizer's key, so
+            # a name link tries the current key before that legacy key.
+            name_value_norm: tuple[str, ...] | NameLinkKey = forms
+            if canonical_name is not None and len(forms) == 2:
+                name_value_norm = NameLinkKey(
+                    current=forms[0], legacy=forms[1], original=canonical_name
+                )
+            link_keys = resolved_link_on
+            if not verified:
+                link_keys = [
+                    s for s in resolved_link_on if s == "name" or s in record.codes
+                ]
+
+            # Build the alias names list.
+            names: list[dict[str, Any]] = [
+                {
+                    "name_kind": "alias",
+                    "value": alias,
+                    "value_norm": alias_forms[0],
+                    "is_preferred": False,
+                }
+                for alias in record.aliases
+                if (alias_forms := name_forms(alias))
             ]
 
-            canonical_name_norm: str | None = None
-            name_value_norm: str | NameLinkKey | None = None
-            if canonical_name is not None:
-                canonical_name_norm = _normalize_stored_name(
-                    canonical_name, builder._normalizer, query_normalizer
+            # A row's name stands in for a name only on a minted entity; a
+            # linked row keeps the base entity's name and type.
+            try:
+                result = builder.link_and_add(
+                    codes=record.codes,
+                    names=names or None,
+                    attrs=record.attrs or None,
+                    link_keys=link_keys,
+                    name_value_norm=name_value_norm,
+                    valid_systems=valid_systems,
+                    on_miss=on_miss,
+                    mint_entity_id=partial(allocate_id, record.entity_id_seed),
+                    mint_canonical_name=canonical_name,
+                    mint_canonical_name_norm=forms[0] if forms else None,
+                    mint_entity_type=record.entity_type or domain,
+                    borrowed_store=borrowed_store,
+                    lookup_codes=record.lookup_codes if verified else None,
                 )
-                if "name" in link_keys:
-                    # Older org packs use the deduplication normalizer for names.
-                    legacy_name_norm = builder._normalizer.normalize_name(
-                        canonical_name
-                    )
-                    name_value_norm = canonical_name_norm
-                    if legacy_name_norm != canonical_name_norm:
-                        name_value_norm = NameLinkKey(
-                            current=canonical_name_norm,
-                            legacy=legacy_name_norm,
-                            original=canonical_name,
-                        )
+            except ValueError as exc:
+                if not verified:
+                    raise
+                raise ValueError(f"record {row_index}: {exc}") from exc
 
-            # Keep the first spelling of each normalized alias.
-            aliases_by_norm: dict[str, str] = {}
-            for alias in record.aliases:
-                alias_norm = _normalize_stored_name(
-                    alias, builder._normalizer, query_normalizer
-                )
-                aliases_by_norm.setdefault(alias_norm, alias)
-            names = [
-                {"name_kind": "alias", "value": alias, "value_norm": alias_norm}
-                for alias_norm, alias in aliases_by_norm.items()
-            ]
-
-            # Pass raw record.codes; link_and_add and storage layers normalize independently.
-            # An augment record's name is an alias or code column standing in for a
-            # name, so it names only a minted entity.
-            result = builder.link_and_add(
-                codes=record.codes,
-                names=names if names else None,
-                attrs=record.attrs if record.attrs else None,
-                link_keys=link_keys,
-                name_value_norm=name_value_norm,
-                valid_systems=valid_systems,
-                on_miss=on_miss,
-                mint_entity_id=mint_entity_id,
-                mint_canonical_name=canonical_name,
-                mint_canonical_name_norm=canonical_name_norm,
-                mint_entity_type=record.entity_type or domain,
-            )
-
-            if result.is_success:
-                # Minted entities have entity_id == mint_entity_id; otherwise linked.
-                if result.entity_id == mint_entity_id:
-                    minted += 1
-                else:
-                    linked += 1
+            if result.action == "link":
+                linked += 1
+            elif result.action == "mint":
+                minted += 1
+                if result.entity_id is not None:
+                    created_ids[result.entity_id] = None
             elif result.status == "ambiguous":
                 ambiguous += 1
             else:
-                # not_found / invalid_key with on_miss="skip"
                 skipped += 1
+                if result.status == "invalid_key":
+                    errors.append(f"record {row_index}: {result.message}")
 
         builder.finalize()
 
-        # Write metadata appropriate to the pack type.
-        # Overlay ids embed a content-hash suffix so that two overlays in the same
-        # namespace get distinct module_ids and can coexist in _load_and_separate_datapacks
-        # (which keys overlay_packs by module_id; without the suffix the second overlay
-        # silently overwrites the first).  Same content → same key → same id, so caching
-        # still works.  Base packs keep the plain "<namespace>-byod" id (the caller
-        # controls namespace and intentionally reuses that id across base rebuilds).
         if pack_type == "overlay":
-            datapack_id = f"{namespace}-byod-{identity[:12]}"
+            byod = None
+            suffix = identity[:12]
+            if verified:
+                suffix = identity[:24]
+                base_module_ids = [pack.module_id for pack in base_packs]
+                byod = ByodOverlayMetadata(
+                    version=1,
+                    base=tuple(pack.content for pack in base_packs),
+                    parents=tuple(pack.content for pack in parents),
+                    created_ids=tuple(created_ids),
+                )
             builder.build_overlay_metadata(
-                datapack_id=datapack_id,
+                datapack_id=f"{namespace}-byod-{suffix}",
                 source_datasets=[namespace],
                 link_keys=resolved_link_on,
                 base_module_ids=base_module_ids or [],
                 allow_new_entities=True,
+                byod=byod,
             )
         else:
             datapack_id = f"{namespace}-byod"
