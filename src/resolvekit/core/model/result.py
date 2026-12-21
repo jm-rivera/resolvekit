@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import weakref
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Literal
@@ -224,6 +225,14 @@ class Trace(BaseModel):
     timing_ms: dict[str, float] = Field(default_factory=dict)
 
 
+# A timed call skips retrieval and scoring stages once its deadline passes, so
+# an unbounded replay can reach a different decision.
+_TIME_BUDGET_REPLAY_HINT = (
+    "the original call hit its time budget before every stage ran; "
+    "resolve again with a larger timeout to explain the result"
+)
+
+
 class ResolutionResult(BaseModel):
     """The stable public contract for resolution results.
 
@@ -372,7 +381,8 @@ class ResolutionResult(BaseModel):
         """Explain the original decision, replaying ordinary queries with tracing.
 
         Overrides, invalid input, explicit code lookups, and errors use their
-        recorded outcome. Ordinary queries replay with the original options.
+        recorded outcome. Ordinary queries replay with the original options,
+        except that a timed call replays without a time budget.
         A bulk display value selected by ``on_ambiguous="best"`` explains the
         underlying ambiguous decision.
 
@@ -388,7 +398,9 @@ class ResolutionResult(BaseModel):
         Raises:
             ExplainNotAvailableError: When the result is detached (no live
                 resolver back-ref).  Construct via a live resolver to obtain
-                an explainable result.
+                an explainable result.  Also raised when the replay reaches a
+                different decision; the hint names the time budget when the
+                original call had one.
         """
         from resolvekit.core.errors_base import ExplainNotAvailableError
         from resolvekit.core.explain.scorecard import Verbosity as _Verbosity
@@ -419,7 +431,10 @@ class ResolutionResult(BaseModel):
 
         options: dict[str, Any] = {}
         if self._resolve_timeout is not None:
-            options["timeout"] = self._resolve_timeout
+            # The traced replay is slower than the original call, so it runs
+            # unbounded. An infinite budget also overrides the resolver's
+            # default timeout.
+            options["timeout"] = math.inf
         explained = resolver.resolve_explained(
             self.query_text,
             domain=list(self._resolve_domain)
@@ -430,7 +445,11 @@ class ResolutionResult(BaseModel):
             **options,
         )
         if self._decision_signature() != explained.result._decision_signature():
-            raise ExplainNotAvailableError(hint="replay produced a different decision")
+            raise ExplainNotAvailableError(
+                hint=_TIME_BUDGET_REPLAY_HINT
+                if self._resolve_timeout is not None
+                else "replay produced a different decision"
+            )
         return explained.scorecard
 
     def _decision_signature(self) -> tuple[object, ...]:

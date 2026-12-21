@@ -1588,21 +1588,21 @@ class Resolver:
             on_detailed=on_detailed,
             trace_sink=trace_sink,
         )
-        if (
-            include_entity
-            and result.entity_id
-            and result.is_resolved
-            and result.entity is None
-        ):
-            try:
+        try:
+            # The decision stands if it finished inside the budget. Hydration is
+            # a point read, so time it spends past the deadline is not a timeout.
+            check_deadline(deadline)
+            if (
+                include_entity
+                and result.entity_id
+                and result.is_resolved
+                and result.entity is None
+            ):
                 result = self._hydrate(result, records)
-            except TimeoutError:
-                result = _TIMEOUT_RESULT.model_copy(update={"query_text": text})
-        source = None
-        if deadline is not None and time.monotonic() >= deadline:
+        except TimeoutError:
             result = _TIMEOUT_RESULT.model_copy(update={"query_text": text})
-            source = "timeout"
-        elif result.query_text is None:
+        source = None
+        if result.query_text is None:
             result = result.model_copy(update={"query_text": text})
             source = "invalid_input"
         elif result.status is ResolutionStatus.ERROR:
