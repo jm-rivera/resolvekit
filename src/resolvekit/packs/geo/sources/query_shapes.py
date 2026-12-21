@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import re
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from resolvekit.core.store import EntityStore
 
 _WIKIDATA_PREFIX_PATTERN = re.compile(r"^wikidata:(q\d+)$", re.IGNORECASE)
 _WIKIDATA_QID_PATTERN = re.compile(r"^q\d+$", re.IGNORECASE)
@@ -46,6 +50,29 @@ def is_geo_code_like_query(raw_text: str, normalized_text: str) -> bool:
         or ("/" in normalized and no_spaces)
         or (":" in normalized and no_spaces)
         or _SHORT_ALPHA_CODE_PATTERN.fullmatch(normalized)
-        or SUBDIVISION_PATTERN.fullmatch(normalized)
         or _ISO_NUMERIC_PATTERN.fullmatch(normalized)
+    )
+
+
+def is_subdivision_code_query(
+    raw_text: str, normalized_text: str, store: EntityStore
+) -> bool:
+    """Return True when the text should be read as an ISO 3166-2 code.
+
+    The shape (two letters, a hyphen, one to three alphanumerics) also fits
+    hyphenated place names such as "Ha-Noi" or "Al-Kut", so the shape alone
+    is not enough. The text counts as a code when an ``iso3166_2`` lookup
+    hits (any casing, so "us-gu" stays a code), or when the raw input is
+    upper case ("US-CA"), which keeps a code the loaded data lacks from
+    falling through to fuzzy country matches. Lookup values match those
+    ``GeoExactCodeSource`` tries.
+    """
+    normalized = normalized_text.strip().lower()
+    if not SUBDIVISION_PATTERN.fullmatch(normalized):
+        return False
+    if raw_text.strip().isupper():
+        return True
+    return any(
+        store.lookup_code("iso3166_2", value)
+        for value in (normalized, normalized.upper())
     )

@@ -2,7 +2,10 @@
 
 from resolvekit.core.model import CandidateEvidence, GenerationContext
 from resolvekit.packs.geo.sources._short_input import short_input_blocked
-from resolvekit.packs.geo.sources.query_shapes import is_geo_code_like_query
+from resolvekit.packs.geo.sources.query_shapes import (
+    is_geo_code_like_query,
+    is_subdivision_code_query,
+)
 from resolvekit.shared.sources import FTSSource
 
 
@@ -25,6 +28,8 @@ class GeoFTSSource(FTSSource):
         short/noise inputs.
         """
         if is_geo_code_like_query(ctx.query.raw_text, ctx.text_norm):
+            return []
+        if is_subdivision_code_query(ctx.query.raw_text, ctx.text_norm, ctx.store):
             return []
         if short_input_blocked(ctx.query.raw_text, ctx.text_norm, ctx.context):
             return []
