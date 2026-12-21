@@ -40,6 +40,7 @@ try:
 except importlib.metadata.PackageNotFoundError:
     __version__ = "0.0.0+unknown"
 
+from resolvekit import catalogues as catalogues
 from resolvekit._convenience import (
     bulk,
     configure,
@@ -122,6 +123,7 @@ __all__ = [
     "UnknownDomainError",
     "UnknownOutputError",
     "bulk",
+    "catalogues",
     "configure",
     "download",
     "entity",

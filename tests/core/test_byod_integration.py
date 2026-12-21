@@ -8,12 +8,19 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from resolvekit.core.api.resolver import Resolver
+from resolvekit.core.byod.build import build_byod_pack
+from resolvekit.core.byod.intake import RecordSchema
 from resolvekit.core.byod.result import AugmentResult
 from resolvekit.core.datapack import NORMALIZER_VERSION
+from resolvekit.core.model import MatchTier, ResolutionStatus
+from resolvekit.core.util.normalization import TextNormalizer
+from resolvekit.packs.org.build.builder import OrgDataPackBuilder
+from resolvekit.packs.org.pack import ORG_NORMALIZATION_PROFILE
 from resolvekit.shared import BaseDataPackBuilder
 
 # ---------------------------------------------------------------------------
@@ -21,7 +28,7 @@ from resolvekit.shared import BaseDataPackBuilder
 # ---------------------------------------------------------------------------
 
 
-def _write_geo_base(path: Path) -> Path:
+def _write_geo_base(path: Path, *, include_ecuador: bool = False) -> Path:
     """Build a minimal geo base pack under *path* and return the pack dir.
 
     Creates entity ``geo/FRA`` with canonical name "France" and code
@@ -43,6 +50,9 @@ def _write_geo_base(path: Path) -> Path:
     )
     builder.add_code("geo/FRA", "iso3", "FRA", "fra")
     builder.add_name("geo/FRA", "canonical", "France", "france", lang="en")
+    if include_ecuador:
+        builder.add_entity("geo/ECU", "geo.country", "Ecuador", "ecuador")
+        builder.add_code("geo/ECU", "iso2", "EC", "ec")
     builder.finalize()
     builder.close()
 
@@ -463,3 +473,235 @@ class TestFromRecordsOrgDomain:
         # An uppercase query form also matches the stored code.
         assert r.entity(acronym="WHO") is not None
         assert r.entity(acronym="WHO").entity_id == rec.entity_id
+
+    def test_exact_punctuated_names_and_short_aliases(self) -> None:
+        canonical = "C&A Foundation"
+        aliases = [
+            "CAF",
+            "CEEC/NIS Unspecified",
+            "Omidyar Network Fund, Inc.",
+            "African Export\u2013Import Bank",
+            "915",
+        ]
+        with Resolver.from_records(
+            [
+                {
+                    "id": "foundation",
+                    "name": canonical,
+                    "aliases": [*aliases, "CEECNIS Unspecified"],
+                },
+            ],
+            domain="org",
+            name="name",
+            id="id",
+            aliases="aliases",
+            cache=False,
+        ) as resolver:
+            for query in [canonical, *aliases]:
+                result = resolver.resolve(query, as_result=True)
+                assert result.entity_id == "org/foundation", query
+                assert result.match_tier == MatchTier.EXACT_NAME, query
+            assert (
+                resolver.resolve("0915", as_result=True).status
+                == ResolutionStatus.NO_MATCH
+            )
+
+            entity = resolver.resolve(
+                canonical, include_entity=True, as_result=True
+            ).entity
+            assert entity is not None
+            normalizer = TextNormalizer(ORG_NORMALIZATION_PROFILE)
+            assert {name.value: name.value_norm for name in entity.names} == {
+                name: normalizer.normalize(name) for name in [canonical, *aliases]
+            }
+
+    @pytest.mark.parametrize("cell", ["list", "array", "array_with_pandas_na"])
+    def test_duplicates_in_list_and_scalar_alias_columns(self, cell: str) -> None:
+        pd = pytest.importorskip("pandas")
+        np = pytest.importorskip("numpy")
+        missing = pd.NA if cell == "array_with_pandas_na" else None
+        aliases = ["Norfund", "NORFUND AS", missing]
+        records = pd.DataFrame(
+            [
+                {
+                    "id": "fund",
+                    "name": "Norwegian Investment Fund",
+                    # Parquet and Arrow reads hold list cells as numpy arrays.
+                    "aliases": aliases
+                    if cell == "list"
+                    else np.array(aliases, dtype=object),
+                    "duplicate": "  NORFUND  ",
+                }
+            ]
+        )
+        with Resolver.from_records(
+            records,
+            domain="org",
+            name="name",
+            id="id",
+            aliases=["aliases", "duplicate"],
+            cache=False,
+        ) as resolver:
+            for alias in ("Norfund", "NORFUND AS"):
+                result = resolver.resolve(alias, include_entity=True, as_result=True)
+                assert result.entity_id == "org/fund"
+                assert result.match_tier == MatchTier.EXACT_NAME
+                assert result.entity is not None
+                assert {
+                    name.value for name in result.entity.names if name.kind == "alias"
+                } == {"Norfund", "NORFUND AS"}
+
+    def test_dict_alias_cell_is_one_value(self) -> None:
+        with Resolver.from_records(
+            [{"id": "fund", "name": "Norfund", "alias": {"en": "Norfund"}}],
+            domain="org",
+            name="name",
+            id="id",
+            aliases="alias",
+            cache=False,
+        ) as resolver:
+            assert resolver.resolve("en", as_result=True).entity_id != "org/fund"
+
+    def test_alias_shared_with_another_org_canonical_name(self) -> None:
+        with Resolver.from_records(
+            [
+                {"id": "one", "name": "C&A Foundation"},
+                {"id": "two", "name": "Second Org", "alias": "C&A Foundation"},
+            ],
+            domain="org",
+            name="name",
+            id="id",
+            aliases="alias",
+            cache=False,
+        ) as resolver:
+            result = resolver.resolve("C&A Foundation", as_result=True)
+            assert {c.entity_id for c in result.candidates} == {"org/one", "org/two"}
+
+    def test_alias_shared_with_country_code_is_ambiguous(self, tmp_path: Path) -> None:
+        geo = _write_geo_base(tmp_path, include_ecuador=True)
+        records = [{"name": "European Commission", "alias": "EC"}]
+        org = build_byod_pack(
+            records=records,
+            schema=RecordSchema.resolve(records, name="name", aliases="alias"),
+            domain="org",
+            namespace="org",
+            pack_type="base",
+            on_miss="mint",
+            cache=False,
+        )
+        with Resolver.from_datapacks(datapack_paths=[geo, org.pack_dir]) as resolver:
+            result = resolver.resolve("EC", as_result=True)
+            assert result.is_ambiguous
+            assert {c.entity_id for c in result.candidates} == {"geo/ECU", "org/0"}
+
+    @pytest.mark.parametrize("legacy", [False, True])
+    def test_augment_links_punctuated_name(self, tmp_path: Path, legacy: bool) -> None:
+        name = "C&A Foundation, Inc."
+        records = [{"id": "foundation", "name": name}]
+        if legacy:
+            builder = OrgDataPackBuilder(output_dir=tmp_path)
+            with builder:
+                builder.create_database()
+                builder.add_org("org/foundation", "foundation", name, "c&a foundation")
+                builder.finalize()
+                builder.build_metadata(datapack_id="org-base", source_datasets=["test"])
+            base = Resolver.from_datapacks(datapack_paths=[tmp_path])
+        else:
+            base = Resolver.from_records(
+                records, domain="org", name="name", id="id", cache=False
+            )
+        with (
+            base,
+            base.augment(
+                [{"label": [name, "CAF"]}],
+                link_on=["name"],
+                add_aliases="label",
+                cache=False,
+            ) as augmented,
+        ):
+            assert (
+                augmented.resolve("CAF", as_result=True).entity_id == "org/foundation"
+            )
+
+    @pytest.mark.parametrize(
+        ("label", "as_array"),
+        [
+            ("Acme Inc.", False),
+            # No display name matches; the current key's hit beats the legacy one.
+            ("ACME, INC", False),
+            ("Acme  Inc.", False),
+            ("ACME, INC", True),
+        ],
+    )
+    def test_exact_name_precedes_legacy_suffix_match(
+        self, label: str, as_array: bool
+    ) -> None:
+        records: Any = [{"label": [label, "Telltale"]}]
+        if as_array:
+            np = pytest.importorskip("numpy")
+            pd = pytest.importorskip("pandas")
+            records = pd.DataFrame([{"label": np.array([label, "Telltale"])}])
+        with (
+            Resolver.from_records(
+                [{"id": "bare", "name": "Acme"}, {"id": "inc", "name": "Acme Inc."}],
+                domain="org",
+                name="name",
+                id="id",
+                cache=False,
+            ) as base,
+            base.augment(
+                records,
+                link_on=["name"],
+                add_aliases="label",
+                on_miss="error",
+                cache=False,
+            ) as augmented,
+        ):
+            assert augmented.resolve("Telltale", as_result=True).entity_id == "org/inc"
+
+    def test_duplicate_alias_across_rows_and_augmentations(self) -> None:
+        records = [
+            {"id": "one", "name": "Foundation", "alias": alias}
+            for alias in ("C&A", "CA")
+        ]
+        with Resolver.from_records(
+            records, domain="org", name="name", id="id", aliases="alias", cache=False
+        ) as resolver:
+            result = resolver.resolve("CA", as_result=True, include_entity=True)
+            assert result.entity_id == "org/one"
+            assert result.entity is not None
+            assert [n.value for n in result.entity.names if n.kind == "alias"] == [
+                "C&A"
+            ]
+            with resolver.augment(
+                [{"label": ["Foundation", name]} for name in ("X&YZ", "XYZ")],
+                link_on=["name"],
+                add_aliases="label",
+                cache=False,
+            ) as augmented:
+                assert augmented.resolve("XYZ", as_result=True).entity_id == "org/one"
+
+    def test_legacy_punctuation_collision_uses_original_spelling(
+        self, tmp_path: Path
+    ) -> None:
+        with OrgDataPackBuilder(output_dir=tmp_path) as builder:
+            builder.create_database()
+            builder.add_org(
+                "org/punct", "foundation", "C&A Foundation", "c&a foundation"
+            )
+            builder.add_org("org/plain", "foundation", "CA Foundation", "ca foundation")
+            builder.finalize()
+            builder.build_metadata(datapack_id="org-base", source_datasets=["test"])
+        with (
+            Resolver.from_datapacks(datapack_paths=[tmp_path]) as base,
+            base.augment(
+                [{"label": ["C&A Foundation", "Telltale"]}],
+                link_on=["name"],
+                add_aliases="label",
+                on_miss="error",
+                cache=False,
+            ) as augmented,
+        ):
+            assert (
+                augmented.resolve("Telltale", as_result=True).entity_id == "org/punct"
+            )

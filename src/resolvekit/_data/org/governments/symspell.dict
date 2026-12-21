@@ -130,12 +130,12 @@ afdb ordinary capital	1
 afdb special relief fund	2
 afdf	1
 afesd	1
-affaires	48
+affaires	49
 affaires mondiales canada	1
 affaires étrangères et du commerce international canada	1
 affaires,	1
 affairs	72
-affairs,	4
+affairs,	5
 afghanistan	2
 afghanistan infrastructure trust fund	2
 afoco	4
@@ -186,7 +186,7 @@ agri	6
 agricole	1
 agricultural	5
 agriculture	31
-agriculture,	7
+agriculture,	8
 agrolac	2
 agrolac 2025 multidonor trust fund	2
 agronomique	1
@@ -221,7 +221,7 @@ americas	2
 amexcid	1
 amz	1
 anciens	1
-and	527
+and	531
 andalucía	2
 animal	2
 anticorruption	1
@@ -412,6 +412,7 @@ blu	1
 blue	2
 bm:ukk	1
 bmas	1
+bmb	1
 bmbf	1
 bmbfsfj	1
 bmbwf	1
@@ -419,13 +420,16 @@ bmds	1
 bmeia	1
 bmf	2
 bmftr	1
+bmfwf	1
 bmg	1
 bmgf	1
 bmi	2
+bmimi	1
 bmjv	1
 bmk	1
 bmleh	1
 bmlrt	1
+bmluk	1
 bmlv	1
 bmukn	1
 bmv	1
@@ -503,7 +507,7 @@ camões-institut	1
 camões-institut pour la coopération et la langue	1
 camões-institute	1
 camões-institute for cooperation and language	1
-canada	21
+canada	22
 canada - caricom climate adaptation fund	2
 canada afdb climate fund	2
 canada cooperation framework	2
@@ -644,7 +648,7 @@ cities development initiative for asia	2
 citizen	3
 citizens,	1
 citizenship	3
-citoyenneté	1
+citoyenneté	2
 citoyens	1
 city	3
 cités	1
@@ -657,9 +661,9 @@ cjf	1
 clean	12
 clean energy fund	2
 clean technology fund	8
-climat	7
+climat	8
 climat,	1
-climate	80
+climate	81
 climate change fund	2
 climate innovation and development fund	2
 climatique	5
@@ -896,7 +900,7 @@ david & lucile packard foundation	1
 dc	1
 dcms	1
 ddps	1
-de	395
+de	405
 debt	4
 decc	1
 decentral	2
@@ -950,7 +954,7 @@ deputies	1
 deputy	3
 deputy ministry of environment, national system of conservation areas (sinac)	2
 depósitos	2
-des	141
+des	145
 desarrollo	5
 desenvolvimento	1
 deutsche	6
@@ -1022,7 +1026,7 @@ dp	1
 droits	1
 drug	2
 dtre	1
-du	81
+du	82
 dubai	4
 dubai cares	2
 ducroire	4
@@ -1072,6 +1076,7 @@ dévelopemental	2
 développement	44
 développement)	1
 développement,	1
+d’eau	1
 e-asia	2
 eaif	1
 early	2
@@ -1108,7 +1113,7 @@ edc	1
 edf	1
 edu	1
 educ	5
-education	38
+education	39
 education,	18
 ef	1
 efficiency	3
@@ -1159,7 +1164,7 @@ environment and climate change canada	1
 environment et changement climatique canada	1
 environment fund	2
 environment,	8
-environmental	7
+environmental	8
 environmental protection agency	2
 environs	1
 eohs	1
@@ -1174,7 +1179,7 @@ espanola	2
 española	2
 espen	1
 establishment	1
-et	166
+et	171
 etablissement	2
 etablissement humanitaire et de charité mohammed bin rashid al maktoum	1
 etablissement humanitaire et de charité zayed bin sultan al nahyan	1
@@ -1258,7 +1263,7 @@ fctc – nd	1
 fdfa	1
 fed.inst.	1
 fed.min.	1
-federal	39
+federal	43
 federal administration (various departments)	1
 federal chancellery	2
 federal department for defence, civil protection and sports	1
@@ -1277,17 +1282,21 @@ federal ministry for european and international affairs	1
 federal ministry for housing, urban development and building	1
 federal ministry for the enviroment, climate action, nature conservation and nuclear safety	1
 federal ministry of agriculture, food and regional identity	1
+federal ministry of agriculture, forestry, climate and environmental protection, regions and water management	1
 federal ministry of agriculture, regions and tourism	1
 federal ministry of climate action, environment, energy, mobility, innovation and technology	1
 federal ministry of defence	1
+federal ministry of education	1
 federal ministry of education and women's affairs	1
 federal ministry of finance	2
 federal ministry of health	1
+federal ministry of innovation, mobility and infrastructure	1
 federal ministry of justice and consumer protection	1
 federal ministry of labour and social affairs	1
 federal ministry of research, technology and space	1
 federal ministry of the interior	1
 federal ministry of transport	1
+federal ministry of women's affairs, science and research	1
 federal office for the environment	1
 federal states and local governments	1
 federal trade commission	2
@@ -1300,6 +1309,7 @@ female	1
 female entrepreneurship fund	1
 femme	1
 femmes	2
+femmes,	1
 ff	1
 ffo	1
 ffp	1
@@ -1447,7 +1457,9 @@ foreign affairs and international trade canada	1
 foreign,	2
 foreign, commonwealth and development office	2
 forest	6
+foresterie,	1
 forestry	3
+forestry,	1
 forests	1
 formas	2
 formation	1
@@ -1503,7 +1515,7 @@ funding,	2
 funds	13
 funds,	1
 future	2
-fédéral	31
+fédéral	35
 fédéral)	1
 fédérale	1
 fédérales	1
@@ -1553,6 +1565,7 @@ german bundestag	1
 german postcode lottery	2
 german speaking official regional ministries	1
 gesellschaft	4
+gestion	1
 ggpi	1
 giek	1
 gif	1
@@ -1730,8 +1743,9 @@ imf	2
 imf concessional	1
 imf resilience and sustainability trust	1
 immigration	3
-immigration,	2
+immigration,	3
 immigration, refugees and citizenship canada	1
+immigration, refugiés et citoyenneté canada	1
 immigration, refugés et citoyenneté canada	1
 immunisation	2
 impact	3
@@ -1768,7 +1782,7 @@ information	9
 infraco	4
 infraco africa	2
 infraco asia	2
-infrastructure	38
+infrastructure	39
 infrastructure crisis facility – debt pool	2
 infrastructure planning center, regional infrastructure development agency	2
 infrastructure,	3
@@ -1778,6 +1792,7 @@ initiative	10
 innovantes	1
 innovation	29
 innovation norway	2
+innovation,	1
 innovative	3
 innovative ventures and technologies for development	1
 inpi	1
@@ -1953,7 +1968,7 @@ l'administration	3
 l'afrique	1
 l'agricoltura	2
 l'agriculture	9
-l'agriculture,	5
+l'agriculture,	6
 l'alimentation	3
 l'aliya	1
 l'aménagement	1
@@ -1977,7 +1992,7 @@ l'enseignement	1
 l'entrepreneuriat	1
 l'environement	1
 l'environnement	10
-l'environnement,	6
+l'environnement,	7
 l'enérgie	1
 l'espace	2
 l'etat	1
@@ -1988,6 +2003,7 @@ l'immigration	3
 l'inclusion	1
 l'industrie	3
 l'innovation	7
+l'innovation,	1
 l'integrité	1
 l'intégration	1
 l'intérieur	12
@@ -1997,13 +2013,13 @@ l'unidir	1
 l'écologie	1
 l'économie	12
 l'économie,	1
-l'éducation	13
+l'éducation	14
 l'éducation,	3
 l'égalité	1
 l'énergie	10
 l'état	3
 l'étranger	1
-la	182
+la	187
 la caixa banking foundation	1
 lab	2
 labor	5
@@ -2097,6 +2113,7 @@ ltd	2
 lucile	2
 lux-development	2
 luxdev	1
+l’infrastructure	1
 m.	2
 ma	1
 maate	1
@@ -2121,7 +2138,7 @@ malaria	2
 malaria elimination blending facility	2
 malta	2
 mam	1
-management	8
+management	9
 managing	2
 mancha	2
 map	4
@@ -2260,7 +2277,7 @@ mines	4
 minister's	4
 ministre	2
 ministries	16
-ministry	466
+ministry	470
 ministry for demography and immigration	1
 ministry for education, arts and culture	1
 ministry for innovation and technology	1
@@ -2459,7 +2476,7 @@ ministry of welfare and social services	1
 ministry of women	2
 ministry of women's affairs	2
 ministry of youth and sport	1
-ministère	244
+ministère	248
 ministère adjoint et de la réforme de l'état	1
 ministère de l'administration interne	1
 ministère de l'agriculture	4
@@ -2578,12 +2595,15 @@ ministère du travail, de la solidarité et de la sécurité sociale	1
 ministère du travail, la famille, la protection sociale et la vieillesse	1
 ministère fédéral de l'action climatique, de l'environnement, de l'energie, de l'innovation et de la technologie	1
 ministère fédéral de l'agriculture, de l'alimentation et de l'identité régionale	1
+ministère fédéral de l'agriculture, de la foresterie, de la protection du climat et de l'environnement, des régions et de la gestion d’eau	1
 ministère fédéral de l'agriculture, des régions et du tourisme	1
 ministère fédéral de l'education, des arts et de la culture	1
 ministère fédéral de l'education, des sciences et de la recherche	1
 ministère fédéral de l'environnement, du climat, de la protection de la nature et de la sûreté nucléaire	1
+ministère fédéral de l'innovation, de la mobilité et de l’infrastructure	1
 ministère fédéral de l'intérieur	1
 ministère fédéral de l'économie et de l'énergie	1
+ministère fédéral de l'éducation	1
 ministère fédéral de l'éducation et des affaires des femmes	1
 ministère fédéral de l'éducation, la famille, des personnes âgées, de la femme et de la jeunesse	1
 ministère fédéral de la coopération économique et du développement	1
@@ -2591,6 +2611,7 @@ ministère fédéral de la défense	2
 ministère fédéral de la justice et de la protection des consommateurs	1
 ministère fédéral de la recherche, de la technologie et de l'espace	1
 ministère fédéral de la santé	1
+ministère fédéral des affaires des femmes, des sciences et de la recherche	1
 ministère fédéral des affaires européennes et internationales	1
 ministère fédéral des affaires étrangères	1
 ministère fédéral des finances	2
@@ -2632,8 +2653,9 @@ mobilising	3
 mobilising finance for forests	1
 mobilising institutional capital through listed product structures	2
 mobilist	1
-mobility	2
+mobility	3
 mobility,	1
+mobilité	1
 mobilization	2
 mod	1
 modernisation	2
@@ -2858,7 +2880,7 @@ oeeb	1
 oekb	1
 oesterreichische	2
 oesterreichische kontrollbank ag	2
-of	605
+of	609
 ofcf	1
 office	39
 office central des croates à l'étranger	1
@@ -3065,7 +3087,8 @@ prosperity	1
 prosperity fund	1
 prosperous	2
 prospérité	1
-protection	20
+protection	21
+protection,	1
 protocol	12
 protocole	2
 protocole de montréal	1
@@ -3126,7 +3149,7 @@ rcu	3
 readiness	6
 readiness fund of the forest carbon partnership facility	2
 reception	1
-recherche	10
+recherche	11
 recherche,	1
 recipient	2
 recipients	16
@@ -3138,6 +3161,7 @@ reduction	12
 reform	1
 refugee	3
 refugees	5
+refugiés	1
 refugés	1
 reg	1
 region	4
@@ -3148,7 +3172,7 @@ regional governments and municipalities	2
 regional housing programme	2
 regional housing programme eu	2
 regional housing programme usa	2
-regions	2
+regions	3
 región	2
 regular	19
 regular budget	2
@@ -3172,7 +3196,7 @@ republic	6
 republic of korea e-asia and knowledge partnership fund	2
 rescue	1
 rese	2
-research	21
+research	22
 research,	1
 reserves	1
 resilience	15
@@ -3226,7 +3250,7 @@ régional	1
 régionale	3
 régionales	1
 régionaux	5
-régions	2
+régions	3
 régoinale	1
 régulier	2
 régulier)	3
@@ -3279,10 +3303,10 @@ scf-fip	1
 scf-surelicp	1
 schleswig-holstein	2
 school	2
-science	18
+science	19
 science,	12
 science-policy	4
-sciences	4
+sciences	5
 scientific	3
 scientifique	1
 scottish	1
@@ -3755,7 +3779,7 @@ walloon	1
 walloon official regional ministries	1
 waqf	2
 waste	1
-water	19
+water	20
 water authority	1
 water innovation trust fund under the water financing partnership facility	2
 water resilience trust fund	2
@@ -3788,7 +3812,7 @@ woah)	1
 women	14
 women entrepreneurs finance initiative	2
 women entrepreneurs finance initiative (we-fi)	2
-women's	3
+women's	4
 work	2
 workers	2
 works	5

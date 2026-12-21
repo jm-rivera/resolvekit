@@ -752,3 +752,38 @@ def test_child_does_not_touch_parent_pool_or_cleanup(test_db, monkeypatch):
         assert database.exists()
     store.close()
     assert not directory.exists()
+
+
+def test_code_systems_listing_handles_repeated_keys_and_empty_table(test_db):
+    from resolvekit.core.store.sqlite import SQLiteEntityStore
+
+    with sqlite3.connect(test_db) as conn:
+        conn.execute("INSERT INTO codes VALUES ('other','iso2','AA','aa')")
+    store = SQLiteEntityStore(test_db)
+    try:
+        assert store.code_systems() == {"iso2", "iso3"}
+    finally:
+        store.close()
+
+    with sqlite3.connect(test_db) as conn:
+        conn.execute("DELETE FROM codes")
+    empty_store = SQLiteEntityStore(test_db)
+    try:
+        assert empty_store.code_systems() == frozenset()
+    finally:
+        empty_store.close()
+
+
+def test_code_systems_reads_the_table_once_per_store(test_db):
+    from resolvekit.core.store.sqlite import SQLiteEntityStore
+
+    store = SQLiteEntityStore(test_db)
+    try:
+        first = store.code_systems()
+        # The store is read-only, so a later change to the file is not re-read.
+        with sqlite3.connect(test_db) as conn:
+            conn.execute("DELETE FROM codes")
+        assert store.code_systems() == first
+        assert first
+    finally:
+        store.close()

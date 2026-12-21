@@ -146,6 +146,19 @@ class ResolverBackend(Protocol):
         """Look up entity IDs by code system and normalized value."""
         ...
 
+    def lookup_user_code(
+        self,
+        system: str,
+        value_norm: str,
+        *,
+        pack_filter: frozenset[str] | None = None,
+    ) -> list[str]:
+        """Like ``lookup_code``, keeping only hits from user data.
+
+        User data is every row outside resolvekit's shipped modules.
+        """
+        ...
+
     @property
     def available_packs(self) -> frozenset[str]:
         """Return the set of valid pack identifiers for explicit routing."""
