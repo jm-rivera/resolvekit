@@ -1,0 +1,83 @@
+"""Transactional opening of independent resolvers on an existing catalogue."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from contextlib import nullcontext
+from typing import TYPE_CHECKING
+
+from resolvekit.core.catalogue.identity import fingerprint, verify_registered_pack_types
+from resolvekit.core.datapack import retained_inputs_only
+from resolvekit.core.errors_base import FingerprintError
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from resolvekit.core.api.loading.selection import (
+        CatalogueSelection,
+        SharedDirectory,
+    )
+    from resolvekit.core.api.resolver import Resolver, _ResolverLoadOptions
+
+
+def open_catalogue(
+    cls: type[Resolver],
+    options: _ResolverLoadOptions,
+    *,
+    paths: list[Path],
+    domains: Sequence[str],
+    directories: Sequence[SharedDirectory],
+    cache: Path | None,
+    original: CatalogueSelection | None = None,
+    expected_id: str | None = None,
+) -> Resolver:
+    """Verify before transferring ownership or starting background work.
+
+    Live peers preserve file generations. Retained opens also require the
+    expected identity. An imported bundle has already verified its private copy.
+    """
+    if original is not None:
+        original.assert_unchanged()
+    if expected_id is not None:
+        verify_registered_pack_types(domains)
+    cold = options.copy()
+    cold["warm"] = False
+    with retained_inputs_only(cache) if cache is not None else nullcontext():
+        child = cls.from_datapacks(
+            datapack_paths=[*paths], domains=list(domains), **cold
+        )
+    return finish_open(
+        child,
+        directories,
+        warm=options["warm"],
+        original=original,
+        expected_id=expected_id,
+    )
+
+
+def finish_open(
+    child: Resolver,
+    directories: Sequence[SharedDirectory],
+    *,
+    warm: bool,
+    original: CatalogueSelection | None = None,
+    expected_id: str | None = None,
+) -> Resolver:
+    """Commit a cold open only after verification and owner transfer succeed."""
+    try:
+        if original is not None:
+            original.verify_reopen(child._selection)
+        else:
+            child._selection.assert_unchanged()
+        if expected_id is not None and fingerprint(child) != expected_id:
+            raise FingerprintError(
+                "Opened resolver fingerprint differs from the retained identity"
+            )
+        for directory in directories:
+            child._retain_directory(directory)
+        if warm:
+            child._start_background_warmup()
+        return child
+    except BaseException:
+        child.close()
+        raise

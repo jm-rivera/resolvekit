@@ -1,6 +1,24 @@
 """Effective resolver catalogue verification and retention."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 from resolvekit.core.catalogue.identity import fingerprint
 from resolvekit.core.catalogue.snapshot import Snapshot
 
-__all__ = ["Snapshot", "fingerprint"]
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from resolvekit.core.api.resolver import Resolver
+
+__all__ = ["Snapshot", "fingerprint", "open_bundle"]
+
+
+def open_bundle(
+    cls: type[Resolver], path: str | Path, *, extensions: object = None
+) -> Resolver:
+    """Open a verified portable bundle without discovery or downloads."""
+    from resolvekit.core.catalogue.bundle import open_bundle as _open_bundle
+
+    return _open_bundle(cls, path, extensions=extensions)

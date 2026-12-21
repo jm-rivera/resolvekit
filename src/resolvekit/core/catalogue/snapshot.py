@@ -10,20 +10,15 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Self
 
-from resolvekit.core.catalogue.identity import fingerprint, verify_registered_pack_types
+from resolvekit.core.catalogue.identity import fingerprint
+from resolvekit.core.catalogue.opening import open_catalogue
 from resolvekit.core.catalogue.retained import RetainedCatalogue, retain_catalogue
-from resolvekit.core.datapack import retained_inputs_only
 from resolvekit.core.errors_base import FingerprintError
 from resolvekit.core.util.normalization import TextNormalizer
 
 if TYPE_CHECKING:
     from resolvekit.core.api.loading.selection import SharedDirectory
     from resolvekit.core.api.resolver import Resolver, _ResolverLoadOptions
-
-
-def _release_in_owner_process(pid: int, release: Callable[[], None]) -> None:
-    if os.getpid() == pid:
-        release()
 
 
 class Snapshot:
@@ -48,9 +43,7 @@ class Snapshot:
         self._options = options
         self._pid = os.getpid()
         self._lock = threading.Lock()
-        self._release = weakref.finalize(
-            self, _release_in_owner_process, self._pid, directory.acquire()
-        )
+        self._release = weakref.finalize(self, directory.acquire())
 
     @property
     def id(self) -> str:
@@ -107,43 +100,31 @@ class Snapshot:
         """Open a fresh runtime on the retained catalogue without discovery."""
         release = self._acquire()
         try:
-            return self._open()
+            options = self._options.copy()
+            if (normalizer := options["normalizer"]) is not None:
+                options["normalizer"] = TextNormalizer(normalizer._profile)
+            return open_catalogue(
+                self._resolver_type,
+                options,
+                paths=self._retained.paths,
+                domains=self._retained.selection.domains,
+                directories=(self._directory,),
+                cache=self._directory.path / "composed",
+                original=self._retained.selection,
+                expected_id=self.id,
+            )
+        except (OSError, ValueError) as exc:
+            raise FingerprintError(
+                f"Cannot reopen the retained snapshot: {exc}"
+            ) from exc
         finally:
             release()
 
-    def _open(self) -> Resolver:
-        selection = self._retained.selection
-        options = self._options.copy()
-        options["warm"] = False
-        if (normalizer := options["normalizer"]) is not None:
-            options["normalizer"] = TextNormalizer(normalizer._profile)
-        resolver: Resolver | None = None
-        try:
-            selection.assert_unchanged()
-            verify_registered_pack_types(selection.domains)
-            with retained_inputs_only(self._directory.path / "composed"):
-                resolver = self._resolver_type.from_datapacks(
-                    datapack_paths=[*self._retained.paths],
-                    domains=list(selection.domains),
-                    **options,
-                )
-            selection.verify_reopen(resolver._selection)
-            if fingerprint(resolver) != self.id:
-                raise FingerprintError(
-                    "The opened resolver differs from the retained snapshot"
-                )
-            resolver._retain_directory(self._directory)
-            if self._options["warm"]:
-                resolver._start_background_warmup()
-            return resolver
-        except BaseException as exc:
-            if resolver is not None:
-                resolver.close()
-            if isinstance(exc, (OSError, ValueError)):
-                raise FingerprintError(
-                    f"Cannot reopen the retained snapshot: {exc}"
-                ) from exc
-            raise
+    def export(self, path: str | Path) -> Path:
+        """Export this snapshot atomically to a new directory for offline replay."""
+        from resolvekit.core.catalogue.bundle import export_bundle
+
+        return export_bundle(self, path)
 
     def close(self) -> None:
         """Release the snapshot and prevent new opens."""

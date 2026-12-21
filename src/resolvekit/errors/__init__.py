@@ -38,6 +38,7 @@ from resolvekit.core.errors import (
     UnsupportedStoreError,
 )
 from resolvekit.core.errors_base import (
+    BundleError,
     ExplainNotAvailableError,
     FingerprintError,
     ResolverError,
@@ -46,6 +47,7 @@ from resolvekit.core.errors_base import (
 __all__ = [
     "AmbiguousLinkError",
     "AmbiguousResolutionError",
+    "BundleError",
     "CrosswalkError",
     "DataModuleNotFoundError",
     "DataPackError",

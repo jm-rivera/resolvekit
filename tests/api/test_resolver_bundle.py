@@ -1,0 +1,224 @@
+"""Portable catalogue integrity and replay through the public API."""
+
+import errno
+import hashlib
+import json
+import os
+import shutil
+
+import pytest
+
+from resolvekit import Resolver, SentinelBlocklist
+from resolvekit.capabilities import ConfidenceThreshold, ExactMatching
+from resolvekit.errors import BundleError
+
+
+def _export(tmp_path):
+    with (
+        Resolver.from_records(
+            [{"name": "Copper Finch", "sku": "C17"}],
+            name="name",
+            codes=["sku"],
+            default_to="sku",
+            sentinel_blocklist=SentinelBlocklist(extra={"mystery"}),
+            capabilities=[ExactMatching(), ConfidenceThreshold(0)],
+            cache=False,
+            warm=False,
+        ) as base,
+        base.augment(
+            [{"sku": "C17", "alias": "Sunbird"}],
+            link_on=["sku"],
+            add_aliases="alias",
+            cache=False,
+        ) as original,
+        original.snapshot() as snapshot,
+    ):
+        return snapshot.export(tmp_path / "exported"), snapshot.id
+
+
+def test_relocated_bundle_replays_offline(tmp_path, monkeypatch):
+    source, expected = _export(tmp_path)
+    relocated = tmp_path / "relocated"
+    shutil.move(source, relocated)
+    monkeypatch.setenv("RESOLVEKIT_OFFLINE", "1")
+    with Resolver.from_bundle(relocated) as replay:
+        shutil.rmtree(relocated)
+        assert replay.fingerprint() == expected
+        assert replay.resolve("Sunbird") == "C17"
+        assert replay.resolve("mystery", as_result=True).entity_id is None
+
+
+def test_bundle_rejects_modified_file_and_unknown_implementation(tmp_path):
+    source, _ = _export(tmp_path)
+    database = source / "0" / "entities.sqlite"
+    with database.open("ab") as stream:
+        stream.write(b"tampered")
+    with pytest.raises(BundleError, match="Checksum mismatch for sqlite"):
+        Resolver.from_bundle(source)
+
+    manifest_path = source / "manifest.json"
+    manifest = json.loads(manifest_path.read_bytes())
+    manifest["implementation"]["source"] = "0" * 64
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(
+        BundleError, match=r"dependencies differ.*source \(bundle '0000"
+    ):
+        Resolver.from_bundle(source)
+
+
+def test_bundle_rejects_outside_file_even_with_updated_metadata_digest(tmp_path):
+    source, _ = _export(tmp_path)
+    metadata_path = source / "0" / "metadata.json"
+    metadata = json.loads(metadata_path.read_bytes())
+    metadata["store_file"] = "../outside.sqlite"
+    changed = json.dumps(metadata).encode()
+    metadata_path.write_bytes(changed)
+    manifest_path = source / "manifest.json"
+    manifest = json.loads(manifest_path.read_bytes())
+    manifest["packs"][0]["metadata"] = hashlib.sha256(changed).hexdigest()
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(BundleError, match="Invalid local data declarations"):
+        Resolver.from_bundle(source)
+
+
+def test_export_does_not_replace_destination_created_during_staging(
+    tmp_path, monkeypatch
+):
+    from resolvekit.core.catalogue import bundle
+
+    publish = bundle._publish
+
+    def create_before_publish(source, destination):
+        destination.mkdir()
+        publish(source, destination)
+
+    monkeypatch.setattr(bundle, "_publish", create_before_publish)
+    with (
+        Resolver.from_records(
+            [{"name": "Copper Finch"}], name="name", cache=False, warm=False
+        ) as base,
+        base.snapshot() as snapshot,
+        pytest.raises(FileExistsError),
+    ):
+        snapshot.export(tmp_path / "destination")
+    assert list((tmp_path / "destination").iterdir()) == []
+    assert not list(tmp_path.glob(".resolvekit-bundle-*"))
+
+
+@pytest.mark.parametrize("version", [True, 1.0, "1", 2])
+def test_manifest_requires_supported_integer_version(tmp_path, version):
+    source, _ = _export(tmp_path)
+    path = source / "manifest.json"
+    manifest = json.loads(path.read_bytes())
+    manifest["version"] = version
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(BundleError, match="version"):
+        Resolver.from_bundle(source)
+
+
+def test_import_hashes_each_private_database_once(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from resolvekit.core import sqlite_snapshot
+
+    if not sqlite_snapshot._RELIABLE_CTIME:
+        pytest.skip("This platform must recheck the digest on each generation check")
+    source, expected = _export(tmp_path)
+    # Force misses even for tiny bundles. A large catalogue can evict every
+    # earlier entry before the final module has been verified.
+    monkeypatch.setattr(sqlite_snapshot, "_VERIFIED_DIGESTS_MAX", 0)
+    reads = []
+    digest = hashlib.file_digest
+
+    def counted(stream, *args, **kwargs):
+        path = Path(stream.name)
+        if path.name == "entities.sqlite":
+            reads.append(path)
+        return digest(stream, *args, **kwargs)
+
+    monkeypatch.setattr(hashlib, "file_digest", counted)
+    with Resolver.from_bundle(source) as replay:
+        assert replay.fingerprint() == expected
+        assert replay.resolve("Sunbird") == "C17"
+        assert len(reads) == len(set(reads)) == 2
+
+
+def test_replay_rolls_back_when_warm_start_fails(tmp_path, monkeypatch):
+    opened = []
+
+    def fail(resolver):
+        opened.append(resolver)
+        raise RuntimeError("failed warm start")
+
+    with (
+        Resolver.from_records(
+            [{"name": "Sunbird"}], name="name", cache=False
+        ) as parent,
+        parent.snapshot() as snapshot,
+    ):
+        bundle = snapshot.export(tmp_path / "bundle")
+        monkeypatch.setattr(Resolver, "_start_background_warmup", fail)
+        for start in [snapshot.open, lambda: Resolver.from_bundle(bundle)]:
+            with pytest.raises(RuntimeError, match="failed warm start"):
+                start()
+            assert opened[-1]._closed
+        assert parent.resolve_id("Sunbird")
+    assert all(
+        not directory.path.exists()
+        for child in opened
+        for directory in child._directories
+    )
+
+
+def test_custom_loader_only_receives_verified_bundle_files(tmp_path):
+    class CustomResolver(Resolver):
+        @classmethod
+        def from_datapacks(cls, **kwargs):
+            pytest.fail("A loader override could redirect unverified files")
+
+    source, _ = _export(tmp_path)
+    with (source / "0" / "entities.sqlite").open("ab") as stream:
+        stream.write(b"tampered")
+    with pytest.raises(BundleError, match="digest mismatch"):
+        CustomResolver.from_bundle(source)
+
+
+def test_integer_timeout_survives_a_bundle(tmp_path):
+    with (
+        Resolver.from_records(
+            [{"name": "Copper Finch"}],
+            name="name",
+            cache=False,
+            warm=False,
+            default_timeout=5,
+        ) as original,
+        original.snapshot() as snapshot,
+    ):
+        path = snapshot.export(tmp_path / "exported")
+    with Resolver.from_bundle(path) as replay:
+        assert replay.fingerprint() == snapshot.id
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows renames exclusively")
+def test_publish_without_an_exclusive_rename(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from resolvekit.core.catalogue import bundle
+
+    def unsupported(*_):
+        bundle.ctypes.set_errno(errno.EINVAL)
+        return -1
+
+    monkeypatch.setattr(
+        bundle.ctypes,
+        "CDLL",
+        lambda *_, **__: SimpleNamespace(renamex_np=unsupported, renameat2=unsupported),
+    )
+    first, second, target = (tmp_path / name for name in ("a", "b", "target"))
+    for source in (first, second):
+        source.mkdir()
+        (source / "file").write_text(source.name)
+    bundle._publish(first, target)
+    with pytest.raises(FileExistsError):
+        bundle._publish(second, target)
+    assert (target / "file").read_text() == "a"

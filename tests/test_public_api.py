@@ -93,6 +93,7 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
     "resolvekit.errors": (
         "AmbiguousLinkError",
         "AmbiguousResolutionError",
+        "BundleError",
         "CrosswalkError",
         "DataModuleNotFoundError",
         "DataPackError",

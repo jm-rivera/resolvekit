@@ -8,7 +8,7 @@ full construction sequence.
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from contextlib import ExitStack
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -27,8 +27,10 @@ from resolvekit.core.util.normalization import TextNormalizer
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from resolvekit.core.api.loading.store_builder import _DomainStores
     from resolvekit.core.api.resolver import Resolver
     from resolvekit.core.catalogue.inputs import ArtifactUse
+    from resolvekit.core.datapack import LoadedDataPack
     from resolvekit.core.store.sqlite import SQLiteTuning
     from resolvekit.core.util.sentinel import SentinelBlocklist
 
@@ -67,6 +69,10 @@ def _build_resolver_from_paths(
     default_to: str | list[str] | None = None,
     on_missing: Literal["raise", "null", "auto"] = "auto",
     warm: bool = True,
+    prepare_overlays: Callable[
+        [dict[str, _DomainStores], dict[str, LoadedDataPack]], None
+    ]
+    | None = None,
 ) -> Resolver:
     from resolvekit.core.api.loading.module_catalog import (
         _ensure_remote_data_available,
@@ -105,6 +111,8 @@ def _build_resolver_from_paths(
             sqlite_tuning=sqlite_tuning,
         )
         factories = _factories(domains)
+        if prepare_overlays is not None:
+            prepare_overlays({key: domains[key] for key in factories}, overlay_packs)
         selection = tuple(capabilities)
         compiled = compile_capabilities(
             selection,
@@ -171,7 +179,9 @@ def _build_resolver_from_paths(
 
         # Capture the loaded overlay packs so the Resolver can carry them forward
         # into chained augment() calls.
-        loaded_overlays = list(overlay_packs.values())
+        loaded_overlays = [
+            pack for pack in overlay_packs.values() if pack.pack_id in available_packs
+        ]
 
         resolver = cls(
             runner=runner,

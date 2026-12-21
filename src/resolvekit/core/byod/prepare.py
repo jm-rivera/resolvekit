@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
+from resolvekit.specs import Column, EntityType
+
 if TYPE_CHECKING:
     from resolvekit.core.byod.build import ByodBuildOutcome
     from resolvekit.core.datapack import LoadedDataPack
@@ -34,7 +36,13 @@ class AugmentPrep:
     outcome: ByodBuildOutcome
     base_packs: tuple[LoadedDataPack, ...]
     prior_overlays: tuple[LoadedDataPack, ...]
-    domain: str
+    private: bool
+
+    @property
+    def output(self) -> LoadedDataPack:
+        if self.outcome.verified_pack is None:
+            raise ValueError("Augmentation requires a verified output pack")
+        return self.outcome.verified_pack
 
 
 def prepare_standalone_pack(
@@ -47,7 +55,7 @@ def prepare_standalone_pack(
     aliases: str | list[str] | None,
     codes: list[str] | dict[str, str] | None,
     attrs: list[str] | Literal["rest"] | None,
-    entity_type: str | None,
+    entity_type: str | Column | EntityType | None,
     cache: bool,
 ) -> ByodBuildOutcome:
     """Build a standalone (base) BYOD pack from user-supplied records.
@@ -120,6 +128,35 @@ def prepare_standalone_pack(
             DeprecationWarning,
             stacklevel=3,
         )
+    if aliases:
+        alias_columns = [aliases] if isinstance(aliases, str) else aliases
+        unseen_aliases = set(alias_columns)
+        for row in records:
+            unseen_aliases.difference_update(row)
+            if not unseen_aliases:
+                break
+        missing_aliases = [
+            column for column in alias_columns if column in unseen_aliases
+        ]
+        if records and missing_aliases:
+            warnings.warn(
+                f"Alias columns {missing_aliases!r} are missing from the record "
+                "schema. Resolver.from_records will require declared alias "
+                "columns in a future release.",
+                DeprecationWarning,
+                stacklevel=3,
+            )
+
+    entity_type_is_literal = None
+    if isinstance(entity_type, EntityType):
+        entity_type_is_literal = True
+        entity_type = entity_type.value
+    elif isinstance(entity_type, Column):
+        entity_type_is_literal = False
+        entity_type = entity_type.name
+        if records and not any(entity_type in row for row in records):
+            raise ValueError(f"Entity type column {entity_type!r} is missing")
+
     # Inference hints for known code systems come from the domain's linker.
     known_systems: frozenset[str] = frozenset()
     if domain == "geo":
@@ -139,6 +176,7 @@ def prepare_standalone_pack(
         codes=codes,
         attrs=attrs,
         entity_type=entity_type,
+        entity_type_is_literal=entity_type_is_literal,
         known_systems=known_systems,
     )
 
@@ -294,5 +332,5 @@ def prepare_augment_pack(
         outcome=outcome,
         base_packs=base_packs,
         prior_overlays=parents,
-        domain=domain,
+        private=not cache,
     )
