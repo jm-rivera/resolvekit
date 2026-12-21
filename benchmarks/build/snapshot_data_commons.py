@@ -31,13 +31,16 @@ def query_names() -> list[str]:
 
 
 def extract(names: list[str], payload: dict[str, Any]) -> dict[str, list[str]]:
-    """Match by returned node, never response order. An empty candidate list is valid."""
+    """Match by returned node, never response order.
+
+    An empty or missing candidate list is a valid negative result.
+    """
     found: dict[str, list[str]] = {}
     for entity in payload["entities"]:
         name = entity["node"]
         if name in found or name not in names:
             raise ValueError(f"Unexpected or duplicate response for {name!r}")
-        candidates = entity["candidates"]
+        candidates = entity.get("candidates", [])
         if not isinstance(candidates, list):
             raise ValueError(f"Invalid candidate list for {name!r}")
         ids = [item["dcid"] for item in candidates]

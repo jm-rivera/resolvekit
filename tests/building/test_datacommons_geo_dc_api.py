@@ -5,6 +5,8 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import cast
 
+import pytest
+
 from resolvekit.builder.sources.datacommons.client import DataCommons
 from resolvekit.builder.sources.datacommons.constants import TYPE_OF_PROPERTY
 from resolvekit.builder.sources.datacommons.geo.dc_api import GeoDcApi
@@ -193,3 +195,25 @@ def test_agreeing_english_variants_can_supply_a_missing_label() -> None:
     )
     name = api.get_fallback_names(["a"])["a"]
     assert (name.value, name.language) == ("Makarti", "en-ca")
+
+
+@pytest.mark.parametrize(
+    ("children", "expected"),
+    [
+        (["country/FRA"], ["country/CSK", "country/DDR", "country/FRA"]),
+        ([], None),
+    ],
+)
+def test_earth_countries_add_supplements_only_to_a_nonempty_answer(
+    children: list[str], expected: list[str] | None
+) -> None:
+    runtime = SimpleNamespace(fetch_place_children=lambda **_kwargs: list(children))
+    api = GeoDcApi(cast(DataCommons, runtime))
+
+    if expected is None:
+        with pytest.raises(RuntimeError):
+            api.get_places(place_type="Country", parent_place="Earth")
+        return
+    assert set(expected) < set(
+        api.get_places(place_type="Country", parent_place="Earth")
+    )

@@ -14,12 +14,17 @@ from resolvekit.builder.sources.datacommons.geo.mappings import (
     PLACE_TYPE_ADMINISTRATIVE_AREA,
     PLACE_TYPE_CITY,
 )
-from resolvekit.builder.sources.discovery_events import UnitComplete, UnitStart
+from resolvekit.builder.sources.discovery_events import (
+    UnitBatch,
+    UnitComplete,
+    UnitStart,
+)
 from resolvekit.builder.sources.protocol import (
     DiscoveryBatchFn,
     DiscoveryProgressFn,
     RetryFn,
 )
+from resolvekit.builder.utils import chunk_list
 
 
 def discover_requested_admin_entities_incremental(
@@ -116,6 +121,7 @@ def _apply_seed_frontier_prepass(
     discovery_parent_batch_size: int,
     discovered_cities: set[str],
     discovered_admins: set[str] | None = None,
+    transitive: bool = False,
 ) -> tuple[list[str], int, set[int]]:
     """Apply seed_frontier cache-hit emits and the country→city scan.
 
@@ -131,6 +137,9 @@ def _apply_seed_frontier_prepass(
     ``discovered_cities`` is mutated in place (shared dedup set).
     ``discovered_admins`` is mutated in place when provided (generic-type
     callers pass their admin dedup set so cached IDs are registered).
+
+    With ``transitive`` typed queries the country→city scan already returns
+    every descendant city, so cached admin levels get no city scan.
     """
     city_scanned_levels: set[int] = set()
     if include_cities and countries:
@@ -169,7 +178,7 @@ def _apply_seed_frontier_prepass(
         )
         if discovered_admins is not None:
             discovered_admins.update(cached_ids)
-        if include_cities:
+        if include_cities and not transitive:
             stream_parent_children(
                 dc_api=dc_api,
                 with_retries=with_retries,
@@ -212,6 +221,9 @@ def _discover_admin_hierarchy_by_specific_types_incremental(
         if seed_frontier and "countries" in seed_frontier
         else list(countries)
     )
+    # Typed containedInPlace+ is transitive on the public graph. Looking up
+    # each tier from countries also reaches places that skip a parent level.
+    transitive = _supports_typed_descendants(dc_api)
     frontier, start_level, city_scanned_levels = _apply_seed_frontier_prepass(
         dc_api=dc_api,
         with_retries=with_retries,
@@ -223,14 +235,12 @@ def _discover_admin_hierarchy_by_specific_types_incremental(
         discovery_parent_batch_size=discovery_parent_batch_size,
         discovered_cities=discovered_cities,
         discovered_admins=None,
+        transitive=transitive,
     )
     if not frontier:
         frontier = list(countries)
-    # Typed containedInPlace+ is transitive on the public graph. Looking up
-    # each tier from countries also reaches places that skip a parent level.
-    transitive = getattr(dc_api, "supports_typed_descendants", False) is True
     admin_batch_size = (
-        min(discovery_parent_batch_size, 5)
+        _transitive_batch_size(discovery_parent_batch_size)
         if transitive
         else discovery_parent_batch_size
     )
@@ -267,7 +277,8 @@ def _discover_admin_hierarchy_by_specific_types_incremental(
                 continue
             break
         frontier = next_frontier
-        if include_cities and (level + 1) not in city_scanned_levels:
+        # The country→city prepass already fetched every transitive city.
+        if include_cities and not transitive and (level + 1) not in city_scanned_levels:
             stream_parent_children(
                 dc_api=dc_api,
                 with_retries=with_retries,
@@ -306,6 +317,7 @@ def _discover_admin_hierarchy_by_generic_type_incremental(
         if seed_frontier and "countries" in seed_frontier
         else list(countries)
     )
+    transitive = _supports_typed_descendants(dc_api)
     frontier, start_level, city_scanned_levels = _apply_seed_frontier_prepass(
         dc_api=dc_api,
         with_retries=with_retries,
@@ -317,7 +329,22 @@ def _discover_admin_hierarchy_by_generic_type_incremental(
         discovery_parent_batch_size=discovery_parent_batch_size,
         discovered_cities=discovered_cities,
         discovered_admins=discovered_admins,
+        transitive=transitive,
     )
+    if transitive:
+        _discover_generic_admins_transitively(
+            dc_api=dc_api,
+            with_retries=with_retries,
+            countries=country_frontier,
+            emit_admin_levels=emit_admin_levels,
+            emit_entities=emit_entities,
+            emit_progress=emit_progress,
+            max_admin_level=max_admin_level,
+            discovery_parent_batch_size=discovery_parent_batch_size,
+            start_level=start_level,
+            discovered_admins=discovered_admins,
+        )
+        return
     if not frontier:
         frontier = list(countries)
     level = start_level
@@ -366,3 +393,130 @@ def _discover_admin_hierarchy_by_generic_type_incremental(
             break
         frontier = next_frontier
         level += 1
+
+
+def _supports_typed_descendants(dc_api: GeoDcApi) -> bool:
+    return getattr(dc_api, "supports_typed_descendants", False) is True
+
+
+def _transitive_batch_size(discovery_parent_batch_size: int) -> int:
+    """Transitive queries return whole subtrees, so batch few countries."""
+    return min(discovery_parent_batch_size, 5)
+
+
+def _discover_generic_admins_transitively(
+    *,
+    dc_api: GeoDcApi,
+    with_retries: RetryFn,
+    countries: list[str],
+    emit_admin_levels: set[int],
+    emit_entities: DiscoveryBatchFn,
+    emit_progress: DiscoveryProgressFn,
+    max_admin_level: int | None,
+    discovery_parent_batch_size: int,
+    start_level: int,
+    discovered_admins: set[str],
+) -> None:
+    """Tag every admin descendant of the countries with its containment depth.
+
+    A transitive ``AdministrativeArea`` query from the countries returns every
+    level at once, so the frontier depth says nothing about an entity's level.
+    ``get_admin_levels`` derives it from the parent chain instead. Levels below
+    ``start_level`` were served from the seed frontier and are not re-emitted.
+    """
+    children_by_country = with_retries(
+        dc_api.get_places_by_parents,
+        place_type=PLACE_TYPE_ADMINISTRATIVE_AREA,
+        parent_places=countries,
+        chunk_size=_transitive_batch_size(discovery_parent_batch_size),
+    )
+    admin_ids = sorted(
+        {
+            entity_id
+            for child_ids in children_by_country.values()
+            for entity_id in child_ids
+            if entity_id not in discovered_admins
+        }
+    )
+    if not admin_ids:
+        return
+    discovered_admins.update(admin_ids)
+    # Every id came back from an AdministrativeArea query, which lets
+    # get_admin_levels walk the parent chain without a type lookup.
+    levels = with_retries(
+        dc_api.get_admin_levels,
+        entity_ids=admin_ids,
+        entity_types=dict.fromkeys(admin_ids, PLACE_TYPE_ADMINISTRATIVE_AREA),
+    )
+    ids_by_level: dict[int, list[str]] = {}
+    for entity_id in admin_ids:
+        if (level := levels.get(entity_id)) is not None:
+            ids_by_level.setdefault(level, []).append(entity_id)
+
+    for level in sorted(ids_by_level):
+        if max_admin_level is not None and level > max_admin_level:
+            break
+        if level < start_level:
+            continue
+        _emit_level_batches(
+            unit=f"admin{level}",
+            level=level,
+            entity_ids=ids_by_level[level],
+            emit_discovered=level in emit_admin_levels,
+            emit_entities=emit_entities,
+            emit_progress=emit_progress,
+            batch_size=discovery_parent_batch_size,
+        )
+
+
+def _emit_level_batches(
+    *,
+    unit: str,
+    level: int,
+    entity_ids: list[str],
+    emit_discovered: bool,
+    emit_entities: DiscoveryBatchFn,
+    emit_progress: DiscoveryProgressFn,
+    batch_size: int,
+) -> None:
+    """Emit one admin level's already-fetched ids with the usual progress events."""
+    batches = list(chunk_list(entity_ids, batch_size))
+    raw_type = PLACE_TYPE_ADMINISTRATIVE_AREA
+    emit_progress(
+        UnitStart(
+            unit=unit,
+            raw_type=raw_type,
+            level=level,
+            source_unit="countries",
+            batch_count=len(batches),
+        )
+    )
+    total = 0
+    for batch_index, batch in enumerate(batches, start=1):
+        total += len(batch)
+        if emit_discovered:
+            emit_entities(
+                unit,
+                batch,
+                UnitBatch(
+                    unit=unit,
+                    raw_type=raw_type,
+                    level=level,
+                    source_unit="countries",
+                    batch_index=batch_index,
+                    batch_count=len(batches),
+                    discovered_in_batch=len(batch),
+                    discovered_total=total,
+                ),
+            )
+    emit_progress(
+        UnitComplete(
+            unit=unit,
+            raw_type=raw_type,
+            level=level,
+            source_unit="countries",
+            batch_count=len(batches),
+            completed_batches=len(batches),
+            discovered_entities=total,
+        )
+    )

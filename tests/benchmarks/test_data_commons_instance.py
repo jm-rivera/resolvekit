@@ -92,6 +92,7 @@ def test_batch_order_missing_rows_and_negative_results() -> None:
     a = {"node": "A", "candidates": [{"dcid": "one"}, {"dcid": "two"}]}
     b = {"node": "B", "candidates": []}
     assert extract(["A", "B"], {"entities": [b, a]}) == {"A": ["one", "two"], "B": []}
+    assert extract(["A", "B"], {"entities": [a, {"node": "B"}]})["B"] == []
     for items in ([a], [a, a], [b, {"node": "X", "candidates": []}]):
         with pytest.raises(ValueError):
             extract(["A", "B"], {"entities": items})

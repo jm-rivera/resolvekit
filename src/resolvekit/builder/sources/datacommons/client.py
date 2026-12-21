@@ -461,6 +461,7 @@ class DataCommons:
         *,
         place_type: str,
         parent_chunk: list[str],
+        omission_confirms_absence: bool = False,
     ) -> dict[str, list[str]]:
         """Fetch (or load from cache) the children of one parent chunk.
 
@@ -469,6 +470,10 @@ class DataCommons:
         chunks from disk and re-fetches only the ones that never finished. The
         oversized-split recursion stays inside ``_fetch_place_children_with_split``
         and is not separately cached — only the merged chunk result is.
+
+        ``omission_confirms_absence`` marks a single-parent replay of a parent
+        that a multi-parent query already left out: a second omission is
+        cached as no children.
         """
         cache_name = self._place_cache_name(
             "children_chunk_v3", place_type, parent_chunk
@@ -481,26 +486,41 @@ class DataCommons:
             place_type=place_type,
             parent_chunk=parent_chunk,
         )
-        # Typed queries can silently lose parents even on HTTP 200. Only
-        # replay sparse parents individually. Public typed discovery queries
-        # country roots, keeping the number of retries bounded by country count.
-        if place_type.startswith("AdministrativeArea") and len(parent_chunk) > 1:
+        if omission_confirms_absence:
+            for parent in parent_chunk:
+                result.setdefault(parent, [])
+        elif len(parent_chunk) > 1 and self._replays_sparse_parents(place_type):
             sparse = [parent for parent in parent_chunk if not result.get(parent)]
             for parent in sparse:
                 result.pop(parent, None)
                 result.update(
                     self._fetch_chunk_cached(
-                        place_type=place_type, parent_chunk=[parent]
+                        place_type=place_type,
+                        parent_chunk=[parent],
+                        omission_confirms_absence=True,
                     )
                 )
-
-        # The public graph also omits parents with no matching children.
-        # Keep the successful rows for this walk, but don't persist omissions
-        # as proof of absence across runs.
-        if any(parent not in result for parent in parent_chunk):
+        if (len(parent_chunk) == 1 or self.is_public_instance) and any(
+            parent not in result for parent in parent_chunk
+        ):
+            # One omission is no proof of absence: the public graph drops
+            # parents on HTTP 200, and an empty root query (Earth's
+            # countries) must not stick across runs.
             return result
         self._cache_write(cache_name, result)
         return result
+
+    def _replays_sparse_parents(self, place_type: str) -> bool:
+        """Whether a multi-parent chunk retries its childless parents one by one.
+
+        The public graph's typed queries silently drop parents from
+        multi-parent requests even on HTTP 200. Public admin walks query
+        country roots in chunks of at most five, so replaying each sparse
+        parent alone costs at most one request per country. Other instances
+        answer frontier by frontier, where a replay would cost one request per
+        leaf parent.
+        """
+        return self.is_public_instance and place_type.startswith("AdministrativeArea")
 
     def _fetch_place_children_with_split(
         self,
