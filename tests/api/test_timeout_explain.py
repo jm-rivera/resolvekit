@@ -7,9 +7,7 @@ import pytest
 
 from resolvekit import Resolver
 from resolvekit.core.api import resolver as resolver_module
-from resolvekit.core.errors_base import ExplainNotAvailableError
 from resolvekit.core.model import ReasonCode, ResolutionStatus
-from resolvekit.core.model.result import _TIME_BUDGET_REPLAY_HINT
 
 
 @pytest.fixture(scope="module")
@@ -66,21 +64,6 @@ def test_slow_traced_replay_still_explains(resolver, monkeypatch):
 
     assert offset[0] > 10
     assert _decision(card) == _decision(result)
-
-
-@pytest.mark.parametrize(
-    ("timeout", "budget_hint"), [(10.0, True), (None, False)], ids=["timed", "untimed"]
-)
-def test_replay_mismatch_names_the_time_budget(resolver, timeout, budget_hint):
-    # A timed call that skipped stages at its deadline records a decision the
-    # unbounded replay does not reach; stand in for one with a changed entity.
-    original = resolver.resolve("France", timeout=timeout, as_result=True)
-    truncated = original.model_copy(update={"entity_id": "country/DEU"})
-
-    with pytest.raises(ExplainNotAvailableError) as exc_info:
-        truncated.explain()
-
-    assert (exc_info.value.hint == _TIME_BUDGET_REPLAY_HINT) is budget_hint
 
 
 def test_hydration_timeout_result_explains(resolver, monkeypatch):

@@ -108,7 +108,9 @@ def _typed_key(value: Any) -> Any:
         try:
             hash(value)
         except TypeError:
-            data = repr(value)
+            # The value lives for the whole call, so its id cannot be reused
+            # by another cell.
+            data = ("unhashable", id(value))
         else:
             data = value
     return type(value), data

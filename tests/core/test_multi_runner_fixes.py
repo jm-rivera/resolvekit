@@ -2,6 +2,7 @@
 
 import pytest
 
+from resolvekit.core.api.query.codes import CodeLookup
 from resolvekit.core.engine import HybridRouter
 from resolvekit.core.engine.multi_runner import MultiPackRunner
 from resolvekit.core.explain import NullTraceSink
@@ -57,11 +58,46 @@ def test_store_for_domain_rejects_empty_pack_id():
         runner.store_for_domain("")
 
 
-def test_short_cik_is_not_shadowed_by_another_packs_padded_key():
+@pytest.mark.parametrize("value", ["320193", " 320193 "])
+def test_short_cik_is_not_shadowed_by_another_packs_padded_key(value):
     runner = _runner({"320193": "org/short"}, {"0000320193": "org/padded"})
-    assert _lookup(runner, "320193") == ["org/short"]
+    assert _lookup(runner, value) == ["org/short"]
 
 
 def test_padded_cik_found_when_no_pack_stores_the_short_key():
     runner = _runner({"0000320193": "org/padded"}, {})
     assert _lookup(runner, "320193") == ["org/padded"]
+
+
+class _CustomBackend:
+    """Duck-typed backend outside the staged runners, with per-pack codes."""
+
+    def __init__(self, codes: dict[str, dict[str, str]]):
+        self._codes = codes
+        self.available_packs = frozenset(codes)
+
+    def normalize_code_value(self, system, value, *, pack_filter=None):
+        return value.strip()
+
+    def lookup_code(self, system, value_norm, *, pack_filter=None):
+        packs = self._codes if pack_filter is None else pack_filter
+        return [
+            self._codes[pack][value_norm]
+            for pack in sorted(packs)
+            if value_norm in self._codes[pack]
+        ]
+
+
+@pytest.mark.parametrize(
+    ("first", "expected"),
+    [
+        ({"320193": "org/short"}, ["org/short"]),
+        ({}, ["org/padded"]),
+    ],
+)
+def test_custom_backend_keeps_short_cik_authoritative(first, expected):
+    backend = _CustomBackend({"org_a": first, "org_b": {"0000320193": "org/padded"}})
+    hits, _ = CodeLookup(runner=backend)._matches(  # type: ignore[arg-type]
+        "sec:cik", " 320193", ResolutionContext(), domains=None, deadline=None
+    )
+    assert [entity_id for _, entity_id in hits] == expected

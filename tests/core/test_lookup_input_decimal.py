@@ -1,4 +1,4 @@
-"""coerce_lookup_input accepts every numbers.Number except bool."""
+"""coerce_lookup_input accepts real numbers and Decimal, except bool."""
 
 import shutil
 import sqlite3
@@ -28,6 +28,7 @@ from resolvekit.core.util.lookup_input import coerce_lookup_input
             "0.1000000000000000055511151231257827",
         ),
         (Decimal("NaN"), None),
+        (Decimal("sNaN"), None),
         (np.int64(4), "4"),
         (np.float64(4.0), "4"),
         (np.float64("nan"), None),
@@ -39,9 +40,10 @@ def test_numeric_scalars_coerce(value: object, expected: str | None) -> None:
     assert coerce_lookup_input(value) == expected
 
 
-def test_bool_rejected() -> None:
-    with pytest.raises(TypeError):
-        coerce_lookup_input(True)
+@pytest.mark.parametrize("value", [True, 1 + 2j])
+def test_non_real_numbers_rejected(value: object) -> None:
+    with pytest.raises(TypeError, match="resolve\\(\\) text must be a str or a number"):
+        coerce_lookup_input(value)
 
 
 def test_bulk_decimal_matches_int(geo_test_datapack: Path, tmp_path: Path) -> None:

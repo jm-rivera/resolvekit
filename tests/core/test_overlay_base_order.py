@@ -39,7 +39,7 @@ def test_same_bases_load_in_any_order(tmp_path, packs):
 def test_different_base_set_is_rejected(tmp_path, packs):
     a, b, c = packs
     overlay = _overlay(tmp_path / "o", {}, bases=(a, b))
-    with pytest.raises(OverlayConstraintError, match="base content"):
+    with pytest.raises(OverlayConstraintError, match="recorded base modules"):
         _load(overlay, (a, b, c))
     with pytest.raises(MissingModuleDependencyError):
         _load(overlay, (a, c))

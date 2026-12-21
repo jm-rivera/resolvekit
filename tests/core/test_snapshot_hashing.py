@@ -175,7 +175,7 @@ def test_reopen_trusts_recorded_digests(
         with closing(_compose(_load(bundled))) as store:
             assert store.lookup_name_exact("beta") == ["e/beta"]
 
-    # A new process validates bundled checksums once, as on main, and then
+    # A new process validates bundled checksums once and then
     # trusts the composed cache's manifest.
     _new_process()
     packs = _load(bundled)
@@ -263,3 +263,17 @@ def test_invalid_cache_entry_is_replaced(
     monkeypatch.setattr(composed_sqlite, "_build_composed_db", unexpected_rebuild)
     with closing(_compose(packs)) as store:
         assert store.lookup_name_exact("beta") == ["e/beta"]
+
+
+@pytest.mark.skipif(
+    not sqlite_snapshot._RELIABLE_CTIME, reason="the digest memo is off here"
+)
+def test_digest_memo_keeps_only_the_newest_paths(tmp_path: Path) -> None:
+    paths = []
+    for index in range(sqlite_snapshot._VERIFIED_DIGESTS_MAX + 1):
+        path = tmp_path / f"store{index}.db"
+        path.write_bytes(b"x")
+        sqlite_snapshot.SQLiteSnapshot.capture(path)
+        paths.append(path.resolve())
+
+    assert list(sqlite_snapshot._verified_digests) == paths[1:]

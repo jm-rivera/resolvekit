@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -50,7 +51,9 @@ def _read_verified_digest(path: Path, generation: FileGeneration) -> str:
 
 # Digests established in this process, keyed by resolved path. A hit needs
 # the same file generation, so a modified or replaced file is hashed again.
-_verified_digests: dict[Path, tuple[FileGeneration, str]] = {}
+# Temporary stores add new paths, so the memo keeps the newest entries only.
+_VERIFIED_DIGESTS_MAX = 32
+_verified_digests: OrderedDict[Path, tuple[FileGeneration, str]] = OrderedDict()
 
 
 @dataclass(frozen=True)
@@ -93,6 +96,9 @@ class SQLiteSnapshot:
         snapshot.assert_unchanged()
         if _RELIABLE_CTIME:
             _verified_digests[path] = (generation, digest)
+            _verified_digests.move_to_end(path)
+            if len(_verified_digests) > _VERIFIED_DIGESTS_MAX:
+                _verified_digests.popitem(last=False)
         return snapshot
 
     @property

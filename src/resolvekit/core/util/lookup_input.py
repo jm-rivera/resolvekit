@@ -1,10 +1,11 @@
 """Convert public lookup values and numeric catalogue codes to consistent text."""
 
-from numbers import Number
+from decimal import Decimal
+from numbers import Real
 from typing import SupportsInt, cast
 
 
-def _numeric_to_str(value: Number | int | float) -> str:
+def _numeric_to_str(value: Real | Decimal | int | float) -> str:
     """Canonicalize integral values without narrowing high-precision inputs."""
     try:
         integer = int(cast(SupportsInt, value))
@@ -19,7 +20,10 @@ def _numeric_to_str(value: Number | int | float) -> str:
 def coerce_lookup_input(value: object) -> str | None:
     if value is None or isinstance(value, str):
         return value
-    if isinstance(value, Number) and not isinstance(value, bool):
+    if isinstance(value, Decimal):
+        # ``is_nan`` covers signalling NaN, which raises on comparison.
+        return None if value.is_nan() else _numeric_to_str(value)
+    if isinstance(value, Real) and not isinstance(value, bool):
         return None if value != value else _numeric_to_str(value)  # noqa: PLR0124 - NaN without narrowing
     if isinstance(value, (list, tuple)) and value:
         err = TypeError(

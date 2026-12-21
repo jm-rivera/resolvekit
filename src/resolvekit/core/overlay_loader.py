@@ -284,7 +284,7 @@ def _validate_verified(
         (pack.content for pack in bases), key=_by_module_id
     ):
         raise OverlayConstraintError(
-            f"Overlay {module_id!r} does not match the ordered base content."
+            f"Overlay {module_id!r} does not match its recorded base modules."
         )
     if metadata.parents and metadata.parents != tuple(pack.content for pack in prior):
         raise OverlayConstraintError(

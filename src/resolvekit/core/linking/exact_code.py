@@ -29,8 +29,13 @@ def lookup_exact_code(
     normalize: Callable[[str, str], str],
     lookup: Callable[[str, str], list[str]],
     deadline: float | None = None,
+    pad: bool = True,
 ) -> tuple[str, list[str]]:
-    """Return the normalized value and distinct IDs in one catalogue."""
+    """Return the normalized value and distinct IDs in one catalogue.
+
+    With ``pad=False`` a short ``sec:cik`` key is looked up only as given,
+    without the ten-digit fallback.
+    """
     check_deadline(deadline)
     normalized = normalize(system, value)
     if not normalized:
@@ -45,7 +50,7 @@ def lookup_exact_code(
         matches.update(dict.fromkeys(lookup(system, key)))
         check_deadline(deadline)
     # A stored short CIK stays authoritative; the padded form is a fallback.
-    if not matches and (padded := padded_cik(system, normalized)):
+    if pad and not matches and (padded := padded_cik(system, normalized)):
         matches.update(dict.fromkeys(lookup(system, padded)))
         check_deadline(deadline)
     return normalized, list(matches)

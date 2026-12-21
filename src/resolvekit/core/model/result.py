@@ -225,14 +225,6 @@ class Trace(BaseModel):
     timing_ms: dict[str, float] = Field(default_factory=dict)
 
 
-# A timed call skips retrieval and scoring stages once its deadline passes, so
-# an unbounded replay can reach a different decision.
-_TIME_BUDGET_REPLAY_HINT = (
-    "the original call hit its time budget before every stage ran; "
-    "resolve again with a larger timeout to explain the result"
-)
-
-
 class ResolutionResult(BaseModel):
     """The stable public contract for resolution results.
 
@@ -399,8 +391,7 @@ class ResolutionResult(BaseModel):
             ExplainNotAvailableError: When the result is detached (no live
                 resolver back-ref).  Construct via a live resolver to obtain
                 an explainable result.  Also raised when the replay reaches a
-                different decision; the hint names the time budget when the
-                original call had one.
+                different decision.
         """
         from resolvekit.core.errors_base import ExplainNotAvailableError
         from resolvekit.core.explain.scorecard import Verbosity as _Verbosity
@@ -445,11 +436,7 @@ class ResolutionResult(BaseModel):
             **options,
         )
         if self._decision_signature() != explained.result._decision_signature():
-            raise ExplainNotAvailableError(
-                hint=_TIME_BUDGET_REPLAY_HINT
-                if self._resolve_timeout is not None
-                else "replay produced a different decision"
-            )
+            raise ExplainNotAvailableError(hint="replay produced a different decision")
         return explained.scorecard
 
     def _decision_signature(self) -> tuple[object, ...]:
