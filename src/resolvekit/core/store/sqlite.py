@@ -1041,6 +1041,7 @@ class SQLiteEntityStore(EntityStore):
                         (fts_expr, *type_params, limit),
                     ).fetchall()
                 except sqlite3.OperationalError:
+                    record_retrieval_failure(ReasonCode.STORE_ERROR)
                     logger.debug("FTS5 token MATCH failed for expression: %s", fts_expr)
                     return []
             else:
@@ -1057,6 +1058,7 @@ class SQLiteEntityStore(EntityStore):
                         (fts_expr, limit),
                     ).fetchall()
                 except sqlite3.OperationalError:
+                    record_retrieval_failure(ReasonCode.STORE_ERROR)
                     logger.debug("FTS5 token MATCH failed for expression: %s", fts_expr)
                     return []
         return [(r["entity_id"], abs(r["score"]), i + 1) for i, r in enumerate(rows)]

@@ -143,6 +143,7 @@ class ResolverSpec(BaseModel):
     """
 
     model_config = ConfigDict(
+        defer_build=True,
         frozen=True,
         extra="forbid",
         revalidate_instances="always",

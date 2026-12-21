@@ -1,0 +1,206 @@
+import json
+
+import pytest
+
+from resolvekit.evals import Case, Dataset, NoMatch, Report
+from resolvekit.evals._cli import main
+from tests.evals.conftest import companies
+
+
+def test_cli_gates_full_reports_and_rejects_redacted_summaries(tmp_path):
+    dataset = Dataset(
+        pack_id="custom",
+        cases=[
+            Case("Aster Boats", expected="company/A17", id="alias"),
+            Case("Astar Marine", expected="company/A17", id="typo"),
+            Case("Tester Tools", expected=NoMatch(), id="negative"),
+        ],
+    )
+    baseline, candidate, summary = [
+        tmp_path / f"{name}.json" for name in ("before", "after", "summary")
+    ]
+    with companies() as before, companies(confidence_threshold=0.90) as after:
+        first = dataset.evaluate(before)
+        second = dataset.evaluate(after)
+    baseline.write_text(first.to_json(full=True))
+    candidate.write_text(second.to_json(full=True))
+    summary.write_text(second.to_json())
+    assert main(["compare", str(baseline), str(candidate)]) == 1
+    assert main(["check", str(candidate)]) == 1
+    assert main(["check", str(summary)]) == 2
+    assert main(["compare", str(candidate), str(summary)]) == 2
+    assert main(["compare", str(baseline), str(baseline)]) == 0
+    # A stable failure clears the regression gate but fails the quality gate.
+    assert main(["check", str(baseline), "--baseline", str(baseline)]) == 1
+    corrupted = first.model_copy(update={"rows": first.rows[:1]})
+    summary.write_text(corrupted.to_json(full=True))
+    assert main(["check", str(summary)]) == 2
+
+
+def test_cli_run_uses_the_same_cases_and_does_not_replace_reports(
+    tmp_path, monkeypatch
+):
+    from resolvekit.evals import _cli
+
+    monkeypatch.setattr(_cli, "_resolver", lambda _: companies())
+    labels = tmp_path / "labels.json"
+    output = tmp_path / "run.json"
+    labels.write_text(
+        json.dumps(
+            {
+                "pack_id": "custom",
+                "cases": [
+                    {"input": "Aster Boats", "expected": "company/A17", "id": "alias"},
+                    {
+                        "input": "weather balloon",
+                        "expected": {"kind": "no_match"},
+                        "id": "negative",
+                    },
+                    {
+                        "input": "Aster",
+                        "expected": {"kind": "ambiguous"},
+                        "id": "ambiguous",
+                    },
+                    {
+                        "input": "Aster B",
+                        "operation": "suggest",
+                        "expected": [{"pack_id": "custom", "entity_id": "company/A17"}],
+                        "k": 1,
+                    },
+                ],
+            }
+        )
+    )
+    command = ["run", str(labels), "--bundle", str(tmp_path), "--output", str(output)]
+    assert main(command) == 0
+    Report.model_validate_json(output.read_text()).assert_passed()
+    assert main(command) == 2
+    labels.write_text(json.dumps({"cases": [], "evaluators": ["anything.from_json"]}))
+    assert main(["run", str(labels), "--bundle", str(tmp_path)]) == 2
+
+
+def test_bundle_cli_uses_verified_resolver_without_mocks(tmp_path):
+
+    labels = tmp_path / "labels.json"
+    evidence = tmp_path / "report.json"
+    bundle = tmp_path / "bundle"
+    labels.write_text(
+        json.dumps(
+            {
+                "pack_id": "custom",
+                "cases": [
+                    {"input": "Aster Boats", "expected": "company/A17"},
+                    {"input": "weather balloon", "expected": {"kind": "no_match"}},
+                ],
+            }
+        )
+    )
+    with companies() as resolver, resolver.snapshot() as snapshot:
+        snapshot.export(bundle)
+        expected_identity = snapshot.id
+    assert (
+        main(["run", str(labels), "--bundle", str(bundle), "--output", str(evidence)])
+        == 0
+    )
+    assert main(["check", str(evidence)]) == 0
+    report = Report.model_validate_json(evidence.read_text())
+    assert expected_identity == report.resolver_id
+
+
+def test_cli_rejects_an_edited_pass_claim(tmp_path):
+    dataset = Dataset(cases=[Case("Aster Boats", expected=NoMatch(), id="incorrect")])
+    with companies() as resolver:
+        report = dataset.evaluate(resolver)
+    edited = json.loads(report.to_json(full=True))
+    edited["rows"][0]["passed"] = True
+    edited["rows"][0]["issues"] = []
+    output = tmp_path / "report.json"
+    output.write_text(json.dumps(edited))
+    assert main(["check", str(output)]) == 2
+
+
+def test_json_labels_follow_python_numeric_and_id_validation(tmp_path):
+    from resolvekit.evals import ParseCase, Span, SuggestCase
+
+    labels = tmp_path / "labels.json"
+    output = tmp_path / "run.json"
+    bundle = tmp_path / "bundle"
+    resolve = {"input": "Aster Boats", "expected": "company/A17"}
+    suggest = {"input": "Aster B", "expected": [], "operation": "suggest"}
+    parse = {"input": "Aster Boats", "expected": [], "operation": "parse"}
+    with companies() as resolver, resolver.snapshot() as snapshot:
+        snapshot.export(bundle)
+
+    rejected = [
+        (
+            {**resolve, "id": True},
+            lambda: Case("Aster Boats", id=True, expected="company/A17"),
+        ),
+        (
+            {**resolve, "id": 1.0},
+            lambda: Case("Aster Boats", id=1.0, expected="company/A17"),
+        ),
+        (
+            {**resolve, "timeout": True},
+            lambda: Case("Aster Boats", timeout=True, expected="company/A17"),
+        ),
+        (
+            {**parse, "confidence_threshold": "0.5"},
+            lambda: ParseCase("Aster Boats", expected=[], confidence_threshold="0.5"),
+        ),
+        (
+            {**parse, "confidence_threshold": True},
+            lambda: ParseCase("Aster Boats", expected=[], confidence_threshold=True),
+        ),
+        (
+            {**parse, "expected": [{"start": True, "end": 4}]},
+            lambda: Span(start=True, end=4),
+        ),
+        (
+            {**parse, "expected": [{"start": 0, "end": 4.0}]},
+            lambda: Span(start=0, end=4.0),
+        ),
+        ({**suggest, "k": True}, lambda: SuggestCase("Aster B", expected=[], k=True)),
+        (
+            {**suggest, "top_k": "10"},
+            lambda: SuggestCase("Aster B", expected=[], top_k="10"),
+        ),
+    ]
+    command = ["run", str(labels), "--bundle", str(bundle), "--output", str(output)]
+    for payload, python_case in rejected:
+        with pytest.raises(ValueError):
+            python_case()
+        labels.write_text(json.dumps({"pack_id": "custom", "cases": [payload]}))
+        assert main(command) == 2, payload
+        assert not output.exists()
+
+    labels.write_text(
+        json.dumps(
+            {
+                "pack_id": "custom",
+                "cases": [
+                    {**resolve, "id": "0001", "timeout": 1},
+                    {**resolve, "id": 1},
+                ],
+            }
+        )
+    )
+    assert main(command) == 0
+    report = Report.model_validate_json(output.read_text())
+    assert [row.case_id for row in report.rows] == ["0001", 1]
+
+
+def test_invalid_nested_labels_cannot_weaken_a_cli_gate():
+    from resolvekit.evals._cli import _DatasetSource
+
+    item = {"pack_id": "custom", "entity_id": "company/A17"}
+    for operation, label in [
+        ("resolve", {"kind": "ambiguous", "includes": [item, item]}),
+        ("resolve", {"kind": "ambiguous", "inlcudes": [item]}),
+        ("parse", [{"start": 0, "end": 11, "identitty": item}]),
+        ("suggest", [{**item, "extra": True}]),
+    ]:
+        row = {"operation": operation, "input": "Aster Boats", "expected": label}
+        data = _DatasetSource.model_validate_json(json.dumps({"cases": [row]}))
+        with pytest.raises(ValueError):
+            data.build()

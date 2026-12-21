@@ -87,7 +87,7 @@ Each path must point to a directory containing a `metadata.json` file.
 
 ### `Resolver.from_spec()`
 
-Use a dictionary or a `ResolverSpec` to open a resolver with declarative settings. Validate JSON and inspect or save the settings before opening any data.
+Pass a `ResolverSpec` or mapping to select data and configure matching. Validate a JSON recipe before opening the resolver.
 
 ```python
 from pathlib import Path
@@ -95,32 +95,50 @@ from pathlib import Path
 from resolvekit import Resolver, ResolverSpec
 
 spec = ResolverSpec.model_validate_json(Path("resolver.json").read_bytes())
-with Resolver.from_spec(spec) as resolver:
-    print(resolver.resolve_id("Germany"))
+resolver = Resolver.from_spec(spec)
+print(resolver.resolve_id("Germany"))
+resolver.close()
 ```
 
 | `source` | Data selection |
-|---|---|
-| `"auto"` | Discover locally available installed modules. Optionally supply `domains`. |
-| `"lite"` | Use the curated country-level selection or supply `module_ids` to override it. |
-| `"modules"` | Supply one or more `module_ids`. Optionally supply `domains`. |
-| `"datapacks"` | Supply one or more `datapack_paths`. Optionally supply `domains`. Relative paths are interpreted from the process working directory. |
+| --- | --- |
+| `"auto"` | Discover locally available installed modules. Supply `domains` to filter by domain. |
+| `"lite"` | Use the curated country-level selection or supply `module_ids`. |
+| `"modules"` | Supply `module_ids` and an optional `domains` filter. |
+| `"datapacks"` | Supply `datapack_paths` and an optional `domains` filter. Relative paths start from the working directory. |
+| `"records"` | Supply a `RecordSource` and bind its named table through `inputs=`. |
 
-The spec also accepts `routing_mode`, `trace` (a boolean), `max_query_length`, `cache_size`, `default_timeout`, `default_to`, `on_missing`, and `warm`. Use arrays in JSON and tuples when constructing a typed `ResolverSpec` in Python. `model_dump_json()` saves the settings, and `model_json_schema()` describes individual fields for editors. Use `model_validate()` or `model_validate_json()` to check combinations of fields, such as the required `module_ids` for `source="modules"`.
+Python recipes can infer `source` from exactly one of `module_ids`, `datapack_paths`, or `records`. Set `source` explicitly for `"auto"` and `"lite"`. Put serializable settings in the spec. Pass a custom `trace` sink, `normalizer`, `sqlite_tuning`, or `sentinel_blocklist` to `Resolver.from_spec()` in Python.
 
-Pass a custom `trace` sink, `normalizer`, `sqlite_tuning`, or `sentinel_blocklist` to `Resolver.from_spec()` in Python. The `trace` argument also accepts a boolean override. Data selection and output code systems are checked when the resolver opens. Use [the existing BYOD APIs](../how-to/bring-your-own-data.md) to build or augment a pack from records.
+See [Rebuild a resolver from a recipe](../how-to/rebuild-a-resolver.md) for versioned JSON, named records, and ordered overlays.
+
+---
+
+### Resolver inspection and replay
+
+| Method or property | Purpose |
+| --- | --- |
+| `resolver.capabilities` | Frozen matching declarations. |
+| `resolver.profile` | Effective matching, decision, and availability details. |
+| `resolver.variant(capabilities=...)` | Independently open the same catalogue with a replacement capability selection. |
+| `resolver.fingerprint()` | Verify and identify the effective catalogue and plan. |
+| `resolver.snapshot()` | Retain verified data and options for independent opens or export. |
+| `Resolver.from_bundle(path)` | Open an exported snapshot bundle. |
+
+See [Configure matching](../how-to/configure-matching.md) and [Deploy a verified resolver](../how-to/deploy-a-resolver.md).
 
 ---
 
 ## Shared options
 
-The four data-loading constructors accept these keyword arguments. With `from_spec()`, put serializable settings in the spec and pass runtime objects separately. A spec has no `confidence_threshold` field.
+The four data-loading constructors accept these keyword arguments. With `from_spec()`, put serializable settings in the spec and pass runtime objects separately. A spec sets its threshold with `ConfidenceThreshold` in `capabilities` and has no `confidence_threshold` field.
 
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `routing_mode` | `RoutingMode` | `AUTO` | How queries are dispatched across packs. |
 | `cache_size` | `int` | `1024` | LRU result cache entries. `0` disables the cache. |
-| `confidence_threshold` | `float | None` | `None` | Override the minimum score to resolve. `None` uses each pack's default (~0.70). |
+| `capabilities` | `Sequence[Capability]` | Pack defaults | Select matching and decision behavior. See [Configure matching](../how-to/configure-matching.md). |
+| `confidence_threshold` | `float \| None` | `None` | Deprecated scalar threshold. Use a `ConfidenceThreshold` capability for new selections. |
 | `default_timeout` | `float | None` | `None` | Default per-call timeout in seconds. `None` means no limit. |
 | `sentinel_blocklist` | `SentinelBlocklist | None` | `DEFAULT_BLOCKLIST` | Junk-input blocklist. `None` disables it. |
 | `default_to` | `str | list[str] | None` | `None` | Default output code system or name variant applied to every `resolve()`, `bulk()`, and `snap()` call. A string (`"iso3"`) or a list for a fallback chain (`["iso3", "name"]`). `None` = return raw `ResolutionResult` (default behavior). |

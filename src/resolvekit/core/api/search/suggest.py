@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from resolvekit.core.engine.suggest_rank import SuggestCandidate
     from resolvekit.core.model.entity import EntityRecord
 
+from resolvekit.core.api.query.context import _normalize_domain
 from resolvekit.core.model.result import MatchClass, SuggestionResult
 
 # Minimum prefix length required to attempt a suggest call.
@@ -130,24 +131,14 @@ class SuggestFlow:
                 {entity_type} if isinstance(entity_type, str) else entity_type
             )
 
-        # domain validation mirrors _normalize_domain (query/context.py); build a
-        # pack_filter frozenset that MultiPackRunner uses to skip non-matching
-        # packs (single-pack runners accept and ignore it).
-        pack_filter: frozenset[str] | None = None
-        if domain is not None:
-            domains: set[str] = {domain} if isinstance(domain, str) else set(domain)
-            dotted = sorted(d for d in domains if "." in d)
-            if dotted:
-                raise ValueError(
-                    f"Domain names must be simple strings (e.g., 'geo'), not dotted. "
-                    f"Got: {dotted}. Did you mean entity_type={set(dotted)!r}?"
-                )
-            pack_filter = frozenset(domains)
+        pack_filter = _normalize_domain(domain)
 
         # Compute deadline and fan out to runner.
         deadline: float | None = None
         if timeout is not None:
-            deadline = time.monotonic() + timeout
+            # A coarse clock can repeat a tick, so a budget below one
+            # nanosecond counts as already spent, as in resolve().
+            deadline = time.monotonic() + (timeout if timeout >= 1e-9 else 0.0)
 
         candidates = self._runner.suggest_prefix(
             query_norm=query_norm,

@@ -182,6 +182,10 @@ dtype: object
 
 ## Next
 
+[Configure matching](../how-to/configure-matching.md) to choose exact, full-text, and fuzzy matching for a resolver.
+
+[Evaluate resolution](../evaluation.md) on labelled examples to compare matching settings.
+
 [How resolution works](../explanation/how-resolution-works.md) — the full pipeline from normalization through scoring and the decision model; useful if a result surprises you.
 
 [Confidence scores](../explanation/confidence.md) — what the score measures, why it isn't a probability, and when to trust it.

@@ -218,8 +218,8 @@ def score_candidates(
     feature_extractor: FeatureExtractor | None,
     scorer: Scorer | None,
     deadline: float | None = None,
-) -> None:
-    """Extract features and score each candidate.
+) -> dict[str, float] | None:
+    """Score candidates and return probabilities produced by a calibrator.
 
     Args:
         query: The resolution query.
@@ -232,6 +232,9 @@ def score_candidates(
         deadline: Absolute monotonic deadline; scoring stops if exceeded
             (checked every 8 candidates).
     """
+    probabilities: dict[str, float] | None = (
+        {} if scorer is not None and scorer._scores_are_probabilities else None
+    )
     for i, candidate in enumerate(candidates):
         if i % 8 == 0 and deadline is not None and time.monotonic() >= deadline:
             break
@@ -248,6 +251,8 @@ def score_candidates(
         if scorer and candidate.features is not None:
             raw_score = scorer.score(candidate.features, candidate.retrieval)
             calibrated = scorer.calibrate(raw_score, query, candidate)
+            if probabilities is not None and 0.0 <= calibrated <= 1.0:
+                probabilities[candidate.entity_id] = calibrated
             calibrated = min(max(calibrated, 0.0), 1.0)
         else:
             raw_score = (
@@ -267,6 +272,7 @@ def score_candidates(
                 data={"entity_id": candidate.entity_id, "score": calibrated},
             )
         )
+    return probabilities
 
 
 def accumulate_evidence(

@@ -33,6 +33,10 @@ nav = [
         { "Extract entities with your own NER" = "how-to/extract-entities-with-your-own-ner.md" },
         { "Build typeahead autocomplete" = "how-to/build-typeahead-autocomplete.md" },
         { "Bring your own data" = "how-to/bring-your-own-data.md" },
+        { "Configure matching" = "how-to/configure-matching.md" },
+        { "Rebuild a resolver from a recipe" = "how-to/rebuild-a-resolver.md" },
+        { "Evaluate resolution" = "evaluation.md" },
+        { "Deploy a verified resolver" = "how-to/deploy-a-resolver.md" },
         { "Work offline and manage data packs" = "how-to/work-offline-and-manage-data-packs.md" },
     ] },
     { "Reference" = [

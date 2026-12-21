@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from resolvekit.core.catalogue.inputs import ArtifactUse
     from resolvekit.core.explain.protocol import Explainer
     from resolvekit.core.model.crosswalk import Crosswalk
+    from resolvekit.core.model.result import SuggestionResult
     from resolvekit.core.parse.result import ParseResult
     from resolvekit.core.registry import ParsePolicy
     from resolvekit.core.store import EntityStore
@@ -36,6 +37,7 @@ from resolvekit.capabilities import (
     SourceCapability,
 )
 from resolvekit.capabilities._compiler import CompiledCapabilities, freeze_capabilities
+from resolvekit.core._retrieval_health import retrieval_failures
 from resolvekit.core.api._pivot import pivot_entities, validate_scalar_pivot
 from resolvekit.core.api.cache import _QueryCache
 from resolvekit.core.api.entities.containment import (
@@ -63,7 +65,10 @@ from resolvekit.core.api.query.codes import (
     code_collision_error,
     select_ambiguous_candidate,
 )
-from resolvekit.core.api.query.context import _normalize_domain, coerce_context
+from resolvekit.core.api.query.context import (
+    _normalize_domain,
+    coerce_context,
+)
 from resolvekit.core.api.query.flow import ResolveFlow
 from resolvekit.core.api.query.operation import Operation
 from resolvekit.core.api.query.prepare import QueryPreparer
@@ -2122,10 +2127,9 @@ class Resolver:
         if as_result and to is not UNSET and to is not None:
             raise ValueError("pass either to= or as_result=True, not both")
 
-        want_raw = to is None or as_result
-        spec = self._output_spec if to is UNSET else None
-        use_spec = spec is not None and not want_raw
-        pivoting = (to is not UNSET and to is not None) or use_spec
+        if as_result:
+            to = None
+        pivoting = to is not None and (to is not UNSET or self._output_spec is not None)
         if to is not UNSET and to is not None:
             validate_pivot_target(to)
         result = self._resolve_input(
@@ -2138,23 +2142,17 @@ class Resolver:
         )
         if from_system is not None and result._explicit_candidates:
             raise code_collision_error(result._explicit_candidates)
-        if text is None:
-            return result
+        return self._resolve_output(result, text=text, to=to)
 
-        # Legacy path: omitted to= with no spec (or explicit raw request).
-        if want_raw or (to is UNSET and spec is None):
+    def _resolve_output(
+        self, result: ResolutionResult, *, text: object, to: _ResolveTarget
+    ) -> _ResolveValue:
+        """Finish a scalar decision after callers have captured any literal tie."""
+        if text is None or to is None or (to is UNSET and self._output_spec is None):
             return result
-
-        # Explicit to= path (str, EntityRecord, or non-UNSET non-None) and spec
-        # path (to is UNSET, spec set, not want_raw) both delegate to the shared
-        # terminal guard.  dispatch_pivot's return type is widened to `object` to
-        # cover all pivot kinds; cast back to the union the public method advertises.
-        if to is not UNSET:
-            out = apply_resolved_output(result, to=to)
-        else:
-            assert spec is not None  # guaranteed: we're in the spec-active branch
-            out = apply_resolved_output(result, spec=spec)
-        return cast(_ResolveValue, out)
+        return cast(
+            _ResolveValue, apply_resolved_output(result, to=to, spec=self._output_spec)
+        )
 
     def resolve_id(
         self,
@@ -2328,20 +2326,52 @@ class Resolver:
             ValueError: If *domain* contains dotted names (use *entity_type*
                 instead) or *to* references an unknown code system.
         """
+        hits, _, _ = self._suggest_with_evidence(
+            prefix,
+            top_k=top_k,
+            domain=domain,
+            entity_type=entity_type,
+            context=context,
+            to=to,
+            fuzzy=fuzzy,
+            timeout=timeout,
+        )
+        return hits
+
+    def _suggest_with_evidence(
+        self,
+        prefix: str,
+        *,
+        top_k: int,
+        domain: str | list[str] | None,
+        entity_type: str | list[str] | None,
+        context: ResolutionContext | dict[str, Any] | None,
+        to: str | list[str] | None,
+        fuzzy: Literal["auto", "always", "never"],
+        timeout: float | None,
+    ) -> tuple[
+        list["SuggestionResult"], ResolutionContext | None, tuple[ReasonCode, ...]
+    ]:
+        """Keep validation and retrieval inside one admitted suggestion call."""
         with Operation(self):
-            # Key validation only — context is inert for suggest ranking but a
-            # typo'd key should raise consistently across all surfaces.
-            coerced_context = coerce_context(context, resolver=self)
-            return self._suggest_flow.suggest(
-                prefix,
-                top_k=top_k,
-                domain=domain,
-                entity_type=entity_type,
-                context=coerced_context,
-                to=to,
-                fuzzy=fuzzy,
-                timeout=timeout,
-            )
+            # A nested public suggestion owns its failures, even if its caller
+            # is collecting evidence for a different query.
+            token = retrieval_failures.set(())
+            try:
+                prepared = coerce_context(context, resolver=self)
+                hits = self._suggest_flow.suggest(
+                    prefix,
+                    top_k=top_k,
+                    domain=domain,
+                    entity_type=entity_type,
+                    context=prepared,
+                    to=to,
+                    fuzzy=fuzzy,
+                    timeout=timeout,
+                )
+                return hits, prepared, retrieval_failures.get() or ()
+            finally:
+                retrieval_failures.reset(token)
 
     def bulk(
         self,
@@ -2474,6 +2504,27 @@ class Resolver:
                 ``[0.0, 1.0]``.
             UnknownDomainError: If ``domain`` names an unavailable pack.
         """
+        parsed, _ = self._parse_with_evidence(
+            text,
+            domain=domain,
+            context=context,
+            to=to,
+            confidence_threshold=confidence_threshold,
+            include_nil=include_nil,
+        )
+        return parsed
+
+    def _parse_with_evidence(
+        self,
+        text: str,
+        *,
+        domain: str | list[str] | None,
+        context: ResolutionContext | dict[str, Any] | None,
+        to: str | list[str] | None,
+        confidence_threshold: float | None,
+        include_nil: bool,
+    ) -> tuple["ParseResult", ResolutionContext | None]:
+        """Return the document and its prepared context under the same admission."""
         with Operation(self):
             context = coerce_context(context, resolver=self)
             _validate_confidence_threshold(confidence_threshold)
@@ -2483,6 +2534,7 @@ class Resolver:
             from resolvekit.core.parse.engine import parse_one
             from resolvekit.core.parse.result import ParseResult
 
+            failures: list[tuple[str, tuple[ReasonCode, ...]]] = []
             entities, dropped = parse_one(
                 text,
                 backend=self,
@@ -2490,11 +2542,15 @@ class Resolver:
                 context=context,
                 confidence_threshold=confidence_threshold,
                 include_nil=include_nil,
+                failures=failures,
             )
             entities = apply_to_pivot(
                 entities, to, runner=self._runner, code_systems=self.code_systems()
             )
-            return ParseResult(entities=entities, dropped_spans=dropped)
+            parsed = ParseResult(
+                entities=entities, dropped_spans=dropped, _pack_failures=tuple(failures)
+            )
+            return parsed, context
 
     def parse_bulk(
         self,

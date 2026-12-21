@@ -76,7 +76,11 @@ def restore(value: str) -> Any:
 
 
 def identity(value: object) -> str:
-    return hashlib.sha256(capture(value).encode("ascii")).hexdigest()
+    return evidence_id(capture(value))
+
+
+def evidence_id(evidence: str) -> str:
+    return hashlib.sha256(evidence.encode("ascii")).hexdigest()
 
 
 def is_missing(value: object) -> bool:

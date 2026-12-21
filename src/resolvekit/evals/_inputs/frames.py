@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping, Sequence
 from typing import TYPE_CHECKING, cast
 
-from resolvekit.evals._cases import (
+from resolvekit.evals._inputs.resolution import (
     Ambiguous,
     Blocked,
     Case,
@@ -17,7 +17,7 @@ from resolvekit.evals._cases import (
     validate_case_id,
     validate_pack_id,
 )
-from resolvekit.evals._values import Scalar, is_missing
+from resolvekit.evals._inputs.values import Scalar, is_missing
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -41,7 +41,7 @@ def _expected(status: object, target: object, pack: str | None) -> Expectation:
             raise ValueError("resolved rows require a full canonical entity ID")
         return Resolved(pack_id=pack, entity_id=target)
     if status == "ambiguous":
-        if is_missing(target):
+        if is_missing(target) or (isinstance(target, str) and not target):
             return Ambiguous()
         tolist = getattr(target, "tolist", None)
         if callable(tolist):
@@ -111,9 +111,11 @@ def to_polars(records: list[dict[str, object]]) -> pl.DataFrame:
 
     return pl.DataFrame(
         records,
-        schema_overrides=dict.fromkeys(("case_id", "input"), pl.Object)
-        if records
-        else None,
+        schema_overrides={
+            name: pl.Object
+            for name in (records[0] if records else {})
+            if name in {"case_id", "input"} or name.endswith("_context")
+        },
         infer_schema_length=None,
     )
 

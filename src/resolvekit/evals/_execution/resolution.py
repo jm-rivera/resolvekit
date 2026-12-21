@@ -5,12 +5,26 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from resolvekit.core.api.output_spec import UNSET, apply_resolved_output
+from resolvekit.core.api.output_spec import UNSET
+from resolvekit.core.errors import AmbiguousResolutionError
 from resolvekit.core.model import ReasonCode, ResolutionStatus
 from resolvekit.core.util.lookup_input import coerce_lookup_input
-from resolvekit.evals._cases import Ambiguous, Case, Expectation, Resolved
-from resolvekit.evals._report import Observation, Row, Status
-from resolvekit.evals._values import capture
+from resolvekit.evals._execution.collections import (
+    gold_entities,
+    grade_parse,
+    grade_suggest,
+    parse_observation,
+    suggest_observation,
+)
+from resolvekit.evals._execution.custom import EvaluationCase
+from resolvekit.evals._inputs.collections import (
+    ParseCase,
+    ParseExpectation,
+    SuggestExpectation,
+)
+from resolvekit.evals._inputs.resolution import Ambiguous, Case, Expectation, Resolved
+from resolvekit.evals._inputs.values import capture
+from resolvekit.evals._results.report import Label, Observation, Row, Status
 
 if TYPE_CHECKING:
     from resolvekit import Resolver
@@ -31,12 +45,6 @@ def _status(result: ResolutionResult) -> Status:
 
 
 def _observe(resolver: Resolver, case: Case) -> Observation:
-    from resolvekit import Resolver
-
-    if getattr(resolver.resolve, "__func__", None) is not Resolver.resolve:
-        raise ValueError(
-            "scalar evaluation requires the standard Resolver.resolve dispatch"
-        )
     projection = case.to is not None or case._projection is not None
     effective_context: list[ResolutionContext] = []
     raw_input = case.input
@@ -45,7 +53,7 @@ def _observe(resolver: Resolver, case: Case) -> Observation:
         # retains the entire literal tie before the public wrapper raises.
         result = resolver._resolve_input(
             raw_input,
-            domain=list(case.domain) if isinstance(case.domain, tuple) else case.domain,
+            domain=case._call_domain,
             context=case.context,
             from_system=case.from_system,
             include_entity=projection,
@@ -95,6 +103,14 @@ def _observe(resolver: Resolver, case: Case) -> Observation:
         else:
             order = "ranked"
     context = capture(effective_context[0].model_dump()) if effective_context else None
+    probability = None
+    if (
+        winner is not None
+        and result.confidence is not None
+        and (winner.pack_id, winner.entity_id, result.confidence)
+        in result._calibrated_scores
+    ):
+        probability = result.confidence
     observed = Observation(
         status=status,
         identity=winner,
@@ -102,6 +118,7 @@ def _observe(resolver: Resolver, case: Case) -> Observation:
         candidates_complete=complete,
         candidate_order=order,
         confidence=result.confidence,
+        verified_probability=probability,
         reasons=result.reasons,
         effective_context_evidence=context,
         pack_failures=result._pack_failures,
@@ -118,24 +135,24 @@ def _observe_projection(
     raw_input: object,
     observed: Observation,
 ) -> Observation:
-    spec = resolver._output_spec if case.to is None else None
-    if case.to is None and spec is None:
-        return observed.model_copy(
-            update={"projection_issue": "no default projection is configured"}
+    try:
+        value = resolver._resolve_output(
+            result, text=raw_input, to=case.to if case.to is not None else UNSET
         )
-    if raw_input is None:
-        return observed.model_copy(
-            update={"projection_issue": "a null input returned a raw decision"}
-        )
-    if observed.status is Status.AMBIGUOUS:
+        if value is result:
+            issue = (
+                "a null input returned a raw decision"
+                if raw_input is None
+                else "no default projection is configured"
+            )
+            return observed.model_copy(update={"projection_issue": issue})
+        return observed.model_copy(update={"projection_evidence": capture(value)})
+    except AmbiguousResolutionError:
         return observed.model_copy(
             update={
                 "projection_issue": "the lookup raised an ambiguity before projection"
             }
         )
-    try:
-        value = apply_resolved_output(result, to=case.to or UNSET, spec=spec)
-        return observed.model_copy(update={"projection_evidence": capture(value)})
     except Exception as exc:
         return observed.model_copy(
             update={
@@ -149,15 +166,9 @@ def _describe(value: Resolved | None) -> str:
     return f"{value.pack_id}:{value.entity_id}" if value else "unqualified entity"
 
 
-def grade_observation(  # noqa: PLR0911
+def _grade(  # noqa: PLR0911
     expected: Expectation, observed: Observation, projection: str | None
 ) -> tuple[bool | None, str]:
-    if observed.status is Status.ERROR:
-        return None, "resolution error"
-    if ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in observed.reasons:
-        return None, "exact-match evidence is incomplete"
-    if observed.pack_failures and observed.status is Status.NO_MATCH:
-        return None, "pack failure prevents verification of a genuine abstention"
     if expected.kind != observed.status.value:
         received = (
             _describe(observed.identity)
@@ -196,38 +207,64 @@ def grade_observation(  # noqa: PLR0911
     return True, "expectation satisfied"
 
 
+def _require_standard(resolver: Resolver, operation: str) -> None:
+    """Private observation paths implement the standard public dispatch only."""
+    from resolvekit import Resolver
+
+    method = getattr(resolver, operation)
+    if getattr(method, "__func__", None) is not getattr(Resolver, operation):
+        raise ValueError(
+            f"evaluation requires the standard Resolver.{operation} dispatch"
+        )
+
+
+def _collect(resolver: Resolver, case: EvaluationCase) -> Observation:
+    if isinstance(case, Case):
+        _require_standard(resolver, "resolve")
+        return _observe(resolver, case)
+    if isinstance(case, ParseCase):
+        _require_standard(resolver, "parse")
+        return parse_observation(resolver, case)
+    _require_standard(resolver, "suggest")
+    return suggest_observation(resolver, case)
+
+
+def grade_observation(
+    expected: Label, observed: Observation, projection: str | None
+) -> tuple[bool | None, str]:
+    if observed.status is Status.ERROR:
+        return None, "resolution error"
+    if observed.pack_failures and observed.status is Status.NO_MATCH:
+        return None, "pack failure prevents verification of a genuine abstention"
+    if ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in observed.reasons:
+        return None, "exact-match evidence is incomplete"
+    if isinstance(expected, ParseExpectation):
+        return grade_parse(expected, observed)
+    if isinstance(expected, SuggestExpectation):
+        return grade_suggest(expected, observed)
+    return _grade(expected, observed, projection)
+
+
 def evaluate_case(
     resolver: Resolver,
-    case: Case,
-    expected: Expectation,
+    case: EvaluationCase,
+    expected: Label,
     entity_exists: Callable[[Resolved], bool],
 ) -> Row:
     try:
-        observed = _observe(resolver, case)
+        observed = _collect(resolver, case)
     except Exception as exc:
         observed = Observation(
             status=Status.ERROR, error_detail=f"{type(exc).__name__}: {exc}"
         )
     issues = []
-    if observed.status is Status.ERROR:
-        issues.append(
-            "resolution error"
-            + (f" ({', '.join(observed.reasons)})" if observed.reasons else "")
-        )
     issues.extend(
         f"pack {pack!r} failed ({', '.join(reasons) or 'unspecified'})"
         for pack, reasons in observed.pack_failures
     )
     if observed.projection_issue is not None:
         issues.append(observed.projection_issue)
-    gold = (
-        (expected,)
-        if isinstance(expected, Resolved)
-        else expected.includes
-        if isinstance(expected, Ambiguous)
-        else ()
-    )
-    for item in gold:
+    for item in gold_entities(expected):
         try:
             if not entity_exists(item):
                 issues.append(
@@ -237,7 +274,8 @@ def evaluate_case(
             issues.append(f"could not verify gold entity {_describe(item)}")
     passed, reason = grade_observation(expected, observed, case._projection)
     if passed is None and reason not in issues:
-        issues.append(reason)
+        reasons = f" ({', '.join(observed.reasons)})" if observed.reasons else ""
+        issues.append(reason + reasons)
     return Row(
         case_id=case.id,
         expected=expected,
@@ -246,7 +284,7 @@ def evaluate_case(
         reason=reason,
         issues=tuple(issues),
         input_evidence=case._input,
-        request_evidence=capture(case._request()),
+        request_evidence=case._request_evidence,
         supplied_context_evidence=case._context,
         tags_evidence=case._tags,
         expected_projection_evidence=case._projection,

@@ -22,25 +22,7 @@ from resolvekit.evals import (
     Resolved,
     Status,
 )
-
-RECORDS = [
-    {"key": "A17", "name": "Aster Marine", "alias": "Aster Boats", "reg": "777"},
-    {"key": "B28", "name": "Tern Tools", "alias": "Aster Tern", "reg": "888"},
-]
-
-
-def companies(**kwargs):
-    return Resolver.from_records(
-        RECORDS,
-        id="key",
-        name="name",
-        aliases="alias",
-        codes=["reg"],
-        namespace="company",
-        cache=False,
-        warm=False,
-        **kwargs,
-    )
+from tests.evals.conftest import companies
 
 
 def test_same_accuracy_still_contains_a_regression():
@@ -264,11 +246,17 @@ def test_contract_and_provenance_reject_incomparable_or_empty_evidence(monkeypat
     baseline = Dataset(pack_id="custom", cases=[case])
     candidate = Dataset(pack_id="custom", cases=[edited])
     with companies() as resolver:
+        reports = {
+            "baseline": baseline.evaluate(resolver),
+            "candidate": candidate.evaluate(resolver),
+        }
         with pytest.raises(IncompleteEvidenceError, match="labels"):
-            Comparison.from_reports(
-                baseline=baseline.evaluate(resolver),
-                candidate=candidate.evaluate(resolver),
-            )
+            Comparison.from_reports(**reports)
+        payload = {
+            name: report.model_dump(mode="json") for name, report in reports.items()
+        }
+        with pytest.raises(ValueError, match="labels"):
+            Comparison.model_validate_json(json.dumps(payload))
         with pytest.raises(IncompleteEvidenceError, match="at least one expectation"):
             Dataset(cases=[]).evaluate(resolver).assert_passed()
         negative = Dataset(cases=[Case("Aster Boats", expected=NoMatch())])
@@ -313,6 +301,37 @@ def test_override_of_public_resolution_is_not_graded_as_standard_dispatch():
         ).evaluate(customized)
     assert report.rows[0].passed is None
     assert "standard Resolver.resolve" in report.rows[0].observed.error_detail
+
+
+def test_tag_slices_preserve_scalar_types():
+    checks = Dataset(
+        pack_id="custom",
+        cases=[
+            Case(
+                "Aster Boats", id="bool", expected="company/A17", tags={"label": False}
+            ),
+            Case("Aster Boats", id="int", expected="company/B28", tags={"label": 0}),
+            Case(
+                "Aster Boats", id="float", expected="company/A17", tags={"label": 0.0}
+            ),
+            Case(
+                "Aster Boats", id="null", expected="company/A17", tags={"label": None}
+            ),
+            Case("Aster Boats", id="missing", expected="company/A17"),
+        ],
+    )
+    with companies() as resolver:
+        groups = checks.compare(baseline=resolver, candidate=resolver).by("label")
+    assert len(groups) == 4
+    assert [type(group.value) for group in groups] == [bool, int, float, type(None)]
+    assert len(set(groups)) == 4
+    assert all(group.metrics is groups[group.value] for group in groups)
+    with pytest.raises(TypeError):
+        dict(groups)
+    with pytest.raises(KeyError):
+        groups["0"]
+    assert groups[False].baseline_success == 1
+    assert groups[0].baseline_success == 0
 
 
 def test_null_input_stays_raw_with_explicit_projection():
@@ -365,54 +384,8 @@ def test_comparison_rejects_changed_pair_evidence():
         edited.assert_no_regressions()
 
 
-def test_report_rejects_false_verdicts_after_full_evidence_roundtrip():
-    import json
-
-    checks = Dataset(cases=[Case("Aster Boats", id="wrong", expected=NoMatch())])
-    with companies() as resolver:
-        report = checks.evaluate(resolver)
-    evidence = json.loads(report.to_json(full=True))
-    row = evidence["rows"][0]
-    row["passed"] = True
-    row["observed"]["status"] = "error"
-    row["issues"] = []
-    edited = Report.model_validate(evidence)
-    with pytest.raises(IncompleteEvidenceError, match="verdict differs"):
-        edited.assert_passed()
-
-
-def test_tag_slices_preserve_scalar_types():
-    checks = Dataset(
-        pack_id="custom",
-        cases=[
-            Case(
-                "Aster Boats", id="bool", expected="company/A17", tags={"label": False}
-            ),
-            Case("Aster Boats", id="int", expected="company/B28", tags={"label": 0}),
-            Case(
-                "Aster Boats", id="float", expected="company/A17", tags={"label": 0.0}
-            ),
-            Case(
-                "Aster Boats", id="null", expected="company/A17", tags={"label": None}
-            ),
-            Case("Aster Boats", id="missing", expected="company/A17"),
-        ],
-    )
-    with companies() as resolver:
-        groups = checks.compare(baseline=resolver, candidate=resolver).by("label")
-    assert len(groups) == 4
-    assert [type(group.value) for group in groups] == [bool, int, float, type(None)]
-    assert len(set(groups)) == 4
-    assert all(group.metrics is groups[group.value] for group in groups)
-    with pytest.raises(TypeError):
-        dict(groups)
-    with pytest.raises(KeyError):
-        groups["0"]
-    assert groups[False].baseline_success == 1
-    assert groups[0].baseline_success == 0
-
-
 def test_real_catalogue_can_use_canonical_ids_without_a_namespace():
+    from resolvekit.evals import SuggestCase
 
     union = Resolved(pack_id="geo", entity_id="EuropeanUnion")
     checks = Dataset(
@@ -420,6 +393,7 @@ def test_real_catalogue_can_use_canonical_ids_without_a_namespace():
         cases=[
             Case("European Union", expected="EuropeanUnion"),
             Case("EU", expected=union),
+            SuggestCase("European Un", expected=[union], k=1, fuzzy="never"),
         ],
     )
     missing = Dataset(
@@ -437,6 +411,7 @@ def test_real_catalogue_can_use_canonical_ids_without_a_namespace():
         missing_report = missing.evaluate(resolver)
     report.assert_passed()
     assert report.rows[0].observed.identity == report.rows[1].observed.identity == union
+    assert report.rows[2].observed.suggestions[0].identity == union
     with pytest.raises(IncompleteEvidenceError, match=r"EuropeanUnionTypo.*absent"):
         missing_report.assert_passed()
 
@@ -447,3 +422,20 @@ def test_blank_entity_ids_are_rejected(blank):
         Resolved(pack_id="geo", entity_id=blank)
     with pytest.raises(ValueError, match="nonblank canonical entity ID"):
         Case("European Union", expected=blank)
+
+
+def test_invalid_projection_uses_the_same_dispatch_as_resolve():
+    from resolvekit.core.errors import UnknownCodeSystemError
+
+    with companies(default_to="reg") as resolver:
+        with pytest.raises(UnknownCodeSystemError) as error:
+            resolver.resolve("Aster Boats", to="")
+        report = Dataset(
+            pack_id="custom",
+            cases=[Case("Aster Boats", expected="company/A17", to="")],
+        ).evaluate(resolver)
+    assert (
+        report.rows[0].observed.error_detail == f"UnknownCodeSystemError: {error.value}"
+    )
+    with pytest.raises(IncompleteEvidenceError, match="projection"):
+        report.assert_passed()

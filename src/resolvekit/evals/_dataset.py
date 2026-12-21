@@ -9,12 +9,22 @@ from functools import cache
 from typing import TYPE_CHECKING, Protocol
 
 from resolvekit import Resolver
-from resolvekit.evals._cases import Case, Expectation, Resolved, validate_pack_id
-from resolvekit.evals._comparison import Comparison
-from resolvekit.evals._decision import evaluate_case
-from resolvekit.evals._frames import cases_from_dataframe
-from resolvekit.evals._report import Contract, Report
-from resolvekit.evals._values import capture
+from resolvekit.evals._execution.custom import (
+    EvaluationCase,
+    Evaluator,
+    apply_evaluators,
+)
+from resolvekit.evals._execution.resolution import evaluate_case
+from resolvekit.evals._inputs.collections import ParseCase, SuggestCase
+from resolvekit.evals._inputs.frames import cases_from_dataframe
+from resolvekit.evals._inputs.resolution import (
+    Case,
+    Expectation,
+    Resolved,
+    validate_pack_id,
+)
+from resolvekit.evals._results.comparison import Comparison
+from resolvekit.evals._results.report import Contract, Label, Report
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -45,30 +55,61 @@ def _fingerprint(resolver: Resolver) -> tuple[str | None, str | None]:
 class Dataset:
     """An eager, immutable selection of labelled evaluation cases."""
 
-    cases: tuple[Case, ...]
+    cases: tuple[EvaluationCase, ...]
     pack_id: str | None
     contract: Contract
-    _expectations: tuple[Expectation, ...]
+    _expectations: tuple[Label, ...]
+    evaluators: tuple[Evaluator, ...]
 
-    def __init__(self, *, cases: Iterable[Case], pack_id: str | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        cases: Iterable[EvaluationCase],
+        pack_id: str | None = None,
+        evaluators: Iterable[Evaluator] = (),
+    ) -> None:
         if pack_id is not None:
             validate_pack_id(pack_id)
         labelled = tuple(cases)
-        if any(not isinstance(case, Case) for case in labelled):
-            raise TypeError("dataset cases must be Case instances")
+        if any(
+            not isinstance(case, (Case, ParseCase, SuggestCase)) for case in labelled
+        ):
+            raise TypeError(
+                "dataset cases must be Case, ParseCase or SuggestCase instances"
+            )
+        checks = tuple(evaluators)
+        if any(not isinstance(check, Evaluator) for check in checks):
+            raise TypeError("custom evaluators must be Evaluator instances")
+        if len({check.name for check in checks}) != len(checks):
+            raise ValueError("evaluator names must be unique")
         if len({case.id for case in labelled}) != len(labelled):
             raise ValueError(
                 "duplicate case IDs; assign explicit IDs for repeated calls"
             )
-        expectations = tuple(self._qualify(case.expected, pack_id) for case in labelled)
+        expectations = tuple(
+            self._qualify(case.expected, pack_id)
+            if isinstance(case, Case)
+            else case.expected
+            for case in labelled
+        )
         contract = Contract.measure(
-            (case.id, expected, case._projection, case._tags, capture(case._request()))
-            for case, expected in zip(labelled, expectations, strict=True)
+            (
+                (
+                    case.id,
+                    expected,
+                    case._projection,
+                    case._tags,
+                    case._request_evidence,
+                )
+                for case, expected in zip(labelled, expectations, strict=True)
+            ),
+            tuple((check.name, check.version) for check in checks),
         )
         object.__setattr__(self, "cases", labelled)
         object.__setattr__(self, "pack_id", pack_id)
         object.__setattr__(self, "contract", contract)
         object.__setattr__(self, "_expectations", expectations)
+        object.__setattr__(self, "evaluators", checks)
 
     @staticmethod
     def _qualify(expected: str | Expectation, pack_id: str | None) -> Expectation:
@@ -92,6 +133,7 @@ class Dataset:
         context: Mapping[str, str] | None = None,
         from_system: str | None = None,
         tags: Sequence[str] = (),
+        evaluators: Iterable[Evaluator] = (),
     ) -> Dataset:
         """Freeze scalar cases from named columns of an eager dataframe."""
         cases = cases_from_dataframe(
@@ -106,7 +148,7 @@ class Dataset:
             from_system=from_system,
             tags=tags,
         )
-        return cls(cases=cases, pack_id=pack_id)
+        return cls(cases=cases, pack_id=pack_id, evaluators=evaluators)
 
     def evaluate(self, resolver: Resolver | _Snapshot) -> Report:
         """Borrow a resolver or open and close a retained snapshot."""
@@ -135,7 +177,11 @@ class Dataset:
 
         resolver_id, issue = _fingerprint(resolver)
         rows = tuple(
-            evaluate_case(resolver, case, expected, entity_exists)
+            apply_evaluators(
+                case,
+                evaluate_case(resolver, case, expected, entity_exists),
+                self.evaluators,
+            )
             for case, expected in zip(self.cases, self._expectations, strict=True)
         )
         final_id, final_issue = (
@@ -150,6 +196,9 @@ class Dataset:
             resolver_id=resolver_id,
             provenance_issue=issue,
             rows=rows,
+            evaluator_versions=tuple(
+                (item.name, item.version) for item in self.evaluators
+            ),
         )._seal()
 
     def compare(

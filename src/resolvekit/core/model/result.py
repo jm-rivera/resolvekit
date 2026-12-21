@@ -264,6 +264,9 @@ class ResolutionResult(BaseModel):
     # while the serializable candidate summary remains bounded.
     _explicit_candidates: tuple[CandidateSummary, ...] = PrivateAttr(default=())
 
+    # Only genuine calibrated assignments carry probability evidence. Keep it
+    # on the owning decision so ordinary candidate copies remain lightweight.
+    _calibrated_scores: tuple[tuple[str, str, float], ...] = PrivateAttr(default=())
     _candidate_preview_complete: bool = PrivateAttr(default=False)
 
     # Preserve errors hidden by a successful cross-pack decision for evaluation.
