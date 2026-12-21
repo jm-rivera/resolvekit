@@ -733,3 +733,45 @@ def test_corrupt_composition_is_repaired_once(tmp_path, monkeypatch, damage):
     monkeypatch.setattr(composed_sqlite, "_build_composed_db", unexpected_rebuild)
     with closing(open_store()) as reopened:
         assert reopened.lookup_name_exact("alpha") == ["e/alpha"]
+
+
+@pytest.mark.parametrize("duplicate_last", [False, True])
+def test_composition_beyond_sqlite_attachment_limit(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    duplicate_last: bool,
+) -> None:
+    cache_dir = tmp_path / "cache"
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(cache_dir))
+    loader = DataPackLoader()
+    packs = [
+        loader.load(
+            _make_datapack(
+                tmp_path / str(i),
+                module_id=f"geo.module{i:02}",
+                entity_rows=[
+                    (
+                        "e/0" if duplicate_last and i == 11 else f"e/{i}",
+                        "geo.region",
+                        f"Region {i}",
+                    )
+                ],
+                relation_rows=[("e/0", "contained_in", "e/11")] if i == 0 else None,
+            )
+        )
+        for i in range(12)
+    ]
+
+    if duplicate_last:
+        with pytest.raises(ModuleConflictError):
+            compose_base_module_store(domain="geo", loaded_packs=packs)
+        assert not list(cache_dir.rglob("entities.sqlite"))
+        return
+
+    for _ in range(2):
+        with closing(
+            compose_base_module_store(domain="geo", loaded_packs=packs)
+        ) as store:
+            assert store.get_relations("e/0", "contained_in") == ["e/11"]
+            assert store.get_entity("e/11") is not None
+            assert store.search_fulltext("region 11")[0][0] == "e/11"

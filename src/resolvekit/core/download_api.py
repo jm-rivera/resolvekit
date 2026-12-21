@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from resolvekit.core.config import get_cache_dir
 from resolvekit.core.datapack import DataPackMetadata
 from resolvekit.core.errors import DataModuleNotFoundError
 from resolvekit.core.module_registry import (
@@ -14,10 +13,10 @@ from resolvekit.core.module_registry import (
     load_module_metadata,
 )
 from resolvekit.core.remote import (
+    cached_module_path,
     clear_all_cache,
     clear_module_cache,
     download_module_data,
-    is_cached,
 )
 
 logger = logging.getLogger(__name__)
@@ -54,15 +53,14 @@ def _download_modules(
 ) -> dict[str, Path]:
     """Shared download loop for remote modules."""
     results: dict[str, Path] = {}
-    for module_id, (metadata, package_dir) in modules.items():
+    for module_id, (metadata, _) in modules.items():
         if metadata.distribution != "remote":
             logger.debug("Skipping bundled module %s", module_id)
             continue
-        if not force and is_cached(metadata):
+        if not force and (path := cached_module_path(metadata)) is not None:
             logger.info("Module %s already cached, skipping.", module_id)
-            results[module_id] = get_cache_dir() / module_id
-            continue
-        path = download_module_data(metadata, package_dir)
+        else:
+            path = download_module_data(metadata, force=force)
         results[module_id] = path
     return results
 

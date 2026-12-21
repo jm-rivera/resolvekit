@@ -8,8 +8,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from resolvekit.core import module_registry
-from resolvekit.core.config import get_cache_dir
-from resolvekit.core.remote import is_cached
+from resolvekit.core.remote import cached_module_path
 
 __all__ = ["ModuleInfo", "modules"]
 
@@ -89,10 +88,8 @@ def modules() -> list[ModuleInfo]:
             is_available = True
             cache_path: Path | None = None
         else:
-            is_available = is_cached(metadata)
-            cache_path = (
-                (get_cache_dir() / metadata.module_id) if is_available else None
-            )
+            cache_path = cached_module_path(metadata)
+            is_available = cache_path is not None
 
         result.append(
             ModuleInfo(

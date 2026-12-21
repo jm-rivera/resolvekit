@@ -655,6 +655,22 @@ class DataPackLoader:
         else:
             effective_path = path
 
+        return self._load_local(
+            metadata,
+            effective_path,
+            metadata_path=meta_path,
+            metadata_generation=metadata_generation,
+        )
+
+    def _load_local(
+        self,
+        metadata: DataPackMetadata,
+        effective_path: Path,
+        *,
+        metadata_path: Path | None = None,
+        metadata_generation: FileGeneration | None = None,
+    ) -> LoadedDataPack:
+        """Check resolved metadata against files at this exact directory."""
         # Validate required SQLite DB exists at effective path
         if metadata.artifacts and "sqlite" in metadata.artifacts:
             db_path = effective_path / metadata.artifacts["sqlite"]
@@ -684,7 +700,7 @@ class DataPackLoader:
         loaded = LoadedDataPack(
             metadata,
             effective_path,
-            metadata_path=meta_path,
+            metadata_path=metadata_path,
             metadata_generation=metadata_generation,
             artifact_generations=tuple(artifact_generations),
         )
@@ -734,7 +750,7 @@ class DataPackLoader:
 
         for artifact_type, expected_hash in expected.items():
             path = checksum_targets.get(artifact_type)
-            if path is None or not path.exists():
+            if path is None:
                 continue
 
             # The SQLite file is checked through the snapshot the catalogue is
