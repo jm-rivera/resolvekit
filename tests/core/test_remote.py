@@ -4,14 +4,22 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import json
+import os
 from collections.abc import Generator
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+from resolvekit.core import remote
 from resolvekit.core.config import _reset_config, configure
-from resolvekit.core.datapack import DataPackMetadata, RemoteArtifactSpec
+from resolvekit.core.datapack import (
+    NORMALIZER_VERSION,
+    DataPackLoader,
+    DataPackMetadata,
+    RemoteArtifactSpec,
+)
 from resolvekit.core.errors import DataPackNotAvailableError
 from resolvekit.core.remote import (
     _make_fetcher,
@@ -118,8 +126,10 @@ def _reset_config_fixture(
     monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))
     monkeypatch.delenv("RESOLVEKIT_AUTO_DOWNLOAD", raising=False)
     monkeypatch.delenv("RESOLVEKIT_OFFLINE", raising=False)
+    remote._verified_digests.clear()
     yield
     _reset_config()
+    remote._verified_digests.clear()
 
 
 class TestEnsureDatapackReady:
@@ -221,13 +231,21 @@ class TestDownloadModuleData:
         with pytest.raises(DataPackNotAvailableError):
             download_module_data(remote_metadata, package_dir)
 
+    @pytest.mark.parametrize("uppercase", [False, True])
     def test_copies_metadata_and_downloads_sqlite(
         self,
         remote_metadata: DataPackMetadata,
         package_dir: Path,
+        uppercase: bool,
     ) -> None:
         """metadata.json is copied from the wheel; sqlite is fetched + renamed."""
         sqlite_content = b"fake sqlite content for testing"
+        if uppercase:
+            assert remote_metadata.remote_artifacts
+            spec = remote_metadata.remote_artifacts["sqlite"]
+            remote_metadata.remote_artifacts["sqlite"] = spec.model_copy(
+                update={"sha256": spec.sha256.upper()}
+            )
 
         def fake_fetch(
             fname: str, progressbar: bool = False, processor: object = None
@@ -251,6 +269,28 @@ class TestDownloadModuleData:
             assert (result / "metadata.json").exists()
             assert (result / "entities.sqlite").exists()
             assert (result / "entities.sqlite").read_bytes() == sqlite_content
+            assert is_cached(remote_metadata)
+
+    def test_rejects_mismatched_decompressed_bytes(
+        self, remote_metadata: DataPackMetadata, package_dir: Path
+    ) -> None:
+        cache_dir = _module_cache_dir(remote_metadata.module_id)
+
+        def wrong_content(*args, **kwargs):
+            path = cache_dir / "downloaded.sqlite"
+            path.write_bytes(b"unexpected content")
+            return str(path)
+
+        with patch("resolvekit.core.remote._make_fetcher") as fetcher:
+            fetcher.return_value.fetch.side_effect = wrong_content
+            with (
+                patch("resolvekit.core.remote.shutil.move") as publish,
+                pytest.raises(ValueError, match="Checksum mismatch"),
+            ):
+                download_module_data(remote_metadata, package_dir)
+            publish.assert_not_called()
+        assert not is_cached(remote_metadata)
+        assert not (cache_dir / "entities.sqlite.sha256").exists()
 
     def test_downloads_every_remote_artifact(
         self,
@@ -526,3 +566,101 @@ class TestProgressbarFallback:
             for call in fetcher.fetch.call_args_list:
                 assert call.kwargs["progressbar"] is False
             assert (result / "entities.sqlite").exists()
+
+
+def test_cache_override_keeps_downloads_inside_module(
+    remote_metadata: DataPackMetadata,
+) -> None:
+    assert remote_metadata.remote_artifacts
+    fetcher = _make_fetcher(remote_metadata, remote_metadata.remote_artifacts["sqlite"])
+    assert fetcher.abspath == _module_cache_dir(remote_metadata.module_id).resolve()
+
+
+def test_recheck_legacy_sidecar_once(remote_metadata: DataPackMetadata) -> None:
+    assert remote_metadata.remote_artifacts
+    expected = remote_metadata.remote_artifacts["sqlite"].sha256
+    folder = _module_cache_dir(remote_metadata.module_id)
+    folder.mkdir(parents=True)
+    asset = folder / "entities.sqlite"
+    for content, valid in [
+        (b"wrong", False),
+        (b"fake sqlite content for testing", True),
+    ]:
+        asset.write_bytes(content)
+        stat = asset.stat()
+        (folder / "entities.sqlite.sha256").write_text(
+            json.dumps(
+                {"hash": expected, "size": stat.st_size, "mtime": stat.st_mtime}
+            ),
+            encoding="utf-8",
+        )
+        assert is_cached(remote_metadata) is valid
+    with patch("resolvekit.core.remote._chunked_sha256") as rehash:
+        assert is_cached(remote_metadata)
+        rehash.assert_not_called()
+
+
+def test_corrupt_remote_dictionary_triggers_cache_repair(
+    remote_metadata_multi: DataPackMetadata, tmp_path: Path
+) -> None:
+    folder = _module_cache_dir(remote_metadata_multi.module_id)
+    folder.mkdir(parents=True)
+    (folder / "entities.sqlite").write_bytes(b"fake sqlite content for testing")
+    (folder / "symspell.dict").write_bytes(b"corrupted")
+    assert not is_cached(remote_metadata_multi)
+    configure(auto_download=True)
+    with patch("resolvekit.core.remote.download_module_data") as download:
+        ensure_datapack_ready(remote_metadata_multi, tmp_path)
+        download.assert_called_once_with(remote_metadata_multi, tmp_path)
+
+
+@pytest.mark.skipif(
+    not hasattr(os, "geteuid") or os.geteuid() == 0,
+    reason="root ignores directory permissions",
+)
+def test_read_only_cache_hashes_each_artifact_once(
+    remote_metadata_multi: DataPackMetadata, tmp_path: Path
+) -> None:
+    """With no writable sidecars, listing and loading reuse one verification."""
+    metadata = remote_metadata_multi.model_copy(
+        update={"normalizer_version": NORMALIZER_VERSION}
+    )
+    package = tmp_path / "package_datapack"
+    package.mkdir()
+    metadata.to_file(package / "metadata.json")
+    folder = _module_cache_dir(metadata.module_id)
+    folder.mkdir(parents=True)
+    (folder / "entities.sqlite").write_bytes(b"fake sqlite content for testing")
+    (folder / "symspell.dict").write_bytes(b"fake symspell dictionary bytes")
+    folder.chmod(0o555)
+    try:
+        with patch(
+            "resolvekit.core.remote._chunked_sha256", wraps=remote._chunked_sha256
+        ) as rehash:
+            assert is_cached(metadata)
+            assert is_cached(metadata)
+            loaded = DataPackLoader().load(package)
+        assert loaded.base_path == folder
+        assert rehash.call_count == 2
+        assert not list(folder.glob("*.sha256"))
+    finally:
+        folder.chmod(0o755)
+
+
+def test_replaced_artifact_is_rehashed_after_memo(
+    remote_metadata: DataPackMetadata,
+) -> None:
+    folder = _module_cache_dir(remote_metadata.module_id)
+    folder.mkdir(parents=True)
+    asset = folder / "entities.sqlite"
+    good = b"fake sqlite content for testing"
+    asset.write_bytes(good)
+    assert is_cached(remote_metadata)
+    later = asset.stat().st_mtime_ns + 1_000_000_000
+    # Same size, new bytes: only the stat key tells the files apart.
+    asset.write_bytes(b"x" * len(good))
+    os.utime(asset, ns=(later, later))
+    assert not is_cached(remote_metadata)
+    asset.unlink()
+    asset.write_bytes(good)
+    assert is_cached(remote_metadata)

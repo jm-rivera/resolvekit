@@ -44,6 +44,7 @@ class RawEntity(BaseModel):
 
     entity_type: str
     canonical_name: str = ""
+    canonical_language: str = "en"
     attrs_json: dict[str, Any] = Field(default_factory=dict)
 
 

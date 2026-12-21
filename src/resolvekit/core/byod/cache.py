@@ -17,7 +17,10 @@ from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
 if TYPE_CHECKING:
     from resolvekit.core.byod.intake import RecordSchema
 
-BYOD_CACHE_VERSION = "4"
+# Bump when the build logic or cache layout changes in a way that
+# invalidates all existing cached BYOD packs.
+BYOD_CACHE_VERSION = "6"
+
 _TALLY_FILE = "byod_tally.json"
 _MANIFEST_FILE = "byod_cache.json"
 
