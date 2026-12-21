@@ -49,6 +49,29 @@ def test_datapack_factory_captures_output_before_opening_sources(monkeypatch):
             assert peer.resolve("France") == "FRA"
 
 
+def test_record_factory_captures_output_before_building_data(monkeypatch):
+    from resolvekit.core.byod import prepare
+
+    choices = ["reg"]
+    original = prepare.prepare_standalone_pack
+
+    def change_choice(**kwargs):
+        choices[0] = "sku"
+        return original(**kwargs)
+
+    monkeypatch.setattr(prepare, "prepare_standalone_pack", change_choice)
+    with rk.Resolver.from_records(
+        [{"name": "Aster Boats", "reg": "R17", "sku": "S29"}],
+        name="name",
+        codes=["reg", "sku"],
+        default_to=choices,
+        warm=False,
+        cache=False,
+    ) as resolver:
+        assert choices == ["sku"]
+        assert resolver.resolve("Aster Boats") == "R17"
+
+
 def test_reopening_opaque_catalogue_preserves_its_threshold(monkeypatch):
     class OwnedGeo(GeoPack):
         pass
@@ -65,6 +88,23 @@ def test_reopening_opaque_catalogue_preserves_its_threshold(monkeypatch):
             )
         with resolver.variant(capabilities=resolver.capabilities[:1]) as default:
             assert default.profile.domains["geo"].confidence_threshold != 0.82
+
+
+def test_threshold_updates_the_bound_opaque_policy(monkeypatch):
+    from resolvekit.packs.geo.decision import GeoDecisionPolicy
+
+    class FreshPolicyGeo(GeoPack):
+        @property
+        def decision_policy(self):
+            return GeoDecisionPolicy()
+
+    monkeypatch.setitem(_pack_factories, "geo", FreshPolicyGeo)
+    with rk.Resolver.from_modules(
+        module_ids=["geo.countries"], confidence_threshold=1.0, warm=False
+    ) as resolver:
+        actual = resolver._runner._runners["geo"]._decision_policy
+        assert actual.confidence_threshold == 1.0
+        assert resolver.profile.domains["geo"].confidence_threshold == 1.0
 
 
 def test_threshold_options_roundtrip_through_a_retained_bundle(tmp_path):
@@ -154,6 +194,10 @@ def _isotonic(**changes):
         (_model(feature_names=["unregistered"]), "feature"),
         (_model(feature_names=["exact_code_hit"] * 2, weights=[1.0, 1.0]), "duplicate"),
         (_model(weights=[1.0, 2.0]), "weights"),
+        (_model(feature_names=[], weights=[]), "feature"),
+        (_model(confidence_threshold=1.1), "confidence_threshold"),
+        (_model(min_gap=-0.1), "min_gap"),
+        (_model(exact_code_min_score=1.1), "exact_code_min_score"),
         (_model(weights=[float("inf")]), "finite"),
     ],
 )

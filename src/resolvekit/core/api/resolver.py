@@ -1069,9 +1069,9 @@ class Resolver:
             on_missing=spec.on_missing,
             warm=spec.warm,
             capabilities=selection if spec.capabilities is not None else None,
-        ).factory_kwargs()
+        )
 
-        def open_base(load_options: _ResolverLoadOptions = options) -> Resolver:
+        def open_base(load_options: _ResolverLoadOptions) -> Resolver:
             domains = list(spec.domains) if spec.domains is not None else None
             module_ids = list(spec.module_ids) if spec.module_ids is not None else None
             match spec.source:
@@ -1094,7 +1094,7 @@ class Resolver:
                     raise ValueError("A record source requires named inputs")
 
         if spec.records is None and not spec.overlays and inputs is None:
-            return open_base()
+            return open_base(options.factory_kwargs())
         from resolvekit.core.api._spec_inputs import open_with_inputs
 
         return open_with_inputs(cls, spec, inputs, options, open_base)
@@ -3050,6 +3050,9 @@ class Resolver:
         )
         from resolvekit.core.catalogue.opening import finish_open
 
+        target = resolver_kwargs.get("default_to")
+        if isinstance(target, list):
+            resolver_kwargs["default_to"] = target.copy()
         matching: MatchingOptions = _matching_options(
             capabilities, confidence_threshold
         )

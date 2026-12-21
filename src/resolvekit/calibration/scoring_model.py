@@ -11,7 +11,7 @@ import math
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from resolvekit.calibration.vectorize import features_dict_to_vector
 
@@ -39,12 +39,14 @@ class LogisticScoringModel(BaseModel):
     domain: str
     fit_n_samples: int
     schema_version: str = "geo.features.v1"
-    confidence_threshold: float | None = None
-    min_gap: float | None = None
-    exact_code_min_score: float | None = None
+    confidence_threshold: float | None = Field(default=None, ge=0, le=1)
+    min_gap: float | None = Field(default=None, ge=0, le=1)
+    exact_code_min_score: float | None = Field(default=None, ge=0, le=1)
 
     @model_validator(mode="after")
     def _validate_coefficients(self) -> Self:
+        if not self.feature_names:
+            raise ValueError("a scoring model requires at least one feature")
         if len(self.feature_names) != len(self.weights):
             raise ValueError("the number of weights must match the feature names")
         if len(set(self.feature_names)) != len(self.feature_names):

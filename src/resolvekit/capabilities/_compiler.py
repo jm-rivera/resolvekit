@@ -37,6 +37,7 @@ from resolvekit.core.engine.suggest_rank import FUZZY_AUTO_MAX_NAMES
 from resolvekit.shared.scoring_base import PackScorer
 
 if TYPE_CHECKING:
+    from resolvekit.core.engine.interfaces import DecisionPolicy
     from resolvekit.core.registry import DomainPack
 
 __all__ = [
@@ -123,12 +124,21 @@ class CompiledCapabilities:
             if source.implementation is None
         )
 
-    def profile_for(self, packs: Mapping[str, DomainPack]) -> ResolverProfile:
-        """Read the actual score basis and effective threshold from fresh packs."""
+    def profile_for(
+        self,
+        packs: Mapping[str, DomainPack],
+        *,
+        decision_policies: Mapping[str, DecisionPolicy] | None = None,
+    ) -> ResolverProfile:
+        """Read the score basis and threshold from the effective pack policies."""
         profiles = dict(self.profile.domains)
         for domain, pack in packs.items():
             scorer = pack.scorer
-            policy = pack.decision_policy
+            policy = (
+                pack.decision_policy
+                if decision_policies is None
+                else decision_policies[domain]
+            )
             profiles[domain] = replace(
                 profiles[domain],
                 score_basis=scorer.score_basis

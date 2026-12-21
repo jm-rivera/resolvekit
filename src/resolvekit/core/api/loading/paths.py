@@ -166,25 +166,6 @@ def _build_resolver_from_paths(
                 f"Filter: {pack_filter or 'none'}, paths: {datapack_paths}"
             )
 
-        standard_init = cls.__init__ is Resolver.__init__
-        if options.confidence_threshold is not None and standard_init:
-            # Built-ins receive the threshold through DomainPlan. Opaque packs
-            # get a best-effort override of an existing compatible policy.
-            applied = False
-            for pack_id, pack in available_packs.items():
-                policy = pack.decision_policy
-                if isinstance(policy, ThresholdDecisionPolicy):
-                    if compiled.plans[pack_id].opaque_default:
-                        policy.confidence_threshold = options.confidence_threshold
-                    applied = True
-            if not applied:
-                logger.warning(
-                    "confidence_threshold=%.4f was passed but no ThresholdDecisionPolicy "
-                    "was found on any runner — the override had no effect. "
-                    "Check that the resolver was built with a compatible runner type.",
-                    options.confidence_threshold,
-                )
-
         for pack_id in domains.keys() - available_packs.keys():
             domains[pack_id].cleanup.close()
 
@@ -220,6 +201,27 @@ def _build_resolver_from_paths(
             pack_normalizers=pack_normalizers,
             pack_code_normalizers=pack_normalizers_for_merge,
         )
+
+        standard_init = cls.__init__ is Resolver.__init__
+        if options.confidence_threshold is not None and standard_init:
+            # Built-ins receive the threshold through DomainPlan. Opaque packs
+            # get a best-effort override of the policy bound to their runner.
+            opaque = frozenset(
+                domain for domain, plan in compiled.plans.items() if plan.opaque_default
+            )
+            applied = runner.apply_confidence_threshold(
+                threshold=options.confidence_threshold, pack_ids=opaque
+            )
+            if not applied and not any(
+                domain not in opaque and isinstance(policy, ThresholdDecisionPolicy)
+                for domain, policy in runner._decision_policies().items()
+            ):
+                logger.warning(
+                    "confidence_threshold=%.4f was passed but no ThresholdDecisionPolicy "
+                    "was found on any runner — the override had no effect. "
+                    "Check that the resolver was built with a compatible runner type.",
+                    options.confidence_threshold,
+                )
 
         loaded_modules = {
             pack_id: list(domains[pack_id].bases) for pack_id in available_packs
@@ -257,7 +259,9 @@ def _build_resolver_from_paths(
         }
         resolver._artifact_uses = tuple(artifacts)
         resolver._compiled = compiled
-        resolver._profile = compiled.profile_for(available_packs)
+        resolver._profile = compiled.profile_for(
+            available_packs, decision_policies=runner._decision_policies()
+        )
         # Keep constructor customisation of runtime settings while preserving
         # the matching, tracing and legacy choices bound by this loader.
         resolver._options = replace(
