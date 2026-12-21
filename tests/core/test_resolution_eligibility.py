@@ -285,3 +285,28 @@ def test_built_in_constraints_let_sources_stop_early(pack):
         if retrieval_scope(constraint, ResolutionContext()) is None
     ]
     assert undeclared == []
+
+
+@pytest.mark.parametrize("difference", [-0.001, 0.0, 0.001])
+def test_competing_ambiguity_can_block_a_higher_tier_single(
+    geo_test_datapack, difference
+):
+    with Resolver.from_datapacks(datapack_paths=[geo_test_datapack]) as resolver:
+        runner = resolver._runner
+        assert isinstance(runner, MultiPackRunner)
+        exact = _contender("exact", MatchTier.EXACT_NAME, 0.85)
+        ambiguous = _contender(
+            "uncertain", MatchTier.FTS, 0.85 + difference, ambiguous=True
+        )
+        weak = _contender("weak", MatchTier.FUZZY, 0.5)
+        for order in permutations((exact, ambiguous, weak)):
+            result, winner = runner._merge_multiple_results(
+                {item.pack_id: item for item in order}, ResolutionContext()
+            )
+            if difference < 0:
+                assert result == exact
+                assert winner == "exact"
+            else:
+                assert winner is None
+                assert result.is_ambiguous
+                assert {c.pack_id for c in result.candidates} == {"exact", "uncertain"}

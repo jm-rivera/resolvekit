@@ -787,29 +787,26 @@ class MultiPackRunner:
 
         leading = ranked[0]
         pack_id, result = leading
-        tier, confidence, _ = self._result_sort_key(leading)
+        tier, neg_confidence, _ = self._result_sort_key(leading)
         competing = [leading]
         exact_tiers = {MatchTier.EXACT_CODE, MatchTier.EXACT_NAME}
         for item in ranked[1:]:
             _, other = item
-            other_tier, other_confidence, _ = self._result_sort_key(item)
+            other_tier, other_neg_confidence, _ = self._result_sort_key(item)
+            gap = other_neg_confidence - neg_confidence
+            if tier == other_tier:
+                if gap < CROSS_PACK_AMBIGUITY_GAP:
+                    competing.append(item)
+                continue
+
+            # A different tier cannot settle an equally strong ambiguity in
+            # another pack. Lower-tier resolved hits still lose to stronger ones.
+            both_exact = (
+                result.match_tier in exact_tiers and other.match_tier in exact_tiers
+            )
             if (
-                result.match_tier in exact_tiers
-                and other.match_tier in exact_tiers
-                and tier != other_tier
-                and (
-                    (result.is_ambiguous and other.is_resolved)
-                    or (other.is_ambiguous and other_confidence <= confidence)
-                )
-            ):
-                # Preserve a viable exact name across a stronger exact-code
-                # ambiguity, or a stronger-scored exact-name ambiguity. Within
-                # one tier, the usual confidence gap excludes weak contenders.
-                competing.append(item)
-            elif (
-                tier == other_tier
-                and other_confidence - confidence < CROSS_PACK_AMBIGUITY_GAP
-            ):
+                other.is_ambiguous and gap <= 0 and (result.is_resolved or both_exact)
+            ) or (both_exact and result.is_ambiguous and other.is_resolved):
                 competing.append(item)
         if len(competing) == 1:
             return result, pack_id
