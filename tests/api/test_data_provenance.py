@@ -148,3 +148,35 @@ def test_user_code_in_explicit_only_system_collides_with_other_system() -> None:
         pytest.raises(AmbiguousResolutionError),
     ):
         resolver.resolve("COM", to="iso3")
+
+
+@pytest.mark.parametrize(
+    ("case", "shipped"),
+    [
+        ("bundled_at_manifest_path", True),
+        ("bundled_copy_elsewhere", False),
+        ("remote_in_download_cache", True),
+        ("unknown_module", False),
+    ],
+)
+def test_shipped_module_classification(
+    case: str, shipped: bool, tmp_path: Path
+) -> None:
+    from types import SimpleNamespace
+
+    from resolvekit.core.api.loading.store_builder import _is_shipped
+    from resolvekit.core.module_registry import get_canonical_manifest_paths
+
+    module_id, canonical = next(iter(get_canonical_manifest_paths().items()))
+    module_id, base_path, distribution = {
+        "bundled_at_manifest_path": (module_id, canonical, "bundled"),
+        "bundled_copy_elsewhere": (module_id, tmp_path, "bundled"),
+        "remote_in_download_cache": (module_id, tmp_path, "remote"),
+        "unknown_module": ("thirdparty.module", canonical, "remote"),
+    }[case]
+    loaded = SimpleNamespace(
+        module_id=module_id,
+        base_path=base_path,
+        metadata=SimpleNamespace(distribution=distribution),
+    )
+    assert _is_shipped(loaded) is shipped  # type: ignore[arg-type]
