@@ -13,7 +13,6 @@ Assertion: result.explain() per-call cost <= 1.5x that of a fresh resolve().
 
 from __future__ import annotations
 
-import contextlib
 import statistics
 import time
 
@@ -42,57 +41,33 @@ def test_result_explain_overhead() -> None:
     from resolvekit.core.api.resolver import Resolver
 
     # Disable query cache so resolve() times reflect pipeline cost.
-    resolver = Resolver.auto(cache_size=0)
+    with Resolver.from_modules(module_ids=["geo.countries"], cache_size=0) as resolver:
+        n_needed = WARMUP_RUNS + MEASURED_RUNS
+        cycle_len = len(SAMPLE_TEXTS)
+        sample = []
+        for i in range(n_needed):
+            text = SAMPLE_TEXTS[i % cycle_len]
+            result = resolver.resolve(text, include_entity=False, as_result=True)
+            sample.append((text, result))
 
-    n_needed = WARMUP_RUNS + MEASURED_RUNS
-    cycle_len = len(SAMPLE_TEXTS)
-    cached_results = []
-    for i in range(n_needed):
-        text = SAMPLE_TEXTS[i % cycle_len]
-        result = resolver.resolve(text, include_entity=False)
-        cached_results.append((text, result))
+        texts_to_measure = [t for t, _ in sample[WARMUP_RUNS:]]
+        results_to_measure = [r for _, r in sample[WARMUP_RUNS:]]
 
-    # Filter to results with a live _resolver back-ref and query_text.
-    explainable = [
-        (t, r) for t, r in cached_results if r._resolver is not None and r.query_text
-    ]
-
-    if not explainable:
-        pytest.skip(
-            "no explainable results (results lack _resolver back-ref or query_text)"
-        )
-
-    sample = explainable[:n_needed]
-    texts_to_measure = [t for t, _ in sample[WARMUP_RUNS:]]
-    results_to_measure = [r for _, r in sample[WARMUP_RUNS:]]
-
-    for text, result in sample[:WARMUP_RUNS]:
-        with contextlib.suppress(Exception):
+        for text, result in sample[:WARMUP_RUNS]:
             result.explain()
-        resolver.resolve(text, include_entity=False)
+            resolver.resolve(text, include_entity=False, as_result=True)
 
-    explain_times: list[float] = []
-    explain_successes = 0
-    for result in results_to_measure:
-        t0 = time.perf_counter()
-        try:
+        explain_times: list[float] = []
+        for result in results_to_measure:
+            t0 = time.perf_counter()
             result.explain()
-            explain_successes += 1
-        except Exception:
-            pass
-        explain_times.append(time.perf_counter() - t0)
+            explain_times.append(time.perf_counter() - t0)
 
-    if explain_successes == 0:
-        pytest.skip(
-            f"explain() raised on all {len(results_to_measure)} samples — "
-            "_resolver back-ref may not be set by this resolver path"
-        )
-
-    fresh_times: list[float] = []
-    for text in texts_to_measure:
-        t0 = time.perf_counter()
-        resolver.resolve(text, include_entity=False)
-        fresh_times.append(time.perf_counter() - t0)
+        fresh_times: list[float] = []
+        for text in texts_to_measure:
+            t0 = time.perf_counter()
+            resolver.resolve(text, include_entity=False, as_result=True)
+            fresh_times.append(time.perf_counter() - t0)
 
     explain_mean_ms = statistics.mean(explain_times) * 1000
     fresh_mean_ms = statistics.mean(fresh_times) * 1000

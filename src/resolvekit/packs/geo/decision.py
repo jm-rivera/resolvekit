@@ -3,13 +3,25 @@
 from typing import override
 
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
+from resolvekit.core.explain import TraceSink
+from resolvekit.core.explain.events import EventType, TraceEvent
 from resolvekit.core.model import (
     Candidate,
     MatchTier,
     Query,
     ReasonCode,
     ResolutionContext,
+    ResolutionResult,
+    ResolutionStatus,
 )
+from resolvekit.packs.geo.extractor import GEO_HIERARCHY_RANK
+
+
+def _canonical_hit(c: Candidate) -> bool:
+    return any(
+        e.matched_field == "name.canonical" and e.match_tier == MatchTier.EXACT_NAME
+        for e in c.sources
+    )
 
 
 def _hierarchy_rank(candidate: Candidate) -> float | None:
@@ -77,11 +89,95 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
         self._city_admin_min_gap = city_admin_min_gap
 
     @override
+    def decide(
+        self,
+        query: Query,
+        context: ResolutionContext,
+        candidates: list[Candidate],
+        trace: TraceSink,
+    ) -> ResolutionResult:
+        """Return AMBIGUOUS for an exact local name collision, else decide as usual.
+
+        A collision is a shared exact admin5 name, a scoped canonical name
+        shared by an equal-rank rival, or an unrated alias that would displace
+        a canonical name (see ``_local_name_collision``). The candidates are
+        listed with canonical-name hits first.
+        """
+        if len(candidates) > 1 and self._local_name_collision(candidates, context):
+            ranked = sorted(
+                candidates,
+                key=lambda c: (_canonical_hit(c), c.scores.calibrated_score),
+                reverse=True,
+            )
+            result = ResolutionResult(
+                status=ResolutionStatus.AMBIGUOUS,
+                candidates=self._make_summaries(ranked),
+                reasons=(ReasonCode.AMBIGUOUS_LOW_GAP,),
+            )
+            trace.emit(
+                TraceEvent(
+                    event_type=EventType.DECIDED, data={"status": result.status.value}
+                )
+            )
+            return result
+        return super().decide(query, context, candidates, trace)
+
+    @override
     def _effective_gap(self, query: Query, candidates: list[Candidate]) -> float:
         """Use a lower gap when all candidates are city or admin2 entities."""
         if self._all_city_admin(candidates):
             return self._city_admin_min_gap
         return super()._effective_gap(query, candidates)
+
+    def _local_name_collision(
+        self, candidates: list[Candidate], context: ResolutionContext
+    ) -> bool:
+        top = max(candidates, key=lambda c: c.scores.calibrated_score)
+        rank = _hierarchy_rank(top)
+        if (
+            top.scores.calibrated_score < self._confidence_threshold
+            or rank is None
+            or rank > _CITY_RANK
+            or self._early_accept(top, candidates) is not None
+        ):
+            return False
+
+        # Multiple exact village names cannot be disambiguated by a
+        # better-scoring fuzzy match or an arbitrary prominence gap.
+        if (
+            rank == GEO_HIERARCHY_RANK["geo.admin5"]
+            and len(
+                {
+                    c.entity_id
+                    for c in candidates
+                    if _hierarchy_rank(c) == rank and _canonical_hit(c)
+                }
+            )
+            > 1
+        ):
+            return True
+
+        unrated = (
+            any(
+                e.matched_field == "name.alias" and e.match_tier == MatchTier.EXACT_NAME
+                for e in top.sources
+            )
+            and getattr(top.features, "candidate_prominence", None) is None
+        )
+        scoped = bool(context.parent_ids and context.entity_types) and _canonical_hit(
+            top
+        )
+        if not (unrated or scoped):
+            return False
+        return any(
+            c.entity_id != top.entity_id
+            and c.scores.calibrated_score >= self._confidence_threshold
+            and (other_rank := _hierarchy_rank(c)) is not None
+            and other_rank <= _CITY_RANK
+            and (unrated or other_rank == rank)
+            and _canonical_hit(c)
+            for c in candidates
+        )
 
     def _all_city_admin(self, candidates: list[Candidate]) -> bool:
         """Return True when every candidate is a city or admin2-and-below entity."""

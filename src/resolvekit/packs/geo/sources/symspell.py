@@ -11,7 +11,10 @@ from resolvekit.core.model import (
 )
 from resolvekit.core.store import EntityStore
 from resolvekit.packs.geo.sources._short_input import short_input_blocked
-from resolvekit.packs.geo.sources.query_shapes import is_geo_code_like_query
+from resolvekit.packs.geo.sources.query_shapes import (
+    is_geo_code_like_query,
+    is_subdivision_code_query,
+)
 from resolvekit.shared.sources import SymSpellSource
 from resolvekit.shared.sources.symspell_base import (
     SYMSPELL_BASE_SCORE,
@@ -236,6 +239,8 @@ class GeoSymSpellSource(SymSpellSource):
         if self._large_tier and _is_small_only_entity_types(ctx.context.entity_types):
             return []
         if is_geo_code_like_query(ctx.query.raw_text, ctx.text_norm):
+            return []
+        if is_subdivision_code_query(ctx.text_norm, ctx.store):
             return []
         if short_input_blocked(ctx.query.raw_text, ctx.text_norm, ctx.context):
             return []

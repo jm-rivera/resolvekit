@@ -3,10 +3,12 @@
 from typing import override
 
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
+from resolvekit.core.engine.tier_utils import derive_candidate_match_tier
 from resolvekit.core.explain import TraceSink
 from resolvekit.core.model import (
     Candidate,
     ConstraintRole,
+    MatchTier,
     Query,
     ReasonCode,
     ResolutionContext,
@@ -14,12 +16,16 @@ from resolvekit.core.model import (
     ResolutionStatus,
 )
 from resolvekit.packs.org._acronym import is_acronym_like
+from resolvekit.packs.org._donor import agency_donor, context_names_donor
 
 # Decision policy defaults
 DEFAULT_CONFIDENCE_THRESHOLD = 0.7
 DEFAULT_MIN_GAP = 0.1
 ACRONYM_MIN_GAP = 0.15  # Stricter gap for acronym queries
 DEFAULT_MAX_CANDIDATES = 5
+
+_EXACT_TIERS = frozenset({MatchTier.EXACT_CODE, MatchTier.EXACT_NAME})
+_SEARCH_TIERS = frozenset({MatchTier.FTS, MatchTier.FUZZY, MatchTier.FALLBACK})
 
 
 class OrgDecisionPolicy(ThresholdDecisionPolicy):
@@ -28,6 +34,7 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
     Key differences from geo:
     - Acronym queries require higher gap to resolve
     - Parent org context can break ties
+    - A sole exact match beats rivals found only by text search
     - More conservative on ambiguous results
     """
 
@@ -64,25 +71,38 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
         context: ResolutionContext,
         gap: float,
     ) -> tuple[Candidate, ReasonCode] | None:
-        """Attempt to break a tie using parent org context.
+        """Break a tie by parent org context, then by match tier.
 
-        Reads outcome.role == ConstraintRole.PARENT_SCOPE (not constraint_name).
+        Parent context: reads outcome.role == ConstraintRole.PARENT_SCOPE; a
+        sole close candidate with a passing parent scope wins with
+        PARENT_CONTEXT_TIEBREAK.
+
+        Match tier: when exactly one close candidate matched a code or name
+        exactly and every other close candidate came only from full-text or
+        fuzzy search, the exact match wins with its own match reason. Fuzzy
+        scoring rates a name that contains the query as a near-perfect match,
+        so "IsDB" scores 0.85 against "IsDB Group Science Technology and
+        Innovation" and would otherwise tie the bank whose alias is "IsDB". A
+        national OECD agency wins this way only when the context names its
+        donor: its names ("Government", "Ministry of Foreign Affairs")
+        identify it only within that country.
         """
-        if not context.parent_ids:
-            return None
-
         top_score = candidates[0].scores.calibrated_score
         close_candidates = [
             c for c in candidates if top_score - c.scores.calibrated_score < gap
         ]
 
-        with_parent = [
-            c for c in close_candidates if self._has_parent_match(c, context)
-        ]
+        if context.parent_ids:
+            with_parent = [
+                c for c in close_candidates if self._has_parent_match(c, context)
+            ]
+            if len(with_parent) == 1:
+                return with_parent[0], ReasonCode.PARENT_CONTEXT_TIEBREAK
 
-        if len(with_parent) == 1:
-            return with_parent[0], ReasonCode.PARENT_CONTEXT_TIEBREAK
-        return None
+        winner = _sole_exact_match(close_candidates, context)
+        if winner is None:
+            return None
+        return winner, self._resolved_reason(winner)
 
     # ------------------------------------------------------------------
     # decide() override: patch acronym-ambiguous reason code
@@ -130,3 +150,27 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
 
     def _is_acronym_like(self, text: str) -> bool:
         return is_acronym_like(text)
+
+
+def _sole_exact_match(
+    candidates: list[Candidate], context: ResolutionContext
+) -> Candidate | None:
+    """The one exact match among *candidates* when all others are search hits.
+
+    A national OECD agency qualifies only when *context* names its donor.
+    """
+    tiers = [derive_candidate_match_tier(c) for c in candidates]
+    exact = [
+        c for c, tier in zip(candidates, tiers, strict=True) if tier in _EXACT_TIERS
+    ]
+    searched = sum(tier in _SEARCH_TIERS for tier in tiers)
+    if len(exact) != 1 or searched != len(candidates) - 1:
+        return None
+    donor = agency_donor(exact[0].entity_id)
+    if (
+        donor is not None
+        and donor.isalpha()
+        and not context_names_donor(donor, context)
+    ):
+        return None
+    return exact[0]

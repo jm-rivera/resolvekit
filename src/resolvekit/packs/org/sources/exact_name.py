@@ -7,13 +7,40 @@ from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
     ReasonCode,
+    ResolutionContext,
 )
+from resolvekit.core.util.normalization import TextNormalizer
+from resolvekit.packs.org._donor import agency_donor, context_names_donor
+
+_LEGACY_NORMALIZER = TextNormalizer()
+
+
+def _agency_alias_in_scope(
+    entity_id: str, alias: str, context: ResolutionContext
+) -> bool:
+    """Return whether a shipped alias may match *entity_id* in this context.
+
+    OECD agency IDs carry the donor code (``org/oecd:agency:NOR:7``). A national
+    agency's short abbreviation, three characters or fewer, and any all-digit
+    alias name the agency only within its donor. A bare "IN" or "DC" cannot
+    identify Innovation Norway or Dubai Cares. These match only when the
+    caller's country or parent context is the donor. Multilateral agencies
+    have numeric donor codes, so their short acronyms stay global. "CAF"
+    matches ``org/oecd:agency:1015:1``, the Development Bank of Latin America.
+    Every other alias is in scope.
+    """
+    donor = agency_donor(entity_id)
+    if donor is None:
+        return True
+    if not (alias.isdecimal() or (donor.isalpha() and len(alias) <= 3)):
+        return True
+    return context_names_donor(donor, context)
 
 
 class OrgExactNameSource(CandidateSource):
     """Exact name lookup for org entities.
 
-    Searches canonical, legal, and short name kinds.
+    Searches aliases alongside the highest-priority matching name kind.
     """
 
     @property
@@ -29,31 +56,53 @@ class OrgExactNameSource(CandidateSource):
 
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         text_norm = ctx.text_norm
-        evidence: list[CandidateEvidence] = []
-
         _tier = REASON_TO_MATCH_TIER.get(self.reason_code)
-        # Try high-priority name kinds first
+        matches: dict[str, tuple[str, float]] = {}
         for name_kind, score in [
             ("canonical", 1.0),
             ("legal", 0.98),
             ("short", 0.95),
         ]:
-            entity_ids = ctx.store.lookup_name_exact(text_norm, name_kinds={name_kind})
-            for eid in entity_ids[: ctx.budget - len(evidence)]:
-                evidence.append(
-                    CandidateEvidence(
-                        entity_id=eid,
-                        source_name=self.name,
-                        raw_score=score,
-                        rank=len(evidence) + 1,
-                        matched_field=f"name.{name_kind}",
-                        matched_value=text_norm,
-                        match_tier=_tier,
-                    )
-                )
+            for eid in ctx.store.lookup_name_exact(text_norm, name_kinds={name_kind}):
+                matches[eid] = (name_kind, score)
+            if matches:
+                break
 
-            if evidence:
-                break  # Stop at first match tier
+        alias_key = text_norm
+        aliases = ctx.store.lookup_name_exact(alias_key, name_kinds={"alias"})
+        # Older agency packs stored punctuation in the casefolded key.
+        # Only fall back on a miss so current matches retain precedence.
+        if not aliases and not matches and len(text_norm) > 3:
+            legacy = _LEGACY_NORMALIZER.normalize(ctx.query.raw_text)
+            if legacy != text_norm:
+                alias_key = legacy
+                aliases = ctx.store.lookup_name_exact(alias_key, name_kinds={"alias"})
+        user_aliases: set[str] | None = None
+        for eid in aliases:
+            if not _agency_alias_in_scope(eid, alias_key, ctx.context):
+                # The caller's own data may still use the short form.
+                if user_aliases is None:
+                    user_aliases = set(
+                        ctx.store.lookup_user_name_exact(alias_key, {"alias"})
+                    )
+                if eid not in user_aliases:
+                    continue
+            matches.setdefault(eid, ("alias", 0.95))
+
+        evidence = [
+            CandidateEvidence(
+                entity_id=eid,
+                source_name=self.name,
+                raw_score=score,
+                rank=rank,
+                matched_field=f"name.{kind}",
+                matched_value=alias_key if kind == "alias" else text_norm,
+                match_tier=_tier,
+            )
+            for rank, (eid, (kind, score)) in enumerate(
+                list(matches.items())[: ctx.budget], start=1
+            )
+        ]
 
         emit_candidates_generated(
             ctx.trace,

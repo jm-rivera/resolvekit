@@ -99,6 +99,8 @@ _MATCHABLE_CATCHALL_SYSTEMS: frozenset[str] = frozenset(
         "iso3166_2",
         "geonames",
         "undata",
+        "undata:coo",
+        "undata:counterpart",
         "fips104",
         "ioccountrycode",
         "itulettercode",
