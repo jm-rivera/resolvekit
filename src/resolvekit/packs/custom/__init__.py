@@ -3,7 +3,7 @@
 Exports ``GenericPack`` — the domain-agnostic pack for user-supplied record
 sets (``domain="custom"``).
 
-NOTE: factory registration is done in ``core/registry.py``, not here, to keep
+NOTE: factory registration is done in ``core.registry``, not here, to keep
 import-time side-effects out of the package init.
 """
 

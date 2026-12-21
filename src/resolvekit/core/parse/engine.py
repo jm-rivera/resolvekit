@@ -75,14 +75,11 @@ def parse_one(
         ``(entities, dropped_spans)`` tuple.  ``entities`` is sorted by
         ``start`` offset; ``dropped_spans`` is in detection order.
     """
-    from resolvekit.core.parse.automaton import (
-        _SMALL_ENTITY_TYPE_PREFIXES,
-        _is_small_only_entity_types,
-        build_or_get_automaton,
-    )
+    from resolvekit.core.parse.automaton import build_or_get_automaton
     from resolvekit.core.parse.detect import arbitrate_cross_pack
     from resolvekit.core.parse.link import link_span
     from resolvekit.core.parse.result import DroppedSpan, ParsedEntity
+    from resolvekit.core.registry.parsing import parse_policy_for
 
     if not raw or not raw.strip():
         return [], []
@@ -95,24 +92,29 @@ def parse_one(
 
     # Steps 2-3: detect per pack.
     all_hits_raw = []
+    policies = {}
+    entity_types_hint = context.entity_types if context else None
     for pack_id in target_packs:
-        profile = _pack_profile(pack_id, backend)
         try:
             store = backend.store_for(pack_id)
         except (ValueError, AttributeError):
             continue
 
+        policy = parse_policy_for(backend, pack_id)
+        policies[pack_id] = policy
         version = backend.data_version_summary() or ""
-        entity_types_hint = context.entity_types if context else None
-        is_small = _is_small_only_entity_types(entity_types_hint)
-        small_or_full = "small" if is_small else "full"
-        small_prefixes = _SMALL_ENTITY_TYPE_PREFIXES if is_small else None
+        small_prefixes = (
+            policy.index_prefixes(entity_types_hint) if policy.index_prefixes else None
+        )
 
+        if small_prefixes is not None and not small_prefixes:
+            # Stores treat falsey filters as unrestricted.
+            continue
         automaton = build_or_get_automaton(
             store=store,
-            profile=profile,
+            profile=policy.profile,
             pack_id=pack_id,
-            small_or_full=small_or_full,
+            small_or_full="small" if small_prefixes is not None else "full",
             small_prefixes=small_prefixes,
             data_version_summary=version,
         )
@@ -131,6 +133,7 @@ def parse_one(
             confidence_threshold=confidence_threshold,
             ctx_cache=ctx_cache,
             include_nil=include_nil,
+            policy=policies[hit.pack_id],
         )
         if isinstance(outcome, DroppedSpan):
             dropped_spans.append(outcome)
@@ -258,32 +261,6 @@ def _resolve_target_packs(
     requested = [domain] if isinstance(domain, str) else list(domain)
     # Preserve caller-supplied order; skip unknown packs silently.
     return [p for p in requested if p in available]
-
-
-def _pack_profile(
-    pack_id: str,
-    backend: ParseBackend,
-):
-    """Return the normalization profile for *pack_id*.
-
-    Falls back to the geo profile when the pack has no registered normalizer
-    (e.g. a custom pack loaded without a profile mapping).
-    """
-    from resolvekit.packs.geo.pack import GEO_NORMALIZATION_PROFILE
-
-    normalizers = backend.pack_normalizers
-    normalizer = normalizers.get(pack_id)
-    if normalizer is not None and hasattr(normalizer, "_profile"):
-        return normalizer._profile
-    # No registered normalizer: use the pack's own profile constant when known.
-    if pack_id == "geo":
-        return GEO_NORMALIZATION_PROFILE
-    if pack_id == "org":
-        from resolvekit.packs.org.pack import ORG_NORMALIZATION_PROFILE
-
-        return ORG_NORMALIZATION_PROFILE
-    # Unknown pack: fall back to geo profile as a safe default.
-    return GEO_NORMALIZATION_PROFILE
 
 
 __all__ = [

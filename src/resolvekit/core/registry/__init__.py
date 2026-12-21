@@ -1,6 +1,7 @@
 """Domain pack registry for managing available packs."""
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from importlib import import_module
 from typing import TYPE_CHECKING, Protocol
 
@@ -15,6 +16,7 @@ if TYPE_CHECKING:
     )
     from resolvekit.core.engine.interfaces import FeatureExtractor, Scorer
     from resolvekit.core.linking import Normalizer
+    from resolvekit.core.model.query import ResolutionContext
     from resolvekit.core.util.normalization import NormalizationProfile
 
 # Scoring function type for pack-declared routing heuristics.
@@ -60,6 +62,23 @@ class RoutingHints(BaseModel):
             "country metadata (a country_code attribute or a country relation)."
         ),
     )
+
+
+@dataclass(frozen=True, slots=True)
+class ParsePolicy:
+    """Optional pack behavior for parsing. A missing scope includes every name.
+
+    The scope callback can return None for all names or an empty set for none.
+    Each distinct scope builds its own name index. The parser keeps a few per
+    store and rebuilds older ones, so return one of a small fixed set of scopes.
+    The resolver's configured normalizer takes precedence over the fallback profile.
+    """
+
+    profile: "NormalizationProfile"
+    index_prefixes: Callable[[frozenset[str] | None], frozenset[str] | None] | None = (
+        None
+    )
+    blocks_short_input: Callable[[str, "ResolutionContext"], bool] | None = None
 
 
 class DomainPack(Protocol):

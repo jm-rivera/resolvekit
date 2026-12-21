@@ -1,4 +1,4 @@
-"""Tests for the built-in ``custom`` factory registration in core/registry.py."""
+"""Tests for the built-in ``custom`` factory registration in core.registry."""
 
 import pytest
 

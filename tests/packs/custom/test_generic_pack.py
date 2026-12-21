@@ -301,6 +301,57 @@ class TestGenericPackResolution:
         result = resolver.resolve("zzzunlikelyzzztoken9999")
         assert result.status == ResolutionStatus.NO_MATCH
 
+    def test_parse_uses_custom_pack_policy_and_profile(
+        self, pack_dir: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from resolvekit.core.api.resolver import Resolver
+        from resolvekit.core.registry import ParsePolicy, _pack_factories
+        from resolvekit.core.util.normalization import (
+            NormalizationProfile,
+            TextNormalizer,
+        )
+
+        pytest.importorskip("ahocorasick_rs")
+        text = "an &#87;idget"
+        with Resolver.from_datapacks(datapack_paths=[pack_dir], warm=False) as resolver:
+            assert resolver.parse("Widget").entities
+            assert not resolver.parse(text, include_nil=True).entities
+            scoped = resolver.parse(
+                "Widget", context={"entity_types": ["geo.country"]}, include_nil=True
+            )
+            assert not scoped.entities and not scoped.dropped_spans
+
+        class PolicyPack(GenericPack):
+            parse_policy = ParsePolicy(
+                profile=CUSTOM_NORMALIZATION_PROFILE,
+                index_prefixes=lambda types: frozenset() if types else None,
+                blocks_short_input=lambda _surface, context: (
+                    context.entity_types == frozenset({"custom.item"})
+                ),
+            )
+
+            @property
+            def normalization_profile(self) -> NormalizationProfile:
+                return NormalizationProfile(decode_html_entities=True)
+
+        monkeypatch.setitem(_pack_factories, "custom", PolicyPack)
+        with Resolver.from_datapacks(datapack_paths=[pack_dir], warm=False) as resolver:
+            scoped = resolver.parse(
+                "Widget", context={"entity_types": ["custom.item"]}, include_nil=True
+            )
+            assert not scoped.entities and not scoped.dropped_spans
+            (dropped,) = resolver.parse(text).dropped_spans
+            assert (dropped.start, dropped.end, dropped.surface) == (
+                3,
+                len(text),
+                "&#87;idget",
+            )
+            assert dropped.reason == "short_input"
+            resolver.pack_normalizers["custom"] = TextNormalizer(
+                CUSTOM_NORMALIZATION_PROFILE
+            )
+            assert not resolver.parse(text).dropped_spans
+
     def test_feature_schema_version_matches(self, pack_dir: Path) -> None:
         """_validate_feature_schema must not raise IncompatibleFeatureSchemaError."""
         # This is implicitly verified by the resolver fixture loading without error,

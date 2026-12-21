@@ -191,6 +191,9 @@ class MultiPackRunner:
         """Return the set of valid pack IDs for explicit routing."""
         return frozenset(self._packs)
 
+    def _pack_definition(self, pack_id: str) -> DomainPack | None:
+        return self._packs.get(pack_id)
+
     def get_entity(self, entity_id: str) -> EntityRecord | None:
         """Fetch a fully hydrated entity record from any backing store."""
         return self._view.get_entity(entity_id)

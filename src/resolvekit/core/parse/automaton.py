@@ -18,17 +18,17 @@ Verified against ahocorasick_rs 1.0.3:
 from __future__ import annotations
 
 import unicodedata
+from collections import OrderedDict
 from collections.abc import Iterator
+from contextlib import suppress
 from typing import Any, NamedTuple, cast
 
 from resolvekit.core.parse.offsets import normalize_aligned
 from resolvekit.core.store.interface import EntityStore
 from resolvekit.core.util.normalization import NormalizationProfile
-from resolvekit.packs.geo.sources._short_input import _SHORT_ALPHA_MAX_LEN
-from resolvekit.packs.geo.sources.symspell import (
-    _SMALL_ENTITY_TYPE_PREFIXES,
-    _is_small_only_entity_types,
-)
+
+# The shared case-sensitive alias channel applies to short codes and acronyms.
+_SHORT_ALPHA_MAX_LEN = 3
 
 
 def _load_ac():  # type: ignore[return]
@@ -79,7 +79,10 @@ class _RawHit(NamedTuple):
 
 # cache_key → PackAutomaton. invalidate(store) clears entries for a given
 # store so a remote-tier fetch triggers a rebuild.
-_AUTOMATON_CACHE: dict[tuple, PackAutomaton] = {}
+# Scoped automata kept per store, data version, pack and profile. A pack's
+# index_prefixes callback picks the scopes, so the data does not bound them.
+_MAX_SCOPED_AUTOMATA = 4
+_AUTOMATON_CACHE: OrderedDict[tuple, PackAutomaton] = OrderedDict()
 
 
 def build_or_get_automaton(
@@ -93,11 +96,13 @@ def build_or_get_automaton(
 ) -> PackAutomaton:
     """Return a cached ``PackAutomaton`` or build and cache a new one.
 
-    The cache key is ``(id(store), data_version_summary, small_or_full)``
-    so the same store object reuses the automaton across ``parse()`` calls.
+    The cache key includes the store, data version, pack, and index settings
+    so equivalent policies reuse the automaton across ``parse()`` calls.
     A store swap (remote-tier fetch) creates a new store object → new
     ``id(store)`` → automatic rebuild.  Call ``invalidate(store)`` to force
     eviction when the store object is reused after a data change.
+    Each store, pack and profile keeps its full automaton and up to
+    ``_MAX_SCOPED_AUTOMATA`` scoped ones, dropping the least recently used.
 
     Args:
         store: EntityStore to enumerate names from.
@@ -112,15 +117,44 @@ def build_or_get_automaton(
     Returns:
         A built (and cached) :class:`PackAutomaton`.
     """
-    key = (id(store), data_version_summary, small_or_full)
-    if key not in _AUTOMATON_CACHE:
-        _AUTOMATON_CACHE[key] = PackAutomaton(
+    # Only the base profile flags affect aligned normalization. A pack may
+    # subclass the profile with unhashable fields for its own use.
+    profile_flags = tuple(
+        getattr(profile, name) for name in NormalizationProfile.model_fields
+    )
+    key = (
+        id(store),
+        data_version_summary,
+        pack_id,
+        small_or_full,
+        small_prefixes,
+        profile_flags,
+    )
+    cached = _AUTOMATON_CACHE.get(key)
+    if cached is not None:
+        # Another thread may have evicted the key since the lookup.
+        with suppress(KeyError):
+            _AUTOMATON_CACHE.move_to_end(key)
+        return cached
+    automaton = _AUTOMATON_CACHE.setdefault(
+        key,
+        PackAutomaton(
             store=store,
             profile=profile,
             pack_id=pack_id,
             small_prefixes=small_prefixes,
-        )
-    return _AUTOMATON_CACHE[key]
+        ),
+    )
+    if small_prefixes is not None:
+        group = (key[0], key[1], key[2], key[5])
+        scoped = [
+            k
+            for k in list(_AUTOMATON_CACHE)
+            if k[4] is not None and (k[0], k[1], k[2], k[5]) == group
+        ]
+        for k in scoped[:-_MAX_SCOPED_AUTOMATA]:
+            _AUTOMATON_CACHE.pop(k, None)
+    return automaton
 
 
 def invalidate(store: EntityStore) -> None:
@@ -129,9 +163,9 @@ def invalidate(store: EntityStore) -> None:
     Useful when a remote-tier fetch replaces data within the same store
     object without creating a new one.
     """
-    evict = [k for k in _AUTOMATON_CACHE if k[0] == id(store)]
+    evict = [k for k in list(_AUTOMATON_CACHE) if k[0] == id(store)]
     for k in evict:
-        del _AUTOMATON_CACHE[k]
+        _AUTOMATON_CACHE.pop(k, None)
 
 
 # ---------------------------------------------------------------------------
@@ -290,15 +324,9 @@ class PackAutomaton:
         return hits
 
 
-# ---------------------------------------------------------------------------
-# Re-export small-tier predicate for callers that need it
-# ---------------------------------------------------------------------------
-
 __all__ = [
-    "_SMALL_ENTITY_TYPE_PREFIXES",
     "PackAutomaton",
     "_RawHit",
-    "_is_small_only_entity_types",
     "build_or_get_automaton",
     "invalidate",
 ]
