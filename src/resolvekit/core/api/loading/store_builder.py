@@ -21,9 +21,15 @@ from resolvekit.core.store.sqlite import SQLiteTuning
 @dataclass(frozen=True, slots=True)
 class _DomainStores:
     bases: tuple[LoadedDataPack, ...]
-    base_store: EntityStore
+    base_store: SQLiteEntityStore
     cleanup: ExitStack
-    overlays: list[tuple[EntityStore, OverlayPolicy]] = field(default_factory=list)
+    overlays: list[tuple[SQLiteEntityStore, OverlayPolicy]] = field(
+        default_factory=list
+    )
+
+    @property
+    def readers(self) -> tuple[SQLiteEntityStore, ...]:
+        return (self.base_store, *(store for store, _ in self.overlays))
 
 
 def _build_domain_stores(

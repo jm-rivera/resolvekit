@@ -805,3 +805,15 @@ def test_code_systems_reads_the_table_once_per_store(test_db):
         assert first
     finally:
         store.close()
+
+
+def test_lease_attached_after_the_pool_drained_is_released_at_once(test_db):
+    from resolvekit.core.store import SQLiteEntityStore
+
+    released = []
+    store = SQLiteEntityStore(test_db)
+    store.on_drained(lambda: released.append("open"))
+    assert not released
+    store.close()
+    store.on_drained(lambda: released.append("closed"))
+    assert released == ["open", "closed"]

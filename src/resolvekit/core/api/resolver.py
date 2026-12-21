@@ -1,15 +1,17 @@
 """Public API facade for resolution."""
 
 import logging
+import os
 import threading
 import time
 import weakref
 from collections.abc import Callable, Mapping
+from contextlib import ExitStack
 from datetime import date, datetime
 from functools import cached_property
 from pathlib import Path
 from types import EllipsisType
-from typing import TYPE_CHECKING, Any, Literal, TypedDict, cast, overload
+from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypedDict, cast, overload
 
 if TYPE_CHECKING:
     from resolvekit.core.api.diagnostics import _DiagnosticsNamespace
@@ -36,6 +38,7 @@ from resolvekit.core.api.loading import (
     _build_resolver_from_paths,
     _resolve_requested_module_paths,
 )
+from resolvekit.core.api.loading.selection import CatalogueSelection, SharedDirectory
 from resolvekit.core.api.output_spec import (
     UNSET,
     OnMissing,
@@ -93,7 +96,7 @@ from resolvekit.core.model.entity_attributes import (
 )
 from resolvekit.core.model.name_grammar import parse_name_grammar
 from resolvekit.core.module_registry import list_available_modules
-from resolvekit.core.store.sqlite import SQLiteTuning
+from resolvekit.core.store.sqlite import SQLiteEntityStore, SQLiteTuning
 from resolvekit.core.util.lookup_input import _LookupText, coerce_lookup_input
 from resolvekit.core.util.normalization import (
     NormalizationProfile,
@@ -198,6 +201,7 @@ class _ResolverLoadOptions(TypedDict):
     cache_size: int
     sqlite_tuning: SQLiteTuning | None
     default_timeout: float | None
+    confidence_threshold: NotRequired[float | None]
     sentinel_blocklist: SentinelBlocklist | None
     default_to: str | list[str] | None
     on_missing: OnMissing
@@ -330,12 +334,22 @@ class Resolver:
                 behaviour.
         """
         self._runner = runner
+        self._normalizer_option = normalizer
         self._normalizer = normalizer or TextNormalizer()
+        self._directories: list[SharedDirectory] = []
+        self._leases = ExitStack()
+        self._readers: tuple[SQLiteEntityStore, ...] = ()
+        self._owner_pid = os.getpid()
+        self._warm_lock = threading.RLock()
         self._pack_profiles = pack_profiles or {}
         self._max_query_length = max_query_length
         self._routing_mode = routing_mode
         self._loaded_modules = loaded_modules or {}
         self._loaded_overlays: list[LoadedDataPack] = loaded_overlays or []
+        self._selection = CatalogueSelection(
+            tuple(pack for packs in self._loaded_modules.values() for pack in packs),
+            tuple(self._loaded_overlays),
+        )
         self._default_timeout = default_timeout
         self._confidence_threshold = confidence_threshold
         self._sentinel_blocklist = sentinel_blocklist
@@ -413,7 +427,7 @@ class Resolver:
 
         def _warm_runner() -> None:
             try:
-                runner_warm()
+                self._warm_runner(runner_warm)
             except Exception:
                 logger.debug(
                     "Background warm-up failed. Sources will build lazily on first use.",
@@ -453,19 +467,38 @@ class Resolver:
         Safe to call multiple times (idempotent).
         After close(), calling resolve() raises RuntimeError.
         """
-        if self._closed:
-            return
-        self._closed = True
+        if self._owner_pid != os.getpid():
+            self._closed = True
+            return  # Do not acquire inherited locks or delete the parent's files.
+        with self._warm_lock:
+            if self._closed:
+                return
+            self._closed = True
         # Evict automaton-cache entries for every store this resolver owns
         # so the module-level cache does not strong-ref stores indefinitely.
         import contextlib
 
         from resolvekit.core.parse.automaton import invalidate as _invalidate_automaton
 
-        for pack_id in self._runner.available_packs:
-            with contextlib.suppress(ValueError, AttributeError):
-                _invalidate_automaton(self._runner.store_for_domain(pack_id))
-        self._runner.close()
+        try:
+            for pack_id in self._runner.available_packs:
+                with contextlib.suppress(ValueError, AttributeError):
+                    _invalidate_automaton(self._runner.store_for_domain(pack_id))
+        finally:
+            with self._leases:
+                self._runner.close()
+
+    def _retain_directory(self, directory: SharedDirectory) -> None:
+        # Store iterators can outlive close(). The last pool to drain owns cleanup.
+        for reader in self._readers:
+            reader.on_drained(directory.acquire())
+        if not self._readers:
+            # An injected runner exposes no pools, so close() frees the files.
+            self._leases.callback(directory.acquire())
+        self._directories.append(directory)
+
+    def _own_directory(self, path: Path) -> None:
+        self._retain_directory(SharedDirectory(path))
 
     def warm(self) -> None:
         """Build all lazily-constructed indexes now, synchronously.
@@ -483,6 +516,14 @@ class Resolver:
         """
         runner_warm = getattr(self._runner, "warm", None)
         if callable(runner_warm):
+            self._warm_runner(runner_warm)
+
+    def _warm_runner(self, runner_warm: Callable[[], None]) -> None:
+        if self._owner_pid != os.getpid():
+            raise RuntimeError("Open a new resolver after fork")
+        with self._warm_lock:
+            if self._closed:
+                raise RuntimeError("Resolver has been closed")
             runner_warm()
 
     def __enter__(self) -> "Resolver":
@@ -1082,6 +1123,21 @@ class Resolver:
         Returns:
             Configured Resolver instance
         """
+        options = _ResolverLoadOptions(
+            routing_mode=routing_mode,
+            trace=trace,
+            normalizer=normalizer,
+            max_query_length=max_query_length,
+            cache_size=cache_size,
+            sqlite_tuning=sqlite_tuning,
+            default_timeout=default_timeout,
+            confidence_threshold=confidence_threshold,
+            sentinel_blocklist=sentinel_blocklist,
+            default_to=default_to,
+            on_missing=on_missing,
+            warm=warm,
+        )
+
         available = list_available_modules()
         if not available:
             raise NoModulesInstalledError()
@@ -1105,35 +1161,8 @@ class Resolver:
             missing_domains = sorted(domain_set - available_domains)
             if missing_domains:
                 raise UnknownDomainError(missing_domains, sorted(available_domains))
-            return cls.from_datapacks(
-                datapack_paths=filtered_paths,
-                routing_mode=routing_mode,
-                trace=trace,
-                normalizer=normalizer,
-                max_query_length=max_query_length,
-                cache_size=cache_size,
-                sqlite_tuning=sqlite_tuning,
-                default_timeout=default_timeout,
-                confidence_threshold=confidence_threshold,
-                sentinel_blocklist=sentinel_blocklist,
-                default_to=default_to,
-                on_missing=on_missing,
-                warm=warm,
-            )
-        return cls.from_modules(
-            routing_mode=routing_mode,
-            trace=trace,
-            normalizer=normalizer,
-            max_query_length=max_query_length,
-            cache_size=cache_size,
-            sqlite_tuning=sqlite_tuning,
-            default_timeout=default_timeout,
-            confidence_threshold=confidence_threshold,
-            sentinel_blocklist=sentinel_blocklist,
-            default_to=default_to,
-            on_missing=on_missing,
-            warm=warm,
-        )
+            return cls.from_datapacks(datapack_paths=filtered_paths, **options)
+        return cls.from_modules(**options)
 
     # -- Country-level geo module IDs for the lite preset --
     # Deliberately excludes geo.admin1 and the deeper admin / cities tiers to
@@ -2813,6 +2842,8 @@ class Resolver:
                 warm=False,
                 **resolver_kwargs,
             )
+            if not cache:
+                resolver._own_directory(outcome.pack_dir)
             if warm:
                 try:
                     resolver._start_background_warmup()
@@ -2938,23 +2969,27 @@ class Resolver:
         def get_store(domain: str) -> "EntityStore":
             return self.store_for_domain(domain)
 
-        prep = prepare_augment_pack(
-            data=data,
-            link_on=link_on,
-            columns=columns,
-            add_codes=add_codes,
-            add_aliases=add_aliases,
-            add_attrs=add_attrs,
-            on_miss=on_miss,
-            namespace=namespace,
-            cache=cache,
-            loaded_modules=self._loaded_modules,
-            loaded_overlays=self._loaded_overlays,
-            store_for_domain=get_store,
-        )
+        # Intake can invoke user code. Pin private files even if it closes us.
+        with self._reserve_files():
+            prep = prepare_augment_pack(
+                data=data,
+                link_on=link_on,
+                columns=columns,
+                add_codes=add_codes,
+                add_aliases=add_aliases,
+                add_attrs=add_attrs,
+                on_miss=on_miss,
+                namespace=namespace,
+                cache=cache,
+                loaded_modules=self._loaded_modules,
+                loaded_overlays=self._loaded_overlays,
+                store_for_domain=get_store,
+            )
 
-        with cleanup_failed_open(prep.outcome.pack_dir, cache=cache):
-            new_resolver = self._open_augmented(prep)
+            with cleanup_failed_open(prep.outcome.pack_dir, cache=cache):
+                new_resolver = self._open_augmented(prep)
+                if not cache:
+                    new_resolver._own_directory(prep.outcome.pack_dir)
 
         if return_report:
             return AugmentResult(
@@ -2972,17 +3007,15 @@ class Resolver:
         output = prep.outcome.verified_pack
         if output is None:
             raise ValueError("Augmentation requires a verified output pack")
-        expected_overlays = (*prep.prior_overlays, output)
-        expected = (*prep.base_packs, *expected_overlays)
-        for pack in expected:
-            pack.assert_unchanged()
-            pack.assert_artifacts_unchanged()
-        child = type(self).from_datapacks(
-            datapack_paths=[pack.load_path for pack in expected],
-            domains=[prep.domain],
+        selection = CatalogueSelection(prep.base_packs, (*prep.prior_overlays, output))
+        return self._reopen(selection, self._open_options())
+
+    def _open_options(self) -> _ResolverLoadOptions:
+        """Capture construction settings without carrying caches or runner state."""
+        return _ResolverLoadOptions(
             routing_mode=self._routing_mode or RoutingMode.AUTO,
             trace=self._trace_option,
-            normalizer=self._normalizer,
+            normalizer=self._normalizer_option,
             max_query_length=self._max_query_length,
             cache_size=self._cache_size,
             sqlite_tuning=self._sqlite_tuning,
@@ -2991,29 +3024,33 @@ class Resolver:
             sentinel_blocklist=self._sentinel_blocklist,
             default_to=self._default_to_raw,
             on_missing=self._on_missing_raw,
-            warm=False,
+            warm=self._warm_on_init,
         )
-        try:
-            reopened_bases = child._loaded_modules.get(prep.domain, ())
-            reopened_overlays = child._loaded_overlays
-            for pack in (*expected, *reopened_bases, *reopened_overlays):
-                pack.assert_unchanged()
-                pack.assert_artifacts_unchanged()
-            for selected, reopened in (
-                (prep.base_packs, reopened_bases),
-                (expected_overlays, reopened_overlays),
-            ):
-                if len(selected) != len(reopened) or any(
-                    not original.matches_generation(current)
-                    for original, current in zip(selected, reopened, strict=True)
-                ):
-                    raise ValueError(
-                        "The catalogue changed while opening the augmented resolver"
-                    )
-            # Validation can still reject the newly opened files. Start readers last.
-            if self._warm_on_init:
+
+    def _reserve_files(self) -> ExitStack:
+        with ExitStack() as leases:
+            for directory in self._directories:
+                leases.callback(directory.acquire())
+            return leases.pop_all()
+
+    def _reopen(
+        self, selection: CatalogueSelection, options: _ResolverLoadOptions
+    ) -> "Resolver":
+        """Open a peer transactionally, delaying warm-up until identity is checked."""
+        with ExitStack() as pending:
+            selection.assert_unchanged()
+            cold = options.copy()
+            cold["warm"] = False
+            child = type(self).from_datapacks(
+                datapack_paths=[pack.load_path for pack in selection.packs],
+                domains=list(selection.domains),
+                **cold,
+            )
+            pending.callback(child.close)
+            selection.verify_reopen(child._selection)
+            for directory in self._directories:
+                child._retain_directory(directory)
+            if options["warm"]:
                 child._start_background_warmup()
-        except BaseException:
-            child.close()
-            raise
-        return child
+            pending.pop_all()
+            return child

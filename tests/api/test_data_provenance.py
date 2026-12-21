@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
 
 import pytest
@@ -39,9 +40,10 @@ def test_shipped_aliases_leave_country_codes_resolved() -> None:
     assert {c: eid for c, eid in got.items() if eid != codes[c]} == {}
 
 
-def _user_base_pack(alias: str) -> Path:
+@contextmanager
+def _user_base_pack(alias: str) -> Iterator[Path]:
     records = [{"name": "Example Commission", "alias": alias}]
-    return build_byod_pack(
+    yield build_byod_pack(
         records=records,
         schema=RecordSchema.resolve(records, name="name", aliases="alias"),
         domain="org",
@@ -52,7 +54,8 @@ def _user_base_pack(alias: str) -> Path:
     ).pack_dir
 
 
-def _user_overlay_pack(alias: str) -> Path:
+@contextmanager
+def _user_overlay_pack(alias: str) -> Iterator[Path]:
     with (
         Resolver.from_modules(module_ids=["org.governments"], warm=False) as org,
         org.augment(
@@ -64,7 +67,8 @@ def _user_overlay_pack(alias: str) -> Path:
         ) as augmented,
     ):
         # augment() serves one domain; reuse its overlay beside a geo module.
-        return augmented._loaded_overlays[-1].base_path
+        # Its private directory lives only while the resolver is open.
+        yield augmented._loaded_overlays[-1].base_path
 
 
 @pytest.mark.parametrize(
@@ -76,16 +80,19 @@ def _user_overlay_pack(alias: str) -> Path:
     ],
 )
 def test_user_alias_beside_shipped_modules_conflicts_with_code(
-    user_pack: Callable[[str], Path], alias_owner: str
+    user_pack: Callable[[str], AbstractContextManager[Path]], alias_owner: str
 ) -> None:
     shipped: list[str | Path] = [
         get_module_path(m) for m in ("geo.countries", "org.governments")
     ]
     with Resolver.from_datapacks(datapack_paths=shipped, warm=False) as resolver:
         assert resolver.resolve("AUS", as_result=True).entity_id == "country/AUS"
-    with Resolver.from_datapacks(
-        datapack_paths=[*shipped, user_pack("AUS")], warm=False
-    ) as resolver:
+    with (
+        user_pack("AUS") as pack,
+        Resolver.from_datapacks(
+            datapack_paths=[*shipped, pack], warm=False
+        ) as resolver,
+    ):
         result = resolver.resolve("AUS", as_result=True)
         assert result.is_ambiguous
         assert {"country/AUS", alias_owner} <= {c.entity_id for c in result.candidates}

@@ -7,7 +7,7 @@ import logging
 import sqlite3
 import weakref
 from collections import defaultdict
-from collections.abc import Generator, Iterable, Iterator
+from collections.abc import Callable, Generator, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
@@ -287,6 +287,11 @@ class SQLiteEntityStore(EntityStore):
         user = self._user_store()
         return [] if user is None else user.lookup_name_exact(value_norm, name_kinds)
 
+    def on_drained(self, release: Callable[[], None]) -> None:
+        """Attach cleanup before publishing this store to readers."""
+        self._pool.call_on_drained(release)
+
+    @override
     def close(self) -> None:
         """Wake waiting readers and close connections as their leases end."""
         self._pool.close()
