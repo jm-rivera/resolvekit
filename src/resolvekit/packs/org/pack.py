@@ -18,6 +18,7 @@ from resolvekit.core.util.normalization import NormalizationProfile
 from resolvekit.packs._artifacts import load_scoring_artifacts
 from resolvekit.packs.org.constraints import (
     CountryRelevanceConstraint,
+    OrgSameAsConstraint,
     OrgTemporalConstraint,
     OrgTypeConstraint,
     ParentOrgConstraint,
@@ -90,6 +91,7 @@ class OrgPack:
             ParentOrgConstraint(),
             OrgTemporalConstraint(),
             CountryRelevanceConstraint(),
+            OrgSameAsConstraint(),
         ]
 
         self._feature_extractor: FeatureExtractor = OrgFeatureExtractor()
