@@ -1572,12 +1572,22 @@ class Resolver:
             return (
                 self._invalid_query_result()
                 .model_copy(update={"query_text": text})
-                ._bind_explanation(ref, source="invalid_input")
+                ._bind_explanation(
+                    ref,
+                    domain=normalized_domain,
+                    context=context,
+                    source="invalid_input",
+                )
             )
         if from_system is None:
             blocked = self._sentinel_result(text)
             if blocked is not None:
-                return blocked._bind_explanation(ref, source="sentinel_blocklist")
+                return blocked._bind_explanation(
+                    ref,
+                    domain=normalized_domain,
+                    context=context,
+                    source="sentinel_blocklist",
+                )
 
         result = self._resolve_flow.decide(
             text,

@@ -298,6 +298,7 @@ def _resolve_rows(
         text = None
         key = None
         resolving_fixed_country = False
+        in_scope = False
         try:
             text = (
                 original if isinstance(original, str) else coerce_lookup_input(original)
@@ -323,6 +324,7 @@ def _resolve_rows(
                     typed_contexts[signature] = (validated, validated_key)
                 row_context, context_key = typed_contexts[signature]
                 key = (text, context_key)
+            in_scope = country_name is None
             review_result = reviewed.get(text) if reviewed else None
             if deadline is not None and review_result is None:
                 check_deadline(deadline)
@@ -344,6 +346,7 @@ def _resolve_rows(
                     resolving_fixed_country = False
                     country_name = None
                     row_context = fixed_context
+                    in_scope = True
                 result = resolver._resolve_inner(
                     text,
                     normalized_domain=domains,
@@ -371,6 +374,17 @@ def _resolve_rows(
             )._bind_explanation(
                 ref, source="timeout" if reason == ReasonCode.TIMEOUT else "row_error"
             )
+        if result.status is ResolutionStatus.ERROR and in_scope:
+            # Record the scope a raised or returned failure belongs to, so review
+            # can compare it with rows of the same text resolved elsewhere.
+            result = result.model_copy()._bind_explanation(
+                ref,
+                domain=domains,
+                context=row_context,
+                timeout=result._resolve_timeout,
+                source=result._explanation_source or "row_error",
+            )
+            result._failed_in_scope = True
         if result.status is ResolutionStatus.ERROR and on_error == "raise":
             raise _resolution_error(text or "", result)
         if result.status is not ResolutionStatus.ERROR and key is not None:

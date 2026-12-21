@@ -965,6 +965,8 @@ Frozen dataclass. Returned by `bulk()` when `to=None`.
 ['FRA', 'COG', None]
 ```
 
+Review CSVs represent one choice per exact text value. Use the original `BulkResult` so resolved occurrences can be checked alongside ambiguous and no-match occurrences. `.to_review()` raises `ValueError` when a value to review has conflicting recorded contexts or outcomes. An ERROR row conflicts only when it failed under a different context; a row whose context could not be built is left out. Blank inputs and blocklisted values such as `N/A` never cause a conflict, because they end before the context is used. `.to_crosswalk()` omits conflicting automatic entries and raises `ValueError` when a filled CSV tries to supply a choice for a conflicted value.
+
 See [how to reconcile a column with a review](../how-to/reconcile-a-column-with-review.md) for the full workflow and CSV formats.
 
 **Example**

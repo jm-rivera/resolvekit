@@ -269,6 +269,9 @@ class ResolutionResult(BaseModel):
     _recorded_context_key: tuple[Any, ...] | None = PrivateAttr(default=None)
     _resolve_timeout: float | None = PrivateAttr(default=None)
     _explanation_source: str | None = PrivateAttr(default=None)
+    # True on an ERROR row from bulk when its domain and context were known
+    # before it failed, so review checks can compare them.
+    _failed_in_scope: bool = PrivateAttr(default=False)
     _raw_decision: ResolutionResult | None = PrivateAttr(default=None)
 
     def _bind_explanation(

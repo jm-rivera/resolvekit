@@ -32,6 +32,20 @@ if TYPE_CHECKING:
     from resolvekit.core.explain.scorecard import Scorecard, Verbosity
 
 
+# Explanation sources of rows that end before the resolver uses domain or context.
+_PRE_LOOKUP_SOURCES = frozenset({"invalid_input", "sentinel_blocklist"})
+
+
+class _TextOutcome(NamedTuple):
+    status: ResolutionStatus
+    entity_id: str | None
+    domain: tuple[str, ...] | None
+    context_key: tuple[Any, ...] | None
+    ignored: bool
+    pack_id: str | None
+    candidates: tuple[tuple[str | None, str], ...]
+
+
 class ResolutionSummary(NamedTuple):
     """Counts from a bulk resolution batch.
 
@@ -319,6 +333,58 @@ class BulkResult:
     # Review round-trip
     # ------------------------------------------------------------------
 
+    def _text_outcomes(
+        self, *, values: set[str] | None = None
+    ) -> tuple[dict[str, _TextOutcome], set[str]]:
+        """Find values whose recorded outcomes cannot share one text-keyed choice.
+
+        An ERROR row supplies no outcome. It conflicts only when it failed under
+        a different domain or context; one whose context could not be built is
+        left out. Blank and blocklisted inputs end before lookup, so their domain
+        and context do not count towards a conflict.
+        """
+        outcomes: dict[str, _TextOutcome] = {}
+        conflicts: set[str] = set()
+        failed_scopes: dict[str, set[tuple[Any, Any]]] = {}
+        pre_lookup: set[str] = set()
+        for row in self.source:
+            value = row.query_text
+            if value is None or (values is not None and value not in values):
+                continue
+            if row.status is ResolutionStatus.ERROR:
+                if row._failed_in_scope:
+                    failed_scopes.setdefault(value, set()).add(
+                        (row._resolve_domain, row._recorded_context_key)
+                    )
+                continue
+            before_lookup = row._explanation_source in _PRE_LOOKUP_SOURCES
+            if before_lookup:
+                pre_lookup.add(value)
+            outcome = _TextOutcome(
+                row.status,
+                row.entity_id,
+                None if before_lookup else row._resolve_domain,
+                None
+                if before_lookup
+                else row._resolve_context._cache_key()
+                if row._resolve_context is not None
+                else row._recorded_context_key,
+                row._explanation_source == "crosswalk_ignore",
+                row.pack_id,
+                tuple((c.pack_id, c.entity_id) for c in row.candidates)
+                if row.candidates and not row.is_resolved
+                else (),
+            )
+            if outcomes.setdefault(value, outcome) != outcome:
+                conflicts.add(value)
+        for value, scopes in failed_scopes.items():
+            outcome = outcomes.get(value)
+            if outcome is None or value in pre_lookup:
+                continue
+            if scopes != {(outcome.domain, outcome.context_key)}:
+                conflicts.add(value)
+        return outcomes, conflicts
+
     def to_review(self, path: str | Path, *, top_n: int = 3) -> None:
         """Write ambiguous and no_match unique values to a CSV for human review.
 
@@ -341,6 +407,13 @@ class BulkResult:
             Destination file path; created / overwritten as UTF-8 text.
         top_n:
             Number of candidate columns to include.  Defaults to 3.
+
+        Raises
+        ------
+        ValueError
+            When a value to review also occurs with a different recorded
+            context or resolution outcome in this result. The CSV represents
+            one decision per value. Review the conflicting rows separately.
         """
         path = Path(path)
 
@@ -378,6 +451,15 @@ class BulkResult:
             row["chosen"] = ""
             row["note"] = ""
             rows.append(row)
+
+        if seen:
+            _, conflicts = self._text_outcomes(values=seen)
+            if conflicts:
+                raise ValueError(
+                    f"Cannot export review for {min(conflicts)!r}: rows with this "
+                    "value have conflicting recorded contexts or resolution outcomes. "
+                    "Review the rows separately."
+                )
 
         with path.open("w", newline="", encoding="utf-8") as fh:
             writer = csv.DictWriter(fh, fieldnames=fieldnames)
@@ -418,30 +500,18 @@ class BulkResult:
         Raises
         ------
         ValueError
-            When *review* is given but lacks required columns (``value``,
-            ``chosen``).
+            When *review* lacks required columns (``value``, ``chosen``) or
+            contains conflicting choices for one value, or supplies a decision
+            for a value with conflicting contexts, targets, or candidate IDs.
         """
-        auto: dict[str, str] = {}
-        outcomes: dict[str, tuple[object, ...]] = {}
-        conflicts: set[str] = set()
-        for row in self.source:
-            if row.query_text is None or row.status is ResolutionStatus.ERROR:
-                continue
-            key = row.query_text
-            outcome = (
-                row.status,
-                row.entity_id,
-                row._resolve_domain,
-                row._resolve_context._cache_key()
-                if row._resolve_context is not None
-                else row._recorded_context_key,
-            )
-            if outcomes.setdefault(key, outcome) != outcome:
-                conflicts.add(key)
-            if row.is_resolved and row.entity_id is not None:
-                auto[key] = row.entity_id
-        for key in conflicts:
-            auto.pop(key, None)
+        outcomes, conflicts = self._text_outcomes()
+        auto = {
+            value: outcome.entity_id
+            for value, outcome in outcomes.items()
+            if outcome.status == ResolutionStatus.RESOLVED
+            and outcome.entity_id is not None
+            and value not in conflicts
+        }
 
         # Overlay manual decisions from the review file.
         # Values: str (entity-id) or _Ignore sentinel; typed as Any to keep
@@ -465,7 +535,15 @@ class BulkResult:
                     if chosen == "":
                         continue  # still pending — skip
                     value = row["value"]
-                    manual[value] = _IGNORE_SENTINEL if chosen == "IGNORE" else chosen
+                    if value in conflicts:
+                        raise ValueError(
+                            f"Cannot apply review decision for {value!r}: rows with "
+                            "this value have conflicting recorded contexts or "
+                            "resolution outcomes. Review the rows separately."
+                        )
+                    decision = _IGNORE_SENTINEL if chosen == "IGNORE" else chosen
+                    if manual.setdefault(value, decision) != decision:
+                        raise ValueError(f"Conflicting review decisions for {value!r}")
 
         # Manual overrides auto on key collision (human decided).
         merged: dict[str, Any] = {**auto, **manual}

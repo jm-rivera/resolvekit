@@ -56,6 +56,10 @@ Atlantis,no_match,,,,,,,,,,,
 
 The resolved values (`France`) aren't in the file — they need no decision. If every value resolves, you get a header-only file and no error.
 
+Export and import from the original `BulkResult` so the review can check every occurrence of each value, including any resolved rows. The CSV and crosswalk store one choice per exact input value, so they cannot record separate choices for the same name under different contexts.
+
+When combining results, keep the same candidate IDs and pack for each repeated value. A filled CSV with different choices for the same value also raises `ValueError`.
+
 ### 3. Fill in the `chosen` column
 
 A human edits `review.csv` in a spreadsheet or text editor, putting an **entity ID** in the `chosen` column for each value — or the literal token `IGNORE` to map it to nothing:
@@ -139,6 +143,8 @@ check.summary().ambiguous   # 0
 ```
 
 ## Troubleshooting
+
+**`ValueError` reporting conflicting recorded contexts or resolution outcomes** occurs when a value to review has conflicting rows, or when a filled CSV supplies a choice for such a value. For example, reviewing `Springfield` under two countries requires independent choices. Split the input into groups that share the same context and run the review separately for each group with that fixed context. Apply each resulting crosswalk only to its corresponding group. For an older filled CSV, use the original inputs to regenerate the affected reviews. A saved crosswalk carries a single choice per text value and has no row context to recover.
 
 **`CrosswalkError: crosswalk references N unknown entity-id(s)`** — A `chosen` (or `from_dict`) entity ID doesn't exist in the loaded data, usually after a data rebuild changed IDs. Fix the IDs, or build the crosswalk with `strict=False` to downgrade unknown IDs to per-value misses (they follow `not_found`) instead of raising:
 
