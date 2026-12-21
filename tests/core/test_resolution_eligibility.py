@@ -6,6 +6,7 @@ import pytest
 
 from resolvekit import Resolver
 from resolvekit.core.engine import CandidateSource, Constraint, PipelineRunner
+from resolvekit.core.engine._stages import retrieval_scope
 from resolvekit.core.engine.multi_runner import MultiPackRunner
 from resolvekit.core.model import (
     CandidateEvidence,
@@ -22,6 +23,7 @@ from resolvekit.core.model import (
 from resolvekit.core.store import EntityStore
 from resolvekit.core.util.normalization import NormalizationProfile, TextNormalizer
 from resolvekit.packs.geo import GeoPack
+from resolvekit.packs.org import OrgPack
 
 
 class ScopedStore(EntityStore):
@@ -274,11 +276,12 @@ def test_evidence_dependent_extension_constraint_runs_once_after_fallback():
     assert constraint.calls == 1
 
 
-def test_built_in_constraints_let_sources_stop_early():
+@pytest.mark.parametrize("pack", [GeoPack(), OrgPack()], ids=["geo", "org"])
+def test_built_in_constraints_let_sources_stop_early(pack):
     """One undeclared constraint would make every query run all its sources."""
-    with Resolver.from_modules(
-        module_ids=["geo.countries", "org.governments"], warm=False
-    ) as resolver:
-        runners = resolver._runner._runners
-        assert set(runners) == {"geo", "org"}
-        assert not any(runner._has_unchecked_scope for runner in runners.values())
+    undeclared = [
+        constraint.name
+        for constraint in pack.constraints
+        if retrieval_scope(constraint, ResolutionContext()) is None
+    ]
+    assert undeclared == []

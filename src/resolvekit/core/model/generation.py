@@ -52,6 +52,11 @@ class GenerationContext:
         """Report that some eligible evidence could not be enumerated."""
         self.incomplete = True
 
+    @property
+    def has_retrieval_scope(self) -> bool:
+        """A caller constraint needs to be considered by fallback sources."""
+        return self._retain_eligible is not None
+
     def retain_eligible(self, entity_ids: Iterable[str]) -> list[str]:
         """Keep eligible owners in retrieval order, before applying a source budget."""
         allowed = self.allowed_entity_ids

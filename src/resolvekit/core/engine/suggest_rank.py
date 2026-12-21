@@ -11,9 +11,12 @@ from __future__ import annotations
 from collections.abc import Iterator
 from dataclasses import dataclass
 from itertools import islice
-from typing import Final, Literal
+from typing import TYPE_CHECKING, Final, Literal
 
 from resolvekit.core.model.result import MatchClass
+
+if TYPE_CHECKING:
+    from resolvekit.core.model.generation import GenerationContext
 
 # ---------------------------------------------------------------------------
 # Policy constants
@@ -258,6 +261,7 @@ def fuzzy_candidates(
     *,
     top_k: int,
     choices: list[str] | None = None,
+    scope: GenerationContext | None = None,
 ) -> list[SuggestCandidate]:
     """Run brute-force RapidFuzz over a pre-materialized name list.
 
@@ -294,7 +298,8 @@ def fuzzy_candidates(
     from rapidfuzz import fuzz, process
     from rapidfuzz.distance import DamerauLevenshtein
 
-    fuzzy_pool = min(max(top_k * 5, 50), 500)
+    max_pool = 500
+    fuzzy_pool = min(max(top_k * 5, 50), max_pool)
 
     # Use caller-supplied choices when available to avoid a per-call rebuild.
     if choices is None:
@@ -305,7 +310,7 @@ def fuzzy_candidates(
         choices,
         scorer=fuzz.partial_ratio,
         score_cutoff=70,
-        limit=fuzzy_pool,
+        limit=fuzzy_pool if scope is None else max_pool + 1,
     )
     # raw_hits: list of (matched_string, score, index)
 
@@ -314,6 +319,14 @@ def fuzzy_candidates(
     # Require the candidate's value_norm to be at least half the query length,
     # so short codes don't flood the fuzzy pool budget.
     min_candidate_len = max(1, len(query_norm) // 2)
+
+    if scope is not None:
+        overflow = len(raw_hits) > max_pool
+        page = [hit for hit in raw_hits[:max_pool] if len(hit[0]) >= min_candidate_len]
+        eligible = set(scope.retain_eligible([names[idx][1] for _, _, idx in page]))
+        raw_hits = [hit for hit in page if names[hit[2]][1] in eligible][:fuzzy_pool]
+        if overflow and len(raw_hits) < fuzzy_pool:
+            scope.mark_incomplete()
 
     candidates: list[SuggestCandidate] = []
     for matched_norm, score, idx in raw_hits:

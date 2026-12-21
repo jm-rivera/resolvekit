@@ -10,7 +10,7 @@ They must NOT run ad-hoc SQL directly. This abstraction enables:
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import date
 
 from resolvekit.core.model import EntityRecord
@@ -83,6 +83,25 @@ class EntityStore(ABC):
             List of (entity_id, raw_score, rank) tuples
         """
         ...
+
+    def _search_fulltext_in_scope(
+        self,
+        query_norm: str,
+        limit: int,
+        retain_eligible: Callable[[list[str]], list[str]],
+        *,
+        deadline: float | None = None,
+    ) -> tuple[list[tuple[str, float, int]], bool]:
+        """Return scoped hits and whether the backend could honor the scope.
+
+        Legacy stores may hide fallback results behind a rejected leading hit.
+        Keep what is visible and mark that result incomplete when scope removed
+        any match, even if the request reached fewer rows than its limit.
+        """
+        hits = self.search_fulltext(query_norm, limit=limit)
+        eligible = set(retain_eligible([entity_id for entity_id, _, _ in hits]))
+        remaining = [hit for hit in hits if hit[0] in eligible]
+        return remaining, len(remaining) == len(hits)
 
     @abstractmethod
     def bulk_get_entities(self, entity_ids: list[str]) -> dict[str, EntityRecord]:

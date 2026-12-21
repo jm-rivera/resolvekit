@@ -294,6 +294,38 @@ class MergingCompositeStore(EntityStore):
             fallback=fallback,
         )
 
+    def _search_fulltext_in_scope(
+        self,
+        query_norm: str,
+        limit: int,
+        retain_eligible: Callable[[list[str]], list[str]],
+        *,
+        deadline: float | None = None,
+    ) -> tuple[list[_SearchHit], bool]:
+        results: list[_SearchHit] = []
+        seen: set[str] = set()
+        complete = True
+        for index, store in enumerate(self._stores):
+
+            def retain(ids: list[str], index: int = index) -> list[str]:
+                return retain_eligible(
+                    [
+                        eid
+                        for eid in ids
+                        if eid not in seen and not self._is_overlay_blocked(index, eid)
+                    ]
+                )
+
+            hits, store_complete = store._search_fulltext_in_scope(
+                query_norm, limit - len(results), retain, deadline=deadline
+            )
+            complete &= store_complete
+            results.extend(hits)
+            seen.update(eid for eid, _, _ in hits)
+            if len(results) >= limit:
+                break
+        return results, complete
+
     def bulk_get_entities(self, entity_ids: list[str]) -> dict[str, EntityRecord]:
         """Bulk get entities, merging each from all stores."""
         if not entity_ids:
