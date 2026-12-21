@@ -1,0 +1,1042 @@
+{
+  "country/ABW": [
+    "Q21203",
+    200
+  ],
+  "country/AFG": [
+    "Q889",
+    364
+  ],
+  "country/AGO": [
+    "Q916",
+    326
+  ],
+  "country/AIA": [
+    "Q25228",
+    170
+  ],
+  "country/ALA": [
+    "Q5689",
+    162
+  ],
+  "country/ALB": [
+    "Q222",
+    388
+  ],
+  "country/AND": [
+    "Q228",
+    333
+  ],
+  "country/ANT": [
+    "Q25227",
+    133
+  ],
+  "country/ARE": [
+    "Q878",
+    319
+  ],
+  "country/ARG": [
+    "Q414",
+    372
+  ],
+  "country/ARM": [
+    "Q399",
+    357
+  ],
+  "country/ASM": [
+    "Q16641",
+    180
+  ],
+  "country/ATA": [
+    "Q10372207",
+    2
+  ],
+  "country/ATB": [
+    "Q165783",
+    77
+  ],
+  "country/ATF": [
+    "Q129003",
+    95
+  ],
+  "country/ATG": [
+    "Q781",
+    266
+  ],
+  "country/ATN": [
+    "Q189999",
+    67
+  ],
+  "country/AUS": [
+    "Q408",
+    401
+  ],
+  "country/AUT": [
+    "Q40",
+    372
+  ],
+  "country/AZE": [
+    "Q227",
+    364
+  ],
+  "country/BDI": [
+    "Q967",
+    304
+  ],
+  "country/BEL": [
+    "Q31",
+    385
+  ],
+  "country/BEN": [
+    "Q962",
+    308
+  ],
+  "country/BES": [
+    "Q27561",
+    83
+  ],
+  "country/BFA": [
+    "Q965",
+    309
+  ],
+  "country/BGD": [
+    "Q902",
+    349
+  ],
+  "country/BGR": [
+    "Q219",
+    361
+  ],
+  "country/BHR": [
+    "Q398",
+    307
+  ],
+  "country/BHS": [
+    "Q778",
+    281
+  ],
+  "country/BIH": [
+    "Q225",
+    342
+  ],
+  "country/BLM": [
+    "Q25362",
+    120
+  ],
+  "country/BLR": [
+    "Q184",
+    360
+  ],
+  "country/BLZ": [
+    "Q242",
+    282
+  ],
+  "country/BMU": [
+    "Q23635",
+    193
+  ],
+  "country/BOL": [
+    "Q750",
+    314
+  ],
+  "country/BRA": [
+    "Q155",
+    387
+  ],
+  "country/BRB": [
+    "Q244",
+    278
+  ],
+  "country/BRN": [
+    "Q921",
+    298
+  ],
+  "country/BTN": [
+    "Q917",
+    306
+  ],
+  "country/BVT": [
+    "Q23408",
+    102
+  ],
+  "country/BWA": [
+    "Q963",
+    315
+  ],
+  "country/CAF": [
+    "Q929",
+    302
+  ],
+  "country/CAN": [
+    "Q16",
+    398
+  ],
+  "country/CCK": [
+    "Q36004",
+    135
+  ],
+  "country/CHE": [
+    "Q39",
+    386
+  ],
+  "country/CHL": [
+    "Q298",
+    384
+  ],
+  "country/CHN": [
+    "Q148",
+    402
+  ],
+  "country/CIV": [
+    "Q1008",
+    314
+  ],
+  "country/CMR": [
+    "Q1009",
+    314
+  ],
+  "country/COD": [
+    "Q974",
+    335
+  ],
+  "country/COG": [
+    "Q971",
+    300
+  ],
+  "country/COK": [
+    "Q26988",
+    188
+  ],
+  "country/COL": [
+    "Q739",
+    367
+  ],
+  "country/COM": [
+    "Q970",
+    284
+  ],
+  "country/CPV": [
+    "Q1011",
+    294
+  ],
+  "country/CRI": [
+    "Q800",
+    303
+  ],
+  "country/CSK": [
+    "Q33946",
+    169
+  ],
+  "country/CTE": [
+    "Q2618621",
+    19
+  ],
+  "country/CUB": [
+    "Q241",
+    312
+  ],
+  "country/CUW": [
+    "Q25279",
+    167
+  ],
+  "country/CXR": [
+    "Q31063",
+    154
+  ],
+  "country/CYM": [
+    "Q5785",
+    177
+  ],
+  "country/CYP": [
+    "Q229",
+    327
+  ],
+  "country/CZE": [
+    "Q213",
+    355
+  ],
+  "country/DDR": [
+    "Q16957",
+    159
+  ],
+  "country/DEU": [
+    "Q183",
+    404
+  ],
+  "country/DJI": [
+    "Q977",
+    300
+  ],
+  "country/DMA": [
+    "Q784",
+    268
+  ],
+  "country/DNK": [
+    "Q35",
+    369
+  ],
+  "country/DOM": [
+    "Q786",
+    282
+  ],
+  "country/DZA": [
+    "Q262",
+    374
+  ],
+  "country/ECU": [
+    "Q736",
+    317
+  ],
+  "country/EGY": [
+    "Q79",
+    393
+  ],
+  "country/ERI": [
+    "Q986",
+    309
+  ],
+  "country/ESH": [
+    "Q6250",
+    202
+  ],
+  "country/ESP": [
+    "Q29",
+    396
+  ],
+  "country/EST": [
+    "Q191",
+    353
+  ],
+  "country/ETH": [
+    "Q115",
+    349
+  ],
+  "country/FIN": [
+    "Q33",
+    402
+  ],
+  "country/FJI": [
+    "Q712",
+    282
+  ],
+  "country/FLK": [
+    "Q9648",
+    204
+  ],
+  "country/FRA": [
+    "Q142",
+    428
+  ],
+  "country/FRO": [
+    "Q4628",
+    213
+  ],
+  "country/FSM": [
+    "Q702",
+    225
+  ],
+  "country/FXX": [
+    "Q212429",
+    66
+  ],
+  "country/GAB": [
+    "Q1000",
+    296
+  ],
+  "country/GBR": [
+    "Q145",
+    397
+  ],
+  "country/GEO": [
+    "Q230",
+    350
+  ],
+  "country/GGY": [
+    "Q25230",
+    142
+  ],
+  "country/GHA": [
+    "Q117",
+    326
+  ],
+  "country/GIB": [
+    "Q1410",
+    221
+  ],
+  "country/GIN": [
+    "Q1006",
+    302
+  ],
+  "country/GLP": [
+    "Q17012",
+    179
+  ],
+  "country/GMB": [
+    "Q1005",
+    301
+  ],
+  "country/GNB": [
+    "Q1007",
+    302
+  ],
+  "country/GNQ": [
+    "Q983",
+    285
+  ],
+  "country/GRC": [
+    "Q41",
+    377
+  ],
+  "country/GRD": [
+    "Q769",
+    253
+  ],
+  "country/GRL": [
+    "Q223",
+    261
+  ],
+  "country/GTM": [
+    "Q774",
+    283
+  ],
+  "country/GUF": [
+    "Q3769",
+    223
+  ],
+  "country/GUM": [
+    "Q16635",
+    196
+  ],
+  "country/GUY": [
+    "Q734",
+    287
+  ],
+  "country/HKG": [
+    "Q8646",
+    304
+  ],
+  "country/HMD": [
+    "Q131198",
+    97
+  ],
+  "country/HND": [
+    "Q783",
+    301
+  ],
+  "country/HRV": [
+    "Q224",
+    358
+  ],
+  "country/HTI": [
+    "Q790",
+    294
+  ],
+  "country/HUN": [
+    "Q28",
+    358
+  ],
+  "country/IDN": [
+    "Q252",
+    366
+  ],
+  "country/IMN": [
+    "Q9676",
+    179
+  ],
+  "country/IND": [
+    "Q668",
+    404
+  ],
+  "country/IOT": [
+    "Q43448",
+    111
+  ],
+  "country/IRL": [
+    "Q27",
+    344
+  ],
+  "country/IRN": [
+    "Q794",
+    378
+  ],
+  "country/IRQ": [
+    "Q796",
+    350
+  ],
+  "country/ISL": [
+    "Q189",
+    356
+  ],
+  "country/ISR": [
+    "Q801",
+    380
+  ],
+  "country/ITA": [
+    "Q38",
+    408
+  ],
+  "country/JAM": [
+    "Q766",
+    283
+  ],
+  "country/JEY": [
+    "Q785",
+    143
+  ],
+  "country/JOR": [
+    "Q810",
+    316
+  ],
+  "country/JPN": [
+    "Q17",
+    419
+  ],
+  "country/KAZ": [
+    "Q232",
+    350
+  ],
+  "country/KEN": [
+    "Q114",
+    338
+  ],
+  "country/KGZ": [
+    "Q813",
+    322
+  ],
+  "country/KHM": [
+    "Q424",
+    333
+  ],
+  "country/KIR": [
+    "Q710",
+    251
+  ],
+  "country/KNA": [
+    "Q763",
+    239
+  ],
+  "country/KOR": [
+    "Q884",
+    356
+  ],
+  "country/KWT": [
+    "Q817",
+    306
+  ],
+  "country/LAO": [
+    "Q819",
+    318
+  ],
+  "country/LBN": [
+    "Q822",
+    330
+  ],
+  "country/LBR": [
+    "Q1014",
+    293
+  ],
+  "country/LBY": [
+    "Q1016",
+    334
+  ],
+  "country/LCA": [
+    "Q760",
+    237
+  ],
+  "country/LIE": [
+    "Q347",
+    315
+  ],
+  "country/LKA": [
+    "Q854",
+    311
+  ],
+  "country/LSO": [
+    "Q1013",
+    283
+  ],
+  "country/LTU": [
+    "Q37",
+    352
+  ],
+  "country/LUX": [
+    "Q32",
+    334
+  ],
+  "country/LVA": [
+    "Q211",
+    335
+  ],
+  "country/MAC": [
+    "Q14773",
+    226
+  ],
+  "country/MAF": [
+    "Q126125",
+    102
+  ],
+  "country/MAR": [
+    "Q1028",
+    335
+  ],
+  "country/MCO": [
+    "Q235",
+    321
+  ],
+  "country/MDA": [
+    "Q217",
+    330
+  ],
+  "country/MDG": [
+    "Q1019",
+    321
+  ],
+  "country/MDV": [
+    "Q826",
+    290
+  ],
+  "country/MEX": [
+    "Q96",
+    402
+  ],
+  "country/MHL": [
+    "Q709",
+    238
+  ],
+  "country/MKD": [
+    "Q221",
+    327
+  ],
+  "country/MLI": [
+    "Q912",
+    312
+  ],
+  "country/MLT": [
+    "Q233",
+    326
+  ],
+  "country/MMR": [
+    "Q836",
+    318
+  ],
+  "country/MNE": [
+    "Q236",
+    322
+  ],
+  "country/MNG": [
+    "Q711",
+    323
+  ],
+  "country/MNP": [
+    "Q16644",
+    164
+  ],
+  "country/MOZ": [
+    "Q1029",
+    304
+  ],
+  "country/MRT": [
+    "Q1025",
+    307
+  ],
+  "country/MSR": [
+    "Q13353",
+    158
+  ],
+  "country/MTQ": [
+    "Q17054",
+    187
+  ],
+  "country/MUS": [
+    "Q1027",
+    285
+  ],
+  "country/MWI": [
+    "Q1020",
+    298
+  ],
+  "country/MYS": [
+    "Q833",
+    343
+  ],
+  "country/MYT": [
+    "Q17063",
+    166
+  ],
+  "country/NAM": [
+    "Q1030",
+    318
+  ],
+  "country/NCL": [
+    "Q33788",
+    189
+  ],
+  "country/NER": [
+    "Q1032",
+    302
+  ],
+  "country/NFK": [
+    "Q31057",
+    145
+  ],
+  "country/NGA": [
+    "Q1033",
+    350
+  ],
+  "country/NIC": [
+    "Q811",
+    284
+  ],
+  "country/NIU": [
+    "Q34020",
+    180
+  ],
+  "country/NLD": [
+    "Q55",
+    375
+  ],
+  "country/NOR": [
+    "Q20",
+    394
+  ],
+  "country/NPL": [
+    "Q837",
+    325
+  ],
+  "country/NRU": [
+    "Q697",
+    266
+  ],
+  "country/NZL": [
+    "Q664",
+    354
+  ],
+  "country/OMN": [
+    "Q842",
+    298
+  ],
+  "country/PAK": [
+    "Q843",
+    358
+  ],
+  "country/PAN": [
+    "Q804",
+    304
+  ],
+  "country/PCN": [
+    "Q35672",
+    158
+  ],
+  "country/PER": [
+    "Q419",
+    333
+  ],
+  "country/PHL": [
+    "Q928",
+    335
+  ],
+  "country/PLW": [
+    "Q695",
+    259
+  ],
+  "country/PNG": [
+    "Q691",
+    289
+  ],
+  "country/POL": [
+    "Q36",
+    391
+  ],
+  "country/PRI": [
+    "Q1183",
+    224
+  ],
+  "country/PRK": [
+    "Q423",
+    314
+  ],
+  "country/PRT": [
+    "Q45",
+    372
+  ],
+  "country/PRY": [
+    "Q733",
+    312
+  ],
+  "country/PSE": [
+    "Q219060",
+    227
+  ],
+  "country/PYF": [
+    "Q30971",
+    174
+  ],
+  "country/QAT": [
+    "Q846",
+    291
+  ],
+  "country/REU": [
+    "Q17070",
+    183
+  ],
+  "country/ROU": [
+    "Q218",
+    348
+  ],
+  "country/RUS": [
+    "Q159",
+    421
+  ],
+  "country/RWA": [
+    "Q1037",
+    304
+  ],
+  "country/SAU": [
+    "Q851",
+    351
+  ],
+  "country/SDN": [
+    "Q1049",
+    335
+  ],
+  "country/SEN": [
+    "Q1041",
+    309
+  ],
+  "country/SGP": [
+    "Q334",
+    333
+  ],
+  "country/SGS": [
+    "Q35086",
+    137
+  ],
+  "country/SHN": [
+    "Q192184",
+    105
+  ],
+  "country/SJM": [
+    "Q842829",
+    50
+  ],
+  "country/SLB": [
+    "Q685",
+    245
+  ],
+  "country/SLE": [
+    "Q1044",
+    294
+  ],
+  "country/SLV": [
+    "Q792",
+    289
+  ],
+  "country/SMR": [
+    "Q238",
+    313
+  ],
+  "country/SOM": [
+    "Q1045",
+    326
+  ],
+  "country/SPM": [
+    "Q34617",
+    144
+  ],
+  "country/SRB": [
+    "Q403",
+    351
+  ],
+  "country/SSD": [
+    "Q958",
+    283
+  ],
+  "country/STP": [
+    "Q1039",
+    275
+  ],
+  "country/SUR": [
+    "Q730",
+    288
+  ],
+  "country/SVK": [
+    "Q214",
+    340
+  ],
+  "country/SVN": [
+    "Q215",
+    331
+  ],
+  "country/SWE": [
+    "Q34",
+    369
+  ],
+  "country/SWZ": [
+    "Q1050",
+    287
+  ],
+  "country/SXM": [
+    "Q26273",
+    126
+  ],
+  "country/SYC": [
+    "Q1042",
+    278
+  ],
+  "country/SYR": [
+    "Q858",
+    338
+  ],
+  "country/TCA": [
+    "Q18221",
+    155
+  ],
+  "country/TCD": [
+    "Q657",
+    319
+  ],
+  "country/TGO": [
+    "Q945",
+    302
+  ],
+  "country/THA": [
+    "Q869",
+    356
+  ],
+  "country/TJK": [
+    "Q863",
+    308
+  ],
+  "country/TKL": [
+    "Q36823",
+    156
+  ],
+  "country/TKM": [
+    "Q874",
+    299
+  ],
+  "country/TLS": [
+    "Q574",
+    293
+  ],
+  "country/TON": [
+    "Q678",
+    263
+  ],
+  "country/TTO": [
+    "Q754",
+    251
+  ],
+  "country/TUN": [
+    "Q948",
+    329
+  ],
+  "country/TUR": [
+    "Q43",
+    434
+  ],
+  "country/TUV": [
+    "Q672",
+    255
+  ],
+  "country/TWN": [
+    "Q865",
+    317
+  ],
+  "country/TZA": [
+    "Q924",
+    321
+  ],
+  "country/UGA": [
+    "Q1036",
+    312
+  ],
+  "country/UKR": [
+    "Q212",
+    389
+  ],
+  "country/UMI": [
+    "Q16645",
+    69
+  ],
+  "country/URY": [
+    "Q77",
+    325
+  ],
+  "country/USA": [
+    "Q30",
+    427
+  ],
+  "country/UZB": [
+    "Q265",
+    310
+  ],
+  "country/VAT": [
+    "Q237",
+    345
+  ],
+  "country/VCT": [
+    "Q757",
+    238
+  ],
+  "country/VEN": [
+    "Q717",
+    347
+  ],
+  "country/VGB": [
+    "Q25305",
+    159
+  ],
+  "country/VIR": [
+    "Q11703",
+    155
+  ],
+  "country/VNM": [
+    "Q881",
+    371
+  ],
+  "country/VUT": [
+    "Q686",
+    266
+  ],
+  "country/WLF": [
+    "Q35555",
+    147
+  ],
+  "country/WSM": [
+    "Q683",
+    264
+  ],
+  "country/XKS": [
+    "Q1246",
+    285
+  ],
+  "country/YEM": [
+    "Q805",
+    319
+  ],
+  "country/YUG": [
+    "Q83286",
+    92
+  ],
+  "country/ZAF": [
+    "Q258",
+    368
+  ],
+  "country/ZMB": [
+    "Q953",
+    309
+  ],
+  "country/ZWE": [
+    "Q954",
+    320
+  ],
+  "wikidataId/Q31354462": [
+    "Q31354462",
+    210
+  ],
+  "wikidataId/Q756617": [
+    "Q756617",
+    56
+  ]
+}

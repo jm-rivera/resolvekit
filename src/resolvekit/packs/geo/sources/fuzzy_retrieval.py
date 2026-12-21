@@ -4,6 +4,7 @@ from typing import override
 
 from resolvekit.core.model import CandidateEvidence, GenerationContext, MatchTier
 from resolvekit.packs.geo.sources._short_input import short_input_blocked
+from resolvekit.packs.geo.sources.query_shapes import SUBDIVISION_PATTERN
 from resolvekit.packs.geo.sources.symspell import _is_small_only_entity_types
 from resolvekit.shared.sources.fuzzy_retrieval_base import FuzzyRetrievalSource
 
@@ -60,5 +61,9 @@ class GeoFuzzyRetrievalSource(FuzzyRetrievalSource):
         if self._large_tier and _is_small_only_entity_types(ctx.context.entity_types):
             return []
         if short_input_blocked(ctx.query.raw_text, ctx.text_norm, ctx.context):
+            return []
+        # Text and typo search handle hyphenated names of this shape. Fuzzy
+        # matching would turn an unknown code into its country (us-ca -> USA).
+        if SUBDIVISION_PATTERN.fullmatch(ctx.text_norm):
             return []
         return super().generate(ctx)

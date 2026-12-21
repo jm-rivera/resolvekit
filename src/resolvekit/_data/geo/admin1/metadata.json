@@ -1,5 +1,5 @@
 {
-  "datapack_id": "geo.admin1-v2026.10",
+  "datapack_id": "geo.admin1-v2026.12",
   "module_id": "geo.admin1",
   "domain_pack_id": "geo",
   "module_dependencies": [
@@ -17,9 +17,13 @@
     "fts": "fts5",
     "symspell": "symspell.dict"
   },
-  "build_timestamp": "2026-06-12T05:45:26.185584+00:00",
+  "build_timestamp": "2026-12-20T20:00:00+00:00",
   "source_datasets": [
-    "datacommons"
+    "Eurostat GEO",
+    "Wikidata",
+    "datacommons",
+    "published_hierarchy",
+    "wikidata"
   ],
   "artifacts": {
     "symspell": "symspell.dict"
@@ -29,19 +33,19 @@
   "distribution": "remote",
   "remote_artifacts": {
     "sqlite": {
-      "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.10/geo-admin1-entities.sqlite.gz",
-      "sha256": "071b8a258e5f5eff94a11be2385c04bbbfc491f7f84783ca92de97fff7d511cc",
-      "gz_sha256": "50862fb1cc13443a8d1742b479b062e0c48d1d9140cf8e7dd35f895398ee4e44",
-      "size_mb": 11.54
+      "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin1-entities.sqlite.gz",
+      "sha256": "fff726a722157c4e7ebb6b1d94d9ba42e50f3100c856449fe8e8554b7a8222e2",
+      "gz_sha256": "b24360a8fda516fd070b1acea6dd36e9a78a027c613c059703fafdeb634a9dac",
+      "size_mb": 11.55
     },
     "symspell": {
-      "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.10/geo-admin1-symspell.dict.gz",
-      "sha256": "eb40c9f872c158e257c9f8acc4b4a1447f7af88790efd9f7600ee0494c2f7f80",
-      "gz_sha256": "d0dbbca468777fc3689c930cfe5ea176de58677c9ea98f30089fa28ad214ad7b",
+      "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin1-symspell.dict.gz",
+      "sha256": "3bdac458961a8582f832c5a7b4cdc23e8cb335de8da5010dfd4d9d6553a4f065",
+      "gz_sha256": "71816fc8b8c6b3f689dfa63fb6f4be9b2b11d2e8ea946d019af7ea91034015b3",
       "size_mb": 0.27
     }
   },
-  "data_version": "2026.10",
+  "data_version": "2026.12",
   "min_resolvekit_version": "0.1.0a1",
   "pack_type": "base",
   "store_type": "sqlite",
@@ -50,12 +54,13 @@
   "base_module_ids": null,
   "allow_new_entities": false,
   "quality_metrics": {
-    "entity_count": 4795,
-    "names_count": 15472,
-    "codes_count": 37805,
-    "relations_count": 5013,
+    "entity_count": 4783,
+    "names_count": 15262,
+    "canonical_placeholder_count": 0,
+    "codes_count": 37471,
+    "relations_count": 5017,
     "names_coverage": 1.0,
     "codes_coverage": 1.0,
-    "relations_density": 1.0454640250260687
+    "relations_density": 1.0489232699142796
   }
 }

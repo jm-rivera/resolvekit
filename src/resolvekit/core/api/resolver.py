@@ -889,6 +889,8 @@ class Resolver:
                 by country context). The load set therefore depends only on this
                 argument, never on which packs happen to be cached or shipped,
                 so resolution is identical on a dev box and a lean deployment.
+                Bundled modules load in manifest order, then third-party modules
+                in module ID order, regardless of the order given.
                 Overlay base modules are the one exception (an overlay is not a
                 standalone dataset, so its base is always pulled in). Pass
                 ``None`` to load all installed modules (same as ``auto()``).
@@ -1472,8 +1474,9 @@ class Resolver:
         Results are deduped and sorted by ``entity_id`` (so minted regions sort in
         numeric ``m49/*`` order, NOT geographic order).
 
-        Unlike ``members_of``, ``as_of=None`` returns ALL edges (it does not
-        default to today). ``entity_type`` filters the OUTPUT only — intermediate
+        As in ``members_of``, ``as_of=None`` means today: dissolved states such
+        as Czechoslovakia (CSK) are left out unless a past ``as_of`` is given.
+        ``entity_type`` filters the OUTPUT only. Intermediate
         regions are still traversed to reach their descendants. ``recursive=False``
         is equivalent to ``max_depth=1`` (direct children only). With ``to`` set,
         each result is pivoted via ``EntityRecord.to(to)`` to a scalar code — the
@@ -1506,12 +1509,14 @@ class Resolver:
             entity_type: Restrict OUTPUT to these types (e.g. ``"geo.country"``,
                 ``"geo.subregion"`` for UN M.49 sub-regions, ``"geo.region"`` for
                 statistical aggregates). Intermediate regions are traversed
-                regardless. Accepts a single string or a list of strings.
+                regardless. Queries under continents or M.49 subregions
+                exclude administrative country-to-country ties.
+                Accepts a single string or a list of strings.
             recursive: Walk transitively (default). False ⇒ direct children only.
             max_depth: Bound the descent in hops (1 = direct children). None =
                 unbounded.
-            as_of: Half-open [valid_from, valid_until) filter. None = all edges.
-                Accepts a ``datetime.date`` or an ISO-8601 string
+            as_of: Half-open [valid_from, valid_until) filter. Defaults to
+                today. Accepts a ``datetime.date`` or an ISO-8601 string
                 (``"2020-01-01"``).
             to: Scalar pivot (e.g. "iso3"); returns code strings (None where
                 absent) instead of EntityRecords.
@@ -1552,8 +1557,14 @@ class Resolver:
             else:
                 entity_type_set = frozenset(entity_type)
 
+        geographic = container_entity.entity_type in {"geo.continent", "geo.subregion"}
+        countries_only = entity_type_set == {"geo.country"}
         records = self._containment_api.within(
             container_id=container_entity.entity_id,
+            # M.49 countries are geographic leaves. Administrative links
+            # (e.g. Guam -> USA) would put territories in two subregions.
+            stop_at="geo.country" if geographic and countries_only else None,
+            exclude_nested_countries=geographic and not countries_only,
             entity_type=entity_type_set,
             recursive=recursive,
             max_depth=max_depth,
