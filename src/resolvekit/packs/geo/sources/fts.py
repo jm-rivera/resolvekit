@@ -29,7 +29,7 @@ class GeoFTSSource(FTSSource):
         """
         if is_geo_code_like_query(ctx.query.raw_text, ctx.text_norm):
             return []
-        if is_subdivision_code_query(ctx.query.raw_text, ctx.text_norm, ctx.store):
+        if is_subdivision_code_query(ctx.text_norm, ctx.store):
             return []
         if short_input_blocked(ctx.query.raw_text, ctx.text_norm, ctx.context):
             return []

@@ -54,24 +54,20 @@ def is_geo_code_like_query(raw_text: str, normalized_text: str) -> bool:
     )
 
 
-def is_subdivision_code_query(
-    raw_text: str, normalized_text: str, store: EntityStore
-) -> bool:
+def is_subdivision_code_query(normalized_text: str, store: EntityStore) -> bool:
     """Return True when the text should be read as an ISO 3166-2 code.
 
     The shape (two letters, a hyphen, one to three alphanumerics) also fits
-    hyphenated place names such as "Ha-Noi" or "Al-Kut", so the shape alone
-    is not enough. The text counts as a code when an ``iso3166_2`` lookup
-    hits (any casing, so "us-gu" stays a code), or when the raw input is
-    upper case ("US-CA"), which keeps a code the loaded data lacks from
-    falling through to fuzzy country matches. Lookup values match those
-    ``GeoExactCodeSource`` tries.
+    hyphenated place names such as "Ha-Noi" or "Al-Kut". The text counts as a
+    code only when an ``iso3166_2`` lookup hits, in any casing. Lookup values
+    match those ``GeoExactCodeSource`` tries.
+    Fuzzy retrieval skips every text of this shape, so a code the loaded
+    data lacks ("us-ca" with only countries loaded) cannot fuzzy-match a
+    country.
     """
     normalized = normalized_text.strip().lower()
     if not SUBDIVISION_PATTERN.fullmatch(normalized):
         return False
-    if raw_text.strip().isupper():
-        return True
     return any(
         store.lookup_code("iso3166_2", value)
         for value in (normalized, normalized.upper())

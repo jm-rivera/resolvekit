@@ -56,3 +56,9 @@ def test_subdivision_code_resolves_as_code(
     assert result.entity_id == entity_id
     assert result.match_tier is not None
     assert result.match_tier.value == "exact_code"
+
+
+@pytest.mark.parametrize("query", ["us-ca", "US-CA"])
+def test_unknown_subdivision_code_matches_no_country(query: str) -> None:
+    with Resolver.from_modules(module_ids=["geo.countries"]) as countries:
+        assert countries.resolve(query, as_result=True).entity_id is None
