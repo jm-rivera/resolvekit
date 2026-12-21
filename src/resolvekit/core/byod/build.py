@@ -24,6 +24,8 @@ from resolvekit.core.byod.cache import (
 )
 from resolvekit.core.byod.intake import RecordSchema
 from resolvekit.core.datapack import ByodOverlayMetadata, DataPackLoader, LoadedDataPack
+from resolvekit.core.linking import Normalizer
+from resolvekit.core.linking.base_linker import NameLinkKey
 from resolvekit.core.overlay_loader import OverlayLoader, is_legacy_byod
 from resolvekit.core.util.normalization import NormalizationError, TextNormalizer
 
@@ -32,7 +34,7 @@ if TYPE_CHECKING:
     from resolvekit.shared.build.base_builder import BaseDataPackBuilder, ByodWriteMode
 
 
-def _builder_for_domain(domain: str) -> tuple[type[BaseDataPackBuilder], Any]:
+def _builder_for_domain(domain: str) -> tuple[type[BaseDataPackBuilder], Normalizer]:
     """Select a builder and its matching build-time normalizer lazily."""
     if domain == "geo":
         from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
@@ -361,9 +363,14 @@ def _run_build(
 
             if verified and canonical_name is None and len(record.aliases) == 1:
                 canonical_name = record.aliases[0]
-            name_value_norm = (
-                name_forms(canonical_name) if canonical_name is not None else ()
-            )
+            forms = name_forms(canonical_name) if canonical_name is not None else ()
+            # Older org packs store names under the build normalizer's key, so
+            # a name link tries the current key before that legacy key.
+            name_value_norm: tuple[str, ...] | NameLinkKey = forms
+            if canonical_name is not None and len(forms) == 2:
+                name_value_norm = NameLinkKey(
+                    current=forms[0], legacy=forms[1], original=canonical_name
+                )
             link_keys = resolved_link_on
             if not verified:
                 link_keys = [
@@ -375,26 +382,28 @@ def _run_build(
                 {
                     "name_kind": "alias",
                     "value": alias,
-                    "value_norm": forms[0],
+                    "value_norm": alias_forms[0],
                     "is_preferred": False,
                 }
                 for alias in record.aliases
-                if (forms := name_forms(alias))
+                if (alias_forms := name_forms(alias))
             ]
 
+            # A row's name stands in for a name only on a minted entity; a
+            # linked row keeps the base entity's name and type.
             try:
                 result = builder.link_and_add(
                     codes=record.codes,
                     names=names or None,
                     attrs=record.attrs or None,
-                    canonical_name=canonical_name,
-                    canonical_name_norm=name_value_norm[0] if name_value_norm else None,
-                    entity_type=record.entity_type or domain,
                     link_keys=link_keys,
                     name_value_norm=name_value_norm,
                     valid_systems=valid_systems,
                     on_miss=on_miss,
                     mint_entity_id=partial(allocate_id, record.entity_id_seed),
+                    mint_canonical_name=canonical_name,
+                    mint_canonical_name_norm=forms[0] if forms else None,
+                    mint_entity_type=record.entity_type or domain,
                     borrowed_store=borrowed_store,
                     lookup_codes=record.lookup_codes if verified else None,
                 )

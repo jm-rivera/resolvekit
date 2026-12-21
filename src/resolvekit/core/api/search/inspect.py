@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from resolvekit.core.engine.interfaces import PipelineResult
+from resolvekit.core.linking.exact_code import padded_cik
 from resolvekit.core.model.inspection import InspectionReport, InspectMatch
 from resolvekit.core.util.normalization import NormalizationError
 
@@ -62,9 +63,15 @@ def _run_inspection(
         code_norm = runner.normalize_code_value(
             system, normalized_text, pack_filter=pack_filter
         )
-        for store_pack_id, eid in runner.lookup_code_attributed(
+        hits = runner.lookup_code_attributed(
             system=system, value_norm=code_norm, pack_filter=pack_filter
-        ):
+        )
+        if not hits and (alternate := padded_cik(system, code_norm)):
+            code_norm = alternate
+            hits = runner.lookup_code_attributed(
+                system=system, value_norm=code_norm, pack_filter=pack_filter
+            )
+        for store_pack_id, eid in hits:
             if eid in seen_code_ids:
                 continue
             seen_code_ids.add(eid)

@@ -189,17 +189,33 @@ See `benchmarks/core/metrics.py` for the exact definitions.
 
 ## Online tools and caching
 
-The `data_commons_resolve` and `ror_affiliation` adapters cache every upstream response as a SHA256-keyed JSON file under `cache/data_commons/` and `cache/ror/`. The committed caches are the reproducibility baseline: a clean checkout plus `uv run python -m benchmarks` produces deterministic online numbers without hitting live endpoints.
+The default Data Commons adapter replays the public graph snapshot in
+`benchmarks/data/data_commons.json.gz`. The snapshot contains the response
+date, graph name and candidate IDs in provider order, including empty results.
+It uses only the stripped query text because that is all the public name
+resolver receives. No expected IDs are sent upstream or used to select results.
+See [Data Commons attribution](../src/resolvekit/NOTICE.md).
 
-To refresh against live endpoints:
+The pinned answers take precedence over local JSON responses in
+`benchmarks/cache/data_commons/<graph>/`. Custom graphs
+and explicitly supplied cache directories bypass the public snapshot.
+Uncached names outside the snapshot can trigger live queries. The ROR
+adapter has its own cache in `benchmarks/cache/ror/`.
 
-```python
-from benchmarks import run_benchmark
+To refresh the committed Data Commons snapshot with the supported names
+from the default geography datasets, run the following command and review
+the result. This rebuild groups up to 100 names per request and checks every
+returned node before replacing the file.
 
-report = run_benchmark(refresh_online_cache=True)
+```bash
+uv run python -m benchmarks.build.snapshot_data_commons
 ```
 
-By default `python -m benchmarks` only runs online adapters on `ambiguous` and `no_match` — the two small hand-authored slices — so a fresh checkout doesn't hammer DC or ROR. Passing `datasets=[...]` explicitly opts into online coverage of the larger slices.
+For a live comparison, call `run_benchmark(refresh_online_cache=True)`.
+This refreshes local JSON responses. It leaves the tracked snapshot alone.
+Cached timings measure replay speed and should not be used to estimate API
+latency. The default geography datasets include the country, multilingual,
+administrative, city, ambiguous, no-match and evaluation sets.
 
 ## Footprint
 

@@ -11,8 +11,8 @@ Provides:
 
 Training-only symbols (``train_calibrator``, ``train_model``,
 ``run_adapters``, ``ModelTrainResult``, ``TrainResult``) are imported
-lazily on first attribute access so that merely loading a calibrator
-JSON at runtime does not pull in pandas / gecko / scikit-learn.
+lazily on first attribute access. Loading a calibrator from JSON at runtime
+requires only the core dependencies.
 """
 
 from __future__ import annotations
@@ -59,7 +59,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing-only
 
 
 # Map of lazily-loaded training symbols → their submodule. Importing the
-# ``train`` submodule drags in pandas / gecko / sklearn which are not
+# ``train`` submodule drags in NumPy / pandas / scikit-learn which are not
 # runtime dependencies of the resolver; defer it until a caller actually
 # requests a training symbol.
 _LAZY_TRAIN_SYMBOLS = frozenset(

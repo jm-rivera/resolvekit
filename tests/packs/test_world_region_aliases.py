@@ -19,11 +19,9 @@ from pathlib import Path
 
 import pytest
 
-# resolvekit.builder pulls gecko-syndata (calibration extra), whose lxml<6 pin
-# has no Python 3.14 wheel; skip the builder-contribution tests when it's absent.
-_requires_gecko = pytest.mark.skipif(
-    importlib.util.find_spec("gecko") is None,
-    reason="requires the calibration extra (gecko-syndata)",
+_requires_builder_deps = pytest.mark.skipif(
+    any(importlib.util.find_spec(dep) is None for dep in ("numpy", "pandas", "yaml")),
+    reason="requires the data and calibration extras",
 )
 
 REGIONS_PACK_PATH = (
@@ -96,7 +94,7 @@ def test_world_region_resolves_to_expected_entity(
 # ---------------------------------------------------------------------------
 
 
-@_requires_gecko
+@_requires_builder_deps
 def test_build_region_aliases_contribution_produces_expected_names(
     tmp_path: Path,
 ) -> None:
@@ -151,7 +149,7 @@ def test_build_region_aliases_contribution_produces_expected_names(
     assert "undata-geo/G00158000" not in alias_map
 
 
-@_requires_gecko
+@_requires_builder_deps
 def test_build_region_aliases_contribution_skips_absent_entities(
     tmp_path: Path,
 ) -> None:
@@ -185,7 +183,7 @@ def test_build_region_aliases_contribution_skips_absent_entities(
     assert "MENA" in values
 
 
-@_requires_gecko
+@_requires_builder_deps
 def test_build_region_aliases_contribution_idempotent(tmp_path: Path) -> None:
     """Calling the enricher twice yields the same rows (INSERT OR IGNORE safe)."""
     import sqlite3

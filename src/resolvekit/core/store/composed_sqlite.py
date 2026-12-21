@@ -175,9 +175,10 @@ def _build_composed_db(
             conn.execute(
                 "CREATE TABLE composed_sources(entity_id TEXT PRIMARY KEY, module_id TEXT NOT NULL)"
             )
-            for index, loaded in enumerate(
-                sorted(loaded_packs, key=lambda pack: pack.module_id)
-            ):
+            # Match the cache key's module ordering so cold builds are equivalent
+            # even when input order differs. Insertion order affects FTS ties.
+            ordered_packs = sorted(loaded_packs, key=lambda pack: pack.module_id)
+            for index, loaded in enumerate(ordered_packs):
                 loaded.assert_unchanged()
                 alias = f"src_{index}"
                 with attached_db(conn, alias=alias, db_path=loaded.sqlite_snapshot.uri):
@@ -280,7 +281,7 @@ def compose_base_module_store(
     (no composition needed).
 
     Raises:
-        ValueError: if ``loaded_packs`` is empty.
+        ValueError: if ``loaded_packs`` is empty or repeats a module ID.
         ModuleConflictError: if two modules share an ``entity_id`` (only on
             a cache miss; a hit implies the build previously succeeded).
     """
@@ -292,6 +293,9 @@ def compose_base_module_store(
         return SQLiteEntityStore(
             loaded.db_path, tuning=sqlite_tuning, snapshot=loaded.sqlite_snapshot
         )
+
+    if len({pack.module_id for pack in loaded_packs}) != len(loaded_packs):
+        raise ValueError("Duplicate module IDs in loaded_packs")
 
     cache_key = _compose_cache_key(domain, loaded_packs)
     cache_path = _cache_path_for_key(cache_key)

@@ -17,9 +17,9 @@ resolvekit ships with two classes of modules:
 | `org.political_parties` | Political parties |
 | `org.providers` | Data providers |
 
-**Remote** — not bundled. Fetched on demand from GitHub Release `data-v2026.10` and verified by checksum. All six are in the `geo` domain:
+**Remote** — not bundled. Fetched on demand from GitHub Release `data-v2026.12` and verified by checksum. All six are in the `geo` domain:
 
-| Module | Download size |
+| Module | Installed size |
 |---|---|
 | `geo.admin1` | 12 MB |
 | `geo.admin2` | 100 MB |
@@ -30,6 +30,15 @@ resolvekit ships with two classes of modules:
 
 !!! warning "Heads up"
     `geo.admin2` through `geo.admin4` together exceed 600 MB. Download only the levels you actually query. If you only need country-level geo, use [`Resolver.lite()`](#resolverlite-for-small-footprint) and skip all six remote packs entirely.
+
+## Development finance catalogue
+
+The wheel also includes an opt-in catalogue. Open it with
+`resolvekit.catalogues.development_finance()`. It builds a separate local index
+on first use. Pass `cache=False` to avoid reusing a cached index.
+Use `entity(dac="915")` for a DAC code or `entity(dcid="AsianDevelopmentBank")`
+for a DFO identifier. Both return the same organization. UN organization
+identifiers use the separate `undata:org` code system.
 
 ## Check what's installed
 
@@ -162,7 +171,7 @@ After clearing, call `rk.reset()` if you've already initialized a resolver, so i
 
 ## The offline-reproducible pattern
 
-Pre-download once while you have network access, then run with no network. The download is pinned to release tag `data-v2026.10` and the checksum is verified on every fetch — re-downloading the same tag with `force=True` produces byte-identical files.
+Pre-download once while you have network access, then run with no network. The download is pinned to release tag `data-v2026.12` and the checksum is verified on every fetch — re-downloading the same tag with `force=True` produces byte-identical files.
 
 ```python
 # --- setup.py (run once, with network) ---

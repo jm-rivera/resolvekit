@@ -100,14 +100,19 @@ def geo_resolver(guard_datapack: Path):
 _N_LATENCY = 500  # unique synthetic queries per resolver for latency gate
 
 
-def _measure_p50_ms(resolver: Resolver, queries: list[str]) -> float:
-    """Return p50 latency in milliseconds across *queries*."""
-    latencies: list[float] = []
-    for q in queries:
-        t0 = time.perf_counter()
-        resolver.resolve(q)
-        latencies.append((time.perf_counter() - t0) * 1_000)
-    return float(median(latencies))
+def _measure_pair_ms(
+    off: Resolver, on: Resolver, queries: list[str]
+) -> tuple[float, float]:
+    """Alternate the order for each pair to limit clock drift and warmup bias."""
+    baseline: list[float] = []
+    flagged: list[float] = []
+    pair = ((off, baseline), (on, flagged))
+    for i, query in enumerate(queries):
+        for resolver, latencies in pair if i % 2 else pair[::-1]:
+            t0 = time.perf_counter()
+            resolver.resolve(query)
+            latencies.append((time.perf_counter() - t0) * 1000)
+    return median(baseline), median(flagged)
 
 
 # ---------------------------------------------------------------------------
@@ -177,7 +182,6 @@ def test_geo_latency_p50_within_15pct_of_no_flag_baseline(
     overhead, not absolute performance. The 15% budget and absolute gate are
     enforced by separate benchmark runs.
     """
-    from resolvekit.core.util.normalization import TextNormalizer
     from resolvekit.packs.geo.pack import GEO_NORMALIZATION_PROFILE
 
     # Flag-OFF profile: same as geo but with M5 passes disabled
@@ -189,19 +193,29 @@ def test_geo_latency_p50_within_15pct_of_no_flag_baseline(
     # flag-on too, so we measure only the cost of _MD_HTML_HINT_RE.search().
     queries = [f"entity_{i}" for i in range(_N_LATENCY)]
 
-    flag_off = Resolver.from_datapacks(datapack_paths=[guard_datapack], domains=["geo"])
-    # Inject the flag-off normalizer after construction
-    flag_off._pack_normalizers["geo"] = TextNormalizer(no_flag_profile)
+    # The runner takes its own copy of the pack profile during construction.
+    # Updating the facade afterwards leaves both runners on the same settings.
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(
+            "resolvekit.packs.geo.pack.GEO_NORMALIZATION_PROFILE", no_flag_profile
+        )
+        flag_off = Resolver.from_datapacks(
+            datapack_paths=[guard_datapack], domains=["geo"]
+        )
+    with (
+        flag_off,
+        Resolver.from_datapacks(
+            datapack_paths=[guard_datapack], domains=["geo"]
+        ) as flag_on,
+    ):
+        probe = "&#85;S"
+        assert flag_off.resolve(probe).entity_id != "country/USA"
+        assert flag_on.resolve(probe).entity_id == "country/USA"
+        for i in range(10):
+            flag_off.resolve(f"warmup_{i}")
+            flag_on.resolve(f"warmup_{i}")
 
-    flag_on = Resolver.from_datapacks(datapack_paths=[guard_datapack], domains=["geo"])
-
-    # Warm up both resolvers before timing
-    for _ in range(10):
-        flag_off.resolve("United States")
-        flag_on.resolve("United States")
-
-    baseline_p50 = _measure_p50_ms(flag_off, queries)
-    flagged_p50 = _measure_p50_ms(flag_on, queries)
+        baseline_p50, flagged_p50 = _measure_pair_ms(flag_off, flag_on, queries)
 
     budget = baseline_p50 * 1.15
     assert flagged_p50 <= budget, (

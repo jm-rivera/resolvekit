@@ -597,8 +597,6 @@ class DataPackLoader:
             metadata_generation=metadata_generation,
             artifact_generations=tuple(artifact_generations),
         )
-        # Remote readiness can use a stat-based sidecar. Compare the verified
-        # bytes with the declared digest before building a catalogue from them.
         if self._validate_checksums and (
             metadata.checksums or metadata.remote_artifacts
         ):
@@ -641,7 +639,7 @@ class DataPackLoader:
                 }
             )
 
-        from resolvekit.core.remote import _chunked_sha256
+        from resolvekit.core.remote import _chunked_sha256, _file_digest
 
         captured = {
             path: digest
@@ -653,12 +651,18 @@ class DataPackLoader:
             if path is None or not path.exists():
                 continue
 
-            actual_hash = (
-                loaded.sqlite_snapshot.digest
-                if artifact_type == "sqlite"
-                else captured.get(path.absolute()) or _chunked_sha256(path)
-            )
-            if actual_hash != expected_hash:
+            # Remote artifacts reuse the digest ``ensure_datapack_ready`` just
+            # verified (in-process record or sidecar) instead of hashing again.
+            # A bundled SQLite file is checked through the snapshot the
+            # catalogue is built from; other bundled artifacts reuse the digest
+            # captured when the pack was loaded.
+            if metadata.distribution == "remote":
+                actual_hash = _file_digest(path, expected=expected_hash)
+            elif artifact_type == "sqlite":
+                actual_hash = loaded.sqlite_snapshot.digest
+            else:
+                actual_hash = captured.get(path.absolute()) or _chunked_sha256(path)
+            if actual_hash != expected_hash.lower():
                 raise ValueError(
                     f"Checksum mismatch for {artifact_type}: "
                     f"expected {expected_hash}, got {actual_hash}"
