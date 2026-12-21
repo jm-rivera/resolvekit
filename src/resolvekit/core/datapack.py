@@ -1,8 +1,11 @@
 """DataPack loading and management."""
 
+import errno
 import hashlib
 import importlib.metadata
 import json
+import os
+import stat
 from functools import cached_property
 from pathlib import Path
 from typing import Any, Literal
@@ -18,6 +21,7 @@ from pydantic import (
     model_validator,
 )
 
+from resolvekit.core import sqlite_snapshot
 from resolvekit.core.errors import (
     DataPackNormalizerVersionError,
     DataPackRuntimeVersionError,
@@ -325,6 +329,43 @@ class DataPackMetadata(BaseModel):
         )
 
 
+_FileGeneration = tuple[int, int, int, int, int]
+_ArtifactGeneration = tuple[_FileGeneration, str | None]
+
+
+# Windows reports a symlink loop as ERROR_CANT_RESOLVE_FILENAME.
+_WINERROR_CANT_RESOLVE_FILENAME = 1921
+
+
+def _is_missing(exc: OSError) -> bool:
+    """Report a missing file, a broken path or a symlink loop, on any platform."""
+    return (
+        exc.errno in (errno.ENOENT, errno.ENOTDIR, errno.ELOOP)
+        or getattr(exc, "winerror", None) == _WINERROR_CANT_RESOLVE_FILENAME
+    )
+
+
+def _artifact_generation(path: Path) -> _ArtifactGeneration:
+    """Track in-place edits even when ctime records only file creation."""
+    info = path.stat()
+    generation = file_generation(info)
+    if sqlite_snapshot._RELIABLE_CTIME:
+        return generation, None
+    if not stat.S_ISREG(info.st_mode):
+        raise ValueError(f"Expected a regular datapack artifact: {path}")
+    with path.open("rb") as stream:
+        opened = os.fstat(stream.fileno())
+        if not stat.S_ISREG(opened.st_mode):
+            raise ValueError(f"Expected a regular datapack artifact: {path}")
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        # Windows path and descriptor metadata can differ. Compare like with like.
+        if file_generation(opened) != file_generation(os.fstat(stream.fileno())):
+            raise ValueError(f"Datapack artifact changed while reading: {path}")
+    if generation != file_generation(path.stat()):
+        raise ValueError(f"Datapack artifact changed while reading: {path}")
+    return generation, digest
+
+
 class LoadedDataPack:
     """A loaded DataPack ready for use.
 
@@ -340,12 +381,14 @@ class LoadedDataPack:
         base_path: Path,
         *,
         metadata_path: Path | None = None,
-        metadata_generation: tuple[int, int, int, int, int] | None = None,
+        metadata_generation: _FileGeneration | None = None,
+        artifact_generations: tuple[tuple[Path, _ArtifactGeneration], ...] = (),
     ):
         self._metadata = metadata
         self._base_path = base_path
         self._metadata_path = metadata_path
         self._metadata_generation = metadata_generation
+        self._artifact_generations = artifact_generations
 
     @cached_property
     def sqlite_snapshot(self) -> SQLiteSnapshot:
@@ -390,6 +433,18 @@ class LoadedDataPack:
             if current != self._metadata_generation:
                 raise ValueError(f"Datapack metadata changed: {self._metadata_path}")
 
+    def assert_artifacts_unchanged(self) -> None:
+        """Check declared auxiliary files before using this pack in a reopen."""
+        for path, generation in self._artifact_generations:
+            try:
+                current = _artifact_generation(path)
+            except OSError as exc:
+                if not _is_missing(exc):
+                    raise
+                raise ValueError(f"Datapack artifact changed: {path}") from exc
+            if current != generation:
+                raise ValueError(f"Datapack artifact changed: {path}")
+
     @property
     def metadata(self) -> DataPackMetadata:
         return self._metadata
@@ -398,6 +453,23 @@ class LoadedDataPack:
     def base_path(self) -> Path:
         """Path to the datapack directory."""
         return self._base_path
+
+    @property
+    def load_path(self) -> Path:
+        """Directory from which the loader read metadata."""
+        if self._metadata_path is not None:
+            return self._metadata_path.parent
+        return self._base_path
+
+    def matches_generation(self, other: "LoadedDataPack") -> bool:
+        """Check that two loads selected the same file generations."""
+        return (
+            self.load_path == other.load_path
+            and self._metadata_generation == other._metadata_generation
+            and self.sqlite_snapshot == other.sqlite_snapshot
+            and self._artifact_generations == other._artifact_generations
+            and self.metadata == other.metadata
+        )
 
     @property
     def pack_id(self) -> str:
@@ -515,20 +587,29 @@ class DataPackLoader:
         if not db_path.exists():
             raise FileNotFoundError(f"SQLite database not found: {db_path}")
 
-        # Validate optional artifacts
-        if metadata.artifacts:
-            for artifact_type, filename in metadata.artifacts.items():
-                artifact_path = effective_path / filename
-                if not artifact_path.exists():
-                    raise FileNotFoundError(
-                        f"Artifact '{artifact_type}' not found: {artifact_path}"
-                    )
+        # Save auxiliary artifact generations during the existing availability check.
+        artifact_generations: list[tuple[Path, _ArtifactGeneration]] = []
+        for artifact_type, filename in (metadata.artifacts or {}).items():
+            if artifact_type == "sqlite":
+                continue  # SQLiteSnapshot captures the store independently.
+            artifact_path = effective_path / filename
+            absolute_path = artifact_path.absolute()
+            try:
+                generation = _artifact_generation(absolute_path)
+            except OSError as exc:
+                if not _is_missing(exc):
+                    raise
+                raise FileNotFoundError(
+                    f"Artifact '{artifact_type}' not found: {artifact_path}"
+                ) from exc
+            artifact_generations.append((absolute_path, generation))
 
         loaded = LoadedDataPack(
             metadata,
             effective_path,
             metadata_path=meta_path,
             metadata_generation=metadata_generation,
+            artifact_generations=tuple(artifact_generations),
         )
         if self._validate_checksums and (
             metadata.checksums or metadata.remote_artifacts
@@ -574,6 +655,11 @@ class DataPackLoader:
 
         from resolvekit.core.remote import _chunked_sha256, _file_digest
 
+        captured = {
+            path: digest
+            for path, (_, digest) in loaded._artifact_generations
+            if digest is not None
+        }
         for artifact_type, expected_hash in expected.items():
             path = checksum_targets.get(artifact_type)
             if path is None or not path.exists():
@@ -582,13 +668,14 @@ class DataPackLoader:
             # Remote artifacts reuse the digest ``ensure_datapack_ready`` just
             # verified (in-process record or sidecar) instead of hashing again.
             # A bundled SQLite file is checked through the snapshot the
-            # catalogue is built from.
+            # catalogue is built from; other bundled artifacts reuse the digest
+            # captured when the pack was loaded.
             if metadata.distribution == "remote":
                 actual_hash = _file_digest(path, expected=expected_hash)
             elif artifact_type == "sqlite":
                 actual_hash = loaded.sqlite_snapshot.digest
             else:
-                actual_hash = _chunked_sha256(path)
+                actual_hash = captured.get(path.absolute()) or _chunked_sha256(path)
             if actual_hash != expected_hash.lower():
                 raise ValueError(
                     f"Checksum mismatch for {artifact_type}: "
