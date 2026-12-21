@@ -77,3 +77,33 @@ def test_closest_eligible_spelling_excludes_farther_competitors() -> None:
             as_result=True,
         )
         assert result.entity_id == "World_Bank_IBRD"
+
+
+@pytest.mark.parametrize(
+    "discovery_order", [["zeta.mod", "alpha.mod"], ["alpha.mod", "zeta.mod"]]
+)
+def test_auto_mode_orders_third_party_modules_by_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, discovery_order: list[str]
+) -> None:
+    from types import SimpleNamespace
+
+    from resolvekit.core import module_registry
+    from resolvekit.core.api.loading import module_catalog
+
+    available = {module_id: tmp_path / module_id for module_id in discovery_order}
+    monkeypatch.setattr(module_catalog, "list_available_modules", lambda: available)
+    monkeypatch.setattr(
+        module_catalog, "_module_data_locally_available", lambda *_args: True
+    )
+    monkeypatch.setattr(
+        module_registry,
+        "load_module_metadata",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            module_dependencies=[], is_overlay=False, base_module_ids=[]
+        ),
+    )
+    monkeypatch.setattr(module_registry, "get_manifest_overrides", lambda: {})
+
+    resolved = module_catalog._resolve_requested_module_paths(None)
+
+    assert list(resolved) == ["alpha.mod", "zeta.mod"]
