@@ -25,11 +25,9 @@ from pathlib import Path
 
 import pytest
 
-# resolvekit.builder pulls gecko-syndata (calibration extra), whose lxml<6 pin
-# has no Python 3.14 wheel; skip the builder-contribution tests when it's absent.
-_requires_gecko = pytest.mark.skipif(
-    importlib.util.find_spec("gecko") is None,
-    reason="requires the calibration extra (gecko-syndata)",
+_requires_builder_deps = pytest.mark.skipif(
+    any(importlib.util.find_spec(dep) is None for dep in ("numpy", "pandas", "yaml")),
+    reason="requires the data and calibration extras",
 )
 
 _GEO_DATA = Path(__file__).parent.parent.parent / "src" / "resolvekit" / "_data" / "geo"
@@ -80,7 +78,7 @@ def _seed_countries(conn, iso3_list: list[str]) -> None:
 # ---------------------------------------------------------------------------
 
 
-@_requires_gecko
+@_requires_builder_deps
 def test_formal_name_contribution_wb_country_aliases(tmp_path: Path) -> None:
     """``build_formal_name_contribution`` emits the new WB comma-style aliases.
 
@@ -159,7 +157,7 @@ def test_formal_name_contribution_wb_country_aliases(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-@_requires_gecko
+@_requires_builder_deps
 def test_region_filter_contribution_deletes_g00003070(tmp_path: Path) -> None:
     """``_build_region_filter_contribution`` marks ``undata-geo/G00003070`` for deletion.
 

@@ -2,6 +2,12 @@
 
 from resolvekit.core.model import CandidateEvidence, MatchTier
 
+# The shipped modules hold publisher codes in these systems that are also
+# countries, agencies or common words ("COM", "948"). Their shipped rows
+# resolve only when the caller names the system; user data in the same
+# systems still matches bare text.
+EXPLICIT_CODE_SYSTEMS = frozenset({"wb:ids:counterpart", "fec:party", "elstat"})
+
 
 def evidence_from_code_hits(
     hits: list[tuple[str, str]],

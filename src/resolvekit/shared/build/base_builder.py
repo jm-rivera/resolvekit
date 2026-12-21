@@ -19,6 +19,7 @@ from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
 from resolvekit.shared.build.schema import SCHEMA_SQL
 
 if TYPE_CHECKING:
+    from resolvekit.core.linking.base_linker import NameLinkKey
     from resolvekit.core.linking.linker import LinkResult
     from resolvekit.core.store.interface import EntityStore
 
@@ -134,6 +135,7 @@ class BaseDataPackBuilder:
             INSERT INTO names (
                 entity_id, name_kind, value, value_norm, lang, script, is_preferred
             ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(entity_id, name_kind, value_norm, lang, script) DO NOTHING
             """,
             (
                 entity_id,
@@ -431,10 +433,13 @@ class BaseDataPackBuilder:
         names: list[dict] | None = None,
         link_keys: list[str] | None = None,
         *,
-        name_value_norm: str | None = None,
+        name_value_norm: str | NameLinkKey | None = None,
         valid_systems: frozenset[str] | None = None,
         on_miss: Literal["mint", "skip", "error"] = "skip",
         mint_entity_id: str | None = None,
+        mint_canonical_name: str | None = None,
+        mint_canonical_name_norm: str | None = None,
+        mint_entity_type: str | None = None,
     ) -> LinkResult:
         """Resolve codes to a base entity_id via linker, then add overlay data.
 
@@ -464,7 +469,8 @@ class BaseDataPackBuilder:
                 all codes keys).
             name_value_norm: Normalised canonical name used when ``"name"`` is
                 in ``link_keys`` (the ``"name"`` strategy performs an exact
-                normalised-name lookup on the base store).
+                normalised-name lookup on the base store). A ``NameLinkKey``
+                carries the current key, legacy key and original display text.
             valid_systems: Pre-computed ``frozenset`` of accepted code systems
                 passed through to ``resolve_link`` (avoids a per-row
                 ``SELECT DISTINCT``).
@@ -474,6 +480,12 @@ class BaseDataPackBuilder:
                 ``"mint"`` — create a new entity using ``mint_entity_id``.
             mint_entity_id: Entity ID to use when minting a new entity
                 (required when ``on_miss="mint"``).
+            mint_canonical_name: Canonical name for a minted entity when
+                ``canonical_name`` is ``None``.  A linked row ignores it and
+                keeps the base entity's name.
+            mint_canonical_name_norm: Normalised form of ``mint_canonical_name``.
+            mint_entity_type: Entity type for a minted entity when
+                ``entity_type`` is ``None``.  A linked row ignores it.
 
         Returns:
             LinkResult with the write action and lookup status. A mint keeps
@@ -506,7 +518,7 @@ class BaseDataPackBuilder:
             result: LinkResult = LinkResult.not_found("Pure-mint path: no link keys")
         else:
             # Normalise code values before passing to linker
-            normalized_codes = {
+            normalized_codes: dict[str, str | NameLinkKey] = {
                 system: self._normalizer.normalize_code(system, value)
                 for system, value in codes.items()
             }
@@ -578,6 +590,10 @@ class BaseDataPackBuilder:
                 raise ValueError("mint_entity_id must be provided when on_miss='mint'")
 
             if canonical_name is None:
+                canonical_name = mint_canonical_name
+                if canonical_name_norm is None:
+                    canonical_name_norm = mint_canonical_name_norm
+            if canonical_name is None:
                 raise RuntimeError(
                     "canonical_name is required for minting (no base to fetch from)"
                 )
@@ -586,7 +602,7 @@ class BaseDataPackBuilder:
                 canonical_name_norm = self._normalizer.normalize_name(canonical_name)
 
             if entity_type is None:
-                entity_type = "custom"
+                entity_type = mint_entity_type or "custom"
 
             self._write_row(
                 entity_id=mint_entity_id,
