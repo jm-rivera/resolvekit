@@ -7,6 +7,7 @@ constructing a full PipelineRunner.
 """
 
 import time
+from collections.abc import Callable
 
 from resolvekit.core.engine.config import PipelineConfig
 from resolvekit.core.engine.interfaces import (
@@ -52,6 +53,8 @@ def run_primary_sources(
     budget: int,
     config: PipelineConfig | None,
     deadline: float | None = None,
+    eligible_ids: frozenset[str] | None = None,
+    retain_eligible: Callable[[list[str]], list[str]] | None = None,
 ) -> bool:
     """Run sources that don't need existing candidates.
 
@@ -71,6 +74,8 @@ def run_primary_sources(
         config: PipelineConfig instance (or None) for stop-condition evaluation.
         deadline: Absolute monotonic deadline; source is skipped if exceeded.
     """
+    if eligible_ids is not None and not eligible_ids:
+        return False
     incomplete = False
     for source in sources:
         if deadline is not None and time.monotonic() >= deadline:
@@ -86,10 +91,14 @@ def run_primary_sources(
             budget=budget,
             trace=trace,
             deadline=deadline,
+            allowed_entity_ids=eligible_ids,
+            _retain_eligible=retain_eligible,
         )
         evidence_list = source.generate(ctx)
 
         incomplete |= ctx.incomplete
+        if eligible_ids is not None:
+            evidence_list = [ev for ev in evidence_list if ev.entity_id in eligible_ids]
         accumulate_evidence(evidence_list, all_evidence)
 
         if should_stop_generation(source.name, all_evidence, config=config):

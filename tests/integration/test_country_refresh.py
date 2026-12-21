@@ -146,7 +146,7 @@ def test_redirect_target_preferred_only_when_present() -> None:
     from types import SimpleNamespace
     from unittest.mock import Mock
 
-    from resolvekit.core.model import ResolutionContext
+    from resolvekit.core.model import GenerationContext, ResolutionContext
     from resolvekit.packs.geo.sources.exact_name import GeoExactNameSource
 
     old, active = "wikidataId/Q26903248", "wikidataId/Q1291784"
@@ -154,9 +154,10 @@ def test_redirect_target_preferred_only_when_present() -> None:
     store.get_entity.return_value = SimpleNamespace(
         entity_type="geo.admin2", attributes={}
     )
-    ctx = Mock(
-        text_norm="ahar county",
-        query=SimpleNamespace(raw_text="Ahar County"),
+    ctx = GenerationContext(
+        query=SimpleNamespace(
+            raw_text="Ahar County", normalized=SimpleNamespace(normalized="ahar county")
+        ),
         context=ResolutionContext(),
         store=store,
         trace=Mock(),

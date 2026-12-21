@@ -151,7 +151,9 @@ class GeoExactCodeSource(CandidateSource):
                 continue
 
             for lookup_val in spec.lookup_values(raw_text, norm_text):
-                entity_ids = ctx.store.lookup_code(spec.name, lookup_val)
+                entity_ids = ctx.limit_exact(
+                    ctx.retain_eligible(ctx.store.lookup_code(spec.name, lookup_val))
+                )
                 if entity_ids:
                     _tier = REASON_TO_MATCH_TIER.get(self.reason_code)
                     evidence = [
@@ -164,7 +166,7 @@ class GeoExactCodeSource(CandidateSource):
                             matched_value=spec.display_value(raw_text, norm_text),
                             match_tier=_tier,
                         )
-                        for i, eid in enumerate(entity_ids[: ctx.budget])
+                        for i, eid in enumerate(entity_ids)
                     ]
                     break
             if evidence:
@@ -184,6 +186,7 @@ class GeoExactCodeSource(CandidateSource):
                 source_name=self.name,
                 matched_value=raw_text,
                 budget=ctx.budget,
+                context=ctx,
                 match_tier=REASON_TO_MATCH_TIER.get(self.reason_code),
             )
 

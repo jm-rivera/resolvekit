@@ -72,7 +72,8 @@ class GeoExactNameSource(CandidateSource):
                 if eid not in merged:  # canonical wins collision
                     merged[eid] = ("alias", 0.95, "name.alias")
 
-        if not merged:
+        eligible = ctx.retain_eligible(merged)
+        if not eligible:
             emit_candidates_generated(
                 ctx.trace, self.name, 0, entity_ids=[], query=text_norm
             )
@@ -80,26 +81,26 @@ class GeoExactNameSource(CandidateSource):
 
         # 2. Hydrate via the LRU-cached get_entity. Tiny id sets; warms the cache
         #    the downstream GeoFeatureExtractor reads from.
-        records = {eid: ctx.store.get_entity(eid) for eid in merged}
+        records = {eid: ctx.store.get_entity(eid) for eid in eligible}
 
         # Prefer the active owner only when both IDs match this exact name.
         # Retain ID/code access, partial installs and explicitly scoped lookups.
         scope = ctx.context
-        if len(merged) > 1 and prefer_active(scope):
+        if len(eligible) > 1 and prefer_active(scope):
             redirects = name_redirects()
             allowed = (
                 GeoTypeConstraint().acceptable_types(scope.entity_types)
                 if scope.entity_types
                 else None
             )
-            for old in list(merged):
-                target = redirects.get(old)
-                if target and target in merged:
-                    active = records.get(target)
-                    if active is not None and (
-                        not allowed or active.entity_type in allowed
-                    ):
-                        del merged[old]
+
+            def superseded(eid: str) -> bool:
+                active = records.get(redirects.get(eid, ""))
+                return active is not None and (
+                    not allowed or active.entity_type in allowed
+                )
+
+            eligible = [eid for eid in eligible if not superseded(eid)]
 
         # 3. Sort the id set BEFORE the budget cap. Type-specificity first:
         #    geo.country (rank 0) precedes admin/city (rank 99) regardless of
@@ -124,11 +125,11 @@ class GeoExactNameSource(CandidateSource):
                 eid,
             )  # eid = deterministic tiebreak
 
-        ordered = sorted(merged, key=sort_key)
+        ordered = sorted(eligible, key=sort_key)
 
         # 4. Cap AFTER ranking, then build evidence with post-cap rank.
         evidence: list[CandidateEvidence] = []
-        for i, eid in enumerate(ordered[: ctx.budget]):
+        for i, eid in enumerate(ctx.limit_exact(ordered)):
             _name_kind, raw_score, matched_field = merged[eid]
             evidence.append(
                 CandidateEvidence(

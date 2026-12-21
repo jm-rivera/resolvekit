@@ -46,7 +46,7 @@ class OrgAcronymSource(CandidateSource):
         # Exact acronym match
         entity_ids = ctx.store.lookup_name_exact(text_norm, name_kinds={"acronym"})
 
-        for i, eid in enumerate(entity_ids[: ctx.budget]):
+        for i, eid in enumerate(ctx.limit_exact(ctx.retain_eligible(entity_ids))):
             evidence.append(
                 CandidateEvidence(
                     entity_id=eid,

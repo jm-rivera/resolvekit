@@ -63,20 +63,25 @@ class OrgExactNameSource(CandidateSource):
             ("legal", 0.98),
             ("short", 0.95),
         ]:
-            for eid in ctx.store.lookup_name_exact(text_norm, name_kinds={name_kind}):
+            entity_ids = ctx.store.lookup_name_exact(text_norm, name_kinds={name_kind})
+            for eid in ctx.retain_eligible(entity_ids):
                 matches[eid] = (name_kind, score)
             if matches:
                 break
 
         alias_key = text_norm
-        aliases = ctx.store.lookup_name_exact(alias_key, name_kinds={"alias"})
+        aliases = ctx.retain_eligible(
+            ctx.store.lookup_name_exact(alias_key, name_kinds={"alias"})
+        )
         # Older agency packs stored punctuation in the casefolded key.
         # Only fall back on a miss so current matches retain precedence.
         if not aliases and not matches and len(text_norm) > 3:
             legacy = _LEGACY_NORMALIZER.normalize(ctx.query.raw_text)
             if legacy != text_norm:
                 alias_key = legacy
-                aliases = ctx.store.lookup_name_exact(alias_key, name_kinds={"alias"})
+                aliases = ctx.retain_eligible(
+                    ctx.store.lookup_name_exact(alias_key, name_kinds={"alias"})
+                )
         user_aliases: set[str] | None = None
         for eid in aliases:
             if not _agency_alias_in_scope(eid, alias_key, ctx.context):
@@ -93,15 +98,13 @@ class OrgExactNameSource(CandidateSource):
             CandidateEvidence(
                 entity_id=eid,
                 source_name=self.name,
-                raw_score=score,
+                raw_score=matches[eid][1],
                 rank=rank,
-                matched_field=f"name.{kind}",
-                matched_value=alias_key if kind == "alias" else text_norm,
+                matched_field=f"name.{matches[eid][0]}",
+                matched_value=alias_key if matches[eid][0] == "alias" else text_norm,
                 match_tier=_tier,
             )
-            for rank, (eid, (kind, score)) in enumerate(
-                list(matches.items())[: ctx.budget], start=1
-            )
+            for rank, eid in enumerate(ctx.limit_exact(list(matches)), start=1)
         ]
 
         emit_candidates_generated(
