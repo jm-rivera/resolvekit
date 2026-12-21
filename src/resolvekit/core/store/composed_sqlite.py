@@ -18,6 +18,7 @@ import os
 import shutil
 import sqlite3
 import tempfile
+import time
 from contextlib import closing
 from pathlib import Path
 from uuid import uuid4
@@ -214,6 +215,23 @@ def _build_composed_db(
         raise
 
 
+# Windows refuses to rename a directory while any file in it is open. A peer
+# that is checking the entry holds its files for a few milliseconds.
+_RENAME_ATTEMPTS = 20
+_RENAME_RETRY_SECONDS = 0.05
+
+
+def _rename_entry(directory: Path, backup: Path) -> None:
+    for attempt in range(_RENAME_ATTEMPTS):
+        try:
+            directory.rename(backup)
+            return
+        except PermissionError:
+            if attempt == _RENAME_ATTEMPTS - 1:
+                raise
+            time.sleep(_RENAME_RETRY_SECONDS)
+
+
 def _quarantine_corrupt_entry(cache_path: Path) -> None:
     """Make room for a rebuild without displacing another publisher's valid entry."""
     directory = cache_path.parent
@@ -242,7 +260,7 @@ def _quarantine_corrupt_entry(cache_path: Path) -> None:
             except ValueError:
                 return  # Snapshot changed during verification.
         backup = directory.with_suffix(f".invalid-{uuid4().hex}")
-        directory.rename(backup)
+        _rename_entry(directory, backup)
         logger.warning("Moved corrupt composition cache to %s", backup)
 
 
