@@ -9,11 +9,10 @@ from resolvekit.core.model import (
     ReasonCode,
     ResolutionContext,
 )
-from resolvekit.core.util.iso_codes import iso3_to_iso2
 from resolvekit.core.util.normalization import TextNormalizer
+from resolvekit.packs.org._donor import agency_donor, context_names_donor
 
 _LEGACY_NORMALIZER = TextNormalizer()
-_AGENCY_PREFIX = "org/oecd:agency:"
 
 
 def _agency_alias_in_scope(
@@ -23,24 +22,19 @@ def _agency_alias_in_scope(
 
     OECD agency IDs carry the donor code (``org/oecd:agency:NOR:7``). A national
     agency's short abbreviation, three characters or fewer, and any all-digit
-    alias name the agency only within its donor: a bare "IN" or "DC" cannot
+    alias name the agency only within its donor. A bare "IN" or "DC" cannot
     identify Innovation Norway or Dubai Cares. These match only when the
     caller's country or parent context is the donor. Multilateral agencies
-    have numeric donor codes, so their short acronyms stay global: "CAF"
+    have numeric donor codes, so their short acronyms stay global. "CAF"
     matches ``org/oecd:agency:1015:1``, the Development Bank of Latin America.
     Every other alias is in scope.
     """
-    if not entity_id.startswith(_AGENCY_PREFIX):
+    donor = agency_donor(entity_id)
+    if donor is None:
         return True
-    donor = entity_id.removeprefix(_AGENCY_PREFIX).split(":", 1)[0]
     if not (alias.isdecimal() or (donor.isalpha() and len(alias) <= 3)):
         return True
-    country = (context.country or "").upper()
-    return (
-        country == donor
-        or country == iso3_to_iso2(donor)
-        or f"country/{donor}" in (context.parent_ids or ())
-    )
+    return context_names_donor(donor, context)
 
 
 class OrgExactNameSource(CandidateSource):

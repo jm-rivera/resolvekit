@@ -1,4 +1,4 @@
-"""Collapse Data Commons org records onto the OECD agency for the same institution."""
+"""Collapse duplicate org records for one institution onto a single record."""
 
 import json
 from functools import cache
@@ -12,21 +12,26 @@ from resolvekit.core.store import EntityStore
 
 @cache
 def org_same_as() -> dict[str, str]:
-    """Curated links from a Data Commons org id to its OECD agency id.
+    """Curated links from a duplicate org id to the id that stands for both.
 
-    Each pair was checked by name. ``scripts/data_maintenance/propose_org_same_as.py``
-    proposes new pairs for review.
+    Each pair joins a Data Commons record and an OECD agency or provider record
+    for one institution and was checked by name. The value is the record that
+    every common query for the institution reaches: the OECD agency for AIIB
+    and EBRD, and the Data Commons record for the Islamic Development Bank,
+    whose OECD provider record lacks the "IsDB" alias.
+    ``scripts/data_maintenance/propose_org_same_as.py`` proposes new pairs for
+    review.
     """
     path = files("resolvekit.packs.org").joinpath("data/same_as.json")
     return json.loads(path.read_bytes())
 
 
 class OrgSameAsConstraint(Constraint):
-    """Drop a Data Commons candidate when its linked OECD agency is also a candidate.
+    """Drop a candidate when the record it duplicates is also a candidate.
 
     The two records describe one institution, so keeping both makes the query
-    ambiguous. A candidate matched by exact code keeps its place, so a DCID
-    typed directly still resolves to the Data Commons record.
+    ambiguous. A candidate matched by exact code keeps its place, so a DCID or
+    OECD code typed directly still resolves to its own record.
     """
 
     @property

@@ -1,10 +1,12 @@
-"""Propose Data Commons to OECD agency links for packs/org/data/same_as.json.
+"""Propose Data Commons to OECD record links for packs/org/data/same_as.json.
 
 Reads the bundled org datapacks and prints candidate pairs as JSON lines for
 human review. A pair is proposed when a Data Commons org record (one carrying a
-``dcid`` code) and an ``org/oecd:agency:*`` record share a normalized name, or
-when one record's alias equals the initials of the other's name. Pairs already
-in same_as.json are skipped. The script never writes the data file.
+``dcid`` code) and an ``org/oecd:agency:*`` or ``org/oecd:provider:*`` record
+share a normalized name, or when one record's alias equals the initials of the
+other's name. Records already in same_as.json, on either side, are skipped. The
+reviewer keeps the record that every common query for the institution reaches.
+The script never writes the data file.
 
 Usage:
     python -m scripts.data_maintenance.propose_org_same_as [DATA_ROOT]
@@ -23,7 +25,7 @@ from pathlib import Path
 _REPO = Path(__file__).resolve().parent.parent.parent
 DATA_ROOT = _REPO / "src/resolvekit/_data/org"
 _SAME_AS = _REPO / "src/resolvekit/packs/org/data/same_as.json"
-_AGENCY_PREFIX = "org/oecd:agency:"
+OECD_PREFIXES = ("org/oecd:agency:", "org/oecd:provider:")
 _MIN_ACRONYM = 3
 _STOPWORDS = frozenset({"and", "for", "of", "the", "de", "la", "le", "et", "des"})
 
@@ -76,21 +78,24 @@ def match_reasons(left: Iterable[str], right: Iterable[str]) -> list[str]:
 
 def propose(data_root: Path, existing: dict[str, str]) -> list[dict[str, object]]:
     records = load_names(data_root)
-    agencies = {
-        eid: ns for eid, (_, ns) in records.items() if eid.startswith(_AGENCY_PREFIX)
+    linked = set(existing) | set(existing.values())
+    oecd = {
+        eid: ns
+        for eid, (_, ns) in records.items()
+        if eid.startswith(OECD_PREFIXES) and eid not in linked
     }
     proposals: list[dict[str, object]] = []
     for eid, (has_dcid, ns) in sorted(records.items()):
-        if not has_dcid or eid.startswith("org/oecd:") or eid in existing:
+        if not has_dcid or eid.startswith("org/oecd:") or eid in linked:
             continue
-        for agency_id, agency_names in sorted(agencies.items()):
-            if reasons := match_reasons(ns, agency_names):
+        for oecd_id, oecd_names in sorted(oecd.items()):
+            if reasons := match_reasons(ns, oecd_names):
                 proposals.append(
                     {
                         "dc_id": eid,
-                        "oecd_agency_id": agency_id,
+                        "oecd_id": oecd_id,
                         "dc_names": sorted(ns),
-                        "agency_names": sorted(agency_names),
+                        "oecd_names": sorted(oecd_names),
                         "evidence": reasons,
                     }
                 )
