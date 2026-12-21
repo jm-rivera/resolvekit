@@ -2574,12 +2574,14 @@ class Resolver:
                         DeprecationWarning,
                         stacklevel=3,
                     )
-                text = coerce_to_str_list(
+                rows = coerce_to_str_list(
                     batch.keys if batch.keys is not None else batch.items
                 )
+            else:
+                rows = [text]
             failures: list[tuple[str, tuple[ReasonCode, ...]]] = []
             entities, dropped = parse_documents(
-                text if bulk else [text],
+                rows,
                 tag_rows=bulk,
                 backend=self,
                 domain=domain,
