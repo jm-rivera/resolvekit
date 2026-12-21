@@ -23,6 +23,7 @@ from resolvekit.packs.geo.constraints import (
     GeoTemporalConstraint,
     GeoTypeConstraint,
 )
+from resolvekit.packs.geo.constraints.redirects import GeoRedirectConstraint
 from resolvekit.packs.geo.decision import GeoDecisionPolicy
 from resolvekit.packs.geo.extractor import GeoFeatureExtractor
 from resolvekit.packs.geo.normalizer import GeoNormalizer
@@ -238,6 +239,7 @@ class GeoPack:
             GeoContainmentConstraint(),
             GeoTemporalConstraint(),
             GeoMembershipConstraint(),
+            GeoRedirectConstraint(),
         ]
 
         self._feature_extractor: FeatureExtractor = GeoFeatureExtractor()

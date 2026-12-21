@@ -129,7 +129,7 @@ def _normalize_entities(
             entity_id=entity_id,
             name_kind=_CANONICAL_NAME_KIND,
             value=canonical_name,
-            lang=DEFAULT_LANGUAGE,
+            lang=payload.canonical_language if canonical_name != entity_id else "und",
             is_preferred=1,
         )
         _append_code_row(

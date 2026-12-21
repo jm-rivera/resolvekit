@@ -14,7 +14,7 @@ class NameRecord(BaseModel):
         value: Original name text
         value_norm: Normalized form for matching
         kind: Name type (e.g., "canonical", "alias", "endonym", "exonym", "abbr", "acronym")
-        lang: ISO 639-1 language code
+        lang: Language code, optionally with region, script or variant subtags
         script: ISO 15924 script code
         is_preferred: Whether this is a preferred name for display
     """
@@ -24,7 +24,11 @@ class NameRecord(BaseModel):
     value: str = Field(..., min_length=1)
     value_norm: str = Field(..., min_length=1)
     kind: str = Field(..., min_length=1)
-    lang: str | None = Field(default=None, max_length=3)
+    lang: str | None = Field(
+        default=None,
+        max_length=63,
+        pattern=r"^(?:.{0,3}|[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})+)$",
+    )
     script: str | None = Field(default=None, max_length=4)
     is_preferred: bool = Field(default=False)
 

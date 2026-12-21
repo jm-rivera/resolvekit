@@ -50,7 +50,8 @@ def _write_sidecar(asset_path: Path, verified_hash: str) -> None:
     """
     stat = asset_path.stat()
     record = {
-        "hash": verified_hash,
+        "version": 2,
+        "hash": verified_hash.lower(),
         "size": stat.st_size,
         "mtime": stat.st_mtime,
     }
@@ -84,14 +85,51 @@ def _fast_hash_check(asset_path: Path, expected_hash: str) -> bool:
         return False
     try:
         record = json.loads(sidecar.read_text(encoding="utf-8"))
+        # Earlier releases recorded the expected digest without checking
+        # the decompressed bytes. Rehash those files once on upgrade.
+        if not isinstance(record, dict) or record.get("version") != 2:
+            return False
         stat = asset_path.stat()
         if record.get("size") != stat.st_size:
             return False
         if record.get("mtime") != stat.st_mtime:
             return False
-        return record.get("hash") == expected_hash
+        return record.get("hash") == expected_hash.lower()
     except (OSError, json.JSONDecodeError, KeyError):
         return False
+
+
+# Digests verified in this process, keyed by absolute path. The stored stat
+# key (device, inode, size, mtime_ns) must still match for a hit, so a file
+# that is modified or replaced is hashed again. This keeps a read-only cache,
+# where sidecars cannot be written, from rehashing every artifact on every
+# ``is_cached`` call and again in ``DataPackLoader.load``.
+_verified_digests: dict[Path, tuple[tuple[int, int, int, int], str]] = {}
+
+
+def _file_digest(path: Path, *, expected: str) -> str:
+    """Return the SHA-256 of *path*, hashing it only when no record covers it.
+
+    Trusts, in order, a digest computed earlier in this process for the same
+    file state and a v2 sidecar recording *expected*. Otherwise hashes the
+    file, remembers the result and, when it matches *expected*, writes a
+    sidecar. Callers compare the result with *expected*.
+    """
+    expected = expected.lower()
+    stat = path.stat()
+    stat_key = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns)
+    key = path.absolute()
+    record = _verified_digests.get(key)
+    if record is not None and record[0] == stat_key:
+        return record[1]
+    if _fast_hash_check(path, expected):
+        digest = expected
+    else:
+        digest = _chunked_sha256(path)
+        if digest == expected:
+            _write_sidecar(path, digest)
+    _verified_digests[key] = (stat_key, digest)
+    return digest
 
 
 def _module_cache_dir(module_id: str) -> Path:
@@ -135,7 +173,6 @@ def _make_fetcher(metadata: DataPackMetadata, spec: RemoteArtifactSpec) -> pooch
         path=_module_cache_dir(metadata.module_id),
         base_url=base_url,
         registry={fname: f"sha256:{spec.gz_sha256}"},
-        env="RESOLVEKIT_CACHE_DIR",
     )
 
 
@@ -256,6 +293,9 @@ def _download_one_artifact(
     # (e.g. geo-cities-entities.sqlite -> entities.sqlite). shutil.move is used
     # instead of copy to avoid keeping two full copies of large files.
     downloaded = Path(downloaded_path)
+    # Only expose the canonical filename after checking the unpacked bytes.
+    if _chunked_sha256(downloaded) != spec.sha256.lower():
+        raise ValueError(f"Checksum mismatch for {metadata.module_id}/{artifact_type}")
     if downloaded != target:
         shutil.move(str(downloaded), target)
 
@@ -263,54 +303,24 @@ def _download_one_artifact(
     if gz_leftover.exists() and gz_leftover != target:
         gz_leftover.unlink()
 
-    # Write a sidecar so the next is_cached() call skips the full rehash.
-    # spec.sha256 is already verified by pooch (gz hash) + decompression, so
-    # we trust it as the ground truth for the decompressed file.
-    if artifact_type == "sqlite":
-        _write_sidecar(target, spec.sha256)
+    _write_sidecar(target, spec.sha256)
 
 
 def is_cached(metadata: DataPackMetadata) -> bool:
-    """Check if a remote module is fully cached with the correct sqlite hash.
+    """Require every remote artifact to exist and match its content digest.
 
-    Callers must filter out bundled packs before calling this function.
-    Requires (a) the sqlite file present with matching SHA-256, and (b) every
-    filename declared in ``metadata.artifacts`` also present in the cache —
-    so a half-populated cache from an interrupted download is correctly
-    reported as missing and a retry is triggered. Non-sqlite artifact bytes
-    are not re-hashed here; ``DataPackLoader`` validates those at load time.
-
-    Hash verification uses a two-tier strategy to avoid reading large files on
-    every call:
-    1. Fast path — if a sidecar (<sqlite>.sha256) exists and its recorded size
-       and mtime match the current file stat, the recorded hash is trusted
-       without re-reading the file.
-    2. Fallback — when the sidecar is absent or stale (size/mtime mismatch),
-       the file is re-hashed in full, and a fresh sidecar is written for next
-       time. This guarantees that corruption or replacement is always detected.
+    Reuse verified sidecars when file stats match. Recheck older cache
+    entries once. A missing or corrupt dictionary also triggers a retry.
     """
-    cache_dir = _module_cache_dir(metadata.module_id)
-    sqlite_path = cache_dir / metadata.store_file
-
-    if not sqlite_path.exists():
+    if not metadata.remote_artifacts:
         return False
-
-    sqlite_spec = (
-        metadata.remote_artifacts.get("sqlite") if metadata.remote_artifacts else None
-    )
-    if sqlite_spec is not None and not _fast_hash_check(
-        sqlite_path, sqlite_spec.sha256
-    ):
-        actual = _chunked_sha256(sqlite_path)
-        if actual != sqlite_spec.sha256:
+    cache_dir = _module_cache_dir(metadata.module_id)
+    for artifact_type, spec in metadata.remote_artifacts.items():
+        path = cache_dir / _local_filename(metadata, artifact_type)
+        if not path.is_file():
             return False
-        _write_sidecar(sqlite_path, actual)
-
-    if metadata.artifacts:
-        for filename in metadata.artifacts.values():
-            if not (cache_dir / filename).exists():
-                return False
-
+        if _file_digest(path, expected=spec.sha256) != spec.sha256.lower():
+            return False
     return True
 
 
@@ -319,6 +329,7 @@ def clear_module_cache(module_id: str) -> None:
     cache_dir = _module_cache_dir(module_id)
     if cache_dir.exists():
         shutil.rmtree(cache_dir)
+    _verified_digests.clear()
 
 
 def clear_all_cache() -> None:
@@ -326,6 +337,7 @@ def clear_all_cache() -> None:
     cache_dir = get_cache_dir()
     if cache_dir.exists():
         shutil.rmtree(cache_dir)
+    _verified_digests.clear()
 
 
 def _copy_metadata(package_dir: Path, cache_dir: Path) -> None:

@@ -1,6 +1,6 @@
 version: 1
 generated_from:
-  oecd_query_date: '2026-06-15'
+  oecd_query_date: '2026-12-20'
   source_url: https://development-finance-codelists.oecd.org/CodesList.aspx
   aspx_codelist_ids:
     recipients: '13'
@@ -1453,7 +1453,7 @@ providers:
   name_en: Asian Forest Cooperation Organisation
   name_fr: Organisation asiatique de coopération forestière
   iso3: null
-  type: ''
+  type: Multilateral donor
   dotstatcode: 9OTH004
 - code: '1054'
   name_en: World Organisation for Animal Health
@@ -2969,6 +2969,11 @@ channels:
 - code: '22000'
   name_en: Donor country-based NGO
   name_fr: ONG basée dans un pays donneur
+  category: '20000'
+  acronym: null
+- code: '22000'
+  name_en: Provider country-based NGO
+  name_fr: Provider country-based NGO
   category: '20000'
   acronym: null
 - code: '22501'
@@ -5311,19 +5316,19 @@ channels:
   category: '47000'
   acronym: AFoCO
 - code: '47116'
-  name_en: Integrated Framework for Trade-Related Technical Assistance to Least Developed
-    Countries
-  name_fr: Cadre intégré pour l'assistance technique liée au commerce en faveur des
-    pays les moins avancés
+  name_en: Enhanced Integrated Framework for Trade-Related Technical Assistance to
+    Least Developed Countries
+  name_fr: Cadre intégré renforcé pour l'assistance technique liée au commerce en
+    faveur des pays les moins avancés
   category: '47000'
-  acronym: IF
+  acronym: EIF
 - code: '47116'
-  name_en: Integrated Framework for Trade-Related Technical Assistance to Least Developed
-    Countries
-  name_fr: Cadre intégré pour l'assistance technique liée au commerce en faveur des
-    pays les moins avancés
+  name_en: Enhanced Integrated Framework for Trade-Related Technical Assistance to
+    Least Developed Countries
+  name_fr: Cadre intégré renforcé pour l'assistance technique liée au commerce en
+    faveur des pays les moins avancés
   category: '47000'
-  acronym: IF
+  acronym: EIF
 - code: '47117'
   name_en: New Partnership for Africa's Development
   name_fr: Nouveau Partenariat pour le développement de l’Afrique
@@ -6004,10 +6009,12 @@ agencies:
   donor_code: '1'
   acronym: BMF
 - code: '10'
-  name_en: Federal Ministry of Agriculture, Regions and Tourism
-  name_fr: Ministère fédéral de l'Agriculture, des Régions et du Tourisme
+  name_en: Federal Ministry of Agriculture, Forestry, Climate and Environmental Protection,
+    Regions and Water Management
+  name_fr: Ministère fédéral de l'agriculture, de la foresterie, de la protection
+    du climat et de l'environnement, des régions et de la gestion d’eau
   donor_code: '1'
-  acronym: BMLRT
+  acronym: BMLUK
 - code: '11'
   name_en: FM of Defense
   name_fr: Ministère fédéral de la défense
@@ -6034,17 +6041,15 @@ agencies:
   donor_code: '1'
   acronym: BMWFW
 - code: '16'
-  name_en: Federal Ministry of Education and Women's Affairs
-  name_fr: Ministère fédéral de l'éducation et des affaires des femmes
+  name_en: Federal Ministry of Education
+  name_fr: Ministère fédéral de l'éducation
   donor_code: '1'
-  acronym: BMBF
+  acronym: BMB
 - code: '17'
-  name_en: Federal Ministry of Climate Action, Environment, Energy, Mobility, Innovation
-    and Technology
-  name_fr: Ministère fédéral de l'Action climatique, de l'Environnement, de l'Energie,
-    de l'Innovation et de la Technologie
+  name_en: Federal Ministry of Innovation, Mobility and Infrastructure
+  name_fr: Ministère fédéral de l'innovation, de la mobilité et de l’infrastructure
   donor_code: '1'
-  acronym: BMK
+  acronym: BMIMI
 - code: '2'
   name_en: Various ministries
   name_fr: Ministères divers
@@ -6081,10 +6086,10 @@ agencies:
   donor_code: '1'
   acronym: ADA
 - code: '9'
-  name_en: FM of Education, Science and Research
-  name_fr: Ministère fédéral de l'Education, des Sciences et de la Recherche
+  name_en: Federal Ministry of Women's Affairs, Science and Research
+  name_fr: Ministère fédéral des affaires des femmes, des sciences et de la recherche
   donor_code: '1'
-  acronym: BMBWF
+  acronym: BMFWF
 - code: '98'
   name_en: Other Public Bodies
   name_fr: Autres agences publiques
@@ -7712,7 +7717,7 @@ agencies:
   acronym: CIDA
 - code: '10'
   name_en: Immigration, Refugees and Citizenship Canada
-  name_fr: Immigration, Refugés et Citoyenneté Canada
+  name_fr: Immigration, Refugiés et Citoyenneté Canada
   donor_code: '301'
   acronym: IRCC
 - code: '11'

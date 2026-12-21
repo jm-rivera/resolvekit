@@ -493,3 +493,100 @@ def test_discover_entities_filtered_incremental_admin_specific_vs_generic_parity
     assert _ALL_ADMIN1.issubset(specific_set)
     assert _ALL_ADMIN2.issubset(specific_set)
     assert _ALL_CITIES.issubset(specific_set)
+
+
+def test_transitive_country_queries_reach_admin5_with_no_admin4() -> None:
+    from ._stubs import StubGeoDcApiWithCallback
+
+    class TransitiveApi(StubGeoDcApiWithCallback):
+        supports_typed_descendants = True
+
+    api = TransitiveApi(
+        place_types=[f"AdministrativeArea{i}" for i in range(1, 6)],
+        geo_region_types=[],
+        root_children={"Country": ["country/CMR"]},
+        children_by_parent={("AdministrativeArea5", "country/CMR"): ["maroua"]},
+    )
+    result = discover_entities_filtered(
+        dc_api=api,
+        with_retries=noop_with_retries,
+        include_entity_types=["geo.admin5"],
+        include_relation_targets=False,
+    )
+    assert result == ["maroua"]
+
+
+def _recording_transitive_api(
+    *,
+    place_types: list[str],
+    children_by_parent: dict[tuple[str, str], list[str]],
+    admin_levels: dict[str, int] | None = None,
+):
+    from ._stubs import StubGeoDcApiWithCallback
+
+    class RecordingTransitiveApi(StubGeoDcApiWithCallback):
+        supports_typed_descendants = True
+
+        def __init__(self, **kwargs) -> None:
+            super().__init__(**kwargs)
+            self.requests: list[tuple[str, tuple[str, ...]]] = []
+
+        def get_places_by_parents(self, *, place_type, parent_places, **kwargs):
+            self.requests.append((place_type, tuple(parent_places)))
+            return super().get_places_by_parents(
+                place_type=place_type, parent_places=parent_places, **kwargs
+            )
+
+        def get_admin_levels(self, *, entity_ids, entity_types=None):
+            levels = admin_levels or {}
+            return {i: levels[i] for i in entity_ids if i in levels}
+
+    return RecordingTransitiveApi(
+        place_types=place_types,
+        geo_region_types=[],
+        root_children={"Country": ["country/USA"]},
+        children_by_parent=children_by_parent,
+    )
+
+
+def test_transitive_walk_scans_cities_once_from_countries() -> None:
+    api = _recording_transitive_api(
+        place_types=["AdministrativeArea1", "AdministrativeArea2", "City"],
+        children_by_parent={
+            ("AdministrativeArea1", "country/USA"): ["admin1/CA"],
+            ("AdministrativeArea2", "country/USA"): ["admin2/SF"],
+            ("City", "country/USA"): ["city/SanFrancisco"],
+        },
+    )
+    result = discover_entities_filtered(
+        dc_api=api,
+        with_retries=noop_with_retries,
+        include_entity_types=["geo.admin2", "geo.city"],
+        include_relation_targets=False,
+    )
+    assert set(result) == {"admin2/SF", "city/SanFrancisco"}
+    city_requests = [parents for kind, parents in api.requests if kind == "City"]
+    assert city_requests == [("country/USA",)]
+
+
+def test_transitive_generic_walk_tags_each_admin_by_depth() -> None:
+    api = _recording_transitive_api(
+        place_types=["AdministrativeArea"],
+        children_by_parent={
+            ("AdministrativeArea", "country/USA"): ["admin1/CA", "admin2/SF"],
+        },
+        admin_levels={"admin1/CA": 1, "admin2/SF": 2},
+    )
+    cap = EventCapture()
+    discover_entities_filtered_incremental(
+        dc_api=api,
+        with_retries=noop_with_retries,
+        include_entity_types=["geo.admin2"],
+        include_relation_targets=False,
+        emit_entities=cap.emit_entities,
+        emit_progress=cap.emit_progress,
+    )
+    assert [(unit, ids) for unit, ids, _meta in cap.entity_events()] == [
+        ("admin2", ["admin2/SF"])
+    ]
+    assert api.requests == [("AdministrativeArea", ("country/USA",))]

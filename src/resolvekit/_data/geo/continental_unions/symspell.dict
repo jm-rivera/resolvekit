@@ -59,7 +59,7 @@ committee	1
 common	1
 commonwealth	2
 commonwealth of nations	1
-countries	13
+countries	14
 dac	1
 developed	1
 developing	2
@@ -131,10 +131,12 @@ island	1
 landlocked	1
 landlocked developing countries	1
 ldc	1
+ldcs	1
 least	1
 least developed countries	1
 lic	1
 lldc	1
+lldcs	1
 lmic	1
 low	2
 low income countries	1
@@ -163,7 +165,7 @@ middle east, total	1
 n.a.t.o.	1
 nations	3
 nato	1
-non-dac	3
+non-dac	4
 non-dac countries	1
 non-dac members	1
 non-dac providers	1
@@ -181,9 +183,10 @@ oceania	1
 oceania (dac)	1
 oceania,	1
 oceania, total	1
-oecd	2
+oecd	3
 oecd dac	1
 oecd development assistance committee	1
+oecd non-dac countries	1
 of	16
 opec	1
 organisation	2

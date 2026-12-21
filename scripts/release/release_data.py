@@ -106,7 +106,10 @@ def _asset_name(module_id: str, local_filename: str) -> str:
 
 def _gzip_file(src: Path, dst: Path) -> None:
     """Gzip-compress *src* into *dst* using streaming to avoid loading into RAM."""
-    with src.open("rb") as f_in, gzip.open(dst, "wb") as f_out:
+    with (
+        src.open("rb") as f_in,
+        gzip.GzipFile(filename=str(dst), mode="wb", mtime=0, compresslevel=6) as f_out,
+    ):
         shutil.copyfileobj(f_in, f_out)
 
 
