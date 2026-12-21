@@ -333,6 +333,18 @@ _FileGeneration = tuple[int, int, int, int, int]
 _ArtifactGeneration = tuple[_FileGeneration, str | None]
 
 
+# Windows reports a symlink loop as ERROR_CANT_RESOLVE_FILENAME.
+_WINERROR_CANT_RESOLVE_FILENAME = 1921
+
+
+def _is_missing(exc: OSError) -> bool:
+    """Report a missing file, a broken path or a symlink loop, on any platform."""
+    return (
+        exc.errno in (errno.ENOENT, errno.ENOTDIR, errno.ELOOP)
+        or getattr(exc, "winerror", None) == _WINERROR_CANT_RESOLVE_FILENAME
+    )
+
+
 def _artifact_generation(path: Path) -> _ArtifactGeneration:
     """Track in-place edits even when ctime records only file creation."""
     info = path.stat()
@@ -426,7 +438,9 @@ class LoadedDataPack:
         for path, generation in self._artifact_generations:
             try:
                 current = _artifact_generation(path)
-            except (FileNotFoundError, NotADirectoryError) as exc:
+            except OSError as exc:
+                if not _is_missing(exc):
+                    raise
                 raise ValueError(f"Datapack artifact changed: {path}") from exc
             if current != generation:
                 raise ValueError(f"Datapack artifact changed: {path}")
@@ -583,7 +597,7 @@ class DataPackLoader:
             try:
                 generation = _artifact_generation(absolute_path)
             except OSError as exc:
-                if exc.errno not in (errno.ENOENT, errno.ENOTDIR, errno.ELOOP):
+                if not _is_missing(exc):
                     raise
                 raise FileNotFoundError(
                     f"Artifact '{artifact_type}' not found: {artifact_path}"
