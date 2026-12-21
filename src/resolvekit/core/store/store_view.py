@@ -61,14 +61,20 @@ class StoreView:
         value_norm: str,
         *,
         pack_filter: frozenset[str] | None = None,
+        user_only: bool = False,
     ) -> list[str]:
-        """Return entity IDs matching *system*/*value_norm*, deduped."""
+        """Return entity IDs matching *system*/*value_norm*, deduped.
+
+        With ``user_only``, keep only hits from user data (see
+        ``EntityStore.lookup_user_code``).
+        """
         seen: set[str] = set()
         result: list[str] = []
         for pack_id, store in self._stores:
             if pack_filter is not None and pack_id not in pack_filter:
                 continue
-            for eid in store.lookup_code(system, value_norm):
+            lookup = store.lookup_user_code if user_only else store.lookup_code
+            for eid in lookup(system, value_norm):
                 if eid not in seen:
                     seen.add(eid)
                     result.append(eid)

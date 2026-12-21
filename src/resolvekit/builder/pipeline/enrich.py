@@ -50,6 +50,7 @@ from resolvekit.builder.pipeline.contribution import (
 from resolvekit.builder.pipeline.geo_staging import canonical_staging_db
 from resolvekit.builder.sqlite import rebuild_fts
 from resolvekit.builder.sqlite.context import connect_sqlite, transaction
+from resolvekit.builder.un_geography import build_un_geography_contribution
 from resolvekit.core.util.normalization import TextNormalizer
 
 if TYPE_CHECKING:
@@ -70,6 +71,44 @@ _ZERO_DELTAS: dict[str, int] = {
 }
 
 
+def _country_code_supplements(db_path: Path) -> GraphContribution:
+    """Fill ISO gaps before CLDR, group and containment lookups.
+
+    Data Commons omits some current ISO 3166-1 codes and the former
+    alpha-3 codes recorded in ISO 3166-3. Never overwrite upstream codes.
+    """
+    codes = {
+        "country/ALA": {"iso2": "AX", "iso3": "ALA", "iso_numeric": "248"},
+        "country/BES": {"iso2": "BQ"},
+        "country/CUW": {"iso2": "CW"},
+        "country/SSD": {"iso2": "SS"},
+        "country/CSK": {"iso3": "CSK"},
+        "country/DDR": {"iso3": "DDR"},
+        "country/YUG": {"iso3": "YUG"},
+    }
+    with connect_sqlite(db_path) as conn:
+        countries = {
+            row[0]
+            for row in conn.execute(
+                "SELECT entity_id FROM entities WHERE entity_type = ?",
+                (COUNTRY_ENTITY_TYPE,),
+            )
+        }
+    return GraphContribution(
+        codes=[
+            {
+                "entity_id": eid,
+                "system": system,
+                "value": value,
+                "value_norm": value.casefold(),
+            }
+            for eid, systems in codes.items()
+            if eid in countries
+            for system, value in systems.items()
+        ]
+    )
+
+
 def _build_multilingual_names_contribution(db_path: Path) -> GraphContribution:
     """Add multilingual country names from CLDR (en/es/fr/ru/zh/ar + extras).
 
@@ -80,8 +119,8 @@ def _build_multilingual_names_contribution(db_path: Path) -> GraphContribution:
     with the name rows; the pipeline writes them via ``apply_contribution``.
     """
     # Import the leaf module directly to avoid loading the calibration
-    # adapters package umbrella, which pulls gecko in via synthetic.py.
-    # geo builds with the `data` extra (no `calibration`) would otherwise
+    # adapters package umbrella, which pulls in NumPy and pandas via synthetic.py.
+    # Geo builds with the `data` extra (no `calibration`) would otherwise
     # fail with ModuleNotFoundError at this import.
     from resolvekit.calibration.adapters.multilingual_names import (
         generate_name_rows,
@@ -302,13 +341,15 @@ def _build_region_filter_contribution(db_path: Path) -> GraphContribution:
 # shared store (after ``build_data``) then trigger a re-package pass.
 _ENRICHERS: dict[str, list[EnricherFn]] = {
     COUNTRY_ENTITY_TYPE: [
+        _country_code_supplements,
+        build_un_geography_contribution,
+        build_entity_validity_contribution,
         build_formal_name_contribution,
         _build_multilingual_names_contribution,
         _build_st_aliases_contribution,
         build_group_contribution,
         build_containment_contribution,
         build_geonames_country_aliases_contribution,
-        build_entity_validity_contribution,
     ],
     REGION_ENTITY_TYPE: [
         _build_region_aliases_contribution,

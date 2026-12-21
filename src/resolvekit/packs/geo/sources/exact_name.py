@@ -9,7 +9,12 @@ from resolvekit.core.model import (
     ReasonCode,
 )
 from resolvekit.packs.geo._specificity import geo_candidate_ordering_key
-from resolvekit.packs.geo.sources._short_input import short_input_blocked
+from resolvekit.packs.geo.constraints.redirects import name_redirects, prefer_active
+from resolvekit.packs.geo.constraints.type_constraint import GeoTypeConstraint
+from resolvekit.packs.geo.sources._short_input import (
+    is_degenerate_token,
+    short_input_blocked,
+)
 
 
 class GeoExactNameSource(CandidateSource):
@@ -39,6 +44,21 @@ class GeoExactNameSource(CandidateSource):
         # this single boolean. Gating both paths together prevents canonical
         # matches from hiding alias matches.
         gated = short_input_blocked(raw_text, text_norm, ctx.context)
+        # A caller supplying a local tier and a parent can distinguish
+        # short place names such as Ndu from unscoped code-like text.
+        if (
+            gated
+            and ctx.context.parent_ids
+            and ctx.context.entity_types
+            and any(
+                t.startswith("geo.admin") or t == "geo.city"
+                for t in ctx.context.entity_types
+            )
+            and 2 <= len(raw_text.strip()) <= 3
+            and raw_text.strip().isalpha()
+            and not is_degenerate_token(raw_text)
+        ):
+            gated = False
 
         # 1. Merge canonical + alias by entity_id; canonical wins on collision.
         #    dict[entity_id -> (name_kind, raw_score, matched_field)]
@@ -61,6 +81,25 @@ class GeoExactNameSource(CandidateSource):
         # 2. Hydrate via the LRU-cached get_entity. Tiny id sets; warms the cache
         #    the downstream GeoFeatureExtractor reads from.
         records = {eid: ctx.store.get_entity(eid) for eid in merged}
+
+        # Prefer the active owner only when both IDs match this exact name.
+        # Retain ID/code access, partial installs and explicitly scoped lookups.
+        scope = ctx.context
+        if len(merged) > 1 and prefer_active(scope):
+            redirects = name_redirects()
+            allowed = (
+                GeoTypeConstraint().acceptable_types(scope.entity_types)
+                if scope.entity_types
+                else None
+            )
+            for old in list(merged):
+                target = redirects.get(old)
+                if target and target in merged:
+                    active = records.get(target)
+                    if active is not None and (
+                        not allowed or active.entity_type in allowed
+                    ):
+                        del merged[old]
 
         # 3. Sort the id set BEFORE the budget cap. Type-specificity first:
         #    geo.country (rank 0) precedes admin/city (rank 99) regardless of

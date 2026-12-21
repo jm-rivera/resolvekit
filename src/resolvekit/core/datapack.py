@@ -414,7 +414,9 @@ class DataPackLoader:
                     )
 
         # Optional: validate checksums
-        if self._validate_checksums and metadata.checksums:
+        if self._validate_checksums and (
+            metadata.checksums or metadata.remote_artifacts
+        ):
             self._validate_artifact_checksums(effective_path, metadata)
 
         return LoadedDataPack(metadata=metadata, base_path=effective_path)
@@ -455,15 +457,20 @@ class DataPackLoader:
                 }
             )
 
-        from resolvekit.core.remote import _chunked_sha256
+        from resolvekit.core.remote import _chunked_sha256, _file_digest
 
         for artifact_type, expected_hash in expected.items():
             path = checksum_targets.get(artifact_type)
             if path is None or not path.exists():
                 continue
 
-            actual_hash = _chunked_sha256(path)
-            if actual_hash != expected_hash:
+            # Remote artifacts reuse the digest ``ensure_datapack_ready`` just
+            # verified (in-process record or sidecar) instead of hashing again.
+            if metadata.distribution == "remote":
+                actual_hash = _file_digest(path, expected=expected_hash)
+            else:
+                actual_hash = _chunked_sha256(path)
+            if actual_hash != expected_hash.lower():
                 raise ValueError(
                     f"Checksum mismatch for {artifact_type}: "
                     f"expected {expected_hash}, got {actual_hash}"

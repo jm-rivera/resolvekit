@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import random
 
+import numpy as np
+import pandas as pd
 import pytest
 
 from resolvekit.calibration.adapters.synthetic import (
     _drop_word,
+    _edit_characters,
     _reorder_words,
     _truncate_word,
     synthetic_generate_geo_pairs,
@@ -15,6 +18,49 @@ from resolvekit.calibration.adapters.synthetic import (
 )
 from resolvekit.core.model.entity import EntityRecord, NameRecord
 from tests.conftest import MockEntityStore
+
+
+def test_character_edits_preserve_gecko_064_seeded_queries() -> None:
+    names = pd.Series(
+        [
+            "Montréal",
+            "Türkiye",
+            "São Tomé",
+            "New Zealand",
+            "France",
+            "AAAAAA",
+            "Côte d'Ivoire",
+            "Guyana",
+            "Düsseldorf",
+        ],
+        index=[2, 4, 7, 9, 10, 14, 18, 22, 32],
+    )
+    rng = np.random.default_rng(42)
+    edited = _edit_characters(names, rng)
+    assert edited.index.equals(names.index)
+    assert edited.tolist() == [
+        "Moontréal",
+        "Türekiye",
+        "SãoT omé",
+        "NewrZealand",
+        "Farnce",
+        "tAAAAAA",
+        "Côte d'Ivire",
+        "Gubana",
+        "Düseldorf",
+    ]
+    assert _edit_characters(names.iloc[:0], rng).empty
+    assert _edit_characters(edited, rng).tolist() == [
+        "hoontréal",
+        "Türekye",
+        "São omé",
+        "NewrZeland",
+        "France",
+        "tAAkAAA",
+        "Côze d'Ivire",
+        "Gbuana",
+        "Düseldmorf",
+    ]
 
 
 def _make_store(

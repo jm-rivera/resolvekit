@@ -4,7 +4,7 @@ resolvekit is an offline-first library for resolving messy place and organizatio
 
 Buckets are versions, not dates. Items move between buckets as beta feedback comes in — [issues](https://github.com/jm-rivera/resolvekit/issues) are the right place to push on priorities.
 
-*Last updated alongside the 0.1.4 release (June 2026).*
+*Data coverage updated for the December 2026 release candidate.*
 
 ## Now (0.1)
 
@@ -19,7 +19,7 @@ Resolution and lookup:
 
 Entity data:
 
-- Geo, bundled in the wheel: countries (239 entities), regions, continents, continental unions.
+- Geo, bundled in the wheel: countries (260 entities), regions, continents, continental unions.
 - Geo, remote on demand: admin1 through admin5 and cities, fetched from the pinned data release.
 - Org, all bundled: providers, lenders, political parties, companies, governments, data sources.
 
@@ -28,7 +28,7 @@ Codes and output:
 - 50+ country code systems per entity, including ISO 3166-1 alpha-2/alpha-3/numeric, M49, FIPS 10-4, Wikidata QID, DCID, IOC, ITU, UN numeric, and 40+ national-library authority IDs.
 - Output pivot grammar: `name`, `name:fr`, `name:zh:Hant`, plus computed properties iso2/iso3/numeric/name/flag/continent/aliases.
 - `configure(default_to=)` and `to()` set a resolver-wide or call-scoped output spec with a fallback chain and on-missing policy.
-- Bundled country names in 10 languages: en, fr, es, de, ru, ja, it, pt, zh, ar.
+- Bundled country names in 11 languages: en, fr, es, de, ru, ja, it, pt, zh, ar, sw.
 
 Graph and groups:
 
@@ -64,7 +64,7 @@ Multilingual country names:
 - Expand CLDR territory names from 10 to 20–30 locales (hi, ko, tr, nl, pl, sv, cs, hu, th, vi, bn, uk, …).
 - Add Wikidata non-English alt-labels for countries (de/es/fr/ru/zh/ar) — the largest single lever on the multilingual benchmark score.
 - Add ru/zh/ar to the multilingual benchmark — prerequisite for measuring progress on the three unvalidated UN languages.
-- Verify and document `to=name:lang` against the 10 bundled languages, and wire input-language hints into scoring.
+- Verify and document `to=name:lang` against the 11 bundled languages, and wire input-language hints into scoring.
 
 Highest-leverage deferred items:
 
