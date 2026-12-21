@@ -62,7 +62,7 @@ class GroupAPI:
             as_of: Reference date for membership lookup. Defaults to today.
             as_codes: When None, returns sorted entity_ids.  Pass a code system
                 name (e.g. ``"iso3"``) to return code values instead.
-            resolve_fn: ``Resolver.resolve`` bound method injected by the facade.
+            resolve_fn: Raw label lookup borrowed from the current operation.
 
         Raises:
             UnknownCodeSystemError: If as_codes is not a recognized code system.
@@ -122,7 +122,7 @@ class GroupAPI:
             country: Country name, code, or entity ID.
             group: Group name, abbreviation, or entity ID.
             as_of: Reference date. Defaults to today.
-            resolve_fn: ``Resolver.resolve`` bound method injected by the facade.
+            resolve_fn: Raw label lookup borrowed from the current operation.
 
         Returns:
             True if the country is a member of the group on the reference date.
@@ -186,7 +186,10 @@ class GroupAPI:
         exactly one entity whose type is in its pack's group_entity_types,
         and that group candidate is at rank 1 or 2.
         """
-        if not result.is_ambiguous:
+        if (
+            not result.is_ambiguous
+            or ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in result.reasons
+        ):
             return result
         if len(result.candidates) < 2:
             return result

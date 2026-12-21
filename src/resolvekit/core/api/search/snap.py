@@ -13,6 +13,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from resolvekit.core.api.output_spec import UNSET, apply_output
+from resolvekit.core.errors import _resolution_error
+from resolvekit.core.model import ResolutionStatus
 from resolvekit.core.model.entity_attributes import dispatch_pivot
 
 if TYPE_CHECKING:
@@ -46,7 +48,10 @@ def _resolve_candidate_to_id(resolver: Resolver, candidate: str) -> str | None:
     """
     if "/" in candidate:
         return candidate
-    return resolver.resolve_id(candidate, on_ambiguous="null")
+    result = resolver._resolve_label(candidate)
+    if result.status == ResolutionStatus.ERROR:
+        raise _resolution_error(candidate, result)
+    return result.entity_id if result.is_resolved else None
 
 
 def _snap_dispatch(

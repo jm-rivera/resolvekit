@@ -446,7 +446,7 @@ def test_augment_keeps_selected_bases_and_overlays_through_row_intake(
 
 @pytest.mark.parametrize("cache", [True, False])
 @pytest.mark.parametrize("private_base", [False, True])
-def test_parent_close_during_intake_preserves_cache_hit_only(
+def test_parent_close_during_intake_preserves_admitted_augmentation(
     tmp_path, monkeypatch, cache, private_base
 ):
     monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))
@@ -467,16 +467,12 @@ def test_parent_close_during_intake_preserves_cache_hit_only(
                 parent.close()
                 yield from rows
 
-        if cache:
-            with parent.augment(
-                ClosingRows(), link_on=["sku"], add_aliases="alias"
-            ) as child:
-                assert child.resolve_id("Sunbird") == "custom/0"
-        else:
+        with parent.augment(
+            ClosingRows(), link_on=["sku"], add_aliases="alias", cache=cache
+        ) as child:
+            assert child.resolve_id("Sunbird") == "custom/0"
             with pytest.raises(RuntimeError, match="closed"):
-                parent.augment(
-                    ClosingRows(), link_on=["sku"], add_aliases="alias", cache=False
-                )
+                parent.augment(rows, link_on=["sku"], add_aliases="alias")
 
 
 @pytest.mark.parametrize("cache", [True, False])

@@ -47,7 +47,7 @@ def test_bulk_fixed_country_name_context_obeys_each_row_deadline():
 
 def test_bulk_retries_timed_out_country_name_before_reusing_context(monkeypatch):
     with Resolver.auto(warm=False, default_timeout=10.0) as resolver:
-        original_resolve = resolver.resolve
+        original_resolve = resolver._resolve_label
         country_lookups = []
 
         def resolve_country(text, **kwargs):
@@ -58,7 +58,7 @@ def test_bulk_retries_timed_out_country_name_before_reusing_context(monkeypatch)
                 )
             return original_resolve(text, **kwargs)
 
-        monkeypatch.setattr(resolver, "resolve", resolve_country)
+        monkeypatch.setattr(resolver, "_resolve_label", resolve_country)
         bulk = resolver.bulk(
             values=["Canada", "Canada", "Canada"],
             context={"country": "Canada", "entity_types": {"geo.country"}},

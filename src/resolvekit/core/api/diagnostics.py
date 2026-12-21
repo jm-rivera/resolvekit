@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from resolvekit.core.api.entities.relations import unresolved_relations
+from resolvekit.core.api.query.operation import Operation
 
 if TYPE_CHECKING:
     from resolvekit.core.api.cache import CacheInfo
@@ -87,11 +88,10 @@ class _DiagnosticsNamespace:
         Raises:
             RuntimeError: If the resolver has been closed.
         """
-        from resolvekit.core.api.search.inspect import _run_inspection
+        with Operation(self._resolver):
+            from resolvekit.core.api.search.inspect import _run_inspection
 
-        if self._resolver._closed:
-            raise RuntimeError("Resolver has been closed")
-        return _run_inspection(resolver=self._resolver, text=text, domain=domain)
+            return _run_inspection(resolver=self._resolver, text=text, domain=domain)
 
     def search(
         self,
@@ -121,9 +121,10 @@ class _DiagnosticsNamespace:
         Raises:
             RuntimeError: If the resolver has been closed.
         """
-        return self._resolver._search_internal(
-            text, top_k=top_k, domain=domain, context=context
-        )
+        with Operation(self._resolver):
+            return self._resolver._search_internal(
+                text, top_k=top_k, domain=domain, context=context
+            )
 
     def unresolved_relations(
         self,
@@ -156,10 +157,9 @@ class _DiagnosticsNamespace:
             AmbiguousResolutionError: String *entity_or_id* matches >1 entity.
             RuntimeError: If the resolver has been closed.
         """
-        if self._resolver._closed:
-            raise RuntimeError("Resolver has been closed")
 
-        entity = self._resolver._resolve_entity_arg(entity_or_id)
-        return unresolved_relations(
-            entity, runner=self._resolver._runner, relation=relation
-        )
+        with Operation(self._resolver):
+            entity = self._resolver._resolve_entity_arg(entity_or_id)
+            return unresolved_relations(
+                entity, runner=self._resolver._runner, relation=relation
+            )

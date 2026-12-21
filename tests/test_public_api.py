@@ -201,6 +201,7 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "resume",
     ),
     "resolvekit.extensions": (
+        "CandidateEvidence",
         "CandidateSource",
         "Constraint",
         "ConstraintRole",
@@ -209,6 +210,7 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "FeatureExtractor",
         "FeatureVector",
         "FeaturesV1",
+        "GenerationContext",
         "MatchTier",
         "Scorer",
         "TraceSink",

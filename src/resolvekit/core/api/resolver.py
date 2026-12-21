@@ -33,6 +33,7 @@ from resolvekit.capabilities import (
     ConfidenceThreshold,
     DefaultMatching,
     ResolverProfile,
+    SourceCapability,
 )
 from resolvekit.capabilities._compiler import CompiledCapabilities, freeze_capabilities
 from resolvekit.core.api._pivot import pivot_entities, validate_scalar_pivot
@@ -64,6 +65,7 @@ from resolvekit.core.api.query.codes import (
 )
 from resolvekit.core.api.query.context import _normalize_domain, coerce_context
 from resolvekit.core.api.query.flow import ResolveFlow
+from resolvekit.core.api.query.operation import Operation
 from resolvekit.core.api.query.prepare import QueryPreparer
 from resolvekit.core.api.resolver_spec import (
     DEFAULT_CACHE_SIZE,
@@ -199,6 +201,18 @@ assert ResolutionContext.model_config.get("frozen", False), (
 # here so existing importers of resolvekit.core.api.resolver.ExplainedResolution
 # continue to work without change.
 __all__ = ["ExplainedResolution", "Resolver"]
+
+
+_resolvers: "weakref.WeakSet[Resolver]" = weakref.WeakSet()
+
+
+def _reset_resolvers_after_fork() -> None:
+    for resolver in list(_resolvers):
+        resolver._reset_after_fork()
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_reset_resolvers_after_fork)
 
 
 class _MatchingOptions(TypedDict, total=False):
@@ -368,7 +382,6 @@ class Resolver:
         self._directories: list[SharedDirectory] = []
         self._leases = ExitStack()
         self._readers: tuple[SQLiteEntityStore, ...] = ()
-        self._owner_pid = os.getpid()
         self._warm_lock = threading.RLock()
         self._pack_profiles = pack_profiles or {}
         self._max_query_length = max_query_length
@@ -398,6 +411,8 @@ class Resolver:
         # Apply confidence_threshold override to all loaded pack decision policies.
         if confidence_threshold is not None:
             self._apply_confidence_threshold_override(confidence_threshold)
+        self._call_lock = threading.Lock()
+        self._active_calls = 0
         self._closed = False
         self._query_cache: _QueryCache | None = (
             _QueryCache(maxsize=cache_size) if cache_size > 0 else None
@@ -452,8 +467,18 @@ class Resolver:
             default_output_spec=self._output_spec,
         )
 
+        _resolvers.add(self)
         if warm:
             self._start_background_warmup()
+
+    def _reset_after_fork(self) -> None:
+        # Only the forking thread survives, so inherited locks may never be
+        # released and other threads' operations will never finish.
+        self._call_lock = threading.Lock()
+        self._warm_lock = threading.RLock()
+        self._active_calls = 0
+        if self._query_cache is not None:
+            self._query_cache.reset_after_fork()
 
     def _start_background_warmup(self) -> None:
         """Start lazy index builds once the resolver is ready for use."""
@@ -502,15 +527,28 @@ class Resolver:
         Closes all stores owned by the underlying runner and evicts their
         automaton-cache entries so stores can be GC'd after close.
         Safe to call multiple times (idempotent).
-        After close(), calling resolve() raises RuntimeError.
+        New queries raise RuntimeError as soon as close is requested. An
+        already admitted query, including all of its rows or spans, retains
+        the runtime until it finishes. A query blocked on an exhausted
+        connection pool is cancelled so a borrowed iterator cannot stall
+        shutdown. The last caller performs cleanup.
+
+        A forked child can query and close an inherited resolver. Closing it
+        there releases the child's connections and keeps the parent's files.
         """
-        if self._owner_pid != os.getpid():
-            self._closed = True
-            return  # Do not acquire inherited locks or delete the parent's files.
-        with self._warm_lock:
+        with self._call_lock:
             if self._closed:
                 return
             self._closed = True
+            active = self._active_calls
+        for reader in self._readers:
+            reader.stop_waiting()
+        # Warm-up and query callbacks can depend on one another. The last
+        # operation owns cleanup, so close never waits for application code.
+        if not active:
+            self._close_runtime()
+
+    def _close_runtime(self) -> None:
         # Evict automaton-cache entries for every store this resolver owns
         # so the module-level cache does not strong-ref stores indefinitely.
         import contextlib
@@ -553,11 +591,7 @@ class Resolver:
             self._warm_runner(runner_warm)
 
     def _warm_runner(self, runner_warm: Callable[[], None]) -> None:
-        if self._owner_pid != os.getpid():
-            raise RuntimeError("Open a new resolver after fork")
-        with self._warm_lock:
-            if self._closed:
-                raise RuntimeError("Resolver has been closed")
+        with Operation(self), self._warm_lock:
             runner_warm()
 
     def __enter__(self) -> "Resolver":
@@ -590,8 +624,6 @@ class Resolver:
         context: ResolutionContext | None = None,
     ) -> list[CandidateSummary]:
         """Internal search implementation delegated to by ``diagnostics.search``."""
-        if self._closed:
-            raise RuntimeError("Resolver has been closed")
         from resolvekit.core.api.search.ranked import ranked_search
 
         return ranked_search(
@@ -601,6 +633,25 @@ class Resolver:
             top_k=top_k,
             domain=domain,
             context=context,
+        )
+
+    def _resolve_label(
+        self,
+        text: str,
+        *,
+        context: ResolutionContext | None = None,
+        timeout: float | None = None,
+    ) -> ResolutionResult:
+        """Resolve a nested label using the outer operation's admission."""
+        value = coerce_lookup_input(text)
+        if value is None:
+            return self._invalid_query_result(ReasonCode.INVALID_QUERY)
+        return self._resolve_inner(
+            value,
+            normalized_domain=None,
+            context=context,
+            include_entity=False,
+            timeout=self._lookup_timeout(timeout),
         )
 
     def _resolve_one(
@@ -821,14 +872,13 @@ class Resolver:
             UnknownCodeSystemError: If as_codes is not a recognized code system.
             RuntimeError: If the resolver has been closed.
         """
-        if self._closed:
-            raise RuntimeError("Resolver has been closed")
-        return self._group_api.members_of(
-            group,
-            as_of=_coerce_as_of(as_of),
-            as_codes=as_codes,
-            resolve_fn=self.resolve,  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
-        )
+        with Operation(self):
+            return self._group_api.members_of(
+                group,
+                as_of=_coerce_as_of(as_of),
+                as_codes=as_codes,
+                resolve_fn=self._resolve_label,
+            )
 
     def is_member(
         self,
@@ -859,14 +909,13 @@ class Resolver:
                 tell" vs. "it does not exist").
             RuntimeError: If the resolver has been closed.
         """
-        if self._closed:
-            raise RuntimeError("Resolver has been closed")
-        return self._group_api.is_member(
-            country,
-            group,
-            as_of=_coerce_as_of(as_of),
-            resolve_fn=self.resolve,  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
-        )
+        with Operation(self):
+            return self._group_api.is_member(
+                country,
+                group,
+                as_of=_coerce_as_of(as_of),
+                resolve_fn=self._resolve_label,
+            )
 
     def known_groups(self) -> list[str]:
         """Return canonical names of all queryable group entities, sorted.
@@ -881,9 +930,8 @@ class Resolver:
         Raises:
             RuntimeError: If the resolver has been closed.
         """
-        if self._closed:
-            raise RuntimeError("Resolver has been closed")
-        return self._group_api.known_groups()
+        with Operation(self):
+            return self._group_api.known_groups()
 
     def __repr__(self) -> str:
         domains = self.domains
@@ -955,22 +1003,22 @@ class Resolver:
         ``[*resolver.capabilities, extra]`` to keep the current declarations.
         Close the returned resolver explicitly or use it as a context manager.
         """
-        if self._closed:
-            raise RuntimeError("Resolver has been closed")
-        if not self._selection.bases or self._compiled is None:
-            raise ValueError("A variant requires a resolver loaded from data")
-        with self._reserve_files():
+        with Operation(self), self._reserve_files():
+            if not self._selection.bases or self._compiled is None:
+                raise ValueError("A variant requires a resolver loaded from data")
             options = self._open_options()
             options.pop("confidence_threshold", None)
             options["capabilities"] = freeze_capabilities(capabilities)
             return self._reopen(self._selection, options)
 
     @classmethod
-    def from_bundle(cls, path: str | Path) -> "Resolver":
+    def from_bundle(
+        cls, path: str | Path, *, extensions: Sequence[SourceCapability] | None = None
+    ) -> "Resolver":
         """Open an exported, verified catalogue locally without discovery."""
         from resolvekit.core.catalogue import open_bundle
 
-        return open_bundle(cls, path)
+        return open_bundle(cls, path, extensions=extensions)
 
     @classmethod
     def from_spec(
@@ -978,6 +1026,7 @@ class Resolver:
         spec: ResolverSpec | Mapping[str, object],
         *,
         inputs: Mapping[str, object] | None = None,
+        extensions: Sequence[SourceCapability] | None = None,
         trace: bool | TraceSink | None = None,
         normalizer: TextNormalizer | None = None,
         sqlite_tuning: SQLiteTuning | None = None,
@@ -986,6 +1035,7 @@ class Resolver:
         """Open a resolver from validated configuration or a mapping.
 
         ``inputs`` supplies named tables for a record source or ordered overlays.
+        ``extensions`` supplies trusted source bindings for serialized declarations.
         ``trace`` overrides the spec's trace setting when supplied. Pass a
         custom ``normalizer``, ``sqlite_tuning``, or ``sentinel_blocklist``
         here and use ``sentinel_blocklist=None`` to disable the default blocklist.
@@ -1008,8 +1058,13 @@ class Resolver:
             "on_missing": spec.on_missing,
             "warm": spec.warm,
         }
+        from resolvekit.capabilities._wire import bind_capabilities
+
+        selection = bind_capabilities(
+            spec.capabilities or (), extensions if extensions is not None else ()
+        )
         if spec.capabilities is not None:
-            options["capabilities"] = spec.capabilities
+            options["capabilities"] = selection
 
         def open_base() -> Resolver:
             domains = list(spec.domains) if spec.domains is not None else None
@@ -1420,22 +1475,21 @@ class Resolver:
             AmbiguousResolutionError: If the lookup matches multiple entities.
             RuntimeError: If the resolver has been closed.
         """
-        if self._closed:
-            raise RuntimeError("Resolver has been closed")
-        from resolvekit.core.api.entities.lookup import _entity_dispatch
+        with Operation(self):
+            from resolvekit.core.api.entities.lookup import _entity_dispatch
 
-        return _entity_dispatch(
-            resolver=self,
-            text_or_id=text_or_id,
-            alpha_2=alpha_2,
-            alpha_3=alpha_3,
-            numeric=numeric,
-            iso2=iso2,
-            iso3=iso3,
-            dcid=dcid,
-            domain=domain,
-            code_kwargs=code_kwargs,
-        )
+            return _entity_dispatch(
+                resolver=self,
+                text_or_id=text_or_id,
+                alpha_2=alpha_2,
+                alpha_3=alpha_3,
+                numeric=numeric,
+                iso2=iso2,
+                iso3=iso3,
+                dcid=dcid,
+                domain=domain,
+                code_kwargs=code_kwargs,
+            )
 
     # Non-scalar KNOWN_PIVOTS that return a list rather than a scalar string;
     # related(to=) must reject these to keep the list[str | None] annotation honest.
@@ -1493,42 +1547,45 @@ class Resolver:
             UnknownCodeSystemError: *to* is unknown or non-scalar.
             RuntimeError: Resolver is closed.
         """
-        if self._closed:
-            raise RuntimeError("Resolver has been closed")
 
-        # Validate to= as a scalar pivot before doing any work.
-        if to is not None:
-            scalar_pivots = KNOWN_PIVOTS - self._NON_SCALAR_PIVOTS
-            if to in self._NON_SCALAR_PIVOTS:
-                available = sorted(self._runner.available_code_systems | scalar_pivots)
-                raise UnknownCodeSystemError(
-                    to,
-                    available,
-                    hint=f"{to!r} returns a list, not a scalar; available scalars: {available}",
-                )
-            # name / name:<lang|kind>[:<script>] tokens are always scalar (str | None).
-            # parse_name_grammar validates the grammar and raises UnknownOutputError
-            # on malformed tokens — let that propagate as-is.
-            _is_name_token = to == "name" or to.startswith("name:")
-            if _is_name_token:
-                parse_name_grammar(to)  # raises UnknownOutputError on bad grammar
-            elif (
-                to not in scalar_pivots
-                and to not in self._runner.available_code_systems
-            ):
-                available = sorted(self._runner.available_code_systems | scalar_pivots)
-                raise UnknownCodeSystemError(to, available)
+        with Operation(self):
+            # Validate to= as a scalar pivot before doing any work.
+            if to is not None:
+                scalar_pivots = KNOWN_PIVOTS - self._NON_SCALAR_PIVOTS
+                if to in self._NON_SCALAR_PIVOTS:
+                    available = sorted(
+                        self._runner.available_code_systems | scalar_pivots
+                    )
+                    raise UnknownCodeSystemError(
+                        to,
+                        available,
+                        hint=f"{to!r} returns a list, not a scalar; available scalars: {available}",
+                    )
+                # name / name:<lang|kind>[:<script>] tokens are always scalar (str | None).
+                # parse_name_grammar validates the grammar and raises UnknownOutputError
+                # on malformed tokens — let that propagate as-is.
+                _is_name_token = to == "name" or to.startswith("name:")
+                if _is_name_token:
+                    parse_name_grammar(to)  # raises UnknownOutputError on bad grammar
+                elif (
+                    to not in scalar_pivots
+                    and to not in self._runner.available_code_systems
+                ):
+                    available = sorted(
+                        self._runner.available_code_systems | scalar_pivots
+                    )
+                    raise UnknownCodeSystemError(to, available)
 
-        entity = self._resolve_entity_arg(entity_or_id)
+            entity = self._resolve_entity_arg(entity_or_id)
 
-        as_of_date = _coerce_as_of(as_of)
-        records = related_entities(
-            entity, runner=self._runner, relation=relation, as_of=as_of_date
-        )
-        if to is None:
-            return records
+            as_of_date = _coerce_as_of(as_of)
+            records = related_entities(
+                entity, runner=self._runner, relation=relation, as_of=as_of_date
+            )
+            if to is None:
+                return records
 
-        return pivot_entities(records, to)
+            return pivot_entities(records, to)
 
     # Entity types that identify canonical geographic hierarchy nodes.
     # ``geo.subregion`` covers UN M.49 sub-regions; ``geo.continent`` covers continents.
@@ -1624,50 +1681,50 @@ class Resolver:
             >>> r.within("Europe", entity_type="geo.country")              # EntityRecords
             >>> r.within("Eastern Africa", entity_type="geo.country", to="iso3")
         """
-        if self._closed:
-            raise RuntimeError("Resolver has been closed")
 
-        # Validate to= as a scalar pivot before doing any work.
-        if to is not None:
-            validate_scalar_pivot(
-                to, available_code_systems=self._runner.available_code_systems
+        with Operation(self):
+            # Validate to= as a scalar pivot before doing any work.
+            if to is not None:
+                validate_scalar_pivot(
+                    to, available_code_systems=self._runner.available_code_systems
+                )
+
+            as_of = _coerce_as_of(as_of)
+            container_entity = self._resolve_container(container)
+
+            # Normalize entity_type to frozenset for the collaborator.
+            entity_type_set: frozenset[str] | None = None
+            if entity_type is not None:
+                if isinstance(entity_type, str):
+                    entity_type_set = frozenset({entity_type})
+                else:
+                    entity_type_set = frozenset(entity_type)
+
+            geographic = container_entity.entity_type in {
+                "geo.continent",
+                "geo.subregion",
+            }
+            countries_only = entity_type_set == {"geo.country"}
+            records = self._containment_api.within(
+                container_id=container_entity.entity_id,
+                # M.49 countries are geographic leaves. Administrative links
+                # (e.g. Guam -> USA) would put territories in two subregions.
+                stop_at="geo.country" if geographic and countries_only else None,
+                exclude_nested_countries=geographic and not countries_only,
+                entity_type=entity_type_set,
+                recursive=recursive,
+                max_depth=max_depth,
+                as_of=as_of,
             )
 
-        as_of = _coerce_as_of(as_of)
-        container_entity = self._resolve_container(container)
+            if to is None:
+                return records
 
-        # Normalize entity_type to frozenset for the collaborator.
-        entity_type_set: frozenset[str] | None = None
-        if entity_type is not None:
-            if isinstance(entity_type, str):
-                entity_type_set = frozenset({entity_type})
-            else:
-                entity_type_set = frozenset(entity_type)
-
-        geographic = container_entity.entity_type in {"geo.continent", "geo.subregion"}
-        countries_only = entity_type_set == {"geo.country"}
-        records = self._containment_api.within(
-            container_id=container_entity.entity_id,
-            # M.49 countries are geographic leaves. Administrative links
-            # (e.g. Guam -> USA) would put territories in two subregions.
-            stop_at="geo.country" if geographic and countries_only else None,
-            exclude_nested_countries=geographic and not countries_only,
-            entity_type=entity_type_set,
-            recursive=recursive,
-            max_depth=max_depth,
-            as_of=as_of,
-        )
-
-        if to is None:
-            return records
-
-        return pivot_entities(records, to)
+            return pivot_entities(records, to)
 
     def _validate_lookup_options(
         self, domain: str | list[str] | None, from_system: str | None
     ) -> frozenset[str] | None:
-        if self._closed:
-            raise RuntimeError("Resolver has been closed")
         if domain is None and from_system is None:
             return None
         domains = _normalize_domain(domain)
@@ -1711,53 +1768,56 @@ class Resolver:
         on_detailed: Callable[[Query, PipelineResult], None] | None = None,
         trace_sink: TraceSink | None = None,
     ) -> ResolutionResult:
-        domains = self._validate_lookup_options(domain, from_system)
-        effective_timeout = self._lookup_timeout(timeout)
-        deadline = (
-            time.monotonic() + effective_timeout
-            if effective_timeout is not None
-            else None
-        )
-        try:
-            value = coerce_lookup_input(text)
-            reason = (
-                ReasonCode.INVALID_INPUT_TYPE
-                if text is None
-                else ReasonCode.INVALID_QUERY
+        with Operation(self):
+            domains = self._validate_lookup_options(domain, from_system)
+            effective_timeout = self._lookup_timeout(timeout)
+            deadline = (
+                time.monotonic() + effective_timeout
+                if effective_timeout is not None
+                else None
             )
-        except TypeError:
-            if on_detailed is None:
-                raise
-            value = None
-            reason = ReasonCode.INVALID_INPUT_TYPE
-        if value is None:
-            return self._invalid_query_result(reason)._bind_explanation(
-                weakref.ref(self), source="invalid_input"
+            try:
+                value = coerce_lookup_input(text)
+                reason = (
+                    ReasonCode.INVALID_INPUT_TYPE
+                    if text is None
+                    else ReasonCode.INVALID_QUERY
+                )
+            except TypeError:
+                if on_detailed is None:
+                    raise
+                value = None
+                reason = ReasonCode.INVALID_INPUT_TYPE
+            if value is None:
+                return self._invalid_query_result(reason)._bind_explanation(
+                    weakref.ref(self), source="invalid_input"
+                )
+            try:
+                typed_context = coerce_context(
+                    context, resolver=self, deadline=deadline
+                )
+                check_deadline(deadline)
+            except TimeoutError:
+                result = _TIMEOUT_RESULT.model_copy(update={"query_text": value})
+                return result._bind_explanation(weakref.ref(self), source="timeout")
+            if on_context is not None:
+                on_context(self._query_preparer.effective_context(typed_context))
+            options: dict[str, Any] = {}
+            if from_system is not None:
+                options["from_system"] = from_system
+            if deadline is not None:
+                options["deadline"] = deadline
+            if on_detailed is not None:
+                options["on_detailed"] = on_detailed
+                options["trace_sink"] = trace_sink
+            return self._resolve_inner(
+                value,
+                normalized_domain=domains,
+                context=typed_context,
+                include_entity=include_entity,
+                timeout=effective_timeout,
+                **options,
             )
-        try:
-            typed_context = coerce_context(context, resolver=self, deadline=deadline)
-            check_deadline(deadline)
-        except TimeoutError:
-            result = _TIMEOUT_RESULT.model_copy(update={"query_text": value})
-            return result._bind_explanation(weakref.ref(self), source="timeout")
-        if on_context is not None:
-            on_context(self._query_preparer.effective_context(typed_context))
-        options: dict[str, Any] = {}
-        if from_system is not None:
-            options["from_system"] = from_system
-        if deadline is not None:
-            options["deadline"] = deadline
-        if on_detailed is not None:
-            options["on_detailed"] = on_detailed
-            options["trace_sink"] = trace_sink
-        return self._resolve_inner(
-            value,
-            normalized_domain=domains,
-            context=typed_context,
-            include_entity=include_entity,
-            timeout=effective_timeout,
-            **options,
-        )
 
     def _resolve_inner(
         self,
@@ -2268,21 +2328,20 @@ class Resolver:
             ValueError: If *domain* contains dotted names (use *entity_type*
                 instead) or *to* references an unknown code system.
         """
-        if self._closed:
-            raise RuntimeError("Resolver has been closed")
-        # Key validation only — context is inert for suggest ranking but a
-        # typo'd key should raise consistently across all surfaces.
-        coerced_context = coerce_context(context, resolver=self)
-        return self._suggest_flow.suggest(
-            prefix,
-            top_k=top_k,
-            domain=domain,
-            entity_type=entity_type,
-            context=coerced_context,
-            to=to,
-            fuzzy=fuzzy,
-            timeout=timeout,
-        )
+        with Operation(self):
+            # Key validation only — context is inert for suggest ranking but a
+            # typo'd key should raise consistently across all surfaces.
+            coerced_context = coerce_context(context, resolver=self)
+            return self._suggest_flow.suggest(
+                prefix,
+                top_k=top_k,
+                domain=domain,
+                entity_type=entity_type,
+                context=coerced_context,
+                to=to,
+                fuzzy=fuzzy,
+                timeout=timeout,
+            )
 
     def bulk(
         self,
@@ -2339,8 +2398,6 @@ class Resolver:
             Native shape when ``to`` is scalar or a default spec is active with
             ``output="series"``; :class:`BulkResult` otherwise.
         """
-        if self._closed:
-            raise RuntimeError("Resolver has been closed")
         return self._bulk_with_spec(
             values=values,
             spec=self._output_spec if to is UNSET else None,
@@ -2417,28 +2474,27 @@ class Resolver:
                 ``[0.0, 1.0]``.
             UnknownDomainError: If ``domain`` names an unavailable pack.
         """
-        if self._closed:
-            raise RuntimeError("Resolver has been closed")
-        context = coerce_context(context, resolver=self)
-        _validate_confidence_threshold(confidence_threshold)
-        self._validate_parse_domain(domain)
+        with Operation(self):
+            context = coerce_context(context, resolver=self)
+            _validate_confidence_threshold(confidence_threshold)
+            self._validate_parse_domain(domain)
 
-        from resolvekit.core.api._pivot import apply_to_pivot
-        from resolvekit.core.parse.engine import parse_one
-        from resolvekit.core.parse.result import ParseResult
+            from resolvekit.core.api._pivot import apply_to_pivot
+            from resolvekit.core.parse.engine import parse_one
+            from resolvekit.core.parse.result import ParseResult
 
-        entities, dropped = parse_one(
-            text,
-            backend=self,
-            domain=domain,
-            context=context,
-            confidence_threshold=confidence_threshold,
-            include_nil=include_nil,
-        )
-        entities = apply_to_pivot(
-            entities, to, runner=self._runner, code_systems=self.code_systems()
-        )
-        return ParseResult(entities=entities, dropped_spans=dropped)
+            entities, dropped = parse_one(
+                text,
+                backend=self,
+                domain=domain,
+                context=context,
+                confidence_threshold=confidence_threshold,
+                include_nil=include_nil,
+            )
+            entities = apply_to_pivot(
+                entities, to, runner=self._runner, code_systems=self.code_systems()
+            )
+            return ParseResult(entities=entities, dropped_spans=dropped)
 
     def parse_bulk(
         self,
@@ -2497,32 +2553,31 @@ class Resolver:
                 ``[0.0, 1.0]``.
             UnknownDomainError: If ``domain`` names an unavailable pack.
         """
-        if self._closed:
-            raise RuntimeError("Resolver has been closed")
-        context = coerce_context(context, resolver=self)
-        _validate_confidence_threshold(confidence_threshold)
-        self._validate_parse_domain(domain)
+        with Operation(self):
+            context = coerce_context(context, resolver=self)
+            _validate_confidence_threshold(confidence_threshold)
+            self._validate_parse_domain(domain)
 
-        from resolvekit.core.api._pivot import apply_to_pivot
-        from resolvekit.core.api.bulk.native import _detect_input_kind
-        from resolvekit.core.parse.engine import coerce_to_str_list, parse_bulk_rows
-        from resolvekit.core.parse.result import ParseResult
+            from resolvekit.core.api._pivot import apply_to_pivot
+            from resolvekit.core.api.bulk.native import _detect_input_kind
+            from resolvekit.core.parse.engine import coerce_to_str_list, parse_bulk_rows
+            from resolvekit.core.parse.result import ParseResult
 
-        _kind, raw_values = _detect_input_kind(values)
-        rows = coerce_to_str_list(raw_values)
+            _kind, raw_values = _detect_input_kind(values)
+            rows = coerce_to_str_list(raw_values)
 
-        entities, dropped = parse_bulk_rows(
-            rows,
-            backend=self,
-            domain=domain,
-            context=context,
-            confidence_threshold=confidence_threshold,
-            include_nil=include_nil,
-        )
-        entities = apply_to_pivot(
-            entities, to, runner=self._runner, code_systems=self.code_systems()
-        )
-        return ParseResult(entities=entities, dropped_spans=dropped)
+            entities, dropped = parse_bulk_rows(
+                rows,
+                backend=self,
+                domain=domain,
+                context=context,
+                confidence_threshold=confidence_threshold,
+                include_nil=include_nil,
+            )
+            entities = apply_to_pivot(
+                entities, to, runner=self._runner, code_systems=self.code_systems()
+            )
+            return ParseResult(entities=entities, dropped_spans=dropped)
 
     def snap(
         self,
@@ -2560,18 +2615,16 @@ class Resolver:
             The closest matching candidate, pivoted per the active output path,
             or ``None`` when below threshold.
         """
-        if self._closed:
-            raise RuntimeError("Resolver has been closed")
-        context = coerce_context(context, resolver=self)
-        return self._snap_with_spec(
-            query=query,
-            candidates=candidates,
-            spec=self._output_spec if to is UNSET else None,
-            max_distance=max_distance,
-            to=to,
-            domain=domain,
-            context=context,
-        )
+        with Operation(self):
+            return self._snap_with_spec(
+                query=query,
+                candidates=candidates,
+                spec=self._output_spec if to is UNSET else None,
+                max_distance=max_distance,
+                to=to,
+                domain=domain,
+                context=context,
+            )
 
     # ------------------------------------------------------------------
     # Private spec-apply helpers — single implementation of the apply-branch
@@ -2636,32 +2689,33 @@ class Resolver:
         overrides it.  ``_bulk_dispatch`` owns the per-call override logic; we
         resolve inherit-vs-override here and always pass a concrete string.
         """
-        from resolvekit.core.api.bulk import _bulk_dispatch
+        with Operation(self):
+            from resolvekit.core.api.bulk import _bulk_dispatch
 
-        effective_on_missing: str
-        if spec is not None and on_missing is UNSET:
-            # Inherit the spec's own policy.
-            effective_on_missing = spec.on_missing
-        elif on_missing is UNSET:
-            effective_on_missing = "auto"
-        else:
-            effective_on_missing = on_missing
+            effective_on_missing: str
+            if spec is not None and on_missing is UNSET:
+                # Inherit the spec's own policy.
+                effective_on_missing = spec.on_missing
+            elif on_missing is UNSET:
+                effective_on_missing = "auto"
+            else:
+                effective_on_missing = on_missing
 
-        return _bulk_dispatch(
-            resolver=self,
-            values=values,
-            to=to,
-            output_spec=spec,
-            on_missing=effective_on_missing,
-            output=output,
-            domain=domain,
-            context=context,
-            from_system=from_system,
-            not_found=not_found,
-            on_error=on_error,
-            on_ambiguous=on_ambiguous,
-            crosswalk=crosswalk,
-        )
+            return _bulk_dispatch(
+                resolver=self,
+                values=values,
+                to=to,
+                output_spec=spec,
+                on_missing=effective_on_missing,
+                output=output,
+                domain=domain,
+                context=context,
+                from_system=from_system,
+                not_found=not_found,
+                on_error=on_error,
+                on_ambiguous=on_ambiguous,
+                crosswalk=crosswalk,
+            )
 
     def _snap_with_spec(
         self,
@@ -2672,10 +2726,12 @@ class Resolver:
         max_distance: float = 0.5,
         to: Any = UNSET,
         domain: str | list[str] | None = None,
-        context: "ResolutionContext | None" = None,
+        context: "ResolutionContext | dict[str, Any] | None" = None,
     ) -> Any:
         """Internal snap dispatch threading output_spec."""
         from resolvekit.core.api.search.snap import _snap_dispatch
+
+        context = coerce_context(context, resolver=self)
 
         return _snap_dispatch(
             resolver=self,
@@ -3068,9 +3124,6 @@ class Resolver:
                 target domain is ambiguous.
             RuntimeError: If the resolver has been closed.
         """
-        if self._closed:
-            raise RuntimeError("Resolver has been closed")
-
         from resolvekit.core.byod.prepare import (
             cleanup_failed_open,
             prepare_augment_pack,
@@ -3081,8 +3134,9 @@ class Resolver:
         def get_store(domain: str) -> "EntityStore":
             return self.store_for_domain(domain)
 
-        # Intake can invoke user code. Pin private files even if it closes us.
-        with self._reserve_files():
+        # Keep the runtime through intake and pin files independently.
+        # A custom loader may close a reader before it finishes reopening.
+        with Operation(self), self._reserve_files():
             prep = prepare_augment_pack(
                 data=data,
                 link_on=link_on,

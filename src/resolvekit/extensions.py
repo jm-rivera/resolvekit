@@ -11,13 +11,19 @@ from resolvekit.core.engine.interfaces import (
     Scorer,
 )
 from resolvekit.core.explain.sink import TraceSink
-from resolvekit.core.model import FeaturesV1, FeatureVector
+from resolvekit.core.model import (
+    CandidateEvidence,
+    FeaturesV1,
+    FeatureVector,
+    GenerationContext,
+)
 from resolvekit.core.model.candidate import ConstraintRole
 from resolvekit.core.model.entity import EntityRecord
 from resolvekit.core.model.result import MatchTier
 from resolvekit.core.store.interface import EntityStore
 
 __all__ = [
+    "CandidateEvidence",
     "CandidateSource",
     "Constraint",
     "ConstraintRole",
@@ -26,6 +32,7 @@ __all__ = [
     "FeatureExtractor",
     "FeatureVector",
     "FeaturesV1",
+    "GenerationContext",
     "MatchTier",
     "Scorer",
     "TraceSink",

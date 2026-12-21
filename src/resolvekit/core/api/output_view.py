@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Any, Literal, cast, overload
 
 from resolvekit.core.api.output_spec import UNSET, OutputSpec
+from resolvekit.core.api.query.operation import Operation
 from resolvekit.core.api.resolver import Resolver
 from resolvekit.core.model import ResolutionContext, ResolutionResult
 
@@ -205,11 +206,14 @@ class OutputView:
             The configured output value for the best-matching candidate, or
             ``None`` if no candidate is within *max_distance*.
         """
-        return self._resolver._snap_with_spec(
-            query=query,
-            candidates=candidates,
-            spec=self._spec,
-            max_distance=max_distance,
-            domain=domain,
-            context=context,
-        )
+        if not candidates:
+            return None
+        with Operation(self._resolver):
+            return self._resolver._snap_with_spec(
+                query=query,
+                candidates=candidates,
+                spec=self._spec,
+                max_distance=max_distance,
+                domain=domain,
+                context=context,
+            )

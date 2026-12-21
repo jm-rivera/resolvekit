@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from dataclasses import dataclass
 from numbers import Real
@@ -68,10 +69,94 @@ class ForDomain(Capability):
                 f"ForDomain requires a nonempty domain name, got {domain!r}"
             )
         object.__setattr__(self, "domain", domain)
-        object.__setattr__(self, "capabilities", freeze_capabilities(capabilities))
+        object.__setattr__(self, "capabilities", _copy_selection(capabilities))
+
+
+class CompositeCapability(Capability, ABC):
+    """Provide one pure expansion into an ordered tuple of declarations."""
+
+    __slots__ = ()
+
+    @abstractmethod
+    def expand(self) -> tuple[Capability, ...]:
+        """Return the declarations this capability contributes."""
+
+
+@dataclass(frozen=True, slots=True)
+class _ExpandedComposite(CompositeCapability):
+    label: str
+    declarations: tuple[Capability, ...]
+
+    def expand(self) -> tuple[Capability, ...]:
+        return self.declarations
+
+
+_MAX_EXPANSION_DEPTH = 32
+_MAX_EXPANSION_NODES = 1024
+
+
+def capability_label(declaration: Capability) -> str:
+    """Return the label of the original declaration, including frozen composites."""
+    if isinstance(declaration, _ExpandedComposite):
+        return declaration.label
+    return type(declaration).__name__
+
+
+class _FrozenCapabilities(tuple[Capability, ...]):
+    """Only whole, checked selections can skip a subsequent expansion pass."""
+
+    __slots__ = ()
 
 
 def freeze_capabilities(capabilities: Sequence[Capability]) -> tuple[Capability, ...]:
+    """Copy the selection and snapshot each pure composite expansion."""
+    if isinstance(capabilities, _FrozenCapabilities):
+        return capabilities
+    seen: set[int] = set()
+    count = 0
+
+    def freeze(declaration: Capability, path: str) -> Capability:
+        nonlocal count
+        count += 1
+        if count > _MAX_EXPANSION_NODES or len(seen) >= _MAX_EXPANSION_DEPTH:
+            raise ValueError(f"Capability expansion limit exceeded at {path}")
+        if id(declaration) in seen:
+            raise ValueError(f"Cycle in capability expansion at {path}")
+        if not isinstance(declaration, (ForDomain, CompositeCapability)):
+            return declaration
+        seen.add(id(declaration))
+        try:
+            if isinstance(declaration, ForDomain):
+                frozen = freeze_children(
+                    declaration.capabilities, f"{path}({declaration.domain!r})"
+                )
+                return ForDomain(declaration.domain, frozen)
+            children = declaration.expand()
+            if not isinstance(children, tuple):
+                raise TypeError(
+                    f"Composite expansion at {path} must return a tuple of Capability objects"
+                )
+            return _ExpandedComposite(
+                capability_label(declaration), freeze_children(children, path)
+            )
+        finally:
+            seen.remove(id(declaration))
+
+    def freeze_children(
+        items: Sequence[Capability], path: str
+    ) -> tuple[Capability, ...]:
+        selection = _copy_selection(items, path)
+        return tuple(
+            freeze(child, f"{path}[{index}] → {capability_label(child)}")
+            for index, child in enumerate(selection)
+        )
+
+    return _FrozenCapabilities(freeze_children(capabilities, "capabilities"))
+
+
+def _copy_selection(
+    capabilities: Sequence[Capability], path: str = "capabilities"
+) -> tuple[Capability, ...]:
     """Copy the ordered selection without consuming arbitrary iterables."""
     if not isinstance(capabilities, Sequence) or isinstance(
         capabilities, (str, bytes, bytearray)
@@ -79,8 +164,10 @@ def freeze_capabilities(capabilities: Sequence[Capability]) -> tuple[Capability,
         raise TypeError(
             "capabilities must be an ordered sequence of Capability objects"
         )
+    if len(capabilities) > _MAX_EXPANSION_NODES:
+        raise ValueError(f"Capability expansion limit exceeded at {path}")
     selection = tuple(capabilities)
     for index, declaration in enumerate(selection):
         if not isinstance(declaration, Capability):
-            raise TypeError(f"capabilities[{index}] must be a Capability object")
+            raise TypeError(f"{path}[{index}] must be a Capability object")
     return selection

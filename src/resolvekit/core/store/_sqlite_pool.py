@@ -43,6 +43,7 @@ class SQLitePool:
         )
         self._available = Condition()
         self._closed = False
+        self._draining = False
         self._idle: deque[sqlite3.Connection] = deque()
         # Connections this process opened and has not yet closed.
         self._live: set[sqlite3.Connection] = set()
@@ -61,8 +62,8 @@ class SQLitePool:
     def acquire(self) -> sqlite3.Connection:
         with self._available:
             while not self._idle and len(self._live) >= self._size:
-                if self._closed:
-                    break
+                if self._closed or self._draining:
+                    raise RuntimeError("SQLiteEntityStore has been closed")
                 # A finite wait lets older Windows Pythons handle interrupts.
                 self._available.wait(timeout=5.0)
             if self._closed:
@@ -83,6 +84,12 @@ class SQLitePool:
                 self.on_drained.callback(release)
                 return
         release()
+
+    def stop_waiting(self) -> None:
+        """During shutdown, let active operations use free capacity but never block."""
+        with self._available:
+            self._draining = True
+            self._available.notify_all()
 
     def release(self, conn: sqlite3.Connection) -> None:
         with self._available:

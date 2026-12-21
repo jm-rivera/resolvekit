@@ -22,6 +22,7 @@ from resolvekit.core.engine.interfaces import (
     CandidateSource,
     Constraint,
     DecisionPolicy,
+    ExactSourceError,
     FeatureExtractor,
     PipelineResult,
     Scorer,
@@ -52,6 +53,12 @@ logger = logging.getLogger(__name__)
 
 # Bound the number of per-runner fuzzy pools retained across filters and modes.
 _SUGGEST_NAMES_CACHE_MAX = 8
+
+
+_INCOMPLETE_EVIDENCE_RESULT = ResolutionResult(
+    status=ResolutionStatus.AMBIGUOUS,
+    reasons=(ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE,),
+)
 
 
 class PipelineRunner:
@@ -747,7 +754,12 @@ class PipelineRunner:
                 context=context,
                 query=query,
             )
-            if enriched_result.is_ambiguous and final_candidates is not None:
+            if (
+                enriched_result.is_ambiguous
+                and final_candidates is not None
+                and ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE
+                not in enriched_result.reasons
+            ):
                 enriched_result._candidate_preview_complete = len(
                     enriched_result.candidates
                 ) == len(final_candidates)
@@ -773,7 +785,7 @@ class PipelineRunner:
         try:
             # Generate candidates from all primary sources
             all_evidence: dict[str, list[CandidateEvidence]] = defaultdict(list)
-            _stages.run_primary_sources(
+            incomplete = _stages.run_primary_sources(
                 query,
                 context,
                 all_evidence,
@@ -799,7 +811,9 @@ class PipelineRunner:
 
             if not candidates:
                 return _make_result(
-                    ResolutionResult(
+                    _INCOMPLETE_EVIDENCE_RESULT
+                    if incomplete
+                    else ResolutionResult(
                         status=ResolutionStatus.NO_MATCH,
                         reasons=(ReasonCode.NO_CANDIDATES,),
                     )
@@ -837,7 +851,9 @@ class PipelineRunner:
             )
             if not candidates:
                 return _make_result(
-                    ResolutionResult(
+                    _INCOMPLETE_EVIDENCE_RESULT
+                    if incomplete
+                    else ResolutionResult(
                         status=ResolutionStatus.NO_MATCH,
                         reasons=(ReasonCode.FILTERED_BY_CONSTRAINT,),
                     )
@@ -863,6 +879,18 @@ class PipelineRunner:
 
             # Sort by calibrated confidence
             candidates.sort(key=lambda c: c.scores.calibrated_score, reverse=True)
+
+            if incomplete:
+                trace.emit(
+                    TraceEvent(
+                        event_type=EventType.DECIDED,
+                        data={
+                            "status": ResolutionStatus.AMBIGUOUS.value,
+                            "reason": ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE.value,
+                        },
+                    )
+                )
+                return _make_result(_INCOMPLETE_EVIDENCE_RESULT, candidates)
 
             # Check for early exit conditions (e.g. exact code match)
             stop_result = _stages.check_post_scoring_stop(
@@ -908,12 +936,14 @@ class PipelineRunner:
                     },
                 )
             )
-            return _make_result(
+            failed = _make_result(
                 ResolutionResult(
                     status=ResolutionStatus.ERROR,
                     reasons=(ReasonCode.INTERNAL_ERROR,),
                 )
             )
+            failed.result._exact_source_failed = isinstance(e, ExactSourceError)
+            return failed
         finally:
             retrieval_failures.reset(token)
 

@@ -17,7 +17,11 @@ import pytest
 from resolvekit.core.api.search.snap import _apply_to, _snap_dispatch
 from resolvekit.core.errors import UnknownCodeSystemError
 from resolvekit.core.model.entity import CodeRecord, EntityRecord
-from resolvekit.core.model.result import CandidateSummary
+from resolvekit.core.model.result import (
+    CandidateSummary,
+    ResolutionResult,
+    ResolutionStatus,
+)
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -53,21 +57,22 @@ def _make_resolver(
 
     ``resolve_id_map`` maps label strings to entity IDs (or None for
     unresolvable labels). Strings containing '/' are never passed to
-    resolve_id; they pass through _resolve_candidate_to_id unchanged.
+    _resolve_label; they pass through _resolve_candidate_to_id unchanged.
     """
     resolver = MagicMock()
     resolver._search_internal.return_value = search_results
     resolver._runner.get_entity.return_value = entity
 
-    if resolve_id_map:
+    def _resolve_label(text: str) -> ResolutionResult:
+        entity_id = (resolve_id_map or {}).get(text)
+        return ResolutionResult(
+            entity_id=entity_id,
+            status=ResolutionStatus.RESOLVED
+            if entity_id
+            else ResolutionStatus.NO_MATCH,
+        )
 
-        def _resolve_id(text: str, *, on_ambiguous: str = "raise") -> str | None:
-            return resolve_id_map.get(text)
-
-        resolver.resolve_id.side_effect = _resolve_id
-    else:
-        resolver.resolve_id.return_value = None
-
+    resolver._resolve_label.side_effect = _resolve_label
     return resolver
 
 
@@ -157,8 +162,8 @@ def test_entity_id_candidates_unchanged():
         domain=None,
         context=None,
     )
-    # resolve_id should NOT be called for entity IDs (strings with '/')
-    resolver.resolve_id.assert_not_called()
+    # _resolve_label should NOT be called for entity IDs (strings with '/')
+    resolver._resolve_label.assert_not_called()
     assert result == "country/FRA"
 
 
@@ -183,8 +188,8 @@ def test_mixed_candidates_label_and_entity_id():
         context=None,
     )
     assert result == "country/FRA"
-    # resolve_id called only for the label, not the entity ID
-    resolver.resolve_id.assert_called_once_with("Spain", on_ambiguous="null")
+    # _resolve_label called only for the label, not the entity ID
+    resolver._resolve_label.assert_called_once_with("Spain")
 
 
 def test_label_candidates_with_to_pivot():

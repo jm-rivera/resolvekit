@@ -51,9 +51,9 @@ class _StubResolver:
     def __init__(self) -> None:
         self._runner = _StubStore()
 
-    def resolve(self, text: str, **kwargs: object) -> object:  # type: ignore[override]
+    def _resolve_label(self, text: str, **kwargs: object) -> object:
         raise _StoreReadError(
-            f"resolver.resolve called during key-typo test with {text!r}"
+            f"resolver._resolve_label called during key-typo test with {text!r}"
         )
 
 

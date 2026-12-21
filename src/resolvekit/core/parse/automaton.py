@@ -163,9 +163,10 @@ def invalidate(store: EntityStore) -> None:
     Useful when a remote-tier fetch replaces data within the same store
     object without creating a new one.
     """
-    evict = [k for k in list(_AUTOMATON_CACHE) if k[0] == id(store)]
-    for k in evict:
-        _AUTOMATON_CACHE.pop(k, None)
+    # Other resolvers can populate or evict entries while this one closes.
+    for key in tuple(_AUTOMATON_CACHE):
+        if key[0] == id(store):
+            _AUTOMATON_CACHE.pop(key, None)
 
 
 # ---------------------------------------------------------------------------

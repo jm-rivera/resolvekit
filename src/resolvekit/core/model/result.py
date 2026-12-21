@@ -129,6 +129,7 @@ class ReasonCode(StrEnum):
     # Ambiguous reasons
     AMBIGUOUS_LOW_GAP = "ambiguous_low_gap"
     AMBIGUOUS_MULTIPLE_EXACT = "ambiguous_multiple_exact"
+    AMBIGUOUS_INCOMPLETE_EVIDENCE = "ambiguous_incomplete_evidence"
     ACRONYM_MATCH_AMBIGUOUS = "acronym_match_ambiguous"
     AMBIGUOUS_DOMAIN_COLLISION = "ambiguous_domain_collision"
     AMBIGUOUS_SIBLING_ENTITIES = "ambiguous_sibling_entities"
@@ -269,6 +270,10 @@ class ResolutionResult(BaseModel):
     _pack_failures: tuple[tuple[str, tuple[ReasonCode, ...]], ...] = PrivateAttr(
         default=()
     )
+
+    # Set on an ERROR when a declared exact source failed. Another pack's match
+    # cannot then stand as the only exact evidence.
+    _exact_source_failed: bool = PrivateAttr(default=False)
 
     # Call-owned provenance, attached after decision caching.
     _resolve_domain: tuple[str, ...] | None = PrivateAttr(default=None)

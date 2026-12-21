@@ -45,3 +45,36 @@ def test_pandas_bulk_preserves_shape_and_decisions(values, dtype, from_system, i
             assert row.reasons == (ReasonCode.INVALID_QUERY,)
     if len(ids) == 3:
         assert result.source[0] is result.source[2]
+
+
+@pytest.mark.parametrize("library", ["pandas", "polars"])
+def test_accessor_keeps_its_resolver_open_during_a_batch(library, monkeypatch):
+    import importlib
+
+    from resolvekit.core.api import bulk
+
+    frame = pytest.importorskip(library)
+    importlib.import_module(f"resolvekit._{library}_integration").register()
+    active = []
+    dispatch = bulk._bulk_dispatch
+
+    def observe(**kwargs):
+        active.append(kwargs["resolver"]._active_calls)
+        return dispatch(**kwargs)
+
+    monkeypatch.setattr(bulk, "_bulk_dispatch", observe)
+    with Resolver.from_records(
+        [{"name": "North", "sku": "N1"}],
+        name="name",
+        codes=["sku"],
+        cache=False,
+        warm=False,
+    ) as resolver:
+        monkeypatch.setattr("resolvekit._convenience._get_default", lambda: resolver)
+        if library == "pandas":
+            found = frame.Series(["North"]).resolvekit.resolve(to="sku")
+        else:
+            table = frame.DataFrame({"name": ["North"]})
+            found = table.select(frame.col("name").resolvekit.resolve(to="sku"))["name"]
+    assert list(found) == ["N1"]
+    assert set(active) == {1}

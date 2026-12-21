@@ -11,6 +11,7 @@ import shutil
 import stat
 import sys
 import tempfile
+from collections.abc import Sequence
 from contextlib import ExitStack
 from dataclasses import asdict
 from pathlib import Path
@@ -36,6 +37,7 @@ from resolvekit.core.util.normalization import NormalizationProfile, TextNormali
 from resolvekit.core.util.sentinel import SentinelBlocklist
 
 if TYPE_CHECKING:
+    from resolvekit.capabilities import SourceCapability
     from resolvekit.core.api.resolver import Resolver, _ResolverLoadOptions
     from resolvekit.core.catalogue.snapshot import Snapshot
 
@@ -90,8 +92,19 @@ class _BundleOptions(BaseModel):
             warm=options["warm"],
         )
 
-    def open_options(self) -> _ResolverLoadOptions:
-        from resolvekit.capabilities._wire import decode_capabilities
+    def open_options(
+        self, extensions: Sequence[SourceCapability] | None
+    ) -> _ResolverLoadOptions:
+        from resolvekit.capabilities._wire import bind_capabilities, decode_capabilities
+
+        declarations = (
+            decode_capabilities(self.capabilities)
+            if self.capabilities is not None
+            else ()
+        )
+        capabilities = bind_capabilities(
+            declarations, extensions if extensions is not None else ()
+        )
 
         options: _ResolverLoadOptions = {
             "routing_mode": self.routing_mode,
@@ -117,7 +130,7 @@ class _BundleOptions(BaseModel):
                 raise BundleError(
                     "Bundle contains conflicting threshold and capability settings"
                 )
-            options["capabilities"] = decode_capabilities(self.capabilities)
+            options["capabilities"] = capabilities
         elif self.confidence_threshold is not None:
             options["confidence_threshold"] = self.confidence_threshold
         return options
@@ -312,9 +325,12 @@ def export_bundle(snapshot: Snapshot, path: str | Path) -> Path:
 
 
 def open_bundle(
-    cls: type[Resolver], path: str | Path, *, extensions: object = None
+    cls: type[Resolver],
+    path: str | Path,
+    *,
+    extensions: Sequence[SourceCapability] | None = None,
 ) -> Resolver:
-    """Open verified local data using only the trusted built-in implementation."""
+    """Open verified local data with explicitly supplied trusted bindings."""
     from inspect import getattr_static
 
     from resolvekit.core.api.loading.selection import SharedDirectory
@@ -326,8 +342,6 @@ def open_bundle(
         Resolver, "from_datapacks"
     )
     root = Path(path).absolute()
-    if extensions is not None:
-        raise BundleError("This bundle format supports built-in capabilities only")
     try:
         _directory(root)
         _regular_file(root / _MANIFEST)
@@ -339,7 +353,7 @@ def open_bundle(
                 "Bundle implementation or dependencies differ from this runtime: "
                 + "; ".join(differences)
             )
-        options = manifest.options.open_options()
+        options = manifest.options.open_options(extensions)
         module_names = [str(index) for index in range(len(manifest.packs))]
         if {path.name for path in root.iterdir()} != {_MANIFEST, *module_names}:
             raise BundleError("Unexpected files in bundle directory")
