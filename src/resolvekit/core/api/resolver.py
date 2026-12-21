@@ -2224,12 +2224,16 @@ class Resolver:
             raise ValueError(_on_ambiguous_error(on_ambiguous))
         # Overridden scalar methods own their dispatch and result contract.
         if from_system is None and (
-            type(self) is not Resolver or "resolve" in vars(self)
+            type(self) is not Resolver
+            or getattr(self.resolve, "__func__", None) is not _STANDARD_RESOLVE
         ):
             result = self.resolve(
                 text, to=None, domain=domain, context=context, timeout=timeout
             )
         else:
+            projection: dict[str, Any] = (
+                {"id_only": True} if type(self) is Resolver else {}
+            )
             result = self._resolve_input(
                 text,
                 domain=domain,
@@ -2237,7 +2241,7 @@ class Resolver:
                 from_system=from_system,
                 include_entity=False,
                 timeout=timeout,
-                id_only=type(self) is Resolver,
+                **projection,
             )
         if result.is_resolved:
             return result.entity_id
@@ -3319,3 +3323,7 @@ class Resolver:
             cache=self._retained_composition_cache,
             original=selection,
         )
+
+
+# Preserve public dispatch when integrations wrap or replace the scalar method.
+_STANDARD_RESOLVE = Resolver.resolve

@@ -112,7 +112,8 @@ def _context_columns(
         if _is_per_row_value(value):
             columns[key] = _extract_scalar_list(value, n, key)
         else:
-            fixed[key] = value
+            # Row memoization assumes one stable set of fixed hints per call.
+            fixed[key] = value.copy() if isinstance(value, (dict, set)) else value
     return fixed, columns
 
 

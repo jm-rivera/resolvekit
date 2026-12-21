@@ -125,3 +125,15 @@ def test_null_sink_subclass_and_explanation_preserve_enabled_event_order(truthy)
         {key: value for key, value in e.items() if key != "timestamp"}
         for e in explained.scorecard.trace_events
     ]
+
+
+def test_trace_consumer_cannot_change_routing():
+    class MutatingSink(NullTraceSink):
+        def emit(self, event):
+            if "target_packs" in event.data:
+                event.data["target_packs"].clear()
+
+    with Resolver.from_datapacks(
+        datapack_paths=_PATHS, trace=MutatingSink(), warm=False
+    ) as resolver:
+        assert resolver.resolve_id("France") == "country/FRA"

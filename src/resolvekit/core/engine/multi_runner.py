@@ -426,7 +426,7 @@ class MultiPackRunner:
                         event_type=EventType.DECIDED,
                         source="router",
                         data={
-                            "target_packs": target_packs,
+                            "target_packs": list(target_packs),
                             "confidence": decision.confidence,
                             "reason": decision.reason,
                         },
@@ -475,7 +475,7 @@ class MultiPackRunner:
                     pack_query = query.model_copy(update={"normalized": normalized})
                 matched_key = pack_query.normalized.normalized
                 pack_normalizations.append((pack_id, matched_key))
-                if type(trace) is not NullTraceSink:
+                if tracing:
                     trace.emit(
                         TraceEvent(
                             event_type=EventType.QUERY_NORMALIZED,
