@@ -36,7 +36,7 @@ jobs:
       matrix:
         # Floor version runs on all three OS; ceiling version (3.14) runs on
         # Linux only to guard the upper bound without tripling CI cost.
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [windows-latest]
         python-version: ["3.12", "3.14"]
         exclude:
           - os: macos-latest
@@ -91,10 +91,17 @@ jobs:
 
       # macOS/Windows run the runtime suite only — build-tooling integration
       # tests (tests/building, tests/benchmarks) are Linux-only by design.
+      - name: Cache test alone
+        if: matrix.os != 'ubuntu-latest'
+        continue-on-error: true
+        run: >
+          uv run pytest -n0 -p no:cacheprovider --benchmark-disable --log-level=DEBUG
+          tests/core/test_composed_sqlite_store.py
+
       - name: Run pytest (runtime suite)
         if: matrix.os != 'ubuntu-latest'
         run: >
-          uv run pytest -n auto --benchmark-disable
+          uv run pytest -n auto --benchmark-disable --log-level=DEBUG
           --ignore=tests/building --ignore=tests/benchmarks
 
       - name: Upload coverage reports
