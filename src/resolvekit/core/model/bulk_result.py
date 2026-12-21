@@ -425,7 +425,7 @@ class BulkResult:
         outcomes: dict[str, tuple[object, ...]] = {}
         conflicts: set[str] = set()
         for row in self.source:
-            if row.query_text is None:
+            if row.query_text is None or row.status is ResolutionStatus.ERROR:
                 continue
             key = row.query_text
             outcome = (
