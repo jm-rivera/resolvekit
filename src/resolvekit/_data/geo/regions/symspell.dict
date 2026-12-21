@@ -38,6 +38,7 @@
 (eu28)	1
 (exc.	1
 (excl.	15
+(excluding	1
 (extra-eu27)	1
 (extra-eu28)	1
 (fao)	4
@@ -125,9 +126,10 @@
 abu	1
 abu dhabi	1
 advanced	1
+afghanistan	1
 africa	60
 africa)	1
-africa,	5
+africa,	6
 africa, regional	1
 africa:	72
 africa: high income	1
@@ -156,9 +158,12 @@ agency	3
 agreement	3
 agricultural	1
 agriculture	5
+agulhas	1
 air	1
 ajman	1
 al	2
+alaska	1
+aleutian	1
 america	29
 america,	4
 america, regional	1
@@ -178,13 +183,14 @@ amérique centrale, régional	1
 amérique du sud, régional	1
 amérique,	1
 amérique, régional	1
-and	291
+and	293
 andean	3
 andean common market (ancom)	1
 andean integration group	1
 antarctic	1
 antarctic fisheries	1
 antarctica	1
+antigua	1
 antilles	2
 arab	10
 arab maghreb union (amu)	1
@@ -195,6 +201,8 @@ arab states: low income	1
 arab states: lower-middle income	1
 arab states: middle income	1
 arab states: upper-middle income	1
+arabian	1
+arctic	3
 area	4
 area:	15
 armenia,	2
@@ -202,7 +210,7 @@ aruba)	2
 ascension	1
 asean	1
 asean free trade area (afta)	1
-asia	114
+asia	115
 asia and oceania	1
 asia and oceania: high income	1
 asia and oceania: low and middle income	1
@@ -266,12 +274,13 @@ australia and new zealand: middle income	1
 australia and new zealand: upper-middle income	1
 australia,	1
 australia, new zealand and south africa	1
-australian	1
+australian	8
 australian oceania	1
 aviation	1
 azerbaijan,	2
 azores	1
 azores islands	1
+baltic	1
 bangkok	1
 bangkok agreement	1
 bank	12
@@ -283,19 +292,26 @@ banque asiatique de développement	1
 banque de développement des caraïbes	1
 banque interaméricaine de développement	1
 banque internationale pour la reconstruction et le développement	1
+barents	1
+bay	2
+beaufort	1
 beef	1
 beef island	1
 belgium	1
 belgium and luxembourg	1
 benelux	1
 benelux economic union	1
+bengal	1
+benguela	1
+bering	3
 bioko)	1
 biyogo	1
 biyogo,	1
-black	1
+black	2
 bonaire	1
 bonin	1
 brandon	1
+brazil	3
 brazil,	1
 brazil, russian federation, india, china and south africa (brics)	1
 brics	1
@@ -303,11 +319,13 @@ burden	21
 bureau	1
 by	1
 c.,	1
+california	2
 cameroon	2
 cameroon (east)	1
 cameroon (west)	1
+canadian	2
 canal	1
-canary	1
+canary	2
 canary islands	1
 canton	2
 canton and enderbury islands	1
@@ -315,7 +333,7 @@ caraïbes	2
 caraïbes et amérique centrale, régional	1
 caraïbes,	1
 caraïbes, régional	1
-caribbean	15
+caribbean	16
 caribbean & central america, regional	1
 caribbean community and common market (caricom)	1
 caribbean development bank	1
@@ -334,8 +352,9 @@ caroline islands	1
 caucasus	2
 caucasus and central asia	1
 cee-onu	1
+celtic-biscay	1
 centers	2
-central	103
+central	106
 central africa	2
 central africa: high income	1
 central africa: low and middle income	1
@@ -405,17 +424,23 @@ central europe: low income	1
 central europe: lower-middle income	1
 central europe: middle income	1
 central europe: upper-middle income	1
+central-american	1
 centrale,	4
 centre	2
 ceuta	1
 ceuta and melilla (spanish north africa)	1
+chandigarh	1
 children's	1
-china	4
+china	6
 china (incl. taiwan province)	1
 china)	2
+chukchi	1
+chungcheongbuk-do	1
+chungcheongnam-do	1
 cis	1
 civil	1
 co-operation	1
+coastal	3
 commerce	1
 commission	6
 commissioner	1
@@ -428,9 +453,11 @@ commonwealth of independent states (cis): asia	1
 commonwealth of independent states (cis): europe	1
 commonwealth of nations	1
 community	8
+complex	1
 conference	4
 conférence	1
 conférence des nations unies sur le commerce et le développement	1
+continental	2
 convention	1
 cook	1
 cook islands-niue	1
@@ -448,6 +475,7 @@ cuby	1
 cultural	1
 cunha	1
 cunha)	1
+current	9
 customs	1
 cyprus,	2
 da	2
@@ -456,6 +484,7 @@ dac countries	1
 dac countries, total	1
 dac members	1
 de	8
+delhi	1
 democratic	3
 democratic people's republic of korea and republic of korea	1
 democratic yemen	1
@@ -523,16 +552,17 @@ dubai	1
 développement	7
 développement,	1
 eac	1
-east	21
+east	27
 east africa	1
 east african community	2
 east asia	1
+east asia and pacific excluding high income	1
 east europe	1
-east,	1
+east,	2
 east:	12
 easter	1
 easter island	1
-eastern	90
+eastern	91
 eastern africa	1
 eastern africa, regional	1
 eastern africa: high income	1
@@ -607,6 +637,7 @@ economic community of the great lakes countries	1
 economic community of west african states (ecowas)	1
 economies	2
 economies:	43
+ecosystem:	66
 educational,	1
 egypt	1
 else	2
@@ -660,7 +691,7 @@ eustatius	1
 ex-yougoslavie	1
 ex-yugoslavia	1
 excl.	3
-excluding	13
+excluding	14
 exporting	1
 extra-european	2
 extra-european union 27 (extra-eu27)	1
@@ -686,6 +717,7 @@ fao major fishing area: pacific, southwest	1
 fao major fishing area: pacific, western central	1
 far	1
 far east asia, regional	1
+faroe	1
 federal	1
 federal republic of germany	1
 federation,	1
@@ -711,6 +743,7 @@ free	3
 fujairah	1
 fund	5
 g7	1
+gangwon-do	1
 gaza	1
 gaza strip	1
 general	1
@@ -744,27 +777,37 @@ global burden of disease region: tropical latin america	1
 global burden of disease region: western europe	1
 global burden of disease region: western sub-saharan africa	1
 great	1
+greenland	3
 greenland,	1
 group	5
 group of 20 (g20)	1
 group of 7	1
 group of 7 (g7)	1
 group of 77 (g77)	1
-guinea	2
-gulf	1
+guinea	3
+gulf	5
+gyeongsangbuk-do	1
+gyeongsangnam-do	1
+haryana,	1
+haryana, delhi & chandigarh	1
 hcr	1
 health	7
 helena	1
-high	68
+high	71
 holy	1
+hudson	1
 human	1
+humboldt	1
+iberian	1
+iceland	1
 ifad	1
 ifni	1
 ifni)	1
 in	2
 incl.	1
 including	1
-income	383
+income	384
+income)	1
 independent	3
 india	3
 india (incl. sikkim)	2
@@ -772,9 +815,11 @@ india)	2
 india,	1
 indian	2
 indies	2
+indonesian	1
 industrial	1
 institute	1
 institutions	2
+insular	1
 integration	3
 intellectual	3
 inter-american	2
@@ -807,7 +852,7 @@ iraq (kurdistan region)	1
 ireland	1
 islamic	1
 island	13
-islands	13
+islands	14
 islands)	1
 islands-niue	1
 israel	2
@@ -818,15 +863,18 @@ italy and san marino	1
 italy,	1
 italy, san marino and the holy see	1
 jan	1
-japan	4
+japan	5
 japan (excl. okinawa)	1
 japan (excl. okinawa, bonin and volcano islands)	1
 japan)	1
+jeollabuk-do	1
+jeollanam-do	1
 john	1
 johnston	1
 johnston island	1
 jordan	1
 jordan (excl. the west bank)	1
+kara	1
 khaimah	1
 kingman	2
 kingman reef	2
@@ -834,6 +882,7 @@ kiribati,	1
 kiribati, canton and enderbury islands	1
 korea	2
 kosovo	1
+kuroshio	1
 kuwait	2
 kuwait (exc. neutral zone)	1
 kuwait (neutral zone)	1
@@ -843,6 +892,7 @@ l'est,	1
 l'énergie	1
 la	2
 labour	2
+labrador	1
 lac	1
 lakes	1
 landlocked	5
@@ -851,6 +901,74 @@ landlocked developing countries (lldcs): africa	1
 landlocked developing countries (lldcs): americas	1
 landlocked developing countries (lldcs): asia	1
 landlocked developing countries (lldcs): europe	1
+laptev	1
+large	66
+large marine ecosystem: agulhas current	1
+large marine ecosystem: aleutian islands	1
+large marine ecosystem: antarctica	1
+large marine ecosystem: arabian sea	1
+large marine ecosystem: baltic sea	1
+large marine ecosystem: barents sea	1
+large marine ecosystem: bay of bengal	1
+large marine ecosystem: beaufort sea	1
+large marine ecosystem: benguela current	1
+large marine ecosystem: black sea	1
+large marine ecosystem: california current	1
+large marine ecosystem: canadian eastern arctic - west greenland	1
+large marine ecosystem: canadian high arctic - north greenland	1
+large marine ecosystem: canary current	1
+large marine ecosystem: caribbean sea	1
+large marine ecosystem: celtic-biscay shelf	1
+large marine ecosystem: central arctic	1
+large marine ecosystem: east bering sea	1
+large marine ecosystem: east brazil shelf	1
+large marine ecosystem: east central australian shelf	1
+large marine ecosystem: east china sea	1
+large marine ecosystem: east siberian sea	1
+large marine ecosystem: faroe plateau	1
+large marine ecosystem: greenland sea	1
+large marine ecosystem: guinea current	1
+large marine ecosystem: gulf of alaska	1
+large marine ecosystem: gulf of california	1
+large marine ecosystem: gulf of mexico	1
+large marine ecosystem: gulf of thailand	1
+large marine ecosystem: hudson bay complex	1
+large marine ecosystem: humboldt current	1
+large marine ecosystem: iberian coastal	1
+large marine ecosystem: iceland shelf and sea	1
+large marine ecosystem: indonesian sea	1
+large marine ecosystem: insular pacific-hawaiian	1
+large marine ecosystem: kara sea	1
+large marine ecosystem: kuroshio current	1
+large marine ecosystem: labrador - newfoundland	1
+large marine ecosystem: laptev sea	1
+large marine ecosystem: mediterranean sea	1
+large marine ecosystem: new zealand shelf	1
+large marine ecosystem: north australian shelf	1
+large marine ecosystem: north brazil shelf	1
+large marine ecosystem: north sea	1
+large marine ecosystem: northeast australian shelf	1
+large marine ecosystem: northeast u.s. continental shelf	1
+large marine ecosystem: northern bering - chukchi seas	1
+large marine ecosystem: northwest australian shelf	1
+large marine ecosystem: norwegian sea	1
+large marine ecosystem: oyashio current	1
+large marine ecosystem: pacific central-american coastal	1
+large marine ecosystem: patagonian shelf	1
+large marine ecosystem: red sea	1
+large marine ecosystem: scotian shelf	1
+large marine ecosystem: sea of japan	1
+large marine ecosystem: sea of okhotsk	1
+large marine ecosystem: somali coastal current	1
+large marine ecosystem: south brazil shelf	1
+large marine ecosystem: south china sea	1
+large marine ecosystem: south west australian shelf	1
+large marine ecosystem: southeast australian shelf	1
+large marine ecosystem: southeast u.s. continental shelf	1
+large marine ecosystem: sulu-celebes sea	1
+large marine ecosystem: west bering sea	1
+large marine ecosystem: west central australian shelf	1
+large marine ecosystem: yellow sea	1
 latin	28
 latin america	2
 latin america & the caribbean	1
@@ -898,6 +1016,7 @@ malaysia,	1
 malaysia, sabah and sarawak	1
 mano	1
 mano river union (mru)	1
+marine	66
 marino	2
 maritime	1
 market	5
@@ -919,7 +1038,7 @@ mdg region: southern asia	1
 mdg region: southern asia excl. india	1
 mdg region: sub-saharan africa	1
 mdg region: western asia	1
-mediterranean	4
+mediterranean	5
 mediterranean:	6
 melanesia	1
 melanesia,	1
@@ -936,6 +1055,7 @@ member	8
 members	2
 mena	1
 meteorological	1
+mexico	1
 micronesia	8
 micronesia and polynesia	1
 micronesia and polynesia: high income	1
@@ -955,7 +1075,7 @@ micronesia: middle income	1
 micronesia: upper-middle income	1
 micronésie,	1
 micronésie, régional	1
-middle	160
+middle	161
 middle africa	1
 middle africa, regional	1
 middle africa: high income	1
@@ -973,6 +1093,7 @@ middle east and north africa: low income	1
 middle east and north africa: lower-middle income	1
 middle east and north africa: middle income	1
 middle east and north africa: upper-middle income	1
+middle east, north africa, afghanistan & pakistan (excluding high income)	1
 middle east, regional	1
 middle east: high income	1
 middle east: low and middle income	1
@@ -1008,9 +1129,10 @@ netherlands	2
 netherlands antilles (former, excl. aruba)	1
 netherlands antilles (former, incl. aruba)	1
 neutral	1
-new	17
+new	18
 new zealand and tokelau	1
 new zealand oceania	1
+newfoundland	1
 nguema	2
 non	2
 non-oecd	1
@@ -1025,7 +1147,7 @@ non-oecd: south-east asia	1
 non-oecd: western pacific	1
 nord	1
 nord du sahara, régional	1
-north	23
+north	28
 north africa	1
 north america: high income	1
 north america: low and middle income	1
@@ -1044,8 +1166,8 @@ north-west africa: low income	1
 north-west africa: lower-middle income	1
 north-west africa: middle income	1
 north-west africa: upper-middle income	1
-northeast	2
-northern	42
+northeast	4
+northern	43
 northern africa	2
 northern africa (excl. sudan)	1
 northern africa (excl. sudan) and western asia (incl. iran)	1
@@ -1085,9 +1207,10 @@ northern, southern and western europe: low income	1
 northern, southern and western europe: lower-middle income	1
 northern, southern and western europe: middle income	1
 northern, southern and western europe: upper-middle income	1
-northwest	2
+northwest	3
 norway	2
 norway including svalbard and jan mayen islands	1
+norwegian	1
 not	2
 occidentale,	1
 ocean,	2
@@ -1116,8 +1239,9 @@ oecd: asia	1
 oecd: europe	1
 oecd: oceania	1
 oecd: western pacific	1
-of	49
+of	56
 office	2
+okhotsk	1
 okinawa	1
 okinawa)	1
 okinawa,	1
@@ -1131,9 +1255,11 @@ organization	27
 organization of eastern caribbean states (oecs)	1
 organization of the islamic conference (oic)	1
 organization of the petroleum exporting countries (opec)	1
-pacific	14
+oyashio	1
+pacific	16
 pacific islands (trust territory)	1
 pacific,	6
+pacific-hawaiian	1
 pacific:	30
 pacific: high income	1
 pacific: low and middle income	1
@@ -1141,16 +1267,19 @@ pacific: low income	1
 pacific: lower-middle income	1
 pacific: middle income	1
 pacific: upper-middle income	1
+pakistan	1
 palestine	2
 palmyra	1
 palmyra atoll	1
 pam	1
+patagonian	1
 patent	3
 patent cooperation treaty	1
 pays	1
 pays en développement, non spécifié	1
 people's	1
 petroleum	1
+plateau	1
 pnud	1
 pnue	1
 polynesia	2
@@ -1177,6 +1306,7 @@ qaiwain	1
 ras	1
 ras al khaimah	1
 reconstruction	3
+red	1
 reef	2
 refugees	2
 region	1
@@ -1214,12 +1344,16 @@ sark	1
 scandinavia	1
 scandinavia (denmark, norway and sweden)	1
 scientific	1
+scotian	1
 scotland	1
-sea	1
+sea	25
+seas	1
 see	1
 services	1
 settlements	2
 sharjah	1
+shelf	17
+siberian	1
 sikkim)	2
 sint	1
 sint eustatius	1
@@ -1233,9 +1367,10 @@ social	2
 socialist	1
 société	1
 société financière international	1
+somali	1
 source	1
 source geographies without a corresponding geography in undata	1
-south	36
+south	39
 south & central asia, regional	1
 south africa and namibia	1
 south africa region	1
@@ -1284,7 +1419,7 @@ south-eastern europe: low income	1
 south-eastern europe: lower-middle income	1
 south-eastern europe: middle income	1
 south-eastern europe: upper-middle income	1
-southeast	5
+southeast	7
 southeast asia	1
 southern	59
 southern africa	1
@@ -1341,6 +1476,7 @@ sud,	2
 sudan)	3
 suez	1
 suez canal	1
+sulu-celebes	1
 sur	1
 svalbard	1
 sweden)	1
@@ -1352,6 +1488,7 @@ tariffs	1
 telecommunication	1
 territories	1
 territory)	1
+thailand	1
 the	45
 the caribbean	1
 the lome convention	1
@@ -1369,6 +1506,7 @@ treaty	2
 tristan	2
 tristan da cunha	1
 tropical	1
+u.s.	2
 umm	1
 umm al qaiwain	1
 un	5
@@ -1417,7 +1555,7 @@ volcano	1
 wake	1
 wake island	1
 wales	1
-west	15
+west	19
 west africa	1
 west african economic community (waec)	1
 west and central africa	1
@@ -1495,7 +1633,8 @@ world: middle income	1
 world: upper-middle income	1
 yaounde	1
 yaounde treaty states	1
+yellow	1
 yemen	1
-zealand	5
+zealand	6
 zealand:	12
 zone)	2

@@ -105,22 +105,22 @@ keep the list aligned.
 
 ## Query as of a point in time
 
-`within()` accepts `as_of` as a `datetime.date`. Unlike `members_of`, passing
-`as_of=None` (the default) returns **all** containment edges regardless of their
-validity window — it does not default to today's date.
+`within()` accepts `as_of` as a `datetime.date` or an ISO date string. As with
+`members_of`, `as_of=None` (the default) means today, so the result lists current
+members only.
 
 ```python
 from datetime import date
 
-# All edges (default)
-r.within("Africa", entity_type="geo.country", to="iso3")
+# Edges valid today (default): no CSK, DDR or YUG
+r.within("Europe", entity_type="geo.country", to="iso3")
 
-# Only edges valid on a specific date
-r.within("Africa", entity_type="geo.country", to="iso3", as_of=date(2010, 1, 1))
+# Edges valid on a past date: includes Czechoslovakia, East Germany and Yugoslavia
+r.within("Europe", entity_type="geo.country", to="iso3", as_of=date(1980, 1, 1))
 ```
 
-This matters for containment edges tied to political changes. For most geographic
-hierarchies the edges have no validity bounds, so the result is the same either way.
+This matters for containment edges tied to political changes. Most geographic
+edges have no validity bounds, so they appear on every date.
 
 ## Use within() at module level
 

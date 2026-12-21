@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from resolvekit.calibration.adapters.cldr import cldr_generate_geo_pairs
+from resolvekit.calibration.adapters.cldr import CLDR_VERSION, cldr_generate_geo_pairs
 from resolvekit.calibration.adapters.geonames import (
     _parse_row,
 )
@@ -45,7 +45,7 @@ def _make_mock_store(mapping: dict[tuple[str, str], list[str]]) -> MagicMock:
 def test_cldr_adapter_generate_pairs_mock(tmp_path: Path) -> None:
     """Mock CLDR JSON files in a zip and verify output format + ISO mapping."""
     # Build a fake CLDR zip
-    zip_path = tmp_path / "cldr-46.0.0.zip"
+    zip_path = tmp_path / "cldr-fixture.zip"
     territories_data = {
         "main": {
             "en": {
@@ -60,9 +60,7 @@ def test_cldr_adapter_generate_pairs_mock(tmp_path: Path) -> None:
             }
         }
     }
-    inner_path = (
-        "cldr-json-46.0.0/cldr-json/cldr-localenames-full/main/en/territories.json"
-    )
+    inner_path = f"cldr-json-{CLDR_VERSION}/cldr-json/cldr-localenames-full/main/en/territories.json"
     with zipfile.ZipFile(zip_path, "w") as zf:
         zf.writestr(inner_path, json.dumps(territories_data))
 
@@ -164,7 +162,7 @@ def test_adapter_skips_unmapped_entities(tmp_path: Path) -> None:
     """cldr_generate_geo_pairs skips entries where store.lookup_code returns []."""
     store = _make_mock_store({})
 
-    zip_path = tmp_path / "cldr-46.0.0.zip"
+    zip_path = tmp_path / "cldr-fixture.zip"
     territories_data = {
         "main": {
             "en": {
@@ -176,9 +174,7 @@ def test_adapter_skips_unmapped_entities(tmp_path: Path) -> None:
             }
         }
     }
-    inner_path = (
-        "cldr-json-46.0.0/cldr-json/cldr-localenames-full/main/en/territories.json"
-    )
+    inner_path = f"cldr-json-{CLDR_VERSION}/cldr-json/cldr-localenames-full/main/en/territories.json"
     with zipfile.ZipFile(zip_path, "w") as zf:
         zf.writestr(inner_path, json.dumps(territories_data))
 
@@ -218,7 +214,7 @@ def _build_multilingual_zip(zip_path: Path) -> None:
     with zipfile.ZipFile(zip_path, "w") as zf:
         for lang, territories in territories_by_lang.items():
             inner = (
-                f"cldr-json-46.0.0/cldr-json/cldr-localenames-full/"
+                f"cldr-json-{CLDR_VERSION}/cldr-json/cldr-localenames-full/"
                 f"main/{lang}/territories.json"
             )
             payload = {
@@ -232,7 +228,7 @@ def _build_multilingual_zip(zip_path: Path) -> None:
 @pytest.mark.integration
 def test_multilingual_names_generate_rows_with_alt_short(tmp_path: Path) -> None:
     """generate_name_rows emits ingestion-ready rows for de/ar/zh including short variants."""
-    zip_path = tmp_path / "cldr-46.0.0.zip"
+    zip_path = tmp_path / "cldr-fixture.zip"
     _build_multilingual_zip(zip_path)
 
     store = _make_mock_store(
@@ -287,7 +283,7 @@ def test_multilingual_names_generate_rows_with_alt_short(tmp_path: Path) -> None
 @pytest.mark.integration
 def test_multilingual_names_short_variants_disabled(tmp_path: Path) -> None:
     """include_short_variants=False suppresses ``-alt-short`` entries."""
-    zip_path = tmp_path / "cldr-46.0.0.zip"
+    zip_path = tmp_path / "cldr-fixture.zip"
     _build_multilingual_zip(zip_path)
 
     store = _make_mock_store(
@@ -317,7 +313,7 @@ def test_multilingual_names_short_variants_disabled(tmp_path: Path) -> None:
 @pytest.mark.integration
 def test_multilingual_names_iso3_fallback(tmp_path: Path) -> None:
     """Entities missing iso2 (Kosovo, South Sudan) are reachable via iso3 fallback."""
-    zip_path = tmp_path / "cldr-46.0.0.zip"
+    zip_path = tmp_path / "cldr-fixture.zip"
     territories = {
         "main": {
             "de": {
@@ -330,7 +326,7 @@ def test_multilingual_names_iso3_fallback(tmp_path: Path) -> None:
             }
         }
     }
-    inner = "cldr-json-46.0.0/cldr-json/cldr-localenames-full/main/de/territories.json"
+    inner = f"cldr-json-{CLDR_VERSION}/cldr-json/cldr-localenames-full/main/de/territories.json"
     with zipfile.ZipFile(zip_path, "w") as zf:
         zf.writestr(inner, json.dumps(territories))
 
@@ -356,7 +352,7 @@ def test_multilingual_names_iso3_fallback(tmp_path: Path) -> None:
 @pytest.mark.integration
 def test_multilingual_names_adapter_emits_pairs(tmp_path: Path) -> None:
     """multilingual_generate_geo_pairs wraps generate_name_rows as LabeledExamples."""
-    zip_path = tmp_path / "cldr-46.0.0.zip"
+    zip_path = tmp_path / "cldr-fixture.zip"
     _build_multilingual_zip(zip_path)
 
     store = _make_mock_store(

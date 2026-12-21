@@ -1,5 +1,7 @@
 """Tests for OrgDecisionPolicy."""
 
+import pytest
+
 
 class TestOrgDecisionPolicy:
     """Tests for ambiguity-aware org decision policy."""
@@ -377,3 +379,43 @@ class TestOrgDecisionGapBoundaries:
 
         assert result.status == ResolutionStatus.AMBIGUOUS
         assert ReasonCode.AMBIGUOUS_LOW_GAP in result.reasons
+
+    @pytest.mark.parametrize(
+        ("exact_id", "rival_source", "country", "expected"),
+        [
+            # The rival came only from search: the sole exact match wins.
+            ("org/A", "org_fuzzy", None, "org/A"),
+            ("org/A", "org_fts", None, "org/A"),
+            ("org/oecd:agency:1014:6", "org_fts", None, "org/oecd:agency:1014:6"),
+            # The rival also matched exactly or by acronym: the tie stands.
+            ("org/A", "org_exact_name", None, None),
+            ("org/A", "org_acronym", None, None),
+            # A national agency's name ("Government") needs its donor in context.
+            ("org/oecd:agency:FRA:1", "org_fts", None, None),
+            ("org/oecd:agency:FRA:1", "org_fts", "FR", "org/oecd:agency:FRA:1"),
+        ],
+    )
+    def test_sole_exact_match_breaks_acronym_tie(
+        self,
+        exact_id: str,
+        rival_source: str,
+        country: str | None,
+        expected: str | None,
+    ) -> None:
+        """Gap 0.07 sits below ACRONYM_MIN_GAP, as for "IsDB" on the bundled data."""
+        from resolvekit.core.explain import NullTraceSink
+        from resolvekit.core.model import ResolutionContext
+        from resolvekit.packs.org.decision import OrgDecisionPolicy
+
+        candidates = [
+            self._make_cand(exact_id, 0.92, "org_exact_name"),
+            self._make_cand("org/B", 0.85, rival_source),
+        ]
+        result = OrgDecisionPolicy().decide(
+            self._acronym_query(),
+            ResolutionContext(country=country),
+            candidates,
+            NullTraceSink(),
+        )
+
+        assert result.entity_id == expected
