@@ -1110,8 +1110,11 @@ class SQLiteEntityStore(EntityStore):
             order = f"""MIN(CASE WHEN f.value_norm = ? THEN 0
                          WHEN f.rowid IN (
                              SELECT rowid FROM names_fts WHERE value_norm MATCH ?
-                         ) THEN 1 ELSE 2 END), {order}"""
-            priority = (query_norm, f"^{expression}")
+                         ) THEN 1
+                         WHEN f.rowid NOT IN (
+                             SELECT rowid FROM names_fts WHERE value_norm MATCH ?
+                         ) THEN 2 ELSE 3 END), {order}"""
+            priority = (query_norm, f"^{expression}", escape_fts5_query(query_norm))
         with self._connection() as conn:
             try:
                 rows = conn.execute(

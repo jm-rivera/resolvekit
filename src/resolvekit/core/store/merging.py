@@ -739,6 +739,7 @@ class MergingCompositeStore(EntityStore):
             ),
             limit,
             entity_types,
+            per_layer=True,
         )
 
     def search_token_infix(
@@ -765,6 +766,7 @@ class MergingCompositeStore(EntityStore):
         *,
         fallback: Callable[[EntityStore, int], list[_SearchHit]] | None = None,
         dotted_types: bool = True,
+        per_layer: bool = False,
     ) -> list[_SearchHit]:
         """Merge base and overlay hits into at most ``limit`` rows, one per entity.
 
@@ -773,6 +775,10 @@ class MergingCompositeStore(EntityStore):
         remaining slots in base order, so a base that alone fills ``limit``
         cannot push an overlay's alias out. Base rows come first, and an entity
         hit by both keeps its base row.
+
+        With ``per_layer``, every store contributes up to ``limit`` hits and the
+        caller trims the result. Suggestions rank names across layers, so each
+        layer needs a place in the pool first.
         """
         base = self._search_pool(
             read,
@@ -780,6 +786,7 @@ class MergingCompositeStore(EntityStore):
             type_prefixes,
             fallback=fallback,
             dotted_types=dotted_types,
+            per_layer=per_layer,
             overlays=False,
         )
         overlay = self._search_pool(
@@ -788,10 +795,11 @@ class MergingCompositeStore(EntityStore):
             type_prefixes,
             fallback=fallback,
             dotted_types=dotted_types,
+            per_layer=per_layer,
             overlays=True,
         )
         overlay_hit = {hit[0] for hit in overlay}
-        base_slots = limit - len(overlay_hit)
+        base_slots = len(base) if per_layer else limit - len(overlay_hit)
         results: list[_SearchHit] = []
         for hit in base:
             if hit[0] in overlay_hit:
@@ -811,6 +819,7 @@ class MergingCompositeStore(EntityStore):
         *,
         fallback: Callable[[EntityStore, int], list[_SearchHit]] | None,
         dotted_types: bool,
+        per_layer: bool,
         overlays: bool,
     ) -> list[_SearchHit]:
         """Collect up to ``limit`` visible hits from the base or overlay stores.
@@ -840,13 +849,16 @@ class MergingCompositeStore(EntityStore):
                 # Every phrase hit is hidden. Try SQLite's reordered token
                 # match, which an otherwise matching phrase suppresses.
                 hits = _visible_hits(fallback(store, size), visible)
+            target = len(results) + limit if per_layer else limit
             for hit in hits:
                 if hit[0] in seen:
                     continue
                 seen.add(hit[0])
                 results.append(hit)
-                if len(results) >= limit:
-                    return results
+                if len(results) >= target:
+                    break
+            if not per_layer and len(results) >= limit:
+                break
         return results
 
     def code_systems(self) -> frozenset[str]:

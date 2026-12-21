@@ -328,3 +328,37 @@ def test_scoped_overlay_fulltext_falls_back_when_only_phrase_hit_is_blocked():
         ] == [
             "custom/winner",
         ]
+
+
+def test_interior_token_prefix_enters_pool_before_better_bm25_infix_hits():
+    rows = [{"id": f"a{i:02}", "name": "North Apple"} for i in range(75)]
+    rows.append({"id": "winner", "name": "North Appleton Has a Very Long Name"})
+    with Resolver.from_records(
+        rows, name="name", id="id", cache=False, warm=False
+    ) as resolver:
+        hit = resolver.suggest("Apple", top_k=1, fuzzy="never")[0]
+        assert (hit.entity_id, hit.match_class) == (
+            "custom/winner",
+            MatchClass.TOKEN_PREFIX,
+        )
+
+
+def test_typeahead_considers_a_better_overlay_match_after_base_fills_pool():
+    rows = [{"id": f"a{i:02}", "name": "North Apple"} for i in range(75)]
+    rows.append({"id": "winner", "name": "Bramble"})
+    with (
+        Resolver.from_records(
+            rows, name="name", id="id", cache=False, warm=False
+        ) as base,
+        base.augment(
+            [{"name": "Bramble", "alias": "Apple Has a Very Long Name"}],
+            link_on=["name"],
+            add_aliases=["alias"],
+            cache=False,
+        ) as resolver,
+    ):
+        hit = resolver.suggest("Apple", top_k=1, fuzzy="never")[0]
+        assert (hit.entity_id, hit.match_class) == (
+            "custom/winner",
+            MatchClass.EXACT_PREFIX,
+        )
