@@ -424,6 +424,71 @@ class TestResolverAuto:
 
 
 class TestResolverFromDatapacks:
+    @pytest.fixture
+    def remote_manifest(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+        paths = []
+        entries = []
+        for i, module_id in enumerate(("geo.cities", "org.companies", "geo.admin1"), 1):
+            path = _make_full_datapack(
+                tmp_path / module_id,
+                module_id=module_id,
+                domain=module_id.split(".")[0],
+            )
+            spec = {
+                "url": "https://example.org/db.gz",
+                "sha256": "a" * 64,
+                "gz_sha256": "b" * 64,
+                "size_mb": i,
+            }
+            entry = {"distribution": "remote", "remote_artifacts": {"sqlite": spec}}
+            entries.append((module_id, path, entry))
+            paths.append(path)
+        monkeypatch.setattr(
+            "resolvekit.core.module_registry.iter_manifest_entries",
+            lambda: iter(entries),
+        )
+        monkeypatch.setattr("resolvekit.core.remote.is_cached", lambda _: False)
+        monkeypatch.setattr("resolvekit.core.config.get_offline", lambda: True)
+        return paths
+
+    def test_explicit_local_pack_keeps_its_distribution(
+        self, tmp_path: Path, remote_manifest, monkeypatch: pytest.MonkeyPatch
+    ):
+        from resolvekit import Resolver
+
+        local = _make_full_datapack(
+            tmp_path / "local",
+            module_id="geo.cities",
+            entity_rows=[("country/USA", "geo.country", "United States")],
+        )
+        monkeypatch.setattr(
+            "resolvekit.core.remote.is_cached",
+            lambda _: pytest.fail("unexpected cache lookup"),
+        )
+        with Resolver.from_datapacks(datapack_paths=[local], warm=False) as resolver:
+            assert resolver.resolve_id("United States") == "country/USA"
+
+    @pytest.mark.parametrize("symlink", [False, True])
+    def test_canonical_paths_report_only_selected_remote_modules(
+        self, tmp_path: Path, remote_manifest, symlink: bool
+    ):
+        from resolvekit import Resolver
+        from resolvekit.core.errors import DataPackNotAvailableError
+
+        if symlink:
+            link = tmp_path / "link"
+            try:
+                link.symlink_to(remote_manifest[0], target_is_directory=True)
+            except OSError:
+                pytest.skip("directory symlinks unavailable")
+            remote_manifest[0] = link
+        with pytest.raises(DataPackNotAvailableError) as error:
+            Resolver.from_datapacks(
+                datapack_paths=remote_manifest, domains=["geo"], warm=False
+            )
+        assert error.value.module_ids == ["geo.cities", "geo.admin1"]
+        assert error.value.total_size_mb == 4
+
     def test_from_datapacks_accepts_explicit_paths(self, tmp_path: Path):
         from resolvekit import Resolver
 
