@@ -18,6 +18,7 @@ from resolvekit.builder.sources.datacommons.geo.dc_api import GeoDcApi
 from resolvekit.builder.sources.datacommons.geo.mappings import (
     GEO_DEFAULT_ENTITY_TYPE,
     GEO_DEFAULT_RELATION_TYPE,
+    PLACE_TYPE_COUNTRY,
 )
 from resolvekit.builder.sources.datacommons.models import RawChunk
 from resolvekit.builder.sources.datacommons.node import merge_alias_rows
@@ -48,6 +49,8 @@ def fetch_raw_chunk(
         parents_f = executor.submit(dc_api.get_parents, entity_ids)
 
         names = names_f.result()
+        missing = [eid for eid in entity_ids if names.get(eid, "").strip() in {"", eid}]
+        fallbacks = dc_api.get_fallback_names(missing) if missing else {}
         aliases_f = executor.submit(
             dc_api.get_aliases,
             entity_ids,
@@ -61,9 +64,32 @@ def fetch_raw_chunk(
         parents = parents_f.result()
         aliases = aliases_f.result()
 
+    # Generic isoCode also carries subdivision codes (e.g. NL-CW).
+    # These are not country alpha-2 codes, even when no alternative is supplied.
+    for eid, rows in codes.items():
+        if types.get(eid) == PLACE_TYPE_COUNTRY:
+            codes[eid] = [
+                row
+                for row in rows
+                if row["code_system"] != "isoCode" or len(row["code_value"]) == 2
+            ]
+
+    # A fallback can have the same spelling in several languages. Only
+    # suppress rows matching both the new canonical text and its locale.
+    foreign_names = _foreign_names_from_aliases(aliases)
+    for eid, row in fallbacks.items():
+        if row.language.split("-")[0] != "en":
+            foreign_names.setdefault(eid, set()).add(row.value)
+        names[eid] = row.value
+        aliases[eid] = [
+            alias
+            for alias in aliases.get(eid, [])
+            if (alias["alias_text"], alias.get("language")) != (row.value, row.language)
+        ]
+
     en_aliases = fetch_wikidata_en_aliases(
         codes_by_entity=codes,
-        foreign_names_by_entity=_foreign_names_from_aliases(aliases),
+        foreign_names_by_entity=foreign_names,
         cache_dir=wikidata_cache_dir,
         batch_size=200,
     )
@@ -92,7 +118,7 @@ def fetch_raw_chunk(
         for entity_id in entity_ids
     }
 
-    return build_raw_chunk(
+    chunk = build_raw_chunk(
         entity_ids=entity_ids,
         canonical_names=names,
         entity_types=types,
@@ -105,6 +131,9 @@ def fetch_raw_chunk(
         ),
         default_entity_type=GEO_DEFAULT_ENTITY_TYPE,
     )
+    for eid, row in fallbacks.items():
+        chunk.entities[eid].canonical_language = row.language
+    return chunk
 
 
 def _foreign_names_from_aliases(

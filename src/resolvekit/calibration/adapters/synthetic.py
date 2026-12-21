@@ -1,4 +1,4 @@
-"""Synthetic perturbation adapter using Gecko for realistic corruption."""
+"""Synthetic perturbations for generating labeled entity queries."""
 
 from __future__ import annotations
 
@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
-from gecko import mutator
 
 from resolvekit.calibration.adapters._latin_filter import is_latin_recoverable
 from resolvekit.calibration.dataset import LabeledExample
@@ -23,25 +22,53 @@ logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
-# Gecko character-level mutator factory
+# Character-level perturbations
 # ---------------------------------------------------------------------------
 
 
-def _make_char_mutator(rng: np.random.Generator) -> mutator.Mutator:
-    """Equal-weight group of single-character edit operations."""
-    return mutator.with_group(
-        [
-            mutator.with_delete(rng=rng),
-            mutator.with_insert(charset=string.ascii_lowercase, rng=rng),
-            mutator.with_substitute(charset=string.ascii_lowercase, rng=rng),
-            mutator.with_transpose(rng=rng),
-        ],
-        rng=rng,
-    )
+def _edit_characters(names: pd.Series, rng: np.random.Generator) -> pd.Series:
+    """Apply one equally weighted character edit to each name of length >= 2."""
+    operations = ("delete", "insert", "substitute", "transpose")
+    alphabet = tuple(string.ascii_lowercase)
+    edited = names.copy()
+    # Keep Gecko 0.6.4's random draws for row selection so seeded datasets
+    # reproduce the same edits. Our callers always select every supplied row.
+    rng.random(len(names))
+    selected = rng.choice(operations, size=len(names), p=(0.25, 0.25, 0.25, 0.25))
+    for operation, length_adjustment in zip(operations, (0, 1, 0, -1), strict=True):
+        rows = np.flatnonzero(selected == operation)
+        if not len(rows):
+            continue
+        values = names.iloc[rows]
+        rng.random(len(rows))
+        # Insertion can follow the last character. Transposition must have a
+        # character after its position.
+        positions = (
+            (values.str.len().to_numpy() + length_adjustment) * rng.random(len(rows))
+        ).astype(int)
+        if operation == "delete":
+            replacements = [
+                value[:i] + value[i + 1 :]
+                for value, i in zip(values, positions, strict=True)
+            ]
+        elif operation == "transpose":
+            replacements = [
+                value[:i] + value[i + 1] + value[i] + value[i + 2 :]
+                for value, i in zip(values, positions, strict=True)
+            ]
+        else:
+            letters = rng.choice(alphabet, size=len(rows))
+            replaced_chars = int(operation == "substitute")
+            replacements = [
+                value[:i] + letter + value[i + replaced_chars :]
+                for value, i, letter in zip(values, positions, letters, strict=True)
+            ]
+        edited.iloc[rows] = replacements
+    return edited
 
 
 # ---------------------------------------------------------------------------
-# Word-level perturbation functions (Gecko doesn't cover these)
+# Word-level perturbations
 # ---------------------------------------------------------------------------
 
 
@@ -247,7 +274,6 @@ def _synthetic_generate_pairs(
     # Short names (<=8 chars) are fragile — 1 edit only.
     # Longer names can absorb more corruption — mix of 1 and 2 edits.
     # Names < 5 chars skip character mutations entirely (too fragile).
-    char_mut = _make_char_mutator(rng_np)
     # Each entry is (pass_name, pd.Series of perturbed values).
     named_passes: list[tuple[str, pd.Series]] = []
     name_lens = names.str.len()
@@ -258,7 +284,9 @@ def _synthetic_generate_pairs(
     # Short names (5-8 chars): 1 edit pass only
     short_mask = char_eligible & (name_lens <= 8)
     if short_mask.any():
-        named_passes.append((PASS_NAMES[0], char_mut([names[short_mask]], 1.0)[0]))
+        named_passes.append(
+            (PASS_NAMES[0], _edit_characters(names[short_mask], rng_np))
+        )
 
     # Longer names: 60% get 1 edit, 40% get 2 edits
     long_mask = char_eligible & (name_lens > 8)
@@ -270,9 +298,9 @@ def _synthetic_generate_pairs(
         split = int(n_long * 0.6)
         mild_long = long_names.iloc[sorted(long_idx[:split])]
         moderate_long = long_names.iloc[sorted(long_idx[split:])]
-        named_passes.append((PASS_NAMES[1], char_mut([mild_long], 1.0)[0]))
-        mod_first = char_mut([moderate_long], 1.0)[0]
-        named_passes.append((PASS_NAMES[2], char_mut([mod_first], 1.0)[0]))
+        named_passes.append((PASS_NAMES[1], _edit_characters(mild_long, rng_np)))
+        mod_first = _edit_characters(moderate_long, rng_np)
+        named_passes.append((PASS_NAMES[2], _edit_characters(mod_first, rng_np)))
 
     # Word-level passes
     split_names = names.str.split()

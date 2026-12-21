@@ -1,7 +1,7 @@
 """Base linker with common link resolution logic."""
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from resolvekit.core.linking.exact_code import lookup_exact_code
 from resolvekit.core.linking.linker import LinkResult
@@ -9,6 +9,47 @@ from resolvekit.core.util.lookup_input import coerce_lookup_input
 
 if TYPE_CHECKING:
     from resolvekit.core.store import EntityStore
+
+
+class NameLinkKey(NamedTuple):
+    """Name lookup keys for a base pack whose normalizer may predate the current one.
+
+    Attributes:
+        current: Name normalised with the current query profile.
+        legacy: Name normalised with the older deduplication normalizer.
+        original: The display text as the caller supplied it.
+    """
+
+    current: str
+    legacy: str
+    original: str
+
+
+def _link_name(key: NameLinkKey, base_store: "EntityStore") -> list[str]:
+    """Return base entity ids for a name with current and legacy keys.
+
+    A display name equal (casefolded) to the original text wins first, since
+    the current and legacy keys can point at different owners. Without such a
+    match, current-key hits win, and legacy-key hits count only when the
+    current key misses.
+    """
+    current_hits = base_store.lookup_name_exact(key.current)
+    legacy_hits = base_store.lookup_name_exact(key.legacy)
+    matches = list(dict.fromkeys([*current_hits, *legacy_hits]))
+    if len(matches) <= 1:
+        return matches
+    original = key.original.casefold()
+    entities = base_store.bulk_get_entities(matches)
+    exact = [
+        eid
+        for eid in matches
+        if (entity := entities.get(eid)) is not None
+        and (
+            entity.canonical_name.casefold() == original
+            or any(name.value.casefold() == original for name in entity.names)
+        )
+    ]
+    return exact or list(current_hits) or list(legacy_hits)
 
 
 class BaseLinker:
@@ -34,7 +75,7 @@ class BaseLinker:
         base_store: "EntityStore",
         *,
         valid_systems: frozenset[str] | None = None,
-        name_value_norm: str | tuple[str, ...] | None = None,
+        name_value_norm: str | tuple[str, ...] | NameLinkKey | None = None,
         normalize_code: Callable[[str, str], str] | None = None,
     ) -> LinkResult:
         """Attempt to link an overlay row to a base entity.
@@ -47,14 +88,18 @@ class BaseLinker:
         can still pass a normalized name as ``overlay_row["__name__"]``.
 
         Args:
-            overlay_row: Lookup values keyed by code system.
+            overlay_row: Lookup values keyed by code system. For ``"name"``,
+                independent builders may store the normalised name under
+                ``overlay_row["__name__"]`` as a string, a tuple of forms, or a
+                ``NameLinkKey``.
             link_keys: Ordered list of keys to try.
             base_store: Store to search for matching entities.
             valid_systems: Pre-computed ``frozenset`` of accepted code systems
                 (avoids a per-call ``SELECT DISTINCT``).  When ``None``,
                 falls back to ``base_store.code_systems()``.
-            name_value_norm: One or more normalized names. An empty tuple
-                disables the legacy name fallback.
+            name_value_norm: One or more normalized names, or a
+                ``NameLinkKey`` that tries the current key before the legacy
+                key. An empty tuple disables the legacy name fallback.
             normalize_code: Pack normalizer for raw input values. Independent
                 builders can omit it when supplying normalized strings.
 
@@ -91,16 +136,22 @@ class BaseLinker:
                 return LinkResult.invalid_key(f"Unknown code system: {key}")
 
             if is_name_key:
-                forms = (
-                    (lookup_value,) if isinstance(lookup_value, str) else lookup_value
-                )
-                matches = list(
-                    dict.fromkeys(
-                        entity_id
-                        for form in forms
-                        for entity_id in base_store.lookup_name_exact(form)
+                if isinstance(lookup_value, NameLinkKey):
+                    matches = _link_name(lookup_value, base_store)
+                    lookup_value = lookup_value.original
+                else:
+                    forms = (
+                        (lookup_value,)
+                        if isinstance(lookup_value, str)
+                        else lookup_value
                     )
-                )
+                    matches = list(
+                        dict.fromkeys(
+                            entity_id
+                            for form in forms
+                            for entity_id in base_store.lookup_name_exact(form)
+                        )
+                    )
             else:
                 if normalize_code is not None:
                     try:

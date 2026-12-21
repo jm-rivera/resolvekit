@@ -18,6 +18,7 @@ from resolvekit.core.util.normalization import NormalizationProfile
 from resolvekit.packs._artifacts import load_scoring_artifacts
 from resolvekit.packs.org.constraints import (
     CountryRelevanceConstraint,
+    OrgSameAsConstraint,
     OrgTemporalConstraint,
     OrgTypeConstraint,
     ParentOrgConstraint,
@@ -64,14 +65,23 @@ class OrgPack:
         symspell_dict_path: str | None = None,
         calibrator_path: str | None = None,
         model_path: str | None = None,
+        *,
+        symspell_dict_paths: list[str] | None = None,
     ):
         self._model_path = model_path
+
+        paths = symspell_dict_paths
+        if paths is None:
+            paths = [symspell_dict_path] if symspell_dict_path else []
+        symspell = OrgSymSpellSource(dictionary_path=paths[0] if paths else None)
+        for path in paths[1:]:
+            symspell.load_additional_dictionary(path)
 
         self._sources: list[CandidateSource] = [
             OrgExactCodeSource(),
             OrgExactNameSource(),
             OrgAcronymSource(),
-            OrgSymSpellSource(dictionary_path=symspell_dict_path),
+            symspell,
             OrgFTSSource(),
             OrgFuzzySource(),
         ]
@@ -81,6 +91,7 @@ class OrgPack:
             ParentOrgConstraint(),
             OrgTemporalConstraint(),
             CountryRelevanceConstraint(),
+            OrgSameAsConstraint(),
         ]
 
         self._feature_extractor: FeatureExtractor = OrgFeatureExtractor()

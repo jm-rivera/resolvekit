@@ -1151,3 +1151,27 @@ class TestMembershipConstraint:
             co.constraint_name == "geo_membership_constraint" and co.passed is False
             for co in result[0].constraint_outcomes
         )
+
+
+def test_deep_containment_obeys_explicit_limit_and_terminates_on_cycles():
+    from unittest.mock import Mock
+
+    from resolvekit.core.store import EntityStore
+    from resolvekit.packs.geo.constraints.containment import GeoContainmentConstraint
+
+    edges = {
+        "village": ["ward"],
+        "ward": ["village", "municipality"],
+        "municipality": ["district"],
+        "district": ["province"],
+        "province": ["country"],
+    }
+    store = Mock(spec=EntityStore)
+    store.get_relations.side_effect = lambda key, relation: edges.get(key, [])
+    full = GeoContainmentConstraint()
+    short = GeoContainmentConstraint(max_depth=3)
+    assert full._check_containment("village", {"country"}, store) == (True, 5)
+    assert full._check_containment("village", {"other"}, store) == (False, 0)
+    assert full._check_containment("village", {"village"}, store) == (False, 0)
+    assert short._check_containment("village", {"country"}, store) == (False, 0)
+    assert short._check_containment("village", {"district"}, store) == (True, 3)

@@ -41,6 +41,10 @@ SYMSPELL_MIN_SCORE = 0.5
 SYMSPELL_SHORT_QUERY_MAX_LENGTH = 6
 SYMSPELL_SHORT_QUERY_MAX_DISTANCE = 1
 
+# With an entity-type filter, at most this multiple of the candidate budget in
+# suggestions is looked up, so a query with no eligible spelling stops early.
+SYMSPELL_TYPED_SUGGESTION_MULTIPLE = 4
+
 # Temp cache files older than this are presumed leaked by a crashed writer and
 # safe to reap; live builds finish in seconds.
 _STALE_TMP_AGE_SECONDS = 3600.0
@@ -571,7 +575,13 @@ class SymSpellSource(CandidateSource):
         # Use SymSpell if available, otherwise try fallback
         if self._sym_spell is not None:
             evidence = self._generate_with_symspell(
-                text_norm, ctx.store, ctx.budget, deadline=deadline
+                text_norm,
+                ctx.store,
+                ctx.budget,
+                deadline=deadline,
+                entity_types=ctx.context.entity_types
+                if self._domain == "org"
+                else None,
             )
         else:
             evidence = self._generate_fallback(text_norm, ctx.store, ctx.budget)
@@ -633,6 +643,7 @@ class SymSpellSource(CandidateSource):
         budget: int,
         start_rank: int,
         deadline: float | None = None,
+        entity_types: frozenset[str] | None = None,
     ) -> tuple[list[CandidateEvidence], int]:
         """Convert SymSpell suggestions into candidate evidence.
 
@@ -645,11 +656,16 @@ class SymSpellSource(CandidateSource):
         """
         evidence: list[CandidateEvidence] = []
         rank = start_rank
+        closest_eligible: int | None = None
         for i, suggestion in enumerate(suggestions):
             if i % 4 == 0 and deadline is not None and time.monotonic() >= deadline:
                 break
             corrected = suggestion.term
             edit_distance = suggestion.distance
+            # SymSpell ALL is distance-sorted. Once a tier has eligible
+            # suggestions, farther spellings should not compete with them.
+            if closest_eligible is not None and edit_distance > closest_eligible:
+                break
             if corrected == text_norm:
                 continue
             if (
@@ -658,6 +674,17 @@ class SymSpellSource(CandidateSource):
             ):
                 continue
             entity_ids = store.lookup_name_exact(corrected, name_kinds=self._name_kinds)
+            if entity_types:
+                # The closest spelling may belong exclusively to another
+                # organization type. Only eligible IDs consume this budget.
+                entities = store.bulk_get_entities(entity_ids)
+                entity_ids = [
+                    eid
+                    for eid in entity_ids
+                    if eid in entities and entities[eid].entity_type in entity_types
+                ]
+                if entity_ids:
+                    closest_eligible = edit_distance
             for entity_id in entity_ids:
                 rank += 1
                 evidence.extend(
@@ -681,6 +708,7 @@ class SymSpellSource(CandidateSource):
         store: EntityStore,
         budget: int,
         deadline: float | None = None,
+        entity_types: frozenset[str] | None = None,
     ) -> list[CandidateEvidence]:
         """Generate candidates using SymSpell typo correction."""
         try:
@@ -696,9 +724,42 @@ class SymSpellSource(CandidateSource):
                 max_edit_distance=self._max_edit,
             )
 
+            # A type filter can reject whole suggestions, so look past the
+            # first `budget` of them, but cap the store lookups at a multiple.
+            considered = budget * SYMSPELL_TYPED_SUGGESTION_MULTIPLE
             evidence, rank = self._suggestions_to_evidence(
-                suggestions[:budget], text_norm, store, budget, 0, deadline=deadline
+                suggestions[:considered] if entity_types else suggestions[:budget],
+                text_norm,
+                store,
+                budget,
+                0,
+                deadline=deadline,
+                entity_types=entity_types,
             )
+
+            # CLOSEST returns only the nearest distance tier. When the type
+            # filter rejects all of it, widen to farther tiers. ALL costs
+            # several times more than CLOSEST, so it runs only on that miss.
+            if entity_types and not evidence:
+                nearest = suggestions[0].distance if suggestions else -1
+                farther = [
+                    s
+                    for s in self._sym_spell.lookup(
+                        text_norm,
+                        verbosity.ALL,
+                        max_edit_distance=self._max_edit,
+                    )
+                    if s.distance > nearest
+                ]
+                evidence, rank = self._suggestions_to_evidence(
+                    farther[:considered],
+                    text_norm,
+                    store,
+                    budget,
+                    rank,
+                    deadline=deadline,
+                    entity_types=entity_types,
+                )
 
             # Fallback: for multi-word queries where lookup() found nothing,
             # try lookup_compound() which corrects each word independently.
@@ -716,6 +777,7 @@ class SymSpellSource(CandidateSource):
                             budget,
                             rank,
                             deadline=deadline,
+                            entity_types=entity_types,
                         )
                         evidence.extend(compound_ev)
                     except Exception as e:

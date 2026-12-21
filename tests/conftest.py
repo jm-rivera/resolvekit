@@ -10,12 +10,8 @@ import pytest
 
 from resolvekit.core.datapack import NORMALIZER_VERSION
 
-# Test paths that require the `calibration` extra (gecko-syndata). gecko-syndata
-# pins lxml<6, which has no Python 3.14 wheel, so these are skipped whenever
-# gecko is not importable: the CI 3.14 ceiling leg, and any local env without
-# the calibration extra. On the 3.12 / macOS / Windows legs (all extras
-# installed) gecko is present and nothing here is skipped.
-if importlib.util.find_spec("gecko") is None:
+# These suites require the optional calibration dependencies.
+if any(importlib.util.find_spec(dep) is None for dep in ("numpy", "pandas", "sklearn")):
     collect_ignore = [
         "builder",
         "building",

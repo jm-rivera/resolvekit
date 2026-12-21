@@ -312,4 +312,12 @@ def _resolve_requested_module_paths(
                     continue
                 queue.append(dependency)
 
-    return resolved
+    # Keep the bundled precedence, then use a stable order for third-party
+    # packs, in auto and explicit mode alike. Registration and entry-point
+    # enumeration can vary across hosts.
+    from resolvekit.core.module_registry import get_canonical_manifest_paths
+
+    manifest = get_canonical_manifest_paths()
+    ordered = [key for key in manifest if key in resolved]
+    ordered.extend(sorted(resolved.keys() - manifest.keys()))
+    return {key: resolved[key] for key in ordered}

@@ -7,6 +7,7 @@ with containment data.  They are skipped automatically if missing.
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import cast
 
 import pytest
@@ -69,6 +70,10 @@ def _make_resolver(
     stores whose pack_id is None).
     """
     store = MockEntityStore(entities=entities, names=names or {})
+    return _resolver_for_store(store, pack_id=pack_id)
+
+
+def _resolver_for_store(store: MockEntityStore, *, pack_id: str = "geo") -> Resolver:
     runner = PipelineRunner(
         trace_sink=NullTraceSink(),
         store=store,
@@ -121,6 +126,10 @@ def _subregion(
         canonical_name_norm=name.lower(),
         relations=relations or [],
     )
+
+
+def _ids(records: object) -> list[str]:
+    return [e.entity_id for e in cast(list[EntityRecord], records)]
 
 
 # ---------------------------------------------------------------------------
@@ -924,8 +933,24 @@ class TestWithinContainerNotSurfaced:
 
 
 class TestWithinAsOf:
-    def test_as_of_none_returns_all_edges(self) -> None:
+    def test_as_of_none_means_today(self) -> None:
+        """``as_of=None`` filters edges to today, as ``members_of`` does.
+
+        Inverts the earlier "None returns all edges" contract on purpose: an
+        expired edge drops out by default and returns with a past ``as_of``.
+        """
         africa = _region("wikidataId/Q15", "Africa")
+        current = _region(
+            "m49/new",
+            "New Region",
+            relations=[
+                RelationRecord(
+                    relation_type="contained_in",
+                    target_id="wikidataId/Q15",
+                    valid_from="1990-01-01",
+                )
+            ],
+        )
         # Expired containment edge
         old_child = _region(
             "m49/old",
@@ -940,14 +965,16 @@ class TestWithinAsOf:
             ],
         )
         resolver = _make_resolver(
-            {"wikidataId/Q15": africa, "m49/old": old_child},
+            {"wikidataId/Q15": africa, "m49/new": current, "m49/old": old_child},
             names={"africa": ["wikidataId/Q15"]},
         )
 
-        # as_of=None returns all edges including expired ones
-        result = cast(list[EntityRecord], resolver.within("Africa", as_of=None))
+        default = _ids(resolver.within("Africa"))
+        historic = _ids(resolver.within("Africa", as_of="1980-01-01"))
 
-        assert any(e.entity_id == "m49/old" for e in result)
+        assert default == _ids(resolver.within("Africa", as_of=None))
+        assert default == ["m49/new"]
+        assert historic == ["m49/old"]
 
     def test_as_of_date_filters_out_expired_edge(self) -> None:
         africa = _region("wikidataId/Q15", "Africa")
@@ -970,6 +997,108 @@ class TestWithinAsOf:
 
         assert resolver.within("Africa", as_of="1950-01-01") == [old_child]
         assert resolver.within("Africa", as_of="1990-01-01") == []
+
+
+# ---------------------------------------------------------------------------
+# Unit: within() — each node is hydrated once
+# ---------------------------------------------------------------------------
+
+
+class _CountingStore(MockEntityStore):
+    """MockEntityStore that records every ID passed to ``bulk_get_entities``."""
+
+    def __init__(
+        self,
+        entities: dict[str, EntityRecord],
+        names: dict[str, list[str]],
+    ) -> None:
+        super().__init__(entities=entities, names=names)
+        self.requested: Counter[str] = Counter()
+        self.calls = 0
+
+    def bulk_get_entities(self, entity_ids: list[str]) -> dict[str, EntityRecord]:
+        self.calls += 1
+        self.requested.update(entity_ids)
+        return super().bulk_get_entities(entity_ids)
+
+
+def _contained_in(*targets: str) -> list[RelationRecord]:
+    return [RelationRecord(relation_type="contained_in", target_id=t) for t in targets]
+
+
+class TestWithinHydration:
+    @staticmethod
+    def _make_oceania() -> tuple[Resolver, _CountingStore]:
+        """Continent -> subregions -> countries, with Guam also under the USA."""
+        oceania = EntityRecord(
+            entity_id="wikidataId/Q55643",
+            entity_type="geo.continent",
+            canonical_name="Oceania",
+            canonical_name_norm="oceania",
+        )
+        entities = {
+            "wikidataId/Q55643": oceania,
+            "m49/057": _subregion(
+                "m49/057", "Micronesia", _contained_in("wikidataId/Q55643")
+            ),
+            "m49/053": _subregion(
+                "m49/053",
+                "Australia and New Zealand",
+                _contained_in("wikidataId/Q55643"),
+            ),
+            "country/AUS": _country(
+                "country/AUS", "Australia", _contained_in("m49/053")
+            ),
+            "country/USA": _country(
+                "country/USA", "United States", _contained_in("m49/057")
+            ),
+            "country/GUM": _country(
+                "country/GUM", "Guam", _contained_in("m49/057", "country/USA")
+            ),
+            "admin1/AU-NSW": EntityRecord(
+                entity_id="admin1/AU-NSW",
+                entity_type="geo.admin1",
+                canonical_name="New South Wales",
+                canonical_name_norm="new south wales",
+                relations=_contained_in("country/AUS"),
+            ),
+        }
+        store = _CountingStore(entities, names={"oceania": ["wikidataId/Q55643"]})
+        return _resolver_for_store(store), store
+
+    @pytest.mark.parametrize(
+        ("entity_type", "expected", "max_calls"),
+        [
+            # exclude_nested_countries: one batch per level plus none at the end.
+            (
+                None,
+                [
+                    "admin1/AU-NSW",
+                    "country/AUS",
+                    "country/GUM",
+                    "country/USA",
+                    "m49/053",
+                    "m49/057",
+                ],
+                4,
+            ),
+            # stop_at="geo.country": the walk stops at countries.
+            ("geo.country", ["country/AUS", "country/GUM", "country/USA"], 3),
+        ],
+    )
+    def test_each_node_hydrated_once(
+        self, entity_type: str | None, expected: list[str], max_calls: int
+    ) -> None:
+        resolver, store = self._make_oceania()
+        store.requested.clear()
+        store.calls = 0
+
+        result = _ids(resolver.within("Oceania", entity_type=entity_type))
+
+        assert result == expected
+        assert store.requested, "within() hydrated nothing through bulk_get_entities"
+        assert max(store.requested.values()) == 1, store.requested
+        assert store.calls <= max_calls
 
 
 # ---------------------------------------------------------------------------
@@ -1146,3 +1275,34 @@ def test_within_europe_subregion_filter(geo_containment_resolver) -> None:  # ty
     assert all(e.entity_type == "geo.subregion" for e in result), (
         "All returned entities should have entity_type='geo.subregion'"
     )
+
+
+@pytest.mark.skipif(
+    not _GEO_PACK_HAS_CONTAINMENT,
+    reason="geo pack does not include containment data",
+)
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("container", "entity_type"),
+    [("Europe", None), ("Europe", "geo.country"), ("Eastern Europe", "geo.country")],
+)
+def test_within_dissolved_states_only_with_past_as_of(  # type: ignore[no-untyped-def]
+    geo_containment_resolver, container: str, entity_type: str | None
+) -> None:
+    """Default within() lists current members; a past as_of adds CSK, DDR, YUG."""
+    dissolved = {"country/CSK", "country/DDR", "country/YUG"}
+    if container == "Eastern Europe":
+        dissolved = {"country/CSK"}
+    default = set(
+        _ids(geo_containment_resolver.within(container, entity_type=entity_type))
+    )
+    historic = set(
+        _ids(
+            geo_containment_resolver.within(
+                container, entity_type=entity_type, as_of="1980-01-01"
+            )
+        )
+    )
+    assert not dissolved & default
+    assert dissolved <= historic
+    assert "country/CZE" in default

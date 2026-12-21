@@ -3,6 +3,7 @@
 (bls)	1
 (cbs),	1
 (cdc)	1
+(cpcb)	1
 (crdc)	1
 (cso),	1
 (dac)	1
@@ -11,6 +12,8 @@
 (e-stat)	1
 (ed)	1
 (eia)	1
+(embl-ebi)	1
+(encode)	1
 (epa)	1
 (eu)	2
 (fao)	1
@@ -20,20 +23,28 @@
 (gso),	1
 (hud)	1
 (ibge)	1
+(ictv)	1
 (indec)	1
 (inegi)	1
 (kosa)	1
 (nasa)	1
 (nces)	1
 (nhtsa)	1
+(nih:	1
 (noaa)	1
+(nrel)	1
+(nybg)	1
 (rff)	1
 (uae)	1
 (un	1
 (un)	1
+(university	1
+(usan)	1
 (usda)	1
 (usgs)	1
 administration	4
+administrative	1
+adopted	1
 aeronautics	1
 affairs	1
 africa	1
@@ -43,16 +54,23 @@ agriculture	2
 america	1
 analysis	1
 and	14
+angeles	1
 arab	1
 assessment	1
 assistance	1
 assistance,	1
-atlas	1
+atlas	2
 atmospheric	1
 australian	1
 australian bureau of statistics	1
+authority	1
 bank	2
 bayanat	1
+bioinformatics	1
+biology	1
+biotechnology	1
+board	1
+botanical	1
 brazil	2
 brazil inpe - national institute for space research	1
 brazil ministry of development and social assistance, family and fight against hunger	1
@@ -67,38 +85,49 @@ canada	1
 census	3
 census of india	1
 censuses	1
-center	1
+center	2
 centers	1
-central	3
+central	4
 central bureau of statistics (cbs), israel	1
 central statistics office (cso), ireland	1
 centre	1
-city	1
-civil	2
+city	3
+city controller, city of los angeles	1
+civil	3
 civil rights data collection (crdc)	1
 climate	1
 climate trace	1
 collection	1
+colombia	1
+colombia dane national administrative department of statistics	1
 commerce	1
 commission	1
-committee	1
+committee	2
 commons	1
 communities	1
-control	1
+consortium	1
+control	2
+controller,	1
 coordinating	1
 coordination	1
+copenhagen)	1
 copernicus	1
+core	1
+council	1
 crdc_instructional_wifi_devices	1
+dane	1
 dartmouth	1
 dartmouth atlas project	1
-data	9
+dashboard	1
+data	10
 data commons	1
 datameet	1
 denmark	1
-department	8
+department	10
 department of statistics singapore	1
 development	3
 disease	1
+dna	1
 drug	1
 dynamic	1
 dynamic world project	1
@@ -106,12 +135,18 @@ economic	2
 education	4
 egypt	1
 election	1
+elements	1
+elixir	1
+elixir core data resources	1
 emergency	1
 emirates	1
-energy	1
+encyclopedia	1
+encyclopedia of dna elements (encode)	1
+energy	3
 enforcement	1
 environmental	1
-european	2
+european	4
+european molecular biology laboratory - european bioinformatics institute (embl-ebi)	1
 european union (eu) copernicus	1
 european union (eu) eurostat	1
 eurostat	1
@@ -122,36 +157,47 @@ feeding	1
 feeding america	1
 fight	1
 finland	1
+fire	1
 food	1
 food and agriculture organization (fao) of the united nations	1
-for	8
+for	10
 foundation	2
 france	1
 from	1
 future	1
+garden	1
+gene	1
+gene ontology consortium	1
 general	1
 general statistics office (gso), vietnam	1
+genome	1
 geoboundaries	1
 geography	2
 geological	1
 geosadak	1
 geosadak pmgsy national gis, india	1
+geospatial	1
 gis,	1
 global	1
 global land ice measurements from space (glims)	1
 google	1
 government	1
 group	1
-health	3
+health	4
+health:	2
 highway	1
 housing	2
 hub	1
+human	1
 humanitarian	1
 hunger	1
 ice	1
+identification	1
 implementation	1
 in	1
-india	10
+india	13
+india central pollution control board (cpcb)	1
+india energy dashboard	1
 india ministry of education	1
 india ministry of statistics and programme implementation	1
 india national health mission	1
@@ -160,47 +206,67 @@ india national sample survey	1
 india water resources information system	1
 indonesia	1
 informatics	1
-information	2
+information	3
 inpe	1
 insights	1
-institute	8
+institute	10
+institutes	2
 institution	1
+interagency	1
+international	1
+international committee on taxonomy of viruses (ictv)	1
 investigation	1
 ireland	1
 israel	1
 japan	1
+jensen	1
+jensen lab (university of copenhagen)	1
 justice	1
 korea	1
+lab	1
 labor	2
+laboratory	2
 land	1
+library	1
 local	1
+los	1
 management	1
 marineregions.org	1
+maryland	1
 measurements	1
+medicine	1
+medicine,	1
 mexico	1
 mexico national institute of statistics and geography (inegi)	1
 ministry	4
 mission	1
+molecular	1
 mongolian	1
 mongolian statistical service	1
-national	18
+names	1
+national	24
 national institute of statistics and censuses (indec)	1
 national institute of statistics and economic studies, france	1
 national institution for transforming india	1
 national statistical institute of bulgaria	1
 national statistical institute of poland	1
 nations	3
-new	4
+ncbi)	1
+new	6
+new york botanical garden (nybg)	1
 new york city department of education urban data	1
+new york state department of health	1
 new york university	1
 oceanic	1
 ocha)	1
 oecd	1
 oecd development assistance committee (dac)	1
-of	35
-office	5
+of	48
+office	6
 office of civil rights data	1
 official	1
+on	1
+ontology	1
 open	3
 open data for africa	1
 openfigi	1
@@ -210,8 +276,10 @@ organization	1
 our	1
 our world in data	1
 performance	1
+pharmgkb	1
 pmgsy	1
 poland	1
+pollution	1
 portal	2
 portal site of official statistics of japan (e-stat)	1
 prevention	1
@@ -219,16 +287,21 @@ programme	1
 progress	1
 project	2
 protection	1
+protein	1
+renewable	1
 research	1
 reserve	2
 reserve bank of india	1
-resources	2
+resources	3
 resources for the future (rff)	1
-rights	2
+rights	3
 safety	1
 sample	1
+school	1
 science	1
+sciences	1
 service	2
+services	1
 singapore	1
 site	1
 social	1
@@ -239,9 +312,12 @@ southafrica budget	1
 space	3
 stadt	1
 stadt zurich open data	1
-states	6
+stanford	1
+stanford university	1
+state	1
+states	7
 statistical	3
-statistics	22
+statistics	23
 statistics canada	1
 statistics denmark	1
 statistics egypt	1
@@ -252,19 +328,21 @@ student	1
 studies,	1
 survey	1
 system	1
+taxonomy	1
 tennessee	1
 tennessee department of health	1
 texas	1
 texas department of health	1
-the	5
+the	6
 the central bureau of statistics, indonesia	1
+the human protein atlas	1
 the new york times	1
 times	1
 trace	1
 traffic	1
 transforming	1
 transportation	1
-u.s.	19
+u.s.	23
 u.s. bureau of economic analysis (bea)	1
 u.s. bureau of justice statistics (bjs)	1
 u.s. bureau of labor statistics (bls)	1
@@ -281,33 +359,44 @@ u.s. federal reserve	1
 u.s. national aeronautics and space administration (nasa)	1
 u.s. national center for education statistics (nces)	1
 u.s. national highway traffic safety administration (nhtsa)	1
+u.s. national institutes of health: national center for biotechnology information (nih: ncbi)	1
+u.s. national institutes of health: national library of medicine	1
 u.s. national oceanic and atmospheric administration (noaa)	1
+u.s. national renewable energy laboratory (nrel)	1
 u.s. national science foundation	1
 u.s. national wildfire coordinating group	1
+u.s. office for civil rights	1
 uk	2
 uk ministry of housing communities and local government	1
 uk office for national statistics	1
 union	2
-united	10
+unique	1
+unique identification authority of india	1
+united	11
 united arab emirates (uae) bayanat open data portal	1
 united nations (un)	1
 united nations office for the coordination of humanitarian affairs (un ocha)	1
+united states adopted names (usan) council	1
 united states bureau of transportation statistics	1
 united states census bureau	1
 united states drug enforcement agency (dea)	1
 united states environmental protection agency (epa)	1
 united states federal election commission (fec)	1
 united states geological service (usgs)	1
-university	1
+university	3
+university of maryland school of medicine, institute of genome sciences	1
 urban	3
 urban institute	1
 vietnam	1
+viruses	1
 water	1
 wikimedia	1
 wikimedia foundation	1
 wildfire	1
+wildland	1
+wildland fire interagency geospatial services	1
 world	3
 world bank	1
-york	3
+york	5
 zealand	1
 zurich	1
