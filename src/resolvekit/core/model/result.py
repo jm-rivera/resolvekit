@@ -390,7 +390,7 @@ class ResolutionResult(BaseModel):
         Raises:
             ExplainNotAvailableError: When the result is detached (no live
                 resolver back-ref).  Construct via a live resolver to obtain
-                an explainable result.  Also raised when the replay reaches a
+                an explainable result. Also raised when the replay reaches a
                 different decision.
         """
         from resolvekit.core.errors_base import ExplainNotAvailableError

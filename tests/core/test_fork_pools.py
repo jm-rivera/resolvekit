@@ -16,7 +16,7 @@ pytestmark = pytest.mark.skipif(
     reason="needs the fork start method",
 )
 
-# Generous: a deadlocked child would otherwise hang the suite.
+# Generous, since a deadlocked child would otherwise hang the suite.
 CHILD_TIMEOUT = 30
 
 

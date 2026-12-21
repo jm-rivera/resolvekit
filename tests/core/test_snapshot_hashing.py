@@ -187,7 +187,7 @@ def test_reopen_trusts_recorded_digests(
             assert store.lookup_name_exact("alpha") == ["e/alpha"]
 
     # Remote packs and their composition open from sidecar and manifest alone.
-    # ``_file_digest`` stays live: it is the sidecar check itself.
+    # ``_file_digest`` stays live because it is the sidecar check itself.
     _new_process()
     with monkeypatch.context() as patch:
         _forbid_hashing(patch, allow_sidecar_check=True)

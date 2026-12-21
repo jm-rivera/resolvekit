@@ -294,7 +294,7 @@ class MergingCompositeStore(EntityStore):
         """Return a store's IDs that this view can show, and how many it hides.
 
         A store hides an ID when the ID is blocked or its merged type fails the
-        filter. ``None`` means the store hides nothing: the first store applies
+        filter. ``None`` means the store hides nothing. The first store applies
         the type filter in its own query, and an unrestricted store with no
         type filter has no hidden rows.
         """
@@ -437,7 +437,7 @@ class MergingCompositeStore(EntityStore):
     ) -> set[str]:
         # An endpoint is visible when a base or a non-blocked overlay holds it.
         # With allow_external, an endpoint no store holds is accepted too, since
-        # another domain or an unloaded module may supply it; only endpoints
+        # another domain or an unloaded module may supply it. Only endpoints
         # known to be blocked are hidden.
         if allow_external and self._base_entity_ids is None:
             return ids

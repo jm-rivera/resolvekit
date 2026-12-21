@@ -78,7 +78,7 @@ class SQLitePool:
     def release(self, conn: sqlite3.Connection) -> None:
         with self._available:
             if conn not in self._live:
-                # Leased before a fork; it belongs to the parent process.
+                # Leased before a fork. It belongs to the parent process.
                 _inherited.append(conn)
                 return
             if not self._closed:
@@ -116,5 +116,5 @@ class SQLitePool:
         _inherited.extend(self._live)
         self._live = set()
         self._idle = deque()
-        # Backing files belong to the parent; the child must not remove them.
+        # Backing files belong to the parent, so the child must not remove them.
         self.on_drained = None

@@ -436,7 +436,7 @@ class BaseDataPackBuilder:
         Requires ``_normalizer`` to be set and ``_conn`` to be open.
 
         If *entity_id* was already written (two rows link to the same base
-        entity, or repeat one explicit mint ID), skip the entity insert: the
+        entity, or repeat one explicit mint ID), skip the entity insert. The
         first occurrence's canonical name and type are preserved, attributes
         merge first-value-wins, and codes and names accumulate from this row.
         """

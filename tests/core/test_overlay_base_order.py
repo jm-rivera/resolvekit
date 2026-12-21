@@ -1,4 +1,4 @@
-"""Base order does not matter to a verified overlay; parent order does."""
+"""Base order does not matter to a verified overlay, and parent order does."""
 
 from __future__ import annotations
 
