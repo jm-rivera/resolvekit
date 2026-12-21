@@ -153,12 +153,15 @@ def _to_plain_list(v: Any) -> list[Any]:
 
         if isinstance(v, pl.Series):
             return v.to_list()
+        if isinstance(v, pl.Expr):
+            raise TypeError("Polars context expressions require .resolvekit.resolve()")
     except ImportError:
         pass
     try:
         import numpy as np
 
         if isinstance(v, np.ndarray):
+            _validate_numpy_column(v)
             return v.tolist()
     except ImportError:
         pass
@@ -188,10 +191,18 @@ def _capture_input(values: Any) -> _BulkInput:
     if kind == "polars":
         return _BulkInput(kind, raw.to_list(), name=raw.name)
     if kind == "numpy":
+        _validate_numpy_column(raw)
         return _BulkInput(kind, raw.tolist())
     if kind == "dict":
         return _BulkInput(kind, list(raw.values()), keys=list(raw))
     return _BulkInput(kind, list(raw))
+
+
+def _validate_numpy_column(values: Any) -> None:
+    if values.ndim != 1:
+        raise ValueError(
+            f"expected a one-dimensional NumPy array; got shape {values.shape}"
+        )
 
 
 def _assemble_native(
@@ -314,7 +325,10 @@ def _build_frame_native(
     if batch.kind == "pandas":
         import pandas as pd
 
-        frame = pd.DataFrame(columns, index=batch.index)
+        # A nullable integer or a mixed pivot can silently lose its type (and
+        # integer precision) through inference. Preserve the projected cells.
+        value_column = pd.Series(columns["value"], index=batch.index, dtype=object)
+        frame = pd.DataFrame(columns | {"value": value_column}, index=batch.index)
         # Keep missing strings as None across pandas 2 and 3.
         for column, values in columns.items():
             if isinstance(frame[column].dtype, pd.StringDtype):
@@ -359,7 +373,9 @@ def _build_native(values: list[Any], batch: _BulkInput) -> Any:
     if batch.kind == "numpy":
         import numpy as np
 
-        return np.array(values, dtype=object)
+        result = np.empty(len(values), dtype=object)
+        result[:] = values
+        return result
     if batch.kind == "tuple":
         return tuple(values)
     if batch.kind == "dict":
