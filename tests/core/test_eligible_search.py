@@ -216,3 +216,115 @@ def test_legacy_and_new_fts_name_scores_are_independent_of_identifier_matches(tm
     assert len(legacy) == len(new) == 2
     assert legacy[0] != legacy[1]
     assert new[0] == new[1]
+
+
+def test_leading_name_prefix_enters_pool_before_better_bm25_token_hits():
+    rows = [{"id": f"a{i:02}", "name": "North Apple"} for i in range(75)]
+    rows.append({"id": "winner", "name": "Apple Has a Very Long Name With Many Words"})
+    with Resolver.from_records(
+        rows, name="name", id="id", cache=False, warm=False
+    ) as resolver:
+        hit = resolver.suggest("Apple", top_k=1, fuzzy="never")[0]
+        assert (hit.entity_id, hit.match_class) == (
+            "custom/winner",
+            MatchClass.EXACT_PREFIX,
+        )
+
+
+def test_snap_keeps_pack_qualification_from_resolved_labels():
+    from resolvekit.core.engine.multi_runner import MultiPackRunner
+    from resolvekit.core.engine.router import HybridRouter
+    from resolvekit.core.model import EntityRecord, NameRecord
+    from resolvekit.core.store import EntityStore
+    from resolvekit.packs.geo.pack import GeoPack
+    from resolvekit.packs.org.pack import OrgPack
+
+    class SingleRecordStore(EntityStore):
+        def __init__(self, value: str, kind: str) -> None:
+            self.record = EntityRecord(
+                entity_id="shared/id",
+                entity_type=kind,
+                canonical_name=value,
+                canonical_name_norm=value.lower(),
+                names=[
+                    NameRecord(value=value, value_norm=value.lower(), kind="canonical")
+                ],
+            )
+
+        def get_entity(self, entity_id):
+            return self.record if entity_id == self.record.entity_id else None
+
+        def bulk_get_entities(self, entity_ids):
+            return (
+                {self.record.entity_id: self.record}
+                if self.record.entity_id in entity_ids
+                else {}
+            )
+
+        def lookup_name_exact(self, value_norm, name_kinds=None):
+            return (
+                [self.record.entity_id]
+                if value_norm == self.record.canonical_name_norm
+                else []
+            )
+
+        def lookup_code(self, system, value_norm):
+            return []
+
+        def search_fulltext(self, query_norm, fields=None, limit=10):
+            return []
+
+    runner = MultiPackRunner(
+        HybridRouter(["geo", "org"]),
+        {"geo": GeoPack(), "org": OrgPack()},
+        {
+            "geo": SingleRecordStore("Canada", "geo.country"),
+            "org": SingleRecordStore("Example Fund", "org.fund"),
+        },
+    )
+    with Resolver(runner=runner, warm=False) as resolver:
+        assert resolver.resolve("Canada", as_result=True).pack_id == "geo"
+        assert (
+            resolver.snap(query="Example Fund", candidates=["Canada"], to="name")
+            is None
+        )
+        assert (
+            resolver.snap(query="Example Fund", candidates=["shared/id"], to="name")
+            == "Example Fund"
+        )
+
+
+def test_scoped_overlay_fulltext_falls_back_when_only_phrase_hit_is_blocked():
+    from resolvekit.core.linking import BaseNormalizer
+    from resolvekit.core.store.merging import MergingCompositeStore, OverlayPolicy
+
+    with (
+        Resolver.from_records(
+            [{"id": "winner", "name": "Bramble"}],
+            name="name",
+            id="id",
+            cache=False,
+            warm=False,
+        ) as base,
+        Resolver.from_records(
+            [
+                {"id": "wrong", "name": "Amber Trail West"},
+                {"id": "winner", "name": "Trail Amber East"},
+            ],
+            name="name",
+            id="id",
+            cache=False,
+            warm=False,
+        ) as overlay,
+    ):
+        store = MergingCompositeStore(
+            [base.store_for("custom"), overlay.store_for("custom")],
+            BaseNormalizer(),
+            [None, OverlayPolicy(allow_new_entities=False)],
+        )
+        ids = frozenset({"custom/wrong", "custom/winner"})
+        assert [
+            hit[0] for hit in store._search_fulltext_for_ids("amber trail", ids, 1)
+        ] == [
+            "custom/winner",
+        ]

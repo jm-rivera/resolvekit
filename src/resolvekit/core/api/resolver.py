@@ -625,7 +625,7 @@ class Resolver:
         top_k: int = 10,
         domain: str | list[str] | None = None,
         context: ResolutionContext | None = None,
-        allowed_entity_ids: frozenset[str] | None = None,
+        allowed_identities: frozenset[tuple[str | None, str]] | None = None,
     ) -> list[CandidateSummary]:
         """Internal search implementation delegated to by ``diagnostics.search``."""
         from resolvekit.core.api.search.ranked import ranked_search
@@ -637,7 +637,7 @@ class Resolver:
             top_k=top_k,
             domain=domain,
             context=context,
-            allowed_entity_ids=allowed_entity_ids,
+            allowed_identities=allowed_identities,
         )
 
     def _resolve_label(

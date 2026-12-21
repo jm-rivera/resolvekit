@@ -52,14 +52,14 @@ def _apply_to(
     return dispatch_pivot(entity, to)
 
 
-def _resolve_candidate_to_id(
+def _candidate_identity(
     resolver: Resolver,
     candidate: str,
     *,
     domains: frozenset[str] | None,
     context: ResolutionContext | None,
-) -> str | None:
-    """Return the entity_id for *candidate*, resolving free-text labels if needed.
+) -> tuple[str | None, str] | None:
+    """Return the candidate's ID and the pack selected for a label.
 
     Strings containing ``"/"`` are treated as entity IDs and returned as-is
     (the caller's filter will discard them if they don't exist in the store).
@@ -67,7 +67,7 @@ def _resolve_candidate_to_id(
     resolved entity are skipped.
     """
     if "/" in candidate:
-        return candidate
+        return None, candidate
     if domains is None and context is None:
         result = resolver._resolve_label(candidate)
     else:
@@ -76,7 +76,9 @@ def _resolve_candidate_to_id(
         )
     if result.status == ResolutionStatus.ERROR:
         raise _resolution_error(candidate, result)
-    return result.entity_id if result.is_resolved else None
+    if result.is_resolved and result.entity_id is not None:
+        return result.pack_id, result.entity_id
+    return None
 
 
 def _snap_dispatch(
@@ -123,11 +125,7 @@ def _snap_dispatch(
     candidate_set = frozenset(
         eid
         for c in dict.fromkeys(candidates)
-        if (
-            eid := _resolve_candidate_to_id(
-                resolver, c, domains=domains, context=context
-            )
-        )
+        if (eid := _candidate_identity(resolver, c, domains=domains, context=context))
         is not None
     )
     if not candidate_set:
@@ -141,13 +139,16 @@ def _snap_dispatch(
         top_k=1,
         domain=domain,
         context=context,
-        allowed_entity_ids=candidate_set,
+        allowed_identities=candidate_set,
     )
 
     best = None
     best_confidence: float = -1.0
     for c in all_candidates:
-        if c.entity_id not in candidate_set:
+        if (c.pack_id, c.entity_id) not in candidate_set and (
+            None,
+            c.entity_id,
+        ) not in candidate_set:
             continue
         conf = c.confidence if c.confidence is not None else 0.0
         if conf < min_confidence:

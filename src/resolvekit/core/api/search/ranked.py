@@ -26,7 +26,7 @@ def ranked_search(
     top_k: int = 10,
     domain: str | list[str] | None = None,
     context: ResolutionContext | None = None,
-    allowed_entity_ids: frozenset[str] | None = None,
+    allowed_identities: frozenset[tuple[str | None, str]] | None = None,
 ) -> list[CandidateSummary]:
     """Return ranked evidence independently of the verdict's preview."""
     from resolvekit.core.engine import build_candidate_summary
@@ -41,14 +41,28 @@ def ranked_search(
     except NormalizationError:
         return []
     if isinstance(runner, (PipelineRunner, MultiPackRunner)):
-        details = runner.resolve_detailed(
-            query, ctx, _ranked=True, _allowed=allowed_entity_ids
-        )
+        if isinstance(runner, MultiPackRunner):
+            details = runner.resolve_detailed(
+                query, ctx, _ranked=True, _allowed=allowed_identities
+            )
+        else:
+            allowed = (
+                None
+                if allowed_identities is None
+                else frozenset(
+                    entity_id
+                    for pack_id, entity_id in allowed_identities
+                    if pack_id is None or pack_id == runner.lookup_pack_id()
+                )
+            )
+            details = runner.resolve_detailed(
+                query, ctx, _ranked=True, _allowed=allowed
+            )
         candidates = (details.candidates or [])[:top_k]
         # Snap needs only the candidate identity and score until it pivots a
         # winner. Diagnostics also displays names and types.
         records = (
-            _ranked_records(candidates, runner) if allowed_entity_ids is None else {}
+            _ranked_records(candidates, runner) if allowed_identities is None else {}
         )
         return [
             _enrich_summary(
@@ -71,9 +85,12 @@ def ranked_search(
                     runner.get_entity(candidate.entity_id),
                 )
             )
-    if allowed_entity_ids is not None:
+    if allowed_identities is not None:
         summaries = [
-            summary for summary in summaries if summary.entity_id in allowed_entity_ids
+            summary
+            for summary in summaries
+            if (summary.pack_id, summary.entity_id) in allowed_identities
+            or (None, summary.entity_id) in allowed_identities
         ]
     return summaries[:top_k]
 
@@ -90,7 +107,11 @@ def _ranked_records(
         if pack is None:
             found = runner.bulk_get_entities(ids)
         elif pack in runner.available_packs:
-            found = runner.store_for_domain(pack).bulk_get_entities(ids)
+            try:
+                store = runner.store_for_domain(pack)
+            except ValueError:
+                continue
+            found = store.bulk_get_entities(ids)
         else:
             continue
         records.update(

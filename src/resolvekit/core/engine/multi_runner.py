@@ -368,7 +368,7 @@ class MultiPackRunner:
         trace_sink: TraceSink | None = None,
         deadline: float | None = None,
         _ranked: bool = False,
-        _allowed: frozenset[str] | None = None,
+        _allowed: frozenset[tuple[str | None, str]] | None = None,
     ) -> PipelineResult:
         """Resolve query across domain packs, returning full pipeline data.
 
@@ -399,19 +399,25 @@ class MultiPackRunner:
         trace_sink: TraceSink | None = None,
         deadline: float | None = None,
         _ranked: bool = False,
-        _allowed: frozenset[str] | None = None,
+        _allowed: frozenset[tuple[str | None, str]] | None = None,
     ) -> PipelineResult:
         """Internal implementation: run resolution and return a PipelineResult."""
         trace = trace_sink or self._trace
         try:
             decision = self._router.route(query, context)
+            target_packs = decision.target_packs
+            if _allowed is not None:
+                if query.domains is not None:
+                    target_packs = sorted(query.domains)
+                elif not context.entity_types:
+                    target_packs = sorted(self._runners)
 
             trace.emit(
                 TraceEvent(
                     event_type=EventType.DECIDED,
                     source="router",
                     data={
-                        "target_packs": decision.target_packs,
+                        "target_packs": target_packs,
                         "confidence": decision.confidence,
                         "reason": decision.reason,
                     },
@@ -423,11 +429,6 @@ class MultiPackRunner:
             failures: list[tuple[str, tuple[ReasonCode, ...]]] = []
             pack_normalizations: list[tuple[str, str]] = []
 
-            target_packs = (
-                sorted(query.domains if query.domains is not None else self._runners)
-                if _allowed is not None
-                else decision.target_packs
-            )
             for pack_id in target_packs:
                 if deadline is not None and time.monotonic() >= deadline:
                     return PipelineResult(result=_TIMEOUT_RESULT, candidates=None)
@@ -475,10 +476,17 @@ class MultiPackRunner:
 
                 runner = self._runners[pack_id]
                 if _ranked:
-                    allowed = _allowed
-                    if allowed is not None:
+                    allowed = None
+                    if _allowed is not None:
+                        ids = {
+                            entity_id
+                            for scope, entity_id in _allowed
+                            if scope is None or scope == pack_id
+                        }
+                        if not ids:
+                            continue
                         store = self._stores[pack_id]
-                        allowed = frozenset(store.entity_types_by_id(allowed))
+                        allowed = frozenset(store.entity_types_by_id(ids))
                         if not allowed:
                             continue
                     run_result = runner.resolve_detailed(

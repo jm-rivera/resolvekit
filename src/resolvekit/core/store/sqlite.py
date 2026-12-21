@@ -1102,6 +1102,16 @@ class SQLiteEntityStore(EntityStore):
             else _legacy_type_clause(entity_types)
         )
         join = "JOIN entities e ON f.entity_id = e.entity_id" if clause else ""
+        order = "score, f.entity_id"
+        priority: tuple[str, ...] = ()
+        if prefix:
+            # An interior token hit with better BM25 must not exhaust the pool
+            # before a leading name prefix has a chance to rank.
+            order = f"""MIN(CASE WHEN f.value_norm = ? THEN 0
+                         WHEN f.rowid IN (
+                             SELECT rowid FROM names_fts WHERE value_norm MATCH ?
+                         ) THEN 1 ELSE 2 END), {order}"""
+            priority = (query_norm, f"^{expression}")
         with self._connection() as conn:
             try:
                 rows = conn.execute(
@@ -1110,10 +1120,10 @@ class SQLiteEntityStore(EntityStore):
                     FROM names_fts f {join}
                     WHERE f.value_norm MATCH ? {clause}
                     GROUP BY f.entity_id
-                    ORDER BY score, f.entity_id
+                    ORDER BY {order}
                     LIMIT ?
                     """,
-                    (expression, *parameters, limit),
+                    (expression, *parameters, *priority, limit),
                 ).fetchall()
             except sqlite3.OperationalError:
                 record_retrieval_failure(ReasonCode.STORE_ERROR)

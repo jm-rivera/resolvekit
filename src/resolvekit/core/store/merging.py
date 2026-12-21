@@ -335,11 +335,23 @@ class MergingCompositeStore(EntityStore):
     ) -> list[_SearchHit]:
         if not eligible_ids:
             return []
+
+        def fallback(store: EntityStore, size: int) -> list[_SearchHit]:
+            if isinstance(store, SQLiteEntityStore) and len(query_norm.split()) > 1:
+                return store.search_fulltext(
+                    query_norm,
+                    limit=size,
+                    skip_phrase=True,
+                    _eligible_ids=eligible_ids,
+                )
+            return []
+
         return self._search(
             lambda store, size, _: store._search_fulltext_for_ids(
                 query_norm, eligible_ids, size
             ),
             limit,
+            fallback=fallback,
         )
 
     def bulk_get_entities(self, entity_ids: list[str]) -> dict[str, EntityRecord]:
