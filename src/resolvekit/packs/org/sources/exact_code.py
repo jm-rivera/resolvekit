@@ -11,7 +11,7 @@ from resolvekit.core.model import (
     ReasonCode,
 )
 from resolvekit.shared.sources.code_helpers import (
-    EXPLICIT_CODE_PACKS,
+    EXPLICIT_CODE_SYSTEMS,
     evidence_from_code_hits,
 )
 
@@ -62,11 +62,17 @@ class OrgExactCodeSource(CandidateSource):
 
         # Catch-all fallback when prioritized lookups miss
         if not evidence:
+            hits = ctx.store.lookup_code_any(text)
+            user_hits = {
+                (eid, system)
+                for system in {system for _, system in hits} & EXPLICIT_CODE_SYSTEMS
+                for eid in ctx.store.lookup_user_code(system, text)
+            }
             evidence = evidence_from_code_hits(
                 [
                     hit
-                    for hit in ctx.store.lookup_code_any(text)
-                    if EXPLICIT_CODE_PACKS.get(hit[1]) != "org"
+                    for hit in hits
+                    if hit[1] not in EXPLICIT_CODE_SYSTEMS or hit in user_hits
                 ],
                 source_name=self.name,
                 matched_value=ctx.query.raw_text,

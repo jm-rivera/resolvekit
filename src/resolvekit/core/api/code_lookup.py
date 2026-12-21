@@ -21,7 +21,7 @@ from resolvekit.core.model import (
     ResolutionResult,
     ResolutionStatus,
 )
-from resolvekit.shared.sources.code_helpers import EXPLICIT_CODE_PACKS
+from resolvekit.shared.sources.code_helpers import EXPLICIT_CODE_SYSTEMS
 
 if TYPE_CHECKING:
     from resolvekit.core.engine.interfaces import ResolverBackend
@@ -217,25 +217,22 @@ class CodeLookup:
             systems = self.sorted_code_systems()
             hits: dict[str, str] = {}  # system → entity_id (first unique)
             for system in systems:
-                # A custom schema can reuse a registry key. Keep its candidates
-                # in the ambiguity check, even alongside the built-in pack.
-                scope = pack_filter
-                if restricted := EXPLICIT_CODE_PACKS.get(system):
-                    allowed = self._runner.available_packs if scope is None else scope
-                    scope = allowed.difference({restricted})
-                    if not scope:
-                        continue
                 # Normalize per-system: different packs apply distinct transforms
                 # (e.g. DUNS dash-strip in org vs plain casefold in geo).
                 value_norm = self._runner.normalize_code_value(
-                    system, value, pack_filter=scope
+                    system, value, pack_filter=pack_filter
                 )
                 lookup_norm = (
                     _iso_numeric_lookup_value(value_norm)
                     if system == "iso_numeric"
                     else value_norm
                 )
-                ids = self._runner.lookup_code(system, lookup_norm, pack_filter=scope)
+                lookup = (
+                    self._runner.lookup_user_code
+                    if system in EXPLICIT_CODE_SYSTEMS
+                    else self._runner.lookup_code
+                )
+                ids = lookup(system, lookup_norm, pack_filter=pack_filter)
                 if ids:
                     hits[system] = ids[0]
 

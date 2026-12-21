@@ -226,6 +226,21 @@ class PipelineRunner:
         """
         return self._view.lookup_code(system, value_norm, pack_filter=pack_filter)
 
+    def lookup_user_code(
+        self,
+        system: str,
+        value_norm: str,
+        *,
+        pack_filter: frozenset[str] | None = None,
+    ) -> list[str]:
+        """Like ``lookup_code``, keeping only hits from user data.
+
+        User data is every row outside resolvekit's shipped modules.
+        """
+        return self._view.lookup_code(
+            system, value_norm, pack_filter=pack_filter, user_only=True
+        )
+
     def lookup_code_attributed(
         self,
         *,

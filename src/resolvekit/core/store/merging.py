@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -136,14 +136,30 @@ class MergingCompositeStore(EntityStore):
             for i, store in enumerate(self._stores)
         )
 
-    def lookup_overlay_name_exact(
+    def lookup_user_code(self, system: str, value_norm: str) -> list[str]:
+        """Lookup by code in overlays and in the user rows of base stores."""
+        return self._merge_ids_indexed(
+            (
+                i,
+                store.lookup_code(system, value_norm)
+                if self._overlay_policies[i] is not None
+                else store.lookup_user_code(system, value_norm),
+            )
+            for i, store in enumerate(self._stores)
+        )
+
+    def lookup_user_name_exact(
         self, value_norm: str, name_kinds: set[str] | None = None
     ) -> list[str]:
-        """Return names supplied by overlays, respecting their entity policies."""
+        """Lookup by exact name in overlays and in the user rows of base stores."""
         return self._merge_ids_indexed(
-            (i, store.lookup_name_exact(value_norm, name_kinds))
+            (
+                i,
+                store.lookup_name_exact(value_norm, name_kinds)
+                if self._overlay_policies[i] is not None
+                else store.lookup_user_name_exact(value_norm, name_kinds),
+            )
             for i, store in enumerate(self._stores)
-            if self._overlay_policies[i] is not None
         )
 
     def search_fulltext(
@@ -152,27 +168,14 @@ class MergingCompositeStore(EntityStore):
         fields: set[str] | None = None,
         limit: int = 10,
     ) -> list[tuple[str, float, int]]:
-        """Search fulltext, merging results from all stores."""
-        results: list[tuple[str, float, int]] = []
-        seen: set[str] = set()
-
-        for i, store in enumerate(self._stores):
-            remaining = limit - len(results)
-            if remaining <= 0:
-                break
-            for entity_id, score, rank in store.search_fulltext(
-                query_norm, fields, remaining
-            ):
-                if entity_id in seen:
-                    continue
-                if self._is_overlay_blocked(i, entity_id):
-                    continue
-                seen.add(entity_id)
-                results.append((entity_id, score, rank))
-                if len(results) >= limit:
-                    return results
-
-        return results
+        """Search fulltext in every store, keeping each overlay hit."""
+        return self._merge_search_hits(
+            [
+                (i, store.search_fulltext(query_norm, fields, limit))
+                for i, store in enumerate(self._stores)
+            ],
+            limit,
+        )
 
     def bulk_get_entities(self, entity_ids: list[str]) -> dict[str, EntityRecord]:
         """Bulk get entities, merging each from all stores."""
@@ -237,25 +240,14 @@ class MergingCompositeStore(EntityStore):
     def search_prefix(
         self, query_norm: str, field: str, limit: int = 10
     ) -> list[tuple[str, float, int]]:
-        """Search prefixes, merging results from all stores."""
-        results: list[tuple[str, float, int]] = []
-        seen: set[str] = set()
-        for i, store in enumerate(self._stores):
-            remaining = limit - len(results)
-            if remaining <= 0:
-                break
-            for entity_id, score, rank in store.search_prefix(
-                query_norm, field, remaining
-            ):
-                if entity_id in seen:
-                    continue
-                if self._is_overlay_blocked(i, entity_id):
-                    continue
-                seen.add(entity_id)
-                results.append((entity_id, score, rank))
-                if len(results) >= limit:
-                    return results
-        return results
+        """Search prefixes in every store, keeping each overlay hit."""
+        return self._merge_search_hits(
+            [
+                (i, store.search_prefix(query_norm, field, limit))
+                for i, store in enumerate(self._stores)
+            ],
+            limit,
+        )
 
     def code_systems(self) -> frozenset[str]:
         """Union of code systems across all stores."""
@@ -270,21 +262,16 @@ class MergingCompositeStore(EntityStore):
         entity_type_prefixes: frozenset[str] | None = None,
         with_name_meta: bool = False,
     ) -> Iterator[tuple[str, str]] | Iterator[tuple[str, str, str, str]]:
-        """Yield every store's name rows, base first, without blocked overlay entities.
+        """Yield base name rows, then overlay rows the base lacks.
 
-        An overlay that aliases a base entity adds rows to it, so each distinct
-        row is yielded once and no store's rows hide another's.
+        Blocked overlay entities are skipped. See ``_iter_merged_rows``.
         """
-        seen: set[tuple] = set()
-        for i, store in enumerate(self._stores):
-            for row in store.iter_names(
+        yield from self._iter_merged_rows(
+            lambda store: store.iter_names(
                 entity_type_prefixes=entity_type_prefixes,
                 with_name_meta=with_name_meta,
-            ):
-                if row in seen or self._is_overlay_blocked(i, row[1]):
-                    continue
-                seen.add(row)
-                yield row
+            )
+        )
 
     def iter_suggest_names(
         self,
@@ -292,17 +279,43 @@ class MergingCompositeStore(EntityStore):
         entity_type_prefixes: frozenset[str] | None = None,
         entity_type_exclude_prefixes: frozenset[str] | None = None,
     ) -> Iterator[tuple[str, str, str, bool, str]]:
-        """Yield every store's suggest rows, base first, without blocked overlay entities."""
-        seen: set[tuple[str, str, str, bool, str]] = set()
-        for i, store in enumerate(self._stores):
-            for row in store.iter_suggest_names(
+        """Yield base suggest rows, then overlay rows the base lacks.
+
+        Blocked overlay entities are skipped. See ``_iter_merged_rows``.
+        """
+        return self._iter_merged_rows(
+            lambda store: store.iter_suggest_names(
                 entity_type_prefixes=entity_type_prefixes,
                 entity_type_exclude_prefixes=entity_type_exclude_prefixes,
-            ):
-                if row in seen or self._is_overlay_blocked(i, row[1]):
-                    continue
-                seen.add(row)
+            )
+        )
+
+    def _iter_merged_rows[R: tuple](
+        self, rows_of: Callable[[EntityStore], Iterable[R]]
+    ) -> Iterator[R]:
+        """Stream base rows as the base yields them, then new overlay rows.
+
+        Only an overlay row can repeat a base row, so the overlay rows are held
+        in memory (an augment is small) and each base row drops its twin from
+        them. Base rows are never collected, so a base with millions of names
+        costs no extra memory.
+        """
+        overlay_rows: dict[R, None] = {}
+        for i, store in enumerate(self._stores):
+            if self._overlay_policies[i] is None:
+                continue
+            for row in rows_of(store):
+                if not self._is_overlay_blocked(i, row[1]):
+                    overlay_rows.setdefault(row)
+
+        for i, store in enumerate(self._stores):
+            if self._overlay_policies[i] is not None:
+                continue
+            for row in rows_of(store):
+                overlay_rows.pop(row, None)
                 yield row
+
+        yield from overlay_rows
 
     def search_token_infix(
         self,
@@ -311,12 +324,53 @@ class MergingCompositeStore(EntityStore):
         entity_type_prefixes: frozenset[str] | None = None,
         limit: int = 10,
     ) -> list[tuple[str, float, int]]:
-        """Search name tokens in every store, base first, one result per entity."""
-        results: dict[str, tuple[str, float, int]] = {}
-        for i, store in enumerate(self._stores):
-            for row in store.search_token_infix(
-                query_norm, entity_type_prefixes=entity_type_prefixes, limit=limit
-            ):
-                if not self._is_overlay_blocked(i, row[0]):
-                    results.setdefault(row[0], row)
-        return list(results.values())[:limit]
+        """Search name tokens in every store, keeping each overlay hit."""
+        return self._merge_search_hits(
+            [
+                (
+                    i,
+                    store.search_token_infix(
+                        query_norm,
+                        entity_type_prefixes=entity_type_prefixes,
+                        limit=limit,
+                    ),
+                )
+                for i, store in enumerate(self._stores)
+            ],
+            limit,
+        )
+
+    def _merge_search_hits(
+        self,
+        hits_by_store: list[tuple[int, list[tuple[str, float, int]]]],
+        limit: int,
+    ) -> list[tuple[str, float, int]]:
+        """Merge per-store search hits into at most ``limit`` rows, one per entity.
+
+        Every store is asked for ``limit`` hits. Entities an overlay hit (up to
+        ``limit`` of them) always survive; base hits fill the remaining slots
+        in base order. A base that alone returns ``limit`` hits therefore
+        cannot push an overlay's alias out of the result. Rows keep base-first
+        order, and an entity hit by several stores keeps its first row.
+        """
+        rows: dict[str, tuple[str, float, int]] = {}
+        overlay_hit: set[str] = set()
+        for i, hits in hits_by_store:
+            is_overlay = self._overlay_policies[i] is not None
+            for row in hits:
+                entity_id = row[0]
+                if self._is_overlay_blocked(i, entity_id):
+                    continue
+                rows.setdefault(entity_id, row)
+                if is_overlay and len(overlay_hit) < limit:
+                    overlay_hit.add(entity_id)
+
+        base_slots = limit - len(overlay_hit)
+        merged: list[tuple[str, float, int]] = []
+        for entity_id, row in rows.items():
+            if entity_id in overlay_hit:
+                merged.append(row)
+            elif base_slots > 0:
+                merged.append(row)
+                base_slots -= 1
+        return merged
