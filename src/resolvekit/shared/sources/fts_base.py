@@ -47,6 +47,12 @@ def retrieve_fulltext(
     ctx: GenerationContext, text_norm: str
 ) -> list[tuple[str, float, int]]:
     """Share the scoped phrase/AND fallback between exact and corrected queries."""
+    if ctx.allowed_entity_ids is not None:
+        return ctx.store._search_fulltext_for_ids(
+            text_norm,
+            frozenset(ctx.retain_eligible(ctx.allowed_entity_ids)),
+            ctx.budget,
+        )
     if not ctx.has_retrieval_scope:
         return ctx.store.search_fulltext(text_norm, limit=ctx.budget)
     results, complete = ctx.store._search_fulltext_in_scope(

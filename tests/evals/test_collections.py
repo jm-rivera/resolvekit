@@ -221,13 +221,18 @@ def test_suggestion_infix_failure_is_kept_alongside_prefix_hits(monkeypatch):
 
     with companies() as resolver:
         store = resolver.store_for_domain("custom")
-        original = store._search_token_infix_fts
+        # A backend may need a separate infix pass; SQLite's prefix index can
+        # cover both without it in normal operation.
+        monkeypatch.setattr(type(store), "_suggest_prefix_covers_infix", False)
+        original = store._search_suggest_fts
 
         def failed_fts(*args, **kwargs):
+            if kwargs["prefix"]:
+                return original(*args, **kwargs)
             with patch.object(store, "_connection", failed_connection):
                 return original(*args, **kwargs)
 
-        monkeypatch.setattr(store, "_search_token_infix_fts", failed_fts)
+        monkeypatch.setattr(store, "_search_suggest_fts", failed_fts)
         checks = Dataset(
             cases=[
                 SuggestCase("Aster B", expected=[ASTER], fuzzy="never", id="partial")

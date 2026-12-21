@@ -214,7 +214,9 @@ def _render_display(
     if spec is None:
         return cand.canonical_name
 
-    entity: EntityRecord | None = runner.get_entity(cand.entity_id)
+    entity: EntityRecord | None = cand._record
+    if entity is None:
+        entity = runner.get_entity(cand.entity_id)
     if entity is None:
         return cand.canonical_name
 

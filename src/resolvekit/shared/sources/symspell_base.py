@@ -622,6 +622,7 @@ class SymSpellSource(CandidateSource):
                 entity_types=ctx.context.entity_types
                 if self._domain == "org"
                 else None,
+                eligible_ids=ctx.allowed_entity_ids,
             )
         else:
             evidence = self._generate_fallback(text_norm, ctx.store, ctx.budget)
@@ -684,6 +685,7 @@ class SymSpellSource(CandidateSource):
         start_rank: int,
         deadline: float | None = None,
         entity_types: frozenset[str] | None = None,
+        eligible_ids: frozenset[str] | None = None,
     ) -> tuple[list[CandidateEvidence], int]:
         """Convert SymSpell suggestions into candidate evidence.
 
@@ -714,6 +716,8 @@ class SymSpellSource(CandidateSource):
             ):
                 continue
             entity_ids = store.lookup_name_exact(corrected, name_kinds=self._name_kinds)
+            if eligible_ids is not None:
+                entity_ids = [eid for eid in entity_ids if eid in eligible_ids]
             if entity_types:
                 # The closest spelling may belong exclusively to another
                 # organization type. Only eligible IDs consume this budget.
@@ -749,6 +753,7 @@ class SymSpellSource(CandidateSource):
         budget: int,
         deadline: float | None = None,
         entity_types: frozenset[str] | None = None,
+        eligible_ids: frozenset[str] | None = None,
     ) -> list[CandidateEvidence]:
         """Generate candidates using SymSpell typo correction."""
         try:
@@ -760,27 +765,33 @@ class SymSpellSource(CandidateSource):
 
             suggestions = self._sym_spell.lookup(
                 text_norm,
-                verbosity.CLOSEST,
+                verbosity.ALL if eligible_ids is not None else verbosity.CLOSEST,
                 max_edit_distance=self._max_edit,
             )
 
             # A type filter can reject whole suggestions, so look past the
             # first `budget` of them, but cap the store lookups at a multiple.
+            # A caller's own ID list is searched in full.
             considered = budget * SYMSPELL_TYPED_SUGGESTION_MULTIPLE
+            if eligible_ids is not None:
+                pool = suggestions
+            else:
+                pool = suggestions[: considered if entity_types else budget]
             evidence, rank = self._suggestions_to_evidence(
-                suggestions[:considered] if entity_types else suggestions[:budget],
+                pool,
                 text_norm,
                 store,
                 budget,
                 0,
                 deadline=deadline,
                 entity_types=entity_types,
+                eligible_ids=eligible_ids,
             )
 
             # CLOSEST returns only the nearest distance tier. When the type
             # filter rejects all of it, widen to farther tiers. ALL costs
             # several times more than CLOSEST, so it runs only on that miss.
-            if entity_types and not evidence:
+            if entity_types and eligible_ids is None and not evidence:
                 nearest = suggestions[0].distance if suggestions else -1
                 farther = [
                     s
@@ -811,13 +822,16 @@ class SymSpellSource(CandidateSource):
                             text_norm, max_edit_distance=self._max_edit
                         )
                         compound_ev, rank = self._suggestions_to_evidence(
-                            compound_suggestions[:budget],
+                            compound_suggestions
+                            if eligible_ids is not None
+                            else compound_suggestions[:budget],
                             text_norm,
                             store,
                             budget,
                             rank,
                             deadline=deadline,
                             entity_types=entity_types,
+                            eligible_ids=eligible_ids,
                         )
                         evidence.extend(compound_ev)
                     except Exception as e:

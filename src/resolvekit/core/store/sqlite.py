@@ -83,6 +83,25 @@ def _group_rows_by_entity(
     return grouped
 
 
+def _suggest_type_clause(
+    prefixes: frozenset[str] | None,
+) -> tuple[str, tuple[str, ...]]:
+    if not prefixes:
+        return "", ()
+    ordered = sorted(prefixes)
+    term = "(e.entity_type = ? OR substr(e.entity_type, 1, length(?) + 1) = ? || '.')"
+    clause = " OR ".join([term] * len(ordered))
+    return f"AND ({clause})", tuple(prefix for prefix in ordered for _ in range(3))
+
+
+def _legacy_type_clause(prefixes: frozenset[str] | None) -> tuple[str, tuple[str, ...]]:
+    if not prefixes:
+        return "", ()
+    ordered = sorted(prefixes)
+    terms = " OR ".join(["e.entity_type LIKE ?"] * len(ordered))
+    return f"AND ({terms})", tuple(f"{prefix}%" for prefix in ordered)
+
+
 class SQLiteEntityStore(EntityStore):
     """SQLite-backed entity store.
 
@@ -130,6 +149,9 @@ class SQLiteEntityStore(EntityStore):
                 with self._connection() as conn:
                     self._set_relation_date_columns(conn)
             self._has_fts = self._check_fts5_available()
+            with self._connection() as conn:
+                columns = {row[1] for row in conn.execute("PRAGMA table_info(names)")}
+            self._name_script = "script" if "script" in columns else "NULL"
             if snapshot is not None:
                 snapshot.assert_unchanged()
         except BaseException:
@@ -426,8 +448,8 @@ class SQLiteEntityStore(EntityStore):
                 return None
 
             name_rows = conn.execute(
-                "SELECT value, value_norm, name_kind, lang, is_preferred"
-                " FROM names WHERE entity_id = ?",
+                f"SELECT value, value_norm, name_kind, lang, is_preferred,"
+                f" {self._name_script} AS script FROM names WHERE entity_id = ?",
                 (entity_id,),
             ).fetchall()
 
@@ -437,6 +459,7 @@ class SQLiteEntityStore(EntityStore):
                     value_norm=r["value_norm"],
                     kind=r["name_kind"],
                     lang=r["lang"],
+                    script=r["script"],
                     is_preferred=bool(r["is_preferred"]),
                 )
                 for r in name_rows
@@ -607,6 +630,7 @@ class SQLiteEntityStore(EntityStore):
         conn: sqlite3.Connection,
         fts_expr: str,
         limit: int,
+        eligible_ids: frozenset[str] | None = None,
     ) -> list[tuple[str, float, int]]:
         """Run a single FTS5 MATCH query and return ranked results.
 
@@ -618,17 +642,23 @@ class SQLiteEntityStore(EntityStore):
         Returns:
             List of ``(entity_id, score, rank)`` tuples, or empty list on error.
         """
+        clause = ""
+        parameters: tuple[str, ...] = (fts_expr,)
+        if eligible_ids is not None:
+            # Bind a single value even when snap is given thousands of candidates.
+            clause = "AND entity_id IN (SELECT value FROM json_each(?))"
+            parameters += (json.dumps(sorted(eligible_ids)),)
         try:
             rows = conn.execute(
-                """
+                f"""
                 SELECT entity_id, MIN(rank) AS score
                 FROM names_fts
-                WHERE names_fts MATCH ?
+                WHERE value_norm MATCH ? {clause}
                 GROUP BY entity_id
-                ORDER BY score
+                ORDER BY score, entity_id
                 LIMIT ?
                 """,
-                (fts_expr, limit),
+                (*parameters, limit),
             ).fetchall()
         except sqlite3.OperationalError:
             record_retrieval_failure(ReasonCode.STORE_ERROR)
@@ -643,17 +673,19 @@ class SQLiteEntityStore(EntityStore):
         limit: int = 10,
         *,
         skip_phrase: bool = False,
+        _eligible_ids: frozenset[str] | None = None,
     ) -> list[tuple[str, float, int]]:
         # `fields` is intentionally unused: SQLite only FTS-indexes the "name" field;
         # field-level filtering is not implemented for this backend.
         _ = fields
-        if not query_norm or not self._has_fts:
+        if not query_norm or not self._has_fts or _eligible_ids == frozenset():
             return []
+        scope = () if _eligible_ids is None else (_eligible_ids,)
         with self._connection() as conn:
             if not skip_phrase:
                 # Exact phrase match first — most queries match this way.
                 escaped_phrase = escape_fts5_query(query_norm)
-                results = self._execute_fts_query(conn, escaped_phrase, limit)
+                results = self._execute_fts_query(conn, escaped_phrase, limit, *scope)
                 if results:
                     return results
 
@@ -661,7 +693,7 @@ class SQLiteEntityStore(EntityStore):
             tokens = query_norm.split()
             if len(tokens) >= 2:
                 and_query = escape_fts5_query_tokens(query_norm, mode="AND")
-                return self._execute_fts_query(conn, and_query, limit)
+                return self._execute_fts_query(conn, and_query, limit, *scope)
             return []
 
     @override
@@ -701,6 +733,14 @@ class SQLiteEntityStore(EntityStore):
             # Only a fully checked empty phrase result permits token reordering.
         return [], True
 
+    def _search_fulltext_for_ids(
+        self,
+        query_norm: str,
+        eligible_ids: frozenset[str],
+        limit: int,
+    ) -> list[tuple[str, float, int]]:
+        return self.search_fulltext(query_norm, limit=limit, _eligible_ids=eligible_ids)
+
     def bulk_get_entities(self, entity_ids: list[str]) -> dict[str, EntityRecord]:
         if not entity_ids:
             return {}
@@ -718,7 +758,8 @@ class SQLiteEntityStore(EntityStore):
 
                 name_rows = conn.execute(
                     f"SELECT entity_id, value, value_norm, name_kind, lang,"
-                    f" is_preferred FROM names WHERE entity_id IN ({placeholders})",
+                    f" is_preferred, {self._name_script} AS script"
+                    f" FROM names WHERE entity_id IN ({placeholders})",
                     chunk,
                 ).fetchall()
 
@@ -747,6 +788,7 @@ class SQLiteEntityStore(EntityStore):
                             value_norm=r["value_norm"],
                             kind=r["name_kind"],
                             lang=r["lang"],
+                            script=r["script"],
                             is_preferred=bool(r["is_preferred"]),
                         )
                         for r in names_by_entity.get(eid, [])
@@ -907,39 +949,44 @@ class SQLiteEntityStore(EntityStore):
     def search_prefix(
         self, query_norm: str, field: str, limit: int = 10
     ) -> list[tuple[str, float, int]]:
-        """Prefix search using FTS5 prefix matching for fast autocomplete.
-
-        Uses FTS5's native prefix query syntax (term*) with BM25 ranking.
-        Falls back to LIKE on the names table if FTS5 is unavailable.
-        Only the ``"name"`` field is FTS-indexed; other fields return empty.
-        """
-        if not query_norm or field != "name":
+        """Find name token prefixes with FTS5 or a names-table fallback."""
+        if field != "name":
             return []
+        return self._search_name_prefix(query_norm, None, limit)
 
+    @property
+    @override
+    def _suggest_prefix_covers_infix(self) -> bool:
+        return True
+
+    @override
+    def _search_suggest_prefix(
+        self, query_norm: str, entity_types: frozenset[str] | None, limit: int
+    ) -> list[tuple[str, float, int]]:
+        if not query_norm or entity_types == frozenset():
+            return []
         if not self._has_fts:
-            return self._search_prefix_like(query_norm, limit)
+            return self._search_prefix_like(query_norm, limit, entity_types, infix=True)
+        if entity_types is None:
+            return self.search_prefix(query_norm, "name", limit)
+        return self._search_name_prefix(query_norm, entity_types, limit)
 
-        fts_query = escape_fts5_query(query_norm, prefix=True)
-
-        with self._connection() as conn:
-            rows = conn.execute(
-                """
-                SELECT entity_id, MIN(rank) AS score
-                FROM names_fts
-                WHERE names_fts MATCH ?
-                GROUP BY entity_id
-                ORDER BY score
-                LIMIT ?
-                """,
-                (fts_query, limit),
-            ).fetchall()
-
-            return [
-                (r["entity_id"], abs(r["score"]), i + 1) for i, r in enumerate(rows)
-            ]
+    def _search_name_prefix(
+        self, query_norm: str, entity_types: frozenset[str] | None, limit: int
+    ) -> list[tuple[str, float, int]]:
+        if not query_norm or entity_types == frozenset():
+            return []
+        if not self._has_fts:
+            return self._search_prefix_like(query_norm, limit, entity_types)
+        return self._search_suggest_fts(query_norm, entity_types, limit, prefix=True)
 
     def _search_prefix_like(
-        self, query_norm: str, limit: int
+        self,
+        query_norm: str,
+        limit: int,
+        entity_types: frozenset[str] | None = None,
+        *,
+        infix: bool = False,
     ) -> list[tuple[str, float, int]]:
         """Fallback prefix search using diacritic-folded LIKE on names table.
 
@@ -954,8 +1001,12 @@ class SQLiteEntityStore(EntityStore):
         """
         query_folded = fold_for_match(query_norm)
         with self._connection() as conn:
+            clause, parameters = _suggest_type_clause(entity_types)
+            join = "JOIN entities e ON e.entity_id = n.entity_id" if clause else ""
             rows = conn.execute(
-                "SELECT DISTINCT entity_id, value_norm FROM names",
+                f"SELECT DISTINCT n.entity_id, n.value_norm FROM names n {join}"
+                f" WHERE 1 {clause} ORDER BY n.entity_id",
+                parameters,
             ).fetchall()
 
         results: list[tuple[str, float, int]] = []
@@ -966,7 +1017,8 @@ class SQLiteEntityStore(EntityStore):
             eid = row["entity_id"]
             if eid in seen:
                 continue
-            if fold_for_match(row["value_norm"]).startswith(query_folded):
+            value = fold_for_match(row["value_norm"])
+            if value.startswith(query_folded) or (infix and query_folded in value):
                 seen.add(eid)
                 results.append((eid, 1.0, len(results) + 1))
         return results
@@ -984,43 +1036,20 @@ class SQLiteEntityStore(EntityStore):
         Filtered by ``entity_type_prefixes`` when provided; rows whose entity type
         matches ``entity_type_exclude_prefixes`` are skipped (exclude wins over include).
         """
+        if entity_type_prefixes == frozenset():
+            return
+        include, include_params = _suggest_type_clause(entity_type_prefixes)
+        exclude, exclude_params = _suggest_type_clause(entity_type_exclude_prefixes)
+        clause = include + (
+            f" AND NOT {exclude.removeprefix('AND ')}" if exclude else ""
+        )
+        join = "JOIN entities e ON n.entity_id = e.entity_id" if clause else ""
         with self._connection() as conn:
-            predicates: list[str] = []
-            params: list[str] = []
-            needs_join = bool(entity_type_prefixes or entity_type_exclude_prefixes)
-            if entity_type_prefixes:
-                include_pred = (
-                    "("
-                    + " OR ".join("e.entity_type LIKE ?" for _ in entity_type_prefixes)
-                    + ")"
-                )
-                predicates.append(include_pred)
-                params.extend(f"{p}%" for p in entity_type_prefixes)
-            if entity_type_exclude_prefixes:
-                exclude_pred = (
-                    "("
-                    + " AND ".join(
-                        "e.entity_type NOT LIKE ?" for _ in entity_type_exclude_prefixes
-                    )
-                    + ")"
-                )
-                predicates.append(exclude_pred)
-                params.extend(f"{p}%" for p in entity_type_exclude_prefixes)
-            if needs_join:
-                where = " AND ".join(predicates)
-                cur = conn.execute(
-                    f"SELECT n.value_norm, n.entity_id, n.name_kind,"
-                    f"       n.is_preferred, n.value"
-                    f" FROM names n"
-                    f" JOIN entities e ON n.entity_id = e.entity_id"
-                    f" WHERE {where}",
-                    tuple(params),
-                )
-            else:
-                cur = conn.execute(
-                    "SELECT value_norm, entity_id, name_kind, is_preferred, value"
-                    " FROM names"
-                )
+            cur = conn.execute(
+                f"SELECT n.value_norm, n.entity_id, n.name_kind, n.is_preferred, n.value"
+                f" FROM names n {join} WHERE 1 {clause}",
+                (*include_params, *exclude_params),
+            )
             with contextlib.closing(cur):
                 for row in cur:
                     yield row[0], row[1], row[2], bool(row[3]), row[4]
@@ -1042,14 +1071,15 @@ class SQLiteEntityStore(EntityStore):
 
         Interior-substring (mid-token) infix matching is out of scope.
         """
-        if not query_norm:
+        if not query_norm or entity_type_prefixes == frozenset():
             return []
 
         if self._has_fts:
-            return self._search_token_infix_fts(
+            return self._search_suggest_fts(
                 query_norm,
-                entity_type_prefixes=entity_type_prefixes,
-                limit=limit,
+                entity_type_prefixes,
+                limit,
+                prefix=False,
             )
         return self._search_token_infix_like(
             query_norm,
@@ -1057,57 +1087,38 @@ class SQLiteEntityStore(EntityStore):
             limit=limit,
         )
 
-    def _search_token_infix_fts(
+    def _search_suggest_fts(
         self,
         query_norm: str,
-        *,
-        entity_type_prefixes: frozenset[str] | None,
+        entity_types: frozenset[str] | None,
         limit: int,
+        *,
+        prefix: bool,
     ) -> list[tuple[str, float, int]]:
-        """FTS5 token MATCH for infix search."""
-        fts_expr = escape_fts5_query(query_norm, prefix=False)
+        expression = escape_fts5_query(query_norm, prefix=prefix)
+        clause, parameters = (
+            _suggest_type_clause(entity_types)
+            if prefix
+            else _legacy_type_clause(entity_types)
+        )
+        join = "JOIN entities e ON f.entity_id = e.entity_id" if clause else ""
         with self._connection() as conn:
-            if entity_type_prefixes:
-                # Join to entities to filter by type prefix.
-                predicates = " OR ".join(
-                    "e.entity_type LIKE ?" for _ in entity_type_prefixes
-                )
-                type_params = tuple(f"{prefix}%" for prefix in entity_type_prefixes)
-                try:
-                    rows = conn.execute(
-                        f"""
-                        SELECT f.entity_id, MIN(f.rank) AS score
-                        FROM names_fts f
-                        JOIN entities e ON f.entity_id = e.entity_id
-                        WHERE names_fts MATCH ?
-                          AND ({predicates})
-                        GROUP BY f.entity_id
-                        ORDER BY score
-                        LIMIT ?
-                        """,
-                        (fts_expr, *type_params, limit),
-                    ).fetchall()
-                except sqlite3.OperationalError:
-                    record_retrieval_failure(ReasonCode.STORE_ERROR)
-                    logger.debug("FTS5 token MATCH failed for expression: %s", fts_expr)
-                    return []
-            else:
-                try:
-                    rows = conn.execute(
-                        """
-                        SELECT entity_id, MIN(rank) AS score
-                        FROM names_fts
-                        WHERE names_fts MATCH ?
-                        GROUP BY entity_id
-                        ORDER BY score
-                        LIMIT ?
-                        """,
-                        (fts_expr, limit),
-                    ).fetchall()
-                except sqlite3.OperationalError:
-                    record_retrieval_failure(ReasonCode.STORE_ERROR)
-                    logger.debug("FTS5 token MATCH failed for expression: %s", fts_expr)
-                    return []
+            try:
+                rows = conn.execute(
+                    f"""
+                    SELECT f.entity_id, MIN(f.rank) AS score
+                    FROM names_fts f {join}
+                    WHERE f.value_norm MATCH ? {clause}
+                    GROUP BY f.entity_id
+                    ORDER BY score, f.entity_id
+                    LIMIT ?
+                    """,
+                    (expression, *parameters, limit),
+                ).fetchall()
+            except sqlite3.OperationalError:
+                record_retrieval_failure(ReasonCode.STORE_ERROR)
+                logger.debug("FTS5 MATCH failed for expression: %s", expression)
+                return []
         return [(r["entity_id"], abs(r["score"]), i + 1) for i, r in enumerate(rows)]
 
     def _search_token_infix_like(
@@ -1121,33 +1132,17 @@ class SQLiteEntityStore(EntityStore):
         escaped = (
             query_norm.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         )
+        clause, parameters = _legacy_type_clause(entity_type_prefixes)
+        join = "JOIN entities e ON n.entity_id = e.entity_id" if clause else ""
         with self._connection() as conn:
-            if entity_type_prefixes:
-                predicates = " OR ".join(
-                    "e.entity_type LIKE ?" for _ in entity_type_prefixes
-                )
-                type_params = tuple(f"{prefix}%" for prefix in entity_type_prefixes)
-                rows = conn.execute(
-                    f"""
-                    SELECT DISTINCT n.entity_id
-                    FROM names n
-                    JOIN entities e ON n.entity_id = e.entity_id
-                    WHERE n.value_norm LIKE ? ESCAPE '\\'
-                      AND ({predicates})
-                    ORDER BY n.entity_id
-                    LIMIT ?
-                    """,
-                    (f"%{escaped}%", *type_params, limit),
-                ).fetchall()
-            else:
-                rows = conn.execute(
-                    """
-                    SELECT DISTINCT entity_id
-                    FROM names
-                    WHERE value_norm LIKE ? ESCAPE '\\'
-                    ORDER BY entity_id
-                    LIMIT ?
-                    """,
-                    (f"%{escaped}%", limit),
-                ).fetchall()
+            rows = conn.execute(
+                f"""
+                SELECT DISTINCT n.entity_id
+                FROM names n {join}
+                WHERE n.value_norm LIKE ? ESCAPE '\\' {clause}
+                ORDER BY n.entity_id
+                LIMIT ?
+                """,
+                (f"%{escaped}%", *parameters, limit),
+            ).fetchall()
         return [(r["entity_id"], 1.0, i + 1) for i, r in enumerate(rows)]

@@ -8,12 +8,18 @@ duplication.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import islice
 from typing import TYPE_CHECKING, Final, Literal
 
 from resolvekit.core.model.result import MatchClass
+from resolvekit.core.util.normalization import fold_for_match
+
+if TYPE_CHECKING:
+    from resolvekit.core.model.entity import EntityRecord
+
 
 if TYPE_CHECKING:
     from resolvekit.core.model.generation import GenerationContext
@@ -140,11 +146,27 @@ class SuggestCandidate:
     entity_type: str | None
     canonical_name: str | None
     matched_value: str
+    _record: EntityRecord | None = field(default=None, repr=False, compare=False)
 
 
 # ---------------------------------------------------------------------------
 # Cascade sort key
 # ---------------------------------------------------------------------------
+
+
+def name_match(value_norm: str, folded_query: str) -> tuple[MatchClass, bool] | None:
+    """Classify a literal match against the name that supplied the evidence."""
+    folded = fold_for_match(value_norm)
+    if folded.startswith(folded_query):
+        return MatchClass.EXACT_PREFIX, folded == folded_query
+    for match in re.finditer(re.escape(folded_query), folded):
+        if not folded[match.start() - 1].isalnum():
+            end = match.end()
+            if end < len(folded) and folded[end].isalnum():
+                return MatchClass.TOKEN_PREFIX, False
+    if folded_query in folded:
+        return MatchClass.INFIX, False
+    return None
 
 
 def sort_key(

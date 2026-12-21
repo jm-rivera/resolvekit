@@ -323,11 +323,32 @@ class FuzzyRetrievalBruteSource(CandidateSource):
         if _short_input_blocked(query_norm):
             return []
 
-        # 4. Build / load caches.
-        self._ensure_built(ctx.store)
-
-        names = self._names_cache
-        choices = self._choices_cache
+        # Scope the input to RapidFuzz before its row limit. Do not retain a
+        # query-specific name pool in the shared index.
+        if ctx.allowed_entity_ids is not None:
+            records = ctx.store.bulk_get_entities(sorted(ctx.allowed_entity_ids))
+            names = [
+                (
+                    name.value_norm,
+                    record.entity_id,
+                    name.kind,
+                    name.is_preferred,
+                    name.value,
+                )
+                for record in records.values()
+                if self._entity_type_prefixes is None
+                or any(
+                    record.entity_type == prefix
+                    or record.entity_type.startswith(f"{prefix}.")
+                    for prefix in self._entity_type_prefixes
+                )
+                for name in record.names
+            ]
+            choices = [row[0] for row in names]
+        else:
+            self._ensure_built(ctx.store)
+            names = self._names_cache
+            choices = self._choices_cache
         if names is None or choices is None:
             # A completed build with no cached list exceeded the size cap.
             emit_candidates_generated(

@@ -367,6 +367,8 @@ class MultiPackRunner:
         *,
         trace_sink: TraceSink | None = None,
         deadline: float | None = None,
+        _ranked: bool = False,
+        _allowed: frozenset[str] | None = None,
     ) -> PipelineResult:
         """Resolve query across domain packs, returning full pipeline data.
 
@@ -380,7 +382,14 @@ class MultiPackRunner:
         Returns:
             PipelineResult with result and full candidate list
         """
-        return self._run(query, context, trace_sink=trace_sink, deadline=deadline)
+        return self._run(
+            query,
+            context,
+            trace_sink=trace_sink,
+            deadline=deadline,
+            _ranked=_ranked,
+            _allowed=_allowed,
+        )
 
     def _run(
         self,
@@ -389,6 +398,8 @@ class MultiPackRunner:
         *,
         trace_sink: TraceSink | None = None,
         deadline: float | None = None,
+        _ranked: bool = False,
+        _allowed: frozenset[str] | None = None,
     ) -> PipelineResult:
         """Internal implementation: run resolution and return a PipelineResult."""
         trace = trace_sink or self._trace
@@ -412,7 +423,12 @@ class MultiPackRunner:
             failures: list[tuple[str, tuple[ReasonCode, ...]]] = []
             pack_normalizations: list[tuple[str, str]] = []
 
-            for pack_id in decision.target_packs:
+            target_packs = (
+                sorted(query.domains if query.domains is not None else self._runners)
+                if _allowed is not None
+                else decision.target_packs
+            )
+            for pack_id in target_packs:
                 if deadline is not None and time.monotonic() >= deadline:
                     return PipelineResult(result=_TIMEOUT_RESULT, candidates=None)
 
@@ -458,12 +474,28 @@ class MultiPackRunner:
                     )
 
                 runner = self._runners[pack_id]
-                run_result = runner.resolve_detailed(
-                    pack_query,
-                    context,
-                    trace_sink=trace,
-                    deadline=deadline,
-                )
+                if _ranked:
+                    allowed = _allowed
+                    if allowed is not None:
+                        store = self._stores[pack_id]
+                        allowed = frozenset(store.entity_types_by_id(allowed))
+                        if not allowed:
+                            continue
+                    run_result = runner.resolve_detailed(
+                        pack_query,
+                        context,
+                        trace_sink=trace,
+                        deadline=deadline,
+                        _ranked=True,
+                        _allowed=allowed,
+                    )
+                else:
+                    run_result = runner.resolve_detailed(
+                        pack_query,
+                        context,
+                        trace_sink=trace,
+                        deadline=deadline,
+                    )
                 results[pack_id] = run_result.result
                 if run_result.result.status is ResolutionStatus.ERROR:
                     failures.append((pack_id, run_result.result.reasons))
@@ -471,6 +503,17 @@ class MultiPackRunner:
                     failures.extend(run_result.result._pack_failures)
                 if run_result.candidates:
                     candidates_by_pack[pack_id] = run_result.candidates
+
+            if _ranked:
+                candidates = [
+                    candidate
+                    for hits in candidates_by_pack.values()
+                    for candidate in hits
+                ]
+                candidates.sort(key=lambda c: -c.scores.calibrated_score)
+                result = ResolutionResult(status=ResolutionStatus.NO_MATCH)
+                result._pack_failures = tuple(failures)
+                return PipelineResult(result=result, candidates=candidates)
 
             merged_result, winning_pack_id = self._merge_results(
                 results, trace, context
@@ -552,11 +595,10 @@ class MultiPackRunner:
         """
         from resolvekit.core.engine.suggest_rank import sort_key
 
-        pool_per_pack = top_k * 3
+        pool_per_pack = top_k if len(self._runners) == 1 else top_k * 3
 
         # Collect candidates from all in-scope packs (load order preserved).
         all_candidates: list[SuggestCandidate] = []
-        seen_entity_ids: set[str] = set()
 
         for pack_id, runner in self._runners.items():
             # Skip packs excluded by the domain/pack filter.
@@ -588,13 +630,15 @@ class MultiPackRunner:
                 deadline=deadline,
             )
 
-            for c in pack_cands:
-                if c.entity_id not in seen_entity_ids:
-                    seen_entity_ids.add(c.entity_id)
-                    all_candidates.append(c)
+            all_candidates.extend(pack_cands)
 
         all_candidates.sort(key=sort_key)
-        return all_candidates[:top_k]
+        unique: dict[str, SuggestCandidate] = {}
+        for candidate in all_candidates:
+            unique.setdefault(candidate.entity_id, candidate)
+            if len(unique) >= top_k:
+                break
+        return list(unique.values())
 
     def _find_winning_candidates(
         self,

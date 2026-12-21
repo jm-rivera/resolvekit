@@ -1,8 +1,7 @@
 """``_snap_dispatch`` — closest-match operator dispatch.
 
-Resolves *query*, then post-filters to entries whose ``entity_id`` is in
-*candidates*.  Returns the best match (above ``1 - max_distance``) or
-``None``.
+Ranks *query* within the eligible candidate identities. Returns the best match
+at or above ``1 - max_distance`` or ``None``.
 
 The public surface lives at :func:`resolvekit.snap` (convenience layer)
 and :meth:`Resolver.snap`; both delegate here.
@@ -13,6 +12,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from resolvekit.core.api.output_spec import UNSET, apply_output
+from resolvekit.core.api.query.context import _normalize_domain
 from resolvekit.core.errors import _resolution_error
 from resolvekit.core.model import ResolutionStatus
 from resolvekit.core.model.entity_attributes import dispatch_pivot
@@ -20,10 +20,24 @@ from resolvekit.core.model.entity_attributes import dispatch_pivot
 if TYPE_CHECKING:
     from resolvekit.core.api.output_spec import OutputSpec
     from resolvekit.core.api.resolver import Resolver
-    from resolvekit.core.model import ResolutionContext
+    from resolvekit.core.model import EntityRecord, ResolutionContext
 
 
-def _apply_to(resolver: Resolver, entity_id: str, to: Any) -> Any:
+def _entity_for_hit(
+    resolver: Resolver, entity_id: str, pack_id: str | None
+) -> EntityRecord | None:
+    if pack_id is not None and pack_id in resolver._runner.available_packs:
+        return resolver._runner.store_for_domain(pack_id).get_entity(entity_id)
+    return resolver._runner.get_entity(entity_id)
+
+
+def _apply_to(
+    resolver: Resolver,
+    entity_id: str,
+    to: Any,
+    *,
+    pack_id: str | None = None,
+) -> Any:
     """Fetch entity and apply an explicit ``to=`` pivot.
 
     Returns ``None`` when the entity is missing or the entity lacks the
@@ -32,23 +46,34 @@ def _apply_to(resolver: Resolver, entity_id: str, to: Any) -> Any:
     """
     if to is None:
         return entity_id
-    entity = resolver._runner.get_entity(entity_id)
+    entity = _entity_for_hit(resolver, entity_id, pack_id)
     if entity is None:
         return None
     return dispatch_pivot(entity, to)
 
 
-def _resolve_candidate_to_id(resolver: Resolver, candidate: str) -> str | None:
+def _resolve_candidate_to_id(
+    resolver: Resolver,
+    candidate: str,
+    *,
+    domains: frozenset[str] | None,
+    context: ResolutionContext | None,
+) -> str | None:
     """Return the entity_id for *candidate*, resolving free-text labels if needed.
 
     Strings containing ``"/"`` are treated as entity IDs and returned as-is
     (the caller's filter will discard them if they don't exist in the store).
-    Plain strings are resolved via an exact lookup; labels that cannot be
-    resolved unambiguously return ``None`` and are silently skipped.
+    Plain strings use ordinary label resolution; labels without a single
+    resolved entity are skipped.
     """
     if "/" in candidate:
         return candidate
-    result = resolver._resolve_label(candidate)
+    if domains is None and context is None:
+        result = resolver._resolve_label(candidate)
+    else:
+        result = resolver._resolve_label(
+            candidate, normalized_domain=domains, context=context
+        )
     if result.status == ResolutionStatus.ERROR:
         raise _resolution_error(candidate, result)
     return result.entity_id if result.is_resolved else None
@@ -94,11 +119,17 @@ def _snap_dispatch(
     """
     # Resolve free-text labels to entity IDs; entity IDs pass through unchanged.
     # Unresolvable labels are silently dropped; an empty result returns None early.
-    candidate_set: set[str] = {
+    domains = _normalize_domain(domain)
+    candidate_set = frozenset(
         eid
-        for c in candidates
-        if (eid := _resolve_candidate_to_id(resolver, c)) is not None
-    }
+        for c in dict.fromkeys(candidates)
+        if (
+            eid := _resolve_candidate_to_id(
+                resolver, c, domains=domains, context=context
+            )
+        )
+        is not None
+    )
     if not candidate_set:
         return None
 
@@ -107,9 +138,10 @@ def _snap_dispatch(
     # Use the search path to get ranked candidates without a hard decision cut-off.
     all_candidates = resolver._search_internal(
         query,
-        top_k=len(candidates) + 10,
+        top_k=1,
         domain=domain,
         context=context,
+        allowed_entity_ids=candidate_set,
     )
 
     best = None
@@ -129,11 +161,11 @@ def _snap_dispatch(
 
     # Explicit to= (including None) → dispatch_pivot path.
     if to is not UNSET:
-        return _apply_to(resolver, best.entity_id, to)
+        return _apply_to(resolver, best.entity_id, to, pack_id=best.pack_id)
 
     # to omitted + spec active → apply compiled output chain.
     if output_spec is not None:
-        entity = resolver._runner.get_entity(best.entity_id)
+        entity = _entity_for_hit(resolver, best.entity_id, best.pack_id)
         if entity is None:
             return None
         return apply_output(entity, output_spec, scalar=True)

@@ -39,7 +39,7 @@ from resolvekit.core.store.sqlite_helpers import (
 logger = logging.getLogger(__name__)
 
 # Bump this when composition logic or schema changes incompatibly.
-CACHE_FORMAT_VERSION = "3"
+CACHE_FORMAT_VERSION = "4"
 
 # Sub-directory inside the resolvekit cache dir for composed DBs.
 _COMPOSED_SUBDIR = "composed"

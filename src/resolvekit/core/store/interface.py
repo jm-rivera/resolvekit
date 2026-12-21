@@ -103,6 +103,26 @@ class EntityStore(ABC):
         remaining = [hit for hit in hits if hit[0] in eligible]
         return remaining, len(remaining) == len(hits)
 
+    def _search_fulltext_for_ids(
+        self,
+        query_norm: str,
+        eligible_ids: frozenset[str],
+        limit: int,
+    ) -> list[tuple[str, float, int]]:
+        """Find full-text matches from a bounded population of entity IDs."""
+        if not eligible_ids or limit <= 0:
+            return []
+        size = limit
+        while True:
+            hits = self.search_fulltext(query_norm, limit=size)
+            eligible = [hit for hit in hits if hit[0] in eligible_ids]
+            if len(eligible) >= limit or len(hits) < size:
+                return [
+                    (eid, score, i + 1)
+                    for i, (eid, score, _) in enumerate(eligible[:limit])
+                ]
+            size *= 2
+
     @abstractmethod
     def bulk_get_entities(self, entity_ids: list[str]) -> dict[str, EntityRecord]:
         """Get multiple entities by ID.
@@ -251,6 +271,41 @@ class EntityStore(ABC):
             List of (entity_id, raw_score, rank) tuples
         """
         return []
+
+    @property
+    def _suggest_prefix_covers_infix(self) -> bool:
+        """Whether prefix retrieval includes whole tokens throughout a name."""
+        return False
+
+    def _search_suggest_prefix(
+        self, query_norm: str, entity_types: frozenset[str] | None, limit: int
+    ) -> list[tuple[str, float, int]]:
+        """Find name prefixes within the requested types before applying the limit."""
+        if entity_types is None:
+            return self.search_prefix(query_norm, "name", limit)
+        if not entity_types or limit <= 0:
+            return []
+        size = limit
+        checked: set[str] = set()
+        eligible: list[tuple[str, float, int]] = []
+        while len(eligible) < limit:
+            hits = self.search_prefix(query_norm, "name", size)
+            types = self.entity_types_by_id({hit[0] for hit in hits} - checked)
+            eligible.extend(
+                hit
+                for hit in hits
+                if hit[0] not in checked
+                and (kind := types.get(hit[0])) is not None
+                and any(
+                    kind == prefix or kind.startswith(f"{prefix}.")
+                    for prefix in entity_types
+                )
+            )
+            if len(hits) < size:
+                break
+            checked.update(hit[0] for hit in hits)
+            size *= 2
+        return eligible[:limit]
 
     def get_relations_as_of(
         self, entity_id: str, relation_type: str, as_of: date

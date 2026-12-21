@@ -625,6 +625,7 @@ class Resolver:
         top_k: int = 10,
         domain: str | list[str] | None = None,
         context: ResolutionContext | None = None,
+        allowed_entity_ids: frozenset[str] | None = None,
     ) -> list[CandidateSummary]:
         """Internal search implementation delegated to by ``diagnostics.search``."""
         from resolvekit.core.api.search.ranked import ranked_search
@@ -636,6 +637,7 @@ class Resolver:
             top_k=top_k,
             domain=domain,
             context=context,
+            allowed_entity_ids=allowed_entity_ids,
         )
 
     def _resolve_label(
@@ -644,6 +646,7 @@ class Resolver:
         *,
         context: ResolutionContext | None = None,
         timeout: float | None = None,
+        normalized_domain: frozenset[str] | None = None,
     ) -> ResolutionResult:
         """Resolve a nested label using the outer operation's admission."""
         value = coerce_lookup_input(text)
@@ -651,7 +654,7 @@ class Resolver:
             return self._invalid_query_result(ReasonCode.INVALID_QUERY)
         return self._resolve_inner(
             value,
-            normalized_domain=None,
+            normalized_domain=normalized_domain,
             context=context,
             include_entity=False,
             timeout=self._lookup_timeout(timeout),

@@ -165,7 +165,8 @@ class MergingCompositeStore(EntityStore):
             self._base_entity_ids = base_ids
         # Stores are immutable while open, so the memo needs no invalidation.
         self._visible_ids_memo: dict[
-            tuple[int, _TypeFilter, _TypeFilter], tuple[frozenset[str], int] | None
+            tuple[int, _TypeFilter, _TypeFilter, bool],
+            tuple[frozenset[str], int] | None,
         ] = {}
 
     def _is_restricted(self, store_index: int) -> bool:
@@ -326,6 +327,21 @@ class MergingCompositeStore(EntityStore):
                 break
         return results, complete
 
+    def _search_fulltext_for_ids(
+        self,
+        query_norm: str,
+        eligible_ids: frozenset[str],
+        limit: int,
+    ) -> list[_SearchHit]:
+        if not eligible_ids:
+            return []
+        return self._search(
+            lambda store, size, _: store._search_fulltext_for_ids(
+                query_norm, eligible_ids, size
+            ),
+            limit,
+        )
+
     def bulk_get_entities(self, entity_ids: list[str]) -> dict[str, EntityRecord]:
         """Bulk get entities, merging each from all stores."""
         if not entity_ids:
@@ -371,6 +387,8 @@ class MergingCompositeStore(EntityStore):
         entity_ids: set[str],
         include: frozenset[str] | None,
         exclude: frozenset[str] | None = None,
+        *,
+        dotted: bool = True,
     ) -> set[str]:
         # The merger preserves the first visible record's type.
         types: dict[str, str] = {}
@@ -382,6 +400,21 @@ class MergingCompositeStore(EntityStore):
                 eid for eid in unresolved if not self._is_overlay_blocked(i, eid)
             }
             types.update(store.entity_types_by_id(allowed))
+
+        if dotted:
+
+            def matches(entity_type: str, prefixes: frozenset[str]) -> bool:
+                return any(
+                    entity_type == prefix or entity_type.startswith(f"{prefix}.")
+                    for prefix in prefixes
+                )
+
+            return {
+                eid
+                for eid, entity_type in types.items()
+                if (include is None or matches(entity_type, include))
+                and (not exclude or not matches(entity_type, exclude))
+            }
 
         def patterns(prefixes: frozenset[str] | None) -> list[re.Pattern[str]]:
             # SQLite's direct type queries use LIKE, including its ASCII-only
@@ -407,6 +440,8 @@ class MergingCompositeStore(EntityStore):
         store_index: int,
         include: _TypeFilter,
         exclude: _TypeFilter = None,
+        *,
+        dotted: bool = True,
     ) -> tuple[frozenset[str], int] | None:
         """Return a store's IDs that this view can show, and how many it hides.
 
@@ -418,13 +453,13 @@ class MergingCompositeStore(EntityStore):
         typed = store_index > 0 and bool(include or exclude)
         if not typed and not self._is_restricted(store_index):
             return None
-        key = (store_index, include, exclude)
+        key = (store_index, include, exclude, dotted)
         if key in self._visible_ids_memo:
             return self._visible_ids_memo[key]
         ids = self._stores[store_index].all_entity_ids()
         visible = {eid for eid in ids if not self._is_overlay_blocked(store_index, eid)}
         if typed:
-            visible = self._ids_with_type(visible, include, exclude)
+            visible = self._ids_with_type(visible, include, exclude, dotted=dotted)
         if len(self._visible_ids_memo) >= _VISIBLE_IDS_MEMO_SIZE:
             self._visible_ids_memo.clear()
         result = (frozenset(visible), len(ids) - len(visible))
@@ -447,6 +482,8 @@ class MergingCompositeStore(EntityStore):
         ],
         include: frozenset[str] | None,
         exclude: frozenset[str] | None = None,
+        *,
+        dotted: bool = False,
     ) -> Iterator[_NameRow]:
         """Stream base rows as the base yields them, then new overlay rows.
 
@@ -458,11 +495,15 @@ class MergingCompositeStore(EntityStore):
         overlay_rows: dict[_NameRow, None] = {}
         for i, store in enumerate(self._stores):
             if self._overlay_policies[i] is not None:
-                for row in self._store_name_rows(i, store, read, include, exclude):
+                for row in self._store_name_rows(
+                    i, store, read, include, exclude, dotted=dotted
+                ):
                     overlay_rows.setdefault(row)
         for i, store in enumerate(self._stores):
             if self._overlay_policies[i] is None:
-                for row in self._store_name_rows(i, store, read, include, exclude):
+                for row in self._store_name_rows(
+                    i, store, read, include, exclude, dotted=dotted
+                ):
                     overlay_rows.pop(row, None)
                     yield row
         yield from overlay_rows
@@ -477,12 +518,14 @@ class MergingCompositeStore(EntityStore):
         ],
         include: frozenset[str] | None,
         exclude: frozenset[str] | None,
+        *,
+        dotted: bool,
     ) -> Iterator[_NameRow]:
         i = store_index
         # Resolve visibility before opening the name stream: a SQLite store
         # may have just one pooled connection. Later layers can carry a
         # different type from the first record for the same ID.
-        visibility = self._overlay_visible_ids(i, include, exclude)
+        visibility = self._overlay_visible_ids(i, include, exclude, dotted=dotted)
         if visibility is None:
             yield from read(store, None if i else include, None if i else exclude)
             return
@@ -518,6 +561,7 @@ class MergingCompositeStore(EntityStore):
             ),
             entity_type_prefixes,
             entity_type_exclude_prefixes,
+            dotted=True,
         )
 
     def get_relations(
@@ -666,6 +710,25 @@ class MergingCompositeStore(EntityStore):
             limit,
         )
 
+    @property
+    def _suggest_prefix_covers_infix(self) -> bool:
+        return all(store._suggest_prefix_covers_infix for store in self._stores)
+
+    def _search_suggest_prefix(
+        self, query_norm: str, entity_types: frozenset[str] | None, limit: int
+    ) -> list[_SearchHit]:
+        if entity_types == frozenset():
+            return []
+        return self._search(
+            lambda store, size, prefixes: store._search_suggest_prefix(
+                query_norm,
+                prefixes,
+                size,
+            ),
+            limit,
+            entity_types,
+        )
+
     def search_token_infix(
         self,
         query_norm: str,
@@ -679,6 +742,7 @@ class MergingCompositeStore(EntityStore):
             ),
             limit,
             entity_type_prefixes,
+            dotted_types=False,
         )
 
     def _search(
@@ -688,6 +752,7 @@ class MergingCompositeStore(EntityStore):
         type_prefixes: frozenset[str] | None = None,
         *,
         fallback: Callable[[EntityStore, int], list[_SearchHit]] | None = None,
+        dotted_types: bool = True,
     ) -> list[_SearchHit]:
         """Merge base and overlay hits into at most ``limit`` rows, one per entity.
 
@@ -698,10 +763,20 @@ class MergingCompositeStore(EntityStore):
         hit by both keeps its base row.
         """
         base = self._search_pool(
-            read, limit, type_prefixes, fallback=fallback, overlays=False
+            read,
+            limit,
+            type_prefixes,
+            fallback=fallback,
+            dotted_types=dotted_types,
+            overlays=False,
         )
         overlay = self._search_pool(
-            read, limit, type_prefixes, fallback=fallback, overlays=True
+            read,
+            limit,
+            type_prefixes,
+            fallback=fallback,
+            dotted_types=dotted_types,
+            overlays=True,
         )
         overlay_hit = {hit[0] for hit in overlay}
         base_slots = limit - len(overlay_hit)
@@ -723,6 +798,7 @@ class MergingCompositeStore(EntityStore):
         type_prefixes: frozenset[str] | None,
         *,
         fallback: Callable[[EntityStore, int], list[_SearchHit]] | None,
+        dotted_types: bool,
         overlays: bool,
     ) -> list[_SearchHit]:
         """Collect up to ``limit`` visible hits from the base or overlay stores.
@@ -735,7 +811,9 @@ class MergingCompositeStore(EntityStore):
         for i, store in enumerate(self._stores):
             if (self._overlay_policies[i] is not None) != overlays:
                 continue
-            visibility = self._overlay_visible_ids(i, type_prefixes)
+            visibility = self._overlay_visible_ids(
+                i, type_prefixes, dotted=dotted_types
+            )
             visible: frozenset[str] | None = None
             size = limit
             if visibility is not None:
