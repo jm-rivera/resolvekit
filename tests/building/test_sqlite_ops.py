@@ -493,3 +493,22 @@ def test_copy_subset_to_datapack_rolls_back_on_mid_copy_failure(tmp_path: Path) 
     assert entities == 0
     assert names == 0
     assert codes == 0
+
+
+def test_name_coverage_excludes_identifiers_but_counts_real_aliases(
+    tmp_path: Path,
+) -> None:
+    db_path = build_source_db(tmp_path)
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            "UPDATE entities SET canonical_name = entity_id WHERE entity_id LIKE 'country/%'"
+        )
+        conn.execute(
+            "UPDATE names SET value = entity_id WHERE entity_id LIKE 'country/%'"
+        )
+        conn.execute(
+            "INSERT INTO names(entity_id,name_kind,value,value_norm,lang,is_preferred) VALUES ('country/CAN','alias','Canada','canada','fr',0)"
+        )
+    metrics, _ = validate_domain_db(db_path)
+    assert metrics["canonical_placeholder_count"] == 2
+    assert metrics["names_coverage"] == 0.5

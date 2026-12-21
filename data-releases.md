@@ -24,6 +24,21 @@ bundled data, and remote tiers download from the new release on first use.
 
 1. **Build the data.**
 
+    Set `DATACOMMONS_API_KEY` for the public Data Commons graph. The public
+    instance also accepts `DATA_COMMONS` via the builder. For a different
+    graph, set `BuildDataSettings.datacommons_instance`. Use a clean staging
+    directory or `scratch=True` to refresh previously completed geo units.
+
+    Review `canonical_placeholder_count` in each pack's quality metrics.
+    Entries with only an identifier for a name reduce `names_coverage`.
+    A missing English name triggers a lookup of tagged labels. Competing
+    translations without a unique English label require review.
+
+    Graph coverage can vary by source and request grouping. Compare stable
+    IDs, parent links, aliases and prominence against the previous release
+    across all packs before publishing. Investigate missing records directly
+    before treating them as deletions.
+
     ```bash
     uv run python -m scripts.build.build_data
     ```

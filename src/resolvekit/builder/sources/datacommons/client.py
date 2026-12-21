@@ -278,11 +278,19 @@ class DataCommons:
         kwargs["dc_instance"] = normalized_instance or PUBLIC_DC_INSTANCE
         return kwargs
 
+    @property
+    def is_public_instance(self) -> bool:
+        instance = self._dc_instance.strip().rstrip("/")
+        return instance in ("", PUBLIC_DC_INSTANCE, "https://api.datacommons.org/v2")
+
     def _resolved_api_key(self) -> str | None:
         """Resolve API key from explicit config or environment."""
         if self._api_key:
             return self._api_key
-        return os.getenv("DATACOMMONS_API_KEY") or os.getenv("DATA_COMMONS_API_KEY")
+        key = os.getenv("DATACOMMONS_API_KEY") or os.getenv("DATA_COMMONS_API_KEY")
+        if not key and self.is_public_instance:
+            return os.getenv("DATA_COMMONS")
+        return key
 
     def _resolve_base_url(self, value: str) -> str:
         """Normalize an instance or URL into a v2 API base URL."""
@@ -395,25 +403,11 @@ class DataCommons:
         return labels_by_entity
 
     def fetch_place_children(self, *, place_type: str, parent_place: str) -> list[str]:
-        """Fetch direct place children for one parent place and child type."""
-        cache_name = self._place_cache_name("children", place_type, [parent_place])
-        cached = self._cache_read(cache_name)
-        if cached is not None:
-            return cached
-
-        dc = self.client_or_raise()
-        rows = self._call_limited(
-            dc.node.fetch_place_children,
-            place_dcids=[parent_place],
-            children_type=place_type,
+        """Fetch descendants of one parent matching the requested type."""
+        return self._fetch_chunk_cached(
+            place_type=place_type,
+            parent_chunk=[parent_place],
         ).get(parent_place, [])
-        children = [
-            str(row[NODE_DCID_ATTR])
-            for row in rows
-            if isinstance(row, dict) and NODE_DCID_ATTR in row
-        ]
-        self._cache_write(cache_name, children)
-        return children
 
     def fetch_place_children_for_parents(
         self,
@@ -425,7 +419,7 @@ class DataCommons:
         on_chunk_complete: Callable[[int, list[str], dict[str, list[str]]], None]
         | None = None,
     ) -> dict[str, list[str]]:
-        """Fetch direct place children for multiple parent places."""
+        """Fetch matching descendants for multiple parent places."""
         if not parent_places:
             return {}
 
@@ -476,7 +470,9 @@ class DataCommons:
         oversized-split recursion stays inside ``_fetch_place_children_with_split``
         and is not separately cached — only the merged chunk result is.
         """
-        cache_name = self._place_cache_name("children_chunk", place_type, parent_chunk)
+        cache_name = self._place_cache_name(
+            "children_chunk_v3", place_type, parent_chunk
+        )
         cached = self._cache_read(cache_name)
         if cached is not None:
             return cached
@@ -485,6 +481,24 @@ class DataCommons:
             place_type=place_type,
             parent_chunk=parent_chunk,
         )
+        # Typed queries can silently lose parents even on HTTP 200. Only
+        # replay sparse parents individually. Public typed discovery queries
+        # country roots, keeping the number of retries bounded by country count.
+        if place_type.startswith("AdministrativeArea") and len(parent_chunk) > 1:
+            sparse = [parent for parent in parent_chunk if not result.get(parent)]
+            for parent in sparse:
+                result.pop(parent, None)
+                result.update(
+                    self._fetch_chunk_cached(
+                        place_type=place_type, parent_chunk=[parent]
+                    )
+                )
+
+        # The public graph also omits parents with no matching children.
+        # Keep the successful rows for this walk, but don't persist omissions
+        # as proof of absence across runs.
+        if any(parent not in result for parent in parent_chunk):
+            return result
         self._cache_write(cache_name, result)
         return result
 
@@ -517,13 +531,16 @@ class DataCommons:
             return {**left, **right}
 
         out: dict[str, list[str]] = {}
-        for parent_place, rows in rows_by_parent.items():
+        for parent_place in parent_chunk:
+            if parent_place not in rows_by_parent:
+                continue
+            rows = rows_by_parent[parent_place]
             children = [
                 str(row[NODE_DCID_ATTR])
                 for row in rows or []
-                if isinstance(row, dict) and NODE_DCID_ATTR in row
+                if isinstance(row, dict) and row.get(NODE_DCID_ATTR)
             ]
-            out[str(parent_place)] = children
+            out[parent_place] = children
         return out
 
     def fetch_observations(
