@@ -1,4 +1,4 @@
-"""``_entity_dispatch`` — entity lookup dispatch shared by ``Resolver.entity``.
+"""Entity lookup dispatch and exact reference resolution.
 
 Supports three lookup modes (in precedence order):
 
@@ -20,12 +20,14 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from resolvekit.core.api.code_lookup import code_collision_error
-from resolvekit.core.errors import AmbiguousResolutionError
-from resolvekit.core.model import CandidateSummary, ResolutionContext
+from resolvekit.core.errors import AmbiguousResolutionError, EntityNotFoundError
+from resolvekit.core.model import CandidateSummary, EntityRecord, ResolutionContext
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from resolvekit.core.api.resolver import Resolver
-    from resolvekit.core.model import EntityRecord
+    from resolvekit.core.engine.interfaces import ResolverBackend
 
 
 def _entity_dispatch(
@@ -120,3 +122,53 @@ def _entity_dispatch(
     if result.is_ambiguous:
         raise AmbiguousResolutionError(candidates=list(result.candidates))
     return result.entity
+
+
+def resolve_exact_reference(
+    reference: str | EntityRecord,
+    *,
+    runner: ResolverBackend,
+    select_ambiguous_id: Callable[[list[str]], str | None] | None = None,
+) -> EntityRecord:
+    """Resolve an exact ID, canonical name or alias, preserving match order."""
+    if isinstance(reference, EntityRecord):
+        return reference
+
+    if "/" in reference:
+        entity = runner.get_entity(reference)
+        if entity is None:
+            raise EntityNotFoundError(
+                f"no entity found for id {reference!r}",
+                hint="check that the entity ID is correct and the pack is loaded",
+            )
+        return entity
+
+    matches = runner.lookup_name_exact(value=reference.lower())
+    distinct_ids = list(dict.fromkeys(entity_id for _, entity_id in matches))
+    if not distinct_ids:
+        raise EntityNotFoundError(
+            f"no entity found for name {reference!r}",
+            hint="use resolver.entity() for fuzzy / code-based lookup",
+        )
+
+    if len(distinct_ids) == 1:
+        selected_id = distinct_ids[0]
+    else:
+        selected_id = (
+            select_ambiguous_id(distinct_ids)
+            if select_ambiguous_id is not None
+            else None
+        )
+        if selected_id is None:
+            raise AmbiguousResolutionError(
+                candidates=[
+                    CandidateSummary(entity_id=entity_id, confidence=None)
+                    for entity_id in distinct_ids
+                ],
+                hint=f"matched entities: {distinct_ids}",
+            )
+
+    entity = runner.get_entity(selected_id)
+    if entity is None:
+        raise EntityNotFoundError(f"no entity found for name {reference!r}")
+    return entity
