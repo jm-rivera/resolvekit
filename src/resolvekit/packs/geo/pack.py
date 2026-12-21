@@ -27,6 +27,7 @@ from resolvekit.packs.geo.constraints import (
     GeoTypeConstraint,
 )
 from resolvekit.packs.geo.constraints.redirects import GeoRedirectConstraint
+from resolvekit.packs.geo.constraints.type_constraint import _GEO_TYPE_COMPATIBILITY
 from resolvekit.packs.geo.decision import GeoDecisionPolicy
 from resolvekit.packs.geo.extractor import GeoFeatureExtractor
 from resolvekit.packs.geo.normalizer import GeoNormalizer
@@ -81,6 +82,7 @@ _GEO_PARSE_POLICY = ParsePolicy(
     profile=GEO_NORMALIZATION_PROFILE,
     index_prefixes=_parse_index_prefixes,
     blocks_short_input=_parse_short_input_blocked,
+    compatible_types=lambda t: _GEO_TYPE_COMPATIBILITY.get(t, frozenset()),
 )
 
 # Skip downstream retrieval when early sources already produced a decisive hit.

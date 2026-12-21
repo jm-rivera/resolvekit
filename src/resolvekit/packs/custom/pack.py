@@ -15,6 +15,7 @@ from resolvekit.core.engine import (
     PipelineConfig,
 )
 from resolvekit.core.linking import Normalizer
+from resolvekit.core.model import ConstraintRole
 from resolvekit.core.registry import RoutingHints
 from resolvekit.core.util.normalization import NormalizationProfile
 from resolvekit.packs.custom.decision import CustomDecisionPolicy
@@ -29,6 +30,7 @@ from resolvekit.packs.custom.sources import (
     CustomFuzzySource,
 )
 from resolvekit.packs.custom.sources.declared import CompleteExactSource, bind_sources
+from resolvekit.shared.constraints import TypeConstraint
 
 # Custom normalization profile: standard NFKC + casefold + whitespace collapse.
 # No punctuation stripping (user data may have meaningful punctuation like
@@ -45,7 +47,7 @@ CUSTOM_NORMALIZATION_PROFILE = NormalizationProfile(
 class GenericPack:
     """Generic (custom-domain) pack.
 
-    Domain-agnostic sources, a heuristic scorer, and no type constraints —
+    Domain-agnostic sources, a heuristic scorer, and caller-supplied type scope —
     suitable for any programmatically-built record set (products, projects,
     custom entities, etc.).
 
@@ -106,7 +108,9 @@ class GenericPack:
         if plan is None or plan.includes(FuzzyMatching):
             self._sources.append(CustomFuzzySource())
 
-        self._constraints: list[Constraint] = []
+        self._constraints: list[Constraint] = [
+            TypeConstraint("custom_type_constraint", role=ConstraintRole.TYPE_SCOPE)
+        ]
 
         self._feature_extractor: FeatureExtractor = CustomFeatureExtractor()
 

@@ -68,6 +68,11 @@ def accuracy_metrics(*, observations: list[Observation]) -> AccuracyResult:
             abstention_recall=0.0,
             error_rate=0.0,
             row_count=0,
+            correct_single=0,
+            correct_abstention=0,
+            credited_ambiguous=0,
+            wrong_single=0,
+            errors=0,
             accuracy_ci_low=None,
             accuracy_ci_high=None,
             by_entity_type_n={},
@@ -75,6 +80,7 @@ def accuracy_metrics(*, observations: list[Observation]) -> AccuracyResult:
         )
 
     correct_total = 0
+    credited_ambiguous = 0
     wrong_match = 0
     error_count = 0
     abstention_said = 0
@@ -90,6 +96,7 @@ def accuracy_metrics(*, observations: list[Observation]) -> AccuracyResult:
         correct_int = int(correct)
         if correct:
             correct_total += 1
+            credited_ambiguous += int(response.status == "ambiguous")
         if response.status == "error":
             error_count += 1
         is_wrong_match = False
@@ -150,6 +157,11 @@ def accuracy_metrics(*, observations: list[Observation]) -> AccuracyResult:
         ),
         error_rate=error_count / total,
         row_count=total,
+        correct_single=correct_total - credited_ambiguous - abstention_said_correct,
+        credited_ambiguous=credited_ambiguous,
+        correct_abstention=abstention_said_correct,
+        wrong_single=wrong_match,
+        errors=error_count,
         accuracy_ci_low=ci_low,
         accuracy_ci_high=ci_high,
         by_entity_type_n=by_entity_type_n,

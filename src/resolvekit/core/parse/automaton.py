@@ -9,8 +9,8 @@ ensures a country-only request never forces the city (LARGE) automaton resident.
 succeeds; the guard fires only when an automaton is actually built.
 
 Verified against ahocorasick_rs 1.0.3:
-  - Constructor:  AhoCorasick(patterns, matchkind=MatchKind.LeftmostLongest)
-  - Match method: find_matches_as_indexes(text) -> list[(pattern_index, start, end)]
+  - Constructor:  AhoCorasick(patterns, matchkind=MatchKind.Standard)
+  - Match method: find_matches_as_indexes(text, overlapping=True) -> list[(pattern_index, start, end)]
   - Index semantics: Unicode codepoint indices (confirmed via lib.rs
     get_byte_to_code_point), indexing directly into the normalized Python str.
 """
@@ -71,6 +71,8 @@ class _RawHit(NamedTuple):
     entity_ids: list[str]
     pack_id: str
     code_shaped: bool = False
+    # Only mixed-case patterns need extra ownership information when scoped.
+    noncode_owners: frozenset[str] | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -206,24 +208,21 @@ class PackAutomaton:
         self._small_prefixes = small_prefixes
         self._ac: Any | None = None
         self._side_table: list[list[str]] = []  # pattern_index → [entity_id, ...]
-        self._code_shaped: list[bool] = []  # pattern_index → code_shaped flag
+        self._code_shaped: list[bool] = []
+        self._mixed: dict[int, frozenset[str]] = {}
         self._build()
 
     def _build(self) -> None:
         """Enumerate names, build side-table, construct the AC automaton."""
         ac_mod = _load_ac()
 
-        # Group by value_norm so the AC pattern set is deduplicated.
-        # _code_shaped_flags tracks whether ALL contributing (name_kind, value)
-        # rows for a pattern satisfy the code-shaped predicate:
-        #   name_kind == "alias" AND value is single-case ASCII alpha AND
-        #   1 <= len(value) <= _SHORT_ALPHA_MAX_LEN.
+        # Most names have just one owner. Track alias casing only for the
+        # short keys on which a code and a name could collide.
         # Bundled data stores some ISO codes in lower case ("per" for Peru), so
         # either single case marks a code; mixed case ("KfW") is a name.
-        # A pattern is code_shaped only when every contributing row passes.
         pattern_to_ids: dict[str, list[str]] = {}
-        # value_norm → True while every row seen so far is code-shaped.
-        _code_shaped_flags: dict[str, bool] = {}
+        code_keys: set[str] = set()
+        noncode: dict[str, set[str]] = {}
 
         for value_norm, entity_id, name_kind, value in cast(
             Iterator[tuple[str, str, str, str]],
@@ -240,17 +239,17 @@ class PackAutomaton:
                 and value in (value.upper(), value.lower())
                 and 1 <= len(value) <= _SHORT_ALPHA_MAX_LEN
             )
-            # AND-fold over rows: one non-code-shaped row taints the pattern.
-            # The default True makes the first row's flag equal to its own value.
-            _code_shaped_flags[value_norm] = (
-                _code_shaped_flags.get(value_norm, True) and row_is_code_shaped
-            )
+            if row_is_code_shaped:
+                code_keys.add(value_norm)
+            elif len(value_norm) <= _SHORT_ALPHA_MAX_LEN:
+                noncode.setdefault(value_norm, set()).add(entity_id)
 
-        # Pattern list and parallel side-tables share dict insertion order
-        # (pattern_index → entity_ids / code_shaped).
         patterns = list(pattern_to_ids)
         self._side_table = list(pattern_to_ids.values())
-        self._code_shaped = [_code_shaped_flags[p] for p in patterns]
+        for i, pattern in enumerate(patterns):
+            self._code_shaped.append(pattern in code_keys and pattern not in noncode)
+            if pattern in code_keys and pattern in noncode:
+                self._mixed[i] = frozenset(noncode[pattern])
 
         if not patterns:
             self._ac = None
@@ -258,7 +257,7 @@ class PackAutomaton:
 
         self._ac = ac_mod.AhoCorasick(
             patterns,
-            matchkind=ac_mod.MatchKind.LeftmostLongest,
+            matchkind=ac_mod.MatchKind.Standard,
         )
 
     @property
@@ -266,7 +265,7 @@ class PackAutomaton:
         """Number of unique normalized surface patterns in this automaton."""
         return len(self._side_table)
 
-    def find(self, raw: str) -> list[_RawHit]:
+    def find(self, raw: str, *, overlapping: bool = False) -> list[_RawHit]:
         """Detect surface forms in raw text, returning raw-offset hits.
 
         Normalizes raw with this pack's profile (offset-aligned), runs the
@@ -280,8 +279,8 @@ class PackAutomaton:
 
         Returns:
             List of :class:`_RawHit` instances ordered by match position.
-            Leftmost-longest resolution is applied within this pack by the
-            AC engine; cross-pack selection is handled by ``arbitrate_cross_pack``.
+            Set overlapping=True to defer leftmost-longest selection until
+            after caller type filtering.
         """
         if not raw or self._ac is None:
             return []
@@ -294,7 +293,9 @@ class PackAutomaton:
         # ahocorasick_rs returns Unicode codepoint indices (not UTF-8 byte indices);
         # they index directly into the normalized Python str, matching raw_starts/ends.
         # Do not treat as byte offsets.
-        for pat_idx, ns, ne in self._ac.find_matches_as_indexes(normalized):
+        for pat_idx, ns, ne in self._ac.find_matches_as_indexes(
+            normalized, overlapping=True
+        ):
             # ns..ne is a half-open normalized span [ns, ne).
             # raw_starts[ns] = first raw char consumed by normalized char ns.
             # raw_ends[ne-1] = one-past the last raw char consumed by normalized char ne-1.
@@ -319,10 +320,21 @@ class PackAutomaton:
                     entity_ids=entity_ids,
                     pack_id=self._pack_id,
                     code_shaped=self._code_shaped[pat_idx],
+                    noncode_owners=self._mixed.get(pat_idx),
                 )
             )
 
-        return hits
+        hits.sort(key=lambda hit: (hit.start, -hit.end))
+        return hits if overlapping else leftmost_longest(hits)
+
+
+def leftmost_longest(hits: list[_RawHit]) -> list[_RawHit]:
+    """Select non-overlapping mentions after all boundary and type checks."""
+    selected: list[_RawHit] = []
+    for hit in hits:
+        if not selected or hit.start >= selected[-1].end:
+            selected.append(hit)
+    return selected
 
 
 __all__ = [

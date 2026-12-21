@@ -329,7 +329,9 @@ def test_parse_and_suggest_capture_context_from_their_actual_lookup(monkeypatch)
         assert row.observed.effective_context["as_of"] == date(2022, 10, 1)
 
 
-def test_suggestion_deadline_reports_only_truncated_retrieval(monkeypatch):
+def test_suggestion_deadline_distinguishes_latency_from_truncated_retrieval(
+    monkeypatch,
+):
     from types import SimpleNamespace
 
     from resolvekit.core.engine import runner
@@ -337,7 +339,7 @@ def test_suggestion_deadline_reports_only_truncated_retrieval(monkeypatch):
 
     # Simulate expensive rendering after a completed search, and a deadline
     # crossing between exact hits and fuzzy retrieval in a separate call.
-    clock = iter((0.0, 5.0))
+    clock = iter((0.0, 5.0, 6.0))
     monkeypatch.setattr(collections, "monotonic", lambda: next(clock))
     with companies() as resolver:
         complete = Dataset(
@@ -349,7 +351,9 @@ def test_suggestion_deadline_reports_only_truncated_retrieval(monkeypatch):
         partial = Dataset(
             cases=[SuggestCase("Aster B", expected=[ASTER], fuzzy="always", timeout=1)]
         ).evaluate(resolver)
-    complete.assert_passed()
+    assert not complete.rows[0].observed.pack_failures
+    with pytest.raises(IncompleteEvidenceError, match="latency budget"):
+        complete.assert_passed()
     assert partial.rows[0].observed.suggestions[0].identity == ASTER
     with pytest.raises(IncompleteEvidenceError, match="timeout"):
         partial.assert_passed()
@@ -463,10 +467,10 @@ def test_ignored_nil_covers_ambiguous_mentions(monkeypatch):
 
 
 def test_suggestion_budget_is_spent_even_on_a_repeated_clock_tick(monkeypatch):
-    from resolvekit.core.api.search import suggest
+    from resolvekit.core.api import resolver as resolver_module
 
     # At a small clock value the budget does not vanish through rounding.
-    monkeypatch.setattr(suggest.time, "monotonic", lambda: 1e-6)
+    monkeypatch.setattr(resolver_module.time, "monotonic", lambda: 1e-6)
     with companies() as resolver:
         report = Dataset(
             cases=[SuggestCase("Aster", expected=[], timeout=1e-13)]

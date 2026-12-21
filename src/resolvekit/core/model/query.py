@@ -143,3 +143,16 @@ class ResolutionContext(BaseModel):
         data = self.model_dump()
         data.update(updates)
         return type(self).model_validate(data)
+
+
+class _SpanContext(ResolutionContext):
+    """The detecting pack owns a mention, even when its types overlap another pack.
+
+    Keep that scope through caching and explanation replay without exposing
+    an extra public routing option.
+    """
+
+    detected_pack: str = Field(exclude=True)
+
+    def _cache_key(self) -> tuple:
+        return (*super()._cache_key(), self.detected_pack)

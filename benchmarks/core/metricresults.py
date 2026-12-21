@@ -26,6 +26,12 @@ class AccuracyResult:
     abstention_recall: float
     error_rate: float
     row_count: int
+    # Disjoint contributions to overall accuracy, unavailable in older reports.
+    correct_single: int | None = None
+    correct_abstention: int | None = None
+    credited_ambiguous: int | None = None
+    wrong_single: int | None = None
+    errors: int | None = None
     # Wilson 95% CI on overall accuracy; None when row_count == 0.
     accuracy_ci_low: float | None = None
     accuracy_ci_high: float | None = None
@@ -91,3 +97,4 @@ class ToolMetrics:
     wheel_size_mb: float | None
     data_size_mb: float | None
     calibration: CalibrationResult | None
+    catalogue_fingerprint: str | None = None

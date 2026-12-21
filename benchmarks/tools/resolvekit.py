@@ -113,6 +113,10 @@ class ResolvekitAdapter:
         )
         self._resolver.resolve("United States")
 
+    @property
+    def catalogue_fingerprint(self) -> str | None:
+        return self._resolver.fingerprint() if self._resolver is not None else None
+
     def resolve(self, query: Query) -> Response:
         if self._resolver is None or self._status_enum is None:
             self.warmup()
@@ -136,6 +140,10 @@ class ResolvekitAdapter:
         except Exception as exc:
             return Response(status="error", error=repr(exc))
         status = result.status
+        if status == self._status_enum.ERROR or result._pack_failures:
+            return Response(
+                status="error", error=repr(result._pack_failures or result.reasons)
+            )
         if status == self._status_enum.RESOLVED and result.entity_id:
             best = getattr(result, "best_candidate", None)
             canonical = getattr(best, "canonical_name", None) if best else None

@@ -29,6 +29,17 @@ if TYPE_CHECKING:
     from resolvekit.evals._results.report import Label
 
 
+def _over_budget(started: float | None, timeout: float | None, failures: tuple) -> bool:
+    # Failed or truncated retrieval has its own evidence. A complete answer
+    # can still exceed the latency limit during a non-preemptible operation.
+    return (
+        not failures
+        and started is not None
+        and timeout is not None
+        and monotonic() - started >= timeout
+    )
+
+
 def parse_observation(resolver: Resolver, case: ParseCase) -> Observation:
     text = case.input
     assert isinstance(text, str)
@@ -51,14 +62,9 @@ def parse_observation(resolver: Resolver, case: ParseCase) -> Observation:
         to=None,
         confidence_threshold=case.confidence_threshold,
         include_nil=True,
+        timeout=case.timeout,
     )
-    # Parse accepts a timeout but currently completes every span. Enforce the
-    # case's latency budget without misreporting a truncated pack operation.
-    over_budget = (
-        started is not None
-        and case.timeout is not None
-        and monotonic() - started >= case.timeout
-    )
+    over_budget = _over_budget(started, case.timeout, parsed._pack_failures)
     spans = []
     for span in parsed.entities:
         if (
@@ -107,6 +113,7 @@ def suggest_observation(resolver: Resolver, case: SuggestCase) -> Observation:
         if isinstance(case.entity_type, tuple)
         else case.entity_type
     )
+    started = monotonic() if case.timeout is not None else None
     suggestions, context, failures = resolver._suggest_with_evidence(
         prefix,
         top_k=case.top_k,
@@ -117,6 +124,7 @@ def suggest_observation(resolver: Resolver, case: SuggestCase) -> Observation:
         fuzzy=case.fuzzy,
         timeout=case.timeout,
     )
+    over_budget = _over_budget(started, case.timeout, failures)
     ranked = []
     for hit in suggestions:
         if hit.pack_id is None:
@@ -130,6 +138,7 @@ def suggest_observation(resolver: Resolver, case: SuggestCase) -> Observation:
         )
     return Observation(
         status=Status.SUGGESTED,
+        reasons=("suggest_latency_budget_exceeded",) if over_budget else (),
         suggestions=tuple(ranked),
         effective_context_evidence=_context_evidence(context),
         pack_failures=(("suggest", failures),) if failures else (),
@@ -197,6 +206,8 @@ def grade_parse(
 def grade_suggest(
     expected: SuggestExpectation, observed: Observation
 ) -> tuple[bool | None, str]:
+    if "suggest_latency_budget_exceeded" in observed.reasons:
+        return None, "suggestion completed after its evaluation latency budget"
     if not expected.relevant:
         if observed.suggestions:
             return (

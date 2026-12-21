@@ -603,7 +603,7 @@ def parse(
         confidence_threshold: Minimum calibrated confidence.  ``None`` uses
             each pack's built-in threshold.
         include_nil: Surface detected-but-below-threshold spans when ``True``.
-        timeout: Soft per-call budget in seconds (no new machinery).
+        timeout: Soft budget in seconds checked between packs and spans.
 
     Returns:
         :class:`~resolvekit.core.parse.result.ParseResult` with entities
@@ -727,7 +727,7 @@ def parse_bulk(
         to: Output pivot applied to each RESOLVED entity.
         confidence_threshold: Minimum calibrated confidence.
         include_nil: Surface detected-but-below-threshold spans when ``True``.
-        timeout: Soft per-call budget (no new machinery).
+        timeout: Soft budget in seconds shared across all rows.
 
     Returns:
         :class:`~resolvekit.core.parse.result.ParseResult` with all rows

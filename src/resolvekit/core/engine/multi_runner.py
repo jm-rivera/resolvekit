@@ -20,7 +20,7 @@ from resolvekit.core.engine.interfaces import (
     DecisionPolicy,
     PipelineResult,
 )
-from resolvekit.core.engine.router import Router
+from resolvekit.core.engine.router import Router, RoutingDecision
 from resolvekit.core.engine.runner import PipelineRunner
 from resolvekit.core.engine.suggest_rank import SuggestCandidate
 from resolvekit.core.engine.tier_utils import match_tier_rank
@@ -39,6 +39,7 @@ from resolvekit.core.model import (
     ResolutionResult,
     ResolutionStatus,
 )
+from resolvekit.core.model.query import _SpanContext
 from resolvekit.core.registry import DomainPack
 from resolvekit.core.store import EntityStore
 from resolvekit.core.store.store_view import StoreView
@@ -404,7 +405,13 @@ class MultiPackRunner:
         """Internal implementation: run resolution and return a PipelineResult."""
         trace = trace_sink or self._trace
         try:
-            decision = self._router.route(query, context)
+            decision = (
+                RoutingDecision(
+                    target_packs=[context.detected_pack], reason="Detected mention"
+                )
+                if isinstance(context, _SpanContext)
+                else self._router.route(query, context)
+            )
             target_packs = decision.target_packs
             if _allowed is not None:
                 if query.domains is not None:
