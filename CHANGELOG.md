@@ -6,11 +6,15 @@
 
 **Geography and groups** now include 86 World Bank high-income economies and 43 least developed countries after Lao PDR's graduation. Czechoslovakia, East Germany and Yugoslavia have dated regional and UN memberships. M49 searches ignore political links between countries to avoid counting overseas territories in two regions. The OECD DAC source lists, government names, geographic regions and data sources have been refreshed.
 
+**Changed behaviour.** `Resolver.within()` with no `as_of` now returns the edges valid today, as `members_of()` and `is_member()` already did. `within("Europe", entity_type="geo.country")` no longer lists Czechoslovakia, East Germany or Yugoslavia. Pass a past date such as `as_of="1980-01-01"` to include them. Continent and subregion walks load each record once.
+
 **Organization data** adds six entities and publisher identifiers for share-class FIGIs, SEC CIKs, World Bank IDS counterpart areas and FEC party codes. Use explicit systems for codes shared by different registries.
 
 **New API** `resolvekit.catalogues.development_finance()` opens an offline DFO and UN resolver with 255 entities and `dcid`, `dac` and `undata:org` identifiers. The separate `resolvekit.catalogues.china_statistical_areas_2023()` resolver covers 1,326 verified historical statistical areas. The geographic packs support `undata:coo` and `undata:counterpart`.
 
 **Matching fixes** preserve the base name and type when augmenting a resolver, enable parsing and suggestions on augmented resolvers, and stop lowercase country codes from matching ordinary words. Organization aliases now support lists, punctuation and exact lookup. Country and parent filters now follow deep administrative paths. Shared village names preserve exact alternatives above the confidence floor. Module ordering is deterministic.
+
+**Code and alias precedence.** Bundled organization aliases no longer make country codes ambiguous. `resolve("AUS")`, `"CAF"`, `"NCL"`, `"EC"`, `"TL"` and `"AC"` resolve to the country again when organization modules are loaded. An alias from your own data (`from_records`, BYOD datapacks, third-party modules, `augment`) that equals a code still makes the result ambiguous. Codes in `fec:party`, `wb:ids:counterpart` and `elstat` from your own data match bare text, and the bundled rows still need an explicit system. A numeric OECD agency alias resolves when the caller's country or parent context names its donor. A curated table links Data Commons organization records to the OECD agency for the same institution, so `"AIIB"` and `"EBRD"` resolve to one record. When exactly one organization candidate matches a name or code exactly and every rival came only from full-text or fuzzy search, the exact match wins. `"IsDB"`, `"AfDB"`, `"ADB"`, `"IDB"`, `"WHO"` and `"EIB"` resolve to the institution instead of tying with funds named after it, and `"IsDB"` and `"Islamic Development Bank"` resolve to the same record. A national OECD agency wins this way only when the country or parent context names its donor, so `"government"` alone stays ambiguous. Hyphenated place names such as Ha-Noi resolve like their spaced forms, and list-valued alias cells read from Parquet split into separate aliases.
 
 **Build changes** switch the default Data Commons source to datacommons.org, refresh the dependency lock and fix the gzip timestamp for release assets. The optional calibration extra uses NumPy and pandas for synthetic character edits and preserves results for existing seeds. It installs through standard package resolvers without bringing in Gecko or lxml.
 
@@ -173,8 +177,8 @@ with it.
 ## 0.1.5 (2026-06-12)
 
 **Fixed.** Typo'd queries no longer abstain on bring-your-own-data packs.
-`Resolver.from_records(...)` (the `custom` domain) had a fuzzy *reranker* but
-no fuzzy *generator*, so a query with a within-token typo or an extra junk
+`Resolver.from_records(...)` (the `custom` domain) had a fuzzy _reranker_ but
+no fuzzy _generator_, so a query with a within-token typo or an extra junk
 token — `resolve("Andean Watr Trust")` against "Andean Water Trust" — produced
 no candidates and returned NO_MATCH, even though `suggest()` corrected the same
 typo. A new store-backed generating fuzzy-retrieval source now matches over the

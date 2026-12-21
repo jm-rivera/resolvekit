@@ -124,6 +124,10 @@ class GeoDcApi(BaseDcApi):
             parent_place=parent_place,
         )
         if place_type == PLACE_TYPE_COUNTRY and parent_place == ROOT_PLACE_DCID:
+            if not children:
+                # The supplements below would otherwise pass an empty answer
+                # off as three countries.
+                raise RuntimeError("Data Commons returned no countries under Earth")
             # These Country nodes lack a path to Earth in the public graph.
             # Fetch their properties normally.
             return sorted(

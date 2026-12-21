@@ -7,12 +7,34 @@ from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
     ReasonCode,
+    ResolutionContext,
 )
-from resolvekit.core.store.merging import MergingCompositeStore
-from resolvekit.core.util.iso_codes import iso3_to_iso2
 from resolvekit.core.util.normalization import TextNormalizer
+from resolvekit.packs.org._donor import agency_donor, context_names_donor
 
 _LEGACY_NORMALIZER = TextNormalizer()
+
+
+def _agency_alias_in_scope(
+    entity_id: str, alias: str, context: ResolutionContext
+) -> bool:
+    """Return whether a shipped alias may match *entity_id* in this context.
+
+    OECD agency IDs carry the donor code (``org/oecd:agency:NOR:7``). A national
+    agency's short abbreviation, three characters or fewer, and any all-digit
+    alias name the agency only within its donor. A bare "IN" or "DC" cannot
+    identify Innovation Norway or Dubai Cares. These match only when the
+    caller's country or parent context is the donor. Multilateral agencies
+    have numeric donor codes, so their short acronyms stay global. "CAF"
+    matches ``org/oecd:agency:1015:1``, the Development Bank of Latin America.
+    Every other alias is in scope.
+    """
+    donor = agency_donor(entity_id)
+    if donor is None:
+        return True
+    if not (alias.isdecimal() or (donor.isalpha() and len(alias) <= 3)):
+        return True
+    return context_names_donor(donor, context)
 
 
 class OrgExactNameSource(CandidateSource):
@@ -46,41 +68,25 @@ class OrgExactNameSource(CandidateSource):
             if matches:
                 break
 
-        overlay_aliases = None
-        aliases = ctx.store.lookup_name_exact(text_norm, name_kinds={"alias"})
+        alias_key = text_norm
+        aliases = ctx.store.lookup_name_exact(alias_key, name_kinds={"alias"})
         # Older agency packs stored punctuation in the casefolded key.
         # Only fall back on a miss so current matches retain precedence.
         if not aliases and not matches and len(text_norm) > 3:
             legacy = _LEGACY_NORMALIZER.normalize(ctx.query.raw_text)
             if legacy != text_norm:
-                aliases = ctx.store.lookup_name_exact(legacy, name_kinds={"alias"})
+                alias_key = legacy
+                aliases = ctx.store.lookup_name_exact(alias_key, name_kinds={"alias"})
+        user_aliases: set[str] | None = None
         for eid in aliases:
-            # National agency abbreviations are scoped to a donor. A bare
-            # "IN" or "DC" cannot identify Innovation Norway or Dubai Cares.
-            # Keep BYOD aliases and multilateral acronyms available globally.
-            if eid.startswith("org/oecd:agency:"):
-                donor = eid.split(":")[2]
-                country = (ctx.context.country or "").upper()
-                matches_donor = (
-                    country == donor
-                    or country == iso3_to_iso2(donor)
-                    or f"country/{donor}" in (ctx.context.parent_ids or ())
-                )
-                if text_norm.isdecimal() or (
-                    donor.isalpha() and len(text_norm) <= 3 and not matches_donor
-                ):
-                    if overlay_aliases is None:
-                        overlay_aliases = (
-                            set(
-                                ctx.store.lookup_overlay_name_exact(
-                                    text_norm, {"alias"}
-                                )
-                            )
-                            if isinstance(ctx.store, MergingCompositeStore)
-                            else set()
-                        )
-                    if eid not in overlay_aliases:
-                        continue
+            if not _agency_alias_in_scope(eid, alias_key, ctx.context):
+                # The caller's own data may still use the short form.
+                if user_aliases is None:
+                    user_aliases = set(
+                        ctx.store.lookup_user_name_exact(alias_key, {"alias"})
+                    )
+                if eid not in user_aliases:
+                    continue
             matches.setdefault(eid, ("alias", 0.95))
 
         evidence = [
@@ -90,7 +96,7 @@ class OrgExactNameSource(CandidateSource):
                 raw_score=score,
                 rank=rank,
                 matched_field=f"name.{kind}",
-                matched_value=text_norm,
+                matched_value=alias_key if kind == "alias" else text_norm,
                 match_tier=_tier,
             )
             for rank, (eid, (kind, score)) in enumerate(

@@ -556,7 +556,7 @@ Walk the containment graph and return entities geographically contained in `cont
 - **`entity_type`** (`str | list[str] | None`, default: `None`) — Filter the **output** to this entity type only. Intermediate nodes are still traversed regardless of their type. Pass `"geo.country"` to collect countries, `"geo.subregion"` for UN M.49 sub-regions. `None` returns all descendant types.
 - **`recursive`** (`bool`, default: `True`) — When `True`, traverses the full containment subtree. When `False`, returns only direct children.
 - **`max_depth`** (`int | None`, default: `None`) — Cap traversal depth. `None` means no limit.
-- **`as_of`** (`date | None`, default: `None`) — Hard point-in-time filter on containment edges. `None` returns all edges regardless of time — `within()` does **not** default to today (unlike `members_of()`).
+- **`as_of`** (`date | str | None`, default: `None`) — Hard point-in-time filter on containment edges. `None` means today, as in `members_of()`, so dissolved states such as Czechoslovakia appear only when you pass an earlier date.
 - **`to`** (`str | None`, default: `None`) — Pivot each result to a scalar code or attribute (e.g. `"iso3"`, `"name"`). When set, the return type changes to `list[str | None]`.
 
 **Returns** — `list[EntityRecord]` when `to=None`; `list[str | None]` when `to=` is set.

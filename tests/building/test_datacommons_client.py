@@ -449,8 +449,10 @@ def test_call_limited_honors_retry_after_header(
     assert slept == [7.0]
 
 
-def _runtime_with_cache(client: Any, *, cache_dir: Path) -> DataCommons:
-    runtime = DataCommons(dc_instance="test", cache_dir=cache_dir)
+def _runtime_with_cache(
+    client: Any, *, cache_dir: Path, dc_instance: str = "test"
+) -> DataCommons:
+    runtime = DataCommons(dc_instance=dc_instance, cache_dir=cache_dir)
     runtime._client = client
     return runtime
 
@@ -618,7 +620,9 @@ def test_retry_sparse_admin_parents_before_callback_and_cache(tmp_path: Path) ->
             return {parent: [{"dcid": parent + "1"}]}
 
     node = SparseNode()
-    runtime = _runtime_with_cache(_FakeClient(node), cache_dir=tmp_path)
+    runtime = _runtime_with_cache(
+        _FakeClient(node), cache_dir=tmp_path, dc_instance="datacommons.org"
+    )
     parents = ["a", "b", "c"]
     kind = "AdministrativeArea5"
     runtime._cache_write(runtime._place_cache_name("children_chunk", kind, parents), {})
@@ -659,10 +663,42 @@ def test_sparse_large_group_verified_individually(tmp_path: Path) -> None:
             return {p: [] for p in place_dcids}
 
     node = GroupSensitive()
-    runtime = _runtime_with_cache(_FakeClient(node), cache_dir=tmp_path)
+    runtime = _runtime_with_cache(
+        _FakeClient(node), cache_dir=tmp_path, dc_instance="datacommons.org"
+    )
     for _ in range(2):
         result = runtime.fetch_place_children_for_parents(
             place_type="AdministrativeArea5", parent_places=[f"p{i}" for i in range(9)]
         )
         assert result["p0"] == ["real"]
     assert len(node.calls) == 10
+
+
+@pytest.mark.parametrize(
+    ("dc_instance", "expected_calls"),
+    [
+        # Custom instances answer frontier by frontier: no per-parent replay.
+        ("test", [("a", "b", "c")]),
+        # The public graph replays each omitted parent once, then caches.
+        ("datacommons.org", [("a", "b", "c"), ("b",), ("c",)]),
+    ],
+)
+def test_childless_admin_parents_are_cached_after_one_pass(
+    tmp_path: Path, dc_instance: str, expected_calls: list[tuple[str, ...]]
+) -> None:
+    class OmitChildless(_FakeNode):
+        def fetch_place_children(self, *, place_dcids, children_type):
+            self.calls.append(tuple(place_dcids))
+            return {"a": [{"dcid": "a1"}]} if "a" in place_dcids else {}
+
+    node = OmitChildless()
+    for _ in range(2):
+        runtime = _runtime_with_cache(
+            _FakeClient(node), cache_dir=tmp_path, dc_instance=dc_instance
+        )
+        result = runtime.fetch_place_children_for_parents(
+            place_type="AdministrativeArea5", parent_places=["a", "b", "c"]
+        )
+        assert result.get("a") == ["a1"]
+        assert not result.get("b") and not result.get("c")
+    assert node.calls == expected_calls

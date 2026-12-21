@@ -12,6 +12,8 @@ import csv
 import json
 import math
 import re
+import sys
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, cast
@@ -75,12 +77,30 @@ def validate_namespace(namespace: str) -> str:
 
 
 def _is_empty(value: Any) -> bool:
-    """Return True for None, NaN, and empty/whitespace strings."""
+    """Return True for None, NaN, pandas NA, and empty/whitespace strings."""
     if value is None:
+        return True
+    pandas = sys.modules.get("pandas")
+    if pandas is not None and value is pandas.NA:
         return True
     if isinstance(value, float) and math.isnan(value):
         return True
     return isinstance(value, str) and value.strip() == ""
+
+
+def _cell_values(value: Any) -> Iterable[Any]:
+    """Return a cell's values: the items of a list-valued cell, else the cell.
+
+    A list-valued cell is a list, a tuple, or a numpy array, which is how
+    DataFrames read from Parquet or Arrow hold list columns. Any other value,
+    a dict or set included, is one value.
+    """
+    numpy = sys.modules.get("numpy")
+    if isinstance(value, (list, tuple)) or (
+        numpy is not None and isinstance(value, numpy.ndarray)
+    ):
+        return value
+    return (value,)
 
 
 # ---------------------------------------------------------------------------
@@ -387,8 +407,11 @@ class RecordSchema:
         canonical_name: str | None = None
         for col in self.names:
             val = row.get(col)
-            if col in self.aliases and isinstance(val, (list, tuple)):
-                val = next((value for value in val if not _is_empty(value)), None)
+            if col in self.aliases:
+                val = next(
+                    (value for value in _cell_values(val) if not _is_empty(value)),
+                    None,
+                )
             if not _is_empty(val):
                 canonical_name = str(val)
                 break
@@ -397,8 +420,9 @@ class RecordSchema:
         aliases: list[str] = []
         for col in self.aliases:
             val = row.get(col)
-            values = val if isinstance(val, (list, tuple)) else (val,)
-            aliases.extend(str(value) for value in values if not _is_empty(value))
+            aliases.extend(
+                str(value) for value in _cell_values(val) if not _is_empty(value)
+            )
 
         # codes
         codes: dict[str, str] = {}

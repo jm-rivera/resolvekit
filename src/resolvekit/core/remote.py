@@ -99,6 +99,39 @@ def _fast_hash_check(asset_path: Path, expected_hash: str) -> bool:
         return False
 
 
+# Digests verified in this process, keyed by absolute path. The stored stat
+# key (device, inode, size, mtime_ns) must still match for a hit, so a file
+# that is modified or replaced is hashed again. This keeps a read-only cache,
+# where sidecars cannot be written, from rehashing every artifact on every
+# ``is_cached`` call and again in ``DataPackLoader.load``.
+_verified_digests: dict[Path, tuple[tuple[int, int, int, int], str]] = {}
+
+
+def _file_digest(path: Path, *, expected: str) -> str:
+    """Return the SHA-256 of *path*, hashing it only when no record covers it.
+
+    Trusts, in order, a digest computed earlier in this process for the same
+    file state and a v2 sidecar recording *expected*. Otherwise hashes the
+    file, remembers the result and, when it matches *expected*, writes a
+    sidecar. Callers compare the result with *expected*.
+    """
+    expected = expected.lower()
+    stat = path.stat()
+    stat_key = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns)
+    key = path.absolute()
+    record = _verified_digests.get(key)
+    if record is not None and record[0] == stat_key:
+        return record[1]
+    if _fast_hash_check(path, expected):
+        digest = expected
+    else:
+        digest = _chunked_sha256(path)
+        if digest == expected:
+            _write_sidecar(path, digest)
+    _verified_digests[key] = (stat_key, digest)
+    return digest
+
+
 def _module_cache_dir(module_id: str) -> Path:
     """Return the cache subdirectory for a specific module."""
     return get_cache_dir() / module_id
@@ -286,12 +319,8 @@ def is_cached(metadata: DataPackMetadata) -> bool:
         path = cache_dir / _local_filename(metadata, artifact_type)
         if not path.is_file():
             return False
-        if _fast_hash_check(path, spec.sha256):
-            continue
-        actual = _chunked_sha256(path)
-        if actual != spec.sha256.lower():
+        if _file_digest(path, expected=spec.sha256) != spec.sha256.lower():
             return False
-        _write_sidecar(path, actual)
     return True
 
 
@@ -300,6 +329,7 @@ def clear_module_cache(module_id: str) -> None:
     cache_dir = _module_cache_dir(module_id)
     if cache_dir.exists():
         shutil.rmtree(cache_dir)
+    _verified_digests.clear()
 
 
 def clear_all_cache() -> None:
@@ -307,6 +337,7 @@ def clear_all_cache() -> None:
     cache_dir = get_cache_dir()
     if cache_dir.exists():
         shutil.rmtree(cache_dir)
+    _verified_digests.clear()
 
 
 def _copy_metadata(package_dir: Path, cache_dir: Path) -> None:
