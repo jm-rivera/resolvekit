@@ -241,6 +241,7 @@ class RecordSchema:
         known_systems: frozenset[str] = frozenset(),
         link_on: list[str] | None = None,
         lookup_codes: dict[str, str] | None = None,
+        explicit_links: frozenset[str] | None = None,
     ) -> RecordSchema:
         """Resolve a ``RecordSchema`` from user-supplied role arguments.
 
@@ -379,11 +380,12 @@ class RecordSchema:
                     codes_dict[col] = col
 
         if lookup_codes is not None:
+            declared = explicit_links if explicit_links is not None else columns or {}
             for system, column in lookup_codes.items():
                 if (
                     avail
                     and column not in avail
-                    and (link_on is None or (columns and system in columns))
+                    and (link_on is None or system in declared)
                 ):
                     raise ValueError(
                         f"lookup codes column {column!r} (for system {system!r}) "

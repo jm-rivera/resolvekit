@@ -117,6 +117,18 @@ def prepare_standalone_pack(
                 "Pass an explicit namespace= if you want a different entity-ID prefix."
             ) from None
 
+    # Row adapters may run user code before schema inference.
+    if isinstance(name, list):
+        name = list(name)
+    if isinstance(aliases, list):
+        aliases = list(aliases)
+    if isinstance(codes, dict):
+        codes = dict(codes.items())
+    elif isinstance(codes, list):
+        codes = list(codes)
+    if isinstance(attrs, list):
+        attrs = list(attrs)
+
     records = read_records(data)
 
     # Inference hints for known code systems come from the domain's linker.
@@ -227,6 +239,34 @@ def prepare_augment_pack(
         )
     domain = loaded_domains[0]
 
+    # Capture options before consulting the backend or reading rows.
+    link_on = list(link_on)
+    if isinstance(add_codes, dict):
+        add_codes = dict(add_codes.items())
+    elif isinstance(add_codes, list):
+        add_codes = list(add_codes)
+    if isinstance(add_aliases, list):
+        add_aliases = list(add_aliases)
+    if isinstance(add_attrs, list):
+        add_attrs = list(add_attrs)
+
+    # A custom mapping may compute lookups from a mutable backing index.
+    # Capture only the roles the schema consumes, including the distinction
+    # between a declared link column and a default supplied by get().
+    explicit_links = None
+    id_column = "id" if columns and "id" in columns else None
+    if columns:
+        aliases = [add_aliases] if isinstance(add_aliases, str) else add_aliases or []
+        roles = dict.fromkeys(["name", *aliases, *link_on, *(add_codes or ())])
+        if id_column:
+            roles[id_column] = None
+        explicit_links = frozenset(key for key in link_on if key in columns)
+        columns = {
+            key: value for key in roles if (value := columns.get(key)) is not None
+        }
+    elif columns is not None:
+        columns = {}
+
     store = store_for_domain(domain)
     available_systems = store.code_systems()
     # Validate every link_on entry against the live code systems.
@@ -243,7 +283,8 @@ def prepare_augment_pack(
     schema = RecordSchema.resolve(
         records,
         name=["name", *_augment_name_fallback(link_on, add_aliases, add_codes)],
-        id="id" if columns and "id" in columns else None,
+        id=id_column,
+        explicit_links=explicit_links,
         codes=add_codes or [],
         aliases=add_aliases,
         attrs=add_attrs,

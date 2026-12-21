@@ -2951,6 +2951,10 @@ class Resolver:
         from resolvekit.core.api._byod import cleanup_failed_open, prepare_augment_pack
         from resolvekit.core.byod.result import AugmentResult
 
+        # Bind subclass callbacks only after preparation captures the options.
+        def get_store(domain: str) -> "EntityStore":
+            return self.store_for_domain(domain)
+
         prep = prepare_augment_pack(
             data=data,
             link_on=link_on,
@@ -2963,7 +2967,7 @@ class Resolver:
             cache=cache,
             loaded_modules=self._loaded_modules,
             loaded_overlays=self._loaded_overlays,
-            store_for_domain=self.store_for_domain,
+            store_for_domain=get_store,
         )
 
         with cleanup_failed_open(prep.outcome.pack_dir, cache=cache):
