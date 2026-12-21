@@ -12,6 +12,7 @@ from contextlib import ExitStack
 
 from resolvekit.core.datapack import LoadedDataPack
 from resolvekit.core.linking import BaseNormalizer, Normalizer
+from resolvekit.core.module_registry import get_canonical_manifest_paths
 from resolvekit.core.registry import DomainPack
 from resolvekit.core.store import (
     CompositeStore,
@@ -77,6 +78,7 @@ def _build_domain_stores(
             domain=pack_id, loaded_packs=loaded_list, sqlite_tuning=sqlite_tuning
         )
         cleanup.callback(base.close)
+        _mark_shipped_rows(base, pack_id, loaded_list, sqlite_tuning=sqlite_tuning)
         domain_stores[pack_id].append(base)
         domain_overlay_policies[pack_id].append(None)
 
@@ -106,6 +108,52 @@ def _build_domain_stores(
         domain_primary_loaded,
         domain_overlay_policies,
         domain_base_loaded,
+    )
+
+
+def _is_shipped(loaded: LoadedDataPack) -> bool:
+    """Return whether *loaded* is one of resolvekit's own bundled or remote modules.
+
+    A bundled module loads from the manifest's location for its module ID. A
+    remote module's data sits in the download cache, so it counts when the
+    manifest lists its module ID and its metadata declares the remote
+    distribution that pins the artifacts' checksums. Everything else (BYOD
+    and ``from_records`` packs, third-party modules, copies of shipped packs
+    at other paths) is user data.
+    """
+    canonical = get_canonical_manifest_paths().get(loaded.module_id)
+    if canonical is None:
+        return False
+    if loaded.metadata.distribution == "remote":
+        return True
+    try:
+        return canonical.resolve() == loaded.base_path.resolve()
+    except (OSError, RuntimeError):
+        return False
+
+
+def _mark_shipped_rows(
+    store: SQLiteEntityStore,
+    domain: str,
+    loaded_packs: list[LoadedDataPack],
+    *,
+    sqlite_tuning: SQLiteTuning | None,
+) -> None:
+    """Tell a composed base store which of its rows are shipped data.
+
+    When shipped and user modules share a domain they compose into one store,
+    so the user modules also get a store of their own that answers the user
+    data lookups exactly.
+    """
+    user_packs = [loaded for loaded in loaded_packs if not _is_shipped(loaded)]
+    if len(user_packs) == len(loaded_packs):
+        return
+    store.mark_shipped(
+        user_rows=compose_base_module_store(
+            domain=domain, loaded_packs=user_packs, sqlite_tuning=sqlite_tuning
+        )
+        if user_packs
+        else None
     )
 
 

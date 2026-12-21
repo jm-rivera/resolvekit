@@ -1,5 +1,7 @@
 """Containment constraint for geo entities."""
 
+from collections import deque
+
 from resolvekit.core.engine import Constraint
 from resolvekit.core.explain import TraceSink, emit_constraint_applied
 from resolvekit.core.model import (
@@ -16,10 +18,12 @@ from resolvekit.core.store import EntityStore
 class GeoContainmentConstraint(Constraint):
     """Check if candidates are contained within a parent entity.
 
-    Hard constraint: filters candidates not contained in parent_ids.
+    Follow the full ancestor chain by default. Local units can be more than
+    five links below their country when statistical areas intervene. An explicit
+    max_depth limits the number of edges traversed along each path.
     """
 
-    def __init__(self, max_depth: int = 3):
+    def __init__(self, max_depth: int | None = None):
         self._max_depth = max_depth
 
     @property
@@ -88,26 +92,25 @@ class GeoContainmentConstraint(Constraint):
         self, entity_id: str, parent_ids: set[str], store: EntityStore
     ) -> tuple[bool, int]:
         """Check if entity is contained in any parent, using BFS."""
-        visited: set[str] = set()
+        visited = {entity_id}
         # Queue of (entity_id, depth)
-        queue: list[tuple[str, int]] = [(entity_id, 0)]
+        queue = deque([(entity_id, 0)])
 
         while queue:
-            current, depth = queue.pop(0)
+            current, depth = queue.popleft()
 
-            if current in visited:
-                continue
-            visited.add(current)
-
-            if depth >= self._max_depth:
+            if self._max_depth is not None and depth >= self._max_depth:
                 continue
 
             parents = store.get_relations(current, "contained_in")
 
             for parent in parents:
+                if parent == entity_id:
+                    continue
                 if parent in parent_ids:
                     return True, depth + 1
                 if parent not in visited:
+                    visited.add(parent)
                     queue.append((parent, depth + 1))
 
         return False, 0

@@ -171,6 +171,27 @@ def prepare_standalone_pack(
 # ---------------------------------------------------------------------------
 
 
+def _augment_name_fallback(
+    link_on: list[str],
+    add_aliases: str | list[str] | None,
+    add_codes: list[str] | dict[str, str] | None,
+) -> list[str]:
+    """Return the column that names a row when its ``name`` column is empty.
+
+    The first alias column comes first, then the first linked code system,
+    then the first added code column. An alias column holding several values
+    names the row with its first non-empty value.
+    """
+    if add_aliases:
+        return [add_aliases if isinstance(add_aliases, str) else add_aliases[0]]
+    linked_codes = [system for system in link_on if system != "name"]
+    if linked_codes:
+        return linked_codes[:1]
+    if isinstance(add_codes, dict):
+        return list(add_codes.values())[:1]
+    return list(add_codes or ())[:1]
+
+
 def prepare_augment_pack(
     *,
     data: Any,
@@ -261,7 +282,7 @@ def prepare_augment_pack(
     records = read_records(data)
     schema = RecordSchema.resolve(
         records,
-        name="name",
+        name=["name", *_augment_name_fallback(link_on, add_aliases, add_codes)],
         id=id_column,
         explicit_links=explicit_links,
         codes=add_codes or [],

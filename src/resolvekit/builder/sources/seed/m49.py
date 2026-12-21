@@ -270,10 +270,11 @@ M49_REGIONS: tuple[M49Region, ...] = (
     ),
 )
 
-# Set of all minted entity_ids + the two reused continent ids that appear as
+# Set of all minted entity_ids + the reused continent ids that appear as
 # leaf targets in M49_COUNTRY_ASSIGNMENTS.  Used by the completeness guard.
 _VALID_LEAF_IDS: frozenset[str] = frozenset(
-    {r.entity_id for r in M49_REGIONS} | {"wikidataId/Q18", "wikidataId/Q49"}
+    {r.entity_id for r in M49_REGIONS}
+    | {"wikidataId/Q18", "wikidataId/Q49", "wikidataId/Q51"}
 )
 
 # Set of all valid parent_ids (minted regions + direct continent parents).
@@ -307,6 +308,7 @@ M49_COUNTRY_ASSIGNMENTS: dict[str, str] = {
     "TUN": "m49/015",  # Tunisia
     "ESH": "m49/015",  # Western Sahara
     # ── Eastern Africa (m49/014) ─────────────────────────────────────────────
+    "ATF": "m49/014",  # French Southern Territories
     "BDI": "m49/014",  # Burundi
     "COM": "m49/014",  # Comoros
     "DJI": "m49/014",  # Djibouti
@@ -317,6 +319,7 @@ M49_COUNTRY_ASSIGNMENTS: dict[str, str] = {
     "MWI": "m49/014",  # Malawi
     "MUS": "m49/014",  # Mauritius
     "MOZ": "m49/014",  # Mozambique
+    "IOT": "m49/014",  # British Indian Ocean Territory
     "REU": "m49/014",  # Réunion
     "RWA": "m49/014",  # Rwanda
     "SYC": "m49/014",  # Seychelles
@@ -567,5 +570,5 @@ M49_COUNTRY_ASSIGNMENTS: dict[str, str] = {
     "TON": "m49/061",  # Tonga
     "TUV": "m49/061",  # Tuvalu
     "WLF": "m49/061",  # Wallis and Futuna
-    # ── Antarctica (Q51) — no M.49 sub-region; omitted (no countries under it)
+    "ATA": "wikidataId/Q51",  # Antarctica has no M.49 subregion.
 }

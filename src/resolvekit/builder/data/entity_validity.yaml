@@ -65,6 +65,14 @@ entities:
   # ── Dissolved states (valid_until, with valid_from where well-sourced) ───
   # ISO 3166-3 ("formerly used names of countries") is the registry of these.
 
+  - entity_id: country/DDR
+    canonical_name: German Democratic Republic
+    valid_from: "1949-10-07"
+    valid_until: "1990-10-03"
+    sources:
+      - https://www.wikidata.org/wiki/Q16957
+      - https://www.un.org/en/about-us/member-states/germany
+
   - entity_id: country/CSK
     canonical_name: Czechoslovakia
     # First Czechoslovak Republic declared 1918-10-28; "Velvet Divorce" into the

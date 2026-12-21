@@ -3,10 +3,15 @@
 from __future__ import annotations
 
 import re
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from resolvekit.core.store import EntityStore
 
 _WIKIDATA_PREFIX_PATTERN = re.compile(r"^wikidata:(q\d+)$", re.IGNORECASE)
 _WIKIDATA_QID_PATTERN = re.compile(r"^q\d+$", re.IGNORECASE)
 _SHORT_ALPHA_CODE_PATTERN = re.compile(r"^[a-z]{2,3}$")
+SUBDIVISION_PATTERN = re.compile(r"^[A-Za-z]{2}-[A-Za-z0-9]{1,3}$")
 _ISO_NUMERIC_PATTERN = re.compile(r"^\d{3}$")
 
 
@@ -46,4 +51,24 @@ def is_geo_code_like_query(raw_text: str, normalized_text: str) -> bool:
         or (":" in normalized and no_spaces)
         or _SHORT_ALPHA_CODE_PATTERN.fullmatch(normalized)
         or _ISO_NUMERIC_PATTERN.fullmatch(normalized)
+    )
+
+
+def is_subdivision_code_query(normalized_text: str, store: EntityStore) -> bool:
+    """Return True when the text should be read as an ISO 3166-2 code.
+
+    The shape (two letters, a hyphen, one to three alphanumerics) also fits
+    hyphenated place names such as "Ha-Noi" or "Al-Kut". The text counts as a
+    code only when an ``iso3166_2`` lookup hits, in any casing. Lookup values
+    match those ``GeoExactCodeSource`` tries.
+    Fuzzy retrieval skips every text of this shape, so a code the loaded
+    data lacks ("us-ca" with only countries loaded) cannot fuzzy-match a
+    country.
+    """
+    normalized = normalized_text.strip().lower()
+    if not SUBDIVISION_PATTERN.fullmatch(normalized):
+        return False
+    return any(
+        store.lookup_code("iso3166_2", value)
+        for value in (normalized, normalized.upper())
     )

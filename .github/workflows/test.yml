@@ -57,13 +57,9 @@ jobs:
         if: matrix.python-version != '3.14'
         run: uv sync --all-groups --all-extras
 
-      # On the 3.14 ceiling leg, skip extras whose deps lack 3.14 wheels:
-      # `baselines` (spacy) and `calibration` (gecko-syndata pins lxml<6, which
-      # has no 3.14 wheel). The 3.14 leg is a runtime smoke — gecko-dependent
-      # suites (calibration, benchmarks, build tooling) run on the 3.12 leg.
-      - name: Install dependencies (3.14, runtime extras only)
+      - name: Install dependencies (3.14)
         if: matrix.python-version == '3.14'
-        run: uv sync --all-groups --extra data --extra pandas --extra polars --extra parsing
+        run: uv sync --all-groups --extra calibration --extra data --extra pandas --extra polars --extra parsing
 
       - name: Run Ruff
         if: matrix.os == 'ubuntu-latest'
@@ -89,10 +85,7 @@ jobs:
           uv run pytest -n auto --benchmark-disable
           --cov=src/resolvekit --cov-report=xml --cov-report=term --cov-branch
 
-      # 3.14 ceiling leg: runtime suite. gecko-dependent suites (build tooling,
-      # calibration, benchmarks) are auto-skipped by tests/conftest.py — their
-      # gecko-syndata dep pins lxml<6, which has no 3.14 wheel (see install step).
-      - name: Run pytest (Linux 3.14, runtime suite)
+      - name: Run pytest (Linux 3.14)
         if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.14'
         run: uv run pytest -n auto --benchmark-disable
 
@@ -115,8 +108,7 @@ jobs:
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
-      # Eval gates run on the 3.12 leg: the parse eval entry point pulls
-      # gecko-syndata (absent on 3.14, see install step above).
+      # Eval gates run once on the Python 3.12 leg.
       - name: Run parse eval
         if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
         env:
@@ -135,9 +127,7 @@ jobs:
           PYTHONUNBUFFERED: "1"
         run: uv run python -m scripts.benchmark.check_autocomplete_eval_gate
 
-      # Skipped on 3.14: the verifier imports a path that pulls gecko-syndata.
       - name: Verify bundled data
-        if: matrix.python-version != '3.14'
         run: uv run python -m scripts.release.verify_bundled_data
 
   wheel-smoke:
@@ -157,7 +147,7 @@ jobs:
 
       - name: Install wheel into clean environment
         run: |
-          uv venv .venv-smoke
+          uv venv --seed .venv-smoke
           uv pip install --python .venv-smoke/bin/python dist/*.whl
 
       - name: Smoke import — public API and offline resolve
@@ -188,4 +178,19 @@ jobs:
           )
           print(f"resolve_id('United States') -> {result!r}  OK")
           print("Wheel smoke test passed.")
+          EOF
+
+      - name: Install and exercise the calibration extra with pip
+        run: |
+          wheel=(dist/*.whl)
+          .venv-smoke/bin/python -m pip install "${wheel[0]}[calibration]"
+          .venv-smoke/bin/python -m pip check
+          .venv-smoke/bin/python - <<'EOF'
+          import numpy as np
+          import pandas as pd
+
+          from resolvekit.calibration.adapters.synthetic import _edit_characters
+
+          names = pd.Series(["United States", "New Zealand", "France"])
+          assert not _edit_characters(names, np.random.default_rng(42)).equals(names)
           EOF

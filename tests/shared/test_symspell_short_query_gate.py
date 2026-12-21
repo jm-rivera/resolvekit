@@ -66,3 +66,39 @@ def test_short_query_accepts_distance_one() -> None:
 
 def test_long_query_keeps_distance_two() -> None:
     assert _evidence_for("mauritis", "mauritius", 2) != []
+
+
+class _CountingStore(_NameStore):
+    def __init__(self) -> None:
+        super().__init__({})
+        self.lookups = 0
+
+    def lookup_name_exact(self, value_norm, name_kinds=None):
+        self.lookups += 1
+        return []
+
+
+class _FakeSymSpell:
+    def __init__(self, suggestions: list[_FakeSuggestion]) -> None:
+        self._suggestions = suggestions
+
+    def lookup(self, text, verbosity, max_edit_distance=None):
+        return self._suggestions
+
+
+def test_typed_lookup_without_eligible_suggestion_is_bounded() -> None:
+    """With entity_types and nothing eligible, lookups stop at 4x budget."""
+    budget = 5
+    source = GeoSymSpellSource()
+    source._sym_spell = _FakeSymSpell(
+        [_FakeSuggestion(f"term{i:03d}", 1) for i in range(200)]
+    )
+    store = _CountingStore()
+    evidence = source._generate_with_symspell(
+        "queryterm",
+        store,
+        budget,
+        entity_types=frozenset({"org.lending_entity"}),
+    )
+    assert evidence == []
+    assert store.lookups == 4 * budget

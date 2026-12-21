@@ -12,6 +12,8 @@ import csv
 import json
 import math
 import re
+import sys
+from collections.abc import Iterable
 from dataclasses import dataclass
 from numbers import Real
 from pathlib import Path
@@ -79,12 +81,30 @@ def validate_namespace(namespace: str) -> str:
 
 
 def _is_empty(value: Any) -> bool:
-    """Return True for None, NaN, and empty/whitespace strings."""
+    """Return True for None, NaN, pandas NA, and empty/whitespace strings."""
     if value is None:
+        return True
+    pandas = sys.modules.get("pandas")
+    if pandas is not None and value is pandas.NA:
         return True
     if isinstance(value, float) and math.isnan(value):
         return True
     return isinstance(value, str) and value.strip() == ""
+
+
+def _cell_values(value: Any) -> Iterable[Any]:
+    """Return a cell's values: the items of a list-valued cell, else the cell.
+
+    A list-valued cell is a list, a tuple, or a numpy array, which is how
+    DataFrames read from Parquet or Arrow hold list columns. Any other value,
+    a dict or set included, is one value.
+    """
+    numpy = sys.modules.get("numpy")
+    if isinstance(value, (list, tuple)) or (
+        numpy is not None and isinstance(value, numpy.ndarray)
+    ):
+        return value
+    return (value,)
 
 
 # ---------------------------------------------------------------------------
@@ -238,7 +258,8 @@ class RecordSchema:
         Args:
             rows: The already-read row list; the union of all rows' keys defines
                 the available column set for schema inference.
-            name: Required canonical name column or list of columns.
+            name: Required canonical name column or list of columns. The
+                first non-empty column names the row.
             id: Column whose values become entity_id seeds.  Auto-sequence when
                 ``None``.
             aliases: Alias column name(s).
@@ -300,7 +321,9 @@ class RecordSchema:
         # Validate the name column(s) exist. A typo here otherwise surfaces far
         # downstream as an opaque "canonical_name is required for minting".
         if link_on is not None:
-            name_cols = list(dict.fromkeys([*name_cols, "name"]))
+            # A literal ``name`` column follows a remapped one and precedes the
+            # fallback columns that name a row without either.
+            name_cols = list(dict.fromkeys([name_cols[0], "name", *name_cols[1:]]))
         elif avail:
             missing_name = next((c for c in name_cols if c not in avail), None)
             if missing_name is not None:
@@ -423,16 +446,22 @@ class RecordSchema:
         canonical_name: str | None = None
         for col in self.names:
             val = row.get(col)
+            if col in self.aliases:
+                val = next(
+                    (value for value in _cell_values(val) if not _is_empty(value)),
+                    None,
+                )
             if not _is_empty(val):
                 canonical_name = str(val)
                 break
 
-        # aliases
+        # Alias columns accept a scalar or a list of aliases.
         aliases: list[str] = []
         for col in self.aliases:
             val = row.get(col)
-            values = val if isinstance(val, (list, tuple)) else (val,)
-            aliases.extend(str(value) for value in values if not _is_empty(value))
+            aliases.extend(
+                str(value) for value in _cell_values(val) if not _is_empty(value)
+            )
 
         # codes
         codes: dict[str, str] = {}
