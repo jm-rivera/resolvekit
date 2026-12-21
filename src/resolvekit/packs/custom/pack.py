@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from resolvekit.capabilities import ExactMatching, FullTextSearch, FuzzyMatching
+from resolvekit.capabilities._compiler import DomainPlan
 from resolvekit.core.engine import (
     DEFAULT_PACK_PIPELINE_CONFIG,
     CandidateSource,
@@ -75,14 +77,16 @@ class GenericPack:
         symspell_dict_path: str | None = None,
         calibrator_path: str | None = None,
         model_path: str | None = None,
+        *,
+        plan: DomainPlan | None = None,
     ) -> None:
-        self._sources: list[CandidateSource] = [
-            CustomExactCodeSource(),
-            CustomExactNameSource(),
-            CustomFTSSource(),
-            CustomFuzzyRetrievalSource(),
-            CustomFuzzySource(),
-        ]
+        self._sources: list[CandidateSource] = []
+        if plan is None or plan.includes(ExactMatching):
+            self._sources.extend((CustomExactCodeSource(), CustomExactNameSource()))
+        if plan is None or plan.includes(FullTextSearch):
+            self._sources.append(CustomFTSSource())
+        if plan is None or plan.includes(FuzzyMatching):
+            self._sources.extend((CustomFuzzyRetrievalSource(), CustomFuzzySource()))
 
         self._constraints: list[Constraint] = []
 
@@ -90,7 +94,11 @@ class GenericPack:
 
         self._scorer = CustomScorer()
 
-        self._decision_policy: DecisionPolicy = CustomDecisionPolicy()
+        self._decision_policy: DecisionPolicy = (
+            CustomDecisionPolicy(confidence_threshold=plan.threshold)
+            if plan is not None and plan.threshold is not None
+            else CustomDecisionPolicy()
+        )
 
         # Constant scoring prevents starvation of custom queries when mixed with
         # geo/org packs. A standalone custom resolver has unambiguous routing.

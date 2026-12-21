@@ -8,9 +8,12 @@ full construction sequence.
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from contextlib import ExitStack
 from typing import TYPE_CHECKING, Any, Literal
 
+from resolvekit.capabilities import Capability, DefaultMatching
+from resolvekit.capabilities._compiler import compile_capabilities
 from resolvekit.core.engine import (
     AutoRouter,
     ExplicitRouter,
@@ -57,6 +60,7 @@ def _build_resolver_from_paths(
     cache_size: int = 1024,
     sqlite_tuning: SQLiteTuning | None = None,
     default_timeout: float | None = None,
+    capabilities: Sequence[Capability] = (DefaultMatching(),),
     confidence_threshold: float | None = None,
     sentinel_blocklist: SentinelBlocklist | None = None,
     default_to: str | list[str] | None = None,
@@ -69,7 +73,11 @@ def _build_resolver_from_paths(
         _validate_module_dependencies,
         _validate_overlay_relationships,
     )
-    from resolvekit.core.api.loading.pack_loader import _create_pack_instances
+    from resolvekit.core.api.loading.pack_loader import (
+        _create_pack_instances,
+        _domain_availability,
+        _factories,
+    )
     from resolvekit.core.api.loading.store_builder import (
         _build_domain_stores,
         _build_final_stores,
@@ -95,8 +103,22 @@ def _build_resolver_from_paths(
             cleanup=cleanup,
             sqlite_tuning=sqlite_tuning,
         )
+        factories = _factories(domains)
+        selection = tuple(capabilities)
+        compiled = compile_capabilities(
+            selection,
+            _domain_availability(domains, factories),
+            legacy_threshold=confidence_threshold,
+        )
         available_packs, pack_profiles, pack_normalizers_for_merge = (
-            _create_pack_instances(domains)
+            _create_pack_instances(
+                domains,
+                factories=factories,
+                compiled=compiled,
+                # Resolver applies confidence_threshold= itself, and warns
+                # when no pack accepts it.
+                apply_threshold=confidence_threshold is None,
+            )
         )
 
         if not available_packs:
@@ -165,6 +187,9 @@ def _build_resolver_from_paths(
             on_missing=on_missing,
             warm=warm,
         )
+        resolver._compiled = compiled
+        resolver._capabilities = selection
+        resolver._profile = compiled.profile_for(available_packs)
         resolver._trace_option = trace
         resolver._readers = tuple(
             reader for pack_id in available_packs for reader in domains[pack_id].readers

@@ -88,6 +88,14 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
         self._exact_code_min_score = exact_code_min_score
         self._city_admin_min_gap = city_admin_min_gap
 
+    @property
+    @override
+    def early_accept_description(self) -> str:
+        return (
+            f"An eligible exact code can resolve first at a score of "
+            f"{self._exact_code_min_score:g} or higher"
+        )
+
     @override
     def decide(
         self,

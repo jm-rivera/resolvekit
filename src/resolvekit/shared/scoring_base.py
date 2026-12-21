@@ -63,6 +63,13 @@ class PackScorer(Scorer):
         return "model" if self._model else "heuristic"
 
     @property
+    def score_basis(self) -> str:
+        """Describe the score scale used by the decision policy."""
+        if self._calibrator is not None:
+            return f"calibrated {self.scorer_type} score"
+        return f"{self.scorer_type} score"
+
+    @property
     def decision_thresholds(self) -> DecisionThresholds:
         if self._model is not None:
             ct = getattr(self._model, "confidence_threshold", None)

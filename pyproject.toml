@@ -255,6 +255,7 @@ line-ending = "auto"
 include = [
     "src/resolvekit/__init__.py",
     "src/resolvekit/_convenience.py",
+    "src/resolvekit/capabilities",
     "src/resolvekit/core",
     "src/resolvekit/packs",
     "src/resolvekit/shared",
