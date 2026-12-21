@@ -4,15 +4,13 @@ import logging
 import threading
 import time
 import weakref
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import date, datetime
 from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast, overload
 
 if TYPE_CHECKING:
-    import pandas
-
     from resolvekit.core.api.diagnostics import _DiagnosticsNamespace
     from resolvekit.core.api.info import ResolverInfo
     from resolvekit.core.api.output_view import OutputView
@@ -56,6 +54,8 @@ from resolvekit.core.errors import (
     UnknownDomainError,
 )
 from resolvekit.core.explain import (
+    MemoryTraceSink,
+    ScorecardBuilder,
     TraceSink,
     Verbosity,
 )
@@ -330,19 +330,12 @@ class Resolver:
         self._code_lookup = CodeLookup(runner=runner)
         self._group_api = GroupAPI(runner=runner)
         self._containment_api = ContainmentAPI(runner=runner)
-        self._batch_resolver = BatchResolver(
-            runner=runner,
-            query_preparer=self._query_preparer,
-            routing_mode=routing_mode,
-            default_timeout=default_timeout,
-        )
+        self._batch_resolver = BatchResolver(default_timeout=default_timeout)
         self._resolve_flow = ResolveFlow(
             runner=runner,
             query_preparer=self._query_preparer,
             group_api=self._group_api,
             query_cache=self._query_cache,
-            max_query_length=max_query_length,
-            default_timeout=default_timeout,
         )
 
         # Compile the default output spec now that collaborators (and thus
@@ -1624,6 +1617,8 @@ class Resolver:
         include_entity: bool,
         timeout: float | None,
         hydrate_after_decision: bool = False,
+        on_detailed: Callable[[Query, PipelineResult], None] | None = None,
+        trace_sink: TraceSink | None = None,
     ) -> ResolutionResult:
         domains = self._validate_lookup_options(domain, from_system)
         effective_timeout = self._lookup_timeout(timeout)
@@ -1632,26 +1627,36 @@ class Resolver:
             if effective_timeout is not None
             else None
         )
-        value = coerce_lookup_input(text)
-        if value is None:
+        try:
+            value = coerce_lookup_input(text)
             reason = (
                 ReasonCode.INVALID_INPUT_TYPE
                 if text is None
                 else ReasonCode.INVALID_QUERY
             )
-            return self._invalid_query_result(reason)
+        except TypeError:
+            if on_detailed is None:
+                raise
+            value = None
+            reason = ReasonCode.INVALID_INPUT_TYPE
+        if value is None:
+            return self._invalid_query_result(reason)._bind_explanation(
+                weakref.ref(self), source="invalid_input"
+            )
         try:
             typed_context = coerce_context(context, resolver=self, deadline=deadline)
             check_deadline(deadline)
         except TimeoutError:
             result = _TIMEOUT_RESULT.model_copy(update={"query_text": value})
-            result._explainer = weakref.ref(self)
-            return result
+            return result._bind_explanation(weakref.ref(self), source="timeout")
         options: dict[str, Any] = {}
         if from_system is not None:
             options["from_system"] = from_system
         if deadline is not None:
             options["deadline"] = deadline
+        if on_detailed is not None:
+            options["on_detailed"] = on_detailed
+            options["trace_sink"] = trace_sink
         result = self._resolve_inner(
             value,
             normalized_domain=domains,
@@ -1670,10 +1675,9 @@ class Resolver:
             if entity is not None:
                 result = result.model_copy(update={"entity": entity})
             if deadline is not None and time.monotonic() >= deadline:
-                result = _TIMEOUT_RESULT.model_copy(update={"query_text": value})
-        if domain is not None or typed_context is not None:
-            result._resolve_domain = domain
-            result._resolve_context = typed_context
+                result = _TIMEOUT_RESULT.model_copy(
+                    update={"query_text": value}
+                )._bind_explanation(weakref.ref(self), source="timeout")
         return result
 
     def _resolve_inner(
@@ -1687,33 +1691,29 @@ class Resolver:
         _self_ref: "weakref.ref[Explainer] | None" = None,
         from_system: str | None = None,
         deadline: float | None = None,
+        on_detailed: Callable[[Query, PipelineResult], None] | None = None,
+        trace_sink: TraceSink | None = None,
     ) -> ResolutionResult:
-        """Per-call resolve path — thin delegation to ResolveFlow.
-
-        Callers that already validated domains at batch start (e.g.
-        ``_resolve_many_internal``) take this entry point. The public
-        ``resolve()`` validates once then delegates here.
-
-        ``_self_ref`` is the per-batch weakref (Explainer back-reference).
-        When None (single-call path), this method supplies ``weakref.ref(self)``.
-        """
-        if not isinstance(text, str):
-            return self._invalid_query_result(ReasonCode.INVALID_INPUT_TYPE)
+        """Execute one validated row and bind provenance to the returned decision."""
         ref = (
             _self_ref if _self_ref is not None else weakref.ref(cast("Explainer", self))
         )
+        if not isinstance(text, str):
+            return (
+                self._invalid_query_result(ReasonCode.INVALID_INPUT_TYPE)
+                .model_copy()
+                ._bind_explanation(ref, source="invalid_input")
+            )
         if deadline is None and timeout is not None:
             deadline = time.monotonic() + timeout
         try:
             check_deadline(deadline)
         except TimeoutError:
-            result = _TIMEOUT_RESULT.model_copy(update={"query_text": text})
-            result._explainer = ref
-            return result
-        if from_system is not None:
-            if not text.strip():
-                return self._invalid_query_result()
-            return self._code_lookup.resolve(
+            return _TIMEOUT_RESULT.model_copy(
+                update={"query_text": text}
+            )._bind_explanation(ref, source="timeout")
+        if from_system is not None and text.strip():
+            result = self._code_lookup.resolve(
                 text,
                 from_system,
                 domains=normalized_domain,
@@ -1722,22 +1722,44 @@ class Resolver:
                 explainer_ref=ref,
                 include_entity=include_entity,
             )
+            source = (
+                "timeout"
+                if ReasonCode.TIMEOUT in result.reasons
+                else f"code.{from_system}"
+            )
+            return result._bind_explanation(
+                ref, domain=normalized_domain, context=context, source=source
+            )
         blocked = self._sentinel_result(text)
         if blocked is not None:
-            return blocked
+            return blocked._bind_explanation(ref, source="sentinel_blocklist")
         result = self._resolve_flow.resolve_inner(
             text,
             normalized_domain=normalized_domain,
             context=context,
             include_entity=include_entity,
             timeout=timeout,
-            _self_ref=ref,
             deadline=deadline,
+            on_detailed=on_detailed,
+            trace_sink=trace_sink,
         )
         if deadline is not None and time.monotonic() >= deadline:
-            result = _TIMEOUT_RESULT.model_copy(update={"query_text": text})
-            result._explainer = ref
-        return result
+            return _TIMEOUT_RESULT.model_copy(
+                update={"query_text": text}
+            )._bind_explanation(ref, source="timeout")
+        source = None
+        if result.query_text is None:
+            result = result.model_copy(update={"query_text": text})
+            source = "invalid_input"
+        elif result.status == ResolutionStatus.ERROR:
+            source = "timeout" if ReasonCode.TIMEOUT in result.reasons else "row_error"
+        return result._bind_explanation(
+            ref,
+            domain=normalized_domain,
+            context=context,
+            timeout=timeout,
+            source=source,
+        )
 
     @overload
     def resolve(
@@ -2565,39 +2587,76 @@ class Resolver:
             ),
         )
 
+    def _describe_lookup(
+        self,
+        text: object,
+        *,
+        domain: str | list[str] | None,
+        context: ResolutionContext | None,
+        from_system: str | None,
+        timeout: float | None,
+        trace_sink: TraceSink | None = None,
+    ) -> tuple[Query | None, PipelineResult]:
+        query: Query | None = None
+        pipeline: PipelineResult | None = None
+
+        def collect(prepared: Query, details: PipelineResult) -> None:
+            nonlocal query, pipeline
+            query, pipeline = prepared, details
+
+        result = self._resolve_input(
+            text,
+            domain=domain,
+            context=context,
+            from_system=from_system,
+            include_entity=False,
+            timeout=timeout,
+            on_detailed=collect,
+            trace_sink=trace_sink,
+        )
+        if result._explicit_candidates:
+            raise code_collision_error(result._explicit_candidates)
+        if pipeline is None or ReasonCode.TIMEOUT in result.reasons:
+            return None, PipelineResult(result=result, pack_id=result.pack_id)
+        return query, PipelineResult(
+            result=result, candidates=pipeline.candidates, pack_id=pipeline.pack_id
+        )
+
     def resolve_explained(
         self,
         text: object,
         *,
         domain: str | list[str] | None = None,
         context: ResolutionContext | None = None,
+        from_system: str | None = None,
         verbosity: "Verbosity | str" = Verbosity.STANDARD,
         timeout: float | None = None,
     ) -> ExplainedResolution:
-        """Resolve with full tracing; backs ``result.explain()`` and the ``Explainer`` protocol.
+        """Resolve with tracing and return the decision and its scorecard.
 
-        This is the concrete implementation that satisfies ``Explainer.resolve_explained``.
-        Callers should normally use ``result.explain()`` instead of calling this directly;
-        the method is kept non-private because ``ResolutionResult._explainer`` weakrefs
-        need it reachable without going through the model layer.
+        This method implements the ``Explainer`` protocol used by
+        ``result.explain()`` to replay a query.
         """
-        if self._closed:
-            raise RuntimeError("Resolver has been closed")
-        try:
-            value = coerce_lookup_input(text)
-        except TypeError:
-            value = None
-        context = coerce_context(context, resolver=self)
-        return self._resolve_flow.resolve_explained(
-            value,
+        if isinstance(verbosity, str):
+            verbosity = Verbosity(verbosity)
+        sink = MemoryTraceSink()
+        query, pipeline = self._describe_lookup(
+            text,
             domain=domain,
             context=context,
-            verbosity=verbosity,
+            from_system=from_system,
             timeout=timeout,
-            default_timeout=self._default_timeout,
-            _self_ref=weakref.ref(self),
-            blocked=self._sentinel_result(value) if value is not None else None,
+            trace_sink=sink,
         )
+        card = ScorecardBuilder(verbosity=verbosity).build(
+            query=query,
+            result=pipeline.result,
+            candidates=pipeline.candidates,
+            pack_id=pipeline.pack_id,
+            trace_events=sink.get_events() if query is not None else None,
+            source=pipeline.result._explanation_source,
+        )
+        return ExplainedResolution(pipeline.result, card)
 
     def resolve_detailed(
         self,
@@ -2605,86 +2664,18 @@ class Resolver:
         *,
         domain: str | list[str] | None = None,
         context: ResolutionContext | None = None,
+        from_system: str | None = None,
         timeout: float | None = None,
     ) -> PipelineResult:
-        """Advanced: resolve and return the full ``PipelineResult`` with candidates.
-
-        Mirrors :meth:`resolve` but always returns a :class:`PipelineResult`
-        (never a ``ResolutionResult``).  Use this when you need the raw
-        candidate list or pack-level metadata from the pipeline.
-
-        Args:
-            text: The text or code to resolve.
-            domain: Optional domain pack(s).
-            context: Optional resolution context.
-            timeout: Maximum seconds to wait.
-
-        Returns:
-            :class:`PipelineResult` with ``.result``, ``.candidates``, and
-            ``.pack_id``.
-
-        Raises:
-            RuntimeError: If the resolver has been closed.
-            ValueError: If ``timeout <= 0``.
-        """
-        if self._closed:
-            raise RuntimeError("Resolver has been closed")
-        try:
-            value = coerce_lookup_input(text)
-        except TypeError:
-            value = None
-        if value is None:
-            return PipelineResult(
-                result=self._invalid_query_result(ReasonCode.INVALID_INPUT_TYPE)
-            )
-        text = value
-        effective_timeout = self._lookup_timeout(timeout)
-        context = coerce_context(context, resolver=self)
-        if not text.strip():
-            return PipelineResult(result=self._invalid_query_result())
-        blocked = self._sentinel_result(text)
-        if blocked is not None:
-            return PipelineResult(result=blocked)
-
-        from resolvekit.core.api.resolve_flow import prepare_detailed_call
-
-        prep = prepare_detailed_call(
-            text=text,
-            context=context,
-            domain=domain,
-            effective_timeout=effective_timeout,
-            query_preparer=self._query_preparer,
-        )
-        if prep is None:
-            return PipelineResult(result=self._invalid_query_result())
-        query, ctx, deadline = prep
-
-        pipeline_result = self._runner.resolve_detailed(query, ctx, deadline=deadline)
-        # Apply the same finalization resolve() does so .result agrees with
-        # resolve(): realign query_text, run the group-preference tiebreak
-        # (which can promote a unique group candidate AMBIGUOUS -> RESOLVED),
-        # and attach the explainer back-reference.
-        explainer_ref: weakref.ref[Explainer] = weakref.ref(self)
-        finalized = pipeline_result.result.model_copy(update={"query_text": text})
-        finalized = self._group_api.apply_group_preference_tiebreak(finalized)
-        finalized._explainer = explainer_ref
-        pipeline_result.result = finalized
-        return pipeline_result
-
-    def _resolve_series_dedup(
-        self,
-        series: "pandas.Series",
-        *,
-        domain: str | list[str] | None,
-        context: ResolutionContext | None,
-    ) -> "tuple[pandas.Index, list[ResolutionResult]]":
-        """Deduplicate a Series, resolve unique values, broadcast back."""
-        return self._batch_resolver.resolve_series_dedup(
-            series,
+        """Resolve and return the full pipeline result with available candidates."""
+        _, pipeline = self._describe_lookup(
+            text,
             domain=domain,
             context=context,
-            resolve_many_fn=self._resolve_many_internal,
+            from_system=from_system,
+            timeout=timeout,
         )
+        return pipeline
 
     def _invalid_query_result(
         self, reason: ReasonCode = ReasonCode.INVALID_QUERY

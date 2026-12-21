@@ -231,24 +231,8 @@ class TestQueryPreparer:
 
 
 class TestBatchResolver:
-    def _make(self) -> tuple[BatchResolver, QueryPreparer, _StubRunner]:
-        runner = _StubRunner()
-        default_ctx = ResolutionContext()
-        preparer = QueryPreparer(
-            runner=runner,
-            normalizer=TextNormalizer(),
-            pack_normalizers={},
-            max_query_length=1000,
-            routing_mode=None,
-            default_context=default_ctx,
-        )
-        batch = BatchResolver(
-            runner=runner,
-            query_preparer=preparer,
-            routing_mode=None,
-            default_timeout=None,
-        )
-        return batch, preparer, runner
+    def _make(self) -> BatchResolver:
+        return BatchResolver(default_timeout=None)
 
     def _fake_resolve_inner(self, text: str, **kwargs: object) -> ResolutionResult:
         return ResolutionResult(
@@ -268,7 +252,7 @@ class TestBatchResolver:
         return weakref.ref(sentinel)  # type: ignore[return-value]
 
     def test_resolve_many_deduplicates_same_text(self) -> None:
-        batch, _, _ = self._make()
+        batch = self._make()
         resolve_calls: list[str] = []
 
         def tracking_inner(text: str, **kwargs: object) -> ResolutionResult:
@@ -286,7 +270,7 @@ class TestBatchResolver:
         assert resolve_calls.count("Germany") == 1
 
     def test_resolve_many_preserves_order(self) -> None:
-        batch, _, _ = self._make()
+        batch = self._make()
         texts = ["Alpha", "Beta", "Gamma"]
         results = batch.resolve_many_internal(
             texts,
@@ -300,7 +284,7 @@ class TestBatchResolver:
         ]
 
     def test_resolve_many_returns_resolution_result_list(self) -> None:
-        batch, _, _ = self._make()
+        batch = self._make()
         results = batch.resolve_many_internal(
             ["X"],
             resolve_inner_fn=self._fake_resolve_inner,
@@ -309,7 +293,7 @@ class TestBatchResolver:
         assert isinstance(results, ResolutionResultList)
 
     def test_resolve_many_context_length_mismatch_raises(self) -> None:
-        batch, _, _ = self._make()
+        batch = self._make()
         ctx1 = ResolutionContext()
         with pytest.raises(ValueError, match="contexts length"):
             batch.resolve_many_internal(
@@ -320,7 +304,7 @@ class TestBatchResolver:
             )
 
     def test_resolve_many_negative_timeout_raises(self) -> None:
-        batch, _, _ = self._make()
+        batch = self._make()
         with pytest.raises(ValueError, match="timeout must be positive"):
             batch.resolve_many_internal(
                 ["A"],
@@ -329,34 +313,7 @@ class TestBatchResolver:
                 explainer_ref_factory=self._explainer_ref_factory,
             )
 
-    def test_resolve_series_dedup_handles_nulls(self) -> None:
-        import pandas as pd
-
-        batch, preparer, _ = self._make()
-        resolve_many_calls: list[list[str]] = []
-
-        def fake_resolve_many(
-            texts: list[str], **kwargs: object
-        ) -> ResolutionResultList:
-            resolve_many_calls.append(texts)
-            return ResolutionResultList([self._fake_resolve_inner(t) for t in texts])
-
-        series = pd.Series(["US", None, "US"])
-        _index, results = batch.resolve_series_dedup(
-            series,
-            domain=None,
-            context=None,
-            resolve_many_fn=fake_resolve_many,
-        )
-        # Only "US" was passed to resolve_many (null excluded, deduped)
-        assert resolve_many_calls == [["US"]]
-        # Null slot gets sentinel
-        assert results[0].status == ResolutionStatus.RESOLVED
-        sentinel_status = preparer.invalid_query_result().status
-        assert results[1].status == sentinel_status
-        assert results[2].status == ResolutionStatus.RESOLVED
-
     def test_no_resolver_in_batch_dependencies(self) -> None:
         """BatchResolver must be constructable without importing Resolver."""
-        batch, _, _ = self._make()
+        batch = self._make()
         assert batch is not None

@@ -275,11 +275,12 @@ class ScorecardBuilder:
 
     def build(
         self,
-        query: Query,
+        query: Query | None,
         result: ResolutionResult,
         trace_events: list[TraceEvent] | None = None,
         candidates: list[Candidate] | None = None,
         pack_id: str | None = None,
+        source: str | None = None,
     ) -> Scorecard:
         """Build a scorecard from resolution result.
 
@@ -295,15 +296,21 @@ class ScorecardBuilder:
         """
         winner = None
         alternatives: list[CandidateScorecard] = []
-        primary_source = None
+        primary_source = source
         timing = None
         events_data: list[dict[str, Any]] = []
 
         winner_candidate: Candidate | None = None
-        if result.status == ResolutionStatus.RESOLVED and result.entity_id:
+        if (
+            result.status == ResolutionStatus.RESOLVED
+            and result.entity_id
+            and (query is not None or result.candidates or candidates)
+        ):
             winner_candidate = self._find_candidate(candidates, result.entity_id)
             winner = self._build_winner_scorecard(result, candidates, winner_candidate)
-            primary_source = self._derive_primary_source(winner_candidate, winner)
+            primary_source = source or self._derive_primary_source(
+                winner_candidate, winner
+            )
 
         if self._verbosity in (Verbosity.STANDARD, Verbosity.FULL):
             alternatives = self._build_alternatives(result, candidates)
@@ -322,8 +329,8 @@ class ScorecardBuilder:
             timing = self._extract_timing(trace_events)
 
         return Scorecard(
-            query_text=query.raw_text,
-            normalized_text=query.normalized.normalized,
+            query_text=query.raw_text if query else result.query_text or "",
+            normalized_text=query.normalized.normalized if query else "",
             status=result.status,
             entity_id=result.entity_id,
             confidence=result.confidence,
@@ -466,6 +473,22 @@ class ScorecardBuilder:
             )
             key_features = self._extract_key_features(features_dict)
             evidence_text = describe_features(features_dict)
+            correction = next(
+                (
+                    ev.matched_value
+                    for ev in full_candidate.sources
+                    if ev.signals.get("symspell_edit_distance", 0) > 0
+                    and ev.matched_value
+                ),
+                None,
+            )
+            if correction is not None:
+                evidence_text = [
+                    detail
+                    for detail in evidence_text
+                    if detail != "matched canonical name exactly"
+                ]
+                evidence_text.insert(0, f'Spelling corrected to "{correction}"')
             return sources, constraints, key_features, evidence_text
 
         if summary:
