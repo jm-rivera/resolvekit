@@ -4,7 +4,6 @@ import errno
 import hashlib
 import importlib.metadata
 import json
-import os
 import stat
 from functools import cached_property
 from pathlib import Path
@@ -26,7 +25,11 @@ from resolvekit.core.errors import (
     DataPackNormalizerVersionError,
     DataPackRuntimeVersionError,
 )
-from resolvekit.core.sqlite_snapshot import SQLiteSnapshot, file_generation
+from resolvekit.core.sqlite_snapshot import (
+    FileGeneration,
+    SQLiteSnapshot,
+    file_generation,
+)
 
 # Canonical entity schema version written into every built datapack. All builder
 # paths (base_builder, packaging, build_continents) import this constant so a bump
@@ -329,29 +332,12 @@ class DataPackMetadata(BaseModel):
         )
 
 
-_FileGeneration = tuple[int, int, int, int, int]
-_ArtifactGeneration = tuple[_FileGeneration, str | None]
-
-
-def _artifact_generation(path: Path) -> _ArtifactGeneration:
-    """Track in-place edits even when ctime records only file creation."""
+def _artifact_generation(path: Path) -> FileGeneration:
+    """Identify an auxiliary file by stat, as remote sidecars do."""
     info = path.stat()
-    generation = file_generation(info)
-    if sqlite_snapshot._RELIABLE_CTIME:
-        return generation, None
-    if not stat.S_ISREG(info.st_mode):
+    if not sqlite_snapshot._RELIABLE_CTIME and not stat.S_ISREG(info.st_mode):
         raise ValueError(f"Expected a regular datapack artifact: {path}")
-    with path.open("rb") as stream:
-        opened = os.fstat(stream.fileno())
-        if not stat.S_ISREG(opened.st_mode):
-            raise ValueError(f"Expected a regular datapack artifact: {path}")
-        digest = hashlib.file_digest(stream, "sha256").hexdigest()
-        # Windows path and descriptor metadata can differ. Compare like with like.
-        if file_generation(opened) != file_generation(os.fstat(stream.fileno())):
-            raise ValueError(f"Datapack artifact changed while reading: {path}")
-    if generation != file_generation(path.stat()):
-        raise ValueError(f"Datapack artifact changed while reading: {path}")
-    return generation, digest
+    return file_generation(info)
 
 
 class LoadedDataPack:
@@ -369,8 +355,8 @@ class LoadedDataPack:
         base_path: Path,
         *,
         metadata_path: Path | None = None,
-        metadata_generation: _FileGeneration | None = None,
-        artifact_generations: tuple[tuple[Path, _ArtifactGeneration], ...] = (),
+        metadata_generation: FileGeneration | None = None,
+        artifact_generations: tuple[tuple[Path, FileGeneration], ...] = (),
     ):
         self._metadata = metadata
         self._base_path = base_path
@@ -380,7 +366,18 @@ class LoadedDataPack:
 
     @cached_property
     def sqlite_snapshot(self) -> SQLiteSnapshot:
-        return SQLiteSnapshot.capture(self.db_path)
+        spec = (self._metadata.remote_artifacts or {}).get("sqlite")
+        if self._metadata.distribution != "remote" or spec is None:
+            return SQLiteSnapshot.capture(self.db_path)
+
+        from resolvekit.core.remote import _file_digest
+
+        # Share the digest ``is_cached`` and the checksum validator use, so a
+        # verified sidecar or in-process record covers the snapshot too.
+        def remote_digest(path: Path, generation: FileGeneration) -> str:
+            return _file_digest(path, expected=spec.sha256)
+
+        return SQLiteSnapshot.capture(self.db_path, known_digest=remote_digest)
 
     @cached_property
     def content(self) -> PackContent:
@@ -574,7 +571,7 @@ class DataPackLoader:
             raise FileNotFoundError(f"SQLite database not found: {db_path}")
 
         # Save auxiliary artifact generations during the existing availability check.
-        artifact_generations: list[tuple[Path, _ArtifactGeneration]] = []
+        artifact_generations: list[tuple[Path, FileGeneration]] = []
         for artifact_type, filename in (metadata.artifacts or {}).items():
             if artifact_type == "sqlite":
                 continue  # SQLiteSnapshot captures the store independently.
@@ -641,27 +638,21 @@ class DataPackLoader:
 
         from resolvekit.core.remote import _chunked_sha256, _file_digest
 
-        captured = {
-            path: digest
-            for path, (_, digest) in loaded._artifact_generations
-            if digest is not None
-        }
         for artifact_type, expected_hash in expected.items():
             path = checksum_targets.get(artifact_type)
             if path is None or not path.exists():
                 continue
 
-            # Remote artifacts reuse the digest ``ensure_datapack_ready`` just
-            # verified (in-process record or sidecar) instead of hashing again.
-            # A bundled SQLite file is checked through the snapshot the
-            # catalogue is built from; other bundled artifacts reuse the digest
-            # captured when the pack was loaded.
-            if metadata.distribution == "remote":
-                actual_hash = _file_digest(path, expected=expected_hash)
-            elif artifact_type == "sqlite":
+            # The SQLite file is checked through the snapshot the catalogue is
+            # built from, so it is read at most once. Remote artifacts reuse
+            # the digest ``ensure_datapack_ready`` just verified (in-process
+            # record or sidecar) instead of hashing again.
+            if artifact_type == "sqlite":
                 actual_hash = loaded.sqlite_snapshot.digest
+            elif metadata.distribution == "remote":
+                actual_hash = _file_digest(path, expected=expected_hash)
             else:
-                actual_hash = captured.get(path.absolute()) or _chunked_sha256(path)
+                actual_hash = _chunked_sha256(path)
             if actual_hash != expected_hash.lower():
                 raise ValueError(
                     f"Checksum mismatch for {artifact_type}: "
