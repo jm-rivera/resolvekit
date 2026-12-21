@@ -1,18 +1,15 @@
 """Query-level LRU cache for ``Resolver.resolve()``.
 
-Thin wrapper over :func:`functools.lru_cache`.  Each ``_QueryCache`` instance
-owns a per-instance cached lookup keyed by ``(raw_text, context_key, domains)``
+Each ``_QueryCache`` instance owns a cached lookup keyed by
+``(raw_text, context_key, domains)``
 where ``context_key`` is ``context._cache_key()`` (a stable content-based
 tuple) rather than ``id(context)``.  Two structurally-equal ``ResolutionContext``
 objects therefore share the same cache entry — this is required for per-row
 bulk context where a fresh instance is constructed per unique row signature.
 
-The key uses the *case-preserving* raw text (whitespace-trimmed) rather than
-the casefolded normalized form because some pack sources (e.g. the geo
-short-input gate) make resolution decisions on raw casing — ``"US"`` and
-``"us"`` would normalize to the same form but produce different results.
-Whitespace-only variants (``"Italy"`` vs ``"  Italy  "``) still share a cache
-entry since whitespace never alters source decisions.
+The key preserves case for sources such as the geo short-input gate, where
+``"US"`` and ``"us"`` can produce different decisions. It preserves whitespace
+for sources that report the raw input as matched evidence.
 
 ``resolve_explained()`` deliberately bypasses the cache because its scorecard
 contract is per-call.
@@ -20,12 +17,15 @@ contract is per-call.
 
 from __future__ import annotations
 
-import functools
+from collections import OrderedDict
 from collections.abc import Callable
+from threading import Lock
 from typing import TYPE_CHECKING, NamedTuple
 
+from resolvekit.core.model import ResolutionStatus
+
 if TYPE_CHECKING:
-    from resolvekit.core.model import ResolutionResult
+    from resolvekit.core.model import ResolutionContext, ResolutionResult
 
 
 class CacheInfo(NamedTuple):
@@ -49,43 +49,38 @@ class CacheInfo(NamedTuple):
 
 
 def _detach_mutables(result: ResolutionResult) -> ResolutionResult:
-    """Return a shallow copy of *result*, preserving the ``_explainer`` back-reference.
-
-    ``candidates``, ``reasons``, and ``refinement_hints`` are now tuple-typed
-    (immutable), so no container copying is required.  ``model_copy`` is still
-    called to give each caller a distinct identity, and the ``_explainer``
-    weakref is re-attached because ``model_copy`` does not carry private attrs.
-    """
-    copy = result.model_copy()
+    """Detach caller-owned candidate features and optional trace data."""
+    updates = {}
+    if result.candidates:
+        updates["candidates"] = tuple(
+            candidate.model_copy(update={"key_features": candidate.key_features.copy()})
+            for candidate in result.candidates
+        )
+    if result.trace is not None:
+        updates["trace"] = result.trace.model_copy(deep=True)
+    copy = result.model_copy(update=updates)
     copy._explainer = result._explainer
     return copy
 
 
 class _QueryCache:
-    """Per-instance LRU wrapping ``functools.lru_cache``.
-
-    The miss-path callable changes per call (it's a closure capturing the
-    current ``Query`` / ``ResolutionContext``), which can't go in the cache
-    key.  We stash the pending callable on ``self`` and have the cached
-    lookup invoke it.  Single-threaded by design — the ``Resolver``
-    documents that concurrent calls require separate instances.
-    """
+    """Bounded LRU whose misses compute independently of cache state."""
 
     def __init__(self, *, maxsize: int) -> None:
-        self._pending: Callable[[], ResolutionResult] | None = None
-
-        @functools.lru_cache(maxsize=maxsize)
-        def lookup(_key: tuple) -> ResolutionResult:  # type: ignore[type-arg]
-            assert self._pending is not None  # set by get_or_call
-            return self._pending()
-
-        self._lookup = lookup
+        self._maxsize = max(0, maxsize)
+        self._entries: OrderedDict[
+            tuple[str, tuple[object, ...], frozenset[str]], ResolutionResult
+        ] = OrderedDict()
+        self._lock = Lock()
+        self._generation = 0
+        self._hits = 0
+        self._misses = 0
 
     def get_or_call(
         self,
         *,
         raw_text: str,
-        context: object | None,
+        context: ResolutionContext | None,
         domains: frozenset[str] | set[str] | None,
         inner: Callable[[], ResolutionResult],
     ) -> ResolutionResult:
@@ -99,19 +94,44 @@ class _QueryCache:
         domain set.  AUTO callers always pass ``None`` and share the empty
         frozenset.
         """
-        self._pending = inner
         domain_key = frozenset(domains) if domains else frozenset()
-        ctx_key: tuple = () if context is None else context._cache_key()  # type: ignore[union-attr]  # ty: ignore[unresolved-attribute]
+        ctx_key = () if context is None else context._cache_key()
         key = (raw_text, ctx_key, domain_key)
-        try:
-            return _detach_mutables(self._lookup(key))
-        finally:
-            self._pending = None
+        with self._lock:
+            result = self._entries.get(key)
+            generation = self._generation
+            if result is None:
+                self._misses += 1
+            else:
+                self._hits += 1
+                self._entries.move_to_end(key)
+
+        if result is None:
+            result = inner()
+            if (
+                self._maxsize
+                and result.status != ResolutionStatus.ERROR
+                and result.entity is None
+            ):
+                with self._lock:
+                    if generation == self._generation and key not in self._entries:
+                        self._entries[key] = result
+                        if len(self._entries) > self._maxsize:
+                            self._entries.popitem(last=False)
+
+        return _detach_mutables(result)
 
     def info(self) -> CacheInfo:
         """Return a snapshot of cache statistics."""
-        return CacheInfo(*self._lookup.cache_info())
+        with self._lock:
+            return CacheInfo(
+                self._hits, self._misses, self._maxsize, len(self._entries)
+            )
 
     def clear(self) -> None:
         """Evict all cached entries and reset hit/miss counters."""
-        self._lookup.cache_clear()
+        with self._lock:
+            self._entries.clear()
+            self._generation += 1
+            self._hits = 0
+            self._misses = 0

@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 
+from resolvekit.core.api import Resolver
 from resolvekit.core.api.cache import _detach_mutables, _QueryCache
 from resolvekit.core.model import (
     CandidateSummary,
@@ -123,3 +124,40 @@ class TestResolverEndToEnd:
         first = resolver.resolve("United States")
         second = resolver.resolve("United States")
         assert first.reasons == second.reasons
+
+    def test_candidate_features_are_isolated_on_miss_and_hit(
+        self, resolver: Resolver
+    ) -> None:
+        first = resolver.resolve("United States")
+        features = first.candidates[0].key_features
+        expected = features.copy()
+        assert expected
+        features.clear()
+
+        second = resolver.resolve("United States")
+        assert second.candidates[0].key_features == expected
+        second.candidates[0].key_features["caller_only"] = True
+        assert resolver.resolve("United States").candidates[0].key_features == expected
+        info = resolver.diagnostics.cache.info()
+        assert info is not None
+        assert (info.hits, info.misses) == (2, 1)
+
+
+@pytest.mark.parametrize("queries", [("CF17", " CF17 "), (" CF17 ", "CF17")])
+def test_code_cache_preserves_matched_input(queries: tuple[str, str]) -> None:
+    with Resolver.from_records(
+        [{"id": "17", "name": "Copper Finch", "sku": "CF17"}],
+        id="id",
+        name="name",
+        codes=["sku"],
+        namespace="birds",
+        cache=False,
+    ) as resolver:
+        for text in queries + queries:
+            result = resolver.resolve(text)
+            assert result.query_text == text
+            assert result.entity_id == "birds/17"
+            assert result.candidates[0].top_evidence[0].matched_value == text
+        info = resolver.diagnostics.cache.info()
+        assert info is not None
+        assert (info.hits, info.misses) == (2, 2)

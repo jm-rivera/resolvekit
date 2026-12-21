@@ -87,7 +87,6 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
         )
         self._exact_code_min_score = exact_code_min_score
         self._city_admin_min_gap = city_admin_min_gap
-        self._tiebreak_winner_id: str | None = None
 
     @override
     def decide(
@@ -97,16 +96,14 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
         candidates: list[Candidate],
         trace: TraceSink,
     ) -> ResolutionResult:
-        """Resolve with a per-tier gap: city/admin2 ties use a lower min_gap.
+        """Return AMBIGUOUS for an exact local name collision, else decide as usual.
 
-        When the top candidates are all city or admin2 entities, substitutes
-        ``city_admin_min_gap`` for the default ``min_gap`` so that a genuinely
-        dominant city (high prominence) can clear the gap while equal-prominence
-        pairs still stay AMBIGUOUS.  All other cases use the parent logic unchanged.
+        A collision is a shared exact admin5 name, a scoped canonical name
+        shared by an equal-rank rival, or an unrated alias that would displace
+        a canonical name (see ``_local_name_collision``). The candidates are
+        listed with canonical-name hits first.
         """
         if len(candidates) > 1 and self._local_name_collision(candidates, context):
-            # Preserve exact local alternatives when a scoped name is
-            # shared or an unmeasured alias would displace a canonical name.
             ranked = sorted(
                 candidates,
                 key=lambda c: (_canonical_hit(c), c.scores.calibrated_score),
@@ -123,14 +120,14 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
                 )
             )
             return result
-        if candidates and self._all_city_admin(candidates):
-            original_min_gap = self._min_gap
-            self._min_gap = self._city_admin_min_gap
-            try:
-                return super().decide(query, context, candidates, trace)
-            finally:
-                self._min_gap = original_min_gap
         return super().decide(query, context, candidates, trace)
+
+    @override
+    def _effective_gap(self, query: Query, candidates: list[Candidate]) -> float:
+        """Use a lower gap when all candidates are city or admin2 entities."""
+        if self._all_city_admin(candidates):
+            return self._city_admin_min_gap
+        return super()._effective_gap(query, candidates)
 
     def _local_name_collision(
         self, candidates: list[Candidate], context: ResolutionContext
@@ -215,7 +212,7 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
         candidates: list[Candidate],
         context: ResolutionContext,
         gap: float,
-    ) -> Candidate | None:
+    ) -> tuple[Candidate, ReasonCode] | None:
         """Break a near-tie when the top candidate strictly outranks its rivals.
 
         When the top candidate sits within ``gap`` of one or more runners-up but
@@ -225,7 +222,6 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
         between equal-rank entities (two cities named "Springfield") is left
         AMBIGUOUS.
         """
-        self._tiebreak_winner_id = None
         top = candidates[0]
         top_rank = _hierarchy_rank(top)
         if top_rank is None:
@@ -242,13 +238,4 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
             if rival_rank is None or rival_rank >= top_rank:
                 return None
 
-        self._tiebreak_winner_id = top.entity_id
-        return top
-
-    @override
-    def _resolved_reason(self, top: Candidate) -> ReasonCode:
-        """Emit HIERARCHY_PREFERENCE_TIEBREAK when the rank tiebreak won."""
-        if self._tiebreak_winner_id == top.entity_id:
-            self._tiebreak_winner_id = None  # clear after use
-            return ReasonCode.HIERARCHY_PREFERENCE_TIEBREAK
-        return super()._resolved_reason(top)
+        return top, ReasonCode.HIERARCHY_PREFERENCE_TIEBREAK

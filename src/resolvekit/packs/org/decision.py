@@ -52,18 +52,17 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
             max_candidates=max_candidates,
         )
         self._acronym_gap = acronym_min_gap
-        self._tiebreak_winner_id: str | None = None
 
     # ------------------------------------------------------------------
     # Hook overrides
     # ------------------------------------------------------------------
 
     @override
-    def _effective_gap(self, query: Query) -> float:
+    def _effective_gap(self, query: Query, candidates: list[Candidate]) -> float:
         """Use stricter gap for acronym-like queries."""
         if self._is_acronym_like(query.normalized.original):
             return self._acronym_gap
-        return self._min_gap
+        return super()._effective_gap(query, candidates)
 
     @override
     def _tiebreak(
@@ -71,24 +70,23 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
         candidates: list[Candidate],
         context: ResolutionContext,
         gap: float,
-    ) -> Candidate | None:
+    ) -> tuple[Candidate, ReasonCode] | None:
         """Break a tie by parent org context, then by match tier.
 
-        Parent context: reads outcome.role == ConstraintRole.PARENT_SCOPE and
-        stores the winner's entity_id so _resolved_reason
-        can emit PARENT_CONTEXT_TIEBREAK.
+        Parent context: reads outcome.role == ConstraintRole.PARENT_SCOPE; a
+        sole close candidate with a passing parent scope wins with
+        PARENT_CONTEXT_TIEBREAK.
 
         Match tier: when exactly one close candidate matched a code or name
         exactly and every other close candidate came only from full-text or
-        fuzzy search, the exact match wins. Fuzzy scoring rates a name that
-        contains the query as a near-perfect match, so "IsDB" scores 0.85
-        against "IsDB Group Science Technology and Innovation" and would
-        otherwise tie the bank whose alias is "IsDB". A national OECD agency
-        wins this way only when the context names its donor: its names
-        ("Government", "Ministry of Foreign Affairs") identify it only within
-        that country.
+        fuzzy search, the exact match wins with its own match reason. Fuzzy
+        scoring rates a name that contains the query as a near-perfect match,
+        so "IsDB" scores 0.85 against "IsDB Group Science Technology and
+        Innovation" and would otherwise tie the bank whose alias is "IsDB". A
+        national OECD agency wins this way only when the context names its
+        donor: its names ("Government", "Ministry of Foreign Affairs")
+        identify it only within that country.
         """
-        self._tiebreak_winner_id = None
         top_score = candidates[0].scores.calibrated_score
         close_candidates = [
             c for c in candidates if top_score - c.scores.calibrated_score < gap
@@ -99,18 +97,12 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
                 c for c in close_candidates if self._has_parent_match(c, context)
             ]
             if len(with_parent) == 1:
-                self._tiebreak_winner_id = with_parent[0].entity_id
-                return with_parent[0]
+                return with_parent[0], ReasonCode.PARENT_CONTEXT_TIEBREAK
 
-        return _sole_exact_match(close_candidates, context)
-
-    @override
-    def _resolved_reason(self, top: Candidate) -> ReasonCode:
-        """Emit PARENT_CONTEXT_TIEBREAK when tiebreak won; else delegate to base."""
-        if self._tiebreak_winner_id == top.entity_id:
-            self._tiebreak_winner_id = None  # clear after use
-            return ReasonCode.PARENT_CONTEXT_TIEBREAK
-        return super()._resolved_reason(top)
+        winner = _sole_exact_match(close_candidates, context)
+        if winner is None:
+            return None
+        return winner, self._resolved_reason(winner)
 
     # ------------------------------------------------------------------
     # decide() override: patch acronym-ambiguous reason code

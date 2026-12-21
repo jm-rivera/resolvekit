@@ -128,7 +128,10 @@ class ResolutionContext(BaseModel):
             tuple(self.parent_ids) if self.parent_ids is not None else (),
             self.country,
             tuple(self.languages) if self.languages is not None else (),
-            tuple(sorted(self.attributes.items())),
+            tuple(
+                (key, type(value), value)
+                for key, value in sorted(self.attributes.items())
+            ),
         )
 
     def replace(self, **updates: Any) -> "ResolutionContext":

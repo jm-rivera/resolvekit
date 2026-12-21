@@ -10,14 +10,13 @@ full ``PipelineRunner._run`` call.
 
 With per-span context interning (step 2a in ``link_span``), **repeated
 surfaces of the same entity-type within one ``parse()`` call hit the query
-cache**; distinct surfaces and cross-call repeats still miss (the cache is
-per-Resolver, keyed on ``id(context)``).
+cache**. Entries are scoped to one Resolver and keyed by input and context
+content.
 
 When ``to=`` is set, add **one ``get_entity`` hydration per RESOLVED span**
 (SQLite point read; not currently batched).
 
-**One Resolver per thread** — do not share a Resolver across threads (the
-query cache is not thread-safe).
+Use one Resolver per worker thread.
 
 No quadratic cost in overlap/arbitration (greedy sweep is ``O(m log m)``).
 """
@@ -177,9 +176,7 @@ def parse_bulk_rows(
     """``parse_one`` per row, tagging ``row_idx``; results concatenated.
 
     Each row gets a fresh ``ctx_cache`` (context interning is scoped to one
-    document; it never crosses rows).  Single-threaded: the ``id(context)``
-    query cache in ``cache.py`` is not thread-safe, and one Resolver must
-    not be shared across threads.
+    document; it never crosses rows). Use one Resolver per worker thread.
 
     Cost model: per row, ``O(spans x packs x passes x pipeline)``.  See
     ``parse_one`` docstring for the full cost model including interning

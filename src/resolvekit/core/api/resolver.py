@@ -152,12 +152,8 @@ def _coerce_as_of(value: "date | str | None") -> "date | None":
     )
 
 
-# Shared singleton used when callers pass context=None.  Reusing the same
-# instance across calls keeps the query cache's id(context) key stable.
+# Shared default used when callers pass context=None.
 _DEFAULT_CONTEXT = ResolutionContext()
-# Frozen by construction — see cache.py for why this matters.
-# The query cache uses ``id(context)`` as part of the key; mutating the
-# default context would silently poison cache entries across calls.
 assert ResolutionContext.model_config.get("frozen", False), (
     "ResolutionContext must remain frozen — _DEFAULT_CONTEXT singleton "
     "depends on it for cache key stability."
@@ -234,8 +230,8 @@ class Resolver:
             cache_size: LRU result cache size. Default 1024 (LRU enabled).
                 Pass ``cache_size=0`` to disable.
 
-                For multi-threaded services, pass cache_size=0, or build one
-                Resolver per worker thread. The cache is not GIL-safe.
+                For multi-threaded services, build one Resolver per worker
+                thread.
 
                 Each entry is a ResolutionResult (~2-10 KB depending on candidate
                 count); 1024 entries is roughly 2-10 MB per Resolver.
@@ -2220,8 +2216,7 @@ class Resolver:
         pipeline run.  Repeated surfaces of the same entity-type within one
         call hit the query cache; distinct surfaces miss.  When ``to=`` is set,
         one ``get_entity`` hydration per RESOLVED span is added (SQLite point
-        read; not currently batched).  Use one Resolver per thread (the query
-        cache is not thread-safe).
+        read; not currently batched).  Use one Resolver per worker thread.
 
         Args:
             text: Free-text input string.
@@ -2296,7 +2291,7 @@ class Resolver:
         ``.to_dataframe()`` yields the exploded table with columns
         ``[row_idx, surface, entity_id, entity_type, pack_id, status,
         confidence, start, end, to]``.  No cross-row deduplication.
-        Single-threaded (the query cache is not thread-safe).
+        Use one Resolver per worker thread.
 
         Two abstention channels: ``include_nil=True`` surfaces
         detected-but-below-threshold spans as NIL entities; gate-rejected

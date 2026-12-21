@@ -93,7 +93,7 @@ class ThresholdDecisionPolicy(DecisionPolicy):
         4. Top score < threshold → NO_MATCH / BELOW_CONFIDENCE_THRESHOLD.
         5. Gap check (``>= min_gap`` when gap_inclusive else ``> min_gap``).
            Single-candidate case treated as clear winner when score ≥ threshold.
-        6. ``_tiebreak`` hook — if it returns a winner, RESOLVED.
+        6. ``_tiebreak`` hook — if it returns a winner and reason, RESOLVED.
         7. RESOLVED via ``_resolved_reason`` hook.
         """
         if not candidates:
@@ -137,7 +137,7 @@ class ThresholdDecisionPolicy(DecisionPolicy):
             )
             return result
 
-        effective_gap = self._effective_gap(query)
+        effective_gap = self._effective_gap(query, candidates)
         if len(candidates) == 1:
             has_clear_winner = True
         else:
@@ -148,11 +148,10 @@ class ThresholdDecisionPolicy(DecisionPolicy):
                 has_clear_winner = gap > effective_gap
 
         if not has_clear_winner:
-            winner = self._tiebreak(candidates, context, effective_gap)
-            if winner is not None:
-                result = self._make_resolved(
-                    winner, candidates, self._resolved_reason(winner)
-                )
+            tiebreak = self._tiebreak(candidates, context, effective_gap)
+            if tiebreak is not None:
+                winner, reason = tiebreak
+                result = self._make_resolved(winner, candidates, reason)
                 trace.emit(
                     TraceEvent(
                         event_type=EventType.DECIDED,
@@ -220,11 +219,11 @@ class ThresholdDecisionPolicy(DecisionPolicy):
         """
         return None
 
-    def _effective_gap(self, query: Query) -> float:
+    def _effective_gap(self, query: Query, candidates: list[Candidate]) -> float:
         """Return the effective gap threshold for this query.
 
-        Override in subclasses that apply query-dependent gap adjustments
-        (e.g., a stricter gap for acronym queries in org resolution).
+        Override in subclasses that apply gap adjustments based on the query
+        or the candidates.
         """
         return self._min_gap
 
@@ -233,8 +232,8 @@ class ThresholdDecisionPolicy(DecisionPolicy):
         candidates: list[Candidate],
         context: ResolutionContext,
         gap: float,
-    ) -> Candidate | None:
-        """Attempt to break an ambiguous tie.  Return the winner, or None.
+    ) -> tuple[Candidate, ReasonCode] | None:
+        """Return the winner and its reason when a tie can be broken.
 
         Override in subclasses that have context-aware tiebreak logic
         (e.g., parent-org context in org resolution).
