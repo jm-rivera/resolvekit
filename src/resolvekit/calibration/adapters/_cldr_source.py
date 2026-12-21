@@ -15,14 +15,14 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-CLDR_VERSION = "46.0.0"
+CLDR_VERSION = "49.0.0"
 CLDR_URL = (
     f"https://github.com/unicode-org/cldr-json/archive/refs/tags/{CLDR_VERSION}.zip"
 )
 # Pinned hash for the immutable GitHub tag archive above.
 # Recompute with: shasum -a 256 <cached-file>
 _CLDR_ZIP_SHA256 = (
-    "sha256:dc9310a03e460f15ade6c5979e66d952f1ba2b7cda175692b0ccc37fa7c71a23"
+    "sha256:46d86bc4e2978811efd9ec73d61651f5ec575e2ab042bfa673239fde24e38163"
 )
 
 # Languages used to seed CLDR calibration training pairs:

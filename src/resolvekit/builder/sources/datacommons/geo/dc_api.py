@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from functools import cached_property
 from typing import Any, override
@@ -27,9 +28,12 @@ from resolvekit.builder.sources.datacommons.geo.mappings import (
     PLACE_TYPE_COUNTRY,
     PLACE_TYPE_GEO_REGION,
     PLACE_TYPE_PARENT_NODES,
+    ROOT_PLACE_DCID,
     admin_level_from_raw_type,
 )
+from resolvekit.builder.sources.datacommons.models import FetchedName
 from resolvekit.builder.sources.datacommons.node import (
+    node_scalar_string,
     node_string,
     select_preferred_type,
     walk_type_families,
@@ -44,6 +48,49 @@ class GeoDcApi(BaseDcApi):
     _attr_properties = ATTR_PROPERTIES
     _codes_chunk_size = CODES_CHUNK_SIZE
 
+    @property
+    def supports_typed_descendants(self) -> bool:
+        """Public typed child queries use transitive containedInPlace+."""
+        return self._runtime.is_public_instance
+
+    def get_fallback_names(self, entity_ids: list[str]) -> dict[str, FetchedName]:
+        """Recover missing labels without guessing between competing translations."""
+        raw = self._get_property_values(
+            entity_ids, ["name", "nameWithLanguage"], chunk_size=250
+        )
+        recovered = {}
+        for entity_id in entity_ids:
+            props = raw.get(entity_id, {})
+            base = {
+                text
+                for node in props.get("name", [])
+                if (text := node_scalar_string(node)) and text != entity_id
+            }
+            if base:
+                if len(base) == 1:
+                    recovered[entity_id] = FetchedName(next(iter(base)), "en", "name")
+                continue
+            labels: set[tuple[str, str]] = set()
+            for node in props.get("nameWithLanguage", []):
+                value = node_scalar_string(node)
+                if not value:
+                    continue
+                text, _, lang = value.rpartition("@")
+                text, lang = text.strip(), lang.lower()
+                if (
+                    text
+                    and text != entity_id
+                    and re.fullmatch(r"[a-z]{2,3}(?:-[a-z0-9]{2,8})*", lang)
+                ):
+                    labels.add((text, lang))
+            english = {pair for pair in labels if pair[1] == "en"}
+            english_variants = {pair for pair in labels if pair[1].startswith("en-")}
+            choices = english or english_variants or labels
+            if len({text for text, _ in choices}) == 1:
+                text, lang = min(choices, key=lambda pair: (len(pair[1]), pair[1]))
+                recovered[entity_id] = FetchedName(text, lang, "nameWithLanguage")
+        return recovered
+
     def get_place_types(self) -> list[str]:
         props = self._get_property_values(
             PLACE_TYPE_PARENT_NODES,
@@ -56,11 +103,37 @@ class GeoDcApi(BaseDcApi):
         types = [node_string(n) for n in nodes]
         return [place_type for place_type in types if place_type]
 
+    @override
+    def get_codes(self, entity_ids: list[str]) -> dict[str, list[dict[str, Any]]]:
+        # Normalization keeps the first value per system. Prefer ISO 3166-1
+        # properties to generic isoCode (which can also be a subdivision
+        # such as FR-GF), and padded numeric codes to unpadded integers.
+        codes = super().get_codes(entity_ids)
+        for rows in codes.values():
+            rows.sort(
+                key=lambda row: (
+                    row["code_system"]
+                    not in {"countryAlpha2Code", "countryNumeric3Code"}
+                )
+            )
+        return codes
+
     def get_places(self, *, place_type: str, parent_place: str) -> list[str]:
-        return self._runtime.fetch_place_children(
+        children = self._runtime.fetch_place_children(
             place_type=place_type,
             parent_place=parent_place,
         )
+        if place_type == PLACE_TYPE_COUNTRY and parent_place == ROOT_PLACE_DCID:
+            if not children:
+                # The supplements below would otherwise pass an empty answer
+                # off as three countries.
+                raise RuntimeError("Data Commons returned no countries under Earth")
+            # These Country nodes lack a path to Earth in the public graph.
+            # Fetch their properties normally.
+            return sorted(
+                set(children) | {"country/CSK", "country/DDR", "wikidataId/Q31354462"}
+            )
+        return children
 
     def get_places_by_parents(
         self,
@@ -141,6 +214,8 @@ class GeoDcApi(BaseDcApi):
 
     def get_source_class_family(self, raw_type: str) -> str:
         normalized = raw_type.strip()
+        if normalized == PLACE_TYPE_COUNTRY:
+            return PLACE_TYPE_COUNTRY
         if normalized in self._geo_region_families:
             return PLACE_TYPE_GEO_REGION
         if (
@@ -149,8 +224,6 @@ class GeoDcApi(BaseDcApi):
             or normalized in self._admin_type_families
         ):
             return PLACE_TYPE_ADMINISTRATIVE_AREA
-        if normalized == PLACE_TYPE_COUNTRY:
-            return PLACE_TYPE_COUNTRY
         if normalized == PLACE_TYPE_CITY:
             return PLACE_TYPE_CITY
         return normalized
@@ -188,7 +261,9 @@ class GeoDcApi(BaseDcApi):
     @cached_property
     def _type_ranks(self) -> dict[str, int]:
         ranks: dict[str, int] = {
-            PLACE_TYPE_COUNTRY: 100,
+            # A territory may have both a Country and an administrative
+            # type. Keep a single owner even when found via an admin walk.
+            PLACE_TYPE_COUNTRY: 400,
             PLACE_TYPE_CITY: 100,
         }
         for raw_type, depth in self._admin_type_depths.items():

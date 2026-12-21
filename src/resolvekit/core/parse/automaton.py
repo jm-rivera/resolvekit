@@ -60,8 +60,8 @@ class _RawHit(NamedTuple):
         entity_ids: Entity IDs that share this normalized surface form.
         pack_id: The pack this automaton was built from.
         code_shaped: True when every name row contributing to this pattern
-            is a code-shaped alias — an all-uppercase ASCII ``alias``
-            whose length is ≤ ``_SHORT_ALPHA_MAX_LEN``.  Used by
+            is a code-shaped alias — a single-case ASCII ``alias`` ("AND",
+            "per") whose length is ≤ ``_SHORT_ALPHA_MAX_LEN``.  Used by
             ``link_span`` to gate the case-sensitive code channel.
     """
 
@@ -181,8 +181,10 @@ class PackAutomaton:
         # Group by value_norm so the AC pattern set is deduplicated.
         # _code_shaped_flags tracks whether ALL contributing (name_kind, value)
         # rows for a pattern satisfy the code-shaped predicate:
-        #   name_kind == "alias" AND value is all-uppercase ASCII alpha AND
+        #   name_kind == "alias" AND value is single-case ASCII alpha AND
         #   1 <= len(value) <= _SHORT_ALPHA_MAX_LEN.
+        # Bundled data stores some ISO codes in lower case ("per" for Peru), so
+        # either single case marks a code; mixed case ("KfW") is a name.
         # A pattern is code_shaped only when every contributing row passes.
         pattern_to_ids: dict[str, list[str]] = {}
         # value_norm → True while every row seen so far is code-shaped.
@@ -200,7 +202,7 @@ class PackAutomaton:
                 name_kind == "alias"
                 and value.isascii()
                 and value.isalpha()
-                and value == value.upper()
+                and value in (value.upper(), value.lower())
                 and 1 <= len(value) <= _SHORT_ALPHA_MAX_LEN
             )
             # AND-fold over rows: one non-code-shaped row taints the pattern.

@@ -595,3 +595,159 @@ def test_filtered_phrase_does_not_hide_reordered_token_match(tmp_path: Path) -> 
         ]
     finally:
         store.close()
+
+
+class SearchStub:
+    """Store stub that answers every search method with fixed hits and rows."""
+
+    def __init__(
+        self,
+        *,
+        hits: list[str] | None = None,
+        rows: list[tuple] | None = None,
+        entity_ids: set[str] | None = None,
+    ) -> None:
+        self._hits = hits or []
+        self._rows = rows or []
+        self._entity_ids = entity_ids or set()
+
+    def all_entity_ids(self) -> set[str]:
+        return self._entity_ids
+
+    def _search(self, limit: int) -> list[tuple[str, float, int]]:
+        return [(eid, 1.0, rank + 1) for rank, eid in enumerate(self._hits[:limit])]
+
+    def search_fulltext(self, query_norm, fields=None, limit=10):
+        return self._search(limit)
+
+    def search_prefix(self, query_norm, field, limit=10):
+        return self._search(limit)
+
+    def search_token_infix(self, query_norm, *, entity_type_prefixes=None, limit=10):
+        return self._search(limit)
+
+    def iter_names(self, *, entity_type_prefixes=None, with_name_meta=False):
+        yield from self._rows
+
+    def iter_suggest_names(
+        self, *, entity_type_prefixes=None, entity_type_exclude_prefixes=None
+    ):
+        yield from self._rows
+
+
+_SEARCHES = {
+    "search_fulltext": lambda store, limit: store.search_fulltext("x", limit=limit),
+    "search_prefix": lambda store, limit: store.search_prefix("x", "name", limit),
+    "search_token_infix": lambda store, limit: store.search_token_infix(
+        "x", limit=limit
+    ),
+}
+
+
+def _merging(base, *overlays, allow_new_entities=True):
+    policy = OverlayPolicy(allow_new_entities=allow_new_entities)
+    return MergingCompositeStore(
+        stores=[base, *overlays],
+        normalizer=MockNormalizer(),
+        overlay_policies=[None, *([policy] * len(overlays))],
+    )
+
+
+@pytest.mark.parametrize("method", sorted(_SEARCHES))
+def test_search_keeps_overlay_hits_when_base_fills_the_limit(method):
+    base_ids = [f"geo/B{i}" for i in range(10)]
+    # The overlay aliases a base entity past the base cut-off and adds a new one.
+    base = SearchStub(hits=base_ids, entity_ids=set(base_ids))
+    overlay = SearchStub(hits=["geo/B9", "geo/NEW"])
+
+    results = _SEARCHES[method](_merging(base, overlay), 5)
+
+    ids = [eid for eid, _, _ in results]
+    assert len(ids) == 5
+    assert len(set(ids)) == 5
+    assert {"geo/B9", "geo/NEW"} <= set(ids)
+    assert ids[:3] == base_ids[:3]
+
+
+@pytest.mark.parametrize("method", sorted(_SEARCHES))
+def test_search_blocked_overlay_hits_take_no_slot(method):
+    base_ids = [f"geo/B{i}" for i in range(10)]
+    base = SearchStub(hits=base_ids, entity_ids=set(base_ids))
+    overlay = SearchStub(hits=["geo/NEW"])
+
+    results = _SEARCHES[method](_merging(base, overlay, allow_new_entities=False), 5)
+
+    assert [eid for eid, _, _ in results] == base_ids[:5]
+
+
+@pytest.mark.parametrize("method", sorted(_SEARCHES))
+def test_search_overlay_hits_are_capped_at_the_limit(method):
+    base = SearchStub(hits=["geo/B0"], entity_ids={"geo/B0"})
+    overlay = SearchStub(hits=[f"geo/N{i}" for i in range(10)])
+
+    results = _SEARCHES[method](_merging(base, overlay), 3)
+
+    assert [eid for eid, _, _ in results] == ["geo/N0", "geo/N1", "geo/N2"]
+
+
+@pytest.mark.parametrize("method", ["iter_names", "iter_suggest_names"])
+def test_iter_rows_yield_base_then_new_overlay_rows(method):
+    base = SearchStub(
+        rows=[("france", "geo/FRA"), ("germany", "geo/DEU")],
+        entity_ids={"geo/FRA", "geo/DEU"},
+    )
+    overlay_a = SearchStub(
+        rows=[("france", "geo/FRA"), ("hexagone", "geo/FRA"), ("atlantis", "geo/ATL")]
+    )
+    overlay_b = SearchStub(rows=[("hexagone", "geo/FRA"), ("gallia", "geo/FRA")])
+
+    open_store = _merging(base, overlay_a, overlay_b)
+    assert list(getattr(open_store, method)()) == [
+        ("france", "geo/FRA"),
+        ("germany", "geo/DEU"),
+        ("hexagone", "geo/FRA"),
+        ("atlantis", "geo/ATL"),
+        ("gallia", "geo/FRA"),
+    ]
+
+    closed_store = _merging(base, overlay_a, overlay_b, allow_new_entities=False)
+    assert ("atlantis", "geo/ATL") not in list(getattr(closed_store, method)())
+
+
+class _CountedRow(tuple):
+    """Tuple that counts its live instances, to detect retained rows."""
+
+    live = 0
+    peak = 0
+
+    def __new__(cls, *values):
+        row = super().__new__(cls, values)
+        cls.live += 1
+        cls.peak = max(cls.peak, cls.live)
+        return row
+
+    def __del__(self):
+        type(self).live -= 1
+
+
+class _LazyRowStore(SearchStub):
+    def __init__(self, count: int) -> None:
+        super().__init__(entity_ids={f"geo/B{i}" for i in range(count)})
+        self._count = count
+
+    def iter_names(self, *, entity_type_prefixes=None, with_name_meta=False):
+        for i in range(self._count):
+            yield _CountedRow(f"name {i}", f"geo/B{i}")
+
+
+def test_iter_names_does_not_retain_base_rows():
+    _CountedRow.live = _CountedRow.peak = 0
+    base = _LazyRowStore(1000)
+    overlay = SearchStub(rows=[("name 3", "geo/B3"), ("alias", "geo/B3")])
+
+    yielded = 0
+    for _row in _merging(base, overlay).iter_names():
+        yielded += 1
+
+    assert yielded == 1001
+    assert _CountedRow.peak < 10
