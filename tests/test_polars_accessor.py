@@ -413,3 +413,26 @@ def test_lazy_callback_rejects_an_inherited_resolver(monkeypatch):
             assert process.exitcode == 0
         finally:
             process.close()
+
+
+@pytest.mark.parametrize("column", ["position", "regex"])
+def test_lazy_context_keeps_names_of_schema_resolved_source_expressions(column):
+    import resolvekit as rk
+    import resolvekit.polars
+
+    frame = pl.LazyFrame({"hint": ["2020-01-01"], "__ctx_as_of": ["France"]})
+    source = pl.nth(1) if column == "position" else pl.col("^__ctx_as_of$")
+    with (
+        rk.Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver,
+        rk.override(resolver),
+    ):
+        resolved = source.resolvekit.resolve(
+            to="iso3", context={"as_of": pl.col("hint")}
+        )
+        assert frame.with_columns(resolved).collect().to_dict(as_series=False) == {
+            "hint": ["2020-01-01"],
+            "__ctx_as_of": ["FRA"],
+        }
+        assert frame.select(resolved.alias("result")).collect().to_dict(
+            as_series=False
+        ) == {"result": ["FRA"]}
