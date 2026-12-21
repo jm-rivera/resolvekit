@@ -80,7 +80,7 @@ from resolvekit.core.api.resolver_spec import (
 )
 from resolvekit.core.api.search.suggest import SuggestFlow
 from resolvekit.core.datapack import LoadedDataPack
-from resolvekit.core.engine import PipelineResult, RoutingMode
+from resolvekit.core.engine import MultiPackRunner, PipelineResult, RoutingMode
 from resolvekit.core.engine.interfaces import _TIMEOUT_RESULT, ResolverBackend
 from resolvekit.core.errors import (
     AmbiguousResolutionError,
@@ -3165,8 +3165,8 @@ class Resolver:
                 are read from a ``byod_tally.json`` sidecar persisted at build
                 time and returned faithfully — they are identical to those from
                 the original fresh build.
-            cache: Cache the overlay pack on disk.  ``True`` (default) reuses
-                an identical-input build; ``False`` always rebuilds.
+            cache: Reuse an identical overlay build when using the built-in
+                resolver and backend. ``False`` always builds privately.
 
         Returns:
             A new :class:`Resolver` (or :class:`AugmentResult` when
@@ -3194,10 +3194,16 @@ class Resolver:
         # Keep the runtime through intake and pin files independently.
         # A custom loader may close a reader before it finishes reopening.
         with Operation(self), self._reserve_files():
+            # Pack bytes identify link semantics only for the built-in lookup path.
             cache = (
                 cache
+                and type(self) is Resolver
+                and self._compiled is not None
+                and type(self._runner) is MultiPackRunner
                 and getattr_static(self, "store_for_domain")
                 is Resolver.store_for_domain
+                and getattr_static(self._runner, "store_for_domain")
+                is MultiPackRunner.store_for_domain
             )
             prep = prepare_augment_pack(
                 data=data,

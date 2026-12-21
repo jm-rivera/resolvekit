@@ -54,7 +54,10 @@ def test_byod_errors_before_caching_unreadable_nested_attributes(
 
 
 @pytest.mark.parametrize("reverse", [False, True])
-def test_augment_cache_bypasses_opaque_lookups(tmp_path, monkeypatch, reverse):
+@pytest.mark.parametrize("lookup_override", ["resolver", "runner"])
+def test_augment_cache_bypasses_opaque_lookups(
+    tmp_path, monkeypatch, reverse, lookup_override
+):
     monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path))
 
     class RemappedStore:
@@ -71,7 +74,18 @@ def test_augment_cache_bypasses_opaque_lookups(tmp_path, monkeypatch, reverse):
         def store_for_domain(self, domain):
             return RemappedStore(super().store_for_domain(domain))
 
-    pairs = [(Resolver, "custom/0"), (RemappedResolver, "custom/1")]
+    class RemappedRunnerResolver(Resolver):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            original = self._runner.store_for_domain
+            self._runner.store_for_domain = lambda domain: RemappedStore(
+                original(domain)
+            )
+
+    subclass = (
+        RemappedResolver if lookup_override == "resolver" else RemappedRunnerResolver
+    )
+    pairs = [(Resolver, "custom/0"), (subclass, "custom/1")]
     if reverse:
         pairs.reverse()
     with Resolver.from_records(
@@ -92,6 +106,30 @@ def test_augment_cache_bypasses_opaque_lookups(tmp_path, monkeypatch, reverse):
                 ) as child,
             ):
                 assert child.resolve_id("Affiliate") == expected
+                directory = child._selection.overlays[-1].load_path
+                assert directory.is_relative_to(tmp_path) is (cls is Resolver)
+            if cls is subclass:
+                assert not directory.exists()
+
+
+def test_augment_validates_attrs_even_if_the_row_has_no_match(tmp_path, monkeypatch):
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path))
+    with Resolver.from_records(
+        [{"name": "Lunar", "reg": "L17"}],
+        name="name",
+        codes=["reg"],
+        cache=False,
+        warm=False,
+    ) as base:
+        with pytest.raises(ValueError, match="record 0: attribute column 'attr'"):
+            base.augment(
+                [{"reg": "missing", "attr": [1, 2]}],
+                link_on=["reg"],
+                add_attrs=["attr"],
+                on_miss="skip",
+            )
+        assert base.resolve_id("Lunar") == "custom/0"
+    assert not list(tmp_path.iterdir())
 
 
 def test_nullable_first_link_falls_through_to_second_key():

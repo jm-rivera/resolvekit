@@ -130,10 +130,11 @@ to the same entity.
 
 The BYOD build cache checks the contents of source datapacks and verifies the
 saved build report before reuse. An unchanged copy of a source pack can reuse
-the same build. Augmentation with a custom store lookup uses a private build.
-If a cached entry is incomplete, the error identifies its
-directory. Pass `cache=False` to build a fresh pack while leaving that entry
-available for inspection. Keep SQLite source packs finalized before loading
+the same build. Resolver subclasses and custom lookup backends use private
+augmentation builds because their lookup rules can differ from the stored data.
+If a cached entry is incomplete, the error identifies its directory. Pass
+`cache=False` to build a fresh pack while leaving that entry available for
+inspection. Keep SQLite source packs finalized before loading
 them. Finish writes, checkpoint the WAL if used, and close the writer.
 
 For `link_on=["name"]`, use a `name` field or map another column with
@@ -158,6 +159,9 @@ and no match was found. The row needs a name or a sole supplied alias for its
 label. Ambiguity stops key evaluation. Rows without a usable key are skipped
 with a diagnostic. Use `on_miss="error"` to raise for an unlinked row. The
 report counts linked, minted, skipped, and ambiguous input rows once each.
+Selected attribute values are validated before linking, even for rows that
+would otherwise be skipped. Encode a list or object as text before supplying
+it as an attribute.
 
 Supply numeric codes as text when the spelling matters. For example, numeric
 `4.0` is read and written as `"4"`. Literal `"4.0"` stays distinct.
