@@ -262,7 +262,24 @@ class TestResolveRequestedModulePaths:
         resolved = module_catalog._resolve_requested_module_paths(
             ["geo.cities", "geo.countries"]
         )
-        assert set(resolved) == {"geo.cities", "geo.countries"}
+        reversed_request = module_catalog._resolve_requested_module_paths(
+            ["geo.countries", "geo.cities"]
+        )
+        assert (
+            list(resolved) == list(reversed_request) == ["geo.cities", "geo.countries"]
+        )
+
+    def test_manifest_then_stable_extension_order(self, fake_registry, monkeypatch):
+        for key in ["geo.z", "geo.b", "geo.a", "geo.c"]:
+            fake_registry(key)
+        monkeypatch.setattr(
+            "resolvekit.core.module_registry.get_canonical_manifest_paths",
+            lambda: {"geo.c": Path("c"), "geo.b": Path("b")},
+        )
+        resolved = module_catalog._resolve_requested_module_paths(
+            ["geo.b", "geo.z", "geo.c", "geo.a"]
+        )
+        assert list(resolved) == ["geo.c", "geo.b", "geo.a", "geo.z"]
 
     def test_auto_mode_skips_uncached_remote_modules(self, fake_registry):
         fake_registry(

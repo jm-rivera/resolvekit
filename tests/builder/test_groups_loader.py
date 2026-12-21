@@ -492,7 +492,7 @@ def test_enrich_groups_replaces_obsolete_fy27_income_memberships(
     ).fetchone()
     conn.commit()
     conn.close()
-    assert seeded_count == (219,)
+    assert seeded_count == (223,)
 
     from resolvekit.builder import groups as groups_module
 
@@ -512,7 +512,7 @@ def test_enrich_groups_replaces_obsolete_fy27_income_memberships(
         "country/VNM": "groups/WB.IncomeGroup.UpperMiddle",
         "country/TGO": "groups/WB.IncomeGroup.LowerMiddle",
     }
-    assert final_count == (213,)
+    assert final_count == (217,)
     for country_id, expected_group in expected_memberships.items():
         assert conn.execute(
             "SELECT target_id FROM relations WHERE entity_id = ? "

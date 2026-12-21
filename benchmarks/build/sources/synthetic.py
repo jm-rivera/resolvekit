@@ -1,4 +1,4 @@
-"""Synthetic builder — perturbation-based queries via Gecko."""
+"""Synthetic builder for generating perturbation-based queries."""
 
 from __future__ import annotations
 

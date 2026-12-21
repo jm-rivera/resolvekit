@@ -52,6 +52,19 @@ class CompositeStore(EntityStore):
             store.lookup_name_exact(value_norm, name_kinds) for store in self._stores
         )
 
+    def lookup_user_code(self, system: str, value_norm: str) -> list[str]:
+        return self._merge_ids(
+            store.lookup_user_code(system, value_norm) for store in self._stores
+        )
+
+    def lookup_user_name_exact(
+        self, value_norm: str, name_kinds: set[str] | None = None
+    ) -> list[str]:
+        return self._merge_ids(
+            store.lookup_user_name_exact(value_norm, name_kinds)
+            for store in self._stores
+        )
+
     def search_fulltext(
         self,
         query_norm: str,
