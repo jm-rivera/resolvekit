@@ -176,6 +176,10 @@ class Candidate(BaseModel):
         constraint_outcomes: Results of constraint checks
     """
 
+    # Runtime attribution stays outside Pydantic's fields and private state,
+    # which participate in equality and serialization.
+    __slots__ = ("_producing_pack_id",)
+
     model_config = ConfigDict(frozen=False, arbitrary_types_allowed=True)
 
     entity_id: str = Field(..., min_length=1)
@@ -184,3 +188,10 @@ class Candidate(BaseModel):
     features: FeatureVector | None = Field(default=None)
     scores: ScoreSummary
     constraint_outcomes: list[ConstraintOutcome] = Field(default_factory=list)
+
+    @property
+    def _origin_pack_id(self) -> str | None:
+        return getattr(self, "_producing_pack_id", None)
+
+    def _set_origin_pack_id(self, pack_id: str) -> None:
+        object.__setattr__(self, "_producing_pack_id", pack_id)

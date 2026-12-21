@@ -715,3 +715,57 @@ class TestScorecardRendererProtocol:
             output = renderer.render(scorecard)
             assert isinstance(output, str)
             assert len(output) > 0
+
+
+@pytest.mark.parametrize("qualified_detail", [False, True])
+def test_scorecard_does_not_assign_shared_id_evidence_to_the_wrong_pack(
+    qualified_detail,
+):
+    candidate = Candidate(
+        entity_id="same/0",
+        sources=[
+            CandidateEvidence(entity_id="same/0", source_name="full_org", raw_score=1.0)
+        ],
+        retrieval=RetrievalSummary(best_source="full_org", best_rank=1),
+        scores=ScoreSummary(raw_score=1.0, calibrated_score=0.9),
+    )
+    if qualified_detail:
+        candidate._set_origin_pack_id("org")
+
+    org_summary = CandidateSummary(
+        entity_id="same/0",
+        pack_id="org",
+        top_evidence=(CandidateEvidenceSummary(source_name="summary_org"),),
+    )
+    geo_summary = CandidateSummary(
+        entity_id="same/0",
+        pack_id="geo",
+        top_evidence=(CandidateEvidenceSummary(source_name="summary_geo"),),
+    )
+    ambiguous = ResolutionResult(
+        status=ResolutionStatus.AMBIGUOUS, candidates=(org_summary, geo_summary)
+    )
+    builder = ScorecardBuilder()
+    card = builder.build(None, ambiguous, candidates=[candidate])
+    assert [a.sources[0].name for a in card.alternatives] == [
+        "full_org" if qualified_detail else "summary_org",
+        "summary_geo",
+    ]
+
+    # The winner has no summary. The only visible summary and full detail are
+    # for the same ID in a different pack.
+    resolved = ResolutionResult(
+        status=ResolutionStatus.RESOLVED,
+        entity_id="same/0",
+        pack_id="geo",
+        candidates=(org_summary,),
+    )
+    card = builder.build(None, resolved, candidates=[candidate], pack_id="org")
+    assert card.pack_id == "geo"
+    assert card.primary_source is None
+    assert card.winner is not None
+    assert card.winner.sources == []
+    (alternative,) = card.alternatives
+    assert alternative.sources[0].name == (
+        "full_org" if qualified_detail else "summary_org"
+    )

@@ -729,7 +729,11 @@ class PipelineRunner:
         deadline: float | None = None,
     ) -> PipelineResult:
         """Run the resolution pipeline and return full pipeline data including candidates."""
-        return self._run(query, context, trace_sink=trace_sink, deadline=deadline)
+        details = self._run(query, context, trace_sink=trace_sink, deadline=deadline)
+        if self._pack_id is not None and details.candidates:
+            for candidate in details.candidates:
+                candidate._set_origin_pack_id(self._pack_id)
+        return details
 
     def _run(  # noqa: PLR0911 (resolution dispatch naturally has many early returns)
         self,

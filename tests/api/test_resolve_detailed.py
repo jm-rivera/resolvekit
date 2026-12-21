@@ -372,3 +372,54 @@ class TestResolveDetailedFinalization:
         ref = detailed.result._explainer
         assert ref is not None
         assert ref() is resolver
+
+
+def test_unattributed_third_party_search_preserves_bare_id_hydration() -> None:
+    from resolvekit.core.model import (
+        Candidate,
+        CandidateEvidence,
+        CandidateSummary,
+        RetrievalSummary,
+        ScoreSummary,
+    )
+
+    class LegacyBackend(_FakeBackend):
+        def resolve_detailed(self, query, context, *, trace_sink=None, deadline=None):
+            return PipelineResult(
+                result=ResolutionResult(
+                    status=ResolutionStatus.RESOLVED,
+                    entity_id="legacy/1",
+                    candidates=(CandidateSummary(entity_id="legacy/1"),),
+                ),
+                pack_id="legacy",
+                candidates=[
+                    Candidate(
+                        entity_id=entity_id,
+                        sources=[
+                            CandidateEvidence(entity_id=entity_id, source_name="legacy")
+                        ],
+                        retrieval=RetrievalSummary(best_source="legacy", best_rank=1),
+                        scores=ScoreSummary(raw_score=1.0, calibrated_score=0.9),
+                    )
+                    for entity_id in ("legacy/1", "legacy/2")
+                ],
+            )
+
+        def get_entity(self, entity_id: str) -> EntityRecord | None:
+            assert entity_id == "legacy/2"
+            return EntityRecord(
+                entity_id=entity_id,
+                entity_type="legacy.item",
+                canonical_name="Legacy item",
+                canonical_name_norm="legacy item",
+            )
+
+    with Resolver(LegacyBackend(), warm=False) as resolver:
+        winner, overflow = resolver.diagnostics.search("legacy", top_k=2)
+        assert winner.entity_id == "legacy/1"
+        assert overflow.entity_id == "legacy/2"
+        assert overflow.pack_id == "legacy"
+        assert overflow.canonical_name == "Legacy item"
+        assert overflow.entity_type == "legacy.item"
+        explained = resolver.resolve_explained("legacy").scorecard
+        assert explained.primary_source == "legacy"

@@ -438,7 +438,7 @@ class MultiPackRunner:
             )
 
             winning_candidates = self._find_winning_candidates(
-                merged_result, candidates_by_pack
+                merged_result, candidates_by_pack, winning_pack_id
             )
             return PipelineResult(
                 result=merged_result,
@@ -550,30 +550,37 @@ class MultiPackRunner:
         self,
         merged_result: ResolutionResult,
         candidates_by_pack: dict[str, list[Candidate]],
+        winning_pack_id: str | None,
     ) -> list[Candidate] | None:
-        """Find candidates from the pack containing the winning entity.
+        """Return the winning pack's list or join details in summary order."""
+        if merged_result.status == ResolutionStatus.RESOLVED and winning_pack_id:
+            return candidates_by_pack.get(winning_pack_id)
 
-        For RESOLVED results: returns candidates from the pack containing the winner.
-        For AMBIGUOUS results: builds a lookup across all packs and returns candidates
-        that match merged_result.candidates in order.
-        """
-        if merged_result.entity_id:
-            # RESOLVED case - find candidates from winning pack
-            for cands in candidates_by_pack.values():
-                if any(c.entity_id == merged_result.entity_id for c in cands):
-                    return cands
-        elif merged_result.candidates and candidates_by_pack:
-            # AMBIGUOUS case - match merged_result.candidates across all packs
-            candidate_lookup = {
-                c.entity_id: c for cands in candidates_by_pack.values() for c in cands
-            }
-            matched = [
-                candidate_lookup[c.entity_id]
-                for c in merged_result.candidates
-                if c.entity_id in candidate_lookup
-            ]
-            return matched if matched else None
-        return None
+        candidates_by_identity = {
+            (pack_id, candidate.entity_id): candidate
+            for pack_id, candidates in candidates_by_pack.items()
+            for candidate in candidates
+        }
+        summary_pack_id = winning_pack_id or merged_result.pack_id
+        matched: list[Candidate] = []
+        for summary in merged_result.candidates:
+            pack_id = summary.pack_id or summary_pack_id
+            if pack_id is not None:
+                candidate = candidates_by_identity.get((pack_id, summary.entity_id))
+            else:
+                # With no routed pack, only an unambiguous ID may supply evidence.
+                matches = [
+                    full
+                    for (_, entity_id), full in candidates_by_identity.items()
+                    if entity_id == summary.entity_id
+                ]
+                visible_count = sum(
+                    s.entity_id == summary.entity_id for s in merged_result.candidates
+                )
+                candidate = matches[0] if len(matches) == visible_count == 1 else None
+            if candidate is not None:
+                matched.append(candidate)
+        return matched or None
 
     def _merge_results(
         self,
@@ -919,9 +926,14 @@ class MultiPackRunner:
         Takes up to MAX_CANDIDATES_PER_PACK from each result set.
         """
         for position in range(MAX_CANDIDATES_PER_PACK):
-            for _, result in sorted_results:
+            for pack_id, result in sorted_results:
                 if position < len(result.candidates):
-                    yield result.candidates[position]
+                    summary = result.candidates[position]
+                    yield (
+                        summary
+                        if summary.pack_id is not None
+                        else summary.model_copy(update={"pack_id": pack_id})
+                    )
 
     # -------------------------------------------------------------------------
     # ResolverBackend introspection methods
@@ -1053,9 +1065,10 @@ class MultiPackRunner:
         """
         if domain in self._stores:
             return self._stores[domain]
-        for pack_id, store in self._stores.items():
-            if pack_id.startswith(domain):
-                return store
+        if domain not in self._packs:
+            for pack_id, store in self._stores.items():
+                if pack_id.startswith(domain):
+                    return store
         raise ValueError(
             f"Cannot find EntityStore for domain '{domain}'. "
             f"Available packs: {list(self._stores)}"
