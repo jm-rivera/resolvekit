@@ -9,6 +9,7 @@ from collections.abc import Callable, Mapping, Sequence
 from contextlib import ExitStack
 from datetime import date, datetime
 from functools import cached_property
+from inspect import getattr_static
 from pathlib import Path
 from types import EllipsisType
 from typing import TYPE_CHECKING, Any, Literal, TypedDict, cast, overload
@@ -1071,24 +1072,24 @@ class Resolver:
         if spec.capabilities is not None:
             options["capabilities"] = selection
 
-        def open_base() -> Resolver:
+        def open_base(load_options: _ResolverLoadOptions = options) -> Resolver:
             domains = list(spec.domains) if spec.domains is not None else None
             module_ids = list(spec.module_ids) if spec.module_ids is not None else None
             match spec.source:
                 case "auto":
-                    return cls.auto(domains=domains, **options)
+                    return cls.auto(domains=domains, **load_options)
                 case "lite":
-                    return cls.lite(module_ids=module_ids, **options)
+                    return cls.lite(module_ids=module_ids, **load_options)
                 case "modules":
                     return cls.from_modules(
-                        module_ids=module_ids, domains=domains, **options
+                        module_ids=module_ids, domains=domains, **load_options
                     )
                 case "datapacks":
                     assert spec.datapack_paths is not None
                     return cls.from_datapacks(
                         datapack_paths=list(spec.datapack_paths),
                         domains=domains,
-                        **options,
+                        **load_options,
                     )
                 case "records":
                     raise ValueError("A record source requires named inputs")
@@ -3193,6 +3194,11 @@ class Resolver:
         # Keep the runtime through intake and pin files independently.
         # A custom loader may close a reader before it finishes reopening.
         with Operation(self), self._reserve_files():
+            cache = (
+                cache
+                and getattr_static(self, "store_for_domain")
+                is Resolver.store_for_domain
+            )
             prep = prepare_augment_pack(
                 data=data,
                 link_on=link_on,

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -519,7 +519,7 @@ class BaseDataPackBuilder:
         mint_canonical_name_norm: str | None = None,
         mint_entity_type: str | None = None,
         borrowed_store: EntityStore | None = None,
-        lookup_codes: dict[str, object] | None = None,
+        lookup_codes: Mapping[str, object] | None = None,
     ) -> LinkResult:
         """Resolve codes to a base entity_id via linker, then add overlay data.
 
@@ -568,7 +568,7 @@ class BaseDataPackBuilder:
                 ``entity_type`` is ``None``.  A linked row ignores it.
             borrowed_store: Live read-only store. Linked rows preserve its
                 visible entity name and type. This builder does not close it.
-            lookup_codes: Uncoerced values for the declared lookup systems.
+            lookup_codes: Values for the declared lookup systems.
                 On a mint they become codes unless overridden by ``codes``.
 
         Returns:
@@ -631,7 +631,7 @@ class BaseDataPackBuilder:
         mode: ByodWriteMode,
         base_store: EntityStore | None,
         codes: dict[str, str],
-        lookup_codes: dict[str, object] | None,
+        lookup_codes: Mapping[str, object] | None,
         link_keys: list[str] | None,
         name_value_norm: str | tuple[str, ...] | NameLinkKey | None,
         valid_systems: frozenset[str] | None,

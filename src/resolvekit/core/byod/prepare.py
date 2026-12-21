@@ -230,6 +230,7 @@ def prepare_augment_pack(
     loaded_modules: dict[str, list[LoadedDataPack]],
     loaded_overlays: list[LoadedDataPack],
     store_for_domain: Callable[[str], EntityStore],
+    parents_verified: bool = False,
 ) -> AugmentPrep:
     """Build a verified overlay against the resolver's visible catalogue."""
     from resolvekit.core.byod.build import build_byod_pack
@@ -327,6 +328,7 @@ def prepare_augment_pack(
         base_packs=base_packs,
         parents=parents,
         borrowed_store=store,
+        parents_verified=parents_verified,
     )
     return AugmentPrep(
         outcome=outcome,

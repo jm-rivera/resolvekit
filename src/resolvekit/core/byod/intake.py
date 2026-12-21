@@ -15,7 +15,8 @@ import re
 import sys
 from collections.abc import Iterable
 from dataclasses import dataclass
-from numbers import Real
+from datetime import date, time
+from numbers import Integral, Real
 from pathlib import Path
 from typing import Any, Literal, cast
 
@@ -31,7 +32,7 @@ from resolvekit.core.util.lookup_input import coerce_lookup_input
 ByodData = Any  # str | Path | list[dict] | dict | DataFrame (duck-typed)
 
 
-@dataclass
+@dataclass(frozen=True)
 class ByodRecord:
     """Normalised per-row representation the builder consumes."""
 
@@ -39,9 +40,9 @@ class ByodRecord:
     canonical_name: str | None
     aliases: list[str]
     codes: dict[str, str]
-    attrs: dict[str, Any]
+    attrs: dict[str, str | int | float | bool]
     entity_type: str | None
-    lookup_codes: dict[str, object] | None = None
+    lookup_codes: dict[str, str | Literal[False]] | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -80,16 +81,19 @@ def validate_namespace(namespace: str) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _is_empty(value: Any) -> bool:
-    """Return True for None, NaN, pandas NA, and empty/whitespace strings."""
+def is_missing_record_value(value: object) -> bool:
+    """Recognize empty cells, including nullable pandas scalars."""
     if value is None:
         return True
-    pandas = sys.modules.get("pandas")
-    if pandas is not None and value is pandas.NA:
+    if isinstance(value, Real) and value != value:  # noqa: PLR0124 - NaN without narrowing
         return True
-    if isinstance(value, float) and math.isnan(value):
-        return True
-    return isinstance(value, str) and value.strip() == ""
+    if isinstance(value, str):
+        return not value.strip()
+    cls = type(value)
+    return cls.__module__.startswith("pandas.") and cls.__name__ in {
+        "NAType",
+        "NaTType",
+    }
 
 
 def _cell_values(value: Any) -> Iterable[Any]:
@@ -107,12 +111,18 @@ def _cell_values(value: Any) -> Iterable[Any]:
     return (value,)
 
 
-def is_missing_record_value(value: object) -> bool:
-    """Recognize nullable pandas scalars without importing the optional backend."""
-    cls = type(value)
-    return _is_empty(value) or (
-        cls.__module__.startswith("pandas.") and cls.__name__ in {"NAType", "NaTType"}
-    )
+def _attribute_value(column: str, value: object) -> str | int | float | bool:
+    if isinstance(value, (str, bool)):
+        return value
+    if isinstance(value, Integral):
+        return int(value)
+    if isinstance(value, Real):
+        number = float(value)
+        if math.isfinite(number):
+            return number
+    if isinstance(value, (date, time)):
+        return value.isoformat()
+    raise ValueError(f"attribute column {column!r} must contain a finite scalar value")
 
 
 def missing_declared_id(rows: list[dict[str, Any]], column: str) -> str | None:
@@ -325,9 +335,8 @@ class RecordSchema:
         # Determine available columns — union across ALL rows so that ragged
         # record sets (a column present only in later rows, or only in row 0)
         # are recognised correctly.  Per-record extraction still uses
-        # row.get(col) and skips absent values via _is_empty, so a column
-        # absent from a particular row simply produces no link/code for that
-        # row (routed to on_miss by the build loop).
+        # row.get(col) and skips absent values. An absent key produces no link
+        # or code for that row.
         avail: set[str] = set()
         if rows:
             for row in rows:
@@ -470,9 +479,9 @@ class RecordSchema:
     def entity_id_seed(self, row: dict[str, Any]) -> str | None:
         """Read an explicit seed from the ID column or a keyed input record."""
         value = row.get(self.id if self.id is not None else "__id__")
-        return None if _is_empty(value) else str(value)
+        return None if is_missing_record_value(value) else str(value)
 
-    def row_to_record(self, row: dict[str, Any], *, normalizer: Any) -> ByodRecord:
+    def row_to_record(self, row: dict[str, Any]) -> ByodRecord:
         """Convert one raw row dict into a ``ByodRecord``.
 
         Empty cells (None, NaN, empty/whitespace strings) are treated as absent
@@ -480,8 +489,6 @@ class RecordSchema:
 
         Args:
             row: A single row dict from ``read_records``.
-            normalizer: A normalizer instance providing ``normalize_name`` and
-                ``normalize_code`` methods.
 
         Returns:
             A ``ByodRecord`` ready for the builder.
@@ -494,10 +501,14 @@ class RecordSchema:
             val = row.get(col)
             if col in self.aliases:
                 val = next(
-                    (value for value in _cell_values(val) if not _is_empty(value)),
+                    (
+                        value
+                        for value in _cell_values(val)
+                        if not is_missing_record_value(value)
+                    ),
                     None,
                 )
-            if not _is_empty(val):
+            if not is_missing_record_value(val):
                 canonical_name = str(val)
                 break
 
@@ -506,14 +517,16 @@ class RecordSchema:
         for col in self.aliases:
             val = row.get(col)
             aliases.extend(
-                str(value) for value in _cell_values(val) if not _is_empty(value)
+                str(value)
+                for value in _cell_values(val)
+                if not is_missing_record_value(value)
             )
 
         # codes
         codes: dict[str, str] = {}
         for system, col in self.codes.items():
             val = row.get(col)
-            if not _is_empty(val):
+            if not is_missing_record_value(val):
                 # Float columns are common after a dataframe acquires missing
                 # values. Match numeric lookup semantics and preserve literal text.
                 if isinstance(val, Real) and not isinstance(val, bool):
@@ -522,13 +535,18 @@ class RecordSchema:
                         codes[system] = value
                 else:
                     codes[system] = str(val)
-        lookup_values: dict[str, object] | None = None
+        lookup_values: dict[str, str | Literal[False]] | None = None
         if self.lookup_codes is not None:
             lookup_values = {}
             for system, column in self.lookup_codes.items():
                 value = row.get(column)
-                if not _is_empty(value):
-                    lookup_values[system] = value
+                if not is_missing_record_value(value):
+                    try:
+                        if (text := coerce_lookup_input(value)) is not None:
+                            lookup_values[system] = text
+                    except TypeError:
+                        # The linker distinguishes a malformed key from an absent key.
+                        lookup_values[system] = False
 
         # attrs
         spoken_for: set[str] = (
@@ -541,17 +559,12 @@ class RecordSchema:
         if self.entity_type is not None and not self.entity_type_is_literal:
             spoken_for.add(self.entity_type)
 
-        raw_attrs: dict[str, Any] = {}
-        if self.attrs == "rest":
-            for col in sorted(row):
-                val = row[col]
-                if col not in spoken_for and not _is_empty(val):
-                    raw_attrs[col] = val
-        elif self.attrs is not None:
-            for col in self.attrs:
-                val = row.get(col)
-                if not _is_empty(val):
-                    raw_attrs[col] = val
+        columns = row.keys() - spoken_for if self.attrs == "rest" else self.attrs or ()
+        raw_attrs = {
+            col: _attribute_value(col, val)
+            for col in sorted(columns)
+            if not is_missing_record_value(val := row.get(col))
+        }
 
         # entity_type
         entity_type: str | None = None
@@ -560,7 +573,7 @@ class RecordSchema:
                 entity_type = self.entity_type
             else:
                 val = row.get(self.entity_type)
-                if not _is_empty(val):
+                if not is_missing_record_value(val):
                     entity_type = str(val)
 
         return ByodRecord(
@@ -580,23 +593,13 @@ class RecordSchema:
 
 
 def normalize_records(
-    rows: list[dict[str, Any]],
-    schema: RecordSchema,
-    *,
-    normalizer: Any,
+    rows: list[dict[str, Any]], schema: RecordSchema
 ) -> list[ByodRecord]:
-    """Convert all rows in *rows* to ``ByodRecord`` instances.
-
-    Applies ``RecordSchema.row_to_record`` to each row.  Rows where the
-    canonical name resolves to empty are still returned (the builder decides
-    what to do with them).
-
-    Args:
-        rows: Raw row dicts from ``read_records``.
-        schema: Resolved ``RecordSchema``.
-        normalizer: Normalizer instance with ``normalize_name``/``normalize_code``.
-
-    Returns:
-        List of ``ByodRecord`` objects in the same order as *rows*.
-    """
-    return [schema.row_to_record(row, normalizer=normalizer) for row in rows]
+    """Freeze configured row values with the context needed to report errors."""
+    records = []
+    for index, row in enumerate(rows):
+        try:
+            records.append(schema.row_to_record(row))
+        except ValueError as exc:
+            raise ValueError(f"record {index}: {exc}") from exc
+    return records

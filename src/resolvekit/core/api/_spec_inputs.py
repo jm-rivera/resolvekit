@@ -207,7 +207,13 @@ def _uses_custom_loader(cls: type[Resolver], spec: ResolverSpec) -> bool:
     source = spec.source if spec.source in {"auto", "lite"} else f"from_{spec.source}"
     return any(
         getattr_static(cls, name) is not getattr_static(Resolver, name)
-        for name in (source, "from_modules", "from_datapacks", "augment")
+        for name in (
+            source,
+            "from_modules",
+            "from_datapacks",
+            "augment",
+            "store_for_domain",
+        )
     )
 
 
@@ -216,7 +222,7 @@ def open_with_inputs(
     spec: ResolverSpec,
     inputs: Mapping[str, object] | None,
     options: _ResolverLoadOptions,
-    open_base: Callable[[], Resolver],
+    open_base: Callable[[_ResolverLoadOptions], Resolver],
 ) -> Resolver:
     """Bind the final matching and output plan only after all overlays are visible."""
     from resolvekit.core.api.loading.paths import _build_resolver_from_paths
@@ -230,18 +236,22 @@ def open_with_inputs(
 
     bindings = validate_input_bindings(spec, inputs)
     if not bindings:
-        return open_base()
+        return open_base(options)
 
     if spec.overlays and _uses_custom_loader(cls, spec):
         # A subclass may transform inputs in a public constructor or augment.
         # Only those overrides require materializing intermediate resolvers.
         tables = freeze_record_inputs(spec, bindings)
+        staging = options.copy()
+        staging.pop("capabilities", None)
+        staging.pop("confidence_threshold", None)
+        staging.update(default_to=None, warm=False, trace=False)
         current = (
             cls.from_records(
-                tables[spec.records.input], **spec.records._loader_options(), **options
+                tables[spec.records.input], **spec.records._loader_options(), **staging
             )
             if spec.records is not None
-            else open_base()
+            else open_base(staging)
         )
         try:
             for layer in spec.overlays:
@@ -251,11 +261,12 @@ def open_with_inputs(
                 current = current.augment(
                     tables[layer.input], **layer._loader_options()
                 )
-                previous.close()
-            return current
-        except BaseException:
+                if previous is not current:
+                    previous.close()
+            with current._reserve_files():
+                return current._reopen(current._selection, options)
+        finally:
             current.close()
-            raise
 
     with ExitStack() as pending:
         directories: list[SharedDirectory] = []
@@ -304,6 +315,7 @@ def open_with_inputs(
                     loaded_modules={domain: list(stores.bases)},
                     loaded_overlays=list(overlays.values()),
                     store_for_domain=lambda _: stores.merged(normalizer),
+                    parents_verified=True,
                     **layer._loader_options(),
                 )
                 retain(prep.outcome.pack_dir, layer.cache)

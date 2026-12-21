@@ -39,6 +39,48 @@ class OverlayPolicy:
     preserve_canonical_name: bool = False
 
 
+def visible_code_systems(
+    stores: Sequence[EntityStore], policies: Sequence[OverlayPolicy | None]
+) -> frozenset[str]:
+    """Return systems with at least one visible owner in the catalogue."""
+    bases = [
+        store for store, policy in zip(stores, policies, strict=True) if policy is None
+    ]
+    systems: set[str] = set()
+    restricted = []
+    for store, policy in zip(stores, policies, strict=True):
+        if policy is not None and not policy.allow_new_entities:
+            restricted.append(store)
+        else:
+            systems.update(store.code_systems())
+
+    for store in restricted:
+        missing = store.code_systems() - systems
+        if not missing:
+            continue
+        if isinstance(store, SQLiteEntityStore):
+            for system in missing:
+                with closing(store._iter_code_entity_ids(system)) as owners:
+                    for group in batched(owners, 256):
+                        ids = set(group)
+                        if any(base.entity_types_by_id(ids) for base in bases):
+                            systems.add(system)
+                            break
+        else:
+            for group in batched(store.all_entity_ids(), 256):
+                ids = set(group)
+                allowed = {
+                    entity_id
+                    for base in bases
+                    for entity_id in base.entity_types_by_id(ids)
+                }
+                for entity in store.bulk_get_entities(list(allowed)).values():
+                    systems.update(entity.codes_dict.keys() & missing)
+                if missing <= systems:
+                    break
+    return frozenset(systems)
+
+
 def bounded_merged_suggest_name_count(
     base: SQLiteEntityStore,
     overlays: Sequence[tuple[SQLiteEntityStore, OverlayPolicy]],
@@ -686,8 +728,5 @@ class MergingCompositeStore(EntityStore):
         return results
 
     def code_systems(self) -> frozenset[str]:
-        """Union of code systems across all stores."""
-        merged: set[str] = set()
-        for store in self._stores:
-            merged.update(store.code_systems())
-        return frozenset(merged)
+        """Return the code vocabulary of the visible catalogue."""
+        return visible_code_systems(self._stores, self._overlay_policies)
