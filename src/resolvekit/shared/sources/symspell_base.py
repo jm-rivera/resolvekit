@@ -41,6 +41,10 @@ SYMSPELL_MIN_SCORE = 0.5
 SYMSPELL_SHORT_QUERY_MAX_LENGTH = 6
 SYMSPELL_SHORT_QUERY_MAX_DISTANCE = 1
 
+# With an entity-type filter, at most this multiple of the candidate budget in
+# suggestions is looked up, so a query with no eligible spelling stops early.
+SYMSPELL_TYPED_SUGGESTION_MULTIPLE = 4
+
 # Temp cache files older than this are presumed leaked by a crashed writer and
 # safe to reap; live builds finish in seconds.
 _STALE_TMP_AGE_SECONDS = 3600.0
@@ -716,12 +720,15 @@ class SymSpellSource(CandidateSource):
 
             suggestions = self._sym_spell.lookup(
                 text_norm,
-                verbosity.ALL if entity_types else verbosity.CLOSEST,
+                verbosity.CLOSEST,
                 max_edit_distance=self._max_edit,
             )
 
+            # A type filter can reject whole suggestions, so look past the
+            # first `budget` of them, but cap the store lookups at a multiple.
+            considered = budget * SYMSPELL_TYPED_SUGGESTION_MULTIPLE
             evidence, rank = self._suggestions_to_evidence(
-                suggestions if entity_types else suggestions[:budget],
+                suggestions[:considered] if entity_types else suggestions[:budget],
                 text_norm,
                 store,
                 budget,
@@ -729,6 +736,30 @@ class SymSpellSource(CandidateSource):
                 deadline=deadline,
                 entity_types=entity_types,
             )
+
+            # CLOSEST returns only the nearest distance tier. When the type
+            # filter rejects all of it, widen to farther tiers. ALL costs
+            # several times more than CLOSEST, so it runs only on that miss.
+            if entity_types and not evidence:
+                nearest = suggestions[0].distance if suggestions else -1
+                farther = [
+                    s
+                    for s in self._sym_spell.lookup(
+                        text_norm,
+                        verbosity.ALL,
+                        max_edit_distance=self._max_edit,
+                    )
+                    if s.distance > nearest
+                ]
+                evidence, rank = self._suggestions_to_evidence(
+                    farther[:considered],
+                    text_norm,
+                    store,
+                    budget,
+                    rank,
+                    deadline=deadline,
+                    entity_types=entity_types,
+                )
 
             # Fallback: for multi-word queries where lookup() found nothing,
             # try lookup_compound() which corrects each word independently.
