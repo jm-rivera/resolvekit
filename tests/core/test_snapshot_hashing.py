@@ -164,6 +164,8 @@ def _load(paths: list[Path]) -> list[LoadedDataPack]:
 def test_reopen_trusts_recorded_digests(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # Trust needs a ctime that records edits. Windows re-reads by design.
+    monkeypatch.setattr(sqlite_snapshot, "_RELIABLE_CTIME", True)
     bundled = [_bundled_pack(tmp_path, name) for name in ("alpha", "beta")]
     remote_paths = [_remote_pack(tmp_path, name)[0] for name in ("gamma", "delta")]
     for paths in (bundled, remote_paths):
