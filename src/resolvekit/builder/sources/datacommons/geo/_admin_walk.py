@@ -421,7 +421,7 @@ def _discover_generic_admins_transitively(
 
     A transitive ``AdministrativeArea`` query from the countries returns every
     level at once, so the frontier depth says nothing about an entity's level.
-    ``get_admin_levels`` derives it from the parent chain instead. Levels below
+    ``get_admin_levels`` derives it from the parent chain. Levels below
     ``start_level`` were served from the seed frontier and are not re-emitted.
     """
     children_by_country = with_retries(

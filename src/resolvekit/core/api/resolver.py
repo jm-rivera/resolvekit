@@ -1483,7 +1483,7 @@ class Resolver:
 
         As in ``members_of``, ``as_of=None`` means today: dissolved states such
         as Czechoslovakia (CSK) are left out unless a past ``as_of`` is given.
-        ``entity_type`` filters the OUTPUT only — intermediate
+        ``entity_type`` filters the OUTPUT only. Intermediate
         regions are still traversed to reach their descendants. ``recursive=False``
         is equivalent to ``max_depth=1`` (direct children only). With ``to`` set,
         each result is pivoted via ``EntityRecord.to(to)`` to a scalar code — the

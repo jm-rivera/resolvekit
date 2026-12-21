@@ -31,7 +31,7 @@ def query_names() -> list[str]:
 
 
 def extract(names: list[str], payload: dict[str, Any]) -> dict[str, list[str]]:
-    """Match by returned node, never response order.
+    """Match by returned node.
 
     An empty or missing candidate list is a valid negative result.
     """

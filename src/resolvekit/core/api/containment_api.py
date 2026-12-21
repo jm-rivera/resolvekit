@@ -141,7 +141,7 @@ class ContainmentAPI:
             frontier = next_frontier
 
         # Hydrate what the walk did not already load, in one batch.  Bulk bypasses
-        # the per-entity SQLite LRU cache, which is acceptable here: within()'s
+        # the per-entity SQLite LRU cache, which is acceptable because within()'s
         # result set is not reused across calls.
         missing = [eid for eid in result_ids if eid not in records_by_id]
         if missing:

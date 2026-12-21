@@ -472,7 +472,7 @@ class DataCommons:
         and is not separately cached — only the merged chunk result is.
 
         ``omission_confirms_absence`` marks a single-parent replay of a parent
-        that a multi-parent query already left out: a second omission is
+        that a multi-parent query already left out. A second omission is
         cached as no children.
         """
         cache_name = self._place_cache_name(
@@ -503,7 +503,7 @@ class DataCommons:
         if (len(parent_chunk) == 1 or self.is_public_instance) and any(
             parent not in result for parent in parent_chunk
         ):
-            # One omission is no proof of absence: the public graph drops
+            # One omission can be a dropped parent. The public graph drops
             # parents on HTTP 200, and an empty root query (Earth's
             # countries) must not stick across runs.
             return result
