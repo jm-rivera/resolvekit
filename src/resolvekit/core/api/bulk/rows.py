@@ -102,18 +102,25 @@ def _extract_scalar_list(v: Any, n: int, key: str) -> list[Any]:
     return values
 
 
-def _context_columns(context: dict[str, Any], n: int) -> dict[str, list[Any]]:
+def _context_columns(
+    context: dict[str, Any], n: int
+) -> tuple[dict[str, Any], dict[str, list[Any]]]:
     _validate_context_keys(context)
-    return {
-        key: _extract_scalar_list(value, n, key)
-        if _is_per_row_value(value)
-        else [value] * n
-        for key, value in context.items()
-    }
+    fixed = {}
+    columns = {}
+    for key, value in context.items():
+        if _is_per_row_value(value):
+            columns[key] = _extract_scalar_list(value, n, key)
+        else:
+            fixed[key] = value
+    return fixed, columns
 
 
 def _typed_key(value: Any) -> Any:
     """Fingerprint typed context input without conflating null and strings."""
+    value_type = type(value)
+    if value_type in (str, int, float, bool, type(None)):
+        return value_type, value
     if isinstance(value, dict):
         data = frozenset((key, _typed_key(item)) for key, item in value.items())
     elif isinstance(value, (set, frozenset)):
@@ -132,7 +139,7 @@ def _typed_key(value: Any) -> Any:
             data = ("unhashable", id(value))
         else:
             data = value
-    return type(value), data
+    return value_type, data
 
 
 def _apply_not_found(
@@ -328,11 +335,14 @@ def _resolve_rows(
             row_context = fixed_context
             key = text
             if columns is not None:
-                raw_context = {
-                    key: values[row_index] for key, values in columns.items()
-                }
-                signature = _typed_key(raw_context)
+                # The fixed hints and column order apply to all rows in the batch.
+                signature = tuple(
+                    _typed_key(values[row_index]) for values in columns.values()
+                )
                 if signature not in typed_contexts:
+                    raw_context = context | {
+                        field: values[row_index] for field, values in columns.items()
+                    }
                     validated = coerce_context(
                         raw_context, resolver=resolver, deadline=deadline
                     )
@@ -576,7 +586,7 @@ def _bulk_dispatch(
                 "crosswalk= is not supported together with per-row context; "
                 "remove either crosswalk= or the per-row context column(s)"
             )
-        columns = _context_columns(context, len(batch.items))
+        context, columns = _context_columns(context, len(batch.items))
 
     unique_results, originals, indexer, missing = _resolve_rows(
         resolver=resolver,
