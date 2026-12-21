@@ -25,6 +25,7 @@ from resolvekit.core.engine.tier_utils import match_tier_rank
 from resolvekit.core.explain import NullTraceSink, TraceSink
 from resolvekit.core.explain.events import EventType, TraceEvent
 from resolvekit.core.linking import BaseNormalizer, Normalizer
+from resolvekit.core.linking.exact_code import padded_cik
 from resolvekit.core.model import (
     Candidate,
     CandidateSummary,
@@ -297,11 +298,25 @@ class MultiPackRunner:
     ) -> tuple[list[tuple[str | None, str]], bool]:
         matches: dict[str, tuple[str | None, str]] = {}
         filtered = False
-        for pack_id, runner in sorted(self._runners.items()):
-            if pack_filter is not None and pack_id not in pack_filter:
-                continue
-            if system not in runner.available_code_systems:
-                continue
+        candidates = [
+            runner
+            for pack_id, runner in sorted(self._runners.items())
+            if (pack_filter is None or pack_id in pack_filter)
+            and system in runner.available_code_systems
+        ]
+        # A pack's runner falls back to the padded CIK when it lacks the short
+        # key. When any pack stores the short key, only those packs may answer,
+        # so a padded match elsewhere cannot shadow it.
+        if padded_cik(system, value) is not None:
+            holders = [
+                runner
+                for runner in candidates
+                if runner._require_store().lookup_code(
+                    system, runner._code_normalizer.normalize_code(system, value)
+                )
+            ]
+            candidates = holders or candidates
+        for runner in candidates:
             hits, pack_filtered = runner._exact_code_matches(
                 system,
                 value,
@@ -1061,8 +1076,10 @@ class MultiPackRunner:
             domain: Domain pack ID (e.g. ``"geo"`` or ``"org"``).
 
         Raises:
-            ValueError: If no store is found for the given domain.
+            ValueError: If *domain* is empty or no store is found for it.
         """
+        if not domain:
+            raise ValueError("store_for_domain requires a non-empty domain pack ID")
         if domain in self._stores:
             return self._stores[domain]
         if domain not in self._packs:
