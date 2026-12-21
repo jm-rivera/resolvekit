@@ -2,18 +2,25 @@
 
 import hashlib
 import os
+from collections import OrderedDict
+from collections.abc import Callable
 from dataclasses import dataclass
-from functools import lru_cache
 from pathlib import Path
 
 _RELIABLE_CTIME = os.name != "nt"
 
+FileGeneration = tuple[int, int, int, int, int]
 
-def file_generation(stat: os.stat_result) -> tuple[int, int, int, int, int]:
+# Returns a digest an earlier check already established for this file
+# generation (a verified sidecar or manifest), or None to hash the file.
+KnownDigest = Callable[[Path, FileGeneration], str | None]
+
+
+def file_generation(stat: os.stat_result) -> FileGeneration:
     return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
 
 
-def _database_generation(path: Path) -> tuple[int, int, int, int, int]:
+def _database_generation(path: Path) -> FileGeneration:
     # Windows path stat and descriptor fstat need not describe the device
     # and timestamps identically. Compare like with like at every check.
     if not _RELIABLE_CTIME:
@@ -32,9 +39,7 @@ def _require_finalized(path: Path) -> None:
             pass
 
 
-def _read_verified_digest(
-    path: Path, generation: tuple[int, int, int, int, int]
-) -> str:
+def _read_verified_digest(path: Path, generation: FileGeneration) -> str:
     with path.open("rb") as file:
         if file_generation(os.fstat(file.fileno())) != generation:
             raise ValueError(f"SQLite artifact changed while opening: {path}")
@@ -44,9 +49,11 @@ def _read_verified_digest(
     return digest
 
 
-# A persistent key always depends on content, even when this process has
-# previously verified the local file generation.
-_memoized_digest = lru_cache(maxsize=32)(_read_verified_digest)
+# Digests established in this process, keyed by resolved path. A hit needs
+# the same file generation, so a modified or replaced file is hashed again.
+# Temporary stores add new paths, so the memo keeps the newest entries only.
+_VERIFIED_DIGESTS_MAX = 32
+_verified_digests: OrderedDict[Path, tuple[FileGeneration, str]] = OrderedDict()
 
 
 @dataclass(frozen=True)
@@ -55,21 +62,43 @@ class SQLiteSnapshot:
 
     path: Path
     digest: str
-    _generation: tuple[int, int, int, int, int]
+    generation: FileGeneration
     _mount_path: Path
 
     @classmethod
-    def capture(cls, path: Path) -> "SQLiteSnapshot":
+    def capture(
+        cls, path: Path, *, known_digest: KnownDigest | None = None
+    ) -> "SQLiteSnapshot":
+        """Verify a finalized database and record its content digest.
+
+        Args:
+            path: Database file, possibly through a symlink.
+            known_digest: Supplies a digest already established for the
+                current file generation, so the file is not read again.
+        """
         mount_path = path.absolute()
         path = mount_path.resolve(strict=True)
         _require_finalized(path)
         generation = _database_generation(path)
+        digest = None
         # Windows ctime currently means creation time. Stat cannot identify
-        # an in-place, same-size replacement with a restored mtime there.
-        read_digest = _memoized_digest if _RELIABLE_CTIME else _read_verified_digest
-        digest = read_digest(path, generation)
+        # an in-place, same-size replacement with a restored mtime there, so
+        # the process memo stays off. A caller's sidecar or manifest accepts
+        # that risk the way remote packs do.
+        record = _verified_digests.get(path) if _RELIABLE_CTIME else None
+        if record is not None and record[0] == generation:
+            digest = record[1]
+        if digest is None and known_digest is not None:
+            digest = known_digest(path, generation)
+        if digest is None:
+            digest = _read_verified_digest(path, generation)
         snapshot = cls(path, digest, generation, mount_path)
         snapshot.assert_unchanged()
+        if _RELIABLE_CTIME:
+            _verified_digests[path] = (generation, digest)
+            _verified_digests.move_to_end(path)
+            if len(_verified_digests) > _VERIFIED_DIGESTS_MAX:
+                _verified_digests.popitem(last=False)
         return snapshot
 
     @property
@@ -85,5 +114,5 @@ class SQLiteSnapshot:
             raise ValueError(
                 f"SQLite artifact changed since verification: {self.path}"
             ) from exc
-        if target != self.path or generation != self._generation:
+        if target != self.path or generation != self.generation:
             raise ValueError(f"SQLite artifact changed since verification: {self.path}")

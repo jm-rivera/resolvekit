@@ -19,6 +19,14 @@ if TYPE_CHECKING:
 
 _NameRow = TypeVar("_NameRow", bound=tuple[str, ...] | tuple[str, str, str, bool, str])
 _SearchHit = tuple[str, float, int]
+_TypeFilter = frozenset[str] | None
+_VISIBLE_IDS_MEMO_SIZE = 16
+
+
+def _visible_hits(
+    page: list[_SearchHit], visible: frozenset[str] | None
+) -> list[_SearchHit]:
+    return [hit for hit in page if visible is None or hit[0] in visible]
 
 
 @dataclass(frozen=True)
@@ -70,6 +78,14 @@ class MergingCompositeStore(EntityStore):
                 ):
                     base_ids.update(store.all_entity_ids())
             self._base_entity_ids = base_ids
+        # Stores are immutable while open, so the memo needs no invalidation.
+        self._visible_ids_memo: dict[
+            tuple[int, _TypeFilter, _TypeFilter], tuple[frozenset[str], int] | None
+        ] = {}
+
+    def _is_restricted(self, store_index: int) -> bool:
+        policy = self._overlay_policies[store_index]
+        return policy is not None and not policy.allow_new_entities
 
     def _is_overlay_blocked(self, store_index: int, entity_id: str) -> bool:
         """Check if an entity from an overlay store should be filtered out."""
@@ -269,6 +285,35 @@ class MergingCompositeStore(EntityStore):
             and not any(p.match(entity_type) for p in excluded)
         }
 
+    def _overlay_visible_ids(
+        self,
+        store_index: int,
+        include: _TypeFilter,
+        exclude: _TypeFilter = None,
+    ) -> tuple[frozenset[str], int] | None:
+        """Return a store's IDs that this view can show, and how many it hides.
+
+        A store hides an ID when the ID is blocked or its merged type fails the
+        filter. ``None`` means the store hides nothing. The first store applies
+        the type filter in its own query, and an unrestricted store with no
+        type filter has no hidden rows.
+        """
+        typed = store_index > 0 and bool(include or exclude)
+        if not typed and not self._is_restricted(store_index):
+            return None
+        key = (store_index, include, exclude)
+        if key in self._visible_ids_memo:
+            return self._visible_ids_memo[key]
+        ids = self._stores[store_index].all_entity_ids()
+        visible = {eid for eid in ids if not self._is_overlay_blocked(store_index, eid)}
+        if typed:
+            visible = self._ids_with_type(visible, include, exclude)
+        if len(self._visible_ids_memo) >= _VISIBLE_IDS_MEMO_SIZE:
+            self._visible_ids_memo.clear()
+        result = (frozenset(visible), len(ids) - len(visible))
+        self._visible_ids_memo[key] = result
+        return result
+
     def all_entity_ids(self) -> set[str]:
         return {
             eid
@@ -317,29 +362,19 @@ class MergingCompositeStore(EntityStore):
         exclude: frozenset[str] | None,
     ) -> Iterator[_NameRow]:
         i = store_index
-        matching_ids = None
-        if i and (include or exclude):
-            # Resolve type before opening the name stream: a SQLite store
-            # may have just one pooled connection. Later layers can carry
-            # a different type from the first record for the same ID.
-            matching_ids = self._ids_with_type(
-                {
-                    eid
-                    for eid in store.all_entity_ids()
-                    if not self._is_overlay_blocked(i, eid)
-                },
-                include,
-                exclude,
-            )
-            if not matching_ids:
-                return
+        # Resolve visibility before opening the name stream: a SQLite store
+        # may have just one pooled connection. Later layers can carry a
+        # different type from the first record for the same ID.
+        visibility = self._overlay_visible_ids(i, include, exclude)
+        if visibility is None:
+            yield from read(store, None if i else include, None if i else exclude)
+            return
+        visible, _ = visibility
+        if not visible:
+            return
         for row in read(store, None if i else include, None if i else exclude):
-            eid = row[1]
-            if self._is_overlay_blocked(i, eid):
-                continue
-            if matching_ids is not None and eid not in matching_ids:
-                continue
-            yield row
+            if row[1] in visible:
+                yield row
 
     def iter_names(
         self,
@@ -400,8 +435,10 @@ class MergingCompositeStore(EntityStore):
     def _visible_relation_endpoints(
         self, ids: set[str], *, allow_external: bool
     ) -> set[str]:
-        # Relation sources are local. Targets may be supplied by another domain
-        # or an unloaded module, so only targets known to be blocked are hidden.
+        # An endpoint is visible when a base or a non-blocked overlay holds it.
+        # With allow_external, an endpoint no store holds is accepted too, since
+        # another domain or an unloaded module may supply it. Only endpoints
+        # known to be blocked are hidden.
         if allow_external and self._base_entity_ids is None:
             return ids
         visible = ids & (self._base_entity_ids or set())
@@ -431,19 +468,46 @@ class MergingCompositeStore(EntityStore):
     ) -> list[str]:
         if not self._visible_relation_endpoints({anchor}, allow_external=reverse):
             return []
-        # Keep the first occurrence's order and the last visible edge's
-        # validity. An expired replacement must still shadow an active edge.
-        active_by_id: dict[str, bool] = {}
+        # An endpoint outside this view is accepted on the authority of the
+        # layer that wrote the edge. A restricted overlay may only link
+        # entities visible here, so its other edges are dropped before they
+        # can shadow another layer's edge.
+        anchor_strict: bool | None = None
+        edges: list[tuple[int, list[str], set[str] | None]] = []
         for i, store in enumerate(self._stores):
             if not reverse and self._is_overlay_blocked(i, anchor):
                 continue
+            if reverse and self._is_restricted(i):
+                if anchor_strict is None:
+                    anchor_strict = bool(
+                        self._visible_relation_endpoints({anchor}, allow_external=False)
+                    )
+                if not anchor_strict:
+                    continue
             ids = read_all(store)
             if not ids:
                 continue
             active = set(read_active(store)) if read_active is not None else None
+            edges.append((i, ids, active))
+        strict_targets: set[str] = set()
+        if not reverse:
+            restricted_targets = {
+                eid for i, ids, _ in edges if self._is_restricted(i) for eid in ids
+            }
+            if restricted_targets:
+                strict_targets = self._visible_relation_endpoints(
+                    restricted_targets, allow_external=False
+                )
+        # Keep the first occurrence's order and the last visible edge's
+        # validity. An expired replacement must still shadow an active edge.
+        active_by_id: dict[str, bool] = {}
+        for i, ids, active in edges:
             for eid in ids:
-                if not reverse or not self._is_overlay_blocked(i, eid):
-                    active_by_id[eid] = active is None or eid in active
+                if reverse and self._is_overlay_blocked(i, eid):
+                    continue
+                if not reverse and self._is_restricted(i) and eid not in strict_targets:
+                    continue
+                active_by_id[eid] = active is None or eid in active
         visible = self._visible_relation_endpoints(
             {eid for eid, active in active_by_id.items() if active},
             allow_external=not reverse,
@@ -544,55 +608,38 @@ class MergingCompositeStore(EntityStore):
         fallback: Callable[[EntityStore, int], list[_SearchHit]] | None,
         overlays: bool,
     ) -> list[_SearchHit]:
-        """Collect up to ``limit`` visible hits from the base or overlay stores."""
+        """Collect up to ``limit`` visible hits from the base or overlay stores.
+
+        Each store is read once, at ``limit`` plus the number of rows it can
+        hide, so its page holds ``limit`` visible hits whenever it has them.
+        """
         results: list[_SearchHit] = []
         seen: set[str] = set()
         for i, store in enumerate(self._stores):
             if (self._overlay_policies[i] is not None) != overlays:
                 continue
-            previous_count = len(results)
-            initial_size = limit - previous_count
-            size = initial_size
-            use_fallback = False
-            rejected: set[str] = set()
-            while size > 0:
-                if use_fallback and fallback is not None:
-                    page = fallback(store, size)
-                else:
-                    page = read(store, size, None if i else type_prefixes)
-                candidates = {
-                    eid
-                    for eid, _, _ in page
-                    if eid not in seen
-                    and eid not in rejected
-                    and not self._is_overlay_blocked(i, eid)
-                }
-                if i and type_prefixes:
-                    matching_ids = self._ids_with_type(candidates, type_prefixes)
-                    rejected.update(candidates - matching_ids)
-                    candidates = matching_ids
-                for hit in page:
-                    eid = hit[0]
-                    if eid not in candidates or eid in seen:
-                        continue
-                    seen.add(eid)
-                    results.append(hit)
-                    if len(results) >= limit:
-                        return results
-                if len(page) >= size:
-                    size *= 2
-                elif (
-                    page
-                    and fallback is not None
-                    and not use_fallback
-                    and len(results) == previous_count
-                ):
-                    # No visible phrase hit survived. Try SQLite's reordered
-                    # token match, which an otherwise matching phrase suppresses.
-                    use_fallback = True
-                    size = initial_size
-                else:
-                    break
+            visibility = self._overlay_visible_ids(i, type_prefixes)
+            visible: frozenset[str] | None = None
+            size = limit
+            if visibility is not None:
+                visible, hidden = visibility
+                if not visible:
+                    continue
+                size += hidden
+
+            page = read(store, size, None if i else type_prefixes)
+            hits = _visible_hits(page, visible)
+            if page and not hits and fallback is not None:
+                # Every phrase hit is hidden. Try SQLite's reordered token
+                # match, which an otherwise matching phrase suppresses.
+                hits = _visible_hits(fallback(store, size), visible)
+            for hit in hits:
+                if hit[0] in seen:
+                    continue
+                seen.add(hit[0])
+                results.append(hit)
+                if len(results) >= limit:
+                    return results
         return results
 
     def code_systems(self) -> frozenset[str]:

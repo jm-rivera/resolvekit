@@ -101,8 +101,18 @@ def _typed_key(value: Any) -> Any:
         data = frozenset(_typed_key(item) for item in value)
     elif isinstance(value, (list, tuple)):
         data = tuple(_typed_key(item) for item in value)
+    elif callable(getattr(value, "tolist", None)):
+        # numpy arrays and scalars: key as the plain list they convert to.
+        data = _typed_key(value.tolist())
     else:
-        data = value
+        try:
+            hash(value)
+        except TypeError:
+            # The value lives for the whole call, so its id cannot be reused
+            # by another cell.
+            data = ("unhashable", id(value))
+        else:
+            data = value
     return type(value), data
 
 

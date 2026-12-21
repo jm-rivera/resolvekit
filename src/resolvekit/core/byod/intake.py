@@ -320,6 +320,14 @@ class RecordSchema:
 
         # Validate the name column(s) exist. A typo here otherwise surfaces far
         # downstream as an opaque "canonical_name is required for minting".
+        mapped_name = (columns or {}).get("name")
+        if avail and mapped_name is not None and mapped_name not in avail:
+            # A linking schema tolerates an absent name column, but one the
+            # caller mapped explicitly must exist.
+            raise ValueError(
+                f"name column {mapped_name!r} not found in records. "
+                f"Available columns: {sorted(avail)}"
+            )
         if link_on is not None:
             # A literal ``name`` column follows a remapped one and precedes the
             # fallback columns that name a row without either.

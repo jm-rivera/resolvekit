@@ -142,15 +142,6 @@ def test_same_size_and_time_replacement_changes_base_identity(tmp_path, base, re
         read(base, layer)
 
 
-def test_loaded_base_order_is_part_of_verified_ancestry(tmp_path, base):
-    second = _write_pack(tmp_path / "second", "geo.second", {"geo/DEU": "Germany"})
-    layer = _overlay(tmp_path / "a", {}, bases=(base, second))
-    with _read_public(base, second, layer):
-        pass
-    with pytest.raises(OverlayConstraintError, match="base"):
-        _read_public(second, base, layer)
-
-
 def test_standalone_base_mapping_must_match_loaded_module_ids(tmp_path, base):
     second = _write_pack(tmp_path / "second", "geo.second", {"geo/DEU": "Germany"})
     layer = _overlay(tmp_path / "a", {}, bases=(base, second))

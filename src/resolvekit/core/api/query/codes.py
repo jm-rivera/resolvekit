@@ -83,18 +83,24 @@ class CodeLookup:
             if domains is None
             else domains & runner.available_packs
         )
-        matches: dict[str, tuple[str | None, str]] = {}
-        for pack in packs or [None]:
-            scope = frozenset({pack}) if pack is not None else domains
-            _, ids = lookup_exact_code(
-                system,
-                value,
-                normalize=partial(runner.normalize_code_value, pack_filter=scope),
-                lookup=partial(runner.lookup_code, pack_filter=scope),
-                deadline=deadline,
-            )
-            for entity_id in ids:
-                matches.setdefault(entity_id, (pack, entity_id))
+        # A stored short CIK stays authoritative across packs: the padded
+        # fallback runs only when no pack holds the key as given.
+        for pad in (False, True) if system == "sec:cik" else (True,):
+            matches: dict[str, tuple[str | None, str]] = {}
+            for pack in packs or [None]:
+                scope = frozenset({pack}) if pack is not None else domains
+                _, ids = lookup_exact_code(
+                    system,
+                    value,
+                    normalize=partial(runner.normalize_code_value, pack_filter=scope),
+                    lookup=partial(runner.lookup_code, pack_filter=scope),
+                    deadline=deadline,
+                    pad=pad,
+                )
+                for entity_id in ids:
+                    matches.setdefault(entity_id, (pack, entity_id))
+            if matches:
+                break
         return [matches[entity_id] for entity_id in sorted(matches)], False
 
     def resolve(

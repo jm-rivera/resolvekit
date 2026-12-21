@@ -264,6 +264,7 @@ class PipelineRunner:
         *,
         pack_filter: frozenset[str] | None,
         deadline: float | None,
+        pad: bool = True,
     ) -> tuple[list[tuple[str | None, str]], bool]:
         if pack_filter is not None and self._pack_id not in pack_filter:
             return [], False
@@ -274,6 +275,7 @@ class PipelineRunner:
             normalize=self._code_normalizer.normalize_code,
             lookup=store.lookup_code,
             deadline=deadline,
+            pad=pad,
         )
         if not ids or not self._constraints:
             return [(self._pack_id, entity_id) for entity_id in ids], False

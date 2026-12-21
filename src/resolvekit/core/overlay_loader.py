@@ -15,6 +15,7 @@ from resolvekit.core.datapack import (
     DataPackLoader,
     DataPackMetadata,
     LoadedDataPack,
+    PackContent,
 )
 from resolvekit.core.errors import (
     IncompatibleFeatureSchemaError,
@@ -266,6 +267,10 @@ def is_legacy_byod(metadata: DataPackMetadata) -> bool:
     )
 
 
+def _by_module_id(content: PackContent) -> str:
+    return content.module_id
+
+
 def _validate_verified(
     overlay: LoadedDataPack,
     metadata: ByodOverlayMetadata,
@@ -274,9 +279,12 @@ def _validate_verified(
     visible_packs: Sequence[LoadedDataPack],
 ) -> None:
     module_id = overlay.module_id
-    if metadata.base != tuple(pack.content for pack in bases):
+    # Base order carries no precedence, so the same set matches in any order.
+    if sorted(metadata.base, key=_by_module_id) != sorted(
+        (pack.content for pack in bases), key=_by_module_id
+    ):
         raise OverlayConstraintError(
-            f"Overlay {module_id!r} does not match the ordered base content."
+            f"Overlay {module_id!r} does not match its recorded base modules."
         )
     if metadata.parents and metadata.parents != tuple(pack.content for pack in prior):
         raise OverlayConstraintError(

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import weakref
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Literal
@@ -372,7 +373,8 @@ class ResolutionResult(BaseModel):
         """Explain the original decision, replaying ordinary queries with tracing.
 
         Overrides, invalid input, explicit code lookups, and errors use their
-        recorded outcome. Ordinary queries replay with the original options.
+        recorded outcome. Ordinary queries replay with the original options,
+        except that a timed call replays without a time budget.
         A bulk display value selected by ``on_ambiguous="best"`` explains the
         underlying ambiguous decision.
 
@@ -388,7 +390,8 @@ class ResolutionResult(BaseModel):
         Raises:
             ExplainNotAvailableError: When the result is detached (no live
                 resolver back-ref).  Construct via a live resolver to obtain
-                an explainable result.
+                an explainable result. Also raised when the replay reaches a
+                different decision.
         """
         from resolvekit.core.errors_base import ExplainNotAvailableError
         from resolvekit.core.explain.scorecard import Verbosity as _Verbosity
@@ -419,7 +422,10 @@ class ResolutionResult(BaseModel):
 
         options: dict[str, Any] = {}
         if self._resolve_timeout is not None:
-            options["timeout"] = self._resolve_timeout
+            # The traced replay is slower than the original call, so it runs
+            # unbounded. An infinite budget also overrides the resolver's
+            # default timeout.
+            options["timeout"] = math.inf
         explained = resolver.resolve_explained(
             self.query_text,
             domain=list(self._resolve_domain)

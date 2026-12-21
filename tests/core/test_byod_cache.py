@@ -168,7 +168,7 @@ def test_augment_checks_parent_generation_after_reopen(
             return original_reopen(**kwargs)
 
         monkeypatch.setattr(Resolver, "from_datapacks", classmethod(reopen))
-        with pytest.raises(OverlayConstraintError, match="ordered base content"):
+        with pytest.raises(OverlayConstraintError, match="recorded base modules"):
             base.augment(
                 [{"sku": "CF17", "alias": "Sunbird"}],
                 link_on=["sku"],

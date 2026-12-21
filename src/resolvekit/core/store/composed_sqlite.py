@@ -26,7 +26,7 @@ from uuid import uuid4
 from resolvekit.core.config import get_cache_dir
 from resolvekit.core.datapack import LoadedDataPack
 from resolvekit.core.errors import ModuleConflictError
-from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
+from resolvekit.core.sqlite_snapshot import FileGeneration, SQLiteSnapshot
 from resolvekit.core.store.sqlite import SQLiteEntityStore, SQLiteTuning
 from resolvekit.core.store.sqlite_helpers import (
     attached_db,
@@ -123,15 +123,32 @@ def _cache_path_for_key(cache_key: str) -> Path:
 
 
 def _cached_snapshot(cache_path: Path) -> SQLiteSnapshot | None:
-    """Distinguish a missing or corrupt entry from a transient open failure."""
+    """Distinguish a missing or corrupt entry from a transient open failure.
+
+    The manifest records the file generation it was written for. While that
+    generation holds, its digest is trusted without reading the database.
+    """
     try:
         manifest = json.loads(
             cache_path.with_name("cache.json").read_text(encoding="utf-8")
         )
-        snapshot = SQLiteSnapshot.capture(cache_path)
     except (FileNotFoundError, json.JSONDecodeError, UnicodeDecodeError):
         return None
-    if manifest != {"key": cache_path.parent.name, "sqlite": snapshot.digest}:
+    if not isinstance(manifest, dict) or manifest.get("key") != cache_path.parent.name:
+        return None
+    recorded = manifest.get("sqlite")
+    recorded_generation = manifest.get("generation")
+
+    def manifest_digest(path: Path, generation: FileGeneration) -> str | None:
+        if isinstance(recorded, str) and recorded_generation == list(generation):
+            return recorded
+        return None
+
+    try:
+        snapshot = SQLiteSnapshot.capture(cache_path, known_digest=manifest_digest)
+    except FileNotFoundError:
+        return None
+    if snapshot.digest != recorded:
         return None
     return snapshot
 
@@ -228,15 +245,20 @@ def _quarantine_corrupt_entry(cache_path: Path) -> None:
         lock.execute("BEGIN IMMEDIATE")
         # The previous publisher may have finished while we built the replacement.
         # Only move a confirmed invalid, inactive cache. Preserve it for inspection.
-        if not directory.is_dir() or any(
-            sidecar.stat().st_size for sidecar in directory.glob("entities.sqlite-*")
-        ):
+        # A file where the entry directory belongs is invalid too.
+        if not directory.exists():
             return
-        try:
-            if _cached_snapshot(cache_path) is not None:
+        if directory.is_dir():
+            if any(
+                sidecar.stat().st_size
+                for sidecar in directory.glob("entities.sqlite-*")
+            ):
                 return
-        except ValueError:
-            return  # Snapshot changed during verification.
+            try:
+                if _cached_snapshot(cache_path) is not None:
+                    return
+            except ValueError:
+                return  # Snapshot changed during verification.
         backup = directory.with_suffix(f".invalid-{uuid4().hex}")
         _rename_entry(directory, backup)
         logger.warning("Moved corrupt composition cache to %s", backup)
@@ -257,13 +279,16 @@ def _write_to_cache_atomically(
         staged_db = staging_dir / cache_path.name
         shutil.copyfile(src_db_path, staged_db)
         snapshot = SQLiteSnapshot.capture(staged_db)
-        (staging_dir / "cache.json").write_text(
-            json.dumps({"key": final_dir.name, "sqlite": snapshot.digest}),
-            encoding="utf-8",
-        )
+        # Renaming the staging directory keeps the database's own generation.
+        manifest = {
+            "key": final_dir.name,
+            "sqlite": snapshot.digest,
+            "generation": list(snapshot.generation),
+        }
+        (staging_dir / "cache.json").write_text(json.dumps(manifest), encoding="utf-8")
         for pack in loaded_packs:
             pack.assert_unchanged()
-        if final_dir.is_dir():
+        if os.path.lexists(final_dir):
             try:
                 _quarantine_corrupt_entry(cache_path)
             except sqlite3.Error as exc:

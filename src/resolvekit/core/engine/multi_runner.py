@@ -295,23 +295,31 @@ class MultiPackRunner:
         pack_filter: frozenset[str] | None,
         deadline: float | None,
     ) -> tuple[list[tuple[str | None, str]], bool]:
-        matches: dict[str, tuple[str | None, str]] = {}
-        filtered = False
-        for pack_id, runner in sorted(self._runners.items()):
-            if pack_filter is not None and pack_id not in pack_filter:
-                continue
-            if system not in runner.available_code_systems:
-                continue
-            hits, pack_filtered = runner._exact_code_matches(
-                system,
-                value,
-                context,
-                pack_filter=pack_filter,
-                deadline=deadline,
-            )
-            filtered |= pack_filtered
-            for hit in hits:
-                matches.setdefault(hit[1], hit)
+        candidates = [
+            runner
+            for pack_id, runner in sorted(self._runners.items())
+            if (pack_filter is None or pack_id in pack_filter)
+            and system in runner.available_code_systems
+        ]
+        # A stored short CIK stays authoritative across packs: the padded
+        # fallback runs only when no pack holds the key as given.
+        for pad in (False, True) if system == "sec:cik" else (True,):
+            matches: dict[str, tuple[str | None, str]] = {}
+            filtered = False
+            for runner in candidates:
+                hits, pack_filtered = runner._exact_code_matches(
+                    system,
+                    value,
+                    context,
+                    pack_filter=pack_filter,
+                    deadline=deadline,
+                    pad=pad,
+                )
+                filtered |= pack_filtered
+                for hit in hits:
+                    matches.setdefault(hit[1], hit)
+            if matches or filtered:
+                break
         return [matches[entity_id] for entity_id in sorted(matches)], filtered
 
     def resolve(
@@ -1061,8 +1069,10 @@ class MultiPackRunner:
             domain: Domain pack ID (e.g. ``"geo"`` or ``"org"``).
 
         Raises:
-            ValueError: If no store is found for the given domain.
+            ValueError: If *domain* is empty or no store is found for it.
         """
+        if not domain:
+            raise ValueError("store_for_domain requires a non-empty domain pack ID")
         if domain in self._stores:
             return self._stores[domain]
         if domain not in self._packs:
