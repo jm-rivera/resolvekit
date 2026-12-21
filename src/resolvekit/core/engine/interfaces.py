@@ -58,6 +58,7 @@ class PipelineResult:
     result: ResolutionResult
     candidates: list[Candidate] | None = None
     pack_id: str | None = None
+    pack_normalizations: tuple[tuple[str, str], ...] | None = None
 
 
 _TIMEOUT_RESULT = ResolutionResult(
@@ -398,6 +399,15 @@ class Constraint(ABC):
     def name(self) -> str:
         """Unique name for this constraint."""
         ...
+
+    def retrieval_scope(self, context: ResolutionContext) -> bool | None:
+        """Whether this constraint is an active, evidence-independent hard filter.
+
+        Return ``True`` only for an ID-based filter whose result and outcomes can
+        be reused on the eventual candidate. ``False`` declares a constraint that
+        is inactive, soft, or drops only duplicates of a kept candidate. The default leaves extension constraints in scoring.
+        """
+        return None
 
     @abstractmethod
     def apply(

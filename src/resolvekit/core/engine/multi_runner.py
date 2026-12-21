@@ -74,6 +74,8 @@ class MultiPackRunner:
         pack_normalizers: dict[str, TextNormalizer] | None = None,
         pack_code_normalizers: dict[str, Normalizer] | None = None,
         source_cleanup: ExitStack | None = None,
+        *,
+        use_prepared_normalization: bool = False,
     ) -> None:
         """Initialize MultiPackRunner.
 
@@ -97,7 +99,8 @@ class MultiPackRunner:
         self._stores = stores
         self._trace = trace_sink or NullTraceSink()
         self._budget = budget_per_pack
-        self._pack_normalizers = pack_normalizers or {}
+        self.pack_normalizers = pack_normalizers if pack_normalizers is not None else {}
+        self._use_prepared_normalization = use_prepared_normalization
         self._pack_code_normalizers: dict[str, Normalizer] = pack_code_normalizers or {}
         self._confidence_bands: dict[str, ConfidenceBand] = {}
 
@@ -407,6 +410,7 @@ class MultiPackRunner:
             results: dict[str, ResolutionResult] = {}
             candidates_by_pack: dict[str, list[Candidate]] = {}
             failures: list[tuple[str, tuple[ReasonCode, ...]]] = []
+            pack_normalizations: list[tuple[str, str]] = []
 
             for pack_id in decision.target_packs:
                 if deadline is not None and time.monotonic() >= deadline:
@@ -425,22 +429,32 @@ class MultiPackRunner:
                     )
                     continue
 
-                # Re-normalize query for this pack if pack-specific normalizer exists
                 pack_query = query
-                if pack_id in self._pack_normalizers:
+                normalizer = self.pack_normalizers.get(pack_id)
+                if normalizer is not None:
+                    surface = (
+                        query.normalized.normalized
+                        if self._use_prepared_normalization
+                        else query.raw_text
+                    )
                     try:
-                        normalized = self._pack_normalizers[
-                            pack_id
-                        ].normalize_with_original(query.raw_text)
+                        normalized = normalizer.normalize_with_original(surface)
                     except NormalizationError:
-                        # The pack's normalizer emptied the input (e.g. a
-                        # punctuation-only query like '.'): unmatchable in
-                        # this pack, not a pipeline error.
                         continue
-                    pack_query = Query(
-                        raw_text=query.raw_text,
-                        normalized=normalized,
-                        domains=query.domains,
+                    if normalized.original != query.raw_text:
+                        normalized = normalized.model_copy(
+                            update={"original": query.raw_text}
+                        )
+                    pack_query = query.model_copy(update={"normalized": normalized})
+                matched_key = pack_query.normalized.normalized
+                pack_normalizations.append((pack_id, matched_key))
+                if type(trace) is not NullTraceSink:
+                    trace.emit(
+                        TraceEvent(
+                            event_type=EventType.QUERY_NORMALIZED,
+                            source=pack_id,
+                            data={"normalized_text": matched_key},
+                        )
                     )
 
                 runner = self._runners[pack_id]
@@ -473,6 +487,7 @@ class MultiPackRunner:
                 result=merged_result,
                 candidates=winning_candidates,
                 pack_id=winning_pack_id,
+                pack_normalizations=tuple(pack_normalizations),
             )
 
         except Exception as e:
@@ -554,9 +569,9 @@ class MultiPackRunner:
             # Re-normalize the query for this pack when a pack-specific
             # normalizer is registered (mirrors the resolve loop).
             pack_query_norm = query_norm
-            if pack_id in self._pack_normalizers:
+            if pack_id in self.pack_normalizers:
                 try:
-                    pack_query_norm = self._pack_normalizers[pack_id].normalize(
+                    pack_query_norm = self.pack_normalizers[pack_id].normalize(
                         query_norm
                     )
                 except NormalizationError:
@@ -718,29 +733,43 @@ class MultiPackRunner:
         Returns:
             Tuple of (best result or AMBIGUOUS, winning pack_id or None)
         """
-        incomplete = self._merge_incomplete_evidence(successful_results, context)
-        if incomplete is not None:
-            return incomplete, None
-
-        resolved_results = [
-            (pack_id, r)
-            for pack_id, r in successful_results.items()
-            if r.status == ResolutionStatus.RESOLVED
+        contenders = [
+            (pack_id, result)
+            for pack_id, result in successful_results.items()
+            if result.status in (ResolutionStatus.RESOLVED, ResolutionStatus.AMBIGUOUS)
         ]
+        if not contenders:
+            pack_id = min(successful_results)
+            return successful_results[pack_id], pack_id
+        if len(contenders) == 1:
+            pack_id, result = contenders[0]
+            return result, pack_id
+        ranked = sorted(contenders, key=self._result_sort_key)
+        if any(
+            ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in result.reasons
+            for _, result in ranked
+        ):
+            merged = self._build_ambiguous_result(ranked, context)
+            return merged.model_copy(
+                update={
+                    "reasons": (
+                        ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE,
+                        *merged.reasons,
+                    )
+                }
+            ), None
 
         # A user's exact alias can be a homonym of a code in another domain.
         # Do not let the confidence calibration silently choose between the
         # two. Shipped aliases are curated against shipped codes, so they
         # leave the code result alone.
-        for code_pack, code in resolved_results:
-            if code.match_tier != MatchTier.EXACT_CODE:
+        for code_pack, code in ranked:
+            if not code.is_resolved or code.match_tier != MatchTier.EXACT_CODE:
                 continue
             conflicts = [
                 (pack, result)
-                for pack, result in successful_results.items()
+                for pack, result in ranked
                 if pack != code_pack
-                and result.status
-                in (ResolutionStatus.RESOLVED, ResolutionStatus.AMBIGUOUS)
                 and any(
                     candidate.entity_id != code.entity_id
                     and candidate.match_tier == MatchTier.EXACT_NAME
@@ -755,63 +784,35 @@ class MultiPackRunner:
                     [(code_pack, code), *conflicts], context
                 ), None
 
-        if not resolved_results:
-            return self._find_best_non_resolved(successful_results, context)
-
-        if len(resolved_results) == 1:
-            pack_id, result = resolved_results[0]
-            # If any other pack is AMBIGUOUS and its top candidate normalizes
-            # at or above the RESOLVED pack's normalized confidence, the query
-            # is genuinely cross-domain ambiguous (e.g. "Republic of China"
-            # resolves as a geo entity in both packs but the org match is a
-            # containment hit on a longer name).  Merge them as AMBIGUOUS so
-            # the caller sees all candidates rather than the weaker org hit.
-            ambiguous_results = [
-                (apid, ar)
-                for apid, ar in successful_results.items()
-                if ar.status == ResolutionStatus.AMBIGUOUS and ar.candidates
-            ]
-            resolved_norm = self._normalize_confidence(
-                pack_id, result.confidence or 0.0
-            )
-            for apid, ar in ambiguous_results:
-                top_amb_conf = ar.candidates[0].confidence or 0.0
-                if self._normalize_confidence(apid, top_amb_conf) >= resolved_norm:
-                    all_results = [*resolved_results, (apid, ar)]
-                    return self._build_ambiguous_result(all_results, context), None
-            return result, pack_id
-
-        return self._compare_resolved_results(resolved_results, context)
-
-    def _merge_incomplete_evidence(
-        self,
-        successful_results: dict[str, ResolutionResult],
-        context: ResolutionContext,
-    ) -> ResolutionResult | None:
-        """Keep incomplete evidence ambiguous across every contending pack."""
-        incomplete = [
-            (pack_id, result)
-            for pack_id, result in successful_results.items()
-            if ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in result.reasons
-        ]
-        if not incomplete:
-            return None
-        contenders = [
-            (pack_id, result)
-            for pack_id, result in successful_results.items()
-            if result.status in (ResolutionStatus.RESOLVED, ResolutionStatus.AMBIGUOUS)
-        ]
-        if len(contenders) == 1:
-            return incomplete[0][1]
-        merged = self._build_ambiguous_result(contenders, context)
-        return merged.model_copy(
-            update={
-                "reasons": (
-                    ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE,
-                    *merged.reasons,
+        leading = ranked[0]
+        pack_id, result = leading
+        tier, confidence, _ = self._result_sort_key(leading)
+        competing = [leading]
+        exact_tiers = {MatchTier.EXACT_CODE, MatchTier.EXACT_NAME}
+        for item in ranked[1:]:
+            _, other = item
+            other_tier, other_confidence, _ = self._result_sort_key(item)
+            if (
+                result.match_tier in exact_tiers
+                and other.match_tier in exact_tiers
+                and tier != other_tier
+                and (
+                    (result.is_ambiguous and other.is_resolved)
+                    or (other.is_ambiguous and other_confidence <= confidence)
                 )
-            }
-        )
+            ):
+                # Preserve a viable exact name across a stronger exact-code
+                # ambiguity, or a stronger-scored exact-name ambiguity. Within
+                # one tier, the usual confidence gap excludes weak contenders.
+                competing.append(item)
+            elif (
+                tier == other_tier
+                and other_confidence - confidence < CROSS_PACK_AMBIGUITY_GAP
+            ):
+                competing.append(item)
+        if len(competing) == 1:
+            return result, pack_id
+        return self._build_ambiguous_result(competing, context), None
 
     def _has_user_alias_hit(self, pack_id: str, candidate: CandidateSummary) -> bool:
         """Return whether *candidate* matched on an alias that is user data."""
@@ -822,45 +823,6 @@ class MultiPackRunner:
             and candidate.entity_id in store.lookup_user_name_exact(e.matched_value)
             for e in candidate.top_evidence
         )
-
-    def _find_best_non_resolved(
-        self,
-        successful_results: dict[str, ResolutionResult],
-        context: ResolutionContext,
-    ) -> tuple[ResolutionResult, str | None]:
-        """Find best result when no pack resolved successfully.
-
-        Status priority: AMBIGUOUS > NO_MATCH > any other.
-
-        Args:
-            successful_results: Results from packs that didn't error
-
-        Returns:
-            Tuple of (best non-resolved result, pack_id or None for AMBIGUOUS)
-        """
-        # Prefer AMBIGUOUS over NO_MATCH (user can see options)
-        status_priority = (ResolutionStatus.AMBIGUOUS, ResolutionStatus.NO_MATCH)
-
-        ambiguous_results = [
-            (pack_id, result)
-            for pack_id, result in successful_results.items()
-            if result.status == ResolutionStatus.AMBIGUOUS
-        ]
-        if len(ambiguous_results) > 1:
-            return self._build_ambiguous_result(ambiguous_results, context), None
-
-        for status in status_priority:
-            for pack_id, result in successful_results.items():
-                if result.status == status:
-                    # For AMBIGUOUS, pack_id is None (cross-pack)
-                    return (
-                        result,
-                        None if status == ResolutionStatus.AMBIGUOUS else pack_id,
-                    )
-
-        # Fallback to first available result
-        first_pack_id = next(iter(successful_results.keys()))
-        return successful_results[first_pack_id], first_pack_id
 
     def _normalize_confidence(self, pack_id: str, raw_confidence: float) -> float:
         """Normalize pack-specific confidence to a comparable scale using declared bands."""
@@ -887,48 +849,26 @@ class MultiPackRunner:
             return raw_confidence * (0.3 / band.low_confidence_floor)
         return 0.0
 
-    def _result_sort_key(self, item: tuple[str, ResolutionResult]) -> tuple[int, float]:
-        """Sort key for results: tier-first, then normalized confidence."""
+    def _result_sort_key(
+        self, item: tuple[str, ResolutionResult]
+    ) -> tuple[int, float, str]:
+        """Order strongest tiers and normalized confidence first, with stable pack ties."""
         pack_id, result = item
+        confidence = result.confidence
+        if confidence is None and result.is_ambiguous:
+            confidence = max(
+                (
+                    candidate.confidence or 0.0
+                    for candidate in result.candidates
+                    if candidate.match_tier == result.match_tier
+                ),
+                default=0.0,
+            )
         return (
-            match_tier_rank(result.match_tier),
-            self._normalize_confidence(pack_id, result.confidence or 0.0),
+            -match_tier_rank(result.match_tier),
+            -self._normalize_confidence(pack_id, confidence or 0.0),
+            pack_id,
         )
-
-    def _compare_resolved_results(
-        self,
-        resolved_results: list[tuple[str, ResolutionResult]],
-        context: ResolutionContext,
-    ) -> tuple[ResolutionResult, str | None]:
-        """Compare multiple resolved results and return best or AMBIGUOUS.
-
-        Args:
-            resolved_results: List of (pack_id, result) tuples for resolved packs
-
-        Returns:
-            Tuple of (best result or AMBIGUOUS, winning pack_id or None)
-        """
-        ranked_results = sorted(
-            resolved_results, key=self._result_sort_key, reverse=True
-        )
-        top_pack_id, top_result = ranked_results[0]
-        runner_up_pack_id, runner_up_result = ranked_results[1]
-
-        top_tier_rank = match_tier_rank(top_result.match_tier)
-        runner_up_tier_rank = match_tier_rank(runner_up_result.match_tier)
-        if top_tier_rank > runner_up_tier_rank:
-            return top_result, top_pack_id
-
-        top_confidence = self._normalize_confidence(
-            top_pack_id, top_result.confidence or 0.0
-        )
-        runner_up_confidence = self._normalize_confidence(
-            runner_up_pack_id, runner_up_result.confidence or 0.0
-        )
-        if (top_confidence - runner_up_confidence) < CROSS_PACK_AMBIGUITY_GAP:
-            return self._build_ambiguous_result(ranked_results, context), None
-
-        return top_result, top_pack_id
 
     def _build_ambiguous_result(
         self,
@@ -946,9 +886,7 @@ class MultiPackRunner:
         Returns:
             AMBIGUOUS result with interleaved candidates
         """
-        sorted_results = sorted(
-            resolved_results, key=self._result_sort_key, reverse=True
-        )
+        sorted_results = sorted(resolved_results, key=self._result_sort_key)
 
         # Interleave candidates round-robin style
         interleaved = list(

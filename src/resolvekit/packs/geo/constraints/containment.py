@@ -30,6 +30,9 @@ class GeoContainmentConstraint(Constraint):
     def name(self) -> str:
         return "geo_containment_constraint"
 
+    def retrieval_scope(self, context: ResolutionContext) -> bool:
+        return bool(context.parent_ids or context.country)
+
     def apply(
         self,
         query: Query,

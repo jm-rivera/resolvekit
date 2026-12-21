@@ -26,6 +26,7 @@ from resolvekit.core.explain.events import EventType, TraceEvent
 from resolvekit.core.model import (
     Candidate,
     CandidateEvidence,
+    ConstraintOutcome,
     GenerationContext,
     MatchTier,
     Query,
@@ -55,6 +56,7 @@ def run_primary_sources(
     deadline: float | None = None,
     eligible_ids: frozenset[str] | None = None,
     retain_eligible: Callable[[list[str]], list[str]] | None = None,
+    defer_stops: bool = False,
 ) -> bool:
     """Run sources that don't need existing candidates.
 
@@ -82,7 +84,7 @@ def run_primary_sources(
             break
         if source.requires_existing_candidates:
             continue
-        if should_skip_source(source, all_evidence):
+        if not defer_stops and should_skip_source(source, all_evidence):
             continue
         ctx = GenerationContext(
             query=query,
@@ -99,9 +101,24 @@ def run_primary_sources(
         incomplete |= ctx.incomplete
         if eligible_ids is not None:
             evidence_list = [ev for ev in evidence_list if ev.entity_id in eligible_ids]
+        # Extension sources may supply evidence without consuming the optional
+        # pre-cap callback. Such evidence is still checked before a stop.
+        if retain_eligible is not None and evidence_list:
+            ids = list(dict.fromkeys(ev.entity_id for ev in evidence_list))
+            eligible = set(retain_eligible(ids))
+            # A capped source which did not push the scope into its lookup
+            # may have eligible owners beyond its visible retrieval window.
+            if len(evidence_list) >= budget and len(eligible) < len(ids):
+                incomplete = True
+            evidence_list = [ev for ev in evidence_list if ev.entity_id in eligible]
         accumulate_evidence(evidence_list, all_evidence)
 
-        if should_stop_generation(source.name, all_evidence, config=config):
+        if (
+            not defer_stops
+            and not incomplete
+            and evidence_list
+            and should_stop_generation(source.name, all_evidence, config=config)
+        ):
             break
     return incomplete
 
@@ -179,6 +196,95 @@ def run_reranker_sources(
         add_evidence_to_candidates(evidence_list, candidates)
 
 
+def _scope_candidate(entity_id: str) -> Candidate:
+    # Only constraints that explicitly depend on entity IDs use these placeholders.
+    return Candidate.model_construct(entity_id=entity_id, constraint_outcomes=[])
+
+
+def retrieval_scope(constraint: Constraint, context: ResolutionContext) -> bool | None:
+    scope_check = getattr(constraint, "retrieval_scope", None)
+    return scope_check(context) if scope_check is not None else None
+
+
+class RetrievalScope:
+    """Evaluate built-in hard rules once per queried owner, including recovery."""
+
+    def __init__(
+        self,
+        query: Query,
+        context: ResolutionContext,
+        store: EntityStore,
+        trace: TraceSink,
+        constraints: list[Constraint],
+        deadline: float | None = None,
+    ) -> None:
+        self.query = query
+        self.context = context
+        self.store = store
+        self.trace = trace
+        self.deadline = deadline
+        self.filters: list[Constraint] = []
+        self._checked: dict[int, dict[str, tuple[bool, list[ConstraintOutcome]]]] = {}
+        self.has_unchecked = False
+        self.filtered = False
+        for constraint in constraints:
+            scope = retrieval_scope(constraint, context)
+            if scope is True:
+                self.filters.append(constraint)
+                self._checked[id(constraint)] = {}
+            elif scope is None:
+                self.has_unchecked = True
+
+    def _verdicts(
+        self, constraint: Constraint, entity_ids: list[str]
+    ) -> dict[str, tuple[bool, list[ConstraintOutcome]]]:
+        cached = self._checked[id(constraint)]
+        pending = list(dict.fromkeys(eid for eid in entity_ids if eid not in cached))
+        if pending:
+            scoped = [_scope_candidate(eid) for eid in pending]
+            retained = constraint.apply(
+                self.query, self.context, scoped, self.store, self.trace
+            )
+            allowed = {candidate.entity_id for candidate in retained}
+            cached.update(
+                (
+                    candidate.entity_id,
+                    (candidate.entity_id in allowed, candidate.constraint_outcomes),
+                )
+                for candidate in scoped
+            )
+            self.filtered |= len(allowed) < len(scoped)
+        return cached
+
+    def retain(self, entity_ids: list[str]) -> list[str]:
+        for constraint in self.filters:
+            if not entity_ids or (
+                self.deadline is not None and time.monotonic() >= self.deadline
+            ):
+                break
+            verdicts = self._verdicts(constraint, entity_ids)
+            entity_ids = [eid for eid in entity_ids if verdicts[eid][0]]
+        return entity_ids
+
+    def apply(
+        self, constraint: Constraint, candidates: list[Candidate]
+    ) -> list[Candidate]:
+        if id(constraint) not in self._checked:
+            return constraint.apply(
+                self.query, self.context, candidates, self.store, self.trace
+            )
+        verdicts = self._verdicts(
+            constraint, [candidate.entity_id for candidate in candidates]
+        )
+        eligible = []
+        for candidate in candidates:
+            allowed, outcomes = verdicts[candidate.entity_id]
+            candidate.constraint_outcomes.extend(outcomes)
+            if allowed:
+                eligible.append(candidate)
+        return eligible
+
+
 def apply_constraints(
     query: Query,
     context: ResolutionContext,
@@ -188,6 +294,7 @@ def apply_constraints(
     constraints: list[Constraint],
     store: EntityStore,
     deadline: float | None = None,
+    scope: RetrievalScope | None = None,
 ) -> list[Candidate]:
     """Apply all constraints to filter candidates.
 
@@ -206,12 +313,16 @@ def apply_constraints(
     for constraint in constraints:
         if deadline is not None and time.monotonic() >= deadline:
             break
-        candidates = constraint.apply(
-            query=query,
-            context=context,
-            candidates=candidates,
-            store=store,
-            trace=trace,
+        candidates = (
+            scope.apply(constraint, candidates)
+            if scope is not None
+            else constraint.apply(
+                query=query,
+                context=context,
+                candidates=candidates,
+                store=store,
+                trace=trace,
+            )
         )
 
     return candidates

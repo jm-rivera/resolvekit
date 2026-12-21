@@ -27,6 +27,9 @@ class ParentOrgConstraint(Constraint):
     def name(self) -> str:
         return "org_parent_constraint"
 
+    def retrieval_scope(self, context: ResolutionContext) -> bool:
+        return self._hard and bool(context.parent_ids)
+
     def apply(
         self,
         query: Query,

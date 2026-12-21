@@ -100,6 +100,11 @@ class PipelineRunner:
         self._store = store
         self._sources = sources or []
         self._constraints = constraints or []
+        empty_context = ResolutionContext()
+        self._has_unchecked_scope = any(
+            _stages.retrieval_scope(constraint, empty_context) is None
+            for constraint in self._constraints
+        )
         self._feature_extractor = feature_extractor
         self._scorer = scorer
         self._decision_policy = decision_policy
@@ -765,6 +770,19 @@ class PipelineRunner:
         trace = trace_sink or self._trace
 
         probabilities: dict[str, float] | None = None
+        scope = None
+        if self._constraints and (
+            self._has_unchecked_scope
+            or context.entity_types
+            or context.as_of
+            or context.parent_ids
+            or context.country
+            or context.attributes
+        ):
+            scope = _stages.RetrievalScope(
+                query, context, store, trace, self._constraints, deadline
+            )
+        retain_eligible = scope.retain if scope is not None and scope.filters else None
 
         # Helper to wrap result in PipelineResult
         def _make_result(
@@ -775,6 +793,8 @@ class PipelineRunner:
                 final_candidates=final_candidates,
                 context=context,
                 query=query,
+                retain_eligible=retain_eligible,
+                unchecked_scope=scope is not None and scope.has_unchecked,
             )
             if (
                 enriched_result.is_ambiguous
@@ -828,6 +848,8 @@ class PipelineRunner:
                 budget=budget,
                 config=config,
                 deadline=deadline,
+                retain_eligible=retain_eligible,
+                defer_stops=scope is not None and scope.has_unchecked,
             )
 
             if deadline is not None and time.monotonic() >= deadline:
@@ -848,7 +870,11 @@ class PipelineRunner:
                     if incomplete
                     else ResolutionResult(
                         status=ResolutionStatus.NO_MATCH,
-                        reasons=(ReasonCode.NO_CANDIDATES,),
+                        reasons=(
+                            ReasonCode.FILTERED_BY_CONSTRAINT
+                            if scope is not None and scope.filtered
+                            else ReasonCode.NO_CANDIDATES,
+                        ),
                     )
                 )
 
@@ -881,6 +907,7 @@ class PipelineRunner:
                 constraints=constraints,
                 store=store,
                 deadline=deadline,
+                scope=scope,
             )
             if not candidates:
                 return _make_result(
@@ -986,6 +1013,9 @@ class PipelineRunner:
         final_candidates: list[Candidate] | None,
         context: ResolutionContext,
         query: Query | None = None,
+        *,
+        retain_eligible: Callable[[list[str]], list[str]] | None = None,
+        unchecked_scope: bool = False,
     ) -> ResolutionResult:
         """Attach user-facing metadata to a pipeline result.
 
@@ -999,6 +1029,8 @@ class PipelineRunner:
             context=context,
             query=query,
             derive_hints_fn=self._derive_refinement_hints,
+            retain_eligible=retain_eligible,
+            unchecked_scope=unchecked_scope,
         )
 
     def _derive_refinement_hints(
