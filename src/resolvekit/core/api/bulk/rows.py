@@ -55,10 +55,29 @@ from resolvekit.core.model.result import ReasonCode
 from resolvekit.core.util.lookup_input import coerce_lookup_input
 
 
-def _closest_match(value: str, choices: tuple[str, ...]) -> str | None:
-    """Return the closest match to *value* from *choices*, or None."""
-    matches = difflib.get_close_matches(value, choices, n=1, cutoff=0.6)
-    return matches[0] if matches else None
+def _invalid_policy(name: str, value: str, choices: tuple[str, ...]) -> ValueError:
+    matches = (
+        difflib.get_close_matches(value, choices, n=1, cutoff=0.6)
+        if isinstance(value, str)
+        else []
+    )
+    hint = f"; did you mean {matches[0]!r}?" if matches else ""
+    expected = ", ".join(map(repr, choices))
+    return ValueError(
+        f"{name}={value!r} is not valid; expected one of {expected}{hint}"
+    )
+
+
+def _validate_row_policies(
+    *, on_error: str, on_ambiguous: str, on_missing: str = "auto"
+) -> None:
+    """Check policy names before capturing inputs or building lazy expressions."""
+    if on_error not in {"raise", "null", "keep"}:
+        raise _invalid_policy("on_error", on_error, ("raise", "null", "keep"))
+    if on_ambiguous not in {"raise", "null", "best"}:
+        raise _invalid_policy("on_ambiguous", on_ambiguous, ("raise", "null", "best"))
+    if on_missing not in {"raise", "null", "auto"}:
+        raise _invalid_policy("on_missing", on_missing, ("raise", "null", "auto"))
 
 
 def _context_has_per_row_value(context: Any) -> bool:
@@ -521,27 +540,9 @@ def _bulk_dispatch(
             f"output={output!r} is not valid; "
             "expected one of 'series', 'record', 'frame'"
         )
-    if on_error not in {"raise", "null", "keep"}:
-        _did_you_mean = _closest_match(on_error, ("raise", "null", "keep"))
-        raise ValueError(
-            f"on_error={on_error!r} is not valid; "
-            f"expected one of 'raise', 'null', 'keep'"
-            + (f"; did you mean {_did_you_mean!r}?" if _did_you_mean else "")
-        )
-    if on_ambiguous not in {"raise", "null", "best"}:
-        _did_you_mean = _closest_match(on_ambiguous, ("raise", "null", "best"))
-        raise ValueError(
-            f"on_ambiguous={on_ambiguous!r} is not valid; "
-            f"expected one of 'raise', 'null', 'best'"
-            + (f"; did you mean {_did_you_mean!r}?" if _did_you_mean else "")
-        )
-    if on_missing not in {"raise", "null", "auto"}:
-        _did_you_mean = _closest_match(on_missing, ("raise", "null", "auto"))
-        raise ValueError(
-            f"on_missing={on_missing!r} is not valid; "
-            f"expected one of 'raise', 'null', 'auto'"
-            + (f"; did you mean {_did_you_mean!r}?" if _did_you_mean else "")
-        )
+    _validate_row_policies(
+        on_error=on_error, on_ambiguous=on_ambiguous, on_missing=on_missing
+    )
 
     batch = _capture_input(values)
 
