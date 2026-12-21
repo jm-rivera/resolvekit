@@ -29,6 +29,7 @@ from resolvekit.core.model.result import (
     ResolutionResult,
     ResolutionStatus,
 )
+from tests.bulk_stub import mock_resolver as _mock_resolver_with_entity
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -62,33 +63,6 @@ def _make_entity(entity_id: str = "country/COD", iso3: str = "COD") -> MagicMock
     )
 
 
-def _mock_resolver_with_entity(
-    results_by_text: dict[str, ResolutionResult],
-    entities_by_id: dict[str, object] | None = None,
-) -> MagicMock:
-    """Build a mock resolver; entities_by_id feeds get_entity."""
-    from resolvekit.core.model.result import ResolutionResultList
-
-    entities_by_id = entities_by_id or {}
-    resolver = MagicMock()
-    resolver._routing_mode = None
-    resolver._runner.available_packs = frozenset({"geo"})
-    resolver._runner.get_entity.side_effect = entities_by_id.get
-
-    def _resolve_many_internal(
-        texts, *, domain=None, context=None, include_entity=False, timeout=None
-    ):
-        return ResolutionResultList(
-            [
-                results_by_text.get(t, _make_result(ResolutionStatus.NO_MATCH, None))
-                for t in texts
-            ]
-        )
-
-    resolver._resolve_many_internal.side_effect = _resolve_many_internal
-    return resolver
-
-
 def _dispatch(resolver: MagicMock, values: list, **kwargs) -> object:
     return _bulk_dispatch(
         resolver=resolver,
@@ -111,40 +85,26 @@ def _dispatch(resolver: MagicMock, values: list, **kwargs) -> object:
 
 
 def test_crosswalk_short_circuits_resolution():
-    """Values in the crosswalk never reach _resolve_many_internal or code_lookup.
+    """Values in the crosswalk never reach the row resolver.
 
     Mixed batch: one crosswalked value ("Congo") + one normal ("France").
     Only "France" reaches the resolver.
     """
-    from resolvekit.core.model.result import ResolutionResultList
 
-    call_log: list[list[str]] = []
-
-    def _resolve_many_internal(
-        texts, *, domain=None, context=None, include_entity=False, timeout=None
-    ):
-        call_log.append(list(texts))
-        fra_entity = _make_entity("country/FRA", "FRA")
-        fra_result = _make_result(entity_id="country/FRA").model_copy(
-            update={"entity": fra_entity}
-        )
-        return ResolutionResultList([fra_result for _ in texts])
-
-    cod_entity = _make_entity("country/COD", "COD")
-    resolver = MagicMock()
-    resolver._routing_mode = None
-    resolver._runner.available_packs = frozenset({"geo"})
-    resolver._runner.get_entity.side_effect = lambda eid: (
-        cod_entity if eid == "country/COD" else None
+    france = _make_result(entity_id="country/FRA").model_copy(
+        update={"entity": _make_entity("country/FRA", "FRA")}
     )
-    resolver._resolve_many_internal.side_effect = _resolve_many_internal
+    resolver = _mock_resolver_with_entity(
+        {"France": france}, {"country/COD": _make_entity("country/COD", "COD")}
+    )
 
     cw = Crosswalk.from_dict({"Congo": "country/COD"})
     _dispatch(resolver, ["Congo", "France"], to="iso3", crosswalk=cw)
 
     # Only "France" reached the resolver — "Congo" was short-circuited.
-    assert len(call_log) == 1
-    assert call_log[0] == ["France"]
+    assert [call.args[0] for call in resolver._resolve_inner.call_args_list] == [
+        "France"
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -226,15 +186,13 @@ def test_crosswalk_ignore_bypasses_not_found_raise():
 def test_crosswalk_bypasses_code_detection():
     """A value that looks like a code but is in the crosswalk uses the crosswalk."""
     cod_entity = _make_entity("country/COD", "COD")
-    # "COD" looks like a code; if code-detection ran, it would go via _code_lookup.
     # With crosswalk, it should resolve to country/COD (the crosswalk's entity).
     resolver = _mock_resolver_with_entity(
         results_by_text={},
         entities_by_id={"country/COD": cod_entity},
     )
-    resolver._code_lookup = MagicMock()
-    resolver._code_lookup.resolve_or_lookup.side_effect = AssertionError(
-        "code_lookup should not have been called"
+    resolver._resolve_inner.side_effect = AssertionError(
+        "crosswalk should bypass row lookup"
     )
 
     cw = Crosswalk.from_dict({"COD": "country/COD"})
@@ -243,7 +201,7 @@ def test_crosswalk_bypasses_code_detection():
     assert isinstance(result, BulkResult)
     assert result.source[0].status == ResolutionStatus.RESOLVED
     assert result.source[0].entity_id == "country/COD"
-    resolver._code_lookup.resolve_or_lookup.assert_not_called()
+    resolver._resolve_inner.assert_not_called()
 
 
 # ---------------------------------------------------------------------------
@@ -258,9 +216,8 @@ def test_crosswalk_bypasses_from_system():
         results_by_text={},
         entities_by_id={"country/COD": cod_entity},
     )
-    resolver._code_lookup = MagicMock()
-    resolver._code_lookup.resolve_or_lookup.side_effect = AssertionError(
-        "code_lookup should not have been called for crosswalked value"
+    resolver._resolve_inner.side_effect = AssertionError(
+        "crosswalk should bypass row lookup"
     )
 
     cw = Crosswalk.from_dict({"Congo": "country/COD"})
@@ -291,33 +248,13 @@ def test_crosswalk_bypasses_from_system():
 
 def test_crosswalk_absent_value_follows_normal_policy():
     """Values absent from the crosswalk resolve normally via the resolver."""
-    from resolvekit.core.model.result import ResolutionResultList
 
-    cod_entity = _make_entity("country/COD", "COD")
-    fra_entity = _make_entity("country/FRA", "FRA")
-
-    def _resolve_many_internal(
-        texts, *, domain=None, context=None, include_entity=False, timeout=None
-    ):
-        results = []
-        for t in texts:
-            if t == "France":
-                results.append(
-                    _make_result(entity_id="country/FRA").model_copy(
-                        update={"entity": fra_entity}
-                    )
-                )
-            else:
-                results.append(_make_result(ResolutionStatus.NO_MATCH, None))
-        return ResolutionResultList(results)
-
-    resolver = MagicMock()
-    resolver._routing_mode = None
-    resolver._runner.available_packs = frozenset({"geo"})
-    resolver._runner.get_entity.side_effect = lambda eid: (
-        cod_entity if eid == "country/COD" else None
+    france = _make_result(entity_id="country/FRA").model_copy(
+        update={"entity": _make_entity("country/FRA", "FRA")}
     )
-    resolver._resolve_many_internal.side_effect = _resolve_many_internal
+    resolver = _mock_resolver_with_entity(
+        {"France": france}, {"country/COD": _make_entity("country/COD", "COD")}
+    )
 
     # Partial crosswalk: Congo is crosswalked, France is not.
     cw = Crosswalk.from_dict({"Congo": "country/COD"})

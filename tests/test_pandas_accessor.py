@@ -151,13 +151,15 @@ def test_resolve_valid_call_still_works():
 
 
 def test_resolve_on_error_null_returns_none_rows():
-    """resolve(on_error='null') must suppress per-row errors and return None."""
+    """Row errors can return null while configuration errors still raise."""
     import resolvekit.pandas  # noqa: F401
+    from resolvekit.core.errors import UnknownCodeSystemError
 
-    s = pd.Series(["France"])
-    result = s.resolvekit.resolve(to="iso3", from_system="bad_sys", on_error="null")
-    assert isinstance(result, pd.Series)
-    assert result.tolist() == [None]
+    s = pd.Series(["France", True], dtype=object)
+    result = s.resolvekit.resolve(to="iso3", on_error="null")
+    assert result.tolist() == ["FRA", None]
+    with pytest.raises(UnknownCodeSystemError, match="bad_sys"):
+        s.resolvekit.resolve(to="iso3", from_system="bad_sys", on_error="null")
 
 
 def test_bulk_on_error_default_is_raise():

@@ -1,0 +1,51 @@
+"""Literal code keys shared by resolution and catalogue linking."""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable
+
+
+def check_deadline(deadline: float | None) -> None:
+    if deadline is not None and time.monotonic() >= deadline:
+        raise TimeoutError("resolution deadline exceeded")
+
+
+def iso_numeric_lookup_value(value: str) -> str:
+    return (value.lstrip("0") or "0") if value.isascii() and value.isdigit() else value
+
+
+def padded_cik(system: str, key: str) -> str | None:
+    """Return the ten-digit filing form of a short numeric ``sec:cik`` key."""
+    if system == "sec:cik" and len(key) < 10 and key.isascii() and key.isdigit():
+        return key.zfill(10)
+    return None
+
+
+def lookup_exact_code(
+    system: str,
+    value: str,
+    *,
+    normalize: Callable[[str, str], str],
+    lookup: Callable[[str, str], list[str]],
+    deadline: float | None = None,
+) -> tuple[str, list[str]]:
+    """Return the normalized value and distinct IDs in one catalogue."""
+    check_deadline(deadline)
+    normalized = normalize(system, value)
+    if not normalized:
+        return normalized, []
+    keys = (normalized,)
+    if system == "iso_numeric" and normalized.isascii() and normalized.isdigit():
+        canonical = iso_numeric_lookup_value(normalized)
+        keys = tuple(dict.fromkeys((canonical, canonical.zfill(3), normalized)))
+    matches: dict[str, None] = {}
+    for key in keys:
+        check_deadline(deadline)
+        matches.update(dict.fromkeys(lookup(system, key)))
+        check_deadline(deadline)
+    # A stored short CIK stays authoritative; the padded form is a fallback.
+    if not matches and (padded := padded_cik(system, normalized)):
+        matches.update(dict.fromkeys(lookup(system, padded)))
+        check_deadline(deadline)
+    return normalized, list(matches)

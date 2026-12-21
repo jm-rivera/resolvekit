@@ -1,4 +1,4 @@
-"""Verify QueryPreparer, CodeLookup, and BatchResolver depend on the
+"""Verify QueryPreparer and BatchResolver depend on the
 ResolverBackend protocol and construct without importing the Resolver facade.
 """
 
@@ -11,7 +11,6 @@ from typing import Any
 import pytest
 
 from resolvekit.core.api.batch import BatchResolver
-from resolvekit.core.api.code_lookup import CodeLookup, looks_like_code
 from resolvekit.core.api.query_prep import QueryPreparer
 from resolvekit.core.engine import PipelineResult, RoutingMode
 from resolvekit.core.model import (
@@ -224,119 +223,6 @@ class TestQueryPreparer:
                     f"query_prep imported api.resolver ({name})"
                 )
         _ = mod  # used
-
-
-# ---------------------------------------------------------------------------
-# CodeLookup
-# ---------------------------------------------------------------------------
-
-
-class TestCodeLookup:
-    def _make(self) -> tuple[CodeLookup, _StubRunner]:
-        runner = _StubRunner()
-        return CodeLookup(runner=runner), runner
-
-    def test_looks_like_code_iso2(self) -> None:
-        assert looks_like_code("US")
-        assert looks_like_code("DE")
-
-    def test_looks_like_code_iso3(self) -> None:
-        assert looks_like_code("USA")
-        assert looks_like_code("DEU")
-
-    def test_looks_like_code_numeric(self) -> None:
-        assert looks_like_code("840")
-
-    def test_looks_like_code_dcid(self) -> None:
-        assert looks_like_code("country/USA")
-
-    def test_not_looks_like_code_free_text(self) -> None:
-        assert not looks_like_code("United States")
-
-    def test_looks_like_code_lowercase_alpha(self) -> None:
-        # Lowercase 2-3 letter alpha routes to code lookup — see
-        # ``looks_like_code`` docstring on the few iso2/word collisions.
-        assert looks_like_code("us")
-        assert looks_like_code("usa")
-
-    def test_sorted_code_systems_priority(self) -> None:
-        lookup, _ = self._make()
-        systems = lookup.sorted_code_systems()
-        # iso2 and iso3 should appear before numeric
-        assert systems.index("iso2") < systems.index("numeric")
-        assert systems.index("iso3") < systems.index("numeric")
-
-    def test_make_code_resolved_result(self) -> None:
-        lookup, _ = self._make()
-
-        # Use a dummy weakref — the ref target doesn't need to be alive for this test
-        class _Sentinel:
-            pass
-
-        sentinel = _Sentinel()
-        ref: weakref.ref = weakref.ref(sentinel)  # type: ignore[type-arg]
-
-        result = lookup.make_code_resolved_result(ref, "country/USA", None, "US")
-        assert result.status == ResolutionStatus.RESOLVED
-        assert result.entity_id == "country/USA"
-        assert result.query_text == "US"
-        assert ReasonCode.EXACT_CODE_MATCH in result.reasons
-        assert result._explainer is ref
-
-    def test_resolve_or_lookup_explicit_from_system(self) -> None:
-        lookup, _ = self._make()
-
-        class _Sentinel:
-            pass
-
-        sentinel = _Sentinel()
-        ref: weakref.ref = weakref.ref(sentinel)  # type: ignore[type-arg]
-
-        def _noop_inner(*args: object, **kwargs: object) -> ResolutionResult:
-            return ResolutionResult(status=ResolutionStatus.NO_MATCH)
-
-        result = lookup.resolve_or_lookup(
-            "US",
-            explainer_ref=ref,
-            from_system="iso2",
-            resolve_inner_fn=_noop_inner,
-        )
-        assert result.status == ResolutionStatus.RESOLVED
-        assert result.entity_id == "country/USA"
-
-    def test_resolve_or_lookup_falls_through_to_inner(self) -> None:
-        """Non-code text falls through to resolve_inner_fn."""
-        lookup, _ = self._make()
-
-        class _Sentinel:
-            pass
-
-        sentinel = _Sentinel()
-        ref: weakref.ref = weakref.ref(sentinel)  # type: ignore[type-arg]
-
-        called: list[str] = []
-
-        def _inner(text: str, **kwargs: object) -> ResolutionResult:
-            called.append(text)
-            return ResolutionResult(status=ResolutionStatus.NO_MATCH)
-
-        lookup.resolve_or_lookup(
-            "United States",
-            explainer_ref=ref,
-            resolve_inner_fn=_inner,
-        )
-        assert called == ["United States"]
-
-    def test_no_resolver_import_in_code_lookup(self) -> None:
-        """CodeLookup must not import from api/resolver.py at module level."""
-        import resolvekit.core.api.code_lookup as mod
-
-        src = getattr(mod, "__file__", "")
-        # If code_lookup.py imported resolver.py, we'd see circular issues
-        # at construction; the test just verifies construction works without Resolver.
-        lookup = CodeLookup(runner=_StubRunner())
-        assert lookup is not None
-        _ = src
 
 
 # ---------------------------------------------------------------------------

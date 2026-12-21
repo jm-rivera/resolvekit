@@ -9,13 +9,13 @@ from __future__ import annotations
 
 import pickle
 from typing import Any
-from unittest.mock import MagicMock
 
 import pytest
 
 from resolvekit.core.api.bulk import _bulk_dispatch, _detect_input_kind
 from resolvekit.core.model.bulk_result import BulkResult
 from resolvekit.core.model.result import ReasonCode, ResolutionResult, ResolutionStatus
+from tests.bulk_stub import mock_resolver as _mock_resolver
 
 # ---------------------------------------------------------------------------
 # Shared mock helpers
@@ -39,24 +39,6 @@ def _make_no_match(query: str = "n/a") -> ResolutionResult:
         reasons=[ReasonCode.NO_CANDIDATES],
         query_text=query,
     )
-
-
-def _mock_resolver(results_by_text: dict[str, ResolutionResult]) -> MagicMock:
-    from resolvekit.core.model.result import ResolutionResultList
-
-    resolver = MagicMock()
-    resolver._routing_mode = None
-    resolver._runner.available_packs = frozenset({"geo"})
-
-    def _resolve_many_internal(
-        texts, *, domain=None, context=None, include_entity=False, timeout=None
-    ):
-        return ResolutionResultList(
-            [results_by_text.get(t, _make_no_match(t)) for t in texts]
-        )
-
-    resolver._resolve_many_internal.side_effect = _resolve_many_internal
-    return resolver
 
 
 def _dispatch(
@@ -130,23 +112,10 @@ class TestFinding22PandasNone:
     def test_none_preserved_not_nan(self) -> None:
         """Unresolved rows in pandas output must be None, not NaN."""
         pd = pytest.importorskip("pandas")
-        resolver = _mock_resolver({"France": _make_resolved(entity_id="country/FRA")})
-        # Patch dispatch_pivot to return the entity_id string for "iso3"
-        from unittest.mock import patch
+        from resolvekit import Resolver
 
-        def fake_pivot(entity: Any, to: str) -> str | None:
-            if to == "iso3":
-                return "FRA"
-            return None
-
-        from resolvekit.core.api import bulk as bulk_mod
-
-        with patch.object(bulk_mod, "dispatch_pivot", side_effect=fake_pivot):
-            series = _dispatch(
-                resolver,
-                pd.Series(["France", "n/a"]),
-                to="iso3",
-            )
+        with Resolver.from_modules(module_ids=["geo.countries"]) as resolver:
+            series = resolver.bulk(values=pd.Series(["France", "n/a"]), to="iso3")
 
         assert isinstance(series, pd.Series)
         assert series.dtype == object

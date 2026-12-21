@@ -1,9 +1,8 @@
 """Perf test: bulk() code-input fast path vs full name-resolution.
 
 This is an informational micro-benchmark — not enforced as a hard CI gate.
-Compares the cost of resolving ISO 2-letter codes (which hit the
-``_looks_like_code`` short-circuit) vs resolving country names (which go
-through the full FTS/fuzzy pipeline).
+Compares the cost of resolving declared ISO 2-letter codes with resolving
+country names using the pack pipeline.
 
 Note: the resolver's LRU query cache is disabled for this benchmark so that
 name-resolution times reflect actual pipeline cost rather than cache hits.
@@ -85,7 +84,7 @@ def test_bulk_code_input_speedup() -> None:
             output="series",
             domain=None,
             context=None,
-            from_system=None,
+            from_system="iso2",
             not_found="null",
             on_error="null",
             on_ambiguous="null",

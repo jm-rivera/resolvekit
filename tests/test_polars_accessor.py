@@ -144,16 +144,30 @@ def test_resolve_bad_on_ambiguous_raises_value_error():
 
 
 def test_resolve_on_error_null_returns_none_rows():
-    """resolve(on_error='null') must suppress per-row errors and return None."""
+    """Row errors can return null while configuration errors still raise."""
     import resolvekit.polars  # noqa: F401
+    from resolvekit.core.errors import UnknownCodeSystemError
 
-    df = pl.DataFrame({"country": ["France"]})
+    df = pl.DataFrame({"country": [True]})
     result = df.with_columns(
-        pl.col("country")
-        .resolvekit.resolve(to="iso3", from_system="bad_sys", on_error="null")
-        .alias("out")
+        pl.col("country").resolvekit.resolve(to="iso3", on_error="null").alias("out")
     )
     assert result["out"].to_list() == [None]
+    with pytest.raises(UnknownCodeSystemError, match="bad_sys"):
+        pl.col("country").resolvekit.resolve(
+            to="iso3", from_system="bad_sys", on_error="null"
+        )
+
+
+def test_resolve_on_error_keep_preserves_expression_string_dtype():
+    import resolvekit.polars  # noqa: F401
+
+    df = pl.DataFrame({"country": [True]})
+    result = df.with_columns(
+        pl.col("country").resolvekit.resolve(to="iso3", on_error="keep").alias("out")
+    )
+    assert result["out"].dtype == pl.String
+    assert result["out"].to_list() == ["True"]
 
 
 def test_resolve_on_error_default_is_raise():

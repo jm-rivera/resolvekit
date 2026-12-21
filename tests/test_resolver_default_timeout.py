@@ -64,7 +64,14 @@ def test_resolver_resolve_uses_default_timeout() -> None:
     calls: list[float | None] = []
 
     def spy(
-        text, *, normalized_domain, context, include_entity, timeout, _self_ref=None
+        text,
+        *,
+        normalized_domain,
+        context,
+        include_entity,
+        timeout,
+        _self_ref=None,
+        deadline=None,
     ):
         calls.append(timeout)
         from resolvekit.core.model.result import (
@@ -88,7 +95,14 @@ def test_resolver_resolve_per_call_timeout_overrides_default() -> None:
     calls: list[float | None] = []
 
     def spy(
-        text, *, normalized_domain, context, include_entity, timeout, _self_ref=None
+        text,
+        *,
+        normalized_domain,
+        context,
+        include_entity,
+        timeout,
+        _self_ref=None,
+        deadline=None,
     ):
         calls.append(timeout)
         from resolvekit.core.model.result import (

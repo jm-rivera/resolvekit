@@ -9,7 +9,7 @@ Covers:
 - _cache_key equal for two structurally-equal ResolutionContext objects
   (regression: old id() behavior intentionally changed — content-based keying)
 - Per-row context does not thrash: two rows, two contexts, both correct
-- _dedup_pairs deduplicates by (text, ctx._cache_key()), not by id()
+- Bulk deduplicates by value and typed context content
 
 Pandas and polars paths are tested for basic per-row disambiguation parity.
 """
@@ -21,7 +21,6 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from resolvekit.core.api.bulk import _dedup_pairs
 from resolvekit.core.api.cache import _QueryCache
 from resolvekit.core.model import ResolutionContext, ResolutionResult, ResolutionStatus
 from resolvekit.core.model.result import ReasonCode
@@ -139,72 +138,6 @@ class TestQueryCacheContentKey:
 
 
 # ---------------------------------------------------------------------------
-# _dedup_pairs
-# ---------------------------------------------------------------------------
-
-
-class TestDedupPairs:
-    def test_identical_pairs_deduplicated(self) -> None:
-        ctx_fr = ResolutionContext(country="FR")
-        items = ["Paris", "Paris", "Paris"]
-        contexts = [ctx_fr, ctx_fr, ctx_fr]
-
-        pairs, indexer = _dedup_pairs(items, contexts)
-        assert len(pairs) == 1
-        assert indexer == [0, 0, 0]
-
-    def test_same_text_different_context_not_deduplicated(self) -> None:
-        ctx_fr = ResolutionContext(country="FR")
-        ctx_us = ResolutionContext(country="US")
-        items = ["Paris", "Paris"]
-        contexts = [ctx_fr, ctx_us]
-
-        pairs, indexer = _dedup_pairs(items, contexts)
-        assert len(pairs) == 2
-        assert indexer == [0, 1]
-
-    def test_structurally_equal_contexts_deduplicate(self) -> None:
-        # Two distinct object instances, same content — must share the same pair slot.
-        ctx_a = ResolutionContext(country="FR")
-        ctx_b = ResolutionContext(country="FR")
-        items = ["Paris", "Paris"]
-        contexts = [ctx_a, ctx_b]
-
-        pairs, indexer = _dedup_pairs(items, contexts)
-        assert len(pairs) == 1
-        assert indexer == [0, 0]
-
-    def test_null_items_produce_none_indexer(self) -> None:
-        items = [None, "Paris", None]
-        contexts = [None, ResolutionContext(country="FR"), None]
-
-        pairs, indexer = _dedup_pairs(items, contexts)
-        assert len(pairs) == 1
-        assert indexer[0] is None
-        assert indexer[1] == 0
-        assert indexer[2] is None
-
-    def test_none_context_deduplicates(self) -> None:
-        items = ["US", "US"]
-        contexts = [None, None]
-
-        pairs, indexer = _dedup_pairs(items, contexts)
-        assert len(pairs) == 1
-        assert indexer == [0, 0]
-
-    def test_preserves_insertion_order(self) -> None:
-        ctx_fr = ResolutionContext(country="FR")
-        ctx_de = ResolutionContext(country="DE")
-        items = ["Paris", "Berlin", "Paris"]
-        contexts = [ctx_fr, ctx_de, ctx_fr]
-
-        pairs, indexer = _dedup_pairs(items, contexts)
-        assert pairs[0] == ("Paris", ctx_fr)
-        assert pairs[1] == ("Berlin", ctx_de)
-        assert indexer == [0, 1, 0]
-
-
-# ---------------------------------------------------------------------------
 # _bulk_dispatch — per-row context with mocked resolver
 # ---------------------------------------------------------------------------
 
@@ -212,32 +145,20 @@ class TestDedupPairs:
 def _make_mock_resolver(
     results_by_pair: dict[tuple[str, str | None], ResolutionResult] | None = None,
 ) -> Any:
-    """Build a minimal mock resolver that records _resolve_many_internal calls."""
+    """Build a minimal mock resolver that records distinct typed rows."""
     resolver = MagicMock()
     resolver._runner.available_packs = frozenset()
-    call_log: list[tuple[list[str], list[Any]]] = []
+    resolver._lookup_timeout.return_value = None
+    call_log: list[tuple[str, ResolutionContext | None]] = []
 
-    def _resolve_many(texts, *, domain=None, context=None, include_entity=False):
-        if context is None:
-            ctxs = [None] * len(texts)
-        elif isinstance(context, ResolutionContext):
-            ctxs = [context] * len(texts)
-        else:
-            ctxs = list(context)
-
-        call_log.append((list(texts), list(ctxs)))
-
+    def _resolve_inner(text, *, context=None, **options):
+        call_log.append((text, context))
         if results_by_pair is None:
-            return [_resolved() for _ in texts]
+            return _resolved()
+        country = context.country if context is not None else None
+        return results_by_pair.get((text, country), _no_match())
 
-        out = []
-        for text, ctx in zip(texts, ctxs, strict=True):
-            country = ctx.country if ctx is not None else None
-            key = (text, country)
-            out.append(results_by_pair.get(key, _no_match()))
-        return out
-
-    resolver._resolve_many_internal = _resolve_many
+    resolver._resolve_inner = _resolve_inner
     resolver._call_log = call_log
     return resolver
 
@@ -309,9 +230,10 @@ class TestBulkDispatchPerRowContext:
             on_error="null",
             on_ambiguous="null",
         )
-        assert len(resolver._call_log) == 1
-        call_texts, _call_ctxs = resolver._call_log[0]
-        assert len(call_texts) == 2
+        assert [(text, context.country) for text, context in resolver._call_log] == [
+            ("Paris", "FR"),
+            ("Paris", "US"),
+        ]
 
     def test_per_row_context_length_mismatch_raises(self) -> None:
         from resolvekit.core.api.bulk import _bulk_dispatch
@@ -373,13 +295,12 @@ class TestBulkDispatchPerRowContext:
         )
         assert len(result.values) == 2
         # Each row context must carry both country and entity_types.
-        _, call_ctxs = resolver._call_log[0]
-        for ctx in call_ctxs:
+        for _, ctx in resolver._call_log:
             assert ctx.country == "FR"
             assert ctx.entity_types == frozenset({"geo.city"})
 
     def test_scalar_set_value_does_not_crash_dedup_signature(self) -> None:
-        """Scalar set broadcast values (e.g. entity_types) can be dedup'd by string form."""
+        """Scalar set broadcast values (e.g. entity_types) get a typed deduplication key."""
         from resolvekit.core.api.bulk import _bulk_dispatch
 
         resolver = _make_mock_resolver()
@@ -402,7 +323,7 @@ class TestBulkDispatchPerRowContext:
         assert len(result.values) == 2
 
     def test_scalar_dict_attributes_does_not_crash_dedup_signature(self) -> None:
-        """Scalar dict broadcast values (e.g. attributes) can be dedup'd by string form."""
+        """Scalar dict broadcast values (e.g. attributes) get a typed deduplication key."""
         from resolvekit.core.api.bulk import _bulk_dispatch
 
         resolver = _make_mock_resolver()

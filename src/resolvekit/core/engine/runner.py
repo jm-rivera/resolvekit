@@ -8,6 +8,7 @@ import traceback
 from collections import OrderedDict, defaultdict
 from collections.abc import Callable
 from datetime import date
+from functools import cached_property
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
@@ -30,6 +31,7 @@ from resolvekit.core.engine.tier_utils import (
 from resolvekit.core.explain import NullTraceSink, TraceSink
 from resolvekit.core.explain.events import EventType, TraceEvent
 from resolvekit.core.linking import BaseNormalizer, Normalizer
+from resolvekit.core.linking.exact_code import check_deadline, lookup_exact_code
 from resolvekit.core.model import (
     Candidate,
     CandidateEvidence,
@@ -41,6 +43,7 @@ from resolvekit.core.model import (
     ResolutionResult,
     ResolutionStatus,
 )
+from resolvekit.core.model.query import NormalizedText
 from resolvekit.core.store import EntityStore
 from resolvekit.core.store.store_view import StoreView
 
@@ -253,6 +256,60 @@ class PipelineRunner:
             system=system, value_norm=value_norm, pack_filter=pack_filter
         )
 
+    def _exact_code_matches(
+        self,
+        system: str,
+        value: str,
+        context: ResolutionContext,
+        *,
+        pack_filter: frozenset[str] | None,
+        deadline: float | None,
+    ) -> tuple[list[tuple[str | None, str]], bool]:
+        if pack_filter is not None and self._pack_id not in pack_filter:
+            return [], False
+        store = self._require_store()
+        normalized, ids = lookup_exact_code(
+            system,
+            value,
+            normalize=self._code_normalizer.normalize_code,
+            lookup=store.lookup_code,
+            deadline=deadline,
+        )
+        if not ids or not self._constraints:
+            return [(self._pack_id, entity_id) for entity_id in ids], False
+
+        query = Query(
+            raw_text=value,
+            normalized=NormalizedText(original=value, normalized=normalized),
+            domains=pack_filter,
+        )
+        candidates = _stages.merge_candidates(
+            {
+                entity_id: [
+                    CandidateEvidence(
+                        entity_id=entity_id,
+                        source_name="explicit_code",
+                        matched_field=f"code.{system}",
+                        matched_value=value,
+                    )
+                ]
+                for entity_id in ids
+            }
+        )
+        candidates = _stages.apply_constraints(
+            query,
+            context,
+            candidates,
+            self._trace,
+            constraints=self._constraints,
+            store=store,
+            deadline=deadline,
+        )
+        check_deadline(deadline)
+        return [
+            (self._pack_id, candidate.entity_id) for candidate in candidates
+        ], not candidates
+
     def _require_store(self) -> EntityStore:
         """Return the configured store or raise if missing."""
         if self._store is None:
@@ -268,7 +325,7 @@ class PipelineRunner:
         """Return the entity type prefixes declared by this pack."""
         return self._type_prefixes
 
-    @property
+    @cached_property
     def available_code_systems(self) -> frozenset[str]:
         """Return all code systems available in this pack's store."""
         return self._view.available_code_systems()

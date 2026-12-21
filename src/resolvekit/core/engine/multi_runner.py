@@ -7,6 +7,7 @@ import time
 import traceback
 from collections.abc import Iterator
 from datetime import date
+from functools import cached_property
 from itertools import islice
 from typing import TYPE_CHECKING, Final, Literal
 
@@ -131,6 +132,7 @@ class MultiPackRunner:
                 budget=self._budget,
                 pack_id=pack_id,
                 candidate_ordering_key=ordering_fn if callable(ordering_fn) else None,
+                code_normalizer=self._pack_code_normalizers.get(pack_id),
                 group_entity_types=group_entity_types,
                 type_prefixes=type_prefixes,
                 country_relation_prefixes=country_relation_prefixes,
@@ -283,6 +285,34 @@ class MultiPackRunner:
         return self._view.lookup_code_attributed(
             system=system, value_norm=value_norm, pack_filter=pack_filter
         )
+
+    def _exact_code_matches(
+        self,
+        system: str,
+        value: str,
+        context: ResolutionContext,
+        *,
+        pack_filter: frozenset[str] | None,
+        deadline: float | None,
+    ) -> tuple[list[tuple[str | None, str]], bool]:
+        matches: dict[str, tuple[str | None, str]] = {}
+        filtered = False
+        for pack_id, runner in sorted(self._runners.items()):
+            if pack_filter is not None and pack_id not in pack_filter:
+                continue
+            if system not in runner.available_code_systems:
+                continue
+            hits, pack_filtered = runner._exact_code_matches(
+                system,
+                value,
+                context,
+                pack_filter=pack_filter,
+                deadline=deadline,
+            )
+            filtered |= pack_filtered
+            for hit in hits:
+                matches.setdefault(hit[1], hit)
+        return [matches[entity_id] for entity_id in sorted(matches)], filtered
 
     def resolve(
         self,
@@ -907,10 +937,12 @@ class MultiPackRunner:
                 types.update(hints.type_prefixes)
         return frozenset(types)
 
-    @property
+    @cached_property
     def available_code_systems(self) -> frozenset[str]:
         """Return all code systems available across loaded stores."""
-        return self._view.available_code_systems()
+        return frozenset().union(
+            *(runner.available_code_systems for runner in self._runners.values())
+        )
 
     @property
     def available_group_types(self) -> frozenset[str]:

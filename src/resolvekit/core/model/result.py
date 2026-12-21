@@ -258,6 +258,9 @@ class ResolutionResult(BaseModel):
     # (deserialized from JSON, constructed in tests, etc.).
     # Typed as Explainer (protocol) so model/ has no import from api/.
     _explainer: weakref.ref[Explainer] | None = PrivateAttr(default=None)
+    # Literal code ties are unranked. Keep the full set for ambiguity errors
+    # while the serializable candidate summary remains bounded.
+    _explicit_candidates: tuple[CandidateSummary, ...] = PrivateAttr(default=())
 
     # Original call options stored so explain() can reproduce the exact resolution.
     # None means "not set" (default options were used).

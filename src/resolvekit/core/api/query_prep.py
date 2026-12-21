@@ -7,6 +7,8 @@ facade.
 
 from __future__ import annotations
 
+import math
+from numbers import Integral, Real
 from typing import TYPE_CHECKING
 
 from resolvekit.core.engine import RoutingMode
@@ -23,6 +25,34 @@ from resolvekit.core.util.normalization import TextNormalizer
 
 if TYPE_CHECKING:
     from resolvekit.core.engine.interfaces import ResolverBackend
+
+
+def _numeric_to_str(value: int | float) -> str:
+    if isinstance(value, float) and math.isfinite(value) and value == int(value):
+        return str(int(value))
+    return str(value)
+
+
+def coerce_lookup_input(value: object) -> str | None:
+    if value is None or isinstance(value, str):
+        return value
+    if not isinstance(value, bool):
+        if isinstance(value, Integral):
+            return _numeric_to_str(int(value))
+        if isinstance(value, Real):
+            number = float(value)
+            if math.isnan(number):
+                return None
+            return _numeric_to_str(number) if number.is_integer() else str(value)
+    if isinstance(value, (list, tuple)) and value:
+        err = TypeError(
+            "resolve() takes a single string; for bulk lookup use rk.bulk(values=[...])"
+        )
+        setattr(err, "hint", "rk.bulk(values=[...])")  # noqa: B010
+        raise err
+    raise TypeError(
+        f"resolve() text must be a str, int, or float; got {type(value).__name__!r}"
+    )
 
 
 def _auto_routing_domain_error() -> str:
@@ -78,6 +108,21 @@ class QueryPreparer:
             return self._pack_normalizers[pack_id].normalize_with_original(text)
         return self._normalizer.normalize_with_original(text)
 
+    def validate_domains(
+        self, domains: frozenset[str] | None, *, explicit_system: bool = False
+    ) -> None:
+        if domains:
+            available_packs = self._runner.available_packs
+            if available_packs:
+                unknown = sorted(domains - available_packs)
+                if unknown:
+                    raise UnknownDomainError(unknown, sorted(available_packs))
+            if self._routing_mode == RoutingMode.AUTO and not explicit_system:
+                raise ValueError(_auto_routing_domain_error())
+
+    def effective_context(self, context: ResolutionContext | None) -> ResolutionContext:
+        return context if context is not None else self._default_context
+
     def prepare_query(
         self,
         text: str,
@@ -92,16 +137,8 @@ class QueryPreparer:
             ValueError: When domains are specified with AUTO routing mode.
             UnknownDomainError: When a domain name is not registered.
         """
-        if self._routing_mode == RoutingMode.AUTO and domains:
-            raise ValueError(_auto_routing_domain_error())
-        if domains:
-            available_packs = self._runner.available_packs
-            if available_packs:
-                unknown = sorted(domains - available_packs)
-                if unknown:
-                    raise UnknownDomainError(unknown, sorted(available_packs))
-
-        effective_context = context if context is not None else self._default_context
+        self.validate_domains(domains)
+        effective_context = self.effective_context(context)
         text = text[: self._max_query_length]
         normalized = self.normalize(text)
 

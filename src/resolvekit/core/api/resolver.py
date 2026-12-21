@@ -2,6 +2,7 @@
 
 import logging
 import threading
+import time
 import weakref
 from collections.abc import Sequence
 from datetime import date, datetime
@@ -24,7 +25,7 @@ if TYPE_CHECKING:
 from resolvekit.core.api._pivot import pivot_entities, validate_scalar_pivot
 from resolvekit.core.api.batch import BatchResolver
 from resolvekit.core.api.cache import _QueryCache
-from resolvekit.core.api.code_lookup import CodeLookup
+from resolvekit.core.api.code_lookup import CodeLookup, code_collision_error
 from resolvekit.core.api.containment_api import ContainmentAPI
 from resolvekit.core.api.context_input import coerce_context
 from resolvekit.core.api.group_api import GroupAPI
@@ -41,12 +42,12 @@ from resolvekit.core.api.output_spec import (
     apply_resolved_output,
     compile_output_spec,
 )
-from resolvekit.core.api.query_prep import QueryPreparer
+from resolvekit.core.api.query_prep import QueryPreparer, coerce_lookup_input
 from resolvekit.core.api.resolve_flow import ResolveFlow
 from resolvekit.core.api.suggest_flow import SuggestFlow
 from resolvekit.core.datapack import DataPackMetadata, LoadedDataPack
 from resolvekit.core.engine import PipelineResult, RoutingMode
-from resolvekit.core.engine.interfaces import ResolverBackend
+from resolvekit.core.engine.interfaces import _TIMEOUT_RESULT, ResolverBackend
 from resolvekit.core.errors import (
     AmbiguousResolutionError,
     EntityNotFoundError,
@@ -59,6 +60,7 @@ from resolvekit.core.explain import (
     Verbosity,
 )
 from resolvekit.core.explain.result_types import ExplainedResolution
+from resolvekit.core.linking.exact_code import check_deadline
 from resolvekit.core.model import (
     CandidateSummary,
     EntityRecord,
@@ -70,7 +72,7 @@ from resolvekit.core.model import (
     ResolutionResultList,
     ResolutionStatus,
 )
-from resolvekit.core.model.entity_attributes import KNOWN_PIVOTS
+from resolvekit.core.model.entity_attributes import KNOWN_PIVOTS, validate_pivot_target
 from resolvekit.core.model.name_grammar import parse_name_grammar
 from resolvekit.core.module_registry import list_available_modules
 from resolvekit.core.store.sqlite import SQLiteTuning
@@ -1579,37 +1581,99 @@ class Resolver:
 
         return pivot_entities(records, to)
 
-    def _resolve_inner_cached_then_hydrate(
+    def _validate_lookup_options(
+        self, domain: str | list[str] | None, from_system: str | None
+    ) -> frozenset[str] | None:
+        if self._closed:
+            raise RuntimeError("Resolver has been closed")
+        domains = _normalize_domain(domain)
+        self._query_preparer.validate_domains(
+            domains, explicit_system=from_system is not None
+        )
+        self._code_lookup.validate_system(from_system)
+        return domains
+
+    def _lookup_timeout(self, timeout: float | None) -> float | None:
+        effective = timeout if timeout is not None else self._default_timeout
+        if effective is not None and effective <= 0:
+            raise ValueError("timeout must be positive")
+        # Budgets below one nanosecond have already elapsed by the time
+        # a query can run. Coarse clocks may otherwise report the same tick.
+        if effective is not None and effective < 1e-9:
+            return 0.0
+        return effective
+
+    def _sentinel_result(self, text: str) -> ResolutionResult | None:
+        if self._sentinel_blocklist is not None and self._sentinel_blocklist.is_blocked(
+            text
+        ):
+            return ResolutionResult(
+                status=ResolutionStatus.NO_MATCH,
+                reasons=(ReasonCode.SENTINEL_BLOCKED,),
+                query_text=text,
+            )
+        return None
+
+    def _resolve_input(
         self,
-        text: str,
+        text: object,
         *,
         domain: str | list[str] | None,
-        context: ResolutionContext | None,
+        context: ResolutionContext | dict[str, Any] | None,
+        from_system: str | None,
+        include_entity: bool,
         timeout: float | None,
+        hydrate_after_decision: bool = False,
     ) -> ResolutionResult:
-        """Resolve via the cache path, then hydrate the entity if needed.
-
-        Resolves without ``include_entity`` so the query cache stays effective
-        (it stores raw ``ResolutionResult``), then fetches the entity separately
-        only when the result resolved but is not yet hydrated. This avoids
-        polluting the cache with hydrated variants, keeping cache entries stable
-        and reusable across different pivoting needs.
-        """
+        domains = self._validate_lookup_options(domain, from_system)
+        effective_timeout = self._lookup_timeout(timeout)
+        deadline = (
+            time.monotonic() + effective_timeout
+            if effective_timeout is not None
+            else None
+        )
+        value = coerce_lookup_input(text)
+        if value is None:
+            reason = (
+                ReasonCode.INVALID_INPUT_TYPE
+                if text is None
+                else ReasonCode.INVALID_QUERY
+            )
+            return self._invalid_query_result(reason)
+        try:
+            typed_context = coerce_context(context, resolver=self, deadline=deadline)
+            check_deadline(deadline)
+        except TimeoutError:
+            result = _TIMEOUT_RESULT.model_copy(update={"query_text": value})
+            result._explainer = weakref.ref(self)
+            return result
+        options: dict[str, Any] = {}
+        if from_system is not None:
+            options["from_system"] = from_system
+        if deadline is not None:
+            options["deadline"] = deadline
         result = self._resolve_inner(
-            text,
-            normalized_domain=_normalize_domain(domain),
-            context=context,
-            include_entity=False,
-            timeout=timeout,
+            value,
+            normalized_domain=domains,
+            context=typed_context,
+            include_entity=include_entity and not hydrate_after_decision,
+            timeout=effective_timeout,
+            **options,
         )
         if (
-            result.is_resolved
+            hydrate_after_decision
+            and result.is_resolved
             and result.entity_id is not None
             and result.entity is None
         ):
             entity = self._runner.get_entity(result.entity_id)
             if entity is not None:
                 result = result.model_copy(update={"entity": entity})
+            if deadline is not None and time.monotonic() >= deadline:
+                result = _TIMEOUT_RESULT.model_copy(update={"query_text": value})
+        if domain is not None or typed_context is not None:
+            result._resolve_domain = domain
+            result._resolve_context = typed_context
         return result
 
     def _resolve_inner(
@@ -1621,6 +1685,8 @@ class Resolver:
         include_entity: bool,
         timeout: float | None,
         _self_ref: "weakref.ref[Explainer] | None" = None,
+        from_system: str | None = None,
+        deadline: float | None = None,
     ) -> ResolutionResult:
         """Per-call resolve path — thin delegation to ResolveFlow.
 
@@ -1633,25 +1699,45 @@ class Resolver:
         """
         if not isinstance(text, str):
             return self._invalid_query_result(ReasonCode.INVALID_INPUT_TYPE)
-        if self._sentinel_blocklist is not None and self._sentinel_blocklist.is_blocked(
-            text
-        ):
-            return ResolutionResult(
-                status=ResolutionStatus.NO_MATCH,
-                reasons=(ReasonCode.SENTINEL_BLOCKED,),
-                query_text=text,
-            )
-        ref: weakref.ref[Explainer] = (
-            _self_ref if _self_ref is not None else weakref.ref(self)
+        ref = (
+            _self_ref if _self_ref is not None else weakref.ref(cast("Explainer", self))
         )
-        return self._resolve_flow.resolve_inner(
+        if deadline is None and timeout is not None:
+            deadline = time.monotonic() + timeout
+        try:
+            check_deadline(deadline)
+        except TimeoutError:
+            result = _TIMEOUT_RESULT.model_copy(update={"query_text": text})
+            result._explainer = ref
+            return result
+        if from_system is not None:
+            if not text.strip():
+                return self._invalid_query_result()
+            return self._code_lookup.resolve(
+                text,
+                from_system,
+                domains=normalized_domain,
+                context=self._query_preparer.effective_context(context),
+                deadline=deadline,
+                explainer_ref=ref,
+                include_entity=include_entity,
+            )
+        blocked = self._sentinel_result(text)
+        if blocked is not None:
+            return blocked
+        result = self._resolve_flow.resolve_inner(
             text,
             normalized_domain=normalized_domain,
             context=context,
             include_entity=include_entity,
             timeout=timeout,
             _self_ref=ref,
+            deadline=deadline,
         )
+        if deadline is not None and time.monotonic() >= deadline:
+            result = _TIMEOUT_RESULT.model_copy(update={"query_text": text})
+            result._explainer = ref
+        return result
 
     @overload
     def resolve(
@@ -1785,100 +1871,28 @@ class Resolver:
                 requested output and ``on_missing="raise"`` (or ``"auto"`` scalar).
             RuntimeError: If the resolver has been closed.
         """
-        if self._closed:
-            raise RuntimeError("Resolver has been closed")
-
-        context = coerce_context(context, resolver=self)
-
-        # as_result + explicit non-None to= is contradictory.
         if as_result and to is not UNSET and to is not None:
             raise ValueError("pass either to= or as_result=True, not both")
 
-        if not isinstance(text, str):
-            # Non-empty list/tuple: likely a bulk-call mistake — raise with hint
-            # so the caller can switch to rk.bulk().
-            if isinstance(text, (list, tuple)) and len(text) > 0:  # type: ignore[arg-type]
-                err = TypeError(
-                    "resolve() takes a single string; "
-                    "for bulk lookup use rk.bulk(values=[...])"
-                )
-                setattr(err, "hint", "rk.bulk(values=[...])")  # noqa: B010
-                raise err
-            # None → silent NO_MATCH (unchanged).
-            if text is None:
-                return self._invalid_query_result(ReasonCode.INVALID_INPUT_TYPE)
-            # bool is an int subclass — reject before the int check to avoid
-            # True→"1" / False→"0" mapping to real entities.
-            if isinstance(text, bool):
-                raise TypeError(
-                    f"resolve() text must be a str, int, or float; got {type(text).__name__!r}"
-                )
-            # int / float → coerce to canonical string via the shared helper so
-            # scalar and bulk can never diverge.
-            if isinstance(text, (int, float)):
-                from resolvekit.core.api.bulk import _numeric_to_str
-
-                text = _numeric_to_str(text)  # type: ignore[assignment]
-            else:
-                # bytes, empty list/tuple, arbitrary objects → TypeError.
-                raise TypeError(
-                    f"resolve() text must be a str, int, or float; got {type(text).__name__!r}"
-                )
-        effective_timeout = timeout if timeout is not None else self._default_timeout
-        if effective_timeout is not None and effective_timeout <= 0:
-            raise ValueError("timeout must be positive")
-
-        # Determine which output path is active.
-        # want_raw: caller explicitly asked for a ResolutionResult.
-        want_raw = (to is None) or as_result
-        # spec applies only when to= was omitted (UNSET) — not for explicit to=.
-        spec = None if (to is not UNSET) else self._output_spec
-        # pivoting: we need entities hydrated.
-        pivoting = (to is not UNSET and to is not None) or (
-            spec is not None and not want_raw
+        want_raw = to is None or as_result
+        spec = self._output_spec if to is UNSET else None
+        use_spec = spec is not None and not want_raw
+        pivoting = (to is not UNSET and to is not None) or use_spec
+        if to is not UNSET and to is not None:
+            validate_pivot_target(to)
+        result = self._resolve_input(
+            text,
+            domain=domain,
+            context=context,
+            from_system=from_system,
+            include_entity=include_entity or pivoting,
+            timeout=timeout,
+            hydrate_after_decision=use_spec and from_system is None,
         )
-        effective_include_entity = include_entity or pivoting
-
-        # Code-input short-circuit: fire when from_system is set or an explicit
-        # to= is given (str/EntityRecord/None).  The spec path (to=UNSET, spec
-        # active) uses _resolve_inner WITHOUT include_entity so the query cache
-        # remains effective (cache stores raw ResolutionResult; entity is fetched
-        # post-cache only when needed for pivoting).
-        use_cache_path = not (
-            from_system is not None or (to is not UNSET and to is not None)
-        )
-        if not use_cache_path:
-            result = self._code_lookup.resolve_or_lookup(
-                text,
-                explainer_ref=weakref.ref(self),
-                from_system=from_system,
-                domain=domain,
-                context=context,
-                include_entity=effective_include_entity,
-                timeout=effective_timeout,
-                resolve_inner_fn=self._resolve_inner,
-            )
-        elif spec is not None and not want_raw:
-            # Spec active: resolve via the cache path, hydrating the entity
-            # afterwards via _resolve_inner_cached_then_hydrate.
-            result = self._resolve_inner_cached_then_hydrate(
-                text,
-                domain=domain,
-                context=context,
-                timeout=effective_timeout,
-            )
-        else:
-            result = self._resolve_inner(
-                text,
-                normalized_domain=_normalize_domain(domain),
-                context=context,
-                include_entity=effective_include_entity,
-                timeout=effective_timeout,
-            )
-
-        if domain is not None or context is not None:
-            result._resolve_domain = domain  # type: ignore[attr-defined]
-            result._resolve_context = context  # type: ignore[attr-defined]
+        if result._explicit_candidates:
+            raise code_collision_error(result._explicit_candidates)
+        if text is None:
+            return result
 
         # Legacy path: omitted to= with no spec (or explicit raw request).
         if want_raw or (to is UNSET and spec is None):
@@ -1943,25 +1957,32 @@ class Resolver:
         """
         if on_ambiguous not in _ON_AMBIGUOUS_VALUES:
             raise ValueError(_on_ambiguous_error(on_ambiguous))
-        # Pass to=None explicitly so a bound default_to spec does NOT pivot here.
-        # resolve_id always returns entity_id regardless of any configured default output.
-        result = self.resolve(
-            text,
-            to=None,
-            from_system=from_system,
-            domain=domain,
-            context=context,
-            timeout=timeout,
-        )
+        if from_system is None:
+            result = self.resolve(
+                text, to=None, domain=domain, context=context, timeout=timeout
+            )
+        else:
+            result = self._resolve_input(
+                text,
+                domain=domain,
+                context=context,
+                from_system=from_system,
+                include_entity=False,
+                timeout=timeout,
+            )
         if result.is_resolved:
             return result.entity_id
         if result.is_ambiguous:
-            if on_ambiguous == "raise":
-                raise AmbiguousResolutionError(candidates=list(result.candidates))
+            if on_ambiguous == "raise" or (
+                on_ambiguous == "best" and result._explicit_candidates
+            ):
+                if result._explicit_candidates:
+                    raise code_collision_error(result._explicit_candidates)
+                raise AmbiguousResolutionError(candidates=result.candidates)
             if on_ambiguous == "best":
                 top = result.best_candidate
                 return top.entity_id if top else None
-            return None  # on_ambiguous="null"
+            return None
         if result.status == ResolutionStatus.ERROR:
             raise _resolution_error(text, result)
         return None  # NO_MATCH
@@ -2165,13 +2186,6 @@ class Resolver:
         """
         if self._closed:
             raise RuntimeError("Resolver has been closed")
-        # Skip eager coercion when the dict contains per-row (Series/list/array)
-        # values — pydantic would raise on those.  _bulk_dispatch → _expand_per_row_contexts
-        # handles coercion row-by-row via coerce_context internally.
-        from resolvekit.core.api.bulk import _context_has_per_row_value
-
-        if not _context_has_per_row_value(context):
-            context = coerce_context(context, resolver=self)
         return self._bulk_with_spec(
             values=values,
             spec=self._output_spec if to is UNSET else None,
@@ -2428,53 +2442,19 @@ class Resolver:
         The caller supplies the spec directly; this method does not consult
         ``self._output_spec``.
         """
-        if self._closed:
-            raise RuntimeError("Resolver has been closed")
+        result = self._resolve_input(
+            text,
+            domain=domain,
+            context=context,
+            from_system=from_system,
+            include_entity=not as_result,
+            timeout=timeout,
+            hydrate_after_decision=not as_result and from_system is None,
+        )
+        if result._explicit_candidates:
+            raise code_collision_error(result._explicit_candidates)
         if as_result:
-            # Raw result requested — skip spec entirely.
-            return self.resolve(
-                text,
-                to=None,
-                domain=domain,
-                context=context,
-                from_system=from_system,
-                timeout=timeout,
-            )
-
-        if not isinstance(text, str):
-            return None
-
-        effective_timeout = timeout if timeout is not None else self._default_timeout
-        if effective_timeout is not None and effective_timeout <= 0:
-            raise ValueError("timeout must be positive")
-
-        # Cache-preserving two-step: when from_system is set, take the code-lookup
-        # path (include_entity=True); otherwise resolve without include_entity so
-        # the query cache can engage, then fetch the entity separately if needed
-        # for pivoting.
-        if from_system is not None:
-            result = self._code_lookup.resolve_or_lookup(
-                text,
-                explainer_ref=weakref.ref(self),
-                from_system=from_system,
-                domain=domain,
-                context=context,
-                include_entity=True,
-                timeout=effective_timeout,
-                resolve_inner_fn=self._resolve_inner,
-            )
-        else:
-            result = self._resolve_inner_cached_then_hydrate(
-                text,
-                domain=domain,
-                context=context,
-                timeout=effective_timeout,
-            )
-
-        if domain is not None or context is not None:
-            result._resolve_domain = domain  # type: ignore[attr-defined]
-            result._resolve_context = context  # type: ignore[attr-defined]
-
+            return result
         return cast(
             "ResolutionResult | str | None",
             apply_resolved_output(result, spec=spec),
@@ -2587,7 +2567,7 @@ class Resolver:
 
     def resolve_explained(
         self,
-        text: str,
+        text: object,
         *,
         domain: str | list[str] | None = None,
         context: ResolutionContext | None = None,
@@ -2603,19 +2583,25 @@ class Resolver:
         """
         if self._closed:
             raise RuntimeError("Resolver has been closed")
+        try:
+            value = coerce_lookup_input(text)
+        except TypeError:
+            value = None
+        context = coerce_context(context, resolver=self)
         return self._resolve_flow.resolve_explained(
-            text,
+            value,
             domain=domain,
             context=context,
             verbosity=verbosity,
             timeout=timeout,
             default_timeout=self._default_timeout,
             _self_ref=weakref.ref(self),
+            blocked=self._sentinel_result(value) if value is not None else None,
         )
 
     def resolve_detailed(
         self,
-        text: str,
+        text: object,
         *,
         domain: str | list[str] | None = None,
         context: ResolutionContext | None = None,
@@ -2643,15 +2629,22 @@ class Resolver:
         """
         if self._closed:
             raise RuntimeError("Resolver has been closed")
-        if not isinstance(text, str):
+        try:
+            value = coerce_lookup_input(text)
+        except TypeError:
+            value = None
+        if value is None:
             return PipelineResult(
                 result=self._invalid_query_result(ReasonCode.INVALID_INPUT_TYPE)
             )
-        effective_timeout = timeout if timeout is not None else self._default_timeout
-        if effective_timeout is not None and effective_timeout <= 0:
-            raise ValueError("timeout must be positive")
-        if not text or not text.strip():
+        text = value
+        effective_timeout = self._lookup_timeout(timeout)
+        context = coerce_context(context, resolver=self)
+        if not text.strip():
             return PipelineResult(result=self._invalid_query_result())
+        blocked = self._sentinel_result(text)
+        if blocked is not None:
+            return PipelineResult(result=blocked)
 
         from resolvekit.core.api.resolve_flow import prepare_detailed_call
 

@@ -1,7 +1,7 @@
 """Performance canary for per-row bulk context deduplication.
 
 Asserts that a frame with N rows but K << N unique (value, context) pairs
-triggers <= K underlying _resolve_many_internal calls (i.e., O(unique pairs)
+triggers <= K underlying _resolve_inner calls (i.e., O(unique pairs)
 not O(N) rows).
 
 Run via:
@@ -22,7 +22,7 @@ from resolvekit.core.model.result import ReasonCode
 
 
 def _make_counting_resolver() -> Any:
-    """Return a minimal resolver that counts calls to _resolve_many_internal."""
+    """Return a minimal resolver that counts calls to _resolve_inner."""
     from unittest.mock import MagicMock
 
     resolver = MagicMock()
@@ -30,19 +30,18 @@ def _make_counting_resolver() -> Any:
 
     total_texts_resolved: list[int] = [0]
 
-    def _resolve_many(texts, *, domain=None, context=None, include_entity=False):
-        total_texts_resolved[0] += len(texts)
-        return [
-            ResolutionResult(
-                status=ResolutionStatus.RESOLVED,
-                entity_id="country/FRA",
-                confidence=0.95,
-                reasons=(ReasonCode.EXACT_NAME_MATCH,),
-            )
-            for _ in texts
-        ]
+    resolver._lookup_timeout.return_value = None
 
-    resolver._resolve_many_internal = _resolve_many
+    def _resolve_inner(text, **options):
+        total_texts_resolved[0] += 1
+        return ResolutionResult(
+            status=ResolutionStatus.RESOLVED,
+            entity_id="country/FRA",
+            confidence=0.95,
+            reasons=(ReasonCode.EXACT_NAME_MATCH,),
+        )
+
+    resolver._resolve_inner = _resolve_inner
     resolver._total_texts_resolved = total_texts_resolved
     return resolver
 

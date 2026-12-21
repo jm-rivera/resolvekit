@@ -75,6 +75,7 @@ class ResolveFlow:
         include_entity: bool,
         timeout: float | None,
         _self_ref: weakref.ref[Explainer] | None = None,
+        deadline: float | None = None,
     ) -> ResolutionResult:
         """Per-call resolve path that skips _normalize_domain re-validation.
 
@@ -103,7 +104,8 @@ class ResolveFlow:
         original_text = text
         if not text or not text.strip():
             return self._query_preparer.invalid_query_result()
-        deadline = time.monotonic() + timeout if timeout is not None else None
+        if deadline is None and timeout is not None:
+            deadline = time.monotonic() + timeout
         try:
             query, ctx = self._query_preparer.prepare_query(
                 text, context, normalized_domain
@@ -136,7 +138,7 @@ class ResolveFlow:
         # Cache applies only when no per-call options complicate the result.
         # include_entity and timeout both produce call-specific results, so
         # they bypass the cache.
-        if self._query_cache is not None and not include_entity and timeout is None:
+        if self._query_cache is not None and not include_entity and deadline is None:
             cached = self._query_cache.get_or_call(
                 raw_text=query.raw_text,
                 context=ctx,
@@ -160,6 +162,7 @@ class ResolveFlow:
         timeout: float | None = None,
         default_timeout: float | None,
         _self_ref: weakref.ref[Explainer] | None = None,
+        blocked: ResolutionResult | None = None,
     ) -> ExplainedResolution:
         """Resolve with full tracing; returns ``ExplainedResolution``.
 
@@ -206,6 +209,8 @@ class ResolveFlow:
             )
 
         original_text = text
+        if blocked is not None:
+            return _stub_explained(blocked, original_text)
         if not text or not text.strip():
             return _stub_explained(
                 self._query_preparer.invalid_query_result(), text or ""

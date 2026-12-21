@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from resolvekit.core.api.code_lookup import padded_cik
 from resolvekit.core.engine.interfaces import PipelineResult
+from resolvekit.core.linking.exact_code import padded_cik
 from resolvekit.core.model.inspection import InspectionReport, InspectMatch
 from resolvekit.core.util.normalization import NormalizationError
 

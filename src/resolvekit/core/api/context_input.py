@@ -8,8 +8,10 @@ itself stays a strict ISO-typed value object.
 
 from __future__ import annotations
 
+import time
 from typing import TYPE_CHECKING, Any
 
+from resolvekit.core.linking.exact_code import check_deadline
 from resolvekit.core.model.query import ResolutionContext
 
 if TYPE_CHECKING:
@@ -25,6 +27,14 @@ _VALID_CONTEXT_KEYS_SORTED: list[str] = sorted(_VALID_CONTEXT_KEYS)
 # A 2- or 3-letter uppercase alphabetic string is treated as an ISO code and
 # passed directly through the ResolutionContext validator without name lookup.
 _ISO_CODE_LENGTHS = frozenset({2, 3})
+
+
+def _validate_context_keys(value: dict[str, Any]) -> None:
+    from resolvekit.core.errors import UnknownContextKeyError
+
+    unknown = sorted(set(value) - _VALID_CONTEXT_KEYS)
+    if unknown:
+        raise UnknownContextKeyError(unknown, _VALID_CONTEXT_KEYS_SORTED)
 
 
 def _looks_like_iso_code(value: str) -> bool:
@@ -49,7 +59,9 @@ def _iso2_or_id_tail(entity_id: str, resolver: Resolver) -> str | None:
     return code if _looks_like_iso_code(code) else None
 
 
-def _resolve_country_name(name: str, resolver: Resolver) -> str:
+def _resolve_country_name(
+    name: str, resolver: Resolver, deadline: float | None = None
+) -> str:
     """Resolve a country name to an ISO alpha-2 code via *resolver*'s country tier.
 
     Uses ``entity_types={'geo.country'}`` to restrict lookup to the country
@@ -59,12 +71,16 @@ def _resolve_country_name(name: str, resolver: Resolver) -> str:
         ValueError: When the name is unresolvable or ambiguous (with verbatim
             messages from the Canonical specs).
     """
+    timeout = deadline - time.monotonic() if deadline is not None else None
+    check_deadline(deadline)
     result = resolver.resolve(
         name,
         to=None,
         domain=None,
         context=ResolutionContext(entity_types=frozenset({"geo.country"})),
+        timeout=timeout,
     )
+    check_deadline(deadline)
 
     unresolvable = ValueError(
         f"cannot resolve country name {name!r} to an ISO code; "
@@ -98,6 +114,7 @@ def coerce_context(
     value: ResolutionContext | dict[str, Any] | None,
     *,
     resolver: Resolver,
+    deadline: float | None = None,
 ) -> ResolutionContext | None:
     """Coerce a dict | ResolutionContext into a validated ResolutionContext.
 
@@ -128,8 +145,6 @@ def coerce_context(
         ValueError: When a dict-form ``country`` value cannot be resolved to
             an ISO code (unresolvable or ambiguous name).
     """
-    from resolvekit.core.errors import UnknownContextKeyError
-
     if value is None:
         return None
     if isinstance(value, ResolutionContext):
@@ -146,14 +161,12 @@ def coerce_context(
         return None
 
     # Key validation — pure dict-key check, no store access needed.
-    unknown = sorted(set(value) - _VALID_CONTEXT_KEYS)
-    if unknown:
-        raise UnknownContextKeyError(unknown, _VALID_CONTEXT_KEYS_SORTED)
+    _validate_context_keys(value)
 
     # Country-name coercion — only when the value looks like a name, not a code.
     coerced = dict(value)
     raw_country = coerced.get("country")
     if isinstance(raw_country, str) and not _looks_like_iso_code(raw_country):
-        coerced["country"] = _resolve_country_name(raw_country, resolver)
+        coerced["country"] = _resolve_country_name(raw_country, resolver, deadline)
 
     return ResolutionContext.model_validate(coerced)

@@ -6,12 +6,11 @@ implementation so that behaviour-equivalence is machine-checked.
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
-
 import pytest
 
 from resolvekit.core.api.bulk import _bulk_dispatch
 from resolvekit.core.model.result import ReasonCode, ResolutionResult, ResolutionStatus
+from tests.bulk_stub import mock_resolver as _mock_resolver
 
 # ---------------------------------------------------------------------------
 # Helpers — mirror the mock from test_bulk_dispatch
@@ -50,27 +49,6 @@ def _make_entity(entity_id: str = "country/USA", iso3: str = "USA") -> object:
             CodeRecord(system="iso3", value=iso3, value_norm=iso3.lower()),
         ],
     )
-
-
-def _mock_resolver(results_by_text: dict[str, ResolutionResult]) -> MagicMock:
-    from resolvekit.core.model.result import ResolutionResultList
-
-    resolver = MagicMock()
-    resolver._routing_mode = None
-    resolver._runner.available_packs = frozenset({"geo"})
-
-    def _resolve_many_internal(
-        texts, *, domain=None, context=None, include_entity=False, timeout=None
-    ):
-        return ResolutionResultList(
-            [
-                results_by_text.get(t, _make_result(ResolutionStatus.NO_MATCH, None))
-                for t in texts
-            ]
-        )
-
-    resolver._resolve_many_internal.side_effect = _resolve_many_internal
-    return resolver
 
 
 def _dispatch_frame(values, *, resolver, to="iso3"):

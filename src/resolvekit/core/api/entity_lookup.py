@@ -19,9 +19,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from resolvekit.core.api.code_lookup import lookup_explicit_code
+from resolvekit.core.api.code_lookup import code_collision_error
 from resolvekit.core.errors import AmbiguousResolutionError
-from resolvekit.core.model import CandidateSummary
+from resolvekit.core.model import CandidateSummary, ResolutionContext
 
 if TYPE_CHECKING:
     from resolvekit.core.api.resolver import Resolver
@@ -85,14 +85,20 @@ def _entity_dispatch(
 
     if named_codes:
         system, value = next(iter(named_codes.items()))
-        entity_ids = lookup_explicit_code(resolver._runner, system, value, pack_filter)
-        if not entity_ids:
+        matches, _ = resolver._code_lookup._matches(
+            system, value, ResolutionContext(), domains=pack_filter, deadline=None
+        )
+        if not matches:
             return None
-        if len(entity_ids) > 1:
-            raise AmbiguousResolutionError(
-                candidates=[CandidateSummary(entity_id=eid) for eid in entity_ids]
+        if len(matches) > 1:
+            raise code_collision_error(
+                [
+                    CandidateSummary(entity_id=eid, pack_id=pack_id)
+                    for pack_id, eid in matches
+                ]
             )
-        return resolver._runner.get_entity(entity_ids[0])
+        pack_id, entity_id = matches[0]
+        return resolver._code_lookup.get_entity(pack_id, entity_id)
 
     if text_or_id is None:
         return None
