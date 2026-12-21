@@ -32,6 +32,7 @@ With explanation::
 
 import importlib.metadata
 import pkgutil
+from typing import TYPE_CHECKING
 
 __path__ = pkgutil.extend_path(__path__, __name__)
 
@@ -49,7 +50,6 @@ from resolvekit._convenience import (
     modules,
     parse,
     parse_bulk,
-    resolve,
     resolve_id,
     snap,
     suggest,
@@ -92,6 +92,12 @@ from resolvekit.core.parse import DroppedSpan as DroppedSpan
 from resolvekit.core.parse import ParsedEntity as ParsedEntity
 from resolvekit.core.parse import ParseResult as ParseResult
 from resolvekit.core.util.sentinel import SentinelBlocklist as SentinelBlocklist
+
+# Share the call types with Resolver while retaining the facade's runtime defaults.
+if TYPE_CHECKING:
+    resolve = default().resolve
+else:
+    from resolvekit._convenience import resolve as resolve
 
 # ``default``, ``download_all``, ``clear_cache``, and ``reset`` are importable
 # but excluded from star-imports.

@@ -259,6 +259,7 @@ include = [
     "src/resolvekit/packs",
     "src/resolvekit/shared",
     "scripts",
+    "tests/typing",
 ]
 
 [tool.ty.environment]

@@ -22,7 +22,8 @@ from __future__ import annotations
 
 import pytest
 
-from resolvekit import Resolver
+import resolvekit as rk
+from resolvekit import Resolver, _convenience
 from resolvekit.core.errors import OutputMissingError
 from resolvekit.core.model import EntityRecord, ResolutionResult
 
@@ -91,6 +92,50 @@ class TestReturnTypeMatrix:
         out = r_iso3.resolve("United States")
         assert out == "USA"
         assert isinstance(out, str)
+
+    def test_scalar_projection_types(self, r_geo: Resolver) -> None:
+        aliases = r_geo.resolve("United States", to="aliases")
+        assert isinstance(aliases, list)
+        assert aliases and all(isinstance(alias, str) for alias in aliases)
+
+        view = r_geo.to("aliases")
+        assert view.resolve("United States") == str(aliases)
+        assert view.resolve(None) is None
+        assert view.resolve(None, as_result=True).status == rk.ResolutionStatus.NO_MATCH
+
+        assert r_geo.resolve(None, to="iso3").status == rk.ResolutionStatus.NO_MATCH
+        assert r_geo.resolve(840.0, from_system="iso_numeric", to="iso3") == "USA"
+
+    def test_explicit_ellipsis_is_omission(
+        self, r_geo: Resolver, r_iso3: Resolver
+    ) -> None:
+        assert isinstance(r_geo.resolve("United States", to=...), ResolutionResult)
+        assert r_iso3.resolve("United States", to=...) == "USA"
+        raw = r_iso3.resolve("United States", to=..., as_result=True)
+        assert raw.entity is None
+        assert r_iso3.resolve(None, to=...).status == rk.ResolutionStatus.NO_MATCH
+
+    def test_facade_keeps_its_defaults(
+        self, r_iso3: Resolver, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(_convenience, "_get_default", lambda: r_iso3)
+
+        assert rk.resolve("United States", to=...) == "USA"
+        assert isinstance(rk.resolve("United States", to="aliases"), list)
+        assert rk.resolve(None, to="iso3").status == rk.ResolutionStatus.NO_MATCH
+        assert rk.resolve("United States", to=..., as_result=True).entity is not None
+        assert r_iso3.resolve("United States", as_result=True).entity is None
+
+    def test_direct_attributes_preserve_non_string_values(self) -> None:
+        with Resolver.from_records(
+            [{"name": "Jasper Laboratory", "quantity": 3.125, "enabled": False}],
+            name="name",
+            attrs="rest",
+            warm=False,
+            cache=False,
+        ) as resolver:
+            assert resolver.resolve("Jasper Laboratory", to="quantity") == 3.125
+            assert resolver.resolve("Jasper Laboratory", to="enabled") is False
 
     def test_explicit_to_str(self, r_iso3: Resolver) -> None:
         """Explicit to='iso2' overrides spec → str."""

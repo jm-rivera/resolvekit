@@ -5,12 +5,19 @@ Covers attribute access, scoped CSS, and _repr_html_.
 
 from __future__ import annotations
 
+import json
+import sqlite3
+from importlib.resources import files
+from pathlib import Path
+from typing import get_args
+
 import pytest
 
 from resolvekit.core.errors import UnknownCodeSystemError
 from resolvekit.core.model.entity import CodeRecord, EntityRecord, NameRecord
 from resolvekit.core.model.entity_attributes import (
     KNOWN_PIVOTS,
+    _BundledCodeSystem,
     _flag_from_iso2,
     dispatch_pivot,
 )
@@ -331,3 +338,29 @@ def test_dispatch_pivot_wrong_type_raises() -> None:
     """dispatch_pivot raises TypeError for non-str, non-EntityRecord targets."""
     with pytest.raises(TypeError, match="to= must be str"):
         dispatch_pivot(US, 42)  # type: ignore[arg-type]
+
+
+def test_bundled_code_system_type_matches_bundled_data():
+    """Typing ``to=<code system>`` as ``str | None`` needs the exact bundled set.
+
+    A code-system name that is also an attribute key could return a non-string.
+    """
+    systems: set[str] = set()
+    attribute_keys: set[str] = set()
+    stores = sorted(
+        Path(str(files("resolvekit") / "_data")).glob("*/*/entities.sqlite")
+    )
+    assert stores
+    for store in stores:
+        with sqlite3.connect(store) as con:
+            systems.update(
+                row[0] for row in con.execute("SELECT DISTINCT system FROM codes")
+            )
+            for (attrs,) in con.execute(
+                "SELECT attrs_json FROM entities WHERE attrs_json IS NOT NULL"
+            ):
+                attribute_keys.update(json.loads(attrs) or {})
+
+    typed = set(get_args(_BundledCodeSystem.__value__))
+    assert sorted(typed ^ systems) == []
+    assert sorted(typed & attribute_keys) == []

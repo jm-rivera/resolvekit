@@ -8,6 +8,7 @@ from collections.abc import Callable
 from datetime import date, datetime
 from functools import cached_property
 from pathlib import Path
+from types import EllipsisType
 from typing import TYPE_CHECKING, Any, Literal, cast, overload
 
 if TYPE_CHECKING:
@@ -78,16 +79,26 @@ from resolvekit.core.model import (
     ResolutionResult,
     ResolutionStatus,
 )
-from resolvekit.core.model.entity_attributes import KNOWN_PIVOTS, validate_pivot_target
+from resolvekit.core.model.entity_attributes import (
+    KNOWN_PIVOTS,
+    _BundledCodeSystem,
+    validate_pivot_target,
+)
 from resolvekit.core.model.name_grammar import parse_name_grammar
 from resolvekit.core.module_registry import list_available_modules
 from resolvekit.core.store.sqlite import SQLiteTuning
-from resolvekit.core.util.lookup_input import coerce_lookup_input
+from resolvekit.core.util.lookup_input import _LookupText, coerce_lookup_input
 from resolvekit.core.util.normalization import (
     NormalizationProfile,
     TextNormalizer,
 )
 from resolvekit.core.util.sentinel import DEFAULT_BLOCKLIST, SentinelBlocklist
+
+type _OmittedResolveTarget = _Unset | EllipsisType
+type _ResolveTarget = str | type[EntityRecord] | None | _OmittedResolveTarget
+type _TextTarget = Literal["iso3", "iso2", "numeric", "name", "flag", "continent"]
+type _StringTargetResult = str | int | float | bool | list[str] | None
+type _ResolveValue = ResolutionResult | EntityRecord | _StringTargetResult
 
 logger = logging.getLogger(__name__)
 
@@ -1659,10 +1670,10 @@ class Resolver:
     @overload
     def resolve(
         self,
-        text: str,
+        text: None,
         *,
-        to: _Unset = ...,
-        as_result: Literal[True],
+        to: _ResolveTarget = UNSET,
+        as_result: bool = False,
         domain: str | list[str] | None = None,
         context: ResolutionContext | dict[str, Any] | None = None,
         from_system: str | None = None,
@@ -1672,20 +1683,7 @@ class Resolver:
     @overload
     def resolve(
         self,
-        text: str,
-        *,
-        to: _Unset = ...,
-        as_result: bool = False,
-        domain: str | list[str] | None = None,
-        context: ResolutionContext | dict[str, Any] | None = None,
-        from_system: str | None = None,
-        include_entity: bool = False,
-        timeout: float | None = None,
-    ) -> "ResolutionResult | str | None": ...
-    @overload
-    def resolve(
-        self,
-        text: str,
+        text: _LookupText | None,
         *,
         to: None,
         as_result: bool = False,
@@ -1698,7 +1696,33 @@ class Resolver:
     @overload
     def resolve(
         self,
-        text: str,
+        text: _LookupText | None,
+        *,
+        to: _OmittedResolveTarget | None = UNSET,
+        as_result: Literal[True],
+        domain: str | list[str] | None = None,
+        context: ResolutionContext | dict[str, Any] | None = None,
+        from_system: str | None = None,
+        include_entity: bool = False,
+        timeout: float | None = None,
+    ) -> ResolutionResult: ...
+    @overload
+    def resolve(
+        self,
+        text: _LookupText | None,
+        *,
+        to: _OmittedResolveTarget = UNSET,
+        as_result: bool = False,
+        domain: str | list[str] | None = None,
+        context: ResolutionContext | dict[str, Any] | None = None,
+        from_system: str | None = None,
+        include_entity: bool = False,
+        timeout: float | None = None,
+    ) -> ResolutionResult | str | None: ...
+    @overload
+    def resolve(
+        self,
+        text: _LookupText,
         *,
         to: type[EntityRecord],
         as_result: bool = False,
@@ -1711,10 +1735,9 @@ class Resolver:
     @overload
     def resolve(
         self,
-        text: str,
+        text: _LookupText,
         *,
-        to: Literal["iso3", "iso2", "numeric", "name", "flag", "continent", "aliases"]
-        | str,
+        to: _TextTarget | _BundledCodeSystem,
         as_result: bool = False,
         domain: str | list[str] | None = None,
         context: ResolutionContext | dict[str, Any] | None = None,
@@ -1722,18 +1745,44 @@ class Resolver:
         include_entity: bool = False,
         timeout: float | None = None,
     ) -> str | None: ...
+    @overload
     def resolve(
         self,
-        text: object,
+        text: _LookupText,
         *,
-        to: "Literal['iso3','iso2','numeric','name','flag','continent','aliases'] | str | type[EntityRecord] | None | _Unset" = UNSET,
+        to: Literal["aliases"],
         as_result: bool = False,
         domain: str | list[str] | None = None,
         context: ResolutionContext | dict[str, Any] | None = None,
         from_system: str | None = None,
         include_entity: bool = False,
         timeout: float | None = None,
-    ) -> "ResolutionResult | str | EntityRecord | None":
+    ) -> list[str] | None: ...
+    @overload
+    def resolve(
+        self,
+        text: _LookupText,
+        *,
+        to: str,
+        as_result: bool = False,
+        domain: str | list[str] | None = None,
+        context: ResolutionContext | dict[str, Any] | None = None,
+        from_system: str | None = None,
+        include_entity: bool = False,
+        timeout: float | None = None,
+    ) -> _StringTargetResult: ...
+    def resolve(
+        self,
+        text: object,
+        *,
+        to: _ResolveTarget = UNSET,
+        as_result: bool = False,
+        domain: str | list[str] | None = None,
+        context: ResolutionContext | dict[str, Any] | None = None,
+        from_system: str | None = None,
+        include_entity: bool = False,
+        timeout: float | None = None,
+    ) -> _ResolveValue:
         """Resolve a single text string, optionally pivoting to a code or attribute.
 
         Args:
@@ -1746,6 +1795,7 @@ class Resolver:
             to: Target representation.  ``UNSET`` (default) uses the resolver's
                 configured ``default_to`` spec when set, or returns a raw
                 :class:`ResolutionResult` when no spec is configured.
+                Passing ``...`` is equivalent to omitting ``to``.
                 ``None`` (explicit) always returns a :class:`ResolutionResult`.
                 A code-system name (``"iso3"``, ``"dcid"``) returns the matching
                 code string.  An attribute name (``"continent"``, ``"name"``,
@@ -1773,12 +1823,19 @@ class Resolver:
             - ``to=UNSET`` + no spec → :class:`ResolutionResult` (legacy).
             - ``to=UNSET`` + spec set → pivoted ``str | None`` (or raise on miss).
             - ``to=None`` or ``as_result=True`` → :class:`ResolutionResult`.
-            - ``to="iso3"`` (or any scalar code/attribute) → ``str | None``.
+            - ``to="iso3"`` (or another code system) → ``str | None``. For a
+              code system other than ``iso2``, ``iso3`` or ``numeric`` that an
+              entity lacks, an attribute of the same name is returned instead.
+              The static type assumes no attribute shares a bundled code-system
+              name, which holds for the bundled data.
+            - ``to="aliases"`` → ``list[str] | None``. Other attributes use
+              their stored value types.
             - ``to=EntityRecord`` → :class:`EntityRecord` or ``None``.
+            - ``text=None`` → :class:`ResolutionResult` even with a pivot.
 
         Raises:
             ValueError: If ``as_result=True`` combined with an explicit ``to=``
-                (other than ``UNSET``/``None``), or if ``timeout <= 0``.
+                (other than ``UNSET``, ``...``, or ``None``), or if ``timeout <= 0``.
             TypeError: If *text* is a ``bool``, ``bytes``, ``list``, ``tuple``,
                 or any other unsupported type.  ``int`` and ``float`` are
                 accepted (coerced); ``None`` is accepted (soft NO_MATCH).
@@ -1787,6 +1844,8 @@ class Resolver:
                 requested output and ``on_missing="raise"`` (or ``"auto"`` scalar).
             RuntimeError: If the resolver has been closed.
         """
+        if to is ...:
+            to = UNSET
         if as_result and to is not UNSET and to is not None:
             raise ValueError("pass either to= or as_result=True, not both")
 
@@ -1822,7 +1881,7 @@ class Resolver:
         else:
             assert spec is not None  # guaranteed: we're in the spec-active branch
             out = apply_resolved_output(result, spec=spec)
-        return cast("ResolutionResult | str | EntityRecord | None", out)
+        return cast(_ResolveValue, out)
 
     def resolve_id(
         self,
@@ -2309,12 +2368,12 @@ class Resolver:
 
     def _resolve_with_spec(
         self,
-        text: str,
+        text: object,
         *,
         spec: OutputSpec,
         as_result: bool = False,
         domain: str | list[str] | None = None,
-        context: ResolutionContext | None = None,
+        context: ResolutionContext | dict[str, Any] | None = None,
         from_system: str | None = None,
         timeout: float | None = None,
     ) -> "ResolutionResult | str | None":
