@@ -265,6 +265,7 @@ def _apply_not_found(
                     update={
                         "status": ResolutionStatus.RESOLVED,
                         "entity_id": top.entity_id,
+                        "pack_id": top.pack_id or result.pack_id,
                     }
                 )
                 displayed._raw_decision = result
@@ -427,7 +428,16 @@ def _resolve_rows(
     originals: list[Any] = []
     indexer: list[int | None] = []
 
+    records: dict[tuple[str | None, str], Any] | None = (
+        {} if include_entity and timeout is None else None
+    )
+    fixed = columns is None and timeout is None
     for row_index, original in enumerate(items):
+        if fixed and type(original) is str:
+            prior = seen.get(original)
+            if prior is not None:
+                indexer.append(prior)
+                continue
         deadline = time.monotonic() + timeout if timeout is not None else None
         text = None
         key = None
@@ -459,7 +469,7 @@ def _resolve_rows(
             review_result = reviewed.get(text) if reviewed else None
             if deadline is not None and review_result is None:
                 check_deadline(deadline)
-            prior = seen.get(key)
+            prior = seen.get(key) if not fixed or type(original) is not str else None
             if prior is not None:
                 indexer.append(prior)
                 continue
@@ -477,6 +487,7 @@ def _resolve_rows(
                     from_system=from_system,
                     deadline=deadline,
                     _self_ref=ref,
+                    records=records,
                 )
         except Exception as exc:
             if on_error == "raise" and not isinstance(exc, TimeoutError):
@@ -550,7 +561,9 @@ def _assemble_output(
             # RESOLVED result has entity_id set but entity=None.  Fetch the entity
             # lazily so that pivot dispatch works correctly.
             if pivoting and coerced.entity is None and coerced.entity_id is not None:
-                fetched = resolver._runner.get_entity(coerced.entity_id)
+                fetched = resolver._code_lookup.get_entity(
+                    coerced.pack_id, coerced.entity_id
+                )
                 if fetched is not None:
                     coerced = coerced.model_copy(update={"entity": fetched})
             unique_out.append(
@@ -567,17 +580,9 @@ def _assemble_output(
         else:
             unique_out.append(coerced)
 
-    # Broadcast back to original order.
-    out_values: list[Any] = []
-    out_source: list[ResolutionResult] = []
-    for index in indexer:
-        if index is None:
-            out_values.append(None)
-            out_source.append(missing)
-        else:
-            out_values.append(unique_out[index])
-            out_source.append(unique_results[index])
-
+    # Broadcast the display value and the original decision independently.
+    out_values = [unique_out[i] if i is not None else None for i in indexer]
+    out_source = [unique_results[i] if i is not None else missing for i in indexer]
     return out_values, out_source
 
 

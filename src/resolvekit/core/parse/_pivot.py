@@ -45,7 +45,7 @@ def apply_to_pivot(
 ) -> list[ParsedEntity]:
     """Apply a ``to=`` output pivot to each RESOLVED entity in *entities*.
 
-    Hydrates the entity (one ``get_entity`` per resolved span) and applies
+    Hydrates distinct entities within their own pack and applies
     the compiled ``OutputSpec``.  NIL spans (``status != RESOLVED``) get
     ``output=None`` regardless.  When ``to`` is ``None``, returns *entities*
     unchanged.
@@ -76,31 +76,32 @@ def apply_to_pivot(
     spec = compile_output_spec(to, "null", known_systems=code_systems)
 
     # Collect all resolved entity_ids that need hydration, keyed by pack_id.
-    ids_by_pack: dict[str, list[str]] = {}
+    ids_by_pack: dict[str, dict[str, None]] = {}
     for e in entities:
         if e.status == ResolutionStatus.RESOLVED and e.entity_id is not None:
             pack = e.pack_id or ""
-            ids_by_pack.setdefault(pack, []).append(e.entity_id)
+            ids_by_pack.setdefault(pack, {})[e.entity_id] = None
 
     # Bulk-fetch per pack using the public store_for_domain seam.
-    entity_map: dict[str, EntityRecord] = {}
+    records: dict[str, dict[str, EntityRecord]] = {}
     for pack, eids in ids_by_pack.items():
         try:
             store = runner.store_for_domain(pack)
-            entity_map.update(store.bulk_get_entities(eids))
+            records[pack] = store.bulk_get_entities(list(eids))
         except (ValueError, AttributeError):
             # Pack not found via store_for_domain — fall back per-entity.
+            records[pack] = {}
             for eid in eids:
                 rec = runner.get_entity(eid)
                 if rec is not None:
-                    entity_map[eid] = rec
+                    records[pack][eid] = rec
 
     result: list[ParsedEntity] = []
     for e in entities:
         if e.status != ResolutionStatus.RESOLVED or e.entity_id is None:
             result.append(e)
             continue
-        entity_record = entity_map.get(e.entity_id)
+        entity_record = records[e.pack_id or ""].get(e.entity_id)
         if entity_record is None:
             result.append(e)
             continue

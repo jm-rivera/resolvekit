@@ -101,7 +101,7 @@ Every constructor accepts these keyword arguments:
 | `warm` | `bool` | `True` | Start a background daemon thread during construction that pre-builds all lazily-constructed indexes (the SymSpell typo index). `False` keeps construction fully lazy; the index builds on the first query that reaches the fuzzy tier. See [`Resolver.warm()`](#resolverwarm). |
 
 !!! warning "Heads up"
-    Use one `Resolver` per worker thread for concurrent workloads. The query cache preserves the case and whitespace of the prepared input, so text variants get separate entries.
+    Use one `Resolver` per worker thread for concurrent workloads. The query cache preserves case, whitespace, context, domain and any explicit input system. Raw and projected outputs reuse a decision. A request for an entity attaches a record after that lookup. Timed calls, detailed diagnostics and queries longer than `max_query_length` bypass the decision cache. Errors and unranked exact-code collisions are never stored.
 
     ```python
     # ✅ One resolver per worker

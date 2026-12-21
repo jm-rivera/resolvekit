@@ -335,7 +335,6 @@ class Resolver:
             runner=runner,
             query_preparer=self._query_preparer,
             group_api=self._group_api,
-            query_cache=self._query_cache,
         )
 
         # Compile the default output spec now that collaborators (and thus
@@ -1579,6 +1578,8 @@ class Resolver:
     ) -> frozenset[str] | None:
         if self._closed:
             raise RuntimeError("Resolver has been closed")
+        if domain is None and from_system is None:
+            return None
         domains = _normalize_domain(domain)
         self._query_preparer.validate_domains(
             domains, explicit_system=from_system is not None
@@ -1616,7 +1617,6 @@ class Resolver:
         from_system: str | None,
         include_entity: bool,
         timeout: float | None,
-        hydrate_after_decision: bool = False,
         on_detailed: Callable[[Query, PipelineResult], None] | None = None,
         trace_sink: TraceSink | None = None,
     ) -> ResolutionResult:
@@ -1657,28 +1657,14 @@ class Resolver:
         if on_detailed is not None:
             options["on_detailed"] = on_detailed
             options["trace_sink"] = trace_sink
-        result = self._resolve_inner(
+        return self._resolve_inner(
             value,
             normalized_domain=domains,
             context=typed_context,
-            include_entity=include_entity and not hydrate_after_decision,
+            include_entity=include_entity,
             timeout=effective_timeout,
             **options,
         )
-        if (
-            hydrate_after_decision
-            and result.is_resolved
-            and result.entity_id is not None
-            and result.entity is None
-        ):
-            entity = self._runner.get_entity(result.entity_id)
-            if entity is not None:
-                result = result.model_copy(update={"entity": entity})
-            if deadline is not None and time.monotonic() >= deadline:
-                result = _TIMEOUT_RESULT.model_copy(
-                    update={"query_text": value}
-                )._bind_explanation(weakref.ref(self), source="timeout")
-        return result
 
     def _resolve_inner(
         self,
@@ -1690,6 +1676,7 @@ class Resolver:
         timeout: float | None,
         _self_ref: "weakref.ref[Explainer] | None" = None,
         from_system: str | None = None,
+        records: dict[tuple[str | None, str], EntityRecord | None] | None = None,
         deadline: float | None = None,
         on_detailed: Callable[[Query, PipelineResult], None] | None = None,
         trace_sink: TraceSink | None = None,
@@ -1712,53 +1699,107 @@ class Resolver:
             return _TIMEOUT_RESULT.model_copy(
                 update={"query_text": text}
             )._bind_explanation(ref, source="timeout")
-        if from_system is not None and text.strip():
-            result = self._code_lookup.resolve(
+        if not text.strip():
+            return (
+                self._invalid_query_result()
+                .model_copy(update={"query_text": text})
+                ._bind_explanation(ref, source="invalid_input")
+            )
+        if from_system is None:
+            blocked = self._sentinel_result(text)
+            if blocked is not None:
+                return blocked._bind_explanation(ref, source="sentinel_blocklist")
+
+        def decide() -> ResolutionResult:
+            if from_system is not None:
+                return self._code_lookup.resolve(
+                    text,
+                    from_system,
+                    domains=normalized_domain,
+                    context=self._query_preparer.effective_context(context),
+                    deadline=deadline,
+                )
+            return self._resolve_flow.resolve_inner(
                 text,
-                from_system,
-                domains=normalized_domain,
-                context=self._query_preparer.effective_context(context),
+                normalized_domain=normalized_domain,
+                context=context,
                 deadline=deadline,
-                explainer_ref=ref,
-                include_entity=include_entity,
+                on_detailed=on_detailed,
+                trace_sink=trace_sink,
             )
-            source = (
-                "timeout"
-                if ReasonCode.TIMEOUT in result.reasons
-                else f"code.{from_system}"
+
+        # Only the decision is reusable. Timed and traced calls require a fresh run.
+        if (
+            self._query_cache is not None
+            and deadline is None
+            and on_detailed is None
+            and len(text) <= self._max_query_length
+        ):
+            result = self._query_cache.get_or_call(
+                raw_text=text,
+                context=context,
+                domains=normalized_domain,
+                from_system=from_system,
+                inner=decide,
             )
-            return result._bind_explanation(
-                ref, domain=normalized_domain, context=context, source=source
-            )
-        blocked = self._sentinel_result(text)
-        if blocked is not None:
-            return blocked._bind_explanation(ref, source="sentinel_blocklist")
-        result = self._resolve_flow.resolve_inner(
-            text,
-            normalized_domain=normalized_domain,
-            context=context,
-            include_entity=include_entity,
-            timeout=timeout,
-            deadline=deadline,
-            on_detailed=on_detailed,
-            trace_sink=trace_sink,
-        )
-        if deadline is not None and time.monotonic() >= deadline:
-            return _TIMEOUT_RESULT.model_copy(
-                update={"query_text": text}
-            )._bind_explanation(ref, source="timeout")
+        else:
+            result = decide()
+        if (
+            include_entity
+            and result.entity_id
+            and result.is_resolved
+            and result.entity is None
+        ):
+            try:
+                result = self._hydrate(result, records)
+            except TimeoutError:
+                result = _TIMEOUT_RESULT.model_copy(update={"query_text": text})
         source = None
-        if result.query_text is None:
+        if deadline is not None and time.monotonic() >= deadline:
+            result = _TIMEOUT_RESULT.model_copy(update={"query_text": text})
+            source = "timeout"
+        elif result.query_text is None:
             result = result.model_copy(update={"query_text": text})
             source = "invalid_input"
-        elif result.status == ResolutionStatus.ERROR:
+        elif result.status is ResolutionStatus.ERROR:
             source = "timeout" if ReasonCode.TIMEOUT in result.reasons else "row_error"
+        elif from_system is not None:
+            source = f"code.{from_system}"
+        if (
+            source is None
+            and normalized_domain is None
+            and context is None
+            and timeout is None
+        ):
+            result._explainer = ref
+            return result
         return result._bind_explanation(
             ref,
             domain=normalized_domain,
             context=context,
             timeout=timeout,
             source=source,
+        )
+
+    def _hydrate(
+        self,
+        result: ResolutionResult,
+        records: dict[tuple[str | None, str], EntityRecord | None] | None,
+    ) -> ResolutionResult:
+        """Read each pack-qualified record once per batch, isolating alias rows."""
+        assert result.entity_id is not None
+        key = (result.pack_id, result.entity_id)
+        if records is not None and key in records:
+            saved = records[key]
+            entity = saved._detached() if saved is not None else None
+        else:
+            entity = self._code_lookup.get_entity(*key)
+            if records is not None:
+                records[key] = entity
+        return (
+            result.model_copy(update={"entity": entity})
+            if entity is not None
+            else result
         )
 
     @overload
@@ -1864,9 +1905,8 @@ class Resolver:
                 ``to=`` (contradictory).
             domain: Optional domain pack(s) — ``"geo"`` or ``["geo", "org"]``.
             context: Optional resolution context (as_of date, entity_types, etc.).
-            from_system: Force-disambiguate a code (default: auto-detect across
-                loaded code systems in priority order ``iso3 > iso2 > numeric >
-                dcid > wikidata > <standards> > <custom alphabetical>``).
+            from_system: Match only this exact code system. When omitted,
+                use the normal pack rules for the query, independent of output.
             include_entity: When True, populate ``result.entity`` with the full
                 :class:`EntityRecord`.  Defaults to ``False`` for
                 ``Resolver.resolve()`` to avoid per-call overhead.  When ``to``
@@ -1909,9 +1949,8 @@ class Resolver:
             from_system=from_system,
             include_entity=include_entity or pivoting,
             timeout=timeout,
-            hydrate_after_decision=use_spec and from_system is None,
         )
-        if result._explicit_candidates:
+        if from_system is not None and result._explicit_candidates:
             raise code_collision_error(result._explicit_candidates)
         if text is None:
             return result
@@ -2471,9 +2510,8 @@ class Resolver:
             from_system=from_system,
             include_entity=not as_result,
             timeout=timeout,
-            hydrate_after_decision=not as_result and from_system is None,
         )
-        if result._explicit_candidates:
+        if from_system is not None and result._explicit_candidates:
             raise code_collision_error(result._explicit_candidates)
         if as_result:
             return result
@@ -2614,7 +2652,7 @@ class Resolver:
             on_detailed=collect,
             trace_sink=trace_sink,
         )
-        if result._explicit_candidates:
+        if from_system is not None and result._explicit_candidates:
             raise code_collision_error(result._explicit_candidates)
         if pipeline is None or ReasonCode.TIMEOUT in result.reasons:
             return None, PipelineResult(result=result, pack_id=result.pack_id)
