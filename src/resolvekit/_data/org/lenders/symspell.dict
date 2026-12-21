@@ -1,182 +1,257 @@
-africa	1
-african	11
+africa	3
+africa finance corporation	1
+african	18
 african dev bank	1
 african export import bank	1
-agribusiness	1
-agricultural	1
-alliance	1
-amer	1
-american	4
-americas	1
-and	2
+african export-import bank	1
+agribusiness	2
+agricultural	2
+alba	1
+alliance	2
+amer	2
+american	7
+americas	2
+and	4
 andina	1
 antilles	1
-arab	8
+arab	11
 arab african international bank	1
+arab bank for economic dev in africa badea	1
 arab bank for economic dev_in africa	1
 arab fund for economic social development	1
 arab fund for tech assist to african countries	1
 arab league	1
 arab monetary fund	1
 arab towns organization	1
-asian	3
+arab towns organization ato	1
+asian	4
 asian dev bank	1
 asian infrastructure investment bank	1
-assembly	1
+assembly	2
 assist	1
-bank	25
+ato	1
+badea	1
+bank	39
 bank for international settlements	1
+bank for international settlements bis	1
+bank-ibrd	1
+bank-ida	1
+bank-miga	1
 bank_for	1
 bank_of	1
 basin	1
-bolivarian	1
+bceao	1
+bcie	1
+bdeac	1
+bis	1
+boad	1
+bolivarian	2
 bolivarian alliance for the americas	1
+bolivarian alliance for the americas alba	1
 bondholders	1
-caribbean	2
+cabei	1
+caribbean	3
 caribbean community	1
+caribbean community caricom	1
 caribbean dev bank	1
-central	4
+caricom	1
+central	8
 central american bank for econ integ	1
+central american bank for econ integ cabei	1
 central american bank for econ integration	1
+central american bank for econ integration bcie	1
 central bank of west african states	1
+central bank of west african states bceao	1
 children	1
-coal	1
-coffee	1
+coal	2
+coffee	2
+colac	1
+comm	1
 comm_of	1
-commissioner	1
-community	5
+commissioner	2
+community	9
+conf	1
 conf_of	1
-coop	2
-cooperation	1
-corp	1
+coop	4
+cooperation	2
+corp	2
 corporacion	1
 corporacion andina de fomento	1
-corporation	2
-council	1
+corporation	4
+council	2
+council of europe	1
 council_of	1
 council_of europe	1
-countries	3
-credit	1
-de	2
+countries	5
+credit	2
+de	3
 dem	1
-dev	14
+dev	23
+dev bank of the central african states bdeac	1
 dev bank_of the central african states	1
 dev_in	1
-development	8
+development	12
 east	1
 east african community	1
-eastern	1
+eastern	2
 eastern southern african trade dev bank	1
+eastern southern african trade dev bank tdb	1
+ebrd	1
+ecglc	1
 eco	1
 eco trade and dev bank	1
-econ	3
+econ	6
+econ comm of the great lakes countries ecglc	1
 econ comm_of the great lakes countries	1
-economic	5
+economic	9
 economic community of west african states	1
+economic community of west african states ecowas	1
+ecowas	1
+ecsc	1
+edf	1
+eec	1
 entente	1
 entente council	1
-environment	1
+environment	2
+esf	1
 eurasian	1
 eurasian development bank	1
 eurofima	1
-europe	1
-european	8
+europe	2
+european	13
+european bank for reconstruction and dev ebrd	1
 european bank_for reconstruction_and dev	1
 european coal and steel community	1
+european coal and steel community ecsc	1
 european development fund	1
+european development fund edf	1
 european economic community	1
+european economic community eec	1
 european investment bank	1
 european relief fund	1
 european social fund	1
+european social fund esf	1
 european union	1
 export	1
-exporting	1
-finance	2
+export-import	1
+exporting	2
+finance	4
 financial	1
+flar	1
 fomento	1
-fondo	1
+fondo	2
 fondo latinoamericano de reservas	1
-food	1
-for	10
-fund	13
+fondo latinoamericano de reservas flar	1
+food	2
+for	21
+fund	21
 fund_for	2
 general	1
 german	1
 german dem rep	1
-great	1
+great	2
 high	1
+ibec	1
 ibrd	1
+ico	1
 ida	1
+iib	1
 import	1
+in	1
 infrastructure	1
-integ	1
-integration	1
+integ	2
+integration	2
 inter	1
 inter american dev bank	1
-international	9
+inter-american	1
+inter-american dev bank	1
+international	15
 international bank for economic cooperation	1
+international bank for economic cooperation ibec	1
 international coffee organization	1
+international coffee organization ico	1
 international finance corporation	1
+international fund for agricultural dev	1
 international fund_for agricultural dev	1
 international investment bank	1
+international investment bank iib	1
 international monetary fund	1
-investment	4
-islamic	2
+investment	5
+isfd	1
+islamic	3
 islamic dev bank	1
 islamic solidarity fund for dev	1
-lakes	1
-latin	2
+islamic solidarity fund for dev isfd	1
+laad	1
+lakes	2
+latin	4
+latin amer conf of saving credit coop colac	1
 latin amer conf_of saving credit coop	1
 latin american agribusiness dev corp	1
-latinoamericano	1
+latin american agribusiness dev corp laad	1
+latinoamericano	2
 league	1
 lenders	2
 miga	1
-monetary	3
+monetary	4
 multiple	2
 multiple lenders	1
+ndb	1
+nefco	1
 neth	1
 neth antilles	1
-new	1
+new	2
 new development bank	1
-nordic	3
+new development bank ndb	1
+nordic	4
 nordic development fund	1
 nordic environment finance corporation	1
+nordic environment finance corporation nefco	1
 nordic investment bank	1
-of	3
-opec	1
+oapec	1
+of	11
+opec	2
+opec fund for international dev	1
 opec fund_for international dev	1
+org	1
+org of arab petroleum exporting countries oapec	1
 org_of	1
 org_of arab petroleum exporting countries	1
-organization	3
+organization	5
 other	1
 other multiple lenders	1
-petroleum	1
+petroleum	2
 plata	1
 plata basin financial dev fund	1
 population	1
-programme	3
+programme	6
+reconstruction	1
 reconstruction_and	1
-refugees	1
+refugees	2
 regular	1
 relief	1
 rep	1
-reservas	1
-saving	1
-settlements	1
-social	2
-solidarity	1
-south	1
+reservas	2
+rptc	1
+sadf	1
+saving	2
+settlements	2
+social	3
+solidarity	2
+south	2
 south asian development fund	1
-southern	1
-states	3
-steel	1
+south asian development fund sadf	1
+southern	2
+states	6
+steel	2
+tdb	1
 tech	1
-technical	1
-the	3
+technical	2
+the	6
 to	1
-towns	1
-trade	3
+towns	2
+trade	4
+umoa	1
 un	7
 un children fund	1
 un development programme	1
@@ -185,12 +260,37 @@ un high commissioner for refugees	1
 un population fund	1
 un regular programme of technical coop	1
 un world food programme	1
-union	2
-west	4
+un-children's	1
+un-children's fund unicef	1
+un-development	1
+un-development programme undp	1
+un-general	1
+un-general assembly unga	1
+un-high	1
+un-high commissioner for refugees unhcr	1
+un-population	1
+un-population fund unfpa	1
+un-regular	1
+un-regular programme of technical coop rptc	1
+un-world	1
+un-world food programme wfp	1
+undp	1
+unfpa	1
+unga	1
+unhcr	1
+unicef	1
+union	3
+west	8
 west african development bank	1
+west african development bank - boad	1
 west african monetary union	1
-world	5
+west african monetary union umoa	1
+wfp	1
+world	8
 world bank ibrd	1
 world bank ida	1
 world bank miga	1
+world bank-ibrd	1
+world bank-ida	1
+world bank-miga	1
 world trade organization	1

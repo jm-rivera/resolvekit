@@ -1,5 +1,5 @@
 {
-  "datapack_id": "geo.cities-v2026.10",
+  "datapack_id": "geo.cities-v2026.12",
   "module_id": "geo.cities",
   "domain_pack_id": "geo",
   "module_dependencies": [
@@ -17,8 +17,26 @@
     "fts": "fts5",
     "symspell": "symspell.dict"
   },
-  "build_timestamp": "2026-06-12T05:45:54.981831+00:00",
+  "build_timestamp": "2026-12-20T20:00:00+00:00",
   "source_datasets": [
+    "DC + WD local",
+    "DC + WD translation",
+    "DC + existing alias",
+    "DC containedInPlace",
+    "DC language-tagged name",
+    "DC latitude and longitude",
+    "DC name",
+    "DC nameWithLanguage",
+    "DC wikidataId",
+    "US Census 2010 Gazetteer",
+    "WD P1448",
+    "WD P1705",
+    "WD en",
+    "WD language-tagged label",
+    "WD local",
+    "WD mul",
+    "WD redirect + DC",
+    "WD redirect + geographic context",
     "datacommons"
   ],
   "artifacts": {
@@ -29,19 +47,19 @@
   "distribution": "remote",
   "remote_artifacts": {
     "sqlite": {
-      "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.10/geo-cities-entities.sqlite.gz",
-      "sha256": "909059ae8c86ecf7d1011a086061e3b81d61bf9c6c30b871db3a1390010c7ca2",
-      "gz_sha256": "6bbd19f589115cbcaa9981aa19fb2589e85ce033edda8eb50be4d46bae92cb00",
-      "size_mb": 152.21
+      "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-cities-entities.sqlite.gz",
+      "sha256": "21859e48782e833af66fa2c248ddf449f465974deeb3f5aa0bb90b51e9f84fde",
+      "gz_sha256": "7340f5eddb1273009c449b30618d437afad3d471a82dfdf82f49298dc3f6c5d4",
+      "size_mb": 153.57
     },
     "symspell": {
-      "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.10/geo-cities-symspell.dict.gz",
-      "sha256": "bdfbc85e011729e35268d5c799bbc7a5da5fca0b5fb591b069af6ace1975ca32",
-      "gz_sha256": "fd1dfadd84a7e60b8119393c45d0f5153a7e80ced5827b0b8030b9c273976c89",
-      "size_mb": 2.67
+      "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-cities-symspell.dict.gz",
+      "sha256": "2549a1a4e593a24f39d57dc82599064da749dd1242fcb450ca2f1ea462544e2b",
+      "gz_sha256": "c61d15f000cc38576a74ebc16d11ec5ee94e86c331d4c006fa61f28ca51a9e8a",
+      "size_mb": 2.42
     }
   },
-  "data_version": "2026.10",
+  "data_version": "2026.12",
   "min_resolvekit_version": "0.1.0a1",
   "pack_type": "base",
   "store_type": "sqlite",
@@ -51,11 +69,12 @@
   "allow_new_entities": false,
   "quality_metrics": {
     "entity_count": 105509,
-    "names_count": 161423,
-    "codes_count": 351511,
-    "relations_count": 146295,
+    "names_count": 161428,
+    "canonical_placeholder_count": 0,
+    "codes_count": 356336,
+    "relations_count": 146298,
     "names_coverage": 1.0,
     "codes_coverage": 1.0,
-    "relations_density": 1.3865641793591068
+    "relations_density": 1.3865926129524495
   }
 }

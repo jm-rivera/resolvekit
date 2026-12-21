@@ -234,3 +234,20 @@ class TestNonShortInputsUnaffected:
         source = GeoExactCodeSource()
         evidence = _generate(source, store, "germany", null_trace)
         assert evidence == []
+
+
+def test_local_parent_and_type_allow_short_names_only(null_trace):
+    from resolvekit.packs.geo.sources.exact_name import GeoExactNameSource
+
+    store = MockEntityStore(
+        names={"ndu": ["place/1"], "na": ["place/2"]},
+        codes={("iso3", "ndu"): ["country/NDU"]},
+    )
+    source = GeoExactNameSource()
+    scoped = ResolutionContext(entity_types=["geo.admin5"], parent_ids=["place/parent"])
+    assert not _generate(source, store, "Ndu", null_trace)
+    assert not _generate(source, store, "Na", null_trace, context=scoped)
+    assert not _generate(GeoExactCodeSource(), store, "Ndu", null_trace, context=scoped)
+    assert [
+        v.entity_id for v in _generate(source, store, "Ndu", null_trace, context=scoped)
+    ] == ["place/1"]

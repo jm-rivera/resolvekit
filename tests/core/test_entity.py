@@ -112,3 +112,13 @@ class TestEntityRecord:
         assert len(er.relations) == 1
         assert er.valid_from == date(1776, 7, 4)
         assert er.attributes["population"] == 331000000
+
+
+def test_language_subtags_survive_name_hydration() -> None:
+    from resolvekit.core.model.entity import NameRecord
+
+    for lang in ("zh-cn", "tg-Cyrl", "be-tarask", "en-GB"):
+        assert (
+            NameRecord(value="X", value_norm="x", kind="canonical", lang=lang).lang
+            == lang
+        )

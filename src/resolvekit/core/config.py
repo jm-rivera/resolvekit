@@ -121,17 +121,17 @@ def get_release_base_url() -> str | None:
 
     URL shape contract: the returned value always ends with a trailing slash
     and points at the directory that contains release asset files.  Callers
-    append the release-tag sub-path and the asset filename verbatim, so the
-    resulting URL looks like::
+    append the asset filename verbatim. The release preparation script uses
+    the parent URL and appends the tag itself. At runtime the URL is::
 
-        <RESOLVEKIT_RELEASE_BASE_URL><tag>/<asset_filename>
+        <RESOLVEKIT_RELEASE_BASE_URL><asset_filename>
 
     A missing trailing slash in ``RESOLVEKIT_RELEASE_BASE_URL`` is added
     automatically.
 
     Example::
 
-        RESOLVEKIT_RELEASE_BASE_URL=https://my-mirror.example.com/releases/
+        RESOLVEKIT_RELEASE_BASE_URL=https://my-mirror.example.com/releases/data-v2026.10/
     """
     raw = os.environ.get("RESOLVEKIT_RELEASE_BASE_URL", "").strip()
     if not raw:

@@ -1,13 +1,3 @@
-# This workflow runs the geo benchmark + eval gate, which require remote data
-# tiers (~800 MB) that are not present in clean CI. It is PR-path-triggered and
-# manually dispatchable. The parse eval gate lives in test.yml because it is
-# fully bundled and runs on every push/PR.
-#
-# In clean CI the geo eval cannot reach its accuracy floor (bundled-only data
-# scores far below the committed threshold), so the eval gate is informational
-# here (continue-on-error) — it posts results as a PR comment but never blocks.
-# Run it via workflow_dispatch on a runner that has the remote tiers to enforce
-# the gate for real, or wire remote-data download into this job in the future.
 name: benchmark
 
 on:
@@ -15,6 +5,7 @@ on:
   pull_request:
     paths:
       - 'benchmarks/**'
+      - 'scripts/data_maintenance/**'
       - 'src/resolvekit/**'
       - 'pyproject.toml'
       - '.github/workflows/benchmark.yml'
@@ -22,11 +13,9 @@ on:
 jobs:
   benchmark:
     name: Run benchmark + eval gate
-    # Fork PRs run with a read-only token, so the PR-comment step would fail;
-    # restrict to same-repo PRs and manual dispatch.
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
@@ -36,31 +25,31 @@ jobs:
       - name: Set up uv
         uses: astral-sh/setup-uv@v8.1.0
         with:
-          python-version: "3.12"
+          python-version: "3.12.14"
 
       - name: Install dependencies
-        run: uv sync --group benchmark --extra calibration --extra parsing
+        run: uv sync --frozen --group benchmark --extra data --extra calibration --extra parsing
+
+      - name: Rebuild and verify all optional packs
+        run: |
+          cache="$RUNNER_TEMP/resolvekit-benchmark"
+          uv run --no-sync python -m scripts.data_maintenance.replay_remote "$cache"
+          echo "RESOLVEKIT_CACHE_DIR=$cache" >> "$GITHUB_ENV"
+          echo "RESOLVEKIT_OFFLINE=1" >> "$GITHUB_ENV"
 
       - name: Run benchmark
+        id: evaluate
         env:
           PYTHONUNBUFFERED: "1"
-        run: uv run python -m benchmarks
+        run: uv run --no-sync python -m benchmarks
 
       - name: Check eval gate
-        # Reads benchmarks/results/latest.json (written by the benchmark step above)
-        # and benchmarks/eval_gate.json (committed threshold). Exits non-zero when
-        # resolvekit accuracy on eval drops below the committed threshold, or
-        # when the gate is pending (not yet pinned after eval curation).
-        #
-        # Non-blocking: clean CI lacks the remote data tiers, so accuracy is
-        # below the floor and this would always fail. It surfaces the verdict in
-        # the logs without failing the run. See the header comment.
-        continue-on-error: true
         env:
           PYTHONUNBUFFERED: "1"
-        run: uv run python -m scripts.benchmark.check_eval_gate
+        run: uv run --no-sync python -m scripts.benchmark.check_eval_gate
 
       - name: Upload results
+        if: ${{ !cancelled() && steps.evaluate.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
           name: benchmark-results
@@ -69,9 +58,6 @@ jobs:
             benchmarks/results/latest.md
           retention-days: 30
 
-      # The full report goes to the run's job summary (and the artifact above),
-      # not a PR comment: clean CI lacks the remote data tiers, so the absolute
-      # numbers are misleading for resolvekit and add noise rather than review
-      # signal in the PR thread.
       - name: Publish job summary
+        if: ${{ !cancelled() && steps.evaluate.outcome == 'success' }}
         run: cat benchmarks/results/latest.md >> "$GITHUB_STEP_SUMMARY"

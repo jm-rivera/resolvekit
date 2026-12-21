@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from resolvekit.core.api.code_lookup import _iso_numeric_lookup_value
+from resolvekit.core.api.code_lookup import lookup_explicit_code
 from resolvekit.core.errors import AmbiguousResolutionError
 from resolvekit.core.model import CandidateSummary
 
@@ -85,17 +85,7 @@ def _entity_dispatch(
 
     if named_codes:
         system, value = next(iter(named_codes.items()))
-        # Normalize through the owning pack's code normalizer (same object the
-        # builder used) so the query value matches value_norm in the store by
-        # construction — one normalized value, one lookup.
-        value_norm = resolver._runner.normalize_code_value(
-            system, value, pack_filter=pack_filter
-        )
-        if system == "iso_numeric":
-            value_norm = _iso_numeric_lookup_value(value_norm)
-        entity_ids = resolver._runner.lookup_code(
-            system, value_norm, pack_filter=pack_filter
-        )
+        entity_ids = lookup_explicit_code(resolver._runner, system, value, pack_filter)
         if not entity_ids:
             return None
         if len(entity_ids) > 1:

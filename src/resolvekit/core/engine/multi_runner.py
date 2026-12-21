@@ -28,6 +28,7 @@ from resolvekit.core.model import (
     Candidate,
     CandidateSummary,
     EntityRecord,
+    MatchTier,
     Query,
     ReasonCode,
     RefinementHint,
@@ -251,6 +252,21 @@ class MultiPackRunner:
                 aggregates across every loaded pack (current behaviour).
         """
         return self._view.lookup_code(system, value_norm, pack_filter=pack_filter)
+
+    def lookup_user_code(
+        self,
+        system: str,
+        value_norm: str,
+        *,
+        pack_filter: frozenset[str] | None = None,
+    ) -> list[str]:
+        """Like ``lookup_code``, keeping only hits from user data.
+
+        User data is every row outside resolvekit's shipped modules.
+        """
+        return self._view.lookup_code(
+            system, value_norm, pack_filter=pack_filter, user_only=True
+        )
 
     def lookup_code_attributed(
         self,
@@ -622,6 +638,33 @@ class MultiPackRunner:
             if r.status == ResolutionStatus.RESOLVED
         ]
 
+        # A user's exact alias can be a homonym of a code in another domain.
+        # Do not let the confidence calibration silently choose between the
+        # two. Shipped aliases are curated against shipped codes, so they
+        # leave the code result alone.
+        for code_pack, code in resolved_results:
+            if code.match_tier != MatchTier.EXACT_CODE:
+                continue
+            conflicts = [
+                (pack, result)
+                for pack, result in successful_results.items()
+                if pack != code_pack
+                and result.status
+                in (ResolutionStatus.RESOLVED, ResolutionStatus.AMBIGUOUS)
+                and any(
+                    candidate.entity_id != code.entity_id
+                    and candidate.match_tier == MatchTier.EXACT_NAME
+                    and self._has_user_alias_hit(pack, candidate)
+                    for candidate in result.candidates
+                    if result.entity_id is None
+                    or candidate.entity_id == result.entity_id
+                )
+            ]
+            if conflicts:
+                return self._build_ambiguous_result(
+                    [(code_pack, code), *conflicts], context
+                ), None
+
         if not resolved_results:
             return self._find_best_non_resolved(successful_results, context)
 
@@ -649,6 +692,16 @@ class MultiPackRunner:
             return result, pack_id
 
         return self._compare_resolved_results(resolved_results, context)
+
+    def _has_user_alias_hit(self, pack_id: str, candidate: CandidateSummary) -> bool:
+        """Return whether *candidate* matched on an alias that is user data."""
+        store = self._stores[pack_id]
+        return any(
+            e.matched_field == "name.alias"
+            and e.matched_value is not None
+            and candidate.entity_id in store.lookup_user_name_exact(e.matched_value)
+            for e in candidate.top_evidence
+        )
 
     def _find_best_non_resolved(
         self,

@@ -17,9 +17,10 @@ re-runs only re-fetch coverage units that are not already ``ready``. Set
 ``scratch=True`` to clear that cache (and resumable run state) and force a full
 re-fetch from Data Commons.
 
-The default Data Commons instance (``datacommons.one.org``) serves without an
-API key. To use a key-gated instance, set ``DATACOMMONS_API_KEY`` in the
-environment before running.
+The default public instance (``datacommons.org``) requires a key. Set
+``DATACOMMONS_API_KEY`` or ``DATA_COMMONS`` before running. Set
+``datacommons_instance`` for a custom graph. The public graph omits ONE-specific
+records. Compare against the previous snapshot before releasing.
 
 Run via::
 
@@ -64,6 +65,7 @@ class BuildDataSettings:
     """
 
     target: BuildTarget = BuildTarget.GEO
+    datacommons_instance: str = "datacommons.org"
     # Clear the shared geo staging cache and resumable run state before building,
     # forcing a full re-fetch from Data Commons (a true "from scratch" build).
     scratch: bool = False
@@ -78,6 +80,7 @@ def _options(settings: BuildDataSettings) -> BuildOptions:
     """Build options anchored to the repo roots, independent of the cwd."""
     return BuildOptions(
         build_root=_BUILD_ROOT,
+        datacommons_instance=settings.datacommons_instance,
         datapacks_root=_DATAPACKS_ROOT,
         max_workers=settings.max_workers,
         reconcile_relation_types=["contained_in", "subsidiary_of"],

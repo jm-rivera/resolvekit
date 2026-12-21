@@ -1,7 +1,7 @@
 """Build the geo.continents datapack from the hardcoded seed source.
 
-Continents are a closed, well-known set of eight entities (seven geographic
-continents + the pan-American supercontinent "Americas") whose Wikidata Q-IDs
+Continents are a closed, well-known set of nine entities (seven geographic
+continents, the Americas and World) whose Wikidata Q-IDs
 are stable constants.  No network fetch is needed; this script writes directly
 from ``resolvekit.builder.sources.seed.continents``.
 
@@ -39,6 +39,7 @@ from resolvekit.builder.sqlite import (
     transaction,
     validate_domain_db,
 )
+from resolvekit.builder.un_geography import WORLD_COUNTERPART
 from resolvekit.builder.utils import sha256_file, utc_now_iso
 from resolvekit.core.datapack import (
     ENTITY_SCHEMA_VERSION,
@@ -120,6 +121,12 @@ def build_continents_sqlite(db_path: Path, normalizer: TextNormalizer) -> None:
                     _CODE_NORMALIZER.normalize_code("dcid", entry.entity_id),
                 ),
             )
+
+            if entry.entity_id == "m49/001":
+                conn.execute(
+                    "INSERT INTO codes VALUES (?, ?, ?, ?)",
+                    (entry.entity_id, "undata:counterpart", WORLD_COUNTERPART, WORLD_COUNTERPART.casefold()),
+                )
 
             # canonical name row (lang='en', is_preferred=1)
             conn.execute(
@@ -214,7 +221,7 @@ def main() -> None:
         normalizer_version=NORMALIZER_VERSION,
         index_versions={"fts": "fts5", "symspell": "symspell.dict"},
         build_timestamp=utc_now_iso(),
-        source_datasets=["seed"],
+        source_datasets=["seed", "un_system"],
         artifacts={"symspell": symspell_path.name},
         description=None,
         checksums=checksums,
