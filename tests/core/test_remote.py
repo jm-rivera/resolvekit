@@ -5,14 +5,21 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import os
 from collections.abc import Generator
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+from resolvekit.core import remote
 from resolvekit.core.config import _reset_config, configure
-from resolvekit.core.datapack import DataPackMetadata, RemoteArtifactSpec
+from resolvekit.core.datapack import (
+    NORMALIZER_VERSION,
+    DataPackLoader,
+    DataPackMetadata,
+    RemoteArtifactSpec,
+)
 from resolvekit.core.errors import DataPackNotAvailableError
 from resolvekit.core.remote import (
     _make_fetcher,
@@ -119,8 +126,10 @@ def _reset_config_fixture(
     monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))
     monkeypatch.delenv("RESOLVEKIT_AUTO_DOWNLOAD", raising=False)
     monkeypatch.delenv("RESOLVEKIT_OFFLINE", raising=False)
+    remote._verified_digests.clear()
     yield
     _reset_config()
+    remote._verified_digests.clear()
 
 
 class TestEnsureDatapackReady:
@@ -603,3 +612,55 @@ def test_corrupt_remote_dictionary_triggers_cache_repair(
     with patch("resolvekit.core.remote.download_module_data") as download:
         ensure_datapack_ready(remote_metadata_multi, tmp_path)
         download.assert_called_once_with(remote_metadata_multi, tmp_path)
+
+
+@pytest.mark.skipif(
+    not hasattr(os, "geteuid") or os.geteuid() == 0,
+    reason="root ignores directory permissions",
+)
+def test_read_only_cache_hashes_each_artifact_once(
+    remote_metadata_multi: DataPackMetadata, tmp_path: Path
+) -> None:
+    """With no writable sidecars, listing and loading reuse one verification."""
+    metadata = remote_metadata_multi.model_copy(
+        update={"normalizer_version": NORMALIZER_VERSION}
+    )
+    package = tmp_path / "package_datapack"
+    package.mkdir()
+    metadata.to_file(package / "metadata.json")
+    folder = _module_cache_dir(metadata.module_id)
+    folder.mkdir(parents=True)
+    (folder / "entities.sqlite").write_bytes(b"fake sqlite content for testing")
+    (folder / "symspell.dict").write_bytes(b"fake symspell dictionary bytes")
+    folder.chmod(0o555)
+    try:
+        with patch(
+            "resolvekit.core.remote._chunked_sha256", wraps=remote._chunked_sha256
+        ) as rehash:
+            assert is_cached(metadata)
+            assert is_cached(metadata)
+            loaded = DataPackLoader().load(package)
+        assert loaded.base_path == folder
+        assert rehash.call_count == 2
+        assert not list(folder.glob("*.sha256"))
+    finally:
+        folder.chmod(0o755)
+
+
+def test_replaced_artifact_is_rehashed_after_memo(
+    remote_metadata: DataPackMetadata,
+) -> None:
+    folder = _module_cache_dir(remote_metadata.module_id)
+    folder.mkdir(parents=True)
+    asset = folder / "entities.sqlite"
+    good = b"fake sqlite content for testing"
+    asset.write_bytes(good)
+    assert is_cached(remote_metadata)
+    later = asset.stat().st_mtime_ns + 1_000_000_000
+    # Same size, new bytes: only the stat key tells the files apart.
+    asset.write_bytes(b"x" * len(good))
+    os.utime(asset, ns=(later, later))
+    assert not is_cached(remote_metadata)
+    asset.unlink()
+    asset.write_bytes(good)
+    assert is_cached(remote_metadata)
