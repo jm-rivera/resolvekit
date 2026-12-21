@@ -1777,6 +1777,7 @@ class Resolver:
         include_entity: bool,
         timeout: float | None,
         on_context: Callable[[ResolutionContext], None] | None = None,
+        id_only: bool = False,
         on_detailed: Callable[[Query, PipelineResult], None] | None = None,
         trace_sink: TraceSink | None = None,
     ) -> ResolutionResult:
@@ -1825,6 +1826,8 @@ class Resolver:
                 options["from_system"] = from_system
             if deadline is not None:
                 options["deadline"] = deadline
+            if id_only:
+                options["id_only"] = True
             if on_detailed is not None:
                 options["on_detailed"] = on_detailed
                 options["trace_sink"] = trace_sink
@@ -1848,6 +1851,7 @@ class Resolver:
         _self_ref: "weakref.ref[Explainer] | None" = None,
         from_system: str | None = None,
         records: dict[tuple[str | None, str], EntityRecord | None] | None = None,
+        id_only: bool = False,
         deadline: float | None = None,
         on_detailed: Callable[[Query, PipelineResult], None] | None = None,
         trace_sink: TraceSink | None = None,
@@ -1899,6 +1903,7 @@ class Resolver:
             deadline=deadline,
             on_detailed=on_detailed,
             trace_sink=trace_sink,
+            id_only=id_only,
         )
         try:
             # The decision stands if it finished inside the budget. Hydration is
@@ -1922,7 +1927,9 @@ class Resolver:
         elif from_system is not None:
             source = f"code.{from_system}"
         if (
-            source is None
+            id_only
+            and result.is_resolved
+            or source is None
             and normalized_domain is None
             and context is None
             and timeout is None
@@ -2217,7 +2224,10 @@ class Resolver:
         """
         if on_ambiguous not in _ON_AMBIGUOUS_VALUES:
             raise ValueError(_on_ambiguous_error(on_ambiguous))
-        if from_system is None:
+        # Overridden scalar methods own their dispatch and result contract.
+        if from_system is None and (
+            type(self) is not Resolver or "resolve" in vars(self)
+        ):
             result = self.resolve(
                 text, to=None, domain=domain, context=context, timeout=timeout
             )
@@ -2229,6 +2239,7 @@ class Resolver:
                 from_system=from_system,
                 include_entity=False,
                 timeout=timeout,
+                id_only=type(self) is Resolver,
             )
         if result.is_resolved:
             return result.entity_id

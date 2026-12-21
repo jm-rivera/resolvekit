@@ -90,6 +90,7 @@ class _QueryCache:
         context: ResolutionContext | None,
         domains: frozenset[str] | set[str] | None,
         inner: Callable[[], ResolutionResult],
+        id_only: bool = False,
         from_system: str | None = None,
     ) -> ResolutionResult:
         """Return a cached result or call *inner* and cache the result.
@@ -132,6 +133,10 @@ class _QueryCache:
                         if len(self._entries) > self._maxsize:
                             self._entries.popitem(last=False)
 
+        if id_only and result.is_resolved:
+            # Even internal projections get their own shell. A successful ID
+            # never needs mutable feature maps, trace data or candidate details.
+            return result.model_copy(update={"candidates": (), "trace": None})
         return _detach_mutables(result)
 
     def info(self) -> CacheInfo:

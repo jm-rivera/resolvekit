@@ -64,6 +64,7 @@ class ResolveFlow:
         deadline: float | None = None,
         on_detailed: Callable[[Query, PipelineResult], None] | None = None,
         trace_sink: TraceSink | None = None,
+        id_only: bool = False,
     ) -> ResolutionResult:
         """Resolve a row before hydration, reusing eligible decisions."""
 
@@ -98,6 +99,7 @@ class ResolveFlow:
                 domains=normalized_domain,
                 from_system=from_system,
                 inner=run,
+                id_only=id_only,
             )
         return run()
 
