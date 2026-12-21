@@ -2,28 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from resolvekit.core.byod.intake import RecordSchema
-
-# ---------------------------------------------------------------------------
-# Minimal stub normalizer (mirrors test_byod_intake.py)
-# ---------------------------------------------------------------------------
-
-
-@dataclass
-class _IdentityNormalizer:
-    """Normalizer that lower-cases values unchanged."""
-
-    def normalize_name(self, name: str) -> str:
-        return name.lower()
-
-    def normalize_code(self, system: str, value: str) -> str:
-        return value.lower()
-
-
-_NORM = _IdentityNormalizer()
-
 
 # ---------------------------------------------------------------------------
 # 1a — link column present in row 0, absent in row 2 → row 2 routes to on_miss
@@ -57,8 +36,8 @@ class TestRaggedLinkColPresentInRow0AbsentLater:
             {"name": "Gamma"},  # iso3 absent
         ]
         schema = RecordSchema.resolve(rows, name="name", codes=["iso3"])
-        record_with = schema.row_to_record(rows[0], normalizer=_NORM)
-        record_without = schema.row_to_record(rows[1], normalizer=_NORM)
+        record_with = schema.row_to_record(rows[0])
+        record_without = schema.row_to_record(rows[1])
         assert record_with.codes == {"iso3": "AAA"}
         # Row without iso3 gets empty codes — the build loop routes it to on_miss.
         assert "iso3" not in record_without.codes
@@ -112,8 +91,8 @@ class TestRaggedLinkColAbsentInRow0PresentLater:
             {"name": "France", "iso3": "FRA"},
         ]
         schema = RecordSchema.resolve(rows, name="name", codes=["iso3"])
-        rec_ragged = schema.row_to_record(rows[0], normalizer=_NORM)
-        rec_with = schema.row_to_record(rows[1], normalizer=_NORM)
+        rec_ragged = schema.row_to_record(rows[0])
+        rec_with = schema.row_to_record(rows[1])
         assert "iso3" not in rec_ragged.codes
         assert rec_with.codes == {"iso3": "FRA"}
 
@@ -140,8 +119,8 @@ class TestRaggedLinkColAbsentInRow0PresentLater:
         # dict-form: {system: actual_column}; column is "country_code"
         schema = RecordSchema.resolve(rows, name="name", codes={"iso3": "country_code"})
         assert schema.codes == {"iso3": "country_code"}
-        rec_ragged = schema.row_to_record(rows[0], normalizer=_NORM)
-        rec_france = schema.row_to_record(rows[1], normalizer=_NORM)
+        rec_ragged = schema.row_to_record(rows[0])
+        rec_france = schema.row_to_record(rows[1])
         assert "iso3" not in rec_ragged.codes
         assert rec_france.codes == {"iso3": "FRA"}
 
