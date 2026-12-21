@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-from resolvekit.core.api.snap import _snap_dispatch
+from resolvekit.core.api.search.snap import _snap_dispatch
 from resolvekit.core.model.entity import CodeRecord, EntityRecord
 from resolvekit.core.model.result import (
     CandidateSummary,

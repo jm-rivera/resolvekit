@@ -45,7 +45,7 @@ from resolvekit.core.api.query.codes import CodeLookup, code_collision_error
 from resolvekit.core.api.query.context import _normalize_domain, coerce_context
 from resolvekit.core.api.query.flow import ResolveFlow
 from resolvekit.core.api.query.prepare import QueryPreparer
-from resolvekit.core.api.suggest_flow import SuggestFlow
+from resolvekit.core.api.search.suggest import SuggestFlow
 from resolvekit.core.datapack import DataPackMetadata, LoadedDataPack
 from resolvekit.core.engine import PipelineResult, RoutingMode
 from resolvekit.core.engine.interfaces import _TIMEOUT_RESULT, ResolverBackend
@@ -484,8 +484,15 @@ class Resolver:
         """Internal search implementation delegated to by ``diagnostics.search``."""
         if self._closed:
             raise RuntimeError("Resolver has been closed")
-        return self._resolve_flow.search_internal(
-            text, top_k=top_k, domain=domain, context=context
+        from resolvekit.core.api.search.ranked import ranked_search
+
+        return ranked_search(
+            self._runner,
+            self._query_preparer,
+            text,
+            top_k=top_k,
+            domain=domain,
+            context=context,
         )
 
     def _resolve_one(
@@ -2250,7 +2257,7 @@ class Resolver:
         """Return the closest match among *candidates*.
 
         Delegates to the shared
-        :func:`~resolvekit.core.api.snap._snap_dispatch` with ``self`` pinned
+        :func:`~resolvekit.core.api.search.snap._snap_dispatch` with ``self`` pinned
         as the resolver — the same dispatch the convenience-layer
         :func:`resolvekit.snap` uses.
 
@@ -2388,7 +2395,7 @@ class Resolver:
         context: "ResolutionContext | None" = None,
     ) -> Any:
         """Internal snap dispatch threading output_spec."""
-        from resolvekit.core.api.snap import _snap_dispatch
+        from resolvekit.core.api.search.snap import _snap_dispatch
 
         return _snap_dispatch(
             resolver=self,

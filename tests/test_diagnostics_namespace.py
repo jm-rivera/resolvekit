@@ -121,7 +121,7 @@ def test_diagnostics_cache_clear_noop_when_disabled() -> None:
 def test_diagnostics_inspect_delegates() -> None:
     """``resolver.diagnostics.inspect(text)`` calls ``_run_inspection``."""
     r = _make_resolver()
-    with patch("resolvekit.core.api.inspect._run_inspection") as mock_inspect:
+    with patch("resolvekit.core.api.search.inspect._run_inspection") as mock_inspect:
         mock_inspect.return_value = MagicMock()
         r.diagnostics.inspect("United States")
         mock_inspect.assert_called_once()

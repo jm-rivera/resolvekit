@@ -87,7 +87,7 @@ class _DiagnosticsNamespace:
         Raises:
             RuntimeError: If the resolver has been closed.
         """
-        from resolvekit.core.api.inspect import _run_inspection
+        from resolvekit.core.api.search.inspect import _run_inspection
 
         if self._resolver._closed:
             raise RuntimeError("Resolver has been closed")
