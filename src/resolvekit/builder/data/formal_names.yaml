@@ -2,6 +2,9 @@
 # is blank or differs from the formal designation most
 # commonly used in resolvers. Keyed by ISO 3166-1 alpha-3.
 overrides:
+  DDR:
+  - East Germany
+  - GDR
   AUS:
   - Commonwealth of Australia
   RUS:
@@ -10,6 +13,7 @@ overrides:
   - United States of America
   - United States
   - U.S.A.
+  - U.S.
   - USA
   GBR:
   - United Kingdom of Great Britain and Northern Ireland
@@ -18,6 +22,7 @@ overrides:
   ARE:
   - United Arab Emirates
   - U.A.E.
+  - UAE
   MEX:
   - United Mexican States
   - Mexican Republic

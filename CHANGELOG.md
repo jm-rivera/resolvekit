@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.14 (unreleased)
+
+**Data snapshot 2026.12** covers 260 country, territory and historical records. All 249 current ISO 3166-1 entries have alpha-2, alpha-3 and numeric codes. Twelve territories moved from `geo.admin1` to `geo.countries`. We replaced 64,865 geographic ID placeholders with language-tagged names across admin1–5 and cities. We added 5,158 administrative records, restored 83 Greek and three Yemeni parent links and supplied 4,825 city Wikidata codes and 4,431 missing coordinate pairs. We also linked 2,190 previously unanchored admin1–4 records to verified ancestors and removed four self-links. The candidate restores seven search keys and recomputes country and regional prominence. See the [reconciliation inventory](scripts/data_maintenance/snapshots/README.md) for sources and qualifications. Country names now include Swahili and use CLDR 49, updated GeoNames and Wikidata aliases.
+
+**Geography and groups** now include 86 World Bank high-income economies and 43 least developed countries after Lao PDR's graduation. Czechoslovakia, East Germany and Yugoslavia have dated regional and UN memberships. M49 searches ignore political links between countries to avoid counting overseas territories in two regions. The OECD DAC source lists, government names, geographic regions and data sources have been refreshed.
+
+**Organization data** adds six entities and publisher identifiers for share-class FIGIs, SEC CIKs, World Bank IDS counterpart areas and FEC party codes. Use explicit systems for codes shared by different registries.
+
+**New API** `resolvekit.catalogues.development_finance()` opens an offline DFO and UN resolver with 255 entities and `dcid`, `dac` and `undata:org` identifiers. The separate `resolvekit.catalogues.china_statistical_areas_2023()` resolver covers 1,326 verified historical statistical areas. The geographic packs support `undata:coo` and `undata:counterpart`.
+
+**Matching fixes** preserve the base name and type when augmenting a resolver, enable parsing and suggestions on augmented resolvers, and stop lowercase country codes from matching ordinary words. Organization aliases now support lists, punctuation and exact lookup. Country and parent filters now follow deep administrative paths. Shared village names preserve exact alternatives above the confidence floor. Module ordering is deterministic.
+
+**Build changes** switch the default Data Commons source to datacommons.org, refresh the dependency lock and fix the gzip timestamp for release assets. The optional calibration extra uses NumPy and pandas for synthetic character edits and preserves results for existing seeds. It installs through standard package resolvers without bringing in Gecko or lxml.
+
 ## 0.1.13 (2026-10-12)
 
 **Updated.** Data snapshot `2026.10` carries the World Bank FY27 income-group

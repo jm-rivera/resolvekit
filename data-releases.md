@@ -9,7 +9,7 @@ bundled data, and remote tiers download from the new release on first use.
 
 - `gh` authenticated against `jm-rivera/resolvekit` (`gh auth status`).
 - Working tree clean except for whatever you mean to ship.
-- A CalVer in your head: `YYYY.MM` (e.g. `2026.10`). Bump it if you need to
+- A CalVer in your head: `YYYY.MM` (e.g. `2026.12`). Bump it if you need to
   redo a published version — GitHub release tags are immutable.
 
 !!! info "Why the order matters"
@@ -19,6 +19,41 @@ bundled data, and remote tiers download from the new release on first use.
     metadata pointing at assets that don't exist (or stale assets pointing
     at code that doesn't read them). The step order below is the one that
     doesn't break either consumer.
+
+## Refreshing the source snapshots
+
+Use a separate working tree or build directory for candidate data. The default
+public Data Commons graph requires `DATACOMMONS_API_KEY` or `DATA_COMMONS`.
+The key is only needed during the build.
+
+Refresh the UN dimension lists and the offline catalogue from a local
+[DFO APIs checkout](https://github.com/DevelopmentFinanceObservatory/apis).
+The catalogue builder reads the pinned Git revision, including the repository
+license. Review the revision when taking a new DFO snapshot. Only the UN
+part of these commands uses the network.
+
+```bash
+uv run python -m scripts.data_maintenance.refresh_un_geography
+uv run python -m scripts.build.build_development_finance_catalogue ../apis
+```
+
+Rebuild countries and continents together. Compare entity IDs, names, code
+systems and relations with the previous release before accepting a new graph.
+The public graph lacks several older providers, political parties and DAC
+nodes. Narrow descendant queries can also return more places than wide
+requests. Compare each proposed ID with every existing owner. Match local
+register codes, names and parent chains before admitting new units. Retain
+unmatched older IDs for explicit lookup and record unresolved conflicts.
+For December 2026, follow the [inventory replay](scripts/data_maintenance/snapshots/README.md)
+to rebuild all six optional packs from the checked October assets. Check
+country and admin1 IDs for overlap after moving territories.
+
+After packaging, verify DFO region and group mappings offline. Seven DFO IDs
+in the December export are shared across the geographic and DAC classifications.
+
+```bash
+uv run python -m scripts.data_maintenance.check_dfo_geography ../apis
+```
 
 ## Steps
 
@@ -111,12 +146,12 @@ bundled data, and remote tiers download from the new release on first use.
 2. **Cut the release.**
 
     ```bash
-    RESOLVEKIT_RELEASE_CALVER=2026.10 RESOLVEKIT_RELEASE_EXECUTE=1 \
+    RESOLVEKIT_RELEASE_CALVER=2026.12 RESOLVEKIT_RELEASE_EXECUTE=1 \
         uv run python -m scripts.release.release_data
     ```
 
     `release_data` prepares files locally; it does not upload a GitHub
-    release. For each remote module (`geo.admin1..5`, `geo.cities`) it gzips
+    release. For each remote module (`geo.admin1..5`, `geo.cities`) it gzips with a fixed timestamp
     `entities.sqlite` and every entry in `metadata.artifacts`
     (e.g. `symspell.dict`), then writes the per-artifact spec into
     `metadata.remote_artifacts`. For bundled modules it just stamps
@@ -177,7 +212,7 @@ bundled data, and remote tiers download from the new release on first use.
 
     ```bash
     git add src/resolvekit/_data/
-    git commit -m "data: refresh to data-v2026.10"
+    git commit -m "data: refresh to data-v2026.12"
     git push origin HEAD
     ```
 
@@ -187,7 +222,7 @@ bundled data, and remote tiers download from the new release on first use.
     generated their prefixed names and locations in step 2.
 
     ```bash
-    STAGE=/tmp/rk-release-data-v2026.10
+    STAGE=/tmp/rk-release-data-v2026.12
     export STAGE
     mkdir -p "$STAGE"
     uv run python - <<'PY'
@@ -220,10 +255,10 @@ bundled data, and remote tiers download from the new release on first use.
 
     ```bash
     RELEASE_HEAD=$(git rev-parse HEAD)
-    gh release create data-v2026.10 "$STAGE"/*.gz \
+    gh release create data-v2026.12 "$STAGE"/*.gz \
         --repo jm-rivera/resolvekit \
         --target "$RELEASE_HEAD" \
-        --title "Data v2026.10" \
+        --title "Data v2026.12" \
         --notes "Geo remote-tier datapack assets (admin1-5, cities)."
     ```
 
@@ -260,9 +295,9 @@ bundled data, and remote tiers download from the new release on first use.
     git checkout main
     git merge --ff-only origin/main
     git merge-base --is-ancestor "$RELEASE_HEAD" HEAD
-    uv run python -c "import pathlib, tomllib; assert tomllib.loads(pathlib.Path('pyproject.toml').read_text())['project']['version'] == '0.1.13'"
-    git tag v0.1.13
-    git push origin v0.1.13
+    uv run python -c "import pathlib, tomllib; assert tomllib.loads(pathlib.Path('pyproject.toml').read_text())['project']['version'] == '0.1.14'"
+    git tag v0.1.14
+    git push origin v0.1.14
     ```
 
 ## Verify it worked
@@ -276,7 +311,7 @@ print(r.resolve('Italy').entity_id)
 "
 ```
 
-Expected: `data_version: 2026.10`, `country/ITA`. Then trigger a remote
+Expected: `data_version: 2026.12`, `country/ITA`. Then trigger a remote
 module download to confirm the GitHub release assets resolve and the
 per-artifact checksums match the stamped `metadata.json`:
 
@@ -312,14 +347,14 @@ The default answer is **bump the CalVer**, not delete.
 
 1. Fix the source data, builder code, or whatever caused the bad
    release.
-2. Re-run steps 1–8 with a fresh CalVer (e.g. `2026.10` →
-   `2026.10.1`, or just the next month).
+2. Re-run steps 1–8 with a fresh CalVer (e.g. `2026.12` →
+   `2026.12.1`, or just the next month).
 3. Edit the bad release's notes on GitHub to flag the supersession so
    anyone landing on it via search knows:
 
     ```bash
-    gh release edit data-v2026.10 \
-        --notes "Superseded by data-v2026.10.1 — do not use."
+    gh release edit data-v2026.12 \
+        --notes "Superseded by data-v2026.12.1 — do not use."
     ```
 
 The bad release stays tagged but visibly deprecated. Existing consumers
@@ -335,7 +370,7 @@ that, assume consumption.
 1. **Delete the release and tag.**
 
     ```bash
-    gh release delete data-v2026.10 --cleanup-tag --yes
+    gh release delete data-v2026.12 --cleanup-tag --yes
     ```
 
     The `.gz` assets are gone from GitHub and cannot be restored from
@@ -347,7 +382,7 @@ that, assume consumption.
    the JSON:
 
     ```bash
-    # Drop every "version": "2026.10" object from the releases array
+    # Drop every "version": "2026.12" object from the releases array
     $EDITOR data/build/registry/releases.json
     ```
 

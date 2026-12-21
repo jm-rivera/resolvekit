@@ -548,7 +548,7 @@ except EntityNotFoundError:
 
 ### `within(container, *, entity_type=None, recursive=True, max_depth=None, as_of=None, to=None)`
 
-Walk the containment graph and return entities geographically contained in `container`. Returns descendants — not the container node itself.
+Walk the containment graph and return entities geographically contained in `container`. Continent and M.49 subregion walks exclude administrative links between countries, so Guam appears under Micronesia and a direct walk from the United States still includes Guam. Returns descendants — not the container node itself.
 
 **Parameters**
 
@@ -682,7 +682,7 @@ Resolver.lite().domains   # ['geo']
 `ResolverInfo` — Structured metadata about this resolver instance.
 
 ```python
-r.info.data_version         # "2026.10"
+r.info.data_version         # "2026.12"
 r.info.resolvekit_version   # "0.1.3"
 r.info.domains              # ("geo", "org")
 r.info.routing_mode         # "auto"

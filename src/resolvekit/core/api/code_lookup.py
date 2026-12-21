@@ -21,6 +21,7 @@ from resolvekit.core.model import (
     ResolutionResult,
     ResolutionStatus,
 )
+from resolvekit.shared.sources.code_helpers import EXPLICIT_CODE_PACKS
 
 if TYPE_CHECKING:
     from resolvekit.core.engine.interfaces import ResolverBackend
@@ -65,6 +66,26 @@ def _iso_numeric_lookup_value(value_norm: str) -> str:
         Value with leading zeros stripped, or ``'0'`` for the all-zero input.
     """
     return value_norm.lstrip("0") or "0"
+
+
+def padded_cik(system: str, key: str) -> str | None:
+    """Return a filing-format CIK only for a valid short numeric key."""
+    if system == "sec:cik" and len(key) < 10 and key.isascii() and key.isdigit():
+        return key.zfill(10)
+    return None
+
+
+def lookup_explicit_code(
+    runner: ResolverBackend, system: str, value: str, pack_filter: frozenset[str] | None
+) -> list[str]:
+    """Keep exact stored keys authoritative, including older unpadded BYOD CIKs."""
+    key = runner.normalize_code_value(system, value, pack_filter=pack_filter)
+    if system == "iso_numeric":
+        key = _iso_numeric_lookup_value(key)
+    ids = runner.lookup_code(system, key, pack_filter=pack_filter)
+    if not ids and (alternate := padded_cik(system, key)):
+        return runner.lookup_code(system, alternate, pack_filter=pack_filter)
+    return ids
 
 
 def looks_like_code(value: str) -> bool:
@@ -173,16 +194,8 @@ class CodeLookup:
             if from_system not in known_systems:
                 raise UnknownCodeSystemError(from_system, sorted(known_systems))
 
-            value_norm = self._runner.normalize_code_value(
-                from_system, value, pack_filter=pack_filter
-            )
-            lookup_norm = (
-                _iso_numeric_lookup_value(value_norm)
-                if from_system == "iso_numeric"
-                else value_norm
-            )
-            entity_ids = self._runner.lookup_code(
-                from_system, lookup_norm, pack_filter=pack_filter
+            entity_ids = lookup_explicit_code(
+                self._runner, from_system, value, pack_filter
             )
             if not entity_ids:
                 return ResolutionResult(
@@ -204,19 +217,25 @@ class CodeLookup:
             systems = self.sorted_code_systems()
             hits: dict[str, str] = {}  # system → entity_id (first unique)
             for system in systems:
+                # A custom schema can reuse a registry key. Keep its candidates
+                # in the ambiguity check, even alongside the built-in pack.
+                scope = pack_filter
+                if restricted := EXPLICIT_CODE_PACKS.get(system):
+                    allowed = self._runner.available_packs if scope is None else scope
+                    scope = allowed.difference({restricted})
+                    if not scope:
+                        continue
                 # Normalize per-system: different packs apply distinct transforms
                 # (e.g. DUNS dash-strip in org vs plain casefold in geo).
                 value_norm = self._runner.normalize_code_value(
-                    system, value, pack_filter=pack_filter
+                    system, value, pack_filter=scope
                 )
                 lookup_norm = (
                     _iso_numeric_lookup_value(value_norm)
                     if system == "iso_numeric"
                     else value_norm
                 )
-                ids = self._runner.lookup_code(
-                    system, lookup_norm, pack_filter=pack_filter
-                )
+                ids = self._runner.lookup_code(system, lookup_norm, pack_filter=scope)
                 if ids:
                     hits[system] = ids[0]
 

@@ -28,6 +28,7 @@ from resolvekit.builder.sources.datacommons.geo.mappings import (
     PLACE_TYPE_COUNTRY,
     PLACE_TYPE_GEO_REGION,
     PLACE_TYPE_PARENT_NODES,
+    ROOT_PLACE_DCID,
     admin_level_from_raw_type,
 )
 from resolvekit.builder.sources.datacommons.models import FetchedName
@@ -102,11 +103,33 @@ class GeoDcApi(BaseDcApi):
         types = [node_string(n) for n in nodes]
         return [place_type for place_type in types if place_type]
 
+    @override
+    def get_codes(self, entity_ids: list[str]) -> dict[str, list[dict[str, Any]]]:
+        # Normalization keeps the first value per system. Prefer ISO 3166-1
+        # properties to generic isoCode (which can also be a subdivision
+        # such as FR-GF), and padded numeric codes to unpadded integers.
+        codes = super().get_codes(entity_ids)
+        for rows in codes.values():
+            rows.sort(
+                key=lambda row: (
+                    row["code_system"]
+                    not in {"countryAlpha2Code", "countryNumeric3Code"}
+                )
+            )
+        return codes
+
     def get_places(self, *, place_type: str, parent_place: str) -> list[str]:
-        return self._runtime.fetch_place_children(
+        children = self._runtime.fetch_place_children(
             place_type=place_type,
             parent_place=parent_place,
         )
+        if place_type == PLACE_TYPE_COUNTRY and parent_place == ROOT_PLACE_DCID:
+            # These Country nodes lack a path to Earth in the public graph.
+            # Fetch their properties normally.
+            return sorted(
+                set(children) | {"country/CSK", "country/DDR", "wikidataId/Q31354462"}
+            )
+        return children
 
     def get_places_by_parents(
         self,
@@ -187,6 +210,8 @@ class GeoDcApi(BaseDcApi):
 
     def get_source_class_family(self, raw_type: str) -> str:
         normalized = raw_type.strip()
+        if normalized == PLACE_TYPE_COUNTRY:
+            return PLACE_TYPE_COUNTRY
         if normalized in self._geo_region_families:
             return PLACE_TYPE_GEO_REGION
         if (
@@ -195,8 +220,6 @@ class GeoDcApi(BaseDcApi):
             or normalized in self._admin_type_families
         ):
             return PLACE_TYPE_ADMINISTRATIVE_AREA
-        if normalized == PLACE_TYPE_COUNTRY:
-            return PLACE_TYPE_COUNTRY
         if normalized == PLACE_TYPE_CITY:
             return PLACE_TYPE_CITY
         return normalized
@@ -234,7 +257,9 @@ class GeoDcApi(BaseDcApi):
     @cached_property
     def _type_ranks(self) -> dict[str, int]:
         ranks: dict[str, int] = {
-            PLACE_TYPE_COUNTRY: 100,
+            # A territory may have both a Country and an administrative
+            # type. Keep a single owner even when found via an admin walk.
+            PLACE_TYPE_COUNTRY: 400,
             PLACE_TYPE_CITY: 100,
         }
         for raw_type, depth in self._admin_type_depths.items():

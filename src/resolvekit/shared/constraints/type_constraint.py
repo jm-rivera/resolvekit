@@ -55,6 +55,13 @@ class TypeConstraint(Constraint):
     def name(self) -> str:
         return self._name
 
+    def acceptable_types(self, requested: frozenset[str]) -> set[str]:
+        """Expand type hints identically for retrieval and final filtering."""
+        acceptable = set(requested)
+        for t in requested:
+            acceptable.update(self._compatibility.get(t, ()))
+        return acceptable
+
     def apply(
         self,
         query: Query,
@@ -66,10 +73,7 @@ class TypeConstraint(Constraint):
         if not context.entity_types:
             return candidates
 
-        # Expand each requested type with its compatible stored types.
-        acceptable: set[str] = set(context.entity_types)
-        for t in context.entity_types:
-            acceptable |= self._compatibility.get(t, frozenset())
+        acceptable = self.acceptable_types(context.entity_types)
 
         entity_ids = [c.entity_id for c in candidates]
         entities = store.bulk_get_entities(entity_ids)

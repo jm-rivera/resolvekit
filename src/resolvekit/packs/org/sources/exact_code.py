@@ -10,7 +10,10 @@ from resolvekit.core.model import (
     GenerationContext,
     ReasonCode,
 )
-from resolvekit.shared.sources import evidence_from_code_hits
+from resolvekit.shared.sources.code_helpers import (
+    EXPLICIT_CODE_PACKS,
+    evidence_from_code_hits,
+)
 
 # Code patterns for org entities
 WIKIDATA_PATTERN = re.compile(r"^q\d+$", re.IGNORECASE)
@@ -60,7 +63,11 @@ class OrgExactCodeSource(CandidateSource):
         # Catch-all fallback when prioritized lookups miss
         if not evidence:
             evidence = evidence_from_code_hits(
-                ctx.store.lookup_code_any(text),
+                [
+                    hit
+                    for hit in ctx.store.lookup_code_any(text)
+                    if EXPLICIT_CODE_PACKS.get(hit[1]) != "org"
+                ],
                 source_name=self.name,
                 matched_value=ctx.query.raw_text,
                 budget=ctx.budget,

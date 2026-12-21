@@ -18,6 +18,7 @@ from resolvekit.builder.sources.datacommons.geo.dc_api import GeoDcApi
 from resolvekit.builder.sources.datacommons.geo.mappings import (
     GEO_DEFAULT_ENTITY_TYPE,
     GEO_DEFAULT_RELATION_TYPE,
+    PLACE_TYPE_COUNTRY,
 )
 from resolvekit.builder.sources.datacommons.models import RawChunk
 from resolvekit.builder.sources.datacommons.node import merge_alias_rows
@@ -62,6 +63,16 @@ def fetch_raw_chunk(
         descriptions = descriptions_f.result()
         parents = parents_f.result()
         aliases = aliases_f.result()
+
+    # Generic isoCode also carries subdivision codes (e.g. NL-CW).
+    # These are not country alpha-2 codes, even when no alternative is supplied.
+    for eid, rows in codes.items():
+        if types.get(eid) == PLACE_TYPE_COUNTRY:
+            codes[eid] = [
+                row
+                for row in rows
+                if row["code_system"] != "isoCode" or len(row["code_value"]) == 2
+            ]
 
     # A fallback can have the same spelling in several languages. Only
     # suppress rows matching both the new canonical text and its locale.

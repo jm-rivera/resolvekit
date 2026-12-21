@@ -1,6 +1,6 @@
 version: 1
 generated_from:
-  wikidata_query_date: 2026-04-25
+  wikidata_query_date: 2026-12-20
   manual_review: maintainer
 
 groups:
@@ -565,7 +565,12 @@ groups:
       - https://www.wikidata.org/wiki/Q1065
       - https://www.un.org/en/about-us/member-states
     members:
-      # 193 member states (as of 2024); all founding and subsequent members
+      # Historical seats, with exclusive end dates. YUG follows the SFRY
+      # boundary used in entity_validity.yaml. Serbia has its own admission.
+      - {iso3: CSK, valid_from: "1945-10-24", valid_until: "1993-01-01"}
+      - {iso3: DDR, valid_from: "1973-09-18", valid_until: "1990-10-03"}
+      - {iso3: YUG, valid_from: "1945-10-24", valid_until: "1992-04-27"}
+      # 193 current member states
       - {iso3: AFG, valid_from: "1946-11-19"}
       - {iso3: AGO, valid_from: "1976-12-01"}
       - {iso3: ALB, valid_from: "1955-12-14"}
@@ -1099,10 +1104,8 @@ groups:
 
   # World Bank income groups: FY27 classification (July 2026), from the World
   # Bank API country list, plus Taiwan, China, which the classification file
-  # lists as high income but the API omits. High income leaves out Greenland,
-  # the Faroe Islands, American Samoa and Guam, which this build files under
-  # geo.admin1 rather than geo.countries, and the Channel Islands, which has
-  # no country entity.
+  # lists as high income but the API omits. Only the Channel Islands aggregate
+  # lacks a corresponding country entity.
 
   - id: groups/WB.IncomeGroup.High
     type: geo.organization
@@ -1119,6 +1122,7 @@ groups:
       - {iso3: ABW}
       - {iso3: AND}
       - {iso3: ARE}
+      - {iso3: ASM}
       - {iso3: ATG}
       - {iso3: AUS}
       - {iso3: AUT}
@@ -1143,9 +1147,12 @@ groups:
       - {iso3: EST}
       - {iso3: FIN}
       - {iso3: FRA}
+      - {iso3: FRO}
       - {iso3: GBR}
       - {iso3: GIB}
       - {iso3: GRC}
+      - {iso3: GRL}
+      - {iso3: GUM}
       - {iso3: GUY}
       - {iso3: HKG}
       - {iso3: HRV}
@@ -1376,7 +1383,7 @@ groups:
     snapshot: true
     sources:
       - https://www.wikidata.org/wiki/Q682791
-      - https://www.oecd.org/dac/financing-sustainable-development/development-finance-standards/daclist.htm
+      - https://www.oecd.org/en/about/committees/development-assistance-committee.html
     members:
       - {iso3: AUS}
       - {iso3: AUT}
@@ -1414,11 +1421,13 @@ groups:
   - id: groups/UN.LDC
     type: geo.organization
     canonical_name: Least Developed Countries
-    aliases: [LDC, "Least Developed Countries"]
+    aliases: [LDC, LDCs, "Least Developed Countries"]
     snapshot: true
     sources:
       - https://www.wikidata.org/wiki/Q128406
       - https://unctad.org/topic/least-developed-countries/list
+      # Confirms Lao PDR's graduation on 2026-11-24.
+      - https://laopdr.un.org/en/327553-post-ldc-graduation-support-lao-pdr-unct-and-development-partners%E2%80%99-dialogue-un-committee
     members:
       - {iso3: AFG}
       - {iso3: AGO}
@@ -1438,7 +1447,6 @@ groups:
       - {iso3: HTI}
       - {iso3: KHM}
       - {iso3: KIR}
-      - {iso3: LAO}
       - {iso3: LBR}
       - {iso3: LSO}
       - {iso3: MDG}
@@ -1468,7 +1476,7 @@ groups:
   - id: groups/UN.LLDC
     type: geo.organization
     canonical_name: Landlocked Developing Countries
-    aliases: [LLDC, "Landlocked Developing Countries"]
+    aliases: [LLDC, LLDCs, "Landlocked Developing Countries"]
     snapshot: true
     sources:
       - https://www.wikidata.org/wiki/Q17107
@@ -1566,7 +1574,7 @@ groups:
   - id: groups/OECD.NonDAC
     type: geo.organization
     canonical_name: OECD Non-DAC Countries
-    aliases: ["Non-DAC", "Non-DAC countries", "Non-DAC members", "Non-DAC providers"]
+    aliases: ["OECD Non-DAC Countries", "Non-DAC", "Non-DAC countries", "Non-DAC members", "Non-DAC providers"]
     snapshot: true
     sources:
       - https://www.oecd.org/dac/financing-sustainable-development/development-finance-standards/daclist.htm

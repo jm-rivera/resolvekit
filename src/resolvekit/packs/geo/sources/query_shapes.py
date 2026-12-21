@@ -7,6 +7,7 @@ import re
 _WIKIDATA_PREFIX_PATTERN = re.compile(r"^wikidata:(q\d+)$", re.IGNORECASE)
 _WIKIDATA_QID_PATTERN = re.compile(r"^q\d+$", re.IGNORECASE)
 _SHORT_ALPHA_CODE_PATTERN = re.compile(r"^[a-z]{2,3}$")
+SUBDIVISION_PATTERN = re.compile(r"^[A-Za-z]{2}-[A-Za-z0-9]{1,3}$")
 _ISO_NUMERIC_PATTERN = re.compile(r"^\d{3}$")
 
 
@@ -45,5 +46,6 @@ def is_geo_code_like_query(raw_text: str, normalized_text: str) -> bool:
         or ("/" in normalized and no_spaces)
         or (":" in normalized and no_spaces)
         or _SHORT_ALPHA_CODE_PATTERN.fullmatch(normalized)
+        or SUBDIVISION_PATTERN.fullmatch(normalized)
         or _ISO_NUMERIC_PATTERN.fullmatch(normalized)
     )

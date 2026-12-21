@@ -114,6 +114,46 @@ def test_walk_type_families_stops_on_cycles() -> None:
     }
 
 
+def test_country_takes_precedence_over_administrative_types() -> None:
+    runtime = _FakeRuntime(
+        {
+            "country/GUF": {
+                TYPE_OF_PROPERTY: [
+                    "AdministrativeArea1",
+                    "AdministrativeArea2",
+                    "Country",
+                ]
+            },
+            "AdministrativeArea": {
+                "subClassOf": ["AdministrativeArea1", "AdministrativeArea2", "Country"]
+            },
+        }
+    )
+    api = GeoDcApi(cast(DataCommons, runtime))
+    assert api.get_entity_types(["country/GUF"])["country/GUF"] == "Country"
+    assert api.get_source_class_family("Country") == "Country"
+
+
+def test_country_specific_codes_win_regardless_of_property_order() -> None:
+    runtime = _FakeRuntime(
+        {
+            "country/GUF": {
+                "isoCode": ["FR-GF"],
+                "countryNumericCode": ["254"],
+                "countryAlpha2Code": ["GF"],
+            },
+            "country/ALB": {
+                "countryNumericCode": ["8"],
+                "countryNumeric3Code": ["008"],
+            },
+        }
+    )
+    api = GeoDcApi(cast(DataCommons, runtime))
+    codes = api.get_codes(["country/GUF", "country/ALB"])
+    assert codes["country/GUF"][0]["code_value"] == "GF"
+    assert codes["country/ALB"][0]["code_value"] == "008"
+
+
 def test_fallback_names_reject_identifiers_and_conflicting_labels() -> None:
     payload = {
         "a": {"nameWithLanguage": [SimpleNamespace(value="南岗村@zh-cn"), "南岗村@zh"]},

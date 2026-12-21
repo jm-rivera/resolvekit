@@ -1,5 +1,5 @@
 {
-  "datapack_id": "geo.countries-v2026.10",
+  "datapack_id": "geo.countries-v2026.12",
   "module_id": "geo.countries",
   "domain_pack_id": "geo",
   "module_dependencies": [
@@ -13,9 +13,16 @@
     "fts": "fts5",
     "symspell": "symspell.dict"
   },
-  "build_timestamp": "2026-12-18T23:42:17.702395+00:00",
+  "build_timestamp": "2026-12-20T18:36:51.582069+00:00",
   "source_datasets": [
-    "datacommons"
+    "datacommons",
+    "wikidata",
+    "cldr",
+    "geonames",
+    "oecd_dac",
+    "un_system",
+    "dfo",
+    "groups"
   ],
   "artifacts": {
     "symspell": "symspell.dict",
@@ -23,13 +30,13 @@
   },
   "description": null,
   "checksums": {
-    "sqlite": "462a1781a29237781fcf1ca934f3ad22f5ab7b50730a2e20fef2b41f5bf917fe",
-    "symspell": "9a9278220ab0d295624022819887ff05f0b697535f4403da32b604e4e55db7b9",
+    "sqlite": "4dc892d744495a456dc3743b237bb747ec52e6673a84b06af91473cf0c2bb311",
+    "symspell": "24928e4042a2b5864da5e7f5c4859786518d2463c68e2395e9200184d6e58d34",
     "calibrator": "900c09348742718985f3236f270d0cdc2d4941cc38fade9b7310185d6cf845a7"
   },
   "distribution": "bundled",
   "remote_artifacts": null,
-  "data_version": "2026.10",
+  "data_version": "2026.12",
   "min_resolvekit_version": "0.1.0a1",
   "pack_type": "base",
   "store_type": "sqlite",
@@ -38,12 +45,13 @@
   "base_module_ids": null,
   "allow_new_entities": false,
   "quality_metrics": {
-    "entity_count": 241,
-    "names_count": 4589,
-    "codes_count": 9371,
-    "relations_count": 2303,
+    "entity_count": 260,
+    "names_count": 5115,
+    "canonical_placeholder_count": 0,
+    "codes_count": 10289,
+    "relations_count": 2372,
     "names_coverage": 1.0,
     "codes_coverage": 1.0,
-    "relations_density": 9.556016597510373
+    "relations_density": 9.123076923076923
   }
 }
