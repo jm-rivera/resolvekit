@@ -12,6 +12,7 @@ import csv
 import json
 import math
 import re
+import sys
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -76,8 +77,11 @@ def validate_namespace(namespace: str) -> str:
 
 
 def _is_empty(value: Any) -> bool:
-    """Return True for None, NaN, and empty/whitespace strings."""
+    """Return True for None, NaN, pandas NA, and empty/whitespace strings."""
     if value is None:
+        return True
+    pandas = sys.modules.get("pandas")
+    if pandas is not None and value is pandas.NA:
         return True
     if isinstance(value, float) and math.isnan(value):
         return True
@@ -85,14 +89,18 @@ def _is_empty(value: Any) -> bool:
 
 
 def _cell_values(value: Any) -> Iterable[Any]:
-    """Return a cell's values: the items of any iterable other than text, else the cell.
+    """Return a cell's values: the items of a list-valued cell, else the cell.
 
-    DataFrames read from Parquet or Arrow hold list cells as numpy arrays, so
-    a list-valued cell is recognised by being iterable, whatever its type.
+    A list-valued cell is a list, a tuple, or a numpy array, which is how
+    DataFrames read from Parquet or Arrow hold list columns. Any other value,
+    a dict or set included, is one value.
     """
-    if isinstance(value, (str, bytes)) or not isinstance(value, Iterable):
-        return (value,)
-    return value
+    numpy = sys.modules.get("numpy")
+    if isinstance(value, (list, tuple)) or (
+        numpy is not None and isinstance(value, numpy.ndarray)
+    ):
+        return value
+    return (value,)
 
 
 # ---------------------------------------------------------------------------

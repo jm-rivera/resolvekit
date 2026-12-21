@@ -529,18 +529,21 @@ class TestFromRecordsOrgDomain:
                 name: normalizer.normalize(name) for name in [canonical, *aliases]
             }
 
-    @pytest.mark.parametrize("as_array", [False, True])
-    def test_duplicates_in_list_and_scalar_alias_columns(self, as_array: bool) -> None:
+    @pytest.mark.parametrize("cell", ["list", "array", "array_with_pandas_na"])
+    def test_duplicates_in_list_and_scalar_alias_columns(self, cell: str) -> None:
         pd = pytest.importorskip("pandas")
         np = pytest.importorskip("numpy")
-        aliases = ["Norfund", "NORFUND AS", None]
+        missing = pd.NA if cell == "array_with_pandas_na" else None
+        aliases = ["Norfund", "NORFUND AS", missing]
         records = pd.DataFrame(
             [
                 {
                     "id": "fund",
                     "name": "Norwegian Investment Fund",
                     # Parquet and Arrow reads hold list cells as numpy arrays.
-                    "aliases": np.array(aliases, dtype=object) if as_array else aliases,
+                    "aliases": aliases
+                    if cell == "list"
+                    else np.array(aliases, dtype=object),
                     "duplicate": "  NORFUND  ",
                 }
             ]
@@ -561,6 +564,17 @@ class TestFromRecordsOrgDomain:
                 assert {
                     name.value for name in result.entity.names if name.kind == "alias"
                 } == {"Norfund", "NORFUND AS"}
+
+    def test_dict_alias_cell_is_one_value(self) -> None:
+        with Resolver.from_records(
+            [{"id": "fund", "name": "Norfund", "alias": {"en": "Norfund"}}],
+            domain="org",
+            name="name",
+            id="id",
+            aliases="alias",
+            cache=False,
+        ) as resolver:
+            assert resolver.resolve("en", as_result=True).entity_id != "org/fund"
 
     def test_alias_shared_with_another_org_canonical_name(self) -> None:
         with Resolver.from_records(
