@@ -226,13 +226,13 @@ def open_with_inputs(
 ) -> Resolver:
     """Bind the final matching and output plan only after all overlays are visible."""
     from resolvekit.core.api.loading.paths import _build_resolver_from_paths
-    from resolvekit.core.api.loading.selection import SharedDirectory
     from resolvekit.core.byod.build import _builder_for_domain
     from resolvekit.core.byod.prepare import (
         prepare_augment_pack,
         prepare_standalone_pack,
     )
     from resolvekit.core.catalogue.opening import finish_open
+    from resolvekit.core.catalogue.selection import SharedDirectory
 
     bindings = validate_input_bindings(spec, inputs)
     if not bindings:

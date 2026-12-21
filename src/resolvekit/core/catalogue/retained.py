@@ -15,8 +15,8 @@ from resolvekit.core.datapack import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from resolvekit.core.api.loading.selection import CatalogueSelection
     from resolvekit.core.catalogue.inputs import ArtifactUse
+    from resolvekit.core.catalogue.selection import CatalogueSelection
 
 # Built-in data formats, with locators fixed independently of original metadata.
 ARTIFACT_FILES = {
@@ -42,7 +42,7 @@ def retain_catalogue(
     selection: CatalogueSelection, uses: tuple[ArtifactUse, ...], directory: Path
 ) -> RetainedCatalogue:
     """Copy only the observed generation, then validate the independent copy."""
-    from resolvekit.core.api.loading.selection import CatalogueSelection
+    from resolvekit.core.catalogue.selection import CatalogueSelection
 
     loaded: list[LoadedDataPack] = []
     size_bytes = 0

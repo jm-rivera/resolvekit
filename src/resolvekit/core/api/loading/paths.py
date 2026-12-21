@@ -10,10 +10,12 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Sequence
 from contextlib import ExitStack
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Literal
 
 from resolvekit.capabilities import Capability, DefaultMatching
 from resolvekit.capabilities._compiler import compile_capabilities, freeze_capabilities
+from resolvekit.core.catalogue.options import OpenOptions
 from resolvekit.core.engine import (
     AutoRouter,
     ExplicitRouter,
@@ -63,7 +65,7 @@ def _build_resolver_from_paths(
     cache_size: int = 1024,
     sqlite_tuning: SQLiteTuning | None = None,
     default_timeout: float | None = None,
-    capabilities: Sequence[Capability] = (DefaultMatching(),),
+    capabilities: Sequence[Capability] | None = None,
     confidence_threshold: float | None = None,
     sentinel_blocklist: SentinelBlocklist | None = None,
     default_to: str | list[str] | None = None,
@@ -89,8 +91,27 @@ def _build_resolver_from_paths(
         _build_domain_stores,
         _build_final_stores,
     )
+    from resolvekit.core.api.resolver import Resolver
+    from resolvekit.core.engine.decision import ThresholdDecisionPolicy
     from resolvekit.core.registry import _ensure_builtin_factories
 
+    options = OpenOptions(
+        routing_mode=routing_mode,
+        trace=trace,
+        normalizer=normalizer,
+        max_query_length=max_query_length,
+        cache_size=cache_size,
+        sqlite_tuning=sqlite_tuning,
+        default_timeout=default_timeout,
+        sentinel_blocklist=sentinel_blocklist,
+        default_to=tuple(default_to) if isinstance(default_to, list) else default_to,
+        on_missing=on_missing,
+        warm=warm,
+        capabilities=freeze_capabilities(capabilities)
+        if capabilities is not None
+        else None,
+        confidence_threshold=confidence_threshold,
+    )
     _ensure_builtin_factories()
     pack_filter = set(packs or [])
 
@@ -108,16 +129,17 @@ def _build_resolver_from_paths(
             overlay_packs,
             pack_filter,
             cleanup=cleanup,
-            sqlite_tuning=sqlite_tuning,
+            sqlite_tuning=options.sqlite_tuning,
         )
         factories = _factories(domains)
         if prepare_overlays is not None:
             prepare_overlays({key: domains[key] for key in factories}, overlay_packs)
-        selection = freeze_capabilities(capabilities)
         compiled = compile_capabilities(
-            selection,
+            options.capabilities
+            if options.capabilities is not None
+            else (DefaultMatching(),),
             _domain_availability(domains, factories),
-            legacy_threshold=confidence_threshold,
+            legacy_threshold=options.confidence_threshold,
         )
         artifacts: list[ArtifactUse] = []
         source_cleanup = (
@@ -130,7 +152,7 @@ def _build_resolver_from_paths(
                 domains,
                 factories=factories,
                 compiled=compiled,
-                # Resolver applies confidence_threshold= itself, and warns
+                # confidence_threshold= is applied separately, with a warning
                 # when no pack accepts it.
                 apply_threshold=confidence_threshold is None,
                 artifacts=artifacts,
@@ -143,6 +165,25 @@ def _build_resolver_from_paths(
                 f"No valid packs found in datapacks. "
                 f"Filter: {pack_filter or 'none'}, paths: {datapack_paths}"
             )
+
+        standard_init = cls.__init__ is Resolver.__init__
+        if options.confidence_threshold is not None and standard_init:
+            # Built-ins receive the threshold through DomainPlan. Opaque packs
+            # get a best-effort override of an existing compatible policy.
+            applied = False
+            for pack_id, pack in available_packs.items():
+                policy = pack.decision_policy
+                if isinstance(policy, ThresholdDecisionPolicy):
+                    if compiled.plans[pack_id].opaque_default:
+                        policy.confidence_threshold = options.confidence_threshold
+                    applied = True
+            if not applied:
+                logger.warning(
+                    "confidence_threshold=%.4f was passed but no ThresholdDecisionPolicy "
+                    "was found on any runner — the override had no effect. "
+                    "Check that the resolver was built with a compatible runner type.",
+                    options.confidence_threshold,
+                )
 
         for pack_id in domains.keys() - available_packs.keys():
             domains[pack_id].cleanup.close()
@@ -157,11 +198,11 @@ def _build_resolver_from_paths(
                 pack_hints[pack_id] = pack.routing_hints
 
         router = _build_router(
-            routing_mode, list(available_packs.keys()), pack_hints=pack_hints
+            options.routing_mode, list(available_packs.keys()), pack_hints=pack_hints
         )
-        if isinstance(trace, TraceSink):
-            trace_sink: TraceSink = trace
-        elif trace:
+        if isinstance(options.trace, TraceSink):
+            trace_sink: TraceSink = options.trace
+        elif options.trace:
             trace_sink = MemoryTraceSink()
         else:
             trace_sink = NullTraceSink()
@@ -190,31 +231,43 @@ def _build_resolver_from_paths(
             pack for pack in overlay_packs.values() if pack.pack_id in available_packs
         ]
 
+        target = options.default_to
         resolver = cls(
             runner=runner,
-            normalizer=normalizer,
+            normalizer=options.normalizer,
             pack_profiles=pack_profiles,
-            max_query_length=max_query_length,
-            routing_mode=routing_mode,
+            max_query_length=options.max_query_length,
+            routing_mode=options.routing_mode,
             loaded_modules=loaded_modules,
             loaded_overlays=loaded_overlays,
-            cache_size=cache_size,
-            sqlite_tuning=sqlite_tuning,
-            default_timeout=default_timeout,
-            confidence_threshold=confidence_threshold,
-            sentinel_blocklist=sentinel_blocklist,
-            default_to=default_to,
-            on_missing=on_missing,
-            warm=warm,
+            cache_size=options.cache_size,
+            sqlite_tuning=options.sqlite_tuning,
+            default_timeout=options.default_timeout,
+            # Preserve the arguments received by customised constructors.
+            confidence_threshold=None
+            if standard_init
+            else options.confidence_threshold,
+            sentinel_blocklist=options.sentinel_blocklist,
+            default_to=list(target) if isinstance(target, tuple) else target,
+            on_missing=options.on_missing,
+            warm=options.warm,
         )
         resolver._pack_types = {
             key: type(pack) for key, pack in available_packs.items()
         }
         resolver._artifact_uses = tuple(artifacts)
         resolver._compiled = compiled
-        resolver._capabilities = selection
         resolver._profile = compiled.profile_for(available_packs)
-        resolver._trace_option = trace
+        # Keep constructor customisation of runtime settings while preserving
+        # the matching, tracing and legacy choices bound by this loader.
+        resolver._options = replace(
+            resolver._options,
+            trace=options.trace,
+            capabilities=options.capabilities,
+            confidence_threshold=options.confidence_threshold
+            if standard_init
+            else resolver._options.confidence_threshold,
+        )
         resolver._readers = tuple(
             reader for pack_id in available_packs for reader in domains[pack_id].readers
         )

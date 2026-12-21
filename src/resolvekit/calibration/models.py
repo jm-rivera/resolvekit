@@ -6,15 +6,15 @@ import bisect
 import json
 import math
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 
 class PlattCalibrator(BaseModel):
     """Platt scaling calibrator: maps raw scores to probabilities via sigmoid."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, allow_inf_nan=False)
 
     method: Literal["platt"] = "platt"
     a: float
@@ -32,18 +32,30 @@ class PlattCalibrator(BaseModel):
 class IsotonicCalibrator(BaseModel):
     """Isotonic regression calibrator using piecewise linear interpolation."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, allow_inf_nan=False)
 
     method: Literal["isotonic"] = "isotonic"
-    xs: list[float] = Field(default_factory=list)
-    ys: list[float] = Field(default_factory=list)
+    xs: list[float]
+    ys: list[float]
     domain: str
     fit_n_samples: int
 
+    @model_validator(mode="after")
+    def _validate_knots(self) -> Self:
+        if not self.xs or len(self.xs) != len(self.ys):
+            raise ValueError("isotonic knots must be nonempty and have paired values")
+        if any(
+            left >= right for left, right in zip(self.xs, self.xs[1:], strict=False)
+        ):
+            raise ValueError("isotonic score knots must be strictly increasing")
+        if any(not 0 <= value <= 1 for value in self.ys):
+            raise ValueError("isotonic values must be probabilities in [0, 1]")
+        if any(left > right for left, right in zip(self.ys, self.ys[1:], strict=False)):
+            raise ValueError("isotonic probabilities must be nondecreasing")
+        return self
+
     def predict(self, raw_score: float, *, query_len: int | None = None) -> float:
         """Piecewise linear interpolation with boundary clamping."""
-        if not self.xs:
-            return raw_score
         if len(self.xs) == 1:
             return self.ys[0]
 
@@ -72,11 +84,20 @@ class StratifiedCalibrator(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     method: Literal["stratified"] = "stratified"
-    short_query_threshold: int = 6
+    short_query_threshold: int = Field(default=6, ge=0)
     short_calibrator: PlattCalibrator | IsotonicCalibrator
     long_calibrator: PlattCalibrator | IsotonicCalibrator
     domain: str
     fit_n_samples: int
+
+    @model_validator(mode="after")
+    def _validate_strata(self) -> Self:
+        if (
+            self.short_calibrator.domain != self.domain
+            or self.long_calibrator.domain != self.domain
+        ):
+            raise ValueError("stratified calibrators must share the same domain")
+        return self
 
     def predict(self, raw_score: float, *, query_len: int | None = None) -> float:
         """Predict calibrated score, dispatching by query length.

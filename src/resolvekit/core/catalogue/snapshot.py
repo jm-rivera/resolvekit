@@ -14,11 +14,11 @@ from resolvekit.core.catalogue.identity import fingerprint
 from resolvekit.core.catalogue.opening import open_catalogue
 from resolvekit.core.catalogue.retained import RetainedCatalogue, retain_catalogue
 from resolvekit.core.errors_base import FingerprintError
-from resolvekit.core.util.normalization import TextNormalizer
 
 if TYPE_CHECKING:
-    from resolvekit.core.api.loading.selection import SharedDirectory
-    from resolvekit.core.api.resolver import Resolver, _ResolverLoadOptions
+    from resolvekit.core.api.resolver import Resolver
+    from resolvekit.core.catalogue.options import OpenOptions
+    from resolvekit.core.catalogue.selection import SharedDirectory
 
 
 class Snapshot:
@@ -34,7 +34,7 @@ class Snapshot:
         identity: str,
         retained: RetainedCatalogue,
         directory: SharedDirectory,
-        options: _ResolverLoadOptions,
+        options: OpenOptions,
     ) -> None:
         self._resolver_type = resolver_type
         self._id = identity
@@ -58,13 +58,11 @@ class Snapshot:
     @classmethod
     def capture(cls, resolver: Resolver) -> Self:
         """Privately retain the data and options of a live resolver."""
-        from resolvekit.core.api.loading.selection import SharedDirectory
+        from resolvekit.core.catalogue.selection import SharedDirectory
 
         with resolver._reserve_files() as cleanup:
             identity = fingerprint(resolver)
             options = resolver._open_options()
-            if isinstance(options["default_to"], list):
-                options["default_to"] = list(options["default_to"])
             directory = SharedDirectory(
                 Path(tempfile.mkdtemp(prefix="resolvekit-snapshot-"))
             )
@@ -96,12 +94,9 @@ class Snapshot:
         """Open a fresh runtime on the retained catalogue without discovery."""
         release = self._acquire()
         try:
-            options = self._options.copy()
-            if (normalizer := options["normalizer"]) is not None:
-                options["normalizer"] = TextNormalizer(normalizer._profile)
             return open_catalogue(
                 self._resolver_type,
-                options,
+                self._options,
                 paths=self._retained.paths,
                 domains=self._retained.selection.domains,
                 directories=(self._directory,),
