@@ -12,7 +12,10 @@ import pytest
 from resolvekit import Resolver
 from resolvekit.core.api.loading import pack_loader, paths, store_builder
 from resolvekit.core.errors import IncompatibleFeatureSchemaError, UnknownOutputError
+from resolvekit.core.linking import BaseNormalizer
+from resolvekit.core.registry import _pack_factories, register_pack_factory
 from resolvekit.core.store.sqlite import SQLiteEntityStore
+from resolvekit.packs.custom import GenericPack
 
 
 @pytest.fixture
@@ -69,10 +72,11 @@ class InjectedOpenError(Exception):
     ("stage", "error", "store_count"),
     [
         ("second store", InjectedOpenError, 1),
-        ("feature schema", IncompatibleFeatureSchemaError, 3),
         ("overlay policy", InjectedOpenError, 3),
+        ("merge", InjectedOpenError, 3),
         ("router", InjectedOpenError, 3),
         ("runner", InjectedOpenError, 3),
+        ("resolver", InjectedOpenError, 3),
         ("default output", UnknownOutputError, 3),
         ("no factories", ValueError, 3),
     ],
@@ -82,6 +86,11 @@ def test_failed_open_closes_each_store_once(
 ):
     def fail(*args, **kwargs):
         raise InjectedOpenError(stage)
+
+    class FailedResolver(Resolver):
+        def __init__(self, **options):
+            super().__init__(**options)
+            fail()
 
     default_to = None
     match = None
@@ -97,13 +106,16 @@ def test_failed_open_closes_each_store_once(
             store_builder, "compose_base_module_store", fail_second_store
         )
         _skip_custom_factory(monkeypatch)
-    elif stage == "feature schema":
-        metadata_path = datapack_paths[0] / "metadata.json"
-        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-        metadata["feature_schema_version"] = "geo.features.v999"
-        metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
     elif stage == "overlay policy":
         monkeypatch.setattr(store_builder, "OverlayPolicy", fail)
+    elif stage == "merge":
+
+        def fail_merge(store, *args, **kwargs):
+            init_merge(store, *args, **kwargs)
+            fail()
+
+        init_merge = store_builder.MergingCompositeStore.__init__
+        monkeypatch.setattr(store_builder.MergingCompositeStore, "__init__", fail_merge)
     elif stage == "router":
         monkeypatch.setattr(paths, "_build_router", fail)
     elif stage == "runner":
@@ -115,7 +127,8 @@ def test_failed_open_closes_each_store_once(
         match = "No valid packs found"
 
     with pytest.raises(error, match=match) as caught:
-        Resolver.from_datapacks(
+        resolver_class = FailedResolver if stage == "resolver" else Resolver
+        resolver_class.from_datapacks(
             datapack_paths=datapack_paths, default_to=default_to, warm=False
         )
 
@@ -142,6 +155,81 @@ def _skip_custom_factory(monkeypatch):
     )
 
 
+@pytest.mark.parametrize("corrupt", [False, True])
+def test_unsupported_stores_open_before_factories_and_feature_validation(
+    datapack_paths, tracked_handles, monkeypatch, corrupt
+):
+    geo, custom, overlay = datapack_paths
+    metadata_path = geo / "metadata.json"
+    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    metadata["feature_schema_version"] = "geo.features.v999"
+    metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+
+    connections, close_calls = tracked_handles
+    factory_calls = []
+    geo_factory = pack_loader.get_pack_factory("geo")
+
+    def create_geo():
+        factory_calls.append("geo")
+        assert [store._db_path.parent for store in connections] == [
+            custom,
+            geo,
+            overlay,
+        ]
+        assert not close_calls
+        return geo_factory()
+
+    monkeypatch.setattr(
+        pack_loader,
+        "get_pack_factory",
+        lambda domain: create_geo if domain == "geo" else None,
+    )
+    if corrupt:
+        # Bypass the artifact checksum so the failure comes from opening the store.
+        custom_metadata = custom / "metadata.json"
+        metadata = json.loads(custom_metadata.read_text(encoding="utf-8"))
+        metadata.pop("checksums", None)
+        custom_metadata.write_text(json.dumps(metadata), encoding="utf-8")
+        (custom / "entities.sqlite").write_bytes(b"not a SQLite database")
+        with pytest.raises(sqlite3.DatabaseError, match="not a database"):
+            Resolver.from_datapacks(datapack_paths=[geo, custom], warm=False)
+        assert not factory_calls
+        assert [store._db_path.parent for store in close_calls] == [geo]
+    else:
+        with pytest.raises(IncompatibleFeatureSchemaError):
+            Resolver.from_datapacks(datapack_paths=[overlay, custom, geo], warm=False)
+        assert factory_calls == ["geo"]
+        assert close_calls == Counter(dict.fromkeys(connections, 1))
+
+
+def test_registered_factory_without_merge_normalizer_uses_base_normalizer(
+    datapack_paths, monkeypatch
+):
+    _, custom, overlay = datapack_paths
+    normalizers = []
+    init_merge = store_builder.MergingCompositeStore.__init__
+
+    class ExternalFactory(GenericPack):
+        @property
+        def merge_normalizer(self):
+            return None
+
+    def track_merge(store, stores, normalizer, overlay_policies):
+        normalizers.append(normalizer)
+        init_merge(store, stores, normalizer, overlay_policies)
+
+    monkeypatch.setitem(_pack_factories, "custom", _pack_factories["custom"])
+    register_pack_factory("custom", ExternalFactory)
+    monkeypatch.setattr(store_builder.MergingCompositeStore, "__init__", track_merge)
+
+    with Resolver.from_datapacks(
+        datapack_paths=[overlay, custom], warm=False
+    ) as resolver:
+        assert "Sunbird" in resolver.entity("custom/0").aliases
+        assert len(normalizers) == 1
+        assert isinstance(normalizers[0], BaseNormalizer)
+
+
 @pytest.mark.parametrize("skip_custom", [False, True])
 def test_open_transfers_only_the_used_stores(
     datapack_paths, tracked_handles, monkeypatch, skip_custom
@@ -162,6 +250,24 @@ def test_open_transfers_only_the_used_stores(
             assert "Sunbird" in resolver.entity("custom/0").aliases
             assert not close_calls
     assert close_calls == Counter(dict.fromkeys(connections, 1))
+
+
+def test_transferred_store_closes_active_connection_on_return(
+    datapack_paths, tracked_handles
+):
+    connections, close_calls = tracked_handles
+    resolver = Resolver.from_datapacks(datapack_paths=datapack_paths, warm=False)
+    geo = next(
+        store for store in connections if store._db_path.parent == datapack_paths[0]
+    )
+    with geo._connection() as active:
+        resolver.close()
+        assert close_calls == Counter(dict.fromkeys(connections, 1))
+        assert active.execute("SELECT 1").fetchone()[0] == 1
+        with pytest.raises(RuntimeError, match="closed"):
+            geo.all_entity_ids()
+    with pytest.raises(sqlite3.ProgrammingError, match="closed database"):
+        active.execute("SELECT 1")
 
 
 @pytest.mark.parametrize("cache", [False, True])

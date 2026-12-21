@@ -2,7 +2,7 @@
 
 Verifies that:
 1. Each loading/ module is importable independently.
-2. The public symbols in each module are present and callable.
+2. The expected symbols are present in each module and the package re-exports.
 3. Key functions (_normalize_domain, _resolve_datapack_path) behave correctly.
 """
 
@@ -36,12 +36,12 @@ class TestModuleImports:
         assert hasattr(module_catalog, "_ensure_remote_data_available")
         assert hasattr(module_catalog, "_validate_module_dependencies")
         assert hasattr(module_catalog, "_validate_overlay_relationships")
+        assert hasattr(module_catalog, "_resolve_datapack_path")
+        assert hasattr(module_catalog, "_expand_datapack_input")
 
     def test_import_paths(self):
         from resolvekit.core.api.loading import paths
 
-        assert hasattr(paths, "_resolve_datapack_path")
-        assert hasattr(paths, "_expand_datapack_input")
         assert hasattr(paths, "_normalize_domain")
         assert hasattr(paths, "_resolution_error")
         assert hasattr(paths, "_build_router")
@@ -112,20 +112,32 @@ class TestResolveDatapackPath:
     """_resolve_datapack_path raises on missing directory."""
 
     def test_missing_path_raises(self, tmp_path):
-        from resolvekit.core.api.loading.paths import _resolve_datapack_path
+        from resolvekit.core.api.loading.module_catalog import _resolve_datapack_path
 
         with pytest.raises(FileNotFoundError):
             _resolve_datapack_path(str(tmp_path / "nonexistent"))
 
     def test_directory_without_metadata_raises(self, tmp_path):
-        from resolvekit.core.api.loading.paths import _resolve_datapack_path
+        from resolvekit.core.api.loading.module_catalog import _resolve_datapack_path
 
         with pytest.raises(FileNotFoundError):
             _resolve_datapack_path(str(tmp_path))
 
     def test_path_object_returned_as_is(self, tmp_path):
-        from resolvekit.core.api.loading.paths import _resolve_datapack_path
+        from resolvekit.core.api.loading.module_catalog import _resolve_datapack_path
 
         # Path objects are returned as-is even without metadata.json
         result = _resolve_datapack_path(tmp_path)
         assert result == tmp_path
+
+    @pytest.mark.parametrize("as_path", [False, True])
+    def test_from_datapacks_reports_missing_directory(self, tmp_path, as_path):
+        from resolvekit import Resolver
+
+        missing = tmp_path / "missing"
+        if as_path:
+            argument, message = missing, "DataPack directory not found"
+        else:
+            argument, message = str(missing), "Explicit datapack path not found"
+        with pytest.raises(FileNotFoundError, match=message):
+            Resolver.from_datapacks(datapack_paths=[argument])

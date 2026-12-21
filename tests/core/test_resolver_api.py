@@ -547,7 +547,7 @@ class TestResolverFromDatapacks:
         from resolvekit.core.registry import _ensure_builtin_factories
 
         def _make_datapack(
-            base: Path, module_id: str, symspell_terms: list[str]
+            base: Path, module_id: str, symspell_terms: list[str], feature_version: str
         ) -> Path:
             """Helper: build a minimal geo datapack with a symspell dict."""
             db_path = base / "entities.sqlite"
@@ -596,7 +596,7 @@ class TestResolverFromDatapacks:
                         "module_id": module_id,
                         "domain_pack_id": "geo",
                         "entity_schema_version": "1.0",
-                        "feature_schema_version": "geo.features.v1",
+                        "feature_schema_version": feature_version,
                         "normalizer_version": NORMALIZER_VERSION,
                         "index_versions": {"fts": "fts5"},
                         "build_timestamp": "2024-01-15T10:00:00Z",
@@ -615,23 +615,25 @@ class TestResolverFromDatapacks:
         pack2_dir = tmp_path / "pack2"
         pack2_dir.mkdir()
 
-        _make_datapack(pack1_dir, "geo.admin1", ["france", "germany"])
-        _make_datapack(pack2_dir, "geo.countries", ["nigeria", "kenya"])
+        _make_datapack(
+            pack1_dir, "geo.admin1", ["france", "germany"], "geo.features.v1"
+        )
+        _make_datapack(
+            pack2_dir, "geo.countries", ["nigeria", "kenya"], "geo.features.v999"
+        )
 
         _ensure_builtin_factories()
         base_packs, overlay_packs = _load_and_separate_datapacks(
             [pack1_dir, pack2_dir], pack_filter={"geo"}
         )
         with ExitStack() as cleanup:
-            _, domain_primary_loaded, _, domain_all_base_loaded = _build_domain_stores(
+            domains = _build_domain_stores(
                 base_packs,
                 overlay_packs,
                 pack_filter={"geo"},
-                domain_cleanup={"geo": cleanup},
+                cleanup=cleanup,
             )
-        available_packs, _profiles, _normalizers = _create_pack_instances(
-            domain_primary_loaded, domain_all_base_loaded
-        )
+            available_packs, _profiles, _normalizers = _create_pack_instances(domains)
 
         geo_pack = available_packs.get("geo")
         assert geo_pack is not None
