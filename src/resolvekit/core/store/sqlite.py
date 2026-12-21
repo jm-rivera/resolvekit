@@ -352,6 +352,21 @@ class SQLiteEntityStore(EntityStore):
             return {r["entity_id"] for r in rows}
 
     @override
+    def entity_types_by_id(self, entity_ids: set[str]) -> dict[str, str]:
+        if not entity_ids:
+            return {}
+        types: dict[str, str] = {}
+        with self._connection() as conn:
+            for chunk in _chunked(list(entity_ids), 900):
+                placeholders = ",".join("?" for _ in chunk)
+                rows = conn.execute(
+                    f"SELECT entity_id, entity_type FROM entities WHERE entity_id IN ({placeholders})",
+                    chunk,
+                )
+                types.update((row[0], row[1]) for row in rows)
+        return types
+
+    @override
     def iter_names(
         self,
         *,
@@ -631,6 +646,8 @@ class SQLiteEntityStore(EntityStore):
         query_norm: str,
         fields: set[str] | None = None,
         limit: int = 10,
+        *,
+        skip_phrase: bool = False,
     ) -> list[tuple[str, float, int]]:
         # `fields` is intentionally unused: SQLite only FTS-indexes the "name" field;
         # field-level filtering is not implemented for this backend.
@@ -638,23 +655,18 @@ class SQLiteEntityStore(EntityStore):
         if not query_norm or not self._has_fts:
             return []
         with self._connection() as conn:
-            # Exact phrase match first — most queries match this way.
-            # Phrase order and completeness must match exactly.
-            escaped_phrase = escape_fts5_query(query_norm)
-            results = self._execute_fts_query(conn, escaped_phrase, limit)
-            if results:
-                return results
-
-            # Token-AND fallback for multi-word queries only.
-            tokens = query_norm.split()
-            if len(tokens) >= 2:
-                # AND of individual tokens — handles word reordering
-                # (e.g. "States United" → "states" AND "united").
-                and_query = escape_fts5_query_tokens(query_norm, mode="AND")
-                results = self._execute_fts_query(conn, and_query, limit)
+            if not skip_phrase:
+                # Exact phrase match first — most queries match this way.
+                escaped_phrase = escape_fts5_query(query_norm)
+                results = self._execute_fts_query(conn, escaped_phrase, limit)
                 if results:
                     return results
 
+            # Token-AND fallback for multi-word queries (e.g. "States United").
+            tokens = query_norm.split()
+            if len(tokens) >= 2:
+                and_query = escape_fts5_query_tokens(query_norm, mode="AND")
+                return self._execute_fts_query(conn, and_query, limit)
             return []
 
     def bulk_get_entities(self, entity_ids: list[str]) -> dict[str, EntityRecord]:
@@ -786,6 +798,8 @@ class SQLiteEntityStore(EntityStore):
         Returns:
             List of target entity IDs whose validity window contains ``as_of``.
         """
+        if not self._relations_has_temporal:
+            return self.get_relations(entity_id, relation_type)
         as_of_str = as_of.isoformat()
         with self._connection() as conn:
             rows = conn.execute(
@@ -820,7 +834,7 @@ class SQLiteEntityStore(EntityStore):
             List of source entity IDs with the given relation to ``target_id``.
         """
         with self._connection() as conn:
-            if as_of is None:
+            if as_of is None or not self._relations_has_temporal:
                 rows = conn.execute(
                     "SELECT entity_id FROM relations"
                     " WHERE target_id = ? AND relation_type = ?"

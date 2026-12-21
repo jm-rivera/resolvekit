@@ -218,3 +218,23 @@ def test_known_groups_returns_canonical_names(geo_resolver) -> None:  # type: ig
     assert "North Atlantic Treaty Organization" in groups
     assert "Organisation for Economic Co-operation and Development" in groups
     assert "Group of Seven" in groups
+
+
+@pytest.mark.integration
+def test_augment_france_alias_preserves_eu_membership(geo_resolver) -> None:
+    as_of = date(2025, 1, 1)
+    groups = geo_resolver.known_groups()
+    members = geo_resolver.members_of("EU", as_of=as_of)
+    assert len(groups) == 55
+    assert len(members) == 27
+
+    with geo_resolver.augment(
+        [{"iso3": "FRA", "alias": "France local alias"}],
+        link_on=["iso3"],
+        add_aliases=["alias"],
+        cache=False,
+    ) as augmented:
+        assert augmented.resolve("France local alias").entity_id == "country/FRA"
+        assert augmented.known_groups() == groups
+        assert augmented.members_of("EU", as_of=as_of) == members
+        assert augmented.is_member("France", "EU", as_of=as_of)
