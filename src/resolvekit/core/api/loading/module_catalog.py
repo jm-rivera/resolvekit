@@ -15,8 +15,8 @@ from resolvekit.core.datapack import DataPackMetadata, LoadedDataPack
 from resolvekit.core.errors import (
     DataModuleNotFoundError,
     DataPackNotAvailableError,
-    MissingModuleDependencyError,
     NoModulesInstalledError,
+    OverlayConstraintError,
     UnsupportedStoreError,
 )
 from resolvekit.core.module_registry import list_available_modules
@@ -126,6 +126,10 @@ def _load_and_separate_datapacks(
                 raise UnsupportedStoreError(loaded.metadata.store_type)
 
             module_id = loaded.module_id
+            if module_id in base_packs or module_id in overlay_packs:
+                raise OverlayConstraintError(
+                    f"Duplicate datapack module ID {module_id!r}"
+                )
             if loaded.metadata.is_overlay:
                 overlay_packs[module_id] = loaded
             else:
@@ -181,21 +185,14 @@ def _validate_overlay_relationships(
 
     Only validates overlays whose domain is in pack_filter (if specified).
     """
-    overlay_loader = OverlayLoader()
-
-    for overlay in overlay_packs.values():
-        # Skip validation if domain not in filter
-        if pack_filter and overlay.pack_id not in pack_filter:
-            continue
-
-        missing = [
-            module_id
-            for module_id in overlay.metadata.base_module_ids or []
-            if module_id not in base_packs
-        ]
-        if missing:
-            raise MissingModuleDependencyError(overlay.module_id, missing)
-        overlay_loader.load(overlay.base_path, base_modules=base_packs)
+    OverlayLoader().validate_stack(
+        base_packs,
+        [
+            overlay
+            for overlay in overlay_packs.values()
+            if not pack_filter or overlay.pack_id in pack_filter
+        ],
+    )
 
 
 def _module_data_locally_available(

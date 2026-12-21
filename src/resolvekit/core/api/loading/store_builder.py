@@ -91,7 +91,10 @@ def _build_domain_stores(
             )
         )
         domain_overlay_policies[pack_id].append(
-            OverlayPolicy(allow_new_entities=loaded.metadata.allow_new_entities)
+            OverlayPolicy(
+                allow_new_entities=loaded.metadata.allow_new_entities,
+                preserve_canonical_name=loaded.metadata.byod is not None,
+            )
         )
 
     return (

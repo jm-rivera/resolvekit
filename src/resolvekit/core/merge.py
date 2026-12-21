@@ -29,12 +29,19 @@ class EntityMerger:
         """Initialize the merger with a normalizer."""
         self._normalizer = normalizer
 
-    def merge(self, base: EntityRecord, overlay: EntityRecord) -> EntityRecord:
+    def merge(
+        self,
+        base: EntityRecord,
+        overlay: EntityRecord,
+        *,
+        preserve_canonical_name: bool = False,
+    ) -> EntityRecord:
         """Merge an overlay entity onto a base entity.
 
         Merge rules:
         - entity_id, entity_type: Preserved from base
-        - canonical_name, canonical_name_norm: Overlay wins if non-empty
+        - canonical_name, canonical_name_norm: Overlay wins if non-empty and
+          the caller permits renaming
         - names: Union with deduplication (normalized value + kind)
         - codes: Union with deduplication (system + normalized value)
         - relations: Union with deduplication (relation_type + target_id)
@@ -44,8 +51,12 @@ class EntityMerger:
         return EntityRecord(
             entity_id=base.entity_id,
             entity_type=base.entity_type,
-            canonical_name=overlay.canonical_name or base.canonical_name,
-            canonical_name_norm=overlay.canonical_name_norm or base.canonical_name_norm,
+            canonical_name=base.canonical_name
+            if preserve_canonical_name
+            else overlay.canonical_name or base.canonical_name,
+            canonical_name_norm=base.canonical_name_norm
+            if preserve_canonical_name
+            else overlay.canonical_name_norm or base.canonical_name_norm,
             names=self._merge_with_key(
                 base.names,
                 overlay.names,

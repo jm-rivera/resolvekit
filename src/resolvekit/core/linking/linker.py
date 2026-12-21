@@ -5,7 +5,7 @@ Each domain pack provides its own Linker implementation with domain-specific
 tie-breaking rules.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
@@ -27,12 +27,16 @@ class LinkResult:
         entity_id: The matched entity ID (set when status == "linked")
         candidates: Entity IDs that matched (set when status == "ambiguous")
         message: Diagnostic info for errors
+        action: Write action when returned by a builder. Lookups leave it unset.
     """
 
     status: Literal["linked", "not_found", "ambiguous", "invalid_key"]
     entity_id: str | None = None
     candidates: tuple[str, ...] = ()
     message: str | None = None
+    action: Literal["link", "mint", "skip"] | None = field(
+        default=None, compare=False, repr=False
+    )
 
     @classmethod
     def linked(cls, entity_id: str) -> "LinkResult":

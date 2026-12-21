@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast
@@ -487,8 +488,8 @@ class BaseDataPackBuilder:
                 ``entity_type`` is ``None``.  A linked row ignores it.
 
         Returns:
-            LinkResult indicating success or failure.  On a mint, returns a
-            synthetic ``LinkResult.linked(mint_entity_id)``.
+            LinkResult with the write action and lookup status. A mint keeps
+            the historical success status and carries action ``"mint"``.
 
         Raises:
             RuntimeError: If ``_normalizer`` is not set, or if ``_base_store``
@@ -576,7 +577,7 @@ class BaseDataPackBuilder:
                 valid_from=valid_from,
                 valid_until=valid_until,
             )
-            return result
+            return replace(result, action="link")
 
         # Resolution failed — apply on_miss policy
         if on_miss == "error":
@@ -614,10 +615,9 @@ class BaseDataPackBuilder:
                 valid_from=valid_from,
                 valid_until=valid_until,
             )
-            return LinkResult.linked(mint_entity_id)
+            return replace(LinkResult.linked(mint_entity_id), action="mint")
 
-        # on_miss == "skip": return the failure result unchanged
-        return result
+        return replace(result, action="skip")
 
     def commit(self) -> None:
         """Commit current transaction. Call periodically for large imports."""
