@@ -263,6 +263,13 @@ class ResolutionResult(BaseModel):
     # while the serializable candidate summary remains bounded.
     _explicit_candidates: tuple[CandidateSummary, ...] = PrivateAttr(default=())
 
+    _candidate_preview_complete: bool = PrivateAttr(default=False)
+
+    # Preserve errors hidden by a successful cross-pack decision for evaluation.
+    _pack_failures: tuple[tuple[str, tuple[ReasonCode, ...]], ...] = PrivateAttr(
+        default=()
+    )
+
     # Call-owned provenance, attached after decision caching.
     _resolve_domain: tuple[str, ...] | None = PrivateAttr(default=None)
     _resolve_context: ResolutionContext | None = PrivateAttr(default=None)

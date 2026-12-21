@@ -15,10 +15,12 @@ from pathlib import Path
 from typing import Any, override
 from urllib.parse import quote
 
+from resolvekit.core._retrieval_health import record_retrieval_failure
 from resolvekit.core.model import (
     CodeRecord,
     EntityRecord,
     NameRecord,
+    ReasonCode,
     RelationRecord,
 )
 from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
@@ -615,6 +617,7 @@ class SQLiteEntityStore(EntityStore):
                 (fts_expr, limit),
             ).fetchall()
         except sqlite3.OperationalError:
+            record_retrieval_failure(ReasonCode.STORE_ERROR)
             logger.debug("FTS5 MATCH failed for expression: %s", fts_expr)
             return []
         return [(r["entity_id"], abs(r["score"]), i + 1) for i, r in enumerate(rows)]

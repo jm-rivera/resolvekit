@@ -22,6 +22,10 @@ class ResolverError(Exception):
             self.add_note(f"Hint: {hint}")
 
 
+class FingerprintError(ResolverError):
+    """The effective resolver generation or implementation cannot be verified."""
+
+
 class ExplainNotAvailableError(ResolverError):
     """Raised when ``result.explain()`` is called on a detached result.
 

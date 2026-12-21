@@ -376,3 +376,21 @@ class TestPep440VersionCompare:
 
         pack = DataPackLoader(validate_checksums=False).load(tmp_path)
         assert pack.metadata.min_resolvekit_version == "1.0b1"
+
+
+def test_recorded_digest_is_reused_only_for_the_observed_file(tmp_path, monkeypatch):
+    import hashlib
+
+    from resolvekit.core.datapack import ArtifactFile
+
+    path = tmp_path / "symspell.dict"
+    path.write_text("france\t100\n")
+    artifact, stale = ArtifactFile.observe(path), ArtifactFile.observe(path)
+    artifact.record_digest("a" * 64)
+    monkeypatch.setattr(
+        hashlib, "file_digest", lambda *_: pytest.fail("hashed a verified file")
+    )
+    assert artifact.digest == "a" * 64
+    path.write_text("germany\t8000\n")
+    with pytest.raises(ValueError, match="changed"):
+        stale.record_digest("a" * 64)

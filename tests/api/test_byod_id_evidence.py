@@ -1,0 +1,35 @@
+"""Legacy BYOD ID fallbacks remain unverified across independent opens."""
+
+import pytest
+
+from resolvekit import Resolver
+from resolvekit.errors import FingerprintError
+
+
+@pytest.mark.parametrize(
+    "row", [{"name": "Copper Finch"}, {"name": "Copper Finch", "key": None}]
+)
+def test_legacy_declared_id_fallback_is_recorded_in_cached_datapack(
+    tmp_path, monkeypatch, row
+):
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path))
+    for _ in range(2):
+        with (
+            pytest.warns(DeprecationWarning, match="ID column 'key'"),
+            Resolver.from_records(
+                [row], id="key", name="name", cache=True, warm=False
+            ) as base,
+        ):
+            path = base._selection.bases[0].load_path
+            assert base.resolve_id("Copper Finch") == "custom/0"
+            with pytest.raises(FingerprintError, match="missing or null declared IDs"):
+                base.fingerprint()
+
+        with Resolver.from_datapacks(datapack_paths=[path], warm=False) as reopened:
+            assert reopened.resolve_id("Copper Finch") == "custom/0"
+            with pytest.raises(FingerprintError, match="missing or null declared IDs"):
+                reopened.fingerprint()
+
+    with Resolver.from_records([row], name="name", cache=True, warm=False) as automatic:
+        assert automatic.resolve_id("Copper Finch") == "custom/0"
+        assert automatic.fingerprint()

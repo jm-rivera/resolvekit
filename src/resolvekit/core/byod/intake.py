@@ -112,6 +112,24 @@ def _cell_values(value: Any) -> Iterable[Any]:
 # ---------------------------------------------------------------------------
 
 
+def is_missing_record_value(value: object) -> bool:
+    """Recognize nullable pandas scalars without importing the optional backend."""
+    cls = type(value)
+    return _is_empty(value) or (
+        cls.__module__.startswith("pandas.") and cls.__name__ in {"NAType", "NaTType"}
+    )
+
+
+def missing_declared_id(rows: list[dict[str, Any]], column: str) -> str | None:
+    """Identify the first row with a missing explicit key."""
+    for row_number, row in enumerate(rows, start=1):
+        if column not in row:
+            return f"ID column {column!r} is missing in row {row_number}"
+        if is_missing_record_value(row[column]):
+            return f"ID column {column!r} is null or blank in row {row_number}"
+    return None
+
+
 def _dict_to_rows(mapping: dict) -> list[dict[str, Any]]:
     """Expand a ``{key: record}`` dict into a row list, injecting ``__id__``."""
     rows: list[dict[str, Any]] = []

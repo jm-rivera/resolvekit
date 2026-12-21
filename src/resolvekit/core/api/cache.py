@@ -118,6 +118,7 @@ class _QueryCache:
             if (
                 self._maxsize
                 and result.status != ResolutionStatus.ERROR
+                and not result._pack_failures
                 and result.entity is None
             ):
                 with self._lock:

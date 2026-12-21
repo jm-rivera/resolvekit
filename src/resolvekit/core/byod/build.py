@@ -101,6 +101,7 @@ def build_byod_pack(
     base_packs: Sequence[LoadedDataPack] | None = None,
     parents: Sequence[LoadedDataPack] | None = None,
     borrowed_store: EntityStore | None = None,
+    byod_missing_declared_id: bool = False,
 ) -> ByodBuildOutcome:
     """Build a BYOD DataPack directory from normalised records.
 
@@ -127,6 +128,7 @@ def build_byod_pack(
         base_packs: Already loaded base artifact snapshots, in lookup order.
         parents: Prior overlay artifacts in visible composition order.
         borrowed_store: Live read-only catalogue used by public augmentation.
+        byod_missing_declared_id: Whether an explicit ID was missing during standalone intake.
 
     Returns:
         A ``ByodBuildOutcome`` with the pack directory and tally counters.
@@ -139,6 +141,9 @@ def build_byod_pack(
         "pack_type": pack_type,
         "base_module_ids": base_module_ids or [],
     }
+
+    if byod_missing_declared_id:
+        key_options["byod_missing_declared_id"] = True
 
     if base_packs is None:
         loader = DataPackLoader()
@@ -220,6 +225,7 @@ def build_byod_pack(
             identity=identity,
             parents=parents,
             borrowed_store=borrowed_store,
+            byod_missing_declared_id=byod_missing_declared_id,
         )
         verified_pack = validate_output(build_dir)
         if final_dir is None:
@@ -269,6 +275,7 @@ def _run_build(
     identity: str,
     parents: Sequence[LoadedDataPack],
     borrowed_store: EntityStore | None,
+    byod_missing_declared_id: bool,
 ) -> BuildTally:
     """Execute the build inside *build_dir* and return tallies."""
     verified = mode == "verified"
@@ -453,6 +460,7 @@ def _run_build(
                 datapack_id=datapack_id,
                 source_datasets=[namespace],
                 module_id=namespace,
+                byod_missing_declared_id=byod_missing_declared_id,
             )
 
     return BuildTally(

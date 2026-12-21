@@ -17,6 +17,7 @@ from resolvekit.capabilities._compiler import (
     DomainAvailability,
     DomainPlan,
 )
+from resolvekit.core.catalogue.inputs import ArtifactUse, observe_artifacts
 from resolvekit.core.datapack import LoadedDataPack
 from resolvekit.core.errors import IncompatibleFeatureSchemaError
 from resolvekit.core.linking import Normalizer
@@ -155,6 +156,7 @@ def _builtin_paths(
     factory: type,
     domain: _DomainStores,
     plan: DomainPlan,
+    uses: list[ArtifactUse],
 ) -> dict[str, str | list[str]]:
     """Bind the selected artifacts for built-ins without probing signatures."""
     from resolvekit.packs.custom import GenericPack
@@ -168,6 +170,7 @@ def _builtin_paths(
     for role, parameter in _DOMAIN_ARTIFACT_PARAMS.items():
         for pack in bases:
             if (path := pack.artifact_path(role)) is not None:
+                uses.append(ArtifactUse(pack, role, parameter))
                 paths[parameter] = str(path)
                 break
     if plan.includes(FuzzyMatching):
@@ -182,12 +185,14 @@ def _builtin_paths(
                     parameter = f"symspell_dict_paths_{tier}"
                     group = paths.setdefault(parameter, [])
                     assert isinstance(group, list)
+                    uses.append(ArtifactUse(pack, "symspell", parameter))
                     group.append(str(path))
         else:
             for pack in bases:
                 if (path := pack.artifact_path("symspell")) is not None:
                     group = paths.setdefault("symspell_dict_paths", [])
                     assert isinstance(group, list)
+                    uses.append(ArtifactUse(pack, "symspell", "symspell_dict_paths"))
                     group.append(str(path))
     return paths
 
@@ -273,6 +278,7 @@ def _create_pack_instances(
     factories: dict[str, type] | None = None,
     compiled: CompiledCapabilities | None = None,
     apply_threshold: bool = True,
+    artifacts: list[ArtifactUse] | None = None,
 ) -> tuple[
     dict[str, DomainPack], dict[str, NormalizationProfile], dict[str, Normalizer]
 ]:
@@ -288,7 +294,12 @@ def _create_pack_instances(
         loaded = domain.bases[0]
         plan = compiled.plans[pack_id] if compiled is not None else None
         if plan is not None and not plan.opaque_default:
-            pack = pack_factory(plan=plan, **_builtin_paths(pack_factory, domain, plan))
+            used: list[ArtifactUse] = []
+            paths = _builtin_paths(pack_factory, domain, plan, used)
+            with observe_artifacts(used):
+                pack = pack_factory(plan=plan, **paths)
+            if artifacts is not None:
+                artifacts.extend(used)
         else:
             pack = _create_pack_instance(pack_factory, loaded, all_loaded=domain.bases)
             if apply_threshold and plan is not None and plan.threshold is not None:

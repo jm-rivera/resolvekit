@@ -4,7 +4,9 @@ import errno
 import hashlib
 import importlib.metadata
 import json
+import os
 import stat
+from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
 from typing import Any, Literal
@@ -15,6 +17,7 @@ from pydantic import (
     ConfigDict,
     Field,
     SerializerFunctionWrapHandler,
+    StrictBool,
     field_validator,
     model_serializer,
     model_validator,
@@ -206,6 +209,10 @@ class DataPackMetadata(BaseModel):
         description="Whether overlay can create new entities (overlay only)",
     )
     byod: ByodOverlayMetadata | None = None
+    byod_missing_declared_id: StrictBool = Field(
+        default=False,
+        description="A standalone BYOD build generated an ID despite a missing declared ID value.",
+    )
     quality_metrics: dict[str, float | int] | None = Field(
         default=None,
         description=(
@@ -250,6 +257,9 @@ class DataPackMetadata(BaseModel):
         elif self.byod is not None:
             raise ValueError("BYOD metadata requires pack_type='byod_overlay'")
 
+        if self.byod_missing_declared_id and self.pack_type != "base":
+            raise ValueError("Missing declared ID metadata requires a base datapack")
+
         if self.distribution == "remote":
             if not self.remote_artifacts or "sqlite" not in self.remote_artifacts:
                 raise ValueError("remote datapacks require remote_artifacts['sqlite']")
@@ -284,6 +294,8 @@ class DataPackMetadata(BaseModel):
         if self.byod is None:
             # Keep the legacy wire shape and its content identity readable by old runtimes.
             data.pop("byod", None)
+        if not self.byod_missing_declared_id:
+            data.pop("byod_missing_declared_id", None)
         return data
 
     @property
@@ -352,6 +364,48 @@ def _artifact_generation(path: Path) -> FileGeneration:
     return file_generation(info)
 
 
+@dataclass
+class ArtifactFile:
+    """An auxiliary input observed before a pack can consume it."""
+
+    path: Path
+    generation: FileGeneration
+
+    @classmethod
+    def observe(cls, path: Path) -> "ArtifactFile":
+        path = path.absolute()
+        return cls(path, _artifact_generation(path))
+
+    def assert_unchanged(self) -> None:
+        try:
+            current = _artifact_generation(self.path)
+        except OSError as exc:
+            if not _is_missing(exc):
+                raise
+            raise ValueError(f"Datapack artifact changed: {self.path}") from exc
+        if current != self.generation:
+            raise ValueError(f"Datapack artifact changed: {self.path}")
+
+    def record_digest(self, digest: str) -> None:
+        """Keep a digest the loader has already verified for this generation."""
+        self.assert_unchanged()
+        self.digest = digest
+
+    @cached_property
+    def digest(self) -> str:
+        """Hash the file, refusing a file that changed since it was observed."""
+        self.assert_unchanged()
+        with self.path.open("rb") as stream:
+            # Windows path stat and descriptor fstat need not describe a file
+            # identically. Compare descriptor with descriptor, path with path.
+            opened = file_generation(os.fstat(stream.fileno()))
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+            if file_generation(os.fstat(stream.fileno())) != opened:
+                raise ValueError(f"Datapack artifact changed: {self.path}")
+        self.assert_unchanged()
+        return digest
+
+
 class LoadedDataPack:
     """A loaded DataPack ready for use.
 
@@ -375,6 +429,11 @@ class LoadedDataPack:
         self._metadata_path = metadata_path
         self._metadata_generation = metadata_generation
         self._artifact_generations = artifact_generations
+        self._artifact_files = {
+            path: ArtifactFile(path, generation)
+            for path, generation in artifact_generations
+        }
+        self._metadata_at_load = metadata.model_dump_json()
 
     @cached_property
     def sqlite_snapshot(self) -> SQLiteSnapshot:
@@ -420,27 +479,32 @@ class LoadedDataPack:
 
     def assert_unchanged(self) -> None:
         self.sqlite_snapshot.assert_unchanged()
-        if self._metadata_path is not None:
+        if self._metadata_path is not None and self._metadata_generation is not None:
             try:
-                current = file_generation(self._metadata_path.stat())
-            except FileNotFoundError as exc:
+                ArtifactFile(
+                    self._metadata_path, self._metadata_generation
+                ).assert_unchanged()
+            except ValueError as exc:
                 raise ValueError(
-                    f"Datapack metadata changed: {self._metadata_path}"
+                    f"Datapack metadata changed: {self.load_path}"
                 ) from exc
-            if current != self._metadata_generation:
-                raise ValueError(f"Datapack metadata changed: {self._metadata_path}")
+        if self.metadata.model_dump_json() != self._metadata_at_load:
+            raise ValueError(f"Datapack metadata changed: {self.load_path}")
 
     def assert_artifacts_unchanged(self) -> None:
         """Check declared auxiliary files before using this pack in a reopen."""
-        for path, generation in self._artifact_generations:
-            try:
-                current = _artifact_generation(path)
-            except OSError as exc:
-                if not _is_missing(exc):
-                    raise
-                raise ValueError(f"Datapack artifact changed: {path}") from exc
-            if current != generation:
-                raise ValueError(f"Datapack artifact changed: {path}")
+        for artifact in self._artifact_files.values():
+            artifact.assert_unchanged()
+
+    def verified_artifact(self, role: str) -> ArtifactFile:
+        """Return the generation observed for a declared auxiliary input."""
+        path = self.artifact_path(role)
+        artifact = (
+            self._artifact_files.get(path.absolute()) if path is not None else None
+        )
+        if artifact is None:
+            raise ValueError(f"Datapack input {self.module_id}:{role} was not observed")
+        return artifact
 
     @property
     def metadata(self) -> DataPackMetadata:
@@ -542,7 +606,7 @@ class DataPackLoader:
         # on-disk metadata.json lags the manifest still behave correctly.
         # Ad-hoc paths (fixtures, third-party clones) keep their on-disk
         # distribution verbatim.
-        metadata_generation = file_generation(meta_path.stat())
+        metadata_generation = _artifact_generation(meta_path)
         metadata = DataPackMetadata.from_file(meta_path)
         metadata = _overlay_manifest_if_canonical(metadata, path)
 
@@ -650,7 +714,7 @@ class DataPackLoader:
                 }
             )
 
-        from resolvekit.core.remote import _chunked_sha256, _file_digest
+        from resolvekit.core.remote import _file_digest
 
         for artifact_type, expected_hash in expected.items():
             path = checksum_targets.get(artifact_type)
@@ -665,8 +729,9 @@ class DataPackLoader:
                 actual_hash = loaded.sqlite_snapshot.digest
             elif metadata.distribution == "remote":
                 actual_hash = _file_digest(path, expected=expected_hash)
+                loaded.verified_artifact(artifact_type).record_digest(actual_hash)
             else:
-                actual_hash = _chunked_sha256(path)
+                actual_hash = loaded.verified_artifact(artifact_type).digest
             if actual_hash != expected_hash.lower():
                 raise ValueError(
                     f"Checksum mismatch for {artifact_type}: "

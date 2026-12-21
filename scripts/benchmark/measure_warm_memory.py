@@ -154,7 +154,7 @@ def _pickle_present(paths: list[str], large_tier: bool) -> bool:
     )
     for extra in paths[1:]:
         probe.load_additional_dictionary(extra)
-    cache_path = probe._compiled_cache_path(paths)
+    cache_path = probe._compiled_cache_path(probe._dictionary_inputs(paths))
     return cache_path is not None and cache_path.is_file()
 
 
