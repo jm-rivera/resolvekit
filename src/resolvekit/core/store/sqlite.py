@@ -22,6 +22,7 @@ from resolvekit.core.model import (
     NameRecord,
     RelationRecord,
 )
+from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
 from resolvekit.core.store.interface import EntityStore
 from resolvekit.core.store.sqlite_helpers import (
     escape_fts5_query,
@@ -100,12 +101,14 @@ class SQLiteEntityStore(EntityStore):
         db_path: str | Path,
         *,
         tuning: SQLiteTuning | None = None,
+        snapshot: SQLiteSnapshot | None = None,
     ) -> None:
         self._db_path = Path(db_path)
         if not self._db_path.exists():
             raise FileNotFoundError(f"Database not found: {db_path}")
 
         self._tuning = tuning if tuning is not None else SQLiteTuning()
+        self._snapshot = snapshot
 
         # Connection pool
         self._pool: Queue[sqlite3.Connection] = Queue(maxsize=self._tuning.pool_size)
@@ -113,10 +116,18 @@ class SQLiteEntityStore(EntityStore):
         self._pool_lock = Lock()
         self._initialized = False
         self._closed = False
-        self._open_read_only = False
+        self._open_read_only = snapshot is not None
 
         # Initialize the pool
-        self._init_pool()
+        try:
+            self._init_pool()
+            self._has_fts = self._check_fts5_available()
+            if snapshot is not None:
+                snapshot.assert_unchanged()
+        except BaseException:
+            while not self._pool.empty():
+                self._pool.get_nowait().close()
+            raise
 
         # Per-instance LRU cache for get_entity lookups
         self._get_entity_cached = functools.lru_cache(maxsize=4096)(
@@ -128,9 +139,6 @@ class SQLiteEntityStore(EntityStore):
         # Where the rows came from: see mark_shipped().
         self._shipped = False
         self._user_rows: EntityStore | None = None
-
-        # One-time FTS5 availability check
-        self._has_fts = self._check_fts5_available()
 
     def _check_fts5_available(self) -> bool:
         """Check if the names_fts FTS5 table exists in the database."""
@@ -146,32 +154,34 @@ class SQLiteEntityStore(EntityStore):
         # Idempotent and harmless on already-migrated DBs; required for
         # legacy datapacks (and inline test fixtures) that predate the
         # schema delta.
-        self._migrate_relations_temporal_if_writable()
+        if self._snapshot is None:
+            self._migrate_relations_temporal_if_writable()
+        else:
+            self._snapshot.assert_unchanged()
 
         for _ in range(self._pool_size):
             conn = self._create_connection()
             self._pool.put(conn)
         self._initialized = True
+        if self._snapshot is not None:
+            with self._connection() as conn:
+                self._set_relation_date_columns(conn)
+
+    def _set_relation_date_columns(self, conn: sqlite3.Connection) -> set[str]:
+        existing = {row[1] for row in conn.execute("PRAGMA table_info(relations)")}
+        self._relation_start = "valid_from" if "valid_from" in existing else "NULL"
+        self._relation_end = "valid_until" if "valid_until" in existing else "NULL"
+        return existing
 
     def _migrate_relations_temporal_if_writable(self) -> None:
-        """Add valid_from/valid_until to relations on legacy DBs (best-effort).
-
-        Sets self._relations_has_temporal so query paths can fall back to
-        a NULL-projecting SELECT on truly read-only legacy DBs.
-        """
-        self._relations_has_temporal = False
+        """Add missing date columns for directly opened, writable legacy databases."""
+        self._relation_start = self._relation_end = "NULL"
         try:
             conn = sqlite3.connect(self._db_path)
         except sqlite3.OperationalError:
             return
         try:
-            existing = {
-                row[1]
-                for row in conn.execute("PRAGMA table_info(relations)").fetchall()
-            }
-            if "valid_from" in existing and "valid_until" in existing:
-                self._relations_has_temporal = True
-                return
+            existing = self._set_relation_date_columns(conn)
             for col in ("valid_from", "valid_until"):
                 if col in existing:
                     continue
@@ -188,8 +198,9 @@ class SQLiteEntityStore(EntityStore):
                     ):
                         return
                     raise
-            conn.commit()
-            self._relations_has_temporal = True
+            if {"valid_from", "valid_until"} - existing:
+                conn.commit()
+                self._set_relation_date_columns(conn)
         finally:
             conn.close()
 
@@ -218,6 +229,11 @@ class SQLiteEntityStore(EntityStore):
         return conn
 
     def _open_connection(self, *, read_only: bool) -> sqlite3.Connection:
+        if self._snapshot is not None:
+            self._snapshot.assert_unchanged()
+            return sqlite3.connect(
+                self._snapshot.uri, uri=True, check_same_thread=False
+            )
         if read_only:
             uri_path = quote(str(self._db_path.resolve()), safe="/")
             return sqlite3.connect(
@@ -496,11 +512,7 @@ class SQLiteEntityStore(EntityStore):
                 for r in code_rows
             ]
 
-            select_temporal = (
-                "valid_from, valid_until"
-                if self._relations_has_temporal
-                else "NULL AS valid_from, NULL AS valid_until"
-            )
+            select_temporal = f"{self._relation_start} AS valid_from, {self._relation_end} AS valid_until"
             relation_rows = conn.execute(
                 f"SELECT relation_type, target_id, {select_temporal}"
                 " FROM relations WHERE entity_id = ?",
@@ -695,11 +707,7 @@ class SQLiteEntityStore(EntityStore):
                     chunk,
                 ).fetchall()
 
-                rel_temporal = (
-                    "valid_from, valid_until"
-                    if self._relations_has_temporal
-                    else "NULL AS valid_from, NULL AS valid_until"
-                )
+                rel_temporal = f"{self._relation_start} AS valid_from, {self._relation_end} AS valid_until"
                 relation_rows = conn.execute(
                     f"SELECT entity_id, relation_type, target_id, {rel_temporal}"
                     f" FROM relations WHERE entity_id IN ({placeholders})",
@@ -798,17 +806,17 @@ class SQLiteEntityStore(EntityStore):
         Returns:
             List of target entity IDs whose validity window contains ``as_of``.
         """
-        if not self._relations_has_temporal:
+        if self._relation_start == self._relation_end == "NULL":
             return self.get_relations(entity_id, relation_type)
         as_of_str = as_of.isoformat()
         with self._connection() as conn:
             rows = conn.execute(
-                """
+                f"""
                 SELECT target_id FROM relations
                 WHERE entity_id = ?
                   AND relation_type = ?
-                  AND (valid_from IS NULL OR valid_from <= ?)
-                  AND (valid_until IS NULL OR valid_until > ?)
+                  AND ({self._relation_start} IS NULL OR {self._relation_start} <= ?)
+                  AND ({self._relation_end} IS NULL OR {self._relation_end} > ?)
                 ORDER BY target_id
                 """,
                 (entity_id, relation_type, as_of_str, as_of_str),
@@ -834,7 +842,7 @@ class SQLiteEntityStore(EntityStore):
             List of source entity IDs with the given relation to ``target_id``.
         """
         with self._connection() as conn:
-            if as_of is None or not self._relations_has_temporal:
+            if as_of is None or (self._relation_start == self._relation_end == "NULL"):
                 rows = conn.execute(
                     "SELECT entity_id FROM relations"
                     " WHERE target_id = ? AND relation_type = ?"
@@ -844,12 +852,12 @@ class SQLiteEntityStore(EntityStore):
             else:
                 as_of_str = as_of.isoformat()
                 rows = conn.execute(
-                    """
+                    f"""
                     SELECT entity_id FROM relations
                     WHERE target_id = ?
                       AND relation_type = ?
-                      AND (valid_from IS NULL OR valid_from <= ?)
-                      AND (valid_until IS NULL OR valid_until > ?)
+                      AND ({self._relation_start} IS NULL OR {self._relation_start} <= ?)
+                      AND ({self._relation_end} IS NULL OR {self._relation_end} > ?)
                     ORDER BY entity_id
                     """,
                     (target_id, relation_type, as_of_str, as_of_str),

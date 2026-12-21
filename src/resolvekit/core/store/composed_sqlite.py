@@ -5,24 +5,12 @@ rebuild) and written atomically into the cache directory.  On a cache hit the
 pre-built file is opened directly — no copy, no FTS rebuild, sub-second
 startup.
 
-Cache key
----------
-The key is a SHA-256 digest of the sorted tuple::
-
-    (domain, CACHE_FORMAT_VERSION, (module_id, datapack_id, db_size, db_mtime), ...)
-
-``datapack_id`` is the human-readable version tag from ``DataPackMetadata``
-(e.g. ``"geo.admin1-v2026.06"``).  ``db_size`` and ``db_mtime`` are redundant
-safety signals: if a pack is rebuilt in-place with the same ``datapack_id``
-(a build bug) the stale cached composed DB is evicted automatically.
-
-``CACHE_FORMAT_VERSION`` is bumped whenever the composition logic or schema
-changes in a way that invalidates existing cached files.
+Cache entries are keyed by verified source content in canonical module order.
+A cache-format version keeps older entries available for rollback.
 """
 
 from __future__ import annotations
 
-import contextlib
 import hashlib
 import json
 import logging
@@ -37,6 +25,7 @@ from queue import Empty, Queue
 from resolvekit.core.config import get_cache_dir
 from resolvekit.core.datapack import LoadedDataPack
 from resolvekit.core.errors import ModuleConflictError
+from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
 from resolvekit.core.store.sqlite import SQLiteEntityStore, SQLiteTuning
 from resolvekit.core.store.sqlite_helpers import (
     attached_db,
@@ -49,7 +38,7 @@ from resolvekit.core.store.sqlite_helpers import (
 logger = logging.getLogger(__name__)
 
 # Bump this when composition logic or schema changes incompatibly.
-CACHE_FORMAT_VERSION = "2"
+CACHE_FORMAT_VERSION = "3"
 
 # Sub-directory inside the resolvekit cache dir for composed DBs.
 _COMPOSED_SUBDIR = "composed"
@@ -89,7 +78,9 @@ class TemporarySQLiteEntityStore(SQLiteEntityStore):
         temp_dir: str | Path,
         tuning: SQLiteTuning | None = None,
     ) -> None:
-        super().__init__(db_path, tuning=tuning)
+        super().__init__(
+            db_path, tuning=tuning, snapshot=SQLiteSnapshot.capture(Path(db_path))
+        )
         # Drive cleanup through one finalizer so the connection pool is always
         # drained before the directory is removed — on the garbage-collection
         # and interpreter-exit paths, not only an explicit close(). An open
@@ -119,48 +110,18 @@ def _cleanup(pool: Queue[sqlite3.Connection], temp_dir: str) -> None:
 # ---------------------------------------------------------------------------
 
 
-def _pack_file_signature(db_path: Path) -> tuple[int, float]:
-    """Return (size_bytes, mtime) for a db file as a cheap content signal."""
-    try:
-        st = db_path.stat()
-        return (st.st_size, st.st_mtime)
-    except OSError:
-        return (0, 0.0)
-
-
 def _compose_cache_key(domain: str, loaded_packs: list[LoadedDataPack]) -> str:
-    """Return a hex SHA-256 cache key for the given composition inputs.
-
-    Inputs that affect the composed bytes:
-    - ``domain`` — domain pack id string
-    - ``CACHE_FORMAT_VERSION`` — bumped on schema/logic changes
-    - Per pack (sorted by module_id for stability):
-        - ``module_id``
-        - ``datapack_id`` — stable version tag from metadata
-        - db file size + mtime — evicts if pack rebuilt in-place with same ID
-
-    Returns:
-        40-character hex prefix (first 20 bytes) of the SHA-256 digest.
-        Collision probability for ≤10 k entries is negligible.
-    """
-    entries = sorted(
-        (
-            lp.module_id,
-            lp.metadata.datapack_id,
-            *_pack_file_signature(lp.db_path),
-        )
-        for lp in loaded_packs
-    )
+    """Key the physical composition by verified content in copy order."""
+    ordered = sorted(loaded_packs, key=lambda pack: pack.module_id)
     payload = json.dumps(
         {
             "domain": domain,
             "version": CACHE_FORMAT_VERSION,
-            "packs": entries,
+            "packs": [pack.content.model_dump(mode="json") for pack in ordered],
         },
         sort_keys=True,
     )
-    digest = hashlib.sha256(payload.encode()).hexdigest()
-    return digest[:40]
+    return hashlib.sha256(payload.encode()).hexdigest()
 
 
 # ---------------------------------------------------------------------------
@@ -175,7 +136,7 @@ def _composed_cache_dir() -> Path:
 
 def _cache_path_for_key(cache_key: str) -> Path:
     """Return the canonical cache file path for a given cache key."""
-    return _composed_cache_dir() / f"{cache_key}.sqlite"
+    return _composed_cache_dir() / cache_key / "entities.sqlite"
 
 
 def _try_open_cached(
@@ -183,20 +144,18 @@ def _try_open_cached(
     *,
     tuning: SQLiteTuning | None,
 ) -> PersistentSQLiteEntityStore | None:
-    """Return a persistent store for the cached DB, or None if invalid."""
-    if not cache_path.exists():
+    if not cache_path.parent.exists():
         return None
     try:
-        store = PersistentSQLiteEntityStore(cache_path, tuning=tuning)
-        logger.debug("composed-sqlite cache HIT: %s", cache_path)
-        return store
-    except Exception:
-        # Corrupted or otherwise unreadable — fall through to rebuild.
-        logger.debug(
-            "composed-sqlite cache file unreadable, rebuilding: %s", cache_path
+        manifest = json.loads(
+            cache_path.with_name("cache.json").read_text(encoding="utf-8")
         )
-        with contextlib.suppress(OSError):
-            cache_path.unlink(missing_ok=True)
+        snapshot = SQLiteSnapshot.capture(cache_path)
+        if manifest != {"key": cache_path.parent.name, "sqlite": snapshot.digest}:
+            raise ValueError(f"Invalid composition cache manifest: {cache_path.parent}")
+        return PersistentSQLiteEntityStore(cache_path, tuning=tuning, snapshot=snapshot)
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        logger.debug("Ignoring invalid composition cache at %s: %s", cache_path, exc)
         return None
 
 
@@ -216,7 +175,10 @@ def _build_composed_db(
     try:
         ensure_sqlite_schema(db_path)
 
-        with connect_sqlite(db_path, busy_timeout_ms=30000) as conn, transaction(conn):
+        with (
+            connect_sqlite(db_path, busy_timeout_ms=30000, uri=True) as conn,
+            transaction(conn),
+        ):
             conn.execute(
                 "CREATE TABLE composed_sources(entity_id TEXT PRIMARY KEY, module_id TEXT NOT NULL)"
             )
@@ -224,8 +186,9 @@ def _build_composed_db(
             # even when input order differs. Insertion order affects FTS ties.
             ordered_packs = sorted(loaded_packs, key=lambda pack: pack.module_id)
             for index, loaded in enumerate(ordered_packs):
+                loaded.assert_unchanged()
                 alias = f"src_{index}"
-                with attached_db(conn, alias=alias, db_path=loaded.db_path):
+                with attached_db(conn, alias=alias, db_path=loaded.sqlite_snapshot.uri):
                     _copy_attached_module(
                         conn=conn,
                         alias=alias,
@@ -236,7 +199,7 @@ def _build_composed_db(
 
         rebuild_fts(db_path)
         return db_path, temp_dir
-    except Exception:
+    except BaseException:
         shutil.rmtree(temp_dir, ignore_errors=True)
         raise
 
@@ -244,29 +207,29 @@ def _build_composed_db(
 def _write_to_cache_atomically(
     src_db_path: Path,
     cache_path: Path,
+    loaded_packs: list[LoadedDataPack],
 ) -> None:
-    """Copy the composed DB into the cache atomically via rename.
-
-    Writes to a sibling temp file in the same directory, then os.replace()
-    for an atomic swap.  Concurrent processes racing to write the same key
-    are harmless: the last writer wins and the file is always a complete DB.
-    """
-    cache_dir = cache_path.parent
-    cache_dir.mkdir(parents=True, exist_ok=True)
-
-    # Write to a temp file in the same directory so os.replace() is atomic
-    # (same filesystem, avoids cross-device rename).
-    fd, tmp_path_str = tempfile.mkstemp(dir=cache_dir, suffix=".tmp")
-    tmp_path = Path(tmp_path_str)
-    try:
-        os.close(fd)
-        shutil.copy2(src_db_path, tmp_path)
-        os.replace(tmp_path, cache_path)
-        logger.debug("composed-sqlite cache WRITTEN: %s", cache_path)
-    except Exception:
-        with contextlib.suppress(OSError):
-            tmp_path.unlink(missing_ok=True)
-        raise
+    """Publish a complete database and manifest together without removing a winner."""
+    final_dir = cache_path.parent
+    final_dir.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(
+        dir=final_dir.parent, prefix=f"{final_dir.name}.tmp."
+    ) as staging:
+        staging_dir = Path(staging)
+        staged_db = staging_dir / cache_path.name
+        shutil.copyfile(src_db_path, staged_db)
+        snapshot = SQLiteSnapshot.capture(staged_db)
+        (staging_dir / "cache.json").write_text(
+            json.dumps({"key": final_dir.name, "sqlite": snapshot.digest}),
+            encoding="utf-8",
+        )
+        for pack in loaded_packs:
+            pack.assert_unchanged()
+        try:
+            os.replace(staging_dir, final_dir)
+        except OSError:
+            if not final_dir.is_dir():
+                raise
 
 
 # ---------------------------------------------------------------------------
@@ -284,9 +247,9 @@ def compose_base_module_store(
 
     On the first call the composed DB is built (ATTACH + INSERT + FTS rebuild)
     and written into the resolvekit cache directory.  Subsequent calls with the
-    same set of packs (same ``datapack_id`` + file signature) return a
+    same verified source contents return a
     ``PersistentSQLiteEntityStore`` backed by the cached file — no copy, no
-    FTS rebuild, typically < 100 ms.
+    FTS rebuild.
 
     Single-pack shortcut: returns a plain ``SQLiteEntityStore`` without caching
     (no composition needed).
@@ -299,7 +262,11 @@ def compose_base_module_store(
     if not loaded_packs:
         raise ValueError("loaded_packs must be non-empty")
     if len(loaded_packs) == 1:
-        return SQLiteEntityStore(loaded_packs[0].db_path, tuning=sqlite_tuning)
+        loaded = loaded_packs[0]
+        loaded.assert_unchanged()
+        return SQLiteEntityStore(
+            loaded.db_path, tuning=sqlite_tuning, snapshot=loaded.sqlite_snapshot
+        )
 
     if len({pack.module_id for pack in loaded_packs}) != len(loaded_packs):
         raise ValueError("Duplicate module IDs in loaded_packs")
@@ -310,6 +277,12 @@ def compose_base_module_store(
     # --- Cache hit ---
     cached = _try_open_cached(cache_path, tuning=sqlite_tuning)
     if cached is not None:
+        try:
+            for pack in loaded_packs:
+                pack.assert_unchanged()
+        except BaseException:
+            cached.close()
+            raise
         return cached
 
     # --- Cache miss: build, cache, return ---
@@ -324,23 +297,31 @@ def compose_base_module_store(
         # Write atomically into cache; best-effort — if the cache write fails
         # (e.g. read-only filesystem) we fall back to a temporary store.
         try:
-            _write_to_cache_atomically(db_path, cache_path)
+            _write_to_cache_atomically(db_path, cache_path, loaded_packs)
             cached_store = _try_open_cached(cache_path, tuning=sqlite_tuning)
             if cached_store is not None:
+                try:
+                    for pack in loaded_packs:
+                        pack.assert_unchanged()
+                except BaseException:
+                    cached_store.close()
+                    raise
                 # Cache write succeeded — clean up the temp dir (we serve
                 # from the stable cache path now, not the temp file).
                 shutil.rmtree(temp_dir, ignore_errors=True)
                 return cached_store
             # Cache write succeeded but open failed — fall through to temp store.
-        except Exception as exc:
+        except OSError as exc:
             logger.debug(
                 "composed-sqlite cache write failed (%s), using temp store", exc
             )
         # Fallback: serve from temp dir (original behavior).
+        for pack in loaded_packs:
+            pack.assert_unchanged()
         return TemporarySQLiteEntityStore(
             db_path, temp_dir=temp_dir, tuning=sqlite_tuning
         )
-    except Exception:
+    except BaseException:
         shutil.rmtree(temp_dir, ignore_errors=True)
         raise
 

@@ -2951,14 +2951,29 @@ class Resolver:
         # Compose a new resolver: base dirs + prior overlay dirs + new overlay dir.
         # Prior overlays appear before the new overlay so composition order is
         # oldest-first, newest-last (highest precedence).
-        new_resolver = type(self).from_datapacks(
-            datapack_paths=[
-                *prep.base_dirs,
-                *prep.prior_overlay_dirs,
-                prep.outcome.pack_dir,
-            ],
-            domains=[prep.domain],
-        )
+        source_packs = [*self._loaded_modules[prep.domain], *self._loaded_overlays]
+        new_resolver = None
+        try:
+            for pack in source_packs:
+                pack.assert_unchanged()
+            new_resolver = type(self).from_datapacks(
+                datapack_paths=[
+                    *prep.base_dirs,
+                    *prep.prior_overlay_dirs,
+                    prep.outcome.pack_dir,
+                ],
+                domains=[prep.domain],
+            )
+            for pack in source_packs:
+                pack.assert_unchanged()
+        except BaseException:
+            if new_resolver is not None:
+                new_resolver.close()
+            if not cache:
+                import shutil
+
+                shutil.rmtree(prep.outcome.pack_dir, ignore_errors=True)
+            raise
 
         if return_report:
             return AugmentResult(

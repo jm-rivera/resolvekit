@@ -3,20 +3,29 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
+from threading import Barrier
 
 import pytest
 
 from resolvekit.core.byod.cache import (
     BYOD_CACHE_VERSION,
+    byod_build_identity,
     byod_cache_key,
+    cache_key_for_build,
     cached_pack_dir,
     commit_build,
-    is_cache_hit,
     prepare_build_dir,
+    read_cached_tally,
 )
 from resolvekit.core.byod.intake import RecordSchema
+from resolvekit.core.datapack import PackContent
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -74,6 +83,143 @@ def _make_minimal_pack(pack_dir: Path) -> None:
     )
 
 
+def test_augment_cache_distinguishes_same_size_same_time_base_replacement(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from resolvekit import Resolver
+
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))
+    with Resolver.from_records(
+        [{"label": "Copper Finch", "sku": "CF17"}],
+        name="label",
+        codes=["sku"],
+        warm=False,
+        cache=False,
+    ) as base:
+        pack = base._loaded_modules["custom"][0]
+        rows = [{"sku": "CF17", "alias": "Sunbird"}]
+        augment_options = {
+            "link_on": ["sku"],
+            "add_aliases": "alias",
+            "namespace": "extra",
+            "on_miss": "skip",
+        }
+        report = base.augment(rows, return_report=True, **augment_options)
+        with report.resolver:
+            assert report.linked == 1
+        original = pack.db_path.stat()
+
+    with closing(sqlite3.connect(pack.db_path)) as connection, connection:
+        connection.execute("UPDATE codes SET value = 'ZZ99', value_norm = 'zz99'")
+    os.utime(pack.db_path, ns=(original.st_atime_ns, original.st_mtime_ns))
+    assert pack.db_path.stat().st_size == original.st_size
+    assert pack.db_path.stat().st_mtime_ns == original.st_mtime_ns
+
+    with Resolver.from_datapacks(datapack_paths=[pack.base_path], warm=False) as base:
+        cached = base.augment(rows, return_report=True, **augment_options)
+        fresh = base.augment(rows, return_report=True, cache=False, **augment_options)
+        with cached.resolver, fresh.resolver:
+            assert (cached.linked, cached.skipped) == (fresh.linked, fresh.skipped)
+            assert (cached.linked, cached.skipped) == (0, 1)
+
+
+def test_standalone_reserves_explicit_ids_before_allocating() -> None:
+    from resolvekit import Resolver
+
+    rows = [{"label": "Copper Finch"}, {"label": "Silver Fox", "id": "0"}]
+    with Resolver.from_records(rows, name="label", id="id", cache=False) as resolver:
+        assert resolver.resolve("Silver Fox").entity_id == "custom/0"
+        assert resolver.resolve("Copper Finch").entity_id == "custom/1"
+
+
+def test_augment_checks_parent_generation_after_reopen(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from resolvekit import Resolver
+
+    with (
+        Resolver.from_records(
+            [{"label": "Copper Finch", "sku": "CF17"}],
+            name="label",
+            codes=["sku"],
+            cache=False,
+            warm=False,
+        ) as base,
+        Resolver.from_records(
+            [{"label": "Silver Fox", "sku": "SF17"}],
+            name="label",
+            codes=["sku"],
+            cache=False,
+            warm=False,
+        ) as replacement,
+    ):
+        base_db = base._loaded_modules["custom"][0].db_path
+        different_db = replacement._loaded_modules["custom"][0].db_path
+        new_file = tmp_path / "replacement.sqlite"
+        new_file.write_bytes(different_db.read_bytes())
+        original_reopen = Resolver.from_datapacks
+
+        def reopen(cls, **kwargs):
+            # Release the pooled reader before the swap on Windows. The
+            # resolver still retains the original verified parent generation.
+            base.store_for_domain("custom").close()
+            os.replace(new_file, base_db)
+            return original_reopen(**kwargs)
+
+        monkeypatch.setattr(Resolver, "from_datapacks", classmethod(reopen))
+        with pytest.raises(ValueError, match="changed since verification"):
+            base.augment(
+                [{"sku": "CF17", "alias": "Sunbird"}],
+                link_on=["sku"],
+                add_aliases="alias",
+                on_miss="skip",
+                cache=False,
+            )
+
+
+def test_separate_lookup_and_enrichment_codes_for_same_system() -> None:
+    rows = [{"label": "Copper Finch", "old_sku": "CF17", "new_sku": "CF18"}]
+    schema = RecordSchema.resolve(
+        rows,
+        name="label",
+        lookup_codes={"sku": "old_sku"},
+        codes={"sku": "new_sku"},
+        attrs="rest",
+    )
+    record = schema.row_to_record(rows[0], normalizer=None)
+    assert record.lookup_codes == {"sku": "CF17"}
+    assert record.codes == {"sku": "CF18"}
+    assert record.attrs == {}
+
+
+def test_byod_cache_rejects_missing_tally(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from resolvekit.core.byod.build import build_byod_pack
+
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))
+    rows = [{"id": "1", "label": "Widget"}]
+    options = {
+        "records": rows,
+        "schema": _simple_schema(rows),
+        "domain": "custom",
+        "namespace": "ns",
+        "pack_type": "base",
+        "on_miss": "mint",
+        "cache": True,
+    }
+    original = build_byod_pack(**options)
+    assert original.minted == 1
+    (original.pack_dir / "byod_tally.json").unlink()
+
+    try:
+        rebuilt = build_byod_pack(**options)
+    except ValueError as exc:
+        assert "tally" in str(exc).casefold()
+    else:
+        assert rebuilt.minted == original.minted
+
+
 # ---------------------------------------------------------------------------
 # Tests: key stability
 # ---------------------------------------------------------------------------
@@ -110,6 +256,44 @@ class TestCacheKeyStability:
         rows = [{"id": "1", "label": "Alpha"}]
         assert _key_for(rows, namespace="ns_a") != _key_for(rows, namespace="ns_b")
 
+    def test_code_mapping_order_does_not_change_key(self) -> None:
+        rows = [{"label": "France", "iso2": "FR", "iso3": "FRA"}]
+
+        def key(codes: dict[str, str]) -> str:
+            return byod_cache_key(
+                records=rows,
+                schema=RecordSchema.resolve(rows, name="label", codes=codes),
+                domain="geo",
+                namespace="geo",
+                pack_type="base",
+                options={},
+            )
+
+        assert key({"iso2": "iso2", "iso3": "iso3"}) == key(
+            {"iso3": "iso3", "iso2": "iso2"}
+        )
+
+    def test_inferred_code_keys_are_stable_across_hash_seeds(self) -> None:
+        script = """
+from resolvekit.core.byod.cache import byod_build_identity
+from resolvekit.core.byod.intake import RecordSchema
+rows = [{"label": "France", "iso2": "FR", "iso3": "FRA", "wikidata": "Q142"}]
+schema = RecordSchema.resolve(
+    rows, name="label", known_systems=frozenset({"iso2", "iso3", "wikidata"})
+)
+print(byod_build_identity(records=rows, schema=schema, domain="geo",
+    namespace="geo", pack_type="base", options={}))
+"""
+        keys = {
+            subprocess.check_output(
+                [sys.executable, "-c", script],
+                env={**os.environ, "PYTHONHASHSEED": str(seed)},
+                text=True,
+            ).strip()
+            for seed in range(3)
+        }
+        assert len(keys) == 1
+
     def test_base_identity_included_in_overlay_key(self) -> None:
         """For overlay packs, base_identity changes the key."""
         rows = [{"id": "1", "label": "Alpha"}]
@@ -133,13 +317,17 @@ class TestCacheKeyStability:
             namespace="ns",
             pack_type="overlay",
             options=opts,
-            base_identity=[("geo.base", "geo-v1", 1024, 1717000000.0)],
+            base_identity=[
+                PackContent(
+                    module_id="geo.base", datapack_id="geo-v1", content_digest="a" * 64
+                )
+            ],
         )
 
         assert key_no_base != key_with_base
 
-    def test_mutating_base_mtime_changes_key(self) -> None:
-        """A different db_mtime in base_identity produces a new cache key."""
+    def test_changed_base_content_changes_key(self) -> None:
+        """A different content digest produces a new cache key."""
         rows = [{"id": "1", "label": "Alpha"}]
         schema = _simple_schema(rows)
         opts = {"link_on": ["iso3"], "on_miss": "skip", "pack_type": "overlay"}
@@ -151,7 +339,11 @@ class TestCacheKeyStability:
             namespace="ns",
             pack_type="overlay",
             options=opts,
-            base_identity=[("geo.base", "geo-v1", 1024, 1717000000.0)],
+            base_identity=[
+                PackContent(
+                    module_id="geo.base", datapack_id="geo-v1", content_digest="a" * 64
+                )
+            ],
         )
         key_b = byod_cache_key(
             records=rows,
@@ -160,20 +352,34 @@ class TestCacheKeyStability:
             namespace="ns",
             pack_type="overlay",
             options=opts,
-            base_identity=[("geo.base", "geo-v1", 1024, 1717999999.9)],  # mtime changed
+            base_identity=[
+                PackContent(
+                    module_id="geo.base", datapack_id="geo-v1", content_digest="b" * 64
+                )
+            ],
         )
 
         assert key_a != key_b
 
-    def test_byod_cache_version_in_key(self) -> None:
-        """BYOD_CACHE_VERSION is included in the key blob (bump invalidates all cached)."""
-        # We can't easily change the constant in a test, but we can verify
-        # the key is deterministic and non-trivial (> 8 chars of hex).
+    def test_byod_cache_version_does_not_change_build_identity(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from resolvekit.core.byod import cache
+
         rows = [{"id": "1", "label": "Alpha"}]
-        key = _key_for(rows)
-        assert len(key) == 40
-        assert all(c in "0123456789abcdef" for c in key)
-        assert BYOD_CACHE_VERSION  # non-empty constant
+        options = {
+            "records": rows,
+            "schema": _simple_schema(rows),
+            "domain": "custom",
+            "namespace": "ns",
+            "pack_type": "base",
+            "options": {},
+        }
+        logical_id = byod_build_identity(**options)
+        original_key = cache_key_for_build(logical_id)
+        monkeypatch.setattr(cache, "BYOD_CACHE_VERSION", f"{BYOD_CACHE_VERSION}+1")
+        assert byod_build_identity(**options) == logical_id
+        assert cache_key_for_build(logical_id) != original_key
 
 
 # ---------------------------------------------------------------------------
@@ -182,21 +388,15 @@ class TestCacheKeyStability:
 
 
 class TestCacheHitMiss:
-    def test_is_cache_hit_false_when_dir_absent(self, tmp_path: Path) -> None:
-        assert not is_cache_hit(tmp_path / "nonexistent")
+    def test_absent_entry_is_a_miss(self, tmp_path: Path) -> None:
+        assert read_cached_tally(tmp_path / "nonexistent", "key", 0) is None
 
-    def test_is_cache_hit_false_when_no_metadata(self, tmp_path: Path) -> None:
-        d = tmp_path / "pack"
-        d.mkdir()
-        assert not is_cache_hit(d)
-
-    def test_is_cache_hit_true_when_dir_and_metadata_exist(
-        self, tmp_path: Path
-    ) -> None:
-        d = tmp_path / "pack"
-        d.mkdir()
-        (d / "metadata.json").write_text("{}", encoding="utf-8")
-        assert is_cache_hit(d)
+    def test_metadata_alone_is_not_a_cache_hit(self, tmp_path: Path) -> None:
+        pack_dir = tmp_path / "incomplete"
+        pack_dir.mkdir()
+        (pack_dir / "metadata.json").write_text("{}")
+        with pytest.raises(ValueError, match="BYOD cache entry"):
+            read_cached_tally(pack_dir, "key", 0)
 
     def test_cached_pack_dir_returns_expected_path(self, tmp_path: Path) -> None:
         from resolvekit.core.config import _reset_config, configure
@@ -343,6 +543,63 @@ class TestBuildByodPackCache:
 
 
 class TestAtomicWrite:
+    def test_simultaneous_builds_return_the_published_report(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from resolvekit.core.byod import build
+
+        monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))
+        barrier = Barrier(2, timeout=5)
+
+        def publish(build_dir: Path, final_dir: Path) -> None:
+            barrier.wait()
+            commit_build(build_dir, final_dir)
+
+        monkeypatch.setattr(build, "commit_build", publish)
+
+        def build_pack():
+            rows = [{"label": "Widget"}]
+            return build.build_byod_pack(
+                records=rows,
+                schema=_simple_schema(rows),
+                domain="custom",
+                namespace="ns",
+                pack_type="base",
+                on_miss="mint",
+            )
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(build_pack)
+            second = pool.submit(build_pack)
+            assert first.result() == second.result()
+            assert first.result().minted == 1
+        assert list((tmp_path / "cache" / "byod").iterdir()) == [
+            first.result().pack_dir
+        ]
+
+    def test_interrupted_build_does_not_publish_or_retain_staging(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from resolvekit.core.byod import build
+
+        monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))
+
+        def interrupt(*args) -> None:
+            raise KeyboardInterrupt
+
+        monkeypatch.setattr(build, "commit_build", interrupt)
+        rows = [{"label": "Widget"}]
+        with pytest.raises(KeyboardInterrupt):
+            build.build_byod_pack(
+                records=rows,
+                schema=_simple_schema(rows),
+                domain="custom",
+                namespace="ns",
+                pack_type="base",
+                on_miss="mint",
+            )
+        assert list((tmp_path / "cache" / "byod").iterdir()) == []
+
     def test_no_tmp_dir_left_after_successful_cache_build(self, tmp_path: Path) -> None:
         """commit_build removes the temp dir after os.replace succeeds."""
         from resolvekit.core.byod.build import build_byod_pack
@@ -442,34 +699,23 @@ class TestCommitBuildIdempotency:
         assert (final_dir / "metadata.json").read_text(
             encoding="utf-8"
         ) == original_text
-        assert not build_dir.exists()
+        assert build_dir.exists()
 
-    def test_commit_replaces_corrupt_leftover(self, tmp_path: Path) -> None:
-        """commit_build replaces a directory that has no metadata.json."""
+    def test_commit_leaves_existing_entry_for_winner_validation(
+        self, tmp_path: Path
+    ) -> None:
         final_dir = tmp_path / "final"
         final_dir.mkdir()
         (final_dir / "junk.txt").write_text("corrupt", encoding="utf-8")
-
         build_dir = tmp_path / "build"
         _make_minimal_pack(build_dir)
 
         commit_build(build_dir, final_dir)
 
-        assert (final_dir / "metadata.json").is_file()
-        assert not (final_dir / "junk.txt").exists()
-        assert not build_dir.exists()
-
-    def test_build_dir_cleaned_up_when_discarded(self, tmp_path: Path) -> None:
-        """build_dir is removed even when commit_build discards it (valid pack wins)."""
-        final_dir = tmp_path / "final"
-        _make_minimal_pack(final_dir)
-
-        build_dir = tmp_path / "build"
-        _make_minimal_pack(build_dir)
-
-        commit_build(build_dir, final_dir)
-
-        assert not build_dir.exists()
+        with pytest.raises(ValueError, match="BYOD cache entry"):
+            read_cached_tally(final_dir, "key", 0)
+        assert build_dir.exists()
+        assert (final_dir / "junk.txt").exists()
 
     def test_non_populated_oserror_is_reraised(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
