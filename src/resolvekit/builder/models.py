@@ -73,7 +73,7 @@ class BuildOptions(BaseModel):
     # where ``subpath = module_id.split('.', 1)[1].replace('.', '_')``.
     datapacks_root: Path = Path("src/resolvekit/_data")
     reports_root: Path = Path("data/reports")
-    datacommons_instance: str = "datacommons.one.org"
+    datacommons_instance: str = "datacommons.org"
     datacommons_api_key: str | None = None
     max_workers: int = Field(default=6, ge=1, le=64)
     chunk_size: int = Field(default=1000, ge=1)

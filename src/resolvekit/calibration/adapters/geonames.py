@@ -24,10 +24,10 @@ COUNTRY_INFO_URL = "https://download.geonames.org/export/dump/countryInfo.txt"
 # a fresh dump is intentionally pulled and the calibration data is rebuilt.
 # Recompute with: shasum -a 256 <cached-file>
 _GEONAMES_ALTNAMES_SHA256 = (
-    "sha256:1279a9e8c1042947af8df674c2d3267775a51d92d798e8e84851dcda39bbe1c9"
+    "sha256:93bf4316dc45df81e883ad8d31dd6e73cb3c228a26881ac8689e2d3b4944988e"
 )
 _GEONAMES_COUNTRYINFO_SHA256 = (
-    "sha256:93bafc525813f22e4711ff9ed6d626343094ce48c26388dc7c49189b3d7d5512"
+    "sha256:79f8f59ea01cbb40438bf1856dd6c2ff201f03f8fc72d0530b2646aaf603ef04"
 )
 
 # Non-name isolanguage codes to skip

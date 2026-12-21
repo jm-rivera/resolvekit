@@ -275,7 +275,7 @@ class TestOrgIntegration:
         pack = OrgPack()
         assert pack.pack_id == "org"
         assert len(pack.sources) == 6
-        assert len(pack.constraints) == 4
+        assert len(pack.constraints) == 5
         assert pack.decision_policy is not None
 
     def test_acronym_query_resolves_through_source(self, org_test_db):

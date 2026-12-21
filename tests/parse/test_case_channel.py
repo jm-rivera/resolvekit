@@ -1,8 +1,8 @@
 """Tests for the case-sensitive code channel.
 
-Verifies that code-shaped alias patterns (all-caps, alias name_kind,
+Verifies that code-shaped alias patterns (single-case, alias name_kind,
 length ≤ _SHORT_ALPHA_MAX_LEN) only link when the raw surface is itself
-all-uppercase ASCII.  Non-code-shaped patterns (canonical names, lowercase
+all-uppercase ASCII.  Non-code-shaped patterns (canonical names, mixed-case
 aliases) are unaffected — recall is preserved.
 
 Tests cover both geo (country/AND) and org (GAP) to confirm the gate is
@@ -19,6 +19,7 @@ import pytest
 
 from resolvekit.core.api.resolver import Resolver
 from resolvekit.core.datapack import NORMALIZER_VERSION
+from resolvekit.core.parse.automaton import PackAutomaton
 
 # ---------------------------------------------------------------------------
 # Synthetic store builders
@@ -380,3 +381,24 @@ def test_bundled_and_uppercase_is_code_shaped_hit(
     assert and_hits[0].code_shaped, (
         "Hit for 'AND' in bundled data must have code_shaped=True"
     )
+
+
+@pytest.mark.parametrize(
+    ("text", "surface", "code_shaped"),
+    [
+        ("income per capita", "per", True),
+        ("at 3 pm", "pm", True),
+        ("exports of PER", "PER", True),
+        ("aid to Peru", "Peru", False),
+    ],
+    ids=["lowercase-iso3", "lowercase-iso2", "uppercase-iso3", "name"],
+)
+def test_bundled_alias_stored_in_lowercase_is_code_shaped(
+    bundled_countries_automaton: PackAutomaton,
+    text: str,
+    surface: str,
+    code_shaped: bool,
+) -> None:
+    """Codes the countries pack stores in lower case go through the case channel."""
+    hits = {h.surface: h.code_shaped for h in bundled_countries_automaton.find(text)}
+    assert hits == {surface: code_shaped}

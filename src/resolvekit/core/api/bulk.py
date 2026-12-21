@@ -904,7 +904,12 @@ def _build_frame_native(
     if kind == "pandas":
         import pandas as pd
 
-        return pd.DataFrame(columns, index=orig_index)
+        frame = pd.DataFrame(columns, index=orig_index)
+        # Pandas 3 infers a string dtype that turns None into NaN.
+        for column, values in columns.items():
+            if isinstance(frame[column].dtype, pd.StringDtype):
+                frame[column] = pd.Series(values, index=frame.index, dtype=object)
+        return frame
     if kind == "polars":
         import polars as pl
 

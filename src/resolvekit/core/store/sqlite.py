@@ -134,6 +134,12 @@ class SQLiteEntityStore(EntityStore):
             self._get_entity_uncached
         )
 
+        self._code_systems: frozenset[str] | None = None
+
+        # Where the rows came from: see mark_shipped().
+        self._shipped = False
+        self._user_rows: EntityStore | None = None
+
     def _check_fts5_available(self) -> bool:
         """Check if the names_fts FTS5 table exists in the database."""
         with self._connection() as conn:
@@ -306,11 +312,42 @@ class SQLiteEntityStore(EntityStore):
             else:
                 self._pool.put(conn)
 
+    def mark_shipped(self, *, user_rows: EntityStore | None = None) -> None:
+        """Record that this store was built from resolvekit's shipped modules.
+
+        A new store treats every row as user data. The loader calls this once
+        for a store composed from bundled or remote modules.
+
+        Args:
+            user_rows: A store over the user modules composed in alongside the
+                shipped ones, if any. This store takes ownership and closes it.
+        """
+        self._shipped = True
+        self._user_rows = user_rows
+
+    def _user_store(self) -> EntityStore | None:
+        """Return the store holding this store's user rows, or None."""
+        return self._user_rows if self._shipped else self
+
+    @override
+    def lookup_user_code(self, system: str, value_norm: str) -> list[str]:
+        user = self._user_store()
+        return [] if user is None else user.lookup_code(system, value_norm)
+
+    @override
+    def lookup_user_name_exact(
+        self, value_norm: str, name_kinds: set[str] | None = None
+    ) -> list[str]:
+        user = self._user_store()
+        return [] if user is None else user.lookup_name_exact(value_norm, name_kinds)
+
     def close(self) -> None:
         """Close all pooled connections."""
         if self._closed:
             return
         self._closed = True
+        if self._user_rows is not None:
+            self._user_rows.close()
         while True:
             try:
                 conn = self._pool.get_nowait()
@@ -530,8 +567,27 @@ class SQLiteEntityStore(EntityStore):
             return [(r["entity_id"], r["system"]) for r in rows]
 
     def code_systems(self) -> frozenset[str]:
+        """Return the code systems in the ``codes`` table, read once per store.
+
+        The store is read-only, so the first answer holds for its lifetime.
+        """
+        if self._code_systems is None:
+            self._code_systems = self._read_code_systems()
+        return self._code_systems
+
+    def _read_code_systems(self) -> frozenset[str]:
         with self._connection() as conn:
-            rows = conn.execute("SELECT DISTINCT system FROM codes").fetchall()
+            # Jump to the next key in idx_codes_lookup. DISTINCT scans every
+            # code in a large composed pack for each explicit lookup.
+            rows = conn.execute("""
+                WITH RECURSIVE systems(system) AS (
+                    SELECT min(system) FROM codes
+                    UNION ALL
+                    SELECT (SELECT min(c.system) FROM codes c WHERE c.system > s.system)
+                    FROM systems s WHERE s.system IS NOT NULL
+                )
+                SELECT system FROM systems WHERE system IS NOT NULL
+            """).fetchall()
             return frozenset(r["system"] for r in rows)
 
     @override
