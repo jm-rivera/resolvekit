@@ -12,8 +12,8 @@ from typing import Any
 
 import pytest
 
-from resolvekit.core.api._bulk_native import _detect_input_kind
 from resolvekit.core.api.bulk import _bulk_dispatch
+from resolvekit.core.api.bulk.native import _detect_input_kind
 from resolvekit.core.model.bulk_result import BulkResult
 from resolvekit.core.model.result import ReasonCode, ResolutionResult, ResolutionStatus
 from tests.bulk_stub import mock_resolver as _mock_resolver

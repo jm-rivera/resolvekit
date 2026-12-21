@@ -17,7 +17,12 @@ from resolvekit import (
     Resolver,
     UnknownCodeSystemError,
 )
-from resolvekit.core.model import ReasonCode, ResolutionContext
+from resolvekit.core.model import (
+    CandidateSummary,
+    ReasonCode,
+    ResolutionContext,
+    ResolutionResult,
+)
 from resolvekit.core.util.sentinel import SentinelBlocklist
 
 
@@ -174,26 +179,118 @@ def test_invalid_system_raises_even_with_no_rows_to_resolve(
             )
 
 
-def test_explicit_code_collision_honors_bulk_policy() -> None:
-    records = [{"label": "Copper Finch", "sku": "CF"}, {"label": "Magpie", "sku": "CF"}]
+def test_explicit_code_collision_honors_scalar_and_bulk_policy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    records = [{"label": f"Finch {i}", "sku": "CF"} for i in range(12)]
     with Resolver.from_records(
         records, name="label", codes=["sku"], cache=False, warm=False
     ) as resolver:
-        with pytest.raises(AmbiguousResolutionError):
+        expected_ids = sorted(f"custom/{i}" for i in range(12))
+        with pytest.raises(AmbiguousResolutionError) as direct:
             resolver.resolve("CF", from_system="sku")
+        assert [
+            candidate.entity_id for candidate in direct.value.candidates
+        ] == expected_ids
+        assert "This exact code has no ranked winner." in str(direct.value.hint)
 
-        result = resolver.bulk(values=["CF"], from_system="sku", on_ambiguous="null")
-        assert result.values == [None]
+        assert resolver.resolve_id("CF", from_system="sku", on_ambiguous="null") is None
+        result = resolver.bulk(
+            values=["CF", "CF"], from_system="sku", on_ambiguous="null"
+        )
+        assert result.values == [None, None]
         row = result.source[0]
+        assert row is result.source[1]
         assert row.status is ResolutionStatus.AMBIGUOUS
-        assert {candidate.entity_id for candidate in row.candidates} == {
-            "custom/0",
-            "custom/1",
-        }
+        assert tuple(row.candidates) == tuple(direct.value.candidates[:10])
 
         for policy in ("raise", "best"):
-            with pytest.raises(AmbiguousResolutionError):
+            with pytest.raises(AmbiguousResolutionError) as scalar:
+                resolver.resolve_id("CF", from_system="sku", on_ambiguous=policy)
+            with pytest.raises(AmbiguousResolutionError) as bulk:
                 resolver.bulk(values=["CF"], from_system="sku", on_ambiguous=policy)
+            for error in (scalar.value, bulk.value):
+                assert error.candidates == direct.value.candidates
+                assert error.hint == direct.value.hint
+
+        resolve_inner = resolver._resolve_inner
+
+        def resolve_row(text: str, **options: Any) -> ResolutionResult:
+            if text == "backend error":
+                raise RuntimeError("later backend error")
+            return resolve_inner(text, **options)
+
+        monkeypatch.setattr(resolver, "_resolve_inner", resolve_row)
+        with pytest.raises(RuntimeError, match="later backend error"):
+            resolver.bulk(
+                values=["CF", "backend error"],
+                from_system="sku",
+                on_ambiguous="best",
+                on_error="raise",
+            )
+        with pytest.raises(AmbiguousResolutionError) as caught:
+            resolver.bulk(
+                values=["CF", "backend error"],
+                from_system="sku",
+                on_ambiguous="best",
+                on_error="null",
+            )
+        assert caught.value.candidates == direct.value.candidates
+
+
+@pytest.mark.parametrize("has_candidates", [True, False])
+def test_ranked_best_preserves_the_bulk_raw_decision(
+    countries: Resolver, monkeypatch: pytest.MonkeyPatch, has_candidates: bool
+) -> None:
+    candidates = (
+        (CandidateSummary(entity_id="country/FRA", pack_id="geo"),)
+        if has_candidates
+        else ()
+    )
+    decision = ResolutionResult(
+        status=ResolutionStatus.AMBIGUOUS, candidates=candidates
+    )
+    monkeypatch.setattr(countries, "resolve", lambda *args, **kwargs: decision)
+    monkeypatch.setattr(countries, "_resolve_inner", lambda *args, **kwargs: decision)
+    get_entity = countries._code_lookup.get_entity
+    hydration: list[tuple[str | None, str]] = []
+
+    def hydrate(pack_id: str | None, entity_id: str) -> Any:
+        hydration.append((pack_id, entity_id))
+        return get_entity(pack_id, entity_id)
+
+    monkeypatch.setattr(countries._code_lookup, "get_entity", hydrate)
+
+    expected_id = "country/FRA" if has_candidates else None
+    assert countries.resolve_id("ranked", on_ambiguous="best") == expected_id
+    with pytest.raises(AmbiguousResolutionError) as scalar:
+        countries.resolve_id("ranked", on_ambiguous="raise")
+    with pytest.raises(AmbiguousResolutionError) as bulk:
+        countries.bulk(values=["ranked"], on_ambiguous="raise")
+    assert tuple(scalar.value.candidates) == tuple(bulk.value.candidates) == candidates
+
+    result = countries.bulk(values=["ranked", "ranked"], on_ambiguous="best", to=None)
+    assert all(row is decision for row in result.source)
+    assert decision.status is ResolutionStatus.AMBIGUOUS
+    assert decision.entity_id is None
+    assert not hydration
+    if not has_candidates:
+        assert result.values == [None, None]
+        return
+
+    display = result.values[0]
+    assert display is result.values[1]
+    assert display.status is ResolutionStatus.RESOLVED
+    assert display.entity_id == expected_id
+    assert display._raw_decision is decision
+
+    assert countries.bulk(
+        values=["ranked", "ranked"], on_ambiguous="best", to="iso3"
+    ) == [
+        "FRA",
+        "FRA",
+    ]
+    assert hydration == [("geo", "country/FRA")]
 
 
 def test_explicit_lookup_honors_deadline(

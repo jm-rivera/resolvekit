@@ -41,7 +41,11 @@ from resolvekit.core.api.output_spec import (
     apply_resolved_output,
     compile_output_spec,
 )
-from resolvekit.core.api.query.codes import CodeLookup, code_collision_error
+from resolvekit.core.api.query.codes import (
+    CodeLookup,
+    code_collision_error,
+    select_ambiguous_candidate,
+)
 from resolvekit.core.api.query.context import _normalize_domain, coerce_context
 from resolvekit.core.api.query.flow import ResolveFlow
 from resolvekit.core.api.query.prepare import QueryPreparer
@@ -1835,7 +1839,8 @@ class Resolver:
                 - ``"raise"`` (default): preserves the existing contract;
                   raises :class:`AmbiguousResolutionError` with candidates.
                 - ``"null"``: returns ``None`` on ambiguity.
-                - ``"best"``: returns the top candidate's entity_id silently.
+                - ``"best"``: returns the top ranked candidate's entity_id or
+                  raises on an explicit code collision.
             from_system: Force-disambiguate input as a specific code system
                 (e.g. ``"iso2"``).  When set, skips name resolution and goes
                 directly to the code-lookup path.
@@ -1851,7 +1856,8 @@ class Resolver:
             TypeError: If *text* is a ``bool``, ``bytes``, ``list``, or any
                 other unsupported type.
             AmbiguousResolutionError: If ``on_ambiguous="raise"`` and the
-                resolution is ambiguous.
+                resolution is ambiguous, or if ``"best"`` encounters an
+                explicit code collision.
             ResolutionError: If the resolution pipeline errored.
             ValueError: If ``on_ambiguous`` is not one of
                 ``"raise"``, ``"null"``, or ``"best"``.
@@ -1874,16 +1880,8 @@ class Resolver:
         if result.is_resolved:
             return result.entity_id
         if result.is_ambiguous:
-            if on_ambiguous == "raise" or (
-                on_ambiguous == "best" and result._explicit_candidates
-            ):
-                if result._explicit_candidates:
-                    raise code_collision_error(result._explicit_candidates)
-                raise AmbiguousResolutionError(candidates=result.candidates)
-            if on_ambiguous == "best":
-                top = result.best_candidate
-                return top.entity_id if top else None
-            return None
+            candidate = select_ambiguous_candidate(result, on_ambiguous)
+            return candidate.entity_id if candidate is not None else None
         if result.status == ResolutionStatus.ERROR:
             raise _resolution_error(text, result)
         return None  # NO_MATCH
@@ -2223,8 +2221,8 @@ class Resolver:
         _validate_confidence_threshold(confidence_threshold)
         self._validate_parse_domain(domain)
 
-        from resolvekit.core.api._bulk_native import _detect_input_kind
         from resolvekit.core.api._pivot import apply_to_pivot
+        from resolvekit.core.api.bulk.native import _detect_input_kind
         from resolvekit.core.parse.engine import coerce_to_str_list, parse_bulk_rows
         from resolvekit.core.parse.result import ParseResult
 

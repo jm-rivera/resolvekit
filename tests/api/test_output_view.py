@@ -13,11 +13,14 @@ Coverage:
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
-from resolvekit import Resolver
+from resolvekit import OutputMissingError, Resolver
 from resolvekit.core.api.output_view import OutputView
 from resolvekit.core.model import ResolutionResult
+from resolvekit.core.model.bulk_result import BulkResult
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -83,6 +86,33 @@ class TestOutputViewBulk:
         values = list(result)
         assert "FRA" in values
         assert "DEU" in values
+
+
+def test_bound_bulk_keeps_miss_precedence_and_warning_caller() -> None:
+    with Resolver.from_modules(
+        module_ids=["geo.countries", "geo.continental_unions"],
+        default_to="iso3",
+        on_missing="raise",
+        warm=False,
+    ) as resolver:
+        view = resolver.to("iso3", on_missing="auto")
+        values = ["European Union"]
+        with pytest.raises(OutputMissingError):
+            resolver.bulk(values=values)
+        with pytest.raises(OutputMissingError):
+            view.bulk(values=values, on_missing="raise")
+
+        raw = resolver.bulk(values=values, to=None)
+        assert isinstance(raw, BulkResult)
+        assert raw.source[0].is_resolved
+        assert resolver.bulk(values=values, to="name") == values
+        assert resolver.to("name").bulk(values=values) == values
+        for bound in (resolver, view):
+            with pytest.raises(ValueError, match="output="):
+                bound.bulk(values=values, output="invalid", on_error="invalid")
+            with pytest.warns(UserWarning, match="column wholly empty") as caught:
+                assert bound.bulk(values=values, on_missing="auto") == [None]
+            assert Path(caught[0].filename) == Path(__file__)
 
 
 # ---------------------------------------------------------------------------

@@ -16,7 +16,7 @@ import warnings
 import weakref
 from typing import Any, cast
 
-from resolvekit.core.api._bulk_native import (
+from resolvekit.core.api.bulk.native import (
     _assemble_native,
     _capture_input,
     _is_per_row_value,
@@ -28,7 +28,7 @@ from resolvekit.core.api.output_spec import (
     _coerce_on_missing,
     apply_output,
 )
-from resolvekit.core.api.query.codes import code_collision_error
+from resolvekit.core.api.query.codes import select_ambiguous_candidate
 from resolvekit.core.api.query.context import (
     _prepare_context,
     _validate_context_keys,
@@ -36,7 +36,6 @@ from resolvekit.core.api.query.context import (
     coerce_context,
 )
 from resolvekit.core.errors import (
-    AmbiguousResolutionError,
     CrosswalkError,
     ResolutionError,
     UnknownCodeSystemError,
@@ -123,26 +122,18 @@ def _apply_not_found(
         return result  # pivot applied later
 
     if result.status == ResolutionStatus.AMBIGUOUS:
-        if on_ambiguous == "raise" or (
-            on_ambiguous == "best" and result._explicit_candidates
-        ):
-            if result._explicit_candidates:
-                raise code_collision_error(result._explicit_candidates)
-            raise AmbiguousResolutionError(candidates=result.candidates)
-        if on_ambiguous == "best":
-            # Return a synthetic RESOLVED result wrapping the top candidate.
-            top = result.candidates[0] if result.candidates else None
-            if top is not None:
-                displayed = result.model_copy(
-                    update={
-                        "status": ResolutionStatus.RESOLVED,
-                        "entity_id": top.entity_id,
-                        "pack_id": top.pack_id or result.pack_id,
-                    }
-                )
-                displayed._raw_decision = result
-                return displayed
-        return None  # on_ambiguous="null"
+        candidate = select_ambiguous_candidate(result, on_ambiguous)
+        if candidate is None:
+            return None
+        displayed = result.model_copy(
+            update={
+                "status": ResolutionStatus.RESOLVED,
+                "entity_id": candidate.entity_id,
+                "pack_id": candidate.pack_id or result.pack_id,
+            }
+        )
+        displayed._raw_decision = result
+        return displayed
 
     # NO_MATCH or ERROR
     if not_found == "raise":

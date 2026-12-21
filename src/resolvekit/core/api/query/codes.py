@@ -32,6 +32,19 @@ def code_collision_error(
     )
 
 
+def select_ambiguous_candidate(
+    result: ResolutionResult, policy: str
+) -> CandidateSummary | None:
+    """Apply a validated ambiguity policy to an ambiguous decision."""
+    if policy == "null":
+        return None
+    if result._explicit_candidates:
+        raise code_collision_error(result._explicit_candidates)
+    if policy == "raise":
+        raise AmbiguousResolutionError(candidates=result.candidates)
+    return result.best_candidate
+
+
 class CodeLookup:
     """Interpret one exact code across the participating pack stores."""
 
