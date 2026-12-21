@@ -6,7 +6,10 @@ import importlib.metadata
 import json
 import os
 import stat
-from dataclasses import dataclass
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
 from typing import Any, Literal
@@ -370,11 +373,24 @@ class ArtifactFile:
 
     path: Path
     generation: FileGeneration
+    _unverifiable: bool = field(init=False, default=False, repr=False, compare=False)
+
+    def mark_unverifiable(self) -> None:
+        """Remember an earlier failed use, even if the path is later restored."""
+        self._unverifiable = True
 
     @classmethod
     def observe(cls, path: Path) -> "ArtifactFile":
         path = path.absolute()
         return cls(path, _artifact_generation(path))
+
+    def assert_attested(self) -> None:
+        """Verify the generation and any earlier attempts to consume it."""
+        if self._unverifiable:
+            raise ValueError(
+                f"Datapack artifact use could not be verified: {self.path}"
+            )
+        self.assert_unchanged()
 
     def assert_unchanged(self) -> None:
         try:
@@ -744,6 +760,33 @@ def _normalize_string_list(values: list[str]) -> list[str]:
     return list(dict.fromkeys(normalized))
 
 
+_retained_inputs_only: ContextVar[bool] = ContextVar(
+    "resolvekit_retained_inputs_only", default=False
+)
+
+
+_composition_cache: ContextVar[Path | None] = ContextVar(
+    "resolvekit_retained_composition_cache", default=None
+)
+
+
+def retained_composition_cache() -> Path | None:
+    """Return the composed SQLite cache leased by a retained open, if any."""
+    return _composition_cache.get()
+
+
+@contextmanager
+def retained_inputs_only(composition_cache: Path | None = None) -> Iterator[None]:
+    """Keep verified local metadata and derived SQLite within the retained open."""
+    token = _retained_inputs_only.set(True)
+    cache = _composition_cache.set(composition_cache)
+    try:
+        yield
+    finally:
+        _composition_cache.reset(cache)
+        _retained_inputs_only.reset(token)
+
+
 def _overlay_manifest_if_canonical(
     metadata: DataPackMetadata,
     path: Path,
@@ -758,6 +801,13 @@ def _overlay_manifest_if_canonical(
     Imported lazily to avoid a circular dependency with ``module_registry``
     (the registry imports :class:`DataPackMetadata` from this module).
     """
+    if _retained_inputs_only.get():
+        if metadata.distribution != "bundled" or metadata.remote_artifacts is not None:
+            raise ValueError(
+                f"Retained datapack {metadata.module_id!r} must use local data"
+            )
+        return metadata
+
     from resolvekit.core.module_registry import (
         get_canonical_manifest_paths,
         get_manifest_overrides,

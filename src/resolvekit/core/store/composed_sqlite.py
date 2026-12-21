@@ -24,7 +24,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from resolvekit.core.config import get_cache_dir
-from resolvekit.core.datapack import LoadedDataPack
+from resolvekit.core.datapack import LoadedDataPack, retained_composition_cache
 from resolvekit.core.errors import ModuleConflictError
 from resolvekit.core.sqlite_snapshot import FileGeneration, SQLiteSnapshot
 from resolvekit.core.store.sqlite import SQLiteEntityStore, SQLiteTuning
@@ -119,7 +119,8 @@ def _composed_cache_dir() -> Path:
 
 def _cache_path_for_key(cache_key: str) -> Path:
     """Return the canonical cache file path for a given cache key."""
-    return _composed_cache_dir() / cache_key / "entities.sqlite"
+    root = retained_composition_cache() or _composed_cache_dir()
+    return root / cache_key / "entities.sqlite"
 
 
 def _cached_snapshot(cache_path: Path) -> SQLiteSnapshot | None:

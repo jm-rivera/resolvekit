@@ -189,8 +189,6 @@ def fingerprint(resolver: Resolver) -> str:
         raise FingerprintError("Open a new resolver after fork to verify its identity")
     if resolver._closed:
         raise FingerprintError("Cannot identify a closed resolver")
-    if getattr(resolver, "_invalid_declared_id", False):
-        raise FingerprintError("The catalogue has missing or null declared IDs")
     selection = resolver._selection
     compiled = resolver._compiled
     if not selection.bases or compiled is None:
@@ -206,7 +204,7 @@ def fingerprint(resolver: Resolver) -> str:
         artifacts = []
         for use in resolver._artifact_uses:
             file = use.file
-            file.assert_unchanged()
+            file.assert_attested()
             artifacts.append((use.pack.module_id, use.role, use.parameter, file.digest))
         value = {
             "format": 1,

@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from resolvekit.core.api.output_view import OutputView
     from resolvekit.core.byod.prepare import AugmentPrep
     from resolvekit.core.byod.result import AugmentResult
+    from resolvekit.core.catalogue import Snapshot
     from resolvekit.core.catalogue.inputs import ArtifactUse
     from resolvekit.core.explain.protocol import Explainer
     from resolvekit.core.model.crosswalk import Crosswalk
@@ -380,6 +381,9 @@ class Resolver:
         self._profile: ResolverProfile | None = None
         self._pack_types: dict[str, type] = {}
         self._artifact_uses: tuple[ArtifactUse, ...] = ()
+        from resolvekit.core.datapack import retained_composition_cache
+
+        self._retained_composition_cache = retained_composition_cache()
         self._selection = CatalogueSelection(
             tuple(pack for packs in self._loaded_modules.values() for pack in packs),
             tuple(self._loaded_overlays),
@@ -927,6 +931,16 @@ class Resolver:
         if self._profile is None:
             raise ValueError("An injected runner has no compiled profile")
         return self._profile
+
+    def snapshot(self) -> "Snapshot":
+        """Retain a verified copy that can reopen after this resolver closes.
+
+        Capture can use local disk space. Call close() on the snapshot or
+        use it as a context manager to release its private files.
+        """
+        from resolvekit.core.catalogue import Snapshot
+
+        return Snapshot.capture(self)
 
     def fingerprint(self) -> str:
         """Verify and identify the effective catalogue, policies and implementation.
@@ -3148,15 +3162,21 @@ class Resolver:
         self, selection: CatalogueSelection, options: _ResolverLoadOptions
     ) -> "Resolver":
         """Open a peer transactionally, delaying warm-up until identity is checked."""
+        from contextlib import nullcontext
+
+        from resolvekit.core.datapack import retained_inputs_only
+
         with ExitStack() as pending:
             selection.assert_unchanged()
             cold = options.copy()
             cold["warm"] = False
-            child = type(self).from_datapacks(
-                datapack_paths=[pack.load_path for pack in selection.packs],
-                domains=list(selection.domains),
-                **cold,
-            )
+            cache = self._retained_composition_cache
+            with retained_inputs_only(cache) if cache is not None else nullcontext():
+                child = type(self).from_datapacks(
+                    datapack_paths=[pack.load_path for pack in selection.packs],
+                    domains=list(selection.domains),
+                    **cold,
+                )
             pending.callback(child.close)
             selection.verify_reopen(child._selection)
             for directory in self._directories:

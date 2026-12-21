@@ -139,6 +139,14 @@ You can also set the directory with an environment variable — useful in CI or 
 RESOLVEKIT_CACHE_DIR=/data/resolvekit/packs
 ```
 
+The cache directory also holds compiled spelling dictionaries. resolvekit signs them with a key in `~/.resolvekit` and rebuilds any that fail the check. If the home directory is read-only or belongs to another user, as in many containers, move the key to a directory that only the current user can access:
+
+```bash
+RESOLVEKIT_KEY_DIR=/var/lib/my-service/resolvekit-key
+```
+
+Without a key, each process rebuilds the dictionaries and logs one warning.
+
 ### Auto-download
 
 With `auto_download=True`, resolvekit downloads any uncached remote pack at resolver build time rather than raising `DataPackNotAvailableError`:

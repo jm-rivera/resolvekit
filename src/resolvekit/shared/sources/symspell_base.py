@@ -31,6 +31,10 @@ from resolvekit.core.model import (
     GenerationContext,
 )
 from resolvekit.core.store import EntityStore
+from resolvekit.shared.sources._symspell_cache import (
+    read_authenticated_cache,
+    write_authenticated_cache,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -116,7 +120,7 @@ class SymSpellSource(CandidateSource):
     - min_query_length: Minimum query length to process (default: 3)
     - matched_field: Field name for evidence (default: "symspell")
     - name_kinds: Set of name kinds to search (default: None = all)
-    - use_compiled_cache: Cache the built index as a locally-generated pickle
+    - use_compiled_cache: Cache the built index as an authenticated local pickle
       under the resolvekit cache dir; intended for large dictionaries where the
       text build is expensive.  Keyed on symspellpy version, build params, and
       source-file fingerprints so stale entries are evicted automatically.
@@ -151,8 +155,8 @@ class SymSpellSource(CandidateSource):
             min_query_length: Minimum query length to process
             matched_field: Field name for evidence
             name_kinds: Set of name kinds to search when looking up corrected terms
-            use_compiled_cache: Cache the built index as a locally-generated
-                pickle under the resolvekit cache dir.  Intended for large
+            use_compiled_cache: Cache the built index as an authenticated
+                local pickle under the resolvekit cache dir.  Intended for large
                 dictionaries where the text build is expensive.
         """
         self._name = name
@@ -247,7 +251,12 @@ class SymSpellSource(CandidateSource):
                 # A shared provider can still be in the failed-build state.
                 self._built = provider._built
             else:
-                self._do_build()
+                try:
+                    self._do_build()
+                except Exception:
+                    for file in self._observed_dicts.values():
+                        file.mark_unverifiable()
+                    raise
                 # Mark built only after _do_build() returns without raising.
                 self._built = True
 
@@ -265,18 +274,34 @@ class SymSpellSource(CandidateSource):
 
         symspell_class = _load_symspell_class()
         if symspell_class is None:
+            for file in self._observed_dicts.values():
+                file.mark_unverifiable()
             return
 
         files = self._dictionary_inputs(all_paths)
         for file in files:
             if file is not None:
                 file.assert_unchanged()
+        fully_observed = all(raw in self._observed_dicts for raw in all_paths)
+        partially_observed = bool(self._observed_dicts) and not fully_observed
+        if partially_observed:
+            for file in self._observed_dicts.values():
+                file.mark_unverifiable()
         cache_path = (
-            self._compiled_cache_path(files) if self._use_compiled_cache else None
+            self._compiled_cache_path(files)
+            if self._use_compiled_cache and not partially_observed
+            else None
         )
         if cache_path is not None and self._try_load_from_cache(
             symspell_class, cache_path
         ):
+            try:
+                for file in files:
+                    if file is not None:
+                        file.assert_unchanged()
+            except BaseException:
+                self._sym_spell = None
+                raise
             return
 
         t0 = time.perf_counter()
@@ -324,7 +349,9 @@ class SymSpellSource(CandidateSource):
         except PackageNotFoundError:
             return None
         payload = [
-            1,  # Bump when changing how the dictionary is constructed.
+            2,  # Bump when changing how the dictionary is constructed.
+            "observed" if self._observed_dicts else "standalone",
+            [type(self).__module__, type(self).__qualname__],
             symspell_version,
             self._max_edit,
             self._prefix_len,
@@ -339,35 +366,28 @@ class SymSpellSource(CandidateSource):
         return get_cache_dir() / "compiled" / f"symspell-{self._name}-{digest}.pkl"
 
     def _try_load_from_cache(self, symspell_class: Any, cache_path: Path) -> bool:
-        """Try loading the SymSpell index from *cache_path*.
-
-        Returns True on success, False on any failure (file absent, corrupt,
-        or incompatible format).  On failure the bad file is removed so the
-        next build will regenerate and re-cache cleanly.
-
-        Security note: we only ever load pickles that this library itself wrote
-        into the local cache dir — never shipped or downloaded artifacts.
-        """
-        if not cache_path.exists():
-            return False
+        """Load an authenticated local derivation or fall back to text."""
         try:
+            payload = read_authenticated_cache(cache_path)
+            if payload is None:
+                return False
             instance = symspell_class(
                 max_dictionary_edit_distance=self._max_edit,
                 prefix_length=self._prefix_len,
             )
-            if not instance.load_pickle(str(cache_path), compressed=False):
+            if not instance.load_pickle(payload, compressed=False, from_bytes=True):
                 return False
-            self._sym_spell = instance
-            return True
+        except FileNotFoundError:
+            return False
         except Exception as exc:
             logger.debug(
                 "SymSpell cache load failed for '%s' (will rebuild): %s",
                 self._name,
                 exc,
             )
-            with contextlib.suppress(OSError):
-                cache_path.unlink(missing_ok=True)
             return False
+        self._sym_spell = instance
+        return True
 
     def _save_to_cache(self, cache_path: Path) -> None:
         """Persist the current SymSpell index to *cache_path* atomically.
@@ -393,8 +413,14 @@ class SymSpellSource(CandidateSource):
             tmp_path = cache_path.with_suffix(
                 f".tmp.{os.getpid()}.{uuid.uuid4().hex[:8]}"
             )
-            sym_spell.save_pickle(str(tmp_path), compressed=False)
-            os.replace(tmp_path, cache_path)
+            # Authenticate bytes returned from the in-memory builder. A
+            # temporary file in the configurable cache is not a trusted input.
+            if not write_authenticated_cache(
+                cache_path,
+                tmp_path,
+                lambda: sym_spell.save_pickle(compressed=False, to_bytes=True),
+            ):
+                return
             logger.debug(
                 "SymSpell index for '%s' saved to cache: %s",
                 self._name,
