@@ -1,0 +1,4 @@
+- Type-check with `uv run ty check`, as CI does.
+- Lint and format-check with `uv run ruff check .` and `uv run ruff format --check .`.
+- Keep `uv.lock` synchronized with `pyproject.toml`.
+- Keep text files LF; CRLF changes checksummed artifacts like `*.dict`.
