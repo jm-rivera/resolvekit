@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import time
-import traceback
 from collections.abc import Iterator
 from datetime import date
 from functools import cached_property
@@ -26,6 +25,7 @@ from resolvekit.core.engine.suggest_rank import SuggestCandidate
 from resolvekit.core.engine.tier_utils import match_tier_rank
 from resolvekit.core.explain import NullTraceSink, TraceSink
 from resolvekit.core.explain.events import EventType, TraceEvent
+from resolvekit.core.explain.helpers import emit_pipeline_error, trace_enabled
 from resolvekit.core.linking import BaseNormalizer, Normalizer
 from resolvekit.core.model import (
     Candidate,
@@ -98,7 +98,7 @@ class MultiPackRunner:
         self._router = router
         self._packs = packs
         self._stores = stores
-        self._trace = trace_sink or NullTraceSink()
+        self._trace = trace_sink if trace_sink is not None else NullTraceSink()
         self._budget = budget_per_pack
         self.pack_normalizers = pack_normalizers if pack_normalizers is not None else {}
         self._use_prepared_normalization = use_prepared_normalization
@@ -403,7 +403,8 @@ class MultiPackRunner:
         _allowed: frozenset[tuple[str | None, str]] | None = None,
     ) -> PipelineResult:
         """Internal implementation: run resolution and return a PipelineResult."""
-        trace = trace_sink or self._trace
+        trace = trace_sink if trace_sink is not None else self._trace
+        tracing = trace_enabled(trace)
         try:
             decision = (
                 RoutingDecision(
@@ -419,17 +420,18 @@ class MultiPackRunner:
                 elif not context.entity_types:
                     target_packs = sorted(self._runners)
 
-            trace.emit(
-                TraceEvent(
-                    event_type=EventType.DECIDED,
-                    source="router",
-                    data={
-                        "target_packs": target_packs,
-                        "confidence": decision.confidence,
-                        "reason": decision.reason,
-                    },
+            if tracing:
+                trace.emit(
+                    TraceEvent(
+                        event_type=EventType.DECIDED,
+                        source="router",
+                        data={
+                            "target_packs": target_packs,
+                            "confidence": decision.confidence,
+                            "reason": decision.reason,
+                        },
+                    )
                 )
-            )
 
             results: dict[str, ResolutionResult] = {}
             candidates_by_pack: dict[str, list[Candidate]] = {}
@@ -442,15 +444,16 @@ class MultiPackRunner:
 
                 if pack_id not in self._runners:
                     failures.append((pack_id, (ReasonCode.INTERNAL_ERROR,)))
-                    trace.emit(
-                        TraceEvent(
-                            event_type=EventType.ERROR,
-                            source="multi_runner",
-                            data={
-                                "error": f"Router returned unknown pack_id: {pack_id}"
-                            },
+                    if tracing:
+                        trace.emit(
+                            TraceEvent(
+                                event_type=EventType.ERROR,
+                                source="multi_runner",
+                                data={
+                                    "error": f"Router returned unknown pack_id: {pack_id}"
+                                },
+                            )
                         )
-                    )
                     continue
 
                 pack_query = query
@@ -550,16 +553,7 @@ class MultiPackRunner:
             return details
 
         except Exception as e:
-            trace.emit(
-                TraceEvent(
-                    event_type=EventType.ERROR,
-                    data={
-                        "error": str(e),
-                        "error_type": type(e).__name__,
-                        "traceback": traceback.format_exc(),
-                    },
-                )
-            )
+            emit_pipeline_error(trace, e)
             error_result = ResolutionResult(
                 status=ResolutionStatus.ERROR,
                 reasons=(ReasonCode.INTERNAL_ERROR,),
@@ -763,20 +757,16 @@ class MultiPackRunner:
             for pack_id, r in results.items()
             if r.status != ResolutionStatus.ERROR
         }
-        failed_packs = [
-            pack_id
-            for pack_id, r in results.items()
-            if r.status == ResolutionStatus.ERROR
-        ]
-
-        if failed_packs:
-            trace.emit(
-                TraceEvent(
-                    event_type=EventType.ERROR,
-                    source="multi_runner",
-                    data={"failed_packs": failed_packs},
+        if trace_enabled(trace):
+            failed_packs = [pack_id for pack_id in results if pack_id not in successful]
+            if failed_packs:
+                trace.emit(
+                    TraceEvent(
+                        event_type=EventType.ERROR,
+                        source="multi_runner",
+                        data={"failed_packs": failed_packs},
+                    )
                 )
-            )
 
         return successful
 

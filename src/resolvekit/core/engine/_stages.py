@@ -23,6 +23,7 @@ from resolvekit.core.engine.tier_utils import (
 )
 from resolvekit.core.explain import TraceSink
 from resolvekit.core.explain.events import EventType, TraceEvent
+from resolvekit.core.explain.helpers import trace_enabled
 from resolvekit.core.model import (
     Candidate,
     CandidateEvidence,
@@ -363,6 +364,7 @@ def score_candidates(
     probabilities: dict[str, float] | None = (
         {} if scorer is not None and scorer._scores_are_probabilities else None
     )
+    tracing = trace_enabled(trace)
     for i, candidate in enumerate(candidates):
         if i % 8 == 0 and deadline is not None and time.monotonic() >= deadline:
             break
@@ -394,12 +396,13 @@ def score_candidates(
             raw_score=raw_score,
             calibrated_score=calibrated,
         )
-        trace.emit(
-            TraceEvent(
-                event_type=EventType.SCORED,
-                data={"entity_id": candidate.entity_id, "score": calibrated},
+        if tracing:
+            trace.emit(
+                TraceEvent(
+                    event_type=EventType.SCORED,
+                    data={"entity_id": candidate.entity_id, "score": calibrated},
+                )
             )
-        )
     return probabilities
 
 

@@ -6,7 +6,7 @@ from resolvekit.core.engine.tier_utils import (
     build_candidate_summary,
 )
 from resolvekit.core.explain import TraceSink
-from resolvekit.core.explain.events import EventType, TraceEvent
+from resolvekit.core.explain.helpers import emit_decision
 from resolvekit.core.model import (
     Candidate,
     CandidateSummary,
@@ -111,12 +111,7 @@ class ThresholdDecisionPolicy(DecisionPolicy):
         early_reason = self._early_accept(top, candidates)
         if early_reason is not None:
             result = self._make_resolved(top, candidates, early_reason)
-            trace.emit(
-                TraceEvent(
-                    event_type=EventType.DECIDED,
-                    data={"status": result.status.value, "reason": early_reason.value},
-                )
-            )
+            emit_decision(trace, result.status, reason=early_reason)
             return result
 
         # Attach calibrated score on near-miss so callers can distinguish
@@ -129,12 +124,7 @@ class ThresholdDecisionPolicy(DecisionPolicy):
                 candidates=self._make_summaries(candidates),
                 reasons=(ReasonCode.BELOW_CONFIDENCE_THRESHOLD,),
             )
-            trace.emit(
-                TraceEvent(
-                    event_type=EventType.DECIDED,
-                    data={"status": result.status.value},
-                )
-            )
+            emit_decision(trace, result.status)
             return result
 
         effective_gap = self._effective_gap(query, candidates)
@@ -152,12 +142,7 @@ class ThresholdDecisionPolicy(DecisionPolicy):
             if tiebreak is not None:
                 winner, reason = tiebreak
                 result = self._make_resolved(winner, candidates, reason)
-                trace.emit(
-                    TraceEvent(
-                        event_type=EventType.DECIDED,
-                        data={"status": result.status.value},
-                    )
-                )
+                emit_decision(trace, result.status)
                 return result
 
             # Ambiguous
@@ -166,21 +151,11 @@ class ThresholdDecisionPolicy(DecisionPolicy):
                 candidates=self._make_summaries(candidates),
                 reasons=(ReasonCode.AMBIGUOUS_LOW_GAP,),
             )
-            trace.emit(
-                TraceEvent(
-                    event_type=EventType.DECIDED,
-                    data={"status": result.status.value},
-                )
-            )
+            emit_decision(trace, result.status)
             return result
 
         result = self._make_resolved(top, candidates, self._resolved_reason(top))
-        trace.emit(
-            TraceEvent(
-                event_type=EventType.DECIDED,
-                data={"status": result.status.value},
-            )
-        )
+        emit_decision(trace, result.status)
         return result
 
     # ------------------------------------------------------------------

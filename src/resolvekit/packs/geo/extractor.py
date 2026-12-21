@@ -5,6 +5,7 @@ import math
 from resolvekit.core.engine import FeatureExtractor
 from resolvekit.core.explain import TraceSink
 from resolvekit.core.explain.events import EventType, TraceEvent
+from resolvekit.core.explain.helpers import trace_enabled
 from resolvekit.core.model import Candidate, ConstraintRole, Query, ResolutionContext
 from resolvekit.core.store import EntityStore
 from resolvekit.packs.geo.features import GeoFeaturesV1
@@ -164,12 +165,13 @@ class GeoFeatureExtractor(FeatureExtractor):
             candidate_prominence=candidate_prominence,
         )
 
-        trace.emit(
-            TraceEvent(
-                event_type=EventType.FEATURES_EXTRACTED,
-                source="geo_feature_extractor",
-                data={"schema_version": self.schema_version},
+        if trace_enabled(trace):
+            trace.emit(
+                TraceEvent(
+                    event_type=EventType.FEATURES_EXTRACTED,
+                    source="geo_feature_extractor",
+                    data={"schema_version": self.schema_version},
+                )
             )
-        )
 
         return features

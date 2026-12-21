@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 import time
-import traceback
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import replace
@@ -36,6 +35,11 @@ from resolvekit.core.engine.tier_utils import (
 )
 from resolvekit.core.explain import NullTraceSink, TraceSink
 from resolvekit.core.explain.events import EventType, TraceEvent
+from resolvekit.core.explain.helpers import (
+    emit_decision,
+    emit_pipeline_error,
+    trace_enabled,
+)
 from resolvekit.core.linking import BaseNormalizer, Normalizer
 from resolvekit.core.linking.exact_code import check_deadline, lookup_exact_code
 from resolvekit.core.model import (
@@ -98,7 +102,7 @@ class PipelineRunner:
         country_relation_prefixes: frozenset[str] = frozenset(),
         country_scoped_type_prefixes: frozenset[str] = frozenset(),
     ) -> None:
-        self._trace = trace_sink or NullTraceSink()
+        self._trace = trace_sink if trace_sink is not None else NullTraceSink()
         self._store = store
         self._sources = sources or []
         self._constraints = constraints or []
@@ -726,7 +730,7 @@ class PipelineRunner:
         """
         store = self._require_store()
 
-        trace = trace_sink or self._trace
+        trace = trace_sink if trace_sink is not None else self._trace
 
         probabilities: dict[str, float] | None = None
         scope = None
@@ -823,12 +827,13 @@ class PipelineRunner:
 
             # Merge evidence into Candidate objects (deduplicate by entity_id)
             candidates = _stages.merge_candidates(all_evidence)
-            trace.emit(
-                TraceEvent(
-                    event_type=EventType.CANDIDATES_MERGED,
-                    data={"count": len(candidates)},
+            if trace_enabled(trace):
+                trace.emit(
+                    TraceEvent(
+                        event_type=EventType.CANDIDATES_MERGED,
+                        data={"count": len(candidates)},
+                    )
                 )
-            )
 
             if not candidates:
                 return _make_result(
@@ -917,14 +922,10 @@ class PipelineRunner:
                 return _make_result(result, candidates)
 
             if incomplete:
-                trace.emit(
-                    TraceEvent(
-                        event_type=EventType.DECIDED,
-                        data={
-                            "status": ResolutionStatus.AMBIGUOUS.value,
-                            "reason": ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE.value,
-                        },
-                    )
+                emit_decision(
+                    trace,
+                    ResolutionStatus.AMBIGUOUS,
+                    reason=ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE,
                 )
                 return _make_result(_INCOMPLETE_EVIDENCE_RESULT, candidates)
 
@@ -935,14 +936,8 @@ class PipelineRunner:
                 source_reason_codes=source_reason_codes,
             )
             if stop_result is not None:
-                trace.emit(
-                    TraceEvent(
-                        event_type=EventType.DECIDED,
-                        data={
-                            "status": stop_result.status.value,
-                            "trigger": "post_scoring_stop_condition",
-                        },
-                    )
+                emit_decision(
+                    trace, stop_result.status, trigger="post_scoring_stop_condition"
                 )
                 return _make_result(stop_result, candidates)
 
@@ -953,25 +948,11 @@ class PipelineRunner:
                 candidates=candidates,
                 trace=trace,
             )
-            trace.emit(
-                TraceEvent(
-                    event_type=EventType.DECIDED,
-                    data={"status": result.status.value},
-                )
-            )
+            emit_decision(trace, result.status)
             return _make_result(result, candidates)
 
         except Exception as e:
-            trace.emit(
-                TraceEvent(
-                    event_type=EventType.ERROR,
-                    data={
-                        "error": str(e),
-                        "error_type": type(e).__name__,
-                        "traceback": traceback.format_exc(),
-                    },
-                )
-            )
+            emit_pipeline_error(trace, e)
             failed = _make_result(
                 ResolutionResult(
                     status=ResolutionStatus.ERROR,

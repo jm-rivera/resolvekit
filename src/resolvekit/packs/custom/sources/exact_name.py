@@ -2,7 +2,7 @@
 
 from resolvekit.core.engine import CandidateSource
 from resolvekit.core.engine.tier_utils import REASON_TO_MATCH_TIER
-from resolvekit.core.explain import emit_candidates_generated
+from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
@@ -47,9 +47,7 @@ class CustomExactNameSource(CandidateSource):
 
         eligible = ctx.retain_eligible(merged)
         if not eligible:
-            emit_candidates_generated(
-                ctx.trace, self.name, 0, entity_ids=[], query=text_norm
-            )
+            emit_candidate_evidence(ctx.trace, self.name, (), query=text_norm)
             return []
 
         # Sort by (name_kind_priority, entity_id) for a deterministic budget cap.
@@ -76,11 +74,10 @@ class CustomExactNameSource(CandidateSource):
                 )
             )
 
-        emit_candidates_generated(
+        emit_candidate_evidence(
             ctx.trace,
             self.name,
-            len(evidence),
-            entity_ids=[e.entity_id for e in evidence],
+            evidence,
             query=text_norm,
         )
 

@@ -9,7 +9,7 @@ from rapidfuzz import fuzz
 
 from resolvekit.core.engine import CandidateSource
 from resolvekit.core.engine.tier_utils import REASON_TO_MATCH_TIER
-from resolvekit.core.explain import emit_candidates_generated
+from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
@@ -143,11 +143,10 @@ class FuzzySource(CandidateSource):
                 )
             )
 
-        emit_candidates_generated(
+        emit_candidate_evidence(
             ctx.trace,
             self.name,
-            len(evidence),
-            entity_ids=[e.entity_id for e in evidence],
+            evidence,
         )
 
         return evidence
