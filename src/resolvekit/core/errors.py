@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import difflib
 from collections.abc import Sequence
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from resolvekit.core.errors_base import ExplainNotAvailableError, ResolverError
 from resolvekit.core.model.result import CandidateSummary, ResolutionStatus
+
+if TYPE_CHECKING:
+    from resolvekit.core.model.result import ResolutionResult
 
 __all__ = [
     "ExplainNotAvailableError",
@@ -660,3 +663,13 @@ class OutputMissingError(ResolverError):
             f"entity {entity_id!r} has no output for {requested!r}",
             hint=hint,
         )
+
+
+def _resolution_error(text: str, result: ResolutionResult) -> ResolutionError:
+    """Build a ResolutionError for a non-resolved, non-ambiguous result."""
+    return ResolutionError(
+        status=result.status,
+        candidates=list(result.candidates),
+        message=f"Resolution error for {text!r}: "
+        f"reasons={[r.value for r in result.reasons]}",
+    )

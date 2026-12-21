@@ -21,7 +21,7 @@ import sqlite3
 
 import pytest
 
-from resolvekit.core.api.context_input import (
+from resolvekit.core.api.query.context import (
     _VALID_CONTEXT_KEYS,
     _VALID_CONTEXT_KEYS_SORTED,
     coerce_context,
@@ -263,7 +263,7 @@ class TestSuggestExport:
 
     def test_suggest_key_validation_before_store_access(self) -> None:
         """suggest() with a bad key raises UnknownContextKeyError without resolving."""
-        from resolvekit.core.api.context_input import coerce_context
+        from resolvekit.core.api.query.context import coerce_context
         from resolvekit.core.errors import UnknownContextKeyError
 
         resolver = _StubResolver()  # type: ignore[arg-type]

@@ -23,8 +23,6 @@ if TYPE_CHECKING:
 
 from resolvekit.core.api._pivot import pivot_entities, validate_scalar_pivot
 from resolvekit.core.api.cache import _QueryCache
-from resolvekit.core.api.code_lookup import CodeLookup, code_collision_error
-from resolvekit.core.api.context_input import coerce_context
 from resolvekit.core.api.entities.containment import (
     ContainmentAPI,
     select_geographic_container,
@@ -34,8 +32,6 @@ from resolvekit.core.api.entities.lookup import resolve_exact_reference
 from resolvekit.core.api.entities.relations import related_entities
 from resolvekit.core.api.loading import (
     _build_resolver_from_paths,
-    _normalize_domain,
-    _resolution_error,
     _resolve_requested_module_paths,
 )
 from resolvekit.core.api.output_spec import (
@@ -45,8 +41,10 @@ from resolvekit.core.api.output_spec import (
     apply_resolved_output,
     compile_output_spec,
 )
-from resolvekit.core.api.query_prep import QueryPreparer
-from resolvekit.core.api.resolve_flow import ResolveFlow
+from resolvekit.core.api.query.codes import CodeLookup, code_collision_error
+from resolvekit.core.api.query.context import _normalize_domain, coerce_context
+from resolvekit.core.api.query.flow import ResolveFlow
+from resolvekit.core.api.query.prepare import QueryPreparer
 from resolvekit.core.api.suggest_flow import SuggestFlow
 from resolvekit.core.datapack import DataPackMetadata, LoadedDataPack
 from resolvekit.core.engine import PipelineResult, RoutingMode
@@ -56,6 +54,7 @@ from resolvekit.core.errors import (
     NoModulesInstalledError,
     UnknownCodeSystemError,
     UnknownDomainError,
+    _resolution_error,
 )
 from resolvekit.core.explain import (
     MemoryTraceSink,
@@ -339,7 +338,10 @@ class Resolver:
         self._resolve_flow = ResolveFlow(
             runner=runner,
             query_preparer=self._query_preparer,
-            group_api=self._group_api,
+            prefer_group=self._group_api.apply_group_preference_tiebreak,
+            code_lookup=self._code_lookup,
+            cache=self._query_cache,
+            max_query_length=max_query_length,
         )
 
         # Compile the default output spec now that collaborators (and thus
@@ -1566,40 +1568,15 @@ class Resolver:
             if blocked is not None:
                 return blocked._bind_explanation(ref, source="sentinel_blocklist")
 
-        def decide() -> ResolutionResult:
-            if from_system is not None:
-                return self._code_lookup.resolve(
-                    text,
-                    from_system,
-                    domains=normalized_domain,
-                    context=self._query_preparer.effective_context(context),
-                    deadline=deadline,
-                )
-            return self._resolve_flow.resolve_inner(
-                text,
-                normalized_domain=normalized_domain,
-                context=context,
-                deadline=deadline,
-                on_detailed=on_detailed,
-                trace_sink=trace_sink,
-            )
-
-        # Only the decision is reusable. Timed and traced calls require a fresh run.
-        if (
-            self._query_cache is not None
-            and deadline is None
-            and on_detailed is None
-            and len(text) <= self._max_query_length
-        ):
-            result = self._query_cache.get_or_call(
-                raw_text=text,
-                context=context,
-                domains=normalized_domain,
-                from_system=from_system,
-                inner=decide,
-            )
-        else:
-            result = decide()
+        result = self._resolve_flow.decide(
+            text,
+            normalized_domain=normalized_domain,
+            context=context,
+            from_system=from_system,
+            deadline=deadline,
+            on_detailed=on_detailed,
+            trace_sink=trace_sink,
+        )
         if (
             include_entity
             and result.entity_id

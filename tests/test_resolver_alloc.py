@@ -148,3 +148,15 @@ def test_resolve_inner_sets_resolver_ref_on_result() -> None:
     # After _resolve_inner, _explainer should be set.
     assert result._explainer is not None
     assert result._explainer() is resolver
+
+
+def test_regular_scalar_preserves_narrow_resolve_inner_override() -> None:
+    class NarrowResolver(Resolver):
+        def _resolve_inner(
+            self, text, *, normalized_domain, context, include_entity, timeout
+        ):
+            return _no_match(text)
+
+    with NarrowResolver(runner=MagicMock(), cache_size=0) as resolver:
+        result = resolver.resolve("France", as_result=True)
+        assert result == _no_match("France")

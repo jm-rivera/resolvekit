@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from resolvekit.core.api.code_lookup import code_collision_error
+from resolvekit.core.api.query.codes import code_collision_error
 from resolvekit.core.errors import AmbiguousResolutionError, EntityNotFoundError
 from resolvekit.core.model import CandidateSummary, EntityRecord, ResolutionContext
 
@@ -44,7 +44,7 @@ def _entity_dispatch(
     code_kwargs: dict[str, str],
 ) -> EntityRecord | None:
     """Core implementation shared with ``Resolver.entity()``."""
-    from resolvekit.core.api.loading import _normalize_domain
+    from resolvekit.core.api.query.context import _normalize_domain
 
     # Reject conflicting alias values for the same canonical system before
     # collapsing the kwargs into a single code-system map (otherwise the second

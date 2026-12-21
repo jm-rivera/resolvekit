@@ -186,45 +186,42 @@ class TestCacheOn:
         assert backend.call_count == 2  # called again after clear
 
     def test_in_flight_miss_cannot_publish_after_clear(self) -> None:
-        cache = _QueryCache(maxsize=8)
         computing, release = Event(), Event()
-        france = ResolutionResult(
-            status=ResolutionStatus.RESOLVED, entity_id="country/FRA"
-        )
-        italy = ResolutionResult(
-            status=ResolutionStatus.RESOLVED, entity_id="country/ITA"
-        )
 
-        def blocked_miss() -> ResolutionResult:
-            computing.set()
-            assert release.wait(5)
-            return france
+        class BlockingBackend(_FakeBackend):
+            def resolve(
+                self,
+                query: Query,
+                context: ResolutionContext,
+                *,
+                trace_sink: Any = None,
+                deadline: float | None = None,
+            ) -> ResolutionResult:
+                if query.raw_text == "France":
+                    computing.set()
+                    assert release.wait(5)
+                    entity_id = "country/FRA"
+                else:
+                    entity_id = "country/ITA"
+                return ResolutionResult(
+                    status=ResolutionStatus.RESOLVED, entity_id=entity_id
+                )
 
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            miss = pool.submit(
-                cache.get_or_call,
-                raw_text="France",
-                context=None,
-                domains=None,
-                inner=blocked_miss,
-            )
+        with (
+            Resolver(BlockingBackend(), cache_size=8) as resolver,
+            ThreadPoolExecutor(max_workers=2) as pool,
+        ):
+            cache = resolver.diagnostics.cache
+            miss = pool.submit(resolver.resolve_id, "France")
             try:
                 assert computing.wait(5)
                 pool.submit(cache.clear).result(timeout=5)
                 assert cache.info() == CacheInfo(0, 0, 8, 0)
-                assert (
-                    cache.get_or_call(
-                        raw_text="Italy",
-                        context=None,
-                        domains=None,
-                        inner=lambda: italy,
-                    ).entity_id
-                    == "country/ITA"
-                )
+                assert resolver.resolve_id("Italy") == "country/ITA"
             finally:
                 release.set()
-            assert miss.result(timeout=5).entity_id == "country/FRA"
-        assert cache.info() == CacheInfo(0, 1, 8, 1)
+            assert miss.result(timeout=5) == "country/FRA"
+            assert cache.info() == CacheInfo(0, 1, 8, 1)
 
     def test_error_result_is_retried(self) -> None:
         resolver, backend = _make_resolver(cache_size=8)
@@ -252,8 +249,14 @@ class TestCacheOn:
                 canonical_name_norm="france",
             ),
         )
-        assert resolver.resolve("France").entity is not None
-        assert resolver.resolve("France").entity is not None
+        entity = backend.result.entity
+        assert entity is not None
+        assert resolver.resolve("France", as_result=True).entity is entity
+        assert (
+            resolver.resolve("France", include_entity=True, as_result=True).entity
+            is entity
+        )
+        assert entity.canonical_name == "France"
         assert backend.call_count == 2
         assert resolver.diagnostics.cache.info() == CacheInfo(0, 2, 8, 0)
 

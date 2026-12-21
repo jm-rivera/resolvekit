@@ -22,25 +22,25 @@ from resolvekit.core.api._bulk_native import (
     _is_per_row_value,
     _to_plain_list,
 )
-from resolvekit.core.api.code_lookup import code_collision_error
-from resolvekit.core.api.context_input import (
-    _prepare_context,
-    _validate_context_keys,
-    _with_resolved_country,
-    coerce_context,
-)
-from resolvekit.core.api.loading import _resolution_error
 from resolvekit.core.api.output_spec import UNSET as _UNSET
 from resolvekit.core.api.output_spec import (
     OutputSpec,
     _coerce_on_missing,
     apply_output,
 )
+from resolvekit.core.api.query.codes import code_collision_error
+from resolvekit.core.api.query.context import (
+    _prepare_context,
+    _validate_context_keys,
+    _with_resolved_country,
+    coerce_context,
+)
 from resolvekit.core.errors import (
     AmbiguousResolutionError,
     CrosswalkError,
     ResolutionError,
     UnknownCodeSystemError,
+    _resolution_error,
 )
 from resolvekit.core.linking.exact_code import check_deadline
 from resolvekit.core.model import (

@@ -19,7 +19,7 @@ from typing import Any
 
 import pytest
 
-from resolvekit.core.api.query_prep import _auto_routing_domain_error
+from resolvekit.core.api.query.prepare import _auto_routing_domain_error
 from resolvekit.core.api.resolver import (
     _coerce_as_of,
     _on_ambiguous_error,

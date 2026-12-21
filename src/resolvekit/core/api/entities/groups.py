@@ -166,7 +166,7 @@ class GroupAPI:
         self, text: str, *, resolve_fn: Callable[[str], ResolutionResult]
     ) -> str:
         """Resolve a group/country string to a single entity_id."""
-        from resolvekit.core.api.loading import _resolution_error
+        from resolvekit.core.errors import _resolution_error
 
         result = resolve_fn(text)
         if result.is_resolved and result.entity_id is not None:

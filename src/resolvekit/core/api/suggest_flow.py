@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
     from resolvekit.core.api.output_spec import OutputSpec
-    from resolvekit.core.api.query_prep import QueryPreparer
+    from resolvekit.core.api.query.prepare import QueryPreparer
     from resolvekit.core.engine.interfaces import ResolverBackend
     from resolvekit.core.engine.suggest_rank import SuggestCandidate
     from resolvekit.core.model.entity import EntityRecord
@@ -130,7 +130,7 @@ class SuggestFlow:
                 {entity_type} if isinstance(entity_type, str) else entity_type
             )
 
-        # domain validation mirrors _normalize_domain (paths.py); build a
+        # domain validation mirrors _normalize_domain (query/context.py); build a
         # pack_filter frozenset that MultiPackRunner uses to skip non-matching
         # packs (single-pack runners accept and ignore it).
         pack_filter: frozenset[str] | None = None
