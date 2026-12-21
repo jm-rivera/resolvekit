@@ -1926,10 +1926,8 @@ class Resolver:
             source = "timeout" if ReasonCode.TIMEOUT in result.reasons else "row_error"
         elif from_system is not None:
             source = f"code.{from_system}"
-        if (
-            id_only
-            and result.is_resolved
-            or source is None
+        if (id_only and result.is_resolved) or (
+            source is None
             and normalized_domain is None
             and context is None
             and timeout is None
