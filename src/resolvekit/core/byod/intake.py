@@ -12,6 +12,7 @@ import csv
 import json
 import math
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, cast
@@ -81,6 +82,17 @@ def _is_empty(value: Any) -> bool:
     if isinstance(value, float) and math.isnan(value):
         return True
     return isinstance(value, str) and value.strip() == ""
+
+
+def _cell_values(value: Any) -> Iterable[Any]:
+    """Return a cell's values: the items of any iterable other than text, else the cell.
+
+    DataFrames read from Parquet or Arrow hold list cells as numpy arrays, so
+    a list-valued cell is recognised by being iterable, whatever its type.
+    """
+    if isinstance(value, (str, bytes)) or not isinstance(value, Iterable):
+        return (value,)
+    return value
 
 
 # ---------------------------------------------------------------------------
@@ -387,8 +399,11 @@ class RecordSchema:
         canonical_name: str | None = None
         for col in self.names:
             val = row.get(col)
-            if col in self.aliases and isinstance(val, (list, tuple)):
-                val = next((value for value in val if not _is_empty(value)), None)
+            if col in self.aliases:
+                val = next(
+                    (value for value in _cell_values(val) if not _is_empty(value)),
+                    None,
+                )
             if not _is_empty(val):
                 canonical_name = str(val)
                 break
@@ -397,8 +412,9 @@ class RecordSchema:
         aliases: list[str] = []
         for col in self.aliases:
             val = row.get(col)
-            values = val if isinstance(val, (list, tuple)) else (val,)
-            aliases.extend(str(value) for value in values if not _is_empty(value))
+            aliases.extend(
+                str(value) for value in _cell_values(val) if not _is_empty(value)
+            )
 
         # codes
         codes: dict[str, str] = {}

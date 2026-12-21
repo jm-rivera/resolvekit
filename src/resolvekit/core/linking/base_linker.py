@@ -1,11 +1,52 @@
 """Base linker with common link resolution logic."""
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from resolvekit.core.linking.linker import LinkResult
 
 if TYPE_CHECKING:
     from resolvekit.core.store import EntityStore
+
+
+class NameLinkKey(NamedTuple):
+    """Name lookup keys for a base pack whose normalizer may predate the current one.
+
+    Attributes:
+        current: Name normalised with the current query profile.
+        legacy: Name normalised with the older deduplication normalizer.
+        original: The display text as the caller supplied it.
+    """
+
+    current: str
+    legacy: str
+    original: str
+
+
+def _link_name(key: NameLinkKey, base_store: "EntityStore") -> list[str]:
+    """Return base entity ids for a name with current and legacy keys.
+
+    A display name equal (casefolded) to the original text wins first, since
+    the current and legacy keys can point at different owners. Without such a
+    match, current-key hits win, and legacy-key hits count only when the
+    current key misses.
+    """
+    current_hits = base_store.lookup_name_exact(key.current)
+    legacy_hits = base_store.lookup_name_exact(key.legacy)
+    matches = list(dict.fromkeys([*current_hits, *legacy_hits]))
+    if len(matches) <= 1:
+        return matches
+    original = key.original.casefold()
+    entities = base_store.bulk_get_entities(matches)
+    exact = [
+        eid
+        for eid in matches
+        if (entity := entities.get(eid)) is not None
+        and (
+            entity.canonical_name.casefold() == original
+            or any(name.value.casefold() == original for name in entity.names)
+        )
+    ]
+    return exact or list(current_hits) or list(legacy_hits)
 
 
 class BaseLinker:
@@ -51,8 +92,8 @@ class BaseLinker:
         Args:
             overlay_row: Row data from overlay pack.  Code keys are looked up
                 directly; for ``"name"``, the normalised value must be stored
-                under ``overlay_row["__name__"]`` as a string or a tuple of
-                current key, legacy key and original display text.
+                under ``overlay_row["__name__"]`` as a string or a
+                ``NameLinkKey``.
             link_keys: Ordered list of keys to try.
             base_store: Store to search for matching entities.
             valid_systems: Pre-computed ``frozenset`` of accepted code systems
@@ -85,34 +126,9 @@ class BaseLinker:
                 return LinkResult.invalid_key(f"Unknown code system: {key}")
 
             if is_name_key:
-                if isinstance(lookup_value, tuple):
-                    primary, legacy, original = lookup_value
-                    lookup_value = original
-                    matches = list(
-                        dict.fromkeys(
-                            [
-                                *base_store.lookup_name_exact(primary),
-                                *base_store.lookup_name_exact(legacy),
-                            ]
-                        )
-                    )
-                    if len(matches) > 1:
-                        # Current and legacy forms can point at different
-                        # owners. Only the original spelling can break a tie.
-                        entities = base_store.bulk_get_entities(matches)
-                        exact = [
-                            eid
-                            for eid in matches
-                            if (entity := entities.get(eid)) is not None
-                            and (
-                                entity.canonical_name.casefold() == original.casefold()
-                                or any(
-                                    name.value.casefold() == original.casefold()
-                                    for name in entity.names
-                                )
-                            )
-                        ]
-                        matches = exact or matches
+                if isinstance(lookup_value, NameLinkKey):
+                    matches = _link_name(lookup_value, base_store)
+                    lookup_value = lookup_value.original
                 else:
                     matches = base_store.lookup_name_exact(lookup_value)
             else:

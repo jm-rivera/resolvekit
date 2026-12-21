@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -528,14 +529,18 @@ class TestFromRecordsOrgDomain:
                 name: normalizer.normalize(name) for name in [canonical, *aliases]
             }
 
-    def test_duplicates_in_list_and_scalar_alias_columns(self) -> None:
+    @pytest.mark.parametrize("as_array", [False, True])
+    def test_duplicates_in_list_and_scalar_alias_columns(self, as_array: bool) -> None:
         pd = pytest.importorskip("pandas")
+        np = pytest.importorskip("numpy")
+        aliases = ["Norfund", "NORFUND AS", None]
         records = pd.DataFrame(
             [
                 {
                     "id": "fund",
                     "name": "Norwegian Investment Fund",
-                    "aliases": ["Norfund", "NORFUND AS", None],
+                    # Parquet and Arrow reads hold list cells as numpy arrays.
+                    "aliases": np.array(aliases, dtype=object) if as_array else aliases,
                     "duplicate": "  NORFUND  ",
                 }
             ]
@@ -618,7 +623,24 @@ class TestFromRecordsOrgDomain:
                 augmented.resolve("CAF", as_result=True).entity_id == "org/foundation"
             )
 
-    def test_exact_name_precedes_legacy_suffix_match(self) -> None:
+    @pytest.mark.parametrize(
+        ("label", "as_array"),
+        [
+            ("Acme Inc.", False),
+            # No display name matches; the current key's hit beats the legacy one.
+            ("ACME, INC", False),
+            ("Acme  Inc.", False),
+            ("ACME, INC", True),
+        ],
+    )
+    def test_exact_name_precedes_legacy_suffix_match(
+        self, label: str, as_array: bool
+    ) -> None:
+        records: Any = [{"label": [label, "Telltale"]}]
+        if as_array:
+            np = pytest.importorskip("numpy")
+            pd = pytest.importorskip("pandas")
+            records = pd.DataFrame([{"label": np.array([label, "Telltale"])}])
         with (
             Resolver.from_records(
                 [{"id": "bare", "name": "Acme"}, {"id": "inc", "name": "Acme Inc."}],
@@ -628,7 +650,7 @@ class TestFromRecordsOrgDomain:
                 cache=False,
             ) as base,
             base.augment(
-                [{"label": ["Acme Inc.", "Telltale"]}],
+                records,
                 link_on=["name"],
                 add_aliases="label",
                 on_miss="error",
