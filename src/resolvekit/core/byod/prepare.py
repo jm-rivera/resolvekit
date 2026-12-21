@@ -83,7 +83,7 @@ def prepare_standalone_pack(
     )
 
     # Namespace guard is the first act, before any filesystem work.
-    # M1: when namespace is not given, validate the domain string and name
+    # When namespace is not given, validate the domain string and name
     # the parameter that should carry a valid value in the error message.
     if namespace is not None:
         effective_namespace = validate_namespace(namespace)
@@ -151,14 +151,15 @@ def _augment_name_fallback(
     add_aliases: str | list[str] | None,
     add_codes: list[str] | dict[str, str] | None,
 ) -> list[str]:
-    """Return the column that names a row when its ``name`` column is empty.
+    """Return the columns that name a row when its ``name`` column is empty.
 
-    The first alias column comes first, then the first linked code system,
-    then the first added code column. An alias column holding several values
-    names the row with its first non-empty value.
+    The alias columns come first, in order, and the first non-empty one names
+    the row. Without aliases, the first linked code system names it, then the
+    first added code column. An alias column holding several values names the
+    row with its first non-empty value.
     """
     if add_aliases:
-        return [add_aliases if isinstance(add_aliases, str) else add_aliases[0]]
+        return [add_aliases] if isinstance(add_aliases, str) else list(add_aliases)
     linked_codes = [system for system in link_on if system != "name"]
     if linked_codes:
         return linked_codes[:1]

@@ -435,9 +435,10 @@ class BaseDataPackBuilder:
         Used by both linked and minted paths in ``link_and_add``.
         Requires ``_normalizer`` to be set and ``_conn`` to be open.
 
-        If *entity_id* was already written (e.g. two rows link to the same base
-        entity), skip the entity insert — first occurrence's canonical name and
-        type are preserved — but still accumulate codes and names from this row.
+        If *entity_id* was already written (two rows link to the same base
+        entity, or repeat one explicit mint ID), skip the entity insert: the
+        first occurrence's canonical name and type are preserved, attributes
+        merge first-value-wins, and codes and names accumulate from this row.
         """
         if entity_id not in self._written_entity_ids:
             self.add_entity(
@@ -451,7 +452,7 @@ class BaseDataPackBuilder:
                 _write_canonical=write_canonical,
             )
             self._written_entity_ids.add(entity_id)
-        elif not write_canonical and attrs:
+        elif attrs:
             assert self._conn is not None
             previous = self._conn.execute(
                 "SELECT attrs_json FROM entities WHERE entity_id = ?", (entity_id,)
