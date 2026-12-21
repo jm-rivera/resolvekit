@@ -16,11 +16,13 @@ Pandas and polars paths are tested for basic per-row disambiguation parity.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 
+from resolvekit import Resolver, override
 from resolvekit.core.api.cache import _QueryCache
 from resolvekit.core.model import ResolutionContext, ResolutionResult, ResolutionStatus
 from resolvekit.core.model.result import ReasonCode
@@ -364,113 +366,60 @@ class TestBulkDispatchPerRowContext:
         assert list(result.values) == []
 
 
-# ---------------------------------------------------------------------------
-# Pandas accessor — per-row context wiring
-# ---------------------------------------------------------------------------
-
-
-pd = pytest.importorskip("pandas")
+@pytest.fixture(scope="module")
+def countries() -> Iterator[Resolver]:
+    with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver:
+        yield resolver
 
 
 class TestPandasAccessorPerRowContext:
-    def test_context_kwarg_forwarded_to_bulk_dispatch(self) -> None:
+    def test_bulk_applies_labels_in_each_row(self, countries: Resolver) -> None:
+        pd = pytest.importorskip("pandas")
         import resolvekit.pandas  # noqa: F401
 
-        with (
-            patch("resolvekit.core.api.bulk._bulk_dispatch") as mock_dispatch,
-            patch(
-                "resolvekit._convenience._get_default",
-                return_value=MagicMock(_closed=False),
-            ),
-        ):
-            mock_dispatch.return_value = pd.Series(["city/PAR_FR", "city/PAR_TX"])
-            s = pd.Series(["Paris", "Paris"])
-            iso_series = pd.Series(["FR", "US"])
-            s.resolvekit.bulk(context={"country": iso_series})
+        with override(countries):
+            values = pd.Series(["France", "France"], index=[11, 12])
+            hints = pd.Series([["geo.country"], ["geo.city"]], index=values.index)
+            result = values.resolvekit.bulk(context={"entity_types": hints})
 
-            kwargs = mock_dispatch.call_args.kwargs
-            ctx = kwargs["context"]
-            assert isinstance(ctx, dict)
-            assert "country" in ctx
+        assert result.values.index.equals(values.index)
+        assert [row.entity_id for row in result.source] == ["country/FRA", None]
 
-    def test_resolve_context_kwarg_forwarded(self) -> None:
+    def test_resolve_broadcasts_scalar_context(self, countries: Resolver) -> None:
+        pd = pytest.importorskip("pandas")
         import resolvekit.pandas  # noqa: F401
 
-        with (
-            patch("resolvekit.core.api.bulk._bulk_dispatch") as mock_dispatch,
-            patch(
-                "resolvekit._convenience._get_default",
-                return_value=MagicMock(_closed=False),
-            ),
-        ):
-            mock_dispatch.return_value = pd.Series(["city/PAR_FR"])
-            s = pd.Series(["Paris"])
-            ctx = ResolutionContext(country="FR")
-            s.resolvekit.resolve(to="iso3", context=ctx)
-
-            kwargs = mock_dispatch.call_args.kwargs
-            assert kwargs["context"] is ctx
-
-
-# ---------------------------------------------------------------------------
-# Polars accessor — per-row context wiring
-# ---------------------------------------------------------------------------
-
-
-pl = pytest.importorskip("polars")
+        with override(countries):
+            values = pd.Series(["France", "Italy"])
+            ctx = ResolutionContext(entity_types={"geo.city"})
+            assert values.resolvekit.resolve(to="iso3", context=ctx).tolist() == [
+                None,
+                None,
+            ]
 
 
 class TestPolarsAccessorPerRowContext:
-    def test_resolve_context_kwarg_accepted(self) -> None:
+    def test_resolve_broadcasts_scalar_context(self, countries: Resolver) -> None:
+        pl = pytest.importorskip("polars")
         import resolvekit.polars  # noqa: F401
 
-        mock_resolver = MagicMock(_closed=False)
-        mock_resolver.code_systems.return_value = {"iso3"}
-        mock_resolver._runner.available_packs = frozenset()
+        with override(countries):
+            ctx = ResolutionContext(entity_types={"geo.city"})
+            expr = pl.col("name").resolvekit.resolve(to="iso3", context=ctx)
+        frame = pl.DataFrame({"name": ["France", "Italy"]})
+        assert frame.with_columns(expr)["name"].to_list() == [None, None]
 
-        with (
-            patch("resolvekit.core.api.bulk._bulk_dispatch") as mock_dispatch,
-            patch("resolvekit._convenience._get_default", return_value=mock_resolver),
-        ):
-            mock_dispatch.return_value = pl.Series(values=["city/PAR_FR"])
-
-            df = pl.DataFrame({"city": ["Paris"], "iso": ["FR"]})
-            ctx_fr = ResolutionContext(country="FR")
-            # Scalar context on uniform path: map_batches dispatches once.
-            expr = pl.col("city").resolvekit.resolve(to="iso3", context=ctx_fr)
-            df.with_columns(expr)
-
-            assert mock_dispatch.called
-
-    def test_per_row_polars_series_context(self) -> None:
+    def test_resolve_applies_context_expression_per_row(
+        self, countries: Resolver
+    ) -> None:
+        pl = pytest.importorskip("polars")
         import resolvekit.polars  # noqa: F401
 
-        mock_resolver = MagicMock(_closed=False)
-        mock_resolver.code_systems.return_value = {"iso3"}
-        mock_resolver._runner.available_packs = frozenset()
-
-        calls: list[dict] = []
-
-        def _fake_dispatch(**kwargs: Any) -> pl.Series:
-            calls.append(kwargs)
-            return pl.Series(values=["city/PAR_FR", "city/PAR_TX"])
-
-        with (
-            patch(
-                "resolvekit.core.api.bulk._bulk_dispatch", side_effect=_fake_dispatch
-            ),
-            patch("resolvekit._convenience._get_default", return_value=mock_resolver),
-        ):
-            df = pl.DataFrame({"city": ["Paris", "Paris"], "iso": ["FR", "US"]})
-            expr = pl.col("city").resolvekit.resolve(
-                to="iso3",
-                context={"country": pl.col("iso")},
+        frame = pl.DataFrame(
+            {"name": ["France", "France"], "kind": [["geo.country"], ["geo.city"]]}
+        )
+        with override(countries):
+            expr = pl.col("name").resolvekit.resolve(
+                to="iso3", context={"entity_types": pl.col("kind")}
             )
-            df.with_columns(expr)
-
-        assert len(calls) == 1
-        ctx_arg = calls[0]["context"]
-        # Per-row context must be a dict with "country" key expanded to a list.
-        assert isinstance(ctx_arg, dict)
-        assert "country" in ctx_arg
-        assert list(ctx_arg["country"]) == ["FR", "US"]
+        assert frame.with_columns(expr)["name"].to_list() == ["FRA", None]

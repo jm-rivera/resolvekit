@@ -10,7 +10,6 @@ Verifies:
 from __future__ import annotations
 
 import sys
-from unittest.mock import patch
 
 import pytest
 
@@ -55,25 +54,6 @@ def test_accessor_available_after_import():
     # Should not raise; accessor object is constructed
     acc = s.resolvekit
     assert acc is not None
-
-
-# ---------------------------------------------------------------------------
-# resolve() method calls bulk dispatch
-# ---------------------------------------------------------------------------
-
-
-def test_accessor_resolve_calls_bulk_dispatch():
-    """resolve(to='iso3') should call _bulk_dispatch with to='iso3'."""
-    import resolvekit.pandas  # noqa: F401
-
-    with patch("resolvekit.core.api.bulk._bulk_dispatch") as mock_dispatch:
-        mock_dispatch.return_value = pd.Series(["USA"])
-        s = pd.Series(["US"])
-        s.resolvekit.resolve(to="iso3")
-        mock_dispatch.assert_called_once()
-        kwargs = mock_dispatch.call_args.kwargs
-        assert kwargs["to"] == "iso3"
-        assert "resolver" in kwargs
 
 
 # ---------------------------------------------------------------------------
