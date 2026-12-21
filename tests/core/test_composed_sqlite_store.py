@@ -707,7 +707,22 @@ def test_corrupt_composition_is_repaired_once(tmp_path, monkeypatch, damage):
             assert temporary.lookup_name_exact("beta") == ["e/beta"]
         assert not list(path.parent.parent.glob("*.invalid-*"))
 
-    with closing(open_store()) as repaired:
+    # A peer checking the entry briefly blocks the move on Windows.
+    real_rename = Path.rename
+    blocked = []
+
+    def rename_once_free(self, target):
+        if len(blocked) < 2:
+            blocked.append(self)
+            raise PermissionError(13, "file in use", str(self))
+        return real_rename(self, target)
+
+    monkeypatch.setattr(composed_sqlite, "_RENAME_RETRY_SECONDS", 0)
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "rename", rename_once_free)
+        repaired = open_store()
+    assert blocked == [path.parent, path.parent]
+    with closing(repaired):
         assert isinstance(repaired, PersistentSQLiteEntityStore)
         assert repaired._db_path == path
         assert repaired.lookup_name_exact("beta") == ["e/beta"]
