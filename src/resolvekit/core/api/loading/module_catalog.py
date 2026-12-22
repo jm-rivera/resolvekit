@@ -68,7 +68,7 @@ def _ensure_remote_data_available(
     from resolvekit.core.config import get_auto_download, get_offline
     from resolvekit.core.remote import (
         download_module_data,
-        is_cached,
+        local_module_path,
     )
 
     missing: list[DataPackMetadata] = []
@@ -86,7 +86,7 @@ def _ensure_remote_data_available(
             continue
         if metadata.distribution != "remote":
             continue
-        if is_cached(metadata):
+        if local_module_path(metadata, path) is not None:
             continue
         missing.append(metadata)
 
