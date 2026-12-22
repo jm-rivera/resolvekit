@@ -1,5 +1,9 @@
 """Full-text search source for geo entities."""
 
+import re
+import time
+from typing import override
+
 from resolvekit.core.model import CandidateEvidence, GenerationContext
 from resolvekit.packs.geo.sources._short_input import short_input_blocked
 from resolvekit.packs.geo.sources.query_shapes import (
@@ -7,6 +11,11 @@ from resolvekit.packs.geo.sources.query_shapes import (
     is_subdivision_code_query,
 )
 from resolvekit.shared.sources import FTSSource
+
+_MIN_TRUNCATED_WORD_LENGTH = 3
+
+# "Irl." and "Rus." are cut words. short_input_blocked() reads them as noise.
+_ABBREVIATION = re.compile(r"[^\W\d_]{3}\.")
 
 
 class GeoFTSSource(FTSSource):
@@ -31,6 +40,79 @@ class GeoFTSSource(FTSSource):
             return []
         if is_subdivision_code_query(ctx.text_norm, ctx.store):
             return []
-        if short_input_blocked(ctx.query.raw_text, ctx.text_norm, ctx.context):
+        if _is_blocked(ctx) and not _is_abbreviation(ctx.query.raw_text):
             return []
         return super().generate(ctx)
+
+    @override
+    def _retrieve(
+        self, ctx: GenerationContext, text_norm: str
+    ) -> list[tuple[str, float, int]]:
+        if not _is_abbreviation(ctx.query.raw_text):
+            return super()._retrieve(ctx, text_norm) or _retrieve_truncated(
+                ctx, text_norm
+            )
+        # Text search on a blocked input would match "Uni." to "Royaume-Uni".
+        if _is_blocked(ctx):
+            return _retrieve_abbreviated(ctx, text_norm)
+        return super()._retrieve(ctx, text_norm) or _retrieve_abbreviated(
+            ctx, text_norm
+        )
+
+
+def _is_blocked(ctx: GenerationContext) -> bool:
+    return short_input_blocked(ctx.query.raw_text, ctx.text_norm, ctx.context)
+
+
+def _is_abbreviation(raw_text: str) -> bool:
+    """Return True for three letters and a period, capitalised, such as "Irl."."""
+    word = raw_text.strip()
+    return _ABBREVIATION.fullmatch(word) is not None and word[0].isupper()
+
+
+def _retrieve_truncated(
+    ctx: GenerationContext, text_norm: str
+) -> list[tuple[str, float, int]]:
+    """Find names whose last word was cut short, as in "Republic of Moza"."""
+    words = text_norm.split()
+    if len(words) < 2 or len(words[-1]) < _MIN_TRUNCATED_WORD_LENGTH:
+        return []
+    # A closed candidate list needs no guess at an unfinished word.
+    if ctx.allowed_entity_ids is not None or _expired(ctx):
+        return []
+    hits = ctx.store.search_prefix(text_norm, "name", ctx.budget)
+    if not ctx.has_retrieval_scope:
+        return hits
+    if len(hits) >= ctx.budget:
+        ctx.mark_incomplete()
+    eligible = set(ctx.retain_eligible([entity_id for entity_id, _, _ in hits]))
+    kept = [(entity_id, score) for entity_id, score, _ in hits if entity_id in eligible]
+    return [(entity_id, score, rank) for rank, (entity_id, score) in enumerate(kept, 1)]
+
+
+def _retrieve_abbreviated(
+    ctx: GenerationContext, text_norm: str
+) -> list[tuple[str, float, int]]:
+    """Find the entity with "irl" as its ISO code and as the start of a name.
+
+    Requiring the code keeps out words such as "Tot." and "Uni.", which begin
+    many unrelated names.
+    """
+    if _expired(ctx):
+        return []
+    letters = text_norm.rstrip(".")
+    owners = ctx.retain_eligible(ctx.store.lookup_code("iso3", letters))
+    entities = ctx.store.bulk_get_entities(owners[: ctx.budget])
+    named = [
+        entity_id
+        for entity_id, entity in entities.items()
+        if any(
+            name.value_norm != letters and name.value_norm.startswith(letters)
+            for name in entity.names
+        )
+    ]
+    return [(entity_id, 0.0, rank) for rank, entity_id in enumerate(named, 1)]
+
+
+def _expired(ctx: GenerationContext) -> bool:
+    return ctx.deadline is not None and time.monotonic() >= ctx.deadline
