@@ -2,7 +2,7 @@
 
 *As of v0.1.*
 
-The functions below are the primary entry point for most use cases. They share a singleton [`Resolver`](resolver.md) created on first call — you don't instantiate anything. Import convention throughout this reference:
+The functions below are the primary entry point for most use cases. Lookups use the [active resolver](#default). By default, ResolveKit creates a shared resolver on first use. Use [`override()`](#override) to select one for a single operation. Import convention throughout this reference:
 
 ```python
 import resolvekit as rk
@@ -47,7 +47,7 @@ Resolve a text string or code against all loaded modules.
 | Name | Meaning |
 |---|---|
 | `text` | The string to resolve. Can be a name, spelling variant, or code. |
-| `to` | Pivot the resolved entity to a specific representation. Omit (default) to use the `default_to` configured via [`configure()`](#configure), or return a raw `ResolutionResult` when no default is set. Pass `None` to always return a `ResolutionResult`. When set to a code system name (`"iso3"`, `"iso2"`, `"name"`, `"flag"`, `"aliases"`, `"dcid"`, etc.), returns the pivot value directly. A per-call `to=` overrides the configured default. |
+| `to` | Pivot the resolved entity to a specific representation. Omit (default) to use the active resolver's `default_to`, or return a raw `ResolutionResult` when no default is set. Pass `None` to always return a `ResolutionResult`. When set to a code system name (`"iso3"`, `"iso2"`, `"name"`, `"flag"`, `"aliases"`, `"dcid"`, etc.), returns the pivot value directly. A per-call `to=` overrides the configured default. |
 | `as_result` | Return the full `ResolutionResult` even when a `default_to` is configured — equivalent to passing `to=None`. Cannot be combined with an explicit `to=`. |
 | `domain` | Restrict resolution to one or more domains (`"geo"`, `"org"`, or a list). |
 | `context` | Resolution hints as a [`ResolutionContext`](#resolutioncontext) or a plain `dict`. Dict shorthand keys: `country` (ISO alpha-2/alpha-3 or a country name like `"France"`), `entity_types`, `parent_ids`, `languages`, `attributes`, `as_of`. Unknown keys raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
@@ -150,7 +150,7 @@ See [how to clean a DataFrame column](../how-to/clean-a-dataframe-column.md) for
 | Name | Meaning |
 |---|---|
 | `values` | Input collection. Accepts a list, tuple, `dict`, pandas `Series`, polars `Series`, or NumPy array. A `dict` resolves its values and returns a same-keyed dict. `Added in v0.1.` |
-| `to` | Pivot each resolved entity. Omit to use the `default_to` configured via [`configure()`](#configure). Pass `None` to always return a [`BulkResult`](#bulkresult). When set to a code system name, returns the native input shape (e.g. `pd.Series`) of pivot values; unresolved rows become `None`. |
+| `to` | Pivot each resolved entity. Omit to use the active resolver's `default_to`. Pass `None` to always return a [`BulkResult`](#bulkresult). When set to a code system name, returns the native input shape (e.g. `pd.Series`) of pivot values; unresolved rows become `None`. |
 | `on_missing` | Miss policy override for the configured output chain. Omit to inherit the resolver's `on_missing` policy. `"auto"` = null per row with `UserWarning` for bulk; `"raise"` = raises [`OutputMissingError`](#outputmissingerror) on the first resolved-but-missing entity; `"null"` = returns `None` per row silently. Only relevant when `to` is omitted and a `default_to` is configured. |
 | `domain` | Domain filter, broadcast to every row. |
 | `context` | Resolution hints as a [`ResolutionContext`](#resolutioncontext) or a plain `dict`, broadcast to every row. Dict values may be a `pd.Series` or `pl.Series` for per-row context. Dict shorthand keys: `country`, `entity_types`, `parent_ids`, `languages`, `attributes`, `as_of`. Unknown keys raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
@@ -398,7 +398,7 @@ rk.configure(
 ) -> None
 ```
 
-Set runtime defaults and discard the singleton resolver so the next call rebuilds with the new configuration.
+Update process-wide settings and discard the cached process default. The next lookup outside an override rebuilds it with the new configuration.
 
 **Parameters**
 
@@ -441,7 +441,7 @@ rk.to(
 ) -> OutputView
 ```
 
-Return an [`OutputView`](#outputview) bound to the given output spec, using the singleton default resolver.
+Return an [`OutputView`](#outputview) bound to the given output spec, using the resolver active when you call `rk.to()`.
 
 All resolution methods on the returned view apply `output` automatically — no need to pass `to=` on every call. The view is a lightweight forwarding object; it holds a reference to the same underlying resolver.
 
@@ -493,7 +493,7 @@ Remove cached module data from disk.
 rk.reset() -> None
 ```
 
-Close and discard the singleton resolver. The next call to any resolution function constructs a fresh one via `Resolver.auto()`.
+Close and discard the process default. The next lookup outside an override constructs a fresh one via `Resolver.auto()`.
 
 ---
 
@@ -503,7 +503,7 @@ Close and discard the singleton resolver. The next call to any resolution functi
 rk.warm() -> None
 ```
 
-Build all lazily-constructed indexes in the singleton resolver now and block until they are ready. Idempotent — calling it again when indexes are already built returns immediately. Thread-safe.
+Build all lazily-constructed indexes in the active resolver now and block until they are ready. Idempotent — calling it again when indexes are already built returns immediately. Thread-safe.
 
 By default, `Resolver` construction starts a background daemon thread that pre-builds the SymSpell typo index so the cost does not land on the first query. `warm()` is for servers and batch jobs that need the resolver to be fully ready before processing begins, rather than relying on background preparation.
 
@@ -517,12 +517,12 @@ r.warm()          # block here until all indexes are ready
 r.resolve("France")   # no index-build latency
 ```
 
-The module-level call warms the singleton resolver, constructing it first if it hasn't been created yet:
+The module-level call warms the active resolver, creating the process default if needed.
 
 ```python
 import resolvekit as rk
 
-rk.warm()           # build the singleton resolver and all its indexes
+rk.warm()           # build all indexes on the active resolver
 rk.resolve("France")  # ready immediately
 ```
 
@@ -543,7 +543,19 @@ The compiled index cache reduces the SymSpell build cost from ~6 s to ~1.4 s on 
 rk.default() -> Resolver
 ```
 
-Return the singleton [`Resolver`](resolver.md) instance, creating it on first call. The same object is reused until `reset()` or `configure()` is called.
+Return the innermost active override. Otherwise return the shared [`Resolver`](resolver.md), creating it on first use and reusing it until `reset()` or `configure()` is called.
+
+---
+
+### `override` { #override }
+
+```python
+with rk.Resolver.from_spec({"source": "lite", "default_to": "iso3"}) as countries:
+    with rk.override(countries):
+        assert rk.resolve("France") == "FRA"
+```
+
+`rk.override(resolver)` temporarily selects an open resolver for lookups in the current Python context. It yields that resolver and restores the previous binding on exit. The caller owns the resolver and must keep it open until all lookups finish. See [Override the default resolver](../how-to/override-the-default-resolver.md) for async tasks, lazy expressions and forked processes.
 
 ---
 
@@ -563,7 +575,7 @@ rk.suggest(
 ) -> list[SuggestionResult]
 ```
 
-Return a ranked typeahead suggestion list for `prefix`. Delegates to [`Resolver.suggest`](resolver.md#resolversuggest) on the singleton resolver.
+Return a ranked typeahead suggestion list for `prefix`. Delegates to [`Resolver.suggest`](resolver.md#resolversuggest) on the active resolver.
 
 **Parameters**
 

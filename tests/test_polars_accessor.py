@@ -245,3 +245,26 @@ def test_lazy_policy_hint_and_unknown_context_are_eager():
         resolve(to="iso3", on_error="rais")
     with pytest.raises(UnknownContextKeyError):
         resolve(to="iso3", context={"not_a_key": pl.col("country")})
+
+
+def test_lazy_resolve_captures_scoped_resolver():
+    import resolvekit as rk
+    import resolvekit.polars
+
+    frame = pl.DataFrame({"country": ["France"]}).lazy()
+    with (
+        rk.Resolver.from_modules(module_ids=["geo.countries"], warm=False) as countries,
+        rk.Resolver.from_modules(
+            module_ids=["geo.continents"], warm=False
+        ) as continents,
+        rk.override(continents),
+    ):
+        without_countries = frame.select(
+            pl.col("country").resolvekit.resolve(to="name")
+        )
+        with rk.override(countries):
+            with_countries = frame.select(
+                pl.col("country").resolvekit.resolve(to="name")
+            )
+        assert without_countries.collect().get_column("country").to_list() == [None]
+        assert with_countries.collect().get_column("country").to_list() == ["France"]

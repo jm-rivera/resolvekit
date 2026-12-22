@@ -2,7 +2,7 @@
 
 *As of v0.1.*
 
-`Resolver` is the main class in resolvekit. It owns the loaded data packs and exposes every resolution method. The module-level convenience functions (`rk.resolve`, `rk.bulk`, etc.) delegate to a shared singleton; use `Resolver` directly when you need lifecycle control, isolated configuration, or multiple resolvers with different module sets.
+`Resolver` is the main class in resolvekit. It owns the loaded data packs and exposes every resolution method. The module-level convenience functions (`rk.resolve`, `rk.bulk`, etc.) use the [active resolver](api.md#default). Use `Resolver` directly when you need lifecycle control, isolated configuration, or multiple resolvers with different module sets.
 
 ```python
 from resolvekit import Resolver
@@ -375,7 +375,7 @@ r.warm()            # block here until all indexes are ready
 r.resolve("France")   # no index-build latency
 ```
 
-To warm the module-level singleton, use [`rk.warm()`](api.md#warm).
+To warm the active resolver, use [`rk.warm()`](api.md#warm).
 
 ---
 
@@ -757,6 +757,6 @@ r.diagnostics.cache.clear()
 
 ## Next
 
-[Module-level API](api.md) — The convenience functions (`rk.resolve`, `rk.bulk`, `rk.entity`, etc.) that delegate to a shared singleton `Resolver`. Prefer these in notebooks and one-off scripts.
+[Module-level API](api.md) — The convenience functions (`rk.resolve`, `rk.bulk`, `rk.entity`, etc.) that use the active resolver. Prefer these in notebooks and one-off scripts.
 
 [Offline-first and data packs](../explanation/offline-and-data-packs.md) — Why resolution is local-only, how bundled and remote modules differ, and how to control the install footprint.
