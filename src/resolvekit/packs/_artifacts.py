@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from resolvekit.calibration.models import Calibrator
     from resolvekit.core.engine.interfaces import ScoringModel
+    from resolvekit.packs.geo.pack import GeoPack
+    from resolvekit.packs.org.pack import OrgPack
 
 
 @dataclass(frozen=True)
@@ -22,18 +24,23 @@ def load_scoring_artifacts(
     *,
     model_path: str | None,
     calibrator_path: str | None,
-    domain: str,
-    schema_version: str,
+    pack: GeoPack | OrgPack,
+    builtin_domain: str,
 ) -> ScoringArtifacts:
     """Load the optional scoring model and calibrator from disk.
+
+    A pack registered under its own id accepts artifacts for that id and for
+    the built-in domain it extends. The pack's properties are read only when an
+    artifact is configured, since a subclass may not have set them up yet.
 
     Imports the calibration loaders lazily so packs stay importable without
     the calibration extra installed; a None path yields a None field.
     """
-    # A pack registered under its own id can reuse artifacts fitted for the
-    # built-in feature schema it extracts.
-    family = schema_version.removesuffix(".features.v1")
-    accepted_domains = {domain, family}
+    if not (model_path or calibrator_path):
+        return ScoringArtifacts()
+    domain = pack.pack_id
+    schema_version = pack.feature_extractor.schema_version
+    accepted_domains = {domain, builtin_domain}
 
     model: ScoringModel | None = None
     if model_path:
@@ -58,6 +65,7 @@ def load_scoring_artifacts(
             )
         # Feature names are known only for the built-in schemas. A subclass with
         # its own extractor defines its own features.
+        family = schema_version.removesuffix(".features.v1")
         if family in ("geo", "org"):
             unknown = set(model.feature_names).difference(
                 feature_names_for_domain(family)

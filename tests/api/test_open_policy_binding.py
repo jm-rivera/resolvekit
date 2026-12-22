@@ -18,6 +18,7 @@ from resolvekit.capabilities import ConfidenceThreshold, DefaultMatching
 from resolvekit.core.config import _reset_config
 from resolvekit.core.registry import _pack_factories
 from resolvekit.packs.geo import GeoPack
+from resolvekit.packs.geo.extractor import GeoFeatureExtractor
 from resolvekit.packs.org import OrgPack
 
 
@@ -337,3 +338,32 @@ def test_pack_subclass_validates_artifacts_against_its_own_id(tmp_path):
         model.write_text(json.dumps(_model(domain=domain)))
 
         Places(calibrator_path=str(calibrator), model_path=str(model))
+
+
+def test_pack_subclass_with_its_own_schema_keeps_builtin_calibrators(tmp_path):
+    class Extractor(GeoFeatureExtractor):
+        @property
+        def schema_version(self):
+            return "places.features.v1"
+
+    class Places(GeoPack):
+        pack_id = "places"
+        feature_extractor = Extractor()
+
+    calibrator = tmp_path / "calibrator.json"
+    calibrator.write_text(json.dumps(_isotonic(domain="geo")))
+    Places(calibrator_path=str(calibrator))
+
+
+@pytest.mark.parametrize("base", [GeoPack, OrgPack])
+def test_pack_subclass_may_set_its_id_after_the_base_init(base):
+    class Late(base):
+        def __init__(self):
+            super().__init__()
+            self._id = "late"
+
+        @property
+        def pack_id(self):
+            return self._id
+
+    assert Late().pack_id == "late"
