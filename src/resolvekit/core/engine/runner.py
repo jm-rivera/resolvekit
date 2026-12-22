@@ -711,6 +711,7 @@ class PipelineRunner:
 
         probabilities: dict[str, float] | None = None
         truncated: MatchTier | None = None
+        code_out_of_scope = False
         scope = None
         if self._constraints and (
             self._has_unchecked_scope
@@ -742,6 +743,7 @@ class PipelineRunner:
                 query=query,
                 retain_eligible=retain_eligible,
             )
+            enriched_result._code_out_of_scope = code_out_of_scope
             if ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in enriched_result.reasons:
                 enriched_result._incomplete_tier = truncated
             if (
@@ -786,7 +788,7 @@ class PipelineRunner:
         try:
             # Generate candidates from all primary sources
             all_evidence: dict[str, list[CandidateEvidence]] = defaultdict(list)
-            truncated = _stages.run_primary_sources(
+            truncated, code_out_of_scope = _stages.run_primary_sources(
                 query,
                 context,
                 all_evidence,

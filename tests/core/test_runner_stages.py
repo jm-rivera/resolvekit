@@ -389,7 +389,7 @@ class TestRunPrimarySources:
                 return super().generate(ctx)
 
         source = TruncatedSource("src", [_ev("geo/USA", match_tier=evidence_tier)])
-        truncated = _stages.run_primary_sources(
+        truncated, _ = _stages.run_primary_sources(
             _QUERY,
             _CONTEXT,
             defaultdict(list),
@@ -404,11 +404,14 @@ class TestRunPrimarySources:
     def test_only_exact_sources_run_for_a_code_out_of_scope(self):
         class CodeSource(_StaticSource):
             def generate(self, ctx):
-                ctx.mark_code_out_of_scope()
+                ctx._mark_code_out_of_scope()
                 return []
 
+        class UnknownTierSource(_RecordingSource):
+            reason_code = ReasonCode.NO_CANDIDATES
+
         calls = []
-        _stages.run_primary_sources(
+        _, code_out_of_scope = _stages.run_primary_sources(
             _QUERY,
             _CONTEXT,
             defaultdict(list),
@@ -418,12 +421,15 @@ class TestRunPrimarySources:
                 _RecordingSource("exact_name", calls, tier=MatchTier.EXACT_NAME),
                 _RecordingSource("fts", calls),
                 _RecordingSource("fuzzy", calls, tier=MatchTier.FUZZY),
+                UnknownTierSource("unknown", calls),
             ],
             store=_MockStore(),
             budget=50,
             config=None,
         )
-        assert calls == ["exact_name"]
+        assert code_out_of_scope
+        # An unknown tier could be exact, so that source still runs.
+        assert calls == ["exact_name", "unknown"]
 
 
 @pytest.mark.parametrize(("seconds_left", "expected"), [(60, ["geo/USA"]), (-1, [])])
