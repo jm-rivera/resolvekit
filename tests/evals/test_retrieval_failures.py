@@ -39,7 +39,7 @@ def _interrupt_fts(store, monkeypatch):
     monkeypatch.setattr(store, "_execute_fts_query", interrupt)
 
 
-def test_failed_fuzzy_name_read_cannot_certify_a_no_match(monkeypatch):
+def test_failed_fuzzy_name_read_is_retried_without_caching_a_no_match(monkeypatch):
     checks = Dataset(cases=[Case("Weather balloon", expected=NoMatch(), id="masked")])
     with _companies([FuzzyMatching()]) as resolver:
         store = resolver._runner.store_for_domain("custom")
@@ -64,6 +64,7 @@ def test_failed_fuzzy_name_read_cannot_certify_a_no_match(monkeypatch):
         ):
             report.assert_passed()
 
+        # The same query must build a healthy index once the store recovers.
         recovered = checks.evaluate(resolver)
         assert not recovered.rows[0].observed.pack_failures
         recovered.assert_passed()
@@ -119,3 +120,20 @@ def test_geo_spelling_lookup_errors_remain_visible_to_the_gate(monkeypatch):
     assert report.rows[0].observed.pack_failures == (("geo", ("internal_error",)),)
     with pytest.raises(IncompleteEvidenceError, match=r"spelling.*geo.*internal_error"):
         report.assert_passed()
+
+
+def test_expired_deadline_does_not_skip_an_already_disabled_fuzzy_pool(monkeypatch):
+    from types import SimpleNamespace
+
+    from resolvekit.core.engine import runner, suggest_rank
+    from resolvekit.evals import SuggestCase
+
+    monkeypatch.setattr(suggest_rank, "FUZZY_AUTO_MAX_NAMES", 0)
+    expected = Resolved(pack_id="custom", entity_id="company/A17")
+    with _companies([DefaultMatching()]) as resolver:
+        resolver.suggest("Aster")
+        monkeypatch.setattr(
+            runner, "time", SimpleNamespace(monotonic=lambda: float("inf"))
+        )
+        case = SuggestCase("Aster", expected=[expected], timeout=1)
+        Dataset(cases=[case]).evaluate(resolver).assert_passed()

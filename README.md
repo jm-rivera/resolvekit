@@ -162,20 +162,25 @@ with rk.catalogues.china_statistical_areas_2023() as areas:
 
 This offline catalogue contains 1,326 statistical areas cross-checked against the Chinese NBS register as of 30 June 2023. It is separate from the default geography packs. Use the date and parent code when comparing vintages.
 ### Open a resolver from configuration
+### Choose matching and save a recipe
 
-Save module selection and resolver defaults in JSON and load the same settings in a script or service.
+Select the modules and matching behavior a script or service should use.
 
 ```python
 from resolvekit import Resolver, ResolverSpec
+from resolvekit.capabilities import ExactMatching
 
-spec = ResolverSpec.model_validate_json(
-    '{"source":"modules","module_ids":["geo.countries"],"default_to":"iso3"}'
+spec = ResolverSpec(
+    module_ids=["geo.countries"],
+    capabilities=[ExactMatching()],
+    default_to="iso3",
 )
-with Resolver.from_spec(spec) as resolver:
-    print(resolver.resolve("Germany"))  # DEU
+resolver = Resolver.from_spec(spec)
+print(resolver.resolve("Germany"))  # DEU
+resolver.close()
 ```
 
-[Resolver configuration reference](https://jm-rivera.github.io/resolvekit/reference/resolver/#resolverfrom_spec)
+Save the recipe with `spec.model_dump_json()`. See [Configure matching](https://jm-rivera.github.io/resolvekit/how-to/configure-matching/) and [Rebuild a resolver from a recipe](https://jm-rivera.github.io/resolvekit/how-to/rebuild-a-resolver/).
 
 ### Bring your own data
 
@@ -229,6 +234,10 @@ Full documentation — tutorial, how-to guides, API reference, and design notes 
 
 - [Install](https://jm-rivera.github.io/resolvekit/getting-started/install/)
 - [Your first resolution](https://jm-rivera.github.io/resolvekit/getting-started/first-resolution/) (tutorial)
+- [Configure matching](https://jm-rivera.github.io/resolvekit/how-to/configure-matching/)
+- [Rebuild a resolver from a recipe](https://jm-rivera.github.io/resolvekit/how-to/rebuild-a-resolver/)
+- [Evaluate resolution](https://jm-rivera.github.io/resolvekit/evaluation/)
+- [Deploy a verified resolver](https://jm-rivera.github.io/resolvekit/how-to/deploy-a-resolver/)
 - [How-to guides](https://jm-rivera.github.io/resolvekit/how-to/clean-a-dataframe-column/)
 - [API reference](https://jm-rivera.github.io/resolvekit/reference/api/)
 - [How resolution works](https://jm-rivera.github.io/resolvekit/explanation/how-resolution-works/)

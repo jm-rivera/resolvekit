@@ -20,12 +20,12 @@ Key contracts:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, NamedTuple, overload
 
 from resolvekit.core.model._repr import escape, next_container_id, scoped_table
 from resolvekit.core.model.bulk_result import ResolutionSummary
-from resolvekit.core.model.result import ResolutionResult, ResolutionStatus
+from resolvekit.core.model.result import ReasonCode, ResolutionResult, ResolutionStatus
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -103,6 +103,9 @@ class ParseResult:
 
     entities: list[ParsedEntity]
     dropped_spans: list[DroppedSpan]
+    _pack_failures: tuple[tuple[str, tuple[ReasonCode, ...]], ...] = field(
+        default=(), repr=False, compare=False
+    )
 
     # ------------------------------------------------------------------
     # Diagnostics

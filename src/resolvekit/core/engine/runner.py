@@ -14,7 +14,10 @@ from typing import TYPE_CHECKING, Literal
 if TYPE_CHECKING:
     from resolvekit.core.engine.suggest_rank import SuggestCandidate
 
-from resolvekit.core._retrieval_health import retrieval_failures
+from resolvekit.core._retrieval_health import (
+    record_retrieval_failure,
+    retrieval_failures,
+)
 from resolvekit.core.engine import _stages
 from resolvekit.core.engine.config import PipelineConfig
 from resolvekit.core.engine.interfaces import (
@@ -446,7 +449,6 @@ class PipelineRunner:
 
         store = self._require_store()
 
-        @lru_cache(maxsize=_SUGGEST_NAMES_CACHE_MAX)
         def load(prefixes: frozenset[str] | None, auto: bool) -> list[NameRow] | None:
             limit = FUZZY_AUTO_MAX_NAMES if auto else None
             if auto and prefixes is None:
@@ -467,7 +469,25 @@ class PipelineRunner:
             except NotImplementedError:
                 return []
 
-        return load
+        @lru_cache(maxsize=_SUGGEST_NAMES_CACHE_MAX)
+        def pool(prefixes: frozenset[str] | None, auto: bool):
+            # An empty list means no retrieval is possible (empty or over cap).
+            # None means we haven't checked, so skipping the work is a timeout.
+            names: list[NameRow] | None = None
+
+            def get(deadline: float | None) -> list[NameRow]:
+                nonlocal names
+                if deadline is not None and time.monotonic() >= deadline:
+                    if names is None or names:
+                        record_retrieval_failure(ReasonCode.TIMEOUT)
+                    return []
+                if names is None:
+                    names = load(prefixes, auto) or []
+                return names
+
+            return get
+
+        return pool
 
     def suggest_prefix(
         self,
@@ -562,13 +582,12 @@ class PipelineRunner:
         # ------------------------------------------------------------------
         # Fuzzy phase (gated by policy + denylist + size)
         # ------------------------------------------------------------------
-        over_deadline = deadline is not None and time.monotonic() >= deadline
         # Short-prefix fast-path: when exact+infix already fills top_k, fuzzy
         # adds noise but no useful typo correction on a 1-2 char query — skip
         # the brute-force phase to stay within the 10 ms warm budget.
         fast_path_full = fuzzy == "auto" and len(entity_class) >= top_k
 
-        if fuzzy in ("auto", "always") and not over_deadline and not fast_path_full:
+        if fuzzy in ("auto", "always") and not fast_path_full:
             # Determine whether the denylist blocks fuzzy for this filter set.
             denylist_active = (
                 entity_type_prefixes is not None
@@ -581,9 +600,10 @@ class PipelineRunner:
             )
 
             if not denylist_active:
-                names_list = self._suggest_names_cache(
+                pool_names = self._suggest_names_cache(
                     entity_type_prefixes, fuzzy == "auto"
                 )
+                names_list = pool_names(deadline)
                 if names_list:
                     fuzzy_cands = suggest_rank.fuzzy_candidates(
                         query_norm, names_list, top_k=top_k
@@ -744,6 +764,8 @@ class PipelineRunner:
 
         trace = trace_sink or self._trace
 
+        probabilities: dict[str, float] | None = None
+
         # Helper to wrap result in PipelineResult
         def _make_result(
             result: ResolutionResult, final_candidates: list[Candidate] | None = None
@@ -763,6 +785,17 @@ class PipelineRunner:
                 enriched_result._candidate_preview_complete = len(
                     enriched_result.candidates
                 ) == len(final_candidates)
+            if (
+                probabilities
+                and enriched_result.candidates
+                and self._pack_id is not None
+            ):
+                enriched_result._calibrated_scores = tuple(
+                    (self._pack_id, item.entity_id, probabilities[item.entity_id])
+                    for item in enriched_result.candidates
+                    if item.entity_id in probabilities
+                    and probabilities[item.entity_id] == item.confidence
+                )
             failures = retrieval_failures.get()
             if failures:
                 enriched_result._pack_failures = (
@@ -863,7 +896,7 @@ class PipelineRunner:
                 return _make_result(_TIMEOUT_RESULT)
 
             # Extract features and score candidates
-            _stages.score_candidates(
+            probabilities = _stages.score_candidates(
                 query,
                 context,
                 candidates,

@@ -495,6 +495,11 @@ class Scorer(ABC):
         """
         ...
 
+    @property
+    def _scores_are_probabilities(self) -> bool:
+        """Whether the configured calibration step yields probabilities."""
+        return False
+
     def fallback_score(
         self, features: FeatureVector, retrieval: RetrievalSummary
     ) -> float:

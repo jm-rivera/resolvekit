@@ -88,6 +88,10 @@ Bundled packs cover countries, UN M.49 regions and sub-regions, continents, cont
 
 - [Install](getting-started/install.md) — extras, data packs, and Python version requirements.
 - [Your first resolution](getting-started/first-resolution.md) — a short tutorial that walks through resolve, bulk, ambiguity handling, and confidence.
+- [Configure matching](how-to/configure-matching.md) for each domain and open independent variants.
+- [Rebuild a resolver from a recipe](how-to/rebuild-a-resolver.md) using module selections, data packs, or named tables.
+- [Evaluate resolution](evaluation.md) on labelled cases and compare matching variants.
+- [Deploy a verified resolver](how-to/deploy-a-resolver.md) with an offline snapshot bundle.
 - [How-to recipes](how-to/convert-between-code-systems.md) — task-focused examples: code conversion, handling ambiguous inputs, using context, and more.
 - [Resolve group membership](how-to/resolve-group-membership.md) — list a group's members, check membership, and query it as of a past date.
 - [List entities in a region](how-to/list-entities-in-a-region.md) — use `within()` to walk a continent, UN M.49 sub-region, or any containment node and return filtered descendants.

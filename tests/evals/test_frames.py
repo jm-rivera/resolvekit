@@ -71,3 +71,97 @@ def test_frame_labels_reject_duplicate_keys_and_missing_gold():
         Dataset.from_dataframe(frame, **kwargs)
     with pytest.raises(ValueError, match="either pack_id or pack_column"):
         Dataset.from_dataframe(frame, pack_column="pack", **kwargs)
+
+
+def test_native_exports_include_qualified_collection_evidence():
+    from resolvekit.evals import Case, ParseCase, Span, SuggestCase
+    from tests.evals.conftest import companies
+
+    pytest.importorskip("pandas")
+    pytest.importorskip("polars")
+    pytest.importorskip("ahocorasick_rs")
+    entity = Resolved(pack_id="custom", entity_id="company/A17")
+    checks = Dataset(
+        cases=[
+            Case("Aster Boats", expected=entity),
+            ParseCase(
+                "😀 Aster Boats", expected=[Span(start=2, end=13, identity=entity)]
+            ),
+            SuggestCase("Aster B", expected=[entity], k=1, fuzzy="never"),
+        ]
+    )
+    with companies() as resolver:
+        report = checks.evaluate(resolver)
+        comparison = checks.compare(baseline=resolver, candidate=resolver)
+    report.assert_passed()
+    pandas = report.to_pandas().to_dict("records")
+    polars = report.to_polars().to_dicts()
+    assert pandas[0]["spans"] is None
+    assert pandas[1]["spans"] == polars[1]["spans"]
+    assert polars[1]["spans"][0]["identity"]["entity_id"] == "company/A17"
+    assert polars[1]["expected_spans"][0]["start"] == 2
+    assert pandas[2]["suggestions"] == polars[2]["suggestions"]
+    assert polars[2]["suggestions"][0]["identity"]["pack_id"] == "custom"
+    assert polars[2]["expected_suggestions"][0]["entity_id"] == "company/A17"
+    assert polars[2]["required_rank"] == 1
+    paired = comparison.to_polars().to_dicts()
+    assert (
+        paired[1]["baseline_spans"]
+        == paired[1]["candidate_spans"]
+        == polars[1]["spans"]
+    )
+    assert (
+        paired[2]["baseline_suggestions"]
+        == paired[2]["candidate_suggestions"]
+        == polars[2]["suggestions"]
+    )
+
+
+@pytest.mark.parametrize("backend", ["pandas", "polars"])
+def test_tabular_and_cli_labels_pair_without_context(backend, tmp_path):
+    import json
+
+    from resolvekit.evals import Comparison, Report
+    from resolvekit.evals._cli import main
+    from tests.evals.conftest import companies
+
+    dataframes = pytest.importorskip(backend)
+    frame = dataframes.DataFrame(
+        {
+            "key": ["007"],
+            "query": ["Aster Boats"],
+            "gold": ["company/A17"],
+            "country": [None],
+        }
+    )
+    checks = Dataset.from_dataframe(
+        frame,
+        id="key",
+        input="query",
+        expected="gold",
+        pack_id="custom",
+        context={"country": "country"},
+    )
+    labels = tmp_path / "labels.json"
+    evidence = tmp_path / "report.json"
+    bundle = tmp_path / "bundle"
+    labels.write_text(
+        json.dumps(
+            {
+                "pack_id": "custom",
+                "cases": [
+                    {"id": "007", "input": "Aster Boats", "expected": "company/A17"},
+                ],
+            }
+        )
+    )
+    with companies() as resolver, resolver.snapshot() as snapshot:
+        snapshot.export(bundle)
+        tabular = checks.evaluate(resolver)
+    assert (
+        main(["run", str(labels), "--bundle", str(bundle), "--output", str(evidence)])
+        == 0
+    )
+    cli = Report.model_validate_json(evidence.read_text())
+    assert cli.rows[0].supplied_context is tabular.rows[0].supplied_context is None
+    Comparison.from_reports(baseline=tabular, candidate=cli).assert_no_regressions()

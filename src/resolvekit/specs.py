@@ -30,7 +30,7 @@ _OptionalColumns = Annotated[
 
 class _Declaration(BaseModel):
     model_config = ConfigDict(
-        frozen=True, extra="forbid", revalidate_instances="always"
+        defer_build=True, frozen=True, extra="forbid", revalidate_instances="always"
     )
 
 

@@ -10,10 +10,11 @@ from html import escape
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, Self
 
-from pydantic import TypeAdapter, model_validator
+from pydantic import TypeAdapter, ValidationError, model_validator
 from pydantic.functional_validators import ModelWrapValidatorHandler
 
-from resolvekit.evals._report import (
+from resolvekit.evals._inputs.values import Scalar, capture, restore
+from resolvekit.evals._results.report import (
     IncompleteEvidenceError,
     QualityError,
     Report,
@@ -21,7 +22,6 @@ from resolvekit.evals._report import (
     Status,
     _Evidence,
 )
-from resolvekit.evals._values import Scalar, capture, restore
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -45,6 +45,8 @@ def _signature(row: Row) -> tuple[object, ...]:
         observed.identity,
         candidates,
         observed.projection_evidence,
+        observed.spans,
+        observed.suggestions,
     )
 
 
@@ -208,14 +210,19 @@ class Comparison(_Evidence):
                     "paired changes differ from the recorded report rows"
                 )
             return pair
-        return handler(value)
+        pair = handler(value)
+        pair._aligned_rows()
+        return pair
 
     @classmethod
     def from_reports(cls, *, baseline: Report, candidate: Report) -> Comparison:
         """Pair baseline and candidate rows in baseline order."""
-        pair = cls(baseline=baseline, candidate=candidate)
-        pair._aligned_rows()
-        return pair
+        try:
+            return cls(baseline=baseline, candidate=candidate)
+        except ValidationError as error:
+            # Keep raw evaluation inputs out of the public gate error.
+            message = error.errors(include_input=False)[0]["msg"]
+            raise IncompleteEvidenceError(message) from None
 
     def _aligned_rows(self) -> Iterator[tuple[Row, Row]]:
         """Validate both arms eagerly, then join rows in baseline order."""
@@ -311,19 +318,26 @@ class Comparison(_Evidence):
                 "candidate_passed": change.candidate.passed,
                 "change": change.kind,
                 "reason": change.reason,
+                **change.baseline._frame_labels(),
+                **change.baseline.observed._frame_evidence(
+                    change.baseline.expected.kind, "baseline_"
+                ),
+                **change.candidate.observed._frame_evidence(
+                    change.candidate.expected.kind, "candidate_"
+                ),
             }
             for change in self.changes
         ]
 
     def to_pandas(self) -> pd.DataFrame:
         """Export paired decisions with original inputs and identifiers."""
-        from resolvekit.evals._frames import to_pandas
+        from resolvekit.evals._inputs.frames import to_pandas
 
         return to_pandas(self._records())
 
     def to_polars(self) -> pl.DataFrame:
         """Export paired decisions with original inputs and identifiers."""
-        from resolvekit.evals._frames import to_polars
+        from resolvekit.evals._inputs.frames import to_polars
 
         return to_polars(self._records())
 

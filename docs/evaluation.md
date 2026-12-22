@@ -3,6 +3,8 @@
 Label each query with the decision you want. A resolved expectation uses a full
 canonical entity ID and its resolver pack. Use a dataset-wide pack for short
 string expectations, or use `Resolved(pack_id=..., entity_id=...)` per case.
+Use the ID exactly as stored in the catalogue. For example, the Geo pack uses
+`EuropeanUnion` for the European Union.
 
 ```python
 from resolvekit.evals import Ambiguous, Case, Dataset, NoMatch
@@ -47,3 +49,96 @@ passing case. A separate assertion requires all candidate cases to pass.
 Both gates require verified provenance and complete observations. Report
 summaries omit original queries, identities and exception details.
 `to_pandas()`, `to_polars()` and `to_json(full=True)` export local row evidence.
+
+A full comparison stores the baseline and candidate reports once. Load it with
+`Comparison.model_validate_json()`. The `changes` view pairs matching case IDs
+in baseline order. Older exports with explicit changes are checked against
+both reports when loaded.
+
+Use `comparison.by("language")["en"]` for a single tag value or iterate the
+groups to export all values. Each group exposes its original `value` and
+`metrics`. A list of records preserves distinct values such as `False`, `0`
+and `0.0`, which would collide as Python dictionary keys. Cases missing the tag
+are omitted. An explicit `None` has its own group.
+
+```python
+groups = comparison.by("language")
+rows = [{"language": group.value, **group.metrics.model_dump()} for group in groups]
+```
+
+## Parse spans and suggestions
+
+Use original Python string offsets for `Span`, with an exclusive end. The
+parser matches each label to at most one observation by offsets and qualified
+identity. A span without an identity explicitly expects an emitted NIL
+(`no_match`) span. Use `nil="ignore"` to omit NIL and ambiguous spans from both
+detection and linking measurement. The report exposes micro-averaged detection and linking
+precision, recall and F1, with counts for each denominator.
+
+```python
+from resolvekit.evals import Dataset, ParseCase, Resolved, Span, SuggestCase
+
+aster = Resolved(pack_id="custom", entity_id="company/A17")
+checks = Dataset(cases=[
+    ParseCase("😀 Aster Boats", expected=[Span(start=2, end=13, identity=aster)]),
+    SuggestCase("Aster B", expected=[aster], k=1),
+    SuggestCase("weather balloon", expected=[], fuzzy="never"),
+])
+report = checks.evaluate(resolver)
+print(report.parse_metrics)
+print(report.suggestion_metrics)
+```
+
+A positive suggestion case passes when a relevant identity appears within its
+first `k` results. A negative case passes when the prefix yields no suggestions.
+Suggestion metrics include success at each configured cutoff, mean reciprocal
+rank, ranking-quality counts and false suggestions on negative prefixes.
+`report.calibration` reports Brier score and calibration error over qualified
+scalar assignments with verified calibrated probabilities.
+
+`ParseCase(timeout=...)` sets a latency budget in seconds. The clock starts once the span index is built. Parsing finishes all spans and the report flags an overrun. For `SuggestCase`, the timeout limits retrieval. A skipped search leaves the evidence incomplete even if an earlier stage found the expected entity. A completed search can run longer than the budget.
+
+## Add a release condition
+
+Use a versioned `Evaluator` to enforce an additional requirement. For example, a shipping integration might only accept a winning entity from its own catalogue.
+
+```python
+from resolvekit.evals import Case, Dataset, Evaluator
+
+company_only = Evaluator(
+    name="company-only",
+    version="1",
+    check=lambda case, observation: (
+        observation.identity is not None
+        and observation.identity.entity_id.startswith("company/")
+    ),
+)
+checks = Dataset(
+    pack_id="custom",
+    cases=[Case("Aster Boats", id="alias", expected="company/A17")],
+    evaluators=[company_only],
+)
+checks.evaluate(resolver).assert_passed()
+```
+
+A positive custom verdict cannot turn a failed label into a pass. A raised exception makes the observation incomplete. Change the evaluator version when its semantics change. Paired comparisons require compatible case IDs, labels, request options and evaluator versions.
+
+## Command line
+
+A dataset JSON file lists cases, with an optional dataset-wide `pack_id`.
+A scalar case requires `input` and `expected`. Use a canonical ID string or an
+object such as `{"kind": "no_match"}` for `expected`. Parse and suggestion rows
+set `operation` to `"parse"` or `"suggest"` and supply a list of expected spans
+or qualified identities.
+
+```bash
+python -m resolvekit.evals run labels.json --bundle ./candidate --output candidate.json
+python -m resolvekit.evals compare baseline.json candidate.json
+python -m resolvekit.evals check candidate.json --baseline baseline.json
+```
+
+Use `--spec resolver.json` in place of `--bundle` to open a ResolverSpec.
+The run command prints a redacted summary and writes full local evidence when
+`--output` names a new file. Compare and check consume full evidence. A valid
+run or successful gate exits with status 0. A quality failure in compare or
+check exits with status 1. Invalid or incomplete evidence exits with status 2.

@@ -548,6 +548,7 @@ class MultiPackRunner:
                 continue
 
             if deadline is not None and time.monotonic() >= deadline:
+                record_retrieval_failure(ReasonCode.TIMEOUT)
                 break
 
             # Re-normalize the query for this pack when a pack-specific
@@ -971,13 +972,26 @@ class MultiPackRunner:
             default=None,
         )
 
-        return ResolutionResult(
+        merged = ResolutionResult(
             status=ResolutionStatus.AMBIGUOUS,
             candidates=tuple(interleaved),
             match_tier=top_tier,
             reasons=(ReasonCode.AMBIGUOUS_DOMAIN_COLLISION,),
             refinement_hints=tuple(hints),
         )
+        # A group preference can later promote one of these candidates. Retain
+        # only its pack-qualified score, bounded by the visible preview.
+        if any(result._calibrated_scores for _, result in sorted_results):
+            visible = {
+                (item.pack_id, item.entity_id, item.confidence) for item in interleaved
+            }
+            merged._calibrated_scores = tuple(
+                score
+                for _, result in sorted_results
+                for score in result._calibrated_scores
+                if score in visible
+            )
+        return merged
 
     def _any_candidate_matches_country_scoped_prefix(
         self, candidates: list[CandidateSummary]

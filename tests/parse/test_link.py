@@ -650,3 +650,19 @@ def test_country_span_untouched(continent_backend: _ResolverAdapter) -> None:
     )
     assert outcome.status == ResolutionStatus.RESOLVED
     assert outcome.entity_type == "geo.country"
+
+
+def test_dropped_span_still_reports_its_lookup_failure():
+    from resolvekit.core.model.result import (
+        ReasonCode,
+        ResolutionResult,
+        ResolutionStatus,
+    )
+    from resolvekit.core.parse.link import _record_failures
+
+    failed = (("geo", (ReasonCode.STORE_ERROR,)),)
+    result = ResolutionResult(status=ResolutionStatus.NO_MATCH)
+    result._pack_failures = failed
+    failures = []
+    _record_failures("geo", result, failures)
+    assert tuple(failures) == failed

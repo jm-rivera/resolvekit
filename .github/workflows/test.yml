@@ -194,3 +194,7 @@ jobs:
           names = pd.Series(["United States", "New Zealand", "France"])
           assert not _edit_characters(names, np.random.default_rng(42)).equals(names)
           EOF
+      - name: Replay a verified recipe at the Pydantic lower bound
+        run: |
+          uv pip install --python .venv-smoke/bin/python "pydantic==2.9.0"
+          .venv-smoke/bin/python -I scripts/release/smoke_evaluation.py

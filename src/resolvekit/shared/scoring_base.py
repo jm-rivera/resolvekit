@@ -59,6 +59,10 @@ class PackScorer(Scorer):
         return raw_score
 
     @property
+    def _scores_are_probabilities(self) -> bool:
+        return self._calibrator is not None
+
+    @property
     def scorer_type(self) -> str:
         return "model" if self._model else "heuristic"
 

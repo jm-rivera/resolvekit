@@ -42,7 +42,7 @@ from resolvekit.core.registry.parsing import parse_policy_for
 
 if TYPE_CHECKING:
     from resolvekit.core.model.query import ResolutionContext
-    from resolvekit.core.model.result import ResolutionResult
+    from resolvekit.core.model.result import ReasonCode, ResolutionResult
     from resolvekit.core.parse.automaton import _RawHit
     from resolvekit.core.parse.detect import _LinkedSpan
     from resolvekit.core.parse.result import DroppedSpan
@@ -118,6 +118,7 @@ def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-
     ctx_cache: dict,
     include_nil: bool,
     policy: ParsePolicy | None = None,
+    failures: list[tuple[str, tuple[ReasonCode, ...]]] | None = None,
 ) -> _LinkedSpan | DroppedSpan:
     """Link one detected span to an entity via the resolution engine.
 
@@ -143,6 +144,8 @@ def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-
             with ``reason="below_threshold"``; when True, they return a
             ``_LinkedSpan`` with ``status=NO_MATCH``.
         policy: Policy already selected for this hit's pack, if available.
+        failures: Collects lookup failures, including those of a span that is
+            dropped after its lookup.
 
     Returns:
         ``_LinkedSpan`` on RESOLVED, AMBIGUOUS, or NIL (when ``include_nil``);
@@ -209,6 +212,8 @@ def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-
         hit.surface,
         context=ctx,
     )
+    if failures is not None:
+        _record_failures(hit.pack_id, result, failures)
 
     # Apply confidence_threshold override when supplied by caller.  The resolver
     # applies its built-in threshold; an explicit override enforces a stricter
@@ -221,6 +226,7 @@ def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-
     ):
         from resolvekit.core.model.result import ReasonCode, ResolutionResult
 
+        previous = result
         result = ResolutionResult(
             status=ResolutionStatus.NO_MATCH,
             confidence=result.confidence,
@@ -228,8 +234,8 @@ def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-
             reasons=(ReasonCode.BELOW_CONFIDENCE_THRESHOLD,),
             query_text=result.query_text,
         )
-        # Constructor drops PrivateAttr; re-attach None to signal demoted result.
-        result._explainer = None  # type: ignore[assignment]  # intentional clear
+        # Keep pack failures from the normal decision through the demotion.
+        result._pack_failures = previous._pack_failures
 
     # Map result to _LinkedSpan or DroppedSpan.
     if result.status == ResolutionStatus.NO_MATCH:
@@ -278,6 +284,20 @@ def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+def _record_failures(
+    pack_id: str,
+    result: ResolutionResult,
+    failures: list[tuple[str, tuple[ReasonCode, ...]]],
+) -> None:
+    from resolvekit.core.model.result import ReasonCode, ResolutionStatus
+
+    failures.extend(result._pack_failures)
+    if (
+        result.status is ResolutionStatus.ERROR and not result._pack_failures
+    ) or ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in result.reasons:
+        failures.append((pack_id, result.reasons))
 
 
 def _entity_types_from_ids(

@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from resolvekit.core.model.query import ResolutionContext
+    from resolvekit.core.model.result import ReasonCode
     from resolvekit.core.parse.link import ParseBackend
     from resolvekit.core.parse.result import DroppedSpan, ParsedEntity
 
@@ -42,6 +43,7 @@ def parse_one(
     confidence_threshold: float | None,
     include_nil: bool,
     row_idx: int | None = None,
+    failures: list[tuple[str, tuple[ReasonCode, ...]]] | None = None,
 ) -> tuple[list[ParsedEntity], list[DroppedSpan]]:
     """Detect, link, arbitrate, and assemble entities for one text.
 
@@ -75,6 +77,7 @@ def parse_one(
         ``(entities, dropped_spans)`` tuple.  ``entities`` is sorted by
         ``start`` offset; ``dropped_spans`` is in detection order.
     """
+    from resolvekit.core.model.result import ReasonCode
     from resolvekit.core.parse.automaton import build_or_get_automaton
     from resolvekit.core.parse.detect import arbitrate_cross_pack
     from resolvekit.core.parse.link import link_span
@@ -98,6 +101,8 @@ def parse_one(
         try:
             store = backend.store_for(pack_id)
         except (ValueError, AttributeError):
+            if failures is not None:
+                failures.append((pack_id, (ReasonCode.STORE_ERROR,)))
             continue
 
         policy = parse_policy_for(backend, pack_id)
@@ -134,6 +139,7 @@ def parse_one(
             ctx_cache=ctx_cache,
             include_nil=include_nil,
             policy=policies[hit.pack_id],
+            failures=failures,
         )
         if isinstance(outcome, DroppedSpan):
             dropped_spans.append(outcome)
