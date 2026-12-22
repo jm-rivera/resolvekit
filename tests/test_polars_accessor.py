@@ -373,7 +373,7 @@ def test_lazy_materialized_context_matches_multi_chunk_input(monkeypatch):
         assert calls == [["France", "Italy"] * 2]
 
 
-def test_lazy_callback_rejects_an_inherited_resolver(monkeypatch):
+def test_lazy_callback_resolves_in_a_forked_child(monkeypatch):
     import multiprocessing
 
     import resolvekit as rk
@@ -399,8 +399,7 @@ def test_lazy_callback_rejects_an_inherited_resolver(monkeypatch):
         assert callback(series).to_list() == ["FRA"]
 
         def child():
-            with pytest.raises(RuntimeError, match="Inherited resolver is closed"):
-                callback(series)
+            assert callback(series).to_list() == ["FRA"]
 
         process = multiprocessing.get_context("fork").Process(target=child)
         process.start()
