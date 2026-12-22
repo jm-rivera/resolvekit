@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -135,9 +136,13 @@ def _is_per_row_value(v: Any) -> bool:
 
 
 def _to_plain_list(v: Any) -> list[Any]:
-    """Materialize a per-row context value (list, Series, or ndarray) to a list."""
+    """Materialize a per-row context value (list, Series, or ndarray) to a list.
+
+    NumPy datetimes become ``date`` or ``datetime`` objects. Arrays may have
+    several dimensions, so that each row can hold a list-valued hint.
+    """
     if isinstance(v, list):
-        return v
+        return _convert_numpy_datetimes(v)
     try:
         import pandas as pd
 
@@ -153,16 +158,43 @@ def _to_plain_list(v: Any) -> list[Any]:
 
         if isinstance(v, pl.Series):
             return v.to_list()
+        if isinstance(v, pl.Expr):
+            raise TypeError("Polars context expressions require .resolvekit.resolve()")
     except ImportError:
         pass
     try:
         import numpy as np
 
         if isinstance(v, np.ndarray):
-            return v.tolist()
+            if v.ndim == 0:
+                raise ValueError("expected a per-row NumPy array; got a 0-d array")
+            if v.dtype.kind == "M":
+                return _numpy_datetimes_to_python(v)
+            return _convert_numpy_datetimes(v.tolist())
     except ImportError:
         pass
     return list(v)
+
+
+def _convert_numpy_datetimes(values: list[Any]) -> list[Any]:
+    """Return *values* with any ``np.datetime64`` items as Python objects."""
+    np = sys.modules.get("numpy")
+    if np is None or not any(isinstance(item, np.datetime64) for item in values):
+        return values
+    return [
+        _numpy_datetimes_to_python(item) if isinstance(item, np.datetime64) else item
+        for item in values
+    ]
+
+
+def _numpy_datetimes_to_python(value: Any) -> Any:
+    """Convert a ``datetime64`` scalar or array with ``tolist()``."""
+    import numpy as np
+
+    # Units finer than microseconds would otherwise come back as integers.
+    if np.datetime_data(value.dtype)[0] in {"ns", "ps", "fs", "as"}:
+        value = value.astype("datetime64[us]")
+    return value.tolist()
 
 
 @dataclass(frozen=True, slots=True)
@@ -188,10 +220,18 @@ def _capture_input(values: Any) -> _BulkInput:
     if kind == "polars":
         return _BulkInput(kind, raw.to_list(), name=raw.name)
     if kind == "numpy":
+        _validate_numpy_column(raw)
         return _BulkInput(kind, raw.tolist())
     if kind == "dict":
         return _BulkInput(kind, list(raw.values()), keys=list(raw))
     return _BulkInput(kind, list(raw))
+
+
+def _validate_numpy_column(values: Any) -> None:
+    if values.ndim != 1:
+        raise ValueError(
+            f"expected a one-dimensional NumPy array; got shape {values.shape}"
+        )
 
 
 def _assemble_native(
@@ -314,7 +354,8 @@ def _build_frame_native(
     if batch.kind == "pandas":
         import pandas as pd
 
-        frame = pd.DataFrame(columns, index=batch.index)
+        value_column = _pandas_values(columns["value"], batch.index)
+        frame = pd.DataFrame(columns | {"value": value_column}, index=batch.index)
         # Keep missing strings as None across pandas 2 and 3.
         for column, values in columns.items():
             if isinstance(frame[column].dtype, pd.StringDtype):
@@ -326,6 +367,22 @@ def _build_frame_native(
     if object_values or _polars_needs_object(columns["value"]):
         return pl.DataFrame(columns, schema_overrides={"value": pl.Object})
     return pl.DataFrame(columns)
+
+
+def _pandas_values(values: list[Any], index: Any) -> Any:
+    """Build a column with a numeric or boolean dtype only when it is lossless.
+
+    A null becomes NaN, which turns whole numbers into floats. Integers that a
+    float cannot hold exactly stay in an object column.
+    """
+    import pandas as pd
+
+    inferred = pd.Series(values, index=index)
+    if inferred.dtype.kind in "biuf" and all(
+        old == new or pd.isna(new) for old, new in zip(values, inferred, strict=True)
+    ):
+        return inferred
+    return pd.Series(values, index=index, dtype=object)
 
 
 def _polars_needs_object(values: Iterable[object]) -> bool:
@@ -359,7 +416,9 @@ def _build_native(values: list[Any], batch: _BulkInput) -> Any:
     if batch.kind == "numpy":
         import numpy as np
 
-        return np.array(values, dtype=object)
+        result = np.empty(len(values), dtype=object)
+        result[:] = values
+        return result
     if batch.kind == "tuple":
         return tuple(values)
     if batch.kind == "dict":

@@ -10,7 +10,6 @@ Verifies:
 from __future__ import annotations
 
 import sys
-from unittest.mock import patch
 
 import pytest
 
@@ -55,25 +54,6 @@ def test_accessor_available_after_import():
     # Should not raise; accessor object is constructed
     acc = s.resolvekit
     assert acc is not None
-
-
-# ---------------------------------------------------------------------------
-# resolve() method calls bulk dispatch
-# ---------------------------------------------------------------------------
-
-
-def test_accessor_resolve_calls_bulk_dispatch():
-    """resolve(to='iso3') should call _bulk_dispatch with to='iso3'."""
-    import resolvekit.pandas  # noqa: F401
-
-    with patch("resolvekit.core.api.bulk._bulk_dispatch") as mock_dispatch:
-        mock_dispatch.return_value = pd.Series(["USA"])
-        s = pd.Series(["US"])
-        s.resolvekit.resolve(to="iso3")
-        mock_dispatch.assert_called_once()
-        kwargs = mock_dispatch.call_args.kwargs
-        assert kwargs["to"] == "iso3"
-        assert "resolver" in kwargs
 
 
 # ---------------------------------------------------------------------------
@@ -188,3 +168,40 @@ def test_resolve_uses_scoped_resolver():
         with rk.override(countries):
             assert series.resolvekit.resolve(to="name").tolist() == ["France"]
         assert series.resolvekit.resolve(to="name").tolist() == [None]
+
+
+def test_accessor_preserves_raw_default_with_configured_output():
+    import resolvekit as rk
+    import resolvekit.pandas
+
+    with (
+        rk.Resolver.from_modules(
+            module_ids=["geo.countries"], default_to="iso3", warm=False
+        ) as resolver,
+        rk.override(resolver),
+    ):
+        result = pd.Series(["France"]).resolvekit.bulk()
+        assert result.source[0].entity_id == "country/FRA"
+
+
+def test_accessor_admits_the_whole_batch_before_close(monkeypatch):
+    import resolvekit as rk
+    import resolvekit.pandas
+
+    with (
+        rk.Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver,
+        rk.override(resolver),
+    ):
+        resolve_inner = resolver._resolve_inner
+
+        def close_on_first_row(text, **options):
+            if text == "France":
+                resolver.close()
+            return resolve_inner(text, **options)
+
+        monkeypatch.setattr(resolver, "_resolve_inner", close_on_first_row)
+        series = pd.Series(["France", "Italy"])
+        assert series.resolvekit.resolve(to="iso3").tolist() == ["FRA", "ITA"]
+        for later in (series, pd.Series(["Germany"]), series.iloc[:0]):
+            with pytest.raises(RuntimeError, match="Resolver has been closed"):
+                later.resolvekit.resolve(to="iso3", on_error="null")

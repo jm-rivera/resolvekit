@@ -248,3 +248,79 @@ def test_spec_warn_fires_when_all_resolved_values_are_none():
     user_warns = [w for w in caught if issubclass(w.category, UserWarning)]
     assert len(user_warns) == 1
     assert "wholly empty" in str(user_warns[0].message)
+
+
+def test_frame_pandas_preserves_exact_values_and_duplicate_index():
+    from resolvekit import Resolver
+
+    pd = pytest.importorskip("pandas")
+    large = 2**53 + 1
+    values = pd.Series(["Finch", None, True], index=[7, 7, 1], dtype=object)
+    with Resolver.from_records(
+        [{"label": "Finch", "number": large}],
+        name="label",
+        attrs=["number"],
+        cache=False,
+        warm=False,
+    ) as resolver:
+        frame = resolver.bulk(
+            values=values.iloc[:2], to="number", output="frame"
+        ).values
+        assert frame.index.equals(values.index[:2])
+        assert frame["value"].tolist() == [large, None]
+        retained = (
+            resolver.bulk(values=values, to="number", output="frame", on_error="keep")
+            .values["value"]
+            .tolist()
+        )
+        assert retained == [large, None, True]
+        assert retained[2] is True
+
+
+@pytest.mark.parametrize(
+    ("numbers", "dtype"),
+    [
+        ([1, 2], "int64"),
+        ([1, None], "float64"),
+        ([1.5, 2.0], "float64"),
+        ([True, False], "bool"),
+        ([2**53 + 1, 1], "int64"),
+        ([2**53 + 1, None], "object"),
+        ([2**53 + 1, 0.5], "object"),
+        ([2**70, 1], "object"),
+        ([True, None], "object"),
+        ([None, None], "object"),
+        (["1", "2"], "object"),
+    ],
+)
+def test_frame_pandas_uses_a_numeric_dtype_when_lossless(numbers, dtype):
+    from resolvekit.core.api.bulk.native import _pandas_values
+
+    pd = pytest.importorskip("pandas")
+    column = _pandas_values(numbers, pd.Index([7, 7]))
+    assert column.dtype == dtype
+    kept = [None if pd.isna(value) else value for value in column]
+    assert kept == numbers
+
+
+def test_bulk_numpy_rejects_inputs_that_are_not_columns():
+    from resolvekit import Resolver
+
+    np = pytest.importorskip("numpy")
+    with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver:
+        for values in (np.array("France"), np.array(840), np.array([["France"]])):
+            with pytest.raises(ValueError, match="one-dimensional"):
+                resolver.bulk(values=values, to="iso3", on_error="keep")
+
+
+def test_bulk_numpy_keeps_nested_values_in_single_cells():
+    from resolvekit import Resolver
+
+    np = pytest.importorskip("numpy")
+    with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver:
+        empty = resolver.bulk(values=np.array([], dtype=object), to="aliases")
+        assert empty.shape == (0,)
+        values = np.array(["France", "France"])
+        result = resolver.bulk(values=values, to="aliases")
+        assert result.shape == values.shape
+        assert result.tolist() == [resolver.resolve("France", to="aliases")] * 2

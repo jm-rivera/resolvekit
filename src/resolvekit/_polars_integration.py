@@ -79,10 +79,14 @@ def register() -> None:
                     ``languages``, ``attributes`` (pack-specific escape hatch), and
                     ``as_of``. An empty dict is treated as no context. Unknown keys raise
                     ``UnknownContextKeyError`` listing the valid keys.
-                    Dict values may be a ``pl.Expr`` or ``pl.Series`` for per-row context.
+                    Dict values may be a ``pl.Expr`` or a materialized column such as
+                    a ``pl.Series`` for per-row context. Expressions follow Polars
+                    broadcasting rules. Materialized columns must have the same
+                    length as the input batch. Use a column expression for grouped
+                    or windowed resolution.
                     The expression captures the domain list and top-level context
-                    entries at construction. Per-row lists become literals. Mutable
-                    objects inside scalar hints remain shared.
+                    entries at construction. It copies materialized columns. Mutable
+                    objects inside hints remain shared.
                 from_system: Force code-system for lookup.
                 not_found: ``"null"`` (default), ``"raise"``, or sentinel.
                 on_error: ``"raise"`` (default), ``"null"``, or ``"keep"``.
@@ -97,11 +101,12 @@ def register() -> None:
             """
             from resolvekit._convenience import _get_default
             from resolvekit.core.api._pivot import validate_scalar_pivot
-            from resolvekit.core.api.bulk import _bulk_dispatch
-            from resolvekit.core.api.bulk.native import _is_per_row_value
+            from resolvekit.core.api.bulk.native import (
+                _is_per_row_value,
+                _to_plain_list,
+            )
             from resolvekit.core.api.bulk.rows import _validate_row_policies
             from resolvekit.core.api.query.context import _validate_context_keys
-            from resolvekit.core.api.query.operation import Operation
 
             # Raise configuration errors directly, before Polars can wrap them.
             _validate_row_policies(on_error=on_error, on_ambiguous=on_ambiguous)
@@ -112,59 +117,60 @@ def register() -> None:
 
             # Capture bindings now. Country lookups and row validation stay
             # inside bulk dispatch at collection time.
-            fields: dict[str, pl.Expr] = {}
-            scalars: dict[str, Any] = {}
+            source = self._expr
+            fields: dict[str, str] = {}
+            bindings: dict[str, Any] = {}
             if isinstance(context, dict):
                 _validate_context_keys(context)
+                expressions: list[pl.Expr] = []
                 for key, value in context.items():
                     if isinstance(value, pl.Expr):
-                        expr = value
-                    elif isinstance(value, pl.Series):
-                        expr = pl.lit(value)
+                        field_name = f"__resolvekit_ctx_{key}"
+                        fields[key] = field_name
+                        expressions.append(value.alias(field_name))
                     elif _is_per_row_value(value):
-                        expr = pl.lit(pl.Series(values=list(value)))
+                        # A one-row Series must stay a column. Polars would
+                        # broadcast it if it were wrapped in a literal expression.
+                        bindings[key] = list(_to_plain_list(value))
                     else:
-                        scalars[key] = value
-                        continue
-                    fields[key] = expr.alias(f"__ctx_{key}")
-                context = scalars
-
-            source = self._expr
-            if fields:
-                source = pl.struct([self._expr.alias("__value__"), *fields.values()])
-
-            field_names = tuple(fields)
+                        bindings[key] = value
+                context = bindings
+                if expressions:
+                    # The struct takes the input's output name, renames
+                    # included, even when only the schema determines it.
+                    source = pl.struct([source, *expressions])
 
             def _apply(series: pl.Series) -> pl.Series:
-                values: pl.Series | list[Any] = series
+                values = series
                 batch_context = context
-                if field_names:
-                    columns = series.to_frame("__s").unnest("__s")
-                    values = columns["__value__"].to_list()
-                    batch_context = scalars.copy()
-                    for key in field_names:
-                        batch_context[key] = columns[f"__ctx_{key}"].to_list()
+                if fields:
+                    names = series.struct.fields
+                    if len(names) != len(fields) + 1:
+                        raise ValueError(
+                            "expression context requires a single input column"
+                        )
+                    values = series.struct.field(names[0])
+                    batch_context = bindings | {
+                        key: series.struct.field(name) for key, name in fields.items()
+                    }
 
-                with Operation(resolver):
-                    result = _bulk_dispatch(
-                        resolver=resolver,
-                        values=values,
-                        to=to,
-                        output="series",
-                        domain=domains,
-                        context=batch_context,
-                        from_system=from_system,
-                        not_found=not_found,
-                        on_error=on_error,
-                        on_ambiguous=on_ambiguous,
-                    )
-                vals = (
-                    result.to_list() if isinstance(result, pl.Series) else list(result)
+                result = resolver.bulk(
+                    values=values.to_list(),
+                    to=to,
+                    output="series",
+                    domain=domains,
+                    context=batch_context,
+                    from_system=from_system,
+                    not_found=not_found,
+                    on_error=on_error,
+                    on_ambiguous=on_ambiguous,
                 )
                 if on_error == "keep":
-                    vals = [None if value is None else str(value) for value in vals]
-                return pl.Series(values=vals, dtype=pl.String)
+                    result = [None if value is None else str(value) for value in result]
+                return pl.Series(values=result, dtype=pl.String)
 
+            # Keep the whole input, including a multi-chunk column under
+            # streaming collection, together for positional context columns.
             return source.map_batches(_apply, return_dtype=pl.String)
 
     _REGISTERED = True
