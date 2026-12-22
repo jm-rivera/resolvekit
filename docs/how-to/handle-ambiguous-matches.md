@@ -202,7 +202,7 @@ print(countries[ambiguous_mask].to_list())
 Switch to `on_ambiguous="raise"` if you want the job to fail fast on any ambiguous input, or `"best"` to accept the top candidate throughout.
 
 !!! warning "Heads up"
-    `"best"` in bulk commits to the top-ranked candidate for every ambiguous row, with no per-row review. Use `rk.resolve(value).candidates` to inspect a sample of ambiguous inputs before enabling `"best"` on data where entity accuracy matters.
+    `"best"` in bulk commits to the top-ranked candidate for every ambiguous row, with no per-row review. It still raises `AmbiguousResolutionError` for a row whose exact-match evidence is incomplete, because no candidate can be ranked first. Use `rk.resolve(value).candidates` to inspect a sample of ambiguous inputs before enabling `"best"` on data where entity accuracy matters.
 
 ## Next
 

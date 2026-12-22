@@ -13,7 +13,7 @@ from contextlib import ExitStack
 from typing import TYPE_CHECKING, Any, Literal
 
 from resolvekit.capabilities import Capability, DefaultMatching
-from resolvekit.capabilities._compiler import compile_capabilities
+from resolvekit.capabilities._compiler import compile_capabilities, freeze_capabilities
 from resolvekit.core.engine import (
     AutoRouter,
     ExplicitRouter,
@@ -113,13 +113,18 @@ def _build_resolver_from_paths(
         factories = _factories(domains)
         if prepare_overlays is not None:
             prepare_overlays({key: domains[key] for key in factories}, overlay_packs)
-        selection = tuple(capabilities)
+        selection = freeze_capabilities(capabilities)
         compiled = compile_capabilities(
             selection,
             _domain_availability(domains, factories),
             legacy_threshold=confidence_threshold,
         )
         artifacts: list[ArtifactUse] = []
+        source_cleanup = (
+            cleanup.enter_context(ExitStack())
+            if any(plan.sources for plan in compiled.plans.values())
+            else None
+        )
         available_packs, pack_profiles, pack_normalizers_for_merge = (
             _create_pack_instances(
                 domains,
@@ -129,6 +134,7 @@ def _build_resolver_from_paths(
                 # when no pack accepts it.
                 apply_threshold=confidence_threshold is None,
                 artifacts=artifacts,
+                source_cleanup=source_cleanup,
             )
         )
 
@@ -168,6 +174,7 @@ def _build_resolver_from_paths(
             router=router,
             packs=available_packs,
             stores=stores,
+            source_cleanup=source_cleanup,
             trace_sink=trace_sink,
             pack_normalizers=pack_normalizers,
             pack_code_normalizers=pack_normalizers_for_merge,

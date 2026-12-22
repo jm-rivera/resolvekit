@@ -8,15 +8,20 @@ from resolvekit.core.catalogue.identity import fingerprint
 from resolvekit.core.catalogue.snapshot import Snapshot
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
+    from resolvekit.capabilities import SourceCapability
     from resolvekit.core.api.resolver import Resolver
 
 __all__ = ["Snapshot", "fingerprint", "open_bundle"]
 
 
 def open_bundle(
-    cls: type[Resolver], path: str | Path, *, extensions: object = None
+    cls: type[Resolver],
+    path: str | Path,
+    *,
+    extensions: Sequence[SourceCapability] | None = None,
 ) -> Resolver:
     """Open a verified portable bundle without discovery or downloads."""
     from resolvekit.core.catalogue.bundle import open_bundle as _open_bundle

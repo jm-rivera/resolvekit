@@ -154,6 +154,8 @@ def grade_observation(  # noqa: PLR0911
 ) -> tuple[bool | None, str]:
     if observed.status is Status.ERROR:
         return None, "resolution error"
+    if ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in observed.reasons:
+        return None, "exact-match evidence is incomplete"
     if observed.pack_failures and observed.status is Status.NO_MATCH:
         return None, "pack failure prevents verification of a genuine abstention"
     if expected.kind != observed.status.value:

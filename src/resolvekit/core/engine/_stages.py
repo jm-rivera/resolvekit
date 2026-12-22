@@ -52,12 +52,13 @@ def run_primary_sources(
     budget: int,
     config: PipelineConfig | None,
     deadline: float | None = None,
-) -> None:
+) -> bool:
     """Run sources that don't need existing candidates.
 
     Accumulates evidence into ``all_evidence`` (modified in place).  Skips reranker
     sources (``requires_existing_candidates=True``), applies the fuzzy-skip guard,
-    and honours generation-phase stop conditions.
+    and honours generation-phase stop conditions. Returns whether relevant
+    sources could not enumerate all eligible evidence.
 
     Args:
         query: The resolution query.
@@ -70,6 +71,7 @@ def run_primary_sources(
         config: PipelineConfig instance (or None) for stop-condition evaluation.
         deadline: Absolute monotonic deadline; source is skipped if exceeded.
     """
+    incomplete = False
     for source in sources:
         if deadline is not None and time.monotonic() >= deadline:
             break
@@ -87,10 +89,12 @@ def run_primary_sources(
         )
         evidence_list = source.generate(ctx)
 
+        incomplete |= ctx.incomplete
         accumulate_evidence(evidence_list, all_evidence)
 
         if should_stop_generation(source.name, all_evidence, config=config):
             break
+    return incomplete
 
 
 def should_skip_source(

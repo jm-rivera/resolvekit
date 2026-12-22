@@ -378,7 +378,10 @@ class TestPandasAccessorPerRowContext:
 
         with (
             patch("resolvekit.core.api.bulk._bulk_dispatch") as mock_dispatch,
-            patch("resolvekit._convenience._get_default", return_value=MagicMock()),
+            patch(
+                "resolvekit._convenience._get_default",
+                return_value=MagicMock(_closed=False),
+            ),
         ):
             mock_dispatch.return_value = pd.Series(["city/PAR_FR", "city/PAR_TX"])
             s = pd.Series(["Paris", "Paris"])
@@ -395,7 +398,10 @@ class TestPandasAccessorPerRowContext:
 
         with (
             patch("resolvekit.core.api.bulk._bulk_dispatch") as mock_dispatch,
-            patch("resolvekit._convenience._get_default", return_value=MagicMock()),
+            patch(
+                "resolvekit._convenience._get_default",
+                return_value=MagicMock(_closed=False),
+            ),
         ):
             mock_dispatch.return_value = pd.Series(["city/PAR_FR"])
             s = pd.Series(["Paris"])
@@ -418,7 +424,7 @@ class TestPolarsAccessorPerRowContext:
     def test_resolve_context_kwarg_accepted(self) -> None:
         import resolvekit.polars  # noqa: F401
 
-        mock_resolver = MagicMock()
+        mock_resolver = MagicMock(_closed=False)
         mock_resolver.code_systems.return_value = {"iso3"}
         mock_resolver._runner.available_packs = frozenset()
 
@@ -439,7 +445,7 @@ class TestPolarsAccessorPerRowContext:
     def test_per_row_polars_series_context(self) -> None:
         import resolvekit.polars  # noqa: F401
 
-        mock_resolver = MagicMock()
+        mock_resolver = MagicMock(_closed=False)
         mock_resolver.code_systems.return_value = {"iso3"}
         mock_resolver._runner.available_packs = frozenset()
 

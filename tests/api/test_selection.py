@@ -1,6 +1,8 @@
 """Private catalogue lifetime is shared, runtime state is not."""
 
+import multiprocessing
 import threading
+import warnings
 
 import pytest
 
@@ -35,7 +37,9 @@ def test_private_catalogue_lifetime(parent_first):
 
 
 @pytest.mark.parametrize("background", [True, False])
-def test_close_waits_for_private_store_warmup(monkeypatch, background):
+def test_close_defers_cleanup_until_private_store_warmup_finishes(
+    monkeypatch, background
+):
     resolver = Resolver.from_records(
         [{"name": "North"}], name="name", cache=False, warm=False
     )
@@ -46,6 +50,14 @@ def test_close_waits_for_private_store_warmup(monkeypatch, background):
         started.set()
         finish.wait(5)
 
+    retired = threading.Event()
+    close_runtime = resolver._close_runtime
+
+    def close():
+        close_runtime()
+        retired.set()
+
+    monkeypatch.setattr(resolver, "_close_runtime", close)
     monkeypatch.setattr(resolver._runner, "warm", warm)
     if background:
         resolver._start_background_warmup()
@@ -55,11 +67,16 @@ def test_close_waits_for_private_store_warmup(monkeypatch, background):
     closer = threading.Thread(target=resolver.close)
     closer.start()
     try:
-        closer.join(0.05)
-        assert closer.is_alive() and path.is_dir()
+        closer.join(2)
+        assert not closer.is_alive()
+        assert path.is_dir()
+        assert not retired.is_set()
+        with pytest.raises(RuntimeError, match="closed"):
+            resolver.resolve("North")
     finally:
         finish.set()
         closer.join(5)
+    assert retired.wait(5)
     assert not path.exists()
 
 
@@ -101,19 +118,113 @@ def test_private_reopen_reserves_parent_data_before_open(monkeypatch):
     assert not path.exists()
 
 
-def test_inherited_close_does_not_consult_cache_or_delete_private_data(monkeypatch):
+@pytest.mark.skipif(
+    "fork" not in multiprocessing.get_all_start_methods(),
+    reason="needs the fork start method",
+)
+def test_child_queries_and_closes_an_inherited_resolver():
     resolver = Resolver.from_records(
         [{"name": "North"}], name="name", cache=False, warm=False
     )
-    assert resolver.resolve_id("North") == "custom/0"
     path = resolver._selection.bases[0].load_path
-    with monkeypatch.context() as child:
-        child.setattr(resolver, "_owner_pid", -1)
+    context = multiprocessing.get_context("fork")
+    results = context.SimpleQueue()
+
+    def child() -> None:
+        try:
+            resolver.warm()
+            found = resolver.resolve_id("North")
+            pools = [reader._pool for reader in resolver._readers]
+            resolver.close()
+            results.put((found, sum(len(pool._live) for pool in pools)))
+        except BaseException as exc:
+            results.put(repr(exc))
+
+    process = context.Process(target=child)
+    # Fork while another thread's operation holds the admission lock.
+    with resolver._call_lock, warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        process.start()
+    process.join(30)
+    if process.is_alive():
+        process.kill()
+        process.join()
+        pytest.fail("child process deadlocked")
+    assert results.get() == ("custom/0", 0)
+    assert path.is_dir()
+    assert resolver.resolve_id("North") == "custom/0"
+    resolver.close()
+    assert not path.exists()
+
+
+def test_draining_pool_opens_spare_connections_but_never_waits():
+    import sqlite3
+
+    from resolvekit.core.store._sqlite_pool import SQLitePool
+
+    pool = SQLitePool(1, lambda: sqlite3.connect(":memory:"))
+    pool._reset_after_fork()
+    pool.stop_waiting()
+    lease = pool.acquire()
+    with pytest.raises(RuntimeError, match="closed"):
+        pool.acquire()
+    pool.release(lease)
+    pool.close()
+
+
+def test_close_cancels_wait_for_sole_connection_and_drains_iterator(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from contextlib import closing
+
+    from resolvekit.core.store.sqlite import SQLiteTuning
+
+    with Resolver.from_records(
+        [{"name": "North", "sku": "CF17"}, {"name": "South", "sku": "BW20"}],
+        name="name",
+        codes=["sku"],
+        cache=False,
+        warm=False,
+        sqlite_tuning=SQLiteTuning(pool_size=1),
+    ) as resolver:
+        path = resolver._selection.bases[0].load_path
+        store = resolver.store_for_domain("custom")
+        waiting = threading.Event()
+        condition = store._pool._available
+        original_wait = condition.wait
+
+        def notify_wait(timeout=None):
+            waiting.set()
+            return original_wait(timeout)
+
+        monkeypatch.setattr(condition, "wait", notify_wait)
+        with ThreadPoolExecutor(1) as pool, closing(store.iter_names()) as names:
+            next(names)
+            pending = pool.submit(
+                resolver.bulk, values=["CF17"], from_system="sku", to="name"
+            )
+            assert waiting.wait(5)
+            resolver.close()
+            with pytest.raises(RuntimeError, match="closed"):
+                pending.result(timeout=5)
+            assert path.is_dir()
+            next(names)
+        assert not path.exists()
+
+
+def test_close_releases_private_store_even_if_cache_eviction_fails(monkeypatch):
+    from resolvekit.core.parse import automaton
+
+    resolver = Resolver.from_records(
+        [{"name": "North"}], name="name", cache=False, warm=False
+    )
+    path = resolver._selection.bases[0].load_path
+
+    def fail(store):
+        raise RuntimeError("eviction failed")
+
+    monkeypatch.setattr(automaton, "invalidate", fail)
+    with pytest.raises(RuntimeError, match="eviction failed"):
         resolver.close()
-        with pytest.raises(RuntimeError, match="closed"):
-            resolver.resolve_id("North")
-        assert path.is_dir()
-    resolver._runner.close()
     assert not path.exists()
 
 

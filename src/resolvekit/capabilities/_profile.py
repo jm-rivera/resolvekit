@@ -5,7 +5,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
+
+if TYPE_CHECKING:
+    from resolvekit.capabilities._source import EvidenceRole
 
 type Availability = Literal[
     "available", "unavailable", "conditional", "unknown", "partial"
@@ -24,6 +27,16 @@ class Feature:
 
 
 @dataclass(frozen=True, slots=True)
+class SourceProfile:
+    """Identity, evidence role and availability of one declared source."""
+
+    id: str
+    version: str
+    provides: EvidenceRole
+    feature: Feature
+
+
+@dataclass(frozen=True, slots=True)
 class DomainProfile:
     """Matching and decision behavior for one active domain."""
 
@@ -38,6 +51,7 @@ class DomainProfile:
     threshold_scope: str = "Ordinary decision after any pack early-accept rules"
     score_basis: str = "unknown"
     early_accept: str | None = None
+    sources: tuple[SourceProfile, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

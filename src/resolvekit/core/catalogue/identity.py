@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import platform
 import sqlite3
 import sys
@@ -185,8 +184,6 @@ def _store_identity(resolver: Resolver) -> list[str]:
 
 def fingerprint(resolver: Resolver) -> str:
     """Verify live data generations, then identify the resulting resolver."""
-    if resolver._owner_pid != os.getpid():
-        raise FingerprintError("Open a new resolver after fork to verify its identity")
     if resolver._closed:
         raise FingerprintError("Cannot identify a closed resolver")
     selection = resolver._selection
@@ -195,6 +192,9 @@ def fingerprint(resolver: Resolver) -> str:
         raise FingerprintError(
             "Cannot identify a resolver opened from an injected runner"
         )
+    if compiled.opaque_sources:
+        names = ", ".join(compiled.opaque_sources)
+        raise FingerprintError(f"Cannot identify opaque source bindings: {names}")
     try:
         _verify_resolver_type(resolver)
         for pack in selection.packs:

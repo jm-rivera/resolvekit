@@ -60,10 +60,6 @@ class Snapshot:
         """Privately retain the data and options of a live resolver."""
         from resolvekit.core.api.loading.selection import SharedDirectory
 
-        if resolver._owner_pid != os.getpid():
-            raise FingerprintError(
-                "Open a new resolver after fork to capture a snapshot"
-            )
         with resolver._reserve_files() as cleanup:
             identity = fingerprint(resolver)
             options = resolver._open_options()

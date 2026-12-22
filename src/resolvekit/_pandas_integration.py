@@ -143,18 +143,21 @@ def register() -> None:
             """
             from resolvekit._convenience import _get_default
             from resolvekit.core.api.bulk import _bulk_dispatch
+            from resolvekit.core.api.query.operation import Operation
 
-            return _bulk_dispatch(
-                resolver=_get_default(),
-                values=self._series,
-                to=to,
-                output=output,
-                domain=domain,
-                context=context,
-                from_system=from_system,
-                not_found=not_found,
-                on_error=on_error,
-                on_ambiguous=on_ambiguous,
-            )
+            resolver = _get_default()
+            with Operation(resolver):
+                return _bulk_dispatch(
+                    resolver=resolver,
+                    values=self._series,
+                    to=to,
+                    output=output,
+                    domain=domain,
+                    context=context,
+                    from_system=from_system,
+                    not_found=not_found,
+                    on_error=on_error,
+                    on_ambiguous=on_ambiguous,
+                )
 
     _REGISTERED = True

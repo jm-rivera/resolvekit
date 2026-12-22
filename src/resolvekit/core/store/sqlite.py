@@ -293,6 +293,10 @@ class SQLiteEntityStore(EntityStore):
         user = self._user_store()
         return [] if user is None else user.lookup_name_exact(value_norm, name_kinds)
 
+    def stop_waiting(self) -> None:
+        """Wake callers blocked behind a borrowed connection during shutdown."""
+        self._pool.stop_waiting()
+
     def on_drained(self, release: Callable[[], None]) -> None:
         """Attach cleanup before publishing this store to readers."""
         self._pool.call_on_drained(release)

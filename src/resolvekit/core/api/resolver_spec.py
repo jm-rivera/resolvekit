@@ -19,6 +19,8 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
+    GetJsonSchemaHandler,
+    GetPydanticSchema,
     SerializationInfo,
     SerializerFunctionWrapHandler,
     StrictBool,
@@ -99,13 +101,14 @@ def _source_schema(
     return {"properties": properties, "required": list(required)}
 
 
-def _spec_schema(schema: dict[str, Any]) -> None:
-    from resolvekit.capabilities._wire import capabilities_json_schema
+def _capabilities_schema(_schema: Any, handler: GetJsonSchemaHandler) -> dict[str, Any]:
+    from resolvekit.capabilities._wire import WIRE
 
-    schema["properties"]["capabilities"] = {
-        **capabilities_json_schema(),
-        "minItems": 1,
-    }
+    return handler(WIRE.core_schema)
+
+
+def _spec_schema(schema: dict[str, Any]) -> None:
+    schema["properties"]["capabilities"].pop("default", None)
     schema["required"] = ["source"]
     schema["oneOf"] = [
         _source_schema("auto", optional=("domains",)),
@@ -172,7 +175,8 @@ class ResolverSpec(BaseModel):
         default=None, strict=True, gt=0, allow_inf_nan=False
     )
     capabilities: Annotated[
-        tuple[Capability, ...] | None, WithJsonSchema({"type": "array"})
+        tuple[Capability, ...] | None,
+        GetPydanticSchema(get_pydantic_json_schema=_capabilities_schema),
     ] = None
     default_to: NonBlankText | OrderedText | None = None
     on_missing: OnMissing = "auto"
@@ -260,7 +264,7 @@ class ResolverSpec(BaseModel):
             raise ValueError(f"unsupported ResolverSpec version {value!r}; expected 1")
         return value
 
-    @field_validator("capabilities", mode="before")
+    @field_validator("capabilities", mode="plain")
     @classmethod
     def _validate_capabilities(cls, value: object) -> tuple[Capability, ...] | None:
         if value is None:
@@ -326,9 +330,7 @@ class ResolverSpec(BaseModel):
         return self
 
     @field_serializer("capabilities", when_used="unless-none")
-    def _encode_capabilities(
-        self, value: tuple[Capability, ...]
-    ) -> list[dict[str, object]]:
+    def _encode_capabilities(self, value: tuple[Capability, ...]):
         from resolvekit.capabilities._wire import encode_capabilities
 
         return encode_capabilities(value)

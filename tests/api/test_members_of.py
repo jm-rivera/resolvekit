@@ -238,3 +238,7 @@ def test_augment_france_alias_preserves_eu_membership(geo_resolver) -> None:
         assert augmented.known_groups() == groups
         assert augmented.members_of("EU", as_of=as_of) == members
         assert augmented.is_member("France", "EU", as_of=as_of)
+
+
+def test_membership_coerces_numeric_codes_like_scalar_lookup(geo_resolver):
+    assert geo_resolver.is_member(840, "European Union") is False

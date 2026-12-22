@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from contextlib import ExitStack
+
 from resolvekit.capabilities import ExactMatching, FullTextSearch, FuzzyMatching
 from resolvekit.capabilities._compiler import DomainPlan
 from resolvekit.core.engine import (
@@ -26,6 +28,7 @@ from resolvekit.packs.custom.sources import (
     CustomFuzzyRetrievalSource,
     CustomFuzzySource,
 )
+from resolvekit.packs.custom.sources.declared import CompleteExactSource, bind_sources
 
 # Custom normalization profile: standard NFKC + casefold + whitespace collapse.
 # No punctuation stripping (user data may have meaningful punctuation like
@@ -79,9 +82,22 @@ class GenericPack:
         model_path: str | None = None,
         *,
         plan: DomainPlan | None = None,
+        cleanup: ExitStack | None = None,
     ) -> None:
         self._sources: list[CandidateSource] = []
-        if plan is None or plan.includes(ExactMatching):
+        use_exact = plan is None or plan.includes(ExactMatching)
+        if plan is not None and plan.sources:
+            bound = bind_sources(plan.sources, cleanup)
+            if use_exact:
+                bound["exact_code"].insert(
+                    0, CompleteExactSource(CustomExactCodeSource(), "exact_code")
+                )
+                bound["exact_name"].insert(
+                    0, CompleteExactSource(CustomExactNameSource(), "exact_name")
+                )
+            self._sources.extend(bound["exact_code"])
+            self._sources.extend(bound["exact_name"])
+        elif use_exact:
             self._sources.extend((CustomExactCodeSource(), CustomExactNameSource()))
         if plan is None or plan.includes(FullTextSearch):
             self._sources.append(CustomFTSSource())

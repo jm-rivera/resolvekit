@@ -2,6 +2,7 @@
 
 from resolvekit.capabilities._declarations import (
     Capability,
+    CompositeCapability,
     ConfidenceThreshold,
     DefaultMatching,
     ExactMatching,
@@ -10,9 +11,11 @@ from resolvekit.capabilities._declarations import (
     FuzzyMatching,
 )
 from resolvekit.capabilities._profile import DomainProfile, Feature, ResolverProfile
+from resolvekit.capabilities._source import SourceCapability
 
 __all__ = [
     "Capability",
+    "CompositeCapability",
     "ConfidenceThreshold",
     "DefaultMatching",
     "DomainProfile",
@@ -22,4 +25,5 @@ __all__ = [
     "FullTextSearch",
     "FuzzyMatching",
     "ResolverProfile",
+    "SourceCapability",
 ]

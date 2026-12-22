@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import time
 import traceback
 from collections.abc import Iterator
@@ -11,9 +10,10 @@ from functools import cached_property
 from itertools import islice
 from typing import TYPE_CHECKING, Final, Literal
 
-if TYPE_CHECKING:
-    from resolvekit.core.engine.suggest_rank import SuggestCandidate
+from resolvekit.core._retrieval_health import record_retrieval_failure
 
+if TYPE_CHECKING:
+    from contextlib import ExitStack
 from resolvekit.core.engine.interfaces import (
     _TIMEOUT_RESULT,
     ConfidenceBand,
@@ -21,6 +21,7 @@ from resolvekit.core.engine.interfaces import (
 )
 from resolvekit.core.engine.router import Router
 from resolvekit.core.engine.runner import PipelineRunner
+from resolvekit.core.engine.suggest_rank import SuggestCandidate
 from resolvekit.core.engine.tier_utils import match_tier_rank
 from resolvekit.core.explain import NullTraceSink, TraceSink
 from resolvekit.core.explain.events import EventType, TraceEvent
@@ -71,6 +72,7 @@ class MultiPackRunner:
         budget_per_pack: int = 20,
         pack_normalizers: dict[str, TextNormalizer] | None = None,
         pack_code_normalizers: dict[str, Normalizer] | None = None,
+        source_cleanup: ExitStack | None = None,
     ) -> None:
         """Initialize MultiPackRunner.
 
@@ -78,6 +80,7 @@ class MultiPackRunner:
             router: Router to determine which packs to query
             packs: Mapping of pack_id to DomainPack instances
             stores: Mapping of pack_id to EntityStore instances
+            source_cleanup: Owned callbacks for application source instances.
             trace_sink: Optional trace sink for event collection
             budget_per_pack: Maximum candidates per pack (default: 20)
             pack_normalizers: Per-pack text normalizers for domain-specific normalization
@@ -154,6 +157,7 @@ class MultiPackRunner:
             all_country_scoped_type_prefixes
         )
         self._view = StoreView(list(self._stores.items()))
+        self._source_cleanup = source_cleanup
 
     def warm(self) -> None:
         """Eagerly build all lazily-constructed source indexes across every pack runner."""
@@ -161,9 +165,13 @@ class MultiPackRunner:
             runner.warm()
 
     def close(self) -> None:
-        """Close all stores owned by this runner."""
-        for store in self._stores.values():
-            store.close()
+        """Release application sources while their stores are still available."""
+        try:
+            if self._source_cleanup is not None:
+                self._source_cleanup.close()
+        finally:
+            for store in self._stores.values():
+                store.close()
 
     def apply_confidence_threshold(self, *, threshold: float) -> bool:
         """Set confidence_threshold on all sub-runner decision policies that support one.
@@ -546,10 +554,14 @@ class MultiPackRunner:
             # normalizer is registered (mirrors the resolve loop).
             pack_query_norm = query_norm
             if pack_id in self._pack_normalizers:
-                with contextlib.suppress(Exception):
+                try:
                     pack_query_norm = self._pack_normalizers[pack_id].normalize(
                         query_norm
                     )
+                except NormalizationError:
+                    pass
+                except Exception:
+                    record_retrieval_failure()
 
             pack_cands = runner.suggest_prefix(
                 query_norm=pack_query_norm,
@@ -627,6 +639,21 @@ class MultiPackRunner:
                 None,
             )
 
+        if any(r.status is not ResolutionStatus.ERROR for r in results.values()):
+            # A failed exact source counts as incomplete evidence, like one
+            # that reports a truncated answer.
+            results = {
+                pack_id: r.model_copy(
+                    update={
+                        "status": ResolutionStatus.AMBIGUOUS,
+                        "reasons": (ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE,),
+                    }
+                )
+                if r._exact_source_failed
+                else r
+                for pack_id, r in results.items()
+            }
+
         successful_results = self._filter_successful_results(results, trace)
 
         # If all packs failed, return first error
@@ -690,6 +717,10 @@ class MultiPackRunner:
         Returns:
             Tuple of (best result or AMBIGUOUS, winning pack_id or None)
         """
+        incomplete = self._merge_incomplete_evidence(successful_results, context)
+        if incomplete is not None:
+            return incomplete, None
+
         resolved_results = [
             (pack_id, r)
             for pack_id, r in successful_results.items()
@@ -750,6 +781,36 @@ class MultiPackRunner:
             return result, pack_id
 
         return self._compare_resolved_results(resolved_results, context)
+
+    def _merge_incomplete_evidence(
+        self,
+        successful_results: dict[str, ResolutionResult],
+        context: ResolutionContext,
+    ) -> ResolutionResult | None:
+        """Keep incomplete evidence ambiguous across every contending pack."""
+        incomplete = [
+            (pack_id, result)
+            for pack_id, result in successful_results.items()
+            if ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in result.reasons
+        ]
+        if not incomplete:
+            return None
+        contenders = [
+            (pack_id, result)
+            for pack_id, result in successful_results.items()
+            if result.status in (ResolutionStatus.RESOLVED, ResolutionStatus.AMBIGUOUS)
+        ]
+        if len(contenders) == 1:
+            return incomplete[0][1]
+        merged = self._build_ambiguous_result(contenders, context)
+        return merged.model_copy(
+            update={
+                "reasons": (
+                    ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE,
+                    *merged.reasons,
+                )
+            }
+        )
 
     def _has_user_alias_hit(self, pack_id: str, candidate: CandidateSummary) -> bool:
         """Return whether *candidate* matched on an alias that is user data."""

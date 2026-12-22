@@ -101,6 +101,7 @@ def register() -> None:
             from resolvekit.core.api.bulk.native import _is_per_row_value
             from resolvekit.core.api.bulk.rows import _validate_row_policies
             from resolvekit.core.api.query.context import _validate_context_keys
+            from resolvekit.core.api.query.operation import Operation
 
             # Raise configuration errors directly, before Polars can wrap them.
             _validate_row_policies(on_error=on_error, on_ambiguous=on_ambiguous)
@@ -144,18 +145,19 @@ def register() -> None:
                     for key in field_names:
                         batch_context[key] = columns[f"__ctx_{key}"].to_list()
 
-                result = _bulk_dispatch(
-                    resolver=resolver,
-                    values=values,
-                    to=to,
-                    output="series",
-                    domain=domains,
-                    context=batch_context,
-                    from_system=from_system,
-                    not_found=not_found,
-                    on_error=on_error,
-                    on_ambiguous=on_ambiguous,
-                )
+                with Operation(resolver):
+                    result = _bulk_dispatch(
+                        resolver=resolver,
+                        values=values,
+                        to=to,
+                        output="series",
+                        domain=domains,
+                        context=batch_context,
+                        from_system=from_system,
+                        not_found=not_found,
+                        on_error=on_error,
+                        on_ambiguous=on_ambiguous,
+                    )
                 vals = (
                     result.to_list() if isinstance(result, pl.Series) else list(result)
                 )

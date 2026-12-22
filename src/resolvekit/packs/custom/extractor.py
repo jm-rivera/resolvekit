@@ -3,7 +3,7 @@
 from resolvekit.core.engine import FeatureExtractor
 from resolvekit.core.explain import TraceSink
 from resolvekit.core.explain.events import EventType, TraceEvent
-from resolvekit.core.model import Candidate, Query, ResolutionContext
+from resolvekit.core.model import Candidate, MatchTier, Query, ResolutionContext
 from resolvekit.core.store import EntityStore
 from resolvekit.packs.custom.features import CustomFeaturesV1
 
@@ -35,9 +35,13 @@ class CustomFeatureExtractor(FeatureExtractor):
         fts_bm25_norm = None
 
         for ev in candidate.sources:
-            if ev.source_name == "custom_exact_code":
+            if ev.match_tier == MatchTier.EXACT_CODE or (
+                ev.match_tier is None and ev.source_name == "custom_exact_code"
+            ):
                 exact_code_hit = True
-            elif ev.source_name == "custom_exact_name":
+            elif ev.match_tier == MatchTier.EXACT_NAME or (
+                ev.match_tier is None and ev.source_name == "custom_exact_name"
+            ):
                 exact_name_hit = True
             elif ev.source_name == "custom_fts":
                 fts_bm25_norm = ev.raw_score

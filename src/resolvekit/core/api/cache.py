@@ -78,6 +78,11 @@ class _QueryCache:
         self._hits = 0
         self._misses = 0
 
+    def reset_after_fork(self) -> None:
+        """Drop entries another thread may have been changing at the fork."""
+        self._lock = Lock()
+        self._entries.clear()
+
     def get_or_call(
         self,
         *,

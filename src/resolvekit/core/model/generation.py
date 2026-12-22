@@ -39,6 +39,12 @@ class GenerationContext:
     existing_candidates: list[Candidate] = field(default_factory=list)
     deadline: float | None = None
 
+    incomplete: bool = field(default=False, init=False)
+
+    def mark_incomplete(self) -> None:
+        """Report that some eligible evidence could not be enumerated."""
+        self.incomplete = True
+
     @property
     def text_norm(self) -> str:
         """Convenience accessor for normalized query text."""
