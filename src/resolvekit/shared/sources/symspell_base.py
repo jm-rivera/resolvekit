@@ -26,7 +26,7 @@ from resolvekit.core.catalogue.inputs import observed_artifact
 from resolvekit.core.config import get_cache_dir
 from resolvekit.core.datapack import ArtifactFile
 from resolvekit.core.engine import CandidateSource
-from resolvekit.core.explain import emit_candidates_generated
+from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
@@ -648,21 +648,19 @@ class SymSpellSource(CandidateSource):
         else:
             evidence = self._generate_fallback(text_norm, ctx.store, ctx.budget)
             if not evidence:
-                emit_candidates_generated(
+                emit_candidate_evidence(
                     ctx.trace,
                     self.name,
-                    0,
-                    entity_ids=[],
+                    (),
                     query=text_norm,
                     reason="no_symspell",
                 )
                 return []
 
-        emit_candidates_generated(
+        emit_candidate_evidence(
             ctx.trace,
             self.name,
-            len(evidence),
-            entity_ids=[e.entity_id for e in evidence],
+            evidence,
             query=text_norm,
         )
 

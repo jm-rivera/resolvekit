@@ -60,3 +60,60 @@ def test_bulk_resolves_each_typed_pair_once(
     assert calls == list(dict.fromkeys(typed_pairs))
     assert [row["value"] for row in result.values] == expected_ids
     assert [row.entity_id for row in result.source] == expected_ids
+
+
+def test_bulk_mixed_context_retains_types_and_canonical_deduplication(
+    resolver: Resolver, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    contexts = []
+
+    def resolve_row(
+        text: str, *, context: ResolutionContext, **options: Any
+    ) -> ResolutionResult:
+        contexts.append(context)
+        return ResolutionResult(
+            status=ResolutionStatus.RESOLVED, entity_id="country/FRA"
+        )
+
+    monkeypatch.setattr(resolver, "_resolve_inner", resolve_row)
+    results = resolver.bulk(
+        values=["France"] * 4,
+        context={"as_of": [0, False, "1970-01-01", 0], "languages": ("en",)},
+        output="record",
+        on_error="null",
+    )
+    assert [row.status for row in results.source] == [
+        ResolutionStatus.RESOLVED,
+        ResolutionStatus.ERROR,
+        ResolutionStatus.RESOLVED,
+        ResolutionStatus.RESOLVED,
+    ]
+    assert contexts == [
+        ResolutionContext.model_validate({"as_of": 0, "languages": ["en"]})
+    ]
+    assert results.source[0] is results.source[2] is results.source[3]
+
+
+def test_fixed_attributes_are_captured_once_per_bulk_call(
+    resolver: Resolver, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    attributes = {"scope": "before"}
+    captured = []
+
+    def resolve_row(
+        text: str, *, context: ResolutionContext, **options: Any
+    ) -> ResolutionResult:
+        captured.append(context.attributes["scope"])
+        attributes["scope"] = "after"
+        return ResolutionResult(
+            status=ResolutionStatus.RESOLVED, entity_id="country/FRA"
+        )
+
+    monkeypatch.setattr(resolver, "_resolve_inner", resolve_row)
+    resolver.bulk(
+        values=["France"] * 3,
+        context={"country": ["FR", "FR", "ES"], "attributes": attributes},
+        output="record",
+        on_error="raise",
+    )
+    assert captured == ["before", "before"]

@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict
 
 from resolvekit.core.engine import CandidateSource
 from resolvekit.core.engine.tier_utils import REASON_TO_MATCH_TIER
-from resolvekit.core.explain import emit_candidates_generated
+from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
@@ -136,11 +136,10 @@ class GeoExactCodeSource(CandidateSource):
         # lowercase short alpha, and punctuation-noise tokens unless the
         # caller passed a geo entity_type hint.
         if short_input_blocked(raw_text, norm_text, ctx.context):
-            emit_candidates_generated(
+            emit_candidate_evidence(
                 ctx.trace,
                 self.name,
-                0,
-                entity_ids=[],
+                (),
                 query=norm_text,
             )
             return evidence
@@ -197,11 +196,10 @@ class GeoExactCodeSource(CandidateSource):
                 match_tier=REASON_TO_MATCH_TIER.get(self.reason_code),
             )
 
-        emit_candidates_generated(
+        emit_candidate_evidence(
             ctx.trace,
             self.name,
-            len(evidence),
-            entity_ids=[e.entity_id for e in evidence],
+            evidence,
             query=norm_text,
         )
         return evidence

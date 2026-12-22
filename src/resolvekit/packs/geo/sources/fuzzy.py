@@ -5,7 +5,7 @@ import time
 from rapidfuzz import fuzz
 
 from resolvekit.core.engine.tier_utils import REASON_TO_MATCH_TIER
-from resolvekit.core.explain import emit_candidates_generated
+from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import CandidateEvidence, GenerationContext
 from resolvekit.packs.geo.sources._short_input import short_input_blocked
 from resolvekit.shared.sources import FuzzySource
@@ -122,11 +122,10 @@ class GeoFuzzySource(FuzzySource):
                 )
             )
 
-        emit_candidates_generated(
+        emit_candidate_evidence(
             ctx.trace,
             self.name,
-            len(evidence),
-            entity_ids=[e.entity_id for e in evidence],
+            evidence,
         )
 
         return evidence

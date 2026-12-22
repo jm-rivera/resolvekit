@@ -4,7 +4,7 @@ from typing import override
 
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
 from resolvekit.core.explain import TraceSink
-from resolvekit.core.explain.events import EventType, TraceEvent
+from resolvekit.core.explain.helpers import emit_decision
 from resolvekit.core.model import (
     Candidate,
     MatchTier,
@@ -122,11 +122,7 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
                 candidates=self._make_summaries(ranked),
                 reasons=(ReasonCode.AMBIGUOUS_LOW_GAP,),
             )
-            trace.emit(
-                TraceEvent(
-                    event_type=EventType.DECIDED, data={"status": result.status.value}
-                )
-            )
+            emit_decision(trace, result.status)
             return result
         return super().decide(query, context, candidates, trace)
 

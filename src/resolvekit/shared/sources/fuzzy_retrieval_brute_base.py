@@ -33,7 +33,7 @@ from resolvekit.core.engine.suggest_rank import (
     collect_fuzzy_names,
     fuzzy_candidates,
 )
-from resolvekit.core.explain import emit_candidates_generated
+from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
@@ -298,11 +298,10 @@ class FuzzyRetrievalBruteSource(CandidateSource):
                 ctx.text_norm,
                 exc,
             )
-            emit_candidates_generated(
+            emit_candidate_evidence(
                 ctx.trace,
                 self._name,
-                0,
-                entity_ids=[],
+                (),
                 query=ctx.text_norm,
                 reason="error",
             )
@@ -351,11 +350,10 @@ class FuzzyRetrievalBruteSource(CandidateSource):
             choices = self._choices_cache
         if names is None or choices is None:
             # A completed build with no cached list exceeded the size cap.
-            emit_candidates_generated(
+            emit_candidate_evidence(
                 ctx.trace,
                 self._name,
-                0,
-                entity_ids=[],
+                (),
                 query=query_norm,
                 reason="cap_exceeded" if self._built else "no_names",
             )
@@ -371,11 +369,10 @@ class FuzzyRetrievalBruteSource(CandidateSource):
         )
 
         if not raw:
-            emit_candidates_generated(
+            emit_candidate_evidence(
                 ctx.trace,
                 self._name,
-                0,
-                entity_ids=[],
+                (),
                 query=query_norm,
             )
             return []
@@ -410,11 +407,10 @@ class FuzzyRetrievalBruteSource(CandidateSource):
                 )
             )
 
-        emit_candidates_generated(
+        emit_candidate_evidence(
             ctx.trace,
             self._name,
-            len(evidence),
-            entity_ids=[e.entity_id for e in evidence],
+            evidence,
             query=query_norm,
         )
 

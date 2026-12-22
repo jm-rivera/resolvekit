@@ -1,9 +1,77 @@
-"""Trace emission helpers to reduce boilerplate."""
+"""Trace emission helpers that keep discarded payloads off the query path."""
 
-from typing import Any
+from __future__ import annotations
+
+import traceback
+from typing import TYPE_CHECKING, Any
 
 from resolvekit.core.explain.events import EventType, TraceEvent
-from resolvekit.core.explain.sink import TraceSink
+from resolvekit.core.explain.sink import NullTraceSink, TraceSink
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from resolvekit.core.model.candidate import CandidateEvidence
+    from resolvekit.core.model.result import ReasonCode, ResolutionStatus
+
+
+def trace_enabled(trace: TraceSink) -> bool:
+    """Only the built-in discard sink guarantees that no one observes events."""
+    return type(trace) is not NullTraceSink
+
+
+def emit_decision(
+    trace: TraceSink,
+    status: ResolutionStatus,
+    *,
+    reason: ReasonCode | None = None,
+    trigger: str | None = None,
+) -> None:
+    """Emit the status and any branch-specific decision metadata."""
+    if not trace_enabled(trace):
+        return
+    data = {"status": status.value}
+    if reason is not None:
+        data["reason"] = reason.value
+    if trigger is not None:
+        data["trigger"] = trigger
+    trace.emit(TraceEvent(event_type=EventType.DECIDED, data=data))
+
+
+def emit_pipeline_error(trace: TraceSink, error: Exception) -> None:
+    """Capture a caught exception only when its diagnostic will be used."""
+    if not trace_enabled(trace):
+        return
+    trace.emit(
+        TraceEvent(
+            event_type=EventType.ERROR,
+            data={
+                "error": str(error),
+                "error_type": type(error).__name__,
+                "traceback": traceback.format_exc(),
+            },
+        )
+    )
+
+
+def emit_candidate_evidence(
+    trace: TraceSink,
+    source: str,
+    evidence: Sequence[CandidateEvidence],
+    *,
+    query: str | None = None,
+    **extra: Any,
+) -> None:
+    """Trace generated candidates without enumerating their IDs on the null sink."""
+    if trace_enabled(trace):
+        emit_candidates_generated(
+            trace,
+            source,
+            len(evidence),
+            entity_ids=[item.entity_id for item in evidence],
+            query=query,
+            **extra,
+        )
 
 
 def emit_candidates_generated(
@@ -25,6 +93,8 @@ def emit_candidates_generated(
         query: Optional normalized query text
         **extra: Additional data fields to include
     """
+    if not trace_enabled(trace):
+        return
     data: dict[str, Any] = {"count": count, **extra}
     if entity_ids is not None:
         data["entity_ids"] = entity_ids
@@ -54,6 +124,8 @@ def emit_constraint_applied(
         remaining: Number of candidates remaining after filter
         **extra: Additional data fields to include
     """
+    if not trace_enabled(trace):
+        return
     data: dict[str, Any] = {**extra}
     if checked is not None:
         data["checked"] = checked
@@ -80,6 +152,8 @@ def emit_features_extracted(
         entity_id: ID of the entity whose features were extracted
         **extra: Additional data fields to include
     """
+    if not trace_enabled(trace):
+        return
     trace.emit(
         TraceEvent(
             event_type=EventType.FEATURES_EXTRACTED,

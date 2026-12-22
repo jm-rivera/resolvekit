@@ -12,7 +12,7 @@ from typing import override
 from rapidfuzz import fuzz
 
 from resolvekit.core._retrieval_health import record_retrieval_failure
-from resolvekit.core.explain import emit_candidates_generated
+from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
@@ -72,11 +72,10 @@ class FuzzyRetrievalSource(SymSpellSource):
         self._ensure_built()
 
         if self._sym_spell is None:
-            emit_candidates_generated(
+            emit_candidate_evidence(
                 ctx.trace,
                 self.name,
-                0,
-                entity_ids=[],
+                (),
                 query=ctx.text_norm,
                 reason="no_symspell",
             )
@@ -97,11 +96,10 @@ class FuzzyRetrievalSource(SymSpellSource):
             )
             return []
 
-        emit_candidates_generated(
+        emit_candidate_evidence(
             ctx.trace,
             self.name,
-            len(evidence),
-            entity_ids=[e.entity_id for e in evidence],
+            evidence,
             query=ctx.text_norm,
         )
 

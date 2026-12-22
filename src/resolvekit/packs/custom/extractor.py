@@ -3,6 +3,7 @@
 from resolvekit.core.engine import FeatureExtractor
 from resolvekit.core.explain import TraceSink
 from resolvekit.core.explain.events import EventType, TraceEvent
+from resolvekit.core.explain.helpers import trace_enabled
 from resolvekit.core.model import Candidate, MatchTier, Query, ResolutionContext
 from resolvekit.core.store import EntityStore
 from resolvekit.packs.custom.features import CustomFeaturesV1
@@ -59,17 +60,18 @@ class CustomFeatureExtractor(FeatureExtractor):
             query_len=len(query.normalized.normalized),
         )
 
-        trace.emit(
-            TraceEvent(
-                event_type=EventType.FEATURES_EXTRACTED,
-                source="custom_feature_extractor",
-                data={
-                    "schema_version": self.schema_version,
-                    "entity_id": candidate.entity_id,
-                    "exact_code_hit": exact_code_hit,
-                    "exact_name_hit": exact_name_hit,
-                },
+        if trace_enabled(trace):
+            trace.emit(
+                TraceEvent(
+                    event_type=EventType.FEATURES_EXTRACTED,
+                    source="custom_feature_extractor",
+                    data={
+                        "schema_version": self.schema_version,
+                        "entity_id": candidate.entity_id,
+                        "exact_code_hit": exact_code_hit,
+                        "exact_name_hit": exact_name_hit,
+                    },
+                )
             )
-        )
 
         return features

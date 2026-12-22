@@ -2,6 +2,7 @@
 
 from resolvekit.core.engine import Constraint
 from resolvekit.core.explain import TraceSink, emit_constraint_applied
+from resolvekit.core.explain.helpers import trace_enabled
 from resolvekit.core.model import (
     Candidate,
     ConstraintOutcome,
@@ -69,11 +70,12 @@ class CountryRelevanceConstraint(Constraint):
                 )
             )
 
-        emit_constraint_applied(
-            trace,
-            self.name,
-            checked=len(candidates),
-            hint_countries=list(hint_countries),
-        )
+        if trace_enabled(trace):
+            emit_constraint_applied(
+                trace,
+                self.name,
+                checked=len(candidates),
+                hint_countries=list(hint_countries),
+            )
 
         return candidates  # Soft constraint - never filters

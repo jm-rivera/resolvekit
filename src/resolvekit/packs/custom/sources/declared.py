@@ -17,8 +17,9 @@ from resolvekit.capabilities._source import (
 )
 from resolvekit.core.engine import CandidateSource
 from resolvekit.core.engine.interfaces import ExactSourceError
-from resolvekit.core.explain import NullTraceSink, emit_candidates_generated
+from resolvekit.core.explain import NullTraceSink
 from resolvekit.core.explain.events import EventType, TraceEvent
+from resolvekit.core.explain.helpers import emit_candidate_evidence, trace_enabled
 from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
@@ -173,32 +174,33 @@ class CompleteExactSource(CandidateSource):
                         "Evidence references entities outside the active Custom store"
                     )
         except Exception as exc:
-            ctx.trace.emit(
-                TraceEvent(
-                    event_type=EventType.ERROR,
-                    source=self.name,
-                    data={"error_type": type(exc).__name__},
+            if trace_enabled(ctx.trace):
+                ctx.trace.emit(
+                    TraceEvent(
+                        event_type=EventType.ERROR,
+                        source=self.name,
+                        data={"error_type": type(exc).__name__},
+                    )
                 )
-            )
             raise ExactSourceError(
                 f"Source {self.name!r} failed to generate valid exact evidence"
             ) from exc
         incomplete = probe.incomplete or len(records) > ctx.budget
         if incomplete:
             ctx.mark_incomplete()
-        details = {}
-        if self._version is not None:
-            details["source_version"] = self._version
-        if incomplete:
-            details["reason"] = "incomplete_exact_evidence"
-        emit_candidates_generated(
-            ctx.trace,
-            self.name,
-            len(evidence),
-            entity_ids=[record.entity_id for record in evidence],
-            query=ctx.text_norm,
-            **details,
-        )
+        if trace_enabled(ctx.trace):
+            details = {}
+            if self._version is not None:
+                details["source_version"] = self._version
+            if incomplete:
+                details["reason"] = "incomplete_exact_evidence"
+            emit_candidate_evidence(
+                ctx.trace,
+                self.name,
+                evidence,
+                query=ctx.text_norm,
+                **details,
+            )
         return evidence
 
     def _bind_evidence(self, record: CandidateEvidence) -> CandidateEvidence:
