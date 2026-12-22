@@ -6,6 +6,7 @@ import gzip
 import hashlib
 import json
 import os
+import time
 from collections.abc import Generator
 from pathlib import Path
 from unittest.mock import patch
@@ -872,3 +873,176 @@ def test_published_generation_is_hashed_once_and_force_checks_it_again(
     repaired = download_module_data(remote_metadata, force=True)
     assert repaired != first
     assert (repaired / "entities.sqlite").read_bytes() == good
+
+
+@pytest.fixture()
+def fake_downloads(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Serve the fixture payloads without a network and record each fetch."""
+    fetched: list[str] = []
+
+    def fake_fetch(fetcher, fname, *, progressbar, processor):
+        fetched.append(fname)
+        path = fetcher.path / fname.removesuffix(".gz")
+        path.write_bytes(
+            b"fake symspell dictionary bytes"
+            if "symspell" in fname
+            else b"fake sqlite content for testing"
+        )
+        if processor is None:
+            path.chmod(0o600)  # As pooch leaves a file it does not decompress.
+        return str(path)
+
+    monkeypatch.setattr(pooch.Pooch, "fetch", fake_fetch)
+    return fetched
+
+
+def _with_specs(metadata: DataPackMetadata, **update: object) -> DataPackMetadata:
+    assert metadata.remote_artifacts
+    specs = {
+        role: spec.model_copy(update=update)
+        for role, spec in metadata.remote_artifacts.items()
+    }
+    return metadata.model_copy(update={"remote_artifacts": specs})
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX permissions")
+@pytest.mark.parametrize(
+    ("umask", "directory_mode", "file_mode"),
+    [(0o022, 0o755, 0o644), (0o027, 0o750, 0o640)],
+)
+@pytest.mark.parametrize("suffix", [".gz", ""])
+def test_published_files_follow_the_umask(
+    remote_metadata: DataPackMetadata,
+    fake_downloads: list[str],
+    umask: int,
+    directory_mode: int,
+    file_mode: int,
+    suffix: str,
+) -> None:
+    metadata = _with_specs(
+        remote_metadata, url=f"https://example.org/entities.sqlite{suffix}"
+    )
+    previous = os.umask(umask)
+    try:
+        published = download_module_data(metadata)
+    finally:
+        os.umask(previous)
+    cache = _module_cache_dir(metadata.module_id)
+    for path in (cache, *cache.rglob("*")):
+        expected = directory_mode if path.is_dir() else file_mode
+        assert path.stat().st_mode & 0o777 == expected, path
+    assert (published / "entities.sqlite").is_file()
+
+
+def test_metadata_only_release_reuses_cached_files(
+    remote_metadata_multi: DataPackMetadata, fake_downloads: list[str]
+) -> None:
+    published = download_module_data(remote_metadata_multi)
+    fake_downloads.clear()
+    moved = _with_specs(
+        remote_metadata_multi,
+        url="https://example.com/data-v2027.1/renamed.gz",
+        gz_sha256="0" * 64,
+        size_mb=1.0,
+    )
+    for metadata in (
+        moved,
+        remote_metadata_multi.model_copy(
+            update={
+                "description": "edited",
+                "data_version": "2027.1",
+                "build_timestamp": "2027-01-01T00:00:00Z",
+                "quality_metrics": {"entity_count": 1},
+            }
+        ),
+    ):
+        assert remote.cached_module_path(metadata) == published
+        assert download_module_data(metadata) == published
+    assert not fake_downloads
+
+
+def test_changed_files_are_not_served_from_the_cache(
+    remote_metadata_multi: DataPackMetadata, fake_downloads: list[str]
+) -> None:
+    published = download_module_data(remote_metadata_multi)
+    assert not is_cached(_with_specs(remote_metadata_multi, sha256="0" * 64))
+    assert not is_cached(
+        remote_metadata_multi.model_copy(update={"store_file": "other.sqlite"})
+    )
+    # Metadata that describes other files would misdirect a load by path.
+    remote_metadata_multi.model_copy(update={"store_file": "other.sqlite"}).to_file(
+        published / "metadata.json"
+    )
+    assert not is_cached(remote_metadata_multi)
+
+
+def test_published_path_opens_as_shipped_data_from_any_cache(
+    remote_metadata: DataPackMetadata,
+    fake_downloads: list[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from resolvekit.core.api.loading import store_builder
+
+    # tests/core runs with an empty manifest; list this module as it is shipped.
+    monkeypatch.setattr(
+        store_builder,
+        "get_canonical_manifest_paths",
+        lambda: {remote_metadata.module_id: tmp_path / "wheel"},
+    )
+    metadata = remote_metadata.model_copy(
+        update={"normalizer_version": NORMALIZER_VERSION}
+    )
+    published = download_module_data(metadata)
+    monkeypatch.setenv("RESOLVEKIT_OFFLINE", "1")
+    for cache in (tmp_path / "cache", tmp_path / "other-cache"):
+        monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(cache))
+        loaded = DataPackLoader().load(published)
+        assert loaded.base_path == published
+        assert store_builder._is_shipped(loaded)
+
+    # Outside its own cache there is no second copy to fall back to.
+    (published / "entities.sqlite").write_bytes(b"corrupt")
+    with pytest.raises(DataPackNotAvailableError):
+        DataPackLoader().load(published)
+
+
+@pytest.mark.parametrize("cached", [False, True])
+def test_download_removes_only_abandoned_stages(
+    remote_metadata: DataPackMetadata,
+    fake_downloads: list[str],
+    cached: bool,
+) -> None:
+    from resolvekit.core.download_api import _download_modules
+
+    superseded = download_module_data(
+        remote_metadata.model_copy(update={"store_file": "older.sqlite"})
+    )
+    if cached:
+        download_module_data(remote_metadata)
+
+    # The killed download may have been for an earlier data version.
+    root = superseded.parent
+    old = time.time() - 2 * 24 * 60 * 60
+
+    def stage(name: str) -> tuple[Path, Path]:
+        partial = root / f".stage-{name}" / "pack" / "partial.sqlite"
+        partial.parent.mkdir(parents=True)
+        partial.write_bytes(b"partial")
+        for path in (partial, partial.parent, partial.parent.parent):
+            os.utime(path, (old, old))
+        return partial.parent.parent, partial
+
+    abandoned, _ = stage("abandoned")
+    active, active_file = stage("active")
+    os.utime(active_file)  # A slow download is still writing to this file.
+    for path in (superseded, *superseded.iterdir()):
+        os.utime(path, (old, old))
+
+    module_id = remote_metadata.module_id
+    result = _download_modules({module_id: (remote_metadata, root)}, force=False)
+
+    assert (result[module_id] / "entities.sqlite").is_file()
+    assert not abandoned.exists()
+    assert active_file.is_file() and active.is_dir()
+    assert (superseded / "older.sqlite").is_file()

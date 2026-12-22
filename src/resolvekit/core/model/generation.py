@@ -47,10 +47,19 @@ class GenerationContext:
     )
 
     incomplete: bool = field(default=False, init=False)
+    code_out_of_scope: bool = field(default=False, init=False)
 
     def mark_incomplete(self) -> None:
         """Report that some eligible evidence could not be enumerated."""
         self.incomplete = True
+
+    def mark_code_out_of_scope(self) -> None:
+        """Report that the query is a known code whose owners are all out of scope.
+
+        Only exact sources run after this. Matching the letters of a code
+        approximately would resolve it to an unrelated entity.
+        """
+        self.code_out_of_scope = True
 
     @property
     def has_retrieval_scope(self) -> bool:

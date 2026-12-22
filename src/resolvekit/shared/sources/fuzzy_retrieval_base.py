@@ -7,6 +7,7 @@ candidates), this source retrieves candidates independently.
 
 import logging
 import time
+from typing import override
 
 from rapidfuzz import fuzz
 
@@ -16,6 +17,7 @@ from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
     MatchTier,
+    ReasonCode,
 )
 from resolvekit.shared.sources.fts_base import retrieve_fulltext
 from resolvekit.shared.sources.symspell_base import (
@@ -54,6 +56,11 @@ class FuzzyRetrievalSource(SymSpellSource):
             matched_field="fuzzy_retrieval",
             name_kinds=name_kinds,
         )
+
+    @property
+    @override
+    def reason_code(self) -> ReasonCode:
+        return ReasonCode.FUZZY_MATCH
 
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         """Generate candidates by correcting words and looking up the phrase."""

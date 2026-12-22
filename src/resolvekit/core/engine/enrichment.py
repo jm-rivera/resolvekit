@@ -146,7 +146,6 @@ class ResultEnricher:
         ]
         | None = None,
         retain_eligible: Callable[[list[str]], list[str]] | None = None,
-        unchecked_scope: bool = False,
     ) -> ResolutionResult:
         """Attach user-facing metadata to a pipeline result.
 
@@ -160,6 +159,8 @@ class ResultEnricher:
                 this callable is used instead of the enricher's own implementation.  This
                 allows ``_SpyRunner``-style test subclasses to intercept hint derivation
                 even after the logic has moved to ``ResultEnricher``.
+            retain_eligible: Filter for the caller's scope, applied to spelling
+                suggestions.
         """
         hints_fn = derive_hints_fn or self._derive_refinement_hints
 
@@ -173,7 +174,6 @@ class ResultEnricher:
             query is not None
             and result.status == ResolutionStatus.NO_MATCH
             and not result.candidates
-            and not unchecked_scope
         ):
             spelling_candidates = self._spelling_suggestions(
                 query.normalized.normalized, retain_eligible=retain_eligible

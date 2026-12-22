@@ -266,8 +266,8 @@ class GeoPack:
         artifacts = load_scoring_artifacts(
             model_path=model_path,
             calibrator_path=calibrator_path,
-            domain="geo",
-            schema_version=self._feature_extractor.schema_version,
+            domain=self.pack_id,
+            schema_version=self.feature_extractor.schema_version,
         )
         self._scorer = GeoScorer(model=artifacts.model, calibrator=artifacts.calibrator)
 

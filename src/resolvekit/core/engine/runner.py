@@ -33,6 +33,8 @@ from resolvekit.core.engine.interfaces import (
 )
 from resolvekit.core.engine.tier_utils import (
     DEFAULT_BUDGET,
+    derive_candidate_match_tier,
+    truncation_blocks_decision,
 )
 from resolvekit.core.explain import NullTraceSink, TraceSink
 from resolvekit.core.explain.events import EventType, TraceEvent
@@ -42,6 +44,7 @@ from resolvekit.core.model import (
     Candidate,
     CandidateEvidence,
     EntityRecord,
+    MatchTier,
     Query,
     ReasonCode,
     RefinementHint,
@@ -701,6 +704,7 @@ class PipelineRunner:
         trace = trace_sink or self._trace
 
         probabilities: dict[str, float] | None = None
+        truncated: MatchTier | None = None
         scope = None
         if self._constraints and (
             self._has_unchecked_scope
@@ -731,8 +735,9 @@ class PipelineRunner:
                 context=context,
                 query=query,
                 retain_eligible=retain_eligible,
-                unchecked_scope=scope is not None and scope.has_unchecked,
             )
+            if ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in enriched_result.reasons:
+                enriched_result._incomplete_tier = truncated
             if (
                 enriched_result.is_ambiguous
                 and final_candidates is not None
@@ -775,7 +780,7 @@ class PipelineRunner:
         try:
             # Generate candidates from all primary sources
             all_evidence: dict[str, list[CandidateEvidence]] = defaultdict(list)
-            incomplete = _stages.run_primary_sources(
+            truncated = _stages.run_primary_sources(
                 query,
                 context,
                 all_evidence,
@@ -805,7 +810,7 @@ class PipelineRunner:
             if not candidates:
                 return _make_result(
                     _INCOMPLETE_EVIDENCE_RESULT
-                    if incomplete
+                    if truncated is not None
                     else ResolutionResult(
                         status=ResolutionStatus.NO_MATCH,
                         reasons=(
@@ -850,7 +855,7 @@ class PipelineRunner:
             if not candidates:
                 return _make_result(
                     _INCOMPLETE_EVIDENCE_RESULT
-                    if incomplete
+                    if truncated is not None
                     else ResolutionResult(
                         status=ResolutionStatus.NO_MATCH,
                         reasons=(ReasonCode.FILTERED_BY_CONSTRAINT,),
@@ -881,14 +886,16 @@ class PipelineRunner:
             if _ranked:
                 result = (
                     _INCOMPLETE_EVIDENCE_RESULT
-                    if incomplete
+                    if truncated is not None
                     else ResolutionResult(
                         status=ResolutionStatus.NO_MATCH,
                     )
                 )
                 return _make_result(result, candidates)
 
-            if incomplete:
+            if truncated is not None and truncation_blocks_decision(
+                truncated, derive_candidate_match_tier(candidates[0])
+            ):
                 trace.emit(
                     TraceEvent(
                         event_type=EventType.DECIDED,
@@ -963,7 +970,6 @@ class PipelineRunner:
         query: Query | None = None,
         *,
         retain_eligible: Callable[[list[str]], list[str]] | None = None,
-        unchecked_scope: bool = False,
     ) -> ResolutionResult:
         """Attach user-facing metadata to a pipeline result.
 
@@ -978,7 +984,6 @@ class PipelineRunner:
             query=query,
             derive_hints_fn=self._derive_refinement_hints,
             retain_eligible=retain_eligible,
-            unchecked_scope=unchecked_scope,
         )
 
     def _derive_refinement_hints(
