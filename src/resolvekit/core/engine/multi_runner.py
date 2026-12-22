@@ -398,12 +398,14 @@ class MultiPackRunner:
 
             results: dict[str, ResolutionResult] = {}
             candidates_by_pack: dict[str, list[Candidate]] = {}
+            failures: list[tuple[str, tuple[ReasonCode, ...]]] = []
 
             for pack_id in decision.target_packs:
                 if deadline is not None and time.monotonic() >= deadline:
                     return PipelineResult(result=_TIMEOUT_RESULT, candidates=None)
 
                 if pack_id not in self._runners:
+                    failures.append((pack_id, (ReasonCode.INTERNAL_ERROR,)))
                     trace.emit(
                         TraceEvent(
                             event_type=EventType.ERROR,
@@ -441,12 +443,20 @@ class MultiPackRunner:
                     deadline=deadline,
                 )
                 results[pack_id] = run_result.result
+                if run_result.result.status is ResolutionStatus.ERROR:
+                    failures.append((pack_id, run_result.result.reasons))
+                else:
+                    failures.extend(run_result.result._pack_failures)
                 if run_result.candidates:
                     candidates_by_pack[pack_id] = run_result.candidates
 
             merged_result, winning_pack_id = self._merge_results(
                 results, trace, context
             )
+
+            if failures:
+                merged_result = merged_result.model_copy()
+                merged_result._pack_failures = tuple(failures)
 
             winning_candidates = self._find_winning_candidates(
                 merged_result, candidates_by_pack, winning_pack_id

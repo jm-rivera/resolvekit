@@ -26,6 +26,7 @@ in ``deny_list.json`` for the full invariant.
 
 from __future__ import annotations
 
+import hashlib
 import importlib.resources
 import json
 
@@ -34,15 +35,30 @@ import json
 # ---------------------------------------------------------------------------
 
 
-def _load_deny_set() -> frozenset[str]:
-    data_path = importlib.resources.files("resolvekit").joinpath(
-        "_data/parse/deny_list.json"
+def _read_denylist() -> bytes:
+    return (
+        importlib.resources.files("resolvekit")
+        .joinpath("_data/parse/deny_list.json")
+        .read_bytes()
     )
-    raw = json.loads(data_path.read_text(encoding="utf-8"))
-    return frozenset(term.casefold() for term in raw["terms"])
 
 
-_DENY_SET: frozenset[str] = _load_deny_set()
+def _load_deny_set() -> tuple[frozenset[str], str]:
+    payload = _read_denylist()
+    terms = json.loads(payload)["terms"]
+    return frozenset(term.casefold() for term in terms), hashlib.sha256(
+        payload
+    ).hexdigest()
+
+
+_DENY_SET, _DENYLIST_DIGEST = _load_deny_set()
+
+
+def denylist_identity() -> str:
+    """Verify the shipped rules against the bytes read at import."""
+    if hashlib.sha256(_read_denylist()).hexdigest() != _DENYLIST_DIGEST:
+        raise ValueError("Parse denylist changed since loading")
+    return _DENYLIST_DIGEST
 
 
 # ---------------------------------------------------------------------------

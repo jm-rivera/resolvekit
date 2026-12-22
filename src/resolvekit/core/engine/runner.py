@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Literal
 if TYPE_CHECKING:
     from resolvekit.core.engine.suggest_rank import SuggestCandidate
 
+from resolvekit.core._retrieval_health import retrieval_failures
 from resolvekit.core.engine import _stages
 from resolvekit.core.engine.config import PipelineConfig
 from resolvekit.core.engine.interfaces import (
@@ -746,6 +747,15 @@ class PipelineRunner:
                 context=context,
                 query=query,
             )
+            if enriched_result.is_ambiguous and final_candidates is not None:
+                enriched_result._candidate_preview_complete = len(
+                    enriched_result.candidates
+                ) == len(final_candidates)
+            failures = retrieval_failures.get()
+            if failures:
+                enriched_result._pack_failures = (
+                    (self._pack_id or "unknown", failures),
+                )
             return PipelineResult(
                 result=enriched_result,
                 candidates=final_candidates,
@@ -759,6 +769,7 @@ class PipelineRunner:
         scorer = self._scorer
         source_reason_codes = self._source_reason_codes
 
+        token = retrieval_failures.set(())
         try:
             # Generate candidates from all primary sources
             all_evidence: dict[str, list[CandidateEvidence]] = defaultdict(list)
@@ -903,6 +914,8 @@ class PipelineRunner:
                     reasons=(ReasonCode.INTERNAL_ERROR,),
                 )
             )
+        finally:
+            retrieval_failures.reset(token)
 
     def _finalize_result(
         self,

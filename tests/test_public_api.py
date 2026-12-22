@@ -100,6 +100,7 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "DataPackRuntimeVersionError",
         "EntityNotFoundError",
         "ExplainNotAvailableError",
+        "FingerprintError",
         "GroupNotFoundError",
         "IncompatibleFeatureSchemaError",
         "IncompatibleVersionError",

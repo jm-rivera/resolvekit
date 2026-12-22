@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+import warnings
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -78,6 +79,7 @@ def prepare_standalone_pack(
     from resolvekit.core.byod.build import build_byod_pack
     from resolvekit.core.byod.intake import (
         RecordSchema,
+        missing_declared_id,
         read_records,
         validate_namespace,
     )
@@ -110,7 +112,14 @@ def prepare_standalone_pack(
         attrs = list(attrs)
 
     records = read_records(data)
-
+    invalid_declared_id = missing_declared_id(records, id) if id is not None else None
+    if invalid_declared_id is not None:
+        warnings.warn(
+            f"{invalid_declared_id}. Resolver.from_records will require a valid "
+            "ID in every row when id= is specified in a future release.",
+            DeprecationWarning,
+            stacklevel=3,
+        )
     # Inference hints for known code systems come from the domain's linker.
     known_systems: frozenset[str] = frozenset()
     if domain == "geo":
@@ -143,6 +152,7 @@ def prepare_standalone_pack(
         link_on=[],
         on_miss="mint",
         cache=cache,
+        byod_missing_declared_id=invalid_declared_id is not None,
     )
 
 

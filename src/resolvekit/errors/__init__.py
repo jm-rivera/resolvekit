@@ -37,7 +37,11 @@ from resolvekit.core.errors import (
     UnknownOutputError,
     UnsupportedStoreError,
 )
-from resolvekit.core.errors_base import ExplainNotAvailableError, ResolverError
+from resolvekit.core.errors_base import (
+    ExplainNotAvailableError,
+    FingerprintError,
+    ResolverError,
+)
 
 __all__ = [
     "AmbiguousLinkError",
@@ -50,6 +54,7 @@ __all__ = [
     "DataPackRuntimeVersionError",
     "EntityNotFoundError",
     "ExplainNotAvailableError",
+    "FingerprintError",
     "GroupNotFoundError",
     "IncompatibleFeatureSchemaError",
     "IncompatibleVersionError",

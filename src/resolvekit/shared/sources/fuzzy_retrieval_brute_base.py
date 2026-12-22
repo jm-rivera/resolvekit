@@ -26,6 +26,7 @@ import threading
 import time
 from typing import Any
 
+from resolvekit.core._retrieval_health import record_retrieval_failure
 from resolvekit.core.engine import CandidateSource
 from resolvekit.core.engine.suggest_rank import (
     FUZZY_AUTO_MAX_NAMES,
@@ -253,6 +254,7 @@ class FuzzyRetrievalBruteSource(CandidateSource):
                     self._names_cache = names
                     self._choices_cache = [row[0] for row in names]
             except Exception as exc:
+                record_retrieval_failure()
                 logger.debug(
                     "FuzzyRetrievalBruteSource '%s': iter_suggest_names failed: %s",
                     self._name,
@@ -289,6 +291,7 @@ class FuzzyRetrievalBruteSource(CandidateSource):
         try:
             return self._generate_inner(ctx)
         except Exception as exc:
+            record_retrieval_failure()
             logger.debug(
                 "FuzzyRetrievalBruteSource '%s': unexpected error for query '%s': %s",
                 self._name,

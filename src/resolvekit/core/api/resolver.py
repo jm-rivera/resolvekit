@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from resolvekit.core.api.output_view import OutputView
     from resolvekit.core.byod.prepare import AugmentPrep
     from resolvekit.core.byod.result import AugmentResult
+    from resolvekit.core.catalogue.inputs import ArtifactUse
     from resolvekit.core.explain.protocol import Explainer
     from resolvekit.core.model.crosswalk import Crosswalk
     from resolvekit.core.parse.result import ParseResult
@@ -377,6 +378,8 @@ class Resolver:
         self._compiled: CompiledCapabilities | None = None
         self._capabilities: tuple[Capability, ...] = (DefaultMatching(),)
         self._profile: ResolverProfile | None = None
+        self._pack_types: dict[str, type] = {}
+        self._artifact_uses: tuple[ArtifactUse, ...] = ()
         self._selection = CatalogueSelection(
             tuple(pack for packs in self._loaded_modules.values() for pack in packs),
             tuple(self._loaded_overlays),
@@ -924,6 +927,16 @@ class Resolver:
         if self._profile is None:
             raise ValueError("An injected runner has no compiled profile")
         return self._profile
+
+    def fingerprint(self) -> str:
+        """Verify and identify the effective catalogue, policies and implementation.
+
+        This may read catalogue files. A fingerprint identifies data without
+        retaining a copy, and raises FingerprintError for unverifiable inputs.
+        """
+        from resolvekit.core.catalogue import fingerprint
+
+        return fingerprint(self)
 
     def variant(self, *, capabilities: Sequence[Capability]) -> "Resolver":
         """Open an independent resolver on the same ordered catalogue.
@@ -1681,6 +1694,7 @@ class Resolver:
         from_system: str | None,
         include_entity: bool,
         timeout: float | None,
+        on_context: Callable[[ResolutionContext], None] | None = None,
         on_detailed: Callable[[Query, PipelineResult], None] | None = None,
         trace_sink: TraceSink | None = None,
     ) -> ResolutionResult:
@@ -1713,6 +1727,8 @@ class Resolver:
         except TimeoutError:
             result = _TIMEOUT_RESULT.model_copy(update={"query_text": value})
             return result._bind_explanation(weakref.ref(self), source="timeout")
+        if on_context is not None:
+            on_context(self._query_preparer.effective_context(typed_context))
         options: dict[str, Any] = {}
         if from_system is not None:
             options["from_system"] = from_system

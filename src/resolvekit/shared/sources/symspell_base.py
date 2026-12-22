@@ -7,6 +7,7 @@ most queries hit exact-code/exact-name/FTS tiers and never need SymSpell.
 
 import contextlib
 import hashlib
+import json
 import logging
 import os
 import threading
@@ -14,11 +15,15 @@ import time
 import uuid
 import weakref
 from importlib import import_module
+from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _pkg_version
 from pathlib import Path
 from typing import Any
 
+from resolvekit.core._retrieval_health import record_retrieval_failure
+from resolvekit.core.catalogue.inputs import observed_artifact
 from resolvekit.core.config import get_cache_dir
+from resolvekit.core.datapack import ArtifactFile
 from resolvekit.core.engine import CandidateSource
 from resolvekit.core.explain import emit_candidates_generated
 from resolvekit.core.model import (
@@ -164,6 +169,9 @@ class SymSpellSource(CandidateSource):
         self._name_kinds = name_kinds
         self._use_compiled_cache = use_compiled_cache
         # _sym_spell is None until the first query that needs it.
+        self._observed_dicts: dict[str, ArtifactFile] = {}
+        if dictionary_path is not None:
+            self._observe_dictionary(dictionary_path)
         self._sym_spell: Any | None = None
         # Guards the one-time lazy build.
         self._build_lock = threading.Lock()
@@ -228,6 +236,7 @@ class SymSpellSource(CandidateSource):
                 return
             if self._build_attempted:
                 # A previous attempt failed; degrade without retrying.
+                record_retrieval_failure()
                 return
             self._build_attempted = True
             provider = getattr(self, "_symspell_provider", None)
@@ -235,8 +244,8 @@ class SymSpellSource(CandidateSource):
                 # Delegate to the provider; share its live instance.
                 provider._ensure_built()
                 self._sym_spell = provider._sym_spell
-                # Mark built only after the borrow succeeds.
-                self._built = True
+                # A shared provider can still be in the failed-build state.
+                self._built = provider._built
             else:
                 self._do_build()
                 # Mark built only after _do_build() returns without raising.
@@ -258,74 +267,76 @@ class SymSpellSource(CandidateSource):
         if symspell_class is None:
             return
 
-        # Attempt to load from the compiled-index cache when requested.
-        if self._use_compiled_cache:
-            cache_path = self._compiled_cache_path(all_paths)
-            if cache_path is not None and self._try_load_from_cache(
-                symspell_class, cache_path
-            ):
-                logger.debug(
-                    "SymSpell index for '%s' loaded from cache: %s",
-                    self._name,
-                    cache_path,
-                )
-                return
+        files = self._dictionary_inputs(all_paths)
+        for file in files:
+            if file is not None:
+                file.assert_unchanged()
+        cache_path = (
+            self._compiled_cache_path(files) if self._use_compiled_cache else None
+        )
+        if cache_path is not None and self._try_load_from_cache(
+            symspell_class, cache_path
+        ):
+            return
 
         t0 = time.perf_counter()
         self._sym_spell = symspell_class(
             max_dictionary_edit_distance=self._max_edit,
             prefix_length=self._prefix_len,
         )
-        for raw_path in all_paths:
-            p = Path(raw_path)
-            if p.exists():
-                self._load_dictionary_from_path(p)
-        elapsed = time.perf_counter() - t0
+        try:
+            for file in files:
+                if file is not None:
+                    file.assert_unchanged()
+                    self._load_dictionary_from_path(file.path)
+                    file.assert_unchanged()
+        except BaseException:
+            self._sym_spell = None
+            raise
         logger.debug(
             "SymSpell index built for '%s' (text build): %d paths, %.2fs",
             self._name,
             len(all_paths),
-            elapsed,
+            time.perf_counter() - t0,
         )
+        if cache_path is not None:
+            self._save_to_cache(cache_path)
 
-        # Persist the newly built index to the compiled-index cache.
-        if self._use_compiled_cache and self._sym_spell is not None:
-            cache_path = self._compiled_cache_path(all_paths)
-            if cache_path is not None:
-                self._save_to_cache(cache_path)
+    def _observe_dictionary(self, path: str) -> None:
+        if (file := observed_artifact(path)) is not None:
+            self._observed_dicts[path] = file
 
-    def _compiled_cache_key(self, all_paths: list[str]) -> str | None:
-        """Compute a deterministic hex digest for the current build parameters.
+    def _dictionary_inputs(self, paths: list[str]) -> list[ArtifactFile | None]:
+        files = []
+        for raw in paths:
+            file = self._observed_dicts.get(raw)
+            if file is None:
+                # Standalone sources allow missing optional dictionaries.
+                with contextlib.suppress(FileNotFoundError):
+                    file = ArtifactFile.observe(Path(raw))
+            files.append(file)
+        return files
 
-        The key covers: symspellpy distribution version, max_edit, prefix_len,
-        and for each path that exists: its resolved absolute path, byte size,
-        and mtime in nanoseconds.  Returns None when symspellpy is not installed.
-        """
+    def _compiled_cache_key(self, files: list[ArtifactFile | None]) -> str | None:
+        """Key the local cache by ordered input bytes and build parameters."""
         try:
-            symspellpy_ver = _pkg_version("symspellpy")
-        except Exception:
+            symspell_version = _pkg_version("symspellpy")
+        except PackageNotFoundError:
             return None
+        payload = [
+            1,  # Bump when changing how the dictionary is constructed.
+            symspell_version,
+            self._max_edit,
+            self._prefix_len,
+            [file.digest if file is not None else None for file in files],
+        ]
+        return hashlib.sha256(json.dumps(payload).encode()).hexdigest()
 
-        h = hashlib.sha256()
-        h.update(symspellpy_ver.encode())
-        h.update(f"|{self._max_edit}|{self._prefix_len}".encode())
-        for raw in all_paths:
-            p = Path(raw).resolve()
-            try:
-                st = p.stat()
-                h.update(f"|{p}|{st.st_size}|{st.st_mtime_ns}".encode())
-            except OSError:
-                # Path doesn't exist — include a stable marker so the key
-                # changes if the file appears later.
-                h.update(f"|{p}|missing".encode())
-        return h.hexdigest()
-
-    def _compiled_cache_path(self, all_paths: list[str]) -> Path | None:
-        """Return the Path where the compiled pickle for this build should live."""
-        digest = self._compiled_cache_key(all_paths)
+    def _compiled_cache_path(self, files: list[ArtifactFile | None]) -> Path | None:
+        digest = self._compiled_cache_key(files)
         if digest is None:
             return None
-        return get_cache_dir() / "compiled" / f"symspell-{self._name}-{digest[:16]}.pkl"
+        return get_cache_dir() / "compiled" / f"symspell-{self._name}-{digest}.pkl"
 
     def _try_load_from_cache(self, symspell_class: Any, cache_path: Path) -> bool:
         """Try loading the SymSpell index from *cache_path*.
@@ -344,7 +355,8 @@ class SymSpellSource(CandidateSource):
                 max_dictionary_edit_distance=self._max_edit,
                 prefix_length=self._prefix_len,
             )
-            instance.load_pickle(str(cache_path), compressed=False)
+            if not instance.load_pickle(str(cache_path), compressed=False):
+                return False
             self._sym_spell = instance
             return True
         except Exception as exc:
@@ -502,6 +514,7 @@ class SymSpellSource(CandidateSource):
         else:
             # Not yet built — replace the primary path; extra paths stay.
             self._dict_path = dict_path
+            self._observe_dictionary(dict_path)
             # Reset so the next _ensure_built() triggers a fresh build.
             with self._build_lock:
                 self._build_attempted = False
@@ -526,6 +539,7 @@ class SymSpellSource(CandidateSource):
         else:
             # Queue for lazy build.
             self._extra_dict_paths.append(dict_path)
+            self._observe_dictionary(dict_path)
 
     @property
     def name(self) -> str:
@@ -781,6 +795,7 @@ class SymSpellSource(CandidateSource):
                         )
                         evidence.extend(compound_ev)
                     except Exception as e:
+                        record_retrieval_failure()
                         logger.debug(
                             "SymSpell lookup_compound failed for query '%s': %s",
                             text_norm,
@@ -790,6 +805,7 @@ class SymSpellSource(CandidateSource):
             return evidence
 
         except Exception as e:
+            record_retrieval_failure()
             logger.warning(
                 "SymSpell lookup failed for query '%s': %s",
                 text_norm,

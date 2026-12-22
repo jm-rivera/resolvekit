@@ -10,6 +10,7 @@ import time
 
 from rapidfuzz import fuzz
 
+from resolvekit.core._retrieval_health import record_retrieval_failure
 from resolvekit.core.explain import emit_candidates_generated
 from resolvekit.core.model import (
     CandidateEvidence,
@@ -79,6 +80,7 @@ class FuzzyRetrievalSource(SymSpellSource):
         try:
             evidence = self._generate_with_word_correction(ctx, deadline=deadline)
         except Exception as e:
+            record_retrieval_failure()
             logger.warning(
                 "FuzzyRetrievalSource lookup failed for query '%s': %s",
                 ctx.text_norm,

@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from resolvekit.core.api.resolver import Resolver
+    from resolvekit.core.catalogue.inputs import ArtifactUse
     from resolvekit.core.store.sqlite import SQLiteTuning
     from resolvekit.core.util.sentinel import SentinelBlocklist
 
@@ -110,6 +111,7 @@ def _build_resolver_from_paths(
             _domain_availability(domains, factories),
             legacy_threshold=confidence_threshold,
         )
+        artifacts: list[ArtifactUse] = []
         available_packs, pack_profiles, pack_normalizers_for_merge = (
             _create_pack_instances(
                 domains,
@@ -118,6 +120,7 @@ def _build_resolver_from_paths(
                 # Resolver applies confidence_threshold= itself, and warns
                 # when no pack accepts it.
                 apply_threshold=confidence_threshold is None,
+                artifacts=artifacts,
             )
         )
 
@@ -187,6 +190,10 @@ def _build_resolver_from_paths(
             on_missing=on_missing,
             warm=warm,
         )
+        resolver._pack_types = {
+            key: type(pack) for key, pack in available_packs.items()
+        }
+        resolver._artifact_uses = tuple(artifacts)
         resolver._compiled = compiled
         resolver._capabilities = selection
         resolver._profile = compiled.profile_for(available_packs)
