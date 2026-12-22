@@ -188,8 +188,8 @@ def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-
         if deadline is None
         else backend._resolve_one(hit.surface, context=ctx, deadline=deadline)
     )
-    # Observation belongs to the underlying operation, even when its span
-    # will be hidden by a confidence, display or overlap policy.
+    # Record lookup failures even when a confidence, display or overlap policy
+    # later hides the span.
     if failures is not None:
         _record_failures(hit.pack_id, result, failures)
 

@@ -6,8 +6,12 @@ from contextlib import closing
 import pytest
 
 from resolvekit import Resolver
+from resolvekit.core._retrieval_health import retrieval_failures
+from resolvekit.core.engine.decision import ThresholdDecisionPolicy
+from resolvekit.core.engine.runner import PipelineRunner
 from resolvekit.core.engine.suggest_rank import match_text, name_match
-from resolvekit.core.model import MatchClass
+from resolvekit.core.linking import BaseNormalizer
+from resolvekit.core.model import MatchClass, ReasonCode
 from resolvekit.core.store import sqlite as sqlite_store
 from resolvekit.core.store.interface import EntityStore
 from resolvekit.core.store.merging import MergingCompositeStore
@@ -51,6 +55,36 @@ def test_complete_interior_word_ranks_with_partial_ones():
         hits = resolver.suggest("york", fuzzy="never")
         assert hits[0].canonical_name == "New York"
         assert {hit.match_class for hit in hits} == {MatchClass.TOKEN_PREFIX}
+
+
+@pytest.mark.parametrize("fuzzy", ["never", "auto"])
+@pytest.mark.parametrize(
+    ("literal", "query", "other"),
+    [
+        ("G-7", "G-", "G"),
+        ("U.S. Virgin Islands", "U.", "U"),
+        ("The G-7", "G-", "The G"),
+        ("Team (G-7)", "G-", "The G"),
+        ("A*7", "A*", "A"),
+    ],
+)
+def test_suggest_prefers_names_holding_the_typed_punctuation(
+    literal, query, other, fuzzy
+):
+    # More names match without the punctuation than the candidate pool holds.
+    rows = [{"id": f"a{i:03}", "name": f"{other} {i}"} for i in range(80)]
+    rows.append({"id": "z", "name": literal})
+    with _resolver(rows) as resolver:
+        hits = resolver.suggest(query, fuzzy=fuzzy)
+        assert hits[0].canonical_name == literal
+        assert len(hits) == 10
+
+
+def test_suggest_match_class_outranks_the_typed_punctuation():
+    rows = [{"id": "a", "name": "The G-7"}, {"id": "b", "name": "Gabon"}]
+    with _resolver(rows) as resolver:
+        hits = resolver.suggest("G-", fuzzy="never")
+        assert [hit.canonical_name for hit in hits] == ["Gabon", "The G-7"]
 
 
 @pytest.mark.parametrize(
@@ -125,6 +159,31 @@ def test_narrow_read_agrees_with_full_records(tmp_path, monkeypatch, legacy):
         # A query matching much of the index reads names by entity instead.
         monkeypatch.setattr(sqlite_store, "_SUGGEST_MATCH_JOIN_MAX", 1)
         assert read(store._suggest_entities) == full
+
+
+def test_damaged_overlay_index_keeps_suggestions(tmp_path):
+    base = SQLiteEntityStore(_database(tmp_path / "base.sqlite", {"a": ["Apple"]}))
+    path = _database(tmp_path / "overlay.sqlite", {"a": ["Apple", "Apple Tree"]})
+    with closing(sqlite3.connect(path)) as conn:
+        conn.execute("DROP TABLE names_fts_config")
+        conn.commit()
+    with closing(base), closing(SQLiteEntityStore(path)) as overlay:
+        runner = PipelineRunner(
+            store=MergingCompositeStore([base, overlay], BaseNormalizer()),
+            pack_id="custom",
+            decision_policy=ThresholdDecisionPolicy(
+                confidence_threshold=0.7, min_gap=0.1
+            ),
+        )
+        token = retrieval_failures.set(())
+        try:
+            hits = runner.suggest_prefix(query_norm="app", top_k=5, fuzzy="never")
+            assert [hit.entity_id for hit in hits] == ["a"]
+            entity = overlay._suggest_entities(["a"], "app")["a"]
+            assert {row[0] for row in entity.names} == {"apple", "apple tree"}
+            assert retrieval_failures.get() == (ReasonCode.STORE_ERROR,)
+        finally:
+            retrieval_failures.reset(token)
 
 
 def test_ranking_does_not_build_full_records(monkeypatch):

@@ -6,8 +6,9 @@
 
 **Geography and groups** now include 86 World Bank high-income economies and 43 least developed countries after Lao PDR's graduation. Czechoslovakia, East Germany and Yugoslavia have dated regional and UN memberships. M49 searches ignore political links between countries to avoid counting overseas territories in two regions. The OECD DAC source lists, government names, geographic regions and data sources have been refreshed.
 
-
 **Changed behaviour.** `Resolver.within()` with no `as_of` now returns the edges valid today, as `members_of()` and `is_member()` already did. `within("Europe", entity_type="geo.country")` no longer lists Czechoslovakia, East Germany or Yugoslavia. Pass a past date such as `as_of="1980-01-01"` to include them. Continent and subregion walks load each record once.
+
+**Changed behaviour.** `snap()` checks inexact matches more strictly at the default `max_distance` or below. An inexact match passes when the query equals one of the candidate's names. Any other query must resemble one of those names or lead to the candidate in an unrestricted search, and must not exactly name an entity outside the list. `snap(query="republic", candidates=["country/CZE"])` now returns `None`. Pass a larger `max_distance` to accept looser matches. In `suggest()`, a complete word inside a name now counts as `token_prefix`, so "york" ranks New York as it ranks North Yorkshire. Names such as "France (FRA)" and "Republic of Moza" now match by name evidence. A name with its code matches when both belong to the same entity, and a geographic name with a cut last word matches by prefix.
 
 **Organization data** adds six entities and publisher identifiers for share-class FIGIs, SEC CIKs, World Bank IDS counterpart areas and FEC party codes. Use explicit systems for codes shared by different registries.
 
@@ -21,7 +22,7 @@
 
 **Added.** `ParseResult.timed_out` reports whether `timeout=` cut `parse()` or `parse_bulk()` short. A mention whose lookup fails goes to `dropped_spans` with the reason `lookup_failed`.
 
-**Changed behaviour.** With `output="frame"`, the `value` column of a pandas result now always has `object` dtype, which keeps large integers, mixed types and nulls as they are. Numeric pivots are no longer `int64` or `float64`, so `select_dtypes("number")` skips them and `describe()` reports counts instead of the mean and quantiles. Convert with `df["value"].astype("Int64")` or `pd.to_numeric(df["value"])` when you need a numeric column. An unusable `default_timeout`, such as `math.inf` or `0`, raises `ValueError` when the resolver is built.
+**Changed behaviour.** With `output="frame"`, the `value` column of a pandas result now always has `object` dtype, which keeps large integers, mixed types and nulls as they are. Numeric pivots are no longer `int64` or `float64`, so `select_dtypes("number")` skips them and `describe()` reports counts instead of the mean and quantiles. Convert with `df["value"].astype("Int64")` or `pd.to_numeric(df["value"])` when you need a numeric column. An unusable `default_timeout`, such as `math.inf` or `0`, raises `ValueError` when the resolver is built. `suggest()` falls back to the resolver's `default_timeout` when you give no `timeout=`. `timeout=math.inf` raises `ValueError`.
 
 **Added.** Rebuild records and ordered overlays with named `ResolverSpec` inputs.
 Transfer verified catalogues using `snapshot.export()` and `Resolver.from_bundle()`.

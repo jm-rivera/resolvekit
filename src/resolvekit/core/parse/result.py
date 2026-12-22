@@ -91,16 +91,16 @@ class ParseResult:
     """Outcome of ``parse()`` / ``parse_bulk()``: linked mentions + dropped-span debug channel.
 
     ``entities`` are ordered by ascending ``(row_idx, start)``.
-    ``dropped_spans`` holds detected-then-gate-rejected spans for debugging
-    (not emitted as entities, regardless of ``include_nil``).
+    ``dropped_spans`` holds, for debugging, detected spans that a precision
+    gate rejected or whose lookup failed. They are not emitted as entities.
 
     Attributes:
         entities: Linked (and, when ``include_nil=True``, NIL) mentions in
             input order.
         dropped_spans: Precision-gate rejections and spans whose lookup failed;
             always present, may be empty.
-            These are distinct from NIL entities: a dropped span never made it
-            to the linking step.
+            These are distinct from NIL entities, which are listed in
+            ``entities``.
         timed_out: Whether ``timeout=`` cut the parse short.
     """
 
@@ -118,8 +118,8 @@ class ParseResult:
     def timed_out(self) -> bool:
         """Whether a time budget cut the parse short.
 
-        Mentions may then be missing. After ``parse_bulk()`` so may every later
-        row, and a skipped row looks the same as one without mentions.
+        Mentions may then be missing. After ``parse_bulk()``, later rows may be
+        missing too, and a skipped row looks the same as one without mentions.
         """
         return any(ReasonCode.TIMEOUT in reasons for _, reasons in self._pack_failures)
 

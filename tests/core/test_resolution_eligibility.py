@@ -193,6 +193,22 @@ def test_scoped_typo_resolves_among_many_foreign_owners(tmp_path, owners):
     assert result.entity_id == store.spanish
 
 
+@pytest.mark.parametrize(
+    ("prominences", "expected"),
+    [([0.1] * 24 + [0.95], "geoId/024"), ([0.95] * 25, None)],
+    ids=["clear-leader", "all-tied"],
+)
+def test_typo_overflow_resolves_only_a_clear_leader(tmp_path, prominences, expected):
+    dictionary = tmp_path / "symspell.dict"
+    dictionary.write_text("springfield 10\n")
+    store = SpringfieldStore(prominences)
+    runner = _geo_runner(store, [GeoSymSpellSource(dictionary_path=str(dictionary))])
+    result = runner.resolve(_geo_query("Springfeld"), ResolutionContext())
+    assert result.entity_id == expected
+    if expected is None:
+        assert result.reasons == (ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE,)
+
+
 def test_geo_scope_is_used_for_stop_conditions_and_recovery():
     directory = Path(__file__).parents[2] / "src/resolvekit/_data/geo"
     with Resolver.from_datapacks(
@@ -461,6 +477,43 @@ def test_truncated_pack_blocks_only_matches_it_could_overturn(
             assert ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in result.reasons
 
 
+@pytest.mark.parametrize("ambiguous", [False, True])
+@pytest.mark.parametrize(
+    ("tier", "truncated", "kept"),
+    [
+        (MatchTier.EXACT_CODE, None, True),
+        (MatchTier.EXACT_NAME, None, True),
+        (MatchTier.ACRONYM, None, True),
+        (MatchTier.FTS, None, False),
+        (MatchTier.FUZZY, None, False),
+        (MatchTier.FUZZY, MatchTier.FTS, False),
+        (MatchTier.FUZZY, MatchTier.EXACT_NAME, True),
+    ],
+)
+def test_code_out_of_scope_admits_only_literal_matches_elsewhere(
+    geo_test_datapack, tier, truncated, kept, ambiguous
+):
+    with Resolver.from_datapacks(datapack_paths=[geo_test_datapack]) as resolver:
+        runner = resolver._runner
+        assert isinstance(runner, MultiPackRunner)
+        code = ResolutionResult(
+            pack_id="geo",
+            status=ResolutionStatus.NO_MATCH,
+            reasons=(ReasonCode.FILTERED_BY_CONSTRAINT,),
+        )
+        code._code_out_of_scope = True
+        other = _contender("custom", tier, 0.95, ambiguous=ambiguous)
+        if truncated is not None:
+            other = other.model_copy(
+                update={"reasons": (ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE,)}
+            )
+            other._incomplete_tier = truncated
+        result, winner = runner._merge_multiple_results(
+            {"custom": other, "geo": code}, ResolutionContext()
+        )
+        assert (result, winner) == ((other, "custom") if kept else (code, "geo"))
+
+
 def test_exact_match_survives_truncated_fulltext_in_another_pack():
     def records(domain, rows):
         return Resolver.from_records(
@@ -519,3 +572,23 @@ def bundled():
 )
 def test_bundled_match_is_not_lost_to_another_pack(bundled, text, context, expected):
     assert bundled.resolve_id(text, context=context) == expected
+
+
+@pytest.mark.parametrize("code", ["GBR", "DNK", "BHR", "USA"])
+def test_country_code_out_of_scope_is_not_matched_to_an_org(bundled, code):
+    result = bundled.resolve(code, context={"country": "KE"}, as_result=True)
+    assert result.status is ResolutionStatus.NO_MATCH
+    assert result.pack_id == "geo"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # Not a country code, so the fuzzy match to the org stands.
+        ("KFW", "org/oecd:agency:DEU:2"),
+        # The code of Australia, and the exact name of an org.
+        ("AUS", "org/oecd:agency:909:25"),
+    ],
+)
+def test_org_match_survives_country_scope(bundled, text, expected):
+    assert bundled.resolve_id(text, context={"country": "KE"}) == expected

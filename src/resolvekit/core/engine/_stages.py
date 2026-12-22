@@ -89,14 +89,12 @@ def run_primary_sources(
     eligible_ids: frozenset[str] | None = None,
     retain_eligible: Callable[[list[str]], list[str]] | None = None,
     defer_stops: bool = False,
-) -> MatchTier | None:
+) -> tuple[MatchTier | None, bool]:
     """Run sources that don't need existing candidates.
 
     Accumulates evidence into ``all_evidence`` (modified in place).  Skips reranker
     sources (``requires_existing_candidates=True``), applies the fuzzy-skip guard,
-    and honours generation-phase stop conditions. Returns the strongest tier at
-    which a source could not enumerate all eligible evidence, or None when
-    every source did.
+    and honours generation-phase stop conditions.
 
     Args:
         query: The resolution query.
@@ -108,17 +106,25 @@ def run_primary_sources(
         budget: Maximum candidates budget passed to GenerationContext.
         config: PipelineConfig instance (or None) for stop-condition evaluation.
         deadline: Absolute monotonic deadline; source is skipped if exceeded.
+
+    Returns:
+        A pair. The first item is the strongest tier at which a source could
+        not enumerate all eligible evidence, or None when there is no such
+        tier. The second says whether the query is a known code whose owners
+        are all out of scope.
     """
     if eligible_ids is not None and not eligible_ids:
-        return None
+        return None, False
     truncated: MatchTier | None = None
-    exact_only = False
+    code_out_of_scope = False
     for source in sources:
         if deadline is not None and time.monotonic() >= deadline:
             break
         if source.requires_existing_candidates:
             continue
-        if exact_only and _declared_tier(source) not in EXACT_TIERS:
+        # As in _truncated_tier, an unknown tier counts as exact.
+        tier = _declared_tier(source) or MatchTier.EXACT_CODE
+        if code_out_of_scope and tier not in EXACT_TIERS:
             continue
         if not defer_stops and should_skip_source(source, all_evidence):
             continue
@@ -134,7 +140,7 @@ def run_primary_sources(
         )
         generated = evidence_list = source.generate(ctx)
 
-        exact_only |= ctx.code_out_of_scope
+        code_out_of_scope |= ctx._code_out_of_scope
         incomplete = ctx.incomplete
         if eligible_ids is not None:
             evidence_list = [ev for ev in evidence_list if ev.entity_id in eligible_ids]
@@ -160,7 +166,7 @@ def run_primary_sources(
             and should_stop_generation(source.name, all_evidence, config=config)
         ):
             break
-    return truncated
+    return truncated, code_out_of_scope
 
 
 def should_skip_source(

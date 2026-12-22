@@ -100,6 +100,22 @@ def _load_symspell_verbosity() -> Any | None:
         return None
 
 
+def _by_prominence(
+    entity_ids: list[str], store: EntityStore
+) -> tuple[list[str], list[float]]:
+    """Order same-name owners by prominence, so a cut keeps the likeliest."""
+    entities = store.bulk_get_entities(entity_ids)
+
+    def prominence(entity_id: str) -> float:
+        entity = entities.get(entity_id)
+        value = entity.attributes.get("prominence") if entity is not None else None
+        # Matches the neutral value the feature extractors use when it is missing.
+        return float(value) if isinstance(value, int | float) else 0.5
+
+    ordered = sorted(entity_ids, key=lambda eid: (-prominence(eid), eid))
+    return ordered, [prominence(entity_id) for entity_id in ordered]
+
+
 class SymSpellSource(CandidateSource):
     """SymSpell-based typo correction source.
 
@@ -627,6 +643,7 @@ class SymSpellSource(CandidateSource):
                 if ctx.has_retrieval_scope or ctx.allowed_entity_ids is not None
                 else None,
                 exhaustive=ctx.allowed_entity_ids is not None,
+                mark_incomplete=ctx.mark_incomplete,
             )
         else:
             evidence = self._generate_fallback(text_norm, ctx.store, ctx.budget)
@@ -688,6 +705,7 @@ class SymSpellSource(CandidateSource):
         deadline: float | None = None,
         entity_types: frozenset[str] | None = None,
         retain_eligible: Callable[[list[str]], list[str]] | None = None,
+        mark_incomplete: Callable[[], None] | None = None,
     ) -> tuple[list[CandidateEvidence], int]:
         """Convert SymSpell suggestions into candidate evidence.
 
@@ -732,6 +750,12 @@ class SymSpellSource(CandidateSource):
                 ]
                 if entity_ids:
                     closest_eligible = edit_distance
+            room = budget - rank
+            if len(entity_ids) > room:
+                entity_ids, prominence = _by_prominence(entity_ids, store)
+                # An owner cut off here matters only if it ties the leader.
+                if mark_incomplete is not None and prominence[room] == prominence[0]:
+                    mark_incomplete()
             for entity_id in entity_ids:
                 rank += 1
                 evidence.extend(
@@ -758,6 +782,7 @@ class SymSpellSource(CandidateSource):
         entity_types: frozenset[str] | None = None,
         retain_eligible: Callable[[list[str]], list[str]] | None = None,
         exhaustive: bool = False,
+        mark_incomplete: Callable[[], None] | None = None,
     ) -> list[CandidateEvidence]:
         """Generate candidates using SymSpell typo correction."""
         try:
@@ -792,6 +817,7 @@ class SymSpellSource(CandidateSource):
                 deadline=deadline,
                 entity_types=entity_types,
                 retain_eligible=retain_eligible,
+                mark_incomplete=mark_incomplete,
             )
 
             # CLOSEST returns only the nearest distance tier. When the type
@@ -817,6 +843,7 @@ class SymSpellSource(CandidateSource):
                     deadline=deadline,
                     entity_types=entity_types,
                     retain_eligible=retain_eligible,
+                    mark_incomplete=mark_incomplete,
                 )
 
             # Fallback: for multi-word queries where lookup() found nothing,
@@ -839,6 +866,7 @@ class SymSpellSource(CandidateSource):
                             deadline=deadline,
                             entity_types=entity_types,
                             retain_eligible=retain_eligible,
+                            mark_incomplete=mark_incomplete,
                         )
                         evidence.extend(compound_ev)
                     except Exception as e:
