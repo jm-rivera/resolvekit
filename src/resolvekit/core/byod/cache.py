@@ -7,6 +7,7 @@ import json
 import os
 import tempfile
 from dataclasses import asdict, dataclass
+from itertools import batched
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -46,13 +47,13 @@ def byod_build_identity(
 ) -> str:
     """Identify ordered logical build inputs independently of the cache format."""
     digest = hashlib.sha256()
-    for record in records:
-        digest.update(
-            json.dumps(vars(record), sort_keys=True, allow_nan=False).encode()
-        )
+    # One encoder call per row dominates large tables. Batches bound the memory.
+    for batch in batched(records, 1000):
+        rows = [vars(record) for record in batch]
+        digest.update(json.dumps(rows, sort_keys=True, allow_nan=False).encode())
         digest.update(b"\n")
     metadata = {
-        "row_format": 1,
+        "row_format": 2,
         "domain": domain,
         "namespace": namespace,
         "pack_type": pack_type,

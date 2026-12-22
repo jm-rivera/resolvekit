@@ -78,6 +78,8 @@ class OpenOptions:
         )
         if self.capabilities is not None:
             options["capabilities"] = self.capabilities
-        elif self.confidence_threshold is not None:
+        elif reopening or self.confidence_threshold is not None:
+            # A reopen passes None too, so a from_datapacks override cannot
+            # substitute its own default.
             options["confidence_threshold"] = self.confidence_threshold
         return options

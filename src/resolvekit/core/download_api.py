@@ -17,6 +17,7 @@ from resolvekit.core.remote import (
     clear_all_cache,
     clear_module_cache,
     download_module_data,
+    remove_abandoned_stages,
 )
 
 logger = logging.getLogger(__name__)
@@ -59,6 +60,7 @@ def _download_modules(
             continue
         if not force and (path := cached_module_path(metadata)) is not None:
             logger.info("Module %s already cached, skipping.", module_id)
+            remove_abandoned_stages(module_id)
         else:
             path = download_module_data(metadata, force=force)
         results[module_id] = path
