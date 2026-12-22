@@ -34,6 +34,17 @@ def test_id_projection_preserves_public_dispatch():
         assert resolver.resolve_id("France") == "country/ITA"
 
 
+def test_id_honours_scalar_method_bound_to_another_resolver():
+    with (
+        Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver,
+        Resolver.from_modules(module_ids=["geo.countries"], warm=False) as other,
+    ):
+        italy = other.resolve("Italy", as_result=True)
+        with patch.object(other, "_resolve_input", return_value=italy):
+            resolver.resolve = other.resolve
+            assert resolver.resolve_id("France") == "country/ITA"
+
+
 def test_id_preserves_class_level_scalar_wrapper():
     with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver:
         italy = resolver.resolve("Italy", as_result=True)

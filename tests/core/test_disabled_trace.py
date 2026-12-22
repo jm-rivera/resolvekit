@@ -10,7 +10,21 @@ import pytest
 from resolvekit import Resolver
 from resolvekit.core.explain.events import EventType, TraceEvent
 from resolvekit.core.explain.sink import MemoryTraceSink, NullTraceSink
-from resolvekit.core.model import ReasonCode, ResolutionStatus
+from resolvekit.core.model import (
+    Candidate,
+    CandidateEvidence,
+    MatchTier,
+    NormalizedText,
+    Query,
+    ReasonCode,
+    ResolutionContext,
+    ResolutionStatus,
+    RetrievalSummary,
+    ScoreSummary,
+)
+from resolvekit.packs.geo.decision import GeoDecisionPolicy
+from resolvekit.packs.geo.extractor import GEO_HIERARCHY_RANK
+from resolvekit.packs.geo.features import GeoFeaturesV1
 
 _DATA = Path(str(files("resolvekit") / "_data" / "geo"))
 _PATHS = [_DATA / module for module in ("countries", "regions", "continents")]
@@ -40,6 +54,49 @@ def test_default_sink_constructs_no_events(monkeypatch, text, status):
         result = resolver.resolve(text, as_result=True)
     assert result.status is status
     assert calls == []
+
+
+def _village(entity_id, score):
+    return Candidate(
+        entity_id=entity_id,
+        sources=[
+            CandidateEvidence(
+                entity_id=entity_id,
+                source_name="geo_exact_name",
+                raw_score=score,
+                matched_field="name.canonical",
+                match_tier=MatchTier.EXACT_NAME,
+            )
+        ],
+        retrieval=RetrievalSummary(best_source="geo_exact_name"),
+        scores=ScoreSummary(raw_score=score, calibrated_score=score),
+        features=GeoFeaturesV1(hierarchy_rank=GEO_HIERARCHY_RANK["geo.admin5"]),
+    )
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_local_name_collision_builds_event_only_for_live_sink(enabled):
+    sink = MemoryTraceSink() if enabled else NullTraceSink()
+    query = Query(
+        raw_text="Springfield",
+        normalized=NormalizedText(original="Springfield", normalized="springfield"),
+    )
+    # The score gap is wide, so only the collision branch can return AMBIGUOUS.
+    candidates = [_village("geo/A", 0.95), _village("geo/B", 0.75)]
+
+    with patch.object(
+        TraceEvent, "__init__", autospec=True, side_effect=TraceEvent.__init__
+    ) as built:
+        result = GeoDecisionPolicy().decide(
+            query, ResolutionContext(), candidates, sink
+        )
+
+    assert result.status is ResolutionStatus.AMBIGUOUS
+    assert built.call_count == int(enabled)
+    if enabled:
+        [event] = sink.get_events()
+        assert event.event_type is EventType.DECIDED
+        assert event.data == {"status": "ambiguous"}
 
 
 @pytest.mark.parametrize("stage", ["router", "source"])

@@ -2226,6 +2226,7 @@ class Resolver:
         if from_system is None and (
             type(self) is not Resolver
             or getattr(self.resolve, "__func__", None) is not _STANDARD_RESOLVE
+            or getattr(self.resolve, "__self__", None) is not self
         ):
             result = self.resolve(
                 text, to=None, domain=domain, context=context, timeout=timeout
