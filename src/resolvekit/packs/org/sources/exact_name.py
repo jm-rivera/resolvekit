@@ -4,6 +4,7 @@ from resolvekit.core.engine import CandidateSource
 from resolvekit.core.engine.name_lookup import legacy_name_key
 from resolvekit.core.engine.tier_utils import REASON_TO_MATCH_TIER
 from resolvekit.core.explain.helpers import emit_candidate_evidence
+from resolvekit.core.linking.record_links import follow_successors
 from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
@@ -38,7 +39,8 @@ def _agency_alias_in_scope(
 class OrgExactNameSource(CandidateSource):
     """Exact name lookup for org entities.
 
-    Searches aliases alongside the highest-priority matching name kind.
+    Searches aliases alongside the highest-priority matching name kind. With
+    ``as_of``, the name of a closed organization finds its successor.
     """
 
     @property
@@ -107,10 +109,16 @@ class OrgExactNameSource(CandidateSource):
             ("legal", 0.98),
             ("short", 0.95),
         ]:
-            entity_ids = ctx.store.lookup_name_exact(key, name_kinds={name_kind})
-            for eid in ctx.retain_eligible(entity_ids):
+            for eid in OrgExactNameSource._named(ctx, key, name_kind):
                 matches[eid] = (name_kind, score)
             if matches:
                 break
-        aliases = ctx.store.lookup_name_exact(key, name_kinds={"alias"})
-        return matches, ctx.retain_eligible(aliases)
+        return matches, OrgExactNameSource._named(ctx, key, "alias")
+
+    @staticmethod
+    def _named(ctx: GenerationContext, key: str, name_kind: str) -> list[str]:
+        """Return the eligible records with this name, on the caller's date."""
+        entity_ids = ctx.store.lookup_name_exact(key, name_kinds={name_kind})
+        return ctx.retain_eligible(
+            follow_successors(entity_ids, store=ctx.store, as_of=ctx.context.as_of)
+        )

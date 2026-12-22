@@ -7,6 +7,7 @@ from typing import override
 from resolvekit.core.model import CandidateEvidence, GenerationContext
 from resolvekit.packs.geo.sources._short_input import short_input_blocked
 from resolvekit.packs.geo.sources.query_shapes import (
+    has_rep_word,
     is_geo_code_like_query,
     is_subdivision_code_query,
 )
@@ -16,6 +17,9 @@ _MIN_TRUNCATED_WORD_LENGTH = 3
 
 # "Irl." and "Rus." are cut words. short_input_blocked() reads them as noise.
 _ABBREVIATION = re.compile(r"[^\W\d_]{3}\.")
+
+_PUNCTUATION = re.compile(r"[^\w\s'-]+")
+_REP_FILLERS = frozenset({"rep", "of", "the"})
 
 
 class GeoFTSSource(FTSSource):
@@ -49,8 +53,10 @@ class GeoFTSSource(FTSSource):
         self, ctx: GenerationContext, text_norm: str
     ) -> list[tuple[str, float, int]]:
         if not _is_abbreviation(ctx.query.raw_text):
-            return super()._retrieve(ctx, text_norm) or _retrieve_truncated(
-                ctx, text_norm
+            return (
+                super()._retrieve(ctx, text_norm)
+                or _retrieve_republic(ctx, text_norm)
+                or _retrieve_truncated(ctx, text_norm)
             )
         # Text search on a blocked input would match "Uni." to "Royaume-Uni".
         if _is_blocked(ctx):
@@ -112,6 +118,26 @@ def _retrieve_abbreviated(
         )
     ]
     return [(entity_id, 0.0, rank) for rank, entity_id in enumerate(named, 1)]
+
+
+def _retrieve_republic(
+    ctx: GenerationContext, text_norm: str
+) -> list[tuple[str, float, int]]:
+    """Find "Mali Rep" as "Mali Republic".
+
+    The other words must be a complete name of the same entity, so "sales rep"
+    and "union rep" find nothing.
+    """
+    if not has_rep_word(text_norm) or _expired(ctx):
+        return []
+    words = _PUNCTUATION.sub(" ", text_norm).split()
+    name = " ".join(word for word in words if word not in _REP_FILLERS)
+    if not name:
+        return []
+    owners = frozenset(ctx.retain_eligible(ctx.store.lookup_name_exact(name)))
+    if not owners:
+        return []
+    return ctx.store._search_fulltext_for_ids(f"{name} republic", owners, ctx.budget)
 
 
 def _expired(ctx: GenerationContext) -> bool:

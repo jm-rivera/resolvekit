@@ -164,7 +164,7 @@ ajman	1
 al	2
 alaska	1
 aleutian	1
-america	29
+america	30
 america,	4
 america, regional	1
 america:	42
@@ -333,7 +333,7 @@ caraïbes	2
 caraïbes et amérique centrale, régional	1
 caraïbes,	1
 caraïbes, régional	1
-caribbean	16
+caribbean	17
 caribbean & central america, regional	1
 caribbean community and common market (caricom)	1
 caribbean development bank	1
@@ -969,8 +969,9 @@ large marine ecosystem: sulu-celebes sea	1
 large marine ecosystem: west bering sea	1
 large marine ecosystem: west central australian shelf	1
 large marine ecosystem: yellow sea	1
-latin	28
+latin	29
 latin america	2
+latin america & caribbean regional	1
 latin america & the caribbean	1
 latin america and caribbean excluding high income	1
 latin america and the caribbean	2
@@ -1312,7 +1313,7 @@ refugees	2
 region	1
 region)	2
 region:	34
-regional	27
+regional	28
 regions	3
 relief	2
 republic	6

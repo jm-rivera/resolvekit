@@ -13,6 +13,7 @@ _WIKIDATA_QID_PATTERN = re.compile(r"^q\d+$", re.IGNORECASE)
 _SHORT_ALPHA_CODE_PATTERN = re.compile(r"^[a-z]{2,3}$")
 SUBDIVISION_PATTERN = re.compile(r"^[A-Za-z]{2}-[A-Za-z0-9]{1,3}$")
 _ISO_NUMERIC_PATTERN = re.compile(r"^\d{3}$")
+_REP_WORD_PATTERN = re.compile(r"\brep\b", re.IGNORECASE)
 
 
 def wikidata_lookup_values(raw_text: str, normalized_text: str) -> tuple[str, ...]:
@@ -52,6 +53,11 @@ def is_geo_code_like_query(raw_text: str, normalized_text: str) -> bool:
         or _SHORT_ALPHA_CODE_PATTERN.fullmatch(normalized)
         or _ISO_NUMERIC_PATTERN.fullmatch(normalized)
     )
+
+
+def has_rep_word(text: str) -> bool:
+    """Return True when *text* has other words beside "Rep", as in "MALI REP"."""
+    return " " in text.strip() and _REP_WORD_PATTERN.search(text) is not None
 
 
 def is_subdivision_code_query(normalized_text: str, store: EntityStore) -> bool:

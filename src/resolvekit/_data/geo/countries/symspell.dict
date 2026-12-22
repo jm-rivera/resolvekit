@@ -14,6 +14,7 @@
 (burma)	2
 (china)	2
 (country)	1
+(democratic	2
 (demokratische	1
 (drc)	1
 (dutch	7
@@ -657,8 +658,9 @@ confoederatio	1
 confoederatio helvetica	1
 confédération	1
 confédération suisse	1
-congo	35
+congo	37
 congo (brazzaville)	1
+congo (democratic rep.)	1
 congo (drc)	1
 congo (kinshasa)	1
 congo - brazzaville	1
@@ -2488,6 +2490,7 @@ reino de marruecos	1
 reino unido	2
 reino unido de gran bretaña e irlanda del norte	1
 rep.	14
+rep.)	2
 repubblica	2
 repubblica centrafricana	1
 repubblica dominicana	1
@@ -3334,7 +3337,7 @@ thai	2
 thailand	3
 thailandia	1
 thaïlande	1
-the	398
+the	399
 the arab republic of egypt	1
 the argentine republic	1
 the aruba, kingdom of the netherlands	1
@@ -3358,6 +3361,7 @@ the commonwealth of the northern mariana islands	1
 the comoros	1
 the congo	2
 the congo (brazzaville)	1
+the congo (democratic rep.)	1
 the congo (kinshasa)	1
 the congo, dem. rep.	1
 the congo, democratic republic of the	1

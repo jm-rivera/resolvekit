@@ -1,0 +1,101 @@
+# Hand-kept additions to the OECD code lists in oecd_dac.yaml.
+#
+# oecd_dac.yaml is a copy of what the OECD publishes. This file holds what the
+# OECD lists leave out: the provider code of organization records that came from
+# another source, former names of agencies, and agencies that were replaced.
+# Every fact has its source beside it.
+version: 1
+
+# OECD provider code -> record that is the same provider but came without the code.
+#
+# The code belongs to another record: the entity in oecd_crosswalk.yaml, or
+# org/oecd:provider:<code> when the crosswalk has none. The record here shares it
+# (see core/linking/record_links.py), so a lookup by code still returns the owner.
+# Most records that packs/org/data/same_as.json folds into a coded one are not
+# listed, because no lookup returns them. 990 and 1024 are, so that the agency
+# records which stand for EBRD and AIIB get the code too.
+#
+# Source: the OECD provider list in oecd_dac.yaml. Each record has the provider's
+# name in that list. The exceptions are 1601, 1609 and 1637, whose names changed.
+# catalogues/data/development_finance.json gives those codes with the old names.
+provider_codes:
+  "807": UNEP
+  "901": InternationalBankforReconstructionandDevelopment
+  "903": InternationalFinanceCorporation
+  "905": InternationalDevelopmentAssociation
+  "906": CaribbeanDevelopmentBank
+  "907": InternationalMonetaryFund
+  "909": InterAmericanDevelopmentBank
+  "913": AfricanDevelopmentBank
+  "915": AsianDevelopmentBank
+  "918": DAC/EUInstitutions       # a geo.region record, not the European Union
+  "928": WorldHealthOrganisation
+  "932": FoodandAgricultureOrganisation
+  "940": InternationalLabourOrganisation
+  "944": InternationalAtomicEnergyAgency
+  "948": UNECE
+  "959": UNDP
+  "962": UnitedNationsConferenceonTradeandDevelopment
+  "963": UNICEF
+  "964": UNRWA
+  "966": WFP
+  "967": UNHCR
+  "974": UNFPA
+  "983": OtherArabAgencies
+  "988": IFAD
+  "990": EuropeanBankforReconstructionandDevelopment
+  "992": UNAGENCIES
+  "1024": AsianInfrastructureInvestmentBank
+  "1601": BillAndMelindaGatesFoundation
+  "1609": BernardvanLeerFoundation
+  "1637": ArcadiaFund
+
+# "<donor ISO3>:<agency code>" -> what the OECD agency list does not record.
+#
+# former_names: names the same agency used before. A rename keeps the code.
+# succeeded_by / valid_until: the agency that took over, and its first day.
+agencies:
+  "DNK:3":
+    # IFU, the Investment Fund for Developing Countries, changed its name to
+    # Impact Fund Denmark. Reported on 2025-06-06; the exact day is not known.
+    # https://impact-investor.com/ifu-changes-name-to-impact-fund-denmark-doubles-capital/
+    former_names:
+      - {value: IFU, kind: acronym}
+      - {value: Investment Fund for Developing Countries, kind: alias}
+  "GBR:2":
+    # CDC Group became British International Investment on 2022-04-04.
+    # https://www.gov.uk/government/news/truss-revamps-british-development-finance-institution-to-deliver-jobs-and-clean-growth
+    former_names:
+      - {value: CDC Group, kind: alias}
+  "USA:22":
+    # The International Development Finance Corporation (DFC) took over from the
+    # Overseas Private Investment Corporation (OPIC) on 2019-12-20, according to
+    # DFC's testimony to the House Appropriations subcommittee of 2020-03-04
+    # (docs.house.gov, AP04). DFC's inspector general dates the start of
+    # operations to January 2020.
+    valid_until: "2019-12-20"
+    succeeded_by: "USA:34"
+
+# OECD recipient code -> other wordings that recipient tables use.
+recipients:
+  "498":
+    # America, regional. No OECD recipient is called Latin America and the
+    # Caribbean, and 498 is the only regional code that covers both. This is
+    # resolvekit's reading, not an OECD definition. The wording is from the
+    # finance tables of Biennial Transparency Reports.
+    aliases:
+      - Latin America & Caribbean Regional
+
+# OECD recipient code -> the continent that the regional recipient stands for.
+#
+# "Africa, regional" (298) is the OECD's code for aid to Africa as a whole. The
+# continent shares it, so "Africa" still resolves to the continent and
+# to="oecd:recipient" returns 298. North America has no recipient code.
+# Source: the recipient names in oecd_dac.yaml.
+recipient_continents:
+  "89": wikidataId/Q46       # Europe
+  "298": wikidataId/Q15      # Africa
+  "489": wikidataId/Q18      # South America
+  "498": wikidataId/Q828     # Americas
+  "798": wikidataId/Q48      # Asia
+  "889": wikidataId/Q55643   # Oceania

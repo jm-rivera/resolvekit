@@ -32,11 +32,13 @@ member_of     groups/G20                 1999-09-26  None
 
 Germany has 23 edges total. Each edge exposes `.relation_type`, `.target_id`, `.valid_from`, and `.valid_until` — no separate import needed.
 
-## Three relation types
+## Relation types
 
 - **`member_of`** — a country (or territory) belongs to a group or union. Points from member to group.
 - **`contained_in`** — geographic or organizational containment. France is contained in Europe; Europe is contained in the world region hierarchy.
 - **`subsidiary_of`** — organizational hierarchy: a subsidiary points to its parent.
+- **`succeeded_by`**: a closed organization points to the one that took over.
+- **`shares_code:<system>`**: two records carry the same code, and this one points to the record that a lookup by that code returns. UNDP the organization points to UNDP the UN statistics record with `shares_code:oecd:provider`.
 
 ## Edges have direction
 
@@ -95,6 +97,16 @@ r.resolve("South Sudan", context=ResolutionContext(as_of=date(2020, 1, 1))).enti
 ```
 
 Without `as_of`, the filter is a no-op — all entities are candidates regardless of temporal validity.
+
+An organization with a `succeeded_by` edge is replaced by its successor from the day it closed. The Overseas Private Investment Corporation (OPIC) gave way to the International Development Finance Corporation on 20 December 2019:
+
+```python
+r.resolve("OPIC", to="oecd:agency")                                     # 'USA:22'
+r.resolve("OPIC", to="oecd:agency", context={"as_of": "2019-12-19"})   # 'USA:22'
+r.resolve("OPIC", to="oecd:agency", context={"as_of": "2019-12-20"})   # 'USA:34'
+```
+
+A lookup by name or by explicit code (`from_system="oecd:agency"`) follows the edge. OPIC is the only bundled organization with one.
 
 !!! note
     Coverage is curated for known-clear cases: states that came into existence (South Sudan 2011, Montenegro 2006, Timor-Leste 2002) and states that dissolved (Czechoslovakia, Yugoslavia, Netherlands Antilles). Most entities have no validity window and are always candidates.

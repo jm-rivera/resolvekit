@@ -42,6 +42,10 @@ from resolvekit.builder.formal_names import (
     build_formal_name_contribution,
 )
 from resolvekit.builder.groups import build_group_contribution
+from resolvekit.builder.oecd_curation import (
+    build_oecd_curation_contribution,
+    rows_for,
+)
 from resolvekit.builder.oecd_dac import build_oecd_contributions
 from resolvekit.builder.pipeline.contribution import (
     GraphContribution,
@@ -405,6 +409,24 @@ def stage_enrich(context: BuildContext) -> None:
             if deltas["names"] != 0:
                 dbs_needing_fts.add(db)
         report.setdefault("oecd_dac", {})["deltas"] = oecd_deltas
+
+        # Reads the entities that the OECD pass has just written.
+        databases = {"geo": geo_db, "org": org_db}
+        curation = build_oecd_curation_contribution(
+            [db for db in databases.values() if db is not None]
+        )
+        curation_deltas = {}
+        for domain_key, db in databases.items():
+            if db is None:
+                curation_deltas[domain_key] = _ZERO_DELTAS.copy()
+                continue
+            rows = rows_for(curation, db)
+            with connect_sqlite(db, busy_timeout_ms=30000) as conn, transaction(conn):
+                deltas = apply_contribution(conn=conn, contribution=rows)
+            curation_deltas[domain_key] = deltas
+            if deltas["names"] != 0:
+                dbs_needing_fts.add(db)
+        report["oecd_curation"] = {"deltas": curation_deltas}
 
     for db_path in dbs_needing_fts:
         if db_path.exists():

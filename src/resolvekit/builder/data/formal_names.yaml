@@ -64,6 +64,9 @@ overrides:
   # World Bank / IMF-style comma aliases
   - Congo, Dem. Rep.
   - Congo, Democratic Republic of the
+  # Recipient name in the finance tables of Biennial Transparency Reports.
+  # parse() finds stored names only, so without it "CONGO" alone would match.
+  - Congo (Democratic Rep.)
   COG:
   - Republic of the Congo
   - Republic of Congo

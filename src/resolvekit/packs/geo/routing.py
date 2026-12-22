@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from typing import Final
 
-from resolvekit.packs.geo.sources.query_shapes import SUBDIVISION_PATTERN
+from resolvekit.packs.geo.sources.query_shapes import SUBDIVISION_PATTERN, has_rep_word
 
 # ISO code patterns (2-letter and 3-letter country codes)
 _ISO2_PATTERN: Final = re.compile(r"^[A-Za-z]{2}$")
@@ -85,6 +85,11 @@ def geo_scoring_fn(text: str, text_lower: str) -> float:
         # pack treats any token with >= 0.5 uppercase as an acronym; matching
         # that threshold keeps geo in multi-pack routing for those casings so
         # the higher-confidence geo resolution can win when the entity exists.
+        score += 0.15
+
+    elif has_rep_word(text) and text.isupper():
+        # "MALI REP" reads as an acronym to the org pack, like the short tokens
+        # above. Match its boost so the country pack is searched too.
         score += 0.15
 
     if any(text_lower.endswith(suffix) for suffix in _GEO_SUFFIXES):

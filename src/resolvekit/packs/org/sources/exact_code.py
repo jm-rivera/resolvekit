@@ -5,6 +5,7 @@ import re
 from resolvekit.core.engine import CandidateSource
 from resolvekit.core.engine.tier_utils import REASON_TO_MATCH_TIER
 from resolvekit.core.explain.helpers import emit_candidate_evidence
+from resolvekit.core.linking.record_links import shared_code_owner
 from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
@@ -62,7 +63,14 @@ class OrgExactCodeSource(CandidateSource):
 
         # Catch-all fallback when prioritized lookups miss
         if not evidence:
-            hits = ctx.store.lookup_code_any(text)
+            # Bare text matches a code only on the record it belongs to. "807" is
+            # North Macedonia's ISO number and the code UNEP shares with the UN
+            # record, so UNEP matches it only when the caller names the system.
+            hits = [
+                (eid, system)
+                for eid, system in ctx.store.lookup_code_any(text)
+                if shared_code_owner(ctx.store.get_entity(eid), system) is None
+            ]
             user_hits = {
                 (eid, system)
                 for system in {system for _, system in hits} & EXPLICIT_CODE_SYSTEMS

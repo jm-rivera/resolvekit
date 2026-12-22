@@ -170,7 +170,7 @@ resolvekit carries both, as three separate code systems:
 
 | System | Scheme | Example (United States) |
 |--------|--------|-------------------------|
-| `oecd:provider` | legacy OECD.Stat donor code | `"302"` |
+| `oecd:provider` | legacy OECD.Stat donor code; multilateral providers carry it too | `"302"` |
 | `oecd:recipient` | legacy OECD.Stat recipient code | — |
 | `oecd:dotstat` | OECD Data Explorer code | `"USA"` |
 

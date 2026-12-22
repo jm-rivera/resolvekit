@@ -9,23 +9,12 @@ Names, codes and other relations stay as they are. Run
 from __future__ import annotations
 
 import argparse
-import sqlite3
-from contextlib import closing
-from datetime import UTC, datetime
 from pathlib import Path
 
 from resolvekit.builder.containment import build_containment_contribution
-from resolvekit.builder.pipeline.contribution import (
-    GraphContribution,
-    apply_contribution,
-)
-from resolvekit.builder.sqlite import (
-    build_symspell_dictionary,
-    rebuild_fts,
-    validate_domain_db,
-)
-from resolvekit.builder.utils import sha256_file
+from resolvekit.builder.pipeline.contribution import GraphContribution
 from resolvekit.core.datapack import DataPackMetadata
+from scripts.data_maintenance._pack_update import update_pack
 
 
 def country_edges(database: Path) -> GraphContribution:
@@ -43,32 +32,11 @@ def country_edges(database: Path) -> GraphContribution:
 
 def apply(folder: Path) -> None:
     """Update the pack in *folder* in place."""
-    database = folder / "entities.sqlite"
-    meta = DataPackMetadata.from_file(folder / "metadata.json")
-    if (
-        meta.module_id != "geo.countries"
-        or sha256_file(database) != (meta.checksums or {})["sqlite"]
+    if DataPackMetadata.from_file(folder / "metadata.json").module_id != (
+        "geo.countries"
     ):
-        raise ValueError(f"Stale input for {folder}")
-    with closing(sqlite3.connect(database)) as db, db:
-        apply_contribution(conn=db, contribution=country_edges(database))
-    rebuild_fts(database)
-    metrics, errors = validate_domain_db(database, allow_external_relation_targets=True)
-    if errors:
-        raise ValueError(errors)
-    build_symspell_dictionary(database, folder / "symspell.dict")
-    checksums = {
-        kind: sha256_file(folder / name)
-        for kind, name in {"sqlite": database.name, **(meta.artifacts or {})}.items()
-    }
-    meta.model_copy(
-        update={
-            "build_timestamp": datetime.now(UTC).isoformat(),
-            "checksums": checksums,
-            "quality_metrics": metrics,
-        }
-    ).to_file(folder / "metadata.json")
-    print(meta.module_id, checksums["sqlite"], flush=True)
+        raise ValueError(f"Not a geo.countries pack: {folder}")
+    update_pack(folder, country_edges(folder / "entities.sqlite"))
 
 
 if __name__ == "__main__":

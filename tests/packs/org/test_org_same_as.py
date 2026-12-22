@@ -133,13 +133,23 @@ def test_uncoded_provider_folds_into_its_coded_twin(query: str, expected: str) -
     assert not ids & {k for k, v in _pairs() if v == expected}
 
 
+@pytest.mark.parametrize("tier", [MatchTier.FTS, MatchTier.FUZZY])
+def test_duplicate_stays_when_its_twin_matches_less_well(tier: MatchTier) -> None:
+    candidates = [
+        _candidate("ArabFundAFESD", MatchTier.EXACT_NAME),
+        _candidate("org/oecd:provider:921", tier),
+    ]
+    result = OrgSameAsConstraint().apply(
+        Mock(), ResolutionContext(), candidates, Mock(), Mock()
+    )
+    assert result == candidates
+
+
 @pytest.mark.parametrize(
     ("query", "expected"),
-    [("FADES", "ArabFundAFESD"), ("Wellcome", "WellcomeTrust")],
+    [("FADES", "org/oecd:provider:921"), ("Wellcome", "org/oecd:provider:1628")],
 )
-def test_duplicate_stays_when_its_twin_matches_less_well(
-    query: str, expected: str
-) -> None:
+def test_names_of_a_duplicate_reach_the_kept_record(query: str, expected: str) -> None:
     result = resolvekit.default().resolve(query, as_result=True)
     assert result.entity_id == expected
 
