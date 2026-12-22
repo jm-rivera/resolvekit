@@ -14,7 +14,11 @@ from resolvekit.core.store import (
     SQLiteEntityStore,
     compose_base_module_store,
 )
-from resolvekit.core.store.merging import MergingCompositeStore, OverlayPolicy
+from resolvekit.core.store.merging import (
+    MergingCompositeStore,
+    OverlayPolicy,
+    visible_code_systems,
+)
 from resolvekit.core.store.sqlite import SQLiteTuning
 
 
@@ -30,6 +34,13 @@ class _DomainStores:
     @property
     def readers(self) -> tuple[SQLiteEntityStore, ...]:
         return (self.base_store, *(store for store, _ in self.overlays))
+
+    @property
+    def overlay_policies(self) -> list[OverlayPolicy | None]:
+        return [None, *(policy for _, policy in self.overlays)]
+
+    def code_systems(self) -> frozenset[str]:
+        return visible_code_systems(self.readers, self.overlay_policies)
 
     def append_overlay(
         self, loaded: LoadedDataPack, sqlite_tuning: SQLiteTuning | None
@@ -52,7 +63,7 @@ class _DomainStores:
         return MergingCompositeStore(
             [*self.readers],
             normalizer if normalizer is not None else BaseNormalizer(),
-            [None, *(policy for _, policy in self.overlays)],
+            self.overlay_policies,
         )
 
 

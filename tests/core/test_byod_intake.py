@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import json
 import math
-from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar
 
@@ -24,25 +23,6 @@ from resolvekit.core.byod.intake import (
     read_records,
     validate_namespace,
 )
-
-# ---------------------------------------------------------------------------
-# Minimal stub normalizer (avoids pulling in real normalizers)
-# ---------------------------------------------------------------------------
-
-
-@dataclass
-class _IdentityNormalizer:
-    """Normalizer that returns values unchanged."""
-
-    def normalize_name(self, name: str) -> str:
-        return name.lower()
-
-    def normalize_code(self, system: str, value: str) -> str:
-        return value.lower()
-
-
-_NORM = _IdentityNormalizer()
-
 
 # ---------------------------------------------------------------------------
 # validate_namespace
@@ -326,7 +306,7 @@ class TestRecordSchemaResolve:
     def test_name_never_becomes_attr_with_rest(self):
         rows = [{"label": "Widget", "price": 9.99}]
         schema = RecordSchema.resolve(rows, name="label", attrs="rest")
-        record = schema.row_to_record(rows[0], normalizer=_NORM)
+        record = schema.row_to_record(rows[0])
         assert "label" not in record.attrs
 
     def test_entity_type_literal(self):
@@ -386,56 +366,56 @@ class TestRowToRecord:
     def test_none_value_dropped_from_codes(self):
         rows = [{"name": "France", "iso3": None}]
         schema = RecordSchema.resolve(rows, name="name", codes=["iso3"])
-        record = schema.row_to_record(rows[0], normalizer=_NORM)
+        record = schema.row_to_record(rows[0])
         assert "iso3" not in record.codes
 
     def test_nan_value_dropped_from_codes(self):
         rows = [{"name": "France", "iso3": float("nan")}]
         schema = RecordSchema.resolve(rows, name="name", codes=["iso3"])
-        record = schema.row_to_record(rows[0], normalizer=_NORM)
+        record = schema.row_to_record(rows[0])
         assert "iso3" not in record.codes
 
     def test_empty_string_dropped_from_codes(self):
         rows = [{"name": "France", "iso3": "   "}]
         schema = RecordSchema.resolve(rows, name="name", codes=["iso3"])
-        record = schema.row_to_record(rows[0], normalizer=_NORM)
+        record = schema.row_to_record(rows[0])
         assert "iso3" not in record.codes
 
     def test_none_dropped_from_attrs(self):
         rows = [{"label": "Widget", "price": None}]
         schema = RecordSchema.resolve(rows, name="label", attrs="rest")
-        record = schema.row_to_record(rows[0], normalizer=_NORM)
+        record = schema.row_to_record(rows[0])
         assert "price" not in record.attrs
 
     def test_nan_dropped_from_attrs(self):
         rows = [{"label": "Widget", "price": float("nan")}]
         schema = RecordSchema.resolve(rows, name="label", attrs="rest")
-        record = schema.row_to_record(rows[0], normalizer=_NORM)
+        record = schema.row_to_record(rows[0])
         assert "price" not in record.attrs
 
     def test_entity_id_seed_from_id_col(self):
         rows = [{"id": "w1", "label": "Widget"}]
         schema = RecordSchema.resolve(rows, name="label", id="id")
-        record = schema.row_to_record(rows[0], normalizer=_NORM)
+        record = schema.row_to_record(rows[0])
         assert record.entity_id_seed == "w1"
 
     def test_entity_id_seed_from_injected_id(self):
         """dict-key __id__ promoted when no explicit id column."""
         rows = [{"__id__": "alpha", "label": "Widget"}]
         schema = RecordSchema.resolve(rows, name="label")
-        record = schema.row_to_record(rows[0], normalizer=_NORM)
+        record = schema.row_to_record(rows[0])
         assert record.entity_id_seed == "alpha"
 
     def test_entity_id_seed_none_when_absent(self):
         rows = [{"label": "Widget"}]
         schema = RecordSchema.resolve(rows, name="label")
-        record = schema.row_to_record(rows[0], normalizer=_NORM)
+        record = schema.row_to_record(rows[0])
         assert record.entity_id_seed is None
 
     def test_attrs_rest_keeps_unlisted(self):
         rows = [{"label": "Widget", "sku": "ABC", "price": 9.99}]
         schema = RecordSchema.resolve(rows, name="label", codes=["sku"], attrs="rest")
-        record = schema.row_to_record(rows[0], normalizer=_NORM)
+        record = schema.row_to_record(rows[0])
         assert "price" in record.attrs
         # sku is a code, not an attr
         assert "sku" not in record.attrs
@@ -443,25 +423,25 @@ class TestRowToRecord:
     def test_attrs_none_drops_unlisted(self):
         rows = [{"label": "Widget", "sku": "ABC", "price": 9.99}]
         schema = RecordSchema.resolve(rows, name="label", codes=["sku"])
-        record = schema.row_to_record(rows[0], normalizer=_NORM)
+        record = schema.row_to_record(rows[0])
         assert record.attrs == {}
 
     def test_entity_type_from_column(self):
         rows = [{"name": "France", "type": "country"}]
         schema = RecordSchema.resolve(rows, name="name", entity_type="type")
-        record = schema.row_to_record(rows[0], normalizer=_NORM)
+        record = schema.row_to_record(rows[0])
         assert record.entity_type == "country"
 
     def test_entity_type_literal_stamped(self):
         rows = [{"name": "France"}]
         schema = RecordSchema.resolve(rows, name="name", entity_type="geo.country")
-        record = schema.row_to_record(rows[0], normalizer=_NORM)
+        record = schema.row_to_record(rows[0])
         assert record.entity_type == "geo.country"
 
     def test_aliases_collected(self):
         rows = [{"name": "France", "local": "République française"}]
         schema = RecordSchema.resolve(rows, name="name", aliases="local")
-        record = schema.row_to_record(rows[0], normalizer=_NORM)
+        record = schema.row_to_record(rows[0])
         assert record.aliases == ["République française"]
 
 

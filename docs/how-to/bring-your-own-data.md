@@ -44,6 +44,11 @@ r.entity(sku="abc").entity_id      # 'custom/w1'
 | `entity_type` | Column name to read the type from each row, or a literal string to stamp on every entity | No |
 | `namespace` | Override the entity-ID prefix (defaults to `domain`) | No |
 
+Attribute columns accept finite scalar values. Date and time values are stored
+as ISO-formatted strings. `Decimal` values are stored as floats, so supply text
+to keep more than about 15 significant digits. Encode a list or object as text before supplying it
+as an attribute.
+
 Standalone builds reserve explicit IDs before assigning sequential IDs. For
 example, if any row supplies ID `0`, the first row without an ID receives `1`.
 
@@ -126,9 +131,11 @@ to the same entity.
 
 The BYOD build cache checks the contents of source datapacks and verifies the
 saved build report before reuse. An unchanged copy of a source pack can reuse
-the same build. If a cached entry is incomplete, the error identifies its
-directory. Pass `cache=False` to build a fresh pack while leaving that entry
-available for inspection. Keep SQLite source packs finalized before loading
+the same build. Resolver subclasses and custom lookup backends use private
+augmentation builds because their lookup rules can differ from the stored data.
+If a cached entry is incomplete, the error identifies its directory. Pass
+`cache=False` to build a fresh pack while leaving that entry available for
+inspection. Keep SQLite source packs finalized before loading
 them. Finish writes, checkpoint the WAL if used, and close the writer.
 
 For `link_on=["name"]`, use a `name` field or map another column with
@@ -153,6 +160,9 @@ and no match was found. The row needs a name or a sole supplied alias for its
 label. Ambiguity stops key evaluation. Rows without a usable key are skipped
 with a diagnostic. Use `on_miss="error"` to raise for an unlinked row. The
 report counts linked, minted, skipped, and ambiguous input rows once each.
+Selected attribute values are validated before linking, even for rows that
+would otherwise be skipped. Encode a list or object as text before supplying
+it as an attribute.
 
 Supply numeric codes as text when the spelling matters. For example, numeric
 `4.0` is read and written as `"4"`. Literal `"4.0"` stays distinct.
@@ -163,7 +173,9 @@ creating duplicates.
 
 Use `columns={"id": "stable_id"}` or keyed record input to keep a minted ID
 across changed source rows. An explicit mint cannot claim a visible or sibling
-entity ID. Generated IDs stay stable for the same rows, options, and parents.
+entity ID. Generated IDs stay stable for the same rows, options, and parents within a
+build identity version. Use explicit ID seeds to preserve minted IDs when
+rebuilding an older layer across versions.
 Within one build, repeated explicit IDs refer to one entity. The first
 canonical name and the last value for each code system win. Two minted
 rows can therefore produce one entity. Use distinct IDs for distinct records.

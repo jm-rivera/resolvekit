@@ -7,19 +7,21 @@ import json
 import os
 import tempfile
 from dataclasses import asdict, dataclass
+from itertools import batched
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from resolvekit.core.byod.intake import normalize_records
 from resolvekit.core.config import get_cache_dir
 from resolvekit.core.datapack import NORMALIZER_VERSION, DataPackMetadata, PackContent
 from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
 
 if TYPE_CHECKING:
-    from resolvekit.core.byod.intake import RecordSchema
+    from resolvekit.core.byod.intake import ByodRecord, RecordSchema
 
 # Bump when the build logic or cache layout changes in a way that
 # invalidates all existing cached BYOD packs.
-BYOD_CACHE_VERSION = "7"
+BYOD_CACHE_VERSION = "8"
 
 _TALLY_FILE = "byod_tally.json"
 _MANIFEST_FILE = "byod_cache.json"
@@ -34,27 +36,9 @@ class BuildTally:
     errors: list[str]
 
 
-def _typed_value(value: Any) -> Any:
-    if isinstance(value, dict):
-        return [
-            "mapping",
-            [
-                [_typed_value(key), _typed_value(value[key])]
-                for key in sorted(value, key=str)
-            ],
-        ]
-    if isinstance(value, (tuple, list)):
-        return ["sequence", [_typed_value(item) for item in value]]
-    if value is None or isinstance(value, (str, int, float, bool)):
-        return ["scalar", value]
-    cls = type(value)
-    return ["object", f"{cls.__module__}.{cls.__qualname__}", str(value)]
-
-
 def byod_build_identity(
     *,
-    records: list[dict[str, Any]],
-    schema: RecordSchema,
+    records: list[ByodRecord],
     domain: str,
     namespace: str,
     pack_type: str,
@@ -63,18 +47,13 @@ def byod_build_identity(
 ) -> str:
     """Identify ordered logical build inputs independently of the cache format."""
     digest = hashlib.sha256()
-    for row in records:
-        try:
-            serialized = json.dumps(row, sort_keys=True)
-        except TypeError:
-            # Dataframe rows can contain dates and other non-JSON values. Keep
-            # these distinct from text without changing their intake behavior.
-            serialized = json.dumps(_typed_value(row))
-            digest.update(b"typed:")
-        digest.update(serialized.encode())
+    # One encoder call per row dominates large tables. Batches bound the memory.
+    for batch in batched(records, 1000):
+        rows = [vars(record) for record in batch]
+        digest.update(json.dumps(rows, sort_keys=True, allow_nan=False).encode())
         digest.update(b"\n")
     metadata = {
-        "schema": asdict(schema),
+        "row_format": 1,
         "domain": domain,
         "namespace": namespace,
         "pack_type": pack_type,
@@ -102,8 +81,7 @@ def byod_cache_key(
 ) -> str:
     return cache_key_for_build(
         byod_build_identity(
-            records=records,
-            schema=schema,
+            records=normalize_records(records, schema),
             domain=domain,
             namespace=namespace,
             pack_type=pack_type,

@@ -244,9 +244,7 @@ def _domain_availability(
                 if factory is GenericPack
                 else None
             ),
-            code_systems=frozenset(
-                system for reader in readers for system in reader.code_systems()
-            ),
+            code_systems=domain.code_systems(),
             code_systems_complete=True,
         )
     return facts

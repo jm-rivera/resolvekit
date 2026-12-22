@@ -22,7 +22,7 @@ from resolvekit.core.byod.cache import (
     read_cached_tally,
     write_cache_manifest,
 )
-from resolvekit.core.byod.intake import RecordSchema
+from resolvekit.core.byod.intake import ByodRecord, RecordSchema, normalize_records
 from resolvekit.core.datapack import ByodOverlayMetadata, DataPackLoader, LoadedDataPack
 from resolvekit.core.linking import Normalizer
 from resolvekit.core.linking.base_linker import NameLinkKey
@@ -30,6 +30,7 @@ from resolvekit.core.overlay_loader import OverlayLoader, is_legacy_byod
 from resolvekit.core.util.normalization import NormalizationError, TextNormalizer
 
 if TYPE_CHECKING:
+    from resolvekit.core.datapack import PackContent
     from resolvekit.core.store.interface import EntityStore
     from resolvekit.shared.build.base_builder import BaseDataPackBuilder, ByodWriteMode
 
@@ -102,6 +103,7 @@ def build_byod_pack(
     parents: Sequence[LoadedDataPack] | None = None,
     borrowed_store: EntityStore | None = None,
     byod_missing_declared_id: bool = False,
+    parents_verified: bool = False,
 ) -> ByodBuildOutcome:
     """Build a BYOD DataPack directory from normalised records.
 
@@ -129,6 +131,7 @@ def build_byod_pack(
         parents: Prior overlay artifacts in visible composition order.
         borrowed_store: Live read-only catalogue used by public augmentation.
         byod_missing_declared_id: Whether an explicit ID was missing during standalone intake.
+        parents_verified: The staged loader has already validated the parent prefix.
 
     Returns:
         A ``ByodBuildOutcome`` with the pack directory and tally counters.
@@ -173,22 +176,27 @@ def build_byod_pack(
     for pack in inputs:
         pack.assert_unchanged()
 
-    def validate_output(path: Path) -> LoadedDataPack | None:
+    def validate_output(
+        path: Path, staged_content: PackContent | None = None
+    ) -> LoadedDataPack | None:
         pack = None
         if mode == "verified":
             pack = DataPackLoader().load(path)
             if pack.metadata.byod is None:
                 raise ValueError(f"Missing verified BYOD metadata at {path}")
-            OverlayLoader().validate_stack(
-                {base.module_id: base for base in base_packs}, [*parents, pack]
-            )
+            if staged_content is None or pack.content != staged_content:
+                OverlayLoader().validate_stack(
+                    {base.module_id: base for base in base_packs},
+                    [pack] if parents_verified else [*parents, pack],
+                    _verified_prefix=parents if parents_verified else (),
+                )
         for source in inputs:
             source.assert_unchanged()
         return pack
 
+    normalized = normalize_records(records, schema)
     identity = byod_build_identity(
-        records=records,
-        schema=schema,
+        records=normalized,
         domain=domain,
         namespace=namespace,
         pack_type=pack_type,
@@ -211,8 +219,8 @@ def build_byod_pack(
 
     try:
         tally = _run_build(
-            records=records,
-            schema=schema,
+            records=normalized,
+            name_columns=schema.names,
             domain=domain,
             namespace=namespace,
             pack_type=pack_type,
@@ -232,10 +240,11 @@ def build_byod_pack(
             return ByodBuildOutcome(build_dir, *_report_fields(tally), verified_pack)
 
         write_cache_manifest(build_dir, key, tally)
+        staged_content = verified_pack.content if verified_pack is not None else None
         for pack in inputs:
             pack.assert_unchanged()
         commit_build(build_dir, final_dir)
-        verified_pack = validate_output(final_dir)
+        verified_pack = validate_output(final_dir, staged_content)
         winner = read_cached_tally(final_dir, key, len(records))
         if winner is None:
             raise ValueError(f"Published BYOD cache entry is missing: {final_dir}")
@@ -261,8 +270,8 @@ def _report_fields(tally: BuildTally) -> tuple[int, int, int, int, list[str]]:
 
 def _run_build(
     *,
-    records: list[dict[str, Any]],
-    schema: RecordSchema,
+    records: list[ByodRecord],
+    name_columns: list[str],
     domain: str,
     namespace: str,
     pack_type: str,
@@ -302,11 +311,7 @@ def _run_build(
         created_ids: dict[str, None] = {}
 
         reserved_seeds = (
-            {
-                seed
-                for row in records
-                if (seed := schema.entity_id_seed(row)) is not None
-            }
+            {seed for record in records if (seed := record.entity_id_seed) is not None}
             if pack_type == "base" or verified
             else set()
         )
@@ -353,16 +358,15 @@ def _run_build(
                     pass
             return (stored,) if stored else ()
 
-        for row_index, row in enumerate(records):
-            record = schema.row_to_record(row, normalizer=normalizer)
-
+        for row_index, record in enumerate(records):
             # Guard: minting requires a non-empty name. Raise early so the error
             # message names the row and column rather than surfacing an opaque
             # RuntimeError from the builder internals.
             canonical_name = record.canonical_name
             if canonical_name is None and not resolved_link_on:
-                name_cols = schema.names
-                col_hint = name_cols[0] if len(name_cols) == 1 else str(name_cols)
+                col_hint = (
+                    name_columns[0] if len(name_columns) == 1 else str(name_columns)
+                )
                 raise ValueError(
                     f"record {row_index}: {col_hint!r} is empty — "
                     "every record must have a non-empty name"

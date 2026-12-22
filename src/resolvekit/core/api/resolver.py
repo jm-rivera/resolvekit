@@ -9,6 +9,7 @@ from collections.abc import Callable, Mapping, Sequence
 from contextlib import ExitStack
 from datetime import date, datetime
 from functools import cached_property
+from inspect import getattr_static
 from pathlib import Path
 from types import EllipsisType
 from typing import TYPE_CHECKING, Any, Literal, TypedDict, cast, overload
@@ -79,7 +80,7 @@ from resolvekit.core.api.resolver_spec import (
 )
 from resolvekit.core.api.search.suggest import SuggestFlow
 from resolvekit.core.datapack import LoadedDataPack
-from resolvekit.core.engine import PipelineResult, RoutingMode
+from resolvekit.core.engine import MultiPackRunner, PipelineResult, RoutingMode
 from resolvekit.core.engine.interfaces import _TIMEOUT_RESULT, ResolverBackend
 from resolvekit.core.errors import (
     AmbiguousResolutionError,
@@ -1071,24 +1072,24 @@ class Resolver:
         if spec.capabilities is not None:
             options["capabilities"] = selection
 
-        def open_base() -> Resolver:
+        def open_base(load_options: _ResolverLoadOptions = options) -> Resolver:
             domains = list(spec.domains) if spec.domains is not None else None
             module_ids = list(spec.module_ids) if spec.module_ids is not None else None
             match spec.source:
                 case "auto":
-                    return cls.auto(domains=domains, **options)
+                    return cls.auto(domains=domains, **load_options)
                 case "lite":
-                    return cls.lite(module_ids=module_ids, **options)
+                    return cls.lite(module_ids=module_ids, **load_options)
                 case "modules":
                     return cls.from_modules(
-                        module_ids=module_ids, domains=domains, **options
+                        module_ids=module_ids, domains=domains, **load_options
                     )
                 case "datapacks":
                     assert spec.datapack_paths is not None
                     return cls.from_datapacks(
                         datapack_paths=list(spec.datapack_paths),
                         domains=domains,
-                        **options,
+                        **load_options,
                     )
                 case "records":
                     raise ValueError("A record source requires named inputs")
@@ -3164,8 +3165,8 @@ class Resolver:
                 are read from a ``byod_tally.json`` sidecar persisted at build
                 time and returned faithfully — they are identical to those from
                 the original fresh build.
-            cache: Cache the overlay pack on disk.  ``True`` (default) reuses
-                an identical-input build; ``False`` always rebuilds.
+            cache: Reuse an identical overlay build when using the built-in
+                resolver and backend. ``False`` always builds privately.
 
         Returns:
             A new :class:`Resolver` (or :class:`AugmentResult` when
@@ -3193,6 +3194,17 @@ class Resolver:
         # Keep the runtime through intake and pin files independently.
         # A custom loader may close a reader before it finishes reopening.
         with Operation(self), self._reserve_files():
+            # Pack bytes identify link semantics only for the built-in lookup path.
+            cache = (
+                cache
+                and type(self) is Resolver
+                and self._compiled is not None
+                and type(self._runner) is MultiPackRunner
+                and getattr_static(self, "store_for_domain")
+                is Resolver.store_for_domain
+                and getattr_static(self._runner, "store_for_domain")
+                is MultiPackRunner.store_for_domain
+            )
             prep = prepare_augment_pack(
                 data=data,
                 link_on=link_on,

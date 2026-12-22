@@ -207,8 +207,33 @@ def _uses_custom_loader(cls: type[Resolver], spec: ResolverSpec) -> bool:
     source = spec.source if spec.source in {"auto", "lite"} else f"from_{spec.source}"
     return any(
         getattr_static(cls, name) is not getattr_static(Resolver, name)
-        for name in (source, "from_modules", "from_datapacks", "augment")
+        for name in (
+            source,
+            "from_modules",
+            "from_datapacks",
+            "augment",
+            "store_for_domain",
+        )
     )
+
+
+def _bind_final_options(resolver: Resolver, options: _ResolverLoadOptions) -> None:
+    """Hand the settings withheld during staging to the next reopen.
+
+    ``resolver`` keeps running with its staged settings. Only its reopening
+    options change, so whatever a subclass loader configured carries over. A
+    loader that replaced a withheld output, trace or warm-up setting keeps its own.
+    """
+    if resolver._default_to_raw is None:
+        resolver._default_to_raw = options["default_to"]
+    if resolver._trace_option is False:
+        resolver._trace_option = options["trace"]
+    resolver._warm_on_init = resolver._warm_on_init or options["warm"]
+    # A loader cannot tell that the spec's selection was withheld, so it may have
+    # filled in its own default. The explicit selection wins.
+    if "capabilities" in options:
+        resolver._capabilities = tuple(options["capabilities"])
+        resolver._confidence_threshold = None
 
 
 def open_with_inputs(
@@ -216,7 +241,7 @@ def open_with_inputs(
     spec: ResolverSpec,
     inputs: Mapping[str, object] | None,
     options: _ResolverLoadOptions,
-    open_base: Callable[[], Resolver],
+    open_base: Callable[[_ResolverLoadOptions], Resolver],
 ) -> Resolver:
     """Bind the final matching and output plan only after all overlays are visible."""
     from resolvekit.core.api.loading.paths import _build_resolver_from_paths
@@ -230,29 +255,44 @@ def open_with_inputs(
 
     bindings = validate_input_bindings(spec, inputs)
     if not bindings:
-        return open_base()
+        return open_base(options)
 
     if spec.overlays and _uses_custom_loader(cls, spec):
         # A subclass may transform inputs in a public constructor or augment.
         # Only those overrides require materializing intermediate resolvers.
         tables = freeze_record_inputs(spec, bindings)
+        staging = options.copy()
+        staging.pop("capabilities", None)
+        staging.pop("confidence_threshold", None)
+        staging.update(default_to=None, warm=False, trace=False)
         current = (
             cls.from_records(
-                tables[spec.records.input], **spec.records._loader_options(), **options
+                tables[spec.records.input], **spec.records._loader_options(), **staging
             )
             if spec.records is not None
-            else open_base()
+            else open_base(staging)
         )
         try:
-            for layer in spec.overlays:
+            for position, layer in enumerate(spec.overlays, start=1):
                 if len(current.available_packs) != 1:
                     raise ValueError("Named overlays require a single selected domain")
+                if position == len(spec.overlays):
+                    # Every layer is visible once this augment reopens, and its
+                    # result keeps any state the subclass attaches to it.
+                    _bind_final_options(current, options)
                 previous = current
                 current = current.augment(
                     tables[layer.input], **layer._loader_options()
                 )
-                previous.close()
-            return current
+                if previous is not current:
+                    previous.close()
+            if previous is not current:
+                return current
+            # An override that declined the last layer never reopened.
+            with current._reserve_files():
+                reopened = current._reopen(current._selection, current._open_options())
+            current.close()
+            return reopened
         except BaseException:
             current.close()
             raise
@@ -304,6 +344,7 @@ def open_with_inputs(
                     loaded_modules={domain: list(stores.bases)},
                     loaded_overlays=list(overlays.values()),
                     store_for_domain=lambda _: stores.merged(normalizer),
+                    parents_verified=True,
                     **layer._loader_options(),
                 )
                 retain(prep.outcome.pack_dir, layer.cache)

@@ -507,6 +507,14 @@ class SQLiteEntityStore(EntityStore):
             ).fetchall()
             return [(r["entity_id"], r["system"]) for r in rows]
 
+    def _iter_code_entity_ids(self, system: str) -> Generator[str, None, None]:
+        """Yield owners for a system while the store's read lease is held."""
+        with self._connection() as conn:
+            for row in conn.execute(
+                "SELECT entity_id FROM codes WHERE system = ?", (system,)
+            ):
+                yield row[0]
+
     def code_systems(self) -> frozenset[str]:
         with self._connection() as conn:
             if self._snapshot is None:

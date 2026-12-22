@@ -24,7 +24,7 @@ from resolvekit.core.byod.cache import (
     prepare_build_dir,
     read_cached_tally,
 )
-from resolvekit.core.byod.intake import RecordSchema
+from resolvekit.core.byod.intake import RecordSchema, normalize_records
 from resolvekit.core.datapack import PackContent
 from resolvekit.core.errors import OverlayConstraintError
 
@@ -187,7 +187,7 @@ def test_separate_lookup_and_enrichment_codes_for_same_system() -> None:
         codes={"sku": "new_sku"},
         attrs="rest",
     )
-    record = schema.row_to_record(rows[0], normalizer=None)
+    record = schema.row_to_record(rows[0])
     assert record.lookup_codes == {"sku": "CF17"}
     assert record.codes == {"sku": "CF18"}
     assert record.attrs == {}
@@ -277,12 +277,12 @@ class TestCacheKeyStability:
     def test_inferred_code_keys_are_stable_across_hash_seeds(self) -> None:
         script = """
 from resolvekit.core.byod.cache import byod_build_identity
-from resolvekit.core.byod.intake import RecordSchema
+from resolvekit.core.byod.intake import RecordSchema, normalize_records
 rows = [{"label": "France", "iso2": "FR", "iso3": "FRA", "wikidata": "Q142"}]
 schema = RecordSchema.resolve(
     rows, name="label", known_systems=frozenset({"iso2", "iso3", "wikidata"})
 )
-print(byod_build_identity(records=rows, schema=schema, domain="geo",
+print(byod_build_identity(records=normalize_records(rows, schema), domain="geo",
     namespace="geo", pack_type="base", options={}))
 """
         keys = {
@@ -369,8 +369,7 @@ print(byod_build_identity(records=rows, schema=schema, domain="geo",
 
         rows = [{"id": "1", "label": "Alpha"}]
         options = {
-            "records": rows,
-            "schema": _simple_schema(rows),
+            "records": normalize_records(rows, _simple_schema(rows)),
             "domain": "custom",
             "namespace": "ns",
             "pack_type": "base",

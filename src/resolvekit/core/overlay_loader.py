@@ -113,8 +113,10 @@ class OverlayLoader:
         self,
         base_modules: Mapping[str, LoadedDataPack],
         overlays: Sequence[LoadedDataPack],
+        *,
+        _verified_prefix: Sequence[LoadedDataPack] = (),
     ) -> dict[str, dict[str, LoadedDataPack]]:
-        """Validate already loaded snapshots in the same order used to build stores."""
+        """Validate layers in store order, reusing an internal, checked prefix."""
         if any(overlay.metadata.byod is not None for overlay in overlays):
             for module_id, pack in base_modules.items():
                 if module_id != pack.module_id or pack.metadata.is_overlay:
@@ -130,6 +132,14 @@ class OverlayLoader:
         prior: dict[str, list[LoadedDataPack]] = defaultdict(list)
         visible_packs = list(base_modules.values())
         claimed: set[str] = set()
+        for pack in _verified_prefix:
+            pack.assert_unchanged()
+            seen.add(pack.module_id)
+            prior[pack.pack_id].append(pack)
+            if pack.metadata.byod is not None:
+                claimed.update(pack.metadata.byod.created_ids)
+            if pack.metadata.allow_new_entities and bases_by_domain[pack.pack_id]:
+                visible_packs.append(pack)
         for overlay in overlays:
             metadata = overlay.metadata
             module_id = overlay.module_id
