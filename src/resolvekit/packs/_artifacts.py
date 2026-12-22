@@ -52,7 +52,7 @@ def load_scoring_artifacts(
             raise ValueError(
                 f"Scoring model domain {model.domain!r} does not match pack {domain!r}"
             )
-        # fit_scoring_model used to save org models with the geo default.
+        # Saved org models can carry the default geo schema version. Accept them.
         legacy_org = (
             model.domain == "org"
             and model.schema_version == "geo.features.v1"
