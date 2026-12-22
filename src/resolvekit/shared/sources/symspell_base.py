@@ -13,15 +13,19 @@ import os
 import threading
 import time
 import uuid
+import warnings
 import weakref
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator
 from importlib import import_module
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _pkg_version
 from pathlib import Path
 from typing import Any
 
+from rapidfuzz.distance import OSA
+
 from resolvekit.core._retrieval_health import record_retrieval_failure
+from resolvekit.core._warmup import in_background_warmup
 from resolvekit.core.catalogue.inputs import observed_artifact
 from resolvekit.core.config import get_cache_dir
 from resolvekit.core.datapack import ArtifactFile
@@ -59,6 +63,10 @@ SYMSPELL_TYPED_SUGGESTION_MULTIPLE = 4
 # safe to reap; live builds finish in seconds.
 _STALE_TMP_AGE_SECONDS = 3600.0
 
+# How long a background build works before it pauses, and how long each pause
+# lasts. Pauses shorter than the work between them would leave threads mostly waiting.
+_PACE_SECONDS = 0.001
+
 # Live sources needing their build lock re-initialized in a forked child.
 _LIVE_SOURCES: "weakref.WeakSet[SymSpellSource]" = weakref.WeakSet()
 
@@ -75,6 +83,7 @@ def _reset_sources_after_fork() -> None:
     """
     for source in list(_LIVE_SOURCES):
         source._build_lock = threading.Lock()
+        source._wanted = threading.Event()
         if not source._built:
             source._build_attempted = False
             source._sym_spell = None
@@ -98,6 +107,43 @@ def _load_symspell_verbosity() -> Any | None:
         return import_module("symspellpy").Verbosity
     except ImportError:
         return None
+
+
+def _distance_comparer_options() -> dict[str, Any]:
+    """Return the SymSpell constructor arguments that select rapidfuzz's OSA.
+
+    Since 6.10 symspellpy measures edit distance in pure Python unless the
+    optional editdistpy package is installed and selected. symspellpy 6.7.7
+    takes no comparer and always uses editdistpy, so nothing is passed there.
+    """
+    # Imported here because symspellpy is only loaded when an index is built.
+    from symspellpy.editdistance import (
+        AbstractDistanceComparer,
+        DistanceAlgorithm,
+        EditDistance,
+    )
+    from symspellpy.helpers import null_distance_results
+
+    user_provided = getattr(DistanceAlgorithm, "USER_PROVIDED", None)
+    if user_provided is None:
+        return {}
+
+    class RapidfuzzOsa(AbstractDistanceComparer):
+        """Same results as symspellpy's ``DamerauOsa``, without shared buffers."""
+
+        def distance(
+            self, string_1: str | None, string_2: str | None, max_distance: int
+        ) -> int:
+            if string_1 is None or string_2 is None:
+                return null_distance_results(string_1, string_2, max_distance)
+            if max_distance <= 0:
+                # symspellpy treats a negative bound as zero; rapidfuzz rejects it.
+                return 0 if string_1 == string_2 else -1
+            distance = OSA.distance(string_1, string_2, score_cutoff=max_distance)
+            # Past the cutoff rapidfuzz returns cutoff + 1, symspellpy -1.
+            return distance if distance <= max_distance else -1
+
+    return {"distance_comparer": EditDistance(user_provided, RapidfuzzOsa())}
 
 
 def _by_prominence(
@@ -196,6 +242,9 @@ class SymSpellSource(CandidateSource):
         self._sym_spell: Any | None = None
         # Guards the one-time lazy build.
         self._build_lock = threading.Lock()
+        # Set by the first caller that needs the index now. A background build
+        # gives way to other threads until then.
+        self._wanted = threading.Event()
         # _build_attempted: set True inside the lock once a build attempt starts
         # (success or failure).  Prevents retries; callers that see _sym_spell=None
         # after a failed build degrade gracefully via the None-guard in generate().
@@ -252,6 +301,12 @@ class SymSpellSource(CandidateSource):
         """
         if self._built:
             return
+        provider = getattr(self, "_symspell_provider", None)
+        if not in_background_warmup():
+            # Set before taking the lock, which a background build may hold.
+            self._wanted.set()
+            if provider is not None:
+                provider._wanted.set()
         with self._build_lock:
             if self._built:
                 return
@@ -260,7 +315,6 @@ class SymSpellSource(CandidateSource):
                 record_retrieval_failure()
                 return
             self._build_attempted = True
-            provider = getattr(self, "_symspell_provider", None)
             if provider is not None:
                 # Delegate to the provider; share its live instance.
                 provider._ensure_built()
@@ -322,10 +376,7 @@ class SymSpellSource(CandidateSource):
             return
 
         t0 = time.perf_counter()
-        self._sym_spell = symspell_class(
-            max_dictionary_edit_distance=self._max_edit,
-            prefix_length=self._prefix_len,
-        )
+        self._sym_spell = self._new_index(symspell_class)
         try:
             for file in files:
                 if file is not None:
@@ -343,6 +394,14 @@ class SymSpellSource(CandidateSource):
         )
         if cache_path is not None:
             self._save_to_cache(cache_path)
+
+    def _new_index(self, symspell_class: Any) -> Any:
+        """Create an empty SymSpell index with this source's parameters."""
+        return symspell_class(
+            max_dictionary_edit_distance=self._max_edit,
+            prefix_length=self._prefix_len,
+            **_distance_comparer_options(),
+        )
 
     def _observe_dictionary(self, path: str) -> None:
         if (file := observed_artifact(path)) is not None:
@@ -388,10 +447,7 @@ class SymSpellSource(CandidateSource):
             payload = read_authenticated_cache(cache_path)
             if payload is None:
                 return False
-            instance = symspell_class(
-                max_dictionary_edit_distance=self._max_edit,
-                prefix_length=self._prefix_len,
-            )
+            instance = self._new_index(symspell_class)
             if not instance.load_pickle(payload, compressed=False, from_bytes=True):
                 return False
         except FileNotFoundError:
@@ -485,13 +541,23 @@ class SymSpellSource(CandidateSource):
 
         if "\t" in first_line:
             # Tab-separated: term<TAB>frequency
-            sym_spell.load_dictionary(
-                str(path),
-                term_index=0,
-                count_index=1,
-                separator="\t",
-                encoding="utf-8",
-            )
+            with open(path, encoding="utf-8") as f:
+                # Before symspellpy 6.9, load_dictionary() takes only a path.
+                for number, line in enumerate(self._paced(f), 1):
+                    fields = line.rstrip().split("\t")
+                    if len(fields) < 2:
+                        continue
+                    try:
+                        count = int(fields[1])
+                    except ValueError:
+                        count = None
+                    if count is None or not -(2**63) <= count < 2**63:
+                        warnings.warn(
+                            f"{path}:{number}: skipped, the count is not a 64-bit integer",
+                            stacklevel=2,
+                        )
+                        continue
+                    sym_spell.create_dictionary_entry(fields[0], count)
         elif self._is_space_delimited_with_count(first_line):
             # Space-separated: term count (last token is numeric)
             # Must use rsplit to handle multi-word terms like "world bank 123"
@@ -499,10 +565,27 @@ class SymSpellSource(CandidateSource):
         else:
             # Single column dictionary - create entries with default frequency
             with open(path, encoding="utf-8") as f:
-                for line in f:
+                for line in self._paced(f):
                     term = line.strip()
                     if term:
                         sym_spell.create_dictionary_entry(term, 1)
+
+    def _paced(self, lines: Iterable[str]) -> Iterator[str]:
+        """Yield *lines*, pausing in a background build until the index is wanted.
+
+        Indexing is pure Python and holds the GIL. A query that reads SQLite
+        rows releases the GIL at every row and would wait up to a switch
+        interval (5 ms) each time to get it back.
+        """
+        if not in_background_warmup():
+            yield from lines
+            return
+        resume = time.perf_counter() + _PACE_SECONDS
+        for line in lines:
+            if time.perf_counter() >= resume and not self._wanted.is_set():
+                self._wanted.wait(_PACE_SECONDS)
+                resume = time.perf_counter() + _PACE_SECONDS
+            yield line
 
     def _is_space_delimited_with_count(self, line: str) -> bool:
         """Check if line appears to be space-delimited with numeric count."""
@@ -522,7 +605,7 @@ class SymSpellSource(CandidateSource):
             return
 
         with open(path, encoding="utf-8") as f:
-            for raw_line in f:
+            for raw_line in self._paced(f):
                 line = raw_line.strip()
                 if not line:
                     continue

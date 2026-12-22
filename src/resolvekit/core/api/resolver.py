@@ -41,6 +41,7 @@ from resolvekit.capabilities import (
 )
 from resolvekit.capabilities._compiler import CompiledCapabilities, freeze_capabilities
 from resolvekit.core._retrieval_health import retrieval_failures
+from resolvekit.core._warmup import background_warmup
 from resolvekit.core.api._pivot import pivot_entities, validate_scalar_pivot
 from resolvekit.core.api.cache import _QueryCache
 from resolvekit.core.api.entities.containment import (
@@ -380,7 +381,6 @@ class Resolver:
         self._directories: list[SharedDirectory] = []
         self._leases = ExitStack()
         self._readers: tuple[SQLiteEntityStore, ...] = ()
-        self._warm_lock = threading.RLock()
         self._pack_profiles = pack_profiles or {}
         self._max_query_length = max_query_length
         self._routing_mode = routing_mode
@@ -484,7 +484,6 @@ class Resolver:
         # Only the forking thread survives, so inherited locks may never be
         # released and other threads' operations will never finish.
         self._call_lock = threading.Lock()
-        self._warm_lock = threading.RLock()
         self._active_calls = 0
         if self._query_cache is not None:
             self._query_cache.reset_after_fork()
@@ -499,7 +498,8 @@ class Resolver:
 
         def _warm_runner() -> None:
             try:
-                self._warm_runner(runner_warm)
+                with background_warmup():
+                    self._warm_runner(runner_warm)
             except Exception:
                 logger.debug(
                     "Background warm-up failed. Sources will build lazily on first use.",
@@ -601,7 +601,7 @@ class Resolver:
             self._warm_runner(runner_warm)
 
     def _warm_runner(self, runner_warm: Callable[[], None]) -> None:
-        with Operation(self), self._warm_lock:
+        with Operation(self):
             runner_warm()
 
     def __enter__(self) -> "Resolver":
