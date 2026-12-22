@@ -187,23 +187,23 @@ def _build_composed_db(
     try:
         ensure_sqlite_schema(db_path)
 
-        with (
-            connect_sqlite(db_path, busy_timeout_ms=30000, uri=True) as conn,
-            transaction(conn),
-        ):
+        with connect_sqlite(db_path, busy_timeout_ms=30000, uri=True) as conn:
             conn.execute(
                 "CREATE TABLE composed_sources(entity_id TEXT PRIMARY KEY, module_id TEXT NOT NULL)"
             )
             # Match the cache key's module ordering so cold builds are equivalent
             # even when input order differs. Insertion order affects FTS ties.
-            ordered_packs = sorted(loaded_packs, key=lambda pack: pack.module_id)
-            for index, loaded in enumerate(ordered_packs):
+            for loaded in sorted(loaded_packs, key=lambda pack: pack.module_id):
                 loaded.assert_unchanged()
-                alias = f"src_{index}"
-                with attached_db(conn, alias=alias, db_path=loaded.sqlite_snapshot.uri):
+                # DETACH cannot release a source while it is used by a transaction.
+                # The target is private until all sources and the FTS index succeed.
+                with (
+                    attached_db(conn, alias="src", db_path=loaded.sqlite_snapshot.uri),
+                    transaction(conn),
+                ):
                     _copy_attached_module(
                         conn=conn,
-                        alias=alias,
+                        alias="src",
                         domain=domain,
                         loaded=loaded,
                     )

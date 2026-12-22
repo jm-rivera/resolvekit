@@ -68,10 +68,10 @@ def _ensure_remote_data_available(
     from resolvekit.core.config import get_auto_download, get_offline
     from resolvekit.core.remote import (
         download_module_data,
-        is_cached,
+        local_module_path,
     )
 
-    missing: list[tuple[DataPackMetadata, Path]] = []
+    missing: list[DataPackMetadata] = []
 
     for path_or_name in datapack_paths:
         path = Path(path_or_name)
@@ -86,16 +86,16 @@ def _ensure_remote_data_available(
             continue
         if metadata.distribution != "remote":
             continue
-        if is_cached(metadata):
+        if local_module_path(metadata, path) is not None:
             continue
-        missing.append((metadata, path))
+        missing.append(metadata)
 
     if not missing:
         return
 
     if get_offline() or not get_auto_download():
-        module_ids = [m.module_id for m, _ in missing]
-        total_mb = sum(m.download_size_mb or 0 for m, _ in missing)
+        module_ids = [m.module_id for m in missing]
+        total_mb = sum(m.download_size_mb or 0 for m in missing)
         raise DataPackNotAvailableError(
             module_ids=module_ids,
             total_size_mb=total_mb or None,
@@ -105,10 +105,10 @@ def _ensure_remote_data_available(
     logger.info(
         "Auto-downloading %d remote module(s): %s",
         len(missing),
-        ", ".join(m.module_id for m, _ in missing),
+        ", ".join(m.module_id for m in missing),
     )
-    for metadata, pkg_dir in missing:
-        download_module_data(metadata, pkg_dir)
+    for metadata in missing:
+        download_module_data(metadata)
 
 
 def _load_and_separate_datapacks(

@@ -1,4 +1,4 @@
-"""Remote data pack download, cache, and verification via pooch."""
+"""Remote datapack verification and publication."""
 
 from __future__ import annotations
 
@@ -8,6 +8,8 @@ import json
 import logging
 import os
 import shutil
+import tempfile
+import time
 from pathlib import Path
 
 import pooch
@@ -18,13 +20,21 @@ from resolvekit.core.config import (
     get_offline,
     get_release_base_url,
 )
-from resolvekit.core.datapack import DataPackMetadata, RemoteArtifactSpec
+from resolvekit.core.datapack import (
+    DataPackLoader,
+    DataPackMetadata,
+    RemoteArtifactSpec,
+)
 from resolvekit.core.errors import DataPackNotAvailableError
 
 logger = logging.getLogger(__name__)
 
 # Sidecar filename suffix for hash + stat records.
 _SIDECAR_SUFFIX = ".sha256"
+
+_STAGE_PREFIX = ".stage-"
+# A stage with no writes for this long belongs to a process that died.
+_ABANDONED_STAGE_SECONDS = 24 * 60 * 60
 
 
 def _chunked_sha256(path: Path) -> str:
@@ -132,135 +142,237 @@ def _file_digest(path: Path, *, expected: str) -> str:
     return digest
 
 
-def _module_cache_dir(module_id: str) -> Path:
-    """Return the cache subdirectory for a specific module."""
-    return get_cache_dir() / module_id
+def _forget_digests(root: Path) -> None:
+    """Drop the recorded digests under *root* so the next check reads the files."""
+    _verified_digests.clear()
+    for sidecar in root.rglob(f"*{_SIDECAR_SUFFIX}"):
+        with contextlib.suppress(OSError):
+            sidecar.unlink()
+
+
+def _module_cache_dir(module_id: str, *, cache_dir: Path | None = None) -> Path:
+    return (cache_dir if cache_dir is not None else get_cache_dir()) / module_id
 
 
 def _asset_fname(spec: RemoteArtifactSpec) -> str:
-    """Extract the release asset filename from an artifact spec URL."""
     return spec.url.rsplit("/", 1)[1]
 
 
 def _local_filename(metadata: DataPackMetadata, artifact_type: str) -> str:
-    """Resolve the on-disk filename a downloaded artifact should be stored as.
-
-    ``sqlite`` maps to ``metadata.store_file``; other artifact types map to the
-    name declared in ``metadata.artifacts``.
-    """
     if artifact_type == "sqlite":
         return metadata.store_file
-    if metadata.artifacts and artifact_type in metadata.artifacts:
-        return metadata.artifacts[artifact_type]
-    raise ValueError(
-        f"No local filename declared for artifact '{artifact_type}' in "
-        f"module {metadata.module_id} (not 'sqlite' and not in 'artifacts')"
-    )
+    return (metadata.artifacts or {})[artifact_type]
 
 
-def _make_fetcher(metadata: DataPackMetadata, spec: RemoteArtifactSpec) -> pooch.Pooch:
-    """Create a pooch fetcher for one remote artifact.
-
-    Uses the spec's ``gz_sha256`` for download verification of the compressed
-    asset. The base URL honours the ``RESOLVEKIT_RELEASE_BASE_URL`` env override
-    so mirrors can serve the same path shape.
-    """
+def _make_fetcher(spec: RemoteArtifactSpec, *, path: Path) -> pooch.Pooch:
+    """Verify wire bytes and keep all Pooch output in the writer's staging area."""
     fname = _asset_fname(spec)
     override = get_release_base_url()
     base_url = override if override is not None else spec.url[: -len(fname)]
-
     return pooch.create(
-        path=_module_cache_dir(metadata.module_id),
+        path=path,
         base_url=base_url,
         registry={fname: f"sha256:{spec.gz_sha256}"},
     )
+
+
+def _file_identity(metadata: DataPackMetadata) -> list[tuple[str, str, str]]:
+    """Identify the unpacked files as sorted (role, local filename, SHA-256) rows.
+
+    Descriptions, URLs and wire digests are left out, so a release that changes
+    only those keeps using the data already on disk.
+    """
+    return sorted(
+        (role, _local_filename(metadata, role), spec.sha256.lower())
+        for role, spec in (metadata.remote_artifacts or {}).items()
+    )
+
+
+def _generations_dir(
+    metadata: DataPackMetadata, *, cache_dir: Path | None = None
+) -> Path:
+    key = hashlib.sha256(json.dumps(_file_identity(metadata)).encode()).hexdigest()
+    module_dir = _module_cache_dir(metadata.module_id, cache_dir=cache_dir)
+    return module_dir / "generations" / key
+
+
+def _published_generations(root: Path) -> list[Path]:
+    try:
+        paths = list(root.iterdir())
+    except FileNotFoundError:
+        return []
+    return sorted(
+        (path for path in paths if path.name.isascii() and path.name.isdecimal()),
+        key=lambda path: int(path.name),
+        reverse=True,
+    )
+
+
+def _verify_generation(path: Path, metadata: DataPackMetadata) -> None:
+    """Check the files at *path* and that its own metadata describes them.
+
+    The published metadata may come from another release of the same files.
+    """
+    published = DataPackMetadata.from_file(path / "metadata.json")
+    if _file_identity(published) != _file_identity(metadata):
+        raise ValueError(f"Cached metadata describes other files: {path}")
+    # Resolve the staged files directly. The public loader can redirect remote
+    # metadata through the live cache, which would check the wrong generation.
+    # The remote metadata makes this check share its digests with later loads.
+    DataPackLoader()._load_local(metadata, path)
+
+
+def _generation_is_verified(path: Path, metadata: DataPackMetadata) -> bool:
+    try:
+        _verify_generation(path, metadata)
+    except (OSError, TypeError, ValueError):
+        return False
+    return True
+
+
+def cached_module_path(
+    metadata: DataPackMetadata, *, cache_dir: Path | None = None
+) -> Path | None:
+    """Find a complete verified local generation, including older flat caches.
+
+    Args:
+        metadata: Resolved metadata of a remote module.
+        cache_dir: Cache to search instead of the configured one.
+    """
+    if not metadata.remote_artifacts:
+        return None
+    try:
+        root = _generations_dir(metadata, cache_dir=cache_dir)
+        for path in _published_generations(root):
+            if _generation_is_verified(path, metadata):
+                return path
+
+        legacy = _module_cache_dir(metadata.module_id, cache_dir=cache_dir)
+        DataPackLoader()._load_local(metadata, legacy)
+    except (OSError, ValueError):
+        return None
+    return legacy
+
+
+def local_module_path(metadata: DataPackMetadata, metadata_dir: Path) -> Path | None:
+    """Find verified data in the cache or beside the metadata itself.
+
+    A published generation keeps its remote metadata, so its directory must
+    still open when the configured cache is a different one.
+    """
+    if (path := cached_module_path(metadata)) is not None:
+        return path
+    try:
+        DataPackLoader()._load_local(metadata, metadata_dir)
+    except (OSError, ValueError):
+        return None
+    return metadata_dir
+
+
+def is_cached(metadata: DataPackMetadata) -> bool:
+    """Check all declared artifacts without downloading."""
+    return cached_module_path(metadata) is not None
 
 
 def ensure_datapack_ready(
     metadata: DataPackMetadata,
     package_datapack_dir: Path,
 ) -> Path:
-    """Ensure the datapack sqlite is available, returning the effective path.
-
-    For bundled packs: returns ``package_datapack_dir`` immediately.
-    For remote packs: returns the cache directory if cached, auto-downloads
-    if enabled, or raises ``DataPackNotAvailableError``.
-    """
+    """Return local data or fetch the missing remote generation if configured."""
     if metadata.distribution == "bundled":
         return package_datapack_dir
 
-    # Remote pack
-    if is_cached(metadata):
-        return _module_cache_dir(metadata.module_id)
-
+    if (path := local_module_path(metadata, package_datapack_dir)) is not None:
+        return path
     if get_offline() or not get_auto_download():
         raise DataPackNotAvailableError(
             module_ids=[metadata.module_id],
             total_size_mb=metadata.download_size_mb,
         )
+    return download_module_data(metadata)
 
-    return download_module_data(metadata, package_datapack_dir)
 
-
-def download_module_data(
-    metadata: DataPackMetadata,
-    package_datapack_dir: Path,
-) -> Path:
-    """Download every remote artifact for *metadata* and assemble the cache dir.
-
-    Clears the module's cache directory first to prevent stale accumulation.
-    For each entry in ``metadata.remote_artifacts``, fetches the .gz asset via
-    pooch, decompresses it, and renames the result to its canonical filename
-    (``store_file`` for ``sqlite``; ``artifacts[type]`` for other types). Then
-    copies ``metadata.json`` from the installed package so the cache directory
-    is a self-contained datapack.
-
-    Returns:
-        Path to the cache directory containing the complete datapack.
-    """
+def download_module_data(metadata: DataPackMetadata, *, force: bool = False) -> Path:
+    """Fetch and verify all artifacts before making a new generation visible."""
     if not metadata.remote_artifacts:
-        raise ValueError(
-            f"download_module_data called on {metadata.module_id} which has no "
-            f"remote_artifacts (distribution={metadata.distribution!r})"
-        )
-
+        raise ValueError(f"Module {metadata.module_id!r} has no remote artifacts")
     if get_offline():
         raise DataPackNotAvailableError(
             module_ids=[metadata.module_id],
             total_size_mb=metadata.download_size_mb,
         )
+    remove_abandoned_stages(metadata.module_id)
+    if not force and (path := cached_module_path(metadata)) is not None:
+        return path
 
-    cache_dir = _module_cache_dir(metadata.module_id)
-    clear_module_cache(metadata.module_id)
-    cache_dir.mkdir(parents=True, exist_ok=True)
-
+    root = _generations_dir(metadata)
+    root.mkdir(parents=True, exist_ok=True)
+    if force:
+        _forget_digests(root)
     logger.info(
         "Downloading %s (%s MB total across %d artifact(s))...",
         metadata.module_id,
         metadata.download_size_mb or "?",
         len(metadata.remote_artifacts),
     )
-
-    # Atomic semantics: if any artifact fails partway, clear the cache dir
-    # before re-raising. Otherwise a half-populated cache would satisfy a
-    # superficial is_cached check (sqlite present + correct hash) on the next
-    # call and block any retry, leaving the module permanently unloadable
-    # without a manual clear_cache.
-    try:
+    with tempfile.TemporaryDirectory(dir=root, prefix=_STAGE_PREFIX) as directory:
+        # The temporary directory is private to this user. Publish a child made
+        # with the normal umask so other users of a shared cache can read it.
+        stage = Path(directory) / "pack"
+        stage.mkdir()
         for artifact_type, spec in metadata.remote_artifacts.items():
-            _download_one_artifact(metadata, artifact_type, spec, cache_dir)
-        _copy_metadata(package_datapack_dir, cache_dir)
-    except BaseException:
-        clear_module_cache(metadata.module_id)
-        raise
-
+            _download_one_artifact(metadata, artifact_type, spec, stage)
+        metadata.to_file(stage / "metadata.json")
+        _verify_generation(stage, metadata)
+        published = _publish_generation(stage, root, metadata)
     logger.info("Downloaded %s successfully.", metadata.module_id)
-    return cache_dir
+    return published
+
+
+def remove_abandoned_stages(module_id: str) -> None:
+    """Delete staging directories that a killed download left behind.
+
+    Superseded generations stay, because another process may be reading them.
+    """
+    cutoff = time.time() - _ABANDONED_STAGE_SECONDS
+    generations = _module_cache_dir(module_id) / "generations"
+    for stage in generations.glob(f"*/{_STAGE_PREFIX}*"):
+        try:
+            last_write = max(
+                path.lstat().st_mtime for path in (stage, *stage.rglob("*"))
+            )
+        except OSError:
+            continue  # Its owner is still publishing or cleaning up.
+        if last_write < cutoff:
+            shutil.rmtree(stage, ignore_errors=True)
+
+
+def _publish_generation(stage: Path, root: Path, metadata: DataPackMetadata) -> Path:
+    """Elect a verified winner using a directory rename on one filesystem."""
+    generations = _published_generations(root)
+    for path in generations:
+        if _generation_is_verified(path, metadata):
+            return path
+
+    # A published directory is nonempty, so rename cannot overwrite a winner.
+    # A repair gets a fresh slot while older readers retain their original paths.
+    slot = int(generations[0].name) + 1 if generations else 0
+    while True:
+        target = root / str(slot)
+        try:
+            stage.rename(target)
+        except OSError:
+            if not target.exists():
+                raise
+            if _generation_is_verified(target, metadata):
+                return target
+            slot += 1
+        else:
+            return target
 
 
 def _progressbar_available() -> bool:
-    """Pooch's progress bar requires tqdm, which is not a resolvekit
-    dependency; downloads degrade to silent when it isn't installed."""
+    """Pooch's optional progress bar requires tqdm."""
     import importlib.util
 
     return importlib.util.find_spec("tqdm") is not None
@@ -270,62 +382,29 @@ def _download_one_artifact(
     metadata: DataPackMetadata,
     artifact_type: str,
     spec: RemoteArtifactSpec,
-    cache_dir: Path,
+    stage: Path,
 ) -> None:
-    """Fetch one artifact's .gz from the release, decompress, rename in place."""
-    fetcher = _make_fetcher(metadata, spec)
+    """Fetch one wire artifact and place the expanded file in private staging."""
+    target = stage / _local_filename(metadata, artifact_type)
+    if not target.resolve().is_relative_to(stage.resolve()) or target == stage:
+        raise ValueError(f"Artifact {artifact_type!r} escapes its datapack directory")
+    target.parent.mkdir(parents=True, exist_ok=True)
     fname = _asset_fname(spec)
-    target = cache_dir / _local_filename(metadata, artifact_type)
     processor = pooch.Decompress() if fname.endswith(".gz") else None
-
-    try:
-        downloaded_path = fetcher.fetch(
+    with tempfile.TemporaryDirectory(dir=stage, prefix=".fetch-") as directory:
+        fetcher = _make_fetcher(spec, path=Path(directory))
+        downloaded = fetcher.fetch(
             fname, progressbar=_progressbar_available(), processor=processor
         )
-    except Exception as exc:
-        logger.error(
-            "Download failed for %s/%s: %s", metadata.module_id, artifact_type, exc
-        )
-        raise
-
-    # Pooch's Decompress writes the decompressed file alongside the .gz, named
-    # after the asset minus the .gz suffix. Rename to the canonical local name
-    # (e.g. geo-cities-entities.sqlite -> entities.sqlite). shutil.move is used
-    # instead of copy to avoid keeping two full copies of large files.
-    downloaded = Path(downloaded_path)
-    # Only expose the canonical filename after checking the unpacked bytes.
-    if _chunked_sha256(downloaded) != spec.sha256.lower():
-        raise ValueError(f"Checksum mismatch for {metadata.module_id}/{artifact_type}")
-    if downloaded != target:
-        shutil.move(str(downloaded), target)
-
-    gz_leftover = cache_dir / fname
-    if gz_leftover.exists() and gz_leftover != target:
-        gz_leftover.unlink()
-
-    _write_sidecar(target, spec.sha256)
-
-
-def is_cached(metadata: DataPackMetadata) -> bool:
-    """Require every remote artifact to exist and match its content digest.
-
-    Reuse verified sidecars when file stats match. Recheck older cache
-    entries once. A missing or corrupt dictionary also triggers a retry.
-    """
-    if not metadata.remote_artifacts:
-        return False
-    cache_dir = _module_cache_dir(metadata.module_id)
-    for artifact_type, spec in metadata.remote_artifacts.items():
-        path = cache_dir / _local_filename(metadata, artifact_type)
-        if not path.is_file():
-            return False
-        if _file_digest(path, expected=spec.sha256) != spec.sha256.lower():
-            return False
-    return True
+        if processor is None:
+            # Pooch leaves an uncompressed download readable only by its owner.
+            shutil.copyfile(downloaded, target)
+        else:
+            shutil.move(downloaded, target)
 
 
 def clear_module_cache(module_id: str) -> None:
-    """Delete the module's entire cache subdirectory."""
+    """Delete the module's downloaded data, including all its generations."""
     cache_dir = _module_cache_dir(module_id)
     if cache_dir.exists():
         shutil.rmtree(cache_dir)
@@ -338,15 +417,3 @@ def clear_all_cache() -> None:
     if cache_dir.exists():
         shutil.rmtree(cache_dir)
     _verified_digests.clear()
-
-
-def _copy_metadata(package_dir: Path, cache_dir: Path) -> None:
-    """Copy metadata.json from the installed package into the cache directory.
-
-    For remote-distribution packs, metadata.json is the only file shipped in
-    the wheel — all data artifacts (sqlite, symspell.dict, calibrator) are
-    downloaded from the release.
-    """
-    metadata_src = package_dir / "metadata.json"
-    if metadata_src.exists():
-        shutil.copy2(metadata_src, cache_dir / "metadata.json")

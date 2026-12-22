@@ -74,7 +74,7 @@ class TestDownload:
                 "resolvekit.core.download_api.list_available_modules",
                 return_value=available,
             ),
-            patch("resolvekit.core.download_api.is_cached", return_value=False),
+            patch("resolvekit.core.download_api.cached_module_path", return_value=None),
             patch(
                 "resolvekit.core.download_api.download_module_data",
                 return_value=cache_path,
@@ -103,7 +103,7 @@ class TestDownload:
                 "resolvekit.core.download_api.list_available_modules",
                 return_value=available,
             ),
-            patch("resolvekit.core.download_api.is_cached", return_value=False),
+            patch("resolvekit.core.download_api.cached_module_path", return_value=None),
             patch(
                 "resolvekit.core.download_api.download_module_data",
                 return_value=tmp_path / "cache" / "geo.cities",
@@ -127,11 +127,14 @@ class TestDownload:
                 "resolvekit.core.download_api.list_available_modules",
                 return_value=available,
             ),
-            patch("resolvekit.core.download_api.is_cached", return_value=True),
+            patch(
+                "resolvekit.core.download_api.cached_module_path",
+                return_value=tmp_path / "existing-generation",
+            ),
             patch("resolvekit.core.download_api.download_module_data") as mock_dl,
         ):
             result = download("geo.cities")
-            assert "geo.cities" in result
+            assert result["geo.cities"] == tmp_path / "existing-generation"
             mock_dl.assert_not_called()
 
 
@@ -149,7 +152,7 @@ class TestDownloadAll:
                 "resolvekit.core.download_api.list_available_modules",
                 return_value=available,
             ),
-            patch("resolvekit.core.download_api.is_cached", return_value=False),
+            patch("resolvekit.core.download_api.cached_module_path", return_value=None),
             patch(
                 "resolvekit.core.download_api.download_module_data",
                 return_value=tmp_path / "cache" / "geo.cities",
@@ -203,7 +206,7 @@ class TestManifestPropagation:
                 "resolvekit.core.download_api.get_manifest_overrides",
                 return_value=remote_overrides,
             ),
-            patch("resolvekit.core.download_api.is_cached", return_value=False),
+            patch("resolvekit.core.download_api.cached_module_path", return_value=None),
             patch(
                 "resolvekit.core.download_api.download_module_data",
                 return_value=cache_path,
