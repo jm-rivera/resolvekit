@@ -76,7 +76,7 @@ def attached_db(
             conn.execute(f"DETACH DATABASE {alias}")
 
 
-def ensure_sqlite_schema(db_path: Path) -> None:
+def ensure_sqlite_schema(db_path: Path, *, schema_sql: str = SCHEMA_SQL) -> None:
     """Ensure all required tables/indexes/views exist for a SQLite artifact."""
     db_path.parent.mkdir(parents=True, exist_ok=True)
     with connect_sqlite(
@@ -88,7 +88,7 @@ def ensure_sqlite_schema(db_path: Path) -> None:
             "PRAGMA cache_size=-64000",
         ),
     ) as conn:
-        conn.executescript(SCHEMA_SQL)
+        conn.executescript(schema_sql)
         _migrate_relations_temporal_cols(conn)
         conn.commit()
 
