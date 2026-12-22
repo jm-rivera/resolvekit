@@ -878,7 +878,8 @@ def test_resolver_close_evicts_via_resolver(tmp_path: Path) -> None:
 
     from resolvekit.core.api.resolver import Resolver
 
-    resolver = Resolver.from_datapacks(datapack_paths=[tmp_path])
+    # A running warm-up would own the cleanup, so close() would return first.
+    resolver = Resolver.from_datapacks(datapack_paths=[tmp_path], warm=False)
     # parse() builds and caches the automaton for this store.
     resolver.parse("Kenya")
 
