@@ -45,6 +45,15 @@ def test_default_snap_rejects_a_query_that_names_another_entity():
         )
 
 
+def test_default_snap_accepts_a_candidates_own_name_shared_with_another_entity():
+    with Resolver.auto(warm=False) as resolver:
+        for query, candidate in (
+            ("FIN", "org/oecd:agency:CZE:3"),
+            ("MFA", "org/oecd:agency:ISL:1"),
+        ):
+            assert resolver.snap(query=query, candidates=[candidate]) == candidate
+
+
 def test_snap_searches_without_restriction_only_for_inexact_hits(monkeypatch):
     with Resolver.auto(warm=False) as resolver:
         search = resolver._search_internal
@@ -250,3 +259,15 @@ def test_search_supports_runners_that_override_resolve_detailed():
                 ("x/2", "geo"),
             }
             assert resolver.snap(query="Springfield", candidates=["x/2"]) == "x/2"
+
+
+def test_snap_loads_no_records_for_the_hits_it_ranks(monkeypatch):
+    from resolvekit.core.api.search import ranked
+
+    with Resolver.auto(warm=False) as resolver:
+
+        def refuse(*_):
+            raise AssertionError("snap loaded display records")
+
+        monkeypatch.setattr(ranked, "_ranked_records", refuse)
+        assert resolver.snap(query="Germny", candidates=["country/DEU"])

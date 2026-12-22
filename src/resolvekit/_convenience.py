@@ -450,6 +450,10 @@ def snap(
         query: Text to match.
         candidates: Candidate entity IDs or names to match against.
         max_distance: Confidence floor; below this threshold returns ``None``.
+            Up to the default, an inexact match must also equal one of the
+            candidate's names, or resemble one or lead to it in an unrestricted
+            search without exactly naming an entity outside *candidates*.
+            A larger value accepts looser matches.
         to: Optional pivot (same semantics as :func:`resolve`).
             Omit to use the configured ``default_to`` spec.
         domain: Optional domain filter.
@@ -457,8 +461,8 @@ def snap(
 
     Returns:
         The closest matching candidate (entity_id by default, pivoted when a
-        default spec is set, or pivoted via ``to``), or ``None`` when below
-        threshold.
+        default spec is set, or pivoted via ``to``), or ``None`` when no
+        candidate is accepted.
     """
     from resolvekit.core.api.output_spec import UNSET
 

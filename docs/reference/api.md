@@ -234,7 +234,7 @@ Return the closest matching candidate from a caller-supplied list, or `None` whe
 |---|---|
 | `query` | The string to match. |
 | `candidates` | Entity IDs or names to match against (e.g. `["country/TZA", "country/ZMB"]`). |
-| `max_distance` | Confidence floor. Candidates below this threshold are rejected. Default `0.5`. Up to the default, an inexact match is also rejected when the query exactly names an entity outside `candidates`, or when it neither resembles the candidate's name nor leads to it in an unrestricted search. |
+| `max_distance` | Confidence floor. Candidates below this threshold are rejected. Default `0.5`. Up to the default, an inexact match is accepted when the query equals one of the candidate's own names. Otherwise it is also rejected when the query exactly names an entity outside `candidates`, or when it neither resembles the candidate's name nor leads to it in an unrestricted search. |
 | `to` | Pivot the matched entity (same semantics as `resolve`). |
 | `domain` | Domain filter. |
 | `context` | Resolution hints. |

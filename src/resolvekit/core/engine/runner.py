@@ -581,13 +581,19 @@ class PipelineRunner:
                 )
         lexical_ids = list(dict.fromkeys(hit[0] for hit in (*prefix_hits, *infix_hits)))
         query_text = suggest_rank.match_text(query_norm)
+        typed = suggest_rank.typed_text(query_norm)
         entities = store._suggest_entities(lexical_ids, query_norm)
         candidates: dict[str, SuggestCandidate] = {}
         for entity_id, entity in entities.items():
             if not _has_type(entity.entity_type, entity_type_prefixes):
                 continue
             item = suggest_rank.lexical_candidate(
-                entity_id, entity, query_text, pack_id=self._pack_id, store=store
+                entity_id,
+                entity,
+                query_text,
+                typed=typed,
+                pack_id=self._pack_id,
+                store=store,
             )
             if item is not None:
                 candidates[entity_id] = item

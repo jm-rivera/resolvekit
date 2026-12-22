@@ -67,8 +67,10 @@ def search(
         context: Optional resolution context.
 
     Returns:
-        List of enriched CandidateSummary objects ordered by confidence
-        descending.  Returns ``[]`` for empty or non-string input.
+        List of enriched CandidateSummary objects.  With one pack, they are
+        ordered by confidence descending.  Across packs, they are ordered by
+        match tier, then confidence.  Returns ``[]`` for empty or non-string
+        input.
     """
     from resolvekit._convenience import _get_default
 

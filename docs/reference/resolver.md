@@ -354,7 +354,7 @@ Returns the closest match among `candidates`, or `None` when nothing clears the 
 
 - **`query`** (`str`) — The string to match. Required.
 - **`candidates`** (`list[str]`) — Entity IDs or free-text labels to match against. Required.
-- **`max_distance`** (`float`, default: `0.5`) — Confidence floor. Results below this return `None`. Up to `0.5`, an inexact match is also rejected when the query exactly names an entity outside `candidates`, or when it neither resembles the candidate's name nor leads to it in an unrestricted search. Pass a larger value to accept a looser match, such as one shared word.
+- **`max_distance`** (`float`, default: `0.5`) — Confidence floor. Results below this return `None`. Up to `0.5`, an inexact match is accepted when the query equals one of the candidate's own names. Otherwise it is also rejected when the query exactly names an entity outside `candidates`, or when it neither resembles the candidate's name nor leads to it in an unrestricted search. Pass a larger value to accept a looser match, such as one shared word.
 - **`to`** — Optional pivot (same semantics as `resolve()`).
 - **`domain`**, **`context`** — Optional filters.
 
@@ -743,7 +743,7 @@ Debugging namespace. Not for production resolution.
 
 **`diagnostics.inspect(text, *, domain=None)`** — Returns an `InspectionReport` showing exact code matches, exact name matches, and top-5 fuzzy candidates, unfiltered by the confidence threshold. Useful when a query resolves unexpectedly.
 
-**`diagnostics.search(text, *, top_k=10, domain=None, context=None)`** — Runs the full pipeline without the decision step. Returns a `list[CandidateSummary]` ordered by confidence, bypassing the cache.
+**`diagnostics.search(text, *, top_k=10, domain=None, context=None)`** — Runs the full pipeline without the decision step. Returns a `list[CandidateSummary]`, bypassing the cache. With one pack, the list is ordered by confidence. Across packs, it is ordered by match tier, then confidence.
 
 **`diagnostics.unresolved_relations(entity_or_id, *, relation=None)`** — Returns relation edges whose `target_id` does not resolve in the loaded packs. See [`diagnostics.unresolved_relations`](#diagnostics-unresolved-relations) for the full contract.
 

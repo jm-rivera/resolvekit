@@ -134,6 +134,8 @@ class SuggestCandidate:
         entity_type: Entity type string (e.g. ``"geo.country"``).
         canonical_name: Best display name for this entity.
         matched_value: Original-cased matched name string.
+        literal_match: True when the matched name contains the query as typed,
+            punctuation included. Always False when the query has none.
         _store: Store holding the entity, for the few callers that need the
             full record.
     """
@@ -150,6 +152,7 @@ class SuggestCandidate:
     entity_type: str | None
     canonical_name: str | None
     matched_value: str
+    literal_match: bool = False
     _store: EntityStore | None = field(default=None, repr=False, compare=False)
 
     @property
@@ -164,14 +167,42 @@ class SuggestCandidate:
 
 
 @lru_cache(maxsize=16_384)
+def _folded(text: str) -> str:
+    return text.casefold() if text.isascii() else fold_for_match(text)
+
+
+@lru_cache(maxsize=16_384)
 def match_text(text: str) -> str:
     """Fold *text* and put one space between words, as the FTS tokenizer splits them.
 
     "St. Louis" and "st louis" compare equal, as do "Guinea-Bissau" and
     "guinea bissau". Cached because successive keystrokes read the same names.
     """
-    folded = text.casefold() if text.isascii() else fold_for_match(text)
-    return _WORD_BREAK.sub(" ", folded).strip()
+    return _WORD_BREAK.sub(" ", _folded(text)).strip()
+
+
+def typed_text(query_norm: str) -> str | None:
+    """Return the folded query with its punctuation, or ``None`` if it has none.
+
+    ``match_text`` turns "G-" into "g", so this tells "G-7" from "Germany".
+    """
+    folded = _folded(query_norm)
+    return None if match_text(query_norm) == " ".join(folded.split()) else folded
+
+
+def _is_typed(name: str, match_class: MatchClass, typed: str) -> bool:
+    """Return whether folded *name* holds *typed* where *match_class* matched."""
+    word_start = r"(?<![^\W_])" if typed[0].isalnum() else ""
+    found = re.search(word_start + re.escape(typed), name)
+    if found is None:
+        return False
+    # Only punctuation may come before the start of the name's first word.
+    start = found.start()
+    return (
+        start == 0
+        or match_class != MatchClass.EXACT_PREFIX
+        or not match_text(name[:start])
+    )
 
 
 def match_text_with_offsets(text: str) -> tuple[str, list[int]]:
@@ -215,23 +246,41 @@ def lexical_candidate(
     entity: SuggestEntity,
     query_text: str,
     *,
+    typed: str | None = None,
     pack_id: str | None,
     store: EntityStore,
 ) -> SuggestCandidate | None:
-    """Return a candidate for the entity's best literal match, or ``None``."""
-    best: tuple[tuple[int, bool, int, int], MatchClass, NameRow] | None = None
+    """Return a candidate for the entity's best lexical match, or ``None``.
+
+    ``typed`` is ``typed_text()`` of the same query.
+    """
+    best: tuple[tuple[int, bool, bool, int, int], MatchClass, NameRow] | None = None
     for row in entity.names:
         match = name_match(row[0], query_text)
         if match is None:
             continue
         match_class, exact = match
+        class_rank = MATCH_CLASS_RANK[match_class]
+        if best is not None and class_rank > best[0][0]:
+            continue
         kind_rank = name_kind_rank(row[2], is_preferred=row[3])
-        key = (MATCH_CLASS_RANK[match_class], not exact, kind_rank, len(row[0]))
+        literal = (
+            typed is not None
+            and typed in (name := _folded(row[0]))
+            and _is_typed(name, match_class, typed)
+        )
+        key = (
+            class_rank,
+            not literal,
+            not exact,
+            kind_rank,
+            len(row[0]),
+        )
         if best is None or key < best[0]:
             best = key, match_class, row
     if best is None:
         return None
-    (_, inexact, kind_rank, _), match_class, row = best
+    (_, not_literal, inexact, kind_rank, _), match_class, row = best
     return SuggestCandidate(
         entity_id=entity_id,
         match_class=match_class,
@@ -245,18 +294,22 @@ def lexical_candidate(
         entity_type=entity.entity_type,
         canonical_name=entity.canonical_name,
         matched_value=row[4],
+        literal_match=not not_literal,
         _store=store,
     )
 
 
 def sort_key(
     c: SuggestCandidate,
-) -> tuple[int, int, int, float, int, int, str]:
-    """Return an ascending 7-tuple sort key for *c*.
+) -> tuple[int, int, int, int, float, int, int, str]:
+    """Return an ascending 8-tuple sort key for *c*.
 
     Lower is better.  The tuple is:
-    ``(match_class_rank, exact_match_rank, typo_count, -prominence,
-    name_kind_rank, len(matched_value_norm), entity_id)``
+    ``(match_class_rank, literal_match_rank, exact_match_rank, typo_count,
+    -prominence, name_kind_rank, len(matched_value_norm), entity_id)``
+
+    ``literal_match_rank`` puts names holding the typed punctuation ahead of
+    names that match without it, so "G-" offers "G-7" before "Germany".
 
     ``exact_match_rank`` is 0 when the user's query equals the matched name in
     full (``exact_match=True``) and 1 otherwise.  This lifts entities whose
@@ -276,6 +329,7 @@ def sort_key(
     )
     return (
         MATCH_CLASS_RANK[c.match_class],
+        0 if c.literal_match else 1,
         0 if exact_lift else 1,
         c.typo_count,
         -c.prominence,
