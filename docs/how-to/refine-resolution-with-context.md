@@ -94,6 +94,25 @@ rk.bulk(
 !!! info "Why"
     Context doesn't lower confidence thresholds or force a match. It prunes candidates that fail a hard constraint before scoring. If two candidates both pass, resolution stays `AMBIGUOUS`.
 
+## Limit aid agencies to one donor
+
+National aid agencies often have generic names. "Ministry of Industry and Trade" is an agency of Czechia in the OECD list, so a Kenyan or Vietnamese ministry matches it too. Put the country's entity ID in `parent_ids` to leave out the national agencies of every other donor:
+
+```python
+name = "Ministry of Industry and Trade"
+
+rk.resolve_id(name)
+# 'org/oecd:agency:CZE:9'
+
+rk.resolve_id(name, context={"parent_ids": ["country/KEN"]})
+# None
+
+rk.resolve_id(name, context={"parent_ids": ["country/CZE"]})
+# 'org/oecd:agency:CZE:9'
+```
+
+Multilateral agencies and other organizations are still matched. The `country` key does not limit agencies this way. It only helps to choose between them, because the country in a dataset is often the recipient and not the donor.
+
 ## Use country names in context
 
 The `country` key accepts ISO alpha-2 (`"FR"`), ISO alpha-3 (`"FRA"`), and plain country names (`"France"`). Names are resolved to ISO codes automatically:

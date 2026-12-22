@@ -1,0 +1,89 @@
+"""A donor country in ``parent_ids`` rules out other donors' agencies."""
+
+from collections.abc import Iterator
+
+import pytest
+
+from resolvekit import Resolver
+from resolvekit.core.model import ReasonCode, ResolutionStatus
+
+MINISTRY = "Ministry of Industry and Trade"
+CZECH_MINISTRY = "org/oecd:agency:CZE:9"
+
+
+@pytest.fixture(scope="module")
+def auto() -> Iterator[Resolver]:
+    with Resolver.auto(warm=False) as resolver:
+        yield resolver
+
+
+@pytest.fixture(scope="module")
+def org() -> Iterator[Resolver]:
+    with Resolver.auto(domains=["org"], warm=False) as resolver:
+        yield resolver
+
+
+@pytest.mark.parametrize("recipient", ["KEN", "VNM", "JOR"])
+def test_out_of_scope_ministry_does_not_match(auto, org, recipient):
+    context = {"parent_ids": [f"country/{recipient}"]}
+    for resolver in (auto, org):
+        assert resolver.resolve(MINISTRY, as_result=True).entity_id == CZECH_MINISTRY
+        scoped = resolver.resolve(MINISTRY, context=context, as_result=True)
+        assert scoped.status is ResolutionStatus.NO_MATCH
+        assert not scoped.candidates
+    assert scoped.reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
+
+
+def test_in_scope_ministry_still_matches(auto):
+    for parents in (["country/CZE"], ["country/KEN", "country/CZE"]):
+        assert (
+            auto.resolve_id(MINISTRY, context={"parent_ids": parents}) == CZECH_MINISTRY
+        )
+
+
+def test_country_stays_a_hint(auto):
+    context = {"country": "KE"}
+    assert auto.resolve_id(MINISTRY, context=context) == CZECH_MINISTRY
+
+
+def test_donor_scope_picks_the_ministry_of_a_shared_name(org):
+    name = "Ministry of Foreign Affairs"
+    assert org.resolve(name, as_result=True).is_ambiguous
+    for donor in ("NOR", "DNK"):
+        result = org.resolve(
+            name, context={"parent_ids": [f"country/{donor}"]}, as_result=True
+        )
+        ids = [result.entity_id or "", *(c.entity_id for c in result.candidates)]
+        assert all(i.startswith(f"org/oecd:agency:{donor}:") for i in ids if i)
+
+
+@pytest.mark.parametrize(
+    ("name", "entity_id"),
+    [
+        ("AIIB", "org/oecd:agency:1024:1"),
+        ("African Development Bank", "AfricanDevelopmentBank"),
+    ],
+)
+def test_organizations_without_a_donor_country_stay_in_scope(org, name, entity_id):
+    result = org.resolve(name, context={"parent_ids": ["country/KEN"]}, as_result=True)
+    ids = {result.entity_id, *(c.entity_id for c in result.candidates)}
+    assert entity_id in ids
+
+
+def test_parents_that_are_not_countries_scope_nothing(org):
+    context = {"parent_ids": ["org/oecd:provider:68"]}
+    assert org.resolve_id(MINISTRY, context=context) == CZECH_MINISTRY
+
+
+def test_scope_applies_to_explicit_codes_and_bulk_rows(org):
+    code = "CZE:9"
+    system = "oecd:agency"
+    assert org.resolve_id(code, from_system=system) == CZECH_MINISTRY
+    scope = {"parent_ids": ["country/KEN"]}
+    assert org.resolve_id(code, from_system=system, context=scope) is None
+    rows = org.bulk(
+        values=[MINISTRY, MINISTRY],
+        context={"parent_ids": [["country/KEN"], ["country/CZE"]]},
+        to="oecd:agency",
+    )
+    assert rows == [None, code]

@@ -37,6 +37,8 @@ rk.resolve(
     from_system: str | None = None,
     include_entity: bool = True,
     timeout: float | None = None,
+    min_tier: Literal["exact", "acronym", "fts"] | None = None,
+    prefer_types: str | Collection[str] | None = None,
 ) -> ResolutionResult | Any
 ```
 
@@ -54,6 +56,8 @@ Resolve a text string or code against all loaded modules.
 | `from_system` | Treat `text` as a code in this system (e.g. `"iso2"`, `"iso3"`, `"dcid"`, `"wikidata"`). Skips name-matching. |
 | `include_entity` | Populate `result.entity`. Defaults to `True` at the module level for notebook ergonomics. Set to `False` in pipelines where you don't need the full entity. |
 | `timeout` | Maximum seconds before the pipeline is cut short. `None` = no limit. |
+| `min_tier` | Weakest kind of match to accept. `"exact"` accepts codes and names, including aliases. `"acronym"` adds acronym matches and `"fts"` adds full-text matches. Fuzzy matches and spelling corrections never qualify. Weaker candidates are dropped, and an input with none left returns no match with the reason `below_min_tier`. `None` (default) accepts every match. Any other value raises `ValueError`. |
+| `prefer_types` | Entity type, or a collection of them, that breaks a tie, such as `"org.development_finance_provider"`. An ambiguous result resolves when exactly one entity that carries the query as a code or name has one of these types or a subtype. Other results do not change. |
 
 **Returns**
 
@@ -87,6 +91,8 @@ rk.resolve_id(
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict | None = None,
     timeout: float | None = None,
+    min_tier: Literal["exact", "acronym", "fts"] | None = None,
+    prefer_types: str | Collection[str] | None = None,
 ) -> str | None
 ```
 
@@ -102,6 +108,8 @@ Resolve text and return the entity ID string, or `None` on no match.
 | `domain` | Restrict to one or more domains. |
 | `context` | Resolution hints. |
 | `timeout` | Maximum seconds. |
+| `min_tier` | Weakest kind of match to accept, as in [`resolve`](#resolve). `on_ambiguous="best"` picks among the candidates that qualify. |
+| `prefer_types` | Entity types that break a tie, as in [`resolve`](#resolve). Applied before `on_ambiguous`. |
 
 **Returns** `str | None` — entity ID, or `None` when no match (or ambiguous with `on_ambiguous="null"`).
 
@@ -138,6 +146,8 @@ rk.bulk(
     on_error: Literal["raise", "null", "keep"] = "raise",
     on_ambiguous: Literal["null", "raise", "best"] = "null",
     crosswalk: Crosswalk | None = None,
+    min_tier: Literal["exact", "acronym", "fts"] | None = None,
+    prefer_types: str | Collection[str] | None = None,
 ) -> Any
 ```
 
@@ -160,6 +170,8 @@ See [how to clean a DataFrame column](../how-to/clean-a-dataframe-column.md) for
 | `on_error` | `"raise"` (default), `"null"`, or `"keep"` (pass the original value through). |
 | `on_ambiguous` | `"null"` (default), `"raise"`, or `"best"`. |
 | `crosswalk` | A [`Crosswalk`](#crosswalk) of pre-decided `value → entity_id` overrides. A value in the crosswalk short-circuits resolution — it bypasses `from_system`, `on_ambiguous`, and `not_found`; an `IGNORE` entry yields `None`. Values absent from the crosswalk resolve normally. `Added in v0.1.` |
+| `min_tier` | Weakest kind of match to accept in every row, as in [`resolve`](#resolve). A row below it follows `not_found`. Entries in `crosswalk` are not checked. |
+| `prefer_types` | Entity types that break a tie in every row, as in [`resolve`](#resolve). Applied before `on_ambiguous`. |
 
 **Returns**
 
@@ -893,9 +905,9 @@ view.bulk(values=["France", "Germany"])  # → ["FRA", "DEU"]
 
 | Method | Returns | Notes |
 |---|---|---|
-| `.resolve(text, *, as_result=False, domain=None, context=None, from_system=None, timeout=None)` | `str \| None` or `ResolutionResult` | Applies the bound spec. `as_result=True` returns a raw `ResolutionResult`. |
-| `.resolve_id(text, *, on_ambiguous="raise", from_system=None, domain=None, context=None, timeout=None)` | `str \| None` | Always returns entity ID — the bound output spec has no effect here. |
-| `.bulk(*, values, on_missing=UNSET, output="series", domain=None, context=None, from_system=None, not_found="null", on_error="raise", on_ambiguous="null")` | native shape or `BulkResult` | Applies the bound spec to every row. |
+| `.resolve(text, *, as_result=False, domain=None, context=None, from_system=None, timeout=None, min_tier=None, prefer_types=None)` | `str \| None` or `ResolutionResult` | Applies the bound spec. `as_result=True` returns a raw `ResolutionResult`. |
+| `.resolve_id(text, *, on_ambiguous="raise", from_system=None, domain=None, context=None, timeout=None, min_tier=None, prefer_types=None)` | `str \| None` | Always returns entity ID — the bound output spec has no effect here. |
+| `.bulk(*, values, on_missing=UNSET, output="series", domain=None, context=None, from_system=None, not_found="null", on_error="raise", on_ambiguous="null", min_tier=None, prefer_types=None)` | native shape or `BulkResult` | Applies the bound spec to every row. |
 | `.snap(*, query, candidates, max_distance=0.5, domain=None, context=None)` | `str \| None` | Returns the closest match pivoted to the bound output. |
 
 `OutputView` is not exported from `resolvekit` directly; it is the return type of `rk.to()` and `Resolver.to()`.
@@ -916,7 +928,7 @@ from resolvekit import ResolutionContext
 |---|---|---|
 | `as_of` | `date | None` | Resolve against entities valid at this date. |
 | `entity_types` | `frozenset[str] | None` | Restrict to specific entity types (e.g. `{"geo.country"}`). Must be a collection — a bare string raises `ValueError`. |
-| `parent_ids` | `list[str] | None` | Restrict to entities contained within these parent IDs. |
+| `parent_ids` | `list[str] | None` | Restrict to entities contained within these parent IDs. A country ID such as `"country/KEN"` also excludes the national aid agencies of other donors. Multilateral agencies and other organizations are still matched. |
 | `country` | `str | None` | ISO 3166-1 country code hint — alpha-2 (`"US"`) or alpha-3 (`"USA"`). |
 | `languages` | `list[str] | None` | Preferred language codes for name matching. |
 | `attributes` | `dict` | Escape hatch for domain-specific hints. |

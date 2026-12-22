@@ -6,7 +6,7 @@ import os
 import threading
 import time
 import weakref
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from contextlib import ExitStack, nullcontext
 from dataclasses import replace
 from datetime import date, datetime
@@ -72,6 +72,11 @@ from resolvekit.core.api.query.context import (
     coerce_context,
 )
 from resolvekit.core.api.query.flow import ResolveFlow
+from resolvekit.core.api.query.match_policy import (
+    MatchPolicy,
+    MinTier,
+    match_policy_options,
+)
 from resolvekit.core.api.query.operation import Operation
 from resolvekit.core.api.query.prepare import QueryPreparer
 from resolvekit.core.api.resolver_spec import (
@@ -1798,6 +1803,7 @@ class Resolver:
         id_only: bool = False,
         on_detailed: Callable[[Query, PipelineResult], None] | None = None,
         trace_sink: TraceSink | None = None,
+        policy: MatchPolicy | None = None,
     ) -> ResolutionResult:
         with Operation(self):
             domains = self._validate_lookup_options(domain, from_system)
@@ -1849,6 +1855,8 @@ class Resolver:
             if on_detailed is not None:
                 options["on_detailed"] = on_detailed
                 options["trace_sink"] = trace_sink
+            if policy is not None:
+                options["policy"] = policy
             return self._resolve_inner(
                 value,
                 normalized_domain=domains,
@@ -1873,6 +1881,7 @@ class Resolver:
         deadline: float | None = None,
         on_detailed: Callable[[Query, PipelineResult], None] | None = None,
         trace_sink: TraceSink | None = None,
+        policy: MatchPolicy | None = None,
     ) -> ResolutionResult:
         """Execute one validated row and bind provenance to the returned decision."""
         ref = (
@@ -1923,6 +1932,11 @@ class Resolver:
             trace_sink=trace_sink,
             id_only=id_only,
         )
+        # The cache holds the decision itself, so each call applies its own rules.
+        decision = result
+        if policy is not None:
+            result = policy.apply(decision, get_entity=self._code_lookup.get_entity)
+        changed = result is not decision
         try:
             # The decision stands if it finished inside the budget. Hydration is
             # a point read, so time it spends past the deadline is not a timeout.
@@ -1936,6 +1950,7 @@ class Resolver:
                 result = self._hydrate(result, records)
         except TimeoutError:
             result = _TIMEOUT_RESULT.model_copy(update={"query_text": text})
+            changed = False
         source = None
         if result.query_text is None:
             result = result.model_copy(update={"query_text": text})
@@ -1944,6 +1959,14 @@ class Resolver:
             source = "timeout" if ReasonCode.TIMEOUT in result.reasons else "row_error"
         elif from_system is not None:
             source = f"code.{from_system}"
+        if changed:
+            result._raw_decision = decision._bind_explanation(
+                ref,
+                domain=normalized_domain,
+                context=context,
+                timeout=timeout,
+                source=source,
+            )
         if (id_only and result.is_resolved) or (
             source is None
             and normalized_domain is None
@@ -1993,6 +2016,8 @@ class Resolver:
         from_system: str | None = None,
         include_entity: bool = False,
         timeout: float | None = None,
+        min_tier: MinTier | None = None,
+        prefer_types: str | Collection[str] | None = None,
     ) -> ResolutionResult: ...
     @overload
     def resolve(
@@ -2006,6 +2031,8 @@ class Resolver:
         from_system: str | None = None,
         include_entity: bool = False,
         timeout: float | None = None,
+        min_tier: MinTier | None = None,
+        prefer_types: str | Collection[str] | None = None,
     ) -> ResolutionResult: ...
     @overload
     def resolve(
@@ -2019,6 +2046,8 @@ class Resolver:
         from_system: str | None = None,
         include_entity: bool = False,
         timeout: float | None = None,
+        min_tier: MinTier | None = None,
+        prefer_types: str | Collection[str] | None = None,
     ) -> ResolutionResult: ...
     @overload
     def resolve(
@@ -2032,6 +2061,8 @@ class Resolver:
         from_system: str | None = None,
         include_entity: bool = False,
         timeout: float | None = None,
+        min_tier: MinTier | None = None,
+        prefer_types: str | Collection[str] | None = None,
     ) -> ResolutionResult | str | None: ...
     @overload
     def resolve(
@@ -2045,6 +2076,8 @@ class Resolver:
         from_system: str | None = None,
         include_entity: bool = False,
         timeout: float | None = None,
+        min_tier: MinTier | None = None,
+        prefer_types: str | Collection[str] | None = None,
     ) -> EntityRecord | None: ...
     @overload
     def resolve(
@@ -2058,6 +2091,8 @@ class Resolver:
         from_system: str | None = None,
         include_entity: bool = False,
         timeout: float | None = None,
+        min_tier: MinTier | None = None,
+        prefer_types: str | Collection[str] | None = None,
     ) -> str | None: ...
     @overload
     def resolve(
@@ -2071,6 +2106,8 @@ class Resolver:
         from_system: str | None = None,
         include_entity: bool = False,
         timeout: float | None = None,
+        min_tier: MinTier | None = None,
+        prefer_types: str | Collection[str] | None = None,
     ) -> list[str] | None: ...
     @overload
     def resolve(
@@ -2084,6 +2121,8 @@ class Resolver:
         from_system: str | None = None,
         include_entity: bool = False,
         timeout: float | None = None,
+        min_tier: MinTier | None = None,
+        prefer_types: str | Collection[str] | None = None,
     ) -> _StringTargetResult: ...
     def resolve(
         self,
@@ -2096,6 +2135,8 @@ class Resolver:
         from_system: str | None = None,
         include_entity: bool = False,
         timeout: float | None = None,
+        min_tier: MinTier | None = None,
+        prefer_types: str | Collection[str] | None = None,
     ) -> _ResolveValue:
         """Resolve a single text string, optionally pivoting to a code or attribute.
 
@@ -2132,6 +2173,15 @@ class Resolver:
                 to ``True`` internally.
             timeout: Maximum seconds to wait.  Falls back to
                 ``Resolver._default_timeout`` when ``None``.
+            min_tier: Weakest kind of match to accept. ``"exact"`` accepts codes
+                and names, ``"acronym"`` adds acronym matches and ``"fts"`` adds
+                full-text matches. Fuzzy matches and spelling corrections never
+                qualify. Weaker candidates are dropped, and a call with none
+                left returns NO_MATCH. ``None`` (default) accepts every match.
+            prefer_types: Entity types that break a tie, such as
+                ``"org.development_finance_provider"``. An ambiguous result
+                resolves when exactly one of the entities that carry the query
+                as a code or name has one of these types or a subtype.
 
         Returns:
             - ``to=UNSET`` + no spec → :class:`ResolutionResult` (legacy).
@@ -2149,7 +2199,8 @@ class Resolver:
 
         Raises:
             ValueError: If ``as_result=True`` combined with an explicit ``to=``
-                (other than ``UNSET``, ``...``, or ``None``), or if ``timeout <= 0``.
+                (other than ``UNSET``, ``...``, or ``None``), if ``timeout <= 0``,
+                or if ``min_tier`` is not a known tier.
             TypeError: If *text* is a ``bool``, ``bytes``, ``list``, ``tuple``,
                 or any other unsupported type.  ``int`` and ``float`` are
                 accepted (coerced); ``None`` is accepted (soft NO_MATCH).
@@ -2175,6 +2226,7 @@ class Resolver:
             from_system=from_system,
             include_entity=include_entity or pivoting,
             timeout=timeout,
+            **match_policy_options(min_tier, prefer_types),
         )
         if from_system is not None and result._explicit_candidates:
             raise code_collision_error(result._explicit_candidates)
@@ -2199,6 +2251,8 @@ class Resolver:
         domain: str | list[str] | None = None,
         context: ResolutionContext | dict[str, Any] | None = None,
         timeout: float | None = None,
+        min_tier: MinTier | None = None,
+        prefer_types: str | Collection[str] | None = None,
     ) -> str | None:
         """Resolve text and return entity_id or None.
 
@@ -2224,6 +2278,15 @@ class Resolver:
             context: Optional resolution context.
             timeout: Maximum seconds to wait.  Falls back to
                 ``Resolver._default_timeout``.
+            min_tier: Weakest kind of match to accept. ``"exact"`` accepts codes
+                and names, ``"acronym"`` adds acronym matches and ``"fts"`` adds
+                full-text matches. Fuzzy matches and spelling corrections never
+                qualify. Weaker candidates are dropped, and a call with none
+                left returns NO_MATCH. ``None`` (default) accepts every match.
+            prefer_types: Entity types that break a tie, such as
+                ``"org.development_finance_provider"``. An ambiguous result
+                resolves when exactly one of the entities that carry the query
+                as a code or name has one of these types or a subtype.
 
         Returns:
             Entity ID string, or None if no match.
@@ -2236,21 +2299,34 @@ class Resolver:
                 explicit code collision.
             ResolutionError: If the resolution pipeline errored.
             ValueError: If ``on_ambiguous`` is not one of
-                ``"raise"``, ``"null"``, or ``"best"``.
+                ``"raise"``, ``"null"``, or ``"best"``, or ``min_tier`` is not
+                a known tier.
         """
         if on_ambiguous not in _ON_AMBIGUOUS_VALUES:
             raise ValueError(_on_ambiguous_error(on_ambiguous))
+        policy = match_policy_options(min_tier, prefer_types)
         # Overridden scalar methods own their dispatch and result contract.
         if from_system is None and (
             type(self) is not Resolver
             or getattr(self.resolve, "__func__", None) is not _STANDARD_RESOLVE
             or getattr(self.resolve, "__self__", None) is not self
         ):
+            rules: dict[str, Any] = {}
+            if min_tier is not None:
+                rules["min_tier"] = min_tier
+            if prefer_types is not None:
+                rules["prefer_types"] = prefer_types
             result = self.resolve(
-                text, to=None, domain=domain, context=context, timeout=timeout
+                text,
+                to=None,
+                domain=domain,
+                context=context,
+                timeout=timeout,
+                **rules,
             )
         else:
-            projection: dict[str, Any] = (
+            # The rules read the candidates, which an ID projection drops.
+            projection: dict[str, Any] = policy or (
                 {"id_only": True} if type(self) is Resolver else {}
             )
             result = self._resolve_input(
@@ -2439,6 +2515,8 @@ class Resolver:
         on_error: "Literal['raise', 'null', 'keep']" = "raise",
         on_ambiguous: "Literal['null', 'raise', 'best']" = "null",
         crosswalk: "Crosswalk | None" = None,
+        min_tier: MinTier | None = None,
+        prefer_types: str | Collection[str] | None = None,
     ) -> Any:
         """Resolve a collection of values in bulk using this resolver.
 
@@ -2475,6 +2553,16 @@ class Resolver:
                 code-detection, ``on_ambiguous``, ``not_found``, and
                 ``from_system`` entirely.  ``rk.IGNORE`` entries yield ``None``
                 unconditionally.
+            min_tier: Weakest kind of match to accept. ``"exact"`` accepts codes
+                and names, ``"acronym"`` adds acronym matches and ``"fts"`` adds
+                full-text matches. Fuzzy matches and spelling corrections never
+                qualify. Weaker candidates are dropped, and a row with none
+                left is NO_MATCH. ``None`` (default) accepts every match.
+            prefer_types: Entity types that break a tie, such as
+                ``"org.development_finance_provider"``. An ambiguous result
+                resolves when exactly one of the entities that carry the query
+                as a code or name has one of these types or a subtype.
+                Neither rule applies to values in the crosswalk.
 
         Returns:
             Native shape when ``to`` is scalar or a default spec is active with
@@ -2493,6 +2581,8 @@ class Resolver:
             on_error=on_error,
             on_ambiguous=on_ambiguous,
             crosswalk=crosswalk,
+            min_tier=min_tier,
+            prefer_types=prefer_types,
         )
 
     def parse(
@@ -2782,6 +2872,8 @@ class Resolver:
         context: ResolutionContext | dict[str, Any] | None = None,
         from_system: str | None = None,
         timeout: float | None = None,
+        min_tier: MinTier | None = None,
+        prefer_types: str | Collection[str] | None = None,
     ) -> "ResolutionResult | str | None":
         """Resolve *text* applying *spec* as the output chain.
 
@@ -2797,6 +2889,7 @@ class Resolver:
             from_system=from_system,
             include_entity=not as_result,
             timeout=timeout,
+            **match_policy_options(min_tier, prefer_types),
         )
         if from_system is not None and result._explicit_candidates:
             raise code_collision_error(result._explicit_candidates)
@@ -2822,6 +2915,8 @@ class Resolver:
         on_error: str = "raise",
         on_ambiguous: str = "null",
         crosswalk: "Crosswalk | None" = None,
+        min_tier: MinTier | None = None,
+        prefer_types: str | Collection[str] | None = None,
     ) -> Any:
         """Internal bulk dispatch wiring spec + on_missing inherit/override.
 
@@ -2855,6 +2950,7 @@ class Resolver:
                 on_error=on_error,
                 on_ambiguous=on_ambiguous,
                 crosswalk=crosswalk,
+                **match_policy_options(min_tier, prefer_types),
             )
 
     def _snap_with_spec(

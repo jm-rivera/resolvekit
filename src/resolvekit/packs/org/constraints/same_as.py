@@ -5,6 +5,10 @@ from functools import cache
 from importlib.resources import files
 
 from resolvekit.core.engine import Constraint
+from resolvekit.core.engine.tier_utils import (
+    derive_candidate_match_tier,
+    match_tier_rank,
+)
 from resolvekit.core.explain import TraceSink, emit_constraint_applied
 from resolvekit.core.model import Candidate, MatchTier, Query, ResolutionContext
 from resolvekit.core.store import EntityStore
@@ -16,9 +20,14 @@ def org_same_as() -> dict[str, str]:
 
     Each pair joins a Data Commons record and an OECD agency or provider record
     for one institution and was checked by name. The value is the record that
-    every common query for the institution reaches: the OECD agency for AIIB
-    and EBRD, and the Data Commons record for the Islamic Development Bank,
-    whose OECD provider record lacks the "IsDB" alias.
+    stands for both. For most providers that is the OECD provider record, which
+    carries the provider code. AIIB and EBRD keep the OECD agency, which their
+    acronyms reach. The provider records of the Islamic Development Bank and
+    EBRD point to the Data Commons record instead. The first lacks the "IsDB"
+    alias, and the second would otherwise tie with a record that is already
+    linked to the agency. "UN AGENCIES" and "Other Arab Agencies" have no pair,
+    because they are reporting categories and name no institution.
+
     ``scripts/data_maintenance/propose_org_same_as.py`` proposes new pairs for
     review.
     """
@@ -26,12 +35,29 @@ def org_same_as() -> dict[str, str]:
     return json.loads(path.read_bytes())
 
 
+def _is_code_only(candidate: Candidate) -> bool:
+    """Whether the query is the candidate's code and none of its names."""
+    tiers = {evidence.match_tier for evidence in candidate.sources}
+    return MatchTier.EXACT_CODE in tiers and MatchTier.EXACT_NAME not in tiers
+
+
+def _name_strength(candidate: Candidate) -> int:
+    """How well the query names the candidate, counting a code as a name."""
+    return min(
+        match_tier_rank(derive_candidate_match_tier(candidate)),
+        match_tier_rank(MatchTier.EXACT_NAME),
+    )
+
+
 class OrgSameAsConstraint(Constraint):
-    """Drop a candidate when the record it duplicates is also a candidate.
+    """Drop a candidate when the record it duplicates matches as well.
 
     The two records describe one institution, so keeping both makes the query
-    ambiguous. A candidate matched by exact code keeps its place, so a DCID or
-    OECD code typed directly still resolves to its own record.
+    ambiguous. The duplicate stays when the other record is only a weaker match.
+    "FADES" is an alias of the Data Commons record for the Arab Fund and just a
+    word in a name of the OECD one, so dropping the duplicate would lose the
+    match. A candidate matched by its code alone also stays, so a DCID or OECD
+    code typed directly still resolves to its own record.
     """
 
     @property
@@ -54,12 +80,13 @@ class OrgSameAsConstraint(Constraint):
         if len(candidates) < 2:
             return candidates
         same_as = org_same_as()
-        present = {c.entity_id for c in candidates}
+        present = {c.entity_id: c for c in candidates}
         remaining = [
             c
             for c in candidates
-            if same_as.get(c.entity_id) not in present
-            or any(e.match_tier == MatchTier.EXACT_CODE for e in c.sources)
+            if (kept := present.get(same_as.get(c.entity_id, ""))) is None
+            or _is_code_only(c)
+            or _name_strength(kept) < _name_strength(c)
         ]
         if len(remaining) != len(candidates):
             emit_constraint_applied(

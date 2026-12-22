@@ -189,7 +189,7 @@ with Resolver.from_modules(module_ids=["geo.countries"]) as r:
 
 ## Methods
 
-### `resolve(text, *, to=UNSET, as_result=False, domain=None, context=None, from_system=None, include_entity=False, timeout=None)`
+### `resolve(text, *, to=UNSET, as_result=False, domain=None, context=None, from_system=None, include_entity=False, timeout=None, min_tier=None, prefer_types=None)`
 
 Resolves a single string.
 
@@ -203,6 +203,8 @@ Resolves a single string.
 - **`from_system`** (`str | None`, default: `None`) — Treat the input as a code in this system. Accepts any system known to the loaded packs (`code_systems()` lists them); common ones are `"iso2"`, `"iso3"`, `"iso_numeric"`, `"dcid"`, `"wikidata"`. An unknown system raises `UnknownCodeSystemError`. Skips name resolution.
 - **`include_entity`** (`bool`, default: `False`) — Populate `result.entity` with the full `EntityRecord`. When `to=` is set or a default spec is active, this is forced `True` internally. Note: the module-level `rk.resolve()` defaults this to `True` for notebook ergonomics; `Resolver.resolve()` defaults to `False`.
 - **`timeout`** (`float | None`, default: `None`) — Per-call limit in seconds. Overrides `default_timeout`. Must be positive if set. The deadline is cooperative. A blocking store operation, including a wait for a SQLite connection, can delay the timeout response.
+- **`min_tier`** (`"exact" | "acronym" | "fts" | None`, default: `None`) — Weakest kind of match to accept. `"exact"` accepts codes and names, including aliases. `"acronym"` adds acronym matches and `"fts"` adds full-text matches. Fuzzy matches and spelling corrections never qualify. Weaker candidates are dropped, and an input with none left returns no match with the reason `below_min_tier`. Any other value raises `ValueError`.
+- **`prefer_types`** (`str | Collection[str] | None`, default: `None`) — Entity type, or a collection of them, that breaks a tie, such as `"org.development_finance_provider"`. An ambiguous result resolves when exactly one entity that carries the query as a code or name has one of these types or a subtype. Other results do not change.
 
 **Returns**
 
@@ -217,7 +219,7 @@ Resolves a single string.
 - **`AmbiguousResolutionError`** — When `to=` is set and the result is ambiguous.
 - **`OutputMissingError`** — When a `default_to` spec is active and the entity lacks the requested output under `on_missing="raise"` (or `"auto"` for scalar calls).
 - **`UnknownCodeSystemError`** — When `to=` names a code system or attribute that no loaded pack carries.
-- **`ValueError`** — When `as_result=True` is combined with an explicit `to=`, or when `timeout <= 0`.
+- **`ValueError`** — When `as_result=True` is combined with an explicit `to=`, when `timeout <= 0`, or when `min_tier` is not a known tier.
 - **`RuntimeError`** — When the resolver has been closed.
 
 !!! note
@@ -266,7 +268,7 @@ See also [`OutputView`](api.md#outputview) for the full method list.
 
 ---
 
-### `resolve_id(text, *, on_ambiguous="raise", from_system=None, domain=None, context=None, timeout=None)`
+### `resolve_id(text, *, on_ambiguous="raise", from_system=None, domain=None, context=None, timeout=None, min_tier=None, prefer_types=None)`
 
 Resolves text and returns the entity ID string, or `None`.
 
@@ -275,7 +277,7 @@ Resolves text and returns the entity ID string, or `None`.
 - **`text`** (`str`) — Text to resolve. Required.
 - **`on_ambiguous`** (`"raise" | "null" | "best"`, default: `"raise"`) — Controls what happens when the input matches multiple entities. `"raise"` raises `AmbiguousResolutionError`. `"null"` returns `None`. `"best"` returns the top candidate's entity ID.
 - **`from_system`** (`str | None`, default: `None`) — Force code-system lookup. Same semantics as `resolve()`.
-- **`domain`**, **`context`**, **`timeout`** — Same as `resolve()`.
+- **`domain`**, **`context`**, **`timeout`**, **`min_tier`**, **`prefer_types`** — Same as `resolve()`. Both rules apply before `on_ambiguous`.
 
 **Returns** — Entity ID string (`"country/DEU"`), or `None` on no match or ambiguity (`on_ambiguous="null"`).
 
@@ -311,7 +313,7 @@ Use this when a missing match should be treated as a pipeline error rather than 
 
 ---
 
-### `bulk(*, values, to=UNSET, on_missing=UNSET, output="series", domain=None, context=None, from_system=None, not_found="null", on_error="raise", on_ambiguous="null")`
+### `bulk(*, values, to=UNSET, on_missing=UNSET, output="series", domain=None, context=None, from_system=None, not_found="null", on_error="raise", on_ambiguous="null", min_tier=None, prefer_types=None)`
 
 Resolves a collection of values.
 
@@ -327,6 +329,7 @@ Resolves a collection of values.
 - **`not_found`** (`"null" | "raise" | str`, default: `"null"`) — What to do when a value has no match. `"null"` → `None`. `"raise"` → `ValueError`. Any other string is used as a literal sentinel in the output.
 - **`on_error`** (`"raise" | "null" | "keep"`, default: `"raise"`) — Raise for a failed row, return `None`, or keep the original input value. Diagnostic results report `error` for these rows. Configuration errors always raise. A valid input with no match follows `not_found`.
 - **`on_ambiguous`** (`"null" | "raise" | "best"`, default: `"null"`) — What to do on ambiguous inputs. `"best"` requires a ranked candidate and raises for an unranked exact-code tie. `BulkResult.source` retains the raw ambiguity for review.
+- **`min_tier`**, **`prefer_types`** — Same as `resolve()`, applied to every row before `on_ambiguous`. A row below `min_tier` follows `not_found`. Entries in `crosswalk` are not checked.
 
 **Returns** — Native shape (e.g. `pd.Series`) when `to=` is scalar or a `default_to` spec is active; `BulkResult` otherwise.
 

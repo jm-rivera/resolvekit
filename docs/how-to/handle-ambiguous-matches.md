@@ -158,6 +158,28 @@ The input is still ambiguous — context can't pick between two genuine countrie
 !!! info "Why"
     Context doesn't lower confidence thresholds or guess. It prunes candidates that fail a hard constraint (wrong type, wrong parent). If two candidates both pass, resolution stays ambiguous.
 
+## Preferring an entity type
+
+An aid provider often shares its name with the agency that reports for it, and sometimes with a lender. List the type you want in `prefer_types`:
+
+```python
+rk.resolve("UNAIDS").status
+# 'ambiguous'
+
+provider = "org.development_finance_provider"
+rk.resolve_id("UNAIDS", prefer_types=[provider])
+# 'org/oecd:provider:971'
+
+rk.bulk(
+    values=["Global Environment Facility", "UNAIDS"],
+    to="oecd:provider",
+    prefer_types=[provider],
+)
+# ['811', '971']
+```
+
+The preference applies only when exactly one entity of that type carries the text as a code or name. If two do, or the match came from a corrected spelling or a partial match, the result stays ambiguous.
+
 ## Snapping to a known candidate list
 
 When you already know the valid options from a dataset or a previous lookup, use `rk.snap` to pick the closest match from that list:

@@ -16,6 +16,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
+    from resolvekit.core.api.query.match_policy import MinTier
     from resolvekit.core.model import ResolutionContext
 
 _REGISTERED: bool = False
@@ -63,6 +66,8 @@ def register() -> None:
             not_found: str = "null",
             on_error: str = "raise",
             on_ambiguous: str = "null",
+            min_tier: MinTier | None = None,
+            prefer_types: str | Collection[str] | None = None,
         ) -> pl.Expr:
             """Resolve column values and pivot to a code or attribute.
 
@@ -95,6 +100,10 @@ def register() -> None:
                     ``"null"`` silently returns ``None``; ``"keep"`` returns the
                     original input string.
                 on_ambiguous: ``"null"`` (default), ``"raise"``, or ``"best"``.
+                min_tier: Weakest kind of match to accept: ``"exact"``,
+                    ``"acronym"`` or ``"fts"``. See :func:`resolvekit.bulk`.
+                prefer_types: Entity types that break a tie. See
+                    :func:`resolvekit.bulk`.
 
             Returns:
                 Polars ``Expr`` of pivot values.
@@ -107,9 +116,11 @@ def register() -> None:
             )
             from resolvekit.core.api.bulk.rows import _validate_row_policies
             from resolvekit.core.api.query.context import _validate_context_keys
+            from resolvekit.core.api.query.match_policy import match_policy_options
 
             # Raise configuration errors directly, before Polars can wrap them.
             _validate_row_policies(on_error=on_error, on_ambiguous=on_ambiguous)
+            match_policy_options(min_tier, prefer_types)
             resolver = _get_default()
             validate_scalar_pivot(to, available_code_systems=resolver.code_systems())
             domains = list(domain) if isinstance(domain, list) else domain
@@ -164,6 +175,8 @@ def register() -> None:
                     not_found=not_found,
                     on_error=on_error,
                     on_ambiguous=on_ambiguous,
+                    min_tier=min_tier,
+                    prefer_types=prefer_types,
                 )
                 if on_error == "keep":
                     result = [None if value is None else str(value) for value in result]

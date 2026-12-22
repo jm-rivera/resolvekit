@@ -135,6 +135,8 @@ class TestModuleLevelResolveId:
             domain=None,
             context=None,
             timeout=None,
+            min_tier=None,
+            prefer_types=None,
         )
         assert result is None
 

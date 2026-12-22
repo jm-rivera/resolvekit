@@ -32,7 +32,9 @@ from resolvekit.core.engine.interfaces import (
 )
 from resolvekit.core.engine.tier_utils import (
     DEFAULT_BUDGET,
+    build_candidate_summary,
     derive_candidate_match_tier,
+    is_literal_exact,
     truncation_blocks_decision,
 )
 from resolvekit.core.explain import NullTraceSink, TraceSink
@@ -815,6 +817,15 @@ class PipelineRunner:
                 enriched_result._candidate_preview_complete = len(
                     enriched_result.candidates
                 ) == len(final_candidates)
+            if enriched_result.is_ambiguous and final_candidates is not None:
+                listed = {item.entity_id for item in enriched_result.candidates}
+                enriched_result._unlisted_exact = tuple(
+                    build_candidate_summary(candidate).model_copy(
+                        update={"pack_id": self._pack_id}
+                    )
+                    for candidate in final_candidates
+                    if candidate.entity_id not in listed and is_literal_exact(candidate)
+                )
             if (
                 probabilities
                 and enriched_result.candidates

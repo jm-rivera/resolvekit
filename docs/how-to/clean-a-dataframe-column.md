@@ -84,6 +84,22 @@ df["iso3"] = rk.bulk(values=df["country"], to="iso3", on_ambiguous="best")
 
 Use `"raise"` to surface them as `AmbiguousResolutionError` during a data-quality pass.
 
+## Accept only exact matches
+
+By default a column also accepts full-text matches and corrected typos. When a wrong code costs more than a gap, set `min_tier="exact"` to accept only codes and names, including aliases:
+
+```python
+names = ["France", "Frnace", "Mali Republic"]
+
+rk.bulk(values=names, to="iso3")
+# ['FRA', 'FRA', 'MLI']
+
+rk.bulk(values=names, to="iso3", min_tier="exact")
+# ['FRA', None, None]
+```
+
+`min_tier="acronym"` also accepts acronym matches, and `min_tier="fts"` adds full-text matches such as `Mali Republic`. A corrected typo never qualifies. The dropped rows follow `not_found`. They list no candidates below the tier, so run them again without `min_tier` to see what they would have matched.
+
 ## Inspect failures
 
 `to="iso3"` gives you codes directly but hides per-row detail. Pass `to=None` to get a `BulkResult` with full diagnostics:
