@@ -43,6 +43,20 @@ class BM25ScoreTiers:
             return self.default
 
 
+def retrieve_fulltext(
+    ctx: GenerationContext, text_norm: str
+) -> list[tuple[str, float, int]]:
+    """Share the scoped phrase/AND fallback between exact and corrected queries."""
+    if not ctx.has_retrieval_scope:
+        return ctx.store.search_fulltext(text_norm, limit=ctx.budget)
+    results, complete = ctx.store._search_fulltext_in_scope(
+        text_norm, ctx.budget, ctx.retain_eligible, deadline=ctx.deadline
+    )
+    if not complete:
+        ctx.mark_incomplete()
+    return results
+
+
 class FTSSource(CandidateSource):
     """Full-text search source using FTS5 BM25.
 
@@ -100,7 +114,7 @@ class FTSSource(CandidateSource):
         if len(text_norm) < self._min_query_length:
             return []
 
-        results = ctx.store.search_fulltext(text_norm, limit=ctx.budget)
+        results = retrieve_fulltext(ctx, text_norm)
 
         _tier = REASON_TO_MATCH_TIER.get(self.reason_code)
         evidence: list[CandidateEvidence] = []

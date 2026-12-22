@@ -89,6 +89,7 @@ class ResultEnricher:
             list[RefinementHint],
         ]
         | None = None,
+        retain_eligible: Callable[[list[str]], list[str]] | None = None,
     ) -> ResolutionResult:
         """Attach user-facing metadata to a pipeline result.
 
@@ -102,6 +103,8 @@ class ResultEnricher:
                 this callable is used instead of the enricher's own implementation.  This
                 allows ``_SpyRunner``-style test subclasses to intercept hint derivation
                 even after the logic has moved to ``ResultEnricher``.
+            retain_eligible: Filter for the caller's scope, applied to spelling
+                suggestions.
         """
         hints_fn = derive_hints_fn or self._derive_refinement_hints
 
@@ -110,44 +113,28 @@ class ResultEnricher:
             candidate.entity_id: candidate for candidate in (final_candidates or [])
         }
 
-        # On a bare NO_MATCH with no pipeline candidates, check for spelling
-        # suggestions before loading entities so enrichment picks them up.
-        # The first-pass hint derivation is intentionally cheap (entities={}) and
-        # only runs on this narrow path to avoid a double-call on RESOLVED/AMBIGUOUS.
-        query_text = query.normalized.normalized if query is not None else ""
-        did_you_mean_active = False
-        refinement_hints: list[RefinementHint] = []
-        if result.status == ResolutionStatus.NO_MATCH and not result.candidates:
-            close_candidates_pre = self._close_candidates(result, candidate_map)
-            first_pass_hints = hints_fn(
-                result,
-                close_candidates_pre,
-                {},
-                context,
-                query,
+        spelling_candidates = []
+        if (
+            query is not None
+            and result.status == ResolutionStatus.NO_MATCH
+            and not result.candidates
+        ):
+            spelling_candidates = self._spelling_suggestions(
+                query.normalized.normalized, retain_eligible=retain_eligible
             )
-            if RefinementHint.DID_YOU_MEAN in first_pass_hints:
-                did_you_mean_candidates = self._spelling_suggestions(query_text)
-                if did_you_mean_candidates:
-                    result = result.model_copy(
-                        update={"candidates": tuple(did_you_mean_candidates)}
-                    )
-                    did_you_mean_active = True
-                    refinement_hints = first_pass_hints
+            if spelling_candidates:
+                result = result.model_copy(
+                    update={"candidates": tuple(spelling_candidates)}
+                )
 
         entities = self._load_result_entities(result)
         result = self._enrich_result_candidates(result, entities, candidate_map)
         close_candidates = self._close_candidates(result, candidate_map)
         reasons = self._refine_result_reasons(result, close_candidates, context)
         match_tier = self._derive_result_match_tier(result, candidate_map)
-        if not did_you_mean_active:
-            refinement_hints = hints_fn(
-                result,
-                close_candidates,
-                entities,
-                context,
-                query,
-            )
+        refinement_hints = hints_fn(result, close_candidates, entities, context, query)
+        if spelling_candidates:
+            refinement_hints = [RefinementHint.DID_YOU_MEAN]
 
         return result.model_copy(
             update={
@@ -404,8 +391,7 @@ class ResultEnricher:
             return list(result.refinement_hints)
 
         if result.status == ResolutionStatus.NO_MATCH and not result.candidates:
-            query_text = query.normalized.normalized if query is not None else ""
-            return self._spelling_hints(result, query_text=query_text)
+            return list(result.refinement_hints)
 
         hints: list[RefinementHint] = []
         candidate_entities = [
@@ -426,34 +412,11 @@ class ResultEnricher:
             hints.append(RefinementHint.LANGUAGES)
         return hints[:4]
 
-    def _spelling_hints(
-        self,
-        result: ResolutionResult,
-        query_text: str | None,
-    ) -> list[RefinementHint]:
-        """Return DID_YOU_MEAN hint when any source offers spelling suggestions."""
-        hints = list(result.refinement_hints)
-        if not query_text:
-            return hints
-
-        for source in self._sources:
-            suggest = getattr(source, "spelling_suggestions", None)
-            if not callable(suggest):
-                continue
-            try:
-                suggestions = suggest(query_text)
-            except Exception:
-                logger.debug("spelling_suggestions failed", exc_info=True)
-                continue
-            if suggestions:
-                if RefinementHint.DID_YOU_MEAN not in hints:
-                    hints.append(RefinementHint.DID_YOU_MEAN)
-                return hints
-        return hints
-
     def _spelling_suggestions(
         self,
         query_text: str,
+        *,
+        retain_eligible: Callable[[list[str]], list[str]] | None = None,
     ) -> list[CandidateSummary]:
         """Build CandidateSummary entries from spelling suggestions.
 
@@ -464,8 +427,6 @@ class ResultEnricher:
         """
         seen: set[str] = set()
         candidates: list[CandidateSummary] = []
-        store = self._require_store()
-
         for source in self._sources:
             suggest = getattr(source, "spelling_suggestions", None)
             if not callable(suggest):
@@ -478,10 +439,12 @@ class ResultEnricher:
             for suggestion in suggestions:
                 if suggestion.term == query_text:
                     continue  # zero-edit suggestion — useless
-                entity_ids = store.lookup_name_exact(
+                entity_ids = self._require_store().lookup_name_exact(
                     suggestion.term,
                     name_kinds=getattr(source, "_name_kinds", None),
                 )
+                if retain_eligible is not None:
+                    entity_ids = retain_eligible(entity_ids)
                 for entity_id in entity_ids:
                     if entity_id in seen:
                         continue

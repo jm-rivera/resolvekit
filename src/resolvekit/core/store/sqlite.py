@@ -5,6 +5,7 @@ import functools
 import json
 import logging
 import sqlite3
+import time
 import weakref
 from collections import defaultdict
 from collections.abc import Callable, Generator, Iterable, Iterator
@@ -35,6 +36,7 @@ from resolvekit.core.util.normalization import fold_for_match
 logger = logging.getLogger(__name__)
 
 _BULK_CHUNK_SIZE = 500
+_MAX_SCOPED_FTS_WINDOW = 256
 
 
 @dataclass(frozen=True)
@@ -661,6 +663,43 @@ class SQLiteEntityStore(EntityStore):
                 and_query = escape_fts5_query_tokens(query_norm, mode="AND")
                 return self._execute_fts_query(conn, and_query, limit)
             return []
+
+    @override
+    def _search_fulltext_in_scope(
+        self,
+        query_norm: str,
+        limit: int,
+        retain_eligible: Callable[[list[str]], list[str]],
+        *,
+        deadline: float | None = None,
+    ) -> tuple[list[tuple[str, float, int]], bool]:
+        if not query_norm or not self._has_fts or limit <= 0:
+            return [], True
+        window = max(limit, _MAX_SCOPED_FTS_WINDOW)
+        expressions = [escape_fts5_query(query_norm)]
+        if len(query_norm.split()) >= 2:
+            expressions.append(escape_fts5_query_tokens(query_norm, mode="AND"))
+        for expression in expressions:
+            if deadline is not None and time.monotonic() >= deadline:
+                return [], False
+            with self._connection() as conn:
+                hits = self._execute_fts_query(conn, expression, window + 1)
+            # Eligibility may read this same store with a one-connection pool.
+            page = hits[:window]
+            eligible = set(retain_eligible([entity_id for entity_id, _, _ in page]))
+            retained = [
+                (entity_id, score)
+                for entity_id, score, _ in page
+                if entity_id in eligible
+            ]
+            complete = len(hits) <= window or len(retained) >= limit
+            if retained or not complete:
+                return [
+                    (entity_id, score, rank)
+                    for rank, (entity_id, score) in enumerate(retained[:limit], 1)
+                ], complete
+            # Only a fully checked empty phrase result permits token reordering.
+        return [], True
 
     def bulk_get_entities(self, entity_ids: list[str]) -> dict[str, EntityRecord]:
         if not entity_ids:

@@ -24,6 +24,9 @@ class GeoMembershipConstraint(Constraint):
     def name(self) -> str:
         return "geo_membership_constraint"
 
+    def retrieval_scope(self, context: ResolutionContext) -> bool:
+        return False
+
     def apply(
         self,
         query: Query,

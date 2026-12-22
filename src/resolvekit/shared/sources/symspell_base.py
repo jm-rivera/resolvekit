@@ -14,6 +14,7 @@ import threading
 import time
 import uuid
 import weakref
+from collections.abc import Callable
 from importlib import import_module
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _pkg_version
@@ -50,7 +51,7 @@ SYMSPELL_MIN_SCORE = 0.5
 SYMSPELL_SHORT_QUERY_MAX_LENGTH = 6
 SYMSPELL_SHORT_QUERY_MAX_DISTANCE = 1
 
-# With an entity-type filter, at most this multiple of the candidate budget in
+# With an entity-type filter or scope, at most this multiple of the candidate budget in
 # suggestions is looked up, so a query with no eligible spelling stops early.
 SYMSPELL_TYPED_SUGGESTION_MULTIPLE = 4
 
@@ -97,6 +98,22 @@ def _load_symspell_verbosity() -> Any | None:
         return import_module("symspellpy").Verbosity
     except ImportError:
         return None
+
+
+def _by_prominence(
+    entity_ids: list[str], store: EntityStore
+) -> tuple[list[str], list[float]]:
+    """Order same-name owners by prominence, so a cut keeps the likeliest."""
+    entities = store.bulk_get_entities(entity_ids)
+
+    def prominence(entity_id: str) -> float:
+        entity = entities.get(entity_id)
+        value = entity.attributes.get("prominence") if entity is not None else None
+        # Matches the neutral value the feature extractors use when it is missing.
+        return float(value) if isinstance(value, int | float) else 0.5
+
+    ordered = sorted(entity_ids, key=lambda eid: (-prominence(eid), eid))
+    return ordered, [prominence(entity_id) for entity_id in ordered]
 
 
 class SymSpellSource(CandidateSource):
@@ -622,6 +639,10 @@ class SymSpellSource(CandidateSource):
                 entity_types=ctx.context.entity_types
                 if self._domain == "org"
                 else None,
+                retain_eligible=ctx.retain_eligible
+                if ctx.has_retrieval_scope
+                else None,
+                mark_incomplete=ctx.mark_incomplete,
             )
         else:
             evidence = self._generate_fallback(text_norm, ctx.store, ctx.budget)
@@ -684,6 +705,8 @@ class SymSpellSource(CandidateSource):
         start_rank: int,
         deadline: float | None = None,
         entity_types: frozenset[str] | None = None,
+        retain_eligible: Callable[[list[str]], list[str]] | None = None,
+        mark_incomplete: Callable[[], None] | None = None,
     ) -> tuple[list[CandidateEvidence], int]:
         """Convert SymSpell suggestions into candidate evidence.
 
@@ -714,6 +737,9 @@ class SymSpellSource(CandidateSource):
             ):
                 continue
             entity_ids = store.lookup_name_exact(corrected, name_kinds=self._name_kinds)
+            # Only owners inside the caller's scope consume the budget.
+            if retain_eligible is not None:
+                entity_ids = retain_eligible(entity_ids)
             if entity_types:
                 # The closest spelling may belong exclusively to another
                 # organization type. Only eligible IDs consume this budget.
@@ -725,6 +751,12 @@ class SymSpellSource(CandidateSource):
                 ]
                 if entity_ids:
                     closest_eligible = edit_distance
+            room = budget - rank
+            if len(entity_ids) > room:
+                entity_ids, prominence = _by_prominence(entity_ids, store)
+                # An owner cut off here matters only if it ties the leader.
+                if mark_incomplete is not None and prominence[room] == prominence[0]:
+                    mark_incomplete()
             for entity_id in entity_ids:
                 rank += 1
                 evidence.extend(
@@ -749,6 +781,8 @@ class SymSpellSource(CandidateSource):
         budget: int,
         deadline: float | None = None,
         entity_types: frozenset[str] | None = None,
+        retain_eligible: Callable[[list[str]], list[str]] | None = None,
+        mark_incomplete: Callable[[], None] | None = None,
     ) -> list[CandidateEvidence]:
         """Generate candidates using SymSpell typo correction."""
         try:
@@ -764,17 +798,20 @@ class SymSpellSource(CandidateSource):
                 max_edit_distance=self._max_edit,
             )
 
-            # A type filter can reject whole suggestions, so look past the
-            # first `budget` of them, but cap the store lookups at a multiple.
+            # A type filter or scope can reject whole suggestions, so look past
+            # the first `budget` of them, but cap the store lookups at a multiple.
             considered = budget * SYMSPELL_TYPED_SUGGESTION_MULTIPLE
+            filtered = bool(entity_types) or retain_eligible is not None
             evidence, rank = self._suggestions_to_evidence(
-                suggestions[:considered] if entity_types else suggestions[:budget],
+                suggestions[:considered] if filtered else suggestions[:budget],
                 text_norm,
                 store,
                 budget,
                 0,
                 deadline=deadline,
                 entity_types=entity_types,
+                retain_eligible=retain_eligible,
+                mark_incomplete=mark_incomplete,
             )
 
             # CLOSEST returns only the nearest distance tier. When the type
@@ -799,6 +836,8 @@ class SymSpellSource(CandidateSource):
                     rank,
                     deadline=deadline,
                     entity_types=entity_types,
+                    retain_eligible=retain_eligible,
+                    mark_incomplete=mark_incomplete,
                 )
 
             # Fallback: for multi-word queries where lookup() found nothing,
@@ -818,6 +857,8 @@ class SymSpellSource(CandidateSource):
                             rank,
                             deadline=deadline,
                             entity_types=entity_types,
+                            retain_eligible=retain_eligible,
+                            mark_incomplete=mark_incomplete,
                         )
                         evidence.extend(compound_ev)
                     except Exception as e:

@@ -38,6 +38,11 @@ class OrgSameAsConstraint(Constraint):
     def name(self) -> str:
         return "org_same_as_constraint"
 
+    def retrieval_scope(self, context: ResolutionContext) -> bool:
+        # A candidate leaves only when the record that replaces it stays, so
+        # sources can still stop early.
+        return False
+
     def apply(
         self,
         query: Query,

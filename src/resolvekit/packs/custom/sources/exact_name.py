@@ -45,7 +45,8 @@ class CustomExactNameSource(CandidateSource):
             if eid not in merged:  # canonical wins collision
                 merged[eid] = (0.95, "name.alias")
 
-        if not merged:
+        eligible = ctx.retain_eligible(merged)
+        if not eligible:
             emit_candidates_generated(
                 ctx.trace, self.name, 0, entity_ids=[], query=text_norm
             )
@@ -58,10 +59,10 @@ class CustomExactNameSource(CandidateSource):
             name_kind_rank = 0 if field == "name.canonical" else 1
             return (name_kind_rank, eid)
 
-        ordered = sorted(merged, key=_sort_key)
+        ordered = sorted(eligible, key=_sort_key)
 
         evidence: list[CandidateEvidence] = []
-        for i, eid in enumerate(ordered[: ctx.budget]):
+        for i, eid in enumerate(ctx.limit_exact(ordered)):
             raw_score, matched_field = merged[eid]
             evidence.append(
                 CandidateEvidence(

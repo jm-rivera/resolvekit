@@ -7,6 +7,7 @@ candidates), this source retrieves candidates independently.
 
 import logging
 import time
+from typing import override
 
 from rapidfuzz import fuzz
 
@@ -16,7 +17,9 @@ from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
     MatchTier,
+    ReasonCode,
 )
+from resolvekit.shared.sources.fts_base import retrieve_fulltext
 from resolvekit.shared.sources.symspell_base import (
     SymSpellSource,
     _load_symspell_verbosity,
@@ -53,6 +56,11 @@ class FuzzyRetrievalSource(SymSpellSource):
             matched_field="fuzzy_retrieval",
             name_kinds=name_kinds,
         )
+
+    @property
+    @override
+    def reason_code(self) -> ReasonCode:
+        return ReasonCode.FUZZY_MATCH
 
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         """Generate candidates by correcting words and looking up the phrase."""
@@ -140,8 +148,8 @@ class FuzzyRetrievalSource(SymSpellSource):
         seen_ids: set[str] = set()
 
         # Try exact name lookup first
-        entity_ids = ctx.store.lookup_name_exact(
-            corrected_phrase, name_kinds=self._name_kinds
+        entity_ids = ctx.retain_eligible(
+            ctx.store.lookup_name_exact(corrected_phrase, name_kinds=self._name_kinds)
         )
         # Evidence emitted by fuzzy retrieval is FUZZY-tier (derived from word
         # correction, not an exact name or code lookup).
@@ -164,7 +172,7 @@ class FuzzyRetrievalSource(SymSpellSource):
 
         # Fall back to full-text search if no exact match
         if not entity_ids:
-            fts_results = ctx.store.search_fulltext(corrected_phrase, limit=ctx.budget)
+            fts_results = retrieve_fulltext(ctx, corrected_phrase)
             for entity_id, *_ in fts_results:
                 if entity_id not in seen_ids and len(evidence) < ctx.budget:
                     seen_ids.add(entity_id)

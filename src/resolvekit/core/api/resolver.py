@@ -291,7 +291,8 @@ class Resolver:
 
         Args:
             runner: Pipeline runner (single or multi-pack)
-            normalizer: Custom text normalizer (default: standard NFC+casefold)
+            normalizer: Optional text transform before the loaded pack's matching
+                profile. Raw input remains available for code and case checks.
             pack_profiles: Domain-specific normalization profiles (optional)
             max_query_length: Maximum query length before truncation (default: 1000)
             routing_mode: How to route queries across packs: ``AUTO``,
@@ -417,9 +418,14 @@ class Resolver:
             _QueryCache(maxsize=cache_size) if cache_size > 0 else None
         )
 
-        self._pack_normalizers: dict[str, TextNormalizer] = {}
-        for pack_id, profile in self._pack_profiles.items():
-            self._pack_normalizers[pack_id] = TextNormalizer(profile)
+        self._pack_normalizers = (
+            runner.pack_normalizers
+            if isinstance(runner, MultiPackRunner) and runner.pack_normalizers
+            else {
+                pack_id: TextNormalizer(profile)
+                for pack_id, profile in self._pack_profiles.items()
+            }
+        )
 
         # Collaborators — constructed once, reused across all calls.
         self._query_preparer = QueryPreparer(
@@ -2868,9 +2874,11 @@ class Resolver:
             raise code_collision_error(result._explicit_candidates)
         if pipeline is None or ReasonCode.TIMEOUT in result.reasons:
             return None, PipelineResult(result=result, pack_id=result.pack_id)
-        return query, PipelineResult(
+        details = PipelineResult(
             result=result, candidates=pipeline.candidates, pack_id=pipeline.pack_id
         )
+        details._set_pack_normalizations(pipeline._pack_normalizations)
+        return query, details
 
     def resolve_explained(
         self,
@@ -2905,6 +2913,7 @@ class Resolver:
             pack_id=pipeline.pack_id,
             trace_events=sink.get_events() if query is not None else None,
             source=pipeline.result._explanation_source,
+            pack_normalizations=pipeline._pack_normalizations,
         )
         return ExplainedResolution(pipeline.result, card)
 

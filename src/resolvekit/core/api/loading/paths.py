@@ -200,6 +200,7 @@ def _build_resolver_from_paths(
             trace_sink=trace_sink,
             pack_normalizers=pack_normalizers,
             pack_code_normalizers=pack_normalizers_for_merge,
+            use_prepared_normalization=normalizer is not None,
         )
 
         standard_init = cls.__init__ is Resolver.__init__

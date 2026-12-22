@@ -62,6 +62,11 @@ class TypeConstraint(Constraint):
             acceptable.update(self._compatibility.get(t, ()))
         return acceptable
 
+    def retrieval_scope(self, context: ResolutionContext) -> bool | None:
+        if type(self).apply is not TypeConstraint.apply:
+            return None
+        return bool(context.entity_types)
+
     def apply(
         self,
         query: Query,
@@ -75,15 +80,14 @@ class TypeConstraint(Constraint):
 
         acceptable = self.acceptable_types(context.entity_types)
 
-        entity_ids = [c.entity_id for c in candidates]
-        entities = store.bulk_get_entities(entity_ids)
+        entity_types = store.entity_types_by_id({c.entity_id for c in candidates})
 
         result = []
         filtered_count = 0
 
         for candidate in candidates:
-            entity = entities.get(candidate.entity_id)
-            if not entity:
+            entity_type = entity_types.get(candidate.entity_id)
+            if entity_type is None:
                 # Can't verify - keep but mark as unknown
                 candidate.constraint_outcomes.append(
                     ConstraintOutcome(
@@ -97,7 +101,7 @@ class TypeConstraint(Constraint):
                 result.append(candidate)
                 continue
 
-            passed = entity.entity_type in acceptable
+            passed = entity_type in acceptable
 
             candidate.constraint_outcomes.append(
                 ConstraintOutcome(
@@ -107,7 +111,7 @@ class TypeConstraint(Constraint):
                     reason=(
                         None
                         if passed
-                        else f"Type {entity.entity_type} not in {context.entity_types}"
+                        else f"Type {entity_type} not in {context.entity_types}"
                     ),
                     role=self._role,
                 )

@@ -75,6 +75,11 @@ class TemporalConstraint(Constraint):
     def name(self) -> str:
         return self._name
 
+    def retrieval_scope(self, context: ResolutionContext) -> bool | None:
+        if type(self).apply is not TemporalConstraint.apply:
+            return None
+        return context.as_of is not None
+
     def apply(
         self,
         query: Query,

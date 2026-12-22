@@ -620,11 +620,17 @@ class SearchStub:
     def all_entity_ids(self) -> set[str]:
         return self._entity_ids
 
-    def _search(self, limit: int) -> list[tuple[str, float, int]]:
+    def _search(self, limit: int | None) -> list[tuple[str, float, int]]:
         return [(eid, 1.0, rank + 1) for rank, eid in enumerate(self._hits[:limit])]
 
     def search_fulltext(self, query_norm, fields=None, limit=10):
         return self._search(limit)
+
+    def _search_fulltext_in_scope(
+        self, query_norm, limit, retain_eligible, *, deadline=None
+    ):
+        eligible = set(retain_eligible(self._hits))
+        return [hit for hit in self._search(None) if hit[0] in eligible][:limit], True
 
     def search_prefix(self, query_norm, field, limit=10):
         return self._search(limit)
@@ -647,6 +653,9 @@ _SEARCHES = {
     "search_token_infix": lambda store, limit: store.search_token_infix(
         "x", limit=limit
     ),
+    "scoped_fulltext": lambda store, limit: store._search_fulltext_in_scope(
+        "x", limit, lambda ids: ids
+    )[0],
 }
 
 

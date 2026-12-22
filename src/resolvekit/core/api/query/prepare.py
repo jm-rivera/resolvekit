@@ -111,6 +111,8 @@ class QueryPreparer:
         effective_context = self.effective_context(context)
         text = text[: self._max_query_length]
         normalized = self.normalize(text)
+        if normalized.original != text:
+            normalized = normalized.model_copy(update={"original": text})
 
         query = Query(
             raw_text=text,

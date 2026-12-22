@@ -28,6 +28,9 @@ class CountryRelevanceConstraint(Constraint):
     def name(self) -> str:
         return "org_country_relevance"
 
+    def retrieval_scope(self, context: ResolutionContext) -> bool:
+        return False
+
     def apply(
         self,
         query: Query,

@@ -32,6 +32,8 @@ from resolvekit.core.engine.interfaces import (
 )
 from resolvekit.core.engine.tier_utils import (
     DEFAULT_BUDGET,
+    derive_candidate_match_tier,
+    truncation_blocks_decision,
 )
 from resolvekit.core.explain import NullTraceSink, TraceSink
 from resolvekit.core.explain.events import EventType, TraceEvent
@@ -41,6 +43,7 @@ from resolvekit.core.model import (
     Candidate,
     CandidateEvidence,
     EntityRecord,
+    MatchTier,
     Query,
     ReasonCode,
     RefinementHint,
@@ -100,6 +103,11 @@ class PipelineRunner:
         self._store = store
         self._sources = sources or []
         self._constraints = constraints or []
+        empty_context = ResolutionContext()
+        self._has_unchecked_scope = any(
+            _stages.retrieval_scope(constraint, empty_context) is None
+            for constraint in self._constraints
+        )
         self._feature_extractor = feature_extractor
         self._scorer = scorer
         self._decision_policy = decision_policy
@@ -765,6 +773,21 @@ class PipelineRunner:
         trace = trace_sink or self._trace
 
         probabilities: dict[str, float] | None = None
+        truncated: MatchTier | None = None
+        code_out_of_scope = False
+        scope = None
+        if self._constraints and (
+            self._has_unchecked_scope
+            or context.entity_types
+            or context.as_of
+            or context.parent_ids
+            or context.country
+            or context.attributes
+        ):
+            scope = _stages.RetrievalScope(
+                query, context, store, trace, self._constraints, deadline
+            )
+        retain_eligible = scope.retain if scope is not None and scope.filters else None
 
         # Helper to wrap result in PipelineResult
         def _make_result(
@@ -775,7 +798,11 @@ class PipelineRunner:
                 final_candidates=final_candidates,
                 context=context,
                 query=query,
+                retain_eligible=retain_eligible,
             )
+            enriched_result._code_out_of_scope = code_out_of_scope
+            if ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in enriched_result.reasons:
+                enriched_result._incomplete_tier = truncated
             if (
                 enriched_result.is_ambiguous
                 and final_candidates is not None
@@ -818,7 +845,7 @@ class PipelineRunner:
         try:
             # Generate candidates from all primary sources
             all_evidence: dict[str, list[CandidateEvidence]] = defaultdict(list)
-            incomplete = _stages.run_primary_sources(
+            truncated, code_out_of_scope = _stages.run_primary_sources(
                 query,
                 context,
                 all_evidence,
@@ -828,6 +855,8 @@ class PipelineRunner:
                 budget=budget,
                 config=config,
                 deadline=deadline,
+                retain_eligible=retain_eligible,
+                defer_stops=scope is not None and scope.has_unchecked,
             )
 
             if deadline is not None and time.monotonic() >= deadline:
@@ -845,10 +874,14 @@ class PipelineRunner:
             if not candidates:
                 return _make_result(
                     _INCOMPLETE_EVIDENCE_RESULT
-                    if incomplete
+                    if truncated is not None
                     else ResolutionResult(
                         status=ResolutionStatus.NO_MATCH,
-                        reasons=(ReasonCode.NO_CANDIDATES,),
+                        reasons=(
+                            ReasonCode.FILTERED_BY_CONSTRAINT
+                            if scope is not None and scope.filtered
+                            else ReasonCode.NO_CANDIDATES,
+                        ),
                     )
                 )
 
@@ -881,11 +914,12 @@ class PipelineRunner:
                 constraints=constraints,
                 store=store,
                 deadline=deadline,
+                scope=scope,
             )
             if not candidates:
                 return _make_result(
                     _INCOMPLETE_EVIDENCE_RESULT
-                    if incomplete
+                    if truncated is not None
                     else ResolutionResult(
                         status=ResolutionStatus.NO_MATCH,
                         reasons=(ReasonCode.FILTERED_BY_CONSTRAINT,),
@@ -913,7 +947,11 @@ class PipelineRunner:
             # Sort by calibrated confidence
             candidates.sort(key=lambda c: c.scores.calibrated_score, reverse=True)
 
-            if incomplete:
+            if truncated is not None and truncation_blocks_decision(
+                truncated,
+                derive_candidate_match_tier(candidates[0]),
+                ranked_by_score=True,
+            ):
                 trace.emit(
                     TraceEvent(
                         event_type=EventType.DECIDED,
@@ -986,6 +1024,8 @@ class PipelineRunner:
         final_candidates: list[Candidate] | None,
         context: ResolutionContext,
         query: Query | None = None,
+        *,
+        retain_eligible: Callable[[list[str]], list[str]] | None = None,
     ) -> ResolutionResult:
         """Attach user-facing metadata to a pipeline result.
 
@@ -999,6 +1039,7 @@ class PipelineRunner:
             context=context,
             query=query,
             derive_hints_fn=self._derive_refinement_hints,
+            retain_eligible=retain_eligible,
         )
 
     def _derive_refinement_hints(

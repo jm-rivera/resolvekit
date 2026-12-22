@@ -5,6 +5,7 @@ from collections.abc import Iterator
 import pytest
 
 from resolvekit import Resolver
+from resolvekit.core.model import ResolutionContext
 from resolvekit.core.model.entity import EntityRecord
 
 
@@ -146,7 +147,7 @@ def test_redirect_target_preferred_only_when_present() -> None:
     from types import SimpleNamespace
     from unittest.mock import Mock
 
-    from resolvekit.core.model import ResolutionContext
+    from resolvekit.core.model import GenerationContext, ResolutionContext
     from resolvekit.packs.geo.sources.exact_name import GeoExactNameSource
 
     old, active = "wikidataId/Q26903248", "wikidataId/Q1291784"
@@ -154,9 +155,10 @@ def test_redirect_target_preferred_only_when_present() -> None:
     store.get_entity.return_value = SimpleNamespace(
         entity_type="geo.admin2", attributes={}
     )
-    ctx = Mock(
-        text_norm="ahar county",
-        query=SimpleNamespace(raw_text="Ahar County"),
+    ctx = GenerationContext(
+        query=SimpleNamespace(
+            raw_text="Ahar County", normalized=SimpleNamespace(normalized="ahar county")
+        ),
         context=ResolutionContext(),
         store=store,
         trace=Mock(),
@@ -201,3 +203,52 @@ def test_redirect_cannot_reenter_through_fuzzy_sources() -> None:
         constraint.apply(Mock(), ResolutionContext(), candidates, Mock(), Mock())
         == candidates
     )
+
+
+@pytest.mark.parametrize(
+    ("text", "country", "expected"),
+    [
+        ("France", "FR", None),
+        ("United States", "US", None),
+        ("Guyana", "FR", "country/GUF"),
+    ],
+)
+def test_naming_the_scope_itself_does_not_resolve_to_one_of_its_parts(
+    text, country, expected
+):
+    with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver:
+        result = resolver.resolve(
+            text, context=ResolutionContext(country=country), as_result=True
+        )
+        assert result.entity_id == expected
+
+
+def test_scoped_code_is_not_reassigned_to_another_country(geo: Resolver) -> None:
+    """No code system, spelling or full-text match may take over a known code."""
+    scopes = {
+        "asia": "wikidataId/Q48",
+        "europe": "wikidataId/Q46",
+        "africa": "wikidataId/Q15",
+        "oceania": "wikidataId/Q55643",
+        "north america": "wikidataId/Q49",
+        "south america": "wikidataId/Q18",
+        "americas": "undata-geo/G00134000",
+    }
+    countries = geo.store_for("geo").list_entities_by_type("geo.country")
+    reassigned = set()
+    for system in ("iso2", "iso3"):
+        owners: dict[str, set[str]] = {}
+        for country in countries:
+            for code in country.codes:
+                if code.system == system:
+                    owners.setdefault(code.value.upper(), set()).add(country.entity_id)
+        assert len(owners) > 240
+        for code, ids in owners.items():
+            for name, parent in scopes.items():
+                result = geo.resolve(
+                    code, context=ResolutionContext(parent_ids=[parent]), as_result=True
+                )
+                if result.entity_id is not None and result.entity_id not in ids:
+                    reassigned.add((code, name, result.entity_id))
+    # ANT, the former Netherlands Antilles, is also an exact alias of Antigua.
+    assert reassigned == {("ANT", "americas", "country/ATG")}

@@ -346,6 +346,7 @@ class FuzzyRetrievalBruteSource(CandidateSource):
             names,
             top_k=self._top_k,
             choices=choices,
+            scope=ctx if ctx.has_retrieval_scope else None,
         )
 
         if not raw:

@@ -280,6 +280,7 @@ class ScorecardBuilder:
         candidates: list[Candidate] | None = None,
         pack_id: str | None = None,
         source: str | None = None,
+        pack_normalizations: tuple[tuple[str, str], ...] | None = None,
     ) -> Scorecard:
         """Build a scorecard from resolution result.
 
@@ -337,9 +338,20 @@ class ScorecardBuilder:
                 ]
             timing = self._extract_timing(trace_events)
 
+        normalized_text = query.normalized.normalized if query else ""
+        if pack_normalizations is not None:
+            by_pack = dict(pack_normalizations)
+            forms = set(by_pack.values())
+            if winner_pack_id is not None and winner_pack_id in by_pack:
+                normalized_text = by_pack[winner_pack_id]
+            elif len(forms) == 1:
+                normalized_text = next(iter(forms))
+            else:
+                normalized_text = ""
+
         return Scorecard(
             query_text=query.raw_text if query else result.query_text or "",
-            normalized_text=query.normalized.normalized if query else "",
+            normalized_text=normalized_text,
             status=result.status,
             entity_id=result.entity_id,
             confidence=result.confidence,

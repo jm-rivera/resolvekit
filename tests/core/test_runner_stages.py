@@ -13,7 +13,7 @@ import pytest
 from resolvekit.core.engine import _stages
 from resolvekit.core.engine.config import PipelineConfig, StopCondition
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
-from resolvekit.core.engine.interfaces import CandidateSource
+from resolvekit.core.engine.interfaces import CandidateSource, Constraint
 from resolvekit.core.engine.tier_utils import DEFAULT_FALLBACK_SCORE
 from resolvekit.core.explain import NullTraceSink
 from resolvekit.core.model import (
@@ -23,6 +23,7 @@ from resolvekit.core.model import (
     MatchTier,
     NormalizedText,
     Query,
+    ReasonCode,
     ResolutionContext,
     RetrievalSummary,
     ScoreSummary,
@@ -368,6 +369,89 @@ class TestRunPrimarySources:
 
         assert not calls, "no source should run with an already-expired deadline"
         assert len(all_evidence) == 0
+
+    @pytest.mark.parametrize(
+        ("evidence_tier", "reason", "expected"),
+        [
+            (None, ReasonCode.FTS_MATCH, MatchTier.FTS),
+            # A source may promote evidence above the tier it declares.
+            (MatchTier.EXACT_NAME, ReasonCode.FTS_MATCH, MatchTier.EXACT_NAME),
+            # Without a declared tier, exact evidence could be missing.
+            (None, ReasonCode.NO_CANDIDATES, MatchTier.EXACT_CODE),
+        ],
+    )
+    def test_truncation_reports_strongest_tier(self, evidence_tier, reason, expected):
+        class TruncatedSource(_StaticSource):
+            reason_code = reason
+
+            def generate(self, ctx):
+                ctx.mark_incomplete()
+                return super().generate(ctx)
+
+        source = TruncatedSource("src", [_ev("geo/USA", match_tier=evidence_tier)])
+        truncated, _ = _stages.run_primary_sources(
+            _QUERY,
+            _CONTEXT,
+            defaultdict(list),
+            NullTraceSink(),
+            sources=[source],
+            store=_MockStore(),
+            budget=50,
+            config=None,
+        )
+        assert truncated == expected
+
+    def test_only_exact_sources_run_for_a_code_out_of_scope(self):
+        class CodeSource(_StaticSource):
+            def generate(self, ctx):
+                ctx._mark_code_out_of_scope()
+                return []
+
+        class UnknownTierSource(_RecordingSource):
+            reason_code = ReasonCode.NO_CANDIDATES
+
+        calls = []
+        _, code_out_of_scope = _stages.run_primary_sources(
+            _QUERY,
+            _CONTEXT,
+            defaultdict(list),
+            NullTraceSink(),
+            sources=[
+                CodeSource("code", [], tier=MatchTier.EXACT_CODE),
+                _RecordingSource("exact_name", calls, tier=MatchTier.EXACT_NAME),
+                _RecordingSource("fts", calls),
+                _RecordingSource("fuzzy", calls, tier=MatchTier.FUZZY),
+                UnknownTierSource("unknown", calls),
+            ],
+            store=_MockStore(),
+            budget=50,
+            config=None,
+        )
+        assert code_out_of_scope
+        # An unknown tier could be exact, so that source still runs.
+        assert calls == ["exact_name", "unknown"]
+
+
+@pytest.mark.parametrize(("seconds_left", "expected"), [(60, ["geo/USA"]), (-1, [])])
+def test_retrieval_scope_retains_nothing_after_the_deadline(seconds_left, expected):
+    class KeepUSA(Constraint):
+        name = "keep_usa"
+
+        def retrieval_scope(self, context):
+            return True
+
+        def apply(self, *, query, context, candidates, store, trace):
+            return [c for c in candidates if c.entity_id == "geo/USA"]
+
+    scope = _stages.RetrievalScope(
+        _QUERY,
+        _CONTEXT,
+        _MockStore(),
+        NullTraceSink(),
+        [KeepUSA()],
+        time.monotonic() + seconds_left,
+    )
+    assert scope.retain(["geo/USA", "geo/CAN"]) == expected
 
 
 # ---------------------------------------------------------------------------

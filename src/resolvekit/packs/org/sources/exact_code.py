@@ -47,7 +47,7 @@ class OrgExactCodeSource(CandidateSource):
         # Try Wikidata
         if WIKIDATA_PATTERN.match(text):
             entity_ids = ctx.store.lookup_code("wikidata", text.lower())
-            for i, eid in enumerate(entity_ids[: ctx.budget]):
+            for i, eid in enumerate(ctx.limit_exact(ctx.retain_eligible(entity_ids))):
                 evidence.append(
                     CandidateEvidence(
                         entity_id=eid,
@@ -77,6 +77,7 @@ class OrgExactCodeSource(CandidateSource):
                 source_name=self.name,
                 matched_value=ctx.query.raw_text,
                 budget=ctx.budget,
+                context=ctx,
                 match_tier=_tier,
             )
 

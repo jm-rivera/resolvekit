@@ -1175,3 +1175,38 @@ def test_deep_containment_obeys_explicit_limit_and_terminates_on_cycles():
     assert full._check_containment("village", {"village"}, store) == (False, 0)
     assert short._check_containment("village", {"country"}, store) == (False, 0)
     assert short._check_containment("village", {"district"}, store) == (True, 3)
+
+
+def test_parent_name_keeps_only_descendants_that_share_it():
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from resolvekit.core.explain import NullTraceSink
+    from resolvekit.core.model import Candidate, ResolutionContext
+    from resolvekit.packs.geo.constraints.containment import GeoContainmentConstraint
+
+    names = {"new york": ["state/ny", "city/nyc"], "york": ["city/york"]}
+    children = {"city/nyc", "city/yorkville", "city/york"}
+    store = Mock()
+    store.lookup_name_exact.side_effect = lambda text: names.get(text, [])
+    store.get_relations.side_effect = lambda entity_id, _: (
+        ["state/ny"] if entity_id in children else []
+    )
+
+    def kept(text):
+        return {
+            candidate.entity_id
+            for candidate in GeoContainmentConstraint().apply(
+                SimpleNamespace(normalized=SimpleNamespace(normalized=text)),
+                ResolutionContext(parent_ids=["state/ny"]),
+                [
+                    Candidate.model_construct(entity_id=eid, constraint_outcomes=[])
+                    for eid in sorted(children | {"state/ny"})
+                ],
+                store,
+                NullTraceSink(),
+            )
+        }
+
+    assert kept("new york") == {"city/nyc"}
+    assert kept("york") == children

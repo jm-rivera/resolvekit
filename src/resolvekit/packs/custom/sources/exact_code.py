@@ -39,6 +39,7 @@ class CustomExactCodeSource(CandidateSource):
             source_name=self.name,
             matched_value=ctx.query.raw_text,
             budget=ctx.budget,
+            context=ctx,
             match_tier=_tier,
         )
 
