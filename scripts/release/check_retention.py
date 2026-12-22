@@ -15,6 +15,7 @@ from resolvekit.builder.datapack_layout import module_pack_dir
 from resolvekit.builder.module_catalog import catalog_entries
 from resolvekit.builder.utils import sha256_file
 from resolvekit.core.module_registry import load_module_metadata
+from resolvekit.core.remote import cached_module_path
 
 
 def _packs(root: Path, cache: Path | None, *, build: bool = False) -> dict[str, Path]:
@@ -54,8 +55,12 @@ def _packs(root: Path, cache: Path | None, *, build: bool = False) -> dict[str, 
             if not meta.remote_artifacts or "sqlite" not in meta.remote_artifacts:
                 raise ValueError(f"Missing remote SQLite spec for {module}")
             expected = meta.remote_artifacts["sqlite"].sha256
-            if cache is not None and (cache / module / meta.store_file).is_file():
-                path = cache / module / meta.store_file
+            if cache is not None:
+                # A flat cache can hold the store without its other artifacts.
+                # The digest check below still applies to it.
+                found = cached_module_path(meta, cache_dir=cache) or cache / module
+                if (found / meta.store_file).is_file():
+                    path = found / meta.store_file
         else:
             expected = (meta.checksums or {}).get("sqlite")
         if not expected or sha256_file(path) != expected.lower():

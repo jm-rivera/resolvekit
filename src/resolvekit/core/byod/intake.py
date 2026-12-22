@@ -16,6 +16,8 @@ import sys
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, time
+from decimal import Decimal
+from functools import cached_property
 from numbers import Integral, Real
 from pathlib import Path
 from typing import Any, Literal, cast
@@ -85,11 +87,13 @@ def is_missing_record_value(value: object) -> bool:
     """Recognize empty cells, including nullable pandas scalars."""
     if value is None:
         return True
-    if isinstance(value, Real) and value != value:  # noqa: PLR0124 - NaN without narrowing
-        return True
     if isinstance(value, str):
         return not value.strip()
     cls = type(value)
+    # Intake checks every configured cell, cache hits included, so exact builtin
+    # numbers skip the much slower ABC check.
+    if cls is float or cls is int or cls is bool or isinstance(value, Real):
+        return bool(value != value)  # noqa: PLR0124 - NaN without narrowing
     return cls.__module__.startswith("pandas.") and cls.__name__ in {
         "NAType",
         "NaTType",
@@ -111,18 +115,44 @@ def _cell_values(value: Any) -> Iterable[Any]:
     return (value,)
 
 
-def _attribute_value(column: str, value: object) -> str | int | float | bool:
+def _from_numpy(value: Any) -> Any:
+    """Unwrap numpy scalars that the numeric ABCs do not cover."""
+    numpy = sys.modules.get("numpy")
+    if numpy is None or not isinstance(value, (numpy.bool_, numpy.datetime64)):
+        return value
+    if isinstance(value, numpy.bool_):
+        return bool(value)
+    if numpy.isnat(value):
+        return None
+    item = value.item()
+    if not isinstance(item, date):
+        # Units finer than microseconds, the pandas default, unwrap to integers.
+        micros = value.astype("datetime64[us]")
+        item = micros.item() if micros == value else None
+    return item if isinstance(item, date) else str(value)
+
+
+def _attribute_value(column: str, value: object) -> str | int | float | bool | None:
+    """Convert a non-empty cell to a storable scalar, or None for a null scalar."""
     if isinstance(value, (str, bool)):
         return value
-    if isinstance(value, Integral):
+    if type(value) is not float and isinstance(value, Integral):
         return int(value)
-    if isinstance(value, Real):
+    if isinstance(value, Decimal) and value.is_nan():
+        return None
+    if isinstance(value, (float, Real, Decimal)):
         number = float(value)
         if math.isfinite(number):
             return number
-    if isinstance(value, (date, time)):
-        return value.isoformat()
-    raise ValueError(f"attribute column {column!r} must contain a finite scalar value")
+    scalar = _from_numpy(value)
+    if isinstance(scalar, (date, time)):
+        return scalar.isoformat()
+    if scalar is None or isinstance(scalar, (str, bool)):
+        return scalar
+    raise ValueError(
+        f"attribute column {column!r} must contain a finite scalar value, "
+        f"got {type(value).__name__}"
+    )
 
 
 def missing_declared_id(rows: list[dict[str, Any]], column: str) -> str | None:
@@ -476,6 +506,23 @@ class RecordSchema:
             ),
         )
 
+    @cached_property
+    def _assigned_columns(self) -> frozenset[str]:
+        """Columns with another role, which ``attrs="rest"`` leaves out."""
+        assigned = {"__id__", *self.names, *self.aliases, *self.codes.values()}
+        if self.lookup_codes is not None:
+            assigned.update(self.lookup_codes.values())
+        if self.id is not None:
+            assigned.add(self.id)
+        if self.entity_type is not None and not self.entity_type_is_literal:
+            assigned.add(self.entity_type)
+        return frozenset(assigned)
+
+    @cached_property
+    def _listed_attrs(self) -> tuple[str, ...]:
+        """Explicit attribute columns in output order."""
+        return () if self.attrs == "rest" else tuple(sorted(self.attrs or ()))
+
     def entity_id_seed(self, row: dict[str, Any]) -> str | None:
         """Read an explicit seed from the ID column or a keyed input record."""
         value = row.get(self.id if self.id is not None else "__id__")
@@ -529,7 +576,9 @@ class RecordSchema:
             if not is_missing_record_value(val):
                 # Float columns are common after a dataframe acquires missing
                 # values. Match numeric lookup semantics and preserve literal text.
-                if isinstance(val, Real) and not isinstance(val, bool):
+                if type(val) is str:
+                    codes[system] = val
+                elif isinstance(val, Real) and not isinstance(val, bool):
                     value = coerce_lookup_input(val)
                     if value is not None:
                         codes[system] = value
@@ -549,22 +598,19 @@ class RecordSchema:
                         lookup_values[system] = False
 
         # attrs
-        spoken_for: set[str] = (
-            set(self.names) | set(self.aliases) | set(self.codes.values()) | {"__id__"}
+        columns = (
+            sorted(row.keys() - self._assigned_columns)
+            if self.attrs == "rest"
+            else self._listed_attrs
         )
-        if self.lookup_codes is not None:
-            spoken_for.update(self.lookup_codes.values())
-        if self.id is not None:
-            spoken_for.add(self.id)
-        if self.entity_type is not None and not self.entity_type_is_literal:
-            spoken_for.add(self.entity_type)
-
-        columns = row.keys() - spoken_for if self.attrs == "rest" else self.attrs or ()
-        raw_attrs = {
-            col: _attribute_value(col, val)
-            for col in sorted(columns)
-            if not is_missing_record_value(val := row.get(col))
-        }
+        attrs: dict[str, str | int | float | bool] = {}
+        for col in columns:
+            val = row.get(col)
+            if (
+                not is_missing_record_value(val)
+                and (value := _attribute_value(col, val)) is not None
+            ):
+                attrs[col] = value
 
         # entity_type
         entity_type: str | None = None
@@ -581,7 +627,7 @@ class RecordSchema:
             canonical_name=canonical_name,
             aliases=aliases,
             codes=codes,
-            attrs=raw_attrs,
+            attrs=attrs,
             entity_type=entity_type,
             lookup_codes=lookup_values,
         )
