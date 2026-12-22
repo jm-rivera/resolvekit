@@ -65,6 +65,7 @@ type _BundledCodeSystem = Literal[
     "nationaldietlibraryid",
     "norwaysnlid",
     "oecd:agency",
+    "oecd:channel",
     "oecd:dotstat",
     "oecd:provider",
     "oecd:recipient",

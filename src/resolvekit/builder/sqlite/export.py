@@ -34,7 +34,7 @@ def copy_subset_to_datapack(
     When *allowed_targets* is given, relation edges are copied only when their
     ``target_id`` is in that set — dropping edges that point at entities no
     pack ships (e.g. geo ``contained_in`` targets of unshipped place types, or
-    OECD channel parents typed ``org.organization``). Pass the union of every
+    provider links to a module that is not in the build). Pass the union of every
     shipped entity id across all packs (this build plus other domains already
     on disk) so cross-pack and cross-domain edges are preserved. ``None``
     copies every edge from a selected entity regardless of target.

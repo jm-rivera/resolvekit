@@ -36,9 +36,10 @@ Germany has 23 edges total. Each edge exposes `.relation_type`, `.target_id`, `.
 
 - **`member_of`** — a country (or territory) belongs to a group or union. Points from member to group.
 - **`contained_in`** — geographic or organizational containment. France is contained in Europe; Europe is contained in the world region hierarchy.
+- **`part_of`**: an OECD channel of delivery points to its parent channel (`org.channels` module).
 - **`subsidiary_of`** — organizational hierarchy: a subsidiary points to its parent.
 - **`succeeded_by`**: a closed organization points to the one that took over.
-- **`shares_code:<system>`**: two records carry the same code, and this one points to the record that a lookup by that code returns. UNDP the organization points to UNDP the UN statistics record with `shares_code:oecd:provider`.
+- **`shares_code:<system>`**: two records carry the same code, and this one points to the record that a lookup by that code returns. UNDP the organization points to UNDP the UN statistics record with `shares_code:oecd:provider`. A channel of delivery that is also a donor points to its provider in the same way.
 
 ## Edges have direction
 

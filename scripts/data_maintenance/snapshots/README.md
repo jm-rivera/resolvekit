@@ -177,6 +177,21 @@ python -m scripts.data_maintenance.refresh_org_codes src/resolvekit/_data
 python -m scripts.release.sync_manifest
 ```
 
+## OECD channels of delivery
+
+`builder/data/oecd_channels.yaml` holds the 413 channels in the OECD's DAC and CRS
+code workbook, with its URL, edition and SHA-256. `org.channels` combines them with
+the 446 channels of the online code list in `oecd_dac.yaml`, which has every code
+in the workbook. Neither list marks a channel as withdrawn. The workbook's donor
+row is kept for the 26 channels where it is a donor code. The other 19 rows, such
+as 917 for the European Commission, are not in its donor lists.
+
+```bash
+python -I scripts/data_maintenance/refresh_oecd_channels.py DAC-CRS-CODES.xlsx
+python -m scripts.build.build_channels
+python -m scripts.release.sync_manifest
+```
+
 ## Administrative ancestor audit
 
 Of 2,291 previously unlinked records across admin1–4, 2,190 now have a

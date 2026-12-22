@@ -97,7 +97,7 @@ The data is organized into two layers:
 - A **module** is the loadable unit within a domain. Each module covers one
   or more entity types and ships as its own SQLite dataset.
 
-resolvekit ships 16 modules across two domains:
+resolvekit ships 17 modules across two domains:
 
 ### `geo` — geographic entities
 
@@ -131,6 +131,13 @@ for statistical aggregates.
 | `org.political_parties` | Political parties |
 | `org.providers` | Development finance providers |
 | `org.data_sources` | Statistical data sources and publishers |
+| `org.channels` | OECD CRS channels of delivery (446 codes, English and French names). Loads only on request |
+
+`org.channels` has the entity type `org.channel` and the code system
+`oecd:channel`. `Resolver.auto()` leaves it out, because a channel often has the
+same name as a provider or an agency: "UNDP" is all three. Name it in
+`from_modules()` to load it. See
+[Look up CRS channel codes](../how-to/convert-between-code-systems.md#look-up-crs-channel-codes).
 
 The org domain is bundled and usable offline; examples in these docs lead with
 geo, where entity coverage and multilingual matching are strongest. Per-language
@@ -140,7 +147,7 @@ admin and cities packs where applicable.
 
 ### Bundled vs remote
 
-The first four geo modules and all six org modules are **bundled**: they ship
+The first four geo modules and all seven org modules are **bundled**: they ship
 inside the wheel and work immediately after `pip install resolvekit`. No
 download needed.
 
@@ -160,7 +167,7 @@ rk.download("geo")          # all geo remote modules
 
 ## How the resolver picks a module
 
-The default `Resolver.auto()` loads all installed modules and routes each query
+The default `Resolver.auto()` loads all installed modules except `org.channels` and routes each query
 based on entity type signals detected in the input. This is the AUTO routing
 mode. You don't specify which module to use; the router does it.
 

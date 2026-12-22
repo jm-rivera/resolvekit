@@ -453,7 +453,7 @@ def stage_package(context: BuildContext) -> None:
     # the packs already on disk for modules this run does not rebuild (other
     # domains). This keeps cross-pack (admin2 -> admin1) and cross-domain
     # (org agency -> country/*) edges while dropping edges to never-shipped
-    # entities (geo containers of unshipped place types, OECD channel parents).
+    # entities (geo containers of unshipped place types).
     built_module_ids = {recipe.module_id for recipe, _, _, _ in packageable}
     allowed_targets: set[str] = set()
     for _, _, _, selected_ids in packageable:

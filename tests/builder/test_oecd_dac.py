@@ -155,6 +155,10 @@ def _run_enricher(
     orig_cw = mod._OECD_CROSSWALK_YAML
     mod._OECD_DAC_YAML = yaml_path
     mod._OECD_CROSSWALK_YAML = crosswalk_path
+    # The workbook's 413 channels would hide the rows under test.
+    orig_channels = mod._OECD_CHANNELS_YAML
+    mod._OECD_CHANNELS_YAML = yaml_path.with_name("oecd_channels.yaml")
+    mod._OECD_CHANNELS_YAML.write_text("channels: []\n", encoding="utf-8")
     try:
         contribs = mod.build_oecd_contributions(geo_db=geo_db, org_db=org_db)
         out: dict[str, dict[str, int]] = {}
@@ -168,6 +172,7 @@ def _run_enricher(
     finally:
         mod._OECD_DAC_YAML = orig_dac
         mod._OECD_CROSSWALK_YAML = orig_cw
+        mod._OECD_CHANNELS_YAML = orig_channels
 
 
 def _query_one(db: Path, sql: str, params: tuple = ()) -> tuple | None:

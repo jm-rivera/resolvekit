@@ -48,6 +48,8 @@ class ModuleCatalogEntry:
     include_in_org: bool = False
     default_module_dependencies: tuple[str, ...] = ()
     include_calibrator: bool = False
+    source_datasets: tuple[str, ...] = ("datacommons",)
+    description: str | None = None
     # Specific entity IDs to drop at packaging — a curated dedup list for
     # discovered entities that duplicate ones already owned elsewhere in the
     # graph (or are source noise).
@@ -189,6 +191,17 @@ def catalog_entries() -> tuple[ModuleCatalogEntry, ...]:
                 "c/s/2",
             ),
         ),
+        # Written by the OECD enricher from its code lists. A channel often has the
+        # name of a provider or an agency, so Resolver.auto() leaves this module out
+        # (ON_REQUEST_MODULE_IDS in core/api/loading/module_catalog.py).
+        ModuleCatalogEntry(
+            module_id="org.channels",
+            domain="org",
+            include_entity_types=("org.channel",),
+            include_in_org=True,
+            source_datasets=("oecd_dfo",),
+            description="OECD CRS channels of delivery. Loads only on request.",
+        ),
     ]
     return (*geo_entries, *org_entries)
 
@@ -243,7 +256,8 @@ def module_recipe(entry: ModuleCatalogEntry) -> ModuleRecipe:
             include_relation_targets=False,
         ),
         module_dependencies=[],
-        source_datasets=["datacommons"],
+        source_datasets=list(entry.source_datasets),
+        description=entry.description,
         include_calibrator=entry.include_calibrator,
     )
 

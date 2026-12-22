@@ -5,7 +5,7 @@ import re
 from resolvekit.core.engine import CandidateSource
 from resolvekit.core.engine.tier_utils import REASON_TO_MATCH_TIER
 from resolvekit.core.explain.helpers import emit_candidate_evidence
-from resolvekit.core.linking.record_links import shared_code_owner
+from resolvekit.core.linking.record_links import shared_code_owners
 from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
@@ -96,7 +96,7 @@ def _matches_bare_text(entity_id: str, system: str, ctx: GenerationContext) -> b
     """
     shipped_code_matches = (
         system not in EXPLICIT_CODE_SYSTEMS
-        and shared_code_owner(ctx.store.get_entity(entity_id), system) is None
+        and not shared_code_owners(ctx.store.get_entity(entity_id), system)
     )
     return shipped_code_matches or entity_id in ctx.store.lookup_user_code(
         system, ctx.text_norm

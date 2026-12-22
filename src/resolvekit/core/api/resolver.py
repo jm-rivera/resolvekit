@@ -1308,6 +1308,7 @@ class Resolver:
         """Create resolver from all installed modules.
 
         Discovers every installed module and builds a resolver.
+        Leaves out ``org.channels``, which loads only through ``from_modules``.
         Optionally filter by domain pack ID.
 
         Args:

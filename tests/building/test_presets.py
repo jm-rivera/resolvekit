@@ -77,6 +77,7 @@ def test_all_modules_preset_appends_explicit_org_modules(tmp_path: Path) -> None
         "org.governments",
         "org.igos",
         "org.data_sources",
+        "org.channels",
     ]
 
 
@@ -97,6 +98,7 @@ def test_org_preset_returns_explicit_org_module_split(tmp_path: Path) -> None:
         "org.governments",
         "org.igos",
         "org.data_sources",
+        "org.channels",
     ]
     assert plan.options == options
     assert plan.recipes[0].entity_filter.include_entity_types == [

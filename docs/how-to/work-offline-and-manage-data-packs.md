@@ -2,7 +2,7 @@
 
 resolvekit ships with two classes of modules:
 
-**Bundled** — packaged inside the wheel, available immediately with no network access. Ten modules across geo and org:
+**Bundled** — packaged inside the wheel, available immediately with no network access. Eleven modules across geo and org:
 
 | Module | Domain |
 |---|---|
@@ -10,6 +10,7 @@ resolvekit ships with two classes of modules:
 | `geo.regions` | World regions (sub-continental groupings) |
 | `geo.continents` | Continents |
 | `geo.continental_unions` | Continental unions (AU, EU, ASEAN, …) |
+| `org.channels` | OECD CRS channels of delivery. Loads only when you name it in `from_modules()` |
 | `org.companies` | Companies |
 | `org.data_sources` | Data sources |
 | `org.governments` | National governments |
@@ -65,6 +66,7 @@ geo.continental_unions: bundled, ready
 geo.continents: bundled, ready
 geo.countries: bundled, ready
 geo.regions: bundled, ready
+org.channels: bundled, ready
 org.companies: bundled, ready
 org.data_sources: bundled, ready
 org.governments: bundled, ready

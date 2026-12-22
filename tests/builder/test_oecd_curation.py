@@ -167,4 +167,5 @@ def test_curation_file_names_every_known_section() -> None:
         "agencies",
         "recipients",
         "recipient_continents",
+        "channels",
     }

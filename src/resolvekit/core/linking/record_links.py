@@ -28,14 +28,17 @@ def shares_code_relation(system: str) -> str:
     return f"{SHARES_CODE_PREFIX}{system}"
 
 
-def shared_code_owner(entity: EntityRecord | None, system: str) -> str | None:
-    """Return the record that *entity*'s code in *system* belongs to, if another."""
+def shared_code_owners(entity: EntityRecord | None, system: str) -> frozenset[str]:
+    """Return the other records that *entity*'s code in *system* belongs to.
+
+    An OECD channel points to the organization and to the UN statistics record
+    behind it, since either may be loaded without the other.
+    """
     if entity is None:
-        return None
+        return frozenset()
     relation_type = shares_code_relation(system)
-    return next(
-        (r.target_id for r in entity.relations if r.relation_type == relation_type),
-        None,
+    return frozenset(
+        r.target_id for r in entity.relations if r.relation_type == relation_type
     )
 
 
@@ -50,7 +53,7 @@ def drop_shared_codes(
     kept = [
         entity_id
         for entity_id in matched
-        if shared_code_owner(entities.get(entity_id), system) not in matched
+        if shared_code_owners(entities.get(entity_id), system).isdisjoint(matched)
     ]
     return kept or matched
 
