@@ -32,14 +32,15 @@ if TYPE_CHECKING:
 
 
 class DroppedSpan(NamedTuple):
-    """A detected span rejected by a precision gate before linking.
+    """A detected span that was not emitted as an entity.
 
     Attributes:
         surface: The matched substring of the raw input.
         start: Start offset into the raw input string.
         end: End offset (exclusive) into the raw input string.
-        pack_id: Pack that applied the gate.
-        reason: Gate name, e.g. ``"short_input"``, ``"sentinel"``,
+        pack_id: Pack that detected the span.
+        reason: Gate name, or ``"lookup_failed"`` when a timeout or store error
+            ended the lookup. Gates are ``"short_input"``, ``"sentinel"``,
             ``"word_boundary"``, ``"below_threshold"``, ``"deny_list"``,
             ``"code_case_mismatch"``.
     """
@@ -96,9 +97,11 @@ class ParseResult:
     Attributes:
         entities: Linked (and, when ``include_nil=True``, NIL) mentions in
             input order.
-        dropped_spans: Precision-gate rejections; always present, may be empty.
+        dropped_spans: Precision-gate rejections and spans whose lookup failed;
+            always present, may be empty.
             These are distinct from NIL entities: a dropped span never made it
             to the linking step.
+        timed_out: Whether ``timeout=`` cut the parse short.
     """
 
     entities: list[ParsedEntity]
@@ -110,6 +113,15 @@ class ParseResult:
     # ------------------------------------------------------------------
     # Diagnostics
     # ------------------------------------------------------------------
+
+    @property
+    def timed_out(self) -> bool:
+        """Whether a time budget cut the parse short.
+
+        Mentions may then be missing. After ``parse_bulk()`` so may every later
+        row, and a skipped row looks the same as one without mentions.
+        """
+        return any(ReasonCode.TIMEOUT in reasons for _, reasons in self._pack_failures)
 
     def summary(self) -> ResolutionSummary:
         """Return per-status counts for the detected mentions.
@@ -229,9 +241,10 @@ class ParseResult:
 
     def __repr__(self) -> str:
         s = self.summary()
+        timed_out = ", timed_out=True" if self.timed_out else ""
         return (
             f"ParseResult(entities={s.total}, resolved={s.resolved}, "
-            f"no_match={s.no_match}, dropped={len(self.dropped_spans)})"
+            f"no_match={s.no_match}, dropped={len(self.dropped_spans)}{timed_out})"
         )
 
     def _repr_html_(self) -> str:
@@ -254,6 +267,7 @@ class ParseResult:
             f"no_match: {s.no_match} | "
             f"ambiguous: {s.ambiguous} | "
             f"dropped: {len(self.dropped_spans)}"
+            f"{' | timed out' if self.timed_out else ''}"
             f"</p>"
         )
 
@@ -317,9 +331,10 @@ class ParseResult:
         )
 
         hint_html = ""
-        if self.dropped_spans:
-            n = len(self.dropped_spans)
-            if any(d.reason == "below_threshold" for d in self.dropped_spans):
+        gated = [d for d in self.dropped_spans if d.reason != "lookup_failed"]
+        if gated:
+            n = len(gated)
+            if any(d.reason == "below_threshold" for d in gated):
                 hint_msg = (
                     f"{n} span(s) were dropped by precision gates. "
                     f"Pass <code>include_nil=True</code> to surface NIL entities in results."

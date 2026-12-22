@@ -13,6 +13,8 @@ import sys
 import pytest
 
 pl = pytest.importorskip("polars")
+cs = pytest.importorskip("polars.selectors")
+np = pytest.importorskip("numpy")
 
 
 # ---------------------------------------------------------------------------
@@ -435,3 +437,107 @@ def test_lazy_context_keeps_names_of_schema_resolved_source_expressions(column):
         assert frame.select(resolved.alias("result")).collect().to_dict(
             as_series=False
         ) == {"result": ["FRA"]}
+
+
+@pytest.mark.parametrize(
+    ("source", "name"),
+    [
+        (pl.nth(1).name.suffix("_iso"), "q_iso"),
+        (pl.col("^q$").name.suffix("_iso"), "q_iso"),
+        (pl.col("^q$").name.to_uppercase(), "Q"),
+        (cs.ends_with("q").name.suffix("_iso"), "q_iso"),
+    ],
+)
+def test_lazy_context_keeps_renames_of_schema_resolved_expressions(source, name):
+    import resolvekit as rk
+    import resolvekit.polars
+
+    frame = pl.LazyFrame({"h": ["2020-01-01"], "q": ["France"]})
+    with (
+        rk.Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver,
+        rk.override(resolver),
+    ):
+        plan = frame.with_columns(
+            source.resolvekit.resolve(to="iso3", context={"as_of": pl.col("h")})
+        )
+        assert plan.collect_schema().names() == ["h", "q", name]
+        assert plan.collect().to_dict(as_series=False) == {
+            "h": ["2020-01-01"],
+            "q": ["France"],
+            name: ["FRA"],
+        }
+
+
+def test_lazy_context_rejects_multiple_input_columns():
+    import resolvekit as rk
+    import resolvekit.polars
+
+    frame = pl.DataFrame({"a": ["France"], "b": ["Italy"]})
+    with (
+        rk.Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver,
+        rk.override(resolver),
+    ):
+        expr = pl.col("a", "b").resolvekit.resolve(
+            to="iso3", context={"as_of": pl.lit("2020-01-01")}
+        )
+        with pytest.raises(ValueError, match="single input column"):
+            frame.select(expr)
+
+
+@pytest.mark.parametrize("surface", ["polars", "bulk"])
+@pytest.mark.parametrize(
+    "as_of",
+    [
+        np.array(["2020-01-01", "NaT"], dtype="datetime64[ns]"),
+        list(np.array(["2020-01-01", "NaT"], dtype="datetime64[ns]")),
+        list(np.array(["2020-01-01", "NaT"], dtype="datetime64[D]")),
+        np.array(list(np.array(["2020-01-01", "NaT"], "datetime64[ns]")), dtype=object),
+    ],
+    ids=["ns-array", "ns-scalars", "day-scalars", "object-array"],
+)
+def test_numpy_datetime_context(as_of, surface):
+    import resolvekit as rk
+    import resolvekit.polars
+
+    values = ["France", "Italy"]
+    context = {"as_of": as_of}
+    with (
+        rk.Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver,
+        rk.override(resolver),
+    ):
+        if surface == "bulk":
+            result = list(resolver.bulk(values=values, to="iso3", context=context))
+        else:
+            expr = pl.col("q").resolvekit.resolve(to="iso3", context=context)
+            result = pl.DataFrame({"q": values}).select(expr)["q"].to_list()
+        assert result == ["FRA", "ITA"]
+
+
+@pytest.mark.parametrize("surface", ["polars", "bulk"])
+def test_two_dimensional_array_context(surface):
+    import resolvekit as rk
+    import resolvekit.polars
+
+    values = ["France", "France"]
+    context = {"entity_types": np.array([["geo.country"], ["geo.city"]])}
+    with (
+        rk.Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver,
+        rk.override(resolver),
+    ):
+        if surface == "bulk":
+            result = list(resolver.bulk(values=values, to="iso3", context=context))
+        else:
+            expr = pl.col("q").resolvekit.resolve(to="iso3", context=context)
+            result = pl.DataFrame({"q": values}).select(expr)["q"].to_list()
+        assert result == ["FRA", None]
+
+
+def test_zero_dimensional_array_context_is_rejected():
+    import resolvekit as rk
+
+    context = {"as_of": np.array("2020-01-01")}
+    with (
+        rk.Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver,
+        pytest.raises(ValueError, match="0-d array"),
+    ):
+        resolver.bulk(values=["France"], to="iso3", context=context)

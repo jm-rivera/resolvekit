@@ -125,9 +125,16 @@ class GeoExactNameSource(CandidateSource):
 
         ordered = sorted(eligible, key=sort_key)
 
-        # 4. Cap AFTER ranking, then build evidence with post-cap rank.
+        # 4. Cap AFTER ranking, then build evidence with post-cap rank. The cut
+        #    hides a possible winner only when it falls among owners that tie
+        #    the leader on everything but the ID.
+        if (
+            len(ordered) > ctx.budget
+            and sort_key(ordered[ctx.budget])[:-1] == sort_key(ordered[0])[:-1]
+        ):
+            ctx.mark_incomplete()
         evidence: list[CandidateEvidence] = []
-        for i, eid in enumerate(ctx.limit_exact(ordered)):
+        for i, eid in enumerate(ordered[: ctx.budget]):
             _name_kind, raw_score, matched_field = merged[eid]
             evidence.append(
                 CandidateEvidence(

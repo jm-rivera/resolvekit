@@ -9,7 +9,7 @@
 4. Apply the confidence threshold: status ≥ threshold → ``_LinkedSpan``
    (RESOLVED/AMBIGUOUS); below threshold → NIL ``_LinkedSpan``
    (NO_MATCH) when ``include_nil`` is True; otherwise drop.
-5. Sentinel or short-input gate rejects → ``DroppedSpan``.
+5. Sentinel or short-input gate rejects, and failed lookups → ``DroppedSpan``.
 
 Contexts are interned within one document. The resolver cache keys by value.
 """
@@ -131,8 +131,8 @@ def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-
 
     Returns:
         ``_LinkedSpan`` on RESOLVED, AMBIGUOUS, or NIL (when ``include_nil``);
-        ``DroppedSpan`` on sentinel-block, short-input block, or
-        below-threshold when ``include_nil=False``.
+        ``DroppedSpan`` on sentinel-block, short-input block, a failed
+        lookup, or below-threshold when ``include_nil=False``.
     """
     from resolvekit.core.model.result import ResolutionStatus
     from resolvekit.core.parse.detect import _LinkedSpan
@@ -192,6 +192,11 @@ def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-
     # will be hidden by a confidence, display or overlap policy.
     if failures is not None:
         _record_failures(hit.pack_id, result, failures)
+
+    # A timeout or store error decides nothing about the mention, so it is
+    # neither a link nor a NIL.
+    if result.status is ResolutionStatus.ERROR:
+        return _dropped("lookup_failed")
 
     # Apply confidence_threshold override when supplied by caller.  The resolver
     # applies its built-in threshold; an explicit override enforces a stricter

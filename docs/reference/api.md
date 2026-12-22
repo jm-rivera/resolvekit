@@ -234,7 +234,7 @@ Return the closest matching candidate from a caller-supplied list, or `None` whe
 |---|---|
 | `query` | The string to match. |
 | `candidates` | Entity IDs or names to match against (e.g. `["country/TZA", "country/ZMB"]`). |
-| `max_distance` | Confidence floor. Candidates below this threshold are rejected. Default `0.5`. |
+| `max_distance` | Confidence floor. Candidates below this threshold are rejected. Default `0.5`. Up to the default, an inexact match is also rejected when the query exactly names an entity outside `candidates`, or when it neither resembles the candidate's name nor leads to it in an unrestricted search. |
 | `to` | Pivot the matched entity (same semantics as `resolve`). |
 | `domain` | Domain filter. |
 | `context` | Resolution hints. |
@@ -588,7 +588,7 @@ Return a ranked typeahead suggestion list for `prefix`. Delegates to [`Resolver.
 | `context` | Accepted and key-validated, but does not yet affect ranking. Dict shorthand keys accepted (same as `resolve`). Unknown keys raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
 | `to` | Output code system or name variant for the `display` field (`"iso3"`, `"name:fr"`). `None` renders `display` from `canonical_name`. |
 | `fuzzy` | `"auto"` (default), `"always"`, or `"never"`. |
-| `timeout` | Per-call time budget in seconds. `None` = no limit. |
+| `timeout` | Per-call time budget in seconds. Exceeding it returns partial results. `0` returns `[]`. `None` = the resolver's `default_timeout`, if set. |
 
 **Returns** — `list[SuggestionResult]`, sorted best-first, length at most `top_k`. Never raises a verdict; an empty list means no suggestions.
 
@@ -633,7 +633,7 @@ Extract and link every pack-known entity mention in free text, returning charact
 | `domain` | Restrict entity matching to one or more domains. |
 | `context` | Resolution hints broadcast to every candidate span. |
 | `confidence_threshold` | Minimum calibrated confidence to accept a match. `None` uses each pack's built-in threshold. |
-| `timeout` | Soft per-call time budget in seconds. `None` = no limit. |
+| `timeout` | Soft per-call time budget in seconds. Mentions linked in time are kept and [`timed_out`](#parseresult) is set. `None` = no limit, whatever the resolver's `default_timeout`. |
 
 **Returns** [`ParseResult`](#parseresult).
 
@@ -692,7 +692,7 @@ Extract entities from a collection of text strings. Each `ParsedEntity` carries 
 | `domain` | Domain filter, broadcast to every row. |
 | `context` | Resolution hints, broadcast to every row. |
 | `confidence_threshold` | Minimum calibrated confidence to accept a match. `None` uses each pack's built-in threshold. |
-| `timeout` | Soft per-call time budget in seconds. `None` = no limit. |
+| `timeout` | Soft time budget in seconds, shared by all rows. Mentions linked in time are kept and [`timed_out`](#parseresult) is set, in which case later rows may be missing. `None` = no limit, whatever the resolver's `default_timeout`. |
 
 **Returns** [`ParseResult`](#parseresult).
 
@@ -1075,7 +1075,8 @@ Returned by [`parse()`](#parse) and [`parse_bulk()`](#parse-bulk). Iterable over
 
 | Attribute | Type | Meaning |
 |---|---|---|
-| `dropped_spans` | `list[DroppedSpan]` | Spans detected but filtered out before linking. `DroppedSpan` is a `NamedTuple` with fields `surface`, `start`, `end`, `pack_id`, `reason` — where `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold`, `deny_list`, `code_case_mismatch`. |
+| `dropped_spans` | `list[DroppedSpan]` | Spans detected but not emitted as entities. `DroppedSpan` is a `NamedTuple` with fields `surface`, `start`, `end`, `pack_id`, `reason` — where `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold`, `deny_list`, `code_case_mismatch`, `lookup_failed`. |
+| `timed_out` | `bool` | `True` when `timeout=` cut the parse short. Mentions may be missing. After `parse_bulk()` later rows may be missing too, and a skipped row looks the same as one without mentions. |
 
 **Methods**
 
@@ -1178,7 +1179,7 @@ The four values, in ranking order (best first):
 |---|---|---|
 | `EXACT_PREFIX` | `"exact_prefix"` | The display/name starts with the query. |
 | `TOKEN_PREFIX` | `"token_prefix"` | A word/token inside the name starts with the query. |
-| `INFIX` | `"infix"` | The query appears mid-name. |
+| `INFIX` | `"infix"` | The query appears inside a word of the name. |
 | `FUZZY` | `"fuzzy"` | A RapidFuzz near-match (typo tolerance). |
 
 `suggest()` sorts by a lexicographic cascade: `(match_class, whole-name match, typo_count, -prominence, name-kind, name length, entity_id)`. So an exact prefix outranks a fuzzy match; among ties, an entity whose complete name was typed (e.g. an acronym like `"EU"`) wins, then fewer typos, then more-prominent entities (where the tier is ranked).

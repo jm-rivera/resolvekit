@@ -45,7 +45,8 @@ r.entity(sku="abc").entity_id      # 'custom/w1'
 | `namespace` | Override the entity-ID prefix (defaults to `domain`) | No |
 
 Attribute columns accept finite scalar values. Date and time values are stored
-as ISO-formatted strings. Encode a list or object as text before supplying it
+as ISO-formatted strings. `Decimal` values are stored as floats, so supply text
+to keep more than about 15 significant digits. Encode a list or object as text before supplying it
 as an attribute.
 
 Standalone builds reserve explicit IDs before assigning sequential IDs. For

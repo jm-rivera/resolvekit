@@ -19,7 +19,11 @@ from resolvekit.core.engine.interfaces import (
 from resolvekit.core.engine.tier_utils import (
     DEFAULT_FALLBACK_SCORE,
     DEFAULT_TOP_K_RESULTS,
+    EXACT_TIERS,
+    _source_name_tier_fallback,
     build_candidate_summary,
+    match_tier_rank,
+    reason_to_match_tier,
 )
 from resolvekit.core.explain import TraceSink
 from resolvekit.core.explain.events import EventType, TraceEvent
@@ -44,6 +48,33 @@ from resolvekit.core.store import EntityStore
 type _EvidenceByEntity = dict[str, list[CandidateEvidence]]
 
 
+def _declared_tier(source: CandidateSource) -> MatchTier | None:
+    return max(
+        source.tier, reason_to_match_tier(source.reason_code), key=match_tier_rank
+    )
+
+
+def _truncated_tier(
+    source: CandidateSource, evidence_list: list[CandidateEvidence]
+) -> MatchTier:
+    """Return the strongest tier a truncated source may be hiding.
+
+    A source can emit evidence above its declared tier: geo SymSpell promotes
+    close corrections to exact names. An unknown tier counts as exact.
+    """
+    strongest = max(
+        (
+            _declared_tier(source),
+            *(
+                ev.match_tier or _source_name_tier_fallback(ev.source_name)
+                for ev in evidence_list
+            ),
+        ),
+        key=match_tier_rank,
+    )
+    return strongest or MatchTier.EXACT_CODE
+
+
 def run_primary_sources(
     query: Query,
     context: ResolutionContext,
@@ -58,13 +89,14 @@ def run_primary_sources(
     eligible_ids: frozenset[str] | None = None,
     retain_eligible: Callable[[list[str]], list[str]] | None = None,
     defer_stops: bool = False,
-) -> bool:
+) -> MatchTier | None:
     """Run sources that don't need existing candidates.
 
     Accumulates evidence into ``all_evidence`` (modified in place).  Skips reranker
     sources (``requires_existing_candidates=True``), applies the fuzzy-skip guard,
-    and honours generation-phase stop conditions. Returns whether relevant
-    sources could not enumerate all eligible evidence.
+    and honours generation-phase stop conditions. Returns the strongest tier at
+    which a source could not enumerate all eligible evidence, or None when
+    every source did.
 
     Args:
         query: The resolution query.
@@ -78,12 +110,15 @@ def run_primary_sources(
         deadline: Absolute monotonic deadline; source is skipped if exceeded.
     """
     if eligible_ids is not None and not eligible_ids:
-        return False
-    incomplete = False
+        return None
+    truncated: MatchTier | None = None
+    exact_only = False
     for source in sources:
         if deadline is not None and time.monotonic() >= deadline:
             break
         if source.requires_existing_candidates:
+            continue
+        if exact_only and _declared_tier(source) not in EXACT_TIERS:
             continue
         if not defer_stops and should_skip_source(source, all_evidence):
             continue
@@ -97,9 +132,10 @@ def run_primary_sources(
             allowed_entity_ids=eligible_ids,
             _retain_eligible=retain_eligible,
         )
-        evidence_list = source.generate(ctx)
+        generated = evidence_list = source.generate(ctx)
 
-        incomplete |= ctx.incomplete
+        exact_only |= ctx.code_out_of_scope
+        incomplete = ctx.incomplete
         if eligible_ids is not None:
             evidence_list = [ev for ev in evidence_list if ev.entity_id in eligible_ids]
         # Extension sources may supply evidence without consuming the optional
@@ -109,19 +145,22 @@ def run_primary_sources(
             eligible = set(retain_eligible(ids))
             # A capped source which did not push the scope into its lookup
             # may have eligible owners beyond its visible retrieval window.
-            if len(evidence_list) >= budget and len(eligible) < len(ids):
-                incomplete = True
+            incomplete |= len(ids) >= budget and len(eligible) < len(ids)
             evidence_list = [ev for ev in evidence_list if ev.entity_id in eligible]
+        if incomplete:
+            truncated = max(
+                truncated, _truncated_tier(source, generated), key=match_tier_rank
+            )
         accumulate_evidence(evidence_list, all_evidence)
 
         if (
             not defer_stops
-            and not incomplete
+            and truncated is None
             and evidence_list
             and should_stop_generation(source.name, all_evidence, config=config)
         ):
             break
-    return incomplete
+    return truncated
 
 
 def should_skip_source(
@@ -262,11 +301,12 @@ class RetrievalScope:
         return cached
 
     def retain(self, entity_ids: list[str]) -> list[str]:
+        """Keep the IDs every hard rule accepts, or none once the deadline passes."""
         for constraint in self.filters:
-            if not entity_ids or (
-                self.deadline is not None and time.monotonic() >= self.deadline
-            ):
+            if not entity_ids:
                 break
+            if self.deadline is not None and time.monotonic() >= self.deadline:
+                return []
             verdicts = self._verdicts(constraint, entity_ids)
             entity_ids = [eid for eid in entity_ids if verdicts[eid][0]]
         return entity_ids

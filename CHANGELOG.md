@@ -6,6 +6,7 @@
 
 **Geography and groups** now include 86 World Bank high-income economies and 43 least developed countries after Lao PDR's graduation. Czechoslovakia, East Germany and Yugoslavia have dated regional and UN memberships. M49 searches ignore political links between countries to avoid counting overseas territories in two regions. The OECD DAC source lists, government names, geographic regions and data sources have been refreshed.
 
+
 **Changed behaviour.** `Resolver.within()` with no `as_of` now returns the edges valid today, as `members_of()` and `is_member()` already did. `within("Europe", entity_type="geo.country")` no longer lists Czechoslovakia, East Germany or Yugoslavia. Pass a past date such as `as_of="1980-01-01"` to include them. Continent and subregion walks load each record once.
 
 **Organization data** adds six entities and publisher identifiers for share-class FIGIs, SEC CIKs, World Bank IDS counterpart areas and FEC party codes. Use explicit systems for codes shared by different registries.
@@ -17,6 +18,11 @@
 **Code and alias precedence.** Bundled organization aliases no longer make country codes ambiguous. `resolve("AUS")`, `"CAF"`, `"NCL"`, `"EC"`, `"TL"` and `"AC"` resolve to the country again when organization modules are loaded. An alias from your own data (`from_records`, BYOD datapacks, third-party modules, `augment`) that equals a code still makes the result ambiguous. Codes in `fec:party`, `wb:ids:counterpart` and `elstat` from your own data match bare text, and the bundled rows still need an explicit system. A numeric OECD agency alias resolves when the caller's country or parent context names its donor. A curated table links Data Commons organization records to the OECD agency for the same institution, so `"AIIB"` and `"EBRD"` resolve to one record. When exactly one organization candidate matches a name or code exactly and every rival came only from full-text or fuzzy search, the exact match wins. `"IsDB"`, `"AfDB"`, `"ADB"`, `"IDB"`, `"WHO"` and `"EIB"` resolve to the institution instead of tying with funds named after it, and `"IsDB"` and `"Islamic Development Bank"` resolve to the same record. A national OECD agency wins this way only when the country or parent context names its donor, so `"government"` alone stays ambiguous. Hyphenated place names such as Ha-Noi resolve like their spaced forms, and list-valued alias cells read from Parquet split into separate aliases.
 
 **Build changes** switch the default Data Commons source to datacommons.org, refresh the dependency lock and fix the gzip timestamp for release assets. The optional calibration extra uses NumPy and pandas for synthetic character edits and preserves results for existing seeds. It installs through standard package resolvers without bringing in Gecko or lxml.
+
+**Added.** `ParseResult.timed_out` reports whether `timeout=` cut `parse()` or `parse_bulk()` short. A mention whose lookup fails goes to `dropped_spans` with the reason `lookup_failed`.
+
+**Changed behaviour.** With `output="frame"`, the `value` column of a pandas result now always has `object` dtype, which keeps large integers, mixed types and nulls as they are. Numeric pivots are no longer `int64` or `float64`, so `select_dtypes("number")` skips them and `describe()` reports counts instead of the mean and quantiles. Convert with `df["value"].astype("Int64")` or `pd.to_numeric(df["value"])` when you need a numeric column. An unusable `default_timeout`, such as `math.inf` or `0`, raises `ValueError` when the resolver is built.
+
 **Added.** Rebuild records and ordered overlays with named `ResolverSpec` inputs.
 Transfer verified catalogues using `snapshot.export()` and `Resolver.from_bundle()`.
 Invalid bundles raise `resolvekit.errors.BundleError`.

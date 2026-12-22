@@ -23,6 +23,8 @@ MATCH_TIER_PRIORITY: dict[MatchTier, int] = {
     MatchTier.FALLBACK: 0,
 }
 
+EXACT_TIERS = frozenset({MatchTier.EXACT_CODE, MatchTier.EXACT_NAME})
+
 REASON_TO_MATCH_TIER: dict[ReasonCode, MatchTier] = {
     ReasonCode.EXACT_CODE_MATCH: MatchTier.EXACT_CODE,
     ReasonCode.EXACT_NAME_MATCH: MatchTier.EXACT_NAME,
@@ -45,6 +47,17 @@ def reason_to_match_tier(reason: ReasonCode | None) -> MatchTier | None:
     if reason is None:
         return None
     return REASON_TO_MATCH_TIER.get(reason)
+
+
+def truncation_blocks_decision(truncated: MatchTier, leading: MatchTier | None) -> bool:
+    """Whether evidence cut off at one tier could overturn the leading match.
+
+    Unseen exact evidence always could. Weaker unseen evidence cannot overturn
+    a match from a stronger tier.
+    """
+    return truncated in EXACT_TIERS or (
+        match_tier_rank(leading) <= match_tier_rank(truncated)
+    )
 
 
 _SOURCE_TIER_TOKENS: tuple[tuple[str, MatchTier], ...] = (
@@ -83,6 +96,18 @@ def derive_candidate_match_tier(candidate: Candidate) -> MatchTier:
     return best_tier
 
 
+def is_spelling_correction(candidate: Candidate) -> bool:
+    """Return whether an exact tier rests only on a spelling-corrected query."""
+    exact = [
+        evidence
+        for evidence in candidate.sources
+        if evidence.match_tier in {MatchTier.EXACT_CODE, MatchTier.EXACT_NAME}
+    ]
+    return bool(exact) and all(
+        evidence.signals.get("symspell_edit_distance", 0) > 0 for evidence in exact
+    )
+
+
 def build_candidate_summary(
     candidate: Candidate,
     max_evidence: int = 3,
@@ -116,13 +141,16 @@ def build_candidate_summary(
             if len(key_features) >= max_features:
                 break
 
-    return CandidateSummary(
+    summary = CandidateSummary(
         entity_id=candidate.entity_id,
         confidence=candidate.scores.calibrated_score,
         match_tier=derive_candidate_match_tier(candidate),
         top_evidence=tuple(top_evidence),
         key_features=key_features,
     )
+    if is_spelling_correction(candidate):
+        summary._mark_spelling_correction()
+    return summary
 
 
 # Decision thresholds - extracted as constants for configurability
@@ -135,6 +163,7 @@ __all__ = [
     "DEFAULT_BUDGET",
     "DEFAULT_FALLBACK_SCORE",
     "DEFAULT_TOP_K_RESULTS",
+    "EXACT_TIERS",
     "MATCH_TIER_PRIORITY",
     "REASON_TO_MATCH_TIER",
     "_SOURCE_TIER_TOKENS",
@@ -143,4 +172,5 @@ __all__ = [
     "derive_candidate_match_tier",
     "match_tier_rank",
     "reason_to_match_tier",
+    "truncation_blocks_decision",
 ]

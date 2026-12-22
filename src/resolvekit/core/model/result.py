@@ -185,12 +185,15 @@ class CandidateSummary(BaseModel):
         top_evidence: Key evidence (limited to top 3)
         key_features: Selected features for transparency (limited set)
         parent_name: Human-readable name of the parent entity (e.g. country or
-            administrative container). Only populated for AMBIGUOUS results where
-            candidates share the same canonical name.
+            administrative container). Only populated for AMBIGUOUS results and
+            ``diagnostics.search`` hits.
         parent_country: ISO alpha-2 code of the country the entity belongs to.
-            Only populated for AMBIGUOUS results where candidates share the same
-            canonical name.
+            Only populated for AMBIGUOUS results and ``diagnostics.search`` hits.
     """
+
+    # Kept outside Pydantic's fields and private state, which participate in
+    # equality and serialization.
+    __slots__ = ("_spelling_correction",)
 
     model_config = ConfigDict(frozen=True)
 
@@ -204,6 +207,13 @@ class CandidateSummary(BaseModel):
     key_features: dict[str, float | bool | None] = Field(default_factory=dict)
     parent_name: str | None = Field(default=None)
     parent_country: str | None = Field(default=None)
+
+    @property
+    def _is_spelling_correction(self) -> bool:
+        return getattr(self, "_spelling_correction", False)
+
+    def _mark_spelling_correction(self) -> None:
+        object.__setattr__(self, "_spelling_correction", True)
 
     def __repr__(self) -> str:  # explicit by design
         conf = f"{self.confidence:.2f}" if self.confidence is not None else "?"
@@ -277,6 +287,10 @@ class ResolutionResult(BaseModel):
     # Set on an ERROR when a declared exact source failed. Another pack's match
     # cannot then stand as the only exact evidence.
     _exact_source_failed: bool = PrivateAttr(default=False)
+
+    # Strongest tier whose evidence was cut off, on an incomplete result. None
+    # there means unknown, which counts as exact.
+    _incomplete_tier: MatchTier | None = PrivateAttr(default=None)
 
     # Call-owned provenance, attached after decision caching.
     _resolve_domain: tuple[str, ...] | None = PrivateAttr(default=None)

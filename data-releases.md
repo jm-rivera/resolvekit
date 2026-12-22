@@ -127,8 +127,10 @@ uv run python -m scripts.data_maintenance.check_dfo_geography ../apis
         --before-cache previous/cache --after-build > retention.jsonl
     ```
 
-    Each remote store must be in its pack folder or under
-    `<cache>/<module_id>/entities.sqlite`. Supply `--after-cache` if needed.
+    Each remote store must be in its pack folder or in the given cache. The
+    check accepts a cache filled by `rk.download()` and the flat
+    `<cache>/<module_id>/entities.sqlite` layout of earlier releases. Supply
+    `--after-cache` if needed.
     Omit `--after-build` when comparing two released wheels. Published
     inputs use their own manifests. A pre-sync build uses the current module
     catalog and staged metadata. Close writers and checkpoint each database

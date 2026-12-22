@@ -202,7 +202,9 @@ class TestResolveDetailed:
 
     def test_resolve_detailed_negative_timeout_raises(self) -> None:
         resolver, _ = _make_resolver()
-        with pytest.raises(ValueError, match="timeout must be positive"):
+        with pytest.raises(
+            ValueError, match="timeout must be a positive finite number"
+        ):
             resolver.resolve_detailed("US", timeout=-1.0)
 
     def test_resolve_and_resolve_detailed_agree_on_entity(self) -> None:

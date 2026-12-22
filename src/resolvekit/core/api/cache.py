@@ -17,6 +17,7 @@ contract is per-call.
 
 from __future__ import annotations
 
+import time
 from collections import OrderedDict
 from collections.abc import Callable
 from threading import Lock
@@ -92,6 +93,7 @@ class _QueryCache:
         inner: Callable[[], ResolutionResult],
         id_only: bool = False,
         from_system: str | None = None,
+        deadline: float | None = None,
     ) -> ResolutionResult:
         """Return a cached result or call *inner* and cache the result.
 
@@ -102,6 +104,10 @@ class _QueryCache:
         leak a result from one domain set to a sibling call with a different
         domain set. An empty scope can exclude all packs for explicit codes,
         while ``None`` allows all packs.
+
+        The key leaves out *deadline*: a decision finished in time is the same
+        one an untimed call would reach. A late decision may rest on truncated
+        evidence, so it is returned but not stored.
         """
         domain_key = frozenset(domains) if domains is not None else None
         ctx_key = _DEFAULT_KEY if context is None else context._cache_key()
@@ -126,6 +132,7 @@ class _QueryCache:
                 and result.status != ResolutionStatus.ERROR
                 and not result._pack_failures
                 and result.entity is None
+                and (deadline is None or time.monotonic() < deadline)
             ):
                 with self._lock:
                     if generation == self._generation and key not in self._entries:

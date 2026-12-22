@@ -194,6 +194,8 @@ def grade_parse(
         for span in parse_spans(expected, observed)
     )
     if wanted != seen:
+        if observed.pack_failures:
+            return None, "parser could not link every detected span"
         missing = tuple((wanted - seen).elements())
         extra = tuple((seen - wanted).elements())
         return (

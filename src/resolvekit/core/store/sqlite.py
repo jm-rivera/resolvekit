@@ -26,7 +26,11 @@ from resolvekit.core.model import (
 )
 from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
 from resolvekit.core.store._sqlite_pool import SQLitePool
-from resolvekit.core.store.interface import EntityStore
+from resolvekit.core.store.interface import (
+    EntityStore,
+    SuggestEntity,
+    prominence_of,
+)
 from resolvekit.core.store.sqlite_helpers import (
     escape_fts5_query,
     escape_fts5_query_tokens,
@@ -37,6 +41,9 @@ logger = logging.getLogger(__name__)
 
 _BULK_CHUNK_SIZE = 500
 _MAX_SCOPED_FTS_WINDOW = 256
+# Above this many matching names, reading a suggestion pool's names by entity
+# costs less than walking the matches again.
+_SUGGEST_MATCH_JOIN_MAX = 2000
 
 
 @dataclass(frozen=True)
@@ -151,7 +158,13 @@ class SQLiteEntityStore(EntityStore):
             self._has_fts = self._check_fts5_available()
             with self._connection() as conn:
                 columns = {row[1] for row in conn.execute("PRAGMA table_info(names)")}
-            self._name_script = "script" if "script" in columns else "NULL"
+            # An ISO 15924 code has four letters. Builders accept any label, and
+            # a longer one is no reason to refuse the entity.
+            self._name_script = (
+                "CASE WHEN length(script) <= 4 THEN script END"
+                if "script" in columns
+                else "NULL"
+            )
             if snapshot is not None:
                 snapshot.assert_unchanged()
         except BaseException:
@@ -1024,6 +1037,73 @@ class SQLiteEntityStore(EntityStore):
         return results
 
     @override
+    def _suggest_entities(
+        self, entity_ids: list[str], query_norm: str | None = None
+    ) -> dict[str, SuggestEntity]:
+        result: dict[str, SuggestEntity] = {}
+        if not entity_ids:
+            return result
+        with self._connection() as conn:
+            for chunk in _chunked(entity_ids, _BULK_CHUNK_SIZE):
+                placeholders = ",".join("?" * len(chunk))
+                rows = conn.execute(
+                    f"SELECT * FROM entities WHERE entity_id IN ({placeholders})",
+                    chunk,
+                ).fetchall()
+                # attrs_json is absent in older stores.
+                has_attrs = bool(rows) and "attrs_json" in rows[0].keys()  # noqa: SIM118 — sqlite3.Row iterates values, not keys
+                for row in rows:
+                    attrs: dict[str, Any] = {}
+                    attrs_json = row["attrs_json"] if has_attrs else None
+                    if attrs_json and '"prominence"' in attrs_json:
+                        with contextlib.suppress(json.JSONDecodeError):
+                            attrs = json.loads(attrs_json)
+                    result[row["entity_id"]] = SuggestEntity(
+                        entity_type=row["entity_type"],
+                        canonical_name=row["canonical_name"],
+                        prominence=prominence_of(attrs),
+                        names=[],
+                    )
+            if query_norm is not None:
+                for row in self._suggest_name_rows(conn, entity_ids, query_norm):
+                    if (entity := result.get(row[1])) is not None:
+                        entity.names.append(
+                            (row[0], row[1], row[2], bool(row[3]), row[4])
+                        )
+        return result
+
+    def _suggest_name_rows(
+        self, conn: sqlite3.Connection, entity_ids: list[str], query_norm: str
+    ) -> Iterator[sqlite3.Row]:
+        """Yield name rows of *entity_ids*, limited to index matches when cheap.
+
+        An entity can have dozens of names in other languages. Reading only the
+        matching ones saves most of the work, unless a short query matches a
+        large part of the index.
+        """
+        source, match = "names n", ""
+        parameters: tuple[str, ...] = ()
+        if self._has_fts:
+            expression = escape_fts5_query(query_norm, prefix=True)
+            matches = conn.execute(
+                "SELECT COUNT(*) FROM (SELECT 1 FROM names_fts"
+                " WHERE value_norm MATCH ? LIMIT ?)",
+                (expression, _SUGGEST_MATCH_JOIN_MAX),
+            ).fetchone()[0]
+            if matches < _SUGGEST_MATCH_JOIN_MAX:
+                # CROSS JOIN keeps the index as the outer loop.
+                source = "names_fts f CROSS JOIN names n ON n.rowid = f.rowid"
+                match = "f.value_norm MATCH ? AND"
+                parameters = (expression,)
+        for chunk in _chunked(entity_ids, _BULK_CHUNK_SIZE):
+            yield from conn.execute(
+                "SELECT n.value_norm, n.entity_id, n.name_kind, n.is_preferred, n.value"
+                f" FROM {source} WHERE {match}"
+                f" n.entity_id IN ({','.join('?' * len(chunk))})",
+                (*parameters, *chunk),
+            )
+
+    @override
     def iter_suggest_names(
         self,
         *,
@@ -1105,13 +1185,13 @@ class SQLiteEntityStore(EntityStore):
         order = "score, f.entity_id"
         priority: tuple[str, ...] = ()
         if prefix:
-            # An interior token hit with better BM25 must not exhaust the pool
-            # before a leading name prefix has a chance to rank.
+            # A leading match must reach the pool even when interior ones have
+            # better BM25, and so must a complete word among partial ones.
             order = f"""MIN(CASE WHEN f.value_norm = ? THEN 0
                          WHEN f.rowid IN (
                              SELECT rowid FROM names_fts WHERE value_norm MATCH ?
                          ) THEN 1
-                         WHEN f.rowid NOT IN (
+                         WHEN f.rowid IN (
                              SELECT rowid FROM names_fts WHERE value_norm MATCH ?
                          ) THEN 2 ELSE 3 END), {order}"""
             priority = (query_norm, f"^{expression}", escape_fts5_query(query_norm))

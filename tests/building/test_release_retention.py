@@ -195,3 +195,49 @@ def test_invalid_manifest_is_not_reported_as_a_loss(
     with pytest.raises(SystemExit) as exc:
         main()
     assert exc.value.code == 2
+
+
+def test_reads_a_cache_filled_by_the_downloader(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import pooch
+
+    from resolvekit.core.remote import download_module_data
+
+    store = _store(tmp_path / "wire.sqlite")
+    meta = DataPackMetadata(
+        datapack_id="example",
+        module_id="geo.admin1",
+        domain_pack_id="geo",
+        entity_schema_version="1.0",
+        feature_schema_version="geo.features.v1",
+        build_timestamp="2026-01-01T00:00:00Z",
+        distribution="remote",
+        remote_artifacts={
+            "sqlite": RemoteArtifactSpec(
+                url="https://example.org/a.gz",
+                sha256=sha256_file(store),
+                gz_sha256="b" * 64,
+            )
+        },
+    )
+    root = tmp_path / "before"
+    folder = root / "geo" / "admin1"
+    folder.mkdir(parents=True)
+    meta.to_file(folder / "metadata.json")
+    (root / "manifest.json").write_text(
+        '{"modules":[{"module_id":"geo.admin1"}]}', encoding="utf-8"
+    )
+
+    def fake_fetch(fetcher, fname, *, progressbar, processor):
+        path = fetcher.path / "a"
+        path.write_bytes(store.read_bytes())
+        return str(path)
+
+    monkeypatch.setattr(pooch.Pooch, "fetch", fake_fetch)
+    cache = tmp_path / "cache"
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(cache))
+    published = download_module_data(meta)
+    # The check reads the cache it is given, not the configured one.
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "unrelated"))
+    assert _packs(root, cache) == {"geo.admin1": published / "entities.sqlite"}

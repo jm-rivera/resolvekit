@@ -96,7 +96,7 @@ rank, ranking-quality counts and false suggestions on negative prefixes.
 `report.calibration` reports Brier score and calibration error over qualified
 scalar assignments with verified calibrated probabilities.
 
-`ParseCase(timeout=...)` sets a latency budget in seconds. The clock starts once the span index is built. Parsing finishes all spans and the report flags an overrun. For `SuggestCase`, the timeout limits retrieval. A skipped search leaves the evidence incomplete even if an earlier stage found the expected entity. A completed search can run longer than the budget.
+`ParseCase(timeout=...)` sets a latency budget in seconds. The clock starts once the span index is built. Parsing stops at the deadline, keeps the spans linked so far and records a pack failure, which leaves the evidence incomplete. The report also flags a parse that finishes every span but runs over the budget. For `SuggestCase`, the timeout limits retrieval. A skipped search leaves the evidence incomplete even if an earlier stage found the expected entity. A completed search can run longer than the budget.
 
 ## Add a release condition
 

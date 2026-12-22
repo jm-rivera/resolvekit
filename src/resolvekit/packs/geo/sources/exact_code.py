@@ -144,37 +144,44 @@ class GeoExactCodeSource(CandidateSource):
             )
             return evidence
 
-        # Try each code system in priority order (first match wins)
+        # Try each code system in priority order. The first one that owns the
+        # code decides: the caller's scope filters its owners, and a scope that
+        # rejects them all must not let another system reassign the code.
+        owned = False
         for spec in CODE_SYSTEMS:
             if not spec.matches(raw_text, norm_text):
                 continue
 
             for lookup_val in spec.lookup_values(raw_text, norm_text):
-                entity_ids = ctx.limit_exact(
-                    ctx.retain_eligible(ctx.store.lookup_code(spec.name, lookup_val))
-                )
-                if entity_ids:
-                    _tier = REASON_TO_MATCH_TIER.get(self.reason_code)
-                    evidence = [
-                        CandidateEvidence(
-                            entity_id=eid,
-                            source_name=self.name,
-                            raw_score=1.0,
-                            rank=i + 1,
-                            matched_field=f"code.{spec.name}",
-                            matched_value=spec.display_value(raw_text, norm_text),
-                            match_tier=_tier,
-                        )
-                        for i, eid in enumerate(entity_ids)
-                    ]
-                    break
-            if evidence:
+                owners = ctx.store.lookup_code(spec.name, lookup_val)
+                if not owners:
+                    continue
+                owned = True
+                _tier = REASON_TO_MATCH_TIER.get(self.reason_code)
+                evidence = [
+                    CandidateEvidence(
+                        entity_id=eid,
+                        source_name=self.name,
+                        raw_score=1.0,
+                        rank=i + 1,
+                        matched_field=f"code.{spec.name}",
+                        matched_value=spec.display_value(raw_text, norm_text),
+                        match_tier=_tier,
+                    )
+                    for i, eid in enumerate(
+                        ctx.limit_exact(ctx.retain_eligible(owners))
+                    )
+                ]
+                break
+            if owned:
+                if not evidence:
+                    ctx.mark_code_out_of_scope()
                 break
 
-        # Catch-all fallback when prioritized lookups miss. Restricted to
-        # structured code systems — catalog cross-reference identifiers are
+        # Catch-all fallback when no prioritized system owns the code. Restricted
+        # to structured code systems — catalog cross-reference identifiers are
         # dropped so their word-like values can't shadow a real name match.
-        if not evidence:
+        if not owned:
             hits = [
                 (entity_id, system)
                 for entity_id, system in ctx.store.lookup_code_any(norm_text)
