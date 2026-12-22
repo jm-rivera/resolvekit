@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
+from resolvekit.core.parse.automaton import _SHORT_ALPHA_MAX_LEN
 from resolvekit.core.registry.parsing import parse_policy_for
 
 if TYPE_CHECKING:
@@ -155,9 +156,7 @@ def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-
     # Deny-list gate: block multi-language function words and common-noun
     # collisions (e.g., "the", "island").  Casefolded membership check, but
     # all-caps ASCII surfaces (potential codes) skip this gate.
-    from resolvekit.core.parse.denylist import is_denied
-
-    if is_denied(hit.surface) and not (hit.surface.isascii() and hit.surface.isupper()):
+    if _is_ordinary_word(hit.surface):
         return _dropped("deny_list")
 
     # Case-sensitive code channel: code-shaped patterns (short single-case aliases) are
@@ -269,6 +268,28 @@ def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-
 # ---------------------------------------------------------------------------
 
 
+def _is_ordinary_word(surface: str) -> bool:
+    from resolvekit.core.parse.denylist import is_denied
+
+    return is_denied(surface) and not (surface.isascii() and surface.isupper())
+
+
+def names_an_entity(hit: _RawHit) -> bool:
+    """Whether an exact hit reads as a name, even if parse() does not emit it.
+
+    "of", "and" and "per" hit stored codes and aliases without naming anything,
+    so a misspelt name may span them. A continent or a type the caller did not
+    ask for is still a name.
+    """
+    if hit.surface.isascii() and hit.surface.isupper():
+        return True
+    return (
+        not hit.code_shaped
+        and len(hit.surface) > _SHORT_ALPHA_MAX_LEN
+        and not _is_ordinary_word(hit.surface)
+    )
+
+
 def _record_failures(
     pack_id: str,
     result: ResolutionResult,
@@ -348,4 +369,5 @@ def _intern_context(
 __all__ = [
     "ParseBackend",
     "link_span",
+    "names_an_entity",
 ]

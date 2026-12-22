@@ -10,6 +10,12 @@ local-dev).  If the latency block is absent or ``parse_p99_ms`` is null — as h
 ``benchmarks.parse`` runs with ``measure_latency=False`` (the CI default) — the gate
 emits a WARNING to stderr and passes (exit 0).  Precision is always blocking.
 
+Spelling gate (when the gate file has a ``spelling`` block): blocking. It covers
+``parse(correct_spelling=True)`` and fails when a word that is only close to a
+country name links, when recall on misspelt names falls below ``min_recall``,
+when precision over the whole set falls below ``min_precision``, or when the
+results hold fewer rows of either kind than the gate was pinned on.
+
 Configuration: edit GateConfig directly in __main__ (no argparse).
 Run: uv run python -m scripts.benchmark.check_parse_eval_gate
 """
@@ -75,13 +81,61 @@ def _check_latency(*, gate_data: dict, results: dict) -> int:
     return 0
 
 
+def _check_spelling(*, gate_data: dict, results: dict) -> int:
+    """Enforce the ``spelling`` block of the gate file, if it has one.
+
+    Returns 0 when every check passes or the block is absent; 1 on failure,
+    which includes results without a measurement.
+    """
+    gate = gate_data.get("spelling")
+    if gate is None:
+        return 0
+    measured = results.get("spelling")
+    if measured is None:
+        return _fail("parse spelling gate FAILED: no spelling block in results")
+
+    problems = []
+    linked = measured["linked_near_miss"]
+    if linked:
+        links = ", ".join(f"{surface!r} -> {eid}" for surface, eid in linked)
+        problems.append(f"ordinary words linked to a country: {links}")
+    if measured["near_miss_rows"] < gate["near_miss_rows"]:
+        problems.append(
+            f"{measured['near_miss_rows']} near-miss rows, "
+            f"expected at least {gate['near_miss_rows']}"
+        )
+    names = measured["true_positives"] + measured["false_negatives"]
+    if names < gate["misspelt_names"]:
+        problems.append(
+            f"{names} misspelt names, expected at least {gate['misspelt_names']}"
+        )
+    if measured["recall"] < gate["min_recall"]:
+        problems.append(
+            f"recall on misspelt names {measured['recall']:.4f} "
+            f"< {gate['min_recall']:.4f}"
+        )
+    if measured["precision_all_rows"] < gate["min_precision"]:
+        problems.append(
+            f"precision {measured['precision_all_rows']:.4f} "
+            f"< {gate['min_precision']:.4f}"
+        )
+    if problems:
+        return _fail("parse spelling gate FAILED: " + "; ".join(problems))
+    print(
+        f"parse spelling gate passed: recall {measured['recall']:.4f} >= "
+        f"{gate['min_recall']:.4f}, no near-miss word linked"
+    )
+    return 0
+
+
 def check_gate(*, config: GateConfig) -> int:
     """Return 0 if resolvekit parse precision meets the committed threshold, else 1.
 
     Returns non-zero when the precision floor has not yet been pinned (``pending: true``
     in the gate file), when results or gate files are missing, or when the measured
     precision falls below the floor.  Precision is always blocking and evaluated first;
-    only when it passes is the latency ceiling checked (see ``_check_latency``).
+    only when it passes are the spelling block (see ``_check_spelling``) and the
+    latency ceiling (see ``_check_latency``) checked.
 
     Args:
         config: Paths to the results JSON and gate JSON files.
@@ -125,7 +179,9 @@ def check_gate(*, config: GateConfig) -> int:
         f"{precision:.4f} >= {min_precision:.4f}"
     )
 
-    return _check_latency(gate_data=gate_data, results=results)
+    return _check_spelling(gate_data=gate_data, results=results) or _check_latency(
+        gate_data=gate_data, results=results
+    )
 
 
 if __name__ == "__main__":

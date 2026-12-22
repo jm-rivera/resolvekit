@@ -83,6 +83,16 @@ _GEO_PARSE_POLICY = ParsePolicy(
     index_prefixes=_parse_index_prefixes,
     blocks_short_input=_parse_short_input_blocked,
     compatible_types=lambda t: _GEO_TYPE_COMPATIBILITY.get(t, frozenset()),
+    spelling_types=frozenset({"geo.country"}),
+    spelling_rivals=frozenset(
+        {
+            "geo.continent",
+            "geo.continental_union",
+            "geo.organization",
+            "geo.region",
+            "geo.subregion",
+        }
+    ),
 )
 
 # Skip downstream retrieval when early sources already produced a decisive hit.

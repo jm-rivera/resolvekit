@@ -611,6 +611,7 @@ def parse(
     to: str | list[str] | None = None,
     confidence_threshold: float | None = None,
     include_nil: bool = False,
+    correct_spelling: bool = False,
     timeout: float | None = None,
 ) -> ParseResult:
     """Extract and link every pack-known entity mention in ``text``.
@@ -646,6 +647,11 @@ def parse(
         confidence_threshold: Minimum calibrated confidence.  ``None`` uses
             each pack's built-in threshold.
         include_nil: Surface detected-but-below-threshold spans when ``True``.
+        correct_spelling: Also find misspelt country names, such as
+            "bangladseh". A word is corrected when it is one edit from a name (two
+            from nine letters), has at least six letters and points to one
+            country. Exact mentions always win. Corrected entities have
+            ``is_spelling_correction=True``. No other entity type is corrected.
         timeout: Soft budget in seconds checked between packs and spans.
             ``ParseResult.timed_out`` reports a parse it cut short. ``None``
             means no limit.
@@ -665,6 +671,7 @@ def parse(
         to=to,
         confidence_threshold=confidence_threshold,
         include_nil=include_nil,
+        correct_spelling=correct_spelling,
         timeout=timeout,
     )
 
@@ -742,6 +749,7 @@ def parse_bulk(
     to: str | list[str] | None = None,
     confidence_threshold: float | None = None,
     include_nil: bool = False,
+    correct_spelling: bool = False,
     timeout: float | None = None,
 ) -> ParseResult:
     """Parse a column of free-text values into a ragged ParseResult.
@@ -773,6 +781,11 @@ def parse_bulk(
         to: Output pivot applied to each RESOLVED entity.
         confidence_threshold: Minimum calibrated confidence.
         include_nil: Surface detected-but-below-threshold spans when ``True``.
+        correct_spelling: Also find misspelt country names, such as
+            "bangladseh". A word is corrected when it is one edit from a name (two
+            from nine letters), has at least six letters and points to one
+            country. Exact mentions always win. Corrected entities have
+            ``is_spelling_correction=True``. No other entity type is corrected.
         timeout: Soft budget in seconds shared across all rows. When
             ``ParseResult.timed_out`` is true, later rows may be missing.
             ``None`` means no limit.
@@ -793,5 +806,6 @@ def parse_bulk(
         to=to,
         confidence_threshold=confidence_threshold,
         include_nil=include_nil,
+        correct_spelling=correct_spelling,
         timeout=timeout,
     )

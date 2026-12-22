@@ -80,6 +80,12 @@ class ParsePolicy:
     )
     blocks_short_input: Callable[[str, "ResolutionContext"], bool] | None = None
     compatible_types: Callable[[str], frozenset[str]] | None = None
+    # Entity types whose misspelt names parse(correct_spelling=True) looks for.
+    # List only types with few names: in a large set most words are close to one.
+    spelling_types: frozenset[str] = frozenset()
+    # Other types whose misspelt names must not be read as one of the above:
+    # "Northern Irelnd" is a region, so its last word is not Ireland.
+    spelling_rivals: frozenset[str] = frozenset()
 
 
 class DomainPack(Protocol):

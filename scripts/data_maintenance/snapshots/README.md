@@ -150,3 +150,14 @@ geographic containment and does not imply immediate legal parentage.
 All paths were checked on 20 December 2026. Data Commons records can be
 inspected at https://datacommons.org/browser/ followed by the DCID. Wikidata
 statements are CC0. See the package notice for Data Commons attribution.
+
+## Spelling exclusions
+
+`spelling_exclusions_review.json` lists texts close to a country name that mean
+something else, such as "Columbia" and "the status". Claude chose them on
+22 December 2026 and no person has checked them yet. They come from the
+candidates that `build_spelling_exclusions.py` found in Tatoeba (CC BY 2.0 FR)
+and among the proper nouns of Wikidata's lexemes (CC0). The script adds the
+common words from Wikidata by itself and writes
+`src/resolvekit/_data/parse/spelling_exclusions.json`, which records the
+download date and SHA-256 of both sources.

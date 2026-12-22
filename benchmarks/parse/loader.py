@@ -9,8 +9,11 @@ Public surface:
     GoldSpan(start, end, expected_id, entity_type)
         Immutable, slotted.  ``expected_id`` is None for NIL canary spans.
 
-    ParseEvalRow(row_id, text, language, gold_spans)
+    ParseEvalRow(row_id, text, language, gold_spans, category)
         One document from the gold set.
+
+    MISSPELLING, NEAR_MISS
+        Categories of the rows that test ``parse(correct_spelling=True)``.
 
     load_parse_dataset(name="eval_parse", *, data_dir=None) -> list[ParseEvalRow]
         Load and decode the Parquet.  Raises FileNotFoundError when the
@@ -34,6 +37,10 @@ class _SpanDict(TypedDict):
     expected_id: str | None
     entity_type: str
 
+
+# Misspelt names to find, and ordinary words close to a name to leave alone.
+MISSPELLING = "misspelling"
+NEAR_MISS = "spelling_near_miss"
 
 _DEFAULT_DATA_DIR = Path(__file__).parent.parent / "data"
 
@@ -65,12 +72,19 @@ class ParseEvalRow:
         text:       the raw document text.
         language:   BCP-47 language tag (e.g. ``"en"``).
         gold_spans: tuple of :class:`GoldSpan` sorted by start offset.
+        category:   what the row tests, e.g. ``"lowercase"``.
     """
 
     row_id: str
     text: str
     language: str
     gold_spans: tuple[GoldSpan, ...]
+    category: str = ""
+
+    @property
+    def tests_spelling(self) -> bool:
+        """Whether the row is about ``correct_spelling=True``."""
+        return self.category in (MISSPELLING, NEAR_MISS)
 
 
 def _decode_spans(raw: str) -> tuple[GoldSpan, ...]:
@@ -148,6 +162,7 @@ def load_parse_dataset(
                 text=str(record["query"]),
                 language=str(record["language"]),
                 gold_spans=_decode_spans(str(raw_spans)),
+                category=str(record.get("category") or ""),
             )
         )
     return rows

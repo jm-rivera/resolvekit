@@ -266,3 +266,68 @@ def test_precision_below_floor_still_fails(tmp_path: Path) -> None:
     gate = _write_gate(tmp_path, min_precision=0.92, max_p99_ms=150.0)
     config = GateConfig(results_json=results, gate_json=gate)
     assert check_gate(config=config) == 1
+
+
+# ---------------------------------------------------------------------------
+# Spelling gate: parse(correct_spelling=True)
+# ---------------------------------------------------------------------------
+
+_SPELLING_GATE = {
+    "min_recall": 0.8,
+    "min_precision": 0.9,
+    "misspelt_names": 20,
+    "near_miss_rows": 10,
+}
+_SPELLING_RESULTS = {
+    "recall": 0.9,
+    "true_positives": 18,
+    "false_negatives": 2,
+    "near_miss_rows": 10,
+    "linked_near_miss": [],
+    "precision_all_rows": 0.95,
+}
+
+
+def _spelling_config(tmp_path: Path, measured: dict | None) -> GateConfig:
+    results = _write_results(tmp_path, precision=0.95)
+    gate = _write_gate(tmp_path, min_precision=0.92)
+    gate.write_text(
+        json.dumps({**json.loads(gate.read_text()), "spelling": _SPELLING_GATE})
+    )
+    if measured is not None:
+        results.write_text(
+            json.dumps({**json.loads(results.read_text()), "spelling": measured})
+        )
+    return GateConfig(results_json=results, gate_json=gate)
+
+
+def test_spelling_gate_passes(tmp_path: Path) -> None:
+    assert check_gate(config=_spelling_config(tmp_path, _SPELLING_RESULTS)) == 0
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"linked_near_miss": [["chifre", "country/CYP"]]}, "'chifre' -> country/CYP"),
+        ({"recall": 0.79}, "recall on misspelt names"),
+        ({"precision_all_rows": 0.89}, "precision"),
+        ({"near_miss_rows": 9}, "near-miss rows"),
+        ({"true_positives": 17}, "misspelt names, expected"),
+    ],
+)
+def test_spelling_gate_fails(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], change: dict, message: str
+) -> None:
+    config = _spelling_config(tmp_path, {**_SPELLING_RESULTS, **change})
+    assert check_gate(config=config) == 1
+    assert message in capsys.readouterr().err
+
+
+def test_spelling_gate_fails_without_a_measurement(tmp_path: Path) -> None:
+    assert check_gate(config=_spelling_config(tmp_path, None)) == 1
+
+
+def test_committed_gate_covers_spelling() -> None:
+    gate = json.loads(GateConfig().gate_json.read_text())["spelling"]
+    assert set(gate) >= set(_SPELLING_GATE)
+    assert gate["min_recall"] > 0

@@ -626,6 +626,7 @@ rk.parse(
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict | None = None,
     confidence_threshold: float | None = None,
+    correct_spelling: bool = False,
     timeout: float | None = None,
 ) -> ParseResult
 ```
@@ -645,6 +646,7 @@ Extract and link every pack-known entity mention in free text, returning charact
 | `domain` | Restrict entity matching to one or more domains. |
 | `context` | Resolution hints broadcast to every candidate span. |
 | `confidence_threshold` | Minimum calibrated confidence to accept a match. `None` uses each pack's built-in threshold. |
+| `correct_spelling` | When `True`, also find [misspelt country names](../how-to/extract-entities-from-text.md#find-misspelt-country-names) such as "bangladseh", marked with `is_spelling_correction`. Default `False`. |
 | `timeout` | Soft per-call time budget in seconds. Mentions linked in time are kept and [`timed_out`](#parseresult) is set. `None` = no limit, whatever the resolver's `default_timeout`. |
 
 **Returns** [`ParseResult`](#parseresult).
@@ -685,6 +687,7 @@ rk.parse_bulk(
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict | None = None,
     confidence_threshold: float | None = None,
+    correct_spelling: bool = False,
     timeout: float | None = None,
 ) -> ParseResult
 ```
@@ -704,6 +707,7 @@ Extract entities from a collection of text strings. Each `ParsedEntity` carries 
 | `domain` | Domain filter, broadcast to every row. |
 | `context` | Resolution hints, broadcast to every row. |
 | `confidence_threshold` | Minimum calibrated confidence to accept a match. `None` uses each pack's built-in threshold. |
+| `correct_spelling` | Also find misspelt country names in every row. Default `False`. |
 | `timeout` | Soft time budget in seconds, shared by all rows. Mentions linked in time are kept and [`timed_out`](#parseresult) is set, in which case later rows may be missing. `None` = no limit, whatever the resolver's `default_timeout`. |
 
 **Returns** [`ParseResult`](#parseresult).
@@ -1088,7 +1092,7 @@ Returned by [`parse()`](#parse) and [`parse_bulk()`](#parse-bulk). Iterable over
 
 | Attribute | Type | Meaning |
 |---|---|---|
-| `dropped_spans` | `list[DroppedSpan]` | Spans detected but not emitted as entities. `DroppedSpan` is a `NamedTuple` with fields `surface`, `start`, `end`, `pack_id`, `reason` — where `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold`, `deny_list`, `code_case_mismatch`, `lookup_failed`. |
+| `dropped_spans` | `list[DroppedSpan]` | Spans detected but not emitted as entities. `DroppedSpan` is a `NamedTuple` with fields `surface`, `start`, `end`, `pack_id`, `reason` — where `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold`, `deny_list`, `code_case_mismatch`, `lookup_failed`, or `spelling_unconfirmed` with `correct_spelling=True`. |
 | `timed_out` | `bool` | `True` when `timeout=` cut the parse short. Mentions may be missing. After `parse_bulk()` later rows may be missing too, and a skipped row looks the same as one without mentions. |
 
 **Methods**
@@ -1097,7 +1101,7 @@ Returned by [`parse()`](#parse) and [`parse_bulk()`](#parse-bulk). Iterable over
 |---|---|---|
 | `__iter__` | `Iterator[ParsedEntity]` | Iterate over linked entities. |
 | `__len__` | `int` | Number of linked entities. |
-| `.to_dataframe()` | `pd.DataFrame` | Columns: `row_idx`, `surface`, `entity_id`, `entity_type`, `pack_id`, `status`, `confidence`, `start`, `end`, `to`. Requires `pandas`. |
+| `.to_dataframe()` | `pd.DataFrame` | Columns: `row_idx`, `surface`, `entity_id`, `entity_type`, `pack_id`, `status`, `confidence`, `start`, `end`, `to`, and `is_spelling_correction` when the parse used `correct_spelling=True`. Requires `pandas`. |
 
 ---
 
@@ -1120,6 +1124,7 @@ Represents a single entity mention extracted by [`parse()`](#parse) or [`parse_b
 | `resolution` | `ResolutionResult | None` | Full resolution result — call `.resolution.explain()` for a detailed scorecard. |
 | `output` | `Any` | The `to=` pivot value, or `None` when `to` was not set. |
 | `row_idx` | `int | None` | Source-row index when produced by `parse_bulk()`; `None` for single-text `parse()`. |
+| `is_spelling_correction` | `bool` | `True` when `surface` is a misspelt name found by `correct_spelling=True`. `False` for exact matches. |
 
 ---
 

@@ -25,8 +25,12 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from resolvekit.core.model.query import ResolutionContext
     from resolvekit.core.model.result import ReasonCode
+    from resolvekit.core.parse.automaton import _RawHit
+    from resolvekit.core.parse.detect import _LinkedSpan
     from resolvekit.core.parse.link import ParseBackend
     from resolvekit.core.parse.result import DroppedSpan, ParsedEntity
 
@@ -39,6 +43,7 @@ def parse_one(
     context: ResolutionContext | None,
     confidence_threshold: float | None,
     include_nil: bool,
+    correct_spelling: bool = False,
     row_idx: int | None = None,
     deadline: float | None = None,
     failures: list[tuple[str, tuple[ReasonCode, ...]]] | None = None,
@@ -53,6 +58,8 @@ def parse_one(
     5. ``link_span`` each hit → ``_LinkedSpan | DroppedSpan``.
     6. Split linked vs. dropped spans.
     7. ``arbitrate_cross_pack`` over linked spans.
+       With ``correct_spelling``, add misspelt names found between the
+       exact mentions.
     8. Assemble ``ParsedEntity`` objects.
     9. Sort by ``start`` offset; return ``(entities, dropped)``.
 
@@ -68,6 +75,8 @@ def parse_one(
         include_nil: When True, below-threshold detected spans are included
             in ``entities`` with ``status=NO_MATCH``; when False they go
             to ``dropped_spans``.
+        correct_spelling: Also link misspelt names of the types a pack lists in
+            ``ParsePolicy.spelling_types``, where no exact mention stands.
         row_idx: Row index tag for ``parse_documents``; ``None`` for
             single-text ``parse()`` calls.
 
@@ -78,7 +87,7 @@ def parse_one(
     from resolvekit.core.model.result import ReasonCode
     from resolvekit.core.parse.automaton import build_or_get_automaton, select_in_scope
     from resolvekit.core.parse.detect import arbitrate_cross_pack
-    from resolvekit.core.parse.link import link_span
+    from resolvekit.core.parse.link import link_span, names_an_entity
     from resolvekit.core.parse.result import DroppedSpan, ParsedEntity
     from resolvekit.core.registry.parsing import parse_policy_for
 
@@ -91,7 +100,8 @@ def parse_one(
     # Step 4: context intern cache (scoped to this call, not shared across rows).
     ctx_cache: dict = {}
 
-    linked_spans = []
+    linked_spans: list[_LinkedSpan] = []
+    exact_hits: list[_RawHit] = []
     dropped_spans: list[DroppedSpan] = []
     entity_types_hint = context.entity_types if context else None
     for pack_id in target_packs:
@@ -126,6 +136,8 @@ def parse_one(
         hits = automaton.find(raw, overlapping=bool(entity_types_hint))
         if not hits:
             continue
+        if correct_spelling:
+            exact_hits.extend(hits)
         # A document can repeat the same surface thousands of times. Read
         # only the type column, once per distinct ID in this pack.
         try:
@@ -177,6 +189,22 @@ def parse_one(
             else:
                 linked_spans.append(outcome)
 
+    if correct_spelling:
+        corrected, unconfirmed = _link_misspelt(
+            raw,
+            taken={(span.start, span.end) for span in linked_spans}
+            | {(hit.start, hit.end) for hit in exact_hits if names_an_entity(hit)},
+            target_packs=target_packs,
+            backend=backend,
+            context=context,
+            confidence_threshold=confidence_threshold,
+            ctx_cache=ctx_cache,
+            deadline=deadline,
+            failures=failures,
+        )
+        linked_spans.extend(corrected)
+        dropped_spans.extend(unconfirmed)
+
     # Step 7: cross-pack arbitration.
     arbitrated = arbitrate_cross_pack(linked_spans)
 
@@ -196,6 +224,7 @@ def parse_one(
                 resolution=span.result,
                 row_idx=row_idx,
                 output=None,  # output pivot applied by caller if needed
+                is_spelling_correction=span.is_spelling_correction,
             )
         )
 
@@ -203,6 +232,98 @@ def parse_one(
     entities.sort(key=lambda e: e.start)
 
     return entities, dropped_spans
+
+
+def _link_misspelt(
+    raw: str,
+    *,
+    taken: Iterable[tuple[int, int]],
+    target_packs: list[str],
+    backend: ParseBackend,
+    context: ResolutionContext | None,
+    confidence_threshold: float | None,
+    ctx_cache: dict,
+    deadline: float | None,
+    failures: list[tuple[str, tuple[ReasonCode, ...]]] | None,
+) -> tuple[list[_LinkedSpan], list[DroppedSpan]]:
+    """Find and link misspelt names between the exact mentions in *taken*.
+
+    ``resolve()`` judges each one again, under the caller's context and
+    threshold. A correction stands only when both lead to the same entity.
+    """
+    from resolvekit.core.model.result import ReasonCode
+    from resolvekit.core.parse.automaton import _RawHit
+    from resolvekit.core.parse.link import link_span
+    from resolvekit.core.parse.result import DroppedSpan
+    from resolvekit.core.parse.spelling import build_or_get_index
+    from resolvekit.core.registry.parsing import parse_policy_for
+
+    occupied = set(taken)
+    linked: list[_LinkedSpan] = []
+    dropped: list[DroppedSpan] = []
+    for pack_id in target_packs:
+        policy = parse_policy_for(backend, pack_id)
+        types = policy.spelling_types
+        if types and context is not None and context.entity_types:
+            wanted = set(context.entity_types)
+            if policy.compatible_types:
+                for kind in context.entity_types:
+                    wanted.update(policy.compatible_types(kind))
+            types &= wanted
+        if not types:
+            continue
+        if _expired(deadline, failures, pack_id):
+            break
+        try:
+            index = build_or_get_index(
+                store=backend.store_for(pack_id),
+                profile=policy.profile,
+                pack_id=pack_id,
+                entity_types=types,
+                rival_types=policy.spelling_rivals,
+                data_version_summary=backend.data_version_summary() or "",
+            )
+        except (ValueError, AttributeError, OSError):
+            if failures is not None:
+                failures.append((pack_id, (ReasonCode.STORE_ERROR,)))
+            continue
+        for found in index.find(raw, taken=occupied):
+            if _expired(deadline, failures, pack_id):
+                break
+            outcome = link_span(
+                _RawHit(
+                    start=found.start,
+                    end=found.end,
+                    surface=found.surface,
+                    entity_ids=[found.entity_id],
+                    pack_id=pack_id,
+                ),
+                backend=backend,
+                base_context=context,
+                confidence_threshold=confidence_threshold,
+                ctx_cache=ctx_cache,
+                include_nil=False,
+                policy=policy,
+                deadline=deadline,
+                entity_types=types,
+                failures=failures,
+            )
+            if isinstance(outcome, DroppedSpan):
+                dropped.append(outcome)
+            elif outcome.entity_id == found.entity_id:
+                linked.append(outcome._replace(is_spelling_correction=True))
+                occupied.add((found.start, found.end))
+            else:
+                dropped.append(
+                    DroppedSpan(
+                        surface=found.surface,
+                        start=found.start,
+                        end=found.end,
+                        pack_id=pack_id,
+                        reason="spelling_unconfirmed",
+                    )
+                )
+    return linked, dropped
 
 
 def _expired(
@@ -250,6 +371,7 @@ def parse_documents(
     context: ResolutionContext | None,
     confidence_threshold: float | None,
     include_nil: bool,
+    correct_spelling: bool = False,
     deadline: float | None = None,
     failures: list[tuple[str, tuple[ReasonCode, ...]]] | None = None,
 ) -> tuple[list[ParsedEntity], list[DroppedSpan]]:
@@ -271,6 +393,7 @@ def parse_documents(
         confidence_threshold: Override minimum calibrated confidence.
         include_nil: Surface detected-but-below-threshold spans as NIL
             entities (``status=NO_MATCH``) when True.
+        correct_spelling: Also link misspelt names, see ``parse_one``.
 
     Returns:
         ``(entities, dropped_spans)`` with all rows concatenated.
@@ -289,6 +412,7 @@ def parse_documents(
             context=context,
             confidence_threshold=confidence_threshold,
             include_nil=include_nil,
+            correct_spelling=correct_spelling,
             row_idx=i if tag_rows else None,
             failures=failures,
             deadline=deadline,
