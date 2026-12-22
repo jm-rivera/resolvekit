@@ -42,6 +42,19 @@ def match_tier_rank(tier: MatchTier | None) -> int:
     return MATCH_TIER_PRIORITY[tier]
 
 
+# A corrected query matched something the caller did not type. That is weaker
+# than any literal match and stronger than a text search.
+_CORRECTED_MATCH_RANK = (
+    MATCH_TIER_PRIORITY[MatchTier.FTS] + MATCH_TIER_PRIORITY[MatchTier.ACRONYM]
+) / 2
+
+
+def match_strength(tier: MatchTier | None, *, corrected: bool) -> float:
+    """Rank a match for comparison across packs, demoting spelling corrections."""
+    rank = match_tier_rank(tier)
+    return min(rank, _CORRECTED_MATCH_RANK) if corrected else rank
+
+
 def reason_to_match_tier(reason: ReasonCode | None) -> MatchTier | None:
     """Map a reason code to a match tier when possible."""
     if reason is None:
@@ -50,20 +63,25 @@ def reason_to_match_tier(reason: ReasonCode | None) -> MatchTier | None:
 
 
 def truncation_blocks_decision(
-    truncated: MatchTier, leading: MatchTier | None, *, ranked_by_score: bool = False
+    truncated: MatchTier,
+    leading: MatchTier | None,
+    *,
+    ranked_by_score: bool = False,
+    corrected: bool = False,
 ) -> bool:
     """Whether evidence cut off at one tier could overturn the leading match.
 
     Unseen exact evidence always could. Weaker unseen evidence cannot overturn
     a match from a stronger tier. The exception is a list ranked by score, as
     within one pack: full-text and fuzzy scores overlap there, so unseen fuzzy
-    evidence could still beat a full-text match.
+    evidence could still beat a full-text match. *corrected* says that the
+    leading match rests on a spelling correction.
     """
     if truncated in EXACT_TIERS:
         return True
     if ranked_by_score:
         truncated = max(truncated, MatchTier.FTS, key=match_tier_rank)
-    return match_tier_rank(leading) <= match_tier_rank(truncated)
+    return match_strength(leading, corrected=corrected) <= match_tier_rank(truncated)
 
 
 _SOURCE_TIER_TOKENS: tuple[tuple[str, MatchTier], ...] = (
@@ -147,16 +165,14 @@ def build_candidate_summary(
             if len(key_features) >= max_features:
                 break
 
-    summary = CandidateSummary(
+    return CandidateSummary(
         entity_id=candidate.entity_id,
         confidence=candidate.scores.calibrated_score,
         match_tier=derive_candidate_match_tier(candidate),
         top_evidence=tuple(top_evidence),
         key_features=key_features,
+        is_spelling_correction=is_spelling_correction(candidate),
     )
-    if is_spelling_correction(candidate):
-        summary._mark_spelling_correction()
-    return summary
 
 
 # Decision thresholds - extracted as constants for configurability
@@ -176,6 +192,8 @@ __all__ = [
     "_source_name_tier_fallback",
     "build_candidate_summary",
     "derive_candidate_match_tier",
+    "is_spelling_correction",
+    "match_strength",
     "match_tier_rank",
     "reason_to_match_tier",
     "truncation_blocks_decision",

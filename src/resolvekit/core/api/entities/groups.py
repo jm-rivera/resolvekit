@@ -213,6 +213,7 @@ class GroupAPI:
                 # match_tier omitted: GROUP_PREFERENCE_TIEBREAK is a decision-level
                 # signal, not a match-level signal (e.g. FUZZY).
                 "match_tier": None,
+                "is_spelling_correction": winner.is_spelling_correction,
                 "reasons": (ReasonCode.GROUP_PREFERENCE_TIEBREAK,),
             }
         )

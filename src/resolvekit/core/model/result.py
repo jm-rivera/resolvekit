@@ -189,11 +189,10 @@ class CandidateSummary(BaseModel):
             ``diagnostics.search`` hits.
         parent_country: ISO alpha-2 code of the country the entity belongs to.
             Only populated for AMBIGUOUS results and ``diagnostics.search`` hits.
+        is_spelling_correction: True when the entity was found only after
+            correcting the query's spelling. ``match_tier`` can still be
+            ``exact_name``, because the corrected text equals one of its names.
     """
-
-    # Kept outside Pydantic's fields and private state, which participate in
-    # equality and serialization.
-    __slots__ = ("_spelling_correction",)
 
     model_config = ConfigDict(frozen=True)
 
@@ -207,13 +206,7 @@ class CandidateSummary(BaseModel):
     key_features: dict[str, float | bool | None] = Field(default_factory=dict)
     parent_name: str | None = Field(default=None)
     parent_country: str | None = Field(default=None)
-
-    @property
-    def _is_spelling_correction(self) -> bool:
-        return getattr(self, "_spelling_correction", False)
-
-    def _mark_spelling_correction(self) -> None:
-        object.__setattr__(self, "_spelling_correction", True)
+    is_spelling_correction: bool = Field(default=False)
 
     def __repr__(self) -> str:  # explicit by design
         conf = f"{self.confidence:.2f}" if self.confidence is not None else "?"
@@ -248,6 +241,8 @@ class ResolutionResult(BaseModel):
         confidence: Calibrated confidence (only if RESOLVED)
         candidates: Top-k candidate summaries (bounded)
         reasons: Reason codes explaining the result
+        is_spelling_correction: True when the match in ``match_tier`` was reached
+            only after correcting the query's spelling
         trace: Detailed trace (only if requested)
     """
 
@@ -264,6 +259,7 @@ class ResolutionResult(BaseModel):
     refinement_hints: tuple[RefinementHint, ...] = Field(default=(), max_length=4)
     query_text: str | None = Field(default=None)
     trace: Trace | None = Field(default=None)
+    is_spelling_correction: bool = Field(default=False)
 
     # Weakref back to the Explainer (Resolver) that produced this result.
     # Set by Resolver._resolve_inner post-finalize; None on detached results
@@ -295,6 +291,10 @@ class ResolutionResult(BaseModel):
     # True when this pack knows the query as a code whose owners are all outside
     # the caller's scope, so other packs may not match its letters approximately.
     _code_out_of_scope: bool = PrivateAttr(default=False)
+
+    # Entity this pack's match is named after, such as the country an agency
+    # reports for. The match yields when another pack resolves the query to it.
+    _named_after: str | None = PrivateAttr(default=None)
 
     # Call-owned provenance, attached after decision caching.
     _resolve_domain: tuple[str, ...] | None = PrivateAttr(default=None)

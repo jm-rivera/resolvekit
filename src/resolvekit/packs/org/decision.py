@@ -3,7 +3,7 @@
 from typing import override
 
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
-from resolvekit.core.engine.tier_utils import derive_candidate_match_tier
+from resolvekit.core.engine.tier_utils import EXACT_TIERS, derive_candidate_match_tier
 from resolvekit.core.explain import TraceSink
 from resolvekit.core.model import (
     Candidate,
@@ -24,7 +24,6 @@ DEFAULT_MIN_GAP = 0.1
 ACRONYM_MIN_GAP = 0.15  # Stricter gap for acronym queries
 DEFAULT_MAX_CANDIDATES = 5
 
-_EXACT_TIERS = frozenset({MatchTier.EXACT_CODE, MatchTier.EXACT_NAME})
 _SEARCH_TIERS = frozenset({MatchTier.FTS, MatchTier.FUZZY, MatchTier.FALLBACK})
 
 
@@ -115,7 +114,12 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
         candidates: list[Candidate],
         trace: TraceSink,
     ) -> ResolutionResult:
-        """Delegate to base, then fix the AMBIGUOUS reason for acronym queries."""
+        """Delegate to base, then add the reason and donor other packs rely on.
+
+        An ambiguous acronym query gets its own reason. A match on national
+        agencies of one donor records that country, because "Russia" names the
+        country before the agency reported under its name.
+        """
         result = super().decide(query, context, candidates, trace)
 
         if (
@@ -123,7 +127,7 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
             and self._is_acronym_like(query.normalized.original)
             and result.reasons == (ReasonCode.AMBIGUOUS_LOW_GAP,)
         ):
-            return ResolutionResult(
+            result = ResolutionResult(
                 status=result.status,
                 entity_id=result.entity_id,
                 confidence=result.confidence,
@@ -131,6 +135,9 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
                 reasons=(ReasonCode.ACRONYM_MATCH_AMBIGUOUS,),
             )
 
+        donor = _sole_donor(candidates)
+        if donor is not None:
+            result._named_after = f"country/{donor}"
         return result
 
     # ------------------------------------------------------------------
@@ -152,6 +159,22 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
         return is_acronym_like(text)
 
 
+def _sole_donor(candidates: list[Candidate]) -> str | None:
+    """The country code of the one donor behind every literal match, if any.
+
+    Text-search hits do not count, since they do not carry the queried name.
+    """
+    donors = {
+        agency_donor(candidate.entity_id)
+        for candidate in candidates
+        if derive_candidate_match_tier(candidate) not in _SEARCH_TIERS
+    }
+    if len(donors) != 1:
+        return None
+    donor = donors.pop()
+    return donor if donor is not None and donor.isalpha() else None
+
+
 def _sole_exact_match(
     candidates: list[Candidate], context: ResolutionContext
 ) -> Candidate | None:
@@ -161,7 +184,7 @@ def _sole_exact_match(
     """
     tiers = [derive_candidate_match_tier(c) for c in candidates]
     exact = [
-        c for c, tier in zip(candidates, tiers, strict=True) if tier in _EXACT_TIERS
+        c for c, tier in zip(candidates, tiers, strict=True) if tier in EXACT_TIERS
     ]
     searched = sum(tier in _SEARCH_TIERS for tier in tiers)
     if len(exact) != 1 or searched != len(candidates) - 1:

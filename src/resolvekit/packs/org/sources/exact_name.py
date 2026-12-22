@@ -1,6 +1,7 @@
 """Exact name source for org entities."""
 
 from resolvekit.core.engine import CandidateSource
+from resolvekit.core.engine.name_lookup import legacy_name_key
 from resolvekit.core.engine.tier_utils import REASON_TO_MATCH_TIER
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
@@ -9,10 +10,7 @@ from resolvekit.core.model import (
     ReasonCode,
     ResolutionContext,
 )
-from resolvekit.core.util.normalization import TextNormalizer
 from resolvekit.packs.org._donor import agency_donor, context_names_donor
-
-_LEGACY_NORMALIZER = TextNormalizer()
 
 
 def _agency_alias_in_scope(
@@ -75,9 +73,9 @@ class OrgExactNameSource(CandidateSource):
         )
         # Older agency packs stored punctuation in the casefolded key.
         # Only fall back on a miss so current matches retain precedence.
-        if not aliases and not matches and len(text_norm) > 3:
-            legacy = _LEGACY_NORMALIZER.normalize(ctx.query.raw_text)
-            if legacy != text_norm:
+        if not aliases and not matches:
+            legacy = legacy_name_key(ctx.query)
+            if legacy is not None:
                 alias_key = legacy
                 aliases = ctx.retain_eligible(
                     ctx.store.lookup_name_exact(alias_key, name_kinds={"alias"})

@@ -8,8 +8,10 @@ from resolvekit.core.engine.tier_utils import (
     REASON_TO_MATCH_TIER,
     build_candidate_summary,
     derive_candidate_match_tier,
+    match_strength,
     match_tier_rank,
     reason_to_match_tier,
+    truncation_blocks_decision,
 )
 from resolvekit.core.model import (
     Candidate,
@@ -202,3 +204,17 @@ class TestBuildCandidateSummary:
         summary = build_candidate_summary(candidate, max_evidence=2)
         assert summary.top_evidence[0].source_name == "high"
         assert summary.top_evidence[1].source_name == "mid"
+
+
+def test_spelling_correction_ranks_between_acronym_and_fulltext():
+    corrected = match_strength(MatchTier.EXACT_NAME, corrected=True)
+    assert match_strength(MatchTier.FTS, corrected=False) < corrected
+    assert corrected < match_strength(MatchTier.ACRONYM, corrected=False)
+    assert match_strength(MatchTier.FUZZY, corrected=True) < corrected
+
+
+def test_unseen_acronym_evidence_blocks_a_spelling_correction():
+    exact = MatchTier.EXACT_NAME
+    assert not truncation_blocks_decision(MatchTier.ACRONYM, exact)
+    assert truncation_blocks_decision(MatchTier.ACRONYM, exact, corrected=True)
+    assert not truncation_blocks_decision(MatchTier.FTS, exact, corrected=True)
