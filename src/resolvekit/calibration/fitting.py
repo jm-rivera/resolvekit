@@ -251,4 +251,5 @@ def fit_scoring_model(
         bias=bias,
         domain=domain,
         fit_n_samples=len(valid),
+        schema_version=f"{domain}.features.v1",
     )
