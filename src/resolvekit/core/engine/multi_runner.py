@@ -488,7 +488,8 @@ class MultiPackRunner:
                 elif not context.entity_types:
                     target_packs = sorted(self._runners)
 
-            named = self._packs_naming(query, context, target_packs)
+            routed = list(target_packs)
+            named = self._packs_naming(query, context, routed)
             reason = decision.reason
             if named:
                 target_packs = sorted([*target_packs, *named])
@@ -596,6 +597,16 @@ class MultiPackRunner:
                 result._pack_failures = tuple(failures)
                 return PipelineResult(result=result, candidates=candidates)
 
+            answered = {result.entity_id for result in results.values()}
+            for pack_id in named:
+                result = results.get(pack_id)
+                if (
+                    result is not None
+                    and result._named_after not in answered
+                    and self._stands_in(result, query, context, routed)
+                ):
+                    del results[pack_id]
+
             merged_result, winning_pack_id = self._merge_results(
                 results, trace, context
             )
@@ -667,6 +678,35 @@ class MultiPackRunner:
                 # Run the pack, so that its pipeline reports the failing store.
                 named.append(pack_id)
         return named
+
+    def _stands_in(
+        self,
+        result: ResolutionResult,
+        query: Query,
+        context: ResolutionContext,
+        routed: list[str],
+    ) -> bool:
+        """Whether a match only replaces the entity it is named after.
+
+        "Russia" within Russia matches no place, since a country does not contain
+        itself. The routed pack owns the name and the context ruled its entity
+        out, so the agency reported as "Russia" is not what the text means.
+        ``parent_ids`` asks for what belongs to the country, agencies included.
+        """
+        namesake = result._named_after
+        if namesake is None or namesake in (context.parent_ids or ()):
+            return False
+        for pack_id in routed:
+            store = self._stores.get(pack_id)
+            if store is None:
+                continue
+            try:
+                key = self._query_for_pack(pack_id, query).normalized.normalized
+                if namesake in store.lookup_name_exact(key):
+                    return True
+            except Exception:
+                continue  # The pack's own pipeline reported the failing store.
+        return False
 
     # ------------------------------------------------------------------
     # suggest_prefix — autocomplete path (bypasses resolution pipeline)
@@ -972,9 +1012,12 @@ class MultiPackRunner:
             or other.match_tier not in EXACT_TIERS
         ):
             return False
+        exact = [s for s in result.candidates if _is_exact(s)]
+        if any(self._has_user_alias_hit(pack_id, s) for s in exact):
+            return False  # The caller gave the agency this name on purpose.
         if not other.is_spelling_correction:
             return True
-        owners = {s.entity_id for s in result.candidates if _is_exact(s)}
+        owners = {s.entity_id for s in exact}
         store = self._stores[pack_id]
         return any(
             not owners.isdisjoint(store.lookup_name_exact(evidence.matched_value))

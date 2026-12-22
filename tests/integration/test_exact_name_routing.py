@@ -1,6 +1,8 @@
 """Automatic routing keeps the pack that holds the query as an exact name."""
 
+import sqlite3
 from collections.abc import Iterator
+from contextlib import closing
 from importlib.resources import files
 from pathlib import Path
 
@@ -78,15 +80,68 @@ def test_custom_alias_equal_to_a_code_stays_ambiguous(custom):
         ("ECOWAS", "Economic_Community_of_West_African_States"),
         ("DANIDA", "org/oecd:agency:DNK:2"),
         ("Bank of Thailand", "org/oecd:agency:THA:22"),
-        # This name is stored with its punctuation.
+        # These names are stored with their punctuation.
         (
             "Central Statistics Office (CSO), Ireland",
             "dc/s/CentralStatisticsOfficeCsoIreland",
         ),
+        ("U.S. Department of Labor (DOL)", "dc/s/UsDepartmentOfLaborDol"),
     ],
 )
 def test_bundled_org_name_resolves_to_its_owner(bundled, text, expected):
-    assert bundled.resolve_id(text) == expected
+    result = bundled.resolve(text, as_result=True)
+    assert result.entity_id == expected
+    assert result.match_tier in {MatchTier.EXACT_CODE, MatchTier.EXACT_NAME}
+
+
+@pytest.mark.parametrize("module", ["companies", "data_sources"])
+def test_every_canonical_name_matches_exactly(bundled, module):
+    database = _COUNTRIES.parents[1] / "org" / module / "entities.sqlite"
+    with closing(sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True)) as db:
+        names = db.execute("SELECT entity_id, canonical_name FROM entities").fetchall()
+    missed = []
+    for entity_id, name in names:
+        result = bundled.resolve(name, as_result=True)
+        exact = {
+            c.entity_id
+            for c in result.candidates
+            if c.match_tier in {MatchTier.EXACT_CODE, MatchTier.EXACT_NAME}
+        }
+        if entity_id not in exact:
+            missed.append(name)
+    assert not missed
+
+
+@pytest.mark.parametrize(
+    ("text", "country"), [("Russia", "RU"), ("Thailand", "TH"), ("Bulgaria", "BGR")]
+)
+def test_country_name_within_itself_is_not_its_agency(bundled, text, country):
+    result = bundled.resolve(text, context={"country": country}, as_result=True)
+    assert result.status is ResolutionStatus.NO_MATCH
+
+
+def test_user_alias_of_a_national_agency_still_ties_with_the_code():
+    governments = _COUNTRIES.parents[1] / "org" / "governments"
+    with (
+        Resolver.from_datapacks(datapack_paths=[governments], warm=False) as base,
+        base.augment(
+            [{"name": "Norfund", "alias": "NO"}],
+            link_on=["name"],
+            columns={"name": "name"},
+            add_aliases="alias",
+            cache=False,
+        ) as augmented,
+    ):
+        selection = augmented._selection
+        packs = [*selection.bases, *selection.overlays]
+        paths = [_COUNTRIES, *(pack.load_path for pack in packs)]
+        with Resolver.from_datapacks(datapack_paths=paths, warm=False) as resolver:
+            result = resolver.resolve("NO", as_result=True)
+    assert result.is_ambiguous
+    assert {c.entity_id for c in result.candidates} == {
+        "country/NOR",
+        "org/oecd:agency:NOR:8",
+    }
 
 
 @pytest.mark.parametrize("text", ["in", "no", "and", "de", "ec", "Aus", "In", "No."])
