@@ -157,7 +157,7 @@ miss is coerced to null, never raised, even on a resolver built with
 |---|---|
 | `exact_prefix` | the display/name starts with the query |
 | `token_prefix` | a word inside the name starts with the query |
-| `infix` | the query appears mid-name |
+| `infix` | the query appears inside a word of the name |
 | `fuzzy` | a RapidFuzz near-match (typo tolerance) |
 
 Results are sorted by a cascade — match class first, then whole-name matches

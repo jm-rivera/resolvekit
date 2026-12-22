@@ -1,0 +1,169 @@
+"""suggest() match classes, and the narrow store read behind them."""
+
+import sqlite3
+from contextlib import closing
+
+import pytest
+
+from resolvekit import Resolver
+from resolvekit.core.engine.suggest_rank import match_text, name_match
+from resolvekit.core.model import MatchClass
+from resolvekit.core.store import sqlite as sqlite_store
+from resolvekit.core.store.interface import EntityStore
+from resolvekit.core.store.merging import MergingCompositeStore
+from resolvekit.core.store.sqlite import SQLiteEntityStore
+from resolvekit.core.store.sqlite_helpers import ensure_sqlite_schema, rebuild_fts
+from resolvekit.specs import Column
+
+
+def _resolver(rows, **options):
+    return Resolver.from_records(
+        rows, name="name", id="id", cache=False, warm=False, **options
+    )
+
+
+@pytest.mark.parametrize("fuzzy", ["never", "auto"])
+@pytest.mark.parametrize(
+    ("name", "query"),
+    [
+        ("St. Louis", "st louis"),
+        ("St Louis", "st. louis"),
+        ("Saint-Denis", "saint denis"),
+        ("Saint-Denis", "saint de"),
+        ("Guinea - Bissau", "guinea bissau"),
+        ("Côte d'Ivoire", "cote d ivoire"),
+    ],
+)
+def test_suggest_ignores_punctuation_and_spacing(name, query, fuzzy):
+    with _resolver(
+        [{"id": "a", "name": name, "kind": "geo.city"}], entity_type=Column("kind")
+    ) as resolver:
+        hits = resolver.suggest(query, entity_type="geo.city", fuzzy=fuzzy)
+        assert [(hit.canonical_name, hit.match_class) for hit in hits] == [
+            (name, MatchClass.EXACT_PREFIX)
+        ]
+
+
+def test_complete_interior_word_ranks_with_partial_ones():
+    rows = [{"id": f"b{i:02}", "name": f"North Yorkshire {i}"} for i in range(60)]
+    rows.append({"id": "a", "name": "New York"})
+    with _resolver(rows) as resolver:
+        hits = resolver.suggest("york", fuzzy="never")
+        assert hits[0].canonical_name == "New York"
+        assert {hit.match_class for hit in hits} == {MatchClass.TOKEN_PREFIX}
+
+
+@pytest.mark.parametrize(
+    ("name", "query", "expected"),
+    [
+        ("new york", "new", (MatchClass.EXACT_PREFIX, False)),
+        ("guinea-bissau", "guinea bissau", (MatchClass.EXACT_PREFIX, True)),
+        ("new york", "york", (MatchClass.TOKEN_PREFIX, False)),
+        ("north yorkshire", "york", (MatchClass.TOKEN_PREFIX, False)),
+        ("new york", "ork", (MatchClass.INFIX, False)),
+        ("new york", "paris", None),
+        ("new york", "--", None),
+    ],
+)
+def test_name_match_classes(name, query, expected):
+    assert name_match(name, match_text(query)) == expected
+
+
+def _database(path, names, *, script="Latn", legacy=False):
+    """Write one entity per item of *names*, optionally with the 2026.10 index."""
+    ensure_sqlite_schema(path)
+    with closing(sqlite3.connect(path)) as conn:
+        if legacy:
+            conn.execute("DROP TABLE names_fts")
+            conn.execute(
+                "CREATE VIRTUAL TABLE names_fts USING fts5("
+                "entity_id, value_norm, content='names', content_rowid='rowid')"
+            )
+        for entity_id, values in names.items():
+            conn.execute(
+                "INSERT INTO entities VALUES (?, 'custom', ?, ?, NULL, NULL, ?)",
+                (entity_id, values[0], values[0].lower(), '{"prominence": 0.5}'),
+            )
+            conn.executemany(
+                "INSERT INTO names VALUES (?, 'canonical', ?, ?, 'en', ?, 0)",
+                [(entity_id, value, value.lower(), script) for value in values],
+            )
+        conn.commit()
+    rebuild_fts(path)
+    return path
+
+
+def test_long_script_label_leaves_the_entity_readable(tmp_path):
+    path = _database(tmp_path / "x.sqlite", {"a": ["Apple"]}, script="Cyrillic")
+    with closing(SQLiteEntityStore(path)) as store:
+        for record in (store.get_entity("a"), store.bulk_get_entities(["a"])["a"]):
+            assert [(name.value, name.script) for name in record.names] == [
+                ("Apple", None)
+            ]
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_narrow_read_agrees_with_full_records(tmp_path, monkeypatch, legacy):
+    path = _database(
+        tmp_path / "x.sqlite",
+        {"a": ["Apple Cross", "Pomme"], "b": ["North Apple", "Nord"]},
+        legacy=legacy,
+    )
+    with closing(SQLiteEntityStore(path)) as store:
+
+        def read(reader):
+            return {
+                entity_id: entity._replace(
+                    names=sorted(row for row in entity.names if "app" in row[0])
+                )
+                for entity_id, entity in reader(["a", "b", "missing"], "app").items()
+            }
+
+        full = read(lambda *args: EntityStore._suggest_entities(store, *args))
+        assert full["a"].prominence == 0.5
+        assert read(store._suggest_entities) == full
+        # A query matching much of the index reads names by entity instead.
+        monkeypatch.setattr(sqlite_store, "_SUGGEST_MATCH_JOIN_MAX", 1)
+        assert read(store._suggest_entities) == full
+
+
+def test_ranking_does_not_build_full_records(monkeypatch):
+    with _resolver(
+        [{"id": f"a{i:02}", "name": f"Apple {i}"} for i in range(60)]
+    ) as resolver:
+
+        def refuse(*_):
+            raise AssertionError("ranking read full records")
+
+        monkeypatch.setattr(SQLiteEntityStore, "bulk_get_entities", refuse)
+        assert len(resolver.suggest("app")) == 10
+
+
+def test_overlay_narrow_read_agrees_with_merged_records():
+    with (
+        _resolver(
+            [{"id": "a", "name": "Bramble"}, {"id": "b", "name": "Briar"}]
+        ) as base,
+        base.augment(
+            [
+                {"name": "Bramble", "alias": "Brown Trail"},
+                {"name": "Bracken", "alias": "Fern"},
+            ],
+            link_on=["name"],
+            add_aliases=["alias"],
+            on_miss="mint",
+            cache=False,
+        ) as resolver,
+    ):
+        store = resolver.store_for("custom")
+        assert isinstance(store, MergingCompositeStore)
+        ids = sorted(store.all_entity_ids())
+        assert len(ids) == 3
+        narrow = store._suggest_entities(ids, "br")
+        full = EntityStore._suggest_entities(store, ids, "br")
+        for entity_id in ids:
+            assert narrow[entity_id][:3] == full[entity_id][:3]
+            names = {row[0] for row in narrow[entity_id].names}
+            assert names == {row[0] for row in full[entity_id].names if "br" in row[0]}
+        hit = resolver.suggest("brown", fuzzy="never")[0]
+        assert (hit.entity_id, hit.canonical_name) == ("custom/a", "Bramble")

@@ -56,6 +56,15 @@ from resolvekit.core.util.normalization import fold_for_match
 
 logger = logging.getLogger(__name__)
 
+
+def _has_type(entity_type: str, prefixes: frozenset[str] | None) -> bool:
+    """Whether *entity_type* is one of *prefixes* or nested below one."""
+    return prefixes is None or any(
+        entity_type == prefix or entity_type.startswith(f"{prefix}.")
+        for prefix in prefixes
+    )
+
+
 # Bound the number of per-runner fuzzy pools retained across filters and modes.
 _SUGGEST_NAMES_CACHE_MAX = 8
 
@@ -542,14 +551,15 @@ class PipelineRunner:
         from resolvekit.core.engine import suggest_rank
         from resolvekit.core.engine.suggest_rank import (
             FUZZY_DENYLIST_PREFIXES,
-            SuggestCandidate,
-            name_kind_rank,
             sort_key,
         )
 
         store = self._store
-        folded_query = fold_for_match(query_norm)
-        if not folded_query or store is None or entity_type_prefixes == frozenset():
+        if (
+            not fold_for_match(query_norm)
+            or store is None
+            or entity_type_prefixes == frozenset()
+        ):
             return []
 
         pool = min(max(top_k * 5, 50), 500)
@@ -567,39 +577,17 @@ class PipelineRunner:
                     limit=pool,
                 )
         lexical_ids = list(dict.fromkeys(hit[0] for hit in (*prefix_hits, *infix_hits)))
-        records = store.bulk_get_entities(lexical_ids)
+        query_text = suggest_rank.match_text(query_norm)
+        entities = store._suggest_entities(lexical_ids, query_norm)
         candidates: dict[str, SuggestCandidate] = {}
-        for entity in records.values():
-            if entity_type_prefixes is not None and not any(
-                entity.entity_type == prefix
-                or entity.entity_type.startswith(f"{prefix}.")
-                for prefix in entity_type_prefixes
-            ):
+        for entity_id, entity in entities.items():
+            if not _has_type(entity.entity_type, entity_type_prefixes):
                 continue
-            for name in entity.names:
-                match = suggest_rank.name_match(name.value_norm, folded_query)
-                if match is None:
-                    continue
-                match_class, exact = match
-                item = SuggestCandidate(
-                    entity_id=entity.entity_id,
-                    match_class=match_class,
-                    exact_match=exact,
-                    typo_count=0,
-                    prominence=0.0,
-                    name_kind_rank=name_kind_rank(
-                        name.kind, is_preferred=name.is_preferred
-                    ),
-                    matched_value_norm=name.value_norm,
-                    match_score=None,
-                    pack_id=None,
-                    entity_type=None,
-                    canonical_name=None,
-                    matched_value=name.value,
-                )
-                current = candidates.get(entity.entity_id)
-                if current is None or sort_key(item) < sort_key(current):
-                    candidates[entity.entity_id] = item
+            item = suggest_rank.lexical_candidate(
+                entity_id, entity, query_text, pack_id=self._pack_id, store=store
+            )
+            if item is not None:
+                candidates[entity_id] = item
 
         auto_denied = entity_type_prefixes is not None and any(
             prefix == deny or prefix.startswith(f"{deny}.")
@@ -618,44 +606,28 @@ class PipelineRunner:
             fuzzy_matches = suggest_rank.fuzzy_candidates(
                 query_norm, names, top_k=top_k, choices=choices
             )
-            fuzzy_ids = {item.entity_id for item in fuzzy_matches} - records.keys()
-            records.update(store.bulk_get_entities(sorted(fuzzy_ids)))
+            # A literal match always outranks a fuzzy one for the same entity.
+            best_fuzzy: dict[str, SuggestCandidate] = {}
             for item in fuzzy_matches:
-                current = candidates.get(item.entity_id)
-                if item.entity_id in records and (
-                    current is None or sort_key(item) < sort_key(current)
-                ):
-                    candidates[item.entity_id] = item
+                if item.entity_id in candidates:
+                    continue
+                current = best_fuzzy.get(item.entity_id)
+                if current is None or sort_key(item) < sort_key(current):
+                    best_fuzzy[item.entity_id] = item
+            for entity_id, entity in store._suggest_entities(
+                sorted(best_fuzzy)
+            ).items():
+                if _has_type(entity.entity_type, entity_type_prefixes):
+                    candidates[entity_id] = replace(
+                        best_fuzzy[entity_id],
+                        prominence=entity.prominence,
+                        pack_id=self._pack_id,
+                        entity_type=entity.entity_type,
+                        canonical_name=entity.canonical_name,
+                        _store=store,
+                    )
 
-        result: list[SuggestCandidate] = []
-        for entity_id, item in candidates.items():
-            entity = records[entity_id]
-            if entity_type_prefixes is not None and not any(
-                entity.entity_type == prefix
-                or entity.entity_type.startswith(f"{prefix}.")
-                for prefix in entity_type_prefixes
-            ):
-                continue
-            canonical = entity.canonical_name or next(
-                (name.value for name in entity.names if name.is_preferred), None
-            )
-            if not canonical and entity.names:
-                canonical = entity.names[0].value
-            prominence = entity.attributes.get("prominence", 0.0)
-            result.append(
-                replace(
-                    item,
-                    prominence=float(prominence)
-                    if isinstance(prominence, (int, float))
-                    else 0.0,
-                    pack_id=self._pack_id,
-                    entity_type=entity.entity_type,
-                    canonical_name=canonical,
-                    _record=entity,
-                )
-            )
-        result.sort(key=sort_key)
-        return result[:top_k]
+        return sorted(candidates.values(), key=sort_key)[:top_k]
 
     def resolve(
         self,

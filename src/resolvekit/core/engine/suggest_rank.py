@@ -11,18 +11,17 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from functools import lru_cache
 from itertools import islice
 from typing import TYPE_CHECKING, Final, Literal
 
 from resolvekit.core.model.result import MatchClass
-from resolvekit.core.util.normalization import fold_for_match
+from resolvekit.core.util.normalization import fold_for_match, fold_with_offsets
 
 if TYPE_CHECKING:
     from resolvekit.core.model.entity import EntityRecord
-
-
-if TYPE_CHECKING:
     from resolvekit.core.model.generation import GenerationContext
+    from resolvekit.core.store.interface import EntityStore, SuggestEntity
 
 # ---------------------------------------------------------------------------
 # Policy constants
@@ -99,6 +98,9 @@ _NAME_KIND_RANK: Final[dict[str, int]] = {
 }
 _NAME_KIND_RANK_DEFAULT: Final[int] = 3
 
+_WORD_BREAK: Final = re.compile(r"[\W_]+")
+_WORD: Final = re.compile(r"[^\W_]+")
+
 
 # ---------------------------------------------------------------------------
 # Working struct
@@ -115,8 +117,8 @@ class SuggestCandidate:
     Attributes:
         entity_id: Stable entity identifier.
         match_class: Best match class for this entity.
-        exact_match: True when the query equals the matched name in full
-            (``matched_value_norm == query_norm``).  Ranks ahead of
+        exact_match: True when the query equals the matched name in full,
+            ignoring case, accents and punctuation.  Ranks ahead of
             prominence so that an entity whose complete short name the user
             typed (e.g. "EU", "NATO") surfaces before longer-named entities
             that merely *start with* those letters.
@@ -132,6 +134,8 @@ class SuggestCandidate:
         entity_type: Entity type string (e.g. ``"geo.country"``).
         canonical_name: Best display name for this entity.
         matched_value: Original-cased matched name string.
+        _store: Store holding the entity, for the few callers that need the
+            full record.
     """
 
     entity_id: str
@@ -146,7 +150,12 @@ class SuggestCandidate:
     entity_type: str | None
     canonical_name: str | None
     matched_value: str
-    _record: EntityRecord | None = field(default=None, repr=False, compare=False)
+    _store: EntityStore | None = field(default=None, repr=False, compare=False)
+
+    @property
+    def _record(self) -> EntityRecord | None:
+        """The full record, read on demand because ranking does not need it."""
+        return self._store.get_entity(self.entity_id) if self._store else None
 
 
 # ---------------------------------------------------------------------------
@@ -154,19 +163,90 @@ class SuggestCandidate:
 # ---------------------------------------------------------------------------
 
 
-def name_match(value_norm: str, folded_query: str) -> tuple[MatchClass, bool] | None:
-    """Classify a literal match against the name that supplied the evidence."""
-    folded = fold_for_match(value_norm)
-    if folded.startswith(folded_query):
-        return MatchClass.EXACT_PREFIX, folded == folded_query
-    for match in re.finditer(re.escape(folded_query), folded):
-        if not folded[match.start() - 1].isalnum():
-            end = match.end()
-            if end < len(folded) and folded[end].isalnum():
-                return MatchClass.TOKEN_PREFIX, False
-    if folded_query in folded:
+@lru_cache(maxsize=16_384)
+def match_text(text: str) -> str:
+    """Fold *text* and put one space between words, as the FTS tokenizer splits them.
+
+    "St. Louis" and "st louis" compare equal, as do "Guinea-Bissau" and
+    "guinea bissau". Cached because successive keystrokes read the same names.
+    """
+    folded = text.casefold() if text.isascii() else fold_for_match(text)
+    return _WORD_BREAK.sub(" ", folded).strip()
+
+
+def match_text_with_offsets(text: str) -> tuple[str, list[int]]:
+    """Return ``match_text(text)`` and each character's code-point index in *text*."""
+    folded, offsets = fold_with_offsets(text)
+    chars: list[str] = []
+    kept: list[int] = []
+    for word in _WORD.finditer(folded):
+        if chars:
+            chars.append(" ")
+            kept.append(offsets[word.start() - 1])
+        chars.extend(word.group())
+        kept.extend(offsets[word.start() : word.end()])
+    return "".join(chars), kept
+
+
+def name_match(value_norm: str, query_text: str) -> tuple[MatchClass, bool] | None:
+    """Classify a literal match against the name that supplied the evidence.
+
+    Args:
+        value_norm: Normalized name.
+        query_text: Query already passed through ``match_text``.
+
+    Returns:
+        The match class and whether the query is the whole name, or ``None``.
+    """
+    if not query_text:
+        return None
+    text = match_text(value_norm)
+    if text.startswith(query_text):
+        return MatchClass.EXACT_PREFIX, text == query_text
+    if f" {query_text}" in text:
+        return MatchClass.TOKEN_PREFIX, False
+    if query_text in text:
         return MatchClass.INFIX, False
     return None
+
+
+def lexical_candidate(
+    entity_id: str,
+    entity: SuggestEntity,
+    query_text: str,
+    *,
+    pack_id: str | None,
+    store: EntityStore,
+) -> SuggestCandidate | None:
+    """Return a candidate for the entity's best literal match, or ``None``."""
+    best: tuple[tuple[int, bool, int, int], MatchClass, NameRow] | None = None
+    for row in entity.names:
+        match = name_match(row[0], query_text)
+        if match is None:
+            continue
+        match_class, exact = match
+        kind_rank = name_kind_rank(row[2], is_preferred=row[3])
+        key = (MATCH_CLASS_RANK[match_class], not exact, kind_rank, len(row[0]))
+        if best is None or key < best[0]:
+            best = key, match_class, row
+    if best is None:
+        return None
+    (_, inexact, kind_rank, _), match_class, row = best
+    return SuggestCandidate(
+        entity_id=entity_id,
+        match_class=match_class,
+        exact_match=not inexact,
+        typo_count=0,
+        prominence=entity.prominence,
+        name_kind_rank=kind_rank,
+        matched_value_norm=row[0],
+        match_score=None,
+        pack_id=pack_id,
+        entity_type=entity.entity_type,
+        canonical_name=entity.canonical_name,
+        matched_value=row[4],
+        _store=store,
+    )
 
 
 def sort_key(
@@ -210,6 +290,7 @@ def sort_key(
 # ---------------------------------------------------------------------------
 
 
+@lru_cache(maxsize=256)
 def ranking_quality(entity_type: str | None) -> Literal["ranked", "unranked"]:
     """Return ``"ranked"`` when the entity_type belongs to a tier with live prominence.
 

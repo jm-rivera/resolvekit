@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from resolvekit.core.api.query.context import _normalize_domain
+from resolvekit.core.engine.enrichment import derive_parent_context
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from resolvekit.core.api.query.prepare import QueryPreparer
     from resolvekit.core.engine.interfaces import ResolverBackend
     from resolvekit.core.model import (
@@ -40,27 +43,33 @@ def ranked_search(
         query, ctx = preparer.prepare_query(text, context, _normalize_domain(domain))
     except NormalizationError:
         return []
-    if isinstance(runner, (PipelineRunner, MultiPackRunner)):
-        if isinstance(runner, MultiPackRunner):
-            details = runner.resolve_detailed(
-                query, ctx, _ranked=True, _allowed=allowed_identities
+    details = None
+    # A subclass that overrides ``resolve_detailed`` knows only its public signature.
+    if (
+        isinstance(runner, MultiPackRunner)
+        and type(runner).resolve_detailed is MultiPackRunner.resolve_detailed
+    ):
+        details = runner.resolve_detailed(
+            query, ctx, _ranked=True, _allowed=allowed_identities
+        )
+    elif (
+        isinstance(runner, PipelineRunner)
+        and type(runner).resolve_detailed is PipelineRunner.resolve_detailed
+    ):
+        allowed = (
+            None
+            if allowed_identities is None
+            else frozenset(
+                entity_id
+                for pack_id, entity_id in allowed_identities
+                if pack_id is None or pack_id == runner.lookup_pack_id()
             )
-        else:
-            allowed = (
-                None
-                if allowed_identities is None
-                else frozenset(
-                    entity_id
-                    for pack_id, entity_id in allowed_identities
-                    if pack_id is None or pack_id == runner.lookup_pack_id()
-                )
-            )
-            details = runner.resolve_detailed(
-                query, ctx, _ranked=True, _allowed=allowed
-            )
+        )
+        details = runner.resolve_detailed(query, ctx, _ranked=True, _allowed=allowed)
+    if details is not None:
         candidates = (details.candidates or [])[:top_k]
         # Snap needs only the candidate identity and score until it pivots a
-        # winner. Diagnostics also displays names and types.
+        # winner. Diagnostics also displays names, types and parents.
         records = (
             _ranked_records(candidates, runner) if allowed_identities is None else {}
         )
@@ -76,15 +85,27 @@ def ranked_search(
     details = runner.resolve_detailed(query, ctx)
     summaries = list(details.result.candidates)
     seen = {summary.entity_id for summary in summaries}
-    for candidate in details.candidates or ():
-        if candidate.entity_id not in seen:
-            summaries.append(
-                _enrich_summary(
-                    build_candidate_summary(candidate),
-                    details.pack_id or runner.lookup_pack_id(),
-                    runner.get_entity(candidate.entity_id),
-                )
+    extras = [c for c in details.candidates or () if c.entity_id not in seen]
+    if isinstance(runner, (PipelineRunner, MultiPackRunner)):
+        records = _ranked_records(extras, runner)
+        summaries.extend(
+            _enrich_summary(
+                build_candidate_summary(candidate),
+                candidate._origin_pack_id or details.pack_id or runner.lookup_pack_id(),
+                records.get((candidate._origin_pack_id, candidate.entity_id)),
             )
+            for candidate in extras
+        )
+    else:
+        pack_id = details.pack_id or runner.lookup_pack_id()
+        summaries.extend(
+            _enrich_summary(
+                build_candidate_summary(candidate),
+                pack_id,
+                _hit_record(candidate.entity_id, runner.get_entity),
+            )
+            for candidate in extras
+        )
     if allowed_identities is not None:
         summaries = [
             summary
@@ -95,40 +116,61 @@ def ranked_search(
     return summaries[:top_k]
 
 
+class _HitRecord(NamedTuple):
+    entity: EntityRecord
+    parent_name: str | None
+    parent_country: str | None
+
+
+def _hit_record(
+    entity_id: str, get_entity: Callable[[str], EntityRecord | None]
+) -> _HitRecord | None:
+    entity = get_entity(entity_id)
+    if entity is None:
+        return None
+    return _HitRecord(entity, *derive_parent_context(entity, get_entity))
+
+
 def _ranked_records(
     candidates: list[Candidate],
     runner: ResolverBackend,
-) -> dict[tuple[str | None, str], EntityRecord]:
+) -> dict[tuple[str | None, str], _HitRecord]:
     ids_by_pack: dict[str | None, list[str]] = defaultdict(list)
     for candidate in candidates:
         ids_by_pack[candidate._origin_pack_id].append(candidate.entity_id)
-    records: dict[tuple[str | None, str], EntityRecord] = {}
+    records: dict[tuple[str | None, str], _HitRecord] = {}
     for pack, ids in ids_by_pack.items():
         if pack is None:
-            found = runner.bulk_get_entities(ids)
+            source = runner
         elif pack in runner.available_packs:
             try:
-                store = runner.store_for_domain(pack)
+                source = runner.store_for_domain(pack)
             except ValueError:
                 continue
-            found = store.bulk_get_entities(ids)
         else:
             continue
-        records.update(
-            {(pack, entity_id): record for entity_id, record in found.items()}
-        )
+        for entity_id, entity in source.bulk_get_entities(ids).items():
+            records[(pack, entity_id)] = _HitRecord(
+                entity, *derive_parent_context(entity, source.get_entity)
+            )
     return records
 
 
 def _enrich_summary(
     summary: CandidateSummary,
     pack_id: str | None,
-    entity: EntityRecord | None,
+    record: _HitRecord | None,
 ) -> CandidateSummary:
-    return summary.model_copy(
+    enriched = summary.model_copy(
         update={
-            "canonical_name": entity.canonical_name if entity else None,
-            "entity_type": entity.entity_type if entity else None,
+            "canonical_name": record.entity.canonical_name if record else None,
+            "entity_type": record.entity.entity_type if record else None,
             "pack_id": pack_id,
+            "parent_name": record.parent_name if record else None,
+            "parent_country": record.parent_country if record else None,
         }
     )
+    # Copying drops state held outside the model's fields.
+    if summary._is_spelling_correction:
+        enriched._mark_spelling_correction()
+    return enriched

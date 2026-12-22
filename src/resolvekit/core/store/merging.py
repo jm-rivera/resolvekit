@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, TypeVar
 
 from resolvekit.core.merge import EntityMerger
 from resolvekit.core.model import EntityRecord
-from resolvekit.core.store.interface import EntityStore
+from resolvekit.core.store.interface import EntityStore, SuggestEntity
 from resolvekit.core.store.sqlite import SQLiteEntityStore
 
 if TYPE_CHECKING:
@@ -374,6 +374,27 @@ class MergingCompositeStore(EntityStore):
             if merged is not None:
                 result[eid] = merged
 
+        return result
+
+    def _suggest_entities(
+        self, entity_ids: list[str], query_norm: str | None = None
+    ) -> dict[str, SuggestEntity]:
+        """Read narrow rows, merging full records only where stores overlap."""
+        result: dict[str, SuggestEntity] = {}
+        shared: list[str] = []
+        for i, store in enumerate(self._stores):
+            visible = [
+                eid for eid in entity_ids if not self._is_overlay_blocked(i, eid)
+            ]
+            for eid, entity in store._suggest_entities(visible, query_norm).items():
+                if eid in result:
+                    shared.append(eid)
+                else:
+                    result[eid] = entity
+        if shared:
+            result.update(
+                super()._suggest_entities(list(dict.fromkeys(shared)), query_norm)
+            )
         return result
 
     def _merge_ids_indexed(

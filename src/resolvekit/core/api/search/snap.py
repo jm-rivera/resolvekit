@@ -9,18 +9,33 @@ and :meth:`Resolver.snap`; both delegate here.
 
 from __future__ import annotations
 
+import sys
 from typing import TYPE_CHECKING, Any
 
 from resolvekit.core.api.output_spec import UNSET, apply_output
 from resolvekit.core.api.query.context import _normalize_domain
 from resolvekit.core.errors import _resolution_error
-from resolvekit.core.model import ResolutionStatus
+from resolvekit.core.model import MatchTier, ResolutionStatus
 from resolvekit.core.model.entity_attributes import dispatch_pivot
 
 if TYPE_CHECKING:
     from resolvekit.core.api.output_spec import OutputSpec
     from resolvekit.core.api.resolver import Resolver
-    from resolvekit.core.model import EntityRecord, ResolutionContext
+    from resolvekit.core.model import (
+        CandidateSummary,
+        EntityRecord,
+        ResolutionContext,
+    )
+
+# The default ``max_distance``. A caller who passes a larger one has asked for
+# loose matches, so only the confidence floor applies.
+_DEFAULT_MAX_DISTANCE = 0.5
+
+# "republic" is 0.73 similar to "czech republic"; "amber trail" is 0.88 similar
+# to "amber trail 74".
+_MIN_NAME_SIMILARITY = 0.75
+
+_EXACT_TIERS = frozenset({MatchTier.EXACT_CODE, MatchTier.EXACT_NAME})
 
 
 def _entity_for_hit(
@@ -81,6 +96,69 @@ def _candidate_identity(
     return None
 
 
+def _has_similar_name(resolver: Resolver, query: str, hit: CandidateSummary) -> bool:
+    """Return whether any name of *hit* is close to the whole query."""
+    from rapidfuzz import fuzz, process, utils
+
+    entity = _entity_for_hit(resolver, hit.entity_id, hit.pack_id)
+    if entity is None:
+        return False
+    # Packs normalize the output of the resolver's own normalizer.
+    prepared = resolver._normalize(query).normalized
+    query_norm = resolver._normalize(prepared, hit.pack_id).normalized
+    names = {entity.canonical_name_norm, *(name.value_norm for name in entity.names)}
+    return (
+        process.extractOne(
+            query_norm,
+            names,
+            scorer=fuzz.token_sort_ratio,
+            processor=utils.default_process,
+            score_cutoff=100 * _MIN_NAME_SIMILARITY,
+        )
+        is not None
+    )
+
+
+def _is_exact(hit: CandidateSummary) -> bool:
+    return hit.match_tier in _EXACT_TIERS and not hit._is_spelling_correction
+
+
+def _is_candidate(
+    hit: CandidateSummary, candidates: frozenset[tuple[str | None, str]]
+) -> bool:
+    return not candidates.isdisjoint(
+        {(hit.pack_id, hit.entity_id), (None, hit.entity_id)}
+    )
+
+
+def _is_plausible(
+    resolver: Resolver,
+    query: str,
+    hit: CandidateSummary,
+    *,
+    unrestricted: list[CandidateSummary],
+    candidates: frozenset[tuple[str | None, str]],
+) -> bool:
+    """Judge an inexact hit against the search without the candidate restriction.
+
+    Confidence reflects rank among the candidates, so a lone candidate scores
+    well on one shared word. The query must not name another entity exactly,
+    and must resemble the hit's name or lead to it in an ordinary search.
+    """
+    from resolvekit.core.engine.multi_runner import MAX_CANDIDATES_PER_PACK
+
+    if any(
+        _is_exact(other) and not _is_candidate(other, candidates)
+        for other in unrestricted
+    ):
+        return False
+    same_pack = [other for other in unrestricted if other.pack_id == hit.pack_id]
+    preview = same_pack[:MAX_CANDIDATES_PER_PACK]
+    return any(
+        other.entity_id == hit.entity_id for other in preview
+    ) or _has_similar_name(resolver, query, hit)
+
+
 def _snap_dispatch(
     *,
     resolver: Resolver,
@@ -108,6 +186,8 @@ def _snap_dispatch(
         candidates: Entity IDs or free-text labels to constrain the match to.
             Labels are resolved to entity IDs; unresolvable labels are skipped.
         max_distance: Confidence floor; below this threshold returns ``None``.
+            Up to the default, an inexact match must also pass
+            :func:`_is_plausible`.
         to: Explicit pivot target.  Defaults to ``UNSET``; callers that pass
             ``None`` explicitly force entity_id (pre-spec behavior).
         domain: Optional domain filter.
@@ -134,28 +214,42 @@ def _snap_dispatch(
     min_confidence = 1.0 - max_distance
 
     # Use the search path to get ranked candidates without a hard decision cut-off.
-    all_candidates = resolver._search_internal(
+    ranked = resolver._search_internal(
         query,
-        top_k=1,
+        # A rejected leader must not hide the next candidate. An ID can match
+        # once per pack.
+        top_k=len(candidate_set) * max(1, len(resolver._runner.available_packs)),
         domain=domain,
         context=context,
         allowed_identities=candidate_set,
     )
-
     best = None
-    best_confidence: float = -1.0
-    for c in all_candidates:
-        if (c.pack_id, c.entity_id) not in candidate_set and (
-            None,
-            c.entity_id,
-        ) not in candidate_set:
+    unrestricted: list[CandidateSummary] | None = None
+    for hit in ranked:
+        if not _is_candidate(hit, candidate_set):
             continue
-        conf = c.confidence if c.confidence is not None else 0.0
-        if conf < min_confidence:
+        if (hit.confidence or 0.0) < min_confidence:
             continue
-        if conf > best_confidence:
-            best = c
-            best_confidence = conf
+        # A backend outside the package may not report a tier.
+        if (
+            max_distance <= _DEFAULT_MAX_DISTANCE
+            and hit.match_tier is not None
+            and not _is_exact(hit)
+        ):
+            if unrestricted is None:
+                unrestricted = resolver._search_internal(
+                    query, top_k=sys.maxsize, domain=domain, context=context
+                )
+            if not _is_plausible(
+                resolver,
+                query,
+                hit,
+                unrestricted=unrestricted,
+                candidates=candidate_set,
+            ):
+                continue
+        best = hit
+        break
 
     if best is None:
         return None

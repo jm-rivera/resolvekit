@@ -42,6 +42,62 @@ PARENT_RELATION_TYPES = frozenset(
 )
 
 
+def derive_parent_context(
+    entity: EntityRecord,
+    get_entity: Callable[[str], EntityRecord | None] | None,
+) -> tuple[str | None, str | None]:
+    """Derive the ``(parent_name, parent_country)`` that tells namesakes apart.
+
+    Follows relations through *get_entity* only when the entity carries no
+    country of its own.
+    """
+    # Country: if the entity itself carries an ISO alpha-2 code it IS the
+    # country-level entity (country records have iso2; cities/regions do not —
+    # their country affiliation lives in a 'country_code' attribute instead).
+    # Fall back to the attribute, then to relation traversal below.
+    #
+    # Normalize subdivision codes (e.g. "US-VT") to their country prefix
+    # ("US") — data-derived check only (string shape), no domain strings.
+    if entity.iso2 is not None:
+        raw = entity.iso2
+        parent_country: str | None = raw.split("-", 1)[0] if "-" in raw else raw
+    else:
+        attr_val = entity.attributes.get("country_code")
+        if isinstance(attr_val, str):
+            parent_country = attr_val.split("-", 1)[0] if "-" in attr_val else attr_val
+        else:
+            parent_country = None
+    parent_name: str | None = None
+
+    if parent_country is None and get_entity is not None:
+        # Follow the first contained_in / part_of relation to a country parent.
+        for relation in entity.relations:
+            if relation.relation_type not in PARENT_RELATION_TYPES:
+                continue
+            parent_entity = get_entity(relation.target_id)
+            if parent_entity is None:
+                continue
+            iso2 = parent_entity.iso2
+            if iso2 is not None:
+                raw = iso2
+                parent_country = raw.split("-", 1)[0] if "-" in raw else raw
+                parent_name = parent_entity.canonical_name
+                break
+            # Not a country itself; keep looking one more level (city → region → country)
+            for rel2 in parent_entity.relations:
+                if rel2.relation_type not in PARENT_RELATION_TYPES:
+                    continue
+                grandparent = get_entity(rel2.target_id)
+                if grandparent is not None and grandparent.iso2 is not None:
+                    raw = grandparent.iso2
+                    parent_country = raw.split("-", 1)[0] if "-" in raw else raw
+                    parent_name = parent_entity.canonical_name
+                    break
+            if parent_country is not None:
+                break
+    return parent_name, parent_country
+
+
 class ResultEnricher:
     """Attaches user-facing metadata to a raw pipeline result.
 
@@ -269,67 +325,14 @@ class ResultEnricher:
         """Derive (parent_name, parent_country) for each candidate in *summaries*.
 
         Only called for AMBIGUOUS results (top-3 candidates), so extra point
-        reads here are on the cold path.  Returns a mapping from entity_id to a
-        ``(parent_name, parent_country)`` pair; absent entities produce
-        ``(None, None)``.
+        reads here are on the cold path.  Absent entities are omitted.
         """
-        result: dict[str, tuple[str | None, str | None]] = {}
-        store = self._store
-        for summary in summaries:
-            entity = entities.get(summary.entity_id)
-            if entity is None:
-                result[summary.entity_id] = (None, None)
-                continue
-
-            # Country: if the entity itself carries an ISO alpha-2 code it IS the
-            # country-level entity (country records have iso2; cities/regions do not —
-            # their country affiliation lives in a 'country_code' attribute instead).
-            # Fall back to the attribute, then to relation traversal below.
-            #
-            # Normalize subdivision codes (e.g. "US-VT") to their country prefix
-            # ("US") — data-derived check only (string shape), no domain strings.
-            if entity.iso2 is not None:
-                raw = entity.iso2
-                parent_country: str | None = raw.split("-", 1)[0] if "-" in raw else raw
-            else:
-                attr_val = entity.attributes.get("country_code")
-                if isinstance(attr_val, str):
-                    parent_country = (
-                        attr_val.split("-", 1)[0] if "-" in attr_val else attr_val
-                    )
-                else:
-                    parent_country = None
-            parent_name: str | None = None
-
-            if parent_country is None and store is not None:
-                # Follow the first contained_in / part_of relation to a country parent.
-                for relation in entity.relations:
-                    if relation.relation_type not in PARENT_RELATION_TYPES:
-                        continue
-                    parent_entity = store.get_entity(relation.target_id)
-                    if parent_entity is None:
-                        continue
-                    iso2 = parent_entity.iso2
-                    if iso2 is not None:
-                        raw = iso2
-                        parent_country = raw.split("-", 1)[0] if "-" in raw else raw
-                        parent_name = parent_entity.canonical_name
-                        break
-                    # Not a country itself; keep looking one more level (city → region → country)
-                    for rel2 in parent_entity.relations:
-                        if rel2.relation_type not in PARENT_RELATION_TYPES:
-                            continue
-                        grandparent = store.get_entity(rel2.target_id)
-                        if grandparent is not None and grandparent.iso2 is not None:
-                            raw = grandparent.iso2
-                            parent_country = raw.split("-", 1)[0] if "-" in raw else raw
-                            parent_name = parent_entity.canonical_name
-                            break
-                    if parent_country is not None:
-                        break
-
-            result[summary.entity_id] = (parent_name, parent_country)
-        return result
+        get_entity = self._store.get_entity if self._store is not None else None
+        return {
+            summary.entity_id: derive_parent_context(entity, get_entity)
+            for summary in summaries
+            if (entity := entities.get(summary.entity_id)) is not None
+        }
 
     def _derive_result_match_tier(
         self,
