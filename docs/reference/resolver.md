@@ -139,14 +139,14 @@ The four data-loading constructors accept these keyword arguments. With `from_sp
 | `cache_size` | `int` | `1024` | LRU result cache entries. `0` disables the cache. |
 | `capabilities` | `Sequence[Capability]` | Pack defaults | Select matching and decision behavior. See [Configure matching](../how-to/configure-matching.md). |
 | `confidence_threshold` | `float \| None` | `None` | Deprecated scalar threshold. Use a `ConfidenceThreshold` capability for new selections. |
-| `default_timeout` | `float | None` | `None` | Default per-call timeout in seconds. `None` means no limit. |
+| `default_timeout` | `float | None` | `None` | Default per-call timeout in seconds. `None` means no limit. Zero, negative, infinite and NaN values raise `ValueError` when the resolver is built. `parse()` and `parse_bulk()` do not use it. |
 | `sentinel_blocklist` | `SentinelBlocklist | None` | `DEFAULT_BLOCKLIST` | Junk-input blocklist. `None` disables it. |
 | `default_to` | `str | list[str] | None` | `None` | Default output code system or name variant applied to every `resolve()`, `bulk()`, and `snap()` call. A string (`"iso3"`) or a list for a fallback chain (`["iso3", "name"]`). `None` = return raw `ResolutionResult` (default behavior). |
 | `on_missing` | `Literal["raise", "null", "auto"]` | `"auto"` | Miss policy when the default output chain has no value for a resolved entity. `"auto"` = raise for scalar `resolve()`/`snap()`, null + `UserWarning` for `bulk()`; `"raise"` = always raise `OutputMissingError`; `"null"` = always return `None`. |
 | `warm` | `bool` | `True` | Start a background daemon thread during construction that pre-builds all lazily-constructed indexes (the SymSpell typo index). `False` keeps construction fully lazy; the index builds on the first query that reaches the fuzzy tier. See [`Resolver.warm()`](#resolverwarm). |
 
 !!! warning "Heads up"
-    Use one `Resolver` per worker thread for concurrent workloads. The query cache preserves case, whitespace, context, domain and any explicit input system. Raw and projected outputs reuse a decision. A request for an entity attaches a record after that lookup. Timed calls, detailed diagnostics and queries longer than `max_query_length` bypass the decision cache. Errors and unranked exact-code collisions are never stored.
+    Use one `Resolver` per worker thread for concurrent workloads. The query cache preserves case, whitespace, context, domain and any explicit input system. Raw and projected outputs reuse a decision. A request for an entity attaches a record after that lookup. A timed call can reuse a stored decision, and stores its own only if it finishes in time. Detailed diagnostics and queries longer than `max_query_length` bypass the decision cache. Errors and unranked exact-code collisions are never stored.
 
     ```python
     # ✅ One resolver per worker
@@ -410,7 +410,7 @@ Returns a ranked typeahead suggestion list for `prefix`. Built for per-keystroke
 - **`context`** (`ResolutionContext | None`, default: `None`) — Accepted but ignored in this cut; reserved for future caller hints.
 - **`to`** (`str | list[str] | None`, default: `None`) — Output code system or name variant for the `display` field, same grammar as `resolve(to=...)` and [`Resolver.to()`](#resolver-to) (`"iso3"`, `"name:fr"`). Overrides any configured `default_to` for this call. `None` renders `display` from the `canonical_name`. Output misses are coerced to `None` (`on_missing="null"`) and never raised, even on a resolver built with `on_missing="raise"`.
 - **`fuzzy`** (`"auto" | "always" | "never"`, default: `"auto"`) — Fuzzy-matching policy. `"auto"` runs fuzzy on tiers with at most 25,000 eligible names, excluding the denylisted `geo.city` and `geo.admin2`–`geo.admin5` (those still get exact/prefix matching). `"always"` forces fuzzy regardless of the gate. `"never"` does prefix/infix only.
-- **`timeout`** (`float | None`, default: `None`) — Per-call time budget in seconds. Exceeding it returns partial results rather than raising. `None` = no limit.
+- **`timeout`** (`float | None`, default: `None`) — Per-call time budget in seconds. Exceeding it returns partial results rather than raising, and `0` returns `[]`. `None` = the resolver's `default_timeout`, if set. Negative, infinite and NaN values raise `ValueError`.
 
 **Returns** — `list[SuggestionResult]`, sorted best-first (see [`SuggestionResult`](api.md#suggestionresult)), length at most `top_k`. Never a verdict; an empty list means no suggestions.
 

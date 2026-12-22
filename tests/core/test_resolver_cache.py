@@ -6,6 +6,7 @@ modules.
 
 from __future__ import annotations
 
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from threading import Event
@@ -268,14 +269,33 @@ class TestCacheOn:
         assert backend.call_count == 1
         assert resolver.diagnostics.cache.info() == CacheInfo(1, 1, 128, 1)
 
-    def test_timeout_bypasses_cache(self) -> None:
+    def test_timed_calls_share_the_cache(self) -> None:
         resolver, backend = _make_resolver(cache_size=128)
         resolver.resolve("hello", timeout=10.0)
         resolver.resolve("hello", timeout=10.0)
-        assert backend.call_count == 2
+        resolver.resolve("hello")
+        assert backend.call_count == 1
+        assert resolver.diagnostics.cache.info() == CacheInfo(2, 1, 128, 1)
+
+    def test_late_decision_is_not_stored(self, monkeypatch) -> None:
+        resolver, backend = _make_resolver(cache_size=128)
+        decide = backend.resolve
+
+        def late(*args, **kwargs):
+            result = decide(*args, **kwargs)
+            time.sleep(0.02)
+            return result
+
+        with monkeypatch.context() as patched:
+            patched.setattr(backend, "resolve", late)
+            timed = resolver.resolve("hello", timeout=0.01, as_result=True)
+        assert timed.reasons == (ReasonCode.TIMEOUT,)
         info = resolver.diagnostics.cache.info()
         assert info is not None
-        assert info.misses == 0
+        assert info.currsize == 0
+        untimed = resolver.resolve("hello", as_result=True)
+        assert untimed.status is ResolutionStatus.NO_MATCH
+        assert backend.call_count == 2
 
     def test_maxsize_reflected_in_cache_info(self) -> None:
         resolver, _ = _make_resolver(cache_size=42)

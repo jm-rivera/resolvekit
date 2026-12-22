@@ -79,7 +79,11 @@ from resolvekit.core.api.resolver_spec import (
     ResolverSpec,
 )
 from resolvekit.core.api.search.suggest import SuggestFlow
-from resolvekit.core.catalogue.options import MatchingOptions, OpenOptions
+from resolvekit.core.catalogue.options import (
+    MatchingOptions,
+    OpenOptions,
+    check_timeout,
+)
 from resolvekit.core.catalogue.options import (
     ResolverLoadOptions as _ResolverLoadOptions,
 )
@@ -322,6 +326,8 @@ class Resolver:
                 pre-built stores).
             default_timeout: Default per-call timeout in seconds.  Per-call
                 ``timeout=`` overrides this value.  ``None`` means no limit.
+                Any other value must be positive and finite.
+                ``parse()`` and ``parse_bulk()`` do not use it.
             confidence_threshold: Override the minimum calibrated score required
                 to resolve a query.  The default (``None``) uses each pack's
                 built-in threshold (0.70 with calibration, higher for heuristic
@@ -391,7 +397,6 @@ class Resolver:
             tuple(pack for packs in self._loaded_modules.values() for pack in packs),
             tuple(self._loaded_overlays),
         )
-        self._default_timeout = default_timeout
         self._sentinel_blocklist = sentinel_blocklist
         self._options = OpenOptions(
             routing_mode=routing_mode or RoutingMode.AUTO,
@@ -409,6 +414,7 @@ class Resolver:
             warm=warm,
             confidence_threshold=confidence_threshold,
         )
+        self._default_timeout = self._options.default_timeout
         # Apply confidence_threshold override to all loaded pack decision policies.
         if confidence_threshold is not None:
             self._apply_confidence_threshold_override(confidence_threshold)
@@ -658,7 +664,8 @@ class Resolver:
             normalized_domain=normalized_domain,
             context=context,
             include_entity=False,
-            timeout=self._lookup_timeout(timeout),
+            # An infinite budget overrides the default timeout.
+            timeout=None if timeout == math.inf else self._lookup_timeout(timeout),
         )
 
     def _resolve_one(
@@ -1738,14 +1745,9 @@ class Resolver:
         return domains
 
     def _lookup_timeout(self, timeout: float | None) -> float | None:
-        effective = timeout if timeout is not None else self._default_timeout
-        if effective is not None and (
-            isinstance(effective, bool)
-            or not isinstance(effective, (int, float))
-            or not math.isfinite(effective)
-            or effective <= 0
-        ):
-            raise ValueError("timeout must be positive")
+        effective = (
+            check_timeout(timeout) if timeout is not None else self._default_timeout
+        )
         # Budgets below one nanosecond have already elapsed by the time
         # a query can run. Coarse clocks may otherwise report the same tick.
         if effective is not None and effective < 1e-9:
@@ -2327,7 +2329,8 @@ class Resolver:
                 ``"always"`` — force fuzzy regardless (caller accepts noise).
                 ``"never"`` — exact prefix / infix only.
             timeout: Per-call time budget in seconds.  Exceeding it returns
-                partial results rather than raising.
+                partial results rather than raising, and ``0`` returns ``[]``.
+                ``None`` falls back to the resolver's ``default_timeout``.
 
         Returns:
             ``list[SuggestionResult]``, sorted by match quality (best first),
@@ -2371,7 +2374,9 @@ class Resolver:
             # is collecting evidence for a different query.
             token = retrieval_failures.set(())
             try:
-                deadline = self._deadline(timeout)
+                # A typeahead passes 0 once its own budget is spent.
+                spent = timeout == 0 and not isinstance(timeout, bool)
+                deadline = time.monotonic() if spent else self._deadline(timeout)
                 try:
                     prepared = coerce_context(context, resolver=self, deadline=deadline)
                 except TimeoutError:
@@ -2505,7 +2510,9 @@ class Resolver:
                 surfaced with ``status=NO_MATCH``; when ``False`` they are
                 dropped (not included in ``entities`` or ``dropped_spans``).
             timeout: Soft budget in seconds, checked between packs and spans.
-                Completed spans are retained. Individual reads may overrun.
+                Completed spans are kept and ``ParseResult.timed_out`` is set.
+                Individual reads may overrun. ``None`` means no limit, whatever
+                the resolver's ``default_timeout``.
 
         Returns:
             :class:`~resolvekit.core.parse.result.ParseResult` with
@@ -2545,7 +2552,9 @@ class Resolver:
     ) -> tuple["ParseResult", ResolutionContext | None]:
         """Return the document and its prepared context under the same admission."""
         with Operation(self):
-            deadline = self._deadline(timeout)
+            # default_timeout is a per-lookup budget. One document or column
+            # holds many lookups, so only an explicit timeout can cut it short.
+            deadline = self._deadline(timeout) if timeout is not None else None
             from resolvekit.core.api._pivot import apply_to_pivot
             from resolvekit.core.parse.engine import parse_documents
             from resolvekit.core.parse.result import ParseResult
@@ -2553,7 +2562,11 @@ class Resolver:
             _validate_confidence_threshold(confidence_threshold)
             self._validate_parse_domain(domain)
             try:
-                context = coerce_context(context, resolver=self, deadline=deadline)
+                context = coerce_context(
+                    context,
+                    resolver=self,
+                    deadline=math.inf if deadline is None else deadline,
+                )
             except TimeoutError:
                 return ParseResult(
                     entities=[],
@@ -2641,7 +2654,10 @@ class Resolver:
                 each pack's built-in threshold.
             include_nil: Surface detected-but-below-threshold spans when ``True``.
             timeout: Soft budget in seconds shared across all rows. Completed
-                spans are retained. Individual reads may overrun.
+                spans are kept and ``ParseResult.timed_out`` is set, in which
+                case later rows may be missing. Individual reads may overrun.
+                ``None`` means no limit, whatever the resolver's
+                ``default_timeout``.
 
         Returns:
             :class:`~resolvekit.core.parse.result.ParseResult` with all rows

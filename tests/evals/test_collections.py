@@ -192,10 +192,11 @@ def test_calibration_only_covers_actual_calibrator_outputs():
         scorer._calibrator = PlattCalibrator(
             a=0.0, b=-1.3862943611198906, domain="custom", fit_n_samples=10
         )
+        resolver.diagnostics.cache.clear()
         calibrated = Dataset(
             cases=[
-                Case("Aster Boats", expected=ASTER, timeout=1),
-                Case("Tern Tools", expected=ASTER, timeout=1),
+                Case("Aster Boats", expected=ASTER),
+                Case("Tern Tools", expected=ASTER),
                 Case("777", from_system="reg", expected=ASTER),
             ]
         ).evaluate(resolver)
@@ -385,6 +386,46 @@ def test_completed_parse_over_budget_keeps_links_and_records_latency(monkeypatch
     assert not observed.pack_failures
     with pytest.raises(IncompleteEvidenceError, match="latency budget"):
         report.assert_passed()
+
+
+def test_parse_with_a_failed_lookup_is_indeterminate(monkeypatch):
+    pytest.importorskip("ahocorasick_rs")
+    from resolvekit.core.engine.interfaces import _TIMEOUT_RESULT
+
+    with companies() as resolver:
+        monkeypatch.setattr(
+            resolver, "_resolve_one", lambda *_, **__: _TIMEOUT_RESULT.model_copy()
+        )
+        report = Dataset(
+            cases=[
+                ParseCase(
+                    "Aster Boats", expected=[Span(start=0, end=11, identity=ASTER)]
+                )
+            ]
+        ).evaluate(resolver)
+    row = report.rows[0]
+    assert row.passed is None
+    assert not row.observed.spans
+    assert row.observed.pack_failures == (("custom", ("timeout",)),)
+
+
+def test_parse_warm_up_ignores_the_default_timeout():
+    pytest.importorskip("ahocorasick_rs")
+    from resolvekit.core.parse import automaton
+
+    with companies(default_timeout=1e-13) as resolver:
+        automaton._AUTOMATON_CACHE.clear()
+        report = Dataset(
+            cases=[
+                ParseCase(
+                    "Aster Boats",
+                    expected=[Span(start=0, end=11, identity=ASTER)],
+                    timeout=60,
+                )
+            ]
+        ).evaluate(resolver)
+        assert len(automaton._AUTOMATON_CACHE) == 1
+    report.assert_passed()
 
 
 def test_nested_suggestion_isolates_context_and_retrieval_failures(monkeypatch):

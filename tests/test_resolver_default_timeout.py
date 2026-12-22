@@ -8,6 +8,9 @@ Verifies that:
 
 from __future__ import annotations
 
+import math
+from functools import partial
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
@@ -17,6 +20,8 @@ from resolvekit.core.api.resolver import Resolver
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+_COUNTRIES = Path(__file__).parents[1] / "src/resolvekit/_data/geo/countries"
 
 
 def _make_resolver(
@@ -46,10 +51,36 @@ def test_resolver_default_timeout_none_by_default() -> None:
     assert r._default_timeout is None
 
 
-def test_resolver_default_timeout_zero_not_stored() -> None:
-    """A zero default_timeout should still be stored (validation at call time)."""
-    r = _make_resolver(default_timeout=0.0)
-    assert r._default_timeout == 0.0
+@pytest.mark.parametrize("value", [math.inf, math.nan, 0.0, -1.0, True, "5"])
+@pytest.mark.parametrize(
+    "build",
+    [
+        _make_resolver,
+        partial(Resolver.auto, warm=False),
+        partial(Resolver.lite, warm=False),
+        partial(Resolver.from_modules, module_ids=["geo.countries"], warm=False),
+        partial(Resolver.from_datapacks, datapack_paths=[_COUNTRIES], warm=False),
+        partial(
+            Resolver.from_records, [{"name": "Amber Field"}], name="name", warm=False
+        ),
+    ],
+    ids=["init", "auto", "lite", "modules", "datapacks", "records"],
+)
+def test_unusable_default_timeout_is_rejected_when_built(build, value) -> None:
+    with pytest.raises(
+        ValueError, match="default_timeout must be a positive finite number"
+    ):
+        build(default_timeout=value)
+
+
+def test_unusable_default_timeout_is_rejected_by_a_spec() -> None:
+    with pytest.raises(ValueError, match="default_timeout"):
+        Resolver.from_spec({"source": "auto", "default_timeout": math.inf})
+
+
+def test_numpy_default_timeout_is_stored_as_a_float() -> None:
+    value = pytest.importorskip("numpy").float32(5)
+    assert type(_make_resolver(default_timeout=value)._default_timeout) is float
 
 
 # ---------------------------------------------------------------------------
@@ -123,15 +154,8 @@ def test_resolver_resolve_per_call_timeout_overrides_default() -> None:
 def test_resolver_resolve_negative_timeout_raises() -> None:
     """``resolve(timeout=-1)`` raises ``ValueError``."""
     r = _make_resolver()
-    with pytest.raises(ValueError, match="timeout must be positive"):
+    with pytest.raises(ValueError, match="timeout must be a positive finite number"):
         r.resolve("US", timeout=-1.0)
-
-
-def test_resolver_resolve_negative_default_timeout_raises() -> None:
-    """``resolve()`` with a negative default timeout raises ``ValueError``."""
-    r = _make_resolver(default_timeout=-1.0)
-    with pytest.raises(ValueError, match="timeout must be positive"):
-        r.resolve("US")
 
 
 # ---------------------------------------------------------------------------
