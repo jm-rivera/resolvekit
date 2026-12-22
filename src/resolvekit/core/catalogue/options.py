@@ -1,0 +1,85 @@
+"""Resolved construction settings shared by initial opens and catalogue peers."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Literal, TypedDict
+
+from resolvekit.core.util.normalization import TextNormalizer
+
+if TYPE_CHECKING:
+    from resolvekit.capabilities import Capability
+    from resolvekit.core.engine.router import RoutingMode
+    from resolvekit.core.explain.sink import TraceSink
+    from resolvekit.core.store.sqlite import SQLiteTuning
+    from resolvekit.core.util.sentinel import SentinelBlocklist
+
+
+class MatchingOptions(TypedDict, total=False):
+    capabilities: Sequence[Capability]
+    confidence_threshold: float | None
+
+
+class ResolverLoadOptions(MatchingOptions):
+    """Keyword arguments at the public factory dispatch boundary."""
+
+    routing_mode: RoutingMode
+    trace: bool | TraceSink
+    normalizer: TextNormalizer | None
+    max_query_length: int
+    cache_size: int
+    sqlite_tuning: SQLiteTuning | None
+    default_timeout: float | None
+    sentinel_blocklist: SentinelBlocklist | None
+    default_to: str | list[str] | None
+    on_missing: Literal["raise", "null", "auto"]
+    warm: bool
+
+
+@dataclass(frozen=True, slots=True)
+class OpenOptions:
+    """Own values across opens while preserving explicitly supplied collaborators."""
+
+    routing_mode: RoutingMode
+    trace: bool | TraceSink
+    normalizer: TextNormalizer | None
+    max_query_length: int
+    cache_size: int
+    sqlite_tuning: SQLiteTuning | None
+    default_timeout: float | None
+    sentinel_blocklist: SentinelBlocklist | None
+    default_to: str | tuple[str, ...] | None
+    on_missing: Literal["raise", "null", "auto"]
+    warm: bool
+    # None selects pack defaults. The confidence_threshold= argument is kept
+    # separate from declared capabilities.
+    capabilities: tuple[Capability, ...] | None = None
+    confidence_threshold: float | None = None
+
+    def factory_kwargs(self, *, reopening: bool = False) -> ResolverLoadOptions:
+        """Adapt back to the public API without sharing mutable defaults or caches."""
+        normalizer = self.normalizer
+        if reopening and type(normalizer) is TextNormalizer:
+            normalizer = TextNormalizer(normalizer._profile)
+        target = self.default_to
+        options = ResolverLoadOptions(
+            routing_mode=self.routing_mode,
+            trace=self.trace,
+            normalizer=normalizer,
+            max_query_length=self.max_query_length,
+            cache_size=self.cache_size,
+            sqlite_tuning=self.sqlite_tuning,
+            default_timeout=self.default_timeout,
+            sentinel_blocklist=self.sentinel_blocklist,
+            default_to=list(target) if isinstance(target, tuple) else target,
+            on_missing=self.on_missing,
+            warm=self.warm,
+        )
+        if self.capabilities is not None:
+            options["capabilities"] = self.capabilities
+        elif reopening or self.confidence_threshold is not None:
+            # A reopen passes None too, so a from_datapacks override cannot
+            # substitute its own default.
+            options["confidence_threshold"] = self.confidence_threshold
+        return options

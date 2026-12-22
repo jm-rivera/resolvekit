@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from contextlib import nullcontext
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from resolvekit.core.catalogue.identity import fingerprint, verify_registered_pack_types
@@ -13,16 +14,17 @@ from resolvekit.core.errors_base import FingerprintError
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from resolvekit.core.api.loading.selection import (
+    from resolvekit.core.api.resolver import Resolver
+    from resolvekit.core.catalogue.options import OpenOptions
+    from resolvekit.core.catalogue.selection import (
         CatalogueSelection,
         SharedDirectory,
     )
-    from resolvekit.core.api.resolver import Resolver, _ResolverLoadOptions
 
 
 def open_catalogue(
     cls: type[Resolver],
-    options: _ResolverLoadOptions,
+    options: OpenOptions,
     *,
     paths: list[Path],
     domains: Sequence[str],
@@ -40,8 +42,7 @@ def open_catalogue(
         original.assert_unchanged()
     if expected_id is not None:
         verify_registered_pack_types(domains)
-    cold = options.copy()
-    cold["warm"] = False
+    cold = replace(options, warm=False).factory_kwargs(reopening=True)
     with retained_inputs_only(cache) if cache is not None else nullcontext():
         child = cls.from_datapacks(
             datapack_paths=[*paths], domains=list(domains), **cold
@@ -49,7 +50,7 @@ def open_catalogue(
     return finish_open(
         child,
         directories,
-        warm=options["warm"],
+        warm=options.warm,
         original=original,
         expected_id=expected_id,
     )

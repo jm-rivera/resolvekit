@@ -7,12 +7,13 @@ import time
 import weakref
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import ExitStack
+from dataclasses import replace
 from datetime import date, datetime
 from functools import cached_property
 from inspect import getattr_static
 from pathlib import Path
 from types import EllipsisType
-from typing import TYPE_CHECKING, Any, Literal, TypedDict, cast, overload
+from typing import TYPE_CHECKING, Any, Literal, cast, overload
 
 if TYPE_CHECKING:
     from resolvekit.core.api.diagnostics import _DiagnosticsNamespace
@@ -52,10 +53,8 @@ from resolvekit.core.api.loading import (
     _build_resolver_from_paths,
     _resolve_requested_module_paths,
 )
-from resolvekit.core.api.loading.selection import CatalogueSelection, SharedDirectory
 from resolvekit.core.api.output_spec import (
     UNSET,
-    OnMissing,
     OutputSpec,
     _Unset,
     apply_resolved_output,
@@ -79,6 +78,11 @@ from resolvekit.core.api.resolver_spec import (
     ResolverSpec,
 )
 from resolvekit.core.api.search.suggest import SuggestFlow
+from resolvekit.core.catalogue.options import MatchingOptions, OpenOptions
+from resolvekit.core.catalogue.options import (
+    ResolverLoadOptions as _ResolverLoadOptions,
+)
+from resolvekit.core.catalogue.selection import CatalogueSelection, SharedDirectory
 from resolvekit.core.datapack import LoadedDataPack
 from resolvekit.core.engine import MultiPackRunner, PipelineResult, RoutingMode
 from resolvekit.core.engine.interfaces import _TIMEOUT_RESULT, ResolverBackend
@@ -221,15 +225,10 @@ if hasattr(os, "register_at_fork"):
     os.register_at_fork(after_in_child=_reset_resolvers_after_fork)
 
 
-class _MatchingOptions(TypedDict, total=False):
-    capabilities: Sequence[Capability]
-    confidence_threshold: float | None
-
-
 def _matching_options(
     capabilities: Sequence[Capability] | _Unset,
     threshold: float | None | _Unset,
-) -> _MatchingOptions:
+) -> MatchingOptions:
     """Freeze caller-owned sequences before discovery, row iteration or callbacks."""
     if not isinstance(capabilities, _Unset):
         if not isinstance(threshold, _Unset):
@@ -241,20 +240,6 @@ def _matching_options(
         _validate_confidence_threshold(threshold)
         return {"confidence_threshold": threshold}
     return {"confidence_threshold": None}
-
-
-class _ResolverLoadOptions(_MatchingOptions):
-    routing_mode: RoutingMode
-    trace: bool | TraceSink
-    normalizer: TextNormalizer | None
-    max_query_length: int
-    cache_size: int
-    sqlite_tuning: SQLiteTuning | None
-    default_timeout: float | None
-    sentinel_blocklist: SentinelBlocklist | None
-    default_to: str | list[str] | None
-    on_missing: OnMissing
-    warm: bool
 
 
 class Resolver:
@@ -383,7 +368,6 @@ class Resolver:
                 behaviour.
         """
         self._runner = runner
-        self._normalizer_option = normalizer
         self._normalizer = normalizer or TextNormalizer()
         self._directories: list[SharedDirectory] = []
         self._leases = ExitStack()
@@ -395,7 +379,6 @@ class Resolver:
         self._loaded_modules = loaded_modules or {}
         self._loaded_overlays: list[LoadedDataPack] = loaded_overlays or []
         self._compiled: CompiledCapabilities | None = None
-        self._capabilities: tuple[Capability, ...] = (DefaultMatching(),)
         self._profile: ResolverProfile | None = None
         self._pack_types: dict[str, type] = {}
         self._artifact_uses: tuple[ArtifactUse, ...] = ()
@@ -407,13 +390,23 @@ class Resolver:
             tuple(self._loaded_overlays),
         )
         self._default_timeout = default_timeout
-        self._confidence_threshold = confidence_threshold
         self._sentinel_blocklist = sentinel_blocklist
-        # Augmented resolvers use independent handles with the same options.
-        self._sqlite_tuning = sqlite_tuning
-        self._warm_on_init = warm
-        self._trace_option: bool | TraceSink = False
-        self._cache_size = cache_size
+        self._options = OpenOptions(
+            routing_mode=routing_mode or RoutingMode.AUTO,
+            trace=False,
+            normalizer=normalizer,
+            max_query_length=max_query_length,
+            cache_size=cache_size,
+            sqlite_tuning=sqlite_tuning,
+            default_timeout=default_timeout,
+            sentinel_blocklist=sentinel_blocklist,
+            default_to=tuple(default_to)
+            if isinstance(default_to, list)
+            else default_to,
+            on_missing=on_missing,
+            warm=warm,
+            confidence_threshold=confidence_threshold,
+        )
         # Apply confidence_threshold override to all loaded pack decision policies.
         if confidence_threshold is not None:
             self._apply_confidence_threshold_override(confidence_threshold)
@@ -449,18 +442,15 @@ class Resolver:
             max_query_length=max_query_length,
         )
 
-        # Compile the default output spec now that collaborators (and thus
-        # code_systems()) are available.  Store the raw args too so bulk()
-        # can recompile with a per-call on_missing override cheaply.
-        self._default_to_raw = (
-            default_to.copy() if isinstance(default_to, list) else default_to
-        )
-        self._on_missing_raw = on_missing
+        # Compile only after the loaded code systems are available.
+        target = self._options.default_to
         self._output_spec: OutputSpec | None = (
             compile_output_spec(
-                default_to, on_missing, known_systems=self.code_systems()
+                list(target) if isinstance(target, tuple) else target,
+                on_missing,
+                known_systems=self.code_systems(),
             )
-            if default_to is not None
+            if target is not None
             else None
         )
 
@@ -488,7 +478,8 @@ class Resolver:
 
     def _start_background_warmup(self) -> None:
         """Start lazy index builds once the resolver is ready for use."""
-        self._warm_on_init = True
+        if not self._options.warm:
+            self._options = replace(self._options, warm=True)
         runner_warm = getattr(self._runner, "warm", None)
         if not callable(runner_warm):
             return
@@ -968,12 +959,13 @@ class Resolver:
         """Frozen declarations, suitable for extending a selection on a variant."""
         if self._compiled is None:
             raise ValueError("An injected runner has no declared capabilities")
-        if self._confidence_threshold is not None:
+        declarations = self._options.capabilities or (DefaultMatching(),)
+        if self._options.confidence_threshold is not None:
             return (
-                *self._capabilities,
-                ConfidenceThreshold(self._confidence_threshold),
+                *declarations,
+                ConfidenceThreshold(self._options.confidence_threshold),
             )
-        return self._capabilities
+        return declarations
 
     @property
     def profile(self) -> ResolverProfile:
@@ -1007,14 +999,25 @@ class Resolver:
 
         The sequence replaces the current selection. Use
         ``[*resolver.capabilities, extra]`` to keep the current declarations.
+        Passing back an unchanged legacy threshold selection also preserves
+        its compatibility with packs that only support default matching.
         Close the returned resolver explicitly or use it as a context manager.
         """
         with Operation(self), self._reserve_files():
             if not self._selection.bases or self._compiled is None:
                 raise ValueError("A variant requires a resolver loaded from data")
+            declarations = freeze_capabilities(capabilities)
             options = self._open_options()
-            options.pop("confidence_threshold", None)
-            options["capabilities"] = freeze_capabilities(capabilities)
+            # A confidence_threshold= selection can also contain opaque packs.
+            # Reuse its permissive threshold when reopening that selection.
+            if not (
+                options.confidence_threshold is not None
+                and declarations == self.capabilities
+                and any(plan.opaque_default for plan in self._compiled.plans.values())
+            ):
+                options = replace(
+                    options, capabilities=declarations, confidence_threshold=None
+                )
             return self._reopen(self._selection, options)
 
     @classmethod
@@ -1048,31 +1051,27 @@ class Resolver:
         The returned resolver owns its stores and supports context management.
         """
         spec = ResolverSpec.model_validate(spec)
-        default_to = spec.default_to
-        options: _ResolverLoadOptions = {
-            "routing_mode": spec.routing_mode,
-            "trace": spec.trace if trace is None else trace,
-            "normalizer": normalizer,
-            "max_query_length": spec.max_query_length,
-            "cache_size": spec.cache_size,
-            "sqlite_tuning": sqlite_tuning,
-            "default_timeout": spec.default_timeout,
-            "sentinel_blocklist": sentinel_blocklist,
-            "default_to": list(default_to)
-            if isinstance(default_to, tuple)
-            else default_to,
-            "on_missing": spec.on_missing,
-            "warm": spec.warm,
-        }
         from resolvekit.capabilities._wire import bind_capabilities
 
         selection = bind_capabilities(
             spec.capabilities or (), extensions if extensions is not None else ()
         )
-        if spec.capabilities is not None:
-            options["capabilities"] = selection
+        options = OpenOptions(
+            routing_mode=spec.routing_mode,
+            trace=spec.trace if trace is None else trace,
+            normalizer=normalizer,
+            max_query_length=spec.max_query_length,
+            cache_size=spec.cache_size,
+            sqlite_tuning=sqlite_tuning,
+            default_timeout=spec.default_timeout,
+            sentinel_blocklist=sentinel_blocklist,
+            default_to=spec.default_to,
+            on_missing=spec.on_missing,
+            warm=spec.warm,
+            capabilities=selection if spec.capabilities is not None else None,
+        )
 
-        def open_base(load_options: _ResolverLoadOptions = options) -> Resolver:
+        def open_base(load_options: _ResolverLoadOptions) -> Resolver:
             domains = list(spec.domains) if spec.domains is not None else None
             module_ids = list(spec.module_ids) if spec.module_ids is not None else None
             match spec.source:
@@ -1095,7 +1094,7 @@ class Resolver:
                     raise ValueError("A record source requires named inputs")
 
         if spec.records is None and not spec.overlays and inputs is None:
-            return open_base()
+            return open_base(options.factory_kwargs())
         from resolvekit.core.api._spec_inputs import open_with_inputs
 
         return open_with_inputs(cls, spec, inputs, options, open_base)
@@ -1232,6 +1231,8 @@ class Resolver:
             Configured Resolver instance
         """
         matching = _matching_options(capabilities, confidence_threshold)
+        if isinstance(default_to, list):
+            default_to = default_to.copy()
         module_paths = _resolve_requested_module_paths(module_ids)
         return _build_resolver_from_paths(
             cls=cls,
@@ -1314,7 +1315,9 @@ class Resolver:
             default_timeout=default_timeout,
             **_matching_options(capabilities, confidence_threshold),
             sentinel_blocklist=sentinel_blocklist,
-            default_to=default_to,
+            default_to=default_to.copy()
+            if isinstance(default_to, list)
+            else default_to,
             on_missing=on_missing,
             warm=warm,
         )
@@ -1411,6 +1414,8 @@ class Resolver:
             Configured Resolver instance
         """
         matching = _matching_options(capabilities, confidence_threshold)
+        if isinstance(default_to, list):
+            default_to = default_to.copy()
         ids = (
             list(module_ids)
             if module_ids is not None
@@ -3045,7 +3050,10 @@ class Resolver:
         )
         from resolvekit.core.catalogue.opening import finish_open
 
-        matching: _MatchingOptions = _matching_options(
+        target = resolver_kwargs.get("default_to")
+        if isinstance(target, list):
+            resolver_kwargs["default_to"] = target.copy()
+        matching: MatchingOptions = _matching_options(
             capabilities, confidence_threshold
         )
         if isinstance(confidence_threshold, _Unset) and isinstance(
@@ -3242,28 +3250,9 @@ class Resolver:
         private = SharedDirectory(prep.outcome.pack_dir) if prep.private else None
         return self._reopen(selection, self._open_options(), private)
 
-    def _open_options(self) -> _ResolverLoadOptions:
-        """Capture construction settings without carrying caches or runner state."""
-        options = _ResolverLoadOptions(
-            routing_mode=self._routing_mode or RoutingMode.AUTO,
-            trace=self._trace_option,
-            normalizer=TextNormalizer(self._normalizer_option._profile)
-            if type(self._normalizer_option) is TextNormalizer
-            else self._normalizer_option,
-            max_query_length=self._max_query_length,
-            cache_size=self._cache_size,
-            sqlite_tuning=self._sqlite_tuning,
-            default_timeout=self._default_timeout,
-            sentinel_blocklist=self._sentinel_blocklist,
-            default_to=self._default_to_raw,
-            on_missing=self._on_missing_raw,
-            warm=self._warm_on_init,
-        )
-        if self._capabilities == (DefaultMatching(),):
-            options["confidence_threshold"] = self._confidence_threshold
-        else:
-            options["capabilities"] = self._capabilities
-        return options
+    def _open_options(self) -> OpenOptions:
+        """Return the captured open settings without caches or runner state."""
+        return self._options
 
     def _reserve_files(self) -> ExitStack:
         with ExitStack() as leases:
@@ -3274,7 +3263,7 @@ class Resolver:
     def _reopen(
         self,
         selection: CatalogueSelection,
-        options: _ResolverLoadOptions,
+        options: OpenOptions,
         private: SharedDirectory | None = None,
     ) -> "Resolver":
         """Open a peer transactionally, delaying warm-up until identity is checked."""

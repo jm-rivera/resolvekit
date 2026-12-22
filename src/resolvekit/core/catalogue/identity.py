@@ -148,12 +148,12 @@ def _policy_identity(resolver: Resolver) -> dict[str, Any]:
     if sentinels is not None and type(sentinels) is not SentinelBlocklist:
         raise FingerprintError("Cannot identify a custom sentinel policy")
     options = resolver._open_options()
-    if not isinstance(options["trace"], bool):
+    if not isinstance(options.trace, bool):
         raise FingerprintError("Cannot identify a caller-supplied trace sink")
     return {
-        "routing": options["routing_mode"],
-        "max_query_length": options["max_query_length"],
-        "default_timeout": _number(options["default_timeout"]),
+        "routing": options.routing_mode,
+        "max_query_length": options.max_query_length,
+        "default_timeout": _number(options.default_timeout),
         "output": asdict(resolver._output_spec)
         if resolver._output_spec is not None
         else None,

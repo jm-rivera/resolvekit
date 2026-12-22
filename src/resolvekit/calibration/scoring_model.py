@@ -9,9 +9,9 @@ from __future__ import annotations
 import json
 import math
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, Self
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from resolvekit.calibration.vectorize import features_dict_to_vector
 
@@ -30,7 +30,7 @@ class LogisticScoringModel(BaseModel):
     sklearn's default, not the negated Platt convention.
     """
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, allow_inf_nan=False)
 
     method: Literal["logistic"] = "logistic"
     feature_names: list[str]
@@ -39,9 +39,19 @@ class LogisticScoringModel(BaseModel):
     domain: str
     fit_n_samples: int
     schema_version: str = "geo.features.v1"
-    confidence_threshold: float | None = None
-    min_gap: float | None = None
-    exact_code_min_score: float | None = None
+    confidence_threshold: float | None = Field(default=None, ge=0, le=1)
+    min_gap: float | None = Field(default=None, ge=0, le=1)
+    exact_code_min_score: float | None = Field(default=None, ge=0, le=1)
+
+    @model_validator(mode="after")
+    def _validate_coefficients(self) -> Self:
+        if not self.feature_names:
+            raise ValueError("a scoring model requires at least one feature")
+        if len(self.feature_names) != len(self.weights):
+            raise ValueError("the number of weights must match the feature names")
+        if len(set(self.feature_names)) != len(self.feature_names):
+            raise ValueError("duplicate model feature names")
+        return self
 
     @property
     def model_version(self) -> str:
@@ -71,7 +81,7 @@ class LogisticScoringModel(BaseModel):
             Probability in [0, 1].
         """
         vec = features_dict_to_vector(self.feature_names, features)
-        logit = sum(w * x for w, x in zip(self.weights, vec, strict=False)) + self.bias
+        logit = sum(w * x for w, x in zip(self.weights, vec, strict=True)) + self.bias
         logit = max(-30.0, min(30.0, logit))
         return 1.0 / (1.0 + math.exp(-logit))
 

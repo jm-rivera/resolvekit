@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from contextlib import ExitStack
 from copy import deepcopy
+from dataclasses import replace
 from inspect import getattr_static
 from typing import TYPE_CHECKING, Any
 
@@ -19,8 +20,9 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from resolvekit.core.api.loading.store_builder import _DomainStores
-    from resolvekit.core.api.resolver import Resolver, _ResolverLoadOptions
+    from resolvekit.core.api.resolver import Resolver
     from resolvekit.core.api.resolver_spec import ResolverSpec
+    from resolvekit.core.catalogue.options import OpenOptions, ResolverLoadOptions
     from resolvekit.core.datapack import LoadedDataPack
 
 
@@ -217,54 +219,68 @@ def _uses_custom_loader(cls: type[Resolver], spec: ResolverSpec) -> bool:
     )
 
 
-def _bind_final_options(resolver: Resolver, options: _ResolverLoadOptions) -> None:
+def _bind_final_options(resolver: Resolver, options: OpenOptions) -> None:
     """Hand the settings withheld during staging to the next reopen.
 
     ``resolver`` keeps running with its staged settings. Only its reopening
     options change, so whatever a subclass loader configured carries over. A
     loader that replaced a withheld output, trace or warm-up setting keeps its own.
     """
-    if resolver._default_to_raw is None:
-        resolver._default_to_raw = options["default_to"]
-    if resolver._trace_option is False:
-        resolver._trace_option = options["trace"]
-    resolver._warm_on_init = resolver._warm_on_init or options["warm"]
+    current = resolver._open_options()
+    current = replace(
+        current,
+        default_to=options.default_to
+        if current.default_to is None
+        else current.default_to,
+        trace=options.trace if current.trace is False else current.trace,
+        warm=current.warm or options.warm,
+    )
     # A loader cannot tell that the spec's selection was withheld, so it may have
     # filled in its own default. The explicit selection wins.
-    if "capabilities" in options:
-        resolver._capabilities = tuple(options["capabilities"])
-        resolver._confidence_threshold = None
+    if options.capabilities is not None or options.confidence_threshold is not None:
+        current = replace(
+            current,
+            capabilities=options.capabilities,
+            confidence_threshold=options.confidence_threshold,
+        )
+    resolver._options = current
 
 
 def open_with_inputs(
     cls: type[Resolver],
     spec: ResolverSpec,
     inputs: Mapping[str, object] | None,
-    options: _ResolverLoadOptions,
-    open_base: Callable[[_ResolverLoadOptions], Resolver],
+    options: OpenOptions,
+    open_base: Callable[[ResolverLoadOptions], Resolver],
 ) -> Resolver:
     """Bind the final matching and output plan only after all overlays are visible."""
     from resolvekit.core.api.loading.paths import _build_resolver_from_paths
-    from resolvekit.core.api.loading.selection import SharedDirectory
     from resolvekit.core.byod.build import _builder_for_domain
     from resolvekit.core.byod.prepare import (
         prepare_augment_pack,
         prepare_standalone_pack,
     )
     from resolvekit.core.catalogue.opening import finish_open
+    from resolvekit.core.catalogue.selection import SharedDirectory
 
     bindings = validate_input_bindings(spec, inputs)
     if not bindings:
-        return open_base(options)
+        return open_base(options.factory_kwargs())
 
     if spec.overlays and _uses_custom_loader(cls, spec):
         # A subclass may transform inputs in a public constructor or augment.
         # Only those overrides require materializing intermediate resolvers.
         tables = freeze_record_inputs(spec, bindings)
-        staging = options.copy()
-        staging.pop("capabilities", None)
+        staging = replace(
+            options,
+            capabilities=None,
+            confidence_threshold=None,
+            default_to=None,
+            warm=False,
+            trace=False,
+        ).factory_kwargs()
+        # Let legacy constructor overrides use their own matching defaults.
         staging.pop("confidence_threshold", None)
-        staging.update(default_to=None, warm=False, trace=False)
         current = (
             cls.from_records(
                 tables[spec.records.input], **spec.records._loader_options(), **staging
@@ -311,7 +327,9 @@ def open_with_inputs(
             source = spec.records
             if not spec.overlays:
                 return cls.from_records(
-                    frozen[source.input], **source._loader_options(), **options
+                    frozen[source.input],
+                    **source._loader_options(),
+                    **options.factory_kwargs(),
                 )
             outcome = prepare_standalone_pack(
                 data=frozen[source.input], **source._loader_options()
@@ -349,11 +367,10 @@ def open_with_inputs(
                 )
                 retain(prep.outcome.pack_dir, layer.cache)
                 pack = prep.output
-                stores.append_overlay(pack, options["sqlite_tuning"])
+                stores.append_overlay(pack, options.sqlite_tuning)
                 overlays[pack.module_id] = pack
 
-        cold = options.copy()
-        cold["warm"] = False
+        cold = replace(options, warm=False).factory_kwargs()
         resolver = _build_resolver_from_paths(
             cls=cls,
             datapack_paths=paths,
@@ -361,4 +378,4 @@ def open_with_inputs(
             prepare_overlays=prepare_overlays,
             **cold,
         )
-        return finish_open(resolver, directories, warm=options["warm"])
+        return finish_open(resolver, directories, warm=options.warm)

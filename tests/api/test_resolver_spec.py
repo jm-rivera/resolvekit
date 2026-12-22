@@ -206,15 +206,15 @@ def test_opens_datapack_with_runtime_dependencies(
         assert resolver.info.cache is None
         assert resolver.info.max_query_length == 80
         assert resolver._normalizer is normalizer
-        assert resolver._sqlite_tuning is tuning
+        assert resolver._open_options().sqlite_tuning is tuning
         assert resolver._sentinel_blocklist is blocklist
         assert resolver._default_timeout == 10
         assert resolver.profile.for_domain("geo").confidence_threshold == 0.6
-        assert resolver._warm_on_init is False
+        assert resolver._open_options().warm is False
     assert resolver.info.closed
 
     with Resolver.from_spec(spec, trace=False, sentinel_blocklist=None) as resolver:
-        assert resolver._trace_option is False
+        assert resolver._open_options().trace is False
         assert resolver._sentinel_blocklist is None
 
 

@@ -487,9 +487,8 @@ def test_augment_warmup_failure_releases_child_and_preserves_parent(
         [{"name": "Copper Finch", "sku": "CF17"}],
         name="name",
         codes=["sku"],
-        warm=False,
+        warm=True,
     ) as parent:
-        parent._warm_on_init = True
         warming = []
         closed = []
         original_close = Resolver.close

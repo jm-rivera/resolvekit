@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 from resolvekit.core.engine.interfaces import (
     _TIMEOUT_RESULT,
     ConfidenceBand,
+    DecisionPolicy,
     PipelineResult,
 )
 from resolvekit.core.engine.router import Router
@@ -173,19 +174,18 @@ class MultiPackRunner:
             for store in self._stores.values():
                 store.close()
 
-    def apply_confidence_threshold(self, *, threshold: float) -> bool:
-        """Set confidence_threshold on all sub-runner decision policies that support one.
+    def _decision_policies(self) -> dict[str, DecisionPolicy]:
+        """Describe the same policy instances that make runtime decisions."""
+        return {key: runner._decision_policy for key, runner in self._runners.items()}
 
-        Args:
-            threshold: New minimum calibrated score for RESOLVED results.
-
-        Returns:
-            True if at least one sub-runner updated its policy, False if none did
-            (caller may wish to warn).
-        """
+    def apply_confidence_threshold(
+        self, *, threshold: float, pack_ids: frozenset[str] | None = None
+    ) -> bool:
+        """Override supported policies in the selected packs, or all packs."""
         results = [
             runner.apply_confidence_threshold(threshold=threshold)
-            for runner in self._runners.values()
+            for key, runner in self._runners.items()
+            if pack_ids is None or key in pack_ids
         ]
         return any(results)
 

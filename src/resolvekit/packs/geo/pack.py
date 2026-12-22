@@ -264,7 +264,10 @@ class GeoPack:
         self._feature_extractor: FeatureExtractor = GeoFeatureExtractor()
 
         artifacts = load_scoring_artifacts(
-            model_path=model_path, calibrator_path=calibrator_path
+            model_path=model_path,
+            calibrator_path=calibrator_path,
+            pack=self,
+            builtin_domain="geo",
         )
         self._scorer = GeoScorer(model=artifacts.model, calibrator=artifacts.calibrator)
 

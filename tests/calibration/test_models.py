@@ -81,9 +81,9 @@ class TestIsotonicCalibrator:
         # Above range clamps to ys[-1]
         assert cal.predict(1.0) == 0.9
 
-    def test_isotonic_predict_empty(self):
-        cal = IsotonicCalibrator(xs=[], ys=[], domain="geo", fit_n_samples=0)
-        assert cal.predict(0.7) == 0.7
+    def test_isotonic_rejects_empty_knots(self):
+        with pytest.raises(ValueError, match="knots"):
+            IsotonicCalibrator(xs=[], ys=[], domain="geo", fit_n_samples=0)
 
     def test_isotonic_predict_single_point(self):
         cal = IsotonicCalibrator(xs=[0.5], ys=[0.6], domain="geo", fit_n_samples=1)

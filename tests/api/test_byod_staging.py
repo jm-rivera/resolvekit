@@ -367,7 +367,7 @@ def test_subclass_settings_survive_overlays(
     cls, threshold, length, capabilities, tenant, default_to
 ):
     with _open_layered(cls, default_to=default_to) as resolver:
-        assert resolver._confidence_threshold == threshold
+        assert resolver._open_options().confidence_threshold == threshold
         assert resolver._max_query_length == length
         assert resolver.capabilities == capabilities
         assert getattr(resolver, "tenant", None) == tenant
@@ -389,7 +389,7 @@ def test_final_options_apply_when_a_subclass_declines_the_last_layer():
         _DecliningResolver, layers=layers, default_to="reg", trace=True
     ) as resolver:
         assert resolver.resolve("Lunar") == "L17"
-        assert resolver._trace_option is True
+        assert resolver._open_options().trace is True
 
 
 @pytest.mark.parametrize("cache", [False, True])

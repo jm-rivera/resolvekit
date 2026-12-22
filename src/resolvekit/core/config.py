@@ -22,7 +22,7 @@ _UNSET = _Unset()
 class _Config:
     auto_download: bool = False
     cache_dir: Path | None = None
-    default_to: str | list[str] | None = None
+    default_to: str | tuple[str, ...] | None = None
     on_missing: Literal["raise", "null", "auto"] = "auto"
 
 
@@ -69,15 +69,18 @@ def configure(
         _config.cache_dir = (
             Path(cache_dir) if cache_dir is not None else None  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
         )
-    if default_to is not _UNSET:
-        _config.default_to = default_to  # type: ignore[assignment]  # ty: ignore[invalid-assignment]
+    if not isinstance(default_to, _Unset):
+        _config.default_to = (
+            tuple(default_to) if isinstance(default_to, list) else default_to
+        )
     if on_missing is not _UNSET:
         _config.on_missing = on_missing  # type: ignore[assignment]  # ty: ignore[invalid-assignment]
 
 
 def get_default_to() -> str | list[str] | None:
     """Return the configured default output spec (``default_to``)."""
-    return _config.default_to
+    target = _config.default_to
+    return list(target) if isinstance(target, tuple) else target
 
 
 def get_on_missing() -> Literal["raise", "null", "auto"]:

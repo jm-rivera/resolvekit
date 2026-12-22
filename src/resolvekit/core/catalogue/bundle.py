@@ -24,6 +24,7 @@ from resolvekit.core.catalogue.identity import (
     implementation_identity,
 )
 from resolvekit.core.catalogue.opening import open_catalogue
+from resolvekit.core.catalogue.options import OpenOptions
 from resolvekit.core.catalogue.retained import (
     ARTIFACT_FILES,
     METADATA_FILE,
@@ -38,7 +39,7 @@ from resolvekit.core.util.sentinel import SentinelBlocklist
 
 if TYPE_CHECKING:
     from resolvekit.capabilities import SourceCapability
-    from resolvekit.core.api.resolver import Resolver, _ResolverLoadOptions
+    from resolvekit.core.api.resolver import Resolver
     from resolvekit.core.catalogue.snapshot import Snapshot
 
 _MANIFEST = "manifest.json"
@@ -67,34 +68,36 @@ class _BundleOptions(BaseModel):
     warm: bool
 
     @classmethod
-    def from_options(cls, options: _ResolverLoadOptions) -> _BundleOptions:
+    def from_options(cls, options: OpenOptions) -> _BundleOptions:
         from resolvekit.capabilities._wire import encode_capabilities
 
-        normalizer = options["normalizer"]
-        sentinels = options["sentinel_blocklist"]
-        capabilities = options.get("capabilities")
-        tuning = options["sqlite_tuning"]
+        normalizer = options.normalizer
+        sentinels = options.sentinel_blocklist
+        capabilities = options.capabilities
+        tuning = options.sqlite_tuning
         return cls(
-            routing_mode=RoutingMode(options["routing_mode"]),
-            max_query_length=options["max_query_length"],
-            default_timeout=options["default_timeout"],
-            default_to=options["default_to"],
-            on_missing=options["on_missing"],
-            confidence_threshold=options.get("confidence_threshold"),
+            routing_mode=RoutingMode(options.routing_mode),
+            max_query_length=options.max_query_length,
+            default_timeout=options.default_timeout,
+            default_to=list(options.default_to)
+            if isinstance(options.default_to, tuple)
+            else options.default_to,
+            on_missing=options.on_missing,
+            confidence_threshold=options.confidence_threshold,
             capabilities=encode_capabilities(tuple(capabilities))
             if capabilities is not None
             else None,
             normalizer=normalizer._profile if normalizer is not None else None,
             sentinels=sorted(sentinels._blocked) if sentinels is not None else None,
-            cache_size=options["cache_size"],
+            cache_size=options.cache_size,
             sqlite_tuning=asdict(tuning) if tuning is not None else None,
-            trace=bool(options["trace"]),
-            warm=options["warm"],
+            trace=bool(options.trace),
+            warm=options.warm,
         )
 
     def open_options(
         self, extensions: Sequence[SourceCapability] | None
-    ) -> _ResolverLoadOptions:
+    ) -> OpenOptions:
         from resolvekit.capabilities._wire import bind_capabilities, decode_capabilities
 
         declarations = (
@@ -106,34 +109,33 @@ class _BundleOptions(BaseModel):
             declarations, extensions if extensions is not None else ()
         )
 
-        options: _ResolverLoadOptions = {
-            "routing_mode": self.routing_mode,
-            "max_query_length": self.max_query_length,
-            "default_timeout": self.default_timeout,
-            "default_to": self.default_to,
-            "on_missing": self.on_missing,
-            "normalizer": TextNormalizer(self.normalizer)
+        if self.capabilities is not None and self.confidence_threshold is not None:
+            raise BundleError(
+                "Bundle contains conflicting threshold and capability settings"
+            )
+        return OpenOptions(
+            routing_mode=self.routing_mode,
+            max_query_length=self.max_query_length,
+            default_timeout=self.default_timeout,
+            default_to=tuple(self.default_to)
+            if isinstance(self.default_to, list)
+            else self.default_to,
+            on_missing=self.on_missing,
+            normalizer=TextNormalizer(self.normalizer)
             if self.normalizer is not None
             else None,
-            "sentinel_blocklist": SentinelBlocklist(replace=set(self.sentinels))
+            sentinel_blocklist=SentinelBlocklist(replace=set(self.sentinels))
             if self.sentinels is not None
             else None,
-            "cache_size": self.cache_size,
-            "sqlite_tuning": SQLiteTuning(**self.sqlite_tuning)
+            cache_size=self.cache_size,
+            sqlite_tuning=SQLiteTuning(**self.sqlite_tuning)
             if self.sqlite_tuning is not None
             else None,
-            "trace": self.trace,
-            "warm": self.warm,
-        }
-        if self.capabilities is not None:
-            if self.confidence_threshold is not None:
-                raise BundleError(
-                    "Bundle contains conflicting threshold and capability settings"
-                )
-            options["capabilities"] = capabilities
-        elif self.confidence_threshold is not None:
-            options["confidence_threshold"] = self.confidence_threshold
-        return options
+            trace=self.trace,
+            warm=self.warm,
+            capabilities=capabilities if self.capabilities is not None else None,
+            confidence_threshold=self.confidence_threshold,
+        )
 
 
 class _BundlePack(BaseModel):
@@ -333,8 +335,8 @@ def open_bundle(
     """Open verified local data with explicitly supplied trusted bindings."""
     from inspect import getattr_static
 
-    from resolvekit.core.api.loading.selection import SharedDirectory
     from resolvekit.core.api.resolver import Resolver
+    from resolvekit.core.catalogue.selection import SharedDirectory
 
     # Only the standard loader guarantees that it checks these exact paths.
     # A custom constructor may redirect them, so verify before dispatch.
