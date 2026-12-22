@@ -149,7 +149,8 @@ def test_dispatch_reuses_subclass_constructors_and_defaults(
         for name, param in inspect.signature(original).parameters.items()
         if param.default is not inspect.Parameter.empty
     }
-    # A spec has no threshold, so the constructor applies its own default.
+    # An unset selection leaves a subclass override's own defaults in force.
+    expected.pop("capabilities")
     expected.pop("confidence_threshold")
     expected.update(selection)
     with patch.object(LocalResolver, constructor) as open_resolver:

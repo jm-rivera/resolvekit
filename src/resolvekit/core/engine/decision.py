@@ -188,6 +188,11 @@ class ThresholdDecisionPolicy(DecisionPolicy):
     # ------------------------------------------------------------------
 
     @property
+    def early_accept_description(self) -> str | None:
+        """Describe any decision rule applied before the ordinary threshold."""
+        return None
+
+    @property
     def confidence_threshold(self) -> float:
         """Minimum calibrated score for a RESOLVED result.
 

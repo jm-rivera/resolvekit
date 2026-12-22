@@ -10,6 +10,8 @@ import inspect
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
+from resolvekit.capabilities._compiler import CompiledCapabilities, DomainAvailability
+from resolvekit.capabilities._profile import Availability
 from resolvekit.core.datapack import LoadedDataPack
 from resolvekit.core.errors import IncompatibleFeatureSchemaError
 from resolvekit.core.linking import Normalizer
@@ -143,8 +145,78 @@ def _validate_feature_schema(pack: DomainPack, loaded: LoadedDataPack) -> None:
     )
 
 
+def _coverage(present: set[bool]) -> Availability:
+    if len(present) > 1:
+        return "partial"
+    return "available" if True in present else "unavailable"
+
+
+def _domain_availability(
+    domains: dict[str, _DomainStores],
+    factories: dict[str, type],
+) -> dict[str, DomainAvailability]:
+    """Bind declarations to facts already known at store open."""
+    from resolvekit.core.engine.suggest_rank import FUZZY_AUTO_MAX_NAMES
+    from resolvekit.core.store.merging import bounded_merged_suggest_name_count
+    from resolvekit.packs.custom import GenericPack
+
+    facts = {}
+    for key, factory in factories.items():
+        domain = domains[key]
+        readers = domain.readers
+        fts = {reader.has_full_text_index for reader in readers}
+        facts[key] = DomainAvailability(
+            fts=_coverage(fts),
+            supports_selection=factory is GenericPack,
+            spelling=_coverage(
+                {
+                    path is not None and path.is_file()
+                    for pack in (domain.bases if key == "geo" else domain.bases[:1])
+                    for path in [pack.artifact_path("symspell")]
+                }
+            ),
+            fuzzy_name_count=(
+                bounded_merged_suggest_name_count(
+                    domain.base_store, domain.overlays, limit=FUZZY_AUTO_MAX_NAMES + 1
+                )
+                if factory is GenericPack
+                else None
+            ),
+            code_systems=frozenset(
+                system for reader in readers for system in reader.code_systems()
+            ),
+            code_systems_complete=True,
+        )
+    return facts
+
+
+def _apply_threshold(domain: str, pack: DomainPack, threshold: float) -> None:
+    """Set the declared floor on a pack that owns its other matching rules."""
+    from resolvekit.core.engine.decision import ThresholdDecisionPolicy
+
+    policy = pack.decision_policy
+    if not isinstance(policy, ThresholdDecisionPolicy):
+        raise ValueError(
+            f"Domain {domain!r} has no decision policy that accepts a "
+            "ConfidenceThreshold"
+        )
+    policy.confidence_threshold = threshold
+
+
+def _factories(domains: dict[str, _DomainStores]) -> dict[str, type]:
+    return {
+        key: factory
+        for key in domains
+        if (factory := get_pack_factory(key)) is not None
+    }
+
+
 def _create_pack_instances(
     domains: dict[str, _DomainStores],
+    *,
+    factories: dict[str, type] | None = None,
+    compiled: CompiledCapabilities | None = None,
+    apply_threshold: bool = True,
 ) -> tuple[
     dict[str, DomainPack], dict[str, NormalizationProfile], dict[str, Normalizer]
 ]:
@@ -153,13 +225,18 @@ def _create_pack_instances(
     pack_profiles: dict[str, NormalizationProfile] = {}
     pack_normalizers_for_merge: dict[str, Normalizer] = {}
 
-    for pack_id, domain in domains.items():
-        pack_factory = get_pack_factory(pack_id)
-        if pack_factory is None:
-            continue
-
+    if factories is None:
+        factories = _factories(domains)
+    for pack_id, pack_factory in factories.items():
+        domain = domains[pack_id]
         loaded = domain.bases[0]
-        pack = _create_pack_instance(pack_factory, loaded, all_loaded=domain.bases)
+        plan = compiled.plans[pack_id] if compiled is not None else None
+        if plan is not None and not plan.opaque_default:
+            pack = pack_factory(plan=plan)
+        else:
+            pack = _create_pack_instance(pack_factory, loaded, all_loaded=domain.bases)
+            if apply_threshold and plan is not None and plan.threshold is not None:
+                _apply_threshold(pack_id, pack, plan.threshold)
         _validate_feature_schema(pack, loaded)
         available_packs[pack_id] = pack
 

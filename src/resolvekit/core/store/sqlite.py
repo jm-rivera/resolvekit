@@ -109,6 +109,7 @@ class SQLiteEntityStore(EntityStore):
 
         self._tuning = tuning if tuning is not None else SQLiteTuning()
         self._snapshot = snapshot
+        self._snapshot_code_systems: frozenset[str] | None = None
 
         self._pool_size = self._tuning.pool_size
         self._open_read_only = snapshot is not None
@@ -136,11 +137,14 @@ class SQLiteEntityStore(EntityStore):
             self._get_entity_uncached
         )
 
-        self._code_systems: frozenset[str] | None = None
-
         # Where the rows came from: see mark_shipped().
         self._shipped = False
         self._user_rows: EntityStore | None = None
+
+    @property
+    def has_full_text_index(self) -> bool:
+        """Availability captured when the store opened."""
+        return self._has_fts
 
     def _check_fts5_available(self) -> bool:
         """Check if the names_fts FTS5 table exists in the database."""
@@ -498,28 +502,59 @@ class SQLiteEntityStore(EntityStore):
             return [(r["entity_id"], r["system"]) for r in rows]
 
     def code_systems(self) -> frozenset[str]:
-        """Return the code systems in the ``codes`` table, read once per store.
-
-        The store is read-only, so the first answer holds for its lifetime.
-        """
-        if self._code_systems is None:
-            self._code_systems = self._read_code_systems()
-        return self._code_systems
-
-    def _read_code_systems(self) -> frozenset[str]:
         with self._connection() as conn:
-            # Jump to the next key in idx_codes_lookup. DISTINCT scans every
-            # code in a large composed pack for each explicit lookup.
-            rows = conn.execute("""
-                WITH RECURSIVE systems(system) AS (
-                    SELECT min(system) FROM codes
-                    UNION ALL
-                    SELECT (SELECT min(c.system) FROM codes c WHERE c.system > s.system)
-                    FROM systems s WHERE s.system IS NOT NULL
+            if self._snapshot is None:
+                return self._read_code_systems(conn)
+            systems = self._snapshot_code_systems
+            if systems is None:
+                self._snapshot.assert_unchanged()
+                systems = self._read_code_systems(conn)
+                self._snapshot.assert_unchanged()
+                self._snapshot_code_systems = systems
+            return systems
+
+    @staticmethod
+    def _read_code_systems(conn: sqlite3.Connection) -> frozenset[str]:
+        # DISTINCT can walk every entry in an index even when only a few
+        # systems exist. On canonical schemas, seek directly to each next
+        # system. Legacy schemas without a suitable index use ordinary DISTINCT.
+        plan = conn.execute(
+            "EXPLAIN QUERY PLAN "
+            "SELECT system FROM codes WHERE system > ? ORDER BY system LIMIT 1",
+            ("",),
+        )
+        indexed = any(
+            row[3].startswith("SEARCH codes ") and "(system>?)" in row[3]
+            for row in plan
+        )
+        if not indexed:
+            return frozenset(
+                row[0] for row in conn.execute("SELECT DISTINCT system FROM codes")
+            )
+        rows = conn.execute(
+            """
+            WITH RECURSIVE known(system) AS (
+                SELECT MIN(system) FROM codes
+                UNION ALL
+                SELECT (
+                    SELECT system FROM codes WHERE system > known.system
+                    ORDER BY system LIMIT 1
                 )
-                SELECT system FROM systems WHERE system IS NOT NULL
-            """).fetchall()
-            return frozenset(r["system"] for r in rows)
+                FROM known WHERE known.system IS NOT NULL
+            )
+            SELECT system FROM known WHERE system IS NOT NULL
+            """
+        )
+        return frozenset(row[0] for row in rows)
+
+    def bounded_suggest_name_count(self, limit: int) -> int:
+        """Count at most ``limit`` rows from the unfiltered suggestion stream."""
+        if limit < 1:
+            raise ValueError("Name count limit must be positive")
+        with self._connection() as conn:
+            return conn.execute(
+                "SELECT COUNT(*) FROM (SELECT 1 FROM names LIMIT ?)", (limit,)
+            ).fetchone()[0]
 
     @override
     def relation_types(self) -> frozenset[str]:
@@ -888,7 +923,7 @@ class SQLiteEntityStore(EntityStore):
         *,
         entity_type_prefixes: frozenset[str] | None = None,
         entity_type_exclude_prefixes: frozenset[str] | None = None,
-    ) -> Iterator[tuple[str, str, str, bool, str]]:
+    ) -> Generator[tuple[str, str, str, bool, str], None, None]:
         """Yield ``(value_norm, entity_id, name_kind, is_preferred, value)`` 5-tuples.
 
         Extends the ``_iter_names_meta`` join shape to also select ``is_preferred``.

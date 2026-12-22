@@ -5,13 +5,13 @@ import os
 import threading
 import time
 import weakref
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import ExitStack
 from datetime import date, datetime
 from functools import cached_property
 from pathlib import Path
 from types import EllipsisType
-from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypedDict, cast, overload
+from typing import TYPE_CHECKING, Any, Literal, TypedDict, cast, overload
 
 if TYPE_CHECKING:
     from resolvekit.core.api.diagnostics import _DiagnosticsNamespace
@@ -25,6 +25,13 @@ if TYPE_CHECKING:
     from resolvekit.core.registry import ParsePolicy
     from resolvekit.core.store import EntityStore
 
+from resolvekit.capabilities import (
+    Capability,
+    ConfidenceThreshold,
+    DefaultMatching,
+    ResolverProfile,
+)
+from resolvekit.capabilities._compiler import CompiledCapabilities, freeze_capabilities
 from resolvekit.core.api._pivot import pivot_entities, validate_scalar_pivot
 from resolvekit.core.api.cache import _QueryCache
 from resolvekit.core.api.entities.containment import (
@@ -193,7 +200,29 @@ assert ResolutionContext.model_config.get("frozen", False), (
 __all__ = ["ExplainedResolution", "Resolver"]
 
 
-class _ResolverLoadOptions(TypedDict):
+class _MatchingOptions(TypedDict, total=False):
+    capabilities: Sequence[Capability]
+    confidence_threshold: float | None
+
+
+def _matching_options(
+    capabilities: Sequence[Capability] | _Unset,
+    threshold: float | None | _Unset,
+) -> _MatchingOptions:
+    """Freeze caller-owned sequences before discovery, row iteration or callbacks."""
+    if not isinstance(capabilities, _Unset):
+        if not isinstance(threshold, _Unset):
+            raise ValueError(
+                "Use ConfidenceThreshold in capabilities instead of confidence_threshold"
+            )
+        return {"capabilities": freeze_capabilities(capabilities)}
+    if not isinstance(threshold, _Unset) and threshold is not None:
+        _validate_confidence_threshold(threshold)
+        return {"confidence_threshold": threshold}
+    return {"confidence_threshold": None}
+
+
+class _ResolverLoadOptions(_MatchingOptions):
     routing_mode: RoutingMode
     trace: bool | TraceSink
     normalizer: TextNormalizer | None
@@ -201,7 +230,6 @@ class _ResolverLoadOptions(TypedDict):
     cache_size: int
     sqlite_tuning: SQLiteTuning | None
     default_timeout: float | None
-    confidence_threshold: NotRequired[float | None]
     sentinel_blocklist: SentinelBlocklist | None
     default_to: str | list[str] | None
     on_missing: OnMissing
@@ -346,6 +374,9 @@ class Resolver:
         self._routing_mode = routing_mode
         self._loaded_modules = loaded_modules or {}
         self._loaded_overlays: list[LoadedDataPack] = loaded_overlays or []
+        self._compiled: CompiledCapabilities | None = None
+        self._capabilities: tuple[Capability, ...] = (DefaultMatching(),)
+        self._profile: ResolverProfile | None = None
         self._selection = CatalogueSelection(
             tuple(pack for packs in self._loaded_modules.values() for pack in packs),
             tuple(self._loaded_overlays),
@@ -875,6 +906,42 @@ class Resolver:
             next((m.datapack_id for m in ordered), None),
         )
 
+    @property
+    def capabilities(self) -> tuple[Capability, ...]:
+        """Frozen declarations, suitable for extending a selection on a variant."""
+        if self._compiled is None:
+            raise ValueError("An injected runner has no declared capabilities")
+        if self._confidence_threshold is not None:
+            return (
+                *self._capabilities,
+                ConfidenceThreshold(self._confidence_threshold),
+            )
+        return self._capabilities
+
+    @property
+    def profile(self) -> ResolverProfile:
+        """Show effective matching behaviour without loading additional indexes."""
+        if self._profile is None:
+            raise ValueError("An injected runner has no compiled profile")
+        return self._profile
+
+    def variant(self, *, capabilities: Sequence[Capability]) -> "Resolver":
+        """Open an independent resolver on the same ordered catalogue.
+
+        The sequence replaces the current selection. Use
+        ``[*resolver.capabilities, extra]`` to keep the current declarations.
+        Close the returned resolver explicitly or use it as a context manager.
+        """
+        if self._closed:
+            raise RuntimeError("Resolver has been closed")
+        if not self._selection.bases or self._compiled is None:
+            raise ValueError("A variant requires a resolver loaded from data")
+        with self._reserve_files():
+            options = self._open_options()
+            options.pop("confidence_threshold", None)
+            options["capabilities"] = freeze_capabilities(capabilities)
+            return self._reopen(self._selection, options)
+
     @classmethod
     def from_spec(
         cls,
@@ -939,7 +1006,8 @@ class Resolver:
         cache_size: int = DEFAULT_CACHE_SIZE,
         sqlite_tuning: SQLiteTuning | None = None,
         default_timeout: float | None = None,
-        confidence_threshold: float | None = None,
+        capabilities: Sequence[Capability] | _Unset = UNSET,
+        confidence_threshold: float | None | _Unset = UNSET,
         sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
         default_to: str | list[str] | None = None,
         on_missing: "Literal['raise','null','auto']" = "auto",
@@ -961,6 +1029,7 @@ class Resolver:
                 ``Resolver.__init__`` for full docs).
             default_timeout: Default per-call timeout in seconds (see
                 ``Resolver.__init__`` for full docs).
+            capabilities: Complete matching and decision selection. Omit for pack defaults.
             confidence_threshold: Override the minimum calibrated score required
                 to resolve a query (see ``Resolver.__init__`` for full docs).
             sentinel_blocklist: Placeholder/junk blocklist (see
@@ -986,7 +1055,7 @@ class Resolver:
             cache_size=cache_size,
             sqlite_tuning=sqlite_tuning,
             default_timeout=default_timeout,
-            confidence_threshold=confidence_threshold,
+            **_matching_options(capabilities, confidence_threshold),
             sentinel_blocklist=sentinel_blocklist,
             default_to=default_to,
             on_missing=on_missing,
@@ -1006,7 +1075,8 @@ class Resolver:
         cache_size: int = DEFAULT_CACHE_SIZE,
         sqlite_tuning: SQLiteTuning | None = None,
         default_timeout: float | None = None,
-        confidence_threshold: float | None = None,
+        capabilities: Sequence[Capability] | _Unset = UNSET,
+        confidence_threshold: float | None | _Unset = UNSET,
         sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
         default_to: str | list[str] | None = None,
         on_missing: "Literal['raise','null','auto']" = "auto",
@@ -1039,6 +1109,7 @@ class Resolver:
                 ``Resolver.__init__`` for full docs).
             default_timeout: Default per-call timeout in seconds (see
                 ``Resolver.__init__`` for full docs).
+            capabilities: Complete matching and decision selection. Omit for pack defaults.
             confidence_threshold: Override the minimum calibrated score required
                 to resolve a query (see ``Resolver.__init__`` for full docs).
             sentinel_blocklist: Placeholder/junk blocklist (see
@@ -1053,6 +1124,7 @@ class Resolver:
         Returns:
             Configured Resolver instance
         """
+        matching = _matching_options(capabilities, confidence_threshold)
         module_paths = _resolve_requested_module_paths(module_ids)
         return _build_resolver_from_paths(
             cls=cls,
@@ -1065,7 +1137,7 @@ class Resolver:
             cache_size=cache_size,
             sqlite_tuning=sqlite_tuning,
             default_timeout=default_timeout,
-            confidence_threshold=confidence_threshold,
+            **matching,
             sentinel_blocklist=sentinel_blocklist,
             default_to=default_to,
             on_missing=on_missing,
@@ -1084,7 +1156,8 @@ class Resolver:
         cache_size: int = DEFAULT_CACHE_SIZE,
         sqlite_tuning: SQLiteTuning | None = None,
         default_timeout: float | None = None,
-        confidence_threshold: float | None = None,
+        capabilities: Sequence[Capability] | _Unset = UNSET,
+        confidence_threshold: float | None | _Unset = UNSET,
         sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
         default_to: str | list[str] | None = None,
         on_missing: "Literal['raise','null','auto']" = "auto",
@@ -1109,6 +1182,7 @@ class Resolver:
                 ``Resolver.__init__`` for full docs).
             default_timeout: Default per-call timeout in seconds (see
                 ``Resolver.__init__`` for full docs).
+            capabilities: Complete matching and decision selection. Omit for pack defaults.
             confidence_threshold: Override the minimum calibrated score required
                 to resolve a query (see ``Resolver.__init__`` for full docs).
             sentinel_blocklist: Placeholder/junk blocklist (see
@@ -1131,7 +1205,7 @@ class Resolver:
             cache_size=cache_size,
             sqlite_tuning=sqlite_tuning,
             default_timeout=default_timeout,
-            confidence_threshold=confidence_threshold,
+            **_matching_options(capabilities, confidence_threshold),
             sentinel_blocklist=sentinel_blocklist,
             default_to=default_to,
             on_missing=on_missing,
@@ -1188,7 +1262,8 @@ class Resolver:
         cache_size: int = DEFAULT_CACHE_SIZE,
         sqlite_tuning: SQLiteTuning | None = None,
         default_timeout: float | None = None,
-        confidence_threshold: float | None = None,
+        capabilities: Sequence[Capability] | _Unset = UNSET,
+        confidence_threshold: float | None | _Unset = UNSET,
         sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
         default_to: str | list[str] | None = None,
         on_missing: "Literal['raise','null','auto']" = "auto",
@@ -1231,6 +1306,7 @@ class Resolver:
                 ``Resolver.__init__`` for full docs).
             default_timeout: Default per-call timeout in seconds (see
                 ``Resolver.__init__`` for full docs).
+            capabilities: Complete matching and decision selection. Omit for pack defaults.
             confidence_threshold: Override the minimum calibrated score required
                 to resolve a query (see ``Resolver.__init__`` for full docs).
             sentinel_blocklist: Placeholder/junk blocklist (see
@@ -1245,6 +1321,7 @@ class Resolver:
         Returns:
             Configured Resolver instance
         """
+        matching = _matching_options(capabilities, confidence_threshold)
         ids = (
             list(module_ids)
             if module_ids is not None
@@ -1259,7 +1336,7 @@ class Resolver:
             cache_size=cache_size,
             sqlite_tuning=sqlite_tuning,
             default_timeout=default_timeout,
-            confidence_threshold=confidence_threshold,
+            **matching,
             sentinel_blocklist=sentinel_blocklist,
             default_to=default_to,
             on_missing=on_missing,
@@ -2756,6 +2833,8 @@ class Resolver:
         entity_type: str | None = None,
         cache: bool = True,
         warm: bool = True,
+        capabilities: Sequence[Capability] | _Unset = UNSET,
+        confidence_threshold: float | None | _Unset = UNSET,
         **resolver_kwargs: Any,
     ) -> "Resolver":
         """Stand up a standalone resolver from user-supplied records.
@@ -2821,6 +2900,13 @@ class Resolver:
             prepare_standalone_pack,
         )
 
+        matching: _MatchingOptions = _matching_options(
+            capabilities, confidence_threshold
+        )
+        if isinstance(confidence_threshold, _Unset) and isinstance(
+            capabilities, _Unset
+        ):
+            matching = {}  # Preserve subclass defaults on legacy from_records calls.
         outcome = prepare_standalone_pack(
             data=data,
             domain=domain,
@@ -2840,6 +2926,7 @@ class Resolver:
                 datapack_paths=[outcome.pack_dir],
                 domains=[domain],
                 warm=False,
+                **matching,
                 **resolver_kwargs,
             )
             if not cache:
@@ -3012,20 +3099,26 @@ class Resolver:
 
     def _open_options(self) -> _ResolverLoadOptions:
         """Capture construction settings without carrying caches or runner state."""
-        return _ResolverLoadOptions(
+        options = _ResolverLoadOptions(
             routing_mode=self._routing_mode or RoutingMode.AUTO,
             trace=self._trace_option,
-            normalizer=self._normalizer_option,
+            normalizer=TextNormalizer(self._normalizer_option._profile)
+            if type(self._normalizer_option) is TextNormalizer
+            else self._normalizer_option,
             max_query_length=self._max_query_length,
             cache_size=self._cache_size,
             sqlite_tuning=self._sqlite_tuning,
             default_timeout=self._default_timeout,
-            confidence_threshold=self._confidence_threshold,
             sentinel_blocklist=self._sentinel_blocklist,
             default_to=self._default_to_raw,
             on_missing=self._on_missing_raw,
             warm=self._warm_on_init,
         )
+        if self._capabilities == (DefaultMatching(),):
+            options["confidence_threshold"] = self._confidence_threshold
+        else:
+            options["capabilities"] = self._capabilities
+        return options
 
     def _reserve_files(self) -> ExitStack:
         with ExitStack() as leases:

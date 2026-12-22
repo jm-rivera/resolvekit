@@ -3,6 +3,7 @@
 import os
 import sqlite3
 import stat
+from contextlib import closing
 
 import pytest
 
@@ -792,17 +793,80 @@ def test_code_systems_listing_handles_repeated_keys_and_empty_table(test_db):
         empty_store.close()
 
 
-def test_code_systems_reads_the_table_once_per_store(test_db):
+def test_snapshot_code_inventory_seeks_and_caches(test_db):
+    from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
+    from resolvekit.core.store.sqlite import SQLiteEntityStore, SQLiteTuning
+
+    with closing(sqlite3.connect(test_db)) as conn:
+        conn.executemany(
+            "INSERT INTO codes VALUES (?, ?, ?, ?)",
+            ((f"entity/{i}", "reg", str(i), str(i)) for i in range(10_000)),
+        )
+        conn.commit()
+    store = SQLiteEntityStore(
+        test_db,
+        snapshot=SQLiteSnapshot.capture(test_db),
+        tuning=SQLiteTuning(pool_size=1),
+    )
+    try:
+        # Interrupt any inventory query that steps through the whole index.
+        with store._connection() as conn:
+            conn.set_progress_handler(lambda: 1, 2000)
+        expected = frozenset({"iso2", "iso3", "reg"})
+        assert store.code_systems() == expected
+        with store._connection() as conn:
+            conn.set_progress_handler(lambda: 1, 1)
+        assert store.code_systems() == expected
+    finally:
+        store.close()
+    with pytest.raises(RuntimeError, match="closed"):
+        store.code_systems()
+
+
+def test_snapshot_code_inventory_without_leading_index(test_db):
+    from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
+    from resolvekit.core.store.sqlite import SQLiteEntityStore
+
+    with closing(sqlite3.connect(test_db)) as conn:
+        conn.execute("DROP INDEX idx_codes_lookup")
+        conn.commit()
+    store = SQLiteEntityStore(test_db, snapshot=SQLiteSnapshot.capture(test_db))
+    try:
+        assert store.code_systems() == frozenset({"iso2", "iso3"})
+    finally:
+        store.close()
+
+
+def test_writable_code_inventory_reflects_new_rows(test_db):
     from resolvekit.core.store.sqlite import SQLiteEntityStore
 
     store = SQLiteEntityStore(test_db)
     try:
-        first = store.code_systems()
-        # The store is read-only, so a later change to the file is not re-read.
-        with sqlite3.connect(test_db) as conn:
-            conn.execute("DELETE FROM codes")
-        assert store.code_systems() == first
-        assert first
+        assert store.code_systems() == frozenset({"iso2", "iso3"})
+        with store._connection() as conn:
+            conn.execute(
+                "INSERT INTO codes VALUES ('country/USA', 'reg', '007', '007')"
+            )
+            conn.commit()
+        assert store.code_systems() == frozenset({"iso2", "iso3", "reg"})
+    finally:
+        store.close()
+
+
+def test_bounded_name_count_stops_without_reading_all_names(test_db):
+    from resolvekit.core.store.sqlite import SQLiteEntityStore, SQLiteTuning
+
+    with closing(sqlite3.connect(test_db)) as conn:
+        conn.executemany(
+            "INSERT INTO names VALUES ('country/USA', 'alias', ?, ?, 'en', 0)",
+            ((str(i), str(i)) for i in range(8_000)),
+        )
+        conn.commit()
+    store = SQLiteEntityStore(test_db, tuning=SQLiteTuning(pool_size=1))
+    try:
+        with store._connection() as conn:
+            conn.set_progress_handler(lambda: 1, 2000)
+        assert store.bounded_suggest_name_count(5) == 5
     finally:
         store.close()
 
