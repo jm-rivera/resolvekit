@@ -42,7 +42,7 @@ class EntityMerger:
         - entity_id, entity_type: Preserved from base
         - canonical_name, canonical_name_norm: Overlay wins if non-empty and
           the caller permits renaming
-        - names: Union with deduplication (normalized value + kind)
+        - names: Union with deduplication (normalized value, kind, language, script)
         - codes: Union with deduplication (system + normalized value)
         - relations: Union with deduplication (relation_type + target_id)
         - valid_from, valid_until: Overlay wins if not None
@@ -60,7 +60,12 @@ class EntityMerger:
             names=self._merge_with_key(
                 base.names,
                 overlay.names,
-                lambda n: (self._normalizer.normalize_name(n.value), n.kind),
+                lambda n: (
+                    self._normalizer.normalize_name(n.value),
+                    n.kind,
+                    n.lang or "",
+                    n.script or "",
+                ),
             ),
             codes=self._merge_with_key(
                 base.codes,

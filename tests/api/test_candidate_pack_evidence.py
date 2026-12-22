@@ -255,7 +255,7 @@ def _treaties():
     }
 
 
-def test_overflow_preserves_rank_when_policy_replaces_a_visible_summary(monkeypatch):
+def test_search_ignores_policy_replacement_of_visible_summary(monkeypatch):
     runner = _runner(
         ("geo", "org"),
         {
@@ -267,6 +267,8 @@ def test_overflow_preserves_rank_when_policy_replaces_a_visible_summary(monkeypa
 
     def replace_fifth(*args, **kwargs):
         pipeline = detailed(*args, **kwargs)
+        if kwargs.get("_ranked"):
+            return pipeline
         summaries = pipeline.result.candidates
         other = summaries[-1].model_copy(update={"entity_id": "same/9"})
         pipeline.result = pipeline.result.model_copy(
@@ -276,8 +278,10 @@ def test_overflow_preserves_rank_when_policy_replaces_a_visible_summary(monkeypa
 
     monkeypatch.setattr(runner, "resolve_detailed", replace_fifth)
     with Resolver(runner=runner, warm=False) as resolver:
+        details = resolver.resolve_detailed("Paris", domain="org")
+        assert details.result.candidates[-1].entity_id == "same/9"
         hits = resolver.diagnostics.search("Paris", domain="org", top_k=6)
-        assert [hit.entity_id for hit in hits[-2:]] == ["same/9", "same/5"]
+        assert [hit.entity_id for hit in hits] == [f"same/{i}" for i in range(6)]
 
 
 @pytest.mark.parametrize("order", [("geo", "org"), ("org", "geo")])
@@ -345,6 +349,8 @@ def test_single_routed_ambiguity_follows_summary_order_with_missing_details(
 
     def detailed(*args, **kwargs):
         pipeline = resolve_detailed(*args, **kwargs)
+        if kwargs.get("_ranked"):
+            return pipeline
         assert pipeline.candidates
         a, b, c, *_ = pipeline.result.candidates
         result = pipeline.result.model_copy(
@@ -376,9 +382,8 @@ def test_single_routed_ambiguity_follows_summary_order_with_missing_details(
             "same/2",
             "same/0",
         ]
-        assert resolver.diagnostics.search("Paris", domain="org", top_k=6) == list(
-            details.result.candidates
-        )
+        hits = resolver.diagnostics.search("Paris", domain="org", top_k=6)
+        assert [hit.entity_id for hit in hits] == [f"same/{i}" for i in range(6)]
 
 
 def test_interleaving_recovers_the_pack_of_an_unqualified_summary(monkeypatch):

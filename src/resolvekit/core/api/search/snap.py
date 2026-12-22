@@ -1,8 +1,7 @@
 """``_snap_dispatch`` — closest-match operator dispatch.
 
-Resolves *query*, then post-filters to entries whose ``entity_id`` is in
-*candidates*.  Returns the best match (above ``1 - max_distance``) or
-``None``.
+Ranks *query* within the eligible candidate identities. Returns the best match
+at or above ``1 - max_distance`` or ``None``.
 
 The public surface lives at :func:`resolvekit.snap` (convenience layer)
 and :meth:`Resolver.snap`; both delegate here.
@@ -10,20 +9,50 @@ and :meth:`Resolver.snap`; both delegate here.
 
 from __future__ import annotations
 
+import sys
 from typing import TYPE_CHECKING, Any
 
 from resolvekit.core.api.output_spec import UNSET, apply_output
+from resolvekit.core.api.query.context import _normalize_domain
 from resolvekit.core.errors import _resolution_error
-from resolvekit.core.model import ResolutionStatus
+from resolvekit.core.model import MatchTier, ResolutionStatus
 from resolvekit.core.model.entity_attributes import dispatch_pivot
 
 if TYPE_CHECKING:
     from resolvekit.core.api.output_spec import OutputSpec
     from resolvekit.core.api.resolver import Resolver
-    from resolvekit.core.model import ResolutionContext
+    from resolvekit.core.model import (
+        CandidateSummary,
+        EntityRecord,
+        ResolutionContext,
+    )
+
+# The default ``max_distance``. A caller who passes a larger one has asked for
+# loose matches, so only the confidence floor applies.
+_DEFAULT_MAX_DISTANCE = 0.5
+
+# "republic" is 0.73 similar to "czech republic"; "amber trail" is 0.88 similar
+# to "amber trail 74".
+_MIN_NAME_SIMILARITY = 0.75
+
+_EXACT_TIERS = frozenset({MatchTier.EXACT_CODE, MatchTier.EXACT_NAME})
 
 
-def _apply_to(resolver: Resolver, entity_id: str, to: Any) -> Any:
+def _entity_for_hit(
+    resolver: Resolver, entity_id: str, pack_id: str | None
+) -> EntityRecord | None:
+    if pack_id is not None and pack_id in resolver._runner.available_packs:
+        return resolver._runner.store_for_domain(pack_id).get_entity(entity_id)
+    return resolver._runner.get_entity(entity_id)
+
+
+def _apply_to(
+    resolver: Resolver,
+    entity_id: str,
+    to: Any,
+    *,
+    pack_id: str | None = None,
+) -> Any:
     """Fetch entity and apply an explicit ``to=`` pivot.
 
     Returns ``None`` when the entity is missing or the entity lacks the
@@ -32,26 +61,116 @@ def _apply_to(resolver: Resolver, entity_id: str, to: Any) -> Any:
     """
     if to is None:
         return entity_id
-    entity = resolver._runner.get_entity(entity_id)
+    entity = _entity_for_hit(resolver, entity_id, pack_id)
     if entity is None:
         return None
     return dispatch_pivot(entity, to)
 
 
-def _resolve_candidate_to_id(resolver: Resolver, candidate: str) -> str | None:
-    """Return the entity_id for *candidate*, resolving free-text labels if needed.
+def _candidate_identity(
+    resolver: Resolver,
+    candidate: str,
+    *,
+    domains: frozenset[str] | None,
+    context: ResolutionContext | None,
+) -> tuple[str | None, str] | None:
+    """Return the candidate's ID and the pack selected for a label.
 
     Strings containing ``"/"`` are treated as entity IDs and returned as-is
     (the caller's filter will discard them if they don't exist in the store).
-    Plain strings are resolved via an exact lookup; labels that cannot be
-    resolved unambiguously return ``None`` and are silently skipped.
+    Plain strings use ordinary label resolution; labels without a single
+    resolved entity are skipped.
     """
     if "/" in candidate:
-        return candidate
-    result = resolver._resolve_label(candidate)
+        return None, candidate
+    if domains is None and context is None:
+        result = resolver._resolve_label(candidate)
+    else:
+        result = resolver._resolve_label(
+            candidate, normalized_domain=domains, context=context
+        )
     if result.status == ResolutionStatus.ERROR:
         raise _resolution_error(candidate, result)
-    return result.entity_id if result.is_resolved else None
+    if result.is_resolved and result.entity_id is not None:
+        return result.pack_id, result.entity_id
+    return None
+
+
+def _query_and_names(
+    resolver: Resolver, query: str, hit: CandidateSummary
+) -> tuple[str, set[str]]:
+    """Return *query* as the hit's pack normalizes it, and the hit's own names."""
+    entity = _entity_for_hit(resolver, hit.entity_id, hit.pack_id)
+    # Packs normalize the output of the resolver's own normalizer.
+    prepared = resolver._normalize(query).normalized
+    query_norm = resolver._normalize(prepared, hit.pack_id).normalized
+    if entity is None:
+        return query_norm, set()
+    return query_norm, {
+        entity.canonical_name_norm,
+        *(name.value_norm for name in entity.names),
+    }
+
+
+def _is_similar(query_norm: str, names: set[str]) -> bool:
+    """Return whether any of *names* is close to the whole query."""
+    from rapidfuzz import fuzz, process, utils
+
+    return (
+        process.extractOne(
+            query_norm,
+            names,
+            scorer=fuzz.token_sort_ratio,
+            processor=utils.default_process,
+            score_cutoff=100 * _MIN_NAME_SIMILARITY,
+        )
+        is not None
+    )
+
+
+def _is_exact(hit: CandidateSummary) -> bool:
+    return hit.match_tier in _EXACT_TIERS and not hit._is_spelling_correction
+
+
+def _is_candidate(
+    hit: CandidateSummary, candidates: frozenset[tuple[str | None, str]]
+) -> bool:
+    return not candidates.isdisjoint(
+        {(hit.pack_id, hit.entity_id), (None, hit.entity_id)}
+    )
+
+
+def _is_plausible(
+    resolver: Resolver,
+    query: str,
+    hit: CandidateSummary,
+    *,
+    unrestricted: list[CandidateSummary],
+    candidates: frozenset[tuple[str | None, str]],
+) -> bool:
+    """Judge an inexact hit against the search without the candidate restriction.
+
+    Confidence reflects rank among the candidates, so a lone candidate scores
+    well on one shared word. A query equal to one of the hit's own names passes.
+    Any other must not name another entity exactly, and must resemble the hit's
+    name or lead to it in an ordinary search.
+    """
+    from resolvekit.core.engine.multi_runner import MAX_CANDIDATES_PER_PACK
+
+    query_norm, names = _query_and_names(resolver, query, hit)
+    # The hit may report a weaker tier when another entity shares the name.
+    if query_norm in names:
+        return True
+    if any(
+        _is_exact(other) and not _is_candidate(other, candidates)
+        for other in unrestricted
+    ):
+        return False
+    same_pack = [other for other in unrestricted if other.pack_id == hit.pack_id]
+    preview = same_pack[:MAX_CANDIDATES_PER_PACK]
+    return any(other.entity_id == hit.entity_id for other in preview) or _is_similar(
+        query_norm, names
+    )
 
 
 def _snap_dispatch(
@@ -81,6 +200,8 @@ def _snap_dispatch(
         candidates: Entity IDs or free-text labels to constrain the match to.
             Labels are resolved to entity IDs; unresolvable labels are skipped.
         max_distance: Confidence floor; below this threshold returns ``None``.
+            Up to the default, an inexact match must also pass
+            :func:`_is_plausible`.
         to: Explicit pivot target.  Defaults to ``UNSET``; callers that pass
             ``None`` explicitly force entity_id (pre-spec behavior).
         domain: Optional domain filter.
@@ -94,46 +215,71 @@ def _snap_dispatch(
     """
     # Resolve free-text labels to entity IDs; entity IDs pass through unchanged.
     # Unresolvable labels are silently dropped; an empty result returns None early.
-    candidate_set: set[str] = {
+    domains = _normalize_domain(domain)
+    candidate_set = frozenset(
         eid
-        for c in candidates
-        if (eid := _resolve_candidate_to_id(resolver, c)) is not None
-    }
+        for c in dict.fromkeys(candidates)
+        if (eid := _candidate_identity(resolver, c, domains=domains, context=context))
+        is not None
+    )
     if not candidate_set:
         return None
 
     min_confidence = 1.0 - max_distance
 
     # Use the search path to get ranked candidates without a hard decision cut-off.
-    all_candidates = resolver._search_internal(
+    ranked = resolver._search_internal(
         query,
-        top_k=len(candidates) + 10,
+        # A rejected leader must not hide the next candidate. An ID can match
+        # once per pack.
+        top_k=len(candidate_set) * max(1, len(resolver._runner.available_packs)),
         domain=domain,
         context=context,
+        allowed_identities=candidate_set,
+        with_records=False,
     )
-
     best = None
-    best_confidence: float = -1.0
-    for c in all_candidates:
-        if c.entity_id not in candidate_set:
+    unrestricted: list[CandidateSummary] | None = None
+    for hit in ranked:
+        if not _is_candidate(hit, candidate_set):
             continue
-        conf = c.confidence if c.confidence is not None else 0.0
-        if conf < min_confidence:
+        if (hit.confidence or 0.0) < min_confidence:
             continue
-        if conf > best_confidence:
-            best = c
-            best_confidence = conf
+        # A backend outside the package may not report a tier.
+        if (
+            max_distance <= _DEFAULT_MAX_DISTANCE
+            and hit.match_tier is not None
+            and not _is_exact(hit)
+        ):
+            if unrestricted is None:
+                unrestricted = resolver._search_internal(
+                    query,
+                    top_k=sys.maxsize,
+                    domain=domain,
+                    context=context,
+                    with_records=False,
+                )
+            if not _is_plausible(
+                resolver,
+                query,
+                hit,
+                unrestricted=unrestricted,
+                candidates=candidate_set,
+            ):
+                continue
+        best = hit
+        break
 
     if best is None:
         return None
 
     # Explicit to= (including None) → dispatch_pivot path.
     if to is not UNSET:
-        return _apply_to(resolver, best.entity_id, to)
+        return _apply_to(resolver, best.entity_id, to, pack_id=best.pack_id)
 
     # to omitted + spec active → apply compiled output chain.
     if output_spec is not None:
-        entity = resolver._runner.get_entity(best.entity_id)
+        entity = _entity_for_hit(resolver, best.entity_id, best.pack_id)
         if entity is None:
             return None
         return apply_output(entity, output_spec, scalar=True)

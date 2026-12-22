@@ -10,10 +10,45 @@ They must NOT run ad-hoc SQL directly. This abstraction enables:
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from datetime import date
+from typing import NamedTuple, Self
 
 from resolvekit.core.model import EntityRecord
+
+
+class SuggestEntity(NamedTuple):
+    """The entity fields that suggest() ranks and displays.
+
+    ``names`` rows have the shape yielded by ``iter_suggest_names()``. See
+    ``EntityStore._suggest_entities()`` for which names are present.
+    """
+
+    entity_type: str
+    canonical_name: str
+    prominence: float
+    names: list[tuple[str, str, str, bool, str]]
+
+    @classmethod
+    def from_record(cls, record: EntityRecord, *, with_names: bool) -> Self:
+        """Project a full record."""
+        return cls(
+            entity_type=record.entity_type,
+            canonical_name=record.canonical_name,
+            prominence=prominence_of(record.attributes),
+            names=[
+                (n.value_norm, record.entity_id, n.kind, n.is_preferred, n.value)
+                for n in record.names
+            ]
+            if with_names
+            else [],
+        )
+
+
+def prominence_of(attributes: Mapping[str, object]) -> float:
+    """Return the stored prominence, or 0.0 when it is missing or not a number."""
+    value = attributes.get("prominence")
+    return float(value) if isinstance(value, (int, float)) else 0.0
 
 
 class EntityStore(ABC):
@@ -102,6 +137,26 @@ class EntityStore(ABC):
         eligible = set(retain_eligible([entity_id for entity_id, _, _ in hits]))
         remaining = [hit for hit in hits if hit[0] in eligible]
         return remaining, len(remaining) == len(hits)
+
+    def _search_fulltext_for_ids(
+        self,
+        query_norm: str,
+        eligible_ids: frozenset[str],
+        limit: int,
+    ) -> list[tuple[str, float, int]]:
+        """Find full-text matches from a bounded population of entity IDs."""
+        if not eligible_ids or limit <= 0:
+            return []
+        size = limit
+        while True:
+            hits = self.search_fulltext(query_norm, limit=size)
+            eligible = [hit for hit in hits if hit[0] in eligible_ids]
+            if len(eligible) >= limit or len(hits) < size:
+                return [
+                    (eid, score, i + 1)
+                    for i, (eid, score, _) in enumerate(eligible[:limit])
+                ]
+            size *= 2
 
     @abstractmethod
     def bulk_get_entities(self, entity_ids: list[str]) -> dict[str, EntityRecord]:
@@ -252,6 +307,41 @@ class EntityStore(ABC):
         """
         return []
 
+    @property
+    def _suggest_prefix_covers_infix(self) -> bool:
+        """Whether prefix retrieval includes whole tokens throughout a name."""
+        return False
+
+    def _search_suggest_prefix(
+        self, query_norm: str, entity_types: frozenset[str] | None, limit: int
+    ) -> list[tuple[str, float, int]]:
+        """Find name prefixes within the requested types before applying the limit."""
+        if entity_types is None:
+            return self.search_prefix(query_norm, "name", limit)
+        if not entity_types or limit <= 0:
+            return []
+        size = limit
+        checked: set[str] = set()
+        eligible: list[tuple[str, float, int]] = []
+        while len(eligible) < limit:
+            hits = self.search_prefix(query_norm, "name", size)
+            types = self.entity_types_by_id({hit[0] for hit in hits} - checked)
+            eligible.extend(
+                hit
+                for hit in hits
+                if hit[0] not in checked
+                and (kind := types.get(hit[0])) is not None
+                and any(
+                    kind == prefix or kind.startswith(f"{prefix}.")
+                    for prefix in entity_types
+                )
+            )
+            if len(hits) < size:
+                break
+            checked.update(hit[0] for hit in hits)
+            size *= 2
+        return eligible[:limit]
+
     def get_relations_as_of(
         self, entity_id: str, relation_type: str, as_of: date
     ) -> list[str]:
@@ -304,6 +394,25 @@ class EntityStore(ABC):
             List of ``EntityRecord`` objects with the given type.
         """
         return []
+
+    def _suggest_entities(
+        self, entity_ids: list[str], query_norm: str | None = None
+    ) -> dict[str, SuggestEntity]:
+        """Return the fields suggest() ranks on, keyed by entity ID.
+
+        Backends override this to skip building full records.
+
+        Args:
+            entity_ids: Entities to read.
+            query_norm: When given, ``names`` holds at least every name whose
+                words start with this query. When omitted, it is empty.
+        """
+        return {
+            entity_id: SuggestEntity.from_record(
+                record, with_names=query_norm is not None
+            )
+            for entity_id, record in self.bulk_get_entities(entity_ids).items()
+        }
 
     def iter_suggest_names(
         self,

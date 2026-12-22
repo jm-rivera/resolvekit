@@ -7,6 +7,7 @@ import time
 import traceback
 from collections import defaultdict
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import date
 from functools import cached_property, lru_cache
 from typing import TYPE_CHECKING, Literal
@@ -54,8 +55,18 @@ from resolvekit.core.model import (
 from resolvekit.core.model.query import NormalizedText
 from resolvekit.core.store import EntityStore
 from resolvekit.core.store.store_view import StoreView
+from resolvekit.core.util.normalization import fold_for_match
 
 logger = logging.getLogger(__name__)
+
+
+def _has_type(entity_type: str, prefixes: frozenset[str] | None) -> bool:
+    """Whether *entity_type* is one of *prefixes* or nested below one."""
+    return prefixes is None or any(
+        entity_type == prefix or entity_type.startswith(f"{prefix}.")
+        for prefix in prefixes
+    )
+
 
 # Bound the number of per-runner fuzzy pools retained across filters and modes.
 _SUGGEST_NAMES_CACHE_MAX = 8
@@ -482,16 +493,19 @@ class PipelineRunner:
             # An empty list means no retrieval is possible (empty or over cap).
             # None means we haven't checked, so skipping the work is a timeout.
             names: list[NameRow] | None = None
+            choices: list[str] = []
 
-            def get(deadline: float | None) -> list[NameRow]:
-                nonlocal names
+            def get(deadline: float | None) -> tuple[list[NameRow], list[str]]:
+                nonlocal names, choices
                 if deadline is not None and time.monotonic() >= deadline:
                     if names is None or names:
                         record_retrieval_failure(ReasonCode.TIMEOUT)
-                    return []
+                    return [], []
                 if names is None:
-                    names = load(prefixes, auto) or []
-                return names
+                    loaded = load(prefixes, auto) or []
+                    choices = [row[0] for row in loaded]
+                    names = loaded
+                return names, choices
 
             return get
 
@@ -540,177 +554,89 @@ class PipelineRunner:
         from resolvekit.core.engine import suggest_rank
         from resolvekit.core.engine.suggest_rank import (
             FUZZY_DENYLIST_PREFIXES,
-            MatchClass,
-            SuggestCandidate,
-            name_kind_rank,
             sort_key,
         )
 
-        if not query_norm:
-            return []
         store = self._store
-        if store is None:
+        if (
+            not fold_for_match(query_norm)
+            or store is None
+            or entity_type_prefixes == frozenset()
+        ):
             return []
 
-        # ------------------------------------------------------------------
-        # Pool size for exact / infix sources — fetch a bit more than top_k
-        # so the merge has headroom.
-        # ------------------------------------------------------------------
         pool = min(max(top_k * 5, 50), 500)
-
-        # ------------------------------------------------------------------
-        # Exact-prefix hits (FTS5 ``term*`` query)
-        # ------------------------------------------------------------------
-        exact_hits = store.search_prefix(query_norm, "name", pool)
-
-        # ------------------------------------------------------------------
-        # Token-infix hits
-        # ------------------------------------------------------------------
-        infix_hits = store.search_token_infix(
-            query_norm,
-            entity_type_prefixes=entity_type_prefixes,
-            limit=pool,
+        prefix_hits = store._search_suggest_prefix(
+            query_norm, entity_type_prefixes, pool
         )
-
-        # ------------------------------------------------------------------
-        # Build per-entity info map from exact + infix sources.
-        # EXACT_PREFIX outranks TOKEN_PREFIX/INFIX: if an entity appears in
-        # both exact and infix, it keeps EXACT_PREFIX.
-        # Tuple: (match_class, matched_value_norm, match_score, typo_count)
-        # ------------------------------------------------------------------
-        entity_class: dict[str, tuple[MatchClass, str, float | None, int]] = {}
-
-        for entity_id, _raw_score, _rank in exact_hits:
-            entity_class[entity_id] = (MatchClass.EXACT_PREFIX, query_norm, None, 0)
-
-        for entity_id, _raw_score, _rank in infix_hits:
-            if entity_id not in entity_class:
-                entity_class[entity_id] = (MatchClass.INFIX, query_norm, None, 0)
-
-        # ------------------------------------------------------------------
-        # Fuzzy phase (gated by policy + denylist + size)
-        # ------------------------------------------------------------------
-        # Short-prefix fast-path: when exact+infix already fills top_k, fuzzy
-        # adds noise but no useful typo correction on a 1-2 char query — skip
-        # the brute-force phase to stay within the 10 ms warm budget.
-        fast_path_full = fuzzy == "auto" and len(entity_class) >= top_k
-
-        if fuzzy in ("auto", "always") and not fast_path_full:
-            # Determine whether the denylist blocks fuzzy for this filter set.
-            denylist_active = (
-                entity_type_prefixes is not None
-                and fuzzy == "auto"
-                and any(
-                    prefix == deny or prefix.startswith(f"{deny}.")
-                    for prefix in entity_type_prefixes
-                    for deny in FUZZY_DENYLIST_PREFIXES
+        infix_hits = []
+        if not store._suggest_prefix_covers_infix:
+            if deadline is not None and time.monotonic() >= deadline:
+                record_retrieval_failure(ReasonCode.TIMEOUT)
+            else:
+                infix_hits = store.search_token_infix(
+                    query_norm,
+                    entity_type_prefixes=entity_type_prefixes,
+                    limit=pool,
                 )
+        lexical_ids = list(dict.fromkeys(hit[0] for hit in (*prefix_hits, *infix_hits)))
+        query_text = suggest_rank.match_text(query_norm)
+        typed = suggest_rank.typed_text(query_norm)
+        entities = store._suggest_entities(lexical_ids, query_norm)
+        candidates: dict[str, SuggestCandidate] = {}
+        for entity_id, entity in entities.items():
+            if not _has_type(entity.entity_type, entity_type_prefixes):
+                continue
+            item = suggest_rank.lexical_candidate(
+                entity_id,
+                entity,
+                query_text,
+                typed=typed,
+                pack_id=self._pack_id,
+                store=store,
             )
+            if item is not None:
+                candidates[entity_id] = item
 
-            if not denylist_active:
-                pool_names = self._suggest_names_cache(
-                    entity_type_prefixes, fuzzy == "auto"
-                )
-                names_list = pool_names(deadline)
-                if names_list:
-                    fuzzy_cands = suggest_rank.fuzzy_candidates(
-                        query_norm, names_list, top_k=top_k
+        auto_denied = entity_type_prefixes is not None and any(
+            prefix == deny or prefix.startswith(f"{deny}.")
+            for prefix in entity_type_prefixes
+            for deny in FUZZY_DENYLIST_PREFIXES
+        )
+        if fuzzy == "always" or (
+            fuzzy == "auto" and not auto_denied and len(candidates) < top_k
+        ):
+            names, choices = self._suggest_names_cache(
+                entity_type_prefixes, fuzzy == "auto"
+            )(deadline)
+            if names and deadline is not None and time.monotonic() >= deadline:
+                record_retrieval_failure(ReasonCode.TIMEOUT)
+                names = []
+            fuzzy_matches = suggest_rank.fuzzy_candidates(
+                query_norm, names, top_k=top_k, choices=choices
+            )
+            # A literal match always outranks a fuzzy one for the same entity.
+            best_fuzzy: dict[str, SuggestCandidate] = {}
+            for item in fuzzy_matches:
+                if item.entity_id in candidates:
+                    continue
+                current = best_fuzzy.get(item.entity_id)
+                if current is None or sort_key(item) < sort_key(current):
+                    best_fuzzy[item.entity_id] = item
+            for entity_id, entity in store._suggest_entities(
+                sorted(best_fuzzy)
+            ).items():
+                if _has_type(entity.entity_type, entity_type_prefixes):
+                    candidates[entity_id] = replace(
+                        best_fuzzy[entity_id],
+                        prominence=entity.prominence,
+                        pack_id=self._pack_id,
+                        entity_type=entity.entity_type,
+                        canonical_name=entity.canonical_name,
+                        _store=store,
                     )
-                    # Keep the best fuzzy hit per entity_id (lowest sort_key =
-                    # fewest typos, then cascade).  Exact/infix prefill entries
-                    # (typo=0, non-FUZZY class) always outrank any fuzzy hit for
-                    # the same entity, so skip entities already in entity_class.
-                    best_fuzzy: dict[
-                        str, tuple[MatchClass, str, float | None, int]
-                    ] = {}
-                    for fc in fuzzy_cands:
-                        if fc.entity_id in entity_class:
-                            # Exact/infix prefill wins; don't overwrite.
-                            continue
-                        candidate_entry = (
-                            MatchClass.FUZZY,
-                            fc.matched_value_norm,
-                            fc.match_score,
-                            fc.typo_count,
-                        )
-                        existing = best_fuzzy.get(fc.entity_id)
-                        if existing is None or fc.typo_count < existing[3]:
-                            best_fuzzy[fc.entity_id] = candidate_entry
-                    entity_class.update(best_fuzzy)
 
-        # ------------------------------------------------------------------
-        # Fetch entity once per surviving candidate to get prominence,
-        # name_kind, and canonical_name.
-        # ------------------------------------------------------------------
-        candidates: list[SuggestCandidate] = []
-        for entity_id, (
-            mc,
-            matched_norm,
-            match_score,
-            typo_count,
-        ) in entity_class.items():
-            entity = self.get_entity(entity_id)
-            if entity is None:
-                continue
-
-            # Apply entity_type_prefixes filter.  search_prefix and
-            # search_token_infix may not support this natively, so we check
-            # after fetching the entity.
-            if entity_type_prefixes is not None and not any(
-                entity.entity_type == p or entity.entity_type.startswith(f"{p}.")
-                for p in entity_type_prefixes
-            ):
-                continue
-
-            # Prominence: float in [0, 1]; absent → 0.0
-            raw_prom = entity.attributes.get("prominence")
-            prominence: float = 0.0
-            if isinstance(raw_prom, (int, float)):
-                prominence = float(raw_prom)
-
-            # canonical_name: column > is_preferred name > first name
-            canonical: str | None = entity.canonical_name or None
-            if not canonical:
-                for nr in entity.names:
-                    if nr.is_preferred:
-                        canonical = nr.value
-                        break
-            if not canonical and entity.names:
-                canonical = entity.names[0].value
-
-            # Best name_kind for the matched name (scan names for the norm).
-            # exact_name_hit=True when a name record whose value_norm equals
-            # matched_norm is found — i.e. the entity owns a name whose full
-            # text equals the query, not merely starts with it.
-            nk_rank = 3  # default: unknown kind
-            matched_val = matched_norm  # fallback original-cased form
-            exact_name_hit = False
-            for nr in entity.names:
-                if nr.value_norm == matched_norm:
-                    nk_rank = name_kind_rank(nr.kind, is_preferred=nr.is_preferred)
-                    matched_val = nr.value
-                    exact_name_hit = True
-                    break
-
-            candidates.append(
-                SuggestCandidate(
-                    entity_id=entity_id,
-                    match_class=mc,
-                    exact_match=exact_name_hit and matched_norm == query_norm,
-                    typo_count=typo_count,
-                    prominence=prominence,
-                    name_kind_rank=nk_rank,
-                    matched_value_norm=matched_norm,
-                    match_score=match_score,
-                    pack_id=self._pack_id,
-                    entity_type=entity.entity_type,
-                    canonical_name=canonical,
-                    matched_value=matched_val,
-                )
-            )
-
-        candidates.sort(key=sort_key)
-        return candidates[:top_k]
+        return sorted(candidates.values(), key=sort_key)[:top_k]
 
     def resolve(
         self,
@@ -736,9 +662,18 @@ class PipelineRunner:
         *,
         trace_sink: TraceSink | None = None,
         deadline: float | None = None,
+        _ranked: bool = False,
+        _allowed: frozenset[str] | None = None,
     ) -> PipelineResult:
         """Run the resolution pipeline and return full pipeline data including candidates."""
-        details = self._run(query, context, trace_sink=trace_sink, deadline=deadline)
+        details = self._run(
+            query,
+            context,
+            trace_sink=trace_sink,
+            deadline=deadline,
+            _ranked=_ranked,
+            _allowed=_allowed,
+        )
         if self._pack_id is not None and details.candidates:
             for candidate in details.candidates:
                 candidate._set_origin_pack_id(self._pack_id)
@@ -751,6 +686,8 @@ class PipelineRunner:
         *,
         trace_sink: TraceSink | None = None,
         deadline: float | None = None,
+        _ranked: bool = False,
+        _allowed: frozenset[str] | None = None,
     ) -> PipelineResult:
         """Run the resolution pipeline, returning a PipelineResult with candidates.
 
@@ -793,6 +730,12 @@ class PipelineRunner:
         def _make_result(
             result: ResolutionResult, final_candidates: list[Candidate] | None = None
         ) -> PipelineResult:
+            if _ranked:
+                failures = retrieval_failures.get()
+                if failures:
+                    result = result.model_copy()
+                    result._pack_failures = ((self._pack_id or "unknown", failures),)
+                return PipelineResult(result=result, candidates=final_candidates)
             enriched_result = self._finalize_result(
                 result=result,
                 final_candidates=final_candidates,
@@ -857,6 +800,7 @@ class PipelineRunner:
                 deadline=deadline,
                 retain_eligible=retain_eligible,
                 defer_stops=scope is not None and scope.has_unchecked,
+                eligible_ids=_allowed,
             )
 
             if deadline is not None and time.monotonic() >= deadline:
@@ -946,6 +890,16 @@ class PipelineRunner:
 
             # Sort by calibrated confidence
             candidates.sort(key=lambda c: c.scores.calibrated_score, reverse=True)
+
+            if _ranked:
+                result = (
+                    _INCOMPLETE_EVIDENCE_RESULT
+                    if truncated is not None
+                    else ResolutionResult(
+                        status=ResolutionStatus.NO_MATCH,
+                    )
+                )
+                return _make_result(result, candidates)
 
             if truncated is not None and truncation_blocks_decision(
                 truncated,

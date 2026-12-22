@@ -2,14 +2,23 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from collections import defaultdict
+from typing import TYPE_CHECKING, NamedTuple
 
 from resolvekit.core.api.query.context import _normalize_domain
+from resolvekit.core.engine.enrichment import derive_parent_context
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from resolvekit.core.api.query.prepare import QueryPreparer
     from resolvekit.core.engine.interfaces import ResolverBackend
-    from resolvekit.core.model import CandidateSummary, ResolutionContext
+    from resolvekit.core.model import (
+        Candidate,
+        CandidateSummary,
+        EntityRecord,
+        ResolutionContext,
+    )
 
 
 def ranked_search(
@@ -20,8 +29,14 @@ def ranked_search(
     top_k: int = 10,
     domain: str | list[str] | None = None,
     context: ResolutionContext | None = None,
+    allowed_identities: frozenset[tuple[str | None, str]] | None = None,
+    with_records: bool = True,
 ) -> list[CandidateSummary]:
-    """Reuse the enriched summaries and hydrate additional hits on demand."""
+    """Return ranked evidence independently of the verdict's preview.
+
+    ``with_records=False`` leaves names, types and parents out of the summaries,
+    which saves loading a record and its parents for every hit.
+    """
     from resolvekit.core.engine import build_candidate_summary
     from resolvekit.core.engine.multi_runner import MultiPackRunner
     from resolvekit.core.engine.runner import PipelineRunner
@@ -33,58 +48,134 @@ def ranked_search(
         query, ctx = preparer.prepare_query(text, context, _normalize_domain(domain))
     except NormalizationError:
         return []
-    pipeline_result = runner.resolve_detailed(query, ctx)
-    result = pipeline_result.result
-    candidates = pipeline_result.candidates
-    pack_id = pipeline_result.pack_id
-    # The pipeline already enriched up to DEFAULT_TOP_K_RESULTS (5) candidates
-    # with canonical_name/entity_type/pack_id; reuse them when top_k is in range.
-    if top_k <= len(result.candidates):
-        return list(result.candidates[:top_k])
-    if not candidates:
-        return list(result.candidates)
-    # Slow path: top_k exceeds the enriched-candidates cap.
-    fallback_pack_id = pack_id or runner.lookup_pack_id()
-    enriched_count = len(result.candidates)
-    builtin_runner = isinstance(runner, (PipelineRunner, MultiPackRunner))
-    # A policy may replace visible summaries without changing the ranked tail.
-    extras = [
-        _enrich_summary(
-            build_candidate_summary(c),
-            fallback_pack_id,
-            runner=runner,
-            origin_pack_id=c._origin_pack_id if builtin_runner else None,
+    details = None
+    # A subclass that overrides ``resolve_detailed`` knows only its public signature.
+    if (
+        isinstance(runner, MultiPackRunner)
+        and type(runner).resolve_detailed is MultiPackRunner.resolve_detailed
+    ):
+        details = runner.resolve_detailed(
+            query, ctx, _ranked=True, _allowed=allowed_identities
         )
-        for c in candidates[enriched_count:top_k]
-    ]
-    return list(result.candidates) + extras
+    elif (
+        isinstance(runner, PipelineRunner)
+        and type(runner).resolve_detailed is PipelineRunner.resolve_detailed
+    ):
+        allowed = (
+            None
+            if allowed_identities is None
+            else frozenset(
+                entity_id
+                for pack_id, entity_id in allowed_identities
+                if pack_id is None or pack_id == runner.lookup_pack_id()
+            )
+        )
+        details = runner.resolve_detailed(query, ctx, _ranked=True, _allowed=allowed)
+    if details is not None:
+        candidates = (details.candidates or [])[:top_k]
+        # Snap reads only the ID, pack, score, tier and spelling-correction flag
+        # of each hit. Diagnostics also displays names, types and parents.
+        records = _ranked_records(candidates, runner) if with_records else {}
+        return [
+            _enrich_summary(
+                build_candidate_summary(candidate),
+                candidate._origin_pack_id or details.pack_id,
+                records.get((candidate._origin_pack_id, candidate.entity_id)),
+            )
+            for candidate in candidates
+        ]
+
+    details = runner.resolve_detailed(query, ctx)
+    summaries = list(details.result.candidates)
+    seen = {summary.entity_id for summary in summaries}
+    extras = [c for c in details.candidates or () if c.entity_id not in seen]
+    if isinstance(runner, (PipelineRunner, MultiPackRunner)):
+        records = _ranked_records(extras, runner) if with_records else {}
+        summaries.extend(
+            _enrich_summary(
+                build_candidate_summary(candidate),
+                candidate._origin_pack_id or details.pack_id or runner.lookup_pack_id(),
+                records.get((candidate._origin_pack_id, candidate.entity_id)),
+            )
+            for candidate in extras
+        )
+    else:
+        pack_id = details.pack_id or runner.lookup_pack_id()
+        summaries.extend(
+            _enrich_summary(
+                build_candidate_summary(candidate),
+                pack_id,
+                _hit_record(candidate.entity_id, runner.get_entity)
+                if with_records
+                else None,
+            )
+            for candidate in extras
+        )
+    if allowed_identities is not None:
+        summaries = [
+            summary
+            for summary in summaries
+            if (summary.pack_id, summary.entity_id) in allowed_identities
+            or (None, summary.entity_id) in allowed_identities
+        ]
+    return summaries[:top_k]
+
+
+class _HitRecord(NamedTuple):
+    entity: EntityRecord
+    parent_name: str | None
+    parent_country: str | None
+
+
+def _hit_record(
+    entity_id: str, get_entity: Callable[[str], EntityRecord | None]
+) -> _HitRecord | None:
+    entity = get_entity(entity_id)
+    if entity is None:
+        return None
+    return _HitRecord(entity, *derive_parent_context(entity, get_entity))
+
+
+def _ranked_records(
+    candidates: list[Candidate],
+    runner: ResolverBackend,
+) -> dict[tuple[str | None, str], _HitRecord]:
+    ids_by_pack: dict[str | None, list[str]] = defaultdict(list)
+    for candidate in candidates:
+        ids_by_pack[candidate._origin_pack_id].append(candidate.entity_id)
+    records: dict[tuple[str | None, str], _HitRecord] = {}
+    for pack, ids in ids_by_pack.items():
+        if pack is None:
+            source = runner
+        elif pack in runner.available_packs:
+            try:
+                source = runner.store_for_domain(pack)
+            except ValueError:
+                continue
+        else:
+            continue
+        for entity_id, entity in source.bulk_get_entities(ids).items():
+            records[(pack, entity_id)] = _HitRecord(
+                entity, *derive_parent_context(entity, source.get_entity)
+            )
+    return records
 
 
 def _enrich_summary(
     summary: CandidateSummary,
     pack_id: str | None,
-    *,
-    runner: ResolverBackend,
-    origin_pack_id: str | None,
+    record: _HitRecord | None,
 ) -> CandidateSummary:
-    """Enrich a CandidateSummary with entity data from the runner."""
-    if origin_pack_id is None:
-        entity = runner.get_entity(summary.entity_id)
-    else:
-        entity = None
-        # store_for_domain accepts prefix matches. Here the producing pack is
-        # already known, so a similarly named pack cannot stand in for it.
-        if origin_pack_id in runner.available_packs:
-            try:
-                store = runner.store_for_domain(origin_pack_id)
-            except ValueError:
-                pass
-            else:
-                entity = store.get_entity(summary.entity_id)
-    return summary.model_copy(
+    enriched = summary.model_copy(
         update={
-            "canonical_name": entity.canonical_name if entity else None,
-            "entity_type": entity.entity_type if entity else None,
-            "pack_id": origin_pack_id or summary.pack_id or pack_id,
+            "canonical_name": record.entity.canonical_name if record else None,
+            "entity_type": record.entity.entity_type if record else None,
+            "pack_id": pack_id,
+            "parent_name": record.parent_name if record else None,
+            "parent_country": record.parent_country if record else None,
         }
     )
+    # Copying drops state held outside the model's fields.
+    if summary._is_spelling_correction:
+        enriched._mark_spelling_correction()
+    return enriched

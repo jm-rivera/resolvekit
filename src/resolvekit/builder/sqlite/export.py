@@ -11,6 +11,7 @@ from resolvekit.builder.models import EntityFilter
 from resolvekit.builder.sqlite.context import attached_db, connect_sqlite, transaction
 from resolvekit.builder.sqlite.specs import insert_prefix
 from resolvekit.builder.sqlite.write import ensure_sqlite_schema
+from resolvekit.shared.build.schema import SCHEMA_SQL
 
 
 def compute_selected_ids(source_db: Path, entity_filter: EntityFilter) -> set[str]:
@@ -26,6 +27,7 @@ def copy_subset_to_datapack(
     selected_ids: set[str],
     *,
     allowed_targets: set[str] | None = None,
+    schema_sql: str = SCHEMA_SQL,
 ) -> None:
     """Copy selected rows from staging DB into datapack DB.
 
@@ -36,10 +38,13 @@ def copy_subset_to_datapack(
     shipped entity id across all packs (this build plus other domains already
     on disk) so cross-pack and cross-domain edges are preserved. ``None``
     copies every edge from a selected entity regardless of target.
+
+    *schema_sql* creates the target. Pass an earlier schema to reproduce a pack
+    that was published with it.
     """
     # Ensure schema exists before opening the write transaction.
     # ``executescript`` autocommits, so schema bootstrap must happen outside.
-    ensure_sqlite_schema(target_db)
+    ensure_sqlite_schema(target_db, schema_sql=schema_sql)
 
     with (
         connect_sqlite(target_db, busy_timeout_ms=30000) as conn,

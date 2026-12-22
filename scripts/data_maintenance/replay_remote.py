@@ -13,13 +13,20 @@ from contextlib import closing
 from pathlib import Path
 from urllib.request import urlopen
 
-from resolvekit.builder.sqlite import copy_subset_to_datapack, rebuild_fts
+from resolvekit.builder.sqlite import (
+    SCHEMA_SQL,
+    copy_subset_to_datapack,
+    rebuild_fts,
+)
 from resolvekit.builder.utils import sha256_file
 
 from .reconcile_inventory import SNAPSHOT, apply
 from .repair_candidate import SNAPSHOTS, repair_labels
 
 DATA = Path(__file__).resolve().parents[2] / "src" / "resolvekit" / "_data"
+# The published packs index entity IDs in full-text search. Replay compares
+# bytes, so it must create that layout.
+PUBLISHED_SCHEMA = SCHEMA_SQL.replace("entity_id UNINDEXED,", "entity_id,")
 
 
 def replay(destination: Path, inputs: Path | None = None) -> None:
@@ -76,7 +83,7 @@ def replay(destination: Path, inputs: Path | None = None) -> None:
                             "SELECT entity_id FROM entities WHERE entity_id NOT LIKE 'country/%'"
                         )
                     }
-                copy_subset_to_datapack(raw, target, ids)
+                copy_subset_to_datapack(raw, target, ids, schema_sql=PUBLISHED_SCHEMA)
             elif name != "cities":
                 with closing(sqlite3.connect(target)) as db, db:
                     repair_labels(

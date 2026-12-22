@@ -625,8 +625,10 @@ class Resolver:
         top_k: int = 10,
         domain: str | list[str] | None = None,
         context: ResolutionContext | None = None,
+        allowed_identities: frozenset[tuple[str | None, str]] | None = None,
+        with_records: bool = True,
     ) -> list[CandidateSummary]:
-        """Internal search implementation delegated to by ``diagnostics.search``."""
+        """Search for ``diagnostics.search`` and ``snap``."""
         from resolvekit.core.api.search.ranked import ranked_search
 
         return ranked_search(
@@ -636,6 +638,8 @@ class Resolver:
             top_k=top_k,
             domain=domain,
             context=context,
+            allowed_identities=allowed_identities,
+            with_records=with_records,
         )
 
     def _resolve_label(
@@ -644,6 +648,7 @@ class Resolver:
         *,
         context: ResolutionContext | None = None,
         timeout: float | None = None,
+        normalized_domain: frozenset[str] | None = None,
     ) -> ResolutionResult:
         """Resolve a nested label using the outer operation's admission."""
         value = coerce_lookup_input(text)
@@ -651,7 +656,7 @@ class Resolver:
             return self._invalid_query_result(ReasonCode.INVALID_QUERY)
         return self._resolve_inner(
             value,
-            normalized_domain=None,
+            normalized_domain=normalized_domain,
             context=context,
             include_entity=False,
             timeout=self._lookup_timeout(timeout),
@@ -2668,6 +2673,11 @@ class Resolver:
             query: The query string to match.
             candidates: Entity IDs or free-text labels to match against.
             max_distance: Confidence floor; below this threshold returns ``None``.
+                Up to the default, an inexact match faces a further check. It passes
+                when the query equals one of the candidate's names. Any other query
+                must resemble one of those names or lead to the candidate in an
+                unrestricted search, and must not exactly name an entity outside
+                *candidates*. A larger value accepts looser matches.
             to: Explicit pivot target.  ``UNSET`` (default) activates the
                 resolver's configured ``default_to`` spec when set.  ``None``
                 (explicit) forces entity_id (pre-spec behavior).
@@ -2681,7 +2691,7 @@ class Resolver:
 
         Returns:
             The closest matching candidate, pivoted per the active output path,
-            or ``None`` when below threshold.
+            or ``None`` when no candidate is accepted.
         """
         with Operation(self):
             return self._snap_with_spec(

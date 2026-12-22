@@ -234,7 +234,7 @@ Return the closest matching candidate from a caller-supplied list, or `None` whe
 |---|---|
 | `query` | The string to match. |
 | `candidates` | Entity IDs or names to match against (e.g. `["country/TZA", "country/ZMB"]`). |
-| `max_distance` | Confidence floor. Candidates below this threshold are rejected. Default `0.5`. |
+| `max_distance` | Confidence floor. Candidates below this threshold are rejected. Default `0.5`. Up to the default, an inexact match is accepted when the query equals one of the candidate's own names. Otherwise it is rejected when the query exactly names an entity outside `candidates`, or when it neither resembles the candidate's name nor leads to it in an unrestricted search. |
 | `to` | Pivot the matched entity (same semantics as `resolve`). |
 | `domain` | Domain filter. |
 | `context` | Resolution hints. |
@@ -1178,10 +1178,10 @@ The four values, in ranking order (best first):
 |---|---|---|
 | `EXACT_PREFIX` | `"exact_prefix"` | The display/name starts with the query. |
 | `TOKEN_PREFIX` | `"token_prefix"` | A word/token inside the name starts with the query. |
-| `INFIX` | `"infix"` | The query appears mid-name. |
+| `INFIX` | `"infix"` | The query appears inside a word of the name. |
 | `FUZZY` | `"fuzzy"` | A RapidFuzz near-match (typo tolerance). |
 
-`suggest()` sorts by a lexicographic cascade: `(match_class, whole-name match, typo_count, -prominence, name-kind, name length, entity_id)`. So an exact prefix outranks a fuzzy match; among ties, an entity whose complete name was typed (e.g. an acronym like `"EU"`) wins, then fewer typos, then more-prominent entities (where the tier is ranked).
+`suggest()` sorts by a lexicographic cascade: `(match_class, typed-punctuation match, whole-name match, typo_count, -prominence, name-kind, name length, entity_id)`. So an exact prefix outranks a fuzzy match. When the query contains punctuation, names that hold it as typed come next. Among ties, an entity whose complete name was typed (e.g. an acronym like `"EU"`) wins, then fewer typos, then more-prominent entities (where the tier is ranked).
 
 ---
 

@@ -102,6 +102,18 @@ def derive_candidate_match_tier(candidate: Candidate) -> MatchTier:
     return best_tier
 
 
+def is_spelling_correction(candidate: Candidate) -> bool:
+    """Return whether an exact tier rests only on a spelling-corrected query."""
+    exact = [
+        evidence
+        for evidence in candidate.sources
+        if evidence.match_tier in {MatchTier.EXACT_CODE, MatchTier.EXACT_NAME}
+    ]
+    return bool(exact) and all(
+        evidence.signals.get("symspell_edit_distance", 0) > 0 for evidence in exact
+    )
+
+
 def build_candidate_summary(
     candidate: Candidate,
     max_evidence: int = 3,
@@ -135,13 +147,16 @@ def build_candidate_summary(
             if len(key_features) >= max_features:
                 break
 
-    return CandidateSummary(
+    summary = CandidateSummary(
         entity_id=candidate.entity_id,
         confidence=candidate.scores.calibrated_score,
         match_tier=derive_candidate_match_tier(candidate),
         top_evidence=tuple(top_evidence),
         key_features=key_features,
     )
+    if is_spelling_correction(candidate):
+        summary._mark_spelling_correction()
+    return summary
 
 
 # Decision thresholds - extracted as constants for configurability

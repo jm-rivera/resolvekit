@@ -50,7 +50,7 @@ SCHEMA_SQL = """
     CREATE INDEX IF NOT EXISTS idx_relations_target ON relations(target_id, relation_type);
 
     CREATE VIRTUAL TABLE IF NOT EXISTS names_fts USING fts5(
-        entity_id,
+        entity_id UNINDEXED,
         value_norm,
         content='names',
         content_rowid='rowid',

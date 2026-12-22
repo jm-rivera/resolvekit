@@ -214,7 +214,9 @@ def _render_display(
     if spec is None:
         return cand.canonical_name
 
-    entity: EntityRecord | None = runner.get_entity(cand.entity_id)
+    entity: EntityRecord | None = cand._record
+    if entity is None:
+        entity = runner.get_entity(cand.entity_id)
     if entity is None:
         return cand.canonical_name
 
@@ -232,9 +234,9 @@ def _compute_highlight_ranges(
     """Compute ``highlight_ranges`` for *display* given the normalized query.
 
     Fuzzy matches have no reliable literal span → empty list.
-    For exact-prefix / token-prefix / infix matches, fold both strings and
-    locate the query span via ``str.find``, then map back to original
-    code-point offsets via the offset map from ``fold_with_offsets``.
+    Other matches are located the way ``suggest_rank.name_match`` classifies
+    them: case, accents and punctuation are ignored, and a word start is
+    preferred over the middle of a word.
 
     Returns Unicode **code-point** offsets (NOT UTF-16), end-exclusive,
     into *display*.  JS/browser callers must convert.
@@ -246,29 +248,17 @@ def _compute_highlight_ranges(
     if not display:
         return []
 
-    from resolvekit.core.util.normalization import fold_for_match, fold_with_offsets
+    from resolvekit.core.engine.suggest_rank import match_text, match_text_with_offsets
 
-    folded_display, offset_map = fold_with_offsets(display)
-    folded_query = fold_for_match(query_norm)
-
-    if not folded_query:
+    query_text = match_text(query_norm)
+    if not query_text:
         return []
 
-    pos = folded_display.find(folded_query)
+    text, offsets = match_text_with_offsets(display)
+    # The leading space makes the padded index equal the index in ``text``.
+    pos = f" {text}".find(f" {query_text}")
+    if pos == -1:
+        pos = text.find(query_text)
     if pos == -1:
         return []
-
-    end_pos = pos + len(folded_query)
-    # Map folded indices back to original code-point offsets.
-    orig_start = offset_map[pos]
-    # end_pos is exclusive; if it's at the end of the folded string the last
-    # mapped index is end_pos - 1, and we want the code-point AFTER it.
-    if end_pos <= len(offset_map):
-        # The last folded char in our span maps to some original index.
-        # Original end = original_index + 1 (end-exclusive).
-        orig_end = offset_map[end_pos - 1] + 1
-    else:
-        # Span runs to the end of the string.
-        orig_end = len(display)
-
-    return [(orig_start, orig_end)]
+    return [(offsets[pos], offsets[pos + len(query_text) - 1] + 1)]

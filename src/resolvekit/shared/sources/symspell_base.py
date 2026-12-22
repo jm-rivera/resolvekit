@@ -640,8 +640,9 @@ class SymSpellSource(CandidateSource):
                 if self._domain == "org"
                 else None,
                 retain_eligible=ctx.retain_eligible
-                if ctx.has_retrieval_scope
+                if ctx.has_retrieval_scope or ctx.allowed_entity_ids is not None
                 else None,
+                exhaustive=ctx.allowed_entity_ids is not None,
                 mark_incomplete=ctx.mark_incomplete,
             )
         else:
@@ -782,6 +783,7 @@ class SymSpellSource(CandidateSource):
         deadline: float | None = None,
         entity_types: frozenset[str] | None = None,
         retain_eligible: Callable[[list[str]], list[str]] | None = None,
+        exhaustive: bool = False,
         mark_incomplete: Callable[[], None] | None = None,
     ) -> list[CandidateEvidence]:
         """Generate candidates using SymSpell typo correction."""
@@ -794,16 +796,22 @@ class SymSpellSource(CandidateSource):
 
             suggestions = self._sym_spell.lookup(
                 text_norm,
-                verbosity.CLOSEST,
+                verbosity.ALL if exhaustive else verbosity.CLOSEST,
                 max_edit_distance=self._max_edit,
             )
 
             # A type filter or scope can reject whole suggestions, so look past
             # the first `budget` of them, but cap the store lookups at a multiple.
+            # A caller's own ID list is searched in full.
             considered = budget * SYMSPELL_TYPED_SUGGESTION_MULTIPLE
-            filtered = bool(entity_types) or retain_eligible is not None
+            if exhaustive:
+                pool = suggestions
+            elif entity_types or retain_eligible is not None:
+                pool = suggestions[:considered]
+            else:
+                pool = suggestions[:budget]
             evidence, rank = self._suggestions_to_evidence(
-                suggestions[:considered] if filtered else suggestions[:budget],
+                pool,
                 text_norm,
                 store,
                 budget,
@@ -817,7 +825,7 @@ class SymSpellSource(CandidateSource):
             # CLOSEST returns only the nearest distance tier. When the type
             # filter rejects all of it, widen to farther tiers. ALL costs
             # several times more than CLOSEST, so it runs only on that miss.
-            if entity_types and not evidence:
+            if entity_types and not exhaustive and not evidence:
                 nearest = suggestions[0].distance if suggestions else -1
                 farther = [
                     s
@@ -850,7 +858,9 @@ class SymSpellSource(CandidateSource):
                             text_norm, max_edit_distance=self._max_edit
                         )
                         compound_ev, rank = self._suggestions_to_evidence(
-                            compound_suggestions[:budget],
+                            compound_suggestions
+                            if exhaustive
+                            else compound_suggestions[:budget],
                             text_norm,
                             store,
                             budget,
