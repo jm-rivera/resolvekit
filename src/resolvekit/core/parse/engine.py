@@ -76,7 +76,7 @@ def parse_one(
         ``start`` offset; ``dropped_spans`` is in detection order.
     """
     from resolvekit.core.model.result import ReasonCode
-    from resolvekit.core.parse.automaton import build_or_get_automaton, leftmost_longest
+    from resolvekit.core.parse.automaton import build_or_get_automaton, select_in_scope
     from resolvekit.core.parse.detect import arbitrate_cross_pack
     from resolvekit.core.parse.link import link_span
     from resolvekit.core.parse.result import DroppedSpan, ParsedEntity
@@ -143,6 +143,7 @@ def parse_one(
                     allowed.update(policy.compatible_types(kind))
             types = {eid: kind for eid, kind in types.items() if kind in allowed}
             eligible = []
+            excluded = []
             for hit in hits:
                 owners = [eid for eid in hit.entity_ids if eid in types]
                 if owners:
@@ -151,7 +152,9 @@ def parse_one(
                         and hit.noncode_owners.isdisjoint(owners)
                     )
                     eligible.append(hit._replace(entity_ids=owners, code_shaped=code))
-            hits = leftmost_longest(eligible)
+                else:
+                    excluded.append(hit)
+            hits = select_in_scope(eligible, excluded)
         for hit in hits:
             if _expired(deadline, failures, pack_id):
                 break

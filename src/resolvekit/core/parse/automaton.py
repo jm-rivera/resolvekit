@@ -18,6 +18,7 @@ Verified against ahocorasick_rs 1.0.3:
 from __future__ import annotations
 
 import unicodedata
+from bisect import bisect_left
 from collections import OrderedDict
 from collections.abc import Iterator
 from contextlib import suppress
@@ -337,9 +338,32 @@ def leftmost_longest(hits: list[_RawHit]) -> list[_RawHit]:
     return selected
 
 
+def select_in_scope(eligible: list[_RawHit], excluded: list[_RawHit]) -> list[_RawHit]:
+    """Select mentions of the requested types, given the hits of other types.
+
+    "Ireland" inside "Northern Ireland" is part of another name, so it is left
+    out. A longer name that lists several eligible names, such as "Australia
+    and New Zealand", keeps them. Both lists are ordered by start offset.
+    """
+    starts = [hit.start for hit in eligible]
+    hidden: set[tuple[int, int]] = set()
+    for outer in excluded:
+        first = bisect_left(starts, outer.start)
+        last = bisect_left(starts, outer.end)
+        inner = [hit for hit in eligible[first:last] if hit.end <= outer.end]
+        # "and" is also the code of Andorra, so codes do not count as names.
+        listed = leftmost_longest([hit for hit in inner if not hit.code_shaped])
+        if len(listed) < 2:
+            hidden.update((hit.start, hit.end) for hit in inner)
+    return leftmost_longest(
+        [hit for hit in eligible if (hit.start, hit.end) not in hidden]
+    )
+
+
 __all__ = [
     "PackAutomaton",
     "_RawHit",
     "build_or_get_automaton",
     "invalidate",
+    "select_in_scope",
 ]
