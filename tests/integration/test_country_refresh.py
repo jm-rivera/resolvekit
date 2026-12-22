@@ -5,6 +5,7 @@ from collections.abc import Iterator
 import pytest
 
 from resolvekit import Resolver
+from resolvekit.core.model import ResolutionContext
 from resolvekit.core.model.entity import EntityRecord
 
 
@@ -202,3 +203,21 @@ def test_redirect_cannot_reenter_through_fuzzy_sources() -> None:
         constraint.apply(Mock(), ResolutionContext(), candidates, Mock(), Mock())
         == candidates
     )
+
+
+@pytest.mark.parametrize(
+    ("text", "country", "expected"),
+    [
+        ("France", "FR", None),
+        ("United States", "US", None),
+        ("Guyana", "FR", "country/GUF"),
+    ],
+)
+def test_naming_the_scope_itself_does_not_resolve_to_one_of_its_parts(
+    text, country, expected
+):
+    with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver:
+        result = resolver.resolve(
+            text, context=ResolutionContext(country=country), as_result=True
+        )
+        assert result.entity_id == expected

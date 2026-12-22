@@ -21,6 +21,10 @@ class GeoContainmentConstraint(Constraint):
     Follow the full ancestor chain by default. Local units can be more than
     five links below their country when statistical areas intervene. An explicit
     max_depth limits the number of edges traversed along each path.
+
+    Text that is a parent's own name asks for the parent, which is outside its
+    own scope. Only descendants sharing that exact name remain, so "France"
+    within France cannot become French Guiana on a weaker match.
     """
 
     def __init__(self, max_depth: int | None = None):
@@ -47,12 +51,14 @@ class GeoContainmentConstraint(Constraint):
 
         result = []
         filtered_count = 0
+        namesakes = set(store.lookup_name_exact(query.normalized.normalized))
+        names_parent = not parent_ids.isdisjoint(namesakes)
 
         for candidate in candidates:
             # Check if candidate is contained in any parent
-            contained, _ = self._check_containment(
-                candidate.entity_id, parent_ids, store
-            )
+            contained = (
+                not names_parent or candidate.entity_id in namesakes
+            ) and self._check_containment(candidate.entity_id, parent_ids, store)[0]
 
             candidate.constraint_outcomes.append(
                 ConstraintOutcome(
