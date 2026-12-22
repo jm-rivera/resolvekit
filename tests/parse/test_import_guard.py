@@ -23,6 +23,12 @@ _AHOCORASICK_RS_KEY = "ahocorasick_rs"
 
 def _stub_absent(monkeypatch: pytest.MonkeyPatch) -> None:
     """Inject None into sys.modules so any import raises ImportError."""
+    from resolvekit.core import parse
+    from resolvekit.core.parse import automaton
+
+    # A fresh import also rebinds the package attribute. Restore both together,
+    # or later tests would see two copies of the module.
+    monkeypatch.setattr(parse, "automaton", automaton)
     monkeypatch.setitem(sys.modules, _AHOCORASICK_RS_KEY, None)  # type: ignore[arg-type]
 
 
