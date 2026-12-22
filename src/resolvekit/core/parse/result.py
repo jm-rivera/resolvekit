@@ -118,8 +118,8 @@ class ParseResult:
     def timed_out(self) -> bool:
         """Whether a time budget cut the parse short.
 
-        Mentions may then be missing. After ``parse_bulk()`` so may every later
-        row, and a skipped row looks the same as one without mentions.
+        Mentions may then be missing. After ``parse_bulk()``, later rows may be
+        missing too, and a skipped row looks the same as one without mentions.
         """
         return any(ReasonCode.TIMEOUT in reasons for _, reasons in self._pack_failures)
 

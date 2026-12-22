@@ -104,9 +104,9 @@ class _QueryCache:
         domain set. An empty scope can exclude all packs for explicit codes,
         while ``None`` allows all packs.
 
-        The key leaves out *deadline*: a decision finished in time is the same
-        one an untimed call would reach. A late decision may rest on truncated
-        evidence, so it is returned but not stored.
+        The key leaves out *deadline* because a decision finished in time is the
+        same one an untimed call would reach. A late decision may rest on
+        truncated evidence, so it is returned but not stored.
         """
         domain_key = frozenset(domains) if domains is not None else None
         ctx_key = _DEFAULT_KEY if context is None else context._cache_key()
