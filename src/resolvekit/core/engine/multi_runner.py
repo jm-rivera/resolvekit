@@ -632,10 +632,12 @@ class MultiPackRunner:
     ) -> list[SuggestCandidate]:
         """Return a ranked list of suggest candidates across all loaded packs.
 
-        Fans out to each pack's ``PipelineRunner.suggest_prefix``, re-normalizing
-        the query per pack (mirroring the resolve loop), then merges the results:
-        deduplicates by entity_id (first-store-in-load-order wins attribution),
-        sorts by ``suggest_rank.sort_key``, and truncates to ``top_k``.
+        Collects each pack's literal matches, re-normalizing the query per pack
+        (mirroring the resolve loop), then merges the results: deduplicates by
+        entity_id (first-store-in-load-order wins attribution), sorts by
+        ``suggest_rank.sort_key``, and truncates to ``top_k``. Fuzzy matches rank
+        below every literal one, so packs are only asked for them when the
+        literal matches of all packs hold fewer than ``top_k`` entities.
 
         Each pack is asked for ``top_k * 3`` candidates so the merge has enough
         headroom to surface globally-top entries that might be ranked lower in
@@ -662,8 +664,8 @@ class MultiPackRunner:
 
         pool_per_pack = top_k if len(self._runners) == 1 else top_k * 3
 
-        # Collect candidates from all in-scope packs (load order preserved).
-        all_candidates: list[SuggestCandidate] = []
+        # Literal matches of all in-scope packs (load order preserved).
+        packs: list[tuple[PipelineRunner, str, dict[str, SuggestCandidate]]] = []
 
         for pack_id, runner in self._runners.items():
             # Skip packs excluded by the domain/pack filter.
@@ -687,15 +689,31 @@ class MultiPackRunner:
                 except Exception:
                     record_retrieval_failure()
 
-            pack_cands = runner.suggest_prefix(
+            literals = runner._suggest_literals(
                 query_norm=pack_query_norm,
                 top_k=pool_per_pack,
                 entity_type_prefixes=entity_type_prefixes,
-                fuzzy=fuzzy,
                 deadline=deadline,
             )
+            packs.append((runner, pack_query_norm, literals))
 
-            all_candidates.extend(pack_cands)
+        all_candidates: list[SuggestCandidate] = []
+        literal_ids = {entity_id for _, _, found in packs for entity_id in found}
+        if fuzzy == "never" or len(literal_ids) >= top_k:
+            for _, _, literals in packs:
+                all_candidates.extend(literals.values())
+        else:
+            for runner, pack_query_norm, literals in packs:
+                all_candidates.extend(
+                    runner._suggest_fuzzy(
+                        literals,
+                        query_norm=pack_query_norm,
+                        top_k=pool_per_pack,
+                        entity_type_prefixes=entity_type_prefixes,
+                        fuzzy=fuzzy,
+                        deadline=deadline,
+                    )
+                )
 
         all_candidates.sort(key=sort_key)
         unique: dict[str, SuggestCandidate] = {}

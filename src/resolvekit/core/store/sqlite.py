@@ -2,6 +2,7 @@
 
 import contextlib
 import functools
+import heapq
 import json
 import logging
 import re
@@ -45,6 +46,9 @@ _MAX_SCOPED_FTS_WINDOW = 256
 # Above this many matching names, reading a suggestion pool's names by entity
 # costs less than walking the matches again.
 _SUGGEST_MATCH_JOIN_MAX = 2000
+_NAME_COLUMNS = "n.value_norm, n.entity_id, n.name_kind, n.is_preferred, n.value"
+# CROSS JOIN keeps the index as the outer loop.
+_MATCHING_NAMES = "names_fts f CROSS JOIN names n ON n.rowid = f.rowid"
 
 
 @dataclass(frozen=True)
@@ -91,6 +95,31 @@ def _group_rows_by_entity(
     return grouped
 
 
+def _read_name_rows(
+    conn: sqlite3.Connection, entity_ids: list[str], expression: str | None = None
+) -> Iterator[sqlite3.Row]:
+    """Yield the names of *entity_ids*, or only those matching *expression*."""
+    source, match, parameters = "names n", "", ()
+    if expression is not None:
+        source, match = _MATCHING_NAMES, "f.value_norm MATCH ? AND"
+        parameters = (expression,)
+    for chunk in _chunked(entity_ids, _BULK_CHUNK_SIZE):
+        yield from conn.execute(
+            f"SELECT {_NAME_COLUMNS} FROM {source} WHERE {match}"
+            f" n.entity_id IN ({','.join('?' * len(chunk))})",
+            (*parameters, *chunk),
+        )
+
+
+def _count_matches(conn: sqlite3.Connection, expression: str) -> int:
+    """Count names matching *expression*, up to ``_SUGGEST_MATCH_JOIN_MAX``."""
+    return conn.execute(
+        "SELECT COUNT(*) FROM (SELECT 1 FROM names_fts"
+        " WHERE value_norm MATCH ? LIMIT ?)",
+        (expression, _SUGGEST_MATCH_JOIN_MAX),
+    ).fetchone()[0]
+
+
 def _typed_globs(query_norm: str) -> tuple[str, str] | None:
     """Return GLOB patterns for names that hold the query as typed.
 
@@ -102,6 +131,42 @@ def _typed_globs(query_norm: str) -> tuple[str, str] | None:
     escaped = re.sub(r"[*?\[]", r"[\g<0>]", query_norm)
     boundary = "[^0-9a-z]" if query_norm[0].isalnum() else ""
     return f"{escaped}*", f"*{boundary}{escaped}*"
+
+
+def _match_rank(query_norm: str, name: str) -> tuple[str, tuple[str, ...]]:
+    """Return SQL that ranks a match in ``names_fts f`` by where the query falls.
+
+    ``name`` is the column holding the normalized name.
+
+    A leading match must reach the pool even when interior ones have better
+    BM25, and so must a complete word among partial ones.
+    """
+    whole, words = f"WHEN {name} = ? THEN 0", ""
+    whole_values: tuple[str, ...] = (query_norm,)
+    word_values: tuple[str, ...] = ()
+    if (typed := _typed_globs(query_norm)) is not None:
+        # The index drops punctuation, so names holding the typed punctuation
+        # need their own place ahead of each kind.
+        leading, interior = typed
+        whole = f"WHEN {name} GLOB ? THEN {name} <> ?"
+        whole_values = (leading, query_norm)
+        # instr() is a cheap first test for a pattern that starts with *.
+        words = f"WHEN instr({name}, ?) AND {name} GLOB ? THEN 3"
+        word_values = (query_norm, interior)
+    sql = f"""CASE {whole}
+                 WHEN f.rowid IN (
+                     SELECT rowid FROM names_fts WHERE value_norm MATCH ?
+                 ) THEN 2
+                 {words}
+                 WHEN f.rowid IN (
+                     SELECT rowid FROM names_fts WHERE value_norm MATCH ?
+                 ) THEN 4 ELSE 5 END"""
+    return sql, (
+        *whole_values,
+        f"^{escape_fts5_query(query_norm, prefix=True)}",
+        *word_values,
+        escape_fts5_query(query_norm),
+    )
 
 
 def _suggest_type_clause(
@@ -1086,6 +1151,69 @@ class SQLiteEntityStore(EntityStore):
                         )
         return result
 
+    @override
+    def _suggest_matches(
+        self, query_norm: str, entity_types: frozenset[str] | None, limit: int
+    ) -> dict[str, SuggestEntity] | None:
+        """Read the entities of ``_search_suggest_prefix`` with their matching names.
+
+        One pass over the index supplies both, where the separate calls read the
+        same matches twice.
+
+        Returns:
+            Entities keyed by ID, in no particular order, or ``None`` when the
+            caller must search and read separately because the index is missing
+            or damaged, or the query matches too much of it. Damage that this
+            read does not touch, such as entries for deleted names, goes
+            unnoticed.
+        """
+        if not self._has_fts or not query_norm or entity_types == frozenset():
+            return None
+        expression = escape_fts5_query(query_norm, prefix=True)
+        clause, parameters = _suggest_type_clause(entity_types)
+        join = "JOIN entities e ON e.entity_id = n.entity_id" if clause else ""
+        columns, priority = _NAME_COLUMNS, ()
+        with self._connection() as conn:
+            try:
+                matches = _count_matches(conn, expression)
+                if matches >= _SUGGEST_MATCH_JOIN_MAX:
+                    return None
+                # Up to ``limit`` names cannot belong to more entities than that.
+                ranked = matches > limit
+                if ranked:
+                    # Reading f.value_norm would fetch each names row again.
+                    match_rank, priority = _match_rank(query_norm, "n.value_norm")
+                    columns = f"{columns}, {match_rank}, f.rank"
+                rows = conn.execute(
+                    f"SELECT {columns} FROM {_MATCHING_NAMES} {join}"
+                    f" WHERE f.value_norm MATCH ? {clause}",
+                    (*priority, expression, *parameters),
+                ).fetchall()
+            except sqlite3.OperationalError:
+                logger.debug("FTS5 MATCH failed for expression: %s", expression)
+                return None
+
+        grouped = _group_rows_by_entity(rows)
+        entity_ids = list(grouped)
+        if len(entity_ids) > limit:
+            # The order of _search_suggest_fts().
+            entity_ids = heapq.nsmallest(
+                limit,
+                entity_ids,
+                key=lambda entity_id: (
+                    min(row[5] for row in grouped[entity_id]),
+                    min(row[6] for row in grouped[entity_id]),
+                    entity_id,
+                ),
+            )
+        entities = self._suggest_entities(entity_ids)
+        for entity_id, entity in entities.items():
+            entity.names.extend(
+                (row[0], row[1], row[2], bool(row[3]), row[4])
+                for row in grouped[entity_id]
+            )
+        return entities
+
     def _suggest_name_rows(
         self, conn: sqlite3.Connection, entity_ids: list[str], query_norm: str
     ) -> Iterable[sqlite3.Row]:
@@ -1095,39 +1223,15 @@ class SQLiteEntityStore(EntityStore):
         matching ones saves most of the work, unless a short query matches a
         large part of the index.
         """
-
-        def read(
-            source: str, match: str = "", parameters: tuple[str, ...] = ()
-        ) -> Iterator[sqlite3.Row]:
-            for chunk in _chunked(entity_ids, _BULK_CHUNK_SIZE):
-                yield from conn.execute(
-                    "SELECT n.value_norm, n.entity_id, n.name_kind, n.is_preferred,"
-                    f" n.value FROM {source} WHERE {match}"
-                    f" n.entity_id IN ({','.join('?' * len(chunk))})",
-                    (*parameters, *chunk),
-                )
-
         if self._has_fts:
             expression = escape_fts5_query(query_norm, prefix=True)
             try:
-                matches = conn.execute(
-                    "SELECT COUNT(*) FROM (SELECT 1 FROM names_fts"
-                    " WHERE value_norm MATCH ? LIMIT ?)",
-                    (expression, _SUGGEST_MATCH_JOIN_MAX),
-                ).fetchone()[0]
-                if matches < _SUGGEST_MATCH_JOIN_MAX:
-                    # CROSS JOIN keeps the index as the outer loop.
-                    return list(
-                        read(
-                            "names_fts f CROSS JOIN names n ON n.rowid = f.rowid",
-                            "f.value_norm MATCH ? AND",
-                            (expression,),
-                        )
-                    )
+                if _count_matches(conn, expression) < _SUGGEST_MATCH_JOIN_MAX:
+                    return list(_read_name_rows(conn, entity_ids, expression))
             except sqlite3.OperationalError:
                 record_retrieval_failure(ReasonCode.STORE_ERROR)
                 logger.debug("FTS5 MATCH failed for expression: %s", expression)
-        return read("names n")
+        return _read_name_rows(conn, entity_ids)
 
     @override
     def iter_suggest_names(
@@ -1211,34 +1315,8 @@ class SQLiteEntityStore(EntityStore):
         order = "score, f.entity_id"
         priority: tuple[str, ...] = ()
         if prefix:
-            # A leading match must reach the pool even when interior ones have
-            # better BM25, and so must a complete word among partial ones.
-            whole, words = "WHEN f.value_norm = ? THEN 0", ""
-            whole_values: tuple[str, ...] = (query_norm,)
-            word_values: tuple[str, ...] = ()
-            if (typed := _typed_globs(query_norm)) is not None:
-                # The index drops punctuation, so names holding the typed
-                # punctuation need their own place ahead of each kind.
-                leading, interior = typed
-                whole = "WHEN f.value_norm GLOB ? THEN f.value_norm <> ?"
-                whole_values = (leading, query_norm)
-                # instr() is a cheap first test for a pattern that starts with *.
-                words = "WHEN instr(f.value_norm, ?) AND f.value_norm GLOB ? THEN 3"
-                word_values = (query_norm, interior)
-            order = f"""MIN(CASE {whole}
-                         WHEN f.rowid IN (
-                             SELECT rowid FROM names_fts WHERE value_norm MATCH ?
-                         ) THEN 2
-                         {words}
-                         WHEN f.rowid IN (
-                             SELECT rowid FROM names_fts WHERE value_norm MATCH ?
-                         ) THEN 4 ELSE 5 END), {order}"""
-            priority = (
-                *whole_values,
-                f"^{expression}",
-                *word_values,
-                escape_fts5_query(query_norm),
-            )
+            match_rank, priority = _match_rank(query_norm, "f.value_norm")
+            order = f"MIN({match_rank}), {order}"
         with self._connection() as conn:
             try:
                 rows = conn.execute(

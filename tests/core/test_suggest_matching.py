@@ -7,7 +7,9 @@ import pytest
 
 from resolvekit import Resolver
 from resolvekit.core._retrieval_health import retrieval_failures
+from resolvekit.core.engine import HybridRouter, suggest_rank
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
+from resolvekit.core.engine.multi_runner import MultiPackRunner
 from resolvekit.core.engine.runner import PipelineRunner
 from resolvekit.core.engine.suggest_rank import match_text, name_match
 from resolvekit.core.linking import BaseNormalizer
@@ -17,7 +19,20 @@ from resolvekit.core.store.interface import EntityStore
 from resolvekit.core.store.merging import MergingCompositeStore
 from resolvekit.core.store.sqlite import SQLiteEntityStore
 from resolvekit.core.store.sqlite_helpers import ensure_sqlite_schema, rebuild_fts
+from resolvekit.packs.org import OrgPack
 from resolvekit.specs import Column
+
+
+def _count_fuzzy_calls(monkeypatch):
+    calls = []
+    original = suggest_rank.fuzzy_candidates
+
+    def counted(*args, **kwargs):
+        calls.append(args)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(suggest_rank, "fuzzy_candidates", counted)
+    return calls
 
 
 def _resolver(rows, **options):
@@ -186,6 +201,28 @@ def test_damaged_overlay_index_keeps_suggestions(tmp_path):
             retrieval_failures.reset(token)
 
 
+def test_damaged_index_is_reported_once(tmp_path):
+    path = _database(tmp_path / "data.sqlite", {"a": ["Apple"]})
+    with closing(sqlite3.connect(path)) as conn:
+        conn.execute("DROP TABLE names_fts_config")
+        conn.commit()
+    with closing(SQLiteEntityStore(path)) as store:
+        runner = PipelineRunner(
+            store=store,
+            pack_id="custom",
+            decision_policy=ThresholdDecisionPolicy(
+                confidence_threshold=0.7, min_gap=0.1
+            ),
+        )
+        token = retrieval_failures.set(())
+        try:
+            assert store._suggest_matches("app", None, 50) is None
+            runner.suggest_prefix(query_norm="app", top_k=5, fuzzy="never")
+            assert retrieval_failures.get() == (ReasonCode.STORE_ERROR,)
+        finally:
+            retrieval_failures.reset(token)
+
+
 def test_ranking_does_not_build_full_records(monkeypatch):
     with _resolver(
         [{"id": f"a{i:02}", "name": f"Apple {i}"} for i in range(60)]
@@ -226,3 +263,74 @@ def test_overlay_narrow_read_agrees_with_merged_records():
             assert names == {row[0] for row in full[entity_id].names if "br" in row[0]}
         hit = resolver.suggest("brown", fuzzy="never")[0]
         assert (hit.entity_id, hit.canonical_name) == ("custom/a", "Bramble")
+
+
+@pytest.mark.parametrize("join_max", [2000, 1])
+@pytest.mark.parametrize("types", [None, frozenset({"custom.even"})])
+@pytest.mark.parametrize("query", ["a", "app", "a-", "tree"])
+def test_one_pass_read_agrees_with_separate_reads(monkeypatch, query, types, join_max):
+    monkeypatch.setattr(sqlite_store, "_SUGGEST_MATCH_JOIN_MAX", join_max)
+    names = ("Apple", "North Apple", "A-7", "The A-7", "A Tree", "Big Apple Tree", "A")
+    rows = [
+        {"id": f"e{i:02}", "name": f"{names[i % 7]} {'x ' * (i % 4)}".strip()}
+        | {"alias": names[i % 5], "kind": f"custom.{'odd' if i % 2 else 'even'}"}
+        for i in range(40)
+    ]
+    with _resolver(rows, entity_type=Column("kind"), aliases=["alias"]) as resolver:
+        store = resolver.store_for("custom")
+        assert isinstance(store, SQLiteEntityStore)
+        for limit in (1, 5, 12, 100):
+            hits = [hit[0] for hit in store._search_suggest_prefix(query, types, limit)]
+            assert hits
+            read = store._suggest_matches(query, types, limit)
+            if join_max == 1:
+                assert read is None
+                continue
+            assert read == store._suggest_entities(hits, query)
+
+
+@pytest.mark.parametrize("fuzzy", ["auto", "always"])
+def test_single_pack_skips_fuzzy_when_literals_fill_the_answer(monkeypatch, fuzzy):
+    with _resolver(
+        [{"id": f"a{i}", "name": f"Apple {i}"} for i in range(3)]
+    ) as resolver:
+        calls = _count_fuzzy_calls(monkeypatch)
+        assert len(resolver.suggest("apple", top_k=3, fuzzy=fuzzy)) == 3
+        assert calls == []
+        assert len(resolver.suggest("apple", top_k=4, fuzzy=fuzzy)) == 3
+        assert len(calls) == 1
+
+
+@pytest.mark.parametrize("fuzzy", ["auto", "always"])
+def test_packs_share_one_decision_about_fuzzy(tmp_path, monkeypatch, fuzzy):
+    stores: dict[str, EntityStore] = {
+        pack_id: SQLiteEntityStore(_database(tmp_path / f"{pack_id}.sqlite", names))
+        for pack_id, names in {
+            # Entity "both" is in each pack, so three entities match "apple".
+            "one": {"a": ["Apple"], "both": ["Apple Cross"]},
+            "two": {"b": ["Apple Tree"], "both": ["Apple Cross"], "c": ["Aple"]},
+        }.items()
+    }
+    multi = MultiPackRunner(
+        router=HybridRouter(packs=["one", "two"]),
+        packs={"one": OrgPack(), "two": OrgPack()},
+        stores=stores,
+    )
+    try:
+        calls = _count_fuzzy_calls(monkeypatch)
+        hits = multi.suggest_prefix(query_norm="apple", top_k=3, fuzzy=fuzzy)
+        assert {(hit.entity_id, hit.pack_id) for hit in hits} == {
+            ("a", "one"),
+            ("both", "one"),
+            ("b", "two"),
+        }
+        assert calls == []
+
+        hits = multi.suggest_prefix(query_norm="apple", top_k=4, fuzzy=fuzzy)
+        assert len(calls) == 2
+        assert [hit.entity_id for hit in hits][-1] == "c"
+        assert [hit.match_class for hit in hits].count(MatchClass.FUZZY) == 1
+    finally:
+        multi.close()
+        for store in stores.values():
+            store.close()

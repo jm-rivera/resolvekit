@@ -395,6 +395,16 @@ class EntityStore(ABC):
         """
         return []
 
+    def _suggest_matches(
+        self, query_norm: str, entity_types: frozenset[str] | None, limit: int
+    ) -> dict[str, SuggestEntity] | None:
+        """Search and read in one step, or return ``None`` if that is not possible.
+
+        The result holds the entities of ``_search_suggest_prefix`` with the
+        names ``_suggest_entities`` returns for them, in no particular order.
+        """
+        return None
+
     def _suggest_entities(
         self, entity_ids: list[str], query_norm: str | None = None
     ) -> dict[str, SuggestEntity]:
