@@ -219,6 +219,33 @@ def _uses_custom_loader(cls: type[Resolver], spec: ResolverSpec) -> bool:
     )
 
 
+def _bind_final_options(resolver: Resolver, options: OpenOptions) -> None:
+    """Hand the settings withheld during staging to the next reopen.
+
+    ``resolver`` keeps running with its staged settings. Only its reopening
+    options change, so whatever a subclass loader configured carries over. A
+    loader that replaced a withheld output, trace or warm-up setting keeps its own.
+    """
+    current = resolver._open_options()
+    current = replace(
+        current,
+        default_to=options.default_to
+        if current.default_to is None
+        else current.default_to,
+        trace=options.trace if current.trace is False else current.trace,
+        warm=current.warm or options.warm,
+    )
+    # A loader cannot tell that the spec's selection was withheld, so it may have
+    # filled in its own default. The explicit selection wins.
+    if options.capabilities is not None or options.confidence_threshold is not None:
+        current = replace(
+            current,
+            capabilities=options.capabilities,
+            confidence_threshold=options.confidence_threshold,
+        )
+    resolver._options = current
+
+
 def open_with_inputs(
     cls: type[Resolver],
     spec: ResolverSpec,
@@ -262,19 +289,29 @@ def open_with_inputs(
             else open_base(staging)
         )
         try:
-            for layer in spec.overlays:
+            for position, layer in enumerate(spec.overlays, start=1):
                 if len(current.available_packs) != 1:
                     raise ValueError("Named overlays require a single selected domain")
+                if position == len(spec.overlays):
+                    # Every layer is visible once this augment reopens, and its
+                    # result keeps any state the subclass attaches to it.
+                    _bind_final_options(current, options)
                 previous = current
                 current = current.augment(
                     tables[layer.input], **layer._loader_options()
                 )
                 if previous is not current:
                     previous.close()
+            if previous is not current:
+                return current
+            # An override that declined the last layer never reopened.
             with current._reserve_files():
-                return current._reopen(current._selection, options)
-        finally:
+                reopened = current._reopen(current._selection, current._open_options())
             current.close()
+            return reopened
+        except BaseException:
+            current.close()
+            raise
 
     with ExitStack() as pending:
         directories: list[SharedDirectory] = []

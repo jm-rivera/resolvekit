@@ -31,6 +31,30 @@ def _visible_hits(
     return [hit for hit in page if visible is None or hit[0] in visible]
 
 
+def _merge_pools(
+    base: list[_SearchHit], overlay: list[_SearchHit], limit: int
+) -> list[_SearchHit]:
+    """Merge base and overlay hits into at most ``limit`` rows, one per entity.
+
+    Each pool holds up to ``limit`` visible hits. Entities an overlay hit always
+    survive; base hits fill the remaining slots in base order, so a base that
+    alone fills ``limit`` cannot push an overlay's alias out. Base rows come
+    first, and an entity hit by both keeps its base row.
+    """
+    overlay_hit = {hit[0] for hit in overlay}
+    base_slots = limit - len(overlay_hit)
+    results: list[_SearchHit] = []
+    for hit in base:
+        if hit[0] in overlay_hit:
+            results.append(hit)
+            overlay_hit.discard(hit[0])
+        elif base_slots > 0:
+            results.append(hit)
+            base_slots -= 1
+    results.extend(hit for hit in overlay if hit[0] in overlay_hit)
+    return results
+
+
 @dataclass(frozen=True)
 class OverlayPolicy:
     """Enforcement policy for an overlay store."""
@@ -303,10 +327,31 @@ class MergingCompositeStore(EntityStore):
         *,
         deadline: float | None = None,
     ) -> tuple[list[_SearchHit], bool]:
+        def read(overlays: bool) -> tuple[list[_SearchHit], bool]:
+            return self._scoped_fulltext_pool(
+                query_norm, limit, retain_eligible, deadline=deadline, overlays=overlays
+            )
+
+        base, base_complete = read(overlays=False)
+        overlay, overlay_complete = read(overlays=True)
+        return _merge_pools(base, overlay, limit), base_complete and overlay_complete
+
+    def _scoped_fulltext_pool(
+        self,
+        query_norm: str,
+        limit: int,
+        retain_eligible: Callable[[list[str]], list[str]],
+        *,
+        deadline: float | None,
+        overlays: bool,
+    ) -> tuple[list[_SearchHit], bool]:
+        """Collect up to ``limit`` in-scope hits from the base or overlay stores."""
         results: list[_SearchHit] = []
         seen: set[str] = set()
         complete = True
         for index, store in enumerate(self._stores):
+            if (self._overlay_policies[index] is not None) != overlays:
+                continue
 
             def retain(ids: list[str], index: int = index) -> list[str]:
                 return retain_eligible(
@@ -768,13 +813,7 @@ class MergingCompositeStore(EntityStore):
         dotted_types: bool = True,
         per_layer: bool = False,
     ) -> list[_SearchHit]:
-        """Merge base and overlay hits into at most ``limit`` rows, one per entity.
-
-        Base stores and overlays each fill their own pool of ``limit`` visible
-        hits. Entities an overlay hit always survive; base hits fill the
-        remaining slots in base order, so a base that alone fills ``limit``
-        cannot push an overlay's alias out. Base rows come first, and an entity
-        hit by both keeps its base row.
+        """Search the base and overlay stores as separate pools, then merge them.
 
         With ``per_layer``, every store contributes up to ``limit`` hits and the
         caller trims the result. Suggestions rank names across layers, so each
@@ -798,18 +837,9 @@ class MergingCompositeStore(EntityStore):
             per_layer=per_layer,
             overlays=True,
         )
-        overlay_hit = {hit[0] for hit in overlay}
-        base_slots = len(base) if per_layer else limit - len(overlay_hit)
-        results: list[_SearchHit] = []
-        for hit in base:
-            if hit[0] in overlay_hit:
-                results.append(hit)
-                overlay_hit.discard(hit[0])
-            elif base_slots > 0:
-                results.append(hit)
-                base_slots -= 1
-        results.extend(hit for hit in overlay if hit[0] in overlay_hit)
-        return results
+        # Every layer's hits survive when the caller trims the result itself.
+        slots = len(base) + len(overlay) if per_layer else limit
+        return _merge_pools(base, overlay, slots)
 
     def _search_pool(
         self,

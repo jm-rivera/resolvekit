@@ -125,7 +125,7 @@ def register() -> None:
                 expressions: list[pl.Expr] = []
                 for key, value in context.items():
                     if isinstance(value, pl.Expr):
-                        field_name = f"__ctx_{key}"
+                        field_name = f"__resolvekit_ctx_{key}"
                         fields[key] = field_name
                         expressions.append(value.alias(field_name))
                     elif _is_per_row_value(value):
@@ -136,13 +136,20 @@ def register() -> None:
                         bindings[key] = value
                 context = bindings
                 if expressions:
-                    source = pl.struct([source.alias("__value__"), *expressions])
+                    # The struct takes the input's output name, renames
+                    # included, even when only the schema determines it.
+                    source = pl.struct([source, *expressions])
 
             def _apply(series: pl.Series) -> pl.Series:
                 values = series
                 batch_context = context
                 if fields:
-                    values = series.struct.field("__value__")
+                    names = series.struct.fields
+                    if len(names) != len(fields) + 1:
+                        raise ValueError(
+                            "expression context requires a single input column"
+                        )
+                    values = series.struct.field(names[0])
                     batch_context = bindings | {
                         key: series.struct.field(name) for key, name in fields.items()
                     }
@@ -164,12 +171,6 @@ def register() -> None:
 
             # Keep the whole input, including a multi-chunk column under
             # streaming collection, together for positional context columns.
-            resolved = source.map_batches(_apply, return_dtype=pl.String)
-            if not fields:
-                return resolved
-            # Some selectors only acquire a name when the schema is available.
-            # Preserve a known alias, otherwise let Polars recover the source name.
-            name = self._expr.meta.output_name(raise_if_undetermined=False)
-            return resolved.name.keep() if name is None else resolved.alias(name)
+            return source.map_batches(_apply, return_dtype=pl.String)
 
     _REGISTERED = True

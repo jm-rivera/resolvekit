@@ -8,10 +8,17 @@ from pathlib import Path
 import pytest
 
 import resolvekit as rk
+from resolvekit.calibration.dataset import LabeledExample
+from resolvekit.calibration.fitting import fit_scoring_model
+from resolvekit.calibration.scoring_model import (
+    load_scoring_model,
+    save_scoring_model,
+)
 from resolvekit.capabilities import ConfidenceThreshold, DefaultMatching
 from resolvekit.core.config import _reset_config
 from resolvekit.core.registry import _pack_factories
 from resolvekit.packs.geo import GeoPack
+from resolvekit.packs.org import OrgPack
 
 
 def test_configure_captures_output_list():
@@ -260,3 +267,73 @@ def test_stratified_calibrator_uses_validated_domain_for_each_stratum(geo_pack):
         rk.Resolver.from_datapacks(datapack_paths=[target], warm=False),
     ):
         pass
+
+
+def test_fitted_org_model_loads_after_save(tmp_path):
+    pytest.importorskip("sklearn")
+    examples = [
+        LabeledExample(
+            query_text="q",
+            expected_entity_id="e",
+            source_adapter="s",
+            domain="org",
+            label=label,
+            raw_score=0.5,
+            features_dict={"exact_code_hit": float(label)},
+        )
+        for label in (0, 1)
+    ]
+    path = tmp_path / "model.json"
+    save_scoring_model(fit_scoring_model(examples, "org"), path)
+
+    assert load_scoring_model(path).schema_version == "org.features.v1"
+    OrgPack(model_path=str(path))
+
+
+def test_org_model_saved_with_the_geo_schema_still_loads(tmp_path):
+    path = tmp_path / "model.json"
+    path.write_text(json.dumps(_model(domain="org")))
+    OrgPack(model_path=str(path))
+
+
+def test_reopening_keeps_default_threshold_over_a_factory_override():
+    class StricterDefault(rk.Resolver):
+        @classmethod
+        def from_datapacks(cls, *, confidence_threshold=0.95, **kwargs):
+            if "capabilities" not in kwargs:
+                kwargs["confidence_threshold"] = confidence_threshold
+            return super().from_datapacks(**kwargs)
+
+    with StricterDefault.from_modules(
+        module_ids=["geo.countries"], warm=False
+    ) as resolver:
+        expected = resolver.profile.domains["geo"].confidence_threshold
+        assert expected != 0.95
+        with (
+            resolver.augment(
+                [{"iso3": "FRA", "nick": "Hexagone"}],
+                link_on=["iso3"],
+                add_aliases="nick",
+                cache=False,
+            ) as child,
+            resolver.snapshot() as snapshot,
+            snapshot.open() as retained,
+        ):
+            for opened in (child, retained):
+                assert opened.profile.domains["geo"].confidence_threshold == expected
+
+
+def test_pack_subclass_validates_artifacts_against_its_own_id(tmp_path):
+    class Places(GeoPack):
+        @property
+        def pack_id(self):
+            return "places"
+
+    # Artifacts fitted for the built-in geo pack stay usable: the schema is shared.
+    for domain in ("places", "geo"):
+        calibrator = tmp_path / f"{domain}-calibrator.json"
+        calibrator.write_text(json.dumps(_isotonic(domain=domain)))
+        model = tmp_path / f"{domain}-model.json"
+        model.write_text(json.dumps(_model(domain=domain)))
+
+        Places(calibrator_path=str(calibrator), model_path=str(model))

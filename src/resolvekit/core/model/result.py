@@ -278,6 +278,10 @@ class ResolutionResult(BaseModel):
     # cannot then stand as the only exact evidence.
     _exact_source_failed: bool = PrivateAttr(default=False)
 
+    # Strongest tier whose evidence was cut off, on an incomplete result. None
+    # there means unknown, which counts as exact.
+    _incomplete_tier: MatchTier | None = PrivateAttr(default=None)
+
     # Call-owned provenance, attached after decision caching.
     _resolve_domain: tuple[str, ...] | None = PrivateAttr(default=None)
     _resolve_context: ResolutionContext | None = PrivateAttr(default=None)

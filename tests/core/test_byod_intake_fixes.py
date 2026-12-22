@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -95,3 +96,63 @@ def test_alias_only_mint_takes_first_non_empty_alias(tmp_path: Path) -> None:
     record = report.resolver.entity(entity_id)
     assert record is not None
     assert record.canonical_name == "Zedonia Republic"
+
+
+def _stored_attrs(value: object) -> dict[str, object]:
+    with Resolver.from_records(
+        [{"name": "Lunar", "a": value}],
+        name="name",
+        attrs=["a"],
+        cache=False,
+        warm=False,
+    ) as resolver:
+        record = resolver.entity("Lunar")
+        assert record is not None
+        return record.attributes
+
+
+@pytest.mark.parametrize(
+    ("value", "stored"), [(Decimal("1.5"), 1.5), (Decimal(3), 3.0)]
+)
+def test_decimal_attributes_are_stored_as_floats(value: Decimal, stored: float) -> None:
+    result = _stored_attrs(value)["a"]
+    assert result == stored
+    assert type(result) is float
+
+
+@pytest.mark.parametrize("value", [Decimal("NaN"), Decimal("sNaN")])
+def test_decimal_nan_attribute_is_missing(value: Decimal) -> None:
+    assert _stored_attrs(value) == {}
+
+
+@pytest.mark.parametrize("value", [Decimal("Infinity"), [1], {"a": 1}])
+def test_unsupported_attribute_names_its_type(value: object) -> None:
+    with pytest.raises(ValueError, match=f"finite scalar.*{type(value).__name__}"):
+        _stored_attrs(value)
+
+
+def test_numpy_bool_attributes_are_stored_as_bool() -> None:
+    np = pytest.importorskip("numpy")
+    assert _stored_attrs(np.bool_(True))["a"] is True
+    assert _stored_attrs(np.bool_(False))["a"] is False
+
+
+@pytest.mark.parametrize(
+    ("text", "unit", "stored"),
+    [
+        ("2020-01-01", "D", "2020-01-01"),
+        ("2020-01-01T12:30", "s", "2020-01-01T12:30:00"),
+        ("2020-01-01T12:30", "ns", "2020-01-01T12:30:00"),
+        ("2020-01-01T00:00:00.000000001", "ns", "2020-01-01T00:00:00.000000001"),
+    ],
+)
+def test_numpy_datetimes_are_stored_as_iso_text(
+    text: str, unit: str, stored: str
+) -> None:
+    np = pytest.importorskip("numpy")
+    assert _stored_attrs(np.datetime64(text, unit)) == {"a": stored}
+
+
+def test_numpy_nat_attribute_is_missing() -> None:
+    np = pytest.importorskip("numpy")
+    assert _stored_attrs(np.datetime64("NaT", "ns")) == {}

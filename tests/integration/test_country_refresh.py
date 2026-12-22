@@ -221,3 +221,34 @@ def test_naming_the_scope_itself_does_not_resolve_to_one_of_its_parts(
             text, context=ResolutionContext(country=country), as_result=True
         )
         assert result.entity_id == expected
+
+
+def test_scoped_code_is_not_reassigned_to_another_country(geo: Resolver) -> None:
+    """No code system, spelling or full-text match may take over a known code."""
+    scopes = {
+        "asia": "wikidataId/Q48",
+        "europe": "wikidataId/Q46",
+        "africa": "wikidataId/Q15",
+        "oceania": "wikidataId/Q55643",
+        "north america": "wikidataId/Q49",
+        "south america": "wikidataId/Q18",
+        "americas": "undata-geo/G00134000",
+    }
+    countries = geo.store_for("geo").list_entities_by_type("geo.country")
+    reassigned = set()
+    for system in ("iso2", "iso3"):
+        owners: dict[str, set[str]] = {}
+        for country in countries:
+            for code in country.codes:
+                if code.system == system:
+                    owners.setdefault(code.value.upper(), set()).add(country.entity_id)
+        assert len(owners) > 240
+        for code, ids in owners.items():
+            for name, parent in scopes.items():
+                result = geo.resolve(
+                    code, context=ResolutionContext(parent_ids=[parent]), as_result=True
+                )
+                if result.entity_id is not None and result.entity_id not in ids:
+                    reassigned.add((code, name, result.entity_id))
+    # ANT, the former Netherlands Antilles, is also an exact alias of Antigua.
+    assert reassigned == {("ANT", "americas", "country/ATG")}

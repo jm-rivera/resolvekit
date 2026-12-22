@@ -175,6 +175,8 @@ rk.clear_cache("geo.cities")
 rk.clear_cache()
 ```
 
+A new data version is stored beside the old one, because another process may still be reading the old files. Old versions stay on disk until you call `rk.clear_cache()`. If a download is killed, the next `rk.download()` of that module removes its partial files once they are a day old.
+
 After clearing, call `rk.reset()` if you've already initialized a resolver, so it doesn't hold references to the deleted data.
 
 ## The offline-reproducible pattern
