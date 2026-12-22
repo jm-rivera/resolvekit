@@ -76,6 +76,7 @@ from resolvekit.core.api.query.match_policy import (
     MatchPolicy,
     MinTier,
     match_policy_options,
+    warn_unknown_types,
 )
 from resolvekit.core.api.query.operation import Operation
 from resolvekit.core.api.query.prepare import QueryPreparer
@@ -792,9 +793,19 @@ class Resolver:
         manifest falls back to the coarse domain prefixes the runner declares
         (e.g. ``"geo"``).
         """
-        full = self._full_entity_types()
+        full = self._full_entity_types
         return full if full is not None else self._runner.available_entity_types
 
+    def _match_rules(
+        self, min_tier: MinTier | None, prefer_types: str | Collection[str] | None
+    ) -> dict[str, Any]:
+        """Validate both rules, warning about a type that no loaded module has."""
+        options = match_policy_options(min_tier, prefer_types)
+        if prefer_types is not None and (known := self._full_entity_types) is not None:
+            warn_unknown_types(options["policy"].preferred, available=known)
+        return options
+
+    @cached_property
     def _full_entity_types(self) -> frozenset[str] | None:
         """Map every loaded module to its manifest entity types.
 
@@ -2226,7 +2237,7 @@ class Resolver:
             from_system=from_system,
             include_entity=include_entity or pivoting,
             timeout=timeout,
-            **match_policy_options(min_tier, prefer_types),
+            **self._match_rules(min_tier, prefer_types),
         )
         if from_system is not None and result._explicit_candidates:
             raise code_collision_error(result._explicit_candidates)
@@ -2304,7 +2315,7 @@ class Resolver:
         """
         if on_ambiguous not in _ON_AMBIGUOUS_VALUES:
             raise ValueError(_on_ambiguous_error(on_ambiguous))
-        policy = match_policy_options(min_tier, prefer_types)
+        policy = self._match_rules(min_tier, prefer_types)
         # Overridden scalar methods own their dispatch and result contract.
         if from_system is None and (
             type(self) is not Resolver
@@ -2889,7 +2900,7 @@ class Resolver:
             from_system=from_system,
             include_entity=not as_result,
             timeout=timeout,
-            **match_policy_options(min_tier, prefer_types),
+            **self._match_rules(min_tier, prefer_types),
         )
         if from_system is not None and result._explicit_candidates:
             raise code_collision_error(result._explicit_candidates)
@@ -2950,7 +2961,7 @@ class Resolver:
                 on_error=on_error,
                 on_ambiguous=on_ambiguous,
                 crosswalk=crosswalk,
-                **match_policy_options(min_tier, prefer_types),
+                **self._match_rules(min_tier, prefer_types),
             )
 
     def _snap_with_spec(

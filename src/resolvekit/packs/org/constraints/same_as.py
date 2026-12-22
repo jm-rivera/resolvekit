@@ -15,24 +15,27 @@ from resolvekit.core.store import EntityStore
 
 
 @cache
-def org_same_as() -> dict[str, str]:
-    """Curated links from a duplicate org id to the id that stands for both.
+def org_same_as() -> dict[str, tuple[str, ...]]:
+    """Curated links from a duplicate org id to the ids that stand for it.
 
     Each pair joins a Data Commons record and an OECD agency or provider record
-    for one institution and was checked by name. The value is the record that
-    stands for both. For most providers that is the OECD provider record, which
-    carries the provider code. AIIB and EBRD keep the OECD agency, which their
-    acronyms reach. The provider records of the Islamic Development Bank and
-    EBRD point to the Data Commons record instead. The first lacks the "IsDB"
-    alias, and the second would otherwise tie with a record that is already
-    linked to the agency. "UN AGENCIES" and "Other Arab Agencies" have no pair,
-    because they are reporting categories and name no institution.
+    for one institution and was checked by name. For most providers the kept
+    record is the OECD provider, which carries the provider code. AIIB and EBRD
+    give way to the OECD agency, which their acronyms reach, and to the provider,
+    which their full names reach. The provider record of the Islamic Development
+    Bank gives way to the Data Commons record instead, because it lacks the
+    "IsDB" alias. "UN AGENCIES" and "Other Arab Agencies" have no pair, because
+    they are reporting categories and name no institution.
 
     ``scripts/data_maintenance/propose_org_same_as.py`` proposes new pairs for
     review.
     """
     path = files("resolvekit.packs.org").joinpath("data/same_as.json")
-    return json.loads(path.read_bytes())
+    links: dict[str, str | list[str]] = json.loads(path.read_bytes())
+    return {
+        duplicate: (kept,) if isinstance(kept, str) else tuple(kept)
+        for duplicate, kept in links.items()
+    }
 
 
 def _is_code_only(candidate: Candidate) -> bool:
@@ -84,9 +87,12 @@ class OrgSameAsConstraint(Constraint):
         remaining = [
             c
             for c in candidates
-            if (kept := present.get(same_as.get(c.entity_id, ""))) is None
-            or _is_code_only(c)
-            or _name_strength(kept) < _name_strength(c)
+            if _is_code_only(c)
+            or not any(
+                _name_strength(present[kept]) >= _name_strength(c)
+                for kept in same_as.get(c.entity_id, ())
+                if kept in present
+            )
         ]
         if len(remaining) != len(candidates):
             emit_constraint_applied(

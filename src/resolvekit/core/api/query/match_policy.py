@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import difflib
+import warnings
 from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -229,6 +230,17 @@ def match_policy_options(
         if weakest is None:
             raise ValueError(_min_tier_error(min_tier))
     return {"policy": MatchPolicy(weakest, _preferred_types(prefer_types))}
+
+
+def warn_unknown_types(preferred: frozenset[str], *, available: frozenset[str]) -> None:
+    """Warn about preferred types that no loaded module has, since they do nothing."""
+    for kind in sorted(preferred):
+        if any(known == kind or known.startswith(f"{kind}.") for known in available):
+            continue
+        message = f"prefer_types: no loaded module has the type {kind!r}"
+        if close := difflib.get_close_matches(kind, sorted(available), n=1):
+            message += f"; did you mean {close[0]!r}?"
+        warnings.warn(message, UserWarning, stacklevel=4)
 
 
 def _min_tier_error(value: object) -> str:

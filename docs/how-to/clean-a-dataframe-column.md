@@ -100,6 +100,8 @@ rk.bulk(values=names, to="iso3", min_tier="exact")
 
 `min_tier="acronym"` also accepts acronym matches, and `min_tier="fts"` adds full-text matches such as `Mali Republic`. A corrected typo never qualifies. The dropped rows follow `not_found`. They list no candidates below the tier, so run them again without `min_tier` to see what they would have matched.
 
+A national agency's abbreviation of up to three letters, such as `"KFW"`, matches exactly only when the context gives its donor, for example `context={"country": "DE"}`.
+
 ## Inspect failures
 
 `to="iso3"` gives you codes directly but hides per-row detail. Pass `to=None` to get a `BulkResult` with full diagnostics:

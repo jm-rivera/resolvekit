@@ -487,3 +487,16 @@ def test_preference_settles_a_code_shared_across_types():
 def test_invalid_preferred_types_raise(resolver, value, error):
     with pytest.raises(error, match="prefer_types"):
         resolver.resolve("France", prefer_types=value)
+
+
+def test_unknown_preferred_type_warns(resolver):
+    with pytest.warns(UserWarning, match=f"did you mean '{PROVIDER}'"):
+        result = resolver.resolve("UNAIDS", as_result=True, prefer_types=f"{PROVIDER}s")
+    assert result.is_ambiguous
+
+
+@pytest.mark.filterwarnings("error::UserWarning")
+def test_known_preferred_types_do_not_warn(resolver):
+    resolver.resolve("France", prefer_types=[PROVIDER, "org"])
+    with Resolver.from_records([{"name": "Alpha"}], name="name", cache=False) as own:
+        assert own.resolve_id("Alpha", prefer_types="depot") is not None

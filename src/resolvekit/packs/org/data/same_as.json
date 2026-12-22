@@ -6,8 +6,14 @@
   "ArabFundforTechnicalAssistancetoAfricanandArabCountries": "org/oecd:provider:980",
   "ArcusFoundation": "org/oecd:provider:1625",
   "AsianForestCooperationOrganisation": "org/oecd:provider:1053",
-  "AsianInfrastructureInvestmentBank": "org/oecd:agency:1024:1",
-  "Asian_Infrastructure_Investment_Bank": "org/oecd:agency:1024:1",
+  "AsianInfrastructureInvestmentBank": [
+    "org/oecd:agency:1024:1",
+    "org/oecd:provider:1024"
+  ],
+  "Asian_Infrastructure_Investment_Bank": [
+    "org/oecd:agency:1024:1",
+    "org/oecd:provider:1024"
+  ],
   "BezosEarthFund": "org/oecd:provider:1646",
   "BlackSeaTradeAndDevelopmentBank": "org/oecd:provider:981",
   "BloombergFamilyFoundation": "org/oecd:provider:1640",
@@ -29,7 +35,10 @@
   "DavidandLucilePackardFoundation": "org/oecd:provider:1618",
   "DevelopmentBankofLatinAmerica": "org/oecd:provider:1015",
   "DutchPostcodeLottery": "org/oecd:provider:1602",
-  "EuropeanBankforReconstructionandDevelopment": "org/oecd:agency:990:1",
+  "EuropeanBankforReconstructionandDevelopment": [
+    "org/oecd:agency:990:1",
+    "org/oecd:provider:990"
+  ],
   "European_Bank_for_Reconstruction_and_Dev": "org/oecd:agency:990:1",
   "FondationBotnar": "org/oecd:provider:1644",
   "FordFoundation": "org/oecd:provider:1627",
@@ -105,6 +114,5 @@
   "WorldOrganisationforAnimalHealth": "org/oecd:provider:1054",
   "WorldTourismOrganisation": "org/oecd:provider:1023",
   "WorldTradeOrganisation": "org/oecd:provider:1404",
-  "org/oecd:provider:976": "IslamicDevelopmentBank",
-  "org/oecd:provider:990": "EuropeanBankforReconstructionandDevelopment"
+  "org/oecd:provider:976": "IslamicDevelopmentBank"
 }

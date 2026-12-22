@@ -28,7 +28,7 @@
 
 **Changed behaviour.** A country in the `parent_ids` context, such as `"country/KEN"`, now excludes the national aid agencies of other donors, so "Ministry of Industry and Trade" no longer matches the Czech agency under it. The `country` context is still only a hint. Leave the country out of `parent_ids` to search every donor's agencies.
 
-**Changed behaviour.** 103 organizations were listed twice, as a Data Commons record and as an OECD provider. When both match a name equally well, only one is now returned, the OECD provider except for EBRD. "Climate Investment Funds" resolves to `org/oecd:provider:1011` instead of being ambiguous, and `"UNAIDS"` lists two records instead of three. A Data Commons ID with `from_system="dcid"` still resolves to its own record. The OECD provider records carry `oecd:provider` and no `dcid`, so `to="dcid"` returns `None` for them.
+**Changed behaviour.** 102 more organizations listed twice, as a Data Commons record and as an OECD provider, are now merged. When both match a name equally well, only the OECD provider is returned. "Climate Investment Funds" resolves to `org/oecd:provider:1011` instead of being ambiguous, and `"UNAIDS"` lists two records instead of three. A Data Commons ID with `from_system="dcid"` still resolves to its own record. The OECD provider records carry `oecd:provider` and no `dcid`, so `to="dcid"` returns `None` for them.
 
 **Build changes** switch the default Data Commons source to datacommons.org, refresh the dependency lock and fix the gzip timestamp for release assets. The optional calibration extra uses NumPy and pandas for synthetic character edits and preserves results for existing seeds. It installs through standard package resolvers without bringing in Gecko or lxml.
 
