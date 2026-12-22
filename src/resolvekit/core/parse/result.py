@@ -91,16 +91,16 @@ class ParseResult:
     """Outcome of ``parse()`` / ``parse_bulk()``: linked mentions + dropped-span debug channel.
 
     ``entities`` are ordered by ascending ``(row_idx, start)``.
-    ``dropped_spans`` holds detected-then-gate-rejected spans for debugging
-    (not emitted as entities, regardless of ``include_nil``).
+    ``dropped_spans`` holds, for debugging, detected spans that a precision
+    gate rejected or whose lookup failed. They are not emitted as entities.
 
     Attributes:
         entities: Linked (and, when ``include_nil=True``, NIL) mentions in
             input order.
         dropped_spans: Precision-gate rejections and spans whose lookup failed;
             always present, may be empty.
-            These are distinct from NIL entities: a dropped span never made it
-            to the linking step.
+            These are distinct from NIL entities, which are listed in
+            ``entities``.
         timed_out: Whether ``timeout=`` cut the parse short.
     """
 

@@ -21,7 +21,7 @@
 
 **Added.** `ParseResult.timed_out` reports whether `timeout=` cut `parse()` or `parse_bulk()` short. A mention whose lookup fails goes to `dropped_spans` with the reason `lookup_failed`.
 
-**Changed behaviour.** With `output="frame"`, the `value` column of a pandas result now always has `object` dtype, which keeps large integers, mixed types and nulls as they are. Numeric pivots are no longer `int64` or `float64`, so `select_dtypes("number")` skips them and `describe()` reports counts instead of the mean and quantiles. Convert with `df["value"].astype("Int64")` or `pd.to_numeric(df["value"])` when you need a numeric column. An unusable `default_timeout`, such as `math.inf` or `0`, raises `ValueError` when the resolver is built.
+**Changed behaviour.** With `output="frame"`, the `value` column of a pandas result now always has `object` dtype, which keeps large integers, mixed types and nulls as they are. Numeric pivots are no longer `int64` or `float64`, so `select_dtypes("number")` skips them and `describe()` reports counts instead of the mean and quantiles. Convert with `df["value"].astype("Int64")` or `pd.to_numeric(df["value"])` when you need a numeric column. An unusable `default_timeout`, such as `math.inf` or `0`, raises `ValueError` when the resolver is built. `suggest()` falls back to the resolver's `default_timeout` when you give no `timeout=`. `timeout=math.inf` raises `ValueError`.
 
 **Added.** Rebuild records and ordered overlays with named `ResolverSpec` inputs.
 Transfer verified catalogues using `snapshot.export()` and `Resolver.from_bundle()`.

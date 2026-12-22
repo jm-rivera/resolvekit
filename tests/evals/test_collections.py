@@ -409,10 +409,19 @@ def test_parse_with_a_failed_lookup_is_indeterminate(monkeypatch):
     assert row.observed.pack_failures == (("custom", ("timeout",)),)
 
 
-def test_parse_warm_up_ignores_the_default_timeout():
+def test_parse_warm_up_ignores_the_default_timeout(monkeypatch):
     pytest.importorskip("ahocorasick_rs")
     from resolvekit.core.parse import automaton
+    from resolvekit.evals._execution import collections
 
+    monotonic = collections.monotonic
+    indexed = []
+
+    def tick():
+        indexed.append(len(automaton._AUTOMATON_CACHE))
+        return monotonic()
+
+    monkeypatch.setattr(collections, "monotonic", tick)
     with companies(default_timeout=1e-13) as resolver:
         automaton._AUTOMATON_CACHE.clear()
         report = Dataset(
@@ -424,7 +433,8 @@ def test_parse_warm_up_ignores_the_default_timeout():
                 )
             ]
         ).evaluate(resolver)
-        assert len(automaton._AUTOMATON_CACHE) == 1
+    # The warm-up built the span index before the case clock started.
+    assert indexed[0] == 1
     report.assert_passed()
 
 

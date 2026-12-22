@@ -81,7 +81,7 @@ A span the detector finds lands in one of four states. Knowing which is which sa
 | Linked | `resolved` | yes — `entity_id` set | matched a pack entity confidently |
 | Ambiguous | `ambiguous` | yes — `entity_id=None` | competing candidates, none confident |
 | NIL | `no_match` | only with `include_nil=True` | matched a candidate but scored below the abstain floor |
-| Dropped | — | no | filtered before scoring (see `dropped_spans` reasons below) |
+| Dropped | — | no | rejected by a filter, or its lookup failed (see `dropped_spans` reasons below) |
 
 On clean country and organization text most spans are `resolved`. The ones you can't link usually come back `ambiguous`, not `no_match` — a detected mention with no confident winner:
 
