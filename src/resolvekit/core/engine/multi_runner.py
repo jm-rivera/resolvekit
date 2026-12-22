@@ -58,6 +58,21 @@ MAX_CANDIDATES_PER_PACK: Final[int] = 3
 # Maximum total candidates to return in ambiguous cross-pack results
 MAX_AMBIGUOUS_CANDIDATES: Final[int] = 5
 
+# Tiers that name an entity by its own code, name or acronym
+_LITERAL_TIERS: Final = EXACT_TIERS | {MatchTier.ACRONYM}
+
+
+def _may_reuse_code(result: ResolutionResult) -> bool:
+    """Whether a result can stand for a code another pack placed out of scope.
+
+    Only a literal match can, or a result whose missing evidence could hide one.
+    """
+    if ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in result.reasons:
+        tier = result._incomplete_tier or MatchTier.EXACT_CODE
+        if tier in _LITERAL_TIERS:
+            return True
+    return result.match_tier in _LITERAL_TIERS
+
 
 class MultiPackRunner:
     """Orchestrates multi-domain resolution.
@@ -743,8 +758,19 @@ class MultiPackRunner:
             for pack_id, result in successful_results.items()
             if result.status in (ResolutionStatus.RESOLVED, ResolutionStatus.AMBIGUOUS)
         ]
+        code_packs = [
+            pack_id
+            for pack_id, result in successful_results.items()
+            if result._code_out_of_scope
+        ]
+        if code_packs:
+            contenders = [
+                (pack_id, result)
+                for pack_id, result in contenders
+                if pack_id in code_packs or _may_reuse_code(result)
+            ]
         if not contenders:
-            pack_id = min(successful_results)
+            pack_id = min(code_packs or successful_results)
             return successful_results[pack_id], pack_id
         if len(contenders) == 1:
             pack_id, result = contenders[0]

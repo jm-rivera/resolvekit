@@ -176,7 +176,7 @@ class GeoExactCodeSource(CandidateSource):
                 break
             if owned:
                 if not evidence:
-                    ctx.mark_code_out_of_scope()
+                    ctx._mark_code_out_of_scope()
                 break
 
         # Catch-all fallback when no prioritized system owns the code. Restricted

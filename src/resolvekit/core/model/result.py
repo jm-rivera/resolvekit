@@ -282,6 +282,10 @@ class ResolutionResult(BaseModel):
     # there means unknown, which counts as exact.
     _incomplete_tier: MatchTier | None = PrivateAttr(default=None)
 
+    # True when this pack knows the query as a code whose owners are all outside
+    # the caller's scope, so other packs may not match its letters approximately.
+    _code_out_of_scope: bool = PrivateAttr(default=False)
+
     # Call-owned provenance, attached after decision caching.
     _resolve_domain: tuple[str, ...] | None = PrivateAttr(default=None)
     _resolve_context: ResolutionContext | None = PrivateAttr(default=None)
