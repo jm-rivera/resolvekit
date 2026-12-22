@@ -66,6 +66,7 @@ from resolvekit._convenience import download_all as download_all
 from resolvekit._convenience import reset as reset
 from resolvekit.core.api import Resolver, ResolverSpec
 from resolvekit.core.byod.result import AugmentResult
+from resolvekit.core.catalogue import Snapshot
 from resolvekit.core.errors import (
     AmbiguousResolutionError,
     CrosswalkError,
@@ -126,6 +127,7 @@ __all__ = [
     "Resolver",
     "ResolverError",
     "ResolverSpec",
+    "Snapshot",
     "UnknownCodeSystemError",
     "UnknownContextKeyError",
     "UnknownDomainError",

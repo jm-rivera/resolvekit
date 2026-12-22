@@ -5,6 +5,9 @@ The cache dir is redirected via monkeypatching so tests are fully isolated.
 """
 
 import os
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -22,6 +25,10 @@ def _patch_cache_dir(monkeypatch, tmp_path):
     monkeypatch.setattr(
         "resolvekit.shared.sources.symspell_base.get_cache_dir",
         lambda: cache_dir,
+    )
+    monkeypatch.setattr(
+        "resolvekit.shared.sources._symspell_cache._key_path",
+        lambda: tmp_path / "local-state" / "cache-key",
     )
     return cache_dir
 
@@ -237,7 +244,7 @@ class TestCompiledCacheSaveFailure:
         d = tmp_path / "dict.txt"
         _make_dict(d, [("france", 100)])
 
-        def _failing_save(path, compressed=True):
+        def _failing_save(self, *, compressed=True, to_bytes=False):
             raise pickle.PicklingError("simulated unpicklable state")
 
         monkeypatch.setattr(
@@ -313,3 +320,211 @@ class TestCompiledCacheIdempotent:
         assert len(load_calls) == 0, (
             "Text load must not be invoked on the second warm() call"
         )
+
+
+def test_compiled_cache_uses_content_not_file_location_or_timestamps(
+    tmp_path, monkeypatch
+):
+    _patch_cache_dir(monkeypatch, tmp_path)
+    original = tmp_path / "dict.txt"
+    relocated = tmp_path / "relocated.txt"
+    _make_dict(original, [("france", 100)])
+    relocated.write_bytes(original.read_bytes())
+    first = _make_source(original)
+    first.warm()
+
+    peer = _make_source(relocated)
+    with monkeypatch.context() as patch:
+
+        def fail_if_text_loaded(*_args):
+            raise AssertionError("identical bytes should reuse the existing cache")
+
+        patch.setattr(peer, "_load_dictionary_from_path", fail_if_text_loaded)
+        peer.warm()
+
+    stamp = original.stat()
+    _make_dict(original, [("greece", 100)])
+    os.utime(original, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+    assert original.stat().st_size == stamp.st_size
+    source = _make_source(original)
+    source.warm()
+    assert source._sym_spell is not None
+    assert "greece" in source._sym_spell.words
+    assert "france" not in source._sym_spell.words
+
+
+def test_verified_dictionary_ignores_pickle_without_trusted_derivation(
+    tmp_path, monkeypatch
+):
+    from resolvekit.core.datapack import ArtifactFile
+
+    _patch_cache_dir(monkeypatch, tmp_path)
+    dictionary = tmp_path / "dict.txt"
+    _make_dict(dictionary, [("france", 100)])
+    file = ArtifactFile.observe(dictionary)
+    source = _make_source(dictionary)
+    source._observed_dicts[str(dictionary)] = file
+    cache = source._compiled_cache_path([file])
+    cache.parent.mkdir(parents=True)
+    unrelated = symspellpy.SymSpell()
+    unrelated.create_dictionary_entry("greece", 100)
+    unrelated.save_pickle(cache, compressed=False)
+
+    source.warm()
+    assert "france" in source._sym_spell.words
+    assert "greece" not in source._sym_spell.words
+
+    peer = _make_source(dictionary)
+    peer._observed_dicts[str(dictionary)] = file
+
+    def fail_if_text_loaded(*_args):
+        raise AssertionError("the attested cache should be reused")
+
+    monkeypatch.setattr(peer, "_load_dictionary_from_path", fail_if_text_loaded)
+    peer.warm()
+    assert "france" in peer._sym_spell.words
+
+
+def test_verified_derivation_reused_by_a_fresh_process(tmp_path, monkeypatch):
+    from resolvekit.core.datapack import ArtifactFile
+
+    cache_dir = _patch_cache_dir(monkeypatch, tmp_path)
+    dictionary = tmp_path / "dict.txt"
+    _make_dict(dictionary, [("france", 100)])
+    source = _make_source(dictionary)
+    source._observed_dicts[str(dictionary)] = ArtifactFile.observe(dictionary)
+    source.warm()
+
+    script = """
+import sys
+from pathlib import Path
+from resolvekit.core.datapack import ArtifactFile
+from resolvekit.shared.sources import _symspell_cache, symspell_base
+
+dictionary, cache, key = map(Path, sys.argv[1:])
+_symspell_cache._key_path = lambda: key
+symspell_base.get_cache_dir = lambda: cache
+source = symspell_base.SymSpellSource(
+    "test_ss", "x", str(dictionary), use_compiled_cache=True
+)
+source._observed_dicts[str(dictionary)] = ArtifactFile.observe(dictionary)
+
+def fail_if_text_loaded(*_args):
+    raise AssertionError("fresh process unexpectedly rebuilt the dictionary")
+
+source._load_dictionary_from_path = fail_if_text_loaded
+assert source.spelling_suggestions("frannce")[0].term == "france"
+"""
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            script,
+            str(dictionary),
+            str(cache_dir),
+            str(tmp_path / "local-state" / "cache-key"),
+        ],
+        check=True,
+        timeout=30,
+    )
+
+
+def test_concurrent_builders_create_one_local_key(tmp_path, monkeypatch):
+    from resolvekit.shared.sources._symspell_cache import _authentication_key
+
+    _patch_cache_dir(monkeypatch, tmp_path)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        keys = tuple(pool.map(lambda _: _authentication_key(create=True), range(16)))
+    assert keys[0] is not None
+    assert all(key == keys[0] for key in keys)
+
+
+@pytest.mark.parametrize("change", ["payload", "recipe", "key", "origin"])
+def test_verified_cache_mismatch_never_reaches_pickle_loader(
+    change, tmp_path, monkeypatch
+):
+    from resolvekit.core.datapack import ArtifactFile
+
+    cache_dir = _patch_cache_dir(monkeypatch, tmp_path)
+    dictionary = tmp_path / "dict.txt"
+    _make_dict(dictionary, [("france", 100)])
+    source = _make_source(dictionary)
+    if change != "origin":
+        source._observed_dicts[str(dictionary)] = ArtifactFile.observe(dictionary)
+    source.warm()
+    cache = next(cache_dir.glob("compiled/*.pkl"))
+    if change == "key":
+        (tmp_path / "local-state" / "cache-key").unlink()
+    elif change == "payload":
+        payload = bytearray(cache.read_bytes())
+        payload[-1] ^= 1
+        cache.write_bytes(payload)
+    elif change == "recipe":
+        _make_dict(dictionary, [("greece", 100)])
+
+    peer = _make_source(dictionary)
+    file = ArtifactFile.observe(dictionary)
+    peer._observed_dicts[str(dictionary)] = file
+    if change in {"recipe", "origin"}:
+        peer._compiled_cache_path([file]).write_bytes(cache.read_bytes())
+
+    def reject_pickle_load(*args, **kwargs):
+        pytest.fail("unattested bytes reached the pickle loader")
+
+    monkeypatch.setattr(symspellpy.SymSpell, "load_pickle", reject_pickle_load)
+    peer.warm()
+    assert set(peer._sym_spell.words) == (
+        {"greece"} if change == "recipe" else {"france"}
+    )
+
+
+def test_verified_dictionary_preserves_failed_lazy_build_evidence(
+    tmp_path, monkeypatch
+):
+    from resolvekit.core.datapack import ArtifactFile
+
+    dictionary = tmp_path / "dict.txt"
+    _make_dict(dictionary, [("france", 100)])
+    source = _make_source(dictionary, use_compiled_cache=False)
+    file = ArtifactFile.observe(dictionary)
+    source._observed_dicts[str(dictionary)] = file
+
+    def fail_build(*_args):
+        raise ValueError("could not read dictionary")
+
+    monkeypatch.setattr(source, "_load_dictionary_from_path", fail_build)
+    with pytest.raises(ValueError, match="could not read"):
+        source.warm()
+    file.assert_unchanged()
+    with pytest.raises(ValueError, match="use could not be verified"):
+        file.assert_attested()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX ownership and modes")
+def test_configured_key_directory_replaces_an_unusable_home(
+    tmp_path, monkeypatch, caplog
+):
+    from resolvekit.shared.sources._symspell_cache import _warn_cache_disabled
+
+    home, cache_dir = tmp_path / "home", tmp_path / "cache"
+    home.mkdir()
+    home.chmod(0o777)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setattr(
+        "resolvekit.shared.sources.symspell_base.get_cache_dir", lambda: cache_dir
+    )
+    dictionary = tmp_path / "dict.txt"
+    _make_dict(dictionary, [("france", 100)])
+
+    _warn_cache_disabled.cache_clear()
+    for _ in range(2):
+        _make_source(dictionary).warm()
+    assert not list(cache_dir.glob("compiled/*.pkl"))
+    assert caplog.text.count("RESOLVEKIT_KEY_DIR") == 1
+
+    # The parent is as open as /tmp. Only the key directory has to be private.
+    monkeypatch.setenv("RESOLVEKIT_KEY_DIR", str(home / "keys"))
+    _make_source(dictionary).warm()
+    assert len(list(cache_dir.glob("compiled/*.pkl"))) == 1
+    assert (home / "keys").stat().st_mode & 0o077 == 0
+    _warn_cache_disabled.cache_clear()

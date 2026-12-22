@@ -17,6 +17,15 @@
 **Code and alias precedence.** Bundled organization aliases no longer make country codes ambiguous. `resolve("AUS")`, `"CAF"`, `"NCL"`, `"EC"`, `"TL"` and `"AC"` resolve to the country again when organization modules are loaded. An alias from your own data (`from_records`, BYOD datapacks, third-party modules, `augment`) that equals a code still makes the result ambiguous. Codes in `fec:party`, `wb:ids:counterpart` and `elstat` from your own data match bare text, and the bundled rows still need an explicit system. A numeric OECD agency alias resolves when the caller's country or parent context names its donor. A curated table links Data Commons organization records to the OECD agency for the same institution, so `"AIIB"` and `"EBRD"` resolve to one record. When exactly one organization candidate matches a name or code exactly and every rival came only from full-text or fuzzy search, the exact match wins. `"IsDB"`, `"AfDB"`, `"ADB"`, `"IDB"`, `"WHO"` and `"EIB"` resolve to the institution instead of tying with funds named after it, and `"IsDB"` and `"Islamic Development Bank"` resolve to the same record. A national OECD agency wins this way only when the country or parent context names its donor, so `"government"` alone stays ambiguous. Hyphenated place names such as Ha-Noi resolve like their spaced forms, and list-valued alias cells read from Parquet split into separate aliases.
 
 **Build changes** switch the default Data Commons source to datacommons.org, refresh the dependency lock and fix the gzip timestamp for release assets. The optional calibration extra uses NumPy and pandas for synthetic character edits and preserves results for existing seeds. It installs through standard package resolvers without bringing in Gecko or lxml.
+**Added.** Compose matching and decision policies with `resolvekit.capabilities`.
+Inspect `resolver.profile` and compare independent `resolver.variant()` instances
+on the same catalogue. `ResolverSpec` accepts typed selections and versioned recipes.
+
+**Added.** Evaluate labelled cases and compare paired decisions with
+`resolvekit.evals`. Use `resolver.fingerprint()` to verify the effective inputs
+and `resolver.snapshot()` to retain them for independent offline runs.
+Unverifiable inputs raise `resolvekit.errors.FingerprintError`.
+
 **Added.** `ResolverSpec` and `Resolver.from_spec()` for validating, saving, and
 opening resolver configuration from dictionaries or JSON. Construction uses the
 existing module and datapack loaders, with Python arguments for runtime objects.
