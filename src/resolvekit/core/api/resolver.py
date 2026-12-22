@@ -2673,10 +2673,11 @@ class Resolver:
             query: The query string to match.
             candidates: Entity IDs or free-text labels to match against.
             max_distance: Confidence floor; below this threshold returns ``None``.
-                Up to the default, an inexact match must also equal one of the
-                candidate's names, or resemble one or lead to it in an unrestricted
-                search without exactly naming an entity outside *candidates*.
-                A larger value accepts looser matches.
+                Up to the default, an inexact match faces a further check. It passes
+                when the query equals one of the candidate's names. Any other query
+                must resemble one of those names or lead to the candidate in an
+                unrestricted search, and must not exactly name an entity outside
+                *candidates*. A larger value accepts looser matches.
             to: Explicit pivot target.  ``UNSET`` (default) activates the
                 resolver's configured ``default_to`` spec when set.  ``None``
                 (explicit) forces entity_id (pre-spec behavior).
