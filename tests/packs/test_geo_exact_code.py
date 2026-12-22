@@ -83,3 +83,29 @@ class TestGeoExactCodeCatchAll:
         )
         evidence = GeoExactCodeSource().generate(_make_ctx("GEO", "geo", store))
         assert [e.entity_id for e in evidence] == ["country/GEO"]
+
+
+class _SystemStore(_CodeOnlyStore):
+    """Store with owners per code system, visible to the catch-all too."""
+
+    def __init__(self, codes: dict[str, str]):
+        super().__init__([(eid, system) for system, eid in codes.items()])
+        self._codes = codes
+
+    def lookup_code(self, system, value_norm):
+        return [self._codes[system]] if system in self._codes else []
+
+
+class TestGeoExactCodeScope:
+    def test_out_of_scope_owner_is_not_replaced_by_another_system(self):
+        store = _SystemStore({"iso2": "country/AUS", "fips104": "country/AUT"})
+        ctx = _make_ctx("AU", "au", store)
+        ctx.allowed_entity_ids = frozenset({"country/AUT"})
+        assert GeoExactCodeSource().generate(ctx) == []
+
+    def test_scope_applies_to_less_preferred_system_when_it_owns_the_code(self):
+        store = _SystemStore({"fips104": "country/AUT"})
+        ctx = _make_ctx("AU", "au", store)
+        ctx.allowed_entity_ids = frozenset({"country/AUT"})
+        evidence = GeoExactCodeSource().generate(ctx)
+        assert [e.entity_id for e in evidence] == ["country/AUT"]

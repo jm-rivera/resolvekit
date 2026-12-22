@@ -8,7 +8,7 @@ The integration smoke-test uses a real geo install if available.
 from pathlib import Path
 
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
-from resolvekit.core.engine.interfaces import CandidateSource
+from resolvekit.core.engine.interfaces import CandidateSource, Constraint
 from resolvekit.core.engine.runner import PipelineRunner
 from resolvekit.core.model import (
     CandidateEvidence,
@@ -204,6 +204,37 @@ class TestDidYouMeanCandidatePopulation:
         assert RefinementHint.DID_YOU_MEAN in finalized.refinement_hints
         assert len(finalized.candidates) >= 1
         assert finalized.candidates[0].entity_id == "country/USA"
+
+
+class _UndeclaredConstraint(Constraint):
+    """Extension constraint that does not declare a retrieval scope."""
+
+    name = "undeclared"
+
+    def apply(self, query, context, candidates, store, trace):
+        return candidates
+
+
+def test_undeclared_constraint_keeps_did_you_mean() -> None:
+    store = MockEntityStore(
+        entities={"country/USA": _make_entity("country/USA", "United States")},
+        names={"united states": ["country/USA"]},
+    )
+    runner = PipelineRunner(
+        store=store,
+        sources=[
+            _MockSpellSource("mock_spell", [_SpellingSuggestion("united states")])
+        ],
+        constraints=[_UndeclaredConstraint()],
+        decision_policy=ThresholdDecisionPolicy(
+            confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
+        ),
+    )
+
+    result = runner.resolve(make_query("untied sttas"), ResolutionContext())
+
+    assert [c.entity_id for c in result.candidates] == ["country/USA"]
+    assert RefinementHint.DID_YOU_MEAN in result.refinement_hints
 
 
 # ---------------------------------------------------------------------------

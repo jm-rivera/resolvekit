@@ -23,7 +23,11 @@ from resolvekit.core.engine.interfaces import (
 from resolvekit.core.engine.router import Router
 from resolvekit.core.engine.runner import PipelineRunner
 from resolvekit.core.engine.suggest_rank import SuggestCandidate
-from resolvekit.core.engine.tier_utils import match_tier_rank
+from resolvekit.core.engine.tier_utils import (
+    EXACT_TIERS,
+    match_tier_rank,
+    truncation_blocks_decision,
+)
 from resolvekit.core.explain import NullTraceSink, TraceSink
 from resolvekit.core.explain.events import EventType, TraceEvent
 from resolvekit.core.linking import BaseNormalizer, Normalizer
@@ -748,17 +752,13 @@ class MultiPackRunner:
         ranked = sorted(contenders, key=self._result_sort_key)
         if any(
             ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in result.reasons
+            and truncation_blocks_decision(
+                result._incomplete_tier or MatchTier.EXACT_CODE,
+                ranked[0][1].match_tier,
+            )
             for _, result in ranked
         ):
-            merged = self._build_ambiguous_result(ranked, context)
-            return merged.model_copy(
-                update={
-                    "reasons": (
-                        ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE,
-                        *merged.reasons,
-                    )
-                }
-            ), None
+            return self._build_ambiguous_result(ranked, context), None
 
         # A user's exact alias can be a homonym of a code in another domain.
         # Do not let the confidence calibration silently choose between the
@@ -789,24 +789,23 @@ class MultiPackRunner:
         pack_id, result = leading
         tier, neg_confidence, _ = self._result_sort_key(leading)
         competing = [leading]
-        exact_tiers = {MatchTier.EXACT_CODE, MatchTier.EXACT_NAME}
         for item in ranked[1:]:
             _, other = item
             other_tier, other_neg_confidence, _ = self._result_sort_key(item)
+            # Negative when the other pack is the more confident one.
             gap = other_neg_confidence - neg_confidence
-            if tier == other_tier:
-                if gap < CROSS_PACK_AMBIGUITY_GAP:
-                    competing.append(item)
-                continue
-
-            # A different tier cannot settle an equally strong ambiguity in
-            # another pack. Lower-tier resolved hits still lose to stronger ones.
-            both_exact = (
-                result.match_tier in exact_tiers and other.match_tier in exact_tiers
-            )
-            if (
-                other.is_ambiguous and gap <= 0 and (result.is_resolved or both_exact)
-            ) or (both_exact and result.is_ambiguous and other.is_resolved):
+            both_exact = {result.match_tier, other.match_tier} <= EXACT_TIERS
+            if result.is_resolved and other.is_ambiguous:
+                # Only an ambiguity at least as strong can unsettle a match.
+                competes = gap <= 0
+            elif tier == other_tier:
+                competes = gap < CROSS_PACK_AMBIGUITY_GAP
+            elif result.is_ambiguous and other.is_resolved:
+                competes = both_exact or gap < 0
+            else:
+                # Weaker resolved hits lose to stronger ones.
+                competes = both_exact and other.is_ambiguous and gap <= 0
+            if competes:
                 competing.append(item)
         if len(competing) == 1:
             return result, pack_id
@@ -908,11 +907,18 @@ class MultiPackRunner:
             default=None,
         )
 
+        reasons = (ReasonCode.AMBIGUOUS_DOMAIN_COLLISION,)
+        if any(
+            ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in result.reasons
+            for _, result in sorted_results
+        ):
+            reasons = (ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE, *reasons)
+
         merged = ResolutionResult(
             status=ResolutionStatus.AMBIGUOUS,
             candidates=tuple(interleaved),
             match_tier=top_tier,
-            reasons=(ReasonCode.AMBIGUOUS_DOMAIN_COLLISION,),
+            reasons=reasons,
             refinement_hints=tuple(hints),
         )
         # A group preference can later promote one of these candidates. Retain
