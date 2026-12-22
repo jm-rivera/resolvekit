@@ -30,8 +30,13 @@ def ranked_search(
     domain: str | list[str] | None = None,
     context: ResolutionContext | None = None,
     allowed_identities: frozenset[tuple[str | None, str]] | None = None,
+    with_records: bool = True,
 ) -> list[CandidateSummary]:
-    """Return ranked evidence independently of the verdict's preview."""
+    """Return ranked evidence independently of the verdict's preview.
+
+    ``with_records=False`` leaves names, types and parents out of the summaries,
+    which saves loading a record and its parents for every hit.
+    """
     from resolvekit.core.engine import build_candidate_summary
     from resolvekit.core.engine.multi_runner import MultiPackRunner
     from resolvekit.core.engine.runner import PipelineRunner
@@ -68,11 +73,9 @@ def ranked_search(
         details = runner.resolve_detailed(query, ctx, _ranked=True, _allowed=allowed)
     if details is not None:
         candidates = (details.candidates or [])[:top_k]
-        # Snap needs only the candidate identity and score until it pivots a
-        # winner. Diagnostics also displays names, types and parents.
-        records = (
-            _ranked_records(candidates, runner) if allowed_identities is None else {}
-        )
+        # Snap reads only the ID, pack, score, tier and spelling-correction flag
+        # of each hit. Diagnostics also displays names, types and parents.
+        records = _ranked_records(candidates, runner) if with_records else {}
         return [
             _enrich_summary(
                 build_candidate_summary(candidate),
@@ -87,7 +90,7 @@ def ranked_search(
     seen = {summary.entity_id for summary in summaries}
     extras = [c for c in details.candidates or () if c.entity_id not in seen]
     if isinstance(runner, (PipelineRunner, MultiPackRunner)):
-        records = _ranked_records(extras, runner)
+        records = _ranked_records(extras, runner) if with_records else {}
         summaries.extend(
             _enrich_summary(
                 build_candidate_summary(candidate),
@@ -102,7 +105,9 @@ def ranked_search(
             _enrich_summary(
                 build_candidate_summary(candidate),
                 pack_id,
-                _hit_record(candidate.entity_id, runner.get_entity),
+                _hit_record(candidate.entity_id, runner.get_entity)
+                if with_records
+                else None,
             )
             for candidate in extras
         )

@@ -96,17 +96,26 @@ def _candidate_identity(
     return None
 
 
-def _has_similar_name(resolver: Resolver, query: str, hit: CandidateSummary) -> bool:
-    """Return whether any name of *hit* is close to the whole query."""
-    from rapidfuzz import fuzz, process, utils
-
+def _query_and_names(
+    resolver: Resolver, query: str, hit: CandidateSummary
+) -> tuple[str, set[str]]:
+    """Return *query* as the hit's pack normalizes it, and the hit's own names."""
     entity = _entity_for_hit(resolver, hit.entity_id, hit.pack_id)
-    if entity is None:
-        return False
     # Packs normalize the output of the resolver's own normalizer.
     prepared = resolver._normalize(query).normalized
     query_norm = resolver._normalize(prepared, hit.pack_id).normalized
-    names = {entity.canonical_name_norm, *(name.value_norm for name in entity.names)}
+    if entity is None:
+        return query_norm, set()
+    return query_norm, {
+        entity.canonical_name_norm,
+        *(name.value_norm for name in entity.names),
+    }
+
+
+def _is_similar(query_norm: str, names: set[str]) -> bool:
+    """Return whether any of *names* is close to the whole query."""
+    from rapidfuzz import fuzz, process, utils
+
     return (
         process.extractOne(
             query_norm,
@@ -142,11 +151,16 @@ def _is_plausible(
     """Judge an inexact hit against the search without the candidate restriction.
 
     Confidence reflects rank among the candidates, so a lone candidate scores
-    well on one shared word. The query must not name another entity exactly,
-    and must resemble the hit's name or lead to it in an ordinary search.
+    well on one shared word. A query equal to one of the hit's own names passes.
+    Any other must not name another entity exactly, and must resemble the hit's
+    name or lead to it in an ordinary search.
     """
     from resolvekit.core.engine.multi_runner import MAX_CANDIDATES_PER_PACK
 
+    query_norm, names = _query_and_names(resolver, query, hit)
+    # The hit may report a weaker tier when another entity shares the name.
+    if query_norm in names:
+        return True
     if any(
         _is_exact(other) and not _is_candidate(other, candidates)
         for other in unrestricted
@@ -154,9 +168,9 @@ def _is_plausible(
         return False
     same_pack = [other for other in unrestricted if other.pack_id == hit.pack_id]
     preview = same_pack[:MAX_CANDIDATES_PER_PACK]
-    return any(
-        other.entity_id == hit.entity_id for other in preview
-    ) or _has_similar_name(resolver, query, hit)
+    return any(other.entity_id == hit.entity_id for other in preview) or _is_similar(
+        query_norm, names
+    )
 
 
 def _snap_dispatch(
@@ -222,6 +236,7 @@ def _snap_dispatch(
         domain=domain,
         context=context,
         allowed_identities=candidate_set,
+        with_records=False,
     )
     best = None
     unrestricted: list[CandidateSummary] | None = None
@@ -238,7 +253,11 @@ def _snap_dispatch(
         ):
             if unrestricted is None:
                 unrestricted = resolver._search_internal(
-                    query, top_k=sys.maxsize, domain=domain, context=context
+                    query,
+                    top_k=sys.maxsize,
+                    domain=domain,
+                    context=context,
+                    with_records=False,
                 )
             if not _is_plausible(
                 resolver,

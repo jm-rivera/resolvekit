@@ -160,7 +160,8 @@ miss is coerced to null, never raised, even on a resolver built with
 | `infix` | the query appears inside a word of the name |
 | `fuzzy` | a RapidFuzz near-match (typo tolerance) |
 
-Results are sorted by a cascade — match class first, then whole-name matches
+Results are sorted by a cascade — match class first, then names holding any
+punctuation you typed ("G-" offers G-7 before Germany), then whole-name matches
 (the query equals the name in full), then fewer typos, then more-prominent
 entities where the tier carries prominence, then shorter names. So an exact
 prefix always outranks a fuzzy hit, and an entity whose complete name you typed

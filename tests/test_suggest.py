@@ -443,3 +443,10 @@ def test_suggest_exact_acronym_does_not_perturb_country_ordering(
         f"Expected Germany (country/DEU) at rank 1 for suggest('germny', fuzzy='always'); "
         f"got: {[r.entity_id for r in results_typo]}"
     )
+
+
+def test_suggest_prefers_typed_punctuation_in_bundled_data():
+    with Resolver.auto(warm=False) as resolver:
+        groups = {hit.entity_id for hit in resolver.suggest("G-", fuzzy="never")[:4]}
+        assert groups == {"groups/G7", "groups/G8", "groups/G20", "groups/G77"}
+        assert resolver.suggest("U.", fuzzy="never")[0].entity_id == "country/USA"

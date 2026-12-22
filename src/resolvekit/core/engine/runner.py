@@ -581,13 +581,19 @@ class PipelineRunner:
                 )
         lexical_ids = list(dict.fromkeys(hit[0] for hit in (*prefix_hits, *infix_hits)))
         query_text = suggest_rank.match_text(query_norm)
+        typed = suggest_rank.typed_text(query_norm)
         entities = store._suggest_entities(lexical_ids, query_norm)
         candidates: dict[str, SuggestCandidate] = {}
         for entity_id, entity in entities.items():
             if not _has_type(entity.entity_type, entity_type_prefixes):
                 continue
             item = suggest_rank.lexical_candidate(
-                entity_id, entity, query_text, pack_id=self._pack_id, store=store
+                entity_id,
+                entity,
+                query_text,
+                typed=typed,
+                pack_id=self._pack_id,
+                store=store,
             )
             if item is not None:
                 candidates[entity_id] = item
@@ -705,6 +711,7 @@ class PipelineRunner:
 
         probabilities: dict[str, float] | None = None
         truncated: MatchTier | None = None
+        code_out_of_scope = False
         scope = None
         if self._constraints and (
             self._has_unchecked_scope
@@ -736,6 +743,7 @@ class PipelineRunner:
                 query=query,
                 retain_eligible=retain_eligible,
             )
+            enriched_result._code_out_of_scope = code_out_of_scope
             if ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in enriched_result.reasons:
                 enriched_result._incomplete_tier = truncated
             if (
@@ -780,7 +788,7 @@ class PipelineRunner:
         try:
             # Generate candidates from all primary sources
             all_evidence: dict[str, list[CandidateEvidence]] = defaultdict(list)
-            truncated = _stages.run_primary_sources(
+            truncated, code_out_of_scope = _stages.run_primary_sources(
                 query,
                 context,
                 all_evidence,

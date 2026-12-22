@@ -115,8 +115,10 @@ class _DiagnosticsNamespace:
 
         Returns:
             List of enriched :class:`~resolvekit.core.model.CandidateSummary`
-            objects ordered by confidence descending.  May be shorter than
-            ``top_k``.  Returns ``[]`` for empty or non-string input.
+            objects.  With one pack, they are ordered by confidence
+            descending.  Across packs, they are ordered by match tier, then
+            confidence.  May be shorter than ``top_k``.  Returns ``[]`` for
+            empty or non-string input.
 
         Raises:
             RuntimeError: If the resolver has been closed.

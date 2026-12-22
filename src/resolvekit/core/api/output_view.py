@@ -198,13 +198,13 @@ class OutputView:
         Args:
             query: Fuzzy query string.
             candidates: List of candidate strings to snap against.
-            max_distance: Maximum normalised edit distance (0-1).
+            max_distance: Confidence floor (0-1). See :meth:`Resolver.snap`.
             domain: Optional domain(s) to route to.
             context: Optional resolution context.
 
         Returns:
             The configured output value for the best-matching candidate, or
-            ``None`` if no candidate is within *max_distance*.
+            ``None`` if no candidate is accepted.
         """
         if not candidates:
             return None

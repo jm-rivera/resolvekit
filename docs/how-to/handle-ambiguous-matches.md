@@ -176,7 +176,7 @@ rk.snap(query="Republic of Congo", candidates=candidate_ids)
 # 'country/COG'
 ```
 
-`snap` resolves each candidate from your list and returns the one whose name or aliases most closely match the query. It returns `None` when nothing clears the `max_distance` threshold (default `0.5`).
+`snap` resolves each candidate from your list and returns the one whose name or aliases most closely match the query. It returns `None` when nothing clears the `max_distance` threshold (default `0.5`). Up to the default, an inexact match faces a further check. It passes when the query equals one of the candidate's names. Any other query must resemble one of those names or lead to the candidate in an unrestricted search, and must not exactly name an entity outside your list. Pass a larger `max_distance` to accept looser matches.
 
 ## Handling ambiguity in bulk
 
