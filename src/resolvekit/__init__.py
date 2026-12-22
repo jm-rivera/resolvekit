@@ -63,7 +63,7 @@ from resolvekit._convenience import clear_cache as clear_cache
 from resolvekit._convenience import default as default
 from resolvekit._convenience import download_all as download_all
 from resolvekit._convenience import reset as reset
-from resolvekit.core.api import Resolver
+from resolvekit.core.api import Resolver, ResolverSpec
 from resolvekit.core.byod.result import AugmentResult
 from resolvekit.core.errors import (
     AmbiguousResolutionError,
@@ -124,6 +124,7 @@ __all__ = [
     "ResolutionStatus",
     "Resolver",
     "ResolverError",
+    "ResolverSpec",
     "UnknownCodeSystemError",
     "UnknownContextKeyError",
     "UnknownDomainError",

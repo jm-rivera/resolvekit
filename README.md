@@ -161,6 +161,21 @@ with rk.catalogues.china_statistical_areas_2023() as areas:
 ```
 
 This offline catalogue contains 1,326 statistical areas cross-checked against the Chinese NBS register as of 30 June 2023. It is separate from the default geography packs. Use the date and parent code when comparing vintages.
+### Open a resolver from configuration
+
+Save module selection and resolver defaults in JSON and load the same settings in a script or service.
+
+```python
+from resolvekit import Resolver, ResolverSpec
+
+spec = ResolverSpec.model_validate_json(
+    '{"source":"modules","module_ids":["geo.countries"],"default_to":"iso3"}'
+)
+with Resolver.from_spec(spec) as resolver:
+    print(resolver.resolve("Germany"))  # DEU
+```
+
+[Resolver configuration reference](https://jm-rivera.github.io/resolvekit/reference/resolver/#resolverfrom_spec)
 
 ### Bring your own data
 

@@ -47,6 +47,7 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "ResolutionStatus",
         "Resolver",
         "ResolverError",
+        "ResolverSpec",
         "UnknownCodeSystemError",
         "UnknownContextKeyError",
         "UnknownDomainError",
@@ -261,7 +262,7 @@ def test_resolvekit_all() -> None:
 
 
 def test_resolvekit_all_count() -> None:
-    assert len(resolvekit.__all__) == 40
+    assert len(resolvekit.__all__) == 41
 
 
 def test_resolvekit_all_excludes_removed_names() -> None:

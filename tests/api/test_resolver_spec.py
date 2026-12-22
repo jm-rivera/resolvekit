@@ -1,0 +1,233 @@
+"""Resolver specs validate independently and open through the existing loaders."""
+
+import inspect
+from pathlib import Path
+from types import MappingProxyType
+from unittest.mock import patch
+
+import pytest
+from pydantic import ValidationError
+
+from resolvekit import Resolver, ResolverSpec, SentinelBlocklist, UnknownOutputError
+from resolvekit.core.engine import RoutingMode
+from resolvekit.core.explain import MemoryTraceSink
+from resolvekit.core.store.sqlite import SQLiteTuning
+from resolvekit.core.util.normalization import TextNormalizer
+
+
+def test_json_round_trip_preserves_order_and_values() -> None:
+    output = ["iso3", "name:en"]
+    source = {
+        "source": "datapacks",
+        "datapack_paths": [Path("./base pack"), "overlay"],
+        "domains": ["geo", "org"],
+        "routing_mode": "explicit",
+        "default_to": output,
+        "on_missing": "null",
+        "cache_size": 0,
+        "warm": False,
+    }
+    spec = ResolverSpec.model_validate(source)
+    output.reverse()
+
+    assert spec.routing_mode is RoutingMode.EXPLICIT
+    assert spec.default_to == ("iso3", "name:en")
+    assert spec.datapack_paths == (Path("base pack"), Path("overlay"))
+    assert ResolverSpec.model_validate_json(spec.model_dump_json()) == spec
+    assert ResolverSpec.model_validate(spec.model_dump(mode="json")) == spec
+    assert spec.model_dump(mode="json")["datapack_paths"] == [
+        "base pack",
+        "overlay",
+    ]
+    assert ResolverSpec.model_json_schema()["additionalProperties"] is False
+    with pytest.raises(ValidationError, match="frozen"):
+        spec.warm = True
+
+
+@pytest.mark.parametrize(
+    ("config", "error"),
+    [
+        ({}, "source"),
+        ({"source": "records"}, "source"),
+        ({"source": "modules"}, "module_ids"),
+        ({"source": "datapacks"}, "datapack_paths"),
+        ({"source": "modules", "module_ids": []}, "module_ids"),
+        ({"source": "modules", "module_ids": {"geo.countries"}}, "module_ids"),
+        ({"source": "lite", "domains": ["geo"]}, "domains"),
+        ({"source": "datapacks", "datapack_paths": [""]}, "datapack path"),
+        ({"source": "auto", "datapack_paths": ["pack"]}, "datapack_paths"),
+        ({"source": "auto", "module_ids": ["geo.countries"]}, "module_ids"),
+        ({"source": "auto", "routing_mode": "invalid"}, "routing_mode"),
+        ({"source": "auto", "on_missing": "invalid"}, "on_missing"),
+        ({"source": "auto", "default_to": [" "]}, "default_to"),
+        ({"source": "auto", "default_to": "name:english_too_long"}, "default_to"),
+        ({"source": "auto", "default_timeout": float("inf")}, "default_timeout"),
+        ({"source": "auto", "default_timeout": 0}, "default_timeout"),
+        ({"source": "auto", "confidence_threshold": 0.8}, "confidence_threshold"),
+        ({"source": "auto", "max_query_length": 0}, "max_query_length"),
+        ({"source": "auto", "cache_size": True}, "cache_size"),
+        ({"source": "auto", "warm": "false"}, "warm"),
+        ({"source": "auto", "trace": 1}, "trace"),
+        ({"source": "auto", "normalizer": "my_module:normalizer"}, "normalizer"),
+    ],
+)
+def test_invalid_specs_fail_before_opening(
+    config: dict[str, object], error: str
+) -> None:
+    with (
+        patch.object(Resolver, "auto") as auto,
+        patch.object(Resolver, "lite") as lite,
+        patch.object(Resolver, "from_modules") as modules,
+        patch.object(Resolver, "from_datapacks") as datapacks,
+        pytest.raises(ValidationError, match=error),
+    ):
+        Resolver.from_spec(config)
+
+    for constructor in (auto, lite, modules, datapacks):
+        constructor.assert_not_called()
+
+
+def test_data_dependent_validation_waits_for_resolver(geo_test_datapack: Path) -> None:
+    with patch.object(
+        Path, "exists", side_effect=AssertionError("looked at the filesystem")
+    ):
+        spec = ResolverSpec.model_validate(
+            {
+                "source": "datapacks",
+                "datapack_paths": [geo_test_datapack],
+                "default_to": "unregistered_custom_code",
+                "warm": False,
+            }
+        )
+        assert ResolverSpec.model_validate_json(spec.model_dump_json()) == spec
+
+    with pytest.raises(UnknownOutputError, match="unregistered_custom_code"):
+        Resolver.from_spec(spec)
+
+
+def test_unvalidated_model_copy_is_rechecked() -> None:
+    spec = ResolverSpec(source="auto").model_copy(update={"cache_size": -1})
+    with (
+        patch.object(Resolver, "auto") as auto,
+        pytest.raises(ValidationError, match="cache_size"),
+    ):
+        Resolver.from_spec(spec)
+    auto.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("config", "constructor", "selection"),
+    [
+        ({"source": "auto", "domains": ["geo"]}, "auto", {"domains": ["geo"]}),
+        ({"source": "lite"}, "lite", {"module_ids": None}),
+        (
+            {"source": "lite", "module_ids": ["geo.countries"]},
+            "lite",
+            {"module_ids": ["geo.countries"]},
+        ),
+        (
+            {"source": "modules", "module_ids": ["geo.countries"]},
+            "from_modules",
+            {"module_ids": ["geo.countries"], "domains": None},
+        ),
+        (
+            {"source": "datapacks", "datapack_paths": ["pack"], "domains": ["geo"]},
+            "from_datapacks",
+            {"datapack_paths": [Path("pack")], "domains": ["geo"]},
+        ),
+    ],
+)
+def test_dispatch_reuses_subclass_constructors_and_defaults(
+    config: dict[str, object], constructor: str, selection: dict[str, object]
+) -> None:
+    class LocalResolver(Resolver):
+        pass
+
+    original = getattr(Resolver, constructor)
+    expected = {
+        name: param.default
+        for name, param in inspect.signature(original).parameters.items()
+        if param.default is not inspect.Parameter.empty
+    }
+    # A spec has no threshold, so the constructor applies its own default.
+    expected.pop("confidence_threshold")
+    expected.update(selection)
+    with patch.object(LocalResolver, constructor) as open_resolver:
+        assert (
+            LocalResolver.from_spec(MappingProxyType(config))
+            is open_resolver.return_value
+        )
+    open_resolver.assert_called_once_with(**expected)
+
+
+def test_opens_datapack_with_runtime_dependencies(
+    geo_test_datapack: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class LocalResolver(Resolver):
+        pass
+
+    monkeypatch.chdir(geo_test_datapack.parent)
+    spec = ResolverSpec.model_validate(
+        {
+            "source": "datapacks",
+            "datapack_paths": [geo_test_datapack.name],
+            "routing_mode": "explicit",
+            "default_to": ["iso3", "name"],
+            "cache_size": 0,
+            "max_query_length": 80,
+            "default_timeout": 10,
+            "trace": True,
+            "warm": False,
+        }
+    )
+    sink = MemoryTraceSink()
+    normalizer = TextNormalizer()
+    tuning = SQLiteTuning(pool_size=1)
+    blocklist = SentinelBlocklist(extra={"canada"})
+    with LocalResolver.from_spec(
+        spec,
+        trace=sink,
+        normalizer=normalizer,
+        sqlite_tuning=tuning,
+        sentinel_blocklist=blocklist,
+    ) as resolver:
+        assert isinstance(resolver, LocalResolver)
+        assert resolver.resolve("United States", domain="geo") == "USA"
+        assert sink.get_events()
+        assert resolver.info.cache is None
+        assert resolver.info.max_query_length == 80
+        assert resolver._normalizer is normalizer
+        assert resolver._sqlite_tuning is tuning
+        assert resolver._sentinel_blocklist is blocklist
+        assert resolver._default_timeout == 10
+        assert resolver._warm_on_init is False
+    assert resolver.info.closed
+
+    with Resolver.from_spec(spec, trace=False, sentinel_blocklist=None) as resolver:
+        assert resolver._trace_option is False
+        assert resolver._sentinel_blocklist is None
+
+
+def test_round_trip_reopens_base_and_overlay(geo_test_datapack: Path) -> None:
+    spec = ResolverSpec(
+        source="datapacks", datapack_paths=(geo_test_datapack,), warm=False
+    )
+    with (
+        Resolver.from_spec(spec) as base,
+        base.augment(
+            [{"iso3": "GBR", "alias": "Fixture Britain"}],
+            link_on=["iso3"],
+            add_aliases=["alias"],
+            cache=False,
+        ) as augmented,
+    ):
+        overlay_path = augmented._loaded_overlays[0].load_path
+        composed_spec = ResolverSpec(
+            source="datapacks",
+            datapack_paths=(geo_test_datapack, overlay_path),
+            warm=False,
+        )
+        with Resolver.from_spec(
+            ResolverSpec.model_validate_json(composed_spec.model_dump_json())
+        ) as reopened:
+            assert reopened.resolve_id("Fixture Britain") == "country/GBR"
