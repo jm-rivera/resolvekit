@@ -94,6 +94,69 @@ def test_scoped_fts_finds_deep_match_or_reports_bounded_evidence(wrong_count):
             assert ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in result.reasons
 
 
+def test_truncated_fulltext_does_not_override_an_exact_name():
+    rows = [
+        {"id": f"a{i:03}", "name": f"San Jose District {i:03}", "kind": "custom.bad"}
+        for i in range(300)
+    ]
+    rows.append({"id": "winner", "name": "San Jose", "kind": "custom.good"})
+    rows.append({"id": "late", "name": "San Jose Harbour Port", "kind": "custom.good"})
+    with _resolver(rows) as resolver:
+        store = resolver.store_for("custom")
+        assert not store._search_fulltext_in_scope(
+            "san jose", 20, lambda ids: [i for i in ids if i == "custom/winner"]
+        )[1]
+        pack = GenericPack()
+        runner = PipelineRunner(
+            store=store,
+            sources=pack.sources,
+            constraints=[TypeConstraint("type")],
+            feature_extractor=pack.feature_extractor,
+            scorer=pack.scorer,
+            decision_policy=pack.decision_policy,
+            pack_id="custom",
+            budget=20,
+        )
+        result = runner.resolve(
+            _query("San Jose"), ResolutionContext(entity_types={"custom.good"})
+        )
+    assert result.entity_id == "custom/winner"
+
+
+def test_scoped_fulltext_keeps_an_augmented_entity():
+    base = Resolver.from_records(
+        [
+            {"id": f"b{i:02}", "name": f"Apple Growers Port {i:02} District", "c": i}
+            for i in range(60)
+        ],
+        domain="geo",
+        name="name",
+        id="id",
+        entity_type="geo.city",
+        codes=["c"],
+        cache=False,
+        warm=False,
+    )
+    with (
+        base,
+        base.augment(
+            [{"name": "Apple Growers Port X", "c": 999}],
+            link_on=["c"],
+            on_miss="mint",
+            cache=False,
+        ) as resolver,
+    ):
+        store = resolver.store_for("geo")
+        (added,) = store.lookup_name_exact("apple growers port x")
+        details = resolver._runner._runners["geo"].resolve_detailed(
+            _query("Apple Growers Port"),
+            ResolutionContext(entity_types={"geo", "geo.city"}),
+        )
+    candidate = next(c for c in details.candidates if c.entity_id == added)
+    assert "geo_fts" in {evidence.source_name for evidence in candidate.sources}
+    assert not details.result.is_resolved
+
+
 @pytest.mark.parametrize("wrong_count", [75, 501])
 def test_fuzzy_window_is_scoped_before_candidate_limit(wrong_count):
     with _resolver(

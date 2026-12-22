@@ -330,17 +330,14 @@ def test_scoped_overlay_fulltext_falls_back_when_only_phrase_hit_is_blocked():
         ]
 
 
-def test_interior_token_prefix_enters_pool_before_better_bm25_infix_hits():
-    rows = [{"id": f"a{i:02}", "name": "North Apple"} for i in range(75)]
-    rows.append({"id": "winner", "name": "North Appleton Has a Very Long Name"})
+def test_complete_interior_word_enters_pool_before_better_bm25_partial_hits():
+    rows = [{"id": f"a{i:02}", "name": "North Appleton"} for i in range(75)]
+    rows.append({"id": "winner", "name": "The Apple of the Far North"})
     with Resolver.from_records(
         rows, name="name", id="id", cache=False, warm=False
     ) as resolver:
-        hit = resolver.suggest("Apple", top_k=1, fuzzy="never")[0]
-        assert (hit.entity_id, hit.match_class) == (
-            "custom/winner",
-            MatchClass.TOKEN_PREFIX,
-        )
+        store = resolver.store_for("custom")
+        assert store._search_suggest_prefix("apple", None, 1)[0][0] == "custom/winner"
 
 
 def test_typeahead_considers_a_better_overlay_match_after_base_fills_pool():

@@ -10,10 +10,45 @@ They must NOT run ad-hoc SQL directly. This abstraction enables:
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from datetime import date
+from typing import NamedTuple, Self
 
 from resolvekit.core.model import EntityRecord
+
+
+class SuggestEntity(NamedTuple):
+    """The entity fields that suggest() ranks and displays.
+
+    ``names`` rows have the shape yielded by ``iter_suggest_names()``. See
+    ``EntityStore._suggest_entities()`` for which names are present.
+    """
+
+    entity_type: str
+    canonical_name: str
+    prominence: float
+    names: list[tuple[str, str, str, bool, str]]
+
+    @classmethod
+    def from_record(cls, record: EntityRecord, *, with_names: bool) -> Self:
+        """Project a full record."""
+        return cls(
+            entity_type=record.entity_type,
+            canonical_name=record.canonical_name,
+            prominence=prominence_of(record.attributes),
+            names=[
+                (n.value_norm, record.entity_id, n.kind, n.is_preferred, n.value)
+                for n in record.names
+            ]
+            if with_names
+            else [],
+        )
+
+
+def prominence_of(attributes: Mapping[str, object]) -> float:
+    """Return the stored prominence, or 0.0 when it is missing or not a number."""
+    value = attributes.get("prominence")
+    return float(value) if isinstance(value, (int, float)) else 0.0
 
 
 class EntityStore(ABC):
@@ -359,6 +394,25 @@ class EntityStore(ABC):
             List of ``EntityRecord`` objects with the given type.
         """
         return []
+
+    def _suggest_entities(
+        self, entity_ids: list[str], query_norm: str | None = None
+    ) -> dict[str, SuggestEntity]:
+        """Return the fields suggest() ranks on, keyed by entity ID.
+
+        Backends override this to skip building full records.
+
+        Args:
+            entity_ids: Entities to read.
+            query_norm: When given, ``names`` holds at least every name whose
+                words start with this query. When omitted, it is empty.
+        """
+        return {
+            entity_id: SuggestEntity.from_record(
+                record, with_names=query_norm is not None
+            )
+            for entity_id, record in self.bulk_get_entities(entity_ids).items()
+        }
 
     def iter_suggest_names(
         self,

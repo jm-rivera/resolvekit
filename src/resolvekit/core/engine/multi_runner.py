@@ -23,7 +23,12 @@ from resolvekit.core.engine.interfaces import (
 from resolvekit.core.engine.router import Router, RoutingDecision
 from resolvekit.core.engine.runner import PipelineRunner
 from resolvekit.core.engine.suggest_rank import SuggestCandidate
-from resolvekit.core.engine.tier_utils import match_tier_rank
+from resolvekit.core.engine.tier_utils import (
+    EXACT_TIERS,
+    derive_candidate_match_tier,
+    match_tier_rank,
+    truncation_blocks_decision,
+)
 from resolvekit.core.explain import NullTraceSink, TraceSink
 from resolvekit.core.explain.events import EventType, TraceEvent
 from resolvekit.core.linking import BaseNormalizer, Normalizer
@@ -54,6 +59,40 @@ MAX_CANDIDATES_PER_PACK: Final[int] = 3
 
 # Maximum total candidates to return in ambiguous cross-pack results
 MAX_AMBIGUOUS_CANDIDATES: Final[int] = 5
+
+
+def _ranked_pack_result(
+    runner: PipelineRunner,
+    query: Query,
+    context: ResolutionContext,
+    *,
+    pack_id: str,
+    allowed: frozenset[str] | None,
+    trace_sink: TraceSink,
+    deadline: float | None,
+) -> PipelineResult:
+    """Rank one pack, keeping to the public signature when a subclass overrides it."""
+    if type(runner).resolve_detailed is PipelineRunner.resolve_detailed:
+        return runner.resolve_detailed(
+            query,
+            context,
+            trace_sink=trace_sink,
+            deadline=deadline,
+            _ranked=True,
+            _allowed=allowed,
+        )
+    details = runner.resolve_detailed(
+        query, context, trace_sink=trace_sink, deadline=deadline
+    )
+    candidates = [
+        candidate
+        for candidate in details.candidates or ()
+        if allowed is None or candidate.entity_id in allowed
+    ]
+    for candidate in candidates:
+        if candidate._origin_pack_id is None:
+            candidate._set_origin_pack_id(pack_id)
+    return PipelineResult(result=details.result, candidates=candidates)
 
 
 class MultiPackRunner:
@@ -414,7 +453,7 @@ class MultiPackRunner:
             )
             target_packs = decision.target_packs
             if _allowed is not None:
-                if query.domains is not None:
+                if query.domains:
                     target_packs = sorted(query.domains)
                 elif not context.entity_types:
                     target_packs = sorted(self._runners)
@@ -496,13 +535,14 @@ class MultiPackRunner:
                         allowed = frozenset(store.entity_types_by_id(ids))
                         if not allowed:
                             continue
-                    run_result = runner.resolve_detailed(
+                    run_result = _ranked_pack_result(
+                        runner,
                         pack_query,
                         context,
+                        pack_id=pack_id,
+                        allowed=allowed,
                         trace_sink=trace,
                         deadline=deadline,
-                        _ranked=True,
-                        _allowed=allowed,
                     )
                 else:
                     run_result = runner.resolve_detailed(
@@ -520,12 +560,13 @@ class MultiPackRunner:
                     candidates_by_pack[pack_id] = run_result.candidates
 
             if _ranked:
-                candidates = [
-                    candidate
-                    for hits in candidates_by_pack.values()
+                ranked = [
+                    (pack_id, candidate)
+                    for pack_id, hits in candidates_by_pack.items()
                     for candidate in hits
                 ]
-                candidates.sort(key=lambda c: -c.scores.calibrated_score)
+                ranked.sort(key=self._candidate_sort_key)
+                candidates = [candidate for _, candidate in ranked]
                 result = ResolutionResult(status=ResolutionStatus.NO_MATCH)
                 result._pack_failures = tuple(failures)
                 return PipelineResult(result=result, candidates=candidates)
@@ -807,17 +848,13 @@ class MultiPackRunner:
         ranked = sorted(contenders, key=self._result_sort_key)
         if any(
             ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in result.reasons
+            and truncation_blocks_decision(
+                result._incomplete_tier or MatchTier.EXACT_CODE,
+                ranked[0][1].match_tier,
+            )
             for _, result in ranked
         ):
-            merged = self._build_ambiguous_result(ranked, context)
-            return merged.model_copy(
-                update={
-                    "reasons": (
-                        ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE,
-                        *merged.reasons,
-                    )
-                }
-            ), None
+            return self._build_ambiguous_result(ranked, context), None
 
         # A user's exact alias can be a homonym of a code in another domain.
         # Do not let the confidence calibration silently choose between the
@@ -848,24 +885,23 @@ class MultiPackRunner:
         pack_id, result = leading
         tier, neg_confidence, _ = self._result_sort_key(leading)
         competing = [leading]
-        exact_tiers = {MatchTier.EXACT_CODE, MatchTier.EXACT_NAME}
         for item in ranked[1:]:
             _, other = item
             other_tier, other_neg_confidence, _ = self._result_sort_key(item)
+            # Negative when the other pack is the more confident one.
             gap = other_neg_confidence - neg_confidence
-            if tier == other_tier:
-                if gap < CROSS_PACK_AMBIGUITY_GAP:
-                    competing.append(item)
-                continue
-
-            # A different tier cannot settle an equally strong ambiguity in
-            # another pack. Lower-tier resolved hits still lose to stronger ones.
-            both_exact = (
-                result.match_tier in exact_tiers and other.match_tier in exact_tiers
-            )
-            if (
-                other.is_ambiguous and gap <= 0 and (result.is_resolved or both_exact)
-            ) or (both_exact and result.is_ambiguous and other.is_resolved):
+            both_exact = {result.match_tier, other.match_tier} <= EXACT_TIERS
+            if result.is_resolved and other.is_ambiguous:
+                # Only an ambiguity at least as strong can unsettle a match.
+                competes = gap <= 0
+            elif tier == other_tier:
+                competes = gap < CROSS_PACK_AMBIGUITY_GAP
+            elif result.is_ambiguous and other.is_resolved:
+                competes = both_exact or gap < 0
+            else:
+                # Weaker resolved hits lose to stronger ones.
+                competes = both_exact and other.is_ambiguous and gap <= 0
+            if competes:
                 competing.append(item)
         if len(competing) == 1:
             return result, pack_id
@@ -927,6 +963,17 @@ class MultiPackRunner:
             pack_id,
         )
 
+    def _candidate_sort_key(
+        self, item: tuple[str, Candidate]
+    ) -> tuple[int, float, str]:
+        """Order pooled candidates the way ``_result_sort_key`` orders verdicts."""
+        pack_id, candidate = item
+        return (
+            -match_tier_rank(derive_candidate_match_tier(candidate)),
+            -self._normalize_confidence(pack_id, candidate.scores.calibrated_score),
+            pack_id,
+        )
+
     def _build_ambiguous_result(
         self,
         resolved_results: list[tuple[str, ResolutionResult]],
@@ -967,11 +1014,18 @@ class MultiPackRunner:
             default=None,
         )
 
+        reasons = (ReasonCode.AMBIGUOUS_DOMAIN_COLLISION,)
+        if any(
+            ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in result.reasons
+            for _, result in sorted_results
+        ):
+            reasons = (ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE, *reasons)
+
         merged = ResolutionResult(
             status=ResolutionStatus.AMBIGUOUS,
             candidates=tuple(interleaved),
             match_tier=top_tier,
-            reasons=(ReasonCode.AMBIGUOUS_DOMAIN_COLLISION,),
+            reasons=reasons,
             refinement_hints=tuple(hints),
         )
         # A group preference can later promote one of these candidates. Retain

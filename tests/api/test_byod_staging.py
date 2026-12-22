@@ -6,7 +6,12 @@ from pathlib import Path
 import pytest
 
 from resolvekit import Resolver, ResolverSpec
-from resolvekit.capabilities import ExactMatching, SourceCapability
+from resolvekit.capabilities import (
+    ConfidenceThreshold,
+    DefaultMatching,
+    ExactMatching,
+    SourceCapability,
+)
 from resolvekit.core import overlay_loader
 from resolvekit.core.byod import build
 from resolvekit.core.byod.builder import GenericDataPackBuilder
@@ -298,6 +303,93 @@ def test_subclass_recipe_binds_final_options_once():
         assert resolver.resolve("Lunar") == "L17"
         assert calls == ["records", "source", "warm"]
     assert all(not Path(pack.load_path).exists() for pack in resolver._selection.packs)
+
+
+class _ThresholdResolver(Resolver):
+    @classmethod
+    def from_records(cls, data, **options):
+        options.setdefault("confidence_threshold", 0.42)
+        return super().from_records(data, **options)
+
+
+class _ExactResolver(Resolver):
+    @classmethod
+    def from_records(cls, data, **options):
+        options["max_query_length"] = 7
+        options.setdefault("capabilities", [ExactMatching()])
+        return super().from_records(data, **options)
+
+
+class _TenantResolver(Resolver):
+    def augment(self, *args, **kwargs):
+        resolver = super().augment(*args, **kwargs)
+        resolver.tenant = "x"
+        return resolver
+
+
+class _DecliningResolver(Resolver):
+    def augment(self, data, **kwargs):
+        rows = [row for row in data if row.get("reg")]
+        return super().augment(rows, **kwargs) if rows else self
+
+
+def _open_layered(cls, *, layers=None, **settings):
+    layers = layers or [[{"name": "Lunar", "reg": "L17"}]]
+    names = [f"layer{i}" for i in range(len(layers))]
+    spec = ResolverSpec(
+        records=RecordSource("base", name="name", cache=False),
+        overlays=[
+            Overlay(name, link_on=["name"], add_codes=["reg"], cache=False)
+            for name in names
+        ],
+        **{"warm": False, **settings},
+    )
+    inputs = {"base": [{"name": "Lunar"}], **dict(zip(names, layers, strict=True))}
+    return cls.from_spec(spec, inputs=inputs)
+
+
+@pytest.mark.parametrize("default_to", [None, "reg"])
+@pytest.mark.parametrize(
+    ("cls", "threshold", "length", "capabilities", "tenant"),
+    [
+        (
+            _ThresholdResolver,
+            0.42,
+            1000,
+            (DefaultMatching(), ConfidenceThreshold(0.42)),
+            None,
+        ),
+        (_ExactResolver, None, 7, (ExactMatching(),), None),
+        (_TenantResolver, None, 1000, (DefaultMatching(),), "x"),
+    ],
+)
+def test_subclass_settings_survive_overlays(
+    cls, threshold, length, capabilities, tenant, default_to
+):
+    with _open_layered(cls, default_to=default_to) as resolver:
+        assert resolver._open_options().confidence_threshold == threshold
+        assert resolver._max_query_length == length
+        assert resolver.capabilities == capabilities
+        assert getattr(resolver, "tenant", None) == tenant
+        if default_to is not None:
+            assert resolver.resolve("Lunar") == "L17"
+
+
+def test_spec_capabilities_override_a_subclass_default():
+    with _open_layered(
+        _ThresholdResolver, capabilities=[ExactMatching()], default_to="reg"
+    ) as resolver:
+        assert resolver.capabilities == (ExactMatching(),)
+        assert resolver.resolve("Lunar") == "L17"
+
+
+def test_final_options_apply_when_a_subclass_declines_the_last_layer():
+    layers = [[{"name": "Lunar", "reg": "L17"}], [{"name": "Lunar", "reg": None}]]
+    with _open_layered(
+        _DecliningResolver, layers=layers, default_to="reg", trace=True
+    ) as resolver:
+        assert resolver.resolve("Lunar") == "L17"
+        assert resolver._open_options().trace is True
 
 
 @pytest.mark.parametrize("cache", [False, True])

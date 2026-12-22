@@ -111,11 +111,19 @@ def test_suggest_cote_finds_cote_divoire(resolver: Resolver) -> None:
 
 @pytest.mark.requires_remote_data
 def test_suggest_york_returns_new_york_admin1(resolver: Resolver) -> None:
-    """A complete non-leading token in New York is an infix hit."""
+    """A complete non-leading word in New York is a token-prefix hit."""
     results = resolver.suggest("york", entity_type="geo.admin1", fuzzy="never")
     ny = next((r for r in results if r.entity_id == "geoId/36"), None)
     assert ny is not None
-    assert ny.match_class == MatchClass.INFIX
+    assert ny.match_class == MatchClass.TOKEN_PREFIX
+
+
+def test_suggest_matches_punctuated_country_name(resolver: Resolver) -> None:
+    hit = resolver.suggest("guinea bissau", fuzzy="never")[0]
+    assert (hit.entity_id, hit.match_class) == (
+        "country/GNB",
+        MatchClass.EXACT_PREFIX,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -179,6 +187,27 @@ def test_suggest_highlight_ranges_correct_for_prefix_hit(resolver: Resolver) -> 
             f"highlight span {snippet!r} does not fold to start of 'unit'; "
             f"display={r.display!r}, ranges={r.highlight_ranges}"
         )
+
+
+def test_suggest_highlights_across_punctuation() -> None:
+    with Resolver.from_records(
+        [
+            {"name": "Guinea-Bissau"},
+            {"name": "Fort St.  Louis"},
+            {"name": "Yyork York"},
+        ],
+        name="name",
+        cache=False,
+        warm=False,
+    ) as resolver:
+        for query, span in (
+            ("guinea bissau", "Guinea-Bissau"),
+            ("st louis", "St.  Louis"),
+            ("york", "York"),
+        ):
+            (hit,) = resolver.suggest(query, fuzzy="never")
+            ((start, end),) = hit.highlight_ranges
+            assert hit.display[start:end] == span
 
 
 def test_suggest_fuzzy_highlight_ranges_are_empty(resolver: Resolver) -> None:
