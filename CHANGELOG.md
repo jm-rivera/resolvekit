@@ -19,7 +19,7 @@
 
 **Build changes** switch the default Data Commons source to datacommons.org, refresh the dependency lock and fix the gzip timestamp for release assets. The optional calibration extra uses NumPy and pandas for synthetic character edits and preserves results for existing seeds. It installs through standard package resolvers without bringing in Gecko or lxml.
 
-**Changed behaviour.** With `output="frame"`, the `value` column of a pandas result now always has `object` dtype, which keeps large integers, mixed types and nulls as they are. Numeric pivots are no longer `int64` or `float64`, so `select_dtypes("number")` skips them and `describe()` reports counts instead of the mean and quantiles. Convert with `df["value"].astype("Int64")` or `pd.to_numeric(df["value"])` when you need a numeric column.
+**Changed behaviour.** With `output="frame"`, the `value` column of a pandas result has a numeric dtype only when every value fits it exactly. Integers above 2**53 next to nulls or fractions stay in an `object` column, where they used to be rounded.
 
 **Added.** Rebuild records and ordered overlays with named `ResolverSpec` inputs.
 Transfer verified catalogues using `snapshot.export()` and `Resolver.from_bundle()`.
