@@ -39,10 +39,18 @@ def _query(text):
 
 
 def _resolve_fts(store, text):
+    return _resolve_scoped(store, text, sources=("custom_fts",))
+
+
+def _resolve_scoped(store, text, sources=None):
     pack = GenericPack()
     runner = PipelineRunner(
         store=store,
-        sources=[source for source in pack.sources if source.name == "custom_fts"],
+        sources=[
+            source
+            for source in pack.sources
+            if sources is None or source.name in sources
+        ],
         constraints=[TypeConstraint("type")],
         feature_extractor=pack.feature_extractor,
         scorer=pack.scorer,
@@ -181,3 +189,29 @@ def test_fuzzy_window_is_scoped_before_candidate_limit(wrong_count):
         else:
             assert not results
             assert scope.incomplete
+
+
+@pytest.mark.parametrize("wrong_count", [100, 700])
+def test_weak_fulltext_match_does_not_win_when_fuzzy_evidence_was_cut(wrong_count):
+    rows = [
+        {
+            "id": f"wrong-{i}",
+            "name": f"Harbor Lights Company {i:03}",
+            "kind": "custom.bad",
+        }
+        for i in range(wrong_count)
+    ]
+    rows += [
+        {"id": "right", "name": "Harbor Lights", "kind": "custom.good"},
+        {
+            "id": "long",
+            "name": "The Harbr Lights Memorial Foundation Trust of Northern Example County",
+            "kind": "custom.good",
+        },
+    ]
+    with _resolver(rows) as resolver:
+        result = _resolve_scoped(resolver.store_for("custom"), "Harbr Lights")
+    if wrong_count == 100:
+        assert result.entity_id == "custom/right"
+    else:
+        assert result.reasons == (ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE,)

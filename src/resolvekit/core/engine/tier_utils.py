@@ -49,15 +49,21 @@ def reason_to_match_tier(reason: ReasonCode | None) -> MatchTier | None:
     return REASON_TO_MATCH_TIER.get(reason)
 
 
-def truncation_blocks_decision(truncated: MatchTier, leading: MatchTier | None) -> bool:
+def truncation_blocks_decision(
+    truncated: MatchTier, leading: MatchTier | None, *, ranked_by_score: bool = False
+) -> bool:
     """Whether evidence cut off at one tier could overturn the leading match.
 
     Unseen exact evidence always could. Weaker unseen evidence cannot overturn
-    a match from a stronger tier.
+    a match from a stronger tier. The exception is a list ranked by score, as
+    within one pack: full-text and fuzzy scores overlap there, so unseen fuzzy
+    evidence could still beat a full-text match.
     """
-    return truncated in EXACT_TIERS or (
-        match_tier_rank(leading) <= match_tier_rank(truncated)
-    )
+    if truncated in EXACT_TIERS:
+        return True
+    if ranked_by_score:
+        truncated = max(truncated, MatchTier.FTS, key=match_tier_rank)
+    return match_tier_rank(leading) <= match_tier_rank(truncated)
 
 
 _SOURCE_TIER_TOKENS: tuple[tuple[str, MatchTier], ...] = (
