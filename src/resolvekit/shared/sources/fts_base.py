@@ -3,6 +3,7 @@
 Uses FTS5 BM25 for ranked candidate retrieval.
 """
 
+import re
 import time
 from dataclasses import dataclass
 
@@ -14,6 +15,8 @@ from resolvekit.core.model import (
     GenerationContext,
     ReasonCode,
 )
+
+_EDGE_PUNCTUATION = re.compile(r"^[\W_]+|[\W_]+$")
 
 
 @dataclass(frozen=True)
@@ -61,6 +64,60 @@ def retrieve_fulltext(
     if not complete:
         ctx.mark_incomplete()
     return results
+
+
+def _may_identify(word: str, typed: str) -> bool:
+    """Tell a code or acronym from an ordinary word before paying for lookups.
+
+    A lone letter or a number is too common to identify anything, and a word
+    longer than an ISO code must be in capitals or brackets: "NATO", "(Nato)".
+    """
+    if len(word) < 2 or word.isdigit():
+        return False
+    return len(word) <= 3 or typed.isupper() or typed.startswith(("(", "["))
+
+
+def retrieve_labelled(
+    ctx: GenerationContext, text_norm: str
+) -> list[tuple[str, float, int]]:
+    """Find entities labelled with their own code or acronym, as in "France (FRA)".
+
+    The first or last word must be an exact code or name of an entity, and the
+    other words must match a name of that same entity.
+    """
+    words = [w for raw in text_norm.split() if (w := _EDGE_PUNCTUATION.sub("", raw))]
+    if len(words) < 2:
+        return []
+    raw_text = ctx.query.raw_text
+    raw_words = raw_text.split() or [""]
+    if raw_text.islower():
+        raw_words = [word.upper() for word in raw_words]
+    found: dict[str, float] = {}
+    for identifier, typed, rest in (
+        (words[-1], raw_words[-1], " ".join(words[:-1])),
+        (words[0], raw_words[0], " ".join(words[1:])),
+    ):
+        if not _may_identify(identifier, typed):
+            continue
+        if ctx.deadline is not None and time.monotonic() >= ctx.deadline:
+            break
+        owners = {eid for eid, _ in ctx.store.lookup_code_any(identifier)}
+        owners.update(ctx.store.lookup_name_exact(identifier))
+        if not owners:
+            continue
+        # "Ireland (GBR)" names two entities, even though the United Kingdom has
+        # a name containing "Ireland".
+        if named := ctx.store.lookup_name_exact(rest):
+            owners.intersection_update(named)
+        eligible = frozenset(ctx.retain_eligible(sorted(owners)))
+        for entity_id, score, _ in ctx.store._search_fulltext_for_ids(
+            rest, eligible, ctx.budget
+        ):
+            found.setdefault(entity_id, score)
+    return [
+        (entity_id, score, rank)
+        for rank, (entity_id, score) in enumerate(list(found.items())[: ctx.budget], 1)
+    ]
 
 
 class FTSSource(CandidateSource):
@@ -120,7 +177,7 @@ class FTSSource(CandidateSource):
         if len(text_norm) < self._min_query_length:
             return []
 
-        results = retrieve_fulltext(ctx, text_norm)
+        results = self._retrieve(ctx, text_norm)
 
         _tier = REASON_TO_MATCH_TIER.get(self.reason_code)
         evidence: list[CandidateEvidence] = []
@@ -149,3 +206,9 @@ class FTSSource(CandidateSource):
         )
 
         return evidence
+
+    def _retrieve(
+        self, ctx: GenerationContext, text_norm: str
+    ) -> list[tuple[str, float, int]]:
+        """Return ``(entity_id, bm25_score, rank)`` hits for the query."""
+        return retrieve_fulltext(ctx, text_norm) or retrieve_labelled(ctx, text_norm)
