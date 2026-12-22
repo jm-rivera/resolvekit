@@ -109,6 +109,16 @@ def _load_symspell_verbosity() -> Any | None:
         return None
 
 
+def _symspell_warns_on_bad_counts() -> bool:
+    """Whether symspellpy warns when it skips a malformed count, as 6.9 and later do.
+
+    Earlier versions skip it silently. A warning there would abort the build in
+    a process that turns warnings into errors.
+    """
+    major, minor = _pkg_version("symspellpy").split(".")[:2]
+    return (int(major), int(minor)) >= (6, 9)
+
+
 def _distance_comparer_options() -> dict[str, Any]:
     """Return the SymSpell constructor arguments that select rapidfuzz's OSA.
 
@@ -541,6 +551,7 @@ class SymSpellSource(CandidateSource):
 
         if "\t" in first_line:
             # Tab-separated: term<TAB>frequency
+            warn_on_bad_count = _symspell_warns_on_bad_counts()
             with open(path, encoding="utf-8") as f:
                 # Before symspellpy 6.9, load_dictionary() takes only a path.
                 for number, line in enumerate(self._paced(f), 1):
@@ -552,10 +563,12 @@ class SymSpellSource(CandidateSource):
                     except ValueError:
                         count = None
                     if count is None or not -(2**63) <= count < 2**63:
-                        warnings.warn(
-                            f"{path}:{number}: skipped, the count is not a 64-bit integer",
-                            stacklevel=2,
-                        )
+                        if warn_on_bad_count:
+                            warnings.warn(
+                                f"{path}:{number}: skipped, the count is not a"
+                                " 64-bit integer",
+                                stacklevel=2,
+                            )
                         continue
                     sym_spell.create_dictionary_entry(fields[0], count)
         elif self._is_space_delimited_with_count(first_line):

@@ -1,6 +1,7 @@
 """A background warm-up gives way to queries until one needs the index."""
 
 import threading
+import warnings
 from pathlib import Path
 
 import pytest
@@ -8,6 +9,8 @@ from symspellpy import SymSpell
 
 from resolvekit import Resolver
 from resolvekit.core._warmup import background_warmup, in_background_warmup
+from resolvekit.core.engine.decision import ThresholdDecisionPolicy
+from resolvekit.core.engine.runner import PipelineRunner
 from resolvekit.shared.sources import symspell_base
 from resolvekit.shared.sources.symspell_base import SymSpellSource
 
@@ -133,18 +136,75 @@ def test_explicit_warm_up_overtakes_the_background_one(
     assert finished
 
 
-def test_tab_separated_build_skips_malformed_lines(tmp_path: Path) -> None:
+class _ExclusiveBackend(PipelineRunner):
+    """An injected backend whose ``warm()`` rejects overlapping builds."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            store=None,
+            decision_policy=ThresholdDecisionPolicy(
+                confidence_threshold=0.7, min_gap=0.1
+            ),
+        )
+        self.busy = threading.Lock()
+        self.started, self.release = threading.Event(), threading.Event()
+
+    def warm(self) -> None:
+        if not self.busy.acquire(blocking=False):
+            raise RuntimeError("overlapping build")
+        try:
+            self.started.set()
+            self.release.wait(30)
+        finally:
+            self.busy.release()
+
+
+def test_warm_up_calls_to_an_injected_backend_never_overlap() -> None:
+    backend = _ExclusiveBackend()
+    errors: list[Exception] = []
+    with Resolver(runner=backend) as resolver:
+        assert backend.started.wait(10)
+
+        def explicit() -> None:
+            try:
+                resolver.warm()
+            except Exception as error:
+                errors.append(error)
+
+        thread = threading.Thread(target=explicit, daemon=True)
+        thread.start()
+        thread.join(0.2)
+        waited = thread.is_alive()
+        backend.release.set()
+        thread.join(10)
+
+    assert waited
+    assert errors == []
+
+
+@pytest.mark.parametrize(
+    ("version", "warned_lines"),
+    [("6.7.7", []), ("6.8.0", []), ("6.9.0", ["3", "6"]), ("6.10.2", ["3", "6"])],
+)
+def test_tab_separated_build_skips_malformed_lines(
+    version: str,
+    warned_lines: list[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Each symspellpy version keeps its own choice of warning or silence."""
     path = tmp_path / "symspell.dict"
     path.write_text(
         f"new york\t7\nno count\nbad\tx\n\nparis\t3\textra\nbig\t{2**63}\n", "utf-8"
     )
+    monkeypatch.setattr(symspell_base, "_pkg_version", lambda name: version)
     source = _Source("s", "geo", str(path))
 
-    with pytest.warns(UserWarning, match="not a 64-bit integer") as caught:
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
         source.warm()
 
-    assert [str(w.message).split(":")[-2] for w in caught] == ["3", "6"]
-
+    assert [str(w.message).split(":")[-2] for w in caught] == warned_lines
     assert source._sym_spell is not None
     assert source._sym_spell.words == {"new york": 7, "paris": 3}
 
