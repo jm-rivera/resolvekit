@@ -354,9 +354,7 @@ def _build_frame_native(
     if batch.kind == "pandas":
         import pandas as pd
 
-        # A nullable integer or a mixed pivot can silently lose its type (and
-        # integer precision) through inference. Preserve the projected cells.
-        value_column = pd.Series(columns["value"], index=batch.index, dtype=object)
+        value_column = _pandas_values(columns["value"], batch.index)
         frame = pd.DataFrame(columns | {"value": value_column}, index=batch.index)
         # Keep missing strings as None across pandas 2 and 3.
         for column, values in columns.items():
@@ -369,6 +367,22 @@ def _build_frame_native(
     if object_values or _polars_needs_object(columns["value"]):
         return pl.DataFrame(columns, schema_overrides={"value": pl.Object})
     return pl.DataFrame(columns)
+
+
+def _pandas_values(values: list[Any], index: Any) -> Any:
+    """Build a column with a numeric or boolean dtype only when it is lossless.
+
+    A null becomes NaN, which turns whole numbers into floats. Integers that a
+    float cannot hold exactly stay in an object column.
+    """
+    import pandas as pd
+
+    inferred = pd.Series(values, index=index)
+    if inferred.dtype.kind in "biuf" and all(
+        old == new or pd.isna(new) for old, new in zip(values, inferred, strict=True)
+    ):
+        return inferred
+    return pd.Series(values, index=index, dtype=object)
 
 
 def _polars_needs_object(values: Iterable[object]) -> bool:

@@ -146,6 +146,21 @@ list(df.columns)
 
 `row_idx` is the zero-based index into `values`, so you can join the entity DataFrame back onto the original table.
 
+## Limit the entity types
+
+Pass `context={"entity_types": [...]}` to keep only mentions of those types. A match inside a longer name of another type is left out, so "Ireland" in "Northern Ireland" does not count as the country. A longer name that lists several matches keeps them:
+
+```python
+import resolvekit as rk
+
+text = "Northern Ireland hosted Australia and New Zealand"
+result = rk.parse(text, context={"entity_types": ["geo.country"]})
+[e.surface for e in result.entities]
+# ['Australia', 'New Zealand']
+```
+
+The longer name must be one that parsing searches for. A search limited to countries skips cities and smaller places, so "Mexico City" still gives Mexico.
+
 ## Limit the time spent
 
 `timeout=` sets a budget in seconds for one `parse()` call, or for the whole column in `parse_bulk()`. Mentions linked before the deadline are kept. Check `timed_out` before treating a missing mention as absent:

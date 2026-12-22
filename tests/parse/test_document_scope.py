@@ -42,8 +42,29 @@ def test_valid_mentions_win_after_word_boundaries_and_type_selection():
             ),
         ):
             scoped = parse(context={"entity_types": ["custom.land"]}, include_nil=True)
-            assert [hit.surface for hit in scoped.entities] == ["Amber Field"]
-            assert scoped.entities[0].resolution.entity_id == "custom/0"
+            # "Amber Field" is part of a longer name that is out of scope.
+            assert not scoped.entities
+        land = resolver.parse(
+            "Amber Field Northbound", context={"entity_types": ["custom.land"]}
+        )
+        assert [hit.entity_id for hit in land.entities] == ["custom/0"]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Visited Northern Ireland", []),
+        ("Visited Northern Ireland, then Ireland", ["country/IRL"]),
+        ("Drove across South America", []),
+        ("Teams from Australia and New Zealand", ["country/AUS", "country/NZL"]),
+    ],
+)
+def test_country_scope_leaves_out_parts_of_longer_names(text, expected):
+    with Resolver.from_modules(
+        module_ids=["geo.countries", "geo.continents", "geo.regions"], warm=False
+    ) as resolver:
+        result = resolver.parse(text, context={"entity_types": ["geo.country"]})
+        assert [hit.entity_id for hit in result.entities] == expected
 
 
 @pytest.mark.parametrize("nil", [False, True])
