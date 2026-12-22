@@ -1,6 +1,7 @@
 """Public API facade for resolution."""
 
 import logging
+import math
 import os
 import threading
 import time
@@ -78,7 +79,11 @@ from resolvekit.core.api.resolver_spec import (
     ResolverSpec,
 )
 from resolvekit.core.api.search.suggest import SuggestFlow
-from resolvekit.core.catalogue.options import MatchingOptions, OpenOptions
+from resolvekit.core.catalogue.options import (
+    MatchingOptions,
+    OpenOptions,
+    check_timeout,
+)
 from resolvekit.core.catalogue.options import (
     ResolverLoadOptions as _ResolverLoadOptions,
 )
@@ -321,6 +326,8 @@ class Resolver:
                 pre-built stores).
             default_timeout: Default per-call timeout in seconds.  Per-call
                 ``timeout=`` overrides this value.  ``None`` means no limit.
+                Any other value must be positive and finite.
+                ``parse()`` and ``parse_bulk()`` do not use it.
             confidence_threshold: Override the minimum calibrated score required
                 to resolve a query.  The default (``None``) uses each pack's
                 built-in threshold (0.70 with calibration, higher for heuristic
@@ -390,7 +397,6 @@ class Resolver:
             tuple(pack for packs in self._loaded_modules.values() for pack in packs),
             tuple(self._loaded_overlays),
         )
-        self._default_timeout = default_timeout
         self._sentinel_blocklist = sentinel_blocklist
         self._options = OpenOptions(
             routing_mode=routing_mode or RoutingMode.AUTO,
@@ -408,6 +414,7 @@ class Resolver:
             warm=warm,
             confidence_threshold=confidence_threshold,
         )
+        self._default_timeout = self._options.default_timeout
         # Apply confidence_threshold override to all loaded pack decision policies.
         if confidence_threshold is not None:
             self._apply_confidence_threshold_override(confidence_threshold)
@@ -659,7 +666,8 @@ class Resolver:
             normalized_domain=normalized_domain,
             context=context,
             include_entity=False,
-            timeout=self._lookup_timeout(timeout),
+            # An infinite budget overrides the default timeout.
+            timeout=None if timeout == math.inf else self._lookup_timeout(timeout),
         )
 
     def _resolve_one(
@@ -667,34 +675,16 @@ class Resolver:
         text: str,
         *,
         context: ResolutionContext | None,
+        deadline: float | None = None,
     ) -> ResolutionResult:
-        """Resolve *text* for one span; returns a ``ResolutionResult`` with ``_explainer`` set.
-
-        This is the linking path used by the parse engine.  Unlike ``resolve()``,
-        it intentionally passes ``normalized_domain=None`` so that the AutoRouter
-        can use ``context.entity_types`` to select the correct pack without
-        tripping the AUTO-mode domain-pinning guard in ``QueryPreparer.prepare_query``.
-
-        The ``context`` supplied by ``link_span`` always carries ``entity_types``
-        derived from the automaton side-table, so the AutoRouter routes to the
-        right pack via the ``ResolutionContext`` hint path rather than the
-        ``query.domains`` path — no routing-mode conflict arises.
-
-        Args:
-            text: Span surface (raw input substring).
-            context: Per-span context carrying ``entity_types`` (from the
-                automaton payload) plus any caller-supplied country/as_of hints.
-
-        Returns:
-            ``ResolutionResult`` with a live ``_explainer`` weakref so
-            ``result.explain()`` works on the returned span.
-        """
+        """Link a detected mention within its owning document operation."""
         return self._resolve_inner(
             text,
-            normalized_domain=None,  # let AutoRouter use context.entity_types
+            normalized_domain=None,
             context=context,
             include_entity=False,
             timeout=None,
+            deadline=deadline,
             _self_ref=weakref.ref(self),
         )
 
@@ -1757,14 +1747,18 @@ class Resolver:
         return domains
 
     def _lookup_timeout(self, timeout: float | None) -> float | None:
-        effective = timeout if timeout is not None else self._default_timeout
-        if effective is not None and effective <= 0:
-            raise ValueError("timeout must be positive")
+        effective = (
+            check_timeout(timeout) if timeout is not None else self._default_timeout
+        )
         # Budgets below one nanosecond have already elapsed by the time
         # a query can run. Coarse clocks may otherwise report the same tick.
         if effective is not None and effective < 1e-9:
             return 0.0
         return effective
+
+    def _deadline(self, timeout: float | None) -> float | None:
+        budget = self._lookup_timeout(timeout)
+        return time.monotonic() + budget if budget is not None else None
 
     def _sentinel_result(self, text: str) -> ResolutionResult | None:
         if self._sentinel_blocklist is not None and self._sentinel_blocklist.is_blocked(
@@ -1792,7 +1786,13 @@ class Resolver:
     ) -> ResolutionResult:
         with Operation(self):
             domains = self._validate_lookup_options(domain, from_system)
-            effective_timeout = self._lookup_timeout(timeout)
+            # result.explain() replays with an infinite budget, which also
+            # overrides the default timeout. Other calls need a finite one.
+            effective_timeout = (
+                None
+                if trace_sink is not None and timeout == math.inf
+                else self._lookup_timeout(timeout)
+            )
             deadline = (
                 time.monotonic() + effective_timeout
                 if effective_timeout is not None
@@ -2331,7 +2331,8 @@ class Resolver:
                 ``"always"`` — force fuzzy regardless (caller accepts noise).
                 ``"never"`` — exact prefix / infix only.
             timeout: Per-call time budget in seconds.  Exceeding it returns
-                partial results rather than raising.
+                partial results rather than raising, and ``0`` returns ``[]``.
+                ``None`` falls back to the resolver's ``default_timeout``.
 
         Returns:
             ``list[SuggestionResult]``, sorted by match quality (best first),
@@ -2375,7 +2376,13 @@ class Resolver:
             # is collecting evidence for a different query.
             token = retrieval_failures.set(())
             try:
-                prepared = coerce_context(context, resolver=self)
+                # A typeahead passes 0 once its own budget is spent.
+                spent = timeout == 0 and not isinstance(timeout, bool)
+                deadline = time.monotonic() if spent else self._deadline(timeout)
+                try:
+                    prepared = coerce_context(context, resolver=self, deadline=deadline)
+                except TimeoutError:
+                    return [], None, (ReasonCode.TIMEOUT,)
                 hits = self._suggest_flow.suggest(
                     prefix,
                     top_k=top_k,
@@ -2384,7 +2391,7 @@ class Resolver:
                     context=prepared,
                     to=to,
                     fuzzy=fuzzy,
-                    timeout=timeout,
+                    deadline=deadline,
                 )
                 return hits, prepared, retrieval_failures.get() or ()
             finally:
@@ -2504,9 +2511,10 @@ class Resolver:
             include_nil: When ``True``, below-threshold detected spans are
                 surfaced with ``status=NO_MATCH``; when ``False`` they are
                 dropped (not included in ``entities`` or ``dropped_spans``).
-            timeout: Soft per-call budget in seconds.  Accepted in the
-                signature for forward compatibility; the engine does not
-                currently thread it per-span (no new timeout machinery).
+            timeout: Soft budget in seconds, checked between packs and spans.
+                Completed spans are kept and ``ParseResult.timed_out`` is set.
+                Individual reads may overrun. ``None`` means no limit, whatever
+                the resolver's ``default_timeout``.
 
         Returns:
             :class:`~resolvekit.core.parse.result.ParseResult` with
@@ -2528,38 +2536,75 @@ class Resolver:
             to=to,
             confidence_threshold=confidence_threshold,
             include_nil=include_nil,
+            timeout=timeout,
         )
         return parsed
 
     def _parse_with_evidence(
         self,
-        text: str,
+        text: Any,
         *,
         domain: str | list[str] | None,
         context: ResolutionContext | dict[str, Any] | None,
         to: str | list[str] | None,
         confidence_threshold: float | None,
         include_nil: bool,
+        timeout: float | None = None,
+        bulk: bool = False,
     ) -> tuple["ParseResult", ResolutionContext | None]:
         """Return the document and its prepared context under the same admission."""
         with Operation(self):
-            context = coerce_context(context, resolver=self)
-            _validate_confidence_threshold(confidence_threshold)
-            self._validate_parse_domain(domain)
-
+            # default_timeout is a per-lookup budget. One document or column
+            # holds many lookups, so only an explicit timeout can cut it short.
+            deadline = self._deadline(timeout) if timeout is not None else None
             from resolvekit.core.api._pivot import apply_to_pivot
-            from resolvekit.core.parse.engine import parse_one
+            from resolvekit.core.parse.engine import parse_documents
             from resolvekit.core.parse.result import ParseResult
 
+            _validate_confidence_threshold(confidence_threshold)
+            self._validate_parse_domain(domain)
+            try:
+                context = coerce_context(
+                    context,
+                    resolver=self,
+                    deadline=math.inf if deadline is None else deadline,
+                )
+            except TimeoutError:
+                return ParseResult(
+                    entities=[],
+                    dropped_spans=[],
+                    _pack_failures=(("parse", (ReasonCode.TIMEOUT,)),),
+                ), None
+            if bulk:
+                from resolvekit.core.api.bulk.native import _capture_input
+                from resolvekit.core.parse.engine import coerce_to_str_list
+
+                batch = _capture_input(text)
+                if batch.kind == "dict":
+                    import warnings
+
+                    warnings.warn(
+                        "parse_bulk(dict) parses the keys and will no longer be supported. "
+                        "Pass list(mapping) for keys or list(mapping.values()) for values.",
+                        DeprecationWarning,
+                        stacklevel=3,
+                    )
+                rows = coerce_to_str_list(
+                    batch.keys if batch.keys is not None else batch.items
+                )
+            else:
+                rows = [text]
             failures: list[tuple[str, tuple[ReasonCode, ...]]] = []
-            entities, dropped = parse_one(
-                text,
+            entities, dropped = parse_documents(
+                rows,
+                tag_rows=bulk,
                 backend=self,
                 domain=domain,
                 context=context,
                 confidence_threshold=confidence_threshold,
                 include_nil=include_nil,
                 failures=failures,
+                deadline=deadline,
             )
             entities = apply_to_pivot(
                 entities, to, runner=self._runner, code_systems=self.code_systems()
@@ -2596,8 +2641,7 @@ class Resolver:
         spans always land on ``ParseResult.dropped_spans``.
 
         Cost is ``O(rows x spans x packs x passes x pipeline)``.  When
-        ``to=`` is set, one ``get_entity`` hydration per RESOLVED span is
-        added (SQLite point read).  ``None``/NaN rows contribute zero
+        ``to=`` is set, resolved IDs are hydrated once per pack.  ``None``/NaN rows contribute zero
         entities (no crash).
 
         Args:
@@ -2611,7 +2655,11 @@ class Resolver:
             confidence_threshold: Minimum calibrated confidence.  ``None`` uses
                 each pack's built-in threshold.
             include_nil: Surface detected-but-below-threshold spans when ``True``.
-            timeout: Soft per-call budget; accepted for forward compatibility.
+            timeout: Soft budget in seconds shared across all rows. Completed
+                spans are kept and ``ParseResult.timed_out`` is set, in which
+                case later rows may be missing. Individual reads may overrun.
+                ``None`` means no limit, whatever the resolver's
+                ``default_timeout``.
 
         Returns:
             :class:`~resolvekit.core.parse.result.ParseResult` with all rows
@@ -2626,31 +2674,17 @@ class Resolver:
                 ``[0.0, 1.0]``.
             UnknownDomainError: If ``domain`` names an unavailable pack.
         """
-        with Operation(self):
-            context = coerce_context(context, resolver=self)
-            _validate_confidence_threshold(confidence_threshold)
-            self._validate_parse_domain(domain)
-
-            from resolvekit.core.api._pivot import apply_to_pivot
-            from resolvekit.core.api.bulk.native import _detect_input_kind
-            from resolvekit.core.parse.engine import coerce_to_str_list, parse_bulk_rows
-            from resolvekit.core.parse.result import ParseResult
-
-            _kind, raw_values = _detect_input_kind(values)
-            rows = coerce_to_str_list(raw_values)
-
-            entities, dropped = parse_bulk_rows(
-                rows,
-                backend=self,
-                domain=domain,
-                context=context,
-                confidence_threshold=confidence_threshold,
-                include_nil=include_nil,
-            )
-            entities = apply_to_pivot(
-                entities, to, runner=self._runner, code_systems=self.code_systems()
-            )
-            return ParseResult(entities=entities, dropped_spans=dropped)
+        parsed, _ = self._parse_with_evidence(
+            values,
+            domain=domain,
+            context=context,
+            to=to,
+            confidence_threshold=confidence_threshold,
+            include_nil=include_nil,
+            timeout=timeout,
+            bulk=True,
+        )
+        return parsed
 
     def snap(
         self,

@@ -339,13 +339,6 @@ class TestBulkResolution:
         ):
             resolver.bulk(values=["Italy", "Germany"], context={"country": ["IT"]})
 
-    def test_bulk_negative_default_timeout_raises(self) -> None:
-        with (
-            Resolver(runner=_StubRunner(), default_timeout=-1.0) as resolver,
-            pytest.raises(ValueError, match="timeout must be positive"),
-        ):
-            resolver.bulk(values=["Italy"])
-
     def test_bulk_retries_after_timeout_then_reuses_success(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:

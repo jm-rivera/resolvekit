@@ -188,6 +188,8 @@ def test_measured_latency_count_from_scoped_subset() -> None:
     expected_warmup = k // 5  # fallback: len(scoped) // 5 = 1
     expected_measured = k - expected_warmup  # 5 - 1 = 4
     assert result.metrics.latency_ms.sample_count == expected_measured
+    assert result.metrics.accuracy.row_count == k
+    assert result.metrics.accuracy.correct_abstention == 0
 
 
 # ---------------------------------------------------------------------------
@@ -321,3 +323,23 @@ def test_coverage_none_for_scope_skipped() -> None:
     assert result.skipped_reason is not None
     assert result.skipped_reason.startswith("scope:")
     assert result.coverage is None
+
+
+def test_returned_errors_never_receive_abstention_credit() -> None:
+    from unittest.mock import Mock
+
+    from benchmarks.tools.resolvekit import ResolvekitAdapter
+    from resolvekit.types import ResolutionStatus
+
+    adapter = ResolvekitAdapter()
+    adapter._resolver = Mock()
+    adapter._status_enum = ResolutionStatus
+    result = adapter._resolver.resolve.return_value
+    result.status = ResolutionStatus.ERROR
+    result.reasons = ("internal_error",)
+    result._pack_failures = ()
+    query = _make_row(entity_type="country")
+    assert adapter.resolve(query).status == "error"
+    result.status = ResolutionStatus.NO_MATCH
+    result._pack_failures = (("geo", ("timeout",)),)
+    assert adapter.resolve(query).status == "error"

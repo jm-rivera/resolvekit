@@ -1,6 +1,6 @@
 """Parse engine: orchestrates detect → link → arbitrate → assemble.
 
-``parse_one`` and ``parse_bulk_rows`` are the internal entry points called
+``parse_one`` and ``parse_documents`` are the internal entry points called
 by the public ``Resolver.parse()`` and ``Resolver.parse_bulk()`` methods.
 
 Cost model (``parse_one``)
@@ -8,13 +8,9 @@ Cost model (``parse_one``)
 Per document: ``O(spans x packs x passes x pipeline)``; each span is a
 full ``PipelineRunner._run`` call.
 
-With per-span context interning (step 2a in ``link_span``), **repeated
-surfaces of the same entity-type within one ``parse()`` call hit the query
-cache**. Entries are scoped to one Resolver and keyed by input and context
-content.
-
-When ``to=`` is set, add **one ``get_entity`` hydration per RESOLVED span**
-(SQLite point read; not currently batched).
+One type lookup per pack covers the document. Same-typed spans share
+a prepared context and repeated surfaces can reuse cached decisions.
+When ``to=`` is set, the pivot hydrates unique resolved identities by pack.
 
 Use one Resolver per worker thread.
 
@@ -24,6 +20,7 @@ No quadratic cost in overlap/arbitration (greedy sweep is ``O(m log m)``).
 from __future__ import annotations
 
 import math
+import time
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
@@ -43,6 +40,7 @@ def parse_one(
     confidence_threshold: float | None,
     include_nil: bool,
     row_idx: int | None = None,
+    deadline: float | None = None,
     failures: list[tuple[str, tuple[ReasonCode, ...]]] | None = None,
 ) -> tuple[list[ParsedEntity], list[DroppedSpan]]:
     """Detect, link, arbitrate, and assemble entities for one text.
@@ -70,7 +68,7 @@ def parse_one(
         include_nil: When True, below-threshold detected spans are included
             in ``entities`` with ``status=NO_MATCH``; when False they go
             to ``dropped_spans``.
-        row_idx: Row index tag for ``parse_bulk_rows``; ``None`` for
+        row_idx: Row index tag for ``parse_documents``; ``None`` for
             single-text ``parse()`` calls.
 
     Returns:
@@ -78,7 +76,7 @@ def parse_one(
         ``start`` offset; ``dropped_spans`` is in detection order.
     """
     from resolvekit.core.model.result import ReasonCode
-    from resolvekit.core.parse.automaton import build_or_get_automaton
+    from resolvekit.core.parse.automaton import build_or_get_automaton, select_in_scope
     from resolvekit.core.parse.detect import arbitrate_cross_pack
     from resolvekit.core.parse.link import link_span
     from resolvekit.core.parse.result import DroppedSpan, ParsedEntity
@@ -93,11 +91,12 @@ def parse_one(
     # Step 4: context intern cache (scoped to this call, not shared across rows).
     ctx_cache: dict = {}
 
-    # Steps 2-3: detect per pack.
-    all_hits_raw = []
-    policies = {}
+    linked_spans = []
+    dropped_spans: list[DroppedSpan] = []
     entity_types_hint = context.entity_types if context else None
     for pack_id in target_packs:
+        if _expired(deadline, failures, pack_id):
+            break
         try:
             store = backend.store_for(pack_id)
         except (ValueError, AttributeError):
@@ -106,7 +105,6 @@ def parse_one(
             continue
 
         policy = parse_policy_for(backend, pack_id)
-        policies[pack_id] = policy
         version = backend.data_version_summary() or ""
         small_prefixes = (
             policy.index_prefixes(entity_types_hint) if policy.index_prefixes else None
@@ -123,28 +121,61 @@ def parse_one(
             small_prefixes=small_prefixes,
             data_version_summary=version,
         )
-        hits = automaton.find(raw)
-        all_hits_raw.extend(hits)
-
-    # Step 5: link each hit.
-    linked_spans = []
-    dropped_spans: list[DroppedSpan] = []
-
-    for hit in all_hits_raw:
-        outcome = link_span(
-            hit,
-            backend=backend,
-            base_context=context,
-            confidence_threshold=confidence_threshold,
-            ctx_cache=ctx_cache,
-            include_nil=include_nil,
-            policy=policies[hit.pack_id],
-            failures=failures,
-        )
-        if isinstance(outcome, DroppedSpan):
-            dropped_spans.append(outcome)
-        else:
-            linked_spans.append(outcome)
+        if _expired(deadline, failures, pack_id):
+            break
+        hits = automaton.find(raw, overlapping=bool(entity_types_hint))
+        if not hits:
+            continue
+        # A document can repeat the same surface thousands of times. Read
+        # only the type column, once per distinct ID in this pack.
+        try:
+            types = store.entity_types_by_id(
+                {eid for hit in hits for eid in hit.entity_ids}
+            )
+        except OSError:
+            if failures is not None:
+                failures.append((pack_id, (ReasonCode.STORE_ERROR,)))
+            continue
+        if entity_types_hint:
+            allowed = set(entity_types_hint)
+            if policy.compatible_types:
+                for kind in entity_types_hint:
+                    allowed.update(policy.compatible_types(kind))
+            types = {eid: kind for eid, kind in types.items() if kind in allowed}
+            eligible = []
+            excluded = []
+            for hit in hits:
+                owners = [eid for eid in hit.entity_ids if eid in types]
+                if owners:
+                    code = hit.code_shaped or (
+                        hit.noncode_owners is not None
+                        and hit.noncode_owners.isdisjoint(owners)
+                    )
+                    eligible.append(hit._replace(entity_ids=owners, code_shaped=code))
+                else:
+                    excluded.append(hit)
+            hits = select_in_scope(eligible, excluded)
+        for hit in hits:
+            if _expired(deadline, failures, pack_id):
+                break
+            outcome = link_span(
+                hit,
+                backend=backend,
+                base_context=context,
+                confidence_threshold=confidence_threshold,
+                ctx_cache=ctx_cache,
+                include_nil=include_nil,
+                policy=policy,
+                deadline=deadline,
+                entity_types=frozenset(
+                    types[eid] for eid in hit.entity_ids if eid in types
+                ),
+                failures=failures,
+            )
+            if isinstance(outcome, DroppedSpan):
+                dropped_spans.append(outcome)
+            else:
+                linked_spans.append(outcome)
 
     # Step 7: cross-pack arbitration.
     arbitrated = arbitrate_cross_pack(linked_spans)
@@ -174,8 +205,23 @@ def parse_one(
     return entities, dropped_spans
 
 
+def _expired(
+    deadline: float | None,
+    failures: list[tuple[str, tuple[ReasonCode, ...]]] | None,
+    pack: str,
+) -> bool:
+    """Check between units of work, keeping completed results intact."""
+    if deadline is None or time.monotonic() < deadline:
+        return False
+    if failures is not None:
+        from resolvekit.core.model.result import ReasonCode
+
+        failures.append((pack, (ReasonCode.TIMEOUT,)))
+    return True
+
+
 def coerce_to_str_list(values: Any) -> list[str]:
-    """Coerce a sequence of values to ``list[str]`` for ``parse_bulk_rows``.
+    """Coerce a sequence of values to ``list[str]`` for ``parse_documents``.
 
     None and NaN-like values become empty strings so the engine skips them
     (empty/whitespace rows produce zero entities in ``parse_one``).
@@ -195,16 +241,19 @@ def coerce_to_str_list(values: Any) -> list[str]:
     return result
 
 
-def parse_bulk_rows(
+def parse_documents(
     values: Sequence[str],
     *,
+    tag_rows: bool = True,
     backend: ParseBackend,
     domain: str | list[str] | None,
     context: ResolutionContext | None,
     confidence_threshold: float | None,
     include_nil: bool,
+    deadline: float | None = None,
+    failures: list[tuple[str, tuple[ReasonCode, ...]]] | None = None,
 ) -> tuple[list[ParsedEntity], list[DroppedSpan]]:
-    """``parse_one`` per row, tagging ``row_idx``; results concatenated.
+    """Parse one or more documents, tagging row indices only for a column.
 
     Each row gets a fresh ``ctx_cache`` (context interning is scoped to one
     document; it never crosses rows). Use one Resolver per worker thread.
@@ -215,6 +264,7 @@ def parse_bulk_rows(
 
     Args:
         values: Sequence of raw text values (one per row).
+        tag_rows: Preserve source positions for column input.
         backend: Resolver seam implementing ``ParseBackend``.
         domain: Pack(s) to route to; ``None`` routes to all available.
         context: Caller-supplied resolution hints shared across all rows.
@@ -230,6 +280,8 @@ def parse_bulk_rows(
     all_dropped: list = []
 
     for i, raw in enumerate(values):
+        if _expired(deadline, failures, "parse"):
+            break
         entities, dropped = parse_one(
             raw,
             backend=backend,
@@ -237,7 +289,9 @@ def parse_bulk_rows(
             context=context,
             confidence_threshold=confidence_threshold,
             include_nil=include_nil,
-            row_idx=i,
+            row_idx=i if tag_rows else None,
+            failures=failures,
+            deadline=deadline,
         )
         all_entities.extend(entities)
         all_dropped.extend(dropped)
@@ -270,6 +324,6 @@ def _resolve_target_packs(
 
 
 __all__ = [
-    "parse_bulk_rows",
+    "parse_documents",
     "parse_one",
 ]

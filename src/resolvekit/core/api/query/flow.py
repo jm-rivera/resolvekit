@@ -85,10 +85,9 @@ class ResolveFlow:
                 trace_sink=trace_sink,
             )
 
-        # Timed calls and per-call detail capture require a fresh decision.
+        # Per-call detail capture requires a fresh decision.
         if (
             self._cache is not None
-            and deadline is None
             and on_detailed is None
             and len(text) <= self._max_query_length
         ):
@@ -98,6 +97,7 @@ class ResolveFlow:
                 domains=normalized_domain,
                 from_system=from_system,
                 inner=run,
+                deadline=deadline,
             )
         return run()
 

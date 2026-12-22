@@ -129,9 +129,9 @@ class TestGenericPackProtocol:
             assert not source.supports("geo"), f"{source.name} must not support 'geo'"
             assert not source.supports("org"), f"{source.name} must not support 'org'"
 
-    def test_constraints_empty(self) -> None:
+    def test_accepts_caller_type_scope(self) -> None:
         pack = GenericPack()
-        assert pack.constraints == []
+        assert [c.name for c in pack.constraints] == ["custom_type_constraint"]
 
     def test_feature_extractor_schema_version(self) -> None:
         pack = GenericPack()

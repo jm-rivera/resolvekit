@@ -81,7 +81,7 @@ A span the detector finds lands in one of four states. Knowing which is which sa
 | Linked | `resolved` | yes — `entity_id` set | matched a pack entity confidently |
 | Ambiguous | `ambiguous` | yes — `entity_id=None` | competing candidates, none confident |
 | NIL | `no_match` | only with `include_nil=True` | matched a candidate but scored below the abstain floor |
-| Dropped | — | no | filtered before scoring (see `dropped_spans` reasons below) |
+| Dropped | — | no | rejected by a filter, or its lookup failed (see `dropped_spans` reasons below) |
 
 On clean country and organization text most spans are `resolved`. The ones you can't link usually come back `ambiguous`, not `no_match` — a detected mention with no confident winner:
 
@@ -112,7 +112,7 @@ result.dropped_spans
 # [('and', 'code_case_mismatch'), ('in', 'deny_list')]
 ```
 
-The `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold` (matched but confidence under the abstain floor), `deny_list` (common words suppressed by default), or `code_case_mismatch` (code-channel candidate rejected for wrong case).
+The `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold` (matched but confidence under the abstain floor), `deny_list` (common words suppressed by default), `code_case_mismatch` (code-channel candidate rejected for wrong case), or `lookup_failed` (a timeout or store error ended the lookup).
 
 ## NIL spans with `include_nil`
 
@@ -145,6 +145,35 @@ list(df.columns)
 ```
 
 `row_idx` is the zero-based index into `values`, so you can join the entity DataFrame back onto the original table.
+
+## Limit the entity types
+
+Pass `context={"entity_types": [...]}` to keep only mentions of those types. A match inside a longer name of another type is left out, so "Ireland" in "Northern Ireland" does not count as the country. A longer name that lists several matches keeps them:
+
+```python
+import resolvekit as rk
+
+text = "Northern Ireland hosted Australia and New Zealand"
+result = rk.parse(text, context={"entity_types": ["geo.country"]})
+[e.surface for e in result.entities]
+# ['Australia', 'New Zealand']
+```
+
+The longer name must be one that parsing searches for. A search limited to countries skips cities and smaller places, so "Mexico City" still gives Mexico.
+
+## Limit the time spent
+
+`timeout=` sets a budget in seconds for one `parse()` call, or for the whole column in `parse_bulk()`. Mentions linked before the deadline are kept. Check `timed_out` before treating a missing mention as absent:
+
+```python
+import resolvekit as rk
+
+result = rk.parse_bulk(values=["Visited Kenya and Peru", "Meeting in Japan"], timeout=30)
+if result.timed_out:
+    print("Incomplete: later rows may be missing")
+```
+
+Without `timeout=` there is no limit. The resolver's `default_timeout` does not apply to parsing.
 
 ## Next
 

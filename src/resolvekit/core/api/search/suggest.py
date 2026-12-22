@@ -10,7 +10,6 @@ the cache bypass explicit and safe for parallel callers.
 
 from __future__ import annotations
 
-import time
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
@@ -76,7 +75,7 @@ class SuggestFlow:
         context: object,
         to: str | list[str] | None,
         fuzzy: Literal["auto", "always", "never"],
-        timeout: float | None,
+        deadline: float | None,
     ) -> list[SuggestionResult]:
         """Return a ranked suggestion list for *prefix*.
 
@@ -95,7 +94,7 @@ class SuggestFlow:
             context: Ignored in this cut — present for future caller hints.
             to: Per-call output override; takes precedence over ``default_to``.
             fuzzy: Fuzzy policy propagated to the runner.
-            timeout: Per-call time budget; ``None`` = no limit.
+            deadline: Absolute monotonic deadline; ``None`` = no limit.
 
         Returns:
             Sorted ``list[SuggestionResult]``, at most ``top_k`` entries.
@@ -132,13 +131,6 @@ class SuggestFlow:
             )
 
         pack_filter = _normalize_domain(domain)
-
-        # Compute deadline and fan out to runner.
-        deadline: float | None = None
-        if timeout is not None:
-            # A coarse clock can repeat a tick, so a budget below one
-            # nanosecond counts as already spent, as in resolve().
-            deadline = time.monotonic() + (timeout if timeout >= 1e-9 else 0.0)
 
         candidates = self._runner.suggest_prefix(
             query_norm=query_norm,

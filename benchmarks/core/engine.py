@@ -292,15 +292,14 @@ def _run_combo(
     coverage = len(scoped) / len(rows) if rows else 0.0
 
     effective_warmup = warmup if warmup < len(scoped) else len(scoped) // 5
-    for row in scoped[:effective_warmup]:
-        with contextlib.suppress(Exception):
-            adapter.resolve(row)
-
-    measured = scoped[effective_warmup:]
+    # Resolve each row once. Warm-up affects timing only, never which
+    # labelled cases contribute to accuracy or the release gate.
     observations: list[Observation] = []
     latencies: list[float] = []
     wall_start = time.perf_counter()
-    for row in measured:
+    for i, row in enumerate(scoped):
+        if i == effective_warmup:
+            wall_start = time.perf_counter()
         start = time.perf_counter()
         try:
             response = adapter.resolve(row)
@@ -310,7 +309,8 @@ def _run_combo(
         observations.append(
             Observation(query=row, response=response, latency_ms=elapsed_ms)
         )
-        latencies.append(elapsed_ms)
+        if i >= effective_warmup:
+            latencies.append(elapsed_ms)
     wall_elapsed = time.perf_counter() - wall_start
 
     acc = accuracy_metrics(observations=observations)
@@ -323,6 +323,7 @@ def _run_combo(
             latencies_ms=latencies, wall_elapsed_seconds=wall_elapsed
         ),
         effective_warmup=effective_warmup,
+        catalogue_fingerprint=getattr(adapter, "catalogue_fingerprint", None),
         cold_start_ms=profile.cold_start_ms if profile else None,
         peak_rss_mb=profile.peak_rss_mb if profile else None,
         # wheel_size_mb / data_size_mb: from profile when available (subprocess

@@ -1126,12 +1126,16 @@ class TestExplainedResolutionRepr:
 class TestTimeoutParam:
     def test_resolve_rejects_nonpositive_timeout(self):
         resolver = _make_simple_resolver()
-        with pytest.raises(ValueError, match="timeout must be positive"):
+        with pytest.raises(
+            ValueError, match="timeout must be a positive finite number"
+        ):
             resolver.resolve("US", timeout=0)
 
     def test_resolve_rejects_negative_timeout(self):
         resolver = _make_simple_resolver()
-        with pytest.raises(ValueError, match="timeout must be positive"):
+        with pytest.raises(
+            ValueError, match="timeout must be a positive finite number"
+        ):
             resolver.resolve("US", timeout=-1.0)
 
     def test_resolve_accepts_positive_timeout(self):
@@ -1141,7 +1145,9 @@ class TestTimeoutParam:
 
     def test_resolve_explained_rejects_nonpositive_timeout(self):
         resolver = _make_simple_resolver()
-        with pytest.raises(ValueError, match="timeout must be positive"):
+        with pytest.raises(
+            ValueError, match="timeout must be a positive finite number"
+        ):
             resolver.resolve_explained("US", timeout=0)
 
 

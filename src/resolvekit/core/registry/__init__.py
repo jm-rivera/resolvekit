@@ -79,6 +79,7 @@ class ParsePolicy:
         None
     )
     blocks_short_input: Callable[[str, "ResolutionContext"], bool] | None = None
+    compatible_types: Callable[[str], frozenset[str]] | None = None
 
 
 class DomainPack(Protocol):

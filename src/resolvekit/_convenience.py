@@ -608,7 +608,9 @@ def parse(
         confidence_threshold: Minimum calibrated confidence.  ``None`` uses
             each pack's built-in threshold.
         include_nil: Surface detected-but-below-threshold spans when ``True``.
-        timeout: Soft per-call budget in seconds (no new machinery).
+        timeout: Soft budget in seconds checked between packs and spans.
+            ``ParseResult.timed_out`` reports a parse it cut short. ``None``
+            means no limit.
 
     Returns:
         :class:`~resolvekit.core.parse.result.ParseResult` with entities
@@ -662,7 +664,8 @@ def suggest(
             ``None`` (default) uses ``canonical_name`` as the display value.
         fuzzy: Fuzzy-matching policy: ``"auto"`` (default), ``"always"``,
             or ``"never"``.
-        timeout: Per-call time budget in seconds.
+        timeout: Per-call time budget in seconds. ``0`` returns ``[]``. ``None``
+            falls back to the resolver's ``default_timeout``.
 
     Returns:
         ``list[SuggestionResult]``, sorted by match quality (best first),
@@ -732,7 +735,9 @@ def parse_bulk(
         to: Output pivot applied to each RESOLVED entity.
         confidence_threshold: Minimum calibrated confidence.
         include_nil: Surface detected-but-below-threshold spans when ``True``.
-        timeout: Soft per-call budget (no new machinery).
+        timeout: Soft budget in seconds shared across all rows. When
+            ``ParseResult.timed_out`` is true, later rows may be missing.
+            ``None`` means no limit.
 
     Returns:
         :class:`~resolvekit.core.parse.result.ParseResult` with all rows

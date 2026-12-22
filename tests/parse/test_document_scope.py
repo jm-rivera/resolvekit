@@ -1,0 +1,267 @@
+"""Public parse decisions must be independent of display, batching and hit order."""
+
+import time
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+
+from resolvekit import Resolver
+from resolvekit.capabilities import FuzzyMatching
+from resolvekit.core.model import ReasonCode
+from resolvekit.specs import Column, EntityType
+
+pytest.importorskip("ahocorasick_rs")
+
+
+def documents():
+    return Resolver.from_records(
+        [
+            {"name": "Amber Field", "kind": "custom.land"},
+            {"name": "Amber Field North", "kind": "custom.route"},
+            {"name": "Alps Xavier", "kind": "custom.route"},
+        ],
+        name="name",
+        entity_type=Column("kind"),
+        warm=False,
+        cache=False,
+    )
+
+
+def test_valid_mentions_win_after_word_boundaries_and_type_selection():
+    with documents() as resolver:
+        result = resolver.parse("Å. Amber Field Northbound. Amber Field North.")
+        assert [(hit.start, hit.surface) for hit in result.entities] == [
+            (3, "Amber Field"),
+            (27, "Amber Field North"),
+        ]
+        for parse in (
+            lambda **kw: resolver.parse("Amber Field North and Alps Xavier", **kw),
+            lambda **kw: resolver.parse_bulk(
+                values=["Amber Field North and Alps Xavier"], **kw
+            ),
+        ):
+            scoped = parse(context={"entity_types": ["custom.land"]}, include_nil=True)
+            # "Amber Field" is part of a longer name that is out of scope.
+            assert not scoped.entities
+        land = resolver.parse(
+            "Amber Field Northbound", context={"entity_types": ["custom.land"]}
+        )
+        assert [hit.entity_id for hit in land.entities] == ["custom/0"]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Visited Northern Ireland", []),
+        ("Visited Northern Ireland, then Ireland", ["country/IRL"]),
+        ("Drove across South America", []),
+        ("Teams from Australia and New Zealand", ["country/AUS", "country/NZL"]),
+    ],
+)
+def test_country_scope_leaves_out_parts_of_longer_names(text, expected):
+    with Resolver.from_modules(
+        module_ids=["geo.countries", "geo.continents", "geo.regions"], warm=False
+    ) as resolver:
+        result = resolver.parse(text, context={"entity_types": ["geo.country"]})
+        assert [hit.entity_id for hit in result.entities] == expected
+
+
+@pytest.mark.parametrize("nil", [False, True])
+def test_hidden_and_bulk_failures_are_kept(nil):
+    with Resolver.from_records(
+        [{"name": "Amber Field"}],
+        name="name",
+        warm=False,
+        cache=False,
+        capabilities=[FuzzyMatching()],
+    ) as resolver:
+        with patch.object(
+            resolver.store_for("custom"),
+            "iter_suggest_names",
+            side_effect=OSError("unavailable"),
+        ):
+            single = resolver.parse("Amber Field", include_nil=nil)
+            batch = resolver.parse_bulk(values=["Amber Field"], include_nil=nil)
+        assert single._pack_failures == (("custom", (ReasonCode.INTERNAL_ERROR,)),)
+        assert batch._pack_failures == single._pack_failures
+
+
+def test_parse_budget_for_document_and_column():
+    with documents() as resolver:
+        for parsed in (
+            resolver.parse("Amber Field", timeout=1e-20),
+            resolver.parse_bulk(values=["Amber Field"] * 2, timeout=1e-20),
+        ):
+            assert not parsed.entities
+            assert any(
+                ReasonCode.TIMEOUT in reasons for _, reasons in parsed._pack_failures
+            )
+        with pytest.warns(DeprecationWarning, match="dict"):
+            resolver.parse_bulk(values={"Amber Field": "Alps Xavier"})
+
+
+def test_default_timeout_does_not_limit_parsing():
+    rows = [{"name": "Amber Field"}, {"name": "France"}]
+    with Resolver.from_records(
+        rows,
+        name="name",
+        entity_type=EntityType("geo.country"),
+        warm=False,
+        cache=False,
+        default_timeout=1e-13,
+    ) as resolver:
+        with patch.object(
+            resolver, "_resolve_inner", wraps=resolver._resolve_inner
+        ) as observe:
+            parsed = resolver.parse("Amber Field and France")
+            batch = resolver.parse_bulk(values=["Amber Field", "France"])
+        assert {call.kwargs["deadline"] for call in observe.call_args_list} == {None}
+        assert [hit.entity_id for hit in parsed.entities] == ["custom/0", "custom/1"]
+        assert [hit.row_idx for hit in batch.entities] == [0, 1]
+        assert not parsed.timed_out
+        assert not batch.timed_out
+        assert "timed_out" not in repr(parsed)
+
+
+def test_default_timeout_does_not_limit_a_country_name_in_the_context():
+    geo = Path(__file__).parents[2] / "src/resolvekit/_data/geo/countries"
+    with Resolver.from_datapacks(
+        datapack_paths=[geo], warm=False, default_timeout=1e-13
+    ) as resolver:
+        named = resolver.parse("Kenya", context={"country": "Kenya"})
+        coded = resolver.parse("Kenya", context={"country": "KE"})
+        assert named.dropped_spans
+        assert named == coded
+        assert not named.timed_out
+
+
+@pytest.mark.parametrize("nil", [False, True])
+def test_expired_timeout_drops_the_unfinished_mention(nil):
+    with documents() as resolver:
+        resolver.parse("Amber Field")
+        decide = resolver._resolve_flow.decide
+
+        def slow_second(text, **kwargs):
+            result = decide(text, **kwargs)
+            if text == "Alps Xavier":
+                time.sleep(max(0.0, kwargs["deadline"] - time.monotonic()) + 0.01)
+            return result
+
+        with patch.object(resolver._resolve_flow, "decide", slow_second):
+            parsed = resolver.parse(
+                "Amber Field and Alps Xavier", timeout=0.5, include_nil=nil
+            )
+        assert [hit.entity_id for hit in parsed.entities] == ["custom/0"]
+        assert [(hit.surface, hit.reason) for hit in parsed.dropped_spans] == [
+            ("Alps Xavier", "lookup_failed")
+        ]
+        assert parsed.timed_out
+        assert "timed_out=True" in repr(parsed)
+        assert "timed out" in parsed._repr_html_()
+
+
+def test_repeated_mentions_reuse_decisions_under_a_timeout():
+    with documents() as resolver:
+        runner = resolver._resolve_flow._runner
+        with patch.object(runner, "resolve", wraps=runner.resolve) as observe:
+            parsed = resolver.parse("Amber Field. " * 20, timeout=60)
+        assert len(parsed.entities) == 20
+        assert observe.call_count == 1
+
+
+@pytest.mark.parametrize("kind", ["int64", "float32"])
+def test_numpy_scalar_timeouts(kind):
+    timeout = getattr(pytest.importorskip("numpy"), kind)(60)
+    with documents() as resolver:
+        assert type(resolver._lookup_timeout(timeout)) is float
+        assert resolver.resolve("Alps Xavier", timeout=timeout).entity_id == "custom/2"
+        assert len(resolver.parse("Amber Field", timeout=timeout).entities) == 1
+        assert resolver.suggest("Amber", timeout=timeout)
+
+
+@pytest.mark.parametrize("timeout", [0, 0.0])
+def test_spent_suggestion_budget_returns_nothing(timeout):
+    with documents() as resolver:
+        assert resolver.suggest("Amber", timeout=timeout) == []
+        with pytest.raises(ValueError, match="timeout"):
+            resolver.suggest("Amber", timeout=False)
+
+
+@pytest.mark.parametrize("timeout", [float("nan"), float("inf"), -1, True])
+def test_invalid_budgets(timeout):
+    with documents() as resolver:
+        with pytest.raises(ValueError, match="timeout"):
+            resolver.parse("Amber Field", timeout=timeout)
+        with pytest.raises(ValueError, match="timeout"):
+            resolver.suggest("Amber", timeout=timeout)
+
+
+@pytest.mark.parametrize("routing_mode", ["auto", "hybrid", "explicit"])
+def test_detector_pins_link_output_and_replay(routing_mode):
+    with Resolver.from_records(
+        [{"name": "France"}],
+        name="name",
+        entity_type=EntityType("geo.country"),
+        cache=False,
+        warm=False,
+    ) as source:
+        geo = Path(__file__).parents[2] / "src/resolvekit/_data/geo/countries"
+        with Resolver.from_datapacks(
+            datapack_paths=[source._selection.bases[0].load_path, geo],
+            warm=False,
+            routing_mode=routing_mode,
+        ) as resolver:
+            for domain, expected in (
+                ("geo", "country/FRA"),
+                ("custom", "custom/0"),
+                ("geo", "country/FRA"),
+            ):
+                (hit,) = resolver.parse("France", domain=domain, to="name").entities
+                assert (hit.pack_id, hit.entity_id, hit.output) == (
+                    domain,
+                    expected,
+                    "France",
+                )
+                assert hit.resolution.pack_id == domain
+                assert hit.resolution.explain().normalized_text == "france"
+            with patch.object(
+                resolver.store_for("custom"),
+                "entity_types_by_id",
+                side_effect=OSError("offline"),
+            ):
+                result = resolver.parse("France")
+                assert [hit.pack_id for hit in result.entities] == ["geo"]
+                assert result._pack_failures == (("custom", (ReasonCode.STORE_ERROR,)),)
+
+
+def test_scoped_code_casing_only_considers_in_scope_owners():
+    rows = [
+        {"name": "Allowed", "kind": "custom.allowed", "alias": "XYZ"},
+        {"name": "Excluded", "kind": "custom.excluded", "alias": "xyz"},
+    ]
+    with Resolver.from_records(
+        rows,
+        name="name",
+        entity_type=Column("kind"),
+        aliases="alias",
+        warm=False,
+        cache=False,
+    ) as resolver:
+        result = resolver.parse("xyz", context={"entity_types": ["custom.allowed"]})
+        assert not result.entities
+        assert result.dropped_spans[0].reason == "code_case_mismatch"
+
+
+def test_bulk_parse_spans_share_deadline():
+    with (
+        documents() as resolver,
+        patch.object(
+            resolver, "_resolve_inner", wraps=resolver._resolve_inner
+        ) as observe,
+    ):
+        resolver.parse_bulk(values=["Amber Field", "Alps Xavier"], timeout=10)
+        assert len(observe.call_args_list) == 2
+        a, b = observe.call_args_list
+        assert a.kwargs["deadline"] is not None
+        assert a.kwargs["deadline"] == b.kwargs["deadline"]
