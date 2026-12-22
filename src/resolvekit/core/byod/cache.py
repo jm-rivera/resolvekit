@@ -53,7 +53,7 @@ def byod_build_identity(
         digest.update(json.dumps(rows, sort_keys=True, allow_nan=False).encode())
         digest.update(b"\n")
     metadata = {
-        "row_format": 2,
+        "row_format": 1,
         "domain": domain,
         "namespace": namespace,
         "pack_type": pack_type,
