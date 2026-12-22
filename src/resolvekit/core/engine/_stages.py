@@ -107,9 +107,10 @@ def run_primary_sources(
         deadline: Absolute monotonic deadline; source is skipped if exceeded.
 
     Returns:
-        The strongest tier at which a source could not enumerate all eligible
-        evidence, or None when every source did, and whether the query is a
-        known code whose owners are all out of scope.
+        A pair. The first item is the strongest tier at which a source could
+        not enumerate all eligible evidence, or None when there is no such
+        tier. The second says whether the query is a known code whose owners
+        are all out of scope.
     """
     if eligible_ids is not None and not eligible_ids:
         return None, False

@@ -63,7 +63,7 @@ class GenerationContext:
 
     @property
     def has_retrieval_scope(self) -> bool:
-        """A caller constraint needs to be considered by fallback sources."""
+        """Whether fallback sources must consider a caller constraint."""
         return self._retain_eligible is not None
 
     def retain_eligible(self, entity_ids: Iterable[str]) -> list[str]:
