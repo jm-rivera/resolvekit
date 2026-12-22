@@ -420,7 +420,10 @@ class TestSuggestNamesCacheBound:
                 query_norm="usa", top_k=5, fuzzy="always", entity_type_prefixes=key
             )
 
-        assert len(runner._suggest_names_cache) <= _SUGGEST_NAMES_CACHE_MAX
+        assert (
+            runner._suggest_names_cache.cache_info().currsize
+            <= _SUGGEST_NAMES_CACHE_MAX
+        )
 
     def test_cache_hit_returns_correct_results(self):
         """A key retrieved on second call returns the same list without re-fetching."""

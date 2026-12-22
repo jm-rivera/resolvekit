@@ -18,3 +18,13 @@ def check_resolver_spec(path: Path, payload: str) -> None:
     assert_type(ResolverSpec.model_validate_json(payload), ResolverSpec)
     assert_type(Resolver.from_spec(spec), Resolver)
     assert_type(Resolver.from_spec({"source": "auto"}), Resolver)
+
+
+def check_inferred_spec(paths: list[Path], modules: list[str]) -> None:
+    from resolvekit.capabilities import ExactMatching
+
+    matching = [ExactMatching()]
+    module_spec = ResolverSpec(module_ids=modules, capabilities=matching, warm=False)
+    path_spec = ResolverSpec(datapack_paths=paths, cache_size=0, default_to=["iso3"])
+    assert_type(module_spec.module_ids, tuple[str, ...] | None)
+    assert_type(path_spec.default_to, str | tuple[str, ...] | None)

@@ -10,6 +10,8 @@ from __future__ import annotations
 from collections.abc import Iterator
 from unittest.mock import patch
 
+import pytest
+
 from resolvekit.core.engine.suggest_rank import fuzzy_candidates
 from resolvekit.core.explain import NullTraceSink
 from resolvekit.core.model import (
@@ -339,3 +341,23 @@ class TestChoicesParam:
         names = _ROWS_2
         result = fuzzy_candidates("andean watr trust", names, top_k=10, choices=None)
         assert len(result) >= 1
+
+
+def test_cap_closes_stream_and_caches_only_the_overflow_decision():
+    closed = []
+
+    class Store(_StubStore):
+        def iter_suggest_names(self, **kwargs):
+            try:
+                yield from _ROWS_2
+                pytest.fail("read beyond the first excess row")
+            finally:
+                closed.append(True)
+
+    source = _make_source(max_names=1)
+    ctx = _make_ctx("andean watr trust", Store([]))
+    assert source.generate(ctx) == []
+    assert source.generate(ctx) == []
+    assert closed == [True]
+    assert source._names_cache is None
+    assert source._choices_cache is None
