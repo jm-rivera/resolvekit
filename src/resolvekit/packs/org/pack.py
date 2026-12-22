@@ -105,8 +105,8 @@ class OrgPack:
         artifacts = load_scoring_artifacts(
             model_path=model_path,
             calibrator_path=calibrator_path,
-            domain=self.pack_id,
-            schema_version=self.feature_extractor.schema_version,
+            pack=self,
+            builtin_domain="org",
         )
         self._scorer = OrgScorer(model=artifacts.model, calibrator=artifacts.calibrator)
 

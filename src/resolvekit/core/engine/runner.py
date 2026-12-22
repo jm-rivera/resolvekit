@@ -894,7 +894,9 @@ class PipelineRunner:
                 return _make_result(result, candidates)
 
             if truncated is not None and truncation_blocks_decision(
-                truncated, derive_candidate_match_tier(candidates[0])
+                truncated,
+                derive_candidate_match_tier(candidates[0]),
+                ranked_by_score=True,
             ):
                 trace.emit(
                     TraceEvent(
