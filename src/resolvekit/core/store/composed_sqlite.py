@@ -85,7 +85,7 @@ class TemporarySQLiteEntityStore(SQLiteEntityStore):
         # On Windows the last SQLite handle must close before removing files.
         # Capture only the path, so the pool finalizer cannot retain the store.
         directory = Path(temp_dir)
-        self._pool.on_drained = lambda: shutil.rmtree(directory, ignore_errors=True)
+        self.on_drained(lambda: shutil.rmtree(directory, ignore_errors=True))
 
 
 # ---------------------------------------------------------------------------

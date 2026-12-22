@@ -166,6 +166,9 @@ def _build_resolver_from_paths(
             warm=warm,
         )
         resolver._trace_option = trace
+        resolver._readers = tuple(
+            reader for pack_id in available_packs for reader in domains[pack_id].readers
+        )
         # The runner now owns the final stores, including the children of composites.
         cleanup.pop_all()
         return resolver

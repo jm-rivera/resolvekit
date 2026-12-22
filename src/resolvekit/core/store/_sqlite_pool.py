@@ -6,6 +6,7 @@ import sqlite3
 import weakref
 from collections import deque
 from collections.abc import Callable
+from contextlib import ExitStack
 from threading import Condition
 
 _pools: weakref.WeakSet["SQLitePool"] = weakref.WeakSet()
@@ -45,7 +46,7 @@ class SQLitePool:
         self._idle: deque[sqlite3.Connection] = deque()
         # Connections this process opened and has not yet closed.
         self._live: set[sqlite3.Connection] = set()
-        self.on_drained: Callable[[], None] | None = None
+        self.on_drained = ExitStack()
         try:
             for _ in range(size):
                 conn = connect()
@@ -75,6 +76,14 @@ class SQLitePool:
             self._live.add(conn)
             return conn
 
+    def call_on_drained(self, release: Callable[[], None]) -> None:
+        """Run *release* once every connection is closed, or now if they are."""
+        with self._available:
+            if not self._closed or self._live:
+                self.on_drained.callback(release)
+                return
+        release()
+
     def release(self, conn: sqlite3.Connection) -> None:
         with self._available:
             if conn not in self._live:
@@ -97,8 +106,8 @@ class SQLitePool:
             self._available.notify_all()
         for conn in idle:
             self._retire(conn)
-        if drained and self.on_drained is not None:
-            self.on_drained()
+        if drained:
+            self.on_drained.close()
 
     def _retire(self, conn: sqlite3.Connection) -> None:
         # Count idle and borrowed connections until close actually completes.
@@ -106,8 +115,8 @@ class SQLitePool:
         with self._available:
             self._live.discard(conn)
             drained = not self._live
-        if drained and self.on_drained is not None:
-            self.on_drained()
+        if drained:
+            self.on_drained.close()
 
     def _reset_after_fork(self) -> None:
         # Only the forking thread survives, so the inherited lock may be held
@@ -117,4 +126,4 @@ class SQLitePool:
         self._live = set()
         self._idle = deque()
         # Backing files belong to the parent, so the child must not remove them.
-        self.on_drained = None
+        self.on_drained = ExitStack()

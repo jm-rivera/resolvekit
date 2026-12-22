@@ -445,14 +445,16 @@ def test_augment_keeps_selected_bases_and_overlays_through_row_intake(
 
 
 @pytest.mark.parametrize("cache", [True, False])
+@pytest.mark.parametrize("private_base", [False, True])
 def test_parent_close_during_intake_preserves_cache_hit_only(
-    tmp_path, monkeypatch, cache
+    tmp_path, monkeypatch, cache, private_base
 ):
     monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))
     with Resolver.from_records(
         [{"name": "Copper Finch", "sku": "CF17"}],
         name="name",
         codes=["sku"],
+        cache=not private_base,
         warm=False,
     ) as parent:
         rows = [{"sku": "CF17", "alias": "Sunbird"}]

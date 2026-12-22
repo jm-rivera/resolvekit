@@ -95,7 +95,7 @@ def test_augment_cache_distinguishes_same_size_same_time_base_replacement(
         name="label",
         codes=["sku"],
         warm=False,
-        cache=False,
+        cache=True,  # This fixture is intentionally reopened after close.
     ) as base:
         pack = base._loaded_modules["custom"][0]
         rows = [{"sku": "CF17", "alias": "Sunbird"}]
