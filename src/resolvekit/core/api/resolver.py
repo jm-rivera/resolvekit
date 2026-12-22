@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from resolvekit.core.parse.result import ParseResult
     from resolvekit.core.registry import ParsePolicy
     from resolvekit.core.store import EntityStore
+    from resolvekit.specs import Column, EntityType
 
 from resolvekit.capabilities import (
     Capability,
@@ -70,12 +71,11 @@ from resolvekit.core.api.resolver_spec import (
     ResolverSpec,
 )
 from resolvekit.core.api.search.suggest import SuggestFlow
-from resolvekit.core.datapack import DataPackMetadata, LoadedDataPack
+from resolvekit.core.datapack import LoadedDataPack
 from resolvekit.core.engine import PipelineResult, RoutingMode
 from resolvekit.core.engine.interfaces import _TIMEOUT_RESULT, ResolverBackend
 from resolvekit.core.errors import (
     AmbiguousResolutionError,
-    NoModulesInstalledError,
     UnknownCodeSystemError,
     UnknownDomainError,
     _resolution_error,
@@ -104,7 +104,6 @@ from resolvekit.core.model.entity_attributes import (
     validate_pivot_target,
 )
 from resolvekit.core.model.name_grammar import parse_name_grammar
-from resolvekit.core.module_registry import list_available_modules
 from resolvekit.core.store.sqlite import SQLiteEntityStore, SQLiteTuning
 from resolvekit.core.util.lookup_input import _LookupText, coerce_lookup_input
 from resolvekit.core.util.normalization import (
@@ -534,9 +533,6 @@ class Resolver:
             # An injected runner exposes no pools, so close() frees the files.
             self._leases.callback(directory.acquire())
         self._directories.append(directory)
-
-    def _own_directory(self, path: Path) -> None:
-        self._retain_directory(SharedDirectory(path))
 
     def warm(self) -> None:
         """Build all lazily-constructed indexes now, synchronously.
@@ -970,10 +966,18 @@ class Resolver:
             return self._reopen(self._selection, options)
 
     @classmethod
+    def from_bundle(cls, path: str | Path) -> "Resolver":
+        """Open an exported, verified catalogue locally without discovery."""
+        from resolvekit.core.catalogue import open_bundle
+
+        return open_bundle(cls, path)
+
+    @classmethod
     def from_spec(
         cls,
         spec: ResolverSpec | Mapping[str, object],
         *,
+        inputs: Mapping[str, object] | None = None,
         trace: bool | TraceSink | None = None,
         normalizer: TextNormalizer | None = None,
         sqlite_tuning: SQLiteTuning | None = None,
@@ -981,6 +985,7 @@ class Resolver:
     ) -> "Resolver":
         """Open a resolver from validated configuration or a mapping.
 
+        ``inputs`` supplies named tables for a record source or ordered overlays.
         ``trace`` overrides the spec's trace setting when supplied. Pass a
         custom ``normalizer``, ``sqlite_tuning``, or ``sentinel_blocklist``
         here and use ``sentinel_blocklist=None`` to disable the default blocklist.
@@ -1005,22 +1010,34 @@ class Resolver:
         }
         if spec.capabilities is not None:
             options["capabilities"] = spec.capabilities
-        domains = list(spec.domains) if spec.domains is not None else None
-        module_ids = list(spec.module_ids) if spec.module_ids is not None else None
-        match spec.source:
-            case "auto":
-                return cls.auto(domains=domains, **options)
-            case "lite":
-                return cls.lite(module_ids=module_ids, **options)
-            case "modules":
-                return cls.from_modules(
-                    module_ids=module_ids, domains=domains, **options
-                )
-            case "datapacks":
-                assert spec.datapack_paths is not None
-                return cls.from_datapacks(
-                    datapack_paths=list(spec.datapack_paths), domains=domains, **options
-                )
+
+        def open_base() -> Resolver:
+            domains = list(spec.domains) if spec.domains is not None else None
+            module_ids = list(spec.module_ids) if spec.module_ids is not None else None
+            match spec.source:
+                case "auto":
+                    return cls.auto(domains=domains, **options)
+                case "lite":
+                    return cls.lite(module_ids=module_ids, **options)
+                case "modules":
+                    return cls.from_modules(
+                        module_ids=module_ids, domains=domains, **options
+                    )
+                case "datapacks":
+                    assert spec.datapack_paths is not None
+                    return cls.from_datapacks(
+                        datapack_paths=list(spec.datapack_paths),
+                        domains=domains,
+                        **options,
+                    )
+                case "records":
+                    raise ValueError("A record source requires named inputs")
+
+        if spec.records is None and not spec.overlays and inputs is None:
+            return open_base()
+        from resolvekit.core.api._spec_inputs import open_with_inputs
+
+        return open_with_inputs(cls, spec, inputs, options, open_base)
 
     @classmethod
     def from_datapacks(
@@ -1241,30 +1258,12 @@ class Resolver:
             warm=warm,
         )
 
-        available = list_available_modules()
-        if not available:
-            raise NoModulesInstalledError()
         if domains is not None:
-            from resolvekit.core.api.loading.module_catalog import (
-                _module_data_locally_available,
-            )
-            from resolvekit.core.module_registry import get_manifest_overrides
+            from resolvekit.core.api.loading.module_catalog import _auto_domain_paths
 
-            manifest_overrides = get_manifest_overrides()
-            domain_set = set(domains)
-            available_domains: set[str] = set()
-            filtered_paths = []
-            for module_id, path in available.items():
-                meta = DataPackMetadata.from_file(path / "metadata.json")
-                available_domains.add(meta.domain_pack_id)
-                if meta.domain_pack_id in domain_set and _module_data_locally_available(
-                    module_id, path, manifest_overrides
-                ):
-                    filtered_paths.append(path)
-            missing_domains = sorted(domain_set - available_domains)
-            if missing_domains:
-                raise UnknownDomainError(missing_domains, sorted(available_domains))
-            return cls.from_datapacks(datapack_paths=filtered_paths, **options)
+            return cls.from_datapacks(
+                datapack_paths=_auto_domain_paths(domains), **options
+            )
         return cls.from_modules(**options)
 
     # -- Country-level geo module IDs for the lite preset --
@@ -2862,7 +2861,7 @@ class Resolver:
         aliases: "str | list[str] | None" = None,
         codes: "list[str] | dict[str, str] | None" = None,
         attrs: "list[str] | Literal['rest'] | None" = None,
-        entity_type: str | None = None,
+        entity_type: "str | Column | EntityType | None" = None,
         cache: bool = True,
         warm: bool = True,
         capabilities: Sequence[Capability] | _Unset = UNSET,
@@ -2931,6 +2930,7 @@ class Resolver:
             cleanup_failed_open,
             prepare_standalone_pack,
         )
+        from resolvekit.core.catalogue.opening import finish_open
 
         matching: _MatchingOptions = _matching_options(
             capabilities, confidence_threshold
@@ -2961,15 +2961,8 @@ class Resolver:
                 **matching,
                 **resolver_kwargs,
             )
-            if not cache:
-                resolver._own_directory(outcome.pack_dir)
-            if warm:
-                try:
-                    resolver._start_background_warmup()
-                except BaseException:
-                    resolver.close()
-                    raise
-            return resolver
+            directories = () if cache else (SharedDirectory(outcome.pack_dir),)
+            return finish_open(resolver, directories, warm=warm)
 
     @overload
     def augment(
@@ -3107,8 +3100,6 @@ class Resolver:
 
             with cleanup_failed_open(prep.outcome.pack_dir, cache=cache):
                 new_resolver = self._open_augmented(prep)
-                if not cache:
-                    new_resolver._own_directory(prep.outcome.pack_dir)
 
         if return_report:
             return AugmentResult(
@@ -3123,11 +3114,11 @@ class Resolver:
 
     def _open_augmented(self, prep: "AugmentPrep") -> "Resolver":
         """Reopen the original catalogue with one extra layer and fresh caches."""
-        output = prep.outcome.verified_pack
-        if output is None:
-            raise ValueError("Augmentation requires a verified output pack")
-        selection = CatalogueSelection(prep.base_packs, (*prep.prior_overlays, output))
-        return self._reopen(selection, self._open_options())
+        selection = CatalogueSelection(
+            prep.base_packs, (*prep.prior_overlays, prep.output)
+        )
+        private = SharedDirectory(prep.outcome.pack_dir) if prep.private else None
+        return self._reopen(selection, self._open_options(), private)
 
     def _open_options(self) -> _ResolverLoadOptions:
         """Capture construction settings without carrying caches or runner state."""
@@ -3159,29 +3150,22 @@ class Resolver:
             return leases.pop_all()
 
     def _reopen(
-        self, selection: CatalogueSelection, options: _ResolverLoadOptions
+        self,
+        selection: CatalogueSelection,
+        options: _ResolverLoadOptions,
+        private: SharedDirectory | None = None,
     ) -> "Resolver":
         """Open a peer transactionally, delaying warm-up until identity is checked."""
-        from contextlib import nullcontext
+        from resolvekit.core.catalogue.opening import open_catalogue
 
-        from resolvekit.core.datapack import retained_inputs_only
-
-        with ExitStack() as pending:
-            selection.assert_unchanged()
-            cold = options.copy()
-            cold["warm"] = False
-            cache = self._retained_composition_cache
-            with retained_inputs_only(cache) if cache is not None else nullcontext():
-                child = type(self).from_datapacks(
-                    datapack_paths=[pack.load_path for pack in selection.packs],
-                    domains=list(selection.domains),
-                    **cold,
-                )
-            pending.callback(child.close)
-            selection.verify_reopen(child._selection)
-            for directory in self._directories:
-                child._retain_directory(directory)
-            if options["warm"]:
-                child._start_background_warmup()
-            pending.pop_all()
-            return child
+        return open_catalogue(
+            type(self),
+            options,
+            paths=[pack.load_path for pack in selection.packs],
+            domains=selection.domains,
+            directories=self._directories
+            if private is None
+            else [*self._directories, private],
+            cache=self._retained_composition_cache,
+            original=selection,
+        )

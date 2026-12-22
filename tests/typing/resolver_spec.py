@@ -28,3 +28,14 @@ def check_inferred_spec(paths: list[Path], modules: list[str]) -> None:
     path_spec = ResolverSpec(datapack_paths=paths, cache_size=0, default_to=["iso3"])
     assert_type(module_spec.module_ids, tuple[str, ...] | None)
     assert_type(path_spec.default_to, str | tuple[str, ...] | None)
+
+
+def check_named_recipe() -> None:
+    from resolvekit.specs import Column, Overlay, RecordSource
+
+    spec = ResolverSpec(
+        records=RecordSource("companies", name=["name"], entity_type=Column("type")),
+        overlays=[Overlay("updates", link_on=["name"], add_aliases=["alias"])],
+    )
+    assert_type(spec.records, RecordSource | None)
+    assert_type(spec.overlays, tuple[Overlay, ...])

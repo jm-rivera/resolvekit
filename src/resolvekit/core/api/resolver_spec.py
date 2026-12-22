@@ -22,7 +22,6 @@ from pydantic import (
     SerializationInfo,
     SerializerFunctionWrapHandler,
     StrictBool,
-    StringConstraints,
     ValidationInfo,
     WithJsonSchema,
     field_serializer,
@@ -33,20 +32,20 @@ from pydantic import (
 
 from resolvekit.capabilities import Capability
 from resolvekit.capabilities._compiler import freeze_capabilities
+from resolvekit.core.api._spec_fields import (
+    Items,
+    NonBlankText,
+    OrderedText,
+    require_ordered_items,
+)
 from resolvekit.core.api.output_spec import OnMissing, _validate_grammar_only
 from resolvekit.core.engine import RoutingMode
+from resolvekit.specs import Overlay, RecordSource
 
 DEFAULT_MAX_QUERY_LENGTH = 1000
 DEFAULT_CACHE_SIZE = 1024
 
-type _Items[T] = list[T] | tuple[T, ...]
-type _PathItems = _Items[Path | str] | list[Path] | list[str]
-
-
-def _require_ordered_items(value: object) -> object:
-    if not isinstance(value, (list, tuple)):
-        raise ValueError("use a list or tuple")
-    return value
+type _PathItems = Items[Path | str] | list[Path] | list[str]
 
 
 def _check_path(value: object) -> object:
@@ -55,39 +54,37 @@ def _check_path(value: object) -> object:
     return value
 
 
-_NonBlankText = Annotated[str, StringConstraints(strict=True, pattern=r"\S")]
 _PackPath = Annotated[
     Path,
     BeforeValidator(_check_path),
     WithJsonSchema({"type": "string", "format": "path", "pattern": r"\S"}),
 ]
 
-
-_OrderedText = Annotated[
-    tuple[_NonBlankText, ...],
-    Field(min_length=1),
-    BeforeValidator(_require_ordered_items),
-]
 _OrderedPaths = Annotated[
-    tuple[_PackPath, ...], Field(min_length=1), BeforeValidator(_require_ordered_items)
+    tuple[_PackPath, ...], Field(min_length=1), BeforeValidator(require_ordered_items)
 ]
 
-_Selector = Literal["auto", "lite", "modules", "datapacks"]
-_SELECTOR_FIELDS = {"modules": "module_ids", "datapacks": "datapack_paths"}
+_Selector = Literal["auto", "lite", "modules", "datapacks", "records"]
+_SELECTOR_FIELDS = {
+    "modules": "module_ids",
+    "datapacks": "datapack_paths",
+    "records": "records",
+}
 
 
 if TYPE_CHECKING:
 
-    class _SpecOptions[C: Capability](TypedDict, total=False):
+    class _SpecOptions(TypedDict, total=False):
         routing_mode: RoutingMode | Literal["auto", "explicit", "hybrid"]
         trace: bool
         max_query_length: int
         cache_size: int
         default_timeout: float | None
-        capabilities: Sequence[C]
-        default_to: str | _Items[str] | None
+        capabilities: Sequence[Capability]
+        default_to: str | Items[str] | None
         on_missing: OnMissing
         warm: bool
+        overlays: Items[Overlay]
 
 
 def _source_schema(
@@ -96,7 +93,7 @@ def _source_schema(
     properties: dict[str, Any] = {"source": {"const": source}}
     for field in [*_SELECTOR_FIELDS.values(), "domains"]:
         if field in required:
-            properties[field] = {"type": "array"}
+            properties[field] = {"type": "object" if field == "records" else "array"}
         elif field not in optional:
             properties[field] = {"type": "null"}
     return {"properties": properties, "required": list(required)}
@@ -105,7 +102,10 @@ def _source_schema(
 def _spec_schema(schema: dict[str, Any]) -> None:
     from resolvekit.capabilities._wire import capabilities_json_schema
 
-    schema["properties"]["capabilities"] = {**capabilities_json_schema(), "minItems": 1}
+    schema["properties"]["capabilities"] = {
+        **capabilities_json_schema(),
+        "minItems": 1,
+    }
     schema["required"] = ["source"]
     schema["oneOf"] = [
         _source_schema("auto", optional=("domains",)),
@@ -114,6 +114,16 @@ def _spec_schema(schema: dict[str, Any]) -> None:
         _source_schema(
             "datapacks", required=("datapack_paths",), optional=("domains",)
         ),
+        _source_schema("records", required=("records",)),
+    ]
+    schema["allOf"] = [
+        {
+            "if": {
+                "properties": {"overlays": {"minItems": 1}},
+                "required": ["overlays"],
+            },
+            "then": {"properties": {"domains": {"maxItems": 1}}},
+        },
     ]
 
 
@@ -139,14 +149,18 @@ class ResolverSpec(BaseModel):
 
     version: Literal[1] = 1
     source: _Selector
-    module_ids: _OrderedText | None = Field(
+    module_ids: OrderedText | None = Field(
         default=None, description="Required for modules. Optional for lite."
     )
     datapack_paths: _OrderedPaths | None = Field(
         default=None,
         description="Required for datapacks. Relative to the working directory.",
     )
-    domains: _OrderedText | None = Field(
+    records: RecordSource | None = Field(default=None)
+    overlays: Annotated[
+        tuple[Overlay, ...], BeforeValidator(require_ordered_items)
+    ] = ()
+    domains: OrderedText | None = Field(
         default=None,
         description="Optional domain filter for auto, modules, and datapacks.",
     )
@@ -160,48 +174,57 @@ class ResolverSpec(BaseModel):
     capabilities: Annotated[
         tuple[Capability, ...] | None, WithJsonSchema({"type": "array"})
     ] = None
-    default_to: _NonBlankText | _OrderedText | None = None
+    default_to: NonBlankText | OrderedText | None = None
     on_missing: OnMissing = "auto"
     warm: StrictBool = True
 
     if TYPE_CHECKING:
 
         @overload
-        def __init__[C: Capability](
+        def __init__(
             self,
             *,
             source: Literal["auto"],
-            domains: _Items[str] | None = None,
-            **options: Unpack[_SpecOptions[C]],
+            domains: Items[str] | None = None,
+            **options: Unpack[_SpecOptions],
         ) -> None: ...
 
         @overload
-        def __init__[C: Capability](
+        def __init__(
             self,
             *,
             source: Literal["lite"],
-            module_ids: _Items[str] | None = None,
-            **options: Unpack[_SpecOptions[C]],
+            module_ids: Items[str] | None = None,
+            **options: Unpack[_SpecOptions],
         ) -> None: ...
 
         @overload
-        def __init__[C: Capability](
+        def __init__(
             self,
             *,
-            module_ids: _Items[str],
+            module_ids: Items[str],
             source: Literal["modules"] = "modules",
-            domains: _Items[str] | None = None,
-            **options: Unpack[_SpecOptions[C]],
+            domains: Items[str] | None = None,
+            **options: Unpack[_SpecOptions],
         ) -> None: ...
 
         @overload
-        def __init__[C: Capability](
+        def __init__(
             self,
             *,
             datapack_paths: _PathItems,
             source: Literal["datapacks"] = "datapacks",
-            domains: _Items[str] | None = None,
-            **options: Unpack[_SpecOptions[C]],
+            domains: Items[str] | None = None,
+            **options: Unpack[_SpecOptions],
+        ) -> None: ...
+
+        @overload
+        def __init__(
+            self,
+            *,
+            records: RecordSource,
+            source: Literal["records"] = "records",
+            **options: Unpack[_SpecOptions],
         ) -> None: ...
 
     @model_validator(mode="before")
@@ -224,7 +247,7 @@ class ResolverSpec(BaseModel):
             ]
             if len(selectors) != 1:
                 raise ValueError(
-                    "provide source or exactly one of module_ids and datapack_paths"
+                    "provide source or exactly one of module_ids, datapack_paths, and records"
                 )
             fields["source"] = selectors[0]
         return fields
@@ -280,8 +303,26 @@ class ResolverSpec(BaseModel):
             raise ValueError("datapack_paths requires source='datapacks'")
         if self.domains is not None and self.source == "lite":
             raise ValueError("domains is not available for source='lite'")
+        if self.source == "records" and self.records is None:
+            raise ValueError("records is required for source='records'")
+        if self.records is not None and self.source != "records":
+            raise ValueError("records requires source='records'")
+        if self.domains is not None and self.records is not None:
+            raise ValueError("select the domain on RecordSource for source='records'")
+        if self.overlays and self.domains is not None and len(self.domains) != 1:
+            raise ValueError(
+                "overlays require one selected domain; narrow the domains filter"
+            )
+        declarations = (
+            (self.records, *self.overlays)
+            if self.records is not None
+            else self.overlays
+        )
+        names = [entry.input for entry in declarations]
+        if len(set(names)) != len(names):
+            raise ValueError("record input names must be distinct")
         if self.capabilities is None and "capabilities" in self.model_fields_set:
-            raise ValueError("capabilities must be a list or tuple")
+            raise ValueError("capabilities must be an ordered sequence")
         return self
 
     @field_serializer("capabilities", when_used="unless-none")
@@ -304,6 +345,10 @@ class ResolverSpec(BaseModel):
             data = {"version": self.version, **data}
         if self.capabilities is None:
             data.pop("capabilities", None)
+        if self.records is None:
+            data.pop("records", None)
+        if not self.overlays:
+            data.pop("overlays", None)
         return data
 
 

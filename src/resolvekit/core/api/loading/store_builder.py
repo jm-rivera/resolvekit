@@ -31,6 +31,30 @@ class _DomainStores:
     def readers(self) -> tuple[SQLiteEntityStore, ...]:
         return (self.base_store, *(store for store, _ in self.overlays))
 
+    def append_overlay(
+        self, loaded: LoadedDataPack, sqlite_tuning: SQLiteTuning | None
+    ) -> None:
+        loaded.assert_unchanged()
+        overlay = SQLiteEntityStore(
+            loaded.db_path, tuning=sqlite_tuning, snapshot=loaded.sqlite_snapshot
+        )
+        self.cleanup.callback(overlay.close)
+        policy = OverlayPolicy(
+            allow_new_entities=loaded.metadata.allow_new_entities,
+            preserve_canonical_name=loaded.metadata.byod is not None,
+        )
+        self.overlays.append((overlay, policy))
+
+    def merged(self, normalizer: Normalizer | None) -> EntityStore:
+        """Borrow the catalogue visible through the most recently attached overlay."""
+        if not self.overlays:
+            return self.base_store
+        return MergingCompositeStore(
+            [*self.readers],
+            normalizer if normalizer is not None else BaseNormalizer(),
+            [None, *(policy for _, policy in self.overlays)],
+        )
+
 
 def _build_domain_stores(
     base_packs: dict[str, LoadedDataPack],
@@ -61,16 +85,7 @@ def _build_domain_stores(
         domain = domains.get(loaded.pack_id)
         if domain is None:
             continue
-        loaded.assert_unchanged()
-        overlay = SQLiteEntityStore(
-            loaded.db_path, tuning=sqlite_tuning, snapshot=loaded.sqlite_snapshot
-        )
-        domain.cleanup.callback(overlay.close)
-        policy = OverlayPolicy(
-            allow_new_entities=loaded.metadata.allow_new_entities,
-            preserve_canonical_name=loaded.metadata.byod is not None,
-        )
-        domain.overlays.append((overlay, policy))
+        domain.append_overlay(loaded, sqlite_tuning)
 
     return domains
 
@@ -127,18 +142,7 @@ def _build_final_stores(
     pack_normalizers_for_merge: dict[str, Normalizer],
 ) -> dict[str, EntityStore]:
     """Build the final stores for the domains with registered factories."""
-    stores: dict[str, EntityStore] = {}
-    for pack_id in available_packs:
-        domain = domains[pack_id]
-        if not domain.overlays:
-            stores[pack_id] = domain.base_store
-            continue
-
-        normalizer = pack_normalizers_for_merge.get(pack_id)
-        stores[pack_id] = MergingCompositeStore(
-            [domain.base_store, *(store for store, _ in domain.overlays)],
-            normalizer if normalizer is not None else BaseNormalizer(),
-            [None, *(policy for _, policy in domain.overlays)],
-        )
-
-    return stores
+    return {
+        pack_id: domains[pack_id].merged(pack_normalizers_for_merge.get(pack_id))
+        for pack_id in available_packs
+    }

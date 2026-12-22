@@ -20,6 +20,7 @@ from resolvekit.core.errors import (
     DataPackNotAvailableError,
     NoModulesInstalledError,
     OverlayConstraintError,
+    UnknownDomainError,
     UnsupportedStoreError,
 )
 from resolvekit.core.module_registry import list_available_modules
@@ -232,6 +233,30 @@ def _module_data_locally_available(
     if metadata.distribution == "bundled":
         return (path / metadata.store_file).exists()
     return is_cached(metadata)
+
+
+def _auto_domain_paths(domains: list[str]) -> list[str | Path]:
+    """Select locally available modules for a domain-filtered automatic open."""
+    from resolvekit.core.module_registry import get_manifest_overrides
+
+    available = list_available_modules()
+    if not available:
+        raise NoModulesInstalledError()
+    manifest_overrides = get_manifest_overrides()
+    domain_set = set(domains)
+    available_domains: set[str] = set()
+    filtered_paths: list[str | Path] = []
+    for module_id, path in available.items():
+        meta = DataPackMetadata.from_file(path / "metadata.json")
+        available_domains.add(meta.domain_pack_id)
+        if meta.domain_pack_id in domain_set and _module_data_locally_available(
+            module_id, path, manifest_overrides
+        ):
+            filtered_paths.append(path)
+    missing_domains = sorted(domain_set - available_domains)
+    if missing_domains:
+        raise UnknownDomainError(missing_domains, sorted(available_domains))
+    return filtered_paths
 
 
 def _resolve_requested_module_paths(

@@ -107,11 +107,6 @@ def _cell_values(value: Any) -> Iterable[Any]:
     return (value,)
 
 
-# ---------------------------------------------------------------------------
-# read_records
-# ---------------------------------------------------------------------------
-
-
 def is_missing_record_value(value: object) -> bool:
     """Recognize nullable pandas scalars without importing the optional backend."""
     cls = type(value)
@@ -130,6 +125,11 @@ def missing_declared_id(rows: list[dict[str, Any]], column: str) -> str | None:
     return None
 
 
+# ---------------------------------------------------------------------------
+# read_records
+# ---------------------------------------------------------------------------
+
+
 def _dict_to_rows(mapping: dict) -> list[dict[str, Any]]:
     """Expand a ``{key: record}`` dict into a row list, injecting ``__id__``."""
     rows: list[dict[str, Any]] = []
@@ -140,7 +140,9 @@ def _dict_to_rows(mapping: dict) -> list[dict[str, Any]]:
     return rows
 
 
-def read_records(data: ByodData) -> list[dict[str, Any]]:
+def read_records(
+    data: ByodData, *, strict_columns: bool = False
+) -> list[dict[str, Any]]:
     """Read records from any supported source into a list of row dicts.
 
     Supported sources:
@@ -161,6 +163,7 @@ def read_records(data: ByodData) -> list[dict[str, Any]]:
 
     Args:
         data: Any of the supported source shapes.
+        strict_columns: Reject duplicate columns before mapping file records.
 
     Returns:
         A ``list`` of plain ``dict[str, Any]`` row objects.
@@ -182,19 +185,33 @@ def read_records(data: ByodData) -> list[dict[str, Any]]:
     if isinstance(data, dict):
         return _dict_to_rows(data)
 
-    return _read_file(Path(data))
+    return _read_file(Path(data), strict_columns=strict_columns)
 
 
-def _read_file(path: Path) -> list[dict[str, Any]]:
+def _unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    row = dict(pairs)
+    if len(row) != len(pairs):
+        raise ValueError("JSON record contains duplicate keys")
+    return row
+
+
+def _read_file(path: Path, *, strict_columns: bool = False) -> list[dict[str, Any]]:
     """Read a CSV, JSON, or JSONL file into a list of row dicts."""
     suffix = path.suffix.lower()
 
     if suffix == ".csv":
         with path.open(newline="", encoding="utf-8") as fh:
-            return list(csv.DictReader(fh))
+            reader = csv.DictReader(fh)
+            if strict_columns:
+                header = reader.fieldnames or ()
+                if len(header) != len(set(header)):
+                    raise ValueError("CSV file contains duplicate column names")
+            return list(reader)
+
+    hook = _unique_fields if strict_columns else None
 
     if suffix == ".json":
-        raw = json.loads(path.read_text(encoding="utf-8"))
+        raw = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=hook)
         if isinstance(raw, list):
             return raw
         if isinstance(raw, dict):
@@ -205,7 +222,7 @@ def _read_file(path: Path) -> list[dict[str, Any]]:
 
     if suffix == ".jsonl":
         return [
-            json.loads(stripped)
+            json.loads(stripped, object_pairs_hook=hook)
             for line in path.read_text(encoding="utf-8").splitlines()
             if (stripped := line.strip())
         ]
@@ -255,6 +272,7 @@ class RecordSchema:
         codes: list[str] | dict[str, str] | None = None,
         attrs: list[str] | Literal["rest"] | None = None,
         entity_type: str | None = None,
+        entity_type_is_literal: bool | None = None,
         columns: dict[str, str] | None = None,
         known_systems: frozenset[str] = frozenset(),
         link_on: list[str] | None = None,
@@ -287,6 +305,8 @@ class RecordSchema:
             attrs: Explicit attribute columns, ``"rest"`` (keep all unlisted), or
                 ``None`` (drop unlisted).
             entity_type: Column name or a fixed literal to stamp on all entities.
+            entity_type_is_literal: When specified, select a literal or column
+                explicitly. Otherwise infer the role from the available columns.
             columns: ``{role_or_system: column}`` rename override applied before
                 role resolution.
             known_systems: System names used as inference hints for code columns
@@ -419,11 +439,11 @@ class RecordSchema:
                     )
 
         # Resolve entity_type
-        et_is_literal = False
-        et_value = entity_type
-        if entity_type is not None and avail and entity_type not in avail:
-            # Treat as a literal stamp — not a column reference
-            et_is_literal = True
+        et_is_literal = entity_type_is_literal
+        if et_is_literal is None:
+            et_is_literal = bool(
+                entity_type is not None and avail and entity_type not in avail
+            )
 
         # Resolve attrs
         resolved_attrs: list[str] | Literal["rest"] | None
@@ -440,7 +460,7 @@ class RecordSchema:
             aliases=alias_cols,
             codes=dict(sorted(codes_dict.items())),
             attrs=resolved_attrs,
-            entity_type=et_value,
+            entity_type=entity_type,
             entity_type_is_literal=et_is_literal,
             lookup_codes=(
                 dict(sorted(lookup_codes.items())) if lookup_codes is not None else None

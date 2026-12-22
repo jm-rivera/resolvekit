@@ -26,6 +26,10 @@ class FingerprintError(ResolverError):
     """The effective resolver generation or implementation cannot be verified."""
 
 
+class BundleError(ResolverError):
+    """A portable resolver bundle could not be verified or transferred."""
+
+
 class ExplainNotAvailableError(ResolverError):
     """Raised when ``result.explain()`` is called on a detached result.
 

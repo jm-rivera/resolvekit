@@ -257,6 +257,7 @@ include = [
     "src/resolvekit/_convenience.py",
     "src/resolvekit/capabilities",
     "src/resolvekit/evals",
+    "src/resolvekit/specs.py",
     "src/resolvekit/core",
     "src/resolvekit/packs",
     "src/resolvekit/shared",
