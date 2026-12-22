@@ -277,6 +277,32 @@ def test_frame_pandas_preserves_exact_values_and_duplicate_index():
         assert retained[2] is True
 
 
+@pytest.mark.parametrize(
+    ("numbers", "dtype"),
+    [
+        ([1, 2], "int64"),
+        ([1, None], "float64"),
+        ([1.5, 2.0], "float64"),
+        ([True, False], "bool"),
+        ([2**53 + 1, 1], "int64"),
+        ([2**53 + 1, None], "object"),
+        ([2**53 + 1, 0.5], "object"),
+        ([2**70, 1], "object"),
+        ([True, None], "object"),
+        ([None, None], "object"),
+        (["1", "2"], "object"),
+    ],
+)
+def test_frame_pandas_uses_a_numeric_dtype_when_lossless(numbers, dtype):
+    from resolvekit.core.api.bulk.native import _pandas_values
+
+    pd = pytest.importorskip("pandas")
+    column = _pandas_values(numbers, pd.Index([7, 7]))
+    assert column.dtype == dtype
+    kept = [None if pd.isna(value) else value for value in column]
+    assert kept == numbers
+
+
 def test_bulk_numpy_rejects_inputs_that_are_not_columns():
     from resolvekit import Resolver
 
