@@ -33,7 +33,8 @@ class GraphContribution:
     Table rows are flat dicts matching the SQLite columns (the same shape
     ``insert_normalized_payload`` consumes). ``relation_scopes_to_replace`` contains
     typed target/type pairs whose complete membership is authoritative for this
-    contribution. ``entity_ids_to_delete`` carries the entity-level filter/DELETE
+    contribution. ``relations_to_delete`` removes single edges, so an enricher can
+    re-emit one with other dates. ``entity_ids_to_delete`` carries the entity-level filter/DELETE
     path; ``names_to_delete`` removes individual alias rows without dropping the
     entity (e.g. an upstream-injected label an enricher must un-claim). Constructed
     kwargs-only at call sites.
@@ -46,6 +47,9 @@ class GraphContribution:
     relation_scopes_to_replace: list[RelationReplacementScope] = field(
         default_factory=list
     )
+    # Each entry is ``{"entity_id": ..., "relation_type": ..., "target_id": ...}``.
+    # Applied before the relation inserts, so an insert always wins.
+    relations_to_delete: list[dict[str, Any]] = field(default_factory=list)
     entity_ids_to_delete: list[str] = field(default_factory=list)
     # Each entry is ``{"entity_id": ..., "value_norm": ...}`` — the normalized
     # name rows to remove. Keyed on value_norm so it deletes regardless of
@@ -61,8 +65,8 @@ def apply_contribution(
     """Write a contribution to ``conn`` and return per-table net row deltas.
 
     Kwargs-only. INSERT OR IGNORE is the default insertion behavior for every table;
-    authoritative relation scopes explicitly replace their rows immediately before
-    replacement relations are inserted. Entity removals cascade across
+    authoritative relation scopes and ``relations_to_delete`` remove their rows
+    immediately before replacement relations are inserted. Entity removals cascade across
     names/codes/relations (by entity_id and by target_id) then entities, mirroring
     ``_build_region_filter_contribution``.
 
@@ -112,6 +116,16 @@ def apply_contribution(
             [
                 (scope.relation_type, scope.target_id)
                 for scope in contribution.relation_scopes_to_replace
+            ],
+        )
+
+    if contribution.relations_to_delete:
+        conn.executemany(
+            "DELETE FROM relations "
+            "WHERE entity_id = ? AND relation_type = ? AND target_id = ?",
+            [
+                (row["entity_id"], row["relation_type"], row["target_id"])
+                for row in contribution.relations_to_delete
             ],
         )
 

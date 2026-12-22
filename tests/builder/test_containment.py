@@ -378,6 +378,55 @@ def test_idempotent_on_rerun(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Former countries and places outside the current M.49 table
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.unit
+def test_former_countries_and_kosovo_replace_reused_staging_rows(
+    tmp_path: Path,
+) -> None:
+    """Dated rules win over rows left by an earlier build."""
+    db_path = _build_staging_db(tmp_path)
+    conn = sqlite3.connect(db_path)
+    conn.executemany(
+        "INSERT INTO entities VALUES (?, 'geo.country', ?, ?, ?, ?, NULL)",
+        [
+            ("country/ANT", "Antilles", "antilles", "1954-12-15", "2010-10-10"),
+            ("country/DDR", "GDR", "gdr", "1949-10-07", "1990-10-03"),
+            ("country/XKS", "Kosovo", "kosovo", None, None),
+        ],
+    )
+    conn.execute("INSERT INTO codes VALUES ('country/ANT', 'iso3', 'ANT', 'ant')")
+    conn.executemany(
+        "INSERT INTO relations VALUES (?, ?, ?, ?, ?)",
+        [
+            ("country/ANT", "contained_in", "m49/029", None, None),
+            ("country/ANT", "member_of", "groups/X", None, None),
+            ("country/DDR", "contained_in", "m49/155", "1949-10-07", "1990-10-03"),
+        ],
+    )
+    conn.commit()
+    conn.close()
+
+    for _ in range(2):
+        _run_enricher(db_path)
+        conn = sqlite3.connect(db_path)
+        rows = conn.execute(
+            "SELECT entity_id, target_id, valid_from, valid_until FROM relations"
+            " WHERE entity_id IN ('country/ANT', 'country/DDR', 'country/XKS')"
+            " ORDER BY entity_id, target_id"
+        ).fetchall()
+        conn.close()
+        assert rows == [
+            ("country/ANT", "groups/X", None, None),
+            ("country/ANT", "m49/029", "1954-12-15", "2010-10-10"),
+            ("country/DDR", "m49/151", "1949-10-07", "1990-10-03"),
+            ("country/XKS", "m49/039", None, None),
+        ]
+
+
+# ---------------------------------------------------------------------------
 # Unknown iso3 warning + skip
 # ---------------------------------------------------------------------------
 

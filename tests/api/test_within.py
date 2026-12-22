@@ -1292,7 +1292,7 @@ def test_within_dissolved_states_only_with_past_as_of(  # type: ignore[no-untype
     """Default within() lists current members; a past as_of adds CSK, DDR, YUG."""
     dissolved = {"country/CSK", "country/DDR", "country/YUG"}
     if container == "Eastern Europe":
-        dissolved = {"country/CSK"}
+        dissolved = {"country/CSK", "country/DDR"}
     default = set(
         _ids(geo_containment_resolver.within(container, entity_type=entity_type))
     )

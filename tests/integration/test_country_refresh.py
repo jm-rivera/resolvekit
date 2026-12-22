@@ -1,6 +1,9 @@
 """Regression checks against the distributed country and UN snapshots."""
 
-from collections.abc import Iterator
+import sqlite3
+from collections.abc import Iterable, Iterator
+from contextlib import closing
+from typing import Any
 
 import pytest
 
@@ -71,7 +74,7 @@ def test_dated_former_states(geo: Resolver) -> None:
     assert {"CSK", "DDR", "YUG"} <= historic
     assert len(geo.members_of("UN", as_of="2026-12-01")) == 193
     for code, region, end in [
-        ("DDR", "m49/155", "1990-10-03"),
+        ("DDR", "m49/151", "1990-10-03"),
         ("CSK", "m49/151", "1993-01-01"),
         ("YUG", "m49/039", "1992-04-27"),
     ]:
@@ -82,6 +85,52 @@ def test_dated_former_states(geo: Resolver) -> None:
             region, entity_type="geo.country", as_of=end, to="iso3"
         )
         assert code not in geo.members_of("UN", as_of=end, as_codes="iso3")
+
+
+@pytest.mark.parametrize(
+    ("region", "as_of", "present", "absent"),
+    [
+        ("Europe", None, {"XKX"}, {"DDR", "CSK", "YUG"}),
+        ("Europe", "1980-01-01", {"XKX", "DDR", "CSK", "YUG"}, set()),
+        ("Southern Europe", None, {"XKX", "SRB"}, {"YUG"}),
+        ("Southern Europe", "1980-01-01", {"XKX", "YUG"}, set()),
+        ("Eastern Europe", None, {"CZE"}, {"DDR", "CSK", "XKX"}),
+        ("Eastern Europe", "1980-01-01", {"DDR", "CSK"}, {"YUG", "XKX"}),
+        ("Western Europe", "1980-01-01", {"DEU"}, {"DDR"}),
+        ("Caribbean", None, {"CUW", "SXM", "BES"}, {"ANT"}),
+        ("Caribbean", "2010-10-09", {"ANT"}, set()),
+        ("Caribbean", "2010-10-10", {"CUW"}, {"ANT"}),
+    ],
+)
+def test_regions_of_kosovo_and_former_countries(
+    geo: Resolver,
+    region: str,
+    as_of: str | None,
+    present: set[str],
+    absent: set[str],
+) -> None:
+    codes = set(geo.within(region, entity_type="geo.country", as_of=as_of, to="iso3"))
+    assert present <= codes
+    assert not absent & codes
+
+
+def test_bundled_country_regions_match_the_builder_rules() -> None:
+    from scripts.data_maintenance.refresh_country_regions import country_edges
+    from scripts.data_maintenance.replay_remote import DATA
+
+    def rows(items: Iterable[dict[str, Any]]) -> set[tuple[str | None, ...]]:
+        columns = ("entity_id", "target_id", "valid_from", "valid_until")
+        return {tuple(item[c] for c in columns) for item in items}
+
+    database = DATA / "geo" / "countries" / "entities.sqlite"
+    with closing(sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True)) as db:
+        db.row_factory = sqlite3.Row
+        bundled = rows(
+            db.execute("SELECT * FROM relations WHERE relation_type = 'contained_in'")
+        )
+    expected = rows(country_edges(database).relations)
+    assert expected <= bundled
+    assert {row for row in bundled if str(row[1]).startswith("m49/")} <= expected
 
 
 def test_group_snapshots(geo: Resolver) -> None:
