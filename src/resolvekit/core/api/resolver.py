@@ -7,7 +7,7 @@ import threading
 import time
 import weakref
 from collections.abc import Callable, Mapping, Sequence
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 from dataclasses import replace
 from datetime import date, datetime
 from functools import cached_property
@@ -41,6 +41,7 @@ from resolvekit.capabilities import (
 )
 from resolvekit.capabilities._compiler import CompiledCapabilities, freeze_capabilities
 from resolvekit.core._retrieval_health import retrieval_failures
+from resolvekit.core._warmup import background_warmup
 from resolvekit.core.api._pivot import pivot_entities, validate_scalar_pivot
 from resolvekit.core.api.cache import _QueryCache
 from resolvekit.core.api.entities.containment import (
@@ -89,7 +90,12 @@ from resolvekit.core.catalogue.options import (
 )
 from resolvekit.core.catalogue.selection import CatalogueSelection, SharedDirectory
 from resolvekit.core.datapack import LoadedDataPack
-from resolvekit.core.engine import MultiPackRunner, PipelineResult, RoutingMode
+from resolvekit.core.engine import (
+    MultiPackRunner,
+    PipelineResult,
+    PipelineRunner,
+    RoutingMode,
+)
 from resolvekit.core.engine.interfaces import _TIMEOUT_RESULT, ResolverBackend
 from resolvekit.core.errors import (
     AmbiguousResolutionError,
@@ -380,7 +386,6 @@ class Resolver:
         self._directories: list[SharedDirectory] = []
         self._leases = ExitStack()
         self._readers: tuple[SQLiteEntityStore, ...] = ()
-        self._warm_lock = threading.RLock()
         self._pack_profiles = pack_profiles or {}
         self._max_query_length = max_query_length
         self._routing_mode = routing_mode
@@ -419,6 +424,7 @@ class Resolver:
         if confidence_threshold is not None:
             self._apply_confidence_threshold_override(confidence_threshold)
         self._call_lock = threading.Lock()
+        self._warm_lock = threading.RLock()
         self._active_calls = 0
         self._closed = False
         self._query_cache: _QueryCache | None = (
@@ -499,7 +505,8 @@ class Resolver:
 
         def _warm_runner() -> None:
             try:
-                self._warm_runner(runner_warm)
+                with background_warmup():
+                    self._warm_runner(runner_warm)
             except Exception:
                 logger.debug(
                     "Background warm-up failed. Sources will build lazily on first use.",
@@ -587,8 +594,9 @@ class Resolver:
 
         Blocks until every source's internal index (e.g. the SymSpell
         dictionary) has been built.  Safe to call concurrently with the
-        background warm-up thread started by ``__init__`` — per-source build
-        locks make the operation idempotent.  Useful for servers and batch
+        background warm-up thread started by ``__init__``: the built-in
+        runners lock each source's build, and calls to any other backend's
+        ``warm()`` run one at a time.  Useful for servers and batch
         jobs that want to ensure full performance before handling the first
         real request.
 
@@ -601,7 +609,13 @@ class Resolver:
             self._warm_runner(runner_warm)
 
     def _warm_runner(self, runner_warm: Callable[[], None]) -> None:
-        with Operation(self), self._warm_lock:
+        # The built-in runners lock per source, so an explicit warm() can overtake
+        # the background one. Other backends never get overlapping calls.
+        overlaps = getattr(runner_warm, "__func__", None) in (
+            MultiPackRunner.warm,
+            PipelineRunner.warm,
+        )
+        with Operation(self), nullcontext() if overlaps else self._warm_lock:
             runner_warm()
 
     def __enter__(self) -> "Resolver":

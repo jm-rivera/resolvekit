@@ -207,7 +207,10 @@ def _is_typed(name: str, match_class: MatchClass, typed: str) -> bool:
 
 def match_text_with_offsets(text: str) -> tuple[str, list[int]]:
     """Return ``match_text(text)`` and each character's code-point index in *text*."""
-    folded, offsets = fold_with_offsets(text)
+    if text.isascii():
+        folded, offsets = text.casefold(), list(range(len(text)))
+    else:
+        folded, offsets = fold_with_offsets(text)
     chars: list[str] = []
     kept: list[int] = []
     for word in _WORD.finditer(folded):

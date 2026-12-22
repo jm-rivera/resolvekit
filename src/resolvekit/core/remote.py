@@ -11,8 +11,7 @@ import shutil
 import tempfile
 import time
 from pathlib import Path
-
-import pooch
+from typing import TYPE_CHECKING
 
 from resolvekit.core.config import (
     get_auto_download,
@@ -26,6 +25,10 @@ from resolvekit.core.datapack import (
     RemoteArtifactSpec,
 )
 from resolvekit.core.errors import DataPackNotAvailableError
+
+if TYPE_CHECKING:
+    # Imported where a download happens, as opening bundled data must not load it.
+    import pooch
 
 logger = logging.getLogger(__name__)
 
@@ -166,6 +169,8 @@ def _local_filename(metadata: DataPackMetadata, artifact_type: str) -> str:
 
 def _make_fetcher(spec: RemoteArtifactSpec, *, path: Path) -> pooch.Pooch:
     """Verify wire bytes and keep all Pooch output in the writer's staging area."""
+    import pooch
+
     fname = _asset_fname(spec)
     override = get_release_base_url()
     base_url = override if override is not None else spec.url[: -len(fname)]
@@ -385,6 +390,8 @@ def _download_one_artifact(
     stage: Path,
 ) -> None:
     """Fetch one wire artifact and place the expanded file in private staging."""
+    import pooch
+
     target = stage / _local_filename(metadata, artifact_type)
     if not target.resolve().is_relative_to(stage.resolve()) or target == stage:
         raise ValueError(f"Artifact {artifact_type!r} escapes its datapack directory")

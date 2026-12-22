@@ -527,16 +527,9 @@ class PipelineRunner:
     ) -> list[SuggestCandidate]:
         """Return ranked suggest candidates for a normalized prefix.
 
-        Produces candidates from three sources:
-        1. Exact prefix (FTS5 ``search_prefix``).
-        2. Token-infix (``search_token_infix``).
-        3. Fuzzy brute-force (RapidFuzz over the memoized name list) —
-           gated by ``fuzzy`` policy and ``suggest_rank`` constants.
-
-        Candidates are deduplicated by entity_id (best match class wins),
-        each entity is fetched once to populate prominence and canonical_name,
-        and the list is sorted by ``suggest_rank.sort_key`` and truncated to
-        ``top_k``.
+        Literal matches come first (``_suggest_literals``). When they leave room,
+        ``_suggest_fuzzy`` fills it. ``MultiPackRunner`` runs the two phases
+        itself, because only the merged packs show whether there is room.
 
         MUST NOT call ``resolve_detailed()``, run feature extraction, the
         scorer, the decision policy, or ``_QueryCache``.
@@ -555,11 +548,34 @@ class PipelineRunner:
         Returns:
             Sorted ``list[SuggestCandidate]``, at most ``top_k`` entries.
         """
-        from resolvekit.core.engine import suggest_rank
-        from resolvekit.core.engine.suggest_rank import (
-            FUZZY_DENYLIST_PREFIXES,
-            sort_key,
+        candidates = self._suggest_literals(
+            query_norm=query_norm,
+            top_k=top_k,
+            entity_type_prefixes=entity_type_prefixes,
+            deadline=deadline,
         )
+        return self._suggest_fuzzy(
+            candidates,
+            query_norm=query_norm,
+            top_k=top_k,
+            entity_type_prefixes=entity_type_prefixes,
+            fuzzy=fuzzy,
+            deadline=deadline,
+        )
+
+    def _suggest_literals(
+        self,
+        *,
+        query_norm: str,
+        top_k: int,
+        entity_type_prefixes: frozenset[str] | None,
+        deadline: float | None,
+    ) -> dict[str, SuggestCandidate]:
+        """Return this pack's literal candidates by entity ID, unsorted.
+
+        ``top_k`` sizes the retrieval pool. The result can hold more entries.
+        """
+        from resolvekit.core.engine import suggest_rank
 
         store = self._store
         if (
@@ -567,26 +583,35 @@ class PipelineRunner:
             or store is None
             or entity_type_prefixes == frozenset()
         ):
-            return []
+            return {}
 
         pool = min(max(top_k * 5, 50), 500)
-        prefix_hits = store._search_suggest_prefix(
-            query_norm, entity_type_prefixes, pool
+        covers_infix = store._suggest_prefix_covers_infix
+        entities = (
+            store._suggest_matches(query_norm, entity_type_prefixes, pool)
+            if covers_infix
+            else None
         )
-        infix_hits = []
-        if not store._suggest_prefix_covers_infix:
-            if deadline is not None and time.monotonic() >= deadline:
-                record_retrieval_failure(ReasonCode.TIMEOUT)
-            else:
-                infix_hits = store.search_token_infix(
-                    query_norm,
-                    entity_type_prefixes=entity_type_prefixes,
-                    limit=pool,
-                )
-        lexical_ids = list(dict.fromkeys(hit[0] for hit in (*prefix_hits, *infix_hits)))
+        if entities is None:
+            hits = store._search_suggest_prefix(query_norm, entity_type_prefixes, pool)
+            if not covers_infix:
+                if deadline is not None and time.monotonic() >= deadline:
+                    record_retrieval_failure(ReasonCode.TIMEOUT)
+                else:
+                    hits = [
+                        *hits,
+                        *store.search_token_infix(
+                            query_norm,
+                            entity_type_prefixes=entity_type_prefixes,
+                            limit=pool,
+                        ),
+                    ]
+            entities = store._suggest_entities(
+                list(dict.fromkeys(hit[0] for hit in hits)), query_norm
+            )
+
         query_text = suggest_rank.match_text(query_norm)
         typed = suggest_rank.typed_text(query_norm)
-        entities = store._suggest_entities(lexical_ids, query_norm)
         candidates: dict[str, SuggestCandidate] = {}
         for entity_id, entity in entities.items():
             if not _has_type(entity.entity_type, entity_type_prefixes):
@@ -601,14 +626,45 @@ class PipelineRunner:
             )
             if item is not None:
                 candidates[entity_id] = item
+        return candidates
 
+    def _suggest_fuzzy(
+        self,
+        literals: dict[str, SuggestCandidate],
+        *,
+        query_norm: str,
+        top_k: int,
+        entity_type_prefixes: frozenset[str] | None,
+        fuzzy: Literal["auto", "always", "never"],
+        deadline: float | None,
+    ) -> list[SuggestCandidate]:
+        """Add fuzzy candidates to *literals* when they can reach the top ``top_k``.
+
+        Every literal match ranks ahead of every fuzzy one, so ``top_k`` literal
+        entities leave nothing for fuzzy matching to add, even for ``"always"``.
+
+        Returns:
+            Sorted candidates, at most ``top_k`` entries.
+        """
+        from resolvekit.core.engine import suggest_rank
+        from resolvekit.core.engine.suggest_rank import (
+            FUZZY_DENYLIST_PREFIXES,
+            sort_key,
+        )
+
+        candidates = dict(literals)
+        store = self._store
         auto_denied = entity_type_prefixes is not None and any(
             prefix == deny or prefix.startswith(f"{deny}.")
             for prefix in entity_type_prefixes
             for deny in FUZZY_DENYLIST_PREFIXES
         )
-        if fuzzy == "always" or (
-            fuzzy == "auto" and not auto_denied and len(candidates) < top_k
+        if (
+            store is not None
+            and fold_for_match(query_norm)
+            and entity_type_prefixes != frozenset()
+            and len(literals) < top_k
+            and (fuzzy == "always" or (fuzzy == "auto" and not auto_denied))
         ):
             names, choices = self._suggest_names_cache(
                 entity_type_prefixes, fuzzy == "auto"

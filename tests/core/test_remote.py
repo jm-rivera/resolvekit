@@ -6,6 +6,8 @@ import gzip
 import hashlib
 import json
 import os
+import subprocess
+import sys
 import time
 from collections.abc import Generator
 from pathlib import Path
@@ -1046,3 +1048,17 @@ def test_download_removes_only_abandoned_stages(
     assert not abandoned.exists()
     assert active_file.is_file() and active.is_dir()
     assert (superseded / "older.sqlite").is_file()
+
+
+def test_resolving_bundled_data_does_not_import_pooch() -> None:
+    # Run in a fresh interpreter because this module has already imported pooch.
+    script = (
+        "import sys\n"
+        "from resolvekit import Resolver\n"
+        "assert Resolver.auto().resolve('France') is not None\n"
+        "assert 'pooch' not in sys.modules\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script], capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 0, result.stderr

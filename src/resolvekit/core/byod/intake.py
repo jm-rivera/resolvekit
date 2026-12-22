@@ -34,9 +34,13 @@ from resolvekit.core.util.lookup_input import coerce_lookup_input
 ByodData = Any  # str | Path | list[dict] | dict | DataFrame (duck-typed)
 
 
-@dataclass(frozen=True)
+@dataclass
 class ByodRecord:
-    """Normalised per-row representation the builder consumes."""
+    """Normalised per-row representation the builder consumes.
+
+    Treat it as read-only. It is not frozen because a frozen constructor takes
+    more than twice as long, and intake builds one record per row.
+    """
 
     entity_id_seed: str | None
     canonical_name: str | None
@@ -160,7 +164,10 @@ def missing_declared_id(rows: list[dict[str, Any]], column: str) -> str | None:
     for row_number, row in enumerate(rows, start=1):
         if column not in row:
             return f"ID column {column!r} is missing in row {row_number}"
-        if is_missing_record_value(row[column]):
+        value = row[column]
+        if type(value) is str and value.strip():
+            continue
+        if is_missing_record_value(value):
             return f"ID column {column!r} is null or blank in row {row_number}"
     return None
 
@@ -370,7 +377,7 @@ class RecordSchema:
         avail: set[str] = set()
         if rows:
             for row in rows:
-                avail |= row.keys()
+                avail.update(row.keys())
         elif columns and link_on is None:
             avail = set(columns.values())
 
@@ -523,10 +530,19 @@ class RecordSchema:
         """Explicit attribute columns in output order."""
         return () if self.attrs == "rest" else tuple(sorted(self.attrs or ()))
 
-    def entity_id_seed(self, row: dict[str, Any]) -> str | None:
-        """Read an explicit seed from the ID column or a keyed input record."""
-        value = row.get(self.id if self.id is not None else "__id__")
-        return None if is_missing_record_value(value) else str(value)
+    @cached_property
+    def _seed_column(self) -> str:
+        """The ID column, or the key that ``read_records`` adds to keyed records."""
+        return self.id if self.id is not None else "__id__"
+
+    @cached_property
+    def _name_columns(self) -> tuple[tuple[str, bool], ...]:
+        """Name columns in order, with whether each also holds aliases."""
+        return tuple((column, column in self.aliases) for column in self.names)
+
+    @cached_property
+    def _code_columns(self) -> tuple[tuple[str, str], ...]:
+        return tuple(self.codes.items())
 
     def row_to_record(self, row: dict[str, Any]) -> ByodRecord:
         """Convert one raw row dict into a ``ByodRecord``.
@@ -540,13 +556,26 @@ class RecordSchema:
         Returns:
             A ``ByodRecord`` ready for the builder.
         """
-        seed = self.entity_id_seed(row)
+        # This runs for every cell, cache hits included. In each role a non-blank
+        # exact ``str`` is stored unchanged, and so is an ordinary number in attrs.
+        # Every other value, subclasses included, goes through the helpers.
+        get = row.get
+
+        seed: str | None = None
+        val = get(self._seed_column)
+        if type(val) is str and val.strip():
+            seed = val
+        elif not is_missing_record_value(val):
+            seed = str(val)
 
         # canonical name — first non-empty name column wins
         canonical_name: str | None = None
-        for col in self.names:
-            val = row.get(col)
-            if col in self.aliases:
+        for col, holds_aliases in self._name_columns:
+            val = get(col)
+            if type(val) is str and val.strip():
+                canonical_name = val
+                break
+            if holds_aliases:
                 val = next(
                     (
                         value
@@ -562,7 +591,10 @@ class RecordSchema:
         # Alias columns accept a scalar or a list of aliases.
         aliases: list[str] = []
         for col in self.aliases:
-            val = row.get(col)
+            val = get(col)
+            if type(val) is str and val.strip():
+                aliases.append(val)
+                continue
             aliases.extend(
                 str(value)
                 for value in _cell_values(val)
@@ -571,14 +603,14 @@ class RecordSchema:
 
         # codes
         codes: dict[str, str] = {}
-        for system, col in self.codes.items():
-            val = row.get(col)
-            if not is_missing_record_value(val):
+        for system, col in self._code_columns:
+            val = get(col)
+            if type(val) is str and val.strip():
+                codes[system] = val
+            elif not is_missing_record_value(val):
                 # Float columns are common after a dataframe acquires missing
                 # values. Match numeric lookup semantics and preserve literal text.
-                if type(val) is str:
-                    codes[system] = val
-                elif isinstance(val, Real) and not isinstance(val, bool):
+                if isinstance(val, Real) and not isinstance(val, bool):
                     value = coerce_lookup_input(val)
                     if value is not None:
                         codes[system] = value
@@ -588,8 +620,10 @@ class RecordSchema:
         if self.lookup_codes is not None:
             lookup_values = {}
             for system, column in self.lookup_codes.items():
-                value = row.get(column)
-                if not is_missing_record_value(value):
+                value = get(column)
+                if type(value) is str and value.strip():
+                    lookup_values[system] = value
+                elif not is_missing_record_value(value):
                     try:
                         if (text := coerce_lookup_input(value)) is not None:
                             lookup_values[system] = text
@@ -605,8 +639,16 @@ class RecordSchema:
         )
         attrs: dict[str, str | int | float | bool] = {}
         for col in columns:
-            val = row.get(col)
+            val: Any = get(col)
+            kind = type(val)
             if (
+                (kind is str and val.strip())
+                or (kind is float and math.isfinite(val))
+                or kind is int
+                or kind is bool
+            ):
+                attrs[col] = val
+            elif (
                 not is_missing_record_value(val)
                 and (value := _attribute_value(col, val)) is not None
             ):
@@ -618,8 +660,10 @@ class RecordSchema:
             if self.entity_type_is_literal:
                 entity_type = self.entity_type
             else:
-                val = row.get(self.entity_type)
-                if not is_missing_record_value(val):
+                val = get(self.entity_type)
+                if type(val) is str and val.strip():
+                    entity_type = val
+                elif not is_missing_record_value(val):
                     entity_type = str(val)
 
         return ByodRecord(

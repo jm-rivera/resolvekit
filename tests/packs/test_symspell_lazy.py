@@ -963,8 +963,11 @@ class TestAfterForkReset:
         source._build_lock.acquire()
         source._build_attempted = True
         source._sym_spell = object()  # half-built sentinel
+        wanted = source._wanted
 
         _reset_sources_after_fork()
+
+        assert source._wanted is not wanted, "The event's lock may be held too"
 
         assert source._build_lock.acquire(blocking=False), (
             "Child must get a fresh, unheld build lock"
