@@ -1,17 +1,17 @@
-"""Span linking: turn a detected ``_RawHit`` into a ``_LinkedSpan`` or ``DroppedSpan``.
+"""Span linking: gate a detected ``_RawHit``, and turn its match into a span.
 
-``link_span`` is the per-span hot path:
-1. Derive entity_types from the automaton side-table payload.
-2. Build (or intern) a per-span ``ResolutionContext`` that pins the pack
-   domain and supplies entity_types so the short-input gate is unlocked.
-3. Call ``backend._resolve_one(...)`` — the resolver runs its full pipeline
-   and returns a ``ResolutionResult`` with a live ``_explainer`` weakref.
-4. Apply the confidence threshold: status ≥ threshold → ``_LinkedSpan``
-   (RESOLVED/AMBIGUOUS); below threshold → NIL ``_LinkedSpan``
-   (NO_MATCH) when ``include_nil`` is True; otherwise drop.
-5. Sentinel or short-input gate rejects, and failed lookups → ``DroppedSpan``.
+1. ``gate_span`` rejects ordinary words, wrongly cased codes and short input as a
+   ``DroppedSpan``. Any other hit gets a ``ResolutionContext`` that pins the pack
+   domain and supplies entity_types, so the short-input gate is unlocked.
+2. The engine matches the span with ``backend._resolve_one(...)``, which runs the
+   full pipeline and returns a ``ResolutionResult`` with a live ``_explainer``
+   weakref.
+3. ``finish_span`` applies the confidence threshold: status ≥ threshold →
+   ``_LinkedSpan`` (RESOLVED/AMBIGUOUS); below threshold → NIL ``_LinkedSpan``
+   (NO_MATCH) when ``include_nil`` is True; otherwise drop. A failed lookup is
+   dropped too.
 
-Contexts are interned within one document. The resolver cache keys by value.
+Contexts are interned within one call. The resolver cache keys by value.
 """
 
 from __future__ import annotations
@@ -22,9 +22,9 @@ from resolvekit.core.parse.automaton import _SHORT_ALPHA_MAX_LEN
 from resolvekit.core.registry.parsing import parse_policy_for
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterator, Sequence
 
-    from resolvekit.core.model.matcher_answers import RowAnswers
+    from resolvekit.core.model.matcher_answers import MentionScope, RowAnswers
     from resolvekit.core.model.query import ResolutionContext
     from resolvekit.core.model.result import ReasonCode, ResolutionResult
     from resolvekit.core.parse.automaton import _RawHit
@@ -92,101 +92,32 @@ class ParseBackend(Protocol):
 class MentionMatchers(Protocol):
     """The custom matchers of one call, as ``parse_documents`` uses them."""
 
-    def ask(self, texts: Sequence[str], *, exact: bool) -> list[RowAnswers]:
-        """Return the answers for each text, sending it once in the whole call.
+    def ask(
+        self, mentions: Sequence[tuple[str, MentionScope]], *, exact: bool
+    ) -> Iterator[RowAnswers]:
+        """Yield the answers for each text, sending it once in the whole call.
+
+        A batch is sent when an answer from it is needed.
 
         Raises:
-            TimeoutError: If the call runs out of time.
+            TimeoutError: If a call has to start after the deadline.
         """
         ...
 
-    def link(
+    def match(self, text: str, *, context: ResolutionContext) -> ResolutionResult:
+        """Return the built-in match, without asking the matchers."""
+        ...
+
+    def combine(
         self,
         text: str,
         *,
         context: ResolutionContext,
         answers: RowAnswers,
-        built: ResolutionResult | None = None,
+        built: ResolutionResult,
     ) -> ResolutionResult:
-        """Combine *answers* with the built-in match, or with *built* if given."""
+        """Combine *answers* with *built*, the match that the mention has."""
         ...
-
-
-# ---------------------------------------------------------------------------
-# link_span
-# ---------------------------------------------------------------------------
-
-
-def link_span(
-    hit: _RawHit,
-    *,
-    backend: ParseBackend,
-    base_context: ResolutionContext | None,
-    confidence_threshold: float | None,
-    ctx_cache: dict,
-    include_nil: bool,
-    policy: ParsePolicy | None = None,
-    entity_types: frozenset[str] | None = None,
-    deadline: float | None = None,
-    failures: list[tuple[str, tuple[ReasonCode, ...]]] | None = None,
-) -> _LinkedSpan | DroppedSpan:
-    """Link one detected span to an entity via the resolution engine.
-
-    Builds a per-span ``ResolutionContext`` (entity_types + pinned domain
-    from the hit's payload — unlocks the short-input gate, avoids 2x AutoRouter
-    fan-out), calls ``backend._resolve_one(...)``, applies the confidence
-    threshold, and returns either a ``_LinkedSpan`` (RESOLVED/AMBIGUOUS or
-    NIL when ``include_nil`` is True) or a ``DroppedSpan`` when a precision
-    gate rejects the span.
-
-    Args:
-        hit: Raw detection from ``PackAutomaton.find()``.
-        backend: Resolver seam implementing ``ParseBackend``.
-        base_context: Caller-supplied ``context=`` arg; country/as_of/parent_ids
-            are preserved alongside the eligible automaton types.
-        confidence_threshold: Minimum calibrated score for RESOLVED.  ``None``
-            uses the pack's built-in threshold (the resolver applies it).
-        ctx_cache: Intern map owned by ``parse_one``; keyed on
-            ``(frozenset(entity_types), country, tuple(parent_ids), as_of)``.
-            Same-typed spans reuse one prepared context within a document.
-        include_nil: When False, below-threshold spans return ``DroppedSpan``
-            with ``reason="below_threshold"``; when True, they return a
-            ``_LinkedSpan`` with ``status=NO_MATCH``.
-        policy: Policy already selected for this hit's pack, if available.
-        failures: Collects lookup failures, including those of a span that is
-            dropped after its lookup.
-
-    Returns:
-        ``_LinkedSpan`` on RESOLVED, AMBIGUOUS, or NIL (when ``include_nil``);
-        ``DroppedSpan`` on sentinel-block, short-input block, a failed
-        lookup, or below-threshold when ``include_nil=False``.
-    """
-    from resolvekit.core.parse.result import DroppedSpan
-
-    ctx = gate_span(
-        hit,
-        backend=backend,
-        base_context=base_context,
-        ctx_cache=ctx_cache,
-        policy=policy,
-        entity_types=entity_types,
-    )
-    if isinstance(ctx, DroppedSpan):
-        return ctx
-
-    # Resolve via backend (full pipeline; result carries live _explainer weakref).
-    result = (
-        backend._resolve_one(hit.surface, context=ctx)
-        if deadline is None
-        else backend._resolve_one(hit.surface, context=ctx, deadline=deadline)
-    )
-    return finish_span(
-        hit,
-        result,
-        confidence_threshold=confidence_threshold,
-        include_nil=include_nil,
-        failures=failures,
-    )
 
 
 def gate_span(
@@ -198,7 +129,17 @@ def gate_span(
     policy: ParsePolicy | None = None,
     entity_types: frozenset[str] | None = None,
 ) -> ResolutionContext | DroppedSpan:
-    """Return the context to link *hit* in, or the gate that rejects it."""
+    """Return the context to link *hit* in, or the gate that rejects it.
+
+    Args:
+        hit: Raw detection from ``PackAutomaton.find()``.
+        backend: Resolver seam implementing ``ParseBackend``.
+        base_context: Caller-supplied ``context=`` arg; country/as_of/parent_ids
+            are preserved alongside the eligible automaton types.
+        ctx_cache: Intern map of the call. Same-typed spans share one context.
+        policy: Policy already selected for this hit's pack, if available.
+        entity_types: Types of the hit's entities, if already read.
+    """
     from resolvekit.core.util.sentinel import DEFAULT_BLOCKLIST
 
     def _dropped(reason: str) -> DroppedSpan:
@@ -251,7 +192,19 @@ def finish_span(
     include_nil: bool,
     failures: list[tuple[str, tuple[ReasonCode, ...]]] | None = None,
 ) -> _LinkedSpan | DroppedSpan:
-    """Turn the decision for a mention into a link, a NIL or a dropped span."""
+    """Turn the decision for a mention into a link, a NIL or a dropped span.
+
+    Args:
+        hit: The detected mention.
+        result: Its match.
+        confidence_threshold: Minimum calibrated score for RESOLVED.  ``None``
+            uses the pack's built-in threshold (the resolver applies it).
+        include_nil: When False, below-threshold spans return ``DroppedSpan``
+            with ``reason="below_threshold"``; when True, they return a
+            ``_LinkedSpan`` with ``status=NO_MATCH``.
+        failures: Collects lookup failures, including those of a span that is
+            dropped after its lookup.
+    """
     from resolvekit.core.model.result import ReasonCode, ResolutionStatus
     from resolvekit.core.parse.detect import _LinkedSpan
 
@@ -445,7 +398,7 @@ def _intern_context(
     ctx_cache: dict,
     pack_id: str | None = None,
 ) -> ResolutionContext:
-    """Reuse the validated scope of repeated mentions within one document."""
+    """Reuse the validated scope of repeated mentions within one call."""
     from resolvekit.core.model.query import ResolutionContext, _SpanContext
 
     key = (pack_id, entity_types, base_context._cache_key() if base_context else None)
@@ -466,6 +419,5 @@ __all__ = [
     "dropped_span",
     "finish_span",
     "gate_span",
-    "link_span",
     "names_an_entity",
 ]

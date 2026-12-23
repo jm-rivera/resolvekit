@@ -2,6 +2,8 @@
 
 import time
 import warnings
+from dataclasses import replace
+from unittest.mock import patch
 
 import pytest
 
@@ -40,17 +42,22 @@ TEXTS = [
 
 
 class Function:
-    """Gives each known text its matches, and records each call."""
+    """Gives each known text its matches, and records each call.
 
-    def __init__(self, known=None, *, fails_on=(), delay=0.0):
+    A call takes *delay* seconds, or only the calls about *slow_on* if given.
+    """
+
+    def __init__(self, known=None, *, fails_on=(), delay=0.0, slow_on=None):
         self.known = known or {}
         self.fails_on = set(fails_on)
         self.delay = delay
+        self.slow_on = slow_on
         self.calls = []
 
     def __call__(self, texts):
         self.calls.append(texts)
-        time.sleep(self.delay)
+        if self.slow_on is None or self.slow_on in texts:
+            time.sleep(self.delay)
         if self.fails_on.intersection(texts):
             raise OSError("no connection")
         return {text: self.known[text] for text in texts if text in self.known}
@@ -68,8 +75,13 @@ def exact(known=None, **kwargs):
 
 
 def inexact(known=None, **kwargs):
+    batch_size = kwargs.pop("batch_size", 256)
     return Matcher(
-        "model", Function(known, **kwargs), evidence="inexact", accept_from=0.7
+        "model",
+        Function(known, **kwargs),
+        evidence="inexact",
+        accept_from=0.7,
+        batch_size=batch_size,
     )
 
 
@@ -159,6 +171,29 @@ def test_a_text_in_many_documents_is_sent_once(base):
         guess.function.calls.clear()
         resolver.parse_bulk(values=["FK"] * 100, domain="org")
         assert guess.function.calls == [["FK"]]
+
+
+def test_a_text_in_two_rounds_of_questions_is_sent_once(base):
+    """Both domains correct "Cyprsu", and org does so after geo is refused."""
+    matcher = exact({"Cyprsu": [Match(id="nowhere/1")]})
+    with base.variant(capabilities=[*base.capabilities, matcher]) as resolver:
+        policy_for = resolver._parse_policy_for
+
+        def correct_agencies_too(pack_id):
+            policy = policy_for(pack_id)
+            if pack_id != "org":
+                return policy
+            return replace(
+                policy, spelling_types=frozenset({"org.government_organization"})
+            )
+
+        with patch.object(resolver, "_parse_policy_for", correct_agencies_too):
+            parsed = resolver.parse("Trade with Cyprsu", correct_spelling=True)
+    assert [(span.surface, span.pack_id) for span in parsed.dropped_spans] == [
+        ("Cyprsu", "geo"),
+        ("Cyprsu", "org"),
+    ]
+    assert matcher.function.calls == [["Cyprsu"]]
 
 
 def test_exact_matchers_see_each_mention_that_passes_the_gates(base):
@@ -287,6 +322,8 @@ def test_confidence_threshold_applies_to_suggestions(base):
         )
         assert links(parsed) == ({"FK": USAID} if linked else {})
         assert dropped(parsed, "FK") == (set() if linked else {"below_threshold"})
+    # Above the cap no suggestion can link, so nothing is asked.
+    assert matcher.function.asked == ["FK"]
 
 
 def test_a_link_below_the_threshold_is_open_and_is_not_redirected(base):
@@ -300,6 +337,13 @@ def test_a_link_below_the_threshold_is_open_and_is_not_redirected(base):
     assert matcher.function.asked == ["MIN"]
     [mention] = parse(base, text, inexact({"MIN": suggest(USAID, 0.89)}), **options)
     assert mention.status is AMBIGUOUS
+    # A suggestion below the caller's threshold says nothing.
+    expected = facts(base.parse(text, include_nil=True, **options))
+    for answer in (USAID, "nowhere/1"):
+        matcher = inexact({"MIN": suggest(answer, 0.87)})
+        parsed = parse(base, text, matcher, include_nil=True, **options)
+        assert facts(parsed) == expected
+        assert matcher.function.asked == ["MIN"]
 
 
 def test_answers_outside_the_detected_domain_or_type(base):
@@ -337,12 +381,15 @@ def test_a_mention_outside_every_loaded_answer(base):
 
 
 def test_an_answer_does_not_bring_back_a_continent(base):
-    known = {"Africa": [Match(id="nowhere/1")]}
-    assert base.resolve_id("Africa") is not None
-    parsed = parse(base, "All of Africa", exact(known))
-    assert all(mention.entity_id is None for mention in parsed)
-    known = {"Africa": [Match(id=base.resolve_id("Africa"))]}
-    assert links(parse(base, "All of Africa", exact(known))) == {}
+    itself, unknown = Match(id=base.resolve_id("Africa")), Match(id="nowhere/1")
+    for answer in ([itself], [unknown], [itself, unknown]):
+        parsed = parse(base, "All of Africa", exact({"Africa": answer}))
+        assert parsed.entities == []
+        assert dropped(parsed, "Africa") == {"continent_excluded"}
+    # Another entity contradicts the continent.
+    for answer in ([Match(id=KENYA)], [Match(id=KENYA), unknown]):
+        [mention] = parse(base, "All of Africa", exact({"Africa": answer}))
+        assert mention.status is AMBIGUOUS
     guess = inexact({"Africa": suggest(USAID)})
     assert links(parse(base, "All of Africa", guess)) == {}
     assert guess.function.asked == []
@@ -470,12 +517,59 @@ def test_matcher_time_counts_towards_the_timeout(base):
     # Without the exact answers, no mention can be trusted.
     parsed = parse(base, text, exact(delay=1.2), domain="org", timeout=1)
     assert (links(parsed), parsed.timed_out) == ({}, True)
-    # Suggestions only add to the links.
+    assert dropped(parsed, "FK") == dropped(parsed, "World Bank") == {"lookup_failed"}
+    # Suggestions only add to the links. "FK" is undecided without its answer.
     known = {"FK": suggest(USAID)}
-    parsed = parse(base, text, inexact(known, delay=1.2), domain="org", timeout=1)
+    parsed = parse(
+        base,
+        text,
+        inexact(known, delay=1.2),
+        domain="org",
+        timeout=1,
+        include_nil=True,
+    )
     assert (links(parsed), parsed.timed_out) == ({"World Bank": WORLD_BANK}, True)
+    assert dropped(parsed, "FK") == {"lookup_failed"}
+    # A corrected spelling is a link already.
+    late = inexact({"Bangladseh": suggest(KENYA)}, delay=1.2)
+    base.parse(MISSPELT, correct_spelling=True)
+    parsed = parse(base, MISSPELT, late, correct_spelling=True, timeout=1)
+    assert (links(parsed), parsed.timed_out) == ({"Bangladseh": BANGLADESH}, True)
     parsed = parse(base, text, inexact(known, delay=0.1), domain="org")
     assert (links(parsed).get("FK"), parsed.timed_out) == (USAID, False)
+
+
+def test_replies_received_in_time_are_used(base):
+    values = ["Kenya, France", "Ghana", "Kenya", "Chad"]
+    base.parse_bulk(values=values)
+    matcher = exact(batch_size=1, delay=1.1, slow_on="Ghana")
+    with base.variant(capabilities=[*base.capabilities, matcher]) as resolver:
+        flow = resolver._resolve_flow
+        searches = []
+
+        def decide(*args, **kwargs):
+            searches.append(kwargs["deadline"] - time.monotonic())
+            return type(flow).decide(flow, *args, **kwargs)
+
+        with patch.object(flow, "decide", decide):
+            parsed = resolver.parse_bulk(values=values, domain="geo", timeout=1)
+    assert parsed.timed_out
+    assert [(m.row_idx, m.surface) for m in parsed] == [(0, "Kenya"), (0, "France")]
+    assert [(span.surface, span.reason) for span in parsed.dropped_spans] == [
+        ("Ghana", "lookup_failed"),
+        ("Kenya", "lookup_failed"),
+        ("Chad", "lookup_failed"),
+    ]
+    # No call and no search starts after the deadline.
+    assert matcher.function.asked == ["Kenya", "France", "Ghana"]
+    assert min(searches) > 0
+
+    known = {"FK": suggest(USAID), "AG": suggest(USAID), "ND": suggest(USAID)}
+    guess = inexact(known, batch_size=1, delay=1.1, slow_on="AG")
+    parsed = parse(base, "FK, AG and ND", guess, domain="org", timeout=1)
+    assert links(parsed) == {"FK": USAID}
+    assert dropped(parsed, "AG") == dropped(parsed, "ND") == {"lookup_failed"}
+    assert guess.function.asked == ["FK", "AG"]
 
 
 # ---------------------------------------------------------------------------

@@ -63,7 +63,7 @@ class _RawHit(NamedTuple):
         code_shaped: True when every name row contributing to this pattern
             is a code-shaped alias — a single-case ASCII ``alias`` ("AND",
             "per") whose length is ≤ ``_SHORT_ALPHA_MAX_LEN``.  Used by
-            ``link_span`` to gate the case-sensitive code channel.
+            ``gate_span`` to gate the case-sensitive code channel.
         ordinary_word: True when the pattern is also an ordinary word and the
             surface has other capitals than every stored spelling of the name:
             "found" where "Found" is stored.

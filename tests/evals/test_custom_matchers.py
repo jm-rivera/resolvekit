@@ -143,6 +143,7 @@ def test_an_inexact_matcher_is_asked_only_what_the_other_arm_did_not_answer(regi
             cases=[
                 Case("zzqx", expected=A17, id=1),
                 Case("Tern Tools", expected=B28, id=2),
+                Case("qqvx", expected=NoMatch(), id=3, min_tier="fts"),
             ]
         ).compare(baseline=full, candidate=small)
     assert register.calls == [["zzqx"], ["Tern Tools"]]
@@ -308,11 +309,13 @@ def test_a_failed_batch_marks_only_the_parse_cases_that_need_it(register):
         register.calls.append(texts)
         if "Tern Tools" in texts:
             raise ConnectionError("down")
-        return {}
+        # No loaded domain has this code system, so the parse itself raises.
+        return {t: [Match(code=("nope", "1"))] for t in texts if t == "Aster Boats"}
 
     matcher = Matcher("register", fail_on_tern, evidence="exact", batch_size=1)
     dataset = Dataset(
         cases=[
+            mention("Paid by Aster Boats", "Aster Boats", A17, id="faulty"),
             mention("Paid by Aster Marine", "Aster Marine", A17, id="kept"),
             mention("Paid by Tern Tools", "Tern Tools", B28, id="lost"),
             # A case that cannot be parsed does not stop the others.
@@ -323,13 +326,15 @@ def test_a_failed_batch_marks_only_the_parse_cases_that_need_it(register):
         report = dataset.evaluate(resolver)
     rows = {row.case_id: row for row in report.rows}
     assert {key: row.passed for key, row in rows.items()} == {
+        "faulty": None,
         "kept": True,
         "lost": None,
         "bad": None,
     }
     assert rows["lost"].observed.matchers == ("register",)
     assert rows["bad"].observed.status is Status.ERROR
-    assert register.calls == [["Aster Marine"], ["Tern Tools"]]
+    assert rows["faulty"].observed.status is Status.ERROR
+    assert register.calls == [["Aster Boats"], ["Aster Marine"], ["Tern Tools"]]
 
 
 def test_reports_without_matchers_keep_their_format():

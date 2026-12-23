@@ -23,8 +23,8 @@ from resolvekit.core.datapack import NORMALIZER_VERSION
 from resolvekit.core.model.query import ResolutionContext
 from resolvekit.core.model.result import ResolutionResult, ResolutionStatus
 from resolvekit.core.parse.automaton import _RawHit
-from resolvekit.core.parse.link import link_span
 from resolvekit.core.parse.result import DroppedSpan
+from tests.parse.linking import link_span
 
 if TYPE_CHECKING:
     from resolvekit.core.api.resolver import Resolver

@@ -113,7 +113,7 @@ result.dropped_spans
 # [('and', 'code_case_mismatch'), ('in', 'deny_list')]
 ```
 
-The `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold` (matched but confidence under the abstain floor), `deny_list` (a common word, or an [organization name typed as the ordinary word](#organization-names-that-are-ordinary-words)), `code_case_mismatch` (code-channel candidate rejected for wrong case), `continent_excluded` (a continent or a union such as the European Union), `lookup_failed` (a timeout or store error ended the lookup), `matcher_failed` (your own function failed), or `spelling_unconfirmed` (with `correct_spelling=True`, `resolve()` did not lead to the corrected country).
+The `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold` (matched but confidence under the abstain floor), `deny_list` (a common word, or an [organization name typed as the ordinary word](#organization-names-that-are-ordinary-words)), `code_case_mismatch` (code-channel candidate rejected for wrong case), `continent_excluded` (a continent or a union such as the European Union), `lookup_failed` (a timeout or store error ended the lookup, or came before it), `matcher_failed` (your own function failed), or `spelling_unconfirmed` (with `correct_spelling=True`, `resolve()` did not lead to the corrected country).
 
 ## Organization names that are ordinary words
 
@@ -216,7 +216,7 @@ The longer name must be one that parsing searches for. A search limited to count
 
 ## Limit the time spent
 
-`timeout=` sets a budget in seconds for one `parse()` call, or for the whole column in `parse_bulk()`. Mentions linked before the deadline are kept. Check `timed_out` before treating a missing mention as absent:
+`timeout=` sets a budget in seconds for one `parse()` call, or for the whole column in `parse_bulk()`. Mentions linked before the deadline are kept. Mentions that were found but not linked in time are in `dropped_spans` with the reason `lookup_failed`. Check `timed_out` before treating a missing mention as absent:
 
 ```python
 import resolvekit as rk
