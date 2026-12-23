@@ -65,7 +65,7 @@ class ParsedEntity:
         entity_type: Entity type of the link (e.g. ``"geo.country"``), or None.
         pack_id: Pack that produced the link (e.g. ``"geo"``), or None.
         status: RESOLVED / AMBIGUOUS / NO_MATCH (NIL).
-        confidence: Calibrated confidence for emitted entities; near-miss float
+        confidence: Confidence score for emitted entities; near-miss float
             for NIL spans; None only for a NIL span the engine scored nothing for.
         resolution: Full ResolutionResult (candidates, provenance, ``.explain()``).
         row_idx: Row index for ``parse_bulk`` rows; None for single-text ``parse()``.

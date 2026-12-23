@@ -70,7 +70,7 @@ Resolve a text string or code against all loaded modules.
 
 ```python
 >>> rk.resolve("Germany")
-ResolutionResult(status='resolved', entity_id='country/DEU', confidence=≈0.91, pack_id='geo')
+ResolutionResult(status='resolved', entity_id='country/DEU', confidence=≈0.95, pack_id='geo')
 ```
 
 **Example — pivot**
@@ -664,9 +664,9 @@ result = rk.parse("The summit in Nairobi gathered leaders from Kenya, Uganda and
 for e in result:
     if e.entity_id:
         print(f"{e.surface!r} [{e.start}:{e.end}] -> {e.entity_id} ({e.entity_type}) {e.confidence:.2f}")
-# 'Kenya' [44:49] -> country/KEN (geo.country) 0.91
-# 'Uganda' [51:57] -> country/UGA (geo.country) 0.91
-# 'the United States' [62:79] -> country/USA (geo.country) 0.91
+# 'Kenya' [44:49] -> country/KEN (geo.country) 0.94
+# 'Uganda' [51:57] -> country/UGA (geo.country) 0.94
+# 'the United States' [62:79] -> country/USA (geo.country) 0.96
 
 # Nairobi is NOT detected on a fresh install — cities are a remote pack, not bundled.
 [(d.surface, d.reason) for d in result.dropped_spans]   # e.g. [('and', 'code_case_mismatch'), ('in', 'deny_list')]
@@ -783,7 +783,7 @@ Frozen Pydantic model. Returned by `resolve()` (when `to` is not set) and by the
 >>> r.entity_id
 'country/USA'
 >>> r.confidence
-≈0.91
+≈0.96
 >>> r.is_resolved
 True
 >>> r.reasons
@@ -1015,8 +1015,8 @@ BulkResult(total=3, resolved=2, no_match=1, ambiguous=0, error=0, kind='pandas')
 ResolutionSummary(total=3, resolved=2, ambiguous=0, no_match=1, error=0)
 >>> br.unnest()[["status", "entity_id", "confidence"]]
      status    entity_id  confidence
-0  resolved  country/DEU       ≈0.91
-1  resolved  country/FRA       ≈0.91
+0  resolved  country/DEU       ≈0.95
+1  resolved  country/FRA       ≈0.96
 2  no_match         None         NaN
 ```
 

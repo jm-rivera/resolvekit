@@ -38,6 +38,7 @@ from resolvekit.core.api.query.context import (
 from resolvekit.core.api.query.match_policy import MatchPolicy
 from resolvekit.core.errors import (
     CrosswalkError,
+    OutputMissingError,
     ResolutionError,
     UnknownCodeSystemError,
     _resolution_error,
@@ -190,12 +191,10 @@ def _pivot_result(
     raises ``OutputMissingError`` on the first wholly-missing entity; the
     exception propagates out, aborting the batch.
 
-    On the **explicit-to path** (``spec is None``), calls ``dispatch_pivot``
-    with selective ``UnknownCodeSystemError`` handling — a typo'd code system
-    still surfaces loudly (every row would silently return None otherwise).
-    When ``to`` is a *known* code system but this entity simply lacks it,
-    ``on_missing`` governs the outcome: ``"auto"`` / ``"null"`` → ``None``;
-    ``"raise"`` re-raises.  Per-entity misses on non-code pivots return None.
+    On the **explicit-to path** (``spec is None``), a code system that no pack has
+    raises ``UnknownCodeSystemError``. When the entity lacks a valid output,
+    ``on_missing="raise"`` raises ``OutputMissingError``, and ``"auto"`` and
+    ``"null"`` return None.
     """
     if result.status != ResolutionStatus.RESOLVED or result.entity is None:
         return None
@@ -206,18 +205,18 @@ def _pivot_result(
         return apply_output(result.entity, spec, scalar=False)
 
     try:
-        return dispatch_pivot(result.entity, to)
+        value = dispatch_pivot(result.entity, to)
     except UnknownCodeSystemError:
-        # Distinguish a resolved-entity-lacking-a-code (output miss, governed by
-        # on_missing) from a genuine typo/unknown system (always raises loudly).
-        if (
-            isinstance(to, str)
-            and known_systems is not None
-            and to in known_systems
-            and on_missing != "raise"
-        ):
-            return None  # known system, this entity just lacks it
-        raise  # genuine typo or unknown system: surface loudly
+        if known_systems is None or to not in known_systems:
+            raise
+        value = None
+    if value is None and on_missing == "raise":
+        raise OutputMissingError(
+            entity_id=result.entity.entity_id,
+            requested=to,
+            available_codes=sorted(result.entity.codes_dict),
+        )
+    return value
 
 
 def _crosswalk_results(
@@ -628,7 +627,7 @@ def _bulk_dispatch(
             # stacklevel=4 points at Resolver.bulk for the direct path;
             # the module-level resolvekit.bulk convenience adds one more frame.
             warnings.warn(
-                f"default output {chain_repr!r}: {n_missing} resolved value(s) "
+                f"output {chain_repr!r}: {n_missing} resolved value(s) "
                 f"had no output (column wholly empty among resolved rows)",
                 UserWarning,
                 stacklevel=4,

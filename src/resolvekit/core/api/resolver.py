@@ -2740,7 +2740,7 @@ class Resolver:
             to: Output pivot applied to each RESOLVED entity (e.g. ``"iso3"``).
                 NIL spans get ``output=None``.  Does not collapse the result
                 to a list; use ``.to_dataframe()["to"]`` for the column form.
-            confidence_threshold: Minimum calibrated confidence to include a
+            confidence_threshold: Minimum confidence to include a
                 span.  ``None`` uses each pack's built-in threshold.
             include_nil: When ``True``, below-threshold detected spans are
                 surfaced with ``status=NO_MATCH``; when ``False`` they are
@@ -2898,7 +2898,7 @@ class Resolver:
             context: Resolution hints broadcast to every span in every row.
             to: Output pivot applied to each RESOLVED entity.  ``None`` means
                 no pivot; NIL spans always get ``output=None``.
-            confidence_threshold: Minimum calibrated confidence.  ``None`` uses
+            confidence_threshold: Minimum confidence.  ``None`` uses
                 each pack's built-in threshold.
             include_nil: Surface detected-but-below-threshold spans when ``True``.
             correct_spelling: Also find misspelt country names, such as

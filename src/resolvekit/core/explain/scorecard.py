@@ -103,7 +103,7 @@ class CandidateScorecard(BaseModel):
 
     Attributes:
         entity_id: Entity identifier
-        confidence: Calibrated confidence score (0-1)
+        confidence: Confidence score (0-1)
         rank: Ranking position (1-based)
         sources: How each source contributed
         constraints: Constraint check results

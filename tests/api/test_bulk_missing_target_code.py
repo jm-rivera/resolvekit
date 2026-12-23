@@ -15,12 +15,14 @@ a deterministic known-but-absent system for this entity.
 
 from __future__ import annotations
 
+from functools import partial
+
 import pytest
 
 from resolvekit import Resolver
 from resolvekit.core.api.bulk import _bulk_dispatch
 from resolvekit.core.api.output_spec import UNSET
-from resolvekit.core.errors import UnknownCodeSystemError
+from resolvekit.core.errors import OutputMissingError, UnknownCodeSystemError
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -105,11 +107,14 @@ def test_known_system_entity_lacks_it_explicit_null_returns_none(
     assert result == [None], f"Expected [None], got {result!r}"
 
 
-def test_known_system_entity_lacks_it_raise_raises(r_geo: Resolver) -> None:
-    """``on_missing='raise'`` re-raises ``UnknownCodeSystemError`` when the entity
-    lacks the code, even though it is a real (known) system."""
-    with pytest.raises(UnknownCodeSystemError):
-        _bulk(r_geo, ["European Union"], to="wikidata", on_missing="raise")
+@pytest.mark.parametrize("to", ["wikidata", "iso3", "flag", "name:xx", ["iso3"]])
+def test_output_that_the_entity_lacks_raises_on_request(r_geo: Resolver, to) -> None:
+    """``on_missing='raise'`` raises for every kind of output."""
+    bulk = partial(r_geo.bulk, values=["European Union"], to=to)
+    assert bulk(on_missing="null") == [None]
+    with pytest.raises(OutputMissingError) as raised:
+        bulk(on_missing="raise")
+    assert raised.value.entity_id == "EuropeanUnion"
 
 
 def test_known_system_present_on_other_entity_still_resolves(
