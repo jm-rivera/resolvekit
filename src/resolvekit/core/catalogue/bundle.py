@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 import contextlib
-import ctypes
 import errno
 import hashlib
 import os
 import shutil
 import stat
-import sys
 import tempfile
 from collections.abc import Sequence
 from contextlib import ExitStack
@@ -232,12 +230,15 @@ def _differences(
     return found
 
 
-def _publish_over_placeholder(source: Path, destination: Path) -> None:
+def _publish(source: Path, destination: Path) -> None:
     """Reserve the name with an empty directory, then rename over it.
 
     POSIX rename replaces a directory only while it is empty, so another
     writer's files are never lost. Readers may briefly see the placeholder.
     """
+    if os.name == "nt":
+        os.rename(source, destination)
+        return
     os.mkdir(destination)
     try:
         os.rename(source, destination)
@@ -245,31 +246,6 @@ def _publish_over_placeholder(source: Path, destination: Path) -> None:
         with contextlib.suppress(OSError):
             os.rmdir(destination)
         raise
-
-
-def _publish(source: Path, destination: Path) -> None:
-    """Publish a complete directory atomically without replacing an existing entry."""
-    if os.name == "nt":
-        os.rename(source, destination)
-        return
-    libc = ctypes.CDLL(None, use_errno=True)
-    raw_source, raw_destination = os.fsencode(source), os.fsencode(destination)
-    if sys.platform == "darwin":
-        result = libc.renamex_np(raw_source, raw_destination, 4)  # RENAME_EXCL
-    elif sys.platform == "linux" and hasattr(libc, "renameat2"):
-        result = libc.renameat2(
-            -100, raw_source, -100, raw_destination, 1
-        )  # RENAME_NOREPLACE
-    else:
-        _publish_over_placeholder(source, destination)
-        return
-    if result != 0:
-        error = ctypes.get_errno()
-        # Old kernels and network filesystems reject the exclusive flag.
-        if error in (errno.ENOTSUP, errno.EOPNOTSUPP, errno.EINVAL, errno.ENOSYS):
-            _publish_over_placeholder(source, destination)
-            return
-        raise OSError(error, os.strerror(error), destination)
 
 
 def export_bundle(snapshot: Snapshot, path: str | Path) -> Path:
