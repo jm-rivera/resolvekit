@@ -154,14 +154,26 @@ def test_a_failed_matcher_leaves_the_evidence_incomplete(register, matcher):
     dataset = Dataset(cases=[Case("KX-1", expected=A17), Case("KX-2", expected=A17)])
     with opened(matcher) as baseline, opened(matcher) as candidate:
         comparison = dataset.compare(baseline=baseline, candidate=candidate)
-    # The other arm reports the failure without asking again.
-    assert len(register.calls) == 1
+    assert len(register.calls) == 2
     for report in (comparison.baseline, comparison.candidate):
         for row in report.rows:
             assert row.passed is None
             assert row.observed.status is Status.ERROR
             assert row.observed.reasons == ("matcher_failed",)
             assert row.observed.matchers == ("register",)
+
+
+def test_a_failed_call_does_not_spoil_the_other_arm(register, matcher):
+    def fail_once(texts):
+        register.error = None if register.calls else ConnectionError("down")
+        return register(texts)
+
+    matcher = replace(matcher, function=fail_once)
+    dataset = Dataset(cases=[Case("KX-1", expected=A17), Case("KX-2", expected=A17)])
+    with opened(matcher) as baseline, opened(matcher) as candidate:
+        comparison = dataset.compare(baseline=baseline, candidate=candidate)
+    assert [row.passed for row in comparison.baseline.rows] == [None, None]
+    assert [row.passed for row in comparison.candidate.rows] == [True, True]
 
 
 def test_a_store_failure_is_reported_by_each_row(register, monkeypatch):

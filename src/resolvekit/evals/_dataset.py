@@ -221,8 +221,8 @@ class Dataset:
     ) -> Comparison:
         """Evaluate both arms with identical cases and pair results by ID.
 
-        A custom matcher is asked about each text once when both resolvers hold
-        the same ``Matcher`` object.
+        An answer of a custom matcher serves both arms when both resolvers hold
+        the same ``Matcher`` object. Texts whose call failed are asked again.
         """
         replies = SharedReplies()
         return Comparison.from_reports(
