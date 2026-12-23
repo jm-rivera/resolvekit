@@ -42,6 +42,12 @@ from resolvekit.core.util.normalization import fold_for_match
 logger = logging.getLogger(__name__)
 
 _BULK_CHUNK_SIZE = 500
+# Calls this small usually ask for one query's candidates, which later stages
+# read again. Larger ones would only push those out of the cache.
+_BULK_CACHED_MAX = 64
+_READ_CACHE_SIZE = 4096
+# Longer lookup values are rarely repeated and would only hold memory.
+_CACHED_VALUE_MAX_LENGTH = 256
 _MAX_SCOPED_FTS_WINDOW = 256
 # Above this many matching names, reading a suggestion pool's names by entity
 # costs less than walking the matches again.
@@ -83,6 +89,10 @@ def _chunked(lst: list[str], size: int) -> Generator[list[str], None, None]:
     """Yield successive chunks of the given size."""
     for i in range(0, len(lst), size):
         yield lst[i : i + size]
+
+
+def _empty_entity_slot(_entity_id: str) -> list[EntityRecord | None]:
+    return []
 
 
 def _group_rows_by_entity(
@@ -219,6 +229,7 @@ class SQLiteEntityStore(EntityStore):
         self._tuning = tuning if tuning is not None else SQLiteTuning()
         self._snapshot = snapshot
         self._snapshot_code_systems: frozenset[str] | None = None
+        self._bulk_reads_in_id_order = False
 
         self._pool_size = self._tuning.pool_size
         self._open_read_only = snapshot is not None
@@ -245,14 +256,27 @@ class SQLiteEntityStore(EntityStore):
                 else "NULL"
             )
             if snapshot is not None:
+                with self._connection() as conn:
+                    self._bulk_reads_in_id_order = self._seeks_entities_by_id(conn)
                 snapshot.assert_unchanged()
         except BaseException:
             self._pool.close()
             raise
 
-        # Per-instance LRU cache for get_entity lookups
-        self._get_entity_cached = functools.lru_cache(maxsize=4096)(
-            self._get_entity_uncached
+        # Each entity's slot is empty until a read fills it, which lets one bulk
+        # query fill many. lru_cache holds no lock that a fork could leave locked.
+        self._entity_slot = functools.lru_cache(maxsize=_READ_CACHE_SIZE)(
+            _empty_entity_slot
+        )
+        # Only a snapshot's rows are known not to change, so only it uses these.
+        self._cached_name_owners = functools.lru_cache(maxsize=_READ_CACHE_SIZE)(
+            self._read_name_owners
+        )
+        self._cached_code_owners = functools.lru_cache(maxsize=_READ_CACHE_SIZE)(
+            self._read_code_owners
+        )
+        self._cached_code_owners_any = functools.lru_cache(maxsize=_READ_CACHE_SIZE)(
+            self._read_code_owners_any
         )
 
         # Where the rows came from: see mark_shipped().
@@ -525,10 +549,11 @@ class SQLiteEntityStore(EntityStore):
                     yield row[0], row[1], row[2], row[3]
 
     def get_entity(self, entity_id: str) -> EntityRecord | None:
-        record = self._get_entity_cached(entity_id)
-        if record is None:
-            return None
-        return record._detached()
+        slot = self._entity_slot(entity_id)
+        if not slot:
+            slot.append(self._get_entity_uncached(entity_id))
+        record = slot[0]
+        return None if record is None else record._detached()
 
     def _get_entity_uncached(self, entity_id: str) -> EntityRecord | None:
         with self._connection() as conn:
@@ -606,23 +631,50 @@ class SQLiteEntityStore(EntityStore):
                 attributes=attrs,
             )
 
+    def _caches_value(self, value: str) -> bool:
+        """Return whether a lookup of *value* may be answered from a cache.
+
+        Raises:
+            RuntimeError: The store is closed, so a cached answer must not hide it.
+        """
+        if self._snapshot is None or len(value) > _CACHED_VALUE_MAX_LENGTH:
+            return False
+        self._require_open()
+        return True
+
+    def _require_open(self) -> None:
+        if self._pool._closed:
+            raise RuntimeError("SQLiteEntityStore has been closed")
+
     def lookup_code(self, system: str, value_norm: str) -> list[str]:
+        cached = self._caches_value(value_norm)
+        read = self._cached_code_owners if cached else self._read_code_owners
+        return list(read(system, value_norm))
+
+    def _read_code_owners(self, system: str, value_norm: str) -> tuple[str, ...]:
+        # Kept apart from lookup_code_any's rows: older databases have no index
+        # on value_norm alone.
         with self._connection() as conn:
             rows = conn.execute(
                 "SELECT entity_id FROM codes WHERE system = ? AND value_norm = ?"
                 " ORDER BY entity_id",
                 (system, value_norm),
             ).fetchall()
-            return [r["entity_id"] for r in rows]
+            return tuple(r["entity_id"] for r in rows)
 
     def lookup_code_any(self, value_norm: str) -> list[tuple[str, str]]:
+        cached = self._caches_value(value_norm)
+        read = self._cached_code_owners_any if cached else self._read_code_owners_any
+        return list(read(value_norm))
+
+    def _read_code_owners_any(self, value_norm: str) -> tuple[tuple[str, str], ...]:
         with self._connection() as conn:
             rows = conn.execute(
                 "SELECT entity_id, system FROM codes WHERE value_norm = ?"
                 " ORDER BY entity_id, system",
                 (value_norm,),
             ).fetchall()
-            return [(r["entity_id"], r["system"]) for r in rows]
+            return tuple((r["entity_id"], r["system"]) for r in rows)
 
     def _iter_code_entity_ids(self, system: str) -> Generator[str, None, None]:
         """Yield owners for a system while the store's read lease is held."""
@@ -701,21 +753,26 @@ class SQLiteEntityStore(EntityStore):
     def lookup_name_exact(
         self, value_norm: str, name_kinds: set[str] | None = None
     ) -> list[str]:
+        cached = self._caches_value(value_norm)
+        read = self._cached_name_owners if cached else self._read_name_owners
+        owners = read(value_norm)
+        return list(
+            dict.fromkeys(
+                entity_id
+                for entity_id, kind in owners
+                if not name_kinds or kind in name_kinds
+            )
+        )
+
+    def _read_name_owners(self, value_norm: str) -> tuple[tuple[str, str], ...]:
+        """Return ``(entity_id, name_kind)`` for each owner, by entity ID."""
         with self._connection() as conn:
-            if name_kinds:
-                placeholders = ",".join("?" * len(name_kinds))
-                rows = conn.execute(
-                    f"SELECT DISTINCT entity_id FROM names WHERE value_norm = ? AND name_kind IN ({placeholders})"
-                    " ORDER BY entity_id",
-                    (value_norm, *name_kinds),
-                ).fetchall()
-            else:
-                rows = conn.execute(
-                    "SELECT DISTINCT entity_id FROM names WHERE value_norm = ?"
-                    " ORDER BY entity_id",
-                    (value_norm,),
-                ).fetchall()
-            return [r["entity_id"] for r in rows]
+            rows = conn.execute(
+                "SELECT DISTINCT entity_id, name_kind FROM names WHERE value_norm = ?"
+                " ORDER BY entity_id",
+                (value_norm,),
+            ).fetchall()
+            return tuple((r["entity_id"], r["name_kind"]) for r in rows)
 
     def _execute_fts_query(
         self,
@@ -833,10 +890,44 @@ class SQLiteEntityStore(EntityStore):
     ) -> list[tuple[str, float, int]]:
         return self.search_fulltext(query_norm, limit=limit, _eligible_ids=eligible_ids)
 
+    @staticmethod
+    def _seeks_entities_by_id(conn: sqlite3.Connection) -> bool:
+        """Return whether a small bulk read yields entities in ID order.
+
+        An index seek does. A database without an index on ``entity_id`` is
+        scanned, and yields them in the order they were written.
+        """
+        placeholders = ",".join("?" * _BULK_CACHED_MAX)
+        plan = conn.execute(
+            "EXPLAIN QUERY PLAN"
+            f" SELECT * FROM entities WHERE entity_id IN ({placeholders})",
+            ("",) * _BULK_CACHED_MAX,
+        )
+        return all(
+            row[3].startswith("SEARCH ") and "(entity_id=?)" in row[3] for row in plan
+        )
+
     def bulk_get_entities(self, entity_ids: list[str]) -> dict[str, EntityRecord]:
         if not entity_ids:
             return {}
+        if not self._bulk_reads_in_id_order or len(entity_ids) > _BULK_CACHED_MAX:
+            return self._read_entities(entity_ids)
 
+        self._require_open()
+        # Callers see the order an uncached read returns.
+        slots = {eid: self._entity_slot(eid) for eid in sorted(set(entity_ids))}
+        missing = [eid for eid, slot in slots.items() if not slot]
+        if missing:
+            found = self._read_entities(missing)
+            for eid in missing:
+                slots[eid].append(found.get(eid))
+        return {
+            eid: record._detached()
+            for eid, slot in slots.items()
+            if (record := slot[0]) is not None
+        }
+
+    def _read_entities(self, entity_ids: list[str]) -> dict[str, EntityRecord]:
         result: dict[str, EntityRecord] = {}
 
         with self._connection() as conn:

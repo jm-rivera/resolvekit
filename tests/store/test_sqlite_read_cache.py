@@ -1,0 +1,234 @@
+"""Cached store reads return exactly what the database returns."""
+
+import random
+import sqlite3
+from collections.abc import Iterator
+from contextlib import closing
+from pathlib import Path
+
+import pytest
+
+import resolvekit
+from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
+from resolvekit.core.store import sqlite as sqlite_store
+from resolvekit.core.store.sqlite import SQLiteEntityStore
+from resolvekit.shared.build.schema import SCHEMA_SQL
+
+_BUNDLED = sorted(
+    (Path(resolvekit.__file__).parent / "_data").glob("*/*/entities.sqlite")
+)
+
+
+def _open(path: Path) -> SQLiteEntityStore:
+    return SQLiteEntityStore(path, snapshot=SQLiteSnapshot.capture(path))
+
+
+def _count_statements(store: SQLiteEntityStore) -> list[str]:
+    statements: list[str] = []
+    for conn in store._pool._live:
+        conn.set_trace_callback(statements.append)
+    return statements
+
+
+def _bundled_id(path: Path) -> str:
+    return "/".join(path.parts[-3:-1])
+
+
+@pytest.fixture(params=_BUNDLED, ids=_bundled_id)
+def bundled(request: pytest.FixtureRequest) -> Iterator[SQLiteEntityStore]:
+    with closing(_open(request.param)) as store:
+        yield store
+
+
+@pytest.fixture
+def database(tmp_path: Path) -> Path:
+    path = tmp_path / "entities.sqlite"
+    with closing(sqlite3.connect(path)) as conn:
+        conn.executescript(SCHEMA_SQL)
+        # Written out of ID order, so an order taken from storage is visible.
+        for entity_id in ("c", "a", "b"):
+            conn.execute(
+                "INSERT INTO entities VALUES (?, 'geo.country', ?, ?, NULL, NULL, ?)",
+                (entity_id, entity_id.upper(), entity_id, '{"k": 1}'),
+            )
+            conn.executemany(
+                "INSERT INTO names (entity_id, name_kind, value, value_norm)"
+                " VALUES (?, ?, 'Shared', 'shared')",
+                [(entity_id, "alias"), (entity_id, "canonical")],
+            )
+            conn.execute(
+                "INSERT INTO codes VALUES (?, 'iso2', 'XX', 'xx')", (entity_id,)
+            )
+        conn.commit()
+    return path
+
+
+@pytest.fixture
+def snapshot_store(database: Path) -> Iterator[SQLiteEntityStore]:
+    with closing(_open(database)) as store:
+        yield store
+
+
+def test_bundled_databases_are_found() -> None:
+    assert _BUNDLED
+
+
+def test_single_and_bulk_reads_agree(bundled: SQLiteEntityStore) -> None:
+    ids = sorted(bundled.all_entity_ids())
+    records = bundled._read_entities(ids)
+    for entity_id in ids:
+        assert bundled._get_entity_uncached(entity_id) == records[entity_id]
+
+
+def test_bulk_reads_keep_database_order(bundled: SQLiteEntityStore) -> None:
+    rng = random.Random(7)
+    ids = sorted(bundled.all_entity_ids())
+    # Few enough distinct IDs that calls mix hits, misses, and repeats.
+    pool = [*rng.sample(ids, min(len(ids), 150)), "missing/a", "missing/b"]
+    assert bundled._bulk_reads_in_id_order
+    for _ in range(80):
+        asked = rng.choices(pool, k=rng.randint(1, sqlite_store._BULK_CACHED_MAX + 4))
+        expected = bundled._read_entities(asked)
+        assert list(bundled.bulk_get_entities(asked).items()) == list(expected.items())
+
+
+def test_name_lookups_match_the_original_query(bundled: SQLiteEntityStore) -> None:
+    rng = random.Random(7)
+    with bundled._connection() as conn:
+        rows = conn.execute("SELECT DISTINCT value_norm FROM names").fetchall()
+        kinds = [row[0] for row in conn.execute("SELECT DISTINCT name_kind FROM names")]
+        shared = conn.execute(
+            "SELECT value_norm FROM names GROUP BY value_norm"
+            " HAVING COUNT(DISTINCT entity_id) > 1 OR COUNT(DISTINCT name_kind) > 1"
+        ).fetchall()
+    values = sorted(row[0] for row in rows)
+    values = rng.sample(values, min(len(values), 300)) + [row[0] for row in shared]
+    choices = [None, set(), *({kind} for kind in kinds), set(kinds[:2]), {"absent"}]
+    for value in [*values, "no such name", "\N{LATIN SMALL LETTER E WITH ACUTE}"]:
+        for name_kinds in choices:
+            clause = ""
+            if name_kinds:
+                clause = f" AND name_kind IN ({','.join('?' * len(name_kinds))})"
+            with bundled._connection() as conn:
+                expected = conn.execute(
+                    "SELECT DISTINCT entity_id FROM names WHERE value_norm = ?"
+                    f"{clause} ORDER BY entity_id",
+                    (value, *(name_kinds or ())),
+                ).fetchall()
+            assert bundled.lookup_name_exact(value, name_kinds) == [
+                row[0] for row in expected
+            ]
+
+
+def test_code_lookups_match_the_original_query(bundled: SQLiteEntityStore) -> None:
+    with bundled._connection() as conn:
+        rows = conn.execute(
+            "SELECT system, value_norm, entity_id FROM codes"
+            " ORDER BY value_norm, entity_id, system"
+        ).fetchall()
+    by_value: dict[str, list[tuple[str, str]]] = {}
+    for system, value, entity_id in rows:
+        by_value.setdefault(value, []).append((entity_id, system))
+    for value, owners in random.Random(7).sample(
+        sorted(by_value.items()), min(len(by_value), 500)
+    ):
+        for _ in range(2):
+            assert bundled.lookup_code_any(value) == owners
+            for system in {system for _, system in owners}:
+                assert bundled.lookup_code(system, value) == [
+                    entity_id for entity_id, owner in owners if owner == system
+                ]
+
+
+def test_only_missing_entities_are_queried(snapshot_store: SQLiteEntityStore) -> None:
+    snapshot_store.get_entity("a")
+    statements = _count_statements(snapshot_store)
+    assert list(snapshot_store.bulk_get_entities(["c", "a", "gone"])) == ["a", "c"]
+    assert len(statements) == 4
+    assert not any("'a'" in statement for statement in statements)
+
+    statements.clear()
+    assert list(snapshot_store.bulk_get_entities(["gone", "c", "a"])) == ["a", "c"]
+    assert snapshot_store.get_entity("c") is not None
+    assert snapshot_store.get_entity("gone") is None
+    assert statements == []
+
+
+def test_repeated_lookups_run_one_statement(snapshot_store: SQLiteEntityStore) -> None:
+    statements = _count_statements(snapshot_store)
+    for name_kinds in (None, {"alias"}, {"canonical", "alias"}):
+        assert snapshot_store.lookup_name_exact("shared", name_kinds) == ["a", "b", "c"]
+    assert len(statements) == 1
+
+
+def test_callers_own_the_results(snapshot_store: SQLiteEntityStore) -> None:
+    for _ in range(2):
+        record = snapshot_store.bulk_get_entities(["a"])["a"]
+        assert len(record.names) == 2
+        assert record.attributes == {"k": 1}
+        record.names.clear()
+        record.attributes.clear()
+
+        names = snapshot_store.lookup_name_exact("shared")
+        codes = snapshot_store.lookup_code("iso2", "xx")
+        pairs = snapshot_store.lookup_code_any("xx")
+        assert (
+            names == codes == [entity_id for entity_id, _ in pairs] == ["a", "b", "c"]
+        )
+        names.clear()
+        codes.clear()
+        pairs.clear()
+
+
+def test_closed_store_does_not_answer_from_its_caches(database: Path) -> None:
+    store = _open(database)
+    reads = (
+        lambda: store.bulk_get_entities(["a"]),
+        lambda: store.lookup_name_exact("shared"),
+        lambda: store.lookup_code("iso2", "xx"),
+        lambda: store.lookup_code_any("xx"),
+    )
+    for read in reads:
+        assert read()
+    store.close()
+    for read in reads:
+        with pytest.raises(RuntimeError, match="closed"):
+            read()
+
+
+def test_long_values_are_not_retained(snapshot_store: SQLiteEntityStore) -> None:
+    value = "x" * (sqlite_store._CACHED_VALUE_MAX_LENGTH + 1)
+    assert snapshot_store.lookup_name_exact(value) == []
+    assert snapshot_store._cached_name_owners.cache_info().currsize == 0
+
+
+def test_unindexed_entities_keep_storage_order(database: Path) -> None:
+    with closing(sqlite3.connect(database)) as conn:
+        conn.executescript(
+            "CREATE TABLE plain AS SELECT * FROM entities;"
+            "DROP TABLE entities; ALTER TABLE plain RENAME TO entities;"
+        )
+    with closing(_open(database)) as store:
+        for _ in range(2):
+            assert list(store.bulk_get_entities(["a", "b", "c"])) == ["c", "a", "b"]
+
+
+def test_writable_store_sees_new_rows(database: Path) -> None:
+    with closing(SQLiteEntityStore(database)) as store:
+        assert store.lookup_name_exact("new") == []
+        assert store.lookup_code("iso2", "nw") == store.lookup_code_any("nw") == []
+        assert store.bulk_get_entities(["a"])["a"].canonical_name == "A"
+        with store._connection() as conn:
+            conn.execute(
+                "INSERT INTO names (entity_id, name_kind, value, value_norm)"
+                " VALUES ('a', 'alias', 'New', 'new')"
+            )
+            conn.execute("UPDATE codes SET value_norm = 'nw' WHERE entity_id = 'a'")
+            conn.execute(
+                "UPDATE entities SET canonical_name = 'New' WHERE entity_id = 'a'"
+            )
+            conn.commit()
+        assert store.lookup_name_exact("new") == ["a"]
+        assert store.lookup_code("iso2", "nw") == ["a"]
+        assert store.lookup_code_any("nw") == [("a", "iso2")]
+        assert store.bulk_get_entities(["a"])["a"].canonical_name == "New"
