@@ -4,8 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from resolvekit.core.catalogue.identity import fingerprint
-from resolvekit.core.catalogue.snapshot import Snapshot
+from resolvekit._lazy import lazy_exports
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -13,6 +12,25 @@ if TYPE_CHECKING:
 
     from resolvekit.capabilities import SourceCapability
     from resolvekit.core.api.resolver import Resolver
+    from resolvekit.core.catalogue.identity import fingerprint
+    from resolvekit.core.catalogue.snapshot import Snapshot
+else:
+    __getattr__, __dir__ = lazy_exports(
+        __name__,
+        {
+            "resolvekit.core.catalogue.identity": ["fingerprint"],
+            "resolvekit.core.catalogue.snapshot": ["Snapshot"],
+        },
+        submodules=[
+            "identity",
+            "inputs",
+            "opening",
+            "options",
+            "retained",
+            "selection",
+            "snapshot",
+        ],
+    )
 
 __all__ = ["Snapshot", "fingerprint", "open_bundle"]
 

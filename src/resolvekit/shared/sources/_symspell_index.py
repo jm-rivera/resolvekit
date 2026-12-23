@@ -7,7 +7,9 @@ selection rules then run over the few that are left.
 This module imports symspellpy, so load it only when an index is built.
 """
 
+import threading
 from collections import defaultdict
+from collections.abc import Callable, Iterable
 from itertools import combinations
 from pathlib import Path
 from re import Pattern
@@ -22,8 +24,15 @@ from symspellpy.suggest_item import SuggestItem
 # Entries kept per cache. A full cache is emptied.
 _CACHE_MAX = 8192
 
+# Lookups to answer by scanning the words before one of them builds the buckets.
+# Together they cost about as much as the build.
+_MAX_SCANS = 256
+
 # The term, distance and count of a SuggestItem, which callers may change.
 type _Match = tuple[str, int, int]
+
+# The length of a delete, the delete, and the words that have it.
+type _Bucket = tuple[int, str, list[str]]
 
 
 def _deletes_of(prefix: str, depth: int) -> dict[str, None]:
@@ -50,13 +59,55 @@ class SymSpellIndex(SymSpell):
     prefix. Those deletes share one list, which makes the index smaller and faster to
     build. ``deletes`` has the same contents as in symspellpy, but only the methods
     here may change it.
+
+    ``defer_buckets`` makes a new index usable as soon as its words are loaded. Until
+    ``build_buckets`` has run, a lookup compares the query with every word of a
+    similar length, which gives the same results.
     """
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self._has_shared_buckets = False
+        # Whether the words are not in _deletes yet. Lookups then leave it alone.
+        self._deferred = False
+        self._scans = 0
+        # The words of each length by position, for scans.
+        self._words_by_length: dict[int, dict[int, str]] | None = None
+        self._build_lock = threading.RLock()
         self.forget_prefixes()
         self._forget_results()
+
+    def defer_buckets(self) -> None:
+        """Only record the words added from now on, until ``build_buckets``."""
+        if self._words or self._count_threshold != 1:
+            raise ValueError("Only an empty index with the default threshold can defer")
+        self._deferred = True
+
+    def build_buckets(
+        self, pace: Callable[[Iterable[str]], Iterable[str]] = iter
+    ) -> None:
+        """Index the words recorded since ``defer_buckets``, if any.
+
+        Lookups on other threads go on meanwhile. *pace* may pause between words.
+        """
+        if not self._deferred:
+            return
+        with self._build_lock:
+            if not self._deferred:
+                return
+            # An earlier build may have stopped partway.
+            self._deletes = defaultdict(list)
+            self._has_shared_buckets = False
+            self.forget_prefixes()
+            for word in pace(self._words):
+                self._index_word(word)
+            self.forget_prefixes()
+            self._deferred = False
+            self._words_by_length = None
+
+    def reset_after_fork(self) -> None:
+        """Free the lock if another thread was building when the process forked."""
+        self._build_lock = threading.RLock()
 
     def _forget_results(self) -> None:
         """Start new caches, after every change to the index.
@@ -64,6 +115,7 @@ class SymSpellIndex(SymSpell):
         A lookup keeps the cache it started with, so one that overlaps the change
         cannot store an outdated result in the new cache.
         """
+        self._words_by_length = None
         self._matches: dict[tuple[str, int, int], tuple[_Match, ...]] = {}
         self._corrections: dict[tuple[str, int], _Match] = {}
 
@@ -94,10 +146,17 @@ class SymSpellIndex(SymSpell):
             self._forget_results()
             return created
 
-        if self._has_shared_buckets and not self._prefix_buckets:
+        if not self._deferred and self._has_shared_buckets and not self._prefix_buckets:
             self._unshare_buckets()
         self._words[key] = count
         self._max_length = max(self._max_length, len(key))
+        if not self._deferred:
+            self._index_word(key)
+        self._forget_results()
+        return True
+
+    def _index_word(self, key: str) -> None:
+        """Add *key* to the bucket of each of its deletes."""
         prefix = key[: self._prefix_length]
         buckets = self._prefix_buckets.get(prefix)
         if buckets is None:
@@ -105,8 +164,6 @@ class SymSpellIndex(SymSpell):
         else:
             for bucket in buckets:
                 bucket.append(key)
-        self._forget_results()
-        return True
 
     def _add_prefix(self, prefix: str, key: str) -> None:
         """Index *key*, the first word seen with *prefix*."""
@@ -135,6 +192,7 @@ class SymSpellIndex(SymSpell):
 
     @override
     def delete_dictionary_entry(self, key: str) -> bool:
+        self.build_buckets()
         self._unshare_buckets()
         deleted = super().delete_dictionary_entry(key)
         self._forget_results()
@@ -156,9 +214,20 @@ class SymSpellIndex(SymSpell):
             self._forget_results()
 
     @override
+    def save_pickle(
+        self,
+        filename: Path | None = None,
+        compressed: bool = True,
+        to_bytes: bool = False,
+    ) -> bytes | None:
+        self.build_buckets()
+        return super().save_pickle(filename, compressed, to_bytes)
+
+    @override
     def load_pickle(
         self, data: bytes | Path, compressed: bool = True, from_bytes: bool = False
     ) -> bool:
+        self.build_buckets()
         try:
             return super().load_pickle(data, compressed, from_bytes)
         finally:
@@ -185,6 +254,7 @@ class SymSpellIndex(SymSpell):
             or transfer_casing
             or not 0 <= max_edit_distance <= limit
         ):
+            self.build_buckets()
             return super().lookup(
                 phrase,
                 verbosity,
@@ -232,23 +302,11 @@ class SymSpellIndex(SymSpell):
         prefix_length = self._prefix_length
         prefix = phrase[:prefix_length]
         prefix_len = len(prefix)
-        # Read with get(): _deletes is a defaultdict, which [] would add to.
-        find_bucket = self._deletes.get
-        buckets = [
-            (len(delete), delete, bucket)
-            for delete in _deletes_of(prefix, max_distance)
-            if (bucket := find_bucket(delete))
-        ]
-        near = {
-            word
-            for word, _, _ in process.extract(
-                phrase,
-                set().union(*[bucket for _, _, bucket in buckets]),
-                scorer=OSA.distance,
-                score_cutoff=max_distance,
-                limit=None,
-            )
-        }
+        deletes = _deletes_of(prefix, max_distance)
+        if self._deferred and self._may_scan():
+            near, buckets = self._scan(phrase, deletes, max_distance)
+        else:
+            near, buckets = self._read_buckets(phrase, deletes, max_distance)
         near.discard(phrase)
 
         # From here on this is symspellpy's loop, over the near words only. The words
@@ -298,6 +356,75 @@ class SymSpellIndex(SymSpell):
             matches.sort(key=lambda match: (match[1], -match[2]))
         return matches
 
+    def _may_scan(self) -> bool:
+        """Count a scan. After many, build the buckets unless a thread already is."""
+        self._scans += 1
+        if self._scans > _MAX_SCANS and self._build_lock.acquire(blocking=False):
+            try:
+                self.build_buckets()
+            finally:
+                self._build_lock.release()
+        return self._deferred
+
+    def _read_buckets(
+        self, phrase: str, deletes: Iterable[str], max_distance: int
+    ) -> tuple[set[str], list[_Bucket]]:
+        """Return the words near *phrase* and the buckets that may have them."""
+        # Read with get(): _deletes is a defaultdict, which [] would add to.
+        find_bucket = self._deletes.get
+        buckets = [
+            (len(delete), delete, bucket)
+            for delete in deletes
+            if (bucket := find_bucket(delete))
+        ]
+        near = {
+            word
+            for word, _, _ in process.extract(
+                phrase,
+                set().union(*[bucket for _, _, bucket in buckets]),
+                scorer=OSA.distance,
+                score_cutoff=max_distance,
+                limit=None,
+            )
+        }
+        return near, buckets
+
+    def _scan(
+        self, phrase: str, deletes: Iterable[str], max_distance: int
+    ) -> tuple[set[str], list[_Bucket]]:
+        """Return what ``_read_buckets`` does, with only the near words in buckets."""
+        by_length = self._words_by_length
+        if by_length is None:
+            by_length = {}
+            for position, word in enumerate(list(self._words)):
+                by_length.setdefault(len(word), {})[position] = word
+            self._words_by_length = by_length
+        found: list[tuple[int, str]] = []
+        for length in range(len(phrase) - max_distance, len(phrase) + max_distance + 1):
+            if words := by_length.get(length):
+                found += [
+                    (position, words[position])
+                    for _, _, position in process.extract(
+                        phrase,
+                        words,
+                        scorer=OSA.distance,
+                        score_cutoff=max_distance,
+                        limit=None,
+                    )
+                ]
+        # Buckets list their words in the order in which these were added.
+        near = [word for _, word in sorted(found)]
+        depth = max(self._max_dictionary_edit_distance, 1)
+        near_deletes = [
+            (word, _deletes_of(word[: self._prefix_length], depth)) for word in near
+        ]
+        buckets = [
+            (len(delete), delete, bucket)
+            for delete in deletes
+            if (bucket := [word for word, of in near_deletes if delete in of])
+        ]
+        return set(near), buckets
+
     @override
     def lookup_compound(
         self,
@@ -315,6 +442,7 @@ class SymSpellIndex(SymSpell):
             or ignore_term_with_digits
             or not 0 <= max_edit_distance <= self._max_dictionary_edit_distance
         ):
+            self.build_buckets()
             return super().lookup_compound(
                 phrase,
                 max_edit_distance,

@@ -16,6 +16,7 @@ import uuid
 import warnings
 import weakref
 from collections.abc import Callable, Generator, Iterable, Iterator
+from functools import partial
 from importlib import import_module
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _pkg_version
@@ -25,7 +26,7 @@ from typing import Any, cast
 from rapidfuzz.distance import OSA
 
 from resolvekit.core._retrieval_health import record_retrieval_failure
-from resolvekit.core._warmup import in_background_warmup
+from resolvekit.core._warmup import in_background_warmup, run_after_warmup
 from resolvekit.core.catalogue.inputs import observed_artifact
 from resolvekit.core.config import get_cache_dir
 from resolvekit.core.datapack import ArtifactFile
@@ -75,6 +76,13 @@ _STALE_TMP_AGE_SECONDS = 3600.0
 # lasts. Pauses shorter than the work between them would leave threads mostly waiting.
 _PACE_SECONDS = 0.001
 
+# Queries can use an index of at most this many names before its buckets are built,
+# because comparing them all takes well under a millisecond.
+_SCAN_MAX_NAMES = 20_000
+
+# How long the background build of such buckets pauses. No query waits for them.
+_BUCKET_PAUSE_SECONDS = 0.004
+
 # Live sources needing their build lock re-initialized in a forked child.
 _LIVE_SOURCES: "weakref.WeakSet[SymSpellSource]" = weakref.WeakSet()
 
@@ -92,9 +100,12 @@ def _reset_sources_after_fork() -> None:
     for source in list(_LIVE_SOURCES):
         source._build_lock = threading.Lock()
         source._wanted = threading.Event()
+        source._buckets_wanted = threading.Event()
         if not source._built:
             source._build_attempted = False
             source._sym_spell = None
+        elif source._sym_spell is not None:
+            source._sym_spell.reset_after_fork()
 
 
 if hasattr(os, "register_at_fork"):
@@ -115,6 +126,23 @@ def _load_symspell_verbosity() -> Any | None:
         return import_module("symspellpy").Verbosity
     except ImportError:
         return None
+
+
+def _paced(
+    items: Iterable[str], *, wanted: threading.Event, pause: float
+) -> Iterator[str]:
+    """Yield *items*, pausing after each short stretch of work until *wanted* is set.
+
+    Indexing is pure Python and holds the GIL. A query that reads SQLite rows
+    releases the GIL at every row and would wait up to a switch interval (5 ms)
+    each time to get it back.
+    """
+    resume = time.perf_counter() + _PACE_SECONDS
+    for item in items:
+        if time.perf_counter() >= resume and not wanted.is_set():
+            wanted.wait(pause)
+            resume = time.perf_counter() + _PACE_SECONDS
+        yield item
 
 
 def _symspell_warns_on_bad_counts() -> bool:
@@ -292,6 +320,8 @@ class SymSpellSource(CandidateSource):
         # Set by the first caller that needs the index now. A background build
         # gives way to other threads until then.
         self._wanted = threading.Event()
+        # The same for the buckets of an index that queries can already use.
+        self._buckets_wanted = threading.Event()
         # _build_attempted: set True inside the lock once a build attempt starts
         # (success or failure).  Prevents retries; callers that see _sym_spell=None
         # after a failed build degrade gracefully via the None-guard in generate().
@@ -319,6 +349,16 @@ class SymSpellSource(CandidateSource):
         ``CandidateSource`` so callers can pre-warm expensive indexes.
         """
         self._ensure_built()
+        index = self._sym_spell
+        if index is None:
+            return
+        owner = getattr(self, "_symspell_provider", None) or self
+        pace = partial(
+            _paced, wanted=owner._buckets_wanted, pause=_BUCKET_PAUSE_SECONDS
+        )
+        if not run_after_warmup(partial(index.build_buckets, pace)):
+            owner._buckets_wanted.set()
+            index.build_buckets()
 
     def share_symspell_from(self, provider: "SymSpellSource") -> None:
         """Share the SymSpell instance from *provider* instead of building one.
@@ -428,6 +468,8 @@ class SymSpellSource(CandidateSource):
 
         t0 = time.perf_counter()
         self._sym_spell = self._new_index(symspell_class)
+        if not self._use_compiled_cache:
+            self._sym_spell.defer_buckets()
         try:
             for file in files:
                 if file is not None:
@@ -437,6 +479,8 @@ class SymSpellSource(CandidateSource):
         except BaseException:
             self._sym_spell = None
             raise
+        if self._sym_spell.word_count > _SCAN_MAX_NAMES:
+            self._sym_spell.build_buckets(self._paced)
         self._sym_spell.forget_prefixes()
         logger.debug(
             "SymSpell index built for '%s' (text build): %d paths, %.2fs",
@@ -593,7 +637,6 @@ class SymSpellSource(CandidateSource):
 
         if "\t" in first_line:
             # Tab-separated: term<TAB>frequency
-            warn_on_bad_count = _symspell_warns_on_bad_counts()
             with open(path, encoding="utf-8") as f:
                 # Before symspellpy 6.9, load_dictionary() takes only a path.
                 for number, line in enumerate(self._paced(f), 1):
@@ -605,7 +648,7 @@ class SymSpellSource(CandidateSource):
                     except ValueError:
                         count = None
                     if count is None or not -(2**63) <= count < 2**63:
-                        if warn_on_bad_count:
+                        if _symspell_warns_on_bad_counts():
                             warnings.warn(
                                 f"{path}:{number}: skipped, the count is not a"
                                 " 64-bit integer",
@@ -625,22 +668,11 @@ class SymSpellSource(CandidateSource):
                     if term:
                         sym_spell.create_dictionary_entry(term, 1)
 
-    def _paced(self, lines: Iterable[str]) -> Iterator[str]:
-        """Yield *lines*, pausing in a background build until the index is wanted.
-
-        Indexing is pure Python and holds the GIL. A query that reads SQLite
-        rows releases the GIL at every row and would wait up to a switch
-        interval (5 ms) each time to get it back.
-        """
+    def _paced(self, lines: Iterable[str]) -> Iterable[str]:
+        """Yield *lines*, pausing in a background build until the index is wanted."""
         if not in_background_warmup():
-            yield from lines
-            return
-        resume = time.perf_counter() + _PACE_SECONDS
-        for line in lines:
-            if time.perf_counter() >= resume and not self._wanted.is_set():
-                self._wanted.wait(_PACE_SECONDS)
-                resume = time.perf_counter() + _PACE_SECONDS
-            yield line
+            return lines
+        return _paced(lines, wanted=self._wanted, pause=_PACE_SECONDS)
 
     def _is_space_delimited_with_count(self, line: str) -> bool:
         """Check if line appears to be space-delimited with numeric count."""
@@ -680,6 +712,7 @@ class SymSpellSource(CandidateSource):
     def _load_into_live_index(self, dict_path: str) -> None:
         path = Path(dict_path)
         if self._sym_spell is not None and path.exists():
+            self._sym_spell.build_buckets()
             self._load_dictionary_from_path(path)
             self._sym_spell.forget_prefixes()
             self._coverage = weakref.WeakKeyDictionary()

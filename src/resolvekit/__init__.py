@@ -30,18 +30,13 @@ With explanation::
     print(scorecard.as_text())
 """
 
-import importlib.metadata
 import pkgutil
 from typing import TYPE_CHECKING
 
+from resolvekit._lazy import lazy_exports as _lazy_exports
+
 __path__ = pkgutil.extend_path(__path__, __name__)
 
-try:
-    __version__ = importlib.metadata.version("resolvekit")
-except importlib.metadata.PackageNotFoundError:
-    __version__ = "0.0.0+unknown"
-
-from resolvekit import catalogues as catalogues
 from resolvekit._convenience import (
     bulk,
     configure,
@@ -64,42 +59,91 @@ from resolvekit._convenience import clear_cache as clear_cache
 from resolvekit._convenience import default as default
 from resolvekit._convenience import download_all as download_all
 from resolvekit._convenience import reset as reset
-from resolvekit.core.api import Resolver, ResolverSpec
-from resolvekit.core.byod.result import AugmentResult
-from resolvekit.core.catalogue import Snapshot
-from resolvekit.core.errors import (
-    AmbiguousResolutionError,
-    CrosswalkError,
-    DataPackNotAvailableError,
-    EntityNotFoundError,
-    GroupNotFoundError,
-    NoModulesInstalledError,
-    OutputMissingError,
-    ResolutionError,
-    UnknownCodeSystemError,
-    UnknownContextKeyError,
-    UnknownDomainError,
-    UnknownOutputError,
-)
-from resolvekit.core.errors_base import ExplainNotAvailableError, ResolverError
-from resolvekit.core.model import (
-    BulkResult,
-    EntityRecord,
-    ResolutionContext,
-    ResolutionResult,
-    ResolutionStatus,
-)
-from resolvekit.core.model.crosswalk import IGNORE, Crosswalk
-from resolvekit.core.parse import DroppedSpan as DroppedSpan
-from resolvekit.core.parse import ParsedEntity as ParsedEntity
-from resolvekit.core.parse import ParseResult as ParseResult
-from resolvekit.core.util.sentinel import SentinelBlocklist as SentinelBlocklist
 
 # Share the call types with Resolver while retaining the facade's runtime defaults.
 if TYPE_CHECKING:
+    from resolvekit import catalogues as catalogues
+    from resolvekit._version import __version__ as __version__
+    from resolvekit.core.api import Resolver, ResolverSpec
+    from resolvekit.core.byod.result import AugmentResult
+    from resolvekit.core.catalogue import Snapshot
+    from resolvekit.core.errors import (
+        AmbiguousResolutionError,
+        CrosswalkError,
+        DataPackNotAvailableError,
+        EntityNotFoundError,
+        GroupNotFoundError,
+        NoModulesInstalledError,
+        OutputMissingError,
+        ResolutionError,
+        UnknownCodeSystemError,
+        UnknownContextKeyError,
+        UnknownDomainError,
+        UnknownOutputError,
+    )
+    from resolvekit.core.errors_base import ExplainNotAvailableError, ResolverError
+    from resolvekit.core.model import (
+        BulkResult,
+        EntityRecord,
+        ResolutionContext,
+        ResolutionResult,
+        ResolutionStatus,
+    )
+    from resolvekit.core.model.crosswalk import IGNORE, Crosswalk
+    from resolvekit.core.parse import DroppedSpan as DroppedSpan
+    from resolvekit.core.parse import ParsedEntity as ParsedEntity
+    from resolvekit.core.parse import ParseResult as ParseResult
+    from resolvekit.core.util.sentinel import SentinelBlocklist as SentinelBlocklist
+
     resolve = default().resolve
 else:
     from resolvekit._convenience import resolve as resolve
+
+    # Importing these loads pydantic and most of the package. The first call does
+    # that anyway, so a program pays for it only when it resolves something.
+    __getattr__, __dir__ = _lazy_exports(
+        __name__,
+        {
+            "resolvekit._version": ["__version__"],
+            "resolvekit.core.api.resolver": ["Resolver"],
+            "resolvekit.core.api.resolver_spec": ["ResolverSpec"],
+            "resolvekit.core.byod.result": ["AugmentResult"],
+            "resolvekit.core.catalogue.snapshot": ["Snapshot"],
+            "resolvekit.core.errors": [
+                "AmbiguousResolutionError",
+                "CrosswalkError",
+                "DataPackNotAvailableError",
+                "EntityNotFoundError",
+                "GroupNotFoundError",
+                "NoModulesInstalledError",
+                "OutputMissingError",
+                "ResolutionError",
+                "UnknownCodeSystemError",
+                "UnknownContextKeyError",
+                "UnknownDomainError",
+                "UnknownOutputError",
+            ],
+            "resolvekit.core.errors_base": [
+                "ExplainNotAvailableError",
+                "ResolverError",
+            ],
+            "resolvekit.core.model": [
+                "BulkResult",
+                "EntityRecord",
+                "ResolutionContext",
+                "ResolutionResult",
+                "ResolutionStatus",
+            ],
+            "resolvekit.core.model.crosswalk": ["IGNORE", "Crosswalk"],
+            "resolvekit.core.parse.result": [
+                "DroppedSpan",
+                "ParseResult",
+                "ParsedEntity",
+            ],
+            "resolvekit.core.util.sentinel": ["SentinelBlocklist"],
+        },
+        submodules=["capabilities", "catalogues", "core", "shared", "specs"],
+    )
 
 # ``default``, ``download_all``, ``clear_cache``, and ``reset`` are importable
 # but excluded from star-imports.

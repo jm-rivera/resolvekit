@@ -1,6 +1,7 @@
 """SymSpellIndex must give exactly what plain symspellpy gives."""
 
 import random
+import threading
 from importlib.resources import files
 from pathlib import Path
 
@@ -255,3 +256,111 @@ def test_lookups_do_not_add_to_the_index_and_caches_are_bounded(monkeypatch) -> 
     _assert_same_index(plain, index)
     assert len(index._matches) <= 10
     assert len(index._corrections) <= 10
+
+
+def _deferred(entries: list[tuple[str, int]], *args: int) -> SymSpellIndex:
+    index = SymSpellIndex(*args)
+    index.defer_buckets()
+    for term, count in entries:
+        index.create_dictionary_entry(term, count)
+    return index
+
+
+@pytest.mark.parametrize("domain", ["geo", "org"])
+def test_deferred_index_scans_with_the_same_results(
+    domain: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(_symspell_index, "_MAX_SCANS", 10**9)
+    entries = _bundled_entries(domain)
+    plain, _ = _pair(entries)
+    index = _deferred(entries, 2, 7)
+    queries = _queries(
+        random.Random(domain), [term for term, _ in entries], ALPHABET, 80
+    )
+    _assert_same_results(plain, index, queries)
+    assert not index.deletes
+
+    index.build_buckets()
+    _assert_same_index(plain, index)
+    _assert_same_results(plain, index, queries)
+
+
+@pytest.mark.parametrize(
+    ("max_distance", "prefix_length"), [(0, 1), (1, 2), (1, 7), (2, 3), (2, 7), (3, 5)]
+)
+def test_deferred_index_scans_short_tied_words(
+    max_distance: int, prefix_length: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(_symspell_index, "_MAX_SCANS", 10**9)
+    rng = random.Random(f"deferred{max_distance}{prefix_length}")
+    for size in (0, 1, 5, 60, 250):
+        entries = _random_entries(rng, size)
+        plain, _ = _pair(entries, max_distance, prefix_length)
+        index = _deferred(entries, max_distance, prefix_length)
+        terms = [term for term, _ in entries] or ["ab"]
+        _assert_same_results(plain, index, _queries(rng, terms, TINY_ALPHABET, 60))
+        index.build_buckets()
+        _assert_same_index(plain, index)
+
+
+def test_many_scans_build_the_buckets(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(_symspell_index, "_MAX_SCANS", 3)
+    entries = [("france", 5), ("paris", 3), ("united", 2)]
+    plain, _ = _pair(entries)
+    index = _deferred(entries, 2, 7)
+    for query in ("farnce", "pariis", "untied"):
+        index.lookup(query, Verbosity.CLOSEST, 2)
+    assert not index.deletes
+    index.lookup("frannce", Verbosity.CLOSEST, 2)
+    _assert_same_index(plain, index)
+
+
+def test_lookups_do_not_wait_for_a_build_under_way(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(_symspell_index, "_MAX_SCANS", 0)
+    entries = _random_entries(random.Random("threads"), 60)
+    plain, _ = _pair(entries)
+    index = _deferred(entries, 2, 7)
+    halfway, resume = threading.Event(), threading.Event()
+
+    def pace(words):
+        for i, word in enumerate(words):
+            if i == 20:
+                halfway.set()
+                assert resume.wait(30)
+            yield word
+
+    thread = threading.Thread(target=index.build_buckets, args=(pace,), daemon=True)
+    thread.start()
+    assert halfway.wait(10)
+    queries = _queries(random.Random(1), list(plain.words), TINY_ALPHABET, 40)
+    _assert_same_results(plain, index, queries)
+    resume.set()
+    thread.join(10)
+    _assert_same_index(plain, index)
+
+    # A forked child has no thread to finish what the parent's had started.
+    half_built = _deferred(entries, 2, 7)
+    half_built._index_word("france")
+    half_built.reset_after_fork()
+    half_built.build_buckets()
+    _assert_same_index(plain, half_built)
+
+
+def test_changes_to_a_deferred_index_are_indexed_first(tmp_path: Path) -> None:
+    entries = _random_entries(random.Random("changes"), 60)
+    plain, _ = _pair(entries)
+    word = next(iter(plain.words))
+    index = _deferred(entries, 2, 7)
+    copy = SymSpellIndex(2, 7)
+    payload = index.save_pickle(compressed=False, to_bytes=True)
+    assert copy.load_pickle(payload, compressed=False, from_bytes=True)
+    _assert_same_index(plain, copy)
+
+    index = _deferred(entries, 2, 7)
+    assert index.delete_dictionary_entry(word)
+    plain.delete_dictionary_entry(word)
+    _assert_same_index(plain, index)
+    with pytest.raises(ValueError, match="empty index"):
+        index.defer_buckets()
