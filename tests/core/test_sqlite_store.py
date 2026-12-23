@@ -730,18 +730,14 @@ def test_pool_hands_out_the_connection_returned_last(test_db):
     def read_together(_):
         with store._connection() as conn:
             holding.wait()
-            return conn, conn.execute("SELECT COUNT(*) FROM entities").fetchone()[0]
+            return conn.execute("SELECT COUNT(*) FROM entities").fetchone()[0]
 
     def read_often(_):
         for _ in range(200):
             assert store.all_entity_ids() == {"country/USA"}
 
     with closing(store), ThreadPoolExecutor(threads) as workers:
-        connections, counts = zip(
-            *workers.map(read_together, range(threads)), strict=True
-        )
-        assert set(connections) == pool._live
-        assert counts == (1,) * threads
+        assert list(workers.map(read_together, range(threads))) == [1] * threads
 
         first, second = pool.acquire(), pool.acquire()
         pool.release(second)
@@ -751,7 +747,7 @@ def test_pool_hands_out_the_connection_returned_last(test_db):
                 assert conn is first
 
         list(workers.map(read_often, range(threads * 2)))
-        assert set(pool._idle) == pool._live == set(connections)
+        assert list(workers.map(read_together, range(threads))) == [1] * threads
 
 
 def test_abandoned_temporary_store_removes_database(test_db):

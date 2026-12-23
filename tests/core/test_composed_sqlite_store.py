@@ -981,3 +981,38 @@ def test_only_abandoned_builds_are_removed(
     assert not abandoned.parent.exists()
     assert active.is_file()
     assert older_format.is_file()
+
+
+def test_a_build_that_another_program_holds_is_still_served(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On Windows, a virus scanner can block moving and deleting a new file."""
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))
+    packs = _load_pair(tmp_path)
+
+    def blocked(source: str | Path, *_: object, **__: object) -> None:
+        raise PermissionError(source)
+
+    with monkeypatch.context() as patch:
+        for name in ("replace", "rename", "unlink"):
+            patch.setattr(os, name, blocked)
+        store = compose_base_module_store(domain="geo", loaded_packs=packs)
+    with closing(store):
+        assert isinstance(store, TemporarySQLiteEntityStore)
+        assert store.lookup_name_exact("beta") == ["e/beta"]
+
+
+def test_relations_without_row_ids_are_read(tmp_path: Path) -> None:
+    [pack, _] = _load_pair(tmp_path)
+    with closing(sqlite3.connect(pack.db_path)) as conn, conn:
+        conn.executescript(
+            "CREATE TABLE copy (entity_id, relation_type, target_id,"
+            " PRIMARY KEY (entity_id, relation_type, target_id)) WITHOUT ROWID;"
+            "INSERT INTO copy"
+            " SELECT entity_id, relation_type, target_id FROM relations;"
+            "DROP TABLE relations; ALTER TABLE copy RENAME TO relations;"
+        )
+    with closing(SQLiteEntityStore(pack.db_path)) as store:
+        entity = store.get_entity("e/alpha")
+    assert entity is not None
+    assert [row.target_id for row in entity.relations] == ["e/b", "e/c", "e/z"]

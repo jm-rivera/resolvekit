@@ -314,11 +314,17 @@ class SQLiteEntityStore(EntityStore):
         existing = {row[1] for row in conn.execute("PRAGMA table_info(relations)")}
         self._relation_start = "valid_from" if "valid_from" in existing else "NULL"
         self._relation_end = "valid_until" if "valid_until" in existing else "NULL"
+        try:
+            conn.execute("SELECT rowid FROM relations LIMIT 0")
+            self._relation_order = "rowid"
+        except sqlite3.OperationalError:  # A table WITHOUT ROWID, or a view.
+            self._relation_order = "target_id"
         return existing
 
     def _migrate_relations_temporal_if_writable(self) -> None:
         """Add missing date columns for directly opened, writable legacy databases."""
         self._relation_start = self._relation_end = "NULL"
+        self._relation_order = "rowid"
         try:
             conn = sqlite3.connect(self._db_path)
         except sqlite3.OperationalError:
@@ -981,7 +987,7 @@ class SQLiteEntityStore(EntityStore):
                     f"SELECT entity_id, relation_type, target_id,"
                     f" {self._relation_start}, {self._relation_end}"
                     f" FROM relations WHERE entity_id IN ({placeholders})"
-                    f" ORDER BY entity_id, relation_type, rowid",
+                    f" ORDER BY entity_id, relation_type, {self._relation_order}",
                     chunk,
                 ):
                     relations[eid].append(

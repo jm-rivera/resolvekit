@@ -103,8 +103,7 @@ first use after an install takes about 18 seconds instead of 49 seconds. The
 spelling index is rebuilt once after the upgrade.
 
 **Memory and disk space.** After 10,000 lookups in the admin1 to admin5 and cities
-packs, a process holds about 330 MB instead of 740 MB. The peak is about 500 MB
-instead of 1 GB. `SQLiteTuning.cache_size_mb` is 8 by default instead of 64, for
+packs, a process uses about 470 MB instead of 1 GB. `SQLiteTuning.cache_size_mb` is 8 by default instead of 64, for
 each connection. The combined database of these packs takes 674 MB on disk instead
 of 807 MB, and building it needs less than half the temporary space. It is rebuilt
 once after the upgrade. The old file stays, because another process may be using it.

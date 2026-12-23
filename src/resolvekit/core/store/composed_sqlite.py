@@ -420,7 +420,8 @@ def _compose_in_cache(
         # temporary directory alone.
         directory = Path(tempfile.mkdtemp(prefix=_temporary_prefix(domain)))
         try:
-            shutil.move(staged_db, directory)
+            # Reading it works even while a virus scanner on Windows blocks a move.
+            shutil.copyfile(staged_db, directory / staged_db.name)
         except BaseException:
             shutil.rmtree(directory, ignore_errors=True)
             raise
