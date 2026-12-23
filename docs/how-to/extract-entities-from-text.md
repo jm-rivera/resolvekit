@@ -89,12 +89,12 @@ On clean country and organization text most spans are `resolved`. The ones you c
 ```python
 import resolvekit as rk
 
-result = rk.parse("The Gates Foundation partnered with Gavi in Malawi.")
+result = rk.parse("The Gates Foundation partnered with Gavi in Congo.")
 for e in result:
     print(f"{e.surface!r:20} {e.status} {e.entity_id}")
-# 'Gates Foundation'   ambiguous None
+# 'Gates Foundation'   resolved org/oecd:provider:1601
 # 'Gavi'               resolved org/oecd:agency:1311:1
-# 'Malawi'             resolved country/MWI
+# 'Congo'              ambiguous None
 ```
 
 ## Inspect what was dropped
@@ -129,7 +129,7 @@ result = rk.parse("The committee found that aid from the PEACE programme rose.")
 
 The other mentions go to `dropped_spans` with the reason `deny_list`. A sentence that starts with "Found" still links, because those are the stored capitals.
 
-The rule covers one-word names in the bundled organization data. Any capitals still link for other organization names ("usaid"), for places ("germany", "global") and for names from your own data. `resolve()` and `bulk()` ignore capitals.
+The rule covers one-word names in the bundled organization data. Any capitals still link for other organization names ("usaid"), for places ("germany", "global") and for entities from your own data. An alias that you add to a bundled organization with such a name links only in the capitals you gave. `resolve()` and `bulk()` ignore capitals.
 
 ## NIL spans with `include_nil`
 

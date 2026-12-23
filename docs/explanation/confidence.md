@@ -46,8 +46,8 @@ print(result.confidence)          # None
 
 for c in result.candidates[:2]:
     print(c.entity_id, round(c.confidence, 3))
-# country/COD ≈ 0.908
-# country/COG ≈ 0.908
+# country/COD ≈ 0.941
+# country/COG ≈ 0.934
 ```
 
 The gap between the two scores is too small to confidently pick one. Democratic Republic of the Congo and Republic of the Congo are both plausible matches.

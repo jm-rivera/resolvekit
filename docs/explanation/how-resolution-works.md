@@ -142,7 +142,7 @@ import resolvekit as rk
 # Resolved: single clear winner
 rk.resolve("Germany").status       # resolved
 rk.resolve("Germany").match_tier   # exact_name  ("Germany" is a name, not a code)
-rk.resolve("Germany").confidence   # ≈ 0.93
+rk.resolve("Germany").confidence   # ≈ 0.95
 
 # Ambiguous: two Congos, similar confidence
 rk.resolve("Congo").status         # ambiguous
