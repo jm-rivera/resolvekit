@@ -1,8 +1,7 @@
-"""QueryPreparer — query normalization and validation collaborator.
+"""Query normalization and validation (``QueryPreparer``).
 
 Owns normalize, prepare-query, and invalid-query-result logic.
-Depends on injected primitives at construction, not on the concrete Resolver
-facade.
+It depends only on the values passed to its constructor.
 """
 
 from __future__ import annotations
@@ -30,9 +29,9 @@ def _auto_routing_domain_error() -> str:
 
     The module-level ``resolvekit.resolve()`` / ``resolvekit.snap()`` singleton
     runs in AUTO mode and exposes no way to switch routing, so the remedy is to
-    build a resolver with explicit routing. The message names the public string
-    spelling (``routing_mode="explicit"``) rather than the internal
-    ``RoutingMode`` enum, which is not importable from the public namespace.
+    build a resolver with explicit routing. The message uses the string form
+    (``routing_mode="explicit"``) because the ``RoutingMode`` enum is not
+    importable from the public namespace.
     """
     return (
         "domain= is not supported under the default AUTO routing mode "
@@ -46,7 +45,7 @@ def _auto_routing_domain_error() -> str:
 
 
 class QueryPreparer:
-    """Owns normalization and query-preparation logic; no Resolver dependency.
+    """Normalize and prepare queries without depending on ``Resolver``.
 
     Constructed once in ``Resolver.__init__`` and reused across all calls.
     """
@@ -72,7 +71,7 @@ class QueryPreparer:
         """Normalize text using the configured normalizer.
 
         Uses a pack-specific normalization profile when ``pack_id`` is given
-        and a matching normalizer exists; falls back to the default profile.
+        and a matching normalizer exists. Otherwise uses the default profile.
         """
         if pack_id and pack_id in self._pack_normalizers:
             return self._pack_normalizers[pack_id].normalize_with_original(text)

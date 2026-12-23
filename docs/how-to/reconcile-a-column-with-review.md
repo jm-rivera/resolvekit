@@ -4,8 +4,8 @@ Store the values that match a code or name exactly, send the rest to a person as
 
 ## Before you start
 
-- Bundled geo data ships in the wheel — no download needed for country-level resolution.
-- pandas is optional. The round-trip works on a plain `list`; swap in a `pd.Series`/`pl.Series` and the output keeps that shape.
+- Bundled geo data ships in the wheel, so country-level resolution needs no download.
+- pandas is optional. The round-trip works on a plain `list`. With a `pd.Series` or `pl.Series`, the output keeps that shape.
 - This guide assumes you've seen [`bulk`](clean-a-dataframe-column.md). Reconciliation is `bulk` plus a review step for the rows `bulk` can't decide alone.
 
 ## The result
@@ -39,7 +39,7 @@ result.summary()
 # ResolutionSummary(total=6, resolved=4, ambiguous=2, no_match=0, error=0)
 ```
 
-Four rows resolved, but only the two `France` rows matched a name as typed. `Frnace` and `Atlantis` are spelling corrections, and the one for `Atlantis` is wrong: it resolved to the Faroe Islands. A review catches this.
+Four rows resolved, but only the two `France` rows matched a name as typed. `Frnace` and `Atlantis` are spelling corrections, and the one for `Atlantis` is wrong: it resolved to the Faroe Islands.
 
 ### 2. Export the values that need a decision
 
@@ -128,7 +128,7 @@ Atlantis,ignore,
 
 ## Skip the file for known corrections
 
-If you already know the corrections, build the crosswalk directly with `from_dict` — no review round-trip. Use `rk.IGNORE` to drop a value:
+If you already know the corrections, build the crosswalk directly with `from_dict`, without a review file. Use `rk.IGNORE` to drop a value:
 
 ```python
 crosswalk = rk.Crosswalk.from_dict({
@@ -143,7 +143,7 @@ This is the same object `to_crosswalk` returns, so a hand-written correction map
 
 ## Reconcile a dict, keep the keys
 
-`bulk` accepts a `dict` and returns one with the same keys — the values are reconciled (and deduplicated) and projected back:
+`bulk` accepts a `dict` and returns one with the same keys. The values are reconciled (and deduplicated) and projected back:
 
 ```python
 rk.bulk(values={"hq": "France", "branch": "France", "other": "Germany"}, to="iso3")
@@ -154,7 +154,7 @@ rk.bulk(values={"hq": "France", "branch": "France", "other": "Germany"}, to="iso
 
 ## Verify it worked
 
-Re-run the finished column through `bulk` with `to=None` and check the summary — no row should remain ambiguous:
+Re-run the finished column through `bulk` with `to=None` and check the summary. No row should remain ambiguous:
 
 ```python
 check = rk.bulk(values=country, to=None, crosswalk=crosswalk)
@@ -165,7 +165,7 @@ check.summary().ambiguous   # 0
 
 **`ValueError` reporting conflicting recorded contexts or resolution outcomes** occurs when a value to review has conflicting rows, or when a filled CSV supplies a choice for such a value. For example, reviewing `Springfield` under two countries requires independent choices. Split the input into groups that share the same context and run the review separately for each group with that fixed context. Apply each resulting crosswalk only to its corresponding group. For an older filled CSV, use the original inputs to regenerate the affected reviews. A saved crosswalk carries a single choice per text value and has no row context to recover.
 
-**`CrosswalkError: crosswalk references N unknown entity-id(s)`** — A `chosen` (or `from_dict`) entity ID doesn't exist in the loaded data. Either a data rebuild changed the ID, or the file holds a code such as `COG` in place of the ID `country/COG`. [`rk.resolve_id`](../reference/api.md#resolve-id) gives the ID of a name. Fix the IDs, or build the crosswalk with `strict=False` to downgrade unknown IDs to per-value misses (they follow `not_found`) instead of raising:
+**`CrosswalkError: crosswalk references N unknown entity-id(s)`** occurs when a `chosen` (or `from_dict`) entity ID doesn't exist in the loaded data. Either a data rebuild changed the ID, or the file holds a code such as `COG` in place of the ID `country/COG`. [`rk.resolve_id`](../reference/api.md#resolve-id) gives the ID of a name. Fix the IDs, or build the crosswalk with `strict=False` to downgrade unknown IDs to per-value misses (they follow `not_found`) instead of raising:
 
 ```python
 crosswalk = rk.Crosswalk.from_csv("country_crosswalk.csv", strict=False)
@@ -173,6 +173,6 @@ crosswalk = rk.Crosswalk.from_csv("country_crosswalk.csv", strict=False)
 
 ## See also
 
-- [Clean a DataFrame column](clean-a-dataframe-column.md) — the automatic path, when no review is needed.
-- [Handle ambiguous matches](handle-ambiguous-matches.md) — inspect candidates and tiebreak policies before deciding what to put in `chosen`.
-- [`Crosswalk` reference](../reference/api.md#crosswalk) — the full constructor, methods, and CSV formats.
+- [Clean a DataFrame column](clean-a-dataframe-column.md) covers the automatic path, when no review is needed.
+- [Handle ambiguous matches](handle-ambiguous-matches.md) shows how to inspect candidates and tiebreak policies before deciding what to put in `chosen`.
+- [`Crosswalk` reference](../reference/api.md#crosswalk) lists the full constructor, methods, and CSV formats.

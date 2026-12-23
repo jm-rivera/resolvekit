@@ -1,6 +1,6 @@
 # Configure matching
 
-Pass `capabilities` when you open a resolver to select the matching behavior for its domains. Omit the argument to use the pack defaults.
+Pass `capabilities` when you open a resolver to select the matching behaviour for its domains. Omit the argument to use the pack defaults.
 
 Capabilities choose what is looked up. [`min_tier`](../reference/api.md#resolve) on a call chooses which kinds of match are accepted.
 
@@ -38,7 +38,7 @@ finally:
     resolver.close()
 ```
 
-| Capability | Behavior |
+| Capability                              | Behaviour                                                                                                                                                   |
 | --- | --- |
 | `ExactMatching()` | Look up stored codes, names, and aliases after normalizing the input. |
 | `FullTextSearch()` | Retrieve candidates through the pack's full-text index. Explicit selection requires that index. |
@@ -118,7 +118,7 @@ resolver.close()
 
 Use domain names such as `geo`, `org`, or `custom` in `ForDomain`. If two declarations select the same matcher for one domain, opening raises an error. For example, `[DefaultMatching(), ForDomain("geo", [ExactMatching()])]` declares exact matching twice for Geo.
 
-`ConfidenceThreshold` and `PreferTypes` each have one value per domain. A declaration in `ForDomain` beats one outside it, whatever their order. Otherwise the later one wins. A scoped preference applies only to candidates from its domain. When entities from several domains tie, each candidate is checked against the preference of its own domain, and the tie resolves if exactly one is preferred.
+`ConfidenceThreshold` and `PreferTypes` each have one value per domain. A declaration in `ForDomain` overrides one outside it, whatever their order. Otherwise the later one wins. A scoped preference applies only to candidates from its domain. When entities from several domains tie, each candidate is checked against the preference of its own domain, and the tie resolves if exactly one is preferred.
 
 ## Inspect and compare selections
 

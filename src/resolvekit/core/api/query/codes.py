@@ -115,8 +115,8 @@ class CodeLookup:
             if domains is None
             else domains & runner.available_packs
         )
-        # A stored short CIK stays authoritative across packs: the padded
-        # fallback runs only when no pack holds the key as given.
+        # A stored short CIK takes precedence in every pack. The padded fallback
+        # runs only when no pack holds the key as given.
         for pad in (False, True) if system == "sec:cik" else (True,):
             matches: dict[str, tuple[str | None, str]] = {}
             for pack in packs or [None]:

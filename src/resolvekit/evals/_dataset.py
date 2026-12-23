@@ -159,8 +159,8 @@ class Dataset:
         """Borrow a resolver or open and close a retained snapshot.
 
         Custom matchers are asked about all lookup and parse cases first, in
-        batches. A case's ``timeout`` does not include that time. ``Report.matchers`` has the
-        calls and the time of each matcher.
+        batches. A case's ``timeout`` does not include that time.
+        ``Report.matchers`` has the calls and the time of each matcher.
         """
         return self._report(resolver, SharedReplies())
 

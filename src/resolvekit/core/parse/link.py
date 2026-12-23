@@ -2,14 +2,15 @@
 
 1. ``gate_span`` rejects ordinary words, wrongly cased codes and short input as a
    ``DroppedSpan``. Any other hit gets a ``ResolutionContext`` that pins the pack
-   domain and supplies entity_types, so the short-input gate is unlocked.
+   domain and supplies entity_types, which lets short input pass the short-input
+   gate.
 2. The engine matches the span with ``backend._resolve_one(...)``, which runs the
    full pipeline and returns a ``ResolutionResult`` with a live ``_explainer``
    weakref.
-3. ``finish_span`` applies the confidence threshold: status ≥ threshold →
-   ``_LinkedSpan`` (RESOLVED/AMBIGUOUS); below threshold → NIL ``_LinkedSpan``
-   (NO_MATCH) when ``include_nil`` is True; otherwise drop. A failed lookup is
-   dropped too.
+3. ``finish_span`` returns a ``_LinkedSpan`` for a RESOLVED or AMBIGUOUS result.
+   A RESOLVED result below the caller's confidence threshold counts as NO_MATCH.
+   A NO_MATCH result becomes a NIL ``_LinkedSpan`` when ``include_nil`` is True
+   and a ``DroppedSpan`` otherwise. Failed lookups and continents are dropped.
 
 Contexts are interned within one call. The resolver cache keys by value.
 """
@@ -48,7 +49,7 @@ _CONTINENT_TYPES: frozenset[str] = frozenset({"geo.continent", "geo.continental_
 
 @runtime_checkable
 class ParseBackend(Protocol):
-    """Structural protocol for the resolver seam used by parse/link/engine.
+    """What the parse, link and engine modules need from a resolver.
 
     Minimal interface that decouples the parsing engine from the Resolver facade.
     Any object satisfying these methods can be a valid backend.
@@ -133,7 +134,7 @@ def gate_span(
 
     Args:
         hit: Raw detection from ``PackAutomaton.find()``.
-        backend: Resolver seam implementing ``ParseBackend``.
+        backend: The resolver, as a ``ParseBackend``.
         base_context: Caller-supplied ``context=`` arg; country/as_of/parent_ids
             are preserved alongside the eligible automaton types.
         ctx_cache: Intern map of the call. Same-typed spans share one context.
@@ -157,14 +158,14 @@ def gate_span(
 
     # Case-sensitive code channel: code-shaped patterns (short single-case aliases) are
     # admitted only when the surface is all-uppercase ASCII.  "AND" (Andorra) →
-    # admitted; "and" / "And" → code_case_mismatch.  The deny-list owns function
-    # words; the code channel owns ISO/org acronyms.
+    # admitted; "and" / "And" → code_case_mismatch.  The deny-list handles function
+    # words. The code channel handles ISO/org acronyms.
     if hit.code_shaped and not (
         hit.surface.isascii() and hit.surface == hit.surface.upper()
     ):
         return _dropped("code_case_mismatch")
 
-    # "found" is the ordinary word; "Found" is how the agency's name is stored.
+    # "found" is the ordinary word. "Found" is how the agency's name is stored.
     # The code channel above already decides short codes.
     if hit.ordinary_word and not hit.code_shaped:
         return _dropped("deny_list")
@@ -225,9 +226,8 @@ def finish_span(
             else "lookup_failed"
         )
 
-    # Apply confidence_threshold override when supplied by caller.  The resolver
-    # applies its built-in threshold; an explicit override enforces a stricter
-    # floor (caller's threshold > pack's built-in).
+    # The resolver has applied the pack's threshold, so the caller's threshold
+    # can only be stricter.
     if (
         confidence_threshold is not None
         and result.confidence is not None
@@ -247,11 +247,9 @@ def finish_span(
         # Keep pack failures from the normal decision through the demotion.
         result._pack_failures = previous._pack_failures
 
-    # Map result to _LinkedSpan or DroppedSpan.
     if result.status == ResolutionStatus.NO_MATCH:
         if not include_nil:
             return _dropped("below_threshold")
-        # NIL span — surfaced only when include_nil=True.
         return _LinkedSpan(
             start=hit.start,
             end=hit.end,
@@ -278,9 +276,6 @@ def finish_span(
             None,
         )
 
-    # Continent type-scope gate: drop spans resolved to broad geographic
-    # groupings (geo.continent, geo.continental_union) — these rarely represent
-    # intended parse mentions.  NIL spans exit earlier; non-continent types pass.
     if _EXCLUDE_CONTINENTS and entity_type in _CONTINENT_TYPES:
         return _dropped("continent_excluded")
 
@@ -358,14 +353,13 @@ def _entity_types_from_ids(
 ) -> frozenset[str]:
     """Derive entity types for a set of entity ids.
 
-    Tries the store first (authoritative).  Falls back to prefix extraction
-    from the entity_id scheme (``"geo.country/KEN"`` → ``"geo.country"``;
-    ``"country/KEN"`` → ``"geo.country"`` via prefix heuristic for the geo pack)
-    when the store lookup is unavailable.
+    Reads each type from the store. Without a stored record, takes it from the ID
+    prefix, so ``"geo.country/KEN"`` gives ``"geo.country"``, and so does
+    ``"country/KEN"`` in the geo pack.
 
-    The entity_types set is used to unlock the short-input gate: passing
-    ``entity_types=frozenset({"geo.country"})`` in the context tells the
-    geo sources to allow short ISO codes that they would otherwise suppress.
+    The types let short input pass the short-input gate. With
+    ``entity_types=frozenset({"geo.country"})`` in the context, the geo sources
+    allow short ISO codes that they would otherwise suppress.
     """
     types: set[str] = set()
     try:

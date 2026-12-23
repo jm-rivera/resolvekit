@@ -1,4 +1,4 @@
-"""``_bulk_dispatch`` — batch resolution with native-shape dispatch.
+"""Batch resolution with native-shape dispatch (``_bulk_dispatch``).
 
 Returns the user's native shape directly when ``to=`` is a scalar pivot or
 a spec is active with ``output="series"``, or a
@@ -149,9 +149,10 @@ def _apply_not_found(
 ) -> Any:
     """Convert a ResolutionResult to the caller's desired value.
 
-    Returns ``None`` for no-match / ambiguous (per the contracts), the
-    original string for ``on_error="keep"``, or the entity pivot value
-    when resolved.
+    Returns a resolved result as it is, to be pivoted later. An ambiguous result
+    follows *on_ambiguous*, which gives a resolved copy, gives ``None`` or raises.
+    Any other result gives ``None`` or the *not_found* string, or raises when
+    *not_found* is ``"raise"``.
     """
     if result.status == ResolutionStatus.RESOLVED:
         return result  # pivot applied later
@@ -195,13 +196,12 @@ def _pivot_result(
 ) -> Any:
     """Apply pivoting when *result* is RESOLVED; else return as-is.
 
-    On the **spec path** (``spec is not None``), calls ``apply_output`` with
-    ``scalar=False`` — per-entity misses return ``None`` and never raise
-    (batch-safe).  When the spec carries ``on_missing="raise"``, ``apply_output``
-    raises ``OutputMissingError`` on the first wholly-missing entity; the
-    exception propagates out, aborting the batch.
+    With a *spec*, calls ``apply_output`` with ``scalar=False``, so a missing
+    output returns ``None``. If the spec has ``on_missing="raise"``, the first
+    entity with no output at all raises ``OutputMissingError``, which aborts the
+    batch.
 
-    On the **explicit-to path** (``spec is None``), a code system that no pack has
+    Without a spec (an explicit ``to=``), a code system that no pack has
     raises ``UnknownCodeSystemError``. When the entity lacks a valid output,
     ``on_missing="raise"`` raises ``OutputMissingError``, and ``"auto"`` and
     ``"null"`` return None.
@@ -210,8 +210,6 @@ def _pivot_result(
         return None
 
     if spec is not None:
-        # Spec path: apply_output handles the full chain + on_missing policy.
-        # scalar=False → "auto" resolves to null; explicit "raise" still raises.
         return apply_output(result.entity, spec, scalar=False)
 
     try:
@@ -359,7 +357,7 @@ def _resolve_rows(
             typed_contexts[signature] = (validated, validated_key)
         return typed_contexts[signature]
 
-    # Time in a matcher is not charged to a row, so it ends before the first one.
+    # Matchers run before the first row, so their time is not charged to any row.
     asked = (
         _ask_ahead(
             ask_matchers,
@@ -506,8 +504,8 @@ def _assemble_output(
 
     When ``spec`` is set, pivoting goes through ``apply_output`` (batch-safe:
     per-entity misses return None unless ``on_missing="raise"`` in the spec).
-    Otherwise uses ``dispatch_pivot`` with selective ``UnknownCodeSystemError``
-    handling: typos still raise; a known system absent from this entity honours
+    Otherwise uses ``dispatch_pivot``. An unknown code system raises
+    ``UnknownCodeSystemError``, and a known system that the entity lacks follows
     ``on_missing``.
     """
     pivoting = spec is not None or to is not None
@@ -586,21 +584,19 @@ def _bulk_dispatch(
         values: Batch of input values (list, tuple, pd.Series, pl.Series, or ndarray).
         to: Explicit pivot target.  ``UNSET`` (default) activates ``output_spec``
             when set.  ``None`` forces raw ``ResolutionResult`` output.
-        output: Return shape — ``"series"``, ``"record"``, or ``"frame"``.
+        output: Return shape, one of ``"series"``, ``"record"``, or ``"frame"``.
         domain: Domain filter forwarded to resolver.
         context: Resolution context forwarded to resolver.
         from_system: Source code system forwarded to resolver.
         not_found: Policy for NO_MATCH rows (``"null"``, ``"raise"``, or a literal).
-        on_error: Policy for ERROR rows (``"null"`` or ``"raise"``).
+        on_error: Policy for ERROR rows (``"null"``, ``"raise"``, or ``"keep"``).
         on_ambiguous: Policy for AMBIGUOUS rows (``"null"``, ``"raise"``, or ``"best"``).
         output_spec: Compiled ``OutputSpec`` for the default-output path.  Ignored
             when ``to`` is not ``UNSET``.
-        on_missing: ``"auto"`` (default) — resolves to null for bulk.  ``"raise"``
-            raises ``OutputMissingError`` on the spec path or re-raises
-            ``UnknownCodeSystemError`` on the explicit-to path when the entity
-            lacks a known code system.  ``"null"`` forces null silently.  On the
-            explicit-to path, governs resolved-entities-lacking-a-code (output
-            misses); genuine typos / unknown systems always raise regardless.
+        on_missing: What to do when a resolved entity lacks the output.
+            ``"auto"`` (default) and ``"null"`` give null, and ``"raise"`` raises
+            ``OutputMissingError``. An unknown code system in ``to`` raises
+            whatever this is set to.
         crosswalk: Optional :class:`~resolvekit.core.model.crosswalk.Crosswalk`
             mapping.  Matched values bypass code-detection and name resolution
             entirely; IGNORE entries map unconditionally to ``None``.
@@ -629,7 +625,7 @@ def _bulk_dispatch(
 
     # Build the effective spec for this call.
     # On the spec path, honour the per-call on_missing override. The chain is
-    # already validated; construct a new frozen OutputSpec directly.
+    # already validated, so construct a new frozen OutputSpec directly.
     effective_spec: OutputSpec | None = None
     if spec_active and output_spec is not None:
         if on_missing != output_spec.on_missing:
@@ -681,9 +677,7 @@ def _bulk_dispatch(
         known_systems=resolver.code_systems() if has_pivot else None,
     )
 
-    # After assembling values, check whether every RESOLVED row came back None.
-    # Warn only when the column is wholly empty among resolved rows — a partial
-    # miss (some resolved rows have a value) is not warned.
+    # Warn when every RESOLVED row came back None. A partial miss does not warn.
     if spec_active and effective_spec is not None:
         n_resolved = n_missing = 0
         for r, v in zip(out_source, out_values, strict=True):
@@ -693,8 +687,8 @@ def _bulk_dispatch(
                     n_missing += 1
         if n_resolved > 0 and n_missing == n_resolved:
             chain_repr = [t.raw for t in effective_spec.chain]
-            # stacklevel=4 points at Resolver.bulk for the direct path;
-            # the module-level resolvekit.bulk convenience adds one more frame.
+            # stacklevel=4 points at the caller of Resolver.bulk. The module-level
+            # resolvekit.bulk adds one more frame.
             warnings.warn(
                 f"output {chain_repr!r}: {n_missing} resolved value(s) "
                 f"had no output (column wholly empty among resolved rows)",

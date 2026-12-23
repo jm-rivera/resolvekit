@@ -136,7 +136,7 @@ class MatchPolicy:
     def _enforce_tier(self, result: ResolutionResult) -> ResolutionResult:
         """Drop every match below the tier, abstaining when the winner is one.
 
-        A dropped winner never hands over to a runner-up: what is left is
+        A runner-up never replaces a dropped winner. The remaining candidates are
         reported as ambiguous.
         """
         if result._explicit_candidates:

@@ -1,7 +1,7 @@
 """Domain normalization and context coercion for public query entry points.
 
 Accepts ``dict | ResolutionContext | None`` at every public surface and
-normalises to a validated ``ResolutionContext | None``.  Country *names* are
+normalizes to a validated ``ResolutionContext | None``.  Country *names* are
 resolved to ISO alpha-2 codes via the caller's resolver so that ``ResolutionContext``
 itself stays a strict ISO-typed value object.
 """
@@ -69,8 +69,7 @@ def _resolve_country_name(
     tier, so "Georgia" resolves to the country GEO, not the US state.
 
     Raises:
-        ValueError: When the name is unresolvable or ambiguous (with verbatim
-            messages from the Canonical specs).
+        ValueError: When the name is unresolvable or ambiguous.
     """
     timeout = deadline - time.monotonic() if deadline is not None else None
     check_deadline(deadline)
@@ -132,11 +131,11 @@ def coerce_context(
 
             Dict shorthand keys: ``country`` (ISO alpha-2/alpha-3 or a country
             name like ``"France"``), ``entity_types``, ``parent_ids``,
-            ``languages``, ``attributes`` (pack-specific escape hatch), and
+            ``languages``, ``attributes`` (pack-specific values), and
             ``as_of``. An empty dict is treated as no context. Unknown keys raise
             ``UnknownContextKeyError`` listing the valid keys.
         resolver: A live :class:`Resolver` instance used to resolve country
-            names to ISO codes.  Not consulted for pure-key-validation.
+            names to ISO codes. Key validation does not use it.
 
     Returns:
         A validated :class:`ResolutionContext`, or ``None`` when *value* is
@@ -162,7 +161,6 @@ def _prepare_context(
     if value is None or isinstance(value, ResolutionContext):
         return value, None
 
-    # Dict path.
     if not isinstance(value, dict):
         raise TypeError(
             f"context must be a ResolutionContext, dict, or None; "
@@ -172,10 +170,9 @@ def _prepare_context(
     if not value:
         return None, None
 
-    # Key validation — pure dict-key check, no store access needed.
     _validate_context_keys(value)
 
-    # Country-name coercion — only when the value looks like a name, not a code.
+    # A country that does not look like an ISO code is a name to look up.
     coerced = dict(value)
     raw_country = coerced.get("country")
     if isinstance(raw_country, str) and not _looks_like_iso_code(raw_country):
