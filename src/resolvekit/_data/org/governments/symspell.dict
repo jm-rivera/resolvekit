@@ -173,7 +173,7 @@ agences	1
 agencia	2
 agencia chilena para la cooperación internacional al desarrollo	2
 agencies	2
-agency	63
+agency	65
 agency for international development	1
 agenzia	4
 agenzia erogazioni per l'agricoltura	2
@@ -192,7 +192,7 @@ agrolac 2025 multidonor trust fund	2
 agronomique	1
 ahpsr	1
 aics	1
-aid	12
+aid	13
 aid for trade strategic thematic fund	2
 aif	1
 aiib	1
@@ -966,7 +966,7 @@ deutsche investitions- und entwicklungsgesellschaft mbh (société allemande d'i
 deve	2
 developed	3
 developing	5
-development	156
+development	158
 development bank of latin america	1
 development fund for the colombia-peru border integration zone	2
 development fund for the ecuador-colombia border integration zone	2
@@ -1449,7 +1449,7 @@ fonds vert pour le climat	1
 fonprode	1
 food	14
 food aid	2
-for	246
+for	248
 foral	2
 ford	2
 ford foundation	1
@@ -1835,7 +1835,7 @@ interministériel	1
 internacional	2
 internal	4
 internal special funds	2
-international	68
+international	70
 international bank for reconstruction and development	2
 international cooperation and development fund	1
 international cooperation area (aci) of mideplan	2
@@ -3472,7 +3472,7 @@ state office for nuclear saftey	2
 state secretariat for economic affairs	1
 state secretariat for education, research and innovation	1
 state secretariat for migration	1
-states	5
+states	6
 statistics	8
 statistics sweden	2
 statutaire	2
@@ -3634,6 +3634,8 @@ tunisian agency for technical cooperation	2
 turkey	2
 tvt	1
 türkiye	2
+u.s.	1
+u.s. agency for international development	1
 uae	1
 uae red crescent authority	1
 ubs	2
@@ -3691,7 +3693,7 @@ unido	2
 unies	1
 union	2
 union-asean	2
-united	14
+united	15
 united kingdom fund for asia regional trade and connectivity	2
 united kingdom infrastructure fund	2
 united kingdom sustainable infrastructure program	2
@@ -3699,6 +3701,7 @@ united kingdom-asean catalytic green finance facility trust fund	2
 united nations conference on trade and development - regular budget	1
 united nations high commissioner for refugees	1
 united nations office for disarmament affairs	2
+united states agency for international development	1
 univ	1
 universal	2
 universities	6
@@ -3730,7 +3733,10 @@ urban environmental infrastructure fund	2
 urban resilience trust fund	2
 uruguayan	2
 uruguayan agency of international co-operation	2
+us	1
+us aid	1
 usa	2
+usaid	1
 valenciana	2
 van	2
 various	1

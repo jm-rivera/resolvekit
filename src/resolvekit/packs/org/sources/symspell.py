@@ -1,10 +1,17 @@
 """SymSpell-based typo-tolerant source for org entities."""
 
+from typing import override
+
+from resolvekit.core.store import EntityStore
 from resolvekit.shared.sources import SymSpellSource
 
 # One edit turns most three-letter acronyms into another organization's:
 # "IFU", Denmark's development fund, would become "IFC".
 _MIN_QUERY_LENGTH = 4
+
+# Acronyms up to this length are as close to each other: "UKAID" is one edit from
+# "USAID", and "USDA" from "FSDA".
+_ACRONYM_MAX_LENGTH = 5
 
 
 class OrgSymSpellSource(SymSpellSource):
@@ -29,3 +36,20 @@ class OrgSymSpellSource(SymSpellSource):
             matched_field="symspell_correction",
             min_query_length=_MIN_QUERY_LENGTH,
         )
+
+    @override
+    def _owners(self, text_norm: str, corrected: str, store: EntityStore) -> list[str]:
+        """Leave out the entities that have *corrected* only as an acronym."""
+        entity_ids = super()._owners(text_norm, corrected, store)
+        if len(corrected) > _ACRONYM_MAX_LENGTH or not entity_ids:
+            return entity_ids
+        entities = store.bulk_get_entities(entity_ids)
+        return [
+            eid
+            for eid in entity_ids
+            if eid in entities
+            and any(
+                name.value_norm == corrected and not name.value.isupper()
+                for name in entities[eid].names
+            )
+        ]

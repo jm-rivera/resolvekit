@@ -23,6 +23,8 @@ from resolvekit.shared.sources.fts_base import retrieve_fulltext
 from resolvekit.shared.sources.symspell_base import (
     SymSpellSource,
     _load_symspell_verbosity,
+    corrects_to_abbreviation,
+    max_correction_distance,
 )
 
 logger = logging.getLogger(__name__)
@@ -131,6 +133,15 @@ class FuzzyRetrievalSource(SymSpellSource):
                 verbosity.CLOSEST,
                 max_edit_distance=self._max_edit,
             )
+            # A short query that is the start of a name may need more edits.
+            if (
+                len(words) == 1
+                and suggestions
+                and suggestions[0].distance
+                > max_correction_distance(word, self._max_edit)
+                and not suggestions[0].term.startswith(word)
+            ):
+                return []
             if suggestions:
                 corrected_words.append(suggestions[0].term)
             else:
@@ -147,7 +158,7 @@ class FuzzyRetrievalSource(SymSpellSource):
 
         # Try exact name lookup first
         entity_ids = ctx.retain_eligible(
-            ctx.store.lookup_name_exact(corrected_phrase, name_kinds=self._name_kinds)
+            self._owners(text_norm, corrected_phrase, ctx.store)
         )
         # Evidence emitted by fuzzy retrieval is FUZZY-tier (derived from word
         # correction, not an exact name or code lookup).
@@ -169,7 +180,7 @@ class FuzzyRetrievalSource(SymSpellSource):
                 )
 
         # Fall back to full-text search if no exact match
-        if not entity_ids:
+        if not entity_ids and not corrects_to_abbreviation(text_norm, corrected_phrase):
             fts_results = retrieve_fulltext(ctx, corrected_phrase)
             for entity_id, *_ in fts_results:
                 if entity_id not in seen_ids and len(evidence) < ctx.budget:

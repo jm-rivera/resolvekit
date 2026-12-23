@@ -55,6 +55,14 @@ SYMSPELL_MIN_SCORE = 0.5
 SYMSPELL_SHORT_QUERY_MAX_LENGTH = 6
 SYMSPELL_SHORT_QUERY_MAX_DISTANCE = 1
 
+# A name of this many letters or fewer is an abbreviation ("usa", "drc"). One or two
+# edits turn an unrelated acronym into it, so correction never leads to one.
+ABBREVIATION_MAX_LENGTH = 3
+
+# Latin, Greek and Cyrillic come before this character. Many other scripts write
+# whole names in two or three characters, such as Qatar in Arabic or Japan in Kanji.
+_FIRST_UNCHECKED_CHAR = "\u0530"
+
 # With an entity-type filter or scope, at most this multiple of the candidate budget in
 # suggestions is looked up, so a query with no eligible spelling stops early.
 SYMSPELL_TYPED_SUGGESTION_MULTIPLE = 4
@@ -154,6 +162,28 @@ def _distance_comparer_options() -> dict[str, Any]:
             return distance if distance <= max_distance else -1
 
     return {"distance_comparer": EditDistance(user_provided, RapidfuzzOsa())}
+
+
+def corrects_to_abbreviation(text_norm: str, corrected: str) -> bool:
+    """Tell whether correcting *text_norm* gives the letters of an abbreviation.
+
+    A leading "the", periods and spaces do not count, so "theu.s.a" may still
+    become "the u.s.a.".
+    """
+    letters = corrected.removeprefix("the ").replace(".", "").replace(" ", "")
+    query = text_norm.replace(".", "").replace(" ", "")
+    return (
+        len(letters) <= ABBREVIATION_MAX_LENGTH
+        and query not in (letters, f"the{letters}")
+        and all(char < _FIRST_UNCHECKED_CHAR for char in letters)
+    )
+
+
+def max_correction_distance(text: str, limit: int) -> int:
+    """Return how many edits a correction of *text* may have, at most *limit*."""
+    if len(text) <= SYMSPELL_SHORT_QUERY_MAX_LENGTH:
+        return min(limit, SYMSPELL_SHORT_QUERY_MAX_DISTANCE)
+    return limit
 
 
 def _by_prominence(
@@ -762,6 +792,25 @@ class SymSpellSource(CandidateSource):
 
         return evidence
 
+    def _owners(self, text_norm: str, corrected: str, store: EntityStore) -> list[str]:
+        """Return the entities that correcting *text_norm* to *corrected* may find.
+
+        An abbreviation finds an entity only when the query is the start of one of
+        its names, as "swed" is for Sweden.
+        """
+        entity_ids = store.lookup_name_exact(corrected, name_kinds=self._name_kinds)
+        if not entity_ids or not corrects_to_abbreviation(text_norm, corrected):
+            return entity_ids
+        entities = store.bulk_get_entities(entity_ids)
+        return [
+            eid
+            for eid in entity_ids
+            if eid in entities
+            and any(
+                name.value_norm.startswith(text_norm) for name in entities[eid].names
+            )
+        ]
+
     def _process_suggestion(
         self,
         *,
@@ -826,12 +875,9 @@ class SymSpellSource(CandidateSource):
                 break
             if corrected == text_norm:
                 continue
-            if (
-                len(text_norm) <= SYMSPELL_SHORT_QUERY_MAX_LENGTH
-                and edit_distance > SYMSPELL_SHORT_QUERY_MAX_DISTANCE
-            ):
+            if edit_distance > max_correction_distance(text_norm, self._max_edit):
                 continue
-            entity_ids = store.lookup_name_exact(corrected, name_kinds=self._name_kinds)
+            entity_ids = self._owners(text_norm, corrected, store)
             # Only owners inside the caller's scope consume the budget.
             if retain_eligible is not None:
                 entity_ids = retain_eligible(entity_ids)
