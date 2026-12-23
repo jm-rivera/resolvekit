@@ -1,9 +1,10 @@
 """Composed SQLite store for same-domain base-module composition.
 
-On a cache miss the composed DB is built as before (ATTACH + INSERT + FTS
-rebuild) and written atomically into the cache directory.  On a cache hit the
-pre-built file is opened directly — no copy, no FTS rebuild, sub-second
-startup.
+On a cache miss the composed DB is built in a staging directory inside the cache
+and renamed into place. On a cache hit the pre-built file is opened directly.
+
+The composed DB holds the rows of the packs in a smaller layout than theirs: see
+``_create_tables``.
 
 Cache entries are keyed by verified source content in canonical module order.
 A cache-format version keeps older entries available for rollback.
@@ -26,21 +27,22 @@ from uuid import uuid4
 from resolvekit.core.config import get_cache_dir
 from resolvekit.core.datapack import LoadedDataPack, retained_composition_cache
 from resolvekit.core.errors import ModuleConflictError
+from resolvekit.core.remote import remove_abandoned
 from resolvekit.core.sqlite_snapshot import FileGeneration, SQLiteSnapshot
 from resolvekit.core.store.sqlite import SQLiteEntityStore, SQLiteTuning
-from resolvekit.core.store.sqlite_helpers import (
-    attached_db,
-    connect_sqlite,
-    ensure_sqlite_schema,
-)
+from resolvekit.core.store.sqlite_helpers import attached_db, connect_sqlite
+from resolvekit.shared.build.schema import SCHEMA_SQL
 
 logger = logging.getLogger(__name__)
 
 # Bump this when composition logic or schema changes incompatibly.
-CACHE_FORMAT_VERSION = "4"
+CACHE_FORMAT_VERSION = "5"
 
 # Sub-directory inside the resolvekit cache dir for composed DBs.
 _COMPOSED_SUBDIR = "composed"
+
+# Between the cache key and the random part of a staging directory's name.
+_STAGE_INFIX = ".tmp."
 
 
 # ---------------------------------------------------------------------------
@@ -55,11 +57,18 @@ class PersistentSQLiteEntityStore(SQLiteEntityStore):
     process.
     """
 
-    # No extra logic needed beyond the base class — SQLiteEntityStore.close()
-    # already just closes connections without touching the file.  The class
-    # exists as a distinct type so tests can assert the correct subclass is
-    # returned on a hit vs. miss.
-    pass
+    def __init__(
+        self,
+        db_path: Path,
+        *,
+        snapshot: SQLiteSnapshot,
+        code_systems: frozenset[str] | None = None,
+        tuning: SQLiteTuning | None = None,
+    ) -> None:
+        super().__init__(db_path, tuning=tuning, snapshot=snapshot)
+        # No index of the composed layout starts with the system, so listing the
+        # systems reads the whole codes table.
+        self._snapshot_code_systems = code_systems
 
 
 # ---------------------------------------------------------------------------
@@ -121,11 +130,17 @@ def _cache_path_for_key(cache_key: str) -> Path:
     return root / cache_key / "entities.sqlite"
 
 
-def _cached_snapshot(cache_path: Path) -> SQLiteSnapshot | None:
+def _cached_entry(
+    cache_path: Path,
+) -> tuple[SQLiteSnapshot, frozenset[str] | None] | None:
     """Distinguish a missing or corrupt entry from a transient open failure.
 
     The manifest records the file generation it was written for. While that
     generation holds, its digest is trusted without reading the database.
+
+    Returns:
+        The verified database and its code systems, which are ``None`` when the
+        manifest does not list them.
     """
     try:
         manifest = json.loads(
@@ -149,7 +164,12 @@ def _cached_snapshot(cache_path: Path) -> SQLiteSnapshot | None:
         return None
     if snapshot.digest != recorded:
         return None
-    return snapshot
+    systems = manifest.get("code_systems")
+    listed = []
+    if isinstance(systems, list):
+        listed = [system for system in systems if isinstance(system, str)]
+    # Without a valid list, the store reads the systems from the database.
+    return snapshot, frozenset(listed) if listed == systems else None
 
 
 def _try_open_cached(
@@ -160,10 +180,13 @@ def _try_open_cached(
     if not cache_path.parent.exists():
         return None
     try:
-        snapshot = _cached_snapshot(cache_path)
-        if snapshot is None:
+        entry = _cached_entry(cache_path)
+        if entry is None:
             return None
-        return PersistentSQLiteEntityStore(cache_path, tuning=tuning, snapshot=snapshot)
+        snapshot, code_systems = entry
+        return PersistentSQLiteEntityStore(
+            cache_path, tuning=tuning, snapshot=snapshot, code_systems=code_systems
+        )
     except (OSError, ValueError, sqlite3.Error) as exc:
         logger.debug("Ignoring invalid composition cache at %s: %s", cache_path, exc)
         return None
@@ -177,61 +200,91 @@ _BUILD_PRAGMAS = (
     "PRAGMA cache_size=-64000",
 )
 
-_COPIED_TABLES = (
-    ("names", "OR IGNORE"),
-    ("codes", "OR REPLACE"),
-    ("relations", "OR IGNORE"),
+# Indexes of the packs that a composed database does not repeat. Its codes have an
+# index of their own, and the primary key serves the relations of an entity.
+_OMITTED_INDEXES = frozenset(
+    {"idx_codes_lookup", "idx_codes_value_norm", "idx_relations_entity"}
 )
+_CODES_INDEX_SQL = "CREATE INDEX idx_codes_value ON codes(value_norm, system)"
 
 
 def _build_composed_db(
     *,
     domain: str,
     loaded_packs: list[LoadedDataPack],
-) -> tuple[Path, str]:
-    """Build the composed SQLite DB in a temp dir and return (db_path, temp_dir).
+    parent: Path | None = None,
+    prefix: str,
+) -> tuple[Path, list[str]]:
+    """Build the composed SQLite DB in a new directory of its own.
 
-    Raises ``ModuleConflictError`` on overlapping entity IDs.
-    ``temp_dir`` must be cleaned up by the caller (via shutil.rmtree or by
-    serving from it as a TemporarySQLiteEntityStore).
+    Args:
+        domain: Domain of the packs, for error messages.
+        loaded_packs: Packs to copy.
+        parent: Where to create the directory, or None for the system temporary
+            directory.
+        prefix: Start of the directory's name.
+
+    Returns:
+        The database and its code systems. The caller removes the directory, or
+        serves from it as a ``TemporarySQLiteEntityStore``.
+
+    Raises:
+        ModuleConflictError: Two packs share an entity ID.
     """
-    temp_dir = tempfile.mkdtemp(prefix=f"resolvekit-{domain}-")
-    db_path = Path(temp_dir) / "entities.sqlite"
+    directory = Path(tempfile.mkdtemp(dir=parent, prefix=prefix)).absolute()
+    db_path = directory / "entities.sqlite"
     try:
-        ensure_sqlite_schema(db_path)
-
         # Match the cache key's module ordering so cold builds are equivalent
         # even when input order differs. Insertion order affects FTS ties.
         ordered = sorted(loaded_packs, key=lambda pack: pack.module_id)
+        # Only this connection uses the file. Without locks it can also be built on
+        # a network file system that has none.
         with connect_sqlite(
-            db_path, busy_timeout_ms=30000, pragmas=_BUILD_PRAGMAS, uri=True
+            f"{db_path.as_uri()}?nolock=1",
+            busy_timeout_ms=30000,
+            pragmas=_BUILD_PRAGMAS,
+            uri=True,
         ) as conn:
-            indexes = _drop_indexes(conn)
-            for i, loaded in enumerate(ordered):
-                loaded.assert_unchanged()
-                with attached_db(conn, alias="src", db_path=loaded.sqlite_snapshot.uri):
-                    # DETACH cannot release a source while a transaction uses it.
-                    conn.execute("BEGIN")
-                    try:
-                        _copy_table(conn, alias="src", table="entities")
-                    except sqlite3.IntegrityError as exc:
-                        raise _conflict(domain, ordered[:i], loaded) from exc
-                    for table, conflict_clause in _COPIED_TABLES:
+            indexes = _create_tables(conn)
+            # An empty name opens a temporary database, deleted when detached.
+            with attached_db(conn, alias="staging", db_path=""):
+                conn.execute(
+                    "CREATE TABLE staging.codes AS SELECT * FROM main.codes LIMIT 0"
+                )
+                for i, loaded in enumerate(ordered):
+                    loaded.assert_unchanged()
+                    with attached_db(
+                        conn, alias="src", db_path=loaded.sqlite_snapshot.uri
+                    ):
+                        # DETACH cannot release a source while a transaction uses it.
+                        conn.execute("BEGIN")
+                        try:
+                            _copy_table(conn, table="entities")
+                        except sqlite3.IntegrityError as exc:
+                            raise _conflict(domain, ordered[:i], loaded) from exc
+                        _copy_table(conn, table="names", conflict_clause="OR IGNORE")
+                        _copy_table(conn, table="codes", target="staging")
                         _copy_table(
-                            conn,
-                            alias="src",
-                            table=table,
-                            conflict_clause=conflict_clause,
+                            conn, table="relations", conflict_clause="OR IGNORE"
                         )
-                    conn.commit()
+                        conn.commit()
+                # Rows added in key order leave fuller pages. The last of two codes
+                # with the same key wins.
+                conn.execute("BEGIN")
+                conn.execute(
+                    "INSERT OR REPLACE INTO main.codes SELECT * FROM staging.codes"
+                    " ORDER BY entity_id, system, rowid"
+                )
+                conn.commit()
             conn.execute("BEGIN")
             for sql in indexes:
                 conn.execute(sql)
             conn.execute("INSERT INTO names_fts(names_fts) VALUES('rebuild')")
             conn.commit()
-        return db_path, temp_dir
+            systems = conn.execute("SELECT DISTINCT system FROM codes ORDER BY system")
+            return db_path, [system for (system,) in systems]
     except BaseException:
-        shutil.rmtree(temp_dir, ignore_errors=True)
+        shutil.rmtree(directory, ignore_errors=True)
         raise
 
 
@@ -275,7 +328,7 @@ def _quarantine_corrupt_entry(cache_path: Path) -> None:
             ):
                 return
             try:
-                if _cached_snapshot(cache_path) is not None:
+                if _cached_entry(cache_path) is not None:
                     return
             except ValueError:
                 return  # Snapshot changed during verification.
@@ -284,41 +337,119 @@ def _quarantine_corrupt_entry(cache_path: Path) -> None:
         logger.warning("Moved corrupt composition cache to %s", backup)
 
 
-def _write_to_cache_atomically(
-    src_db_path: Path,
+def _publish(
+    staged_db: Path,
+    code_systems: list[str],
     cache_path: Path,
     loaded_packs: list[LoadedDataPack],
 ) -> None:
-    """Publish a complete database and manifest together without removing a winner."""
-    final_dir = cache_path.parent
-    final_dir.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(
-        dir=final_dir.parent, prefix=f"{final_dir.name}.tmp."
-    ) as staging:
-        staging_dir = Path(staging)
-        staged_db = staging_dir / cache_path.name
-        shutil.copyfile(src_db_path, staged_db)
-        snapshot = SQLiteSnapshot.capture(staged_db)
-        # Renaming the staging directory keeps the database's own generation.
-        manifest = {
-            "key": final_dir.name,
-            "sqlite": snapshot.digest,
-            "generation": list(snapshot.generation),
-        }
-        (staging_dir / "cache.json").write_text(json.dumps(manifest), encoding="utf-8")
+    """Rename a complete build into place, unless a valid or busy entry is there."""
+    snapshot = SQLiteSnapshot.capture(staged_db)
+    # Renaming the staging directory keeps the database's own generation.
+    manifest = {
+        "key": cache_path.parent.name,
+        "sqlite": snapshot.digest,
+        "generation": list(snapshot.generation),
+        "code_systems": code_systems,
+    }
+    staged_db.with_name("cache.json").write_text(json.dumps(manifest), encoding="utf-8")
+    for pack in loaded_packs:
+        pack.assert_unchanged()
+    if os.path.lexists(cache_path.parent):
+        try:
+            _quarantine_corrupt_entry(cache_path)
+        except sqlite3.Error as exc:
+            logger.debug("Composition repair unavailable: %s", exc)
+            return
+    # An entry that is still there makes this fail.
+    os.replace(staged_db.parent, cache_path.parent)
+
+
+def _open_temporary(
+    db_path: Path,
+    loaded_packs: list[LoadedDataPack],
+    *,
+    tuning: SQLiteTuning | None,
+) -> TemporarySQLiteEntityStore:
+    """Serve *db_path* from its directory, which the store removes when it closes."""
+    try:
         for pack in loaded_packs:
             pack.assert_unchanged()
-        if os.path.lexists(final_dir):
-            try:
-                _quarantine_corrupt_entry(cache_path)
-            except sqlite3.Error as exc:
-                logger.debug("Composition repair unavailable: %s", exc)
-                return
+        return TemporarySQLiteEntityStore(
+            db_path, temp_dir=db_path.parent, tuning=tuning
+        )
+    except BaseException:
+        shutil.rmtree(db_path.parent, ignore_errors=True)
+        raise
+
+
+def _compose_in_cache(
+    cache_path: Path,
+    *,
+    domain: str,
+    loaded_packs: list[LoadedDataPack],
+    tuning: SQLiteTuning | None,
+) -> SQLiteEntityStore | None:
+    """Build in the cache directory and publish the result.
+
+    Returns:
+        The published store, or a temporary one when the build cannot take its
+        place in the cache. ``None`` when the cache cannot hold the build.
+    """
+    root = cache_path.parent.parent
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+        staged_db, code_systems = _build_composed_db(
+            domain=domain,
+            loaded_packs=loaded_packs,
+            parent=root,
+            prefix=f"{cache_path.parent.name}{_STAGE_INFIX}",
+        )
+    except (OSError, sqlite3.OperationalError) as exc:
+        logger.debug("Cannot build a composition in %s: %s", root, exc)
+        return None
+    try:
         try:
-            os.replace(staging_dir, final_dir)
-        except OSError:
-            if not final_dir.is_dir():
-                raise
+            _publish(staged_db, code_systems, cache_path, loaded_packs)
+        except OSError as exc:
+            logger.debug("Cannot publish a composition to %s: %s", cache_path, exc)
+        cached = _open_cached(cache_path, loaded_packs, tuning=tuning)
+        if cached is not None or not staged_db.exists():
+            return cached
+        # Another process may remove an old staging directory. It leaves the system
+        # temporary directory alone.
+        directory = Path(tempfile.mkdtemp(prefix=_temporary_prefix(domain)))
+        try:
+            shutil.move(staged_db, directory)
+        except BaseException:
+            shutil.rmtree(directory, ignore_errors=True)
+            raise
+        return _open_temporary(directory / staged_db.name, loaded_packs, tuning=tuning)
+    finally:
+        shutil.rmtree(staged_db.parent, ignore_errors=True)
+
+
+def _open_cached(
+    cache_path: Path,
+    loaded_packs: list[LoadedDataPack],
+    *,
+    tuning: SQLiteTuning | None,
+) -> PersistentSQLiteEntityStore | None:
+    """Open a valid cache entry whose sources have not changed since."""
+    cached = _try_open_cached(cache_path, tuning=tuning)
+    if cached is None:
+        return None
+    try:
+        for pack in loaded_packs:
+            pack.assert_unchanged()
+    except BaseException:
+        cached.close()
+        raise
+    return cached
+
+
+def _temporary_prefix(domain: str) -> str:
+    return f"resolvekit-{domain}-"
 
 
 # ---------------------------------------------------------------------------
@@ -334,11 +465,11 @@ def compose_base_module_store(
 ) -> SQLiteEntityStore:
     """Compose multiple same-domain base modules into one SQLite store.
 
-    On the first call the composed DB is built (ATTACH + INSERT + FTS rebuild)
-    and written into the resolvekit cache directory.  Subsequent calls with the
-    same verified source contents return a
-    ``PersistentSQLiteEntityStore`` backed by the cached file — no copy, no
-    FTS rebuild.
+    On the first call the composed DB is built in the resolvekit cache directory.
+    Subsequent calls with the same verified source contents return a
+    ``PersistentSQLiteEntityStore`` backed by the cached file. When the cache
+    cannot hold the DB, it is built in the system temporary directory and removed
+    when the store closes.
 
     Single-pack shortcut: returns a plain ``SQLiteEntityStore`` without caching
     (no composition needed).
@@ -363,56 +494,30 @@ def compose_base_module_store(
     cache_key = _compose_cache_key(domain, loaded_packs)
     cache_path = _cache_path_for_key(cache_key)
 
-    # --- Cache hit ---
-    cached = _try_open_cached(cache_path, tuning=sqlite_tuning)
+    # Also on a hit. The build that follows a killed one is often the last.
+    remove_abandoned(cache_path.parent.parent.glob(f"*{_STAGE_INFIX}*"))
+    cached = _open_cached(cache_path, loaded_packs, tuning=sqlite_tuning)
     if cached is not None:
-        try:
-            for pack in loaded_packs:
-                pack.assert_unchanged()
-        except BaseException:
-            cached.close()
-            raise
         return cached
 
-    # --- Cache miss: build, cache, return ---
     logger.debug(
         "composed-sqlite cache MISS (key=%s), building %d packs for domain=%s",
         cache_key,
         len(loaded_packs),
         domain,
     )
-    db_path, temp_dir = _build_composed_db(domain=domain, loaded_packs=loaded_packs)
-    try:
-        # Write atomically into cache; best-effort — if the cache write fails
-        # (e.g. read-only filesystem) we fall back to a temporary store.
-        try:
-            _write_to_cache_atomically(db_path, cache_path, loaded_packs)
-            cached_store = _try_open_cached(cache_path, tuning=sqlite_tuning)
-            if cached_store is not None:
-                try:
-                    for pack in loaded_packs:
-                        pack.assert_unchanged()
-                except BaseException:
-                    cached_store.close()
-                    raise
-                # Cache write succeeded — clean up the temp dir (we serve
-                # from the stable cache path now, not the temp file).
-                shutil.rmtree(temp_dir, ignore_errors=True)
-                return cached_store
-            # Cache write succeeded but open failed — fall through to temp store.
-        except OSError as exc:
-            logger.debug(
-                "composed-sqlite cache write failed (%s), using temp store", exc
-            )
-        # Fallback: serve from temp dir (original behavior).
-        for pack in loaded_packs:
-            pack.assert_unchanged()
-        return TemporarySQLiteEntityStore(
-            db_path, temp_dir=temp_dir, tuning=sqlite_tuning
-        )
-    except BaseException:
-        shutil.rmtree(temp_dir, ignore_errors=True)
-        raise
+    store = _compose_in_cache(
+        cache_path, domain=domain, loaded_packs=loaded_packs, tuning=sqlite_tuning
+    )
+    if store is not None:
+        return store
+    # A source that changed would fail again, so report that instead.
+    for pack in loaded_packs:
+        pack.assert_unchanged()
+    db_path, _ = _build_composed_db(
+        domain=domain, loaded_packs=loaded_packs, prefix=_temporary_prefix(domain)
+    )
+    return _open_temporary(db_path, loaded_packs, tuning=sqlite_tuning)
 
 
 # ---------------------------------------------------------------------------
@@ -420,19 +525,27 @@ def compose_base_module_store(
 # ---------------------------------------------------------------------------
 
 
-def _drop_indexes(conn: sqlite3.Connection) -> list[str]:
-    """Drop the indexes and return the SQL to create them again, in the same order.
+def _create_tables(conn: sqlite3.Connection) -> list[str]:
+    """Create the tables without indexes, and return the SQL to create those.
 
-    Creating an index over all rows is faster than updating it for every row.
-    SQLite may choose between two indexes by their order.
+    The tables are those of the packs, except that codes are stored in the primary
+    key instead of beside it. Creating an index over all rows is faster than
+    updating it for every row.
     """
+    conn.executescript(SCHEMA_SQL)
     indexes = conn.execute(
         "SELECT name, sql FROM sqlite_master"
         " WHERE type = 'index' AND sql IS NOT NULL ORDER BY rowid"
     ).fetchall()
     for name, _ in indexes:
         conn.execute(f'DROP INDEX "{name}"')
-    return [sql for _, sql in indexes]
+    (codes_sql,) = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'codes'"
+    ).fetchone()
+    conn.execute("DROP TABLE codes")
+    conn.execute(f"{codes_sql} WITHOUT ROWID")
+    kept = [sql for name, sql in indexes if name not in _OMITTED_INDEXES]
+    return [*kept, _CODES_INDEX_SQL]
 
 
 def _conflict(
@@ -464,13 +577,14 @@ def _conflict(
 def _copy_table(
     conn: sqlite3.Connection,
     *,
-    alias: str,
     table: str,
+    target: str = "main",
     conflict_clause: str = "",
 ) -> None:
-    target_columns = _table_columns(conn, alias="main", table=table)
+    """Append a table of the attached pack ``src`` to the same table in *target*."""
+    target_columns = _table_columns(conn, alias=target, table=table)
     source_column_names = {
-        str(column["name"]) for column in _table_columns(conn, alias=alias, table=table)
+        str(column["name"]) for column in _table_columns(conn, alias="src", table=table)
     }
 
     column_names = ", ".join(f'"{column["name"]}"' for column in target_columns)
@@ -484,8 +598,8 @@ def _copy_table(
     select_sql = ", ".join(select_parts)
     conflict_sql = f" {conflict_clause}" if conflict_clause else ""
     conn.execute(
-        f'INSERT{conflict_sql} INTO "{table}" ({column_names}) '
-        f'SELECT {select_sql} FROM {alias}."{table}"'
+        f'INSERT{conflict_sql} INTO {target}."{table}" ({column_names}) '
+        f'SELECT {select_sql} FROM src."{table}"'
     )
 
 

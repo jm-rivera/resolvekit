@@ -8,13 +8,18 @@ import shutil
 import sqlite3
 import sys
 import threading
+import time
 from contextlib import closing
 from datetime import date
 from pathlib import Path
 
 import pytest
 
-from resolvekit.core.datapack import NORMALIZER_VERSION, DataPackLoader
+from resolvekit.core.datapack import (
+    NORMALIZER_VERSION,
+    DataPackLoader,
+    LoadedDataPack,
+)
 from resolvekit.core.errors import ModuleConflictError
 from resolvekit.core.store.composed_sqlite import (
     PersistentSQLiteEntityStore,
@@ -22,7 +27,6 @@ from resolvekit.core.store.composed_sqlite import (
     _compose_cache_key,
     compose_base_module_store,
 )
-from resolvekit.core.store.sqlite_helpers import ensure_sqlite_schema
 
 
 def _make_datapack(
@@ -31,6 +35,7 @@ def _make_datapack(
     module_id: str,
     entity_rows: list[tuple[str, str, str]],
     relation_rows: list[tuple[str, str, str]] | None = None,
+    code_rows: list[tuple[str, str, str]] | None = None,
     domain: str = "geo",
     datapack_id: str | None = None,
 ) -> Path:
@@ -92,6 +97,12 @@ def _make_datapack(
             (entity_id, relation_type, target_id),
         )
 
+    for entity_id, system, value in code_rows or []:
+        conn.execute(
+            "INSERT INTO codes VALUES (?, ?, ?, ?)",
+            (entity_id, system, value, value.casefold()),
+        )
+
     conn.commit()
     conn.close()
 
@@ -142,19 +153,23 @@ def test_compose_base_module_store_merges_entities_relations_and_cleans_up(
     store = compose_base_module_store(domain="geo", loaded_packs=[regions, countries])
     db_path = store._db_path
 
+    with closing(sqlite3.connect(db_path)) as conn:
+        indexes = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'index'"
+            " AND sql IS NOT NULL ORDER BY rowid"
+        ).fetchall()
+        rowid_tables = conn.execute(
+            "SELECT name FROM pragma_table_list WHERE type = 'table' AND NOT wr"
+            " AND name IN ('entities', 'names', 'codes', 'relations') ORDER BY name"
+        ).fetchall()
     # SQLite may choose between two indexes by their order.
-    plain = tmp_path / "plain.sqlite"
-    ensure_sqlite_schema(plain)
-    index_names = []
-    for path in (db_path, plain):
-        with closing(sqlite3.connect(path)) as conn:
-            index_names.append(
-                conn.execute(
-                    "SELECT name FROM sqlite_master WHERE type = 'index'"
-                    " AND sql IS NOT NULL ORDER BY rowid"
-                ).fetchall()
-            )
-    assert index_names[0] == index_names[1] != []
+    assert indexes == [
+        ("idx_entities_type",),
+        ("idx_names_lookup",),
+        ("idx_relations_target",),
+        ("idx_codes_value",),
+    ]
+    assert rowid_tables == [("entities",), ("names",), ("relations",)]
 
     assert store.lookup_name_exact("north america") == ["region/NAM"]
     assert store.lookup_name_exact("united states") == ["country/USA"]
@@ -723,6 +738,11 @@ def test_corrupt_composition_is_repaired_once(tmp_path, monkeypatch, damage):
     journal.write_bytes(b"active")
     with closing(open_store()) as busy:
         assert isinstance(busy, TemporarySQLiteEntityStore)
+        # Clean-up of the cache must not reach a store in use.
+        assert not busy._db_path.is_relative_to(tmp_path / "cache")
+        assert busy.lookup_name_exact("beta") == ["e/beta"]
+    assert not busy._db_path.parent.exists()
+    assert not list(path.parent.parent.glob("*.tmp.*"))
     journal.write_bytes(b"")
 
     # A busy repair never delays readers or moves the entry under its owner.
@@ -801,3 +821,163 @@ def test_composition_beyond_sqlite_attachment_limit(
             assert store.get_relations("e/0", "contained_in") == ["e/11"]
             assert store.get_entity("e/11") is not None
             assert store.search_fulltext("region 11")[0][0] == "e/11"
+
+
+def _load_pair(tmp_path: Path) -> list[LoadedDataPack]:
+    """Two packs that both hold rows of ``e/alpha``, in an order of their own."""
+    loader = DataPackLoader()
+    return [
+        loader.load(
+            _make_datapack(
+                tmp_path / name,
+                module_id=f"geo.{name}",
+                entity_rows=[(f"e/{name}", "geo.x", name)],
+                relation_rows=relations,
+                code_rows=codes,
+            )
+        )
+        for name, relations, codes in (
+            (
+                "alpha",
+                [
+                    ("e/alpha", "part_of", "e/z"),
+                    ("e/alpha", "contained_in", "e/c"),
+                    ("e/alpha", "contained_in", "e/b"),
+                ],
+                [("e/alpha", "iso", "Old"), ("e/alpha", "abc", "Kept")],
+            ),
+            (
+                "beta",
+                [("e/alpha", "contained_in", "e/a")],
+                [("e/beta", "iso", "New"), ("e/alpha", "iso", "New")],
+            ),
+        )
+    ]
+
+
+def test_related_rows_keep_their_order_and_the_last_code_wins(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))
+    packs = _load_pair(tmp_path)
+    stored = [("contained_in", "e/c"), ("contained_in", "e/b"), ("part_of", "e/z")]
+    for selected, relations, code in (
+        (packs[:1], stored, "Old"),
+        (packs, [*stored[:2], ("contained_in", "e/a"), stored[2]], "New"),
+    ):
+        with closing(
+            compose_base_module_store(domain="geo", loaded_packs=selected)
+        ) as store:
+            entity = store.get_entity("e/alpha")
+            assert entity is not None
+            assert [
+                (row.relation_type, row.target_id) for row in entity.relations
+            ] == relations
+            assert entity.codes_dict == {"abc": "Kept", "iso": code}
+            assert store.code_systems() == {"abc", "iso"}
+
+    with closing(compose_base_module_store(domain="geo", loaded_packs=packs)) as store:
+        assert store.lookup_code("iso", "old") == []
+        assert store.lookup_code("iso", "new") == ["e/alpha", "e/beta"]
+        assert store.lookup_code_any("new") == [("e/alpha", "iso"), ("e/beta", "iso")]
+
+
+@pytest.mark.parametrize("listed", [["from.manifest"], None, "iso", [1]])
+def test_code_systems_come_from_the_manifest_when_it_lists_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, listed: object
+) -> None:
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))
+    packs = _load_pair(tmp_path)
+    with closing(compose_base_module_store(domain="geo", loaded_packs=packs)) as store:
+        path = store._db_path.with_name("cache.json")
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    assert manifest["code_systems"] == ["abc", "iso"]
+    manifest["code_systems"] = listed
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    with closing(compose_base_module_store(domain="geo", loaded_packs=packs)) as store:
+        expected = {"from.manifest"} if listed == ["from.manifest"] else {"abc", "iso"}
+        assert store.code_systems() == expected
+
+
+@pytest.mark.parametrize("failure", ["directory", "full", "conflict", "changed"])
+def test_a_build_moves_to_the_temporary_directory_only_when_the_cache_is_at_fault(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str
+) -> None:
+    from resolvekit.core.store import composed_sqlite
+
+    cache_dir = tmp_path / "cache"
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(cache_dir))
+    packs = _load_pair(tmp_path)
+    if failure == "directory":
+        cache_dir.write_bytes(b"a file where the directory belongs")
+    if failure == "conflict":
+        packs[1] = DataPackLoader().load(
+            _make_datapack(
+                tmp_path / "conflict",
+                module_id="geo.conflict",
+                entity_rows=[("e/alpha", "geo.x", "Alpha")],
+            )
+        )
+
+    builds = []
+    rebuild = composed_sqlite._create_tables
+
+    def fail_in_cache(conn: sqlite3.Connection) -> list[str]:
+        file = Path(conn.execute("PRAGMA database_list").fetchone()[2])
+        builds.append(file.is_relative_to(cache_dir))
+        if failure == "changed":
+            with closing(sqlite3.connect(packs[0].db_path)) as writer, writer:
+                writer.execute("UPDATE names SET value = 'gamma'")
+        if failure in ("full", "changed") and builds[-1]:
+            conn.execute("PRAGMA max_page_count=1")
+        return rebuild(conn)
+
+    monkeypatch.setattr(composed_sqlite, "_create_tables", fail_in_cache)
+    if failure in ("conflict", "changed"):
+        error = ModuleConflictError if failure == "conflict" else ValueError
+        with pytest.raises(error):
+            compose_base_module_store(domain="geo", loaded_packs=packs)
+        assert builds == [True]
+    else:
+        with closing(
+            compose_base_module_store(domain="geo", loaded_packs=packs)
+        ) as store:
+            assert isinstance(store, TemporarySQLiteEntityStore)
+            assert store.lookup_name_exact("beta") == ["e/beta"]
+            assert store.code_systems() == {"abc", "iso"}
+        assert not store._db_path.parent.exists()
+        assert builds == ([False] if failure == "directory" else [True, False])
+    if failure != "directory":
+        assert list((cache_dir / "composed").iterdir()) == []
+
+
+@pytest.mark.parametrize("cached", [False, True])
+def test_only_abandoned_builds_are_removed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cached: bool
+) -> None:
+    root = tmp_path / "cache" / "composed"
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))
+    packs = _load_pair(tmp_path)
+    if cached:
+        compose_base_module_store(domain="geo", loaded_packs=packs).close()
+
+    old = time.time() - 2 * 24 * 60 * 60
+
+    def entry(name: str) -> Path:
+        database = root / name / "entities.sqlite"
+        database.parent.mkdir(parents=True)
+        database.write_bytes(b"partial")
+        for path in (database, database.parent):
+            os.utime(path, (old, old))
+        return database
+
+    abandoned = entry("another-key.tmp.killed")
+    active = entry("another-key.tmp.active")
+    os.utime(active)
+    older_format = entry("another-key")
+
+    compose_base_module_store(domain="geo", loaded_packs=packs).close()
+    assert not abandoned.parent.exists()
+    assert active.is_file()
+    assert older_format.is_file()
