@@ -9,22 +9,17 @@ constructing a full PipelineRunner.
 import time
 from collections.abc import Callable
 
-from resolvekit.core.engine.config import PipelineConfig
 from resolvekit.core.engine.interfaces import (
     CandidateSource,
     Constraint,
     FeatureExtractor,
     Scorer,
+    SourcePhase,
 )
 from resolvekit.core.engine.tier_utils import (
     DEFAULT_FALLBACK_SCORE,
-    DEFAULT_TOP_K_RESULTS,
     EXACT_TIERS,
-    _source_name_tier_fallback,
-    build_candidate_summary,
-    is_spelling_correction,
     match_tier_rank,
-    reason_to_match_tier,
 )
 from resolvekit.core.explain import TraceSink
 from resolvekit.core.explain.events import EventType, TraceEvent
@@ -36,10 +31,7 @@ from resolvekit.core.model import (
     GenerationContext,
     MatchTier,
     Query,
-    ReasonCode,
     ResolutionContext,
-    ResolutionResult,
-    ResolutionStatus,
     RetrievalSummary,
     ScoreSummary,
 )
@@ -49,31 +41,17 @@ from resolvekit.core.store import EntityStore
 type _EvidenceByEntity = dict[str, list[CandidateEvidence]]
 
 
-def _declared_tier(source: CandidateSource) -> MatchTier | None:
-    return max(
-        source.tier, reason_to_match_tier(source.reason_code), key=match_tier_rank
-    )
-
-
 def _truncated_tier(
     source: CandidateSource, evidence_list: list[CandidateEvidence]
 ) -> MatchTier:
     """Return the strongest tier a truncated source may be hiding.
 
     A source can emit evidence above its declared tier: geo SymSpell promotes
-    close corrections to exact names. An unknown tier counts as exact.
+    close corrections to exact names.
     """
-    strongest = max(
-        (
-            _declared_tier(source),
-            *(
-                ev.match_tier or _source_name_tier_fallback(ev.source_name)
-                for ev in evidence_list
-            ),
-        ),
-        key=match_tier_rank,
+    return max(
+        [source.tier, *(ev.match_tier for ev in evidence_list)], key=match_tier_rank
     )
-    return strongest or MatchTier.EXACT_CODE
 
 
 def run_primary_sources(
@@ -85,17 +63,15 @@ def run_primary_sources(
     sources: list[CandidateSource],
     store: EntityStore,
     budget: int,
-    config: PipelineConfig | None,
     deadline: float | None = None,
     eligible_ids: frozenset[str] | None = None,
     retain_eligible: Callable[[list[str]], list[str]] | None = None,
     defer_stops: bool = False,
 ) -> tuple[MatchTier | None, bool]:
-    """Run sources that don't need existing candidates.
+    """Run the retrieve-phase sources in order.
 
-    Accumulates evidence into ``all_evidence`` (modified in place).  Skips reranker
-    sources (``requires_existing_candidates=True``), applies the fuzzy-skip guard,
-    and honours generation-phase stop conditions.
+    Accumulates evidence into ``all_evidence`` (modified in place). Each source
+    says when to skip it and when to stop after it. *defer_stops* ignores both.
 
     Args:
         query: The resolution query.
@@ -105,7 +81,6 @@ def run_primary_sources(
         sources: Candidate sources to iterate.
         store: EntityStore to pass to each source.
         budget: Maximum candidates budget passed to GenerationContext.
-        config: PipelineConfig instance (or None) for stop-condition evaluation.
         deadline: Absolute monotonic deadline; source is skipped if exceeded.
 
     Returns:
@@ -121,13 +96,11 @@ def run_primary_sources(
     for source in sources:
         if deadline is not None and time.monotonic() >= deadline:
             break
-        if source.requires_existing_candidates:
+        if source.phase is not SourcePhase.RETRIEVE:
             continue
-        # As in _truncated_tier, an unknown tier counts as exact.
-        tier = _declared_tier(source) or MatchTier.EXACT_CODE
-        if code_out_of_scope and tier not in EXACT_TIERS:
+        if code_out_of_scope and source.tier not in EXACT_TIERS:
             continue
-        if not defer_stops and should_skip_source(source, all_evidence):
+        if not defer_stops and source.should_skip(all_evidence):
             continue
         ctx = GenerationContext(
             query=query,
@@ -164,38 +137,10 @@ def run_primary_sources(
             not defer_stops
             and truncated is None
             and evidence_list
-            and should_stop_generation(source.name, all_evidence, config=config)
+            and source.should_stop(all_evidence)
         ):
             break
     return truncated, code_out_of_scope
-
-
-def should_skip_source(
-    source: CandidateSource,
-    all_evidence: _EvidenceByEntity,
-) -> bool:
-    """Skip a primary source when prior evidence makes it redundant.
-
-    Bypass per-word fuzzy retrieval when whole-query SymSpell already promoted
-    a single entity to exact_name tier — running word-level correction next
-    never finds a better match than that single hit, but it pays the cost of
-    N SymSpell lookups (N = words in query).  Downstream rerankers (FuzzySource)
-    still run, so scoring features are unaffected.
-
-    Uses the source's declared ``tier`` property (``MatchTier.FUZZY`` for
-    fuzzy-retrieval sources) and per-evidence ``ev.match_tier`` (``EXACT_NAME``
-    for synthetic symspell-exact-name evidence) instead of source-name substrings.
-    """
-    if source.tier == MatchTier.FUZZY:
-        promoted_entities: set[str] = set()
-        for entity_id, ev_list in all_evidence.items():
-            for ev in ev_list:
-                if ev.match_tier == MatchTier.EXACT_NAME:
-                    promoted_entities.add(entity_id)
-                    break
-        if len(promoted_entities) == 1:
-            return True
-    return False
 
 
 def run_reranker_sources(
@@ -209,7 +154,7 @@ def run_reranker_sources(
     budget: int,
     deadline: float | None = None,
 ) -> None:
-    """Run sources that need existing candidates (fuzzy rerankers).
+    """Run the rerank-phase sources.
 
     Adds evidence to existing candidates; does NOT re-merge (no new candidates
     are created).
@@ -227,7 +172,7 @@ def run_reranker_sources(
     for source in sources:
         if deadline is not None and time.monotonic() >= deadline:
             break
-        if not source.requires_existing_candidates:
+        if source.phase is not SourcePhase.RERANK:
             continue
         ctx = GenerationContext(
             query=query,
@@ -551,113 +496,3 @@ def merge_candidates(
         )
 
     return candidates
-
-
-def should_stop_generation(
-    source_name: str,
-    evidence_by_entity: _EvidenceByEntity,
-    *,
-    config: PipelineConfig | None,
-) -> bool:
-    """Check generation-phase stop conditions against current evidence.
-
-    Only evaluates conditions with phase="generation".  These use raw scores
-    since calibrated scores aren't available yet.
-
-    Args:
-        source_name: Name of the source that just ran.
-        evidence_by_entity: Current accumulated evidence.
-        config: PipelineConfig instance, or None (returns False when None).
-
-    Returns:
-        True if pipeline should stop generating candidates.
-    """
-    if not config or not config.stop_conditions:
-        return False
-
-    candidate_count = len(evidence_by_entity)
-    best_raw_score = 0.0
-    for evidence_list in evidence_by_entity.values():
-        for ev in evidence_list:
-            if ev.raw_score is not None and ev.raw_score > best_raw_score:
-                best_raw_score = ev.raw_score
-
-    for cond in config.stop_conditions:
-        # Only check generation-phase conditions here
-        if cond.phase != "generation":
-            continue
-        if cond.source_name and cond.source_name != source_name:
-            continue
-        if cond.min_candidates is not None and candidate_count < cond.min_candidates:
-            continue
-        if cond.max_candidates is not None and candidate_count > cond.max_candidates:
-            continue
-        if cond.min_confidence is not None and best_raw_score < cond.min_confidence:
-            continue
-        return True
-    return False
-
-
-def check_post_scoring_stop(
-    candidates: list[Candidate],
-    *,
-    config: PipelineConfig | None,
-    source_reason_codes: dict[str, ReasonCode],
-) -> ResolutionResult | None:
-    """Check post-scoring stop conditions with calibrated scores.
-
-    Evaluates conditions with phase="post_scoring" (the default).  These use
-    calibrated scores after full pipeline processing.
-
-    IMPORTANT: Only auto-resolves if min_confidence is explicitly set.  Conditions
-    without min_confidence fall through to decision policy to avoid bypassing
-    threshold/ambiguity checks.
-
-    Args:
-        candidates: Scored and sorted candidates.
-        config: PipelineConfig instance, or None (returns None when None).
-        source_reason_codes: Mapping from source name to ReasonCode for the decision.
-
-    Returns:
-        ResolutionResult if a stop condition triggers, None otherwise.
-    """
-    if not config or not candidates:
-        return None
-
-    top = candidates[0]  # Already sorted by calibrated_score
-    candidate_count = len(candidates)
-
-    for cond in config.stop_conditions:
-        # Only check post-scoring conditions here
-        if cond.phase != "post_scoring":
-            continue
-        # Only auto-resolve if min_confidence is explicitly set.
-        # Without it, fall through to decision policy to apply
-        # threshold/ambiguity checks.
-        if cond.min_confidence is None:
-            continue
-        if cond.min_candidates is not None and candidate_count < cond.min_candidates:
-            continue
-        if cond.max_candidates is not None and candidate_count > cond.max_candidates:
-            continue
-        if top.scores.calibrated_score < cond.min_confidence:
-            continue
-
-        # All conditions met (including explicit min_confidence) - return RESOLVED
-        reason = (
-            ReasonCode.FUZZY_MATCH
-            if is_spelling_correction(top)
-            else source_reason_codes.get(
-                top.retrieval.best_source, ReasonCode.FTS_MATCH
-            )
-        )
-        return ResolutionResult(
-            status=ResolutionStatus.RESOLVED,
-            entity_id=top.entity_id,
-            confidence=top.scores.calibrated_score,
-            candidates=tuple(
-                build_candidate_summary(c) for c in candidates[:DEFAULT_TOP_K_RESULTS]
-            ),
-            reasons=(reason,),
-        )
-    return None

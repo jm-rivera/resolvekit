@@ -7,12 +7,10 @@ from pathlib import Path
 from resolvekit.capabilities import ExactMatching, FullTextSearch, FuzzyMatching
 from resolvekit.capabilities._compiler import DomainPlan
 from resolvekit.core.engine import (
-    DEFAULT_PACK_PIPELINE_CONFIG,
     CandidateSource,
     Constraint,
     DecisionPolicy,
     FeatureExtractor,
-    PipelineConfig,
 )
 from resolvekit.core.linking import Normalizer
 from resolvekit.core.registry import RoutingHints
@@ -179,10 +177,6 @@ class OrgPack:
     @property
     def merge_normalizer(self) -> Normalizer:
         return self._merge_normalizer
-
-    @property
-    def config(self) -> PipelineConfig:
-        return DEFAULT_PACK_PIPELINE_CONFIG
 
     def candidate_ordering_key(self, entity_type: str) -> int | None:
         """Org pack has no candidate ordering opinion; always returns None."""

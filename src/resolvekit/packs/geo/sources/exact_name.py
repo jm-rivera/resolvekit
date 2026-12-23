@@ -1,12 +1,14 @@
 """Exact name source for geo entities."""
 
+from collections.abc import Mapping, Sequence
+from typing import override
+
 from resolvekit.core.engine import CandidateSource
-from resolvekit.core.engine.tier_utils import REASON_TO_MATCH_TIER
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
-    ReasonCode,
+    MatchTier,
 )
 from resolvekit.packs.geo._specificity import geo_candidate_ordering_key
 from resolvekit.packs.geo.constraints.redirects import name_redirects, prefer_active
@@ -24,21 +26,27 @@ class GeoExactNameSource(CandidateSource):
     Returns high confidence (1.0) for exact canonical matches.
     """
 
+    tier = MatchTier.EXACT_NAME
+
     @property
     def name(self) -> str:
         return "geo_exact_name"
 
-    @property
-    def reason_code(self) -> ReasonCode:
-        return ReasonCode.EXACT_NAME_MATCH
-
     def supports(self, domain_pack_id: str) -> bool:
         return domain_pack_id == "geo"
+
+    @override
+    def should_stop(self, found: Mapping[str, Sequence[CandidateEvidence]]) -> bool:
+        """Stop when one entity owns the name.
+
+        Names such as "Saint Martin" have several owners, and later sources help
+        to separate them.
+        """
+        return len(found) == 1
 
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         text_norm = ctx.text_norm
         raw_text = ctx.query.raw_text
-        _tier = REASON_TO_MATCH_TIER.get(self.reason_code)
 
         # Evaluate the short-input gate exactly once — both lookups share
         # this single boolean. Gating both paths together prevents canonical
@@ -144,7 +152,7 @@ class GeoExactNameSource(CandidateSource):
                     rank=i + 1,
                     matched_field=matched_field,
                     matched_value=text_norm,
-                    match_tier=_tier,
+                    match_tier=self.tier,
                 )
             )
 

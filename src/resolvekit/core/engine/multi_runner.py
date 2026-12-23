@@ -162,7 +162,6 @@ class MultiPackRunner:
                 feature_extractor=pack.feature_extractor,
                 scorer=pack.scorer,
                 decision_policy=pack.decision_policy,
-                config=pack.config,
                 budget=self._budget,
                 pack_id=pack_id,
                 candidate_ordering_key=ordering_fn if callable(ordering_fn) else None,

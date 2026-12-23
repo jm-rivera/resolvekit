@@ -9,6 +9,7 @@ from resolvekit.core.engine.interfaces import (
     Constraint,
     FeatureExtractor,
     Scorer,
+    SourcePhase,
 )
 from resolvekit.core.explain.sink import TraceSink
 from resolvekit.core.model import (
@@ -35,5 +36,6 @@ __all__ = [
     "GenerationContext",
     "MatchTier",
     "Scorer",
+    "SourcePhase",
     "TraceSink",
 ]

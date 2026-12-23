@@ -8,12 +8,11 @@ import time
 from dataclasses import dataclass
 
 from resolvekit.core.engine import CandidateSource
-from resolvekit.core.engine.tier_utils import REASON_TO_MATCH_TIER
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
-    ReasonCode,
+    MatchTier,
 )
 
 _EDGE_PUNCTUATION = re.compile(r"^[\W_]+|[\W_]+$")
@@ -130,6 +129,8 @@ class FTSSource(CandidateSource):
     - score_tiers: BM25 score normalization configuration
     """
 
+    tier = MatchTier.FTS
+
     def __init__(
         self,
         name: str,
@@ -154,10 +155,6 @@ class FTSSource(CandidateSource):
     def name(self) -> str:
         return self._name
 
-    @property
-    def reason_code(self) -> ReasonCode:
-        return ReasonCode.FTS_MATCH
-
     def supports(self, domain_pack_id: str) -> bool:
         return domain_pack_id == self._domain
 
@@ -179,7 +176,6 @@ class FTSSource(CandidateSource):
 
         results = self._retrieve(ctx, text_norm)
 
-        _tier = REASON_TO_MATCH_TIER.get(self.reason_code)
         evidence: list[CandidateEvidence] = []
         for entity_id, bm25_score, rank in results:
             normalized_score = self._score_tiers.score_for_rank(rank)
@@ -193,7 +189,7 @@ class FTSSource(CandidateSource):
                     matched_field="fts",
                     matched_value=text_norm,
                     signals={"bm25_raw": bm25_score},
-                    match_tier=_tier,
+                    match_tier=self.tier,
                 )
             )
 

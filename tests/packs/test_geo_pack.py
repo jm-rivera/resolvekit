@@ -1,6 +1,6 @@
 """Tests for GeoPack."""
 
-from resolvekit.core.model import GenerationContext, ReasonCode
+from resolvekit.core.model import GenerationContext, MatchTier
 from resolvekit.packs.geo import GeoPack
 from resolvekit.packs.geo.sources.exact_code import GeoExactCodeSource
 from tests.conftest import MockEntityStore, make_query
@@ -10,7 +10,7 @@ class TestGeoExactCodeSource:
     def test_source_properties(self):
         source = GeoExactCodeSource()
         assert source.name == "geo_exact_code"
-        assert source.reason_code == ReasonCode.EXACT_CODE_MATCH
+        assert source.tier == MatchTier.EXACT_CODE
         assert source.supports("geo") is True
         assert source.supports("org") is False
 

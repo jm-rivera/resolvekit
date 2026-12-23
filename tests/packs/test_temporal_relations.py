@@ -208,6 +208,7 @@ def _make_candidate(entity_id: str):  # type: ignore[no-untyped-def]
     from resolvekit.core.model import (
         Candidate,
         CandidateEvidence,
+        MatchTier,
         RetrievalSummary,
         ScoreSummary,
     )
@@ -215,7 +216,12 @@ def _make_candidate(entity_id: str):  # type: ignore[no-untyped-def]
     return Candidate(
         entity_id=entity_id,
         sources=[
-            CandidateEvidence(entity_id=entity_id, source_name="test", raw_score=1.0)
+            CandidateEvidence(
+                entity_id=entity_id,
+                source_name="test",
+                raw_score=1.0,
+                match_tier=MatchTier.FALLBACK,
+            )
         ],
         retrieval=RetrievalSummary(best_source="test"),
         scores=ScoreSummary(raw_score=0.9, calibrated_score=0.9),

@@ -12,7 +12,6 @@ if TYPE_CHECKING:
         CandidateSource,
         Constraint,
         DecisionPolicy,
-        PipelineConfig,
     )
     from resolvekit.core.engine.interfaces import FeatureExtractor, Scorer
     from resolvekit.core.linking import Normalizer
@@ -138,11 +137,6 @@ class DomainPack(Protocol):
     @property
     def merge_normalizer(self) -> "Normalizer | None":
         """Normalizer for entity merge deduplication."""
-        ...
-
-    @property
-    def config(self) -> "PipelineConfig | None":
-        """Pipeline configuration for this pack."""
         ...
 
     @property

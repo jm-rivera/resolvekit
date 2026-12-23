@@ -19,6 +19,7 @@ class TestTypeConstraint:
         from resolvekit.core.model import (
             Candidate,
             CandidateEvidence,
+            MatchTier,
             NormalizedText,
             Query,
             ResolutionContext,
@@ -58,7 +59,10 @@ class TestTypeConstraint:
                 entity_id="state/California",
                 sources=[
                     CandidateEvidence(
-                        entity_id="state/California", source_name="test", raw_score=1.0
+                        entity_id="state/California",
+                        source_name="test",
+                        raw_score=1.0,
+                        match_tier=MatchTier.FALLBACK,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="test"),
@@ -79,6 +83,7 @@ class TestTypeConstraint:
             Candidate,
             CandidateEvidence,
             EntityRecord,
+            MatchTier,
             NormalizedText,
             Query,
             ResolutionContext,
@@ -131,7 +136,10 @@ class TestTypeConstraint:
                 entity_id="state/California",  # This is a state, not country
                 sources=[
                     CandidateEvidence(
-                        entity_id="state/California", source_name="test", raw_score=1.0
+                        entity_id="state/California",
+                        source_name="test",
+                        raw_score=1.0,
+                        match_tier=MatchTier.FALLBACK,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="test"),
@@ -152,6 +160,7 @@ class TestTypeConstraint:
             Candidate,
             CandidateEvidence,
             EntityRecord,
+            MatchTier,
             NormalizedText,
             Query,
             ResolutionContext,
@@ -202,7 +211,10 @@ class TestTypeConstraint:
                 entity_id="country/USA",
                 sources=[
                     CandidateEvidence(
-                        entity_id="country/USA", source_name="test", raw_score=1.0
+                        entity_id="country/USA",
+                        source_name="test",
+                        raw_score=1.0,
+                        match_tier=MatchTier.FALLBACK,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="test"),
@@ -235,6 +247,7 @@ class TestTemporalConstraint:
         from resolvekit.core.model import (
             Candidate,
             CandidateEvidence,
+            MatchTier,
             NormalizedText,
             Query,
             ResolutionContext,
@@ -276,7 +289,10 @@ class TestTemporalConstraint:
                 entity_id="country/SU",
                 sources=[
                     CandidateEvidence(
-                        entity_id="country/SU", source_name="test", raw_score=1.0
+                        entity_id="country/SU",
+                        source_name="test",
+                        raw_score=1.0,
+                        match_tier=MatchTier.FALLBACK,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="test"),
@@ -297,6 +313,7 @@ class TestTemporalConstraint:
             Candidate,
             CandidateEvidence,
             EntityRecord,
+            MatchTier,
             NormalizedText,
             Query,
             ResolutionContext,
@@ -350,7 +367,10 @@ class TestTemporalConstraint:
                 entity_id="country/SU",
                 sources=[
                     CandidateEvidence(
-                        entity_id="country/SU", source_name="test", raw_score=1.0
+                        entity_id="country/SU",
+                        source_name="test",
+                        raw_score=1.0,
+                        match_tier=MatchTier.FALLBACK,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="test"),
@@ -371,6 +391,7 @@ class TestTemporalConstraint:
             Candidate,
             CandidateEvidence,
             EntityRecord,
+            MatchTier,
             NormalizedText,
             Query,
             ResolutionContext,
@@ -424,7 +445,10 @@ class TestTemporalConstraint:
                 entity_id="country/SU",
                 sources=[
                     CandidateEvidence(
-                        entity_id="country/SU", source_name="test", raw_score=1.0
+                        entity_id="country/SU",
+                        source_name="test",
+                        raw_score=1.0,
+                        match_tier=MatchTier.FALLBACK,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="test"),
@@ -460,6 +484,7 @@ class TestContainmentConstraint:
         from resolvekit.core.model import (
             Candidate,
             CandidateEvidence,
+            MatchTier,
             NormalizedText,
             Query,
             ResolutionContext,
@@ -499,7 +524,10 @@ class TestContainmentConstraint:
                 entity_id="state/California",
                 sources=[
                     CandidateEvidence(
-                        entity_id="state/California", source_name="test", raw_score=1.0
+                        entity_id="state/California",
+                        source_name="test",
+                        raw_score=1.0,
+                        match_tier=MatchTier.FALLBACK,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="test"),
@@ -519,6 +547,7 @@ class TestContainmentConstraint:
         from resolvekit.core.model import (
             Candidate,
             CandidateEvidence,
+            MatchTier,
             NormalizedText,
             Query,
             ResolutionContext,
@@ -568,7 +597,10 @@ class TestContainmentConstraint:
             entity_id="city/ConcepcionGT",
             sources=[
                 CandidateEvidence(
-                    entity_id="city/ConcepcionGT", source_name="test", raw_score=0.9
+                    entity_id="city/ConcepcionGT",
+                    source_name="test",
+                    raw_score=0.9,
+                    match_tier=MatchTier.FALLBACK,
                 )
             ],
             retrieval=RetrievalSummary(best_source="test"),
@@ -578,7 +610,10 @@ class TestContainmentConstraint:
             entity_id="city/ConcepcionCL",
             sources=[
                 CandidateEvidence(
-                    entity_id="city/ConcepcionCL", source_name="test", raw_score=0.9
+                    entity_id="city/ConcepcionCL",
+                    source_name="test",
+                    raw_score=0.9,
+                    match_tier=MatchTier.FALLBACK,
                 )
             ],
             retrieval=RetrievalSummary(best_source="test"),
@@ -602,6 +637,7 @@ class TestContainmentConstraint:
         from resolvekit.core.model import (
             Candidate,
             CandidateEvidence,
+            MatchTier,
             NormalizedText,
             Query,
             ResolutionContext,
@@ -651,7 +687,10 @@ class TestContainmentConstraint:
             entity_id="city/ConcepcionGT",
             sources=[
                 CandidateEvidence(
-                    entity_id="city/ConcepcionGT", source_name="test", raw_score=0.9
+                    entity_id="city/ConcepcionGT",
+                    source_name="test",
+                    raw_score=0.9,
+                    match_tier=MatchTier.FALLBACK,
                 )
             ],
             retrieval=RetrievalSummary(best_source="test"),
@@ -661,7 +700,10 @@ class TestContainmentConstraint:
             entity_id="city/ConcepcionCL",
             sources=[
                 CandidateEvidence(
-                    entity_id="city/ConcepcionCL", source_name="test", raw_score=0.9
+                    entity_id="city/ConcepcionCL",
+                    source_name="test",
+                    raw_score=0.9,
+                    match_tier=MatchTier.FALLBACK,
                 )
             ],
             retrieval=RetrievalSummary(best_source="test"),
@@ -680,6 +722,7 @@ class TestContainmentConstraint:
         from resolvekit.core.model import (
             Candidate,
             CandidateEvidence,
+            MatchTier,
             NormalizedText,
             Query,
             ResolutionContext,
@@ -721,6 +764,7 @@ class TestContainmentConstraint:
                         entity_id="city/ConcepcionAny",
                         source_name="test",
                         raw_score=0.9,
+                        match_tier=MatchTier.FALLBACK,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="test"),
@@ -740,6 +784,7 @@ class TestContainmentConstraint:
         from resolvekit.core.model import (
             Candidate,
             CandidateEvidence,
+            MatchTier,
             NormalizedText,
             Query,
             ResolutionContext,
@@ -786,7 +831,10 @@ class TestContainmentConstraint:
                 entity_id="state/California",  # In USA, not Canada
                 sources=[
                     CandidateEvidence(
-                        entity_id="state/California", source_name="test", raw_score=1.0
+                        entity_id="state/California",
+                        source_name="test",
+                        raw_score=1.0,
+                        match_tier=MatchTier.FALLBACK,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="test"),
@@ -806,6 +854,7 @@ class TestContainmentConstraint:
         from resolvekit.core.model import (
             Candidate,
             CandidateEvidence,
+            MatchTier,
             NormalizedText,
             Query,
             ResolutionContext,
@@ -852,7 +901,10 @@ class TestContainmentConstraint:
                 entity_id="state/California",
                 sources=[
                     CandidateEvidence(
-                        entity_id="state/California", source_name="test", raw_score=1.0
+                        entity_id="state/California",
+                        source_name="test",
+                        raw_score=1.0,
+                        match_tier=MatchTier.FALLBACK,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="test"),
@@ -874,6 +926,7 @@ class TestContainmentConstraint:
         from resolvekit.core.model import (
             Candidate,
             CandidateEvidence,
+            MatchTier,
             NormalizedText,
             Query,
             ResolutionContext,
@@ -928,7 +981,10 @@ class TestContainmentConstraint:
                 entity_id="city/MultiParent",
                 sources=[
                     CandidateEvidence(
-                        entity_id="city/MultiParent", source_name="test", raw_score=1.0
+                        entity_id="city/MultiParent",
+                        source_name="test",
+                        raw_score=1.0,
+                        match_tier=MatchTier.FALLBACK,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="test"),
@@ -961,6 +1017,7 @@ class TestMembershipConstraint:
         from resolvekit.core.model import (
             Candidate,
             CandidateEvidence,
+            MatchTier,
             NormalizedText,
             Query,
             ResolutionContext,
@@ -1000,7 +1057,10 @@ class TestMembershipConstraint:
                 entity_id="country/DEU",
                 sources=[
                     CandidateEvidence(
-                        entity_id="country/DEU", source_name="test", raw_score=1.0
+                        entity_id="country/DEU",
+                        source_name="test",
+                        raw_score=1.0,
+                        match_tier=MatchTier.FALLBACK,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="test"),
@@ -1021,6 +1081,7 @@ class TestMembershipConstraint:
         from resolvekit.core.model import (
             Candidate,
             CandidateEvidence,
+            MatchTier,
             NormalizedText,
             Query,
             ResolutionContext,
@@ -1066,7 +1127,10 @@ class TestMembershipConstraint:
                 entity_id="country/DEU",
                 sources=[
                     CandidateEvidence(
-                        entity_id="country/DEU", source_name="test", raw_score=1.0
+                        entity_id="country/DEU",
+                        source_name="test",
+                        raw_score=1.0,
+                        match_tier=MatchTier.FALLBACK,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="test"),
@@ -1090,6 +1154,7 @@ class TestMembershipConstraint:
         from resolvekit.core.model import (
             Candidate,
             CandidateEvidence,
+            MatchTier,
             NormalizedText,
             Query,
             ResolutionContext,
@@ -1133,7 +1198,10 @@ class TestMembershipConstraint:
                 entity_id="country/NOR",
                 sources=[
                     CandidateEvidence(
-                        entity_id="country/NOR", source_name="test", raw_score=1.0
+                        entity_id="country/NOR",
+                        source_name="test",
+                        raw_score=1.0,
+                        match_tier=MatchTier.FALLBACK,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="test"),

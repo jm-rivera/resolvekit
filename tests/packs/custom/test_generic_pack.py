@@ -162,12 +162,6 @@ class TestGenericPackProtocol:
         assert pack.normalization_profile is not None
         assert pack.normalization_profile == CUSTOM_NORMALIZATION_PROFILE
 
-    def test_config_present(self) -> None:
-        from resolvekit.core.engine import DEFAULT_PACK_PIPELINE_CONFIG
-
-        pack = GenericPack()
-        assert pack.config is DEFAULT_PACK_PIPELINE_CONFIG
-
     def test_candidate_ordering_key_returns_none(self) -> None:
         pack = GenericPack()
         assert pack.candidate_ordering_key("custom.item") is None

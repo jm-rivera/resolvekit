@@ -224,6 +224,7 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "GenerationContext",
         "MatchTier",
         "Scorer",
+        "SourcePhase",
         "TraceSink",
     ),
     "resolvekit.builder.pipeline": (

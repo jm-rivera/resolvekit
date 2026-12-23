@@ -1,12 +1,11 @@
 """Acronym source for org entities - first-class acronym handling."""
 
 from resolvekit.core.engine import CandidateSource
-from resolvekit.core.engine.tier_utils import REASON_TO_MATCH_TIER
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
-    ReasonCode,
+    MatchTier,
 )
 from resolvekit.packs.org._acronym import is_acronym_like
 
@@ -22,13 +21,11 @@ class OrgAcronymSource(CandidateSource):
     Critical for org resolution where acronyms are common (EU, UN, IMF, NATO).
     """
 
+    tier = MatchTier.ACRONYM
+
     @property
     def name(self) -> str:
         return "org_acronym"
-
-    @property
-    def reason_code(self) -> ReasonCode:
-        return ReasonCode.ACRONYM_MATCH
 
     def supports(self, domain_pack_id: str) -> bool:
         return domain_pack_id == "org"
@@ -42,7 +39,6 @@ class OrgAcronymSource(CandidateSource):
         if not self._is_acronym_like(text):
             return evidence
 
-        _tier = REASON_TO_MATCH_TIER.get(self.reason_code)
         # Exact acronym match
         entity_ids = ctx.store.lookup_name_exact(text_norm, name_kinds={"acronym"})
 
@@ -57,7 +53,7 @@ class OrgAcronymSource(CandidateSource):
                     rank=i + 1,
                     matched_field="name.acronym",
                     matched_value=text_norm.upper(),
-                    match_tier=_tier,
+                    match_tier=self.tier,
                 )
             )
 

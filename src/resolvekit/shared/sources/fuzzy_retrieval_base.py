@@ -7,19 +7,23 @@ candidates), this source retrieves candidates independently.
 
 import logging
 import time
+from collections.abc import Mapping, Sequence
 from typing import override
 
 from rapidfuzz import fuzz
 from rapidfuzz.distance import OSA
 
 from resolvekit.core._retrieval_health import record_retrieval_failure
-from resolvekit.core.engine.tier_utils import SPELLING_EDITS_SIGNAL, only_lacks_letters
+from resolvekit.core.engine.tier_utils import (
+    SPELLING_EDITS_SIGNAL,
+    one_entity_named,
+    only_lacks_letters,
+)
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
     MatchTier,
-    ReasonCode,
 )
 from resolvekit.shared.sources.fts_base import retrieve_fulltext
 from resolvekit.shared.sources.symspell_base import (
@@ -40,6 +44,8 @@ class FuzzyRetrievalSource(SymSpellSource):
     the corrected phrase in the store. Inherits dictionary loading from
     SymSpellSource but overrides generate() with word-level correction.
     """
+
+    tier = MatchTier.FUZZY
 
     def __init__(
         self,
@@ -62,10 +68,9 @@ class FuzzyRetrievalSource(SymSpellSource):
             name_kinds=name_kinds,
         )
 
-    @property
     @override
-    def reason_code(self) -> ReasonCode:
-        return ReasonCode.FUZZY_MATCH
+    def should_skip(self, found: Mapping[str, Sequence[CandidateEvidence]]) -> bool:
+        return one_entity_named(found)
 
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         """Generate candidates by correcting words and looking up the phrase."""
@@ -168,9 +173,6 @@ class FuzzyRetrievalSource(SymSpellSource):
         entity_ids = ctx.retain_eligible(
             self._owners(text_norm, corrected_phrase, ctx.store, scoped=is_scoped(ctx))
         )
-        # Evidence emitted by fuzzy retrieval is FUZZY-tier (derived from word
-        # correction, not an exact name or code lookup).
-        _tier = MatchTier.FUZZY
         for entity_id in entity_ids:
             if entity_id not in seen_ids and len(evidence) < ctx.budget:
                 seen_ids.add(entity_id)
@@ -184,7 +186,7 @@ class FuzzyRetrievalSource(SymSpellSource):
                         matched_field="fuzzy_retrieval",
                         matched_value=corrected_phrase,
                         signals=signals,
-                        match_tier=_tier,
+                        match_tier=self.tier,
                     )
                 )
 
@@ -204,7 +206,7 @@ class FuzzyRetrievalSource(SymSpellSource):
                             matched_field="fuzzy_retrieval",
                             matched_value=corrected_phrase,
                             signals=signals,
-                            match_tier=_tier,
+                            match_tier=self.tier,
                         )
                     )
 

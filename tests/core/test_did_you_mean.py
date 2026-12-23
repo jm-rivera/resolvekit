@@ -13,6 +13,7 @@ from resolvekit.core.engine.runner import PipelineRunner
 from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
+    MatchTier,
     ReasonCode,
     RefinementHint,
     ResolutionContext,
@@ -54,6 +55,8 @@ class _SpellingSuggestion:
 class _MockSpellSource(CandidateSource):
     """A source that returns no retrieval candidates but exposes spelling_suggestions."""
 
+    tier = MatchTier.FUZZY
+
     def __init__(self, name: str, suggestions: list[_SpellingSuggestion]) -> None:
         self._name = name
         self._suggestions = suggestions
@@ -65,10 +68,6 @@ class _MockSpellSource(CandidateSource):
 
     def supports(self, domain_pack_id: str) -> bool:
         return True
-
-    @property
-    def reason_code(self) -> ReasonCode:
-        return ReasonCode.FUZZY_MATCH
 
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         return []

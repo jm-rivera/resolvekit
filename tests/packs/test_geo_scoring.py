@@ -536,6 +536,7 @@ class TestGeoDecisionPolicy:
         from resolvekit.core.model import (
             Candidate,
             CandidateEvidence,
+            MatchTier,
             NormalizedText,
             Query,
             ResolutionContext,
@@ -559,6 +560,7 @@ class TestGeoDecisionPolicy:
                         entity_id="country/USA",
                         source_name="geo_exact_code",
                         raw_score=1.0,
+                        match_tier=MatchTier.EXACT_CODE,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="geo_exact_code"),
@@ -576,6 +578,7 @@ class TestGeoDecisionPolicy:
         from resolvekit.core.model import (
             Candidate,
             CandidateEvidence,
+            MatchTier,
             NormalizedText,
             Query,
             ResolutionContext,
@@ -600,6 +603,7 @@ class TestGeoDecisionPolicy:
                         entity_id="city/Springfield_IL",
                         source_name="geo_fts",
                         raw_score=0.85,
+                        match_tier=MatchTier.FTS,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="geo_fts"),
@@ -612,6 +616,7 @@ class TestGeoDecisionPolicy:
                         entity_id="city/Springfield_MO",
                         source_name="geo_fts",
                         raw_score=0.84,
+                        match_tier=MatchTier.FTS,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="geo_fts"),
@@ -627,6 +632,7 @@ class TestGeoDecisionPolicy:
         from resolvekit.core.model import (
             Candidate,
             CandidateEvidence,
+            MatchTier,
             RetrievalSummary,
             ScoreSummary,
         )
@@ -639,6 +645,7 @@ class TestGeoDecisionPolicy:
                     entity_id=entity_id,
                     source_name="geo_exact_name",
                     raw_score=calibrated,
+                    match_tier=MatchTier.EXACT_NAME,
                 )
             ],
             retrieval=RetrievalSummary(best_source="geo_exact_name"),
@@ -728,6 +735,7 @@ class TestGeoDecisionPolicy:
         from resolvekit.core.model import (
             Candidate,
             CandidateEvidence,
+            MatchTier,
             NormalizedText,
             Query,
             ResolutionContext,
@@ -754,6 +762,7 @@ class TestGeoDecisionPolicy:
                         entity_id="country/USA",
                         source_name="geo_exact_code",
                         raw_score=1.0,
+                        match_tier=MatchTier.EXACT_CODE,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="geo_exact_code"),
@@ -778,6 +787,7 @@ class TestGeoDecisionPolicy:
         from resolvekit.core.model import (
             Candidate,
             CandidateEvidence,
+            MatchTier,
             NormalizedText,
             Query,
             ResolutionContext,
@@ -798,7 +808,10 @@ class TestGeoDecisionPolicy:
                 entity_id="country/XYZ",
                 sources=[
                     CandidateEvidence(
-                        entity_id="country/XYZ", source_name="geo_fts", raw_score=0.3
+                        entity_id="country/XYZ",
+                        source_name="geo_fts",
+                        raw_score=0.3,
+                        match_tier=MatchTier.FTS,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="geo_fts"),
@@ -823,6 +836,7 @@ class TestGeoDecisionPolicy:
         from resolvekit.core.model import (
             Candidate,
             CandidateEvidence,
+            MatchTier,
             NormalizedText,
             Query,
             ReasonCode,
@@ -852,6 +866,7 @@ class TestGeoDecisionPolicy:
                         entity_id="geo/FakePlace1",
                         source_name="geo_fuzzy",
                         raw_score=below_threshold_score,
+                        match_tier=MatchTier.FUZZY,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="geo_fuzzy"),
@@ -867,6 +882,7 @@ class TestGeoDecisionPolicy:
                         entity_id="geo/FakePlace2",
                         source_name="geo_fuzzy",
                         raw_score=below_threshold_score,
+                        match_tier=MatchTier.FUZZY,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="geo_fuzzy"),

@@ -7,14 +7,13 @@ import time
 
 from rapidfuzz import fuzz
 
-from resolvekit.core.engine import CandidateSource
-from resolvekit.core.engine.tier_utils import REASON_TO_MATCH_TIER
+from resolvekit.core.engine import CandidateSource, SourcePhase
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
     CandidateEvidence,
     EntityRecord,
     GenerationContext,
-    ReasonCode,
+    MatchTier,
 )
 
 
@@ -33,6 +32,9 @@ class FuzzySource(CandidateSource):
     - edit_weight: Weight for edit distance similarity (default: 0.5)
     - token_weight: Weight for token set ratio (default: 0.5)
     """
+
+    tier = MatchTier.FUZZY
+    phase = SourcePhase.RERANK
 
     def __init__(
         self,
@@ -62,16 +64,8 @@ class FuzzySource(CandidateSource):
     def name(self) -> str:
         return self._name
 
-    @property
-    def reason_code(self) -> ReasonCode:
-        return ReasonCode.FUZZY_MATCH
-
     def supports(self, domain_pack_id: str) -> bool:
         return domain_pack_id == self._domain
-
-    @property
-    def requires_existing_candidates(self) -> bool:
-        return True
 
     def _fetch(
         self, ctx: GenerationContext, entity_ids: list[str]
@@ -92,7 +86,6 @@ class FuzzySource(CandidateSource):
         if deadline is not None and time.monotonic() >= deadline:
             return []
         text_norm = ctx.text_norm
-        _tier = REASON_TO_MATCH_TIER.get(self.reason_code)
         evidence: list[CandidateEvidence] = []
 
         # Get entities for candidates
@@ -146,7 +139,7 @@ class FuzzySource(CandidateSource):
                         "fuzzy_edit_sim": best_edit_sim,
                         "fuzzy_token_sim": best_token_sim,
                     },
-                    match_tier=_tier,
+                    match_tier=self.tier,
                 )
             )
 

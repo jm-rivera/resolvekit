@@ -1,17 +1,17 @@
 """Exact code source for geo entities."""
 
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from typing import override
 
 from pydantic import BaseModel, ConfigDict
 
 from resolvekit.core.engine import CandidateSource
-from resolvekit.core.engine.tier_utils import REASON_TO_MATCH_TIER
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
-    ReasonCode,
+    MatchTier,
 )
 from resolvekit.packs.geo.sources._short_input import short_input_blocked
 from resolvekit.packs.geo.sources.query_shapes import wikidata_lookup_values
@@ -115,16 +115,19 @@ _MATCHABLE_CATCHALL_SYSTEMS: frozenset[str] = frozenset(
 class GeoExactCodeSource(CandidateSource):
     """Exact code lookup for geo entities."""
 
+    tier = MatchTier.EXACT_CODE
+
     @property
     def name(self) -> str:
         return "geo_exact_code"
 
-    @property
-    def reason_code(self) -> ReasonCode:
-        return ReasonCode.EXACT_CODE_MATCH
-
     def supports(self, domain_pack_id: str) -> bool:
         return domain_pack_id == "geo"
+
+    @override
+    def should_stop(self, found: Mapping[str, Sequence[CandidateEvidence]]) -> bool:
+        """Stop on any hit, because fuzzy search cannot settle a shared code."""
+        return True
 
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         """Generate evidence from code lookup."""
@@ -157,7 +160,6 @@ class GeoExactCodeSource(CandidateSource):
                 if not owners:
                     continue
                 owned = True
-                _tier = REASON_TO_MATCH_TIER.get(self.reason_code)
                 evidence = [
                     CandidateEvidence(
                         entity_id=eid,
@@ -166,7 +168,7 @@ class GeoExactCodeSource(CandidateSource):
                         rank=i + 1,
                         matched_field=f"code.{spec.name}",
                         matched_value=spec.display_value(raw_text, norm_text),
-                        match_tier=_tier,
+                        match_tier=self.tier,
                     )
                     for i, eid in enumerate(
                         ctx.limit_exact(ctx.retain_eligible(owners))
@@ -193,7 +195,6 @@ class GeoExactCodeSource(CandidateSource):
                 matched_value=raw_text,
                 budget=ctx.budget,
                 context=ctx,
-                match_tier=REASON_TO_MATCH_TIER.get(self.reason_code),
             )
 
         emit_candidate_evidence(

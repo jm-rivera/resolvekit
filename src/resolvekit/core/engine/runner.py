@@ -19,7 +19,6 @@ from resolvekit.core._retrieval_health import (
     retrieval_failures,
 )
 from resolvekit.core.engine import _stages
-from resolvekit.core.engine.config import PipelineConfig
 from resolvekit.core.engine.interfaces import (
     _TIMEOUT_RESULT,
     CandidateSource,
@@ -106,7 +105,6 @@ class PipelineRunner:
         constraints: list[Constraint] | None = None,
         feature_extractor: FeatureExtractor | None = None,
         scorer: Scorer | None = None,
-        config: PipelineConfig | None = None,
         budget: int = DEFAULT_BUDGET,
         pack_id: str | None = None,
         candidate_ordering_key: Callable[[str], int | None] | None = None,
@@ -130,7 +128,6 @@ class PipelineRunner:
         self._feature_extractor = feature_extractor
         self._scorer = scorer
         self._decision_policy = decision_policy
-        self._config = config
         self._budget = budget
         self._pack_id = pack_id
         self._candidate_ordering_key = candidate_ordering_key
@@ -141,10 +138,6 @@ class PipelineRunner:
         self._type_prefixes = type_prefixes
         self._country_relation_prefixes = country_relation_prefixes
         self._country_scoped_type_prefixes = country_scoped_type_prefixes
-        # Map source names to their reason codes for decision logic
-        self._source_reason_codes: dict[str, ReasonCode] = {
-            source.name: source.reason_code for source in self._sources
-        }
         from resolvekit.core.engine.enrichment import (
             ResultEnricher,
         )  # local to avoid circular
@@ -853,7 +846,6 @@ class PipelineRunner:
 
         sources = self._sources
         budget = self._budget
-        config = self._config
         constraints = self._constraints
         feature_extractor = self._feature_extractor
         scorer = self._scorer
@@ -870,7 +862,6 @@ class PipelineRunner:
                 sources=sources,
                 store=store,
                 budget=budget,
-                config=config,
                 deadline=deadline,
                 retain_eligible=retain_eligible,
                 defer_stops=scope is not None and scope.has_unchecked,
@@ -1057,7 +1048,7 @@ class PipelineRunner:
         *,
         truncated: MatchTier | None,
     ) -> ResolutionResult:
-        """Apply the evidence check, the stop conditions and the pack's policy."""
+        """Apply the evidence check and the pack's policy."""
         if truncated is not None and truncation_blocks_decision(
             truncated,
             derive_candidate_match_tier(candidates[0]),
@@ -1069,17 +1060,6 @@ class PipelineRunner:
                 reason=ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE,
             )
             return _INCOMPLETE_EVIDENCE_RESULT
-
-        stop_result = _stages.check_post_scoring_stop(
-            candidates,
-            config=self._config,
-            source_reason_codes=self._source_reason_codes,
-        )
-        if stop_result is not None:
-            emit_decision(
-                trace, stop_result.status, trigger="post_scoring_stop_condition"
-            )
-            return stop_result
 
         result = self._decision_policy.decide(
             query=query,

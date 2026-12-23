@@ -3,13 +3,12 @@
 import re
 
 from resolvekit.core.engine import CandidateSource
-from resolvekit.core.engine.tier_utils import REASON_TO_MATCH_TIER
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.linking.record_links import shared_code_owners
 from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
-    ReasonCode,
+    MatchTier,
 )
 from resolvekit.shared.sources.code_helpers import (
     EXPLICIT_CODE_SYSTEMS,
@@ -29,13 +28,11 @@ class OrgExactCodeSource(CandidateSource):
     - Registry IDs
     """
 
+    tier = MatchTier.EXACT_CODE
+
     @property
     def name(self) -> str:
         return "org_exact_code"
-
-    @property
-    def reason_code(self) -> ReasonCode:
-        return ReasonCode.EXACT_CODE_MATCH
 
     def supports(self, domain_pack_id: str) -> bool:
         return domain_pack_id == "org"
@@ -44,7 +41,6 @@ class OrgExactCodeSource(CandidateSource):
         text = ctx.text_norm
         evidence: list[CandidateEvidence] = []
 
-        _tier = REASON_TO_MATCH_TIER.get(self.reason_code)
         # Try Wikidata
         if WIKIDATA_PATTERN.match(text):
             entity_ids = ctx.store.lookup_code("wikidata", text.lower())
@@ -57,7 +53,7 @@ class OrgExactCodeSource(CandidateSource):
                         rank=i + 1,
                         matched_field="code.wikidata",
                         matched_value=text.upper(),
-                        match_tier=_tier,
+                        match_tier=self.tier,
                     )
                 )
 
@@ -74,7 +70,6 @@ class OrgExactCodeSource(CandidateSource):
                 matched_value=ctx.query.raw_text,
                 budget=ctx.budget,
                 context=ctx,
-                match_tier=_tier,
             )
 
         emit_candidate_evidence(

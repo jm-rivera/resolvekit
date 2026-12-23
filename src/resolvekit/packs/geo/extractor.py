@@ -13,7 +13,13 @@ from resolvekit.core.engine.tier_utils import (
 from resolvekit.core.explain import TraceSink
 from resolvekit.core.explain.events import EventType, TraceEvent
 from resolvekit.core.explain.helpers import trace_enabled
-from resolvekit.core.model import Candidate, ConstraintRole, Query, ResolutionContext
+from resolvekit.core.model import (
+    Candidate,
+    ConstraintRole,
+    MatchTier,
+    Query,
+    ResolutionContext,
+)
 from resolvekit.core.store import EntityStore
 from resolvekit.packs.geo.features import GeoFeaturesV1
 from resolvekit.shared.sources.symspell_base import SYMSPELL_SHORT_QUERY_MAX_LENGTH
@@ -78,14 +84,14 @@ class GeoFeatureExtractor(FeatureExtractor):
         corrected_name_hit = False
 
         for ev in candidate.sources:
-            if ev.source_name.endswith("exact_code"):
+            if ev.match_tier == MatchTier.EXACT_CODE:
                 exact_code_hit = True
-            elif ev.source_name.endswith("exact_name"):
+            elif ev.match_tier == MatchTier.EXACT_NAME:
                 if SPELLING_EDITS_SIGNAL in ev.signals:
                     corrected_name_hit = True
                 else:
                     exact_name_hit = True
-            elif ev.source_name.endswith("fts"):
+            elif ev.source_name == "geo_fts":
                 fts_bm25_norm = ev.raw_score
                 raw_bm25 = ev.signals.get("bm25_raw")
                 if raw_bm25 is not None:
@@ -93,7 +99,7 @@ class GeoFeatureExtractor(FeatureExtractor):
                         math.log1p(abs(raw_bm25)) / math.log1p(50.0),
                         1.0,
                     )
-            elif ev.source_name.endswith("symspell"):
+            elif ev.source_name == "geo_symspell":
                 symspell_edit_norm = ev.raw_score
 
         # Fuzzy signals are populated on retrieval, not as separate sources.

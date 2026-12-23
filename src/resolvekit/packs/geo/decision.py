@@ -195,16 +195,10 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
     def _early_accept(
         self, top: Candidate, all_candidates: list[Candidate]
     ) -> ReasonCode | None:
-        """Early accept for exact-code matches with high confidence.
-
-        Detects the EXACT_CODE tier via stamped evidence, falling back to a
-        source_name check only for un-stamped evidence (match_tier is None).
-        """
+        """Early accept for exact-code matches with high confidence."""
         top_score = top.scores.calibrated_score
         has_exact_code = any(
-            ev.match_tier == MatchTier.EXACT_CODE
-            or (ev.match_tier is None and ev.source_name.endswith("exact_code"))
-            for ev in top.sources
+            ev.match_tier == MatchTier.EXACT_CODE for ev in top.sources
         )
         if has_exact_code and top_score >= self._exact_code_min_score:
             return ReasonCode.EXACT_CODE_MATCH

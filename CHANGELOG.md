@@ -54,6 +54,8 @@
 
 **Build changes** switch the default Data Commons source to datacommons.org, refresh the dependency lock and fix the gzip timestamp for release assets. The optional calibration extra uses NumPy and pandas for synthetic character edits and preserves results for existing seeds. It installs through standard package resolvers without bringing in Gecko or lxml.
 
+**Changed behaviour.** A custom `CandidateSource` must now declare `tier`, such as `tier = MatchTier.FTS`, and every `CandidateEvidence` needs a `match_tier`, usually `self.tier`. ResolveKit no longer works out a tier from the name of a source. Remove `reason_code`, because the reason follows from the tier of the evidence. Replace `requires_existing_candidates` with `phase = SourcePhase.RERANK`, imported from `resolvekit.extensions`. Override `should_skip(found)` to leave a source out when earlier evidence is enough, and `should_stop(found)` to leave out the sources after it. A source with the tier `fuzzy` is no longer skipped automatically. `PipelineConfig`, `StopCondition` and the `config` property of a domain pack are removed. Results from the bundled packs do not change.
+
 **Added.** `ParseResult.timed_out` reports whether `timeout=` cut `parse()` or `parse_bulk()` short. A mention whose lookup fails goes to `dropped_spans` with the reason `lookup_failed`.
 
 **Changed behaviour.** With `output="frame"`, the `value` column of a pandas result has a numeric dtype only when every value fits it exactly. Integers above 2**53 next to nulls or fractions stay in an `object` column, where they used to be rounded.
