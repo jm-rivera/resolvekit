@@ -316,3 +316,14 @@ def test_every_reviewed_text_is_shipped() -> None:
         )
     )["terms"]
     assert set(review["other_meanings"]) <= set(terms)
+
+
+def test_name_words_list_the_current_holders_of_each_name() -> None:
+    """An entity missing here would link the ordinary word in any capitals."""
+    from scripts.data_maintenance.build_spelling_exclusions import organization_names
+
+    stored = organization_names()
+    words = {word: sorted(ids) for word, ids in spelling.name_words().items()}
+    assert words == {word: stored.get(word) for word in words}, (
+        "rerun scripts/data_maintenance/build_spelling_exclusions.py"
+    )

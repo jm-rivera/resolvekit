@@ -19,8 +19,8 @@ A correction needs all of the following:
 - a text that is not in the reviewed ``spelling_exclusions.json``, the ordinary
   words that happen to be close to a country name ("malaria", "nigerian").
 
-The index and the exclusions are loaded on first use, so a caller that never
-sets the option pays nothing.
+The index is built on first use, so a caller that never sets the option does not
+pay for it. The word file also holds the name words that ``PackAutomaton`` reads.
 """
 
 from __future__ import annotations
@@ -80,16 +80,34 @@ def _read_exclusions() -> bytes:
     )
 
 
+class _WordLists(NamedTuple):
+    exclusions: frozenset[str]
+    name_words: dict[str, frozenset[str]]
+    digest: str
+
+
 @cache
-def _load_exclusions() -> tuple[frozenset[str], str]:
+def _load_word_lists() -> _WordLists:
     payload = _read_exclusions()
-    terms = json.loads(payload)["terms"]
-    return frozenset(terms), hashlib.sha256(payload).hexdigest()
+    lists = json.loads(payload)
+    return _WordLists(
+        exclusions=frozenset(lists["terms"]),
+        name_words={
+            word: frozenset(entity_ids)
+            for word, entity_ids in lists["name_words"]["words"].items()
+        },
+        digest=hashlib.sha256(payload).hexdigest(),
+    )
+
+
+def name_words() -> dict[str, frozenset[str]]:
+    """Map each ordinary word that is a bundled name to the entities holding it."""
+    return _load_word_lists().name_words
 
 
 def spelling_exclusions_identity() -> str:
     """Verify the shipped exclusions against the bytes in use."""
-    digest = _load_exclusions()[1]
+    digest = _load_word_lists().digest
     if hashlib.sha256(_read_exclusions()).hexdigest() != digest:
         raise ValueError("Parse spelling exclusions changed since loading")
     return digest
@@ -324,7 +342,7 @@ def build_or_get_index(
                 store=store,
                 profile=profile,
                 entity_types=entity_types,
-                exclusions=_load_exclusions()[0],
+                exclusions=_load_word_lists().exclusions,
                 rival_types=rival_types,
             ),
         )
@@ -444,5 +462,6 @@ __all__ = [
     "SpellingIndex",
     "build_or_get_index",
     "invalidate",
+    "name_words",
     "spelling_exclusions_identity",
 ]
