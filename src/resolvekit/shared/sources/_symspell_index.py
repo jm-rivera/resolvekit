@@ -259,6 +259,16 @@ class _Words:
         return i if i < len(self) and self[i] == word else None
 
 
+def _in_order(by_length: Mapping[int, _Words]) -> dict[str, int]:
+    """Return all words and their counts in the order in which they were given."""
+    ordered = sorted(
+        row
+        for words in by_length.values()
+        for row in zip(words.positions, words, words.counts, strict=True)
+    )
+    return {word: count for _, word, count in ordered}
+
+
 def _row_at(places: list[tuple[_Words, int]], candidate: int) -> _Row:
     words, i = places[candidate]
     return words.positions[i], words[i], words.counts[i]
@@ -273,21 +283,33 @@ def _query_keys(phrase: str) -> list[int]:
 class _SmallMatcher:
     """Compares all words at once, whatever their length."""
 
-    def __init__(self, by_length: Mapping[int, _Words], max_distance: int) -> None:
+    def __init__(self, words: Mapping[str, int], max_distance: int) -> None:
         self._max_distance = max_distance
-        self._words: list[str] = []
-        self._rows: list[_Row] = []
+        # The order of *words* breaks ties.
+        self._counts = dict(words)
+        self._rows: list[_Row] = [
+            (i, word, count) for i, (word, count) in enumerate(words.items())
+        ]
+        self._rows.sort(key=lambda row: len(row[1]))
+        self._words = [word for _, word, _ in self._rows]
+        lengths = list(map(len, self._words))
         # The number of words shorter than each length.
-        self._shorter = [0]
-        for length in range(max(by_length, default=0) + 1):
-            if words := by_length.get(length):
-                self._words += words
-                self._rows += zip(words.positions, words, words.counts, strict=True)
-            self._shorter.append(len(self._rows))
-        self._counts = {word: count for _, word, count in self._rows}
+        self._shorter = [
+            bisect_left(lengths, length)
+            for length in range(max(lengths, default=0) + 2)
+        ]
         width = _COMPARED_CHARS + max_distance
         text = "".join([word[:width].ljust(width, "\0") for word in self._words])
         self._bit_sets = _BitSets(_codes(text), width, len(self._words))
+
+    def __len__(self) -> int:
+        return len(self._words)
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._words)
+
+    def words(self) -> dict[str, int]:
+        return dict(self._counts)
 
     def count(self, word: str) -> int | None:
         return self._counts.get(word)
@@ -328,6 +350,15 @@ class _LargeMatcher:
 
     def __init__(self, by_length: Mapping[int, _Words]) -> None:
         self._by_length = by_length
+
+    def __len__(self) -> int:
+        return sum(map(len, self._by_length.values()))
+
+    def __iter__(self) -> Iterator[str]:
+        return chain.from_iterable(self._by_length.values())
+
+    def words(self) -> dict[str, int]:
+        return _in_order(self._by_length)
 
     def count(self, word: str) -> int | None:
         words = self._by_length.get(len(word))
@@ -390,11 +421,14 @@ class SymSpellIndex:
 
     def load(self, words: Mapping[str, int]) -> None:
         """Replace all words. The order of *words* breaks ties, as in symspellpy."""
-        self.load_bytes(_to_bytes(words))
+        if len(words) > _SMALL_INDEX_WORDS:
+            self.load_bytes(_to_bytes(words))
+        else:
+            self._replace(_SmallMatcher(words, self._max_distance), None)
 
     def to_bytes(self) -> bytes:
         """Return the words in the form that ``load_bytes`` takes."""
-        return self._payload
+        return self._payload or _to_bytes(self.words)
 
     def load_bytes(self, payload: bytes) -> None:
         """Replace all words with those in *payload*, from ``to_bytes``.
@@ -428,17 +462,22 @@ class SymSpellIndex:
         if end != len(payload) or len(positions) != rows:
             raise ValueError("The size of the payload does not match its header")
 
+        if rows > _SMALL_INDEX_WORDS:
+            self._replace(_LargeMatcher(by_length), payload)
+        else:
+            self._replace(
+                _SmallMatcher(_in_order(by_length), self._max_distance), payload
+            )
+
+    def _replace(
+        self, matcher: "_SmallMatcher | _LargeMatcher", payload: bytes | None
+    ) -> None:
         # Set by the owner to the dictionary files with exactly these words. Cleared
         # before the words change.
         self.source_files: list[ArtifactFile | None] | None = None
         self._payload = payload
-        self._by_length = by_length
         # A lookup reads this once, and so sees either all old or all new words.
-        self._matcher: _SmallMatcher | _LargeMatcher = (
-            _SmallMatcher(by_length, self._max_distance)
-            if rows <= _SMALL_INDEX_WORDS
-            else _LargeMatcher(by_length)
-        )
+        self._matcher = matcher
         # A lookup keeps the cache it started with. These are replaced last, so one
         # that overlaps the change cannot store an outdated result in a new cache.
         self._matches: dict[tuple[str, int, int], tuple[_Match, ...]] = {}
@@ -446,20 +485,15 @@ class SymSpellIndex:
 
     @property
     def word_count(self) -> int:
-        return sum(map(len, self._by_length.values()))
+        return len(self._matcher)
 
     @property
     def words(self) -> dict[str, int]:
         """A new dictionary of all words and their counts, in their original order."""
-        ordered = sorted(
-            row
-            for words in self._by_length.values()
-            for row in zip(words.positions, words, words.counts, strict=True)
-        )
-        return {word: count for _, word, count in ordered}
+        return self._matcher.words()
 
     def iter_words(self) -> Iterator[str]:
-        return chain.from_iterable(self._by_length.values())
+        return iter(self._matcher)
 
     def empty_copy(self) -> "SymSpellIndex":
         """Return an index with the same parameters and no words."""

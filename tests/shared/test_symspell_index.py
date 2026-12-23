@@ -246,7 +246,7 @@ def test_caches_are_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
     bit_sets = (
         [matcher._bit_sets]
         if isinstance(matcher, _symspell_index._SmallMatcher)
-        else [words.bit_sets for words in index._by_length.values()]
+        else [words.bit_sets for words in index._matcher._by_length.values()]
     )
     assert all(each.kept <= 5 for each in bit_sets)
 
