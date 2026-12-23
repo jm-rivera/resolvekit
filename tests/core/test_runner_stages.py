@@ -152,9 +152,6 @@ class _StaticSource(CandidateSource):
     def tier(self):
         return self._tier
 
-    def supports(self, domain_pack_id):
-        return True
-
     def generate(self, ctx: GenerationContext):
         return list(self._evidence)
 
@@ -184,9 +181,6 @@ class _RecordingSource(CandidateSource):
     @property
     def tier(self):
         return self._tier
-
-    def supports(self, domain_pack_id):
-        return True
 
     def generate(self, ctx: GenerationContext):
         self._calls.append(self._name)

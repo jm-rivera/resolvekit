@@ -360,11 +360,6 @@ class CandidateSource(ABC):
 
     phase: SourcePhase = SourcePhase.RETRIEVE
 
-    @abstractmethod
-    def supports(self, domain_pack_id: str) -> bool:
-        """Check if this source supports the given domain pack."""
-        ...
-
     def should_skip(self, found: Mapping[str, Sequence[CandidateEvidence]]) -> bool:
         """Whether earlier evidence makes this source unnecessary.
 

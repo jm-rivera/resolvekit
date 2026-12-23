@@ -124,7 +124,6 @@ class FTSSource(CandidateSource):
 
     Configurable parameters:
     - name: Source name for tracing
-    - domain: Domain pack ID this source supports
     - min_query_length: Minimum query length to search (skip codes)
     - score_tiers: BM25 score normalization configuration
     """
@@ -134,7 +133,6 @@ class FTSSource(CandidateSource):
     def __init__(
         self,
         name: str,
-        domain: str,
         min_query_length: int = 2,
         score_tiers: BM25ScoreTiers | None = None,
     ):
@@ -142,21 +140,16 @@ class FTSSource(CandidateSource):
 
         Args:
             name: Unique name for this source (e.g., "org_fts", "geo_fts")
-            domain: Domain pack ID this source supports (e.g., "org", "geo")
             min_query_length: Minimum query length to process (default: 2)
             score_tiers: Score tier configuration (default: standard tiers)
         """
         self._name = name
-        self._domain = domain
         self._min_query_length = min_query_length
         self._score_tiers = score_tiers or BM25ScoreTiers()
 
     @property
     def name(self) -> str:
         return self._name
-
-    def supports(self, domain_pack_id: str) -> bool:
-        return domain_pack_id == self._domain
 
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         """Generate FTS candidates for the query.

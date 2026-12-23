@@ -10,8 +10,6 @@ class TestGeoFuzzySource:
 
         source = GeoFuzzySource()
         assert source.name == "geo_fuzzy"
-        assert source.supports("geo") is True
-        assert source.supports("org") is False
         assert source.phase is SourcePhase.RERANK
 
     def test_reranks_candidates_with_fuzzy_scores(self):

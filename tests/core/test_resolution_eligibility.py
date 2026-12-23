@@ -328,9 +328,6 @@ def test_evidence_dependent_extension_constraint_runs_once_after_fallback():
         name = "fallback_exact_name"
         tier = MatchTier.EXACT_NAME
 
-        def supports(self, domain_pack_id):
-            return domain_pack_id == "geo"
-
         def generate(self, ctx):
             return [
                 CandidateEvidence(

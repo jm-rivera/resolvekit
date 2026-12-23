@@ -186,8 +186,6 @@ class FuzzyRetrievalBruteSource(CandidateSource):
     -----------------------
     name : str
         Unique name for this source (e.g. ``"custom_fuzzy_retrieval"``).
-    domain : str
-        Domain pack ID this source supports (e.g. ``"custom"``).
     min_query_length : int
         Minimum normalized query length to process.  Shorter queries return
         ``[]`` immediately.  Default 3.
@@ -208,14 +206,12 @@ class FuzzyRetrievalBruteSource(CandidateSource):
         self,
         *,
         name: str,
-        domain: str,
         min_query_length: int = 3,
         max_names: int = FUZZY_AUTO_MAX_NAMES,
         top_k: int = 25,
         entity_type_prefixes: frozenset[str] | None = None,
     ) -> None:
         self._name = name
-        self._domain = domain
         self._min_query_length = min_query_length
         self._max_names = max_names
         self._top_k = top_k
@@ -237,9 +233,6 @@ class FuzzyRetrievalBruteSource(CandidateSource):
     @property
     def name(self) -> str:
         return self._name
-
-    def supports(self, domain_pack_id: str) -> bool:
-        return domain_pack_id == self._domain
 
     @override
     def should_skip(self, found: Mapping[str, Sequence[CandidateEvidence]]) -> bool:

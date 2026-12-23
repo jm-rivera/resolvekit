@@ -121,9 +121,6 @@ class GeoExactCodeSource(CandidateSource):
     def name(self) -> str:
         return "geo_exact_code"
 
-    def supports(self, domain_pack_id: str) -> bool:
-        return domain_pack_id == "geo"
-
     @override
     def should_stop(self, found: Mapping[str, Sequence[CandidateEvidence]]) -> bool:
         """Stop on any hit, because fuzzy search cannot settle a shared code."""

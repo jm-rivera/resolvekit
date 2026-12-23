@@ -7,7 +7,6 @@ class TestCandidateSourceInterface:
 
         # Check required attributes/methods
         assert hasattr(CandidateSource, "name")
-        assert hasattr(CandidateSource, "supports")
         assert hasattr(CandidateSource, "generate")
 
     def test_mock_source_implements_interface(self):
@@ -27,9 +26,6 @@ class TestCandidateSourceInterface:
             @property
             def name(self) -> str:
                 return "mock_code"
-
-            def supports(self, domain_pack_id: str) -> bool:
-                return domain_pack_id == "geo"
 
             def generate(
                 self,
@@ -54,8 +50,6 @@ class TestCandidateSourceInterface:
 
         source = MockCodeSource()
         assert source.name == "mock_code"
-        assert source.supports("geo") is True
-        assert source.supports("org") is False
 
 
 class TestConstraintInterface:

@@ -28,7 +28,6 @@ class FuzzySource(CandidateSource):
 
     Configurable parameters:
     - name: Source name for tracing
-    - domain: Domain pack ID this source supports
     - edit_weight: Weight for edit distance similarity (default: 0.5)
     - token_weight: Weight for token set ratio (default: 0.5)
     """
@@ -39,7 +38,6 @@ class FuzzySource(CandidateSource):
     def __init__(
         self,
         name: str,
-        domain: str,
         edit_weight: float = 0.5,
         token_weight: float = 0.5,
     ):
@@ -47,7 +45,6 @@ class FuzzySource(CandidateSource):
 
         Args:
             name: Unique name for this source
-            domain: Domain pack ID this source supports
             edit_weight: Weight for edit distance similarity
             token_weight: Weight for token set ratio
 
@@ -56,16 +53,12 @@ class FuzzySource(CandidateSource):
             - Geos typically use (0.6, 0.4) to prefer strict character similarity
         """
         self._name = name
-        self._domain = domain
         self._edit_weight = edit_weight
         self._token_weight = token_weight
 
     @property
     def name(self) -> str:
         return self._name
-
-    def supports(self, domain_pack_id: str) -> bool:
-        return domain_pack_id == self._domain
 
     def _fetch(
         self, ctx: GenerationContext, entity_ids: list[str]

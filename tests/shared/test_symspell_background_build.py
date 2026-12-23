@@ -15,11 +15,6 @@ from resolvekit.shared.sources import symspell_base
 from resolvekit.shared.sources.symspell_base import SymSpellSource
 
 
-class _Source(SymSpellSource):
-    def supports(self, domain_pack_id: str) -> bool:
-        return True
-
-
 @pytest.fixture
 def dictionary(tmp_path: Path) -> str:
     path = tmp_path / "symspell.dict"
@@ -56,7 +51,7 @@ def _start_paused_build(
 def test_query_ends_the_pauses_of_a_background_build(
     dictionary: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    source = _Source("s", "geo", dictionary)
+    source = SymSpellSource("s", "geo", dictionary)
     thread = _start_paused_build(source, monkeypatch)
 
     source._ensure_built()
@@ -69,8 +64,8 @@ def test_query_ends_the_pauses_of_a_background_build(
 def test_query_on_a_borrowing_source_reaches_the_provider(
     dictionary: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    provider = _Source("provider", "geo", dictionary)
-    borrower = _Source("borrower", "geo")
+    provider = SymSpellSource("provider", "geo", dictionary)
+    borrower = SymSpellSource("borrower", "geo")
     borrower.share_symspell_from(provider)
     thread = _start_paused_build(borrower, monkeypatch)
 
@@ -84,7 +79,7 @@ def test_foreground_build_never_pauses(
     dictionary: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(symspell_base, "_PACE_SECONDS", 0.0)
-    source = _Source("s", "geo", dictionary)
+    source = SymSpellSource("s", "geo", dictionary)
     monkeypatch.setattr(
         source._wanted, "wait", lambda timeout=None: pytest.fail("paused")
     )
@@ -198,7 +193,7 @@ def test_tab_separated_build_skips_malformed_lines(
         f"new york\t7\nno count\nbad\tx\n\nparis\t3\textra\nbig\t{2**63}\n", "utf-8"
     )
     monkeypatch.setattr(symspell_base, "_pkg_version", lambda name: version)
-    source = _Source("s", "geo", str(path))
+    source = SymSpellSource("s", "geo", str(path))
 
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -216,7 +211,7 @@ def test_build_does_not_need_a_stream_loader(
     monkeypatch.setattr(
         SymSpell, "load_dictionary", lambda *args, **kwargs: pytest.fail("called")
     )
-    source = _Source("s", "geo", dictionary)
+    source = SymSpellSource("s", "geo", dictionary)
 
     source.warm()
 

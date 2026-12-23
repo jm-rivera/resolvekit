@@ -48,9 +48,6 @@ class OrgExactNameSource(CandidateSource):
     def name(self) -> str:
         return "org_exact_name"
 
-    def supports(self, domain_pack_id: str) -> bool:
-        return domain_pack_id == "org"
-
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         text_norm = ctx.text_norm
         key = text_norm

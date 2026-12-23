@@ -24,7 +24,6 @@ class OrgFTSSource(FTSSource):
     def __init__(self) -> None:
         super().__init__(
             name="org_fts",
-            domain="org",
             min_query_length=3,  # Org names tend to be longer
             score_tiers=_ORG_SCORE_TIERS,
         )

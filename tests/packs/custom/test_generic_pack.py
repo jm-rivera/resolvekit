@@ -122,13 +122,6 @@ class TestGenericPackProtocol:
             "custom_fuzzy",
         ]
 
-    def test_sources_support_only_custom(self) -> None:
-        pack = GenericPack()
-        for source in pack.sources:
-            assert source.supports("custom"), f"{source.name} must support 'custom'"
-            assert not source.supports("geo"), f"{source.name} must not support 'geo'"
-            assert not source.supports("org"), f"{source.name} must not support 'org'"
-
     def test_accepts_caller_type_scope(self) -> None:
         pack = GenericPack()
         assert [c.name for c in pack.constraints] == ["custom_type_constraint"]

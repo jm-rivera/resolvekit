@@ -27,9 +27,6 @@ class OrgAcronymSource(CandidateSource):
     def name(self) -> str:
         return "org_acronym"
 
-    def supports(self, domain_pack_id: str) -> bool:
-        return domain_pack_id == "org"
-
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         text = ctx.query.normalized.original  # Use original for case info
         text_norm = ctx.text_norm

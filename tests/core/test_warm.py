@@ -35,9 +35,6 @@ class _MinimalSource(CandidateSource):
     def name(self) -> str:
         return "minimal"
 
-    def supports(self, domain_pack_id: str) -> bool:
-        return True
-
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         return []
 

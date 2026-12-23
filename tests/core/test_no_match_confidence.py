@@ -148,9 +148,6 @@ class TestNoMatchBelowThresholdCarriesConfidence:
             def name(self) -> str:
                 return "geo_fts"
 
-            def supports(self, domain_pack_id: str) -> bool:
-                return True
-
             def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
                 return [
                     CandidateEvidence(
@@ -190,9 +187,6 @@ class TestNoMatchBelowThresholdCarriesConfidence:
             @property
             def name(self) -> str:
                 return "geo_fts"
-
-            def supports(self, domain_pack_id: str) -> bool:
-                return True
 
             def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
                 return []
@@ -234,9 +228,6 @@ class MockScoreSource(CandidateSource):
     @property
     def name(self) -> str:
         return "mock_fts"
-
-    def supports(self, domain_pack_id: str) -> bool:
-        return True
 
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         return [

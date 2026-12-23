@@ -9,7 +9,6 @@ class TestGeoFTSSource:
 
         source = GeoFTSSource()
         assert source.name == "geo_fts"
-        assert source.supports("geo") is True
 
     def test_generates_ranked_evidence(self):
         from resolvekit.core.explain import NullTraceSink

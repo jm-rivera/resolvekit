@@ -23,9 +23,6 @@ class CustomExactCodeSource(CandidateSource):
     def name(self) -> str:
         return "custom_exact_code"
 
-    def supports(self, domain_pack_id: str) -> bool:
-        return domain_pack_id == "custom"
-
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         text_norm = ctx.text_norm
 

@@ -11,8 +11,6 @@ class TestOrgExactCodeSource:
     def test_source_properties(self):
         source = OrgExactCodeSource()
         assert source.name == "org_exact_code"
-        assert source.supports("org") is True
-        assert source.supports("geo") is False
 
     def test_finds_by_wikidata_id(self, null_trace, empty_context):
         store = MockEntityStore(codes={("wikidata", "q458"): ["org/EU"]})

@@ -11,8 +11,6 @@ class TestOrgSymSpellSource:
 
         source = OrgSymSpellSource(dictionary_path=None)
         assert source.name == "org_symspell"
-        assert source.supports("org") is True
-        assert source.supports("geo") is False
 
     def test_corrects_typo_in_org_name(self, tmp_path):
         pytest.importorskip("symspellpy")

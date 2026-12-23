@@ -18,7 +18,6 @@ class CustomFTSSource(FTSSource):
     def __init__(self) -> None:
         super().__init__(
             name="custom_fts",
-            domain="custom",
             min_query_length=2,
             score_tiers=_CUSTOM_SCORE_TIERS,
         )
