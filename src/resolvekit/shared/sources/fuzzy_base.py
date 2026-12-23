@@ -12,6 +12,7 @@ from resolvekit.core.engine.tier_utils import REASON_TO_MATCH_TIER
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
     CandidateEvidence,
+    EntityRecord,
     GenerationContext,
     ReasonCode,
 )
@@ -72,6 +73,12 @@ class FuzzySource(CandidateSource):
     def requires_existing_candidates(self) -> bool:
         return True
 
+    def _fetch(
+        self, ctx: GenerationContext, entity_ids: list[str]
+    ) -> dict[str, EntityRecord]:
+        """Load the records to score. Subclasses may use a cheaper lookup."""
+        return ctx.store.bulk_get_entities(entity_ids)
+
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         """Generate fuzzy evidence for existing candidates.
 
@@ -89,10 +96,10 @@ class FuzzySource(CandidateSource):
         evidence: list[CandidateEvidence] = []
 
         # Get entities for candidates
-        entity_ids = [c.entity_id for c in ctx.existing_candidates[: ctx.budget]]
-        entities = ctx.store.bulk_get_entities(entity_ids)
+        candidates = ctx.existing_candidates[: ctx.budget]
+        entities = self._fetch(ctx, [c.entity_id for c in candidates])
 
-        for i, candidate in enumerate(ctx.existing_candidates[: ctx.budget]):
+        for i, candidate in enumerate(candidates):
             if i % 4 == 0 and deadline is not None and time.monotonic() >= deadline:
                 break
             entity = entities.get(candidate.entity_id)
