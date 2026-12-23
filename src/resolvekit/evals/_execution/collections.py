@@ -235,7 +235,7 @@ def absent_issue(entity: Resolved) -> str:
 
 
 def is_measurable(expected: Label, issues: tuple[str, ...]) -> bool:
-    """Whether a row's observation counts towards parse or suggestion metrics.
+    """Whether a row's observation counts towards the metrics.
 
     An absent gold entity is a miss, so it keeps the row. Any other issue
     means that the observation is incomplete.

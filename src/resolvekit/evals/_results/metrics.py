@@ -225,7 +225,7 @@ def calibration_metrics(report: Report) -> ProbabilityMetrics:
             continue
         assignments += 1
         score = row.observed.verified_probability
-        if verified and score is not None and not row.issues:
+        if verified and score is not None and is_measurable(row.expected, row.issues):
             scores.append(score)
             labels.append(
                 int(
