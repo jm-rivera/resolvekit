@@ -17,6 +17,15 @@ _EXACT = {"type": "exact_matching"}
 _SCOPE = {"type": "for_domain", "domain": "custom", "capabilities": [_EXACT]}
 _THRESHOLD = {"type": "confidence_threshold"}
 _PREFER = {"type": "prefer_types"}
+_MATCHER = {
+    "type": "matcher",
+    "name": "register",
+    "evidence": "exact",
+    "accept_from": None,
+    "batch_size": 256,
+    "version": None,
+}
+_SUGGEST = _MATCHER | {"evidence": "inexact", "accept_from": 0.8}
 
 
 @pytest.mark.parametrize(
@@ -44,6 +53,18 @@ _PREFER = {"type": "prefer_types"}
         (_PREFER | {"types": []}, False),
         (_PREFER | {"types": [" "]}, False),
         (_PREFER | {"types": [1]}, False),
+        (_MATCHER, True),
+        (_SUGGEST | {"batch_size": 8, "version": "1"}, True),
+        (_SCOPE | {"capabilities": [_MATCHER]}, True),
+        (_MATCHER | {"accept_from": 0.8}, False),
+        (_SUGGEST | {"accept_from": None}, False),
+        (_SUGGEST | {"accept_from": 1.5}, False),
+        (_MATCHER | {"evidence": "certain"}, False),
+        (_MATCHER | {"name": " "}, False),
+        (_MATCHER | {"version": ""}, False),
+        (_MATCHER | {"batch_size": 0}, False),
+        (_MATCHER | {"batch_size": True}, False),
+        (_MATCHER | {"function": "os.system"}, False),
     ],
 )
 def test_capability_schema_matches_validation(declaration, valid):

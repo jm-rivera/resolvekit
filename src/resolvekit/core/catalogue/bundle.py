@@ -10,7 +10,7 @@ import shutil
 import stat
 import tempfile
 import warnings
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from contextlib import ExitStack
 from dataclasses import asdict
 from pathlib import Path
@@ -18,7 +18,12 @@ from typing import TYPE_CHECKING, Annotated, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from resolvekit.capabilities._declarations import Selection
+from resolvekit.capabilities._declarations import Matcher, Selection
+from resolvekit.capabilities._saved import (
+    MatcherBindingError,
+    matchers_by_name,
+    restore_matchers,
+)
 from resolvekit.core.catalogue.identity import (
     ImplementationIdentity,
     canonical_json,
@@ -82,7 +87,8 @@ class _BundleOptions(BaseModel):
             else options.default_to,
             on_missing=options.on_missing,
             confidence_threshold=options.confidence_threshold,
-            # Validation rejects declarations that have no JSON form.
+            # Validation leaves out the functions of matchers and rejects
+            # declarations that have no JSON form.
             capabilities=cast("Selection | None", options.capabilities),
             normalizer=normalizer._profile if normalizer is not None else None,
             sentinels=sorted(sentinels._blocked) if sentinels is not None else None,
@@ -96,7 +102,7 @@ class _BundleOptions(BaseModel):
     def digest(self) -> str:
         return hashlib.sha256(canonical_json(self.model_dump(mode="json"))).hexdigest()
 
-    def open_options(self) -> OpenOptions:
+    def open_options(self, matchers: Mapping[str, Matcher]) -> OpenOptions:
         if self.capabilities is not None and self.confidence_threshold is not None:
             raise BundleError(
                 "Bundle contains conflicting threshold and capability settings"
@@ -121,7 +127,7 @@ class _BundleOptions(BaseModel):
             else None,
             trace=self.trace,
             warm=self.warm,
-            capabilities=self.capabilities,
+            capabilities=restore_matchers(self.capabilities, matchers),
             confidence_threshold=self.confidence_threshold,
         )
 
@@ -308,6 +314,7 @@ def open_bundle(
     path: str | Path,
     *,
     strict: bool = False,
+    matchers: Sequence[Matcher] = (),
 ) -> Resolver:
     """Open verified local data."""
     from inspect import getattr_static
@@ -320,6 +327,7 @@ def open_bundle(
     standard_loader = getattr_static(cls, "from_datapacks") is getattr_static(
         Resolver, "from_datapacks"
     )
+    supplied = matchers_by_name(matchers)
     root = Path(path).absolute()
     try:
         _directory(root)
@@ -327,7 +335,7 @@ def open_bundle(
         manifest = _BundleManifest.model_validate_json((root / _MANIFEST).read_bytes())
         if manifest.options.digest != manifest.options_digest:
             raise BundleError("Bundle options differ from those exported")
-        options = manifest.options.open_options()
+        options = manifest.options.open_options(supplied)
         module_names = [str(index) for index in range(len(manifest.packs))]
         if {path.name for path in root.iterdir()} != {_MANIFEST, *module_names}:
             raise BundleError("Unexpected files in bundle directory")
@@ -369,5 +377,8 @@ def open_bundle(
                 # same one. The digests are checked on every runtime.
                 expected_id=None if differences else manifest.identity,
             )
+    except MatcherBindingError:
+        # The caller's matchers are at fault, and the bundle is valid.
+        raise
     except (OSError, ValueError, TypeError, FingerprintError) as exc:
         raise BundleError(f"Cannot verify the resolver bundle: {exc}") from exc

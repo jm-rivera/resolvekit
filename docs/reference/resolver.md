@@ -110,7 +110,7 @@ resolver.close()
 
 Python recipes can infer `source` from exactly one of `module_ids`, `datapack_paths`, or `records`. Set `source` explicitly for `"auto"` and `"lite"`. Put serializable settings in the spec. Pass a custom `trace` sink, `normalizer`, `sqlite_tuning`, or `sentinel_blocklist` to `Resolver.from_spec()` in Python.
 
-`inputs` binds each named table. `return_report=True` returns a dictionary with an [`AugmentResult`](api.md#augmentresult) for each overlay, and each one holds the opened resolver.
+`inputs` binds each named table. A recipe stores a custom `Matcher` without its function, so pass the same matchers again with `matchers=[...]`. Opening raises `ValueError` if one is missing, unknown or different from the saved one. `return_report=True` returns a dictionary with an [`AugmentResult`](api.md#augmentresult) for each overlay, and each one holds the opened resolver.
 
 See [Rebuild a resolver from a recipe](../how-to/rebuild-a-resolver.md) for versioned JSON, named records, and ordered overlays.
 
@@ -123,9 +123,9 @@ See [Rebuild a resolver from a recipe](../how-to/rebuild-a-resolver.md) for vers
 | `resolver.capabilities` | Frozen matching declarations. |
 | `resolver.profile` | Effective matching, decision, and availability details. |
 | `resolver.variant(capabilities=...)` | Independently open the same catalogue with a replacement capability selection. |
-| `resolver.fingerprint()` | Verify and identify the effective catalogue and plan. |
+| `resolver.fingerprint()` | Verify and identify the effective catalogue and plan. A custom `Matcher` needs a `version`. |
 | `resolver.snapshot()` | Retain verified data and options for independent opens or export. |
-| `Resolver.from_bundle(path, *, strict=False)` | Open an exported snapshot bundle. `strict=True` refuses a different runtime. |
+| `Resolver.from_bundle(path, *, strict=False, matchers=())` | Open an exported snapshot bundle. `strict=True` refuses a different runtime. `matchers` supplies the custom matchers of the exported resolver. |
 
 See [Configure matching](../how-to/configure-matching.md) and [Deploy a verified resolver](../how-to/deploy-a-resolver.md).
 

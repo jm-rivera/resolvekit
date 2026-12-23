@@ -132,6 +132,9 @@ class ResolverSpec(BaseModel):
     ``model_dump_json()`` to save it, and ``model_json_schema()`` for its schema.
     Validation checks the configuration only. Module discovery, path checks,
     and output code-system validation happen when opening the resolver.
+
+    A custom matcher is stored without its function. Pass the ``Matcher`` again
+    in ``from_spec(spec, matchers=[...])``.
     """
 
     model_config = ConfigDict(
