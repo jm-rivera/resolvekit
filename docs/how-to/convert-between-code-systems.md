@@ -170,7 +170,7 @@ resolvekit carries both, as three separate code systems:
 
 | System | Scheme | Example (United States) |
 |--------|--------|-------------------------|
-| `oecd:provider` | legacy OECD.Stat donor code; multilateral providers carry it too | `"302"` |
+| `oecd:provider` | legacy OECD.Stat donor code, also carried by multilateral organizations in the org packs | `"302"` |
 | `oecd:recipient` | legacy OECD.Stat recipient code | — |
 | `oecd:dotstat` | OECD Data Explorer code | `"USA"` |
 
@@ -222,6 +222,47 @@ agency entities, which the OECD feed does not assign a Data Explorer code.
     Because it coincides with `iso3` for sovereign countries, `oecd:dotstat` is
     excluded from input auto-detection — reach it only through an explicit
     `from_system="oecd:dotstat"` or `to="oecd:dotstat"`.
+
+## Look up CRS channel codes
+
+The `org.channels` module holds the OECD's channels of delivery, the codes that
+say who implements an aid activity. `Resolver.auto()` does not load it, so name it
+with the other modules you need. Include `org.providers` to look up provider codes
+in the same resolver:
+
+```python
+from resolvekit import Resolver
+
+r = Resolver.from_modules(
+    module_ids=["geo.countries", "org.providers", "org.channels"]
+)
+r.resolve("Médecins Sans Frontières", to="oecd:channel")             # "21029"
+r.resolve("41114", from_system="oecd:channel", to="name")            # "United Nations Development Programme"
+r.resolve("41114", from_system="oecd:channel", to="oecd:provider")   # "959"
+```
+
+A channel can have the same name as an institution, which makes the name
+ambiguous. `prefer_types` picks the channel:
+
+```python
+r.resolve("UNDP", to="oecd:channel", prefer_types="org.channel")     # "41114"
+```
+
+Each channel points to its parent category with a `part_of` relation:
+
+```python
+[(e.relation_type, e.target_id) for e in r.entity("org/oecd:channel:41114").relations]
+# [('part_of', 'org/oecd:channel:41100'), ('shares_code:oecd:provider', 'UNDP'),
+#  ('shares_code:oecd:provider', 'undata-geo/G00601500')]
+```
+
+The 26 channels that are also donors carry an `oecd:provider` code. Asking any
+other channel for one raises `UnknownCodeSystemError`. The code belongs to
+the organization or, for some, to the UN statistics record behind it, and a lookup
+returns that record. It returns the channel only when neither is loaded. Code 918
+belongs to the European Union, a geographic record, so with `domain="org"` it
+returns the European Development Fund channel. Leave `domain` out to get the
+European Union.
 
 ## Getting a numeric code
 

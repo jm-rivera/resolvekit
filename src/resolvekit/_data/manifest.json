@@ -262,6 +262,18 @@
       "checksums": {
         "sqlite": "6d343d8cf7e6b6afeb93e2f210f266e3184de842a7149bf1e4efa98095477a4c"
       }
+    },
+    {
+      "module_id": "org.channels",
+      "distribution": "bundled",
+      "domain": "org",
+      "entity_types": [
+        "org.channel"
+      ],
+      "size_mb": 0.86,
+      "checksums": {
+        "sqlite": "1c8812012e95dbeb2bb3e63a556f6e6619ad8a11c79066407f0f5abc9c7d96b3"
+      }
     }
   ]
 }

@@ -1,0 +1,432 @@
+# OECD channels of delivery, extracted from the DAC and CRS code workbook.
+#
+# Written by scripts/data_maintenance/refresh_oecd_channels.py. Do not edit.
+#
+# Source: OECD Development Assistance Committee (DAC). Only codes, names and the
+# links between codes are stored here, not the workbook. src/resolvekit/NOTICE.md
+# has the terms. The workbook itself states no licence.
+#
+# `category` is the parent channel. `provider` is the "DAC 2a/3a Row" of the
+# channel, kept only when the workbook's donor lists have that code. The workbook
+# does not mark any channel as withdrawn.
+version: 1
+generated_from:
+  source_url: https://webfs.oecd.org/oda/DataCollection/Resources/DAC-CRS-CODES.xlsx
+  sheet: Channel code
+  edition: January 2026
+  retrieved: '2026-12-22'
+  sha256: eb5d320eeebb93f97f6b4a8e0ff4957cf923a4a59efa35f7bb3fab7d7c5f7b52
+channels:
+- {code: '10000', category: '10000', name_en: PUBLIC SECTOR INSTITUTIONS, name_fr: INSTITUTIONS DU SECTEUR PUBLIC}
+- {code: '11000', category: '10000', name_en: Donor Government, name_fr: Gouvernement du donneur}
+- {code: '11001', category: '11000', name_en: Central Government, name_fr: Gouvernment central}
+- {code: '11002', category: '11000', name_en: Local Government, name_fr: Gouvernment local}
+- {code: '11003', category: '11000', name_en: Public corporations, name_fr: Entreprise publique}
+- {code: '11004', category: '11000', name_en: Other public entities in donor country, name_fr: Autres entité publique dans le pays donneur}
+- {code: '12000', category: '10000', name_en: Recipient Government, name_fr: Gouvernement du bénéficiaire}
+- {code: '12001', category: '12000', name_en: Central Government, name_fr: Gouvernment central}
+- {code: '12002', category: '12000', name_en: Local Government, name_fr: Gouvernment local}
+- {code: '12003', category: '12000', name_en: Public corporations, name_fr: Entreprise publique}
+- {code: '12004', category: '12000', name_en: Other public entities in recipient country, name_fr: Autres entité publique dans le pays bénéficiaire}
+- {code: '13000', category: '10000', name_en: Third Country Government (Delegated co-operation), name_fr: Gouvernement tiers (coopération déléguée)}
+- {code: '20000', category: '20000', name_en: NON-GOVERNMENTAL ORGANISATIONS (NGOs) AND CIVIL SOCIETY, name_fr: ORGANISATIONS NON GOUVERNEMENTALES (ONG) et SOCIÉTÉ CIVILE}
+- {code: '21000', category: '20000', name_en: INTERNATIONAL NGO, name_fr: ONG INTERNATIONALE}
+- {code: '21001', category: '21000', name_en: Association of Geoscientists for International Development, name_fr: Association de géoscientifiques pour le développement international, acronym: AGID, acronym_fr: AGID}
+- {code: '21002', category: '47000', name_en: Agency for International Trade Information and Co-operation, name_fr: Agence de coopération et d'information pour le commerce international, acronym: AITIC, acronym_fr: ACICI}
+- {code: '21003', category: '23000', name_en: Latin American Council for Social Sciences, name_fr: Conseil latino-américain des sciences sociales, acronym: CLASCO, acronym_fr: CLASCO}
+- {code: '21004', category: '51000', name_en: Council for the Development of Economic and Social Research in Africa, name_fr: Conseil pour le développement de la recherche en sciences sociales en Afrique, acronym: CODESRIA, acronym_fr: CODESRIA}
+- {code: '21005', category: '21000', name_en: Consumer Unity and Trust Society International, name_fr: Consumer Unity and Trust Society International, acronym: CUTS, acronym_fr: CUTS}
+- {code: '21006', category: '22000', name_en: Development Gateway Foundation, name_fr: Development Gateway Foundation}
+- {code: '21007', category: '21000', name_en: Environmental Liaison Centre International, name_fr: Centre international de liaison pour l’environnement, acronym: ELCI, acronym_fr: CILE}
+- {code: '21008', category: '22000', name_en: Eurostep, name_fr: Eurostep, acronym: Eurostep, acronym_fr: Eurostep}
+- {code: '21009', category: '51000', name_en: Forum for Agricultural Research in Africa, name_fr: Forum pour la recherche agricole en Afrique, acronym: FARA, acronym_fr: FARA}
+- {code: '21010', category: '23000', name_en: Forum for African Women Educationalists, name_fr: Forum des éducatrices africaines, acronym: FAWE, acronym_fr: FAWE}
+- {code: '21011', category: '21000', name_en: Global Campaign for Education, name_fr: Campagne mondiale pour l’éducation, acronym: GCE, acronym_fr: CME}
+- {code: '21013', category: '21000', name_en: Health Action International, name_fr: Health Action International, acronym: HAI, acronym_fr: HAI}
+- {code: '21014', category: '22000', name_en: Human Rights Information and Documentation Systems, name_fr: Systèmes d’Information et de Documentation sur les Droits de l’Homme, acronym: HURIDOCS, acronym_fr: HURIDOCS}
+- {code: '21015', category: '22000', name_en: International Catholic Rural Association, name_fr: Association internationale rurale catholique, acronym: ICRA, acronym_fr: ICRA}
+- {code: '21016', category: '21000', name_en: International Committee of the Red Cross, name_fr: Comité international de la Croix-Rouge, acronym: ICRC, acronym_fr: CICR}
+- {code: '21018', category: '21000', name_en: International Federation of Red Cross and Red Crescent Societies, name_fr: Fédération internationale des Sociétés de la Croix-Rouge et du Croissant-Rouge, acronym: IFRCRCS, acronym_fr: FISCRCR}
+- {code: '21019', category: '22000', name_en: International Federation of Settlements and Neighbourhood Centres, name_fr: Fédération internationale des centres sociaux et communautaires, acronym: IFS, acronym_fr: IFS}
+- {code: '21020', category: '21000', name_en: International HIV/AIDS Alliance, name_fr: International HIV/AIDS Alliance}
+- {code: '21021', category: '51000', name_en: International Institute for Environment and Development, name_fr: Institut international pour l’environnement et le développement, acronym: IIED, acronym_fr: IIED}
+- {code: '21022', category: '21000', name_en: International Network for Alternative Financial Institutions, name_fr: Réseau international d’institutions financières, acronym: INAFI, acronym_fr: INAFI}
+- {code: '21023', category: '21000', name_en: International Planned Parenthood Federation, name_fr: Fédération internationale pour le planning familial, acronym: IPPF, acronym_fr: IPPF}
+- {code: '21024', category: '21000', name_en: 'Inter Press Service, International Association', name_fr: 'Inter Press Service, International Association', acronym: IPS, acronym_fr: IPS}
+- {code: '21025', category: '22000', name_en: International Seismological Centre, name_fr: Centre séismologique international, acronym: ISC, acronym_fr: ISC}
+- {code: '21026', category: '22000', name_en: International Service for Human Rights, name_fr: Service International pour les Droits de l’Homme, acronym: ISHR, acronym_fr: ISHR}
+- {code: '21027', category: '22000', name_en: ITF Enhancing Human Security, name_fr: Fonds international d’affectation spéciale pour le déminage et l’assistance aux victimes des mines, acronym: ITF, acronym_fr: ITF}
+- {code: '21028', category: '23000', name_en: International University Exchange Fund - IUEF Stip. in Africa and Latin America, name_fr: Fonds international d’échanges universitaires - Échanges intéressant l’Afrique et l’Amérique latine, acronym: IUEF, acronym_fr: FIEU}
+- {code: '21029', category: '21000', name_en: Doctors Without Borders, name_fr: Médecins Sans Frontières, acronym: MSF, acronym_fr: MSF}
+- {code: '21030', category: '23000', name_en: Pan African Institute for Development, name_fr: Institut panafricain pour le développement, acronym: PAID, acronym_fr: IPD}
+- {code: '21031', category: '21000', name_en: PANOS Institute, name_fr: Institut PANOS, acronym: PANOS, acronym_fr: PANOS}
+- {code: '21032', category: '21000', name_en: Population Services International, name_fr: Organisation internationale pour les services en matière de population, acronym: PSI, acronym_fr: PSI}
+- {code: '21033', category: '22000', name_en: Transparency International, name_fr: Transparency International, acronym: TI, acronym_fr: TI}
+- {code: '21034', category: '21000', name_en: International Union Against Tuberculosis and Lung Disease, name_fr: Union Internationale Contre la Tuberculose et les Maladies Respiratoires, acronym: UNION, acronym_fr: UNION}
+- {code: '21035', category: '22000', name_en: World Organisation Against Torture, name_fr: Organisation mondiale contre la torture, acronym: OMCT, acronym_fr: OMCT}
+- {code: '21036', category: '21000', name_en: World University Service, name_fr: Entraide universitaire mondiale, acronym: WUS, acronym_fr: EUM}
+- {code: '21037', category: '22000', name_en: Women's World Banking, name_fr: Banque mondiale des femmes, acronym: WWB, acronym_fr: WWB}
+- {code: '21038', category: '21000', name_en: International Alert, name_fr: International Alert}
+- {code: '21039', category: '51000', name_en: International Institute for Sustainable Development, name_fr: Institut international de développement durable, acronym: IISD, acronym_fr: IIDD}
+- {code: '21040', category: '22000', name_en: International Women's Tribune Centre, name_fr: Centre de la tribune internationale de la femme, acronym: IWTC, acronym_fr: CTIF}
+- {code: '21041', category: '21000', name_en: Society for International Development, name_fr: Société pour le développement international, acronym: SID, acronym_fr: SDI}
+- {code: '21042', category: '21000', name_en: International Peacebuilding Alliance, name_fr: Alliance internationale pour la consolidation de la paix, acronym: Interpeace, acronym_fr: Interpeace}
+- {code: '21043', category: '32000', name_en: European Parliamentarians for Africa, name_fr: Association des parlementaires d’Europe pour l’Afrique, acronym: AWEPA, acronym_fr: AWEPA}
+- {code: '21044', category: '21000', name_en: International Council for the Control of Iodine Deficiency Disorders, name_fr: Conseil international pour la lutte contre les troubles dus à une carence en iode, acronym: ICCIDD, acronym_fr: ICCIDD}
+- {code: '21045', category: '21000', name_en: African Medical and Research Foundation, name_fr: Fondation africaine pour la médecine et la recherche, acronym: AMREF, acronym_fr: AMREF}
+- {code: '21046', category: '21000', name_en: Agency for Cooperation and Research in Development, name_fr: Association de Coopération et de Recherche pour le Développement, acronym: ACORD, acronym_fr: ACORD}
+- {code: '21047', category: '22000', name_en: AgriCord, name_fr: AgriCord}
+- {code: '21048', category: '23000', name_en: Association of African Universities, name_fr: Association des universités africaines, acronym: AAU, acronym_fr: AUA}
+- {code: '21049', category: '22000', name_en: European Centre for Development Policy Management, name_fr: Centre européen de gestion de politiques de développement, acronym: ECDPM, acronym_fr: ECDPM}
+- {code: '21050', category: '22000', name_en: Geneva Call, name_fr: Appel de Genève}
+- {code: '21051', category: '23000', name_en: Institut Supérieur Panafricaine d’Economie Coopérative, name_fr: Institut supérieur panafricaine d’economie coopérative, acronym: ISPEC, acronym_fr: ISPEC}
+- {code: '21053', category: '21000', name_en: 'IPAS-Protecting Women’s Health, Advancing Women’s Reproductive Rights', name_fr: 'IPAS-Protecting Women’s Health, Advancing Women’s Reproductive Rights'}
+- {code: '21054', category: '21000', name_en: Life and Peace Institute, name_fr: Institut Vie et Paix, acronym: LPI, acronym_fr: IVP}
+- {code: '21055', category: '23000', name_en: Regional AIDS Training Network, name_fr: Réseau régional de formation sur le SIDA, acronym: RATN, acronym_fr: RRFS}
+- {code: '21056', category: '31000', name_en: Renewable Energy and Energy Efficiency Partnership, name_fr: Partenariat pour les énergies renouvelables et l'efficience énergétique, acronym: REEEP, acronym_fr: REEEP}
+- {code: '21057', category: '21000', name_en: International Centre for Transitional Justice, name_fr: Centre International pour la Justice Transitionnelle, acronym: ICTJ, acronym_fr: ICTJ}
+- {code: '21058', category: '22000', name_en: International Crisis Group, name_fr: International Crisis Group, acronym: ICG, acronym_fr: ICG}
+- {code: '21059', category: '23000', name_en: Africa Solidarity Fund, name_fr: Fonds solidaire pour l'Afrique, acronym: ASF, acronym_fr: ASF}
+- {code: '21060', category: '22000', name_en: Association for the Prevention of Torture, name_fr: Association pour la prévention de la torture, acronym: APT, acronym_fr: APT}
+- {code: '21061', category: '21000', name_en: International Rehabilitation Council for Torture Victims, name_fr: Conseil international de réhabilitation pour les victimes de torture, acronym: IRCT, acronym_fr: IRTC}
+- {code: '21062', category: '21000', name_en: The Nature Conservancy, name_fr: The Nature Conservancy, acronym: TNC, acronym_fr: TNC}
+- {code: '21063', category: '21000', name_en: Conservation International, name_fr: Conservation International, acronym: CI, acronym_fr: CI}
+- {code: '21064', category: '21000', name_en: 'Clinton Health Access Initiative, Inc.', name_fr: Initiative Clinton pour l'accès à la santé, acronym: CHAI, acronym_fr: CHAI}
+- {code: '21501', category: '21000', name_en: OXFAM International, name_fr: OXFAM International, acronym: OXFAM-I}
+- {code: '21502', category: '21000', name_en: World Vision, name_fr: World Vision, acronym_fr: WVI}
+- {code: '21503', category: '21000', name_en: Family Health International 360, acronym: FHI360, acronym_fr: FHI360}
+- {code: '21504', category: '21000', name_en: Blumont, name_fr: Blumont}
+- {code: '21505', category: '21000', name_en: Save the Children, name_fr: Save the Children}
+- {code: '21506', category: '21000', name_en: International Rescue Committee, name_fr: International Rescue Committee, acronym: IRC, acronym_fr: IRC}
+- {code: '21507', category: '21000', name_en: Pact World, acronym: PACT}
+- {code: '21508', category: '21000', name_en: Sustainable Energy for All, acronym: SEforALL}
+- {code: '21509', category: '21000', name_en: AmplifyChange, name_fr: AmplifyChange, acronym: AC, acronym_fr: AC}
+- {code: '22000', category: '20000', name_en: Donor country-based NGO, name_fr: ONG basée dans un pays donneur}
+- {code: '22501', category: '22000', name_en: OXFAM - provider country office, name_fr: OXFAM - bureau du pays donneur, acronym: OXFAM}
+- {code: '22502', category: '22000', name_en: Save the Children - donor country office, name_fr: Save the Children - bureau du pays donneur}
+- {code: '23000', category: '20000', name_en: Developing country-based NGO, name_fr: ONG basée dans un pays en développement}
+- {code: '23501', category: '23000', name_en: National Red Cross and Red Crescent Societies, name_fr: Sociétés nationales de la Croix-Rouge et du Croissant-Rouge}
+- {code: '30000', category: '30000', name_en: PUBLIC-PRIVATE PARTNERSHIPS (PPPs) and NETWORKS, name_fr: PARTENARIATS PUBLIC-PRIVÉ ET RÉSEAUX}
+- {code: '30001', category: '31000', name_en: Global Alliance for Improved Nutrition, name_fr: Alliance mondiale pour une meilleure nutrition, acronym: GAIN, acronym_fr: GAIN}
+- {code: '30003', category: '31000', name_en: Global e-Schools and Communities Initiative, name_fr: Initiative mondiale en faveur de l’informatique dans les écoles et dans les communautés, acronym: GeSCI, acronym_fr: GeSCI}
+- {code: '30004', category: '31000', name_en: Global Water Partnership, name_fr: Partenariat mondial pour l'eau, acronym: GWP, acronym_fr: GWP}
+- {code: '30005', category: '31000', name_en: International AIDS Vaccine Initiative, name_fr: Initiative internationale pour un vaccin contre le SIDA, acronym: IAVI, acronym_fr: IAVI}
+- {code: '30006', category: '31000', name_en: International Partnership on Microbicides, name_fr: Partenariat international pour des microbicides, acronym: IPM, acronym_fr: IPM}
+- {code: '30007', category: '31000', name_en: Global Alliance for ICT and Development, name_fr: Alliance mondiale pour les TIC et le développement, acronym: GAID, acronym_fr: GAID}
+- {code: '30008', category: '31000', name_en: Cities Alliance, name_fr: Alliance pour les villes}
+- {code: '30009', category: '31000', name_en: Small Arms Survey, name_fr: Small Arms Survey, acronym: SAS, acronym_fr: SAS}
+- {code: '30010', category: '41100', name_en: International drug purchase facility, name_fr: Facilité internationale d'achat de médicaments, acronym: UNITAID, acronym_fr: UNITAID}
+- {code: '30011', category: '31000', name_en: International Union for the Conservation of Nature, name_fr: Union internationale pour la conservation de la nature, acronym: IUCN, acronym_fr: UICN}
+- {code: '30012', category: '31000', name_en: Global Climate Partnership Fund, name_fr: Global Climate Partnership Fund, acronym: GCPF, acronym_fr: GCPF}
+- {code: '30013', category: '31000', name_en: Microfinance Enhancement Facility, name_fr: Mécanisme de soutien au microfinancement, acronym: MEF, acronym_fr: MEF}
+- {code: '30014', category: '31000', name_en: 'Regional Micro, Small and Medium Enterprise Investment Fund for Sub-Saharan Africa', name_fr: 'Fonds régional d’investissement pour les très petites, petites et moyennes entreprises d’Afrique subsaharienne', acronym: REGMIFA, acronym_fr: REGMIFA}
+- {code: '30015', category: '31000', name_en: Global Energy Efficiency and Renewable Energy Fund, name_fr: Fonds mondial pour la promotion de l'efficacité énergétique et des énergies renouvelables, acronym: GEEREF, acronym_fr: GEEREF}
+- {code: '30016', category: '31000', name_en: European Fund for Southeast Europe, name_fr: European Fund for Southeast Europe, acronym: EFSE, acronym_fr: EFSE}
+- {code: '30017', category: '31000', name_en: 'SANAD Fund for Micro, Small and Medium Enterprises', name_fr: 'SANAD Fund for Micro, Small and Medium Enterprises', acronym: SANAD, acronym_fr: SANAD}
+- {code: '30018', category: '31000', name_en: Africa Finance Corporation, name_fr: Africa Finance Corporation, acronym: AFC, acronym_fr: AFC}
+- {code: '30019', category: '31000', name_en: Currency Exchange Fund N.V., name_fr: Currency Exchange Fund N.V., acronym: TCX, acronym_fr: TCX}
+- {code: '30020', category: '31000', name_en: Global Energy Efficiency and Renewable Energy Fund II, name_fr: Fonds mondial pour la promotion de l'efficacité énergétique et des énergies renouvelables II, acronym: GEEREF II, acronym_fr: GEEREF II}
+- {code: '31000', category: '30000', name_en: Public-Private Partnership (PPP), name_fr: Partenariat public-privé (PPP)}
+- {code: '31001', category: '32000', name_en: Global Development Network, name_fr: Réseau de développement mondial, acronym: GDN, acronym_fr: GDN}
+- {code: '31002', category: '32000', name_en: Global Knowledge Partnership, name_fr: Alliance mondiale pour le savoir, acronym: GKP, acronym_fr: GKP}
+- {code: '31003', category: '32000', name_en: International Land Coalition, name_fr: Coalition internationale pour l'accès à la terre, acronym: ILC, acronym_fr: ILC}
+- {code: '31004', category: '32000', name_en: Extractive Industries Transparency Initiative International Secretariat, name_fr: Secrétariat de l'Initiative pour la transparence dans les industries extractives, acronym: EITI, acronym_fr: ITIE}
+- {code: '31005', category: '32000', name_en: Parliamentary Network on the World Bank, name_fr: Réseau parlementaire sur la Banque mondaile, acronym: PNoWB, acronym_fr: RPsBM}
+- {code: '31006', category: '31000', name_en: Coalition for Epidemic Preparedness Innovations, name_fr: Coalition pour les innovations en matière de préparation aux épidémies, acronym: CEPI, acronym_fr: CIPE}
+- {code: '31007', category: '32000', name_en: Drugs for Neglected Diseases initative, name_fr: Initiative médicaments contres les maladies négligées, acronym: DNDi, acronym_fr: DNDi}
+- {code: '31008', category: '32000', name_en: Foundation for Innovative New Diagnostics, name_fr: Fondation pour les nouveaux diagnostics innovants, acronym: FIND, acronym_fr: FIND}
+- {code: '32000', category: '30000', name_en: Network, name_fr: RÉSEAU}
+- {code: '40000', category: '40000', name_en: MULTILATERAL ORGANISATIONS, name_fr: ORGANISATIONS MULTILATÉRALES}
+- {code: '41000', category: '40000', name_en: 'United Nations agency, fund or commission (UN)', name_fr: 'Agence, fonds ou commission des Nations unies (NU)'}
+- {code: '41100', category: '41000', name_en: UN entities (core contributions reportable in full), name_fr: Entités des Nations Unies (contributions aux budgets reguliers à déclarer dans leur intégralité)}
+- {code: '41101', category: '41100', name_en: Convention to Combat Desertification, name_fr: Convention sur la lutte contre la désertification, acronym: UNCCD, acronym_fr: CCD}
+- {code: '41102', category: '47000', name_en: Desert Locust Control Organisation for Eastern Africa, name_fr: Organisation de lutte contre le criquet pèlerin dans l'Est Africain, acronym: DLCO-EA, acronym_fr: OLCP-EA}
+- {code: '41103', category: '41100', name_en: Economic Commission for Africa, name_fr: Commission économique pour l'Afrique, acronym: ECA, acronym_fr: CEA}
+- {code: '41104', category: '41300', name_en: Economic Commission for Latin America and the Caribbean, name_fr: Commission économique pour l'Amérique latine et les Caraïbes, acronym: ECLAC, acronym_fr: CEPALC}
+- {code: '41105', category: '41300', name_en: Economic and Social Commission for Western Asia, name_fr: Commission économique et sociale pour l'Asie occidentale, acronym: ESCWA, acronym_fr: CESAO}
+- {code: '41106', category: '41300', name_en: Economic and Social Commission for Asia and the Pacific, name_fr: Commission économique et sociale pour l'Asie et le Pacifique, acronym: ESCAP, acronym_fr: CESAP}
+- {code: '41107', category: '41100', name_en: International Atomic Energy Agency (Contributions to Technical Cooperation Fund Only), name_fr: Agence internationale de l'énergie atomique (Contributions au Fonds de Coopération Technique uniquement), acronym: IAEA-TCF, acronym_fr: AIEA-FTC}
+- {code: '41108', category: '41100', name_en: International Fund for Agricultural Development, name_fr: Fonds international de développement agricole, acronym: IFAD, acronym_fr: FIDA, provider: '988'}
+- {code: '41110', category: '41100', name_en: Joint United Nations Programme on HIV/AIDS, name_fr: Programme commun des Nations Unies sur le VIH/SIDA, acronym: UNAIDS, acronym_fr: ONUSIDA}
+- {code: '41111', category: '41100', name_en: United Nations Capital Development Fund, name_fr: Fonds d’équipement des Nations Unies, acronym: UNCDF, acronym_fr: FENU}
+- {code: '41112', category: '41100', name_en: United Nations Conference on Trade and Development, name_fr: Conférence des Nations Unies sur le commerce et le développement, acronym: UNCTAD, acronym_fr: CNUCED}
+- {code: '41114', category: '41100', name_en: United Nations Development Programme, name_fr: Programme des Nations Unies pour le développement, acronym: UNDP, acronym_fr: PNUD, provider: '959'}
+- {code: '41116', category: '41100', name_en: United Nations Environment Programme, name_fr: Programme des Nations Unies pour l'environnement, acronym: UNEP, acronym_fr: PNUE}
+- {code: '41119', category: '41100', name_en: United Nations Population Fund, name_fr: Fonds des Nations Unies pour la population, acronym: UNFPA, acronym_fr: UNFPA, provider: '974'}
+- {code: '41120', category: '41100', name_en: United Nations Human Settlement Programme, name_fr: Programme des Nations Unies pour les établissements humains, acronym: UN Habitat, acronym_fr: UN Habitat}
+- {code: '41121', category: '41100', name_en: United Nations Office of the High Commissioner for Refugees, name_fr: Haut Commissariat des Nations Unies pour les réfugiés, acronym: UNHCR, acronym_fr: HCR, provider: '967'}
+- {code: '41122', category: '41100', name_en: United Nations Children’s Fund, name_fr: Fonds des Nations Unies pour l'enfance, acronym: UNICEF, acronym_fr: UNICEF, provider: '963'}
+- {code: '41123', category: '41100', name_en: United Nations Industrial Development Organisation, name_fr: Organisation des Nations Unies pour le développement industriel, acronym: UNIDO, acronym_fr: ONUDI}
+- {code: '41125', category: '41100', name_en: United Nations Institute for Training and Research, name_fr: Institut des Nations Unies pour la formation et la recherche, acronym: UNITAR, acronym_fr: UNITAR}
+- {code: '41126', category: '41600', name_en: United Nations Mine Action Service, name_fr: Service de l'action antimines des Nations Unies, acronym: UNMAS, acronym_fr: UNMAS}
+- {code: '41127', category: '41100', name_en: United Nations Office of Co-ordination of Humanitarian Affairs, name_fr: Bureau des Nations Unies pour la coordination de l'assistance humanitaire, acronym: UNOCHA, acronym_fr: OCHA}
+- {code: '41128', category: '41300', name_en: United Nations Office on Drugs and Crime, name_fr: Office des Nations Unies contre la drogue et le crime, acronym: UNODC, acronym_fr: UNODC}
+- {code: '41129', category: '41100', name_en: United Nations Research Institute for Social Development, name_fr: Institut de recherche des Nations Unies pour le développement social, acronym: UNRISD, acronym_fr: UNRISD}
+- {code: '41130', category: '41100', name_en: United Nations Relief and Works Agency for Palestine Refugees in the Near East, name_fr: Office de secours et de travaux des Nations Unies pour les réfugiés de Palestine dans le Proche-Orient, acronym: UNRWA, acronym_fr: UNRWA, provider: '964'}
+- {code: '41131', category: '41100', name_en: United Nations System Staff College, name_fr: Ecole des cadres du système des Nations Unies, acronym: UNSSC, acronym_fr: UNSSC}
+- {code: '41132', category: '41600', name_en: United Nations System Standing Committee on Nutrition, name_fr: Comité permanent de la nutrition du système des Nations Unies, acronym: UNSCN, acronym_fr: UNSCN}
+- {code: '41133', category: '41600', name_en: United Nations Special Initiative on Africa, name_fr: Initiative spéciale des Nations Unies pour l'Afrique, acronym: UNSIA, acronym_fr: UNSIA}
+- {code: '41134', category: '41100', name_en: United Nations University (including Endowment Fund), name_fr: Université des Nations Unies (y compris le Fonds de dotation), acronym: UNU, acronym_fr: UNU}
+- {code: '41135', category: '41100', name_en: United Nations Volunteers, name_fr: Programme des volontaires des Nations Unies, acronym: UNV, acronym_fr: UNV}
+- {code: '41136', category: '41600', name_en: United Nations Voluntary Fund on Disability, name_fr: Fonds de contributions voluntaires des Nations Unies pour les handicapés, acronym: UNVFD}
+- {code: '41137', category: '41600', name_en: United Nations Voluntary Fund for Technical Co-operation in the Field of Human Rights, name_fr: Fonds de contributions volontaires des Nations Unies pour la coopération technique dans le domaine des droits de l'homme, acronym: UNVFTC}
+- {code: '41138', category: '41600', name_en: United Nations Voluntary Fund for Victims of Torture, name_fr: Fonds de contributions volontaires des Nations Unies pour les victimes de la torture, acronym: UNVFVT}
+- {code: '41140', category: '41100', name_en: World Food Programme, name_fr: Programme alimentaire mondial, acronym: WFP, acronym_fr: PAM, provider: '966'}
+- {code: '41141', category: '41400', name_en: United Nations Peacebuilding Fund, name_fr: Fonds des Nations Unies pour la consolidation de la paix, acronym: PBF, acronym_fr: PBF}
+- {code: '41142', category: '41600', name_en: United Nations Democracy Fund, name_fr: Fonds des Nations Unies pour la démocratie, acronym: UNDEF, acronym_fr: FNUD}
+- {code: '41143', category: '41100', name_en: World Health Organisation - core voluntary contributions account, name_fr: Organisation mondiale de la santé - compte de contributions volontaires sans objet désigné, acronym: WHO-CVCA, acronym_fr: OMS-CVSOD}
+- {code: '41144', category: '41100', name_en: International Labour Organisation - Regular Budget Supplementary Account, name_fr: Organisation internationale du Travail - Compte supplémentaire du budget ordinaire, acronym: ILO-RBSA, acronym_fr: OIT-CSBO}
+- {code: '41145', category: '41100', name_en: International Maritime Organization - Technical Co-operation Fund, name_fr: Organisation maritime internationale - Programme intégré de coopération technique, acronym: IMO-TCF, acronym_fr: OMI-PICT}
+- {code: '41146', category: '41100', name_en: United Nations Entity for Gender Equality and the Empowerment of Women, name_fr: Entité des Nations Unies pour l'égalité des sexes et l'autonomisation de la femme, acronym: UNWOMEN, acronym_fr: ONU Femmes}
+- {code: '41147', category: '41400', name_en: Central Emergency Response Fund, name_fr: Fonds central pour les interventions d'urgence, acronym: CERF, acronym_fr: CERF}
+- {code: '41148', category: '41500', name_en: 'United Nations Department of Political and Peacebuilding Affairs, Trust Fund in Support of Political Affairs.', name_fr: 'Département des affaires politiques et de consolidation de la paix des Nations Unies, Fonds d''affectation spéciale à l''appui des affaires politiques.', acronym: UNDPPA-SZA, acronym_fr: UNDPPA-SZA}
+- {code: '41149', category: '41100', name_en: United Nations Development Coordination Office, name_fr: Bureau de la coordination des activités de développement des Nations Unies, acronym: UNDCO, acronym_fr: UNDCO}
+- {code: '41150', category: '41300', name_en: United Nations Institute for Disarmament Research, name_fr: Institut des Nations Unies pour la recherche sur le désarmement, acronym: UNIDIR, acronym_fr: UNIDIR}
+- {code: '41151', category: '41300', name_en: International Agency for Research on Cancer, name_fr: Centre international de recherche sur le cancer, acronym: IARC, acronym_fr: CIRC}
+- {code: '41300', category: '41000', name_en: Other UN (Core Contributions Reportable in Part), name_fr: Autres Nations Unies (contributions comptabilisables pour partie)}
+- {code: '41301', category: '41300', name_en: Food and Agricultural Organisation, name_fr: Organisation des Nations Unies pour l'alimentation et l'agriculture, acronym: FAO, acronym_fr: FAO, provider: '932'}
+- {code: '41302', category: '41300', name_en: International Labour Organisation - Assessed Contributions, name_fr: Organisation internationale du travail - contributions obligatoires, acronym: ILO-Assessed, acronym_fr: OIT-Obligatoires, provider: '940'}
+- {code: '41303', category: '41300', name_en: International Telecommunications Union, name_fr: Union internationale des télécommunications, acronym: ITU, acronym_fr: UIT}
+- {code: '41304', category: '41300', name_en: 'United Nations Educational, Scientific and Cultural Organisation', name_fr: 'Organisation des Nations Unies pour l’éducation, la science et la culture', acronym: UNESCO, acronym_fr: UNESCO}
+- {code: '41305', category: '41300', name_en: United Nations, name_fr: Organisation des Nations Unies, acronym: UN, acronym_fr: ONU}
+- {code: '41306', category: '41300', name_en: Universal Postal Union, name_fr: Union postale universelle, acronym: UPU, acronym_fr: UPU}
+- {code: '41307', category: '41300', name_en: World Health Organisation - assessed contributions, name_fr: Organisation mondiale de la santé - contributions obligatoires, acronym: WHO-Assessed, acronym_fr: OMS-obligatoires}
+- {code: '41308', category: '41300', name_en: World Intellectual Property Organisation, name_fr: Organisation mondiale de la propriété intellectuelle, acronym: WIPO, acronym_fr: OMPI}
+- {code: '41309', category: '41300', name_en: World Meteorological Organisation, name_fr: Organisation météorologique mondiale, acronym: WMO, acronym_fr: OMM}
+- {code: '41310', category: '41300', name_en: 'United Nations Department of Peace Operations – UN peacekeeping operations [only MINURSO, MINUSCA, MINUSMA, MINUJUSTH, MONUSCO, UNAMID, UNIFIL, UNISFA, UNMIK, UNMIL, UNMISS, UNOCI]. Report contributions mission by mission in CRS++.', name_fr: 'Département des opérations de paix des Nations unies. Opérations de maintien de la paix [seulement MINURSO,MINUSCA,MINUSMA, MINUSTAH,MONUSCO,MINUAD, FINUL,FISNUA,MINUK, MINUL,UNMISS,ONUCI]. Notifier les contributions mission par mission au format SNPC++.', acronym: UNDPO, acronym_fr: UNDPO}
+- {code: '41312', category: '41300', name_en: International Atomic Energy Agency - assessed contributions, name_fr: Agence internationale de l'énergie atomique - contributions obligatoires, acronym: IAEA-Assessed, acronym_fr: AIEA-obligatoires}
+- {code: '41313', category: '41300', name_en: United Nations High Commissioner for Human Rights (extrabudgetary contributions only), name_fr: Haut-Commissariat des Nations unies aux droits de l'homme (contributions extrabudgétaires uniquement), acronym: OHCHR, acronym_fr: HCDH}
+- {code: '41314', category: '41300', name_en: United Nations Economic Commission for Europe (extrabudgetary contributions only), name_fr: Commission économique des Nations unies pour l'Europe (contributions extrabudgétaires uniquement), acronym: UNECE, acronym_fr: CEE-ONU, provider: '948'}
+- {code: '41315', category: '41300', name_en: United Nations Office for Disaster Risk Reduction, name_fr: Bureau des Nations Unies pour la prévention de catastrophes, acronym: UNDRR, acronym_fr: UNDRR}
+- {code: '41316', category: '41300', name_en: United Nations Framework Convention on Climate Change, name_fr: Convention-cadre des Nations unies sur les changements climatiques, acronym: UNFCCC, acronym_fr: CCNUCC}
+- {code: '41317', category: '47000', name_en: Green Climate Fund, name_fr: Fonds vert pour le climat, acronym: GCF, acronym_fr: GCF}
+- {code: '41318', category: '41600', name_en: Global Mechanism, name_fr: Mécanisme mondial, acronym: GM, acronym_fr: MM}
+- {code: '41319', category: '41300', name_en: World Tourism Organization, name_fr: Organisation mondiale du tourisme, acronym: UNWTO, acronym_fr: OMT}
+- {code: '41320', category: '41100', name_en: Technology Bank for Least Developed Countries, name_fr: Banque de Technologies en faveur des Pays les Moins Avancés, acronym: UN-TBLDC, acronym_fr: UN-TBLDC}
+- {code: '41321', category: '41300', name_en: World Health Organisation - Strategic Preparedness and Response Plan, name_fr: Organisation mondiale de la santé - Plan stratégique de préparation et d'intervention, acronym: WHO-SPRP, acronym_fr: OMS-PSPI}
+- {code: '41400', category: '41000', name_en: UN inter-agency pooled funds, name_fr: Fonds communs interinstitutions des Nations Unies}
+- {code: '41401', category: '41400', name_en: UN-Multi Partner Trust Fund Office, name_fr: UN-Multi Partner Trust Fund Office, acronym: UN-MPTFO, acronym_fr: UN-MPTFO}
+- {code: '41402', category: '41400', name_en: Joint Sustainable Development Goals Fund, name_fr: Fonds conjoint des objectifs de développement durable, acronym: Joint SDG Fund, acronym_fr: Fonds conjoint des ODD}
+- {code: '41403', category: '41400', name_en: COVID-19 Response and Recovery Multi-Partner Trust Fund, name_fr: COVID-19 Response and Recovery Multi-Partner Trust Fund, acronym: COVID-19 MPTF, acronym_fr: COVID-19 MPTF}
+- {code: '41500', category: '41000', name_en: UN single-agency thematic funds, name_fr: Fonds thématiques uniques des Nations Unies}
+- {code: '41501', category: '41400', name_en: United Nations Reducing Emissions from Deforestation and Forest Degradation, name_fr: Réduction des émissions liées à la déforestation et à la dégradation des forêts, acronym: UN-REDD, acronym_fr: ONU-REDD}
+- {code: '41502', category: '41300', name_en: United Nations Office for Project Services, name_fr: Le Bureau des Nations Unies pour les services d'appui aux projets, acronym: UNOPS, acronym_fr: UNOPS}
+- {code: '41503', category: '41400', name_en: UN-led Country-based Pooled Funds, name_fr: Fonds communs nationaux dirigés par les Nations unies, acronym: UN-CBPF}
+- {code: '41600', category: '41000', name_en: Existing UN channels not included in Standard I - UN entity- of the UN Data Cube reporting framework, name_fr: Canaux de l'ONU existants non inclus dans la norme I du cadre de reporting du cube de l'ONU}
+- {code: '42000', category: '40000', name_en: European Union Institution (EU), name_fr: Institution de l’Union européenne (UE)}
+- {code: '42001', category: '42000', name_en: European Commission - Development Share of Budget, name_fr: Commission européenne - partie du budget affectée au développement, acronym: EC, acronym_fr: CE}
+- {code: '42003', category: '42000', name_en: European Commission - European Development Fund, name_fr: Commission européenne - Fonds européen de développement, acronym: EDF, acronym_fr: FED, provider: '918'}
+- {code: '42004', category: '42000', name_en: European Investment Bank, name_fr: Banque européenne d'investissement, acronym: EIB, acronym_fr: BEI}
+- {code: '43000', category: '40000', name_en: International Monetary Fund (IMF), name_fr: Fonds monétaire international (FMI)}
+- {code: '43001', category: '43000', name_en: International Monetary Fund - Poverty Reduction and Growth Trust, name_fr: Fonds monétaire international – Facilité pour la réduction de la pauvreté et pour la croissance, acronym: IMF-PRGT, acronym_fr: FMI-FRPC, provider: '958'}
+- {code: '43002', category: '43000', name_en: 'International Monetary Fund - Poverty Reduction and Growth - Heavily Indebted Poor Countries Debt Relief Initiative Trust Fund [includes HIPC, Extended Credit Facility (ECF), and ECF-HIPC sub-accounts]', name_fr: 'Fonds monétaire international – Réduction de la pauvreté et croissance – Initiative d’allègement de la dette en faveur des pays pauvres très endettés [y compris Initiative PPTE, Facilité élargie de crédit (FEC) et sous-comptes (FEC-PPTE)]', acronym: IMF-PRG-HIPC, acronym_fr: FMI-FRPC-PPTE}
+- {code: '43003', category: '43000', name_en: International Monetary Fund - Subsidization of Emergency Post Conflict Assistance/Emergency Assistance for Natural Disasters for PRGT-eligible members, name_fr: Fonds monétaire international – Aide d’urgence après un conflit (EPCA) et aide d’urgence à la suite de catastrophes naturelles (ENDA) pour les membres pouvant bénéficier de la FRPC, acronym: IMF-EPCA-ENDA, acronym_fr: FMI-EPCA-ENDA}
+- {code: '43004', category: '43000', name_en: International Monetary Fund - Poverty Reduction and Growth - Multilateral Debt Relief Initiative Trust, name_fr: Fonds monétaire international – Facilité pour la réduction de la pauvreté et pour la croissance – Initiative d’allègement de la dette multilatérale, acronym: IMF-PRG-MDRI, acronym_fr: FMI-FRPC-IADM}
+- {code: '43005', category: '43000', name_en: International Monetary Fund - Post-Catastrophe Debt Relief Trust, name_fr: Fonds monétaire international - Fonds fiduciaire pour l'allégement de la dette après une catastrophe, acronym: IMF-PCDR, acronym_fr: FMI-ADAC}
+- {code: '43006', category: '43000', name_en: Catastrophe Containment and Relief Trust, name_fr: Fonds fiduciaire d’assistance et de riposte aux catastrophes, acronym: IMF-CCR, acronym_fr: FMI-ARC}
+- {code: '43007', category: '43000', name_en: IMF Resilience and Sustainability Trust, name_fr: Fonds monétaire international - Fonds fiduciaire pour la résilience et la durabilité, acronym: IMF-RST, acronym_fr: FMI-RST}
+- {code: '44000', category: '40000', name_en: World Bank Group (WB), name_fr: Groupe de la Banque mondiale (BM)}
+- {code: '44001', category: '44000', name_en: International Bank for Reconstruction and Development, name_fr: Banque internationale pour la reconstruction et le développement, acronym: IBRD, acronym_fr: BIRD, provider: '901'}
+- {code: '44002', category: '44000', name_en: International Development Association, name_fr: Association internationale de développement, acronym: IDA, acronym_fr: IDA, provider: '905'}
+- {code: '44003', category: '44000', name_en: International Development Association - Heavily Indebted Poor Countries Debt Initiative Trust Fund, name_fr: Association internationale de développement - Fonds fiduciaire de l'IDA en faveur des pays pauvres très endettés, acronym: IDA-HIPC, acronym_fr: IDA-PPTE}
+- {code: '44004', category: '44000', name_en: International Finance Corporation, name_fr: Société financière internationale, acronym: IFC, acronym_fr: SFI, provider: '903'}
+- {code: '44005', category: '44000', name_en: Multilateral Investment Guarantee Agency, name_fr: Agence multilatérale de garantie des investissements, acronym: MIGA, acronym_fr: AMGI, provider: '902'}
+- {code: '44006', category: '44000', name_en: Advance Market Commitments, name_fr: Garanties de marché, acronym: AMCs, acronym_fr: AMC}
+- {code: '44007', category: '44000', name_en: International Development Association - Multilateral Debt Relief Initiative, name_fr: Association internationale de développement - Initiative d’allégement de la dette multilatérale, acronym: IDA-MDRI, acronym_fr: IDA-IADM}
+- {code: '44008', category: '44000', name_en: Partnership for Market Implementation, name_fr: Partnership for Market Implementation, acronym: PMI, acronym_fr: PMI}
+- {code: '45001', category: '41100', name_en: World Trade Organisation - International Trade Centre, name_fr: Centre du commerce international de l'Organisation mondiale du commerce, acronym: WTO-ITC, acronym_fr: OMC-CCI}
+- {code: '45002', category: '41100', name_en: World Trade Organisation - Advisory Centre on WTO Law, name_fr: Centre consultatif sur la législation de l'Organisation mondiale du commerce, acronym: WTO-ACWL, acronym_fr: OMC-CCLO}
+- {code: '45003', category: '41100', name_en: World Trade Organisation Global Trust Fund, name_fr: Organisation mondiale du commerce - Fonds global d'affectation spéciale, acronym: WTO-GTF, acronym_fr: OMC-FGAS}
+- {code: '46000', category: '46000', name_en: Regional Development Bank, name_fr: Banque régionale de développement (BRD)}
+- {code: '46002', category: '46000', name_en: African Development Bank, name_fr: Banque africaine de développement, acronym: Afr.DB, acronym_fr: BAfD, provider: '913'}
+- {code: '46003', category: '46000', name_en: African Development Fund, name_fr: Fonds africain de développement, acronym: Afr.DF, acronym_fr: FAD, provider: '914'}
+- {code: '46004', category: '46000', name_en: Asian Development Bank, name_fr: Banque asiatique de développement, acronym: AsDB, acronym_fr: BAsD, provider: '915'}
+- {code: '46005', category: '46000', name_en: Asian Development Fund, name_fr: Fonds asiatique de développement, acronym: AsDF, acronym_fr: FAsD}
+- {code: '46006', category: '46000', name_en: Black Sea Trade and Development Bank, name_fr: Black Sea Trade and Development Bank, acronym: BSTDB, acronym_fr: BSTDB}
+- {code: '46007', category: '46000', name_en: Central American Bank for Economic Integration, name_fr: Banque centroaméricaine d'intégration économique, acronym: CABEI, acronym_fr: BCAIE, provider: '910'}
+- {code: '46008', category: '46000', name_en: Development Bank of Latin America, name_fr: Banque de développement de l'Amérique latine, acronym: CAF, acronym_fr: CAF}
+- {code: '46009', category: '46000', name_en: Caribbean Development Bank, name_fr: Banque de développement des Caraïbes, acronym: CDB, acronym_fr: BDC, provider: '906'}
+- {code: '46012', category: '46000', name_en: 'Inter-American Development Bank, Inter-American Investment Corporation and Multilateral Investment Fund', name_fr: 'Banque interaméricaine de développement, Société interaméricaine d''investissements, Fonds multilatéral d''investissements', acronym: IDB, acronym_fr: BID, provider: '909'}
+- {code: '46013', category: '46000', name_en: 'Inter-American Development Bank, Fund for Special Operations', name_fr: 'Banque interaméricaine de développement, Fonds opérations spécial', acronym: IDB FSO, acronym_fr: BID FOS}
+- {code: '46015', category: '46000', name_en: European Bank for Reconstruction and Development, name_fr: Banque européenne pour la reconstruction et le développement, acronym: EBRD, acronym_fr: BERD}
+- {code: '46016', category: '46000', name_en: European Bank for Reconstruction and Development – technical co-operation and special funds (ODA-eligible countries only), name_fr: Banque européenne pour la reconstruction et le développement - coopération technique et fonds spéciaux (pays éligibles à l'APD), acronym: EBRD TFs - ODA Countries Only, acronym_fr: BERD-CTFS pays éligibles à l'APD}
+- {code: '46017', category: '46000', name_en: European Bank for Reconstruction and Development – technical co-operation and special funds (all EBRD countries of operations), name_fr: Banque européenne pour la reconstruction et le développement - coopération technique et fonds spéciaux (tous pays), acronym: EBRD TFs - All Countries, acronym_fr: BERD-CTFS tous pays}
+- {code: '46018', category: '46000', name_en: European Bank for Reconstruction and Development - Early Transition Countries Fund, name_fr: Banque européenne de reconstruction et de développement - Initiative en faveur des pays en transition précoce, acronym: EBRD-ETC, acronym_fr: BERD-ETC}
+- {code: '46019', category: '46000', name_en: European Bank for Reconstruction and Development - Western Balkans Joint Trust Fund, name_fr: Banque européenne de reconstruction et de développement - Fonds spécial pour les Balkans occidentaux, acronym: EBRD-WBJTF, acronym_fr: BERD-FSpBO}
+- {code: '46020', category: '46000', name_en: Central African States Development Bank, name_fr: Banque de développement des États de l'Afrique Centrale, acronym: BDEAC, acronym_fr: BDEAC}
+- {code: '46021', category: '46000', name_en: West African Development Bank, name_fr: Banque ouest-africaine de développement, acronym: BOAD, acronym_fr: BOAD}
+- {code: '46022', category: '46000', name_en: African Export Import Bank, name_fr: Banque Africaine d'Import-Export, acronym: Afreximbank, acronym_fr: Afreximbank}
+- {code: '46023', category: '46000', name_en: Eastern and Southern African Trade and Development Bank, name_fr: Banque de l’Afrique de l’Est et de l’Afrique Australe pour le Commerce et le Développement, acronym: TDB, acronym_fr: TDB}
+- {code: '46024', category: '46000', name_en: Council of Europe Development Bank, name_fr: Banque de Développement du Conseil de l'Europe, acronym: CEB, acronym_fr: CEB}
+- {code: '46025', category: '46000', name_en: Islamic Development Bank, name_fr: Banque Islamique de Développement, acronym: IsDB, acronym_fr: BIsD}
+- {code: '46026', category: '46000', name_en: Asian Infrastructure Investment Bank, name_fr: Banque Asiatique d’Investissement dans les Infrastructures, acronym: AIIB, acronym_fr: BAII}
+- {code: '46027', category: '46000', name_en: Financial Fund for the Development of the River Plate Basin, name_fr: Fonds financier pour le développement du bassin fluvial de la Plata, acronym: FONPLATA, acronym_fr: FONPLATA}
+- {code: '46028', category: '46000', name_en: New Development Bank, name_fr: Nouvelle Banque de développement, acronym: NDB, acronym_fr: NDB}
+- {code: '47000', category: '40000', name_en: Other multilateral institution, name_fr: Autre institution multilatérale}
+- {code: '47001', category: '47000', name_en: African Capacity Building Foundation, name_fr: Fondation pour le renforcement des capacités en Afrique, acronym: ACBF, acronym_fr: ACBF}
+- {code: '47002', category: '47000', name_en: Asian Productivity Organisation, name_fr: Organisation asiatique de productivité, acronym: APO, acronym_fr: APO}
+- {code: '47003', category: '47000', name_en: 'Association of South East Asian Nations: Economic Co-operation', name_fr: Association des nations de l'Asie du Sud-Est - coopération économique, acronym: ASEAN, acronym_fr: ANASE}
+- {code: '47005', category: '47000', name_en: African Union (excluding peacekeeping facilities), name_fr: Union Africaine (à l'exclusion de la Facilité de soutien à la paix), acronym: AU, acronym_fr: UA}
+- {code: '47008', category: '51000', name_en: World Vegetable Centre, name_fr: Centre international de cultures maraîchères, acronym: AVRDC, acronym_fr: AVRDC}
+- {code: '47009', category: '47000', name_en: African and Malagasy Council for Higher Education, name_fr: Conseil africain et malgache pour l'enseignement supérieur, acronym: CAMES, acronym_fr: CAMES}
+- {code: '47010', category: '32000', name_en: Commonwealth Agency for Public Administration and Management, name_fr: Agence du Commonwealth pour l'administration et la gestion publiques, acronym: CAPAM, acronym_fr: CAPAM}
+- {code: '47011', category: '47000', name_en: Caribbean Community Secretariat, name_fr: Secrétariat de la Communauté des Caraïbes, acronym: CARICOM, acronym_fr: CARICOM}
+- {code: '47012', category: '47000', name_en: Caribbean Epidemiology Centre, name_fr: Centre épidémiologique des Caraïbes, acronym: CAREC, acronym_fr: CAREC}
+- {code: '47013', category: '47000', name_en: Commonwealth Foundation, name_fr: Fondation du Commonwealth, acronym: CF, acronym_fr: CF}
+- {code: '47015', category: '47000', name_en: CGIAR Fund, name_fr: CGIAR Fund, acronym: CGIAR, acronym_fr: CGIAR}
+- {code: '47017', category: '51000', name_en: International Centre for Tropical Agriculture, name_fr: Centre international d'agriculture tropicale, acronym: CIAT, acronym_fr: CIAT}
+- {code: '47018', category: '51000', name_en: Centre for International Forestry Research, name_fr: Centre de recherche forestière internationale, acronym: CIFOR, acronym_fr: CIFOR}
+- {code: '47019', category: '47000', name_en: International Centre for Advanced Mediterranean Agronomic Studies, name_fr: Centre international de hautes études agronomique méditerranéennes, acronym: CIHEAM, acronym_fr: CIHEAM}
+- {code: '47020', category: '51000', name_en: International Maize and Wheat Improvement Centre, name_fr: Centre international d’amélioration du maïs et du blé, acronym: CIMMYT, acronym_fr: CIMMYT}
+- {code: '47021', category: '51000', name_en: International Potato Centre, name_fr: Centre international de la pomme de terre, acronym: CIP, acronym_fr: CIP}
+- {code: '47022', category: '47000', name_en: Convention on International Trade in Endangered Species of Wild Flora and Fauna, name_fr: Convention sur le commerce international des espèces de faune et de flore sauvages menacées d'extinction, acronym: CITES, acronym_fr: CITES}
+- {code: '47025', category: '47000', name_en: Commonwealth of Learning, name_fr: Commonwealth of Learning, acronym: COL, acronym_fr: COL}
+- {code: '47026', category: '47000', name_en: Community of Portuguese Speaking Countries, name_fr: Communauté des pays de langue portugaise, acronym: CPLP, acronym_fr: CPLP}
+- {code: '47027', category: '47000', name_en: Colombo Plan, name_fr: Plan de Colombo, acronym: CP, acronym_fr: CP}
+- {code: '47028', category: '32000', name_en: Commonwealth Partnership for Technical Management, name_fr: Partenariat pour la gestion technique (Commonwealth), acronym: CPTM, acronym_fr: CPTM}
+- {code: '47029', category: '47000', name_en: Sahel and West Africa Club, name_fr: Club du Sahel et de l’Afrique de l’Ouest, acronym: SWAC, acronym_fr: CSAO}
+- {code: '47034', category: '47000', name_en: Economic Community of West African States, name_fr: Communauté économique des Etats de l’Afrique de l’Ouest, acronym: ECOWAS, acronym_fr: CEDEAO}
+- {code: '47035', category: '21000', name_en: Environmental Development Action in the Third World, name_fr: Environnement et développement du Tiers-monde, acronym: ENDA, acronym_fr: ENDA}
+- {code: '47036', category: '47000', name_en: European and Mediterranean Plant Protection Organisation, name_fr: Organisation Européenne et Méditerranéenne pour la Protection des Plantes, acronym: EPPO, acronym_fr: OEPP}
+- {code: '47037', category: '47000', name_en: Eastern-Regional Organisation of Public Administration, name_fr: Organisation régionale de l'Orient pour l'administration publique, acronym: EROPA, acronym_fr: EROPA}
+- {code: '47040', category: '47000', name_en: Forum Fisheries Agency, name_fr: Agence des pêches, acronym: FFA, acronym_fr: FFA}
+- {code: '47041', category: '51000', name_en: Food and Fertilizer Technology Centre, name_fr: Centre des techniques de l'alimentation et des engrais, acronym: FFTC, acronym_fr: FFTC}
+- {code: '47042', category: '22000', name_en: Foundation for International Training, name_fr: Fondation pour la formation internationale dans les pays du tiers monde, acronym: FIT, acronym_fr: FIT}
+- {code: '47043', category: '31000', name_en: Global Crop Diversity Trust, name_fr: Global Crop Diversity Trust}
+- {code: '47044', category: '47000', name_en: Global Environment Facility Trust Fund, name_fr: Fonds pour l'environnement mondial - fonds fiduciaire, acronym: GEF, acronym_fr: FEM, provider: '811'}
+- {code: '47045', category: '47000', name_en: 'Global Fund to Fight AIDS, Tuberculosis and Malaria', name_fr: 'Fonds mondial de lutte contre le SIDA, la tuberculose et la paludisme', acronym: Global Fund, acronym_fr: Fonds mondial, provider: '1312'}
+- {code: '47046', category: '47000', name_en: International Organisation of the Francophonie, name_fr: Organisation internationale de la Francophonie, acronym: OIF, acronym_fr: OIF}
+- {code: '47047', category: '51000', name_en: International African Institute, name_fr: Institut international africain, acronym: IAI, acronym_fr: IIA}
+- {code: '47050', category: '47000', name_en: International Cotton Advisory Committee, name_fr: Comité consultatif international du coton, acronym: ICAC, acronym_fr: CCIC}
+- {code: '47051', category: '51000', name_en: International Centre for Agricultural Research in Dry Areas, name_fr: Centre international de recherche agricole dans les zones arides, acronym: ICARDA, acronym_fr: ICARDA}
+- {code: '47053', category: '51000', name_en: 'International Centre for Diarrhoeal Disease Research, Bangladesh', name_fr: 'International Centre for Diarrhoeal Disease Research, Bangladesh', acronym: 'ICDDR,B', acronym_fr: 'ICDDR,B'}
+- {code: '47054', category: '51000', name_en: International Centre of Insect Physiology and Ecology, name_fr: Centre international sur la physiologie et l’écologie des insectes, acronym: ICIPE, acronym_fr: ICIPE}
+- {code: '47055', category: '51000', name_en: International Centre for Development Oriented Research in Agriculture, name_fr: Centre International pour la Recherche Agricole orientée vers le développement, acronym: ICRA, acronym_fr: ICRA}
+- {code: '47056', category: '51000', name_en: World AgroForestry Centre, name_fr: Centre mondial de l’agroforesterie, acronym: ICRAF, acronym_fr: ICRAF}
+- {code: '47057', category: '51000', name_en: International Crop Research for Semi-Arid Tropics, name_fr: Institut international de recherche sur les cultures des zones tropicales semi-arides, acronym: ICRISAT, acronym_fr: ICRISAT}
+- {code: '47058', category: '47000', name_en: International Institute for Democracy and Electoral Assistance, name_fr: International Institute for Democracy and Electoral Assistance, acronym: IDEA, acronym_fr: IDEA}
+- {code: '47059', category: '47000', name_en: International Development Law Organisation, name_fr: Organisation internationale de droit du développement, acronym: IDLO, acronym_fr: IDLO}
+- {code: '47061', category: '47000', name_en: Inter-American Institute for Co-operation on Agriculture, name_fr: Institut interaméricain de coopération pour l’agriculture, acronym: IICA, acronym_fr: IICA}
+- {code: '47062', category: '51000', name_en: International Institute of Tropical Agriculture, name_fr: Institut international d’agriculture tropicale, acronym: IITA, acronym_fr: IITA}
+- {code: '47063', category: '51000', name_en: International Livestock Research Institute, name_fr: International Livestock Research Institute, acronym: ILRI, acronym_fr: ILRI}
+- {code: '47064', category: '47000', name_en: International Network for Bamboo and Rattan, name_fr: Réseau International sur le bambou et le rotin, acronym: INBAR, acronym_fr: INBAR}
+- {code: '47065', category: '41600', name_en: Intergovernmental Oceanographic Commission, name_fr: Commission océanographique intergouvernementale, acronym: IOC, acronym_fr: COI}
+- {code: '47066', category: '41100', name_en: International Organisation for Migration, name_fr: Organisation internationale des migrations, acronym: IOM, acronym_fr: OIM}
+- {code: '47067', category: '47000', name_en: Intergovernmental Panel on Climate Change, name_fr: Groupe d’experts intergouvernemental sur l’évolution du climat, acronym: IPCC, acronym_fr: GIEC}
+- {code: '47068', category: '47000', name_en: Asia-Pacific Fishery Commission, name_fr: Commission Asie-Pacifique des pêches, acronym: APFIC, acronym_fr: APFIC}
+- {code: '47069', category: '51000', name_en: Bioversity International, name_fr: Bioversity International}
+- {code: '47070', category: '51000', name_en: International Rice Research Institute, name_fr: Institut international de recherche sur le riz, acronym: IRRI, acronym_fr: IIRR}
+- {code: '47071', category: '51000', name_en: International Seed Testing Association, name_fr: Association internationale d’essais de semences, acronym: ISTA, acronym_fr: ISTA}
+- {code: '47073', category: '47000', name_en: International Tropical Timber Organisation, name_fr: Organisation Internationale des Bois Tropicaux, acronym: ITTO, acronym_fr: OIBT}
+- {code: '47074', category: '47000', name_en: International Vaccine Institute, name_fr: Institut international de vaccins, acronym: IVI, acronym_fr: IIV}
+- {code: '47075', category: '51000', name_en: International Water Management Institute, name_fr: Institut international de gestion des ressources en eau, acronym: IWMI, acronym_fr: IWMI}
+- {code: '47076', category: '47000', name_en: Justice Studies Centre of the Americas, name_fr: Centre d’études sur la justice dans les Amériques, acronym: JSCA, acronym_fr: JSCA}
+- {code: '47077', category: '47000', name_en: Mekong River Commission, name_fr: Commission du Mékong, acronym: MRC, acronym_fr: MRC}
+- {code: '47078', category: '41600', name_en: Multilateral Fund for the Implementation of the Montreal Protocol, name_fr: Fonds multilatéral pour l’application du Protocole de Montréal, acronym: Montreal Protocol, acronym_fr: Protocol de Montréal, provider: '812'}
+- {code: '47079', category: '47000', name_en: Organisation of American States, name_fr: Organisation des États américains, acronym: OAS, acronym_fr: OEA}
+- {code: '47080', category: '47000', name_en: Organisation for Economic Co-operation and Development (Contributions to special funds for Technical Co-operation Activities Only), name_fr: Organisation de Coopération et de développement économiques (contributions aux fonds spéciaux pour les activités de coopération technique uniquement), acronym: OECD, acronym_fr: OCDE}
+- {code: '47081', category: '47000', name_en: OECD Development Centre, name_fr: OCDE Centre de développement, acronym: OECD-Dev. Centre, acronym_fr: OCDE-Centre de dév.}
+- {code: '47082', category: '47000', name_en: Organisation of Eastern Caribbean States, name_fr: Organisation des États des Caraïbes orientales, acronym: OECS, acronym_fr: OECO}
+- {code: '47083', category: '41100', name_en: Pan-American Health Organisation, name_fr: Organisation panaméricaine de la santé, acronym: PAHO, acronym_fr: OPS}
+- {code: '47084', category: '47000', name_en: Pan-American Institute of Geography and History, name_fr: Institut panaméricain de géographie et d’histoire, acronym: PAIGH, acronym_fr: PAIGH}
+- {code: '47086', category: '47000', name_en: Private Infrastructure Development Group, name_fr: Private Infrastructure Development Group, acronym: PIDG, acronym_fr: PIDG}
+- {code: '47087', category: '47000', name_en: Pacific Islands Forum Secretariat, name_fr: Secrétariat du Forum des Iles du Pacifique, acronym: PIFS, acronym_fr: SFIP}
+- {code: '47089', category: '47000', name_en: Southern African Development Community, name_fr: Communauté pour le développement de l’Afrique australe, acronym: SADC, acronym_fr: SADC}
+- {code: '47092', category: '47000', name_en: South East Asian Fisheries Development Centre, name_fr: Centre de développement des pêches de l’Asie du Sud-Est, acronym: SEAFDC, acronym_fr: SEAFDC}
+- {code: '47093', category: '47000', name_en: South East Asian Ministers of Education, name_fr: Organisation des Ministres de l’éducation de l’Asie du Sud-Est, acronym: SEAMEO, acronym_fr: SEAMEO}
+- {code: '47095', category: '47000', name_en: Educational Quality and Assessment Programme, name_fr: Programme d'évaluation et de qualité de l'éducation, acronym: EQAP, acronym_fr: EQAP}
+- {code: '47096', category: '47000', name_en: Secretariat of the Pacific Community, name_fr: Secrétariat Général de la Communauté du Pacifique, acronym: SPC, acronym_fr: CPS}
+- {code: '47097', category: '47000', name_en: Pacific Regional Environment Programme, name_fr: Programme régional océanien de l’environnement, acronym: SPREP, acronym_fr: PROE}
+- {code: '47098', category: '47000', name_en: Unrepresented Nations and Peoples’ Organisation, name_fr: Organisation des peuples et des nations non représentés, acronym: UNPO, acronym_fr: UNPO}
+- {code: '47099', category: '51000', name_en: University of the South Pacific, name_fr: Université du Pacifique Sud, acronym: USP, acronym_fr: USP}
+- {code: '47100', category: '47000', name_en: West African Monetary Union, name_fr: Union monétaire ouest-africaine, acronym: WAMU, acronym_fr: UMOA}
+- {code: '47101', category: '51000', name_en: Africa Rice Centre, name_fr: Centre du riz pour l’Afrique, acronym: WARDA, acronym_fr: ADRAO}
+- {code: '47103', category: '51000', name_en: World Maritime University, name_fr: Université maritime mondiale, acronym: WMU, acronym_fr: UMM}
+- {code: '47104', category: '51000', name_en: WorldFish Centre, name_fr: Centre international pour l’aménagement des ressources bioaquatiques, acronym: WorldFish Centre, acronym_fr: WorldFish Centre}
+- {code: '47105', category: '47000', name_en: Common Fund for Commodities, name_fr: Fonds commun pour les produits de base, acronym: CFC}
+- {code: '47106', category: '47000', name_en: Geneva Centre for the Democratic Control of Armed Forces, name_fr: Centre de contrôle démocratique des forces armées - Genève, acronym: DCAF, acronym_fr: DCAF}
+- {code: '47107', category: '47000', name_en: International Finance Facility for Immunisation, name_fr: Facilité internationale de financement pour la vaccination, acronym: IFFIm, acronym_fr: IFFIm}
+- {code: '47109', category: '47000', name_en: Asia-Pacific Economic Cooperation Support Fund (except contributions tied to counter-terrorism activities), name_fr: Fonds de soutien de la coopération économique Asie-Pacifique (hors lutte contre le terrorisme), acronym: APEC ASF, acronym_fr: APEC-ASF}
+- {code: '47110', category: '47000', name_en: Organisation of the Black Sea Economic Cooperation, name_fr: Organisation de coopération économique de la mer Noire, acronym: BSEC, acronym_fr: BSEC}
+- {code: '47111', category: '47000', name_en: Adaptation Fund, name_fr: Fonds pour l’adaptation}
+- {code: '47112', category: '47000', name_en: Central European Initiative - Special Fund for Climate and Environmental Protection, name_fr: Initiative de l’Europe centrale - – Fonds Spécial pour la protection climatique et environnementale, acronym: CEI-Climate Fund, acronym_fr: CEI-Climate Fund}
+- {code: '47113', category: '47000', name_en: Economic and Monetary Community of Central Africa, name_fr: Communauté économique et monétaire de l’Afrique Centrale, acronym: CEMAC, acronym_fr: CEMAC}
+- {code: '47114', category: '47000', name_en: Asian Forest Cooperation Organisation, name_fr: Organisation asiatique de coopération forestière, acronym: AFoCO, acronym_fr: AFoCO}
+- {code: '47116', category: '47000', name_en: Integrated Framework for Trade-Related Technical Assistance to Least Developed Countries, name_fr: Cadre intégré pour l'assistance technique liée au commerce en faveur des pays les moins avancés, acronym: IF, acronym_fr: CI}
+- {code: '47117', category: '47000', name_en: New Partnership for Africa's Development, name_fr: Nouveau Partenariat pour le développement de l’Afrique, acronym: NEPAD, acronym_fr: NEPAD}
+- {code: '47118', category: '47000', name_en: Regional Organisation for the Strengthening of Supreme Audit Institutions of Francophone Sub-Saharan Countries, name_fr: Conseil Régional de Formation des Institutions Supérieures de Contrôle des Finances Publiques d’Afrique Francophone Subsaharienne, acronym: CREFIAF, acronym_fr: CREFIAF}
+- {code: '47119', category: '47000', name_en: Sahara and Sahel Observatory, name_fr: Observatoire du Sahara et du Sahel, acronym: OSS, acronym_fr: OSS}
+- {code: '47120', category: '47000', name_en: South Asian Association for Regional Cooperation, name_fr: Association de l'Asie du Sud pour la coopération régionale, acronym: SAARC, acronym_fr: SAARC}
+- {code: '47121', category: '47000', name_en: United Cities and Local Governments of Africa, name_fr: Cités et gouvernements locaux unis d’Afrique, acronym: UCLGA, acronym_fr: CGLUA}
+- {code: '47122', category: '47000', name_en: Global Alliance for Vaccines and Immunization, name_fr: Alliance mondiale pour la vaccination et l’immunisation, acronym: GAVI, acronym_fr: GAVI, provider: '1311'}
+- {code: '47123', category: '47000', name_en: Geneva International Centre for Humanitarian Demining, name_fr: Centre International de Déminage Humanitaire Genève, acronym: GICHD, acronym_fr: CIDHG}
+- {code: '47124', category: '47000', name_en: International Anti-Corruption Academy, name_fr: Académie internationale de lutte contre la corruption, acronym: IACA, acronym_fr: IACA}
+- {code: '47125', category: '47000', name_en: International Centre for Genetic Engineering and Biotechnology, name_fr: Centre international de génie génétique et de biotechnologie, acronym: ICGEB, acronym_fr: ICGEB}
+- {code: '47127', category: '47000', name_en: Latin-American Energy Organisation, name_fr: Organisation latino-américaine de l'énergie, acronym: OLADE, acronym_fr: OLADE}
+- {code: '47128', category: '47000', name_en: Nordic Development Fund, name_fr: Nordic Development Fund, acronym: NDF, acronym_fr: NDF}
+- {code: '47129', category: '47000', name_en: Global Environment Facility - Least Developed Countries Fund, name_fr: FEM Fonds pour les pays les moins avancés, acronym: GEF-LDCF, acronym_fr: FEM - FPMA}
+- {code: '47130', category: '47000', name_en: Global Environment Facility - Special Climate Change Fund, name_fr: FEM Fonds spécial pour les changements climatiques, acronym: GEF-SCCF, acronym_fr: FEM - FSpCC}
+- {code: '47131', category: '47000', name_en: Organization for Security and Co-operation in Europe, name_fr: Organisation pour la sécurité et la oopération en Europe, acronym: OSCE, acronym_fr: OSCE}
+- {code: '47132', category: '47000', name_en: Commonwealth Secretariat (ODA-eligible contributions only), name_fr: Secrétariat du Commonwealth (seulement les contributions éligibles à l'APD)}
+- {code: '47134', category: '47000', name_en: Clean Technology Fund, name_fr: Fonds pour les technologies propres, acronym: CTF, acronym_fr: FTP}
+- {code: '47135', category: '47000', name_en: Strategic Climate Fund, name_fr: Fonds stratégique pour le climat, acronym: SCF, acronym_fr: FSC}
+- {code: '47136', category: '47000', name_en: Global Green Growth Institute, name_fr: Institut mondial de la croissance verte, acronym: GGGI, acronym_fr: GGGI}
+- {code: '47137', category: '47000', name_en: African Risk Capacity Group, name_fr: Mutuelle panafricaine de gestion des risques, acronym: ARC, acronym_fr: ARC}
+- {code: '47138', category: '47000', name_en: Council of Europe, name_fr: Conseil de l’Europe, acronym: CoE, acronym_fr: CoE}
+- {code: '47139', category: '47000', name_en: World Customs Organization Customs Co-operation Fund, name_fr: Organisation Mondiale des Douanes Fonds de coopération douanière, acronym: WCO CCF, acronym_fr: OMD CCF}
+- {code: '47140', category: '47000', name_en: 'Organisation of Ibero-American States for Education, Science and Culture', name_fr: Organización de Estados Iberoamericanos, acronym: OEI}
+- {code: '47141', category: '47000', name_en: African Tax Administration Forum, name_fr: Forum sur l’Administration Fiscale Africaine, acronym: ATAF, acronym_fr: ATAF}
+- {code: '47142', category: '47000', name_en: OPEC Fund for International Development, name_fr: Le Fonds OPEP pour le développement international, acronym: OFID, acronym_fr: OFID}
+- {code: '47143', category: '47000', name_en: Global Community Engagement and Resilience Fund, name_fr: Fonds mondial pour l’engagement de la communauté et la résilience, acronym: GCERF, acronym_fr: GCERF}
+- {code: '47144', category: '47000', name_en: International Renewable Energy Agency, name_fr: Agence internationale pour les energies renouvelables, acronym: IRENA, acronym_fr: IRENA}
+- {code: '47145', category: '47000', name_en: Center of Excellence in Finance, acronym: CEF}
+- {code: '47146', category: '47000', name_en: International Investment Bank (IIB), acronym: IIB}
+- {code: '47147', category: '47000', name_en: International Finance Facility for Education, name_fr: Facilité internationale de financement pour l'éducation, acronym: IFFEd, acronym_fr: IFFEd}
+- {code: '47148', category: '47000', name_en: World Organisation for Animal Health, name_fr: Organisation mondiale de la santé animale, acronym: WOAH, acronym_fr: WOAH}
+- {code: '47149', category: '47000', name_en: International Commission on Missing Persons, name_fr: Commission internationale pour les personnes disparues, acronym: ICMP, acronym_fr: CIPD}
+- {code: '47150', category: '47000', name_en: Secretariat General Iberoamericana, name_fr: Secretariat General Iberoamericana, acronym: SEGIB, acronym_fr: SEGIB}
+- {code: '47151', category: '47000', name_en: Arab Bank for Reconstruction and Development, name_fr: Banque Arabe de Développement Economique en Afrique, acronym: BADEA, acronym_fr: BADEA}
+- {code: '47152', category: '47000', name_en: Arab Fund for Economic and Social Development, name_fr: Fonds Arabe pour le Développement Economique et Social, acronym: AFESD, acronym_fr: FADES}
+- {code: '47153', category: '41100', name_en: IFAD Core Additional Climate Contributions, name_fr: FIDA Contributions Additionnelles de Base pour le Climat, acronym: ACC, acronym_fr: ACC}
+- {code: '47400', category: '47000', name_en: European Space Agency (ESA) programme “Space in support of International Development Aid”}
+- {code: '47501', category: '47000', name_en: Global Partnership for Education, name_fr: Partenariat Mondial pour l'Education, acronym: GPE, acronym_fr: PME}
+- {code: '47502', category: '47000', name_en: Global Fund for Disaster Risk Reduction, name_fr: Dispositif mondial pour la réduction des risques de catastrophes, acronym: GFDRR, acronym_fr: GFDRR}
+- {code: '47503', category: '47000', name_en: Global Agriculture and Food Security Program, acronym: GAFSP}
+- {code: '47504', category: '47000', name_en: Forest Carbon Partnership Facility, acronym: FCPF}
+- {code: '47701', category: '47000', name_en: GEF Global Biodiversity Framework Fund, name_fr: Fonds du cadre mondial pour la biodiversité, acronym: GBFF, acronym_fr: FEM_FCMB}
+- {code: '51000', category: '51000', name_en: 'University, college or other teaching institution, research institute or think-tank', name_fr: 'Université, institut d’éducation et autre institution d’enseignement, institut de recherche ou groupe de réflexion'}
+- {code: '51001', category: '51000', name_en: International Food Policy Research Institute, name_fr: Institut International de Recherche sur les Politiques Alimentaires, acronym: IFPRI, acronym_fr: IFPRI}
+- {code: '60000', category: '60000', name_en: Private sector institutions, name_fr: Institutions du Secteur Privé}
+- {code: '61000', category: '60000', name_en: Private sector in provider country, name_fr: Secteur privé du pays donneur}
+- {code: '61001', category: '61000', name_en: Banks (deposit taking corporations), name_fr: Banques (institutions de dépôts)}
+- {code: '61003', category: '61000', name_en: Investment funds and other collective investment institutions, name_fr: Fonds d’investissements et autres organismes de placement collectifs}
+- {code: '61004', category: '61000', name_en: 'Holding companies, trusts and Special Purpose Vehicles', name_fr: 'Sociétés holding, fonds fiduciaires et structures de titrisation'}
+- {code: '61005', category: '61000', name_en: Insurance Corporations, name_fr: Sociétés d’assurance}
+- {code: '61006', category: '61000', name_en: Pension Funds, name_fr: Fonds de pension}
+- {code: '61007', category: '61000', name_en: Other financial corporations, name_fr: Autres sociétés financières}
+- {code: '61008', category: '61000', name_en: Exporters, name_fr: Exportateurs}
+- {code: '61009', category: '61000', name_en: Other non-financial corporations, name_fr: Autres sociétés non financières}
+- {code: '61010', category: '61000', name_en: Retail investors, name_fr: Investisseurs individuels}
+- {code: '62000', category: '60000', name_en: Private sector in recipient country, name_fr: Secteur privé du pays bénéficiaire}
+- {code: '62001', category: '62000', name_en: Banks (deposit taking corporations except Micro Finance Institutions), name_fr: Banques (institutions de dépôts hors institutions de microfinancement)}
+- {code: '62002', category: '62000', name_en: Micro Finance Institutions (deposit and non-deposit), name_fr: Institutions de microfinancement (collectant ou pas des dépôts)}
+- {code: '62003', category: '62000', name_en: Investment funds and other collective investment institutions, name_fr: Fonds d’investissements et autres organismes de placement collectifs}
+- {code: '62004', category: '62000', name_en: 'Holding companies, trusts and Special Purpose Vehicles', name_fr: 'Sociétés holding, fonds fiduciaires et structures de titrisation'}
+- {code: '62005', category: '62000', name_en: Insurance Corporations, name_fr: Sociétés d’assurance}
+- {code: '62006', category: '62000', name_en: Pension Funds, name_fr: Fonds de pension}
+- {code: '62007', category: '62000', name_en: Other financial corporations, name_fr: Autres sociétés financières}
+- {code: '62008', category: '62000', name_en: Importers/Exporters, name_fr: Importateurs / Exportateurs}
+- {code: '62009', category: '62000', name_en: Other non-financial corporations, name_fr: Autres sociétés non financières}
+- {code: '62010', category: '62000', name_en: Retail investors, name_fr: Investisseurs individuels}
+- {code: '63000', category: '60000', name_en: Private sector in third country, name_fr: Secteur privé d'un pays tiers}
+- {code: '63001', category: '63000', name_en: Banks (deposit taking corporations except Micro Finance Institutions), name_fr: Banques (institutions de dépôts hors institutions de microfinancement)}
+- {code: '63002', category: '63000', name_en: Micro Finance Institutions (deposit and non-deposit), name_fr: Institutions de microfinancement (collectant ou pas des dépôts)}
+- {code: '63003', category: '63000', name_en: Investment funds and other collective investment institutions, name_fr: Fonds d’investissements et autres organismes de placement collectifs}
+- {code: '63004', category: '63000', name_en: 'Holding companies, trusts and Special Purpose Vehicles', name_fr: 'Sociétés holding, fonds fiduciaires et structures de titrisation'}
+- {code: '63005', category: '63000', name_en: Insurance Corporations, name_fr: Sociétés d’assurance}
+- {code: '63006', category: '63000', name_en: Pension Funds, name_fr: Fonds de pension}
+- {code: '63007', category: '63000', name_en: Other financial corporations, name_fr: Autres sociétés financières}
+- {code: '63008', category: '63000', name_en: Exporters, name_fr: Exportateurs}
+- {code: '63009', category: '63000', name_en: Other non-financial corporations, name_fr: Autres sociétés non financières}
+- {code: '63010', category: '63000', name_en: Retail investors, name_fr: Investisseurs individuels}
+- {code: '90000', category: '90000', name_en: Other, name_fr: Autre}

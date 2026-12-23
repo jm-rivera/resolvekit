@@ -28,6 +28,11 @@ from resolvekit.core.overlay_loader import OverlayLoader
 
 logger = logging.getLogger(__name__)
 
+# Bundled modules that load only when the caller names them. An OECD channel of
+# delivery has the same name as the provider or agency that runs it, so loading
+# the channels by default would make those names ambiguous.
+ON_REQUEST_MODULE_IDS = frozenset({"org.channels"})
+
 
 def _resolve_datapack_path(path_or_name: str | Path) -> Path:
     """Resolve an explicit datapack path to a filesystem path."""
@@ -249,8 +254,10 @@ def _auto_domain_paths(domains: list[str]) -> list[str | Path]:
     for module_id, path in available.items():
         meta = DataPackMetadata.from_file(path / "metadata.json")
         available_domains.add(meta.domain_pack_id)
-        if meta.domain_pack_id in domain_set and _module_data_locally_available(
-            module_id, path, manifest_overrides
+        if (
+            meta.domain_pack_id in domain_set
+            and module_id not in ON_REQUEST_MODULE_IDS
+            and _module_data_locally_available(module_id, path, manifest_overrides)
         ):
             filtered_paths.append(path)
     missing_domains = sorted(domain_set - available_domains)
@@ -278,11 +285,13 @@ def _resolve_requested_module_paths(
         # shipped in the wheel) or remote packs already cached under
         # ``~/.cache/resolvekit/``. Remote modules the user hasn't
         # explicitly opted into are silently skipped — per v1-scope §225,
-        # auto() never triggers a network fetch.
+        # auto() never triggers a network fetch. Modules that load only on
+        # request are skipped too.
         requested = [
             module_id
             for module_id in available
-            if _module_data_locally_available(
+            if module_id not in ON_REQUEST_MODULE_IDS
+            and _module_data_locally_available(
                 module_id, available[module_id], manifest_overrides
             )
         ]

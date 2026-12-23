@@ -56,7 +56,7 @@ def is_geo_code_like_query(raw_text: str, normalized_text: str) -> bool:
 
 
 def has_rep_word(text: str) -> bool:
-    """Return True when *text* has other words beside "Rep", as in "MALI REP"."""
+    """Return True when *text* has other words besides "Rep", as in "MALI REP"."""
     return " " in text.strip() and _REP_WORD_PATTERN.search(text) is not None
 
 

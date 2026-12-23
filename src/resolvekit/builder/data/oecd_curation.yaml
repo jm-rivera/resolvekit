@@ -99,3 +99,17 @@ recipient_continents:
   "498": wikidataId/Q828     # Americas
   "798": wikidataId/Q48      # Asia
   "889": wikidataId/Q55643   # Oceania
+
+# OECD channel code -> names for a channel category that the OECD writes with its
+# acronym in brackets, as in "World Bank Group (WB)".
+channels:
+  "43000":
+    aliases:
+      - International Monetary Fund
+      - IMF
+  "44000":
+    # "World Bank" is resolvekit's reading of the OECD's own acronym, WB. The CRS
+    # has no channel of that name, and 44000 is the parent of IBRD and IDA.
+    aliases:
+      - World Bank Group
+      - World Bank

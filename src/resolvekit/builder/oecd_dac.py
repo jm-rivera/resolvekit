@@ -1,8 +1,8 @@
 """OECD DAC enricher: inject recipients, providers, channels, and agencies.
 
-Reads ``data/oecd_dac.yaml`` and ``data/oecd_crosswalk.yaml`` at build time
-and computes entities, names, codes, and relations for the geo and/or org
-staging SQLite DBs. Returns a ``GraphContribution`` per domain; the pipeline
+Reads ``data/oecd_dac.yaml``, ``data/oecd_channels.yaml`` and
+``data/oecd_crosswalk.yaml`` at build time and computes entities, names, codes,
+and relations for the geo and/or org staging SQLite DBs. Returns a ``GraphContribution`` per domain; the pipeline
 writes them via ``apply_contribution``. Idempotent on re-run (INSERT OR IGNORE
 throughout via the contribution writer).
 
@@ -30,7 +30,10 @@ except ImportError:  # pragma: no cover - optional dep
 logger = logging.getLogger(__name__)
 
 _OECD_DAC_YAML = Path(__file__).parent / "data" / "oecd_dac.yaml"
+_OECD_CHANNELS_YAML = Path(__file__).parent / "data" / "oecd_channels.yaml"
 _OECD_CROSSWALK_YAML = Path(__file__).parent / "data" / "oecd_crosswalk.yaml"
+
+CHANNEL_ENTITY_TYPE = "org.channel"
 
 _normalizer = TextNormalizer()
 
@@ -456,6 +459,59 @@ def _resolve_channel_entity_id(
     return f"org/oecd:channel:{code}"
 
 
+def _untranslated(row: dict[str, Any]) -> bool:
+    return row.get("name_fr") == row.get("name_en")
+
+
+def _merge_channels(
+    listed: list[dict[str, Any]], workbook: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Combine the two OECD channel lists into one row per channel.
+
+    *listed* comes from the online code list and *workbook* from the DAC and CRS
+    code workbook. The online list has more codes and clearer names. It repeats a
+    code once per reporting standard, and the last of these rows has the name that
+    is unique ("Central Government (donor govt.)", not "Central Government"), so
+    that one is canonical. The other wordings become aliases. The workbook has the
+    French names and acronyms that the online list lacks.
+    """
+    merged: dict[str, dict[str, Any]] = {}
+    for row in listed:
+        channel = merged.setdefault(str(row["code"]), {"names": {}})
+        channel["name"] = row.get("name_en") or str(row["code"])
+        channel["category"] = str(row.get("category", row["code"]))
+    for row in workbook:
+        merged.setdefault(
+            str(row["code"]),
+            {"names": {}, "name": row["name_en"], "category": str(row["category"])},
+        )
+
+    rows = [*listed, *workbook]
+    # The online list repeats the English name where it has no French one.
+    translated = {
+        str(row["code"])
+        for row in rows
+        if row.get("name_fr") and not _untranslated(row)
+    }
+    for row in rows:
+        code = str(row["code"])
+        names = merged[code]["names"]
+        for key, lang in (
+            ("name_en", "en"),
+            ("name_fr", "fr"),
+            ("acronym", "en"),
+            ("acronym_fr", "fr"),
+        ):
+            if key == "name_fr" and code in translated and _untranslated(row):
+                continue
+            if value := " ".join((row.get(key) or "").split()):
+                names[value, lang] = None
+
+    for channel in merged.values():
+        channel["name"] = " ".join(channel["name"].split())
+    return [{"code": code, **channel} for code, channel in merged.items()]
+
+
 def _upsert_channels(
     geo_contrib: GraphContribution | None,
     org_contrib: GraphContribution | None,
@@ -465,63 +521,30 @@ def _upsert_channels(
 ) -> None:
     # Pass 1: create entities / attach codes
     for row in channels:
-        code = str(row["code"])
-        name_en = row.get("name_en") or ""
-        name_fr = row.get("name_fr")
-        acronym = row.get("acronym")
-
+        code = row["code"]
         mapped_entity_id = crosswalk_channels.get(code)
+        in_geo = crosswalk_target_db.get(mapped_entity_id) == "geo"
+        contrib = geo_contrib if in_geo else org_contrib
+        if contrib is None:
+            continue
 
-        if mapped_entity_id is not None:
-            db_label = crosswalk_target_db.get(mapped_entity_id)
-            target_contrib = geo_contrib if db_label == "geo" else org_contrib
-            if target_contrib is None:
-                continue
-            _attach_names_and_code(
-                target_contrib,
-                entity_id=mapped_entity_id,
-                name_en=name_en,
-                name_fr=name_fr,
-                code_system="oecd:channel",
-                code_value=code,
-            )
-            if acronym:
-                _insert_name(
-                    target_contrib,
-                    entity_id=mapped_entity_id,
-                    name_kind="alias",
-                    value=acronym,
-                    lang="en",
-                )
-        elif org_contrib is not None:
-            entity_id = f"org/oecd:channel:{code}"
+        entity_id = mapped_entity_id or f"org/oecd:channel:{code}"
+        if mapped_entity_id is None:
             _insert_entity(
-                org_contrib,
+                contrib,
                 entity_id=entity_id,
-                entity_type="org.organization",
-                canonical_name=name_en or code,
+                entity_type=CHANNEL_ENTITY_TYPE,
+                canonical_name=row["name"],
             )
-            _attach_names_and_code(
-                org_contrib,
-                entity_id=entity_id,
-                name_en=name_en,
-                name_fr=name_fr,
-                code_system="oecd:channel",
-                code_value=code,
+        for value, lang in row["names"]:
+            _insert_name(
+                contrib, entity_id=entity_id, name_kind="alias", value=value, lang=lang
             )
-            if acronym:
-                _insert_name(
-                    org_contrib,
-                    entity_id=entity_id,
-                    name_kind="alias",
-                    value=acronym,
-                    lang="en",
-                )
+        _insert_code(contrib, entity_id=entity_id, system="oecd:channel", value=code)
 
     # Pass 2: parent_of relations (org-only entities; geo targets are pre-existing)
     for row in channels:
-        code = str(row["code"])
-        category = str(row.get("category", code))
+        code, category = row["code"], row["category"]
         if code == category:
             continue  # top-level bucket — no parent relation
 
@@ -674,6 +697,11 @@ def _upsert_agencies(
 # ──────────────────────────────────────────────────────────────────────────────
 
 
+def load_workbook_channels() -> list[dict[str, Any]]:
+    """Return the channel rows extracted from the DAC and CRS code workbook."""
+    return _load_yaml(_OECD_CHANNELS_YAML).get("channels") or []
+
+
 def build_oecd_contributions(
     *, geo_db: Path | None, org_db: Path | None
 ) -> dict[str, GraphContribution]:
@@ -694,7 +722,7 @@ def build_oecd_contributions(
     # (e.g. `providers:` with no list under it), which `.get(key, [])` doesn't.
     recipients: list[dict[str, Any]] = dac_data.get("recipients") or []
     providers: list[dict[str, Any]] = dac_data.get("providers") or []
-    channels: list[dict[str, Any]] = dac_data.get("channels") or []
+    channels = _merge_channels(dac_data.get("channels") or [], load_workbook_channels())
     agencies: list[dict[str, Any]] = dac_data.get("agencies") or []
 
     crosswalk_providers: dict[str, Any] = crosswalk.get("providers") or {}

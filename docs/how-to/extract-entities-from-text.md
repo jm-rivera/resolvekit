@@ -166,7 +166,7 @@ for e in result:
 A word or phrase is corrected under these rules:
 
 - It has at least six letters and is one edit from a country name. With nine letters or more, two edits are allowed. An edit adds, drops or replaces a letter, or swaps two neighbours.
-- It starts with the right letter and has as many words as the name.
+- It has as many words as the name, and each changed word keeps its first letter.
 - It is written in Latin, Greek or Cyrillic letters.
 - The closest names all belong to one country. "austrlia" is one edit from both Australia and Austria, so it is left out.
 - It is one phrase. A comma, semicolon, slash, blank line or full stop between two words ends the search, except a full stop after a short word such as "St.".

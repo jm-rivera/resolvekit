@@ -117,6 +117,19 @@ uv run python -m scripts.data_maintenance.check_dfo_geography ../apis
         `geo.countries`, restore the calibrator afterwards — see
         [Troubleshooting](#troubleshooting).
 
+    **Rebuild `org.channels` on its own** when only the OECD channel lists or
+    `oecd_curation.yaml` changed. A full org build includes the module. The
+    script needs no network access:
+
+    ```bash
+    uv run python -m scripts.build.build_channels
+    ```
+
+    To take a new edition of the OECD workbook, download it and run
+    `scripts/data_maintenance/refresh_oecd_channels.py` on it first. The
+    edition, URL and SHA-256 are recorded in
+    `src/resolvekit/builder/data/oecd_channels.yaml`.
+
     **Check for lost records and names across modules.** Compare the previous
     wheel's unpacked `resolvekit/_data` directory with the completed build.
     Keep the previous remote cache separate from the candidate cache.
@@ -199,7 +212,7 @@ uv run python -m scripts.data_maintenance.check_dfo_geography ../apis
     Expected output:
 
     ```
-    OK: verified 16 module(s) from .../manifest.json
+    OK: verified 17 module(s) from .../manifest.json
     ```
 
     Bundled modules are checked for sqlite presence + SHA-256 match.

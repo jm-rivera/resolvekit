@@ -4,6 +4,7 @@ Runs after the OECD enricher has written its entities, over all the databases of
 a build together, because a provider record and the record it duplicates can sit
 in different domains. ``data/oecd_curation.yaml`` holds the facts and their
 sources. ``packs/org/data/same_as.json`` holds the reviewed duplicates.
+``data/oecd_channels.yaml`` has the provider code of the channels that are donors.
 
 Two records of one institution exist when Data Commons and the OECD both list it.
 Resolution returns the record that stands for both, so that record also needs the
@@ -21,6 +22,7 @@ from resolvekit.builder.oecd_dac import (
     _OECD_CROSSWALK_YAML,
     _load_yaml,
     _normalizer,
+    load_workbook_channels,
 )
 from resolvekit.builder.pipeline.contribution import GraphContribution
 from resolvekit.builder.sqlite.context import connect_sqlite
@@ -127,6 +129,38 @@ def _alias(entity_id: str, value: str, *, kind: str = "alias") -> dict[str, Any]
     }
 
 
+def _link_channels(contribution: GraphContribution, records: _Records) -> None:
+    """Give each channel that is also a donor the code of its provider.
+
+    The code points to the organization that a lookup within the org domain
+    returns. Some codes belong to a UN statistics record, so the channel points
+    there too, for a resolver that loads no other organizations.
+    """
+    statistics_records = _load_yaml(_OECD_CROSSWALK_YAML).get("providers") or {}
+    organizations = _load_yaml(_CURATION_YAML).get("provider_codes") or {}
+    for row in load_workbook_channels():
+        entity_id = f"org/oecd:channel:{row['code']}"
+        code = row.get("provider")
+        if code is None or entity_id not in records.types:
+            continue
+        _share_code(
+            contribution,
+            records,
+            entity_id=entity_id,
+            system=_PROVIDER,
+            value=code,
+            owner=organizations.get(code) or f"org/oecd:provider:{code}",
+        )
+        if record := statistics_records.get(code):
+            contribution.relations.append(
+                {
+                    "entity_id": entity_id,
+                    "relation_type": shares_code_relation(_PROVIDER),
+                    "target_id": record,
+                }
+            )
+
+
 def _add_curated_facts(contribution: GraphContribution, records: _Records) -> None:
     curation = _load_yaml(_CURATION_YAML)
     crosswalk = _load_yaml(_OECD_CROSSWALK_YAML)
@@ -178,12 +212,16 @@ def _add_curated_facts(contribution: GraphContribution, records: _Records) -> No
                 }
             )
 
-    for code, facts in (curation.get("recipients") or {}).items():
-        entity_id = f"geo.region/oecd:{code}"
-        if entity_id in records.types:
-            contribution.names.extend(
-                _alias(entity_id, value) for value in facts["aliases"]
-            )
+    for section, prefix in (
+        ("recipients", "geo.region/oecd:"),
+        ("channels", "org/oecd:channel:"),
+    ):
+        for code, facts in (curation.get(section) or {}).items():
+            entity_id = f"{prefix}{code}"
+            if entity_id in records.types:
+                contribution.names.extend(
+                    _alias(entity_id, value) for value in facts["aliases"]
+                )
 
 
 def _merge_duplicates(contribution: GraphContribution, records: _Records) -> None:
@@ -233,6 +271,7 @@ def build_oecd_curation_contribution(databases: Sequence[Path]) -> GraphContribu
     records = _read_records(databases)
     contribution = GraphContribution()
     _add_curated_facts(contribution, records)
+    _link_channels(contribution, records)
     _merge_duplicates(contribution, records)
     return contribution
 

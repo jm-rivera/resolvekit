@@ -20,6 +20,7 @@ def test_org_resolution_is_independent_of_module_order(
         "org.companies",
         "org.governments",
         "org.data_sources",
+        "org.channels",
     ]
     permutations = [
         (modules, "shared-cache"),

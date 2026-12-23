@@ -59,7 +59,7 @@ class OrgSameAsConstraint(Constraint):
     ambiguous. The duplicate stays when the other record is only a weaker match.
     The bundled packs copy the names of a duplicate to the record that replaces
     it, but a pack built without that step can hold a name on the duplicate
-    alone, and dropping it would lose the match. A candidate matched by its code
+    alone, and dropping the duplicate would lose the match. A candidate matched by its code
     alone also stays, so a DCID or OECD code typed directly still resolves to its
     own record.
     """

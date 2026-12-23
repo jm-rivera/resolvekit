@@ -20,7 +20,7 @@ The alternative we considered and rejected was a tiered model where bundled data
 
 ## How the data-pack split works
 
-resolvekit ships 16 modules across two domains. Ten are **bundled** in the wheel and work offline immediately after `pip install`. Six are **remote** and must be downloaded before use.
+resolvekit ships 17 modules across two domains. Eleven are **bundled** in the wheel and work offline immediately after `pip install`. Six are **remote** and must be downloaded before use.
 
 ```python
 import resolvekit as rk
@@ -43,6 +43,7 @@ geo.continental_unions              bundled
 geo.continents                      bundled
 geo.countries                       bundled
 geo.regions                         bundled
+org.channels                        bundled
 org.companies                       bundled
 org.data_sources                    bundled
 org.governments                     bundled
@@ -55,7 +56,7 @@ org.providers                       bundled
     The bundled/remote split is driven by wheel size. Shipping the full admin
     hierarchy and cities database in the wheel would add ~800 MB to every
     install — including CI containers and environments that only need
-    country-level resolution. The ten bundled modules (countries, regions,
+    country-level resolution. The eleven bundled modules (countries, regions,
     continents, continental unions, and all org modules) cover the most common
     cases at a fraction of that footprint. The large geo packs are fetched
     once, on demand.

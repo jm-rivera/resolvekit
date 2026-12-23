@@ -86,16 +86,20 @@ and reuse policy](https://ec.europa.eu/eurostat/about-us/policies/copyright).
 
 - **Contributes:** DAC recipient, provider, channel, and agency codes with
   their English/French names and an ISO3 crosswalk. These populate DAC codes
-  on countries and regions in the geo entity store and provider and
-  government-agency entities in the org entity store.
+  on countries and regions in the geo entity store and provider,
+  government-agency and channel entities in the org entity store.
 - **Upstream:** https://development-finance-codelists.oecd.org/ (DAC and CRS
-  code lists)
+  code lists) and the DAC and CRS code workbook, updated January 2026
+  (https://webfs.oecd.org/oda/DataCollection/Resources/DAC-CRS-CODES.xlsx), for
+  French channel names, channel acronyms and the provider codes of channels.
 - **License:** OECD Terms and Conditions. Since 1 July 2024 most OECD data and
   content is published under Creative Commons Attribution 4.0 International
   (CC BY 4.0), which permits reuse — including commercial use — with
   attribution; earlier content is available on terms similar to CC BY 4.0.
   https://www.oecd.org/en/about/terms-conditions.html
   https://creativecommons.org/licenses/by/4.0/
+  The workbook states no licence of its own, and we have not confirmed with the
+  OECD which licence applies to it. The workbook is not redistributed.
 - **Modifications:** only the codelists (codes, names, and the ISO3 crosswalk)
   were extracted and repackaged; no OECD statistical, financial, or aid-flow
   data is redistributed.

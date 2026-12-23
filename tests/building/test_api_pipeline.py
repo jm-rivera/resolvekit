@@ -1388,15 +1388,17 @@ def test_org_preset_prunes_empty_modules_dynamically(
 
     assert outcome.status.value == "success"
     # The OECD DAC enricher injects donor-country agencies as first-class
-    # ``org.government_organization`` entities, so org.governments is legitimately
-    # non-empty and gets released alongside the source-backed provider/lender
+    # ``org.government_organization`` entities and channels of delivery as
+    # ``org.channel``, so org.governments and org.channels are legitimately
+    # non-empty and get released alongside the source-backed provider/lender
     # modules. (OECD multilateral providers ship in org.providers as
-    # ``org.development_finance_provider``; channels stay ``org.organization``,
-    # which no module catalogs, so the remaining modules are empty and pruned.)
+    # ``org.development_finance_provider``. The remaining modules are empty and
+    # pruned.)
     assert {release.module_id for release in outcome.releases} == {
         "org.providers",
         "org.lenders",
         "org.governments",
+        "org.channels",
     }
 
     build_report = json.loads(

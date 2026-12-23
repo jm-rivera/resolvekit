@@ -87,7 +87,7 @@ class ParsedEntity:
     resolution: ResolutionResult
     row_idx: int | None = None
     output: str | None = None
-    # Left out of the repr, which reads the same whether or not it is asked for.
+    # Left out of the repr, so the repr is the same with and without the option.
     is_spelling_correction: bool = field(default=False, repr=False)
 
 

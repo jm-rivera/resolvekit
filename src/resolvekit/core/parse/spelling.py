@@ -285,7 +285,7 @@ class SpellingIndex:
         if len(ours) != len(theirs):
             return False
         changed = [(a, b) for a, b in zip(ours, theirs, strict=True) if a != b]
-        # One letter in a short word is enough context in "saudi arbia".
+        # A single changed word may be short in a long phrase: "saudi arbia".
         short_words_pass = len(changed) == 1 and _letters(window) >= _TWO_EDIT_LETTERS
         for word, target in changed:
             if word[:1] != target[:1] or word in self._exclusions:
@@ -414,9 +414,9 @@ def _runs(
     taken: Collection[tuple[int, int]],
     raw: str,
 ) -> Iterator[list[_Token]]:
-    """Split the words where a correction cannot reach across.
+    """Split the words into runs that no correction can cross.
 
-    That is at an exact mention, at a word holding a digit and at punctuation
+    A run ends at an exact mention, at a word holding a digit and at punctuation
     that ends a phrase or a list item.
     """
     spans = sorted(taken)

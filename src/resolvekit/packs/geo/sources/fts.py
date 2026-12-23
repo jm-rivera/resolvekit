@@ -125,7 +125,7 @@ def _retrieve_republic(
 ) -> list[tuple[str, float, int]]:
     """Find "Mali Rep" as "Mali Republic".
 
-    The other words must be a complete name of the same entity, so "sales rep"
+    The other words must be a complete name of that entity, so "sales rep"
     and "union rep" find nothing.
     """
     if not has_rep_word(text_norm) or _expired(ctx):

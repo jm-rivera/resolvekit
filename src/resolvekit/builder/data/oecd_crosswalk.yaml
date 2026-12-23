@@ -82,8 +82,8 @@ providers:           # OECD provider code (multilateral, no iso3) -> entity_id
   "104": null        # Nordic Development Fund (NDF) — no geo entity found
   "981": null        # Black Sea Trade & Development Bank — no geo entity found
 channels: {}         # OECD channel code -> entity_id
-                     # All key channel->org matches confirmed in geo_db but not yet wired.
-                     # See crosswalk header "CONFIRMED MATCHES" for full list.
+                     # Channels are entities of their own (org.channel). A channel that
+                     # is also a donor carries the provider code (see oecd_channels.yaml).
 agencies: {}         # "<DONOR_ISO3>:<agency_code>" -> entity_id
                      # No bilateral agency (USAID, GIZ, JICA, FCDO, AFD, KOICA, NORAD,
                      # DANIDA, Sida, SDC, KfW, CIDA, etc.) has a prior entity in the geo DB.

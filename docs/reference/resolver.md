@@ -16,7 +16,7 @@ The four data-loading constructors share a common set of tuning options describe
 
 ### `Resolver.auto()`
 
-Loads every installed module across all domains (`geo` and `org` by default).
+Loads every installed module across all domains (`geo` and `org` by default), except `org.channels`, which loads only when you name it in [`from_modules()`](#resolverfrom_modulesmodule_ids).
 
 ```python
 r = Resolver.auto()
