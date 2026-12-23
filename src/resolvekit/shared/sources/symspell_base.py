@@ -15,12 +15,12 @@ import time
 import uuid
 import warnings
 import weakref
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Generator, Iterable, Iterator
 from importlib import import_module
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _pkg_version
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from rapidfuzz.distance import OSA
 
@@ -102,9 +102,9 @@ if hasattr(os, "register_at_fork"):
 
 
 def _load_symspell_class() -> Any | None:
-    """Load the optional SymSpell class at runtime."""
+    """Load resolvekit's SymSpell index at runtime, if symspellpy is installed."""
     try:
-        return import_module("symspellpy").SymSpell
+        return import_module("resolvekit.shared.sources._symspell_index").SymSpellIndex
     except ImportError:
         return None
 
@@ -301,6 +301,10 @@ class SymSpellSource(CandidateSource):
         # guarding the lock-free fast-path so no thread ever observes a half-built
         # index.
         self._built = False
+        # Whether the index has every name of a store: see _covers().
+        self._coverage: weakref.WeakKeyDictionary[EntityStore, bool] = (
+            weakref.WeakKeyDictionary()
+        )
         # Registered for the after-fork lock reset (see _reset_sources_after_fork).
         _LIVE_SOURCES.add(self)
 
@@ -433,6 +437,7 @@ class SymSpellSource(CandidateSource):
         except BaseException:
             self._sym_spell = None
             raise
+        self._sym_spell.forget_prefixes()
         logger.debug(
             "SymSpell index built for '%s' (text build): %d paths, %.2fs",
             self._name,
@@ -472,7 +477,7 @@ class SymSpellSource(CandidateSource):
         except PackageNotFoundError:
             return None
         payload = [
-            2,  # Bump when changing how the dictionary is constructed.
+            3,  # Bump when changing how the dictionary is constructed.
             "observed" if self._observed_dicts else "standalone",
             [type(self).__module__, type(self).__qualname__],
             symspell_version,
@@ -672,6 +677,13 @@ class SymSpellSource(CandidateSource):
                     # Single word, no count
                     sym_spell.create_dictionary_entry(line, 1)
 
+    def _load_into_live_index(self, dict_path: str) -> None:
+        path = Path(dict_path)
+        if self._sym_spell is not None and path.exists():
+            self._load_dictionary_from_path(path)
+            self._sym_spell.forget_prefixes()
+            self._coverage = weakref.WeakKeyDictionary()
+
     def load_dictionary(self, dict_path: str) -> None:
         """Replace the primary dictionary path.
 
@@ -684,9 +696,7 @@ class SymSpellSource(CandidateSource):
         """
         if self._built and self._sym_spell is not None:
             # Already built — load immediately into the live instance.
-            path = Path(dict_path)
-            if path.exists():
-                self._load_dictionary_from_path(path)
+            self._load_into_live_index(dict_path)
         else:
             # Not yet built — replace the primary path; extra paths stay.
             self._dict_path = dict_path
@@ -696,6 +706,7 @@ class SymSpellSource(CandidateSource):
                 self._build_attempted = False
                 self._built = False
                 self._sym_spell = None
+                self._coverage = weakref.WeakKeyDictionary()
 
     def load_additional_dictionary(self, dict_path: str) -> None:
         """Queue an additional dictionary file for merging.
@@ -709,9 +720,7 @@ class SymSpellSource(CandidateSource):
         """
         if self._built and self._sym_spell is not None:
             # Already built — load immediately.
-            path = Path(dict_path)
-            if path.exists():
-                self._load_dictionary_from_path(path)
+            self._load_into_live_index(dict_path)
         else:
             # Queue for lazy build.
             self._extra_dict_paths.append(dict_path)
@@ -929,6 +938,32 @@ class SymSpellSource(CandidateSource):
                 break
         return evidence, rank
 
+    def _covers(self, store: EntityStore) -> bool:
+        """Tell whether the index has every name in *store*, checked once per store.
+
+        A store that cannot list its names, such as a custom one, is not covered.
+        """
+        index = self._sym_spell
+        if index is None:
+            return False
+        # A dictionary loaded meanwhile replaces this, so an old answer is not kept.
+        coverage = self._coverage
+        try:
+            covered = coverage.get(store)
+        except TypeError:  # The store has no hash or allows no weak reference.
+            return False
+        if covered is None:
+            try:
+                words = index.words
+                rows = cast(Generator[tuple[str, str]], store.iter_names())
+                # Closed on an early exit too: the iterator holds a connection.
+                with contextlib.closing(rows):
+                    covered = all(name in words for name, _ in rows)
+            except Exception:
+                covered = False
+            coverage[store] = covered
+        return covered
+
     def _generate_with_symspell(
         self,
         text_norm: str,
@@ -1007,7 +1042,13 @@ class SymSpellSource(CandidateSource):
 
             # Fallback: for multi-word queries where lookup() found nothing,
             # try lookup_compound() which corrects each word independently.
-            if not evidence and " " in text_norm:
+            # Its result counts only if it is a stored name within max_edit of the
+            # query. If the index has every stored name, lookup() finds any such name.
+            if (
+                not evidence
+                and " " in text_norm
+                and (suggestions or not self._covers(store))
+            ):
                 lookup_compound = getattr(self._sym_spell, "lookup_compound", None)
                 if lookup_compound is not None:
                     try:

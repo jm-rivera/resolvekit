@@ -1,6 +1,6 @@
 """SymSpell-based typo-tolerant source for geo entities."""
 
-from typing import Any, override
+from typing import override
 
 from resolvekit.core.engine.tier_utils import REASON_TO_MATCH_TIER
 from resolvekit.core.model import (
@@ -32,10 +32,6 @@ SYMSPELL_EXACT_NAME_MAX_EDIT_DISTANCE = 1
 # (e.g. "Pers"->"Peru", "Turk"->"Turkey"/"Turks", "Neth"->"Niger") — abstain
 # from promoting their SymSpell hits to exact_name.
 SYMSPELL_EXACT_NAME_MIN_QUERY_LEN = 5
-
-# SymSpell.lookup cache size. Country queries cluster on a small vocabulary,
-# so a single-process LRU eliminates most repeat work for hot terms.
-_LOOKUP_CACHE_MAX = 8192
 
 # Main symspell evidence tier: FTS-level, not exact.
 _SYMSPELL_TIER = REASON_TO_MATCH_TIER.get(ReasonCode.FTS_MATCH)
@@ -69,35 +65,6 @@ def _is_small_only_entity_types(entity_types: frozenset[str] | None) -> bool:
     )
 
 
-def install_symspell_lookup_cache(sym_spell: Any) -> None:
-    """Wrap a SymSpell instance's lookup() in a small LRU cache.
-
-    Most multi-word queries route through symspellpy's lookup_compound, which
-    fans out to per-word lookup() calls internally. The same words recur often
-    across queries and across sources (geo_symspell + geo_fuzzy_retrieval both
-    consult the same SymSpell index), so a cache earns hits on every repeat.
-    Idempotent: safe to call multiple times; only the first installs the wrap.
-    """
-    if sym_spell is None or getattr(sym_spell, "_resolvekit_lookup_cached", False):
-        return
-    orig_lookup = sym_spell.lookup
-    cache: dict[tuple, Any] = {}
-
-    def cached_lookup(text: str, *args: Any, **kwargs: Any) -> Any:
-        key = (text, args, tuple(sorted(kwargs.items())))
-        cached = cache.get(key)
-        if cached is not None:
-            return cached
-        if len(cache) >= _LOOKUP_CACHE_MAX:
-            cache.clear()
-        result = orig_lookup(text, *args, **kwargs)
-        cache[key] = result
-        return result
-
-    sym_spell.lookup = cached_lookup
-    sym_spell._resolvekit_lookup_cached = True
-
-
 class GeoSymSpellSource(SymSpellSource):
     """SymSpell-based typo tolerance for geo entities.
 
@@ -106,7 +73,6 @@ class GeoSymSpellSource(SymSpellSource):
     Falls back to prefix search when dictionary is unavailable.
 
     The SymSpell index is built lazily on first use (see ``SymSpellSource``).
-    After the build, an LRU lookup cache is installed automatically.
 
     When ``large_tier=True``, this source covers admin2-5 / cities.  Queries
     whose ``ResolutionContext.entity_types`` contain only SMALL-group types
@@ -134,11 +100,6 @@ class GeoSymSpellSource(SymSpellSource):
         )
         self._discount = discount_factor
         self._large_tier = large_tier
-
-    def _do_build(self) -> None:
-        """Build the index and install the lookup cache afterwards."""
-        super()._do_build()
-        install_symspell_lookup_cache(self._sym_spell)
 
     def _generate_fallback(
         self, text_norm: str, store: EntityStore, budget: int

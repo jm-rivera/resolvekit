@@ -1,0 +1,184 @@
+"""lookup_compound is skipped only when it cannot find a stored name."""
+
+import gc
+import weakref
+from collections.abc import Iterator
+from itertools import product
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("symspellpy")
+
+from rapidfuzz.distance import OSA
+from symspellpy import Verbosity
+
+from resolvekit.shared.sources._symspell_index import SymSpellIndex
+from resolvekit.shared.sources.symspell_base import SymSpellSource
+from tests.shared.test_symspell_short_query_gate import _NameStore
+
+WORDS = ["united", "states", "france"]
+
+
+class _ListedStore(_NameStore):
+    """A store that lists its names and counts scans and closed scans."""
+
+    def __init__(self, *names: str) -> None:
+        super().__init__({name: [f"country/{name}"] for name in names})
+        self.scans = self.closed = self.rows = 0
+
+    def iter_names(self, **_: object) -> Iterator[tuple[str, str]]:
+        self.scans += 1
+        try:
+            for name, [entity_id] in self._names.items():
+                self.rows += 1
+                yield name, entity_id
+        finally:
+            self.closed += 1
+
+
+def _dictionary(path: Path, terms: list[str]) -> str:
+    path.write_text("".join(f"{term}\t1\n" for term in terms), encoding="utf-8")
+    return str(path)
+
+
+@pytest.fixture
+def source(tmp_path: Path) -> SymSpellSource:
+    source = SymSpellSource(
+        name="skip",
+        domain="x",
+        dictionary_path=_dictionary(tmp_path / "words.dict", WORDS),
+    )
+    source.warm()
+    return source
+
+
+@pytest.fixture
+def compounds(source: SymSpellSource, monkeypatch) -> list[str]:
+    """Return the queries that reach lookup_compound."""
+    calls: list[str] = []
+    original = source._sym_spell.lookup_compound
+
+    def spy(phrase: str, max_edit_distance: int) -> list:
+        calls.append(phrase)
+        return original(phrase, max_edit_distance)
+
+    monkeypatch.setattr(source._sym_spell, "lookup_compound", spy)
+    return calls
+
+
+def _found(source: SymSpellSource, query: str, store: _NameStore) -> list[str]:
+    return [e.entity_id for e in source._generate_with_symspell(query, store, 10)]
+
+
+def test_covered_store_skips_compound_with_the_same_evidence(
+    source, compounds, monkeypatch
+) -> None:
+    store = _ListedStore(*WORDS)
+    queries = ["untied staets", "unknown place", "united zzzzzz"]
+
+    skipped = [_found(source, query, store) for query in queries]
+    assert compounds == []
+    assert (store.scans, store.closed) == (1, 1)
+
+    monkeypatch.setattr(source, "_covers", lambda _: False)
+    assert [_found(source, query, store) for query in queries] == skipped
+    assert compounds == queries
+
+
+def test_store_with_a_name_missing_from_the_dictionary_runs_compound(
+    source, compounds
+) -> None:
+    store = _ListedStore("united states", *WORDS)
+
+    for _ in range(2):
+        assert _found(source, "untied staets", store) == ["country/united states"]
+    assert len(compounds) == 2
+    # The first name is missing, so the scan stops there, once, and is closed.
+    assert (store.scans, store.rows, store.closed) == (1, 1, 1)
+
+
+def test_suggestions_without_evidence_still_run_compound(
+    source, compounds, tmp_path: Path
+) -> None:
+    """The dictionary may have a word near the query that the store does not."""
+    source.load_additional_dictionary(
+        _dictionary(tmp_path / "extra.dict", ["united statez"])
+    )
+    store = _ListedStore(*WORDS)
+
+    assert _found(source, "united statezz", store) == []
+    assert compounds == ["united statezz"]
+
+
+def test_coverage_is_checked_again_after_a_dictionary_is_added(
+    source, compounds, tmp_path: Path
+) -> None:
+    store = _ListedStore("kenya", *WORDS)
+    _found(source, "unknown place", store)
+    assert len(compounds) == 1
+
+    source.load_additional_dictionary(_dictionary(tmp_path / "extra.dict", ["kenya"]))
+    _found(source, "unknown place", store)
+    assert len(compounds) == 1
+    assert store.scans == 2
+
+
+def test_replacing_an_unbuilt_dictionary_resets_coverage(source) -> None:
+    store = _ListedStore(*WORDS)
+    assert source._covers(store)
+    source._built = False
+    source.load_dictionary("other.dict")
+    assert store not in source._coverage
+
+
+def test_stores_that_cannot_list_names_are_not_covered(source, compounds) -> None:
+    class Unhashable(_ListedStore):
+        __hash__ = None  # type: ignore[assignment]
+
+    class Failing(_ListedStore):
+        def iter_names(self, **_: object) -> Iterator[tuple[str, str]]:
+            yield "france", "country/france"
+            raise OSError("disk")
+
+    # _NameStore keeps the default iter_names, which raises NotImplementedError.
+    for store in (_NameStore({}), Unhashable("france"), Failing("france")):
+        _found(source, "unknown place", store)
+    assert len(compounds) == 3
+
+
+def test_coverage_does_not_keep_a_store_alive(source) -> None:
+    store = _ListedStore(*WORDS)
+    assert source._covers(store)
+    reference = weakref.ref(store)
+    del store
+    gc.collect()
+    assert reference() is None
+
+
+def _one_edit(text: str, alphabet: str) -> set[str]:
+    edited = {
+        text[:i] + char + text[i + removed :]
+        for i, char, removed in product(range(len(text) + 1), [*alphabet, ""], (0, 1))
+    }
+    swaps = range(len(text) - 1)
+    return edited | {text[:i] + text[i + 1] + text[i] + text[i + 2 :] for i in swaps}
+
+
+@pytest.mark.parametrize("word", ["abcdefghij", "aabbaabbaa", "ab cd efgh"])
+def test_lookup_finds_every_word_within_the_maximum_distance(word: str) -> None:
+    """The skip relies on this, including for edits around the indexed prefix."""
+    for length in (3, 6, 7, 8, 9, 10):
+        term = word[:length].strip()
+        index = SymSpellIndex(2, 7)
+        index.create_dictionary_entry(term, 1)
+        once = _one_edit(term, "ax ")
+        for query in once | {twice for q in once for twice in _one_edit(q, "ax ")}:
+            for limit in (1, 2):
+                near = OSA.distance(query, term) <= limit
+                for verbosity in (Verbosity.CLOSEST, Verbosity.ALL):
+                    assert bool(index.lookup(query, verbosity, limit)) == near, (
+                        query,
+                        term,
+                        limit,
+                    )
