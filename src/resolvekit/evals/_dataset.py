@@ -14,6 +14,7 @@ from resolvekit.evals._execution.custom import (
     Evaluator,
     apply_evaluators,
 )
+from resolvekit.evals._execution.matchers import SharedReplies, ask_matchers
 from resolvekit.evals._execution.resolution import evaluate_case
 from resolvekit.evals._inputs.collections import ParseCase, SuggestCase
 from resolvekit.evals._inputs.frames import cases_from_dataframe
@@ -155,11 +156,19 @@ class Dataset:
         return cls(cases=cases, pack_id=pack_id, evaluators=evaluators)
 
     def evaluate(self, resolver: Resolver | _Snapshot) -> Report:
-        """Borrow a resolver or open and close a retained snapshot."""
+        """Borrow a resolver or open and close a retained snapshot.
+
+        Custom matchers are asked about all lookup cases first, in batches. A
+        case's ``timeout`` covers its own lookup only. ``Report.matchers`` has the
+        calls and the time of each matcher.
+        """
+        return self._report(resolver, SharedReplies())
+
+    def _report(self, resolver: Resolver | _Snapshot, replies: SharedReplies) -> Report:
         if isinstance(resolver, Resolver):
-            return self._evaluate(resolver)
+            return self._evaluate(resolver, replies)
         with resolver.open() as opened:
-            report = self._evaluate(opened)
+            report = self._evaluate(opened, replies)
             if report.resolver_id != resolver.id and report.provenance_issue is None:
                 return report.model_copy(
                     update={
@@ -168,7 +177,7 @@ class Dataset:
                 )._seal()
             return report
 
-    def _evaluate(self, resolver: Resolver) -> Report:
+    def _evaluate(self, resolver: Resolver, replies: SharedReplies) -> Report:
         @cache
         def entity_exists(expected: Resolved) -> bool:
             return (
@@ -180,10 +189,11 @@ class Dataset:
             )
 
         resolver_id, issue = _fingerprint(resolver)
+        asked = ask_matchers(resolver, self.cases, replies)
         rows = tuple(
             apply_evaluators(
                 case,
-                evaluate_case(resolver, case, expected, entity_exists),
+                evaluate_case(resolver, case, expected, entity_exists, asked),
                 self.evaluators,
             )
             for case, expected in zip(self.cases, self._expectations, strict=True)
@@ -203,14 +213,21 @@ class Dataset:
             evaluator_versions=tuple(
                 (item.name, item.version) for item in self.evaluators
             ),
+            matchers=asked.uses,
         )._seal()
 
     def compare(
         self, *, baseline: Resolver | _Snapshot, candidate: Resolver | _Snapshot
     ) -> Comparison:
-        """Evaluate both arms with identical cases and pair results by ID."""
+        """Evaluate both arms with identical cases and pair results by ID.
+
+        A custom matcher is asked about each text once when both resolvers hold
+        the same ``Matcher`` object.
+        """
+        replies = SharedReplies()
         return Comparison.from_reports(
-            baseline=self.evaluate(baseline), candidate=self.evaluate(candidate)
+            baseline=self._report(baseline, replies),
+            candidate=self._report(candidate, replies),
         )
 
     def __repr__(self) -> str:

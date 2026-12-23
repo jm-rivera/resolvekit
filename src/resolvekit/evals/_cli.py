@@ -10,6 +10,7 @@ from typing import Annotated, Any
 from pydantic import Field, TypeAdapter
 
 from resolvekit import Resolver, ResolverSpec
+from resolvekit.capabilities._saved import MatcherBindingError
 from resolvekit.core.api._spec_inputs import validate_input_bindings
 from resolvekit.evals._dataset import Dataset
 from resolvekit.evals._execution.custom import EvaluationCase
@@ -69,10 +70,20 @@ def _named_path(value: str) -> tuple[str, Path]:
 
 
 class _InputError(ValueError):
-    """The ``--input`` names differ from those in the recipe."""
+    """The command line does not supply what the recipe or bundle needs."""
 
 
 def _resolver(args: argparse.Namespace) -> Resolver:
+    try:
+        return _open(args)
+    except MatcherBindingError as exc:
+        raise _InputError(
+            f"{exc}. The command line cannot supply a matcher's function. Open the "
+            "resolver in Python with matchers=[...] and call Dataset.evaluate()."
+        ) from exc
+
+
+def _open(args: argparse.Namespace) -> Resolver:
     if args.spec is not None:
         spec = ResolverSpec.model_validate_json(args.spec.read_bytes())
         inputs = dict(args.input)
