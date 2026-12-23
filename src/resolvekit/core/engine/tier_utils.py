@@ -295,6 +295,9 @@ DEFAULT_FALLBACK_SCORE = 0.5
 DEFAULT_BUDGET = 50
 DEFAULT_TOP_K_RESULTS = 5
 
+# Maximum candidates a result can carry.
+MAX_RESULT_CANDIDATES = 10
+
 
 __all__ = [
     "DEFAULT_BUDGET",
@@ -302,6 +305,7 @@ __all__ = [
     "DEFAULT_TOP_K_RESULTS",
     "EXACT_TIERS",
     "MATCH_TIER_PRIORITY",
+    "MAX_RESULT_CANDIDATES",
     "REASON_TO_MATCH_TIER",
     "SPELLING_EDITS_SIGNAL",
     "SpellingCorrection",

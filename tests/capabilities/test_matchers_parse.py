@@ -17,6 +17,7 @@ from resolvekit.capabilities import (
 )
 from resolvekit.core.errors import UnknownCodeSystemError
 from resolvekit.core.model import MatchTier, ReasonCode, ResolutionStatus
+from resolvekit.specs import Column
 
 RESOLVED = ResolutionStatus.RESOLVED
 AMBIGUOUS = ResolutionStatus.AMBIGUOUS
@@ -424,6 +425,31 @@ def test_a_failed_inexact_matcher_keeps_the_links(base):
         )
     assert links(parsed) == {"World Bank": WORLD_BANK}
     assert dropped(parsed, "FK") == {"matcher_failed"}
+
+
+def test_a_failure_of_the_built_in_lookup_is_recorded_once():
+    # Full-text search finds more names than it retrieves, so its result is cut off.
+    names = ["Cobalt Ferry", *(f"Cobalt Ferry {number}" for number in range(600))]
+    rows = [
+        {"key": str(number), "name": name, "kind": "fund" if number % 50 else "firm"}
+        for number, name in enumerate(names)
+    ]
+    rows.append({"key": "other", "name": "Beetle Tools", "kind": "firm"})
+    matcher = inexact({"Cobalt Ferry": suggest("custom/other")})
+    with Resolver.from_records(
+        rows,
+        id="key",
+        name="name",
+        entity_type=Column("kind"),
+        cache=False,
+        warm=False,
+        capabilities=[FullTextSearch(), matcher],
+    ) as resolver:
+        parsed = resolver.parse("The Cobalt Ferry sails")
+    assert matcher.function.asked == ["Cobalt Ferry"]
+    reasons = (ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE,)
+    assert parsed._pack_failures == (("custom", reasons),)
+    assert "custom/other" in {c.entity_id for c in parsed[0].resolution.candidates}
 
 
 def test_no_warning_without_a_failure(base):

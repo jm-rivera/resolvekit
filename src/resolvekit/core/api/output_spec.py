@@ -22,9 +22,9 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
 from resolvekit.core.errors import (
-    AmbiguousResolutionError,
     OutputMissingError,
     UnknownOutputError,
+    _ambiguous_error,
     _resolution_error,
 )
 from resolvekit.core.model.entity_attributes import KNOWN_PIVOTS, dispatch_pivot
@@ -345,7 +345,7 @@ def apply_resolved_output(
     """
     if not result.is_resolved or result.entity is None:
         if result.is_ambiguous:
-            raise AmbiguousResolutionError(candidates=list(result.candidates))
+            raise _ambiguous_error(result)
         if result.status is ResolutionStatus.ERROR:
             raise _resolution_error(result.query_text or "", result)
         return None

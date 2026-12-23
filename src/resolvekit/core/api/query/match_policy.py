@@ -11,8 +11,11 @@ from typing import Any
 
 from resolvekit.capabilities._declarations import preferred_types
 from resolvekit.core.api.output_spec import _Unset
-from resolvekit.core.engine.multi_runner import MAX_RESULT_CANDIDATES
-from resolvekit.core.engine.tier_utils import EXACT_TIERS, match_tier_rank
+from resolvekit.core.engine.tier_utils import (
+    EXACT_TIERS,
+    MAX_RESULT_CANDIDATES,
+    match_tier_rank,
+)
 from resolvekit.core.model import (
     CandidateSummary,
     EntityRecord,

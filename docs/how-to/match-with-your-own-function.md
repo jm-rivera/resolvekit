@@ -87,6 +87,10 @@ ResolveKit does not retry. If the function raises an error or returns something 
 - `bulk()` marks every row whose text was in the failed batch as an error, and [`on_error=`](../reference/api.md#bulk) decides what happens next. By default it raises `ResolutionError`.
 - `parse()` and `parse_bulk()` move the affected mentions to `dropped_spans` with the reason `matcher_failed`, and warn once with their number.
 
+The hint of a raised `ResolutionError` names the matcher that caused it, and `result.explain()` lists what each matcher answered. If an answer names an entity that is not in the loaded data, both show the ID, code or name it gave. For an invalid reply, the log gives the kind of fault and a count, without the texts. An error raised by your own function is logged with its message and traceback, which can contain texts.
+
+A repeated `resolve()` with the same options uses the resolver's cache, so its text is not sent again while the answer is cached. Each call to `bulk()`, `parse()` or `parse_bulk()` sends its texts again, once per call. Failed texts are not cached.
+
 ## Suggest matches from embeddings
 
 `Resolver.names()` lists the stored names with their entity IDs. Embed them once, then compare each new text with the index. In this example `embed` is your own function, which returns an array with one unit vector per text:
@@ -156,11 +160,11 @@ Choose the length and the margin on the same known texts. To let a reviewer pick
 
 ## Exact or inexact
 
-Use `evidence="exact"` when an answer is certain, as with a register or a rule. Its matches take no score. The function is asked about every text, and its answers have a confidence of 0.95 and the tier `exact_code` or `exact_name`. They pass `min_tier="exact"` and can go into a crosswalk.
+Use `evidence="exact"` when an answer is certain, as with a register or a rule. Its matches take no score. The function is asked about every text, and its answers have a confidence of 0.95 and the tier `exact_code` or `exact_name`. If built-in matching finds the same entity with a higher confidence, the result keeps the higher one. Exact answers pass `min_tier="exact"` and can go into a crosswalk.
 
-Use `evidence="inexact"` when an answer is a suggestion. Every match needs a score from 0 to 1. The function is asked only about texts that are not a stored name or code and that no exact matcher answered. An accepted suggestion has the tier `suggested`, and its confidence is the score, capped at 0.89. The resolver's confidence threshold does not apply to it.
+Use `evidence="inexact"` when an answer is a suggestion. Every match needs a score from 0 to 1. A score outside that range raises `ValueError` in your function, so clip scores such as cosine similarity, as the example does. The function is asked only about texts that are not a stored name or code and that no exact matcher answered. An accepted suggestion has the tier `suggested`, and its confidence is the score, capped at 0.89. The resolver's confidence threshold does not apply to it.
 
-No `min_tier` accepts a suggestion. In a [review](reconcile-a-column-with-review.md), suggestions always go to the review file, and `to_crosswalk()` never stores them without a decision.
+No `min_tier` accepts a suggestion, so a call with `min_tier` does not ask inexact functions. In a [review](reconcile-a-column-with-review.md), suggestions always go to the review file, and `to_crosswalk()` never stores them without a decision.
 
 ## When answers disagree
 
@@ -178,9 +182,13 @@ A text is stored when exact matching finds it as a name or code of an entity tha
 | One suggestion from `accept_from` up | The same entity | The built-in result, unchanged |
 | One suggestion from `accept_from` up | Another entity, or ambiguous | Ambiguous |
 | Suggestions for several entities from `accept_from` up | No match | Ambiguous |
+| One suggestion from `accept_from` up that is not in the loaded data | No match | No match, reason `matcher_unknown_entity` |
+| One suggestion from `accept_from` up that is not in the loaded data | A match | Ambiguous |
 | A suggestion below `accept_from` | Any | The built-in result, with the suggestion among its candidates |
 
-An ambiguity that your function causes has the reason `matcher_conflict`, and `prefer_types` does not settle it. If the call's filters exclude an exact answer, the result is the built-in one when the text is stored, and otherwise no match with the reason `filtered_by_constraint`. To overrule a stored name in `bulk()`, use a [crosswalk](../reference/api.md#crosswalk).
+An ambiguity that your function causes has the reason `matcher_conflict`, and `prefer_types` does not settle it. Its candidates are the entities that disagree and any weaker suggestions. If an answer gives a `name` that several entities share, `PreferTypes` and `prefer_types` choose between them as they do for typed text. If they do not settle the tie, the result is ambiguous.
+
+If the call's filters exclude an exact answer, the result is the built-in one when the text is stored, and otherwise no match with the reason `filtered_by_constraint`. If they exclude every suggestion from `accept_from` up and nothing else matches, the reason is the same. To overrule a stored name in `bulk()`, use a [crosswalk](../reference/api.md#crosswalk).
 
 ## Use it in `parse()`
 

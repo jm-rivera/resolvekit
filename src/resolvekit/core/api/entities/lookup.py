@@ -23,6 +23,7 @@ from resolvekit.core.api.query.codes import code_collision_error
 from resolvekit.core.errors import (
     AmbiguousResolutionError,
     EntityNotFoundError,
+    _ambiguous_error,
     _resolution_error,
 )
 from resolvekit.core.model import (
@@ -129,7 +130,7 @@ def _entity_dispatch(
         timeout=None,
     )
     if result.is_ambiguous:
-        raise AmbiguousResolutionError(candidates=list(result.candidates))
+        raise _ambiguous_error(result)
     if result.status is ResolutionStatus.ERROR:
         raise _resolution_error(text_or_id, result)
     return result.entity

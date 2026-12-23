@@ -42,6 +42,7 @@ from resolvekit.core.errors import (
     CrosswalkError,
     ResolutionError,
     UnknownCodeSystemError,
+    _matcher_hint,
     _resolution_error,
 )
 from resolvekit.core.linking.exact_code import check_deadline
@@ -176,6 +177,7 @@ def _apply_not_found(
             status=result.status,
             candidates=(),
             message=f"no match for {original!r}",
+            hint=_matcher_hint(result),
         )
     if not_found == "null":
         return None

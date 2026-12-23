@@ -58,6 +58,8 @@ class TextRenderer(ScorecardRenderer):
         self._render_resolved_info(scorecard, lines)
         if scorecard.reasons:
             lines.append(f"Reasons: {', '.join(str(r) for r in scorecard.reasons)}")
+        if scorecard.matcher_answers:
+            lines.append(f"Matcher Answers: {', '.join(scorecard.matcher_answers)}")
         if scorecard.primary_source and not (
             scorecard.winner and scorecard.winner.sources
         ):
@@ -231,6 +233,9 @@ class MarkdownRenderer(ScorecardRenderer):
         if scorecard.reasons:
             reasons_str = ", ".join(f"`{r}`" for r in scorecard.reasons)
             lines.append(f"**Reasons:** {reasons_str}")
+        if scorecard.matcher_answers:
+            answers = ", ".join(f"`{line}`" for line in scorecard.matcher_answers)
+            lines.append(f"**Matcher Answers:** {answers}")
         if scorecard.primary_source and not (
             scorecard.winner and scorecard.winner.sources
         ):

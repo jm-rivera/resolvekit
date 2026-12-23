@@ -28,6 +28,7 @@ from resolvekit.capabilities import (
     PreferTypes,
 )
 from resolvekit.core.errors import (
+    AmbiguousResolutionError,
     ResolutionError,
     UnknownCodeSystemError,
     UnknownDomainError,
@@ -35,6 +36,7 @@ from resolvekit.core.errors import (
 from resolvekit.core.errors_base import FingerprintError
 from resolvekit.core.model import MatchTier, ReasonCode, ResolutionStatus
 from resolvekit.core.model.bulk_result import BulkResult
+from resolvekit.core.model.matcher_answers import Answer, RowAnswers
 from resolvekit.specs import Column
 
 RESOLVED = ResolutionStatus.RESOLVED
@@ -65,6 +67,7 @@ class World:
     unclear: str
     code: tuple[str, str]
     only: dict[str, frozenset[str]]
+    tie: tuple[str, dict[str, str]]
 
 
 @pytest.fixture(scope="module", params=["one", "two", "two-auto"])
@@ -72,7 +75,8 @@ def world(request):
     """One custom domain, or geo and org with explicit or automatic routing.
 
     ``other`` and ``third`` are in the second domain where there is one. ``only``
-    is a filter that ``stored`` passes and ``other`` does not.
+    is a filter that ``stored`` passes and ``other`` does not. ``tie`` is a name
+    that no built-in rule settles, with the type and ID of each owner.
     """
     if request.param == "one":
         base = Resolver.from_records(
@@ -95,6 +99,7 @@ def world(request):
             unclear="Cobalt Ferry",
             code=("reg", "777"),
             only={"entity_types": frozenset({"company"})},
+            tie=("Twin", {"company": "co/C1", "fund": "co/C2"}),
         )
     else:
         base = Resolver.auto(
@@ -112,6 +117,13 @@ def world(request):
             unclear="Development Bank",
             code=("iso3", "FRA"),
             only={"entity_types": frozenset({"geo.country"})},
+            tie=(
+                "African Development Bank",
+                {
+                    "geo.region": "undata-geo/G00700400",
+                    "org.development_finance_provider": "AfricanDevelopmentBank",
+                },
+            ),
         )
     with base:
         yield case
@@ -177,6 +189,22 @@ def test_exact_answer_that_owns_the_stored_text(world):
         result = ask(world.base, text, exact(Match(id=owner)))
         assert (result.status, result.entity_id) == (RESOLVED, owner)
         assert result.reasons == (ReasonCode.MATCHER_EXACT,)
+
+
+def test_exact_answer_that_agrees_with_the_built_in_match(world):
+    texts = [world.stored[0], world.code[1], world.typo]
+    for text in texts:
+        built = world.base.resolve(text)
+        agrees = exact(Match(id=built.entity_id))
+        result = ask(world.base, text, agrees, min_tier="exact")
+        assert (result.status, result.entity_id) == (RESOLVED, built.entity_id)
+        assert result.confidence == max(0.95, built.confidence)
+        assert result.candidates[0].confidence == result.confidence
+        assert result.match_tier is MatchTier.EXACT_CODE
+        assert result.reasons == (ReasonCode.MATCHER_EXACT,)
+        assert not result.is_spelling_correction
+    if world.code[0] == "iso3":
+        assert max(world.base.resolve(text).confidence for text in texts) > 0.95
 
 
 def test_exact_answer_for_text_that_belongs_to_another_entity(world):
@@ -250,6 +278,25 @@ def test_exact_answer_that_the_filters_exclude(world):
     assert result.is_resolved
 
 
+def test_suggestion_that_the_filters_exclude(world):
+    away = Match(id=world.other, score=0.9)
+    result = ask(world.base, UNKNOWN, inexact(away), context=world.only)
+    assert result.status is NO_MATCH
+    assert result.reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
+
+    # The built-in match stands, and so does a suggestion that passes.
+    result = ask(world.base, world.typo, inexact(away), context=world.only)
+    assert result.entity_id == world.stored[1]
+    near = Match(id=world.stored[1], score=0.85)
+    result = ask(world.base, UNKNOWN, inexact(away, near), context=world.only)
+    assert result.entity_id == world.stored[1]
+    # Below its threshold, the excluded suggestion says nothing.
+    weak = inexact(Match(id=world.other, score=0.5))
+    result = ask(world.base, UNKNOWN, weak, context=world.only)
+    built = world.base.resolve(UNKNOWN, context=world.only)
+    assert result.reasons == built.reasons
+
+
 # ---------------------------------------------------------------------------
 # How answers combine: suggestions
 # ---------------------------------------------------------------------------
@@ -305,6 +352,14 @@ def test_two_suggested_entities(world):
     assert ids(result) == [world.other, world.third]
     assert result.reasons == (ReasonCode.MATCHER_CONFLICT,)
 
+    # The conflict leaves out the guesses that built-in matching rejected.
+    guess = "Cobalt Fary Noth" if "co/" in world.other else "tie"
+    built = world.base.resolve(guess)
+    assert built.status is NO_MATCH
+    assert built.candidates
+    result = ask(world.base, guess, matcher)
+    assert ids(result) == [world.other, world.third]
+
 
 def test_suggestion_for_another_entity_than_the_built_in_match(world):
     result = ask(world.base, world.typo, inexact(Match(id=world.other, score=0.9)))
@@ -350,6 +405,11 @@ def test_unknown_suggestion_is_never_dropped_silently(world):
     result = ask(world.base, UNKNOWN, inexact(missing))
     assert result.status is NO_MATCH
     assert result.reasons == (ReasonCode.MATCHER_UNKNOWN_ENTITY,)
+    # A weaker suggestion stays in view.
+    weak = Match(id=world.other, score=0.5)
+    result = ask(world.base, UNKNOWN, inexact(missing, weak))
+    assert result.reasons == (ReasonCode.MATCHER_UNKNOWN_ENTITY,)
+    assert ids(result) == [world.other]
     found = Match(id=world.other, score=0.9)
     assert ask(world.base, UNKNOWN, inexact(missing, found)).status is AMBIGUOUS
     assert ask(world.base, world.typo, inexact(missing)).status is AMBIGUOUS
@@ -492,6 +552,66 @@ def test_names_follow_the_built_in_rules(world):
         assert (result.status, set(ids(result))) == (AMBIGUOUS, owners)
 
 
+def test_a_shared_name_follows_the_type_preference(world):
+    text, owners = world.tie
+    kinds = list(owners)
+    named = Match(name=text)
+    calls = []
+    plain = [*world.base.capabilities, exact(named, calls=calls)]
+    for typed in (text, UNKNOWN):
+        with world.base.variant(capabilities=plain) as resolver:
+            # Each preference has its own decision in the cache.
+            for kind, owner in owners.items():
+                result = resolver.resolve(typed, prefer_types=kind)
+                assert (result.status, result.entity_id) == (RESOLVED, owner)
+                assert result.reasons == (ReasonCode.MATCHER_EXACT,)
+                assert result.explain().entity_id == owner
+                rows = resolver.bulk(values=[typed], prefer_types=kind)
+                assert [row.entity_id for row in rows] == [owner]
+            assert resolver.resolve(typed).status is AMBIGUOUS
+            both = resolver.resolve(typed, prefer_types=kinds)
+            assert (both.status, set(ids(both))) == (AMBIGUOUS, {*owners.values()})
+
+        preferred = [*plain, PreferTypes(kinds[1])]
+        with world.base.variant(capabilities=preferred) as resolver:
+            assert resolver.resolve_id(typed) == owners[kinds[1]]
+            assert resolver.resolve(typed, prefer_types=None).status is AMBIGUOUS
+            [mention] = resolver.parse(f"Paid to {text}")
+            assert mention.entity_id == owners[kinds[1]]
+
+        guess = inexact(Match(name=text, score=0.85))
+        result = ask(world.base, UNKNOWN, guess, prefer_types=kinds[0])
+        assert result.entity_id == owners[kinds[0]]
+
+    # A suggestion meets the built-in match that the preference chose.
+    own, rival = owners.values()
+    guess = Match(id=rival, score=0.85)
+    answer = Answer("model", frozenset(world.base.domains), 0.8, guess)
+    selection = [*world.base.capabilities, PreferTypes(kinds[0]), inexact()]
+    with world.base.variant(capabilities=selection) as resolver:
+        built = world.base.resolve(text)
+        assert built.status is AMBIGUOUS
+        result = resolver._resolve_one(
+            text,
+            context=None,
+            matcher_answers=RowAnswers(answers=(answer,)),
+            built=built,
+        )
+        assert result.reasons == (ReasonCode.MATCHER_CONFLICT,)
+        assert ids(result) == [own, rival]
+        assert result.explain().status is AMBIGUOUS
+
+    # Two answers differ, whatever the preference says.
+    apart = exact(*(Match(id=owner) for owner in owners.values()))
+    result = ask(world.base, UNKNOWN, apart, prefer_types=kinds[0])
+    assert result.reasons == (ReasonCode.MATCHER_CONFLICT,)
+    # The text belongs to one owner, and the preference picks the other.
+    text = world.base.entity(owners[kinds[0]]).codes_dict.get("reg")
+    if text is not None:
+        result = ask(world.base, text, exact(named), prefer_types=kinds[1])
+        assert result.reasons == (ReasonCode.MATCHER_CONFLICT,)
+
+
 @pytest.mark.parametrize("routing_mode", ["explicit", "auto"])
 def test_a_country_comes_before_an_agency_named_after_it(routing_mode):
     agency = "org/oecd:agency:CYP:1"
@@ -543,12 +663,29 @@ def test_scope_of_a_matcher():
 # ---------------------------------------------------------------------------
 
 
-def test_min_tier_never_admits_a_suggestion(world):
-    match = Match(id=world.other, score=1)
-    for min_tier in ("fts", "acronym", "exact"):
-        for text in (UNKNOWN, world.typo):
-            result = ask(world.base, text, inexact(match), min_tier=min_tier)
-            assert (result.status, ids(result)) == (NO_MATCH, [])
+def test_min_tier_asks_for_no_suggestion(world):
+    calls, certain = [], []
+    match = Match(id=world.other, score=0.89)
+    selection = [
+        *world.base.capabilities,
+        exact(calls=certain),
+        inexact(match, calls=calls),
+    ]
+    with world.base.variant(capabilities=selection) as resolver:
+        for min_tier in ("fts", "acronym", "exact"):
+            for text in (UNKNOWN, world.typo, world.unclear):
+                result = resolver.resolve(text, min_tier=min_tier)
+                built = world.base.resolve(text, min_tier=min_tier)
+                assert same_decision(result, built)
+                [row] = resolver.bulk(values=[text], min_tier=min_tier).source
+                assert same_decision(row, built)
+                assert row.explain().status is result.explain().status
+        assert calls == []
+        assert [UNKNOWN] in certain
+        # The decision with a suggestion has its own place in the cache.
+        assert resolver.resolve_id(UNKNOWN) == world.other
+        assert resolver.resolve(UNKNOWN, min_tier="fts").status is NO_MATCH
+        assert calls == [[UNKNOWN]]
 
 
 def test_preferences_do_not_settle_a_conflict(world):
@@ -621,6 +758,68 @@ def test_failed_call_is_an_error_and_is_not_cached(world, function, caplog):
         assert len(calls) == 1
         assert resolver.resolve(world.stored[0]).status is AMBIGUOUS
         assert len(calls) == 2
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        lambda text: {text.upper(): []},
+        lambda text: {text: Match(name=text)},
+        lambda text: {text: [text]},
+        lambda text: {text: [Match(name=text, score=0.5)]},
+    ],
+)
+def test_the_log_of_an_invalid_reply_leaves_out_the_texts(world, reply, caplog):
+    secret = "Account 991 of Jane Doe"
+    matcher = Matcher("register", lambda texts: reply(texts[0]), evidence="exact")
+    result = ask(world.base, secret, matcher)
+    assert result.reasons == (ReasonCode.MATCHER_FAILED,)
+    assert "register" in caplog.text
+    assert "991" not in caplog.text
+
+
+def test_errors_and_explanations_name_what_a_matcher_said(world):
+    """An answer outside the loaded data shows up wherever the user looks."""
+    typo = "co/NOPE "
+    selection = [*world.base.capabilities, exact(Match(id=typo))]
+    with world.base.variant(capabilities=selection) as resolver:
+        for text in (UNKNOWN, world.stored[0]):
+            card = resolver.resolve(text).explain()
+            for rendered in (card.as_text(), card.as_markdown(), card.as_json()):
+                assert "register" in rendered
+                assert typo in rendered
+        for call, status in (
+            (lambda: resolver.require_id(UNKNOWN), NO_MATCH),
+            (lambda: resolver.bulk(values=[UNKNOWN], not_found="raise"), NO_MATCH),
+            (lambda: resolver.require_id(world.stored[0]), AMBIGUOUS),
+            (lambda: resolver.resolve_id(world.stored[0]), AMBIGUOUS),
+            (lambda: resolver.resolve(world.stored[0], to="name"), AMBIGUOUS),
+            (lambda: resolver.entity(world.stored[0]), AMBIGUOUS),
+        ):
+            with pytest.raises(ResolutionError) as raised:
+                call()
+            assert raised.value.status is status
+            advice = raised.value.hint or ""
+            assert "register" in advice
+            assert repr(typo) in advice
+            assert "entity_types" not in advice
+
+    selection = [
+        *world.base.capabilities,
+        Matcher("register", _broken, evidence="exact"),
+    ]
+    with world.base.variant(capabilities=selection) as resolver:
+        with pytest.raises(ResolutionError) as raised:
+            resolver.require_id(UNKNOWN)
+        assert "register" in (raised.value.hint or "")
+        assert "register" in resolver.resolve(UNKNOWN).explain().as_text()
+
+    # An ambiguity that no matcher caused keeps its own advice.
+    weak = inexact(Match(id=world.other, score=0.5))
+    with world.base.variant(capabilities=[*world.base.capabilities, weak]) as resolver:
+        with pytest.raises(AmbiguousResolutionError) as raised:
+            resolver.require_id(world.unclear)
+        assert "model" not in (raised.value.hint or "")
 
 
 def test_suggestion_without_a_score_is_a_failure(world):
