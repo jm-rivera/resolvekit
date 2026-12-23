@@ -19,13 +19,7 @@ from typing import Any, override
 from urllib.parse import quote
 
 from resolvekit.core._retrieval_health import record_retrieval_failure
-from resolvekit.core.model import (
-    CodeRecord,
-    EntityRecord,
-    NameRecord,
-    ReasonCode,
-    RelationRecord,
-)
+from resolvekit.core.model import EntityRecord, ReasonCode
 from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
 from resolvekit.core.store._sqlite_pool import SQLitePool
 from resolvekit.core.store.interface import (
@@ -101,6 +95,10 @@ def _empty_suggest_slot(_entity_id: str) -> list[_SuggestDetail | None]:
 
 
 def _empty_entity_slot(_entity_id: str) -> list[EntityRecord | None]:
+    return []
+
+
+def _empty_word_slot(_word: str) -> list[bool]:
     return []
 
 
@@ -280,6 +278,9 @@ class SQLiteEntityStore(EntityStore):
         # The caches below serve only a snapshot, whose rows are known not to change.
         self._suggest_slot = functools.lru_cache(maxsize=_READ_CACHE_SIZE)(
             _empty_suggest_slot
+        )
+        self._word_slot = functools.lru_cache(maxsize=_READ_CACHE_SIZE)(
+            _empty_word_slot
         )
         self._cached_name_owners = functools.lru_cache(maxsize=_READ_CACHE_SIZE)(
             self._read_name_owners
@@ -558,85 +559,9 @@ class SQLiteEntityStore(EntityStore):
     def get_entity(self, entity_id: str) -> EntityRecord | None:
         slot = self._entity_slot(entity_id)
         if not slot:
-            slot.append(self._get_entity_uncached(entity_id))
+            slot.append(self._read_entities([entity_id]).get(entity_id))
         record = slot[0]
         return None if record is None else record._detached()
-
-    def _get_entity_uncached(self, entity_id: str) -> EntityRecord | None:
-        with self._connection() as conn:
-            row = conn.execute(
-                "SELECT * FROM entities WHERE entity_id = ?", (entity_id,)
-            ).fetchone()
-
-            if not row:
-                return None
-
-            name_rows = conn.execute(
-                f"SELECT value, value_norm, name_kind, lang, is_preferred,"
-                f" {self._name_script} AS script FROM names WHERE entity_id = ?",
-                (entity_id,),
-            ).fetchall()
-
-            names = [
-                NameRecord(
-                    value=r["value"],
-                    value_norm=r["value_norm"],
-                    kind=r["name_kind"],
-                    lang=r["lang"],
-                    script=r["script"],
-                    is_preferred=bool(r["is_preferred"]),
-                )
-                for r in name_rows
-            ]
-
-            code_rows = conn.execute(
-                "SELECT * FROM codes WHERE entity_id = ?", (entity_id,)
-            ).fetchall()
-
-            codes = [
-                CodeRecord(
-                    system=r["system"],
-                    value=r["value"],
-                    value_norm=r["value_norm"],
-                )
-                for r in code_rows
-            ]
-
-            select_temporal = f"{self._relation_start} AS valid_from, {self._relation_end} AS valid_until"
-            relation_rows = conn.execute(
-                f"SELECT relation_type, target_id, {select_temporal}"
-                " FROM relations WHERE entity_id = ?",
-                (entity_id,),
-            ).fetchall()
-
-            relations = [
-                RelationRecord(
-                    relation_type=r["relation_type"],
-                    target_id=r["target_id"],
-                    valid_from=r["valid_from"],
-                    valid_until=r["valid_until"],
-                )
-                for r in relation_rows
-            ]
-
-            # Parse attrs_json if present (column absent in older stores).
-            attrs: dict[str, Any] = {}
-            if "attrs_json" in row.keys() and (attrs_json := row["attrs_json"]):  # noqa: SIM118 — sqlite3.Row iterates values, not keys
-                with contextlib.suppress(json.JSONDecodeError):
-                    attrs = json.loads(attrs_json)
-
-            return EntityRecord(
-                entity_id=row["entity_id"],
-                entity_type=row["entity_type"],
-                canonical_name=row["canonical_name"],
-                canonical_name_norm=row["canonical_name_norm"],
-                names=names,
-                codes=codes,
-                relations=relations,
-                valid_from=row["valid_from"],
-                valid_until=row["valid_until"],
-                attributes=attrs,
-            )
 
     @property
     @override
@@ -827,9 +752,8 @@ class SQLiteEntityStore(EntityStore):
             return []
         return [(r["entity_id"], abs(r["score"]), i + 1) for i, r in enumerate(rows)]
 
-    @staticmethod
     def _fulltext_may_match(
-        conn: sqlite3.Connection, query_norm: str, *, prefix: bool = False
+        self, conn: sqlite3.Connection, query_norm: str, *, prefix: bool = False
     ) -> bool:
         """Return False when no name holds every word of *query_norm*.
 
@@ -840,15 +764,45 @@ class SQLiteEntityStore(EntityStore):
         *prefix* lets the last word be the start of a longer one.
         """
         words = query_norm.split()
-        if not all(_ASCII_ALNUM.search(word) for word in words):
+        searchable = [word for word in words if _ASCII_ALNUM.search(word)]
+        # Text that FTS5 cannot parse is not printable. Its search must run, and
+        # report the failure.
+        if self._rows_are_fixed and query_norm.isprintable():
+            complete = searchable
+            if prefix and searchable and searchable[-1] is words[-1]:
+                complete = searchable[:-1]
+            if not all(self._holds_word(conn, word) for word in complete):
+                return False
+            if len(words) == len(complete) == 1:
+                return True
+        if len(searchable) < len(words):
             return True
+        expression = escape_fts5_query_tokens(query_norm) + ("*" if prefix else "")
+        found = self._matches_a_name(conn, expression)
+        return found is None or found
+
+    def _holds_word(self, conn: sqlite3.Connection, word: str) -> bool:
+        """Return whether a name may hold *word*. The rows must be fixed."""
+        if len(word) > _CACHED_VALUE_MAX_LENGTH:
+            return True
+        slot = self._word_slot(word)
+        if not slot:
+            found = self._matches_a_name(conn, escape_fts5_query(word))
+            if found is None:
+                return True
+            slot.append(found)
+        return slot[0]
+
+    @staticmethod
+    def _matches_a_name(conn: sqlite3.Connection, expression: str) -> bool | None:
+        """Return whether a name matches, or None when the search fails."""
         try:
             row = conn.execute(
                 "SELECT 1 FROM names_fts WHERE value_norm MATCH ? LIMIT 1",
-                (escape_fts5_query_tokens(query_norm) + ("*" if prefix else ""),),
+                (expression,),
             ).fetchone()
         except sqlite3.OperationalError:
-            return True  # The ranked search reports the failure.
+            return None  # The ranked search reports the failure.
         return row is not None
 
     def search_fulltext(
@@ -980,81 +934,84 @@ class SQLiteEntityStore(EntityStore):
                     f"SELECT * FROM entities WHERE entity_id IN ({placeholders})",
                     chunk,
                 ).fetchall()
+                if not entity_rows:
+                    continue
 
-                name_rows = conn.execute(
+                # Plain dicts, because pydantic builds a whole record faster than
+                # its parts one by one.
+                names: dict[str, list[dict[str, Any]]] = defaultdict(list)
+                for (
+                    eid,
+                    value,
+                    value_norm,
+                    kind,
+                    lang,
+                    preferred,
+                    script,
+                ) in conn.execute(
                     f"SELECT entity_id, value, value_norm, name_kind, lang,"
-                    f" is_preferred, {self._name_script} AS script"
+                    f" is_preferred, {self._name_script}"
                     f" FROM names WHERE entity_id IN ({placeholders})",
                     chunk,
-                ).fetchall()
+                ):
+                    names[eid].append(
+                        {
+                            "value": value,
+                            "value_norm": value_norm,
+                            "kind": kind,
+                            "lang": lang,
+                            "script": script,
+                            "is_preferred": bool(preferred),
+                        }
+                    )
 
-                code_rows = conn.execute(
-                    f"SELECT * FROM codes WHERE entity_id IN ({placeholders})",
+                codes: dict[str, list[dict[str, Any]]] = defaultdict(list)
+                for eid, system, value, value_norm in conn.execute(
+                    f"SELECT entity_id, system, value, value_norm"
+                    f" FROM codes WHERE entity_id IN ({placeholders})",
                     chunk,
-                ).fetchall()
+                ):
+                    codes[eid].append(
+                        {"system": system, "value": value, "value_norm": value_norm}
+                    )
 
-                rel_temporal = f"{self._relation_start} AS valid_from, {self._relation_end} AS valid_until"
-                relation_rows = conn.execute(
-                    f"SELECT entity_id, relation_type, target_id, {rel_temporal}"
+                relations: dict[str, list[dict[str, Any]]] = defaultdict(list)
+                for eid, relation_type, target_id, start, end in conn.execute(
+                    f"SELECT entity_id, relation_type, target_id,"
+                    f" {self._relation_start}, {self._relation_end}"
                     f" FROM relations WHERE entity_id IN ({placeholders})",
                     chunk,
-                ).fetchall()
-
-                names_by_entity = _group_rows_by_entity(name_rows)
-                codes_by_entity = _group_rows_by_entity(code_rows)
-                relations_by_entity = _group_rows_by_entity(relation_rows)
+                ):
+                    relations[eid].append(
+                        {
+                            "relation_type": relation_type,
+                            "target_id": target_id,
+                            "valid_from": start,
+                            "valid_until": end,
+                        }
+                    )
 
                 for row in entity_rows:
                     eid = row["entity_id"]
-
-                    names = [
-                        NameRecord(
-                            value=r["value"],
-                            value_norm=r["value_norm"],
-                            kind=r["name_kind"],
-                            lang=r["lang"],
-                            script=r["script"],
-                            is_preferred=bool(r["is_preferred"]),
-                        )
-                        for r in names_by_entity.get(eid, [])
-                    ]
-
-                    codes = [
-                        CodeRecord(
-                            system=r["system"],
-                            value=r["value"],
-                            value_norm=r["value_norm"],
-                        )
-                        for r in codes_by_entity.get(eid, [])
-                    ]
-
-                    relations = [
-                        RelationRecord(
-                            relation_type=r["relation_type"],
-                            target_id=r["target_id"],
-                            valid_from=r["valid_from"],
-                            valid_until=r["valid_until"],
-                        )
-                        for r in relations_by_entity.get(eid, [])
-                    ]
-
                     # Parse attrs_json if present (column absent in older stores).
                     attrs: dict[str, Any] = {}
                     if "attrs_json" in row.keys() and (attrs_json := row["attrs_json"]):  # noqa: SIM118 — sqlite3.Row iterates values, not keys
                         with contextlib.suppress(json.JSONDecodeError):
                             attrs = json.loads(attrs_json)
 
-                    result[eid] = EntityRecord(
-                        entity_id=eid,
-                        entity_type=row["entity_type"],
-                        canonical_name=row["canonical_name"],
-                        canonical_name_norm=row["canonical_name_norm"],
-                        names=names,
-                        codes=codes,
-                        relations=relations,
-                        valid_from=row["valid_from"],
-                        valid_until=row["valid_until"],
-                        attributes=attrs,
+                    result[eid] = EntityRecord.model_validate(
+                        {
+                            "entity_id": eid,
+                            "entity_type": row["entity_type"],
+                            "canonical_name": row["canonical_name"],
+                            "canonical_name_norm": row["canonical_name_norm"],
+                            "names": names.get(eid, []),
+                            "codes": codes.get(eid, []),
+                            "relations": relations.get(eid, []),
+                            "valid_from": row["valid_from"],
+                            "valid_until": row["valid_until"],
+                            "attributes": attrs,
+                        }
                     )
 
         return result

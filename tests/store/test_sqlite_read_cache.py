@@ -1,5 +1,6 @@
 """Cached store reads return exactly what the database returns."""
 
+import json
 import random
 import sqlite3
 from collections.abc import Iterator
@@ -9,6 +10,14 @@ from pathlib import Path
 import pytest
 
 import resolvekit
+from resolvekit.core._retrieval_health import retrieval_failures
+from resolvekit.core.model import (
+    CodeRecord,
+    EntityRecord,
+    NameRecord,
+    ReasonCode,
+    RelationRecord,
+)
 from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
 from resolvekit.core.store import sqlite as sqlite_store
 from resolvekit.core.store.sqlite import SQLiteEntityStore
@@ -73,11 +82,47 @@ def test_bundled_databases_are_found() -> None:
     assert _BUNDLED
 
 
-def test_single_and_bulk_reads_agree(bundled: SQLiteEntityStore) -> None:
+def test_records_hold_what_the_tables_hold(bundled: SQLiteEntityStore) -> None:
     ids = sorted(bundled.all_entity_ids())
     records = bundled._read_entities(ids)
-    for entity_id in ids:
-        assert bundled._get_entity_uncached(entity_id) == records[entity_id]
+    with bundled._connection() as conn:
+
+        def rows(columns: str, table: str, entity_id: str) -> list[dict[str, object]]:
+            found = conn.execute(
+                f"SELECT {columns} FROM {table} WHERE entity_id = ?", (entity_id,)
+            )
+            return [dict(row) for row in found]
+
+        for entity_id in random.Random(7).sample(ids, min(len(ids), 200)):
+            [entity] = rows("*", "entities", entity_id)
+            attributes = entity.pop("attrs_json")
+            expected = EntityRecord(
+                **entity,
+                attributes=json.loads(attributes) if attributes else {},
+                names=[
+                    NameRecord(**row)
+                    for row in rows(
+                        "value, value_norm, name_kind AS kind, lang, script,"
+                        " is_preferred",
+                        "names",
+                        entity_id,
+                    )
+                ],
+                codes=[
+                    CodeRecord(**row)
+                    for row in rows("system, value, value_norm", "codes", entity_id)
+                ],
+                relations=[
+                    RelationRecord(**row)
+                    for row in rows(
+                        "relation_type, target_id, valid_from, valid_until",
+                        "relations",
+                        entity_id,
+                    )
+                ],
+            )
+            assert records[entity_id] == expected
+            assert bundled._read_entities([entity_id]) == {entity_id: expected}
 
 
 def test_bulk_reads_keep_database_order(bundled: SQLiteEntityStore) -> None:
@@ -217,6 +262,7 @@ def test_unindexed_entities_keep_storage_order(database: Path) -> None:
 def test_writable_store_sees_new_rows(database: Path) -> None:
     with closing(SQLiteEntityStore(database)) as store:
         assert store.lookup_name_exact("new") == []
+        assert store.search_fulltext("new") == []
         assert store.lookup_code("iso2", "nw") == store.lookup_code_any("nw") == []
         assert store.bulk_get_entities(["a"])["a"].canonical_name == "A"
         with store._connection() as conn:
@@ -224,12 +270,14 @@ def test_writable_store_sees_new_rows(database: Path) -> None:
                 "INSERT INTO names (entity_id, name_kind, value, value_norm)"
                 " VALUES ('a', 'alias', 'New', 'new')"
             )
+            conn.execute("INSERT INTO names_fts(names_fts) VALUES ('rebuild')")
             conn.execute("UPDATE codes SET value_norm = 'nw' WHERE entity_id = 'a'")
             conn.execute(
                 "UPDATE entities SET canonical_name = 'New' WHERE entity_id = 'a'"
             )
             conn.commit()
         assert store.lookup_name_exact("new") == ["a"]
+        assert [hit[0] for hit in store.search_fulltext("new")] == ["a"]
         assert store.lookup_code("iso2", "nw") == ["a"]
         assert store.lookup_code_any("nw") == [("a", "iso2")]
         assert store.bulk_get_entities(["a"])["a"].canonical_name == "New"
@@ -264,6 +312,8 @@ def _search_texts(store: SQLiteEntityStore) -> list[str]:
             " ".join([words[0], other[-1]]),
             " & ".join(words),
             f"{name} zzqx",
+            f"zzqx {name}",
+            f"zzqx & {words[-1]}",
             f"({name}) -",
         ]
     return texts
@@ -289,6 +339,19 @@ def test_fulltext_check_never_hides_a_match(
     monkeypatch.setattr(bundled, "_fulltext_may_match", lambda *_, **__: True)
     for text, found in zip(texts, checked, strict=True):
         assert found == search(text), text
+
+
+def test_unsearchable_text_is_reported_beside_an_unknown_word(
+    bundled: SQLiteEntityStore,
+) -> None:
+    token = retrieval_failures.set(())
+    try:
+        assert bundled.search_fulltext("zzqx") == []
+        assert retrieval_failures.get() == ()
+        assert bundled.search_fulltext("zzqx a\0b") == []
+        assert retrieval_failures.get() == (ReasonCode.STORE_ERROR,)
+    finally:
+        retrieval_failures.reset(token)
 
 
 def test_a_connection_returns_to_the_pool_after_an_error(
