@@ -577,11 +577,14 @@ class Resolver:
         import contextlib
 
         from resolvekit.core.parse.automaton import invalidate as _invalidate_automaton
+        from resolvekit.core.parse.spelling import invalidate as _invalidate_spelling
 
         try:
             for pack_id in self._runner.available_packs:
                 with contextlib.suppress(ValueError, AttributeError):
-                    _invalidate_automaton(self._runner.store_for_domain(pack_id))
+                    store = self._runner.store_for_domain(pack_id)
+                    _invalidate_automaton(store)
+                    _invalidate_spelling(store)
         finally:
             with self._leases:
                 self._runner.close()
@@ -2605,6 +2608,7 @@ class Resolver:
         to: str | list[str] | None = None,
         confidence_threshold: float | None = None,
         include_nil: bool = False,
+        correct_spelling: bool = False,
         timeout: float | None = None,
     ) -> "ParseResult":
         """Extract and link every pack-known entity mention in ``text``.
@@ -2640,6 +2644,11 @@ class Resolver:
             include_nil: When ``True``, below-threshold detected spans are
                 surfaced with ``status=NO_MATCH``; when ``False`` they are
                 dropped (not included in ``entities`` or ``dropped_spans``).
+            correct_spelling: Also find misspelt country names, such as
+                "bangladseh". A word is corrected when it is one edit from a name (two
+                from nine letters), has at least six letters and points to one
+                country. Exact mentions always win. Corrected entities have
+                ``is_spelling_correction=True``. No other entity type is corrected.
             timeout: Soft budget in seconds, checked between packs and spans.
                 Completed spans are kept and ``ParseResult.timed_out`` is set.
                 Individual reads may overrun. ``None`` means no limit, whatever
@@ -2665,6 +2674,7 @@ class Resolver:
             to=to,
             confidence_threshold=confidence_threshold,
             include_nil=include_nil,
+            correct_spelling=correct_spelling,
             timeout=timeout,
         )
         return parsed
@@ -2678,6 +2688,7 @@ class Resolver:
         to: str | list[str] | None,
         confidence_threshold: float | None,
         include_nil: bool,
+        correct_spelling: bool = False,
         timeout: float | None = None,
         bulk: bool = False,
     ) -> tuple["ParseResult", ResolutionContext | None]:
@@ -2703,6 +2714,7 @@ class Resolver:
                     entities=[],
                     dropped_spans=[],
                     _pack_failures=(("parse", (ReasonCode.TIMEOUT,)),),
+                    _correct_spelling=correct_spelling,
                 ), None
             if bulk:
                 from resolvekit.core.api.bulk.native import _capture_input
@@ -2732,6 +2744,7 @@ class Resolver:
                 context=context,
                 confidence_threshold=confidence_threshold,
                 include_nil=include_nil,
+                correct_spelling=correct_spelling,
                 failures=failures,
                 deadline=deadline,
             )
@@ -2739,7 +2752,10 @@ class Resolver:
                 entities, to, runner=self._runner, code_systems=self.code_systems()
             )
             parsed = ParseResult(
-                entities=entities, dropped_spans=dropped, _pack_failures=tuple(failures)
+                entities=entities,
+                dropped_spans=dropped,
+                _pack_failures=tuple(failures),
+                _correct_spelling=correct_spelling,
             )
             return parsed, context
 
@@ -2752,6 +2768,7 @@ class Resolver:
         to: str | list[str] | None = None,
         confidence_threshold: float | None = None,
         include_nil: bool = False,
+        correct_spelling: bool = False,
         timeout: float | None = None,
     ) -> "ParseResult":
         """Parse a column of free-text values into a ragged ParseResult.
@@ -2784,6 +2801,11 @@ class Resolver:
             confidence_threshold: Minimum calibrated confidence.  ``None`` uses
                 each pack's built-in threshold.
             include_nil: Surface detected-but-below-threshold spans when ``True``.
+            correct_spelling: Also find misspelt country names, such as
+                "bangladseh". A word is corrected when it is one edit from a name (two
+                from nine letters), has at least six letters and points to one
+                country. Exact mentions always win. Corrected entities have
+                ``is_spelling_correction=True``. No other entity type is corrected.
             timeout: Soft budget in seconds shared across all rows. Completed
                 spans are kept and ``ParseResult.timed_out`` is set, in which
                 case later rows may be missing. Individual reads may overrun.
@@ -2810,6 +2832,7 @@ class Resolver:
             to=to,
             confidence_threshold=confidence_threshold,
             include_nil=include_nil,
+            correct_spelling=correct_spelling,
             timeout=timeout,
             bulk=True,
         )

@@ -95,7 +95,11 @@ def run_baselines(*, config: BaselineRunConfig = _DEFAULT_CONFIG) -> int:
     from resolvekit import Resolver
 
     logger.info("loading dataset %r", config.dataset)
-    rows = load_parse_dataset(name=config.dataset)
+    # The baselines are compared with the default parse(), which does not try to
+    # find misspelt names.
+    rows = [
+        row for row in load_parse_dataset(name=config.dataset) if not row.tests_spelling
+    ]
     logger.info("loaded %d rows", len(rows))
 
     logger.info("constructing Resolver.auto()")

@@ -3,5 +3,12 @@
   "tool": "resolvekit",
   "min_precision": 0.95,
   "max_p99_ms": 1.2,
-  "note": "Coherence-free Phase-1 parse baseline, pinned 2026-06-05 on Apple M-series (darwin). Measured: precision=1.0, recall=0.8986, f1=0.9466, tp=62, fp=0, fn=7 (50 rows); parse_p99_ms=0.8213ms. Pin formulas: min_precision = round(measured_precision - 0.05, 2) = 0.95; max_p99_ms = round(measured_p99 * 1.5, 1) = 1.2. SCOPE: max_p99_ms is a darwin/local-dev reference ceiling only. CI (ubuntu-latest) runs measure_latency=False, so no latency block is produced; the gate checker warns to stderr and passes on latency (presence-based, non-blocking), while min_precision always blocks. To re-pin after an intentional eval-data or lever change: run with measure_latency=True on darwin, then set min_precision = round(measured_precision - 0.05, 2) and max_p99_ms = round(measured_p99 * 1.5, 1)."
+  "note": "Coherence-free Phase-1 parse baseline, pinned 2026-06-05 on Apple M-series (darwin). Measured: precision=1.0, recall=0.8986, f1=0.9466, tp=62, fp=0, fn=7 (50 rows); parse_p99_ms=0.8213ms. Pin formulas: min_precision = round(measured_precision - 0.05, 2) = 0.95; max_p99_ms = round(measured_p99 * 1.5, 1) = 1.2. SCOPE: max_p99_ms is a darwin/local-dev reference ceiling only. CI (ubuntu-latest) runs measure_latency=False, so no latency block is produced; the gate checker warns to stderr and passes on latency (presence-based, non-blocking), while min_precision always blocks. To re-pin after an intentional eval-data or lever change: run with measure_latency=True on darwin, then set min_precision = round(measured_precision - 0.05, 2) and max_p99_ms = round(measured_p99 * 1.5, 1).",
+  "spelling": {
+    "min_recall": 0.86,
+    "min_precision": 0.92,
+    "misspelt_names": 44,
+    "near_miss_rows": 34,
+    "note": "parse(correct_spelling=True), pinned 2026-12-22 on linux with bundled data. Measured: recall=0.9091 on 44 misspelt names (four known misses: a five-letter name, two edits in a six-letter name, 'Austrlia', which is as close to Austria, and 'Democratic Republc of Congo', where the exact name 'Congo' wins), precision=0.9714 over all rows, no near-miss word linked. Pin formula: round(measured - 0.05, 2). A single linked near-miss word fails the gate. Raise the row counts when adding rows."
+  }
 }

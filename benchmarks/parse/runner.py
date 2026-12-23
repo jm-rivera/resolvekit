@@ -22,6 +22,9 @@ Public surface:
     run_parse_eval(*, resolver, rows) -> ParseEvalReport
         Convenience wrapper — builds a ResolverParseAdapter and delegates
         to run_parse_eval_adapter, then attaches the latency block.
+
+    run_spelling_eval(*, resolver, rows) -> SpellingEvalReport
+        Score ``parse(correct_spelling=True)``.
 """
 
 from __future__ import annotations
@@ -32,7 +35,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from benchmarks.core.metrics import latency_metrics
-from benchmarks.parse.loader import ParseEvalRow
+from benchmarks.parse.loader import MISSPELLING, NEAR_MISS, ParseEvalRow
 from benchmarks.parse.metrics import (
     ParseEvalResult,
     PredSpan,
@@ -92,14 +95,17 @@ class ResolverParseAdapter:
 
     Args:
         resolver: A live :class:`~resolvekit.Resolver` instance.
+        correct_spelling: Passed on to ``parse()``.
     """
 
-    def __init__(self, resolver: Resolver) -> None:
+    def __init__(self, resolver: Resolver, *, correct_spelling: bool = False) -> None:
         self._resolver = resolver
+        self._correct_spelling = correct_spelling
 
     def predict(self, text: str) -> list[PredSpan]:
         """Parse one document and return only resolved spans."""
-        return _entities_to_pred_spans(self._resolver.parse(text).entities)
+        parsed = self._resolver.parse(text, correct_spelling=self._correct_spelling)
+        return _entities_to_pred_spans(parsed.entities)
 
 
 @dataclass(frozen=True)
@@ -361,3 +367,50 @@ def run_parse_eval(
         latency = dataclasses.replace(latency, rss_mb=rss)
 
     return dataclasses.replace(report, latency=latency)
+
+
+@dataclass(frozen=True)
+class SpellingEvalReport:
+    """Scores of ``parse(correct_spelling=True)``.
+
+    Attributes:
+        misspelt:         Metrics on the rows holding misspelt names.
+        linked_near_miss: ``(surface, entity_id)`` of every link in a row whose
+                          words are only close to a name. Each one is an error.
+        near_miss_rows:   Number of such rows.
+        everything:       Metrics on the whole gold set, which shows whether the
+                          option disturbs ordinary text.
+    """
+
+    misspelt: ParseEvalResult
+    linked_near_miss: tuple[tuple[str, str], ...]
+    near_miss_rows: int
+    everything: ParseEvalResult
+
+
+def run_spelling_eval(
+    *, resolver: Resolver, rows: list[ParseEvalRow]
+) -> SpellingEvalReport:
+    """Score the gold set with ``correct_spelling=True``.
+
+    Args:
+        resolver: A live :class:`~resolvekit.Resolver` instance.
+        rows:     All gold rows, including the default-mode ones.
+
+    Returns:
+        :class:`SpellingEvalReport` over the misspelt, near-miss and full sets.
+    """
+    adapter = ResolverParseAdapter(resolver, correct_spelling=True)
+    near_miss = [row for row in rows if row.category == NEAR_MISS]
+    return SpellingEvalReport(
+        misspelt=run_parse_eval_adapter(
+            adapter=adapter, rows=[row for row in rows if row.category == MISSPELLING]
+        ).metrics,
+        linked_near_miss=tuple(
+            (row.text[pred.start : pred.end], str(pred.entity_id))
+            for row in near_miss
+            for pred in adapter.predict(row.text)
+        ),
+        near_miss_rows=len(near_miss),
+        everything=run_parse_eval_adapter(adapter=adapter, rows=rows).metrics,
+    )

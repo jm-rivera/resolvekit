@@ -51,6 +51,7 @@ class _LinkedSpan(NamedTuple):
             where the engine found no candidates at all.
         entity_id: Resolved entity id (``None`` for NIL spans).
         entity_type: Entity type of the resolved entity (``None`` for NIL).
+        is_spelling_correction: True when the surface is a misspelt name.
     """
 
     start: int
@@ -63,6 +64,7 @@ class _LinkedSpan(NamedTuple):
     confidence: float | None
     entity_id: str | None
     entity_type: str | None
+    is_spelling_correction: bool = False
 
 
 def arbitrate_cross_pack(

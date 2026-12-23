@@ -42,7 +42,8 @@ class DroppedSpan(NamedTuple):
         reason: Gate name, or ``"lookup_failed"`` when a timeout or store error
             ended the lookup. Gates are ``"short_input"``, ``"sentinel"``,
             ``"word_boundary"``, ``"below_threshold"``, ``"deny_list"``,
-            ``"code_case_mismatch"``.
+            ``"code_case_mismatch"`` and, with ``correct_spelling=True``,
+            ``"spelling_unconfirmed"``.
     """
 
     surface: str
@@ -71,6 +72,8 @@ class ParsedEntity:
         output: Per-entity ``to=`` pivot value; None when no pivot is requested or
             for NIL spans. Populated by the output-pivot step; default None keeps
             the engine (which has no pivot knowledge) able to construct entities.
+        is_spelling_correction: True when ``surface`` is a misspelt name found by
+            ``correct_spelling=True``. False for every exact match.
     """
 
     surface: str
@@ -84,6 +87,8 @@ class ParsedEntity:
     resolution: ResolutionResult
     row_idx: int | None = None
     output: str | None = None
+    # Left out of the repr, which reads the same whether or not it is asked for.
+    is_spelling_correction: bool = field(default=False, repr=False)
 
 
 @dataclass(slots=True, frozen=True)
@@ -109,6 +114,7 @@ class ParseResult:
     _pack_failures: tuple[tuple[str, tuple[ReasonCode, ...]], ...] = field(
         default=(), repr=False, compare=False
     )
+    _correct_spelling: bool = field(default=False, repr=False, compare=False)
 
     # ------------------------------------------------------------------
     # Diagnostics
@@ -158,7 +164,8 @@ class ParseResult:
         """Return entities as a pandas DataFrame (one row per entity).
 
         Column order: ``[row_idx,] surface, entity_id, entity_type, pack_id,
-        status, confidence, start, end, to``.
+        status, confidence, start, end, to``. A parse with
+        ``correct_spelling=True`` adds ``is_spelling_correction`` at the end.
 
         The ``row_idx`` column is included only when any entity has a non-None
         ``row_idx`` (the ``parse_bulk`` path).  On the single-text ``parse()``
@@ -196,6 +203,8 @@ class ParseResult:
             "end",
             "to",
         ]
+        if self._correct_spelling:
+            columns.append("is_spelling_correction")
 
         records = []
         for e in self.entities:
@@ -211,6 +220,8 @@ class ParseResult:
             row["start"] = e.start
             row["end"] = e.end
             row["to"] = e.output
+            if self._correct_spelling:
+                row["is_spelling_correction"] = e.is_spelling_correction
             records.append(row)
 
         if not records:

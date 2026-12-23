@@ -50,6 +50,22 @@ The mappings and any errors in them are ResolveKit's responsibility.
 - **License:** Creative Commons CC0 1.0 Universal (public domain dedication)
   https://creativecommons.org/publicdomain/zero/1.0/
 
+Wikidata lexemes also supply most of the ordinary words in
+`_data/parse/spelling_exclusions.json`, which `parse(correct_spelling=True)`
+does not correct to a country name.
+
+## Tatoeba
+
+- **Contributes:** some of the words and short phrases in
+  `_data/parse/spelling_exclusions.json`. No sentence is redistributed.
+- **Upstream:** https://tatoeba.org/en/downloads
+- **License:** Creative Commons Attribution 2.0 France (CC BY 2.0 FR)
+  https://creativecommons.org/licenses/by/2.0/fr/
+- **Modifications:** texts of one or a few words within two letters of a country
+  name were extracted, normalized and selected by a language model. No person
+  has checked the selection.
+- **Attribution required:** Tatoeba (https://tatoeba.org) and its contributors.
+
 ## Eurostat
 
 The December 2026 geography repair uses the English names of 112 NUTS codes

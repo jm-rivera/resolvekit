@@ -56,6 +56,7 @@ Each item yielded from a `ParseResult` is a `ParsedEntity`:
 | `confidence` | Calibrated confidence (0–1). |
 | `resolution` | Full `ResolutionResult`; call `.resolution.explain()` to inspect scoring. |
 | `output` | The `to=` pivot value — `None` unless you passed `to=`. |
+| `is_spelling_correction` | `True` for a misspelt name found with [`correct_spelling=True`](#find-misspelt-country-names). |
 
 `row_idx` is also present when the entity comes from `parse_bulk()`, tagging which input row it belongs to.
 
@@ -112,11 +113,11 @@ result.dropped_spans
 # [('and', 'code_case_mismatch'), ('in', 'deny_list')]
 ```
 
-The `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold` (matched but confidence under the abstain floor), `deny_list` (common words suppressed by default), `code_case_mismatch` (code-channel candidate rejected for wrong case), or `lookup_failed` (a timeout or store error ended the lookup).
+The `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold` (matched but confidence under the abstain floor), `deny_list` (common words suppressed by default), `code_case_mismatch` (code-channel candidate rejected for wrong case), `lookup_failed` (a timeout or store error ended the lookup), or `spelling_unconfirmed` (with `correct_spelling=True`, `resolve()` did not lead to the corrected country).
 
 ## NIL spans with `include_nil`
 
-By default, spans detected but below the confidence threshold go to `dropped_spans`, not to the entity list. Set `include_nil=True` to receive them as entities instead. NIL entities have `status == ResolutionStatus.NO_MATCH`, `entity_id` of `None`, and a near-miss `confidence` float.
+By default, spans detected but below the confidence threshold go to `dropped_spans`, not to the entity list. Set `include_nil=True` to receive them as entities instead. NIL entities have `status == ResolutionStatus.NO_MATCH`, `entity_id` of `None`, and a near-miss `confidence` float. A misspelt name below the threshold always goes to `dropped_spans`.
 
 To see what a NIL entity looks like, raise `confidence_threshold` above any span's calibrated score:
 
@@ -145,6 +146,38 @@ list(df.columns)
 ```
 
 `row_idx` is the zero-based index into `values`, so you can join the entity DataFrame back onto the original table.
+
+## Find misspelt country names
+
+`parse()` finds names as they are stored, so it skips "bangladseh". Pass `correct_spelling=True` to `parse()` or `parse_bulk()` to find misspelt country names too:
+
+```python
+import resolvekit as rk
+
+result = rk.parse("gross income in bangladseh and Kenya 2020", correct_spelling=True)
+for e in result:
+    print(e.surface, e.entity_id, e.is_spelling_correction)
+# bangladseh country/BGD True
+# Kenya country/KEN False
+```
+
+`surface`, `start` and `end` describe the text as written. `to_dataframe()` gains an `is_spelling_correction` column, so you can review corrections apart from exact matches.
+
+A word or phrase is corrected under these rules:
+
+- It has at least six letters and is one edit from a country name. With nine letters or more, two edits are allowed. An edit adds, drops or replaces a letter, or swaps two neighbours.
+- It starts with the right letter and has as many words as the name.
+- It is written in Latin, Greek or Cyrillic letters.
+- The closest names all belong to one country. "austrlia" is one edit from both Australia and Austria, so it is left out.
+- It is one phrase. A comma, semicolon, slash, blank line or full stop between two words ends the search, except a full stop after a short word such as "St.".
+- It is not part of a misspelt region name. "Northern Irelnd" is left alone because "Northern Ireland" is a region, provided the regions are loaded.
+- It does not overlap an exact match. In "Republc of Kenya" only "Kenya" is linked, as an exact match.
+- It is not an ordinary word that happens to be close to a name, such as "malaria", "Nigerian" or "Columbia". resolvekit ships a list of these, built from Wikidata's dictionary entries and Tatoeba's sentences.
+
+!!! warning "Expect some wrong links"
+    The list cannot hold every word in every language. A rare surname, place or foreign word one letter from a country name can still link. Names of a country in another language or grammatical case, such as Russian "Австрии", also link and are marked as corrections. Review the corrected rows when a wrong country would matter.
+
+Cities, admin areas and organizations are never corrected, because most words are close to one of their names. The first call with the option builds a small index of country names, and each call takes longer than a plain `parse()`.
 
 ## Limit the entity types
 

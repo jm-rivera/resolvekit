@@ -44,8 +44,12 @@ def main(*, config: RunConfig = _DEFAULT_CONFIG) -> int:
 
     Writes a JSON file with top-level keys ``precision``, ``recall``, ``f1``,
     ``boundary_exact_rate``, ``nil_correct_rate``, ``true_positives``,
-    ``false_positives``, ``false_negatives``, ``row_count``, and optionally
-    a ``latency`` block when ``config.measure_latency`` is True.
+    ``false_positives``, ``false_negatives``, ``row_count``, a ``spelling``
+    block with the scores of ``correct_spelling=True``, and optionally a
+    ``latency`` block when ``config.measure_latency`` is True.
+
+    The top-level scores are those of the default mode, so they leave out the
+    rows that test spelling.
 
     Args:
         config: Run parameters; defaults to the canonical configuration above.
@@ -60,7 +64,7 @@ def main(*, config: RunConfig = _DEFAULT_CONFIG) -> int:
     logger = logging.getLogger(__name__)
 
     from benchmarks.parse.loader import load_parse_dataset
-    from benchmarks.parse.runner import run_parse_eval
+    from benchmarks.parse.runner import run_parse_eval, run_spelling_eval
     from resolvekit import Resolver
 
     logger.info("loading dataset %r", config.dataset)
@@ -73,9 +77,11 @@ def main(*, config: RunConfig = _DEFAULT_CONFIG) -> int:
     logger.info("running parse eval (measure_latency=%s)", config.measure_latency)
     report = run_parse_eval(
         resolver=resolver,
-        rows=rows,
+        rows=[row for row in rows if not row.tests_spelling],
         measure_latency=config.measure_latency,
     )
+
+    spelling = run_spelling_eval(resolver=resolver, rows=rows)
 
     m = report.metrics
 
@@ -90,6 +96,16 @@ def main(*, config: RunConfig = _DEFAULT_CONFIG) -> int:
         "false_negatives": m.false_negatives,
         "row_count": report.row_count,
         "dataset": config.dataset,
+        "spelling": {
+            "recall": spelling.misspelt.recall,
+            "true_positives": spelling.misspelt.true_positives,
+            "false_positives": spelling.misspelt.false_positives,
+            "false_negatives": spelling.misspelt.false_negatives,
+            "boundary_exact_rate": spelling.misspelt.boundary_exact_rate,
+            "near_miss_rows": spelling.near_miss_rows,
+            "linked_near_miss": [list(link) for link in spelling.linked_near_miss],
+            "precision_all_rows": spelling.everything.precision,
+        },
     }
 
     if report.latency is not None:
@@ -118,6 +134,12 @@ def main(*, config: RunConfig = _DEFAULT_CONFIG) -> int:
         f"precision={m.precision:.4f}  recall={m.recall:.4f}  "
         f"f1={m.f1:.4f}  "
         f"tp={m.true_positives}  fp={m.false_positives}  fn={m.false_negatives}"
+    )
+    print(
+        f"correct_spelling: recall={spelling.misspelt.recall:.4f}  "
+        f"precision={spelling.everything.precision:.4f}  "
+        f"linked near-miss words={len(spelling.linked_near_miss)}"
+        f"/{spelling.near_miss_rows} rows"
     )
     return 0
 
