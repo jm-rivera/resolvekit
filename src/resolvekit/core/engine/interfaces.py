@@ -360,6 +360,14 @@ class CandidateSource(ABC):
 
     phase: SourcePhase = SourcePhase.RETRIEVE
 
+    def __init_subclass__(cls, **kwargs: object) -> None:
+        super().__init_subclass__(**kwargs)
+        if "requires_existing_candidates" in vars(cls):
+            raise TypeError(
+                f"{cls.__name__} sets requires_existing_candidates, which is removed; "
+                "set phase = SourcePhase.RERANK for a source that needs candidates"
+            )
+
     def should_skip(self, found: Mapping[str, Sequence[CandidateEvidence]]) -> bool:
         """Whether earlier evidence makes this source unnecessary.
 

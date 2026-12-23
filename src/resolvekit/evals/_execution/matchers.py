@@ -33,17 +33,20 @@ if TYPE_CHECKING:
     from resolvekit.core.model.matcher_answers import RowAnswers
     from resolvekit.evals._execution.custom import EvaluationCase
 
-type _Reply = tuple[Match, ...] | Exception
+type _Replies = dict[str, tuple[Match, ...]]
 
 
 class SharedReplies:
-    """What each ``Matcher`` object replied, kept for both arms of a comparison."""
+    """What each ``Matcher`` object replied, kept for both arms of a comparison.
+
+    A failed call leaves nothing here, so the other arm asks about its texts again.
+    """
 
     def __init__(self) -> None:
         # Holding the matcher keeps its id() from being reused.
-        self._replies: dict[int, tuple[Matcher, dict[str, _Reply]]] = {}
+        self._replies: dict[int, tuple[Matcher, _Replies]] = {}
 
-    def of(self, matcher: Matcher) -> dict[str, _Reply]:
+    def of(self, matcher: Matcher) -> _Replies:
         return self._replies.setdefault(id(matcher), (matcher, {}))[1]
 
 
@@ -52,13 +55,13 @@ class _Meter:
     """Stand in for a matcher's function, to count, time and reuse its calls."""
 
     matcher: Matcher
-    replies: dict[str, _Reply]
+    replies: _Replies
     calls: int = 0
     texts: int = 0
     reused: int = 0
     seconds: float = 0.0
 
-    def ask(self, texts: list[str]) -> dict[str, tuple[Match, ...]]:
+    def ask(self, texts: list[str]) -> _Replies:
         new = [text for text in texts if text not in self.replies]
         self.reused += len(texts) - len(new)
         if new:
@@ -68,18 +71,9 @@ class _Meter:
             try:
                 reply = _checked(self.matcher, new, self.matcher.function(list(new)))
                 self.replies.update(reply)
-            except Exception as error:  # The function is the user's code.
-                self.replies.update(dict.fromkeys(new, error))
             finally:
                 self.seconds += perf_counter() - started
-        found: dict[str, tuple[Match, ...]] = {}
-        for text in texts:
-            reply = self.replies[text]
-            if isinstance(reply, Exception):
-                # The resolver reports a failed call for the whole batch.
-                raise reply
-            found[text] = reply
-        return found
+        return {text: self.replies[text] for text in texts}
 
 
 @dataclass(frozen=True, slots=True)

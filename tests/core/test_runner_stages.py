@@ -187,6 +187,11 @@ class _RecordingSource(CandidateSource):
         return list(self._evidence)
 
 
+def test_a_source_with_the_removed_reranker_flag_is_refused():
+    with pytest.raises(TypeError):
+        type("Old", (_StaticSource,), {"requires_existing_candidates": True})
+
+
 @pytest.fixture(params=[GeoFuzzyRetrievalSource, CustomFuzzyRetrievalSource])
 def recording_fuzzy(request, monkeypatch):
     """Build a bundled fuzzy source that records its runs as "fuzzy_src"."""
