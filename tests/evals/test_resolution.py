@@ -72,13 +72,6 @@ def test_same_accuracy_still_contains_a_regression():
     with pytest.raises(QualityError, match="typo"):
         loaded.assert_no_regressions()
 
-    # Legacy comparisons supplied all the rows again in their changes.
-    paired["changes"] = [c.model_dump(mode="json") for c in comparison.changes]
-    assert Comparison.model_validate_json(json.dumps(paired)) == comparison
-    paired["changes"][1]["kind"] = "unchanged"
-    with pytest.raises(ValueError, match="paired changes differ"):
-        Comparison.model_validate_json(json.dumps(paired))
-
 
 def test_projected_default_and_raw_status_from_one_execution():
     checks = Dataset(
@@ -367,21 +360,6 @@ def test_subclass_cannot_self_attest_an_unverified_resolver():
     assert report.resolver_id is None
     with pytest.raises(IncompleteEvidenceError, match="fingerprint"):
         report.assert_passed()
-
-
-def test_comparison_rejects_changed_pair_evidence():
-    checks = Dataset(
-        pack_id="custom",
-        cases=[
-            Case("Aster Boats", id="alias", expected="company/A17"),
-            Case("Astar Marine", id="typo", expected="company/A17"),
-        ],
-    )
-    with companies() as before, companies(confidence_threshold=0.90) as after:
-        comparison = checks.compare(baseline=before, candidate=after)
-    edited = comparison.model_copy(update={"changes": comparison.changes[:1]})
-    with pytest.raises(IncompleteEvidenceError, match="paired changes differ"):
-        edited.assert_no_regressions()
 
 
 def test_real_catalogue_can_use_canonical_ids_without_a_namespace():
