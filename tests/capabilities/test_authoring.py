@@ -1,25 +1,19 @@
-"""Pure capability composition and typed Custom source contributions."""
+"""Typed Custom source contributions."""
 
 from contextlib import ExitStack, contextmanager
-from dataclasses import dataclass
 
 import pytest
 
 from resolvekit import Resolver
 from resolvekit.capabilities import (
-    Capability,
-    CompositeCapability,
-    ConfidenceThreshold,
     DefaultMatching,
     ExactMatching,
     ForDomain,
-    FullTextSearch,
     SourceCapability,
 )
 from resolvekit.capabilities._compiler import (
     DomainAvailability,
     compile_capabilities,
-    freeze_capabilities,
 )
 from resolvekit.capabilities._wire import (
     bind_capabilities,
@@ -42,69 +36,6 @@ _CUSTOM = {
         fts="available", code_systems=frozenset({"reg"}), code_systems_complete=True
     )
 }
-
-
-@dataclass(frozen=True)
-class CompanyMatching(CompositeCapability):
-    threshold: float
-
-    def expand(self) -> tuple[Capability, ...]:
-        return ExactMatching(), FullTextSearch(), ConfidenceThreshold(self.threshold)
-
-
-def test_composite_provenance_and_canonical_execution():
-    recipe = (CompanyMatching(0.9),)
-    expanded = CompanyMatching(0.9).expand()
-    compiled = compile_capabilities(recipe, _CUSTOM)
-    assert compiled.identity == compile_capabilities(expanded, _CUSTOM).identity
-    assert compiled.profile.for_domain("custom").threshold_declaration == (
-        "capabilities[0] → CompanyMatching[2] → ConfidenceThreshold"
-    )
-    assert decode_capabilities(encode_capabilities(recipe)) == expanded
-    with pytest.raises(
-        ValueError, match=r"'custom'.*0.9.*CompanyMatching.*0.8.*capabilities\[1\]"
-    ):
-        compile_capabilities((*recipe, ConfidenceThreshold(0.8)), _CUSTOM)
-
-
-def test_a_frozen_recipe_does_not_expand_application_code_again():
-    class MutableRecipe(CompositeCapability):
-        threshold = 0.9
-
-        def expand(self) -> tuple[Capability, ...]:
-            return ExactMatching(), ConfidenceThreshold(self.threshold)
-
-    composite = MutableRecipe()
-    captured = freeze_capabilities([composite])
-    composite.threshold = 0.7
-    assert compile_capabilities(captured, _CUSTOM).plans["custom"].threshold == 0.9
-
-
-def test_composite_cycles_and_fresh_recursion_are_bounded():
-    class Recursive(CompositeCapability):
-        def expand(self):
-            return (self,)
-
-    class FreshRecursive(CompositeCapability):
-        def expand(self):
-            return (FreshRecursive(),)
-
-    with pytest.raises(ValueError, match=r"Cycle in capability expansion.*Recursive"):
-        freeze_capabilities([Recursive()])
-    with pytest.raises(ValueError, match=r"expansion limit exceeded.*FreshRecursive"):
-        freeze_capabilities([FreshRecursive()])
-
-
-def test_composite_may_reappear_across_disjoint_scopes():
-    recipe = CompanyMatching(0.9)
-    domains = {**_CUSTOM, "org": DomainAvailability(fts="available")}
-    selected = (ForDomain("custom", [recipe]), ForDomain("org", [recipe]))
-    compiled = compile_capabilities(selected, domains)
-    assert compiled.plans["custom"].threshold == compiled.plans["org"].threshold == 0.9
-    assert decode_capabilities(encode_capabilities(selected)) == (
-        ForDomain("custom", recipe.expand()),
-        ForDomain("org", recipe.expand()),
-    )
 
 
 class RegistrationPrefix(CandidateSource):

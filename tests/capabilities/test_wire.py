@@ -7,7 +7,6 @@ from pydantic import ValidationError
 
 from resolvekit import ResolverSpec
 from resolvekit.capabilities import (
-    CompositeCapability,
     ExactMatching,
     ForDomain,
     SourceCapability,
@@ -99,19 +98,3 @@ def test_python_and_serialized_sources_share_field_constraints():
 def test_non_json_parameter_in_a_source_reports_its_declaration():
     with pytest.raises(ValueError, match=r"capabilities\[1\].*finite JSON"):
         decode_capabilities([_EXACT, _SOURCE | {"parameters": {"x": float("inf")}}])
-
-
-def test_serialization_and_revalidation_reuse_a_frozen_composite():
-    calls = []
-
-    class CompanyMatching(CompositeCapability):
-        def expand(self):
-            calls.append(self)
-            return (ExactMatching(),)
-
-    match = CompanyMatching()
-    spec = ResolverSpec(source="auto", capabilities=[ForDomain("custom", [match])])
-    revalidated = ResolverSpec.model_validate(spec)
-    assert revalidated.capabilities is spec.capabilities
-    assert revalidated.model_dump(mode="json")["capabilities"] == [_SCOPE]
-    assert calls == [match]

@@ -16,16 +16,12 @@ from pydantic import (
 
 from resolvekit.capabilities._declarations import (
     Capability,
-    CompositeCapability,
     ConfidenceThreshold,
     DefaultMatching,
     ExactMatching,
     ForDomain,
     FullTextSearch,
     FuzzyMatching,
-    _copy_selection,
-    _ExpandedComposite,
-    _FrozenCapabilities,
     freeze_capabilities,
 )
 from resolvekit.capabilities._source import (
@@ -59,16 +55,10 @@ def encode_capabilities(
 def _encode_array(
     capabilities: tuple[Capability, ...], path: str, *, scoped: bool = False
 ) -> list[dict[str, object]]:
-    entries = []
-    for index, declaration in enumerate(capabilities):
-        entry_path = f"{path}[{index}]"
-        if isinstance(declaration, CompositeCapability):
-            entries.extend(
-                _encode_array(declaration.expand(), entry_path, scoped=scoped)
-            )
-        else:
-            entries.append(_encode(declaration, entry_path, scoped=scoped))
-    return entries
+    return [
+        _encode(declaration, f"{path}[{index}]", scoped=scoped)
+        for index, declaration in enumerate(capabilities)
+    ]
 
 
 def _encode(
@@ -198,7 +188,7 @@ def bind_capabilities(
 ) -> tuple[Capability, ...]:
     """Resolve wire descriptors against explicit bindings without running factories."""
     available = {}
-    for binding in _copy_selection(bindings, "extensions"):
+    for binding in freeze_capabilities(bindings, "extensions"):
         if not isinstance(binding, SourceCapability):
             raise TypeError("Source bindings must be SourceCapability objects")
         if binding.id in available:
@@ -212,10 +202,6 @@ def bind_capabilities(
             return ForDomain(
                 declaration.domain,
                 tuple(bind(child) for child in declaration.capabilities),
-            )
-        if isinstance(declaration, _ExpandedComposite):
-            return _ExpandedComposite(
-                declaration.label, tuple(bind(child) for child in declaration.expand())
             )
         if isinstance(declaration, _SourceDescriptor):
             binding = available.get(declaration.id)
@@ -231,7 +217,7 @@ def bind_capabilities(
             return binding
         return declaration
 
-    bound = _FrozenCapabilities(
+    bound = tuple(
         bind(declaration) for declaration in freeze_capabilities(capabilities)
     )
     unused = available.keys() - used

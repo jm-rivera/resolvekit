@@ -10,14 +10,12 @@ from typing import TYPE_CHECKING, cast
 
 from resolvekit.capabilities._declarations import (
     Capability,
-    CompositeCapability,
     ConfidenceThreshold,
     DefaultMatching,
     ExactMatching,
     ForDomain,
     FullTextSearch,
     FuzzyMatching,
-    capability_label,
     freeze_capabilities,
 )
 from resolvekit.capabilities._profile import (
@@ -177,7 +175,7 @@ def _locate_capabilities(
         selection: tuple[Capability, ...], parent: str, domain: str | None
     ) -> None:
         for index, declaration in enumerate(selection):
-            path = f"{parent}[{index}] → {capability_label(declaration)}"
+            path = f"{parent}[{index}] → {type(declaration).__name__}"
             if isinstance(declaration, ForDomain):
                 path = f"{path}({declaration.domain!r})"
                 if domain is not None:
@@ -195,8 +193,6 @@ def _locate_capabilities(
                 )
                 if len(located) == before:
                     raise ValueError(f"Empty domain scope at {path}")
-            elif isinstance(declaration, CompositeCapability):
-                visit(declaration.expand(), path, domain)
             else:
                 located.append(_Located(declaration, path, domain))
 
