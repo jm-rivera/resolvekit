@@ -10,10 +10,12 @@ The public surface lives at :func:`resolvekit.bulk` (convenience layer) and
 
 from __future__ import annotations
 
+import math
 import time
 import warnings
 import weakref
-from typing import Any, cast
+from collections.abc import Callable, Hashable
+from typing import TYPE_CHECKING, Any, cast
 
 from resolvekit.core.api.bulk.native import (
     _assemble_native,
@@ -54,6 +56,12 @@ from resolvekit.core.model.entity_attributes import (
 )
 from resolvekit.core.model.result import ReasonCode
 from resolvekit.core.util.lookup_input import coerce_lookup_input
+
+if TYPE_CHECKING:
+    from resolvekit.core.model.matcher_answers import RowAnswers
+
+# Resolver._ask_matchers, passed only when the resolver has custom matchers.
+type _AskMatchers = Callable[[list[tuple[str, Any, Any]]], list[RowAnswers | None]]
 
 
 def _validate_row_policies(
@@ -268,6 +276,35 @@ def _crosswalk_results(
     return results
 
 
+def _ask_ahead(
+    ask: _AskMatchers,
+    items: list[Any],
+    *,
+    domains: frozenset[str] | None,
+    reviewed: dict[str, ResolutionResult],
+    row_context: Callable[[int], tuple[Any, Any]] | None,
+    fixed_context: Any,
+) -> dict[Hashable, RowAnswers | None]:
+    """Ask the custom matchers about every distinct row, keyed as in the row loop.
+
+    A row that cannot be prepared is left out. The row loop reports its error.
+    """
+    rows: dict[Hashable, tuple[str, Any, Any]] = {}
+    for index, item in enumerate(items):
+        try:
+            text = coerce_lookup_input(item)
+            if text is None or text in reviewed:
+                continue
+            if row_context is None:
+                rows.setdefault(text, (text, fixed_context, domains))
+            else:
+                context, context_key = row_context(index)
+                rows.setdefault((text, context_key), (text, context, domains))
+        except Exception:
+            continue
+    return dict(zip(rows, ask(list(rows.values())), strict=True))
+
+
 def _resolve_rows(
     *,
     resolver: Any,
@@ -279,6 +316,7 @@ def _resolve_rows(
     include_entity: bool,
     on_error: str,
     crosswalk: Crosswalk | None,
+    ask_matchers: _AskMatchers | None = None,
     policy: MatchPolicy | None = None,
 ) -> tuple[list[ResolutionResult], list[Any], list[int | None], ResolutionResult]:
     ref = weakref.ref(resolver)
@@ -289,13 +327,51 @@ def _resolve_rows(
     fixed_context, country_name = (
         _prepare_context(context) if columns is None else (None, None)
     )
-    if country_name is not None and timeout is None:
+    if country_name is not None and (timeout is None or ask_matchers is not None):
         assert fixed_context is not None
-        fixed_context = _with_resolved_country(fixed_context, country_name, resolver)
+        fixed_context = _with_resolved_country(
+            fixed_context,
+            country_name,
+            resolver,
+            # The matchers need the context before any row has a time budget.
+            None if timeout is None else math.inf,
+        )
         country_name = None
     typed_contexts: dict[Any, tuple[Any, Any]] = {}
     reviewed = (
         _crosswalk_results(items, crosswalk, resolver) if crosswalk is not None else {}
+    )
+
+    def typed_context(row_index: int, deadline: float | None) -> tuple[Any, Any]:
+        assert columns is not None
+        # The fixed hints and column order apply to all rows in the batch.
+        signature = tuple(_typed_key(values[row_index]) for values in columns.values())
+        if signature not in typed_contexts:
+            raw_context = context | {
+                field: values[row_index] for field, values in columns.items()
+            }
+            validated = coerce_context(
+                raw_context, resolver=resolver, deadline=deadline
+            )
+            check_deadline(deadline)
+            validated_key = validated._cache_key() if validated is not None else ()
+            typed_contexts[signature] = (validated, validated_key)
+        return typed_contexts[signature]
+
+    # Time in a matcher is not charged to a row, so it ends before the first one.
+    asked = (
+        _ask_ahead(
+            ask_matchers,
+            items,
+            domains=domains,
+            reviewed=reviewed,
+            row_context=None
+            if columns is None
+            else lambda index: typed_context(index, math.inf),
+            fixed_context=fixed_context,
+        )
+        if ask_matchers is not None
+        else {}
     )
     seen: dict[str | tuple[str, Any], int] = {}
     results: list[ResolutionResult] = []
@@ -328,23 +404,7 @@ def _resolve_rows(
             row_context = fixed_context
             key = text
             if columns is not None:
-                # The fixed hints and column order apply to all rows in the batch.
-                signature = tuple(
-                    _typed_key(values[row_index]) for values in columns.values()
-                )
-                if signature not in typed_contexts:
-                    raw_context = context | {
-                        field: values[row_index] for field, values in columns.items()
-                    }
-                    validated = coerce_context(
-                        raw_context, resolver=resolver, deadline=deadline
-                    )
-                    check_deadline(deadline)
-                    validated_key = (
-                        validated._cache_key() if validated is not None else ()
-                    )
-                    typed_contexts[signature] = (validated, validated_key)
-                row_context, context_key = typed_contexts[signature]
+                row_context, context_key = typed_context(row_index, deadline)
                 key = (text, context_key)
             in_scope = country_name is None
             review_result = reviewed.get(text) if reviewed else None
@@ -380,8 +440,11 @@ def _resolve_rows(
                     _self_ref=ref,
                     records=records,
                     **options,
+                    **({"matcher_answers": asked.get(key)} if asked else {}),
                 )
         except Exception as exc:
+            if ask_matchers is not None and isinstance(exc, UnknownCodeSystemError):
+                raise  # The matcher names a code system that no domain has.
             if (resolving_fixed_country or on_error == "raise") and not isinstance(
                 exc, TimeoutError
             ):
@@ -512,6 +575,7 @@ def _bulk_dispatch(
     output_spec: OutputSpec | None = None,
     on_missing: str = "auto",
     crosswalk: Crosswalk | None = None,
+    ask_matchers: _AskMatchers | None = None,
     policy: MatchPolicy | None = None,
 ) -> Any:
     """Core implementation shared by ``Resolver.bulk()`` and ``resolvekit.bulk()``.
@@ -539,6 +603,8 @@ def _bulk_dispatch(
         crosswalk: Optional :class:`~resolvekit.core.model.crosswalk.Crosswalk`
             mapping.  Matched values bypass code-detection and name resolution
             entirely; IGNORE entries map unconditionally to ``None``.
+        ask_matchers: Asks the resolver's custom matchers about many rows. ``None``
+            when it has none, or when ``from_system`` is set.
         policy: The call's ``min_tier`` and type preference.  Applied to every
             row the resolver decides, before the ``on_ambiguous`` policy.
     """
@@ -595,6 +661,7 @@ def _bulk_dispatch(
         include_entity=include_entity_for_call,
         on_error=on_error,
         crosswalk=crosswalk,
+        ask_matchers=ask_matchers,
         policy=policy,
     )
     out_values, out_source = _assemble_output(

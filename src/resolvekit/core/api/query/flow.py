@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from resolvekit.core.engine.interfaces import _TIMEOUT_RESULT
+from resolvekit.core.engine.interfaces import _TIMEOUT_RESULT, PipelineResult
 from resolvekit.core.errors import UnknownCodeSystemError
 from resolvekit.core.explain.helpers import emit_pipeline_error
 from resolvekit.core.linking.exact_code import check_deadline
@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from resolvekit.core.api.query.codes import CodeLookup
     from resolvekit.core.api.query.matchers import MatcherStep
     from resolvekit.core.api.query.prepare import QueryPreparer
-    from resolvekit.core.engine.interfaces import PipelineResult, ResolverBackend
+    from resolvekit.core.engine.interfaces import ResolverBackend
     from resolvekit.core.explain import TraceSink
     from resolvekit.core.model import Query
     from resolvekit.core.model.matcher_answers import RowAnswers
@@ -77,11 +77,32 @@ class ResolveFlow:
         id_only: bool = False,
         use_matchers: bool = True,
         matcher_answers: RowAnswers | None = None,
+        built: ResolutionResult | None = None,
     ) -> ResolutionResult:
         """Resolve a row before hydration, reusing eligible decisions.
 
-        *matcher_answers* replays earlier answers instead of asking again.
+        *matcher_answers* gives the answers of a batch, or replays earlier ones,
+        instead of asking again. *built* is an earlier decision to combine them
+        with, instead of matching again.
         """
+        if (
+            matcher_answers is not None
+            and matcher_answers.decide_nothing
+            and on_detailed is None
+        ):
+            # The built-in decision stands, so it can come from the cache. The
+            # answers stay with this copy, for its explanation.
+            result = self.decide(
+                text,
+                normalized_domain=normalized_domain,
+                context=context,
+                from_system=from_system,
+                deadline=deadline,
+                id_only=id_only,
+                use_matchers=False,
+            )
+            result._matcher_answers = matcher_answers
+            return result
         matchers = self.matchers if use_matchers and from_system is None else None
 
         def run() -> ResolutionResult:
@@ -103,6 +124,7 @@ class ResolveFlow:
                     on_detailed=on_detailed,
                     trace_sink=trace_sink,
                     answers=matcher_answers,
+                    built=built,
                 )
             return self._resolve_text(
                 text,
@@ -113,10 +135,11 @@ class ResolveFlow:
                 trace_sink=trace_sink,
             )
 
-        # Per-call detail capture requires a fresh decision.
+        # Detail capture and answers from a batch require a fresh decision.
         if (
             self._cache is not None
             and on_detailed is None
+            and matcher_answers is None
             and len(text) <= self._max_query_length
         ):
             return self._cache.get_or_call(
@@ -142,6 +165,7 @@ class ResolveFlow:
         on_detailed: Callable[[Query, PipelineResult], None] | None,
         trace_sink: TraceSink | None,
         answers: RowAnswers | None,
+        built: ResolutionResult | None,
     ) -> ResolutionResult:
         """Ask the custom matchers, run the built-in matching and combine both."""
         from resolvekit.core.util.normalization import NormalizationError
@@ -157,16 +181,21 @@ class ResolveFlow:
         trace = trace_sink if trace_sink is not None else matchers.trace_sink
         try:
             if answers is None:
-                (answers,) = matchers.ask([row], deadline=deadline)
+                (answers,) = matchers.ask([row], deadline=deadline, trace=trace)
             if answers.failed is not None:
                 result = _error(ReasonCode.MATCHER_FAILED)
+            elif answers.unreadable:
+                result = _error(ReasonCode.INTERNAL_ERROR)
             else:
-                details = self._runner.resolve_detailed(
-                    query, ctx, deadline=deadline, trace_sink=trace_sink
-                )
-                # The group preference belongs to the built-in result. It must
-                # not settle a conflict between that result and a matcher.
-                details.result = self._prefer_group(details.result)
+                if built is not None:
+                    details = PipelineResult(result=built)
+                else:
+                    details = self._runner.resolve_detailed(
+                        query, ctx, deadline=deadline, trace_sink=trace_sink
+                    )
+                    # The group preference belongs to the built-in result. It must
+                    # not settle a conflict between that result and a matcher.
+                    details.result = self._prefer_group(details.result)
                 details = matchers.settle(row, answers, details, trace=trace)
                 check_deadline(deadline)
                 if on_detailed is not None:
