@@ -37,7 +37,6 @@ from resolvekit.capabilities import (
     ConfidenceThreshold,
     DefaultMatching,
     ResolverProfile,
-    SourceCapability,
 )
 from resolvekit.capabilities._compiler import CompiledCapabilities, freeze_capabilities
 from resolvekit.core._retrieval_health import retrieval_failures
@@ -1059,14 +1058,12 @@ class Resolver:
         cls,
         path: str | Path,
         *,
-        extensions: Sequence[SourceCapability] | None = None,
         strict: bool = False,
     ) -> "Resolver":
         """Open an exported, verified catalogue locally without discovery.
 
         Args:
             path: Directory written by ``Snapshot.export()``.
-            extensions: Trusted source bindings the bundle declares.
             strict: Refuse a bundle exported from a different runtime. By
                 default, a ``UserWarning`` lists what differs: Python, SQLite,
                 dependency or package versions, or code the bundle uses.
@@ -1077,7 +1074,7 @@ class Resolver:
         """
         from resolvekit.core.catalogue import open_bundle
 
-        return open_bundle(cls, path, extensions=extensions, strict=strict)
+        return open_bundle(cls, path, strict=strict)
 
     @classmethod
     def from_spec(
@@ -1085,7 +1082,6 @@ class Resolver:
         spec: ResolverSpec | Mapping[str, object],
         *,
         inputs: Mapping[str, object] | None = None,
-        extensions: Sequence[SourceCapability] | None = None,
         trace: bool | TraceSink | None = None,
         normalizer: TextNormalizer | None = None,
         sqlite_tuning: SQLiteTuning | None = None,
@@ -1094,7 +1090,6 @@ class Resolver:
         """Open a resolver from validated configuration or a mapping.
 
         ``inputs`` supplies named tables for a record source or ordered overlays.
-        ``extensions`` supplies trusted source bindings for serialized declarations.
         ``trace`` overrides the spec's trace setting when supplied. Pass a
         custom ``normalizer``, ``sqlite_tuning``, or ``sentinel_blocklist``
         here and use ``sentinel_blocklist=None`` to disable the default blocklist.
@@ -1107,11 +1102,6 @@ class Resolver:
                 ``augment()`` for each layer instead.
         """
         spec = ResolverSpec.model_validate(spec)
-        from resolvekit.capabilities._wire import bind_capabilities
-
-        selection = bind_capabilities(
-            spec.capabilities or (), extensions if extensions is not None else ()
-        )
         options = OpenOptions(
             routing_mode=spec.routing_mode,
             trace=spec.trace if trace is None else trace,
@@ -1124,7 +1114,7 @@ class Resolver:
             default_to=spec.default_to,
             on_missing=spec.on_missing,
             warm=spec.warm,
-            capabilities=selection if spec.capabilities is not None else None,
+            capabilities=spec.capabilities,
         )
 
         def open_base(load_options: _ResolverLoadOptions) -> Resolver:

@@ -10,13 +10,11 @@ from resolvekit.capabilities import (
     ConfidenceThreshold,
     DefaultMatching,
     ExactMatching,
-    SourceCapability,
 )
 from resolvekit.core import overlay_loader
 from resolvekit.core.byod import build
 from resolvekit.core.byod.builder import GenericDataPackBuilder
 from resolvekit.core.errors import UnknownOutputError
-from resolvekit.extensions import CandidateSource
 from resolvekit.specs import Overlay, RecordSource
 
 
@@ -192,29 +190,6 @@ def test_nullable_id_and_scalar_date_agree_between_cached_and_private_builds(
     assert identities.count(identities[0]) == 3
 
 
-class _Registrations(CandidateSource):
-    @property
-    def name(self):
-        return "registrations"
-
-    def supports(self, domain_pack_id):
-        return domain_pack_id == "custom"
-
-    def generate(self, ctx):
-        return []
-
-
-def _source(factory=_Registrations):
-    return SourceCapability(
-        id="registrations",
-        version="1",
-        domain="custom",
-        provides="exact_code",
-        requires_code_system="reg",
-        factory=factory,
-    )
-
-
 @pytest.mark.parametrize("visible", [False, True])
 def test_restricted_overlay_vocabulary_matches_visibility(tmp_path, visible):
     with GenericDataPackBuilder(tmp_path / "overlay") as writer:
@@ -252,7 +227,7 @@ def test_restricted_overlay_vocabulary_matches_visibility(tmp_path, visible):
         if visible:
             with Resolver.from_datapacks(
                 datapack_paths=paths,
-                capabilities=[ExactMatching(), _source()],
+                capabilities=[ExactMatching()],
                 default_to="reg",
                 warm=False,
             ) as resolver:
@@ -261,12 +236,6 @@ def test_restricted_overlay_vocabulary_matches_visibility(tmp_path, visible):
             with pytest.raises(UnknownOutputError):
                 Resolver.from_datapacks(
                     datapack_paths=paths, default_to="reg", warm=False
-                )
-            with pytest.raises(ValueError, match="requires code system 'reg'"):
-                Resolver.from_datapacks(
-                    datapack_paths=paths,
-                    capabilities=[ExactMatching(), _source()],
-                    warm=False,
                 )
 
 
@@ -294,10 +263,6 @@ def test_recipe_with_overlays_rejects_an_overridden_method(source, method):
 def test_recipe_overlays_keep_a_subclass_and_its_settings():
     calls = []
 
-    def factory():
-        calls.append("source")
-        return _Registrations()
-
     class LocalResolver(Resolver):
         def __init__(self, *args, **kwargs):
             super().__init__(*args, **kwargs)
@@ -311,7 +276,7 @@ def test_recipe_overlays_keep_a_subclass_and_its_settings():
         records=RecordSource("base", name="name", cache=False),
         overlays=[Overlay("layer", link_on=["name"], add_codes=["reg"], cache=False)],
         default_to="reg",
-        capabilities=[ExactMatching(), _source(factory)],
+        capabilities=[ExactMatching()],
     )
     with LocalResolver.from_spec(
         spec,
@@ -323,7 +288,7 @@ def test_recipe_overlays_keep_a_subclass_and_its_settings():
         assert isinstance(resolver, LocalResolver)
         assert resolver.tenant == "x"
         assert resolver.resolve("Lunar") == "L17"
-        assert calls == ["source", "warm"]
+        assert calls == ["warm"]
     assert all(not Path(pack.load_path).exists() for pack in resolver._selection.packs)
 
 

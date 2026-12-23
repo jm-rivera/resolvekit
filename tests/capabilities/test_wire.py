@@ -6,24 +6,9 @@ import pytest
 from pydantic import ValidationError
 
 from resolvekit import ResolverSpec
-from resolvekit.capabilities import (
-    ExactMatching,
-    ForDomain,
-    SourceCapability,
-)
+from resolvekit.capabilities import ExactMatching, ForDomain
 from resolvekit.capabilities._wire import decode_capabilities
 
-_SOURCE = {
-    "type": "source",
-    "version": 1,
-    "id": "warehouse.reg",
-    "source_version": "v1",
-    "domain": "custom",
-    "provides": "exact_code",
-    "requires_code_system": "reg",
-    "implementation": "rev 2",
-    "parameters": {"options": [True, None, 2]},
-}
 _EXACT = {"type": "exact_matching", "version": 1}
 _SCOPE = {
     "type": "for_domain",
@@ -36,21 +21,13 @@ _SCOPE = {
 @pytest.mark.parametrize(
     ("declaration", "valid"),
     [
-        (_SOURCE, True),
-        (_SOURCE | {"implementation": None}, True),
-        (_SOURCE | {"implementation": ""}, False),
-        (_SOURCE | {"implementation": "rev 2\n"}, False),
-        (_SOURCE | {"id": "warehouse.reg\n"}, False),
-        (_SOURCE | {"implementation": " rev 2"}, False),
-        (_SOURCE | {"source_version": "v1 "}, False),
-        (_SOURCE | {"requires_code_system": "reg "}, False),
-        (_SOURCE | {"domain": " custom"}, False),
-        (_SOURCE | {"parameters": None}, False),
-        (_SOURCE | {"factory": "example"}, False),
         (_SCOPE, True),
-        (_SCOPE | {"capabilities": [_SOURCE]}, True),
         (_SCOPE | {"capabilities": [_SCOPE]}, False),
         (_SCOPE | {"capabilities": []}, False),
+        # Python counts this control character as blank, but Pydantic's regex does not.
+        (_SCOPE | {"domain": "\x1c"}, False),
+        (_SCOPE | {"capabilities": [{"type": "unknown", "version": 1}]}, False),
+        ({"type": "unknown", "version": 1}, False),
         (_EXACT | {"version": True}, False),
         ({"type": "confidence_threshold", "version": 1, "value": False}, False),
     ],
@@ -80,21 +57,3 @@ def test_python_wire_tuples_follow_the_same_ordered_sequence_rules():
         {"version": 1, "source": "auto", "capabilities": (scoped,)}
     )
     assert spec.capabilities == (ForDomain("custom", [ExactMatching()]),)
-
-
-def test_python_and_serialized_sources_share_field_constraints():
-    with pytest.raises(ValueError, match="implementation"):
-        SourceCapability(
-            id="warehouse.reg",
-            version="v1",
-            domain="custom",
-            provides="exact_code",
-            requires_code_system="reg",
-            implementation=" rev 2",
-            factory=lambda: None,
-        )
-
-
-def test_non_json_parameter_in_a_source_reports_its_declaration():
-    with pytest.raises(ValueError, match=r"capabilities\[1\].*finite JSON"):
-        decode_capabilities([_EXACT, _SOURCE | {"parameters": {"x": float("inf")}}])

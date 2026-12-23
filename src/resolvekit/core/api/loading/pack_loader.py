@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Sequence
-from contextlib import ExitStack
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
@@ -278,7 +277,6 @@ def _create_pack_instances(
     compiled: CompiledCapabilities | None = None,
     apply_threshold: bool = True,
     artifacts: list[ArtifactUse] | None = None,
-    source_cleanup: ExitStack | None = None,
 ) -> tuple[
     dict[str, DomainPack], dict[str, NormalizationProfile], dict[str, Normalizer]
 ]:
@@ -297,10 +295,7 @@ def _create_pack_instances(
             used: list[ArtifactUse] = []
             paths = _builtin_paths(pack_factory, domain, plan, used)
             with observe_artifacts(used):
-                if plan.sources:
-                    pack = pack_factory(plan=plan, cleanup=source_cleanup, **paths)
-                else:
-                    pack = pack_factory(plan=plan, **paths)
+                pack = pack_factory(plan=plan, **paths)
             if artifacts is not None:
                 artifacts.extend(used)
         else:

@@ -19,7 +19,7 @@ resolver.close()
 
 The same keyword works when you bring your own records. A context manager is optional. When you manage the lifetime yourself, close the resolver after the last lookup.
 
-`close()` immediately rejects new queries. Running queries and background warm-up can finish after it returns. The last active operation closes application sources before releasing their stores. Calls waiting for an exhausted connection pool are cancelled. A borrowed store iterator keeps its files until you exhaust or close it. Deferred cleanup errors are logged so the running query keeps its result.
+`close()` immediately rejects new queries. Running queries and background warm-up can finish after it returns. The last active operation releases the stores. Calls waiting for an exhausted connection pool are cancelled. A borrowed store iterator keeps its files until you exhaust or close it. Deferred cleanup errors are logged so the running query keeps its result.
 
 ```python
 import resolvekit as rk
@@ -151,57 +151,3 @@ resolver.close()
 ```
 
 [Evaluate resolution](../evaluation.md) to compare a baseline and candidate on the same cases. [Rebuild a resolver from a recipe](rebuild-a-resolver.md) to save a selection alongside its source settings.
-
-
-## Add a source for company registration codes
-
-Suppose a feed writes registration numbers as `reg:777` but the catalogue stores `777`. A Custom source can contribute exact code evidence alongside the existing matchers. The pack still scores the candidates, applies constraints and decides whether to abstain.
-
-```python
-from resolvekit import Resolver
-from resolvekit.capabilities import DefaultMatching, SourceCapability
-from resolvekit.extensions import CandidateEvidence, CandidateSource, GenerationContext
-
-
-class RegistrationPrefix(CandidateSource):
-    @property
-    def name(self) -> str:
-        return "registration-prefix"
-
-    def supports(self, domain_pack_id: str) -> bool:
-        return domain_pack_id == "custom"
-
-    def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
-        if not ctx.text_norm.startswith("reg:"):
-            return []
-        code = ctx.text_norm.removeprefix("reg:")
-        ids = ctx.store.lookup_code("reg", code)
-        if len(ids) > ctx.budget:
-            ctx.mark_incomplete()
-        return [
-            CandidateEvidence(
-                entity_id=entity_id, source_name=self.name,
-                matched_field="code.reg", matched_value=code,
-                raw_score=1.0, rank=rank,
-            )
-            for rank, entity_id in enumerate(ids[:ctx.budget], start=1)
-        ]
-
-
-prefix = SourceCapability(
-    id="warehouse.registration_prefix", version="1", domain="custom",
-    requires_code_system="reg", provides="exact_code",
-    factory=RegistrationPrefix, implementation="warehouse-prefix-v1",
-)
-
-companies = [{"key": "A17", "name": "Aster Marine", "reg": "777"}]
-with Resolver.from_records(
-    companies, name="name", id="key", codes=["reg"],
-    capabilities=[DefaultMatching(), prefix],
-) as resolver:
-    assert resolver.resolve_id("reg:777") == "custom/A17"
-```
-
-Use a fresh source instance for each open. If you declare nonempty `parameters`, the factory receives a private copy of that JSON mapping. If you omit them or declare an empty mapping, the factory takes no arguments. A source must mark evidence incomplete whenever a budget or another limit hides possible exact matches. Strict evaluation rejects an incomplete decision.
-
-The implementation identifier is a commitment by the author. Change it whenever code or external dependencies can change decisions. Without it, you can explore the source locally but cannot certify a run. Reopening serialized declarations requires a trusted binding, for example `Resolver.from_bundle(path, extensions=[prefix])`. The loader checks the descriptor before calling the factory. Recipes and bundles contain no executable extension code.

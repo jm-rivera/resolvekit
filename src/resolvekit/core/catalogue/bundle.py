@@ -10,7 +10,7 @@ import shutil
 import stat
 import tempfile
 import warnings
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from contextlib import ExitStack
 from dataclasses import asdict
 from pathlib import Path
@@ -39,7 +39,6 @@ from resolvekit.core.util.normalization import NormalizationProfile, TextNormali
 from resolvekit.core.util.sentinel import SentinelBlocklist
 
 if TYPE_CHECKING:
-    from resolvekit.capabilities import SourceCapability
     from resolvekit.core.api.resolver import Resolver
     from resolvekit.core.catalogue.snapshot import Snapshot
 
@@ -96,20 +95,14 @@ class _BundleOptions(BaseModel):
             warm=options.warm,
         )
 
-    def open_options(
-        self, extensions: Sequence[SourceCapability] | None
-    ) -> OpenOptions:
-        from resolvekit.capabilities._wire import bind_capabilities, decode_capabilities
+    def open_options(self) -> OpenOptions:
+        from resolvekit.capabilities._wire import decode_capabilities
 
-        declarations = (
+        capabilities = (
             decode_capabilities(self.capabilities)
             if self.capabilities is not None
-            else ()
+            else None
         )
-        capabilities = bind_capabilities(
-            declarations, extensions if extensions is not None else ()
-        )
-
         if self.capabilities is not None and self.confidence_threshold is not None:
             raise BundleError(
                 "Bundle contains conflicting threshold and capability settings"
@@ -134,7 +127,7 @@ class _BundleOptions(BaseModel):
             else None,
             trace=self.trace,
             warm=self.warm,
-            capabilities=capabilities if self.capabilities is not None else None,
+            capabilities=capabilities,
             confidence_threshold=self.confidence_threshold,
         )
 
@@ -317,10 +310,9 @@ def open_bundle(
     cls: type[Resolver],
     path: str | Path,
     *,
-    extensions: Sequence[SourceCapability] | None = None,
     strict: bool = False,
 ) -> Resolver:
-    """Open verified local data with explicitly supplied trusted bindings."""
+    """Open verified local data."""
     from inspect import getattr_static
 
     from resolvekit.core.api.resolver import Resolver
@@ -336,7 +328,7 @@ def open_bundle(
         _directory(root)
         _regular_file(root / _MANIFEST)
         manifest = _BundleManifest.model_validate_json((root / _MANIFEST).read_bytes())
-        options = manifest.options.open_options(extensions)
+        options = manifest.options.open_options()
         module_names = [str(index) for index in range(len(manifest.packs))]
         if {path.name for path in root.iterdir()} != {_MANIFEST, *module_names}:
             raise BundleError("Unexpected files in bundle directory")

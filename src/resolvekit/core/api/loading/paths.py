@@ -142,11 +142,6 @@ def _build_resolver_from_paths(
             legacy_threshold=options.confidence_threshold,
         )
         artifacts: list[ArtifactUse] = []
-        source_cleanup = (
-            cleanup.enter_context(ExitStack())
-            if any(plan.sources for plan in compiled.plans.values())
-            else None
-        )
         available_packs, pack_profiles, pack_normalizers_for_merge = (
             _create_pack_instances(
                 domains,
@@ -156,7 +151,6 @@ def _build_resolver_from_paths(
                 # when no pack accepts it.
                 apply_threshold=confidence_threshold is None,
                 artifacts=artifacts,
-                source_cleanup=source_cleanup,
             )
         )
 
@@ -196,7 +190,6 @@ def _build_resolver_from_paths(
             router=router,
             packs=available_packs,
             stores=stores,
-            source_cleanup=source_cleanup,
             trace_sink=trace_sink,
             pack_normalizers=pack_normalizers,
             pack_code_normalizers=pack_normalizers_for_merge,

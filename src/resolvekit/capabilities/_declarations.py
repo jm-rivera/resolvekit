@@ -71,9 +71,7 @@ class ForDomain(Capability):
         object.__setattr__(self, "capabilities", freeze_capabilities(capabilities))
 
 
-def freeze_capabilities(
-    capabilities: Sequence[Capability], path: str = "capabilities"
-) -> tuple[Capability, ...]:
+def freeze_capabilities(capabilities: Sequence[Capability]) -> tuple[Capability, ...]:
     """Copy the ordered selection without consuming arbitrary iterables."""
     if not isinstance(capabilities, Sequence) or isinstance(
         capabilities, (str, bytes, bytearray)
@@ -84,5 +82,5 @@ def freeze_capabilities(
     selection = tuple(capabilities)
     for index, declaration in enumerate(selection):
         if not isinstance(declaration, Capability):
-            raise TypeError(f"{path}[{index}] must be a Capability object")
+            raise TypeError(f"capabilities[{index}] must be a Capability object")
     return selection

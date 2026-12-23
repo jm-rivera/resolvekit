@@ -10,7 +10,6 @@ from resolvekit.capabilities._declarations import (
     FuzzyMatching,
 )
 from resolvekit.capabilities._profile import DomainProfile, Feature, ResolverProfile
-from resolvekit.capabilities._source import SourceCapability
 
 __all__ = [
     "Capability",
@@ -23,5 +22,4 @@ __all__ = [
     "FullTextSearch",
     "FuzzyMatching",
     "ResolverProfile",
-    "SourceCapability",
 ]
