@@ -10,6 +10,7 @@ from typing import NamedTuple
 
 from resolvekit.core.model import (
     Candidate,
+    CandidateEvidence,
     CandidateEvidenceSummary,
     CandidateSummary,
     MatchTier,
@@ -44,20 +45,13 @@ def match_tier_rank(tier: MatchTier | None) -> int:
     return MATCH_TIER_PRIORITY[tier]
 
 
-# A corrected query matched something the caller did not type. That is weaker
-# than any literal match and stronger than a text search.
-_CORRECTED_MATCH_RANK = (
-    MATCH_TIER_PRIORITY[MatchTier.FTS] + MATCH_TIER_PRIORITY[MatchTier.ACRONYM]
-) / 2
+def match_strength(tier: MatchTier | None, *, corrected: bool) -> int:
+    """Rank a match by its reported tier for comparison across packs.
 
-
-def match_strength(tier: MatchTier | None, *, corrected: bool) -> float:
-    """Rank a match for comparison across packs, demoting spelling corrections.
-
-    *tier* is the tier of the evidence, before ``reported_tier``.
+    A spelling correction ranks with full-text search in every pack, so confidence
+    decides between the two. Any code, name or acronym as typed is stronger.
     """
-    rank = match_tier_rank(tier)
-    return min(rank, _CORRECTED_MATCH_RANK) if corrected else rank
+    return match_tier_rank(MatchTier.FTS if corrected else tier)
 
 
 def reported_tier(tier: MatchTier | None, *, corrected: bool) -> MatchTier | None:
@@ -122,12 +116,17 @@ def _source_name_tier_fallback(source_name: str) -> MatchTier | None:
 def derive_candidate_match_tier(candidate: Candidate) -> MatchTier:
     """Infer a candidate's strongest tier from its evidence.
 
+    Corrected evidence counts only when the candidate rests on a correction.
+
     Prefers ``CandidateEvidence.match_tier`` (stamped at emission by the source's
     reason_code via ``REASON_TO_MATCH_TIER``).  Falls back to source-name substring
     matching for evidence that predates the stamp (backward compatibility).
     """
     best_tier = MatchTier.FALLBACK
+    corrected = is_spelling_correction(candidate)
     for evidence in candidate.sources:
+        if _wrong_letters(evidence) and not corrected:
+            continue
         tier = evidence.match_tier or _source_name_tier_fallback(evidence.source_name)
         if tier is not None and match_tier_rank(tier) > match_tier_rank(best_tier):
             best_tier = tier
@@ -160,26 +159,29 @@ class SpellingCorrection(NamedTuple):
 SPELLING_EDITS_SIGNAL = "symspell_edit_distance"
 
 
+def _wrong_letters(evidence: CandidateEvidence) -> int:
+    return int(evidence.signals.get(SPELLING_EDITS_SIGNAL, 0))
+
+
 def spelling_correction(candidate: Candidate) -> SpellingCorrection | None:
     """Return the correction a candidate rests on, or None if it rests on none.
 
-    A candidate rests on a correction when no evidence for the text as typed is
-    as strong as the corrected evidence. Fuzzy evidence that is not a correction
-    only compares names of a candidate that another source found, so it does not
-    count.
+    A candidate rests on a correction when nothing found it for the text as
+    typed. Full-text search finds only names that hold every typed word, or that
+    begin with the typed text, so its hits are not misspelt. "Guinea Bissau" is
+    one, though the stored name has a hyphen. Fuzzy evidence that is not a
+    correction only compares names of a candidate that another source found, so
+    it does not count.
     """
     texts: dict[int, list[str]] = {}
-    corrected = match_tier_rank(MatchTier.FUZZY)
-    typed = -1
     for evidence in candidate.sources:
-        tier = evidence.match_tier or _source_name_tier_fallback(evidence.source_name)
-        edits = int(evidence.signals.get(SPELLING_EDITS_SIGNAL, 0))
-        if edits > 0:
-            corrected = max(corrected, match_tier_rank(tier))
+        if edits := _wrong_letters(evidence):
             texts.setdefault(edits, []).append(evidence.matched_value or "")
-        elif tier is not MatchTier.FUZZY:
-            typed = max(typed, match_tier_rank(tier))
-    if not texts or typed >= corrected:
+            continue
+        tier = evidence.match_tier or _source_name_tier_fallback(evidence.source_name)
+        if match_tier_rank(tier) >= match_tier_rank(MatchTier.FTS):
+            return None
+    if not texts:
         return None
     closest = min(texts)
     return SpellingCorrection(closest, tuple(dict.fromkeys(texts[closest])))
@@ -190,11 +192,15 @@ def is_spelling_correction(candidate: Candidate) -> bool:
     return spelling_correction(candidate) is not None
 
 
+def candidate_reported_tier(candidate: Candidate) -> MatchTier:
+    """Return the tier shown to callers for *candidate*."""
+    corrected = is_spelling_correction(candidate)
+    return MatchTier.FUZZY if corrected else derive_candidate_match_tier(candidate)
+
+
 def is_literal_exact(candidate: Candidate) -> bool:
     """Return whether the query as typed is a code or name of the candidate."""
-    return derive_candidate_match_tier(
-        candidate
-    ) in EXACT_TIERS and not is_spelling_correction(candidate)
+    return candidate_reported_tier(candidate) in EXACT_TIERS
 
 
 def build_candidate_summary(
@@ -234,9 +240,7 @@ def build_candidate_summary(
     return CandidateSummary(
         entity_id=candidate.entity_id,
         confidence=candidate.scores.calibrated_score,
-        match_tier=reported_tier(
-            derive_candidate_match_tier(candidate), corrected=corrected
-        ),
+        match_tier=candidate_reported_tier(candidate),
         top_evidence=tuple(top_evidence),
         key_features=key_features,
         is_spelling_correction=corrected,
@@ -261,6 +265,7 @@ __all__ = [
     "SpellingCorrection",
     "_source_name_tier_fallback",
     "build_candidate_summary",
+    "candidate_reported_tier",
     "derive_candidate_match_tier",
     "is_literal_exact",
     "is_spelling_correction",

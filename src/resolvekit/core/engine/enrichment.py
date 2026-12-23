@@ -202,7 +202,7 @@ class ResultEnricher:
         if spelling_candidates:
             refinement_hints = [RefinementHint.DID_YOU_MEAN]
 
-        finalized = result.model_copy(
+        return result.model_copy(
             update={
                 "pack_id": result.pack_id or self._pack_id,
                 "match_tier": reported_tier(evidence_tier, corrected=corrected),
@@ -213,8 +213,6 @@ class ResultEnricher:
                 ),
             }
         )
-        finalized._evidence_tier = evidence_tier
-        return finalized
 
     # ------------------------------------------------------------------
     # Recovery / enrichment helpers

@@ -26,6 +26,8 @@ import threading
 import time
 from typing import Any
 
+from rapidfuzz.distance import OSA
+
 from resolvekit.core._retrieval_health import record_retrieval_failure
 from resolvekit.core.engine import CandidateSource
 from resolvekit.core.engine.suggest_rank import (
@@ -33,6 +35,7 @@ from resolvekit.core.engine.suggest_rank import (
     collect_fuzzy_names,
     fuzzy_candidates,
 )
+from resolvekit.core.engine.tier_utils import SPELLING_EDITS_SIGNAL
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
     CandidateEvidence,
@@ -129,6 +132,26 @@ def _short_input_blocked(query_norm: str) -> bool:
     if _is_single_letter(query_norm):
         return True
     return _is_punctuation_noise(query_norm)
+
+
+def _wrong_letters(text: str, name: str) -> int:
+    """Return how many letters of *text* must change for it to mean *name*.
+
+    *text* may be the whole name, some of its words, or the name among other
+    words. The count is for the reading that needs the fewest changes, and is zero
+    when every word is spelt as in the name.
+    """
+    typed, named = text.split(), name.split()
+    return min(
+        OSA.distance(text, name),
+        _edits_to_words(typed, named),
+        _edits_to_words(named, typed),
+    )
+
+
+def _edits_to_words(words: list[str], targets: list[str]) -> int:
+    """Return the edits that turn each of *words* into the closest of *targets*."""
+    return sum(min(OSA.distance(word, target) for target in targets) for word in words)
 
 
 # ---------------------------------------------------------------------------
@@ -403,6 +426,11 @@ class FuzzyRetrievalBruteSource(CandidateSource):
                     rank=rank,
                     matched_field="fuzzy_retrieval",
                     matched_value=cand.matched_value,
+                    signals={
+                        SPELLING_EDITS_SIGNAL: float(
+                            _wrong_letters(query_norm, cand.matched_value_norm)
+                        )
+                    },
                     match_tier=MatchTier.FUZZY,
                 )
             )

@@ -4,7 +4,7 @@ from resolvekit.core.engine.interfaces import DecisionPolicy
 from resolvekit.core.engine.tier_utils import (
     DEFAULT_TOP_K_RESULTS,
     build_candidate_summary,
-    is_spelling_correction,
+    candidate_reported_tier,
 )
 from resolvekit.core.explain import TraceSink
 from resolvekit.core.explain.helpers import emit_decision
@@ -29,19 +29,6 @@ TIER_TO_REASON: dict[MatchTier, ReasonCode] = {
     MatchTier.FTS: ReasonCode.FTS_MATCH,
     MatchTier.FALLBACK: ReasonCode.FTS_MATCH,
 }
-
-# Tiers at or below the FTS floor: NOT early-return cases in _resolved_reason
-# (they fall through to the FTS_MATCH default, matching both packs today).
-_FLOOR_TIERS: frozenset[MatchTier] = frozenset({MatchTier.FTS, MatchTier.FALLBACK})
-
-# Source-name fallback tokens — used ONLY for un-stamped evidence (match_tier is None).
-# No "fts" token: un-matched names fall to the FTS_MATCH default (preserves both packs).
-_SOURCE_NAME_REASON_TOKENS: tuple[tuple[str, ReasonCode], ...] = (
-    ("exact_code", ReasonCode.EXACT_CODE_MATCH),
-    ("exact_name", ReasonCode.EXACT_NAME_MATCH),
-    ("acronym", ReasonCode.ACRONYM_MATCH),
-    ("fuzzy", ReasonCode.FUZZY_MATCH),
-)
 
 
 class ThresholdDecisionPolicy(DecisionPolicy):
@@ -224,33 +211,9 @@ class ThresholdDecisionPolicy(DecisionPolicy):
     def _resolved_reason(self, top: Candidate) -> ReasonCode:
         """Return the ReasonCode to attach when the decision is RESOLVED.
 
-        A match that rests on a spelling correction is a FUZZY_MATCH. For any
-        other match the reason comes from the evidence.
-
-        Two-pass derivation:
-        - Pass 1: first stamped tier above the FTS floor (EXACT_CODE, EXACT_NAME,
-          ACRONYM, FUZZY), in source order.  FTS and FALLBACK are NOT early-return
-          cases — they fall through to the default, matching both packs today.
-        - Pass 2: for un-stamped evidence (match_tier is None), match source-name
-          substring tokens.  No "fts" token; un-matched names fall to the default.
-        - Default: FTS_MATCH.
+        It is the reason for the tier that the winner reports.
         """
-        if is_spelling_correction(top):
-            return ReasonCode.FUZZY_MATCH
-        # Pass 1 — stamped tiers above the FTS floor, source order
-        for ev in top.sources:
-            tier = ev.match_tier
-            if tier is not None and tier not in _FLOOR_TIERS:
-                reason = TIER_TO_REASON.get(tier)
-                if reason is not None:
-                    return reason
-        # Pass 2 — source-name fallback ONLY for un-stamped evidence (match_tier is None)
-        for ev in top.sources:
-            if ev.match_tier is None:
-                for token, reason in _SOURCE_NAME_REASON_TOKENS:
-                    if token in ev.source_name:
-                        return reason
-        return ReasonCode.FTS_MATCH
+        return TIER_TO_REASON[candidate_reported_tier(top)]
 
     # ------------------------------------------------------------------
     # Helpers shared by all subclasses

@@ -289,10 +289,6 @@ class ResolutionResult(BaseModel):
     # there means unknown, which counts as exact.
     _incomplete_tier: MatchTier | None = PrivateAttr(default=None)
 
-    # Tier of the evidence. It differs from ``match_tier`` when the match rests on
-    # a spelling correction, which is reported as fuzzy. Merging across packs uses it.
-    _evidence_tier: MatchTier | None = PrivateAttr(default=None)
-
     # Exact matches that an ambiguous result has no room for in ``candidates``.
     # A tie-break needs all of them to tell that a match is the only one.
     _unlisted_exact: tuple[CandidateSummary, ...] = PrivateAttr(default=())
