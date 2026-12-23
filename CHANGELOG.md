@@ -22,7 +22,9 @@
 
 **Organization names in automatic routing.** `Resolver.auto()` and other resolvers with the default routing now search every domain that holds the query as an exact name. Names such as `"ECOWAS"`, `"Bank of Thailand"` and `"DANONE"` used to return no match, and `"UNIDIR"` returned the United States. Your own organization data loaded beside `geo.countries` is found by every name and alias, including short ones such as `"ec"`. Lowercase words such as "in" and "no" still do not match bundled abbreviations. A name shared by several records returns an ambiguous result, so `"UNICEF"`, `"UNAIDS"` and `"CIRAD"` no longer resolve to a geographic record. Ambiguous results list exact matches before weaker ones. A country name that an aid agency also reports under, such as `"Malta"` or `"Türkiye"`, resolves to the country and lists the agency after it. A multilateral agency's alias that equals a country code, such as `"CAF"`, is listed the same way. Names stored with punctuation, such as `"Amazon.com, Inc."`, now match exactly. The data source records `dc/s/UnitedNationsUn` and `c/s/2` are removed, because `groups/UN` and `groups/OECD.DAC` already hold the United Nations and the OECD Development Assistance Committee.
 
-**Added.** `is_spelling_correction` on `ResolutionResult` and `CandidateSummary` is true when a match was reached only by correcting the query's spelling. `match_tier` is still `exact_name` for these. Across domains, a corrected match now ranks below an acronym match and above full-text search.
+**Added.** `is_spelling_correction` on `ResolutionResult` and `CandidateSummary` is true when a match was reached only by correcting the query's spelling. `match_tier` is `fuzzy` for these. Across domains, a correction of one letter now ranks below an acronym match and above full-text search.
+
+**Changed behaviour.** A match found by correcting the spelling now reports the tier `fuzzy` and the reason `fuzzy_match`. "Germny" used to report `exact_name` and `exact_name_match`, and some names with two wrong letters reported `fts`. Its confidence is below that of the same name typed correctly, and usually falls with each wrong letter: "Germany" scores 0.952, "Germny" 0.947 and "Germnyy" 0.873. `min_tier="fts"` now also rejects names with two wrong letters, such as "Franncee". Organization corrections set `is_spelling_correction` too. A few weak corrections, such as "Heard & Islands", now fall below the threshold and return no match. "Internatonal Finance Corporation" is now ambiguous, as the correct spelling is.
 
 **Added.** `min_tier` on `resolve()`, `resolve_id()`, `bulk()`, `Resolver.to()` views and the pandas and polars accessors sets the weakest kind of match to accept: `"exact"` (a code or name), `"acronym"` or `"fts"`. Fuzzy matches and spelling corrections never qualify. Weaker candidates are dropped, and an input with none left returns no match with the reason `below_min_tier`. The default accepts every match, as before.
 
@@ -56,12 +58,12 @@
 
 **Faster.** `suggest()` runs fuzzy matching only when literal matches leave room for it. The background warm-up gives way to queries, so building the typo index no longer slows a first call that does not need it. `resolve()` measures edit distance with RapidFuzz, and reopening cached records takes less time. Results are unchanged. With `timeout=`, a misspelled prefix can now time out before fuzzy matching starts.
 
-**Added.** Rebuild records and ordered overlays with named `ResolverSpec` inputs.
-Transfer verified catalogues using `snapshot.export()` and `Resolver.from_bundle()`.
 **Added.** `to=` on `resolve()`, `bulk()` and the pandas and polars accessors accepts a list as a fallback chain. `to=["iso3", "name"]` returns the first value that the entity has. `Resolver.to()` views accept `crosswalk=` in `bulk()`.
 
 **Changed behaviour.** `resolve()` with an output, from `to=`, `default_to` or a `Resolver.to()` view, raises `ResolutionError` when the lookup fails or times out. It used to return `None`. An `on_missing=` value other than `"raise"`, `"null"` or `"auto"` raises `ValueError`, as does an empty output list.
 
+**Added.** Rebuild records and ordered overlays with named `ResolverSpec` inputs.
+Transfer verified catalogues using `snapshot.export()` and `Resolver.from_bundle()`.
 Opening a bundle always checks its data files, and an invalid bundle raises
 `resolvekit.errors.BundleError`. If Python, SQLite, a dependency or the resolvekit
 code that the bundle uses differs from the export, a warning lists the differences.

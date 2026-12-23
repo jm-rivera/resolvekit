@@ -155,6 +155,7 @@ def _apply_not_found(
                 "status": ResolutionStatus.RESOLVED,
                 "entity_id": candidate.entity_id,
                 "pack_id": candidate.pack_id or result.pack_id,
+                "match_tier": candidate.match_tier,
                 "is_spelling_correction": candidate.is_spelling_correction,
             }
         )

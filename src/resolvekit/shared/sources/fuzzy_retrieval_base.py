@@ -10,8 +10,10 @@ import time
 from typing import override
 
 from rapidfuzz import fuzz
+from rapidfuzz.distance import OSA
 
 from resolvekit.core._retrieval_health import record_retrieval_failure
+from resolvekit.core.engine.tier_utils import SPELLING_EDITS_SIGNAL
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
     CandidateEvidence,
@@ -26,15 +28,10 @@ from resolvekit.shared.sources.symspell_base import (
     corrects_to_abbreviation,
     is_scoped,
     max_correction_distance,
+    only_lacks_letters,
 )
 
 logger = logging.getLogger(__name__)
-
-
-def _only_lacks_letters(word: str, name: str) -> bool:
-    """Tell whether adding letters to *word*, and no other change, gives *name*."""
-    rest = iter(name)
-    return all(char in rest for char in word)
 
 
 class FuzzyRetrievalSource(SymSpellSource):
@@ -147,7 +144,7 @@ class FuzzyRetrievalSource(SymSpellSource):
                 suggestions = [
                     s
                     for s in suggestions
-                    if s.distance <= limit or _only_lacks_letters(word, s.term)
+                    if s.distance <= limit or only_lacks_letters(word, s.term)
                 ]
                 if not suggestions:
                     return []
@@ -164,6 +161,9 @@ class FuzzyRetrievalSource(SymSpellSource):
 
         evidence: list[CandidateEvidence] = []
         seen_ids: set[str] = set()
+        signals = {
+            SPELLING_EDITS_SIGNAL: float(OSA.distance(text_norm, corrected_phrase))
+        }
 
         # Try exact name lookup first
         entity_ids = ctx.retain_eligible(
@@ -184,6 +184,7 @@ class FuzzyRetrievalSource(SymSpellSource):
                         rank=len(evidence) + 1,
                         matched_field="fuzzy_retrieval",
                         matched_value=corrected_phrase,
+                        signals=signals,
                         match_tier=_tier,
                     )
                 )
@@ -203,6 +204,7 @@ class FuzzyRetrievalSource(SymSpellSource):
                             rank=len(evidence) + 1,
                             matched_field="fuzzy_retrieval",
                             matched_value=corrected_phrase,
+                            signals=signals,
                             match_tier=_tier,
                         )
                     )

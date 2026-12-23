@@ -1,6 +1,7 @@
 """Feature extractor for org domain pack."""
 
 from resolvekit.core.engine import FeatureExtractor
+from resolvekit.core.engine.tier_utils import spelling_correction
 from resolvekit.core.explain import TraceSink
 from resolvekit.core.explain.events import EventType, TraceEvent
 from resolvekit.core.explain.helpers import trace_enabled
@@ -72,6 +73,8 @@ class OrgFeatureExtractor(FeatureExtractor):
             elif co.role == ConstraintRole.TYPE_SCOPE:
                 type_match = co.passed
 
+        correction = spelling_correction(candidate)
+
         features = OrgFeaturesV1(
             exact_code_hit=exact_code_hit,
             acronym_hit=acronym_hit,
@@ -80,6 +83,7 @@ class OrgFeatureExtractor(FeatureExtractor):
             fts_bm25_norm=fts_bm25_norm,
             token_set_sim=token_set_sim,
             fuzzy_edit_sim=fuzzy_edit_sim,
+            correction_sim=correction.similarity if correction else None,
             parent_org_match=parent_org_match,
             country_match=country_match,
             type_match=type_match,

@@ -26,6 +26,10 @@ class GeoFeaturesV1(BaseModel):
     fuzzy_token_sim: float | None = Field(default=None)
     retrieval_rank_inv: float | None = Field(default=None)
     fts_name_overlap: float | None = Field(default=None)
+    correction_edits: int | None = Field(default=None)
+    correction_sim: float | None = Field(default=None)
+    completes_short_text: bool = Field(default=False)
+    corrected_name_hit: bool = Field(default=False)
 
     # Query features
     query_len: int = Field(default=0)

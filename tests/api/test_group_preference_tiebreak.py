@@ -18,6 +18,7 @@ from resolvekit.core.errors import (
 from resolvekit.core.model.entity import EntityRecord
 from resolvekit.core.model.result import (
     CandidateSummary,
+    MatchTier,
     ReasonCode,
     ResolutionResult,
     ResolutionStatus,
@@ -293,6 +294,10 @@ def test_rule_fires_when_group_at_rank_two() -> None:
     assert out.confidence == group.confidence
     assert out.reasons == (ReasonCode.GROUP_PREFERENCE_TIEBREAK,)
     assert out.match_tier is None
+
+    corrected = group.model_copy(update={"is_spelling_correction": True})
+    out = group_api.apply_group_preference_tiebreak(_ambiguous([other, corrected]))
+    assert (out.match_tier, out.is_spelling_correction) == (MatchTier.FUZZY, True)
 
 
 # ---------------------------------------------------------------------------

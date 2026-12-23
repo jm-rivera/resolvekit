@@ -2,13 +2,23 @@
 
 import math
 
+from rapidfuzz import fuzz
+
 from resolvekit.core.engine import FeatureExtractor
+from resolvekit.core.engine.tier_utils import (
+    SPELLING_EDITS_SIGNAL,
+    spelling_correction,
+)
 from resolvekit.core.explain import TraceSink
 from resolvekit.core.explain.events import EventType, TraceEvent
 from resolvekit.core.explain.helpers import trace_enabled
 from resolvekit.core.model import Candidate, ConstraintRole, Query, ResolutionContext
 from resolvekit.core.store import EntityStore
 from resolvekit.packs.geo.features import GeoFeaturesV1
+from resolvekit.shared.sources.symspell_base import (
+    SYMSPELL_SHORT_QUERY_MAX_LENGTH,
+    only_lacks_letters,
+)
 
 # continent 1.0 > continental_union 0.9 > country 0.85 > organization 0.80
 # > subregion 0.78 > region 0.75 > city 0.70 > admin1 0.65 > admin2 0.55
@@ -67,12 +77,16 @@ class GeoFeatureExtractor(FeatureExtractor):
         fts_bm25_norm = None
         fts_bm25_raw = None
         symspell_edit_norm = None
+        corrected_name_hit = False
 
         for ev in candidate.sources:
             if ev.source_name.endswith("exact_code"):
                 exact_code_hit = True
             elif ev.source_name.endswith("exact_name"):
-                exact_name_hit = True
+                if SPELLING_EDITS_SIGNAL in ev.signals:
+                    corrected_name_hit = True
+                else:
+                    exact_name_hit = True
             elif ev.source_name.endswith("fts"):
                 fts_bm25_norm = ev.raw_score
                 raw_bm25 = ev.signals.get("bm25_raw")
@@ -87,6 +101,23 @@ class GeoFeatureExtractor(FeatureExtractor):
         # Fuzzy signals are populated on retrieval, not as separate sources.
         fuzzy_edit_sim = candidate.retrieval.signals.get("fuzzy_edit_sim")
         fuzzy_token_sim = candidate.retrieval.signals.get("fuzzy_token_sim")
+
+        correction = spelling_correction(candidate)
+        correction_sim = None
+        completes_short_text = False
+        if correction is not None:
+            typed = query.normalized.normalized
+            # The corrected text is not a name of the entity when full-text search
+            # found it. The similarity to its names is then the lower one.
+            correction_sim = min(
+                max(fuzz.ratio(typed, text) for text in correction.texts) / 100.0,
+                1.0 if fuzzy_edit_sim is None else fuzzy_edit_sim,
+            )
+            completes_short_text = len(
+                typed
+            ) <= SYMSPELL_SHORT_QUERY_MAX_LENGTH and any(
+                only_lacks_letters(typed, text) for text in correction.texts
+            )
 
         # Rank inverse
         retrieval_rank_inv = None
@@ -151,6 +182,10 @@ class GeoFeatureExtractor(FeatureExtractor):
             fuzzy_token_sim=fuzzy_token_sim,
             retrieval_rank_inv=retrieval_rank_inv,
             fts_name_overlap=fts_name_overlap,
+            correction_edits=correction.edits if correction else None,
+            correction_sim=correction_sim,
+            completes_short_text=completes_short_text,
+            corrected_name_hit=corrected_name_hit,
             # Query
             query_len=query_len,
             query_has_digits=query_has_digits,

@@ -17,6 +17,7 @@ from resolvekit.core.engine.tier_utils import (
     is_spelling_correction,
     match_tier_rank,
     reason_to_match_tier,
+    reported_tier,
 )
 from resolvekit.core.model import (
     Candidate,
@@ -99,16 +100,26 @@ def derive_parent_context(
     return parent_name, parent_country
 
 
+def _evidence_tier(
+    summary: CandidateSummary, candidate_map: dict[str, Candidate]
+) -> MatchTier | None:
+    """The tier of the evidence behind *summary*, before ``reported_tier``."""
+    candidate = candidate_map.get(summary.entity_id)
+    if candidate is None:
+        return summary.match_tier
+    return derive_candidate_match_tier(candidate)
+
+
 def _rests_on_correction(
     result: ResolutionResult,
     tier: MatchTier | None,
     candidate_map: dict[str, Candidate],
 ) -> bool:
-    """Whether every match behind *tier* needed a spelling correction."""
+    """Whether every match behind the evidence *tier* needed a correction."""
     if result.entity_id is not None:
         winner = candidate_map.get(result.entity_id)
         return winner is not None and is_spelling_correction(winner)
-    matched = [s for s in result.candidates if s.match_tier == tier]
+    matched = [s for s in result.candidates if _evidence_tier(s, candidate_map) == tier]
     return bool(matched) and all(s.is_spelling_correction for s in matched)
 
 
@@ -183,28 +194,27 @@ class ResultEnricher:
         result = self._enrich_result_candidates(result, entities, candidate_map)
         close_candidates = self._close_candidates(result, candidate_map)
         reasons = self._refine_result_reasons(result, close_candidates, context)
-        match_tier = result.match_tier or self._derive_result_match_tier(
-            result, candidate_map
-        )
+        evidence_tier = self._derive_result_match_tier(result, candidate_map)
+        corrected = _rests_on_correction(result, evidence_tier, candidate_map)
         refinement_hints = self._derive_refinement_hints(
             result, close_candidates, entities, context, query
         )
         if spelling_candidates:
             refinement_hints = [RefinementHint.DID_YOU_MEAN]
 
-        return result.model_copy(
+        finalized = result.model_copy(
             update={
                 "pack_id": result.pack_id or self._pack_id,
-                "match_tier": match_tier,
-                "is_spelling_correction": _rests_on_correction(
-                    result, match_tier, candidate_map
-                ),
+                "match_tier": reported_tier(evidence_tier, corrected=corrected),
+                "is_spelling_correction": corrected,
                 "reasons": tuple(reasons),
                 "refinement_hints": tuple(
                     dict.fromkeys(result.refinement_hints or refinement_hints)
                 ),
             }
         )
+        finalized._evidence_tier = evidence_tier
+        return finalized
 
     # ------------------------------------------------------------------
     # Recovery / enrichment helpers
@@ -278,8 +288,12 @@ class ResultEnricher:
             entity = entities.get(summary.entity_id)
             candidate = candidate_map.get(summary.entity_id)
             match_tier = summary.match_tier
+            corrected = summary.is_spelling_correction
             if match_tier is None and candidate is not None:
-                match_tier = derive_candidate_match_tier(candidate)
+                corrected = is_spelling_correction(candidate)
+                match_tier = reported_tier(
+                    derive_candidate_match_tier(candidate), corrected=corrected
+                )
             parent_name, parent_country = parent_context.get(
                 summary.entity_id, (None, None)
             )
@@ -294,6 +308,7 @@ class ResultEnricher:
                         else None,
                         "pack_id": summary.pack_id or self._pack_id,
                         "match_tier": match_tier,
+                        "is_spelling_correction": corrected,
                         "parent_name": parent_name,
                         "parent_country": parent_country,
                     }
@@ -342,7 +357,7 @@ class ResultEnricher:
         result: ResolutionResult,
         candidate_map: dict[str, Candidate],
     ) -> MatchTier | None:
-        """Determine the tier associated with the public result."""
+        """Determine the tier of the evidence behind the result."""
         if result.match_tier is not None:
             return result.match_tier
         if result.entity_id:
@@ -350,7 +365,9 @@ class ResultEnricher:
             if winning_candidate is not None:
                 return derive_candidate_match_tier(winning_candidate)
         if result.candidates:
-            ranked_tiers = [summary.match_tier for summary in result.candidates]
+            ranked_tiers = [
+                _evidence_tier(summary, candidate_map) for summary in result.candidates
+            ]
             return max(
                 ranked_tiers,
                 key=match_tier_rank,

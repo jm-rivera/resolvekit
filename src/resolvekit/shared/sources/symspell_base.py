@@ -30,6 +30,7 @@ from resolvekit.core.catalogue.inputs import observed_artifact
 from resolvekit.core.config import get_cache_dir
 from resolvekit.core.datapack import ArtifactFile
 from resolvekit.core.engine import CandidateSource
+from resolvekit.core.engine.tier_utils import SPELLING_EDITS_SIGNAL
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
     CandidateEvidence,
@@ -191,6 +192,12 @@ def max_correction_distance(text: str, limit: int) -> int:
     if len(text) <= SYMSPELL_SHORT_QUERY_MAX_LENGTH:
         return min(limit, SYMSPELL_SHORT_QUERY_MAX_DISTANCE)
     return limit
+
+
+def only_lacks_letters(text: str, name: str) -> bool:
+    """Tell whether adding letters to *text*, and no other change, gives *name*."""
+    rest = iter(name)
+    return all(char in rest for char in text)
 
 
 def _by_prominence(
@@ -835,8 +842,8 @@ class SymSpellSource(CandidateSource):
     ) -> list[CandidateEvidence]:
         """Build evidence record(s) for one (corrected term → entity_id) pair.
 
-        Base emits a single record. Subclasses override to stamp tiers / add
-        signals / emit synthetic promotion records.
+        The record carries the number of letters changed, which marks it as a
+        correction. Subclasses override to stamp a tier or add records.
         """
         score = max(
             SYMSPELL_MIN_SCORE,
@@ -850,6 +857,7 @@ class SymSpellSource(CandidateSource):
                 rank=rank,
                 matched_field=self._matched_field,
                 matched_value=corrected,
+                signals={SPELLING_EDITS_SIGNAL: float(edit_distance)},
             )
         ]
 

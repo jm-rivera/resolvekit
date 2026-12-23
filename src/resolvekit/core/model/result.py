@@ -196,8 +196,7 @@ class CandidateSummary(BaseModel):
         parent_country: ISO alpha-2 code of the country the entity belongs to.
             Only populated for AMBIGUOUS results and ``diagnostics.search`` hits.
         is_spelling_correction: True when the entity was found only after
-            correcting the query's spelling. ``match_tier`` can still be
-            ``exact_name``, because the corrected text equals one of its names.
+            correcting the query's spelling. ``match_tier`` is then ``fuzzy``.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -247,8 +246,8 @@ class ResolutionResult(BaseModel):
         confidence: Calibrated confidence (only if RESOLVED)
         candidates: Top-k candidate summaries (bounded)
         reasons: Reason codes explaining the result
-        is_spelling_correction: True when the match in ``match_tier`` was reached
-            only after correcting the query's spelling
+        is_spelling_correction: True when the match was reached only after
+            correcting the query's spelling. ``match_tier`` is then ``fuzzy``.
         trace: Detailed trace (only if requested)
     """
 
@@ -293,6 +292,10 @@ class ResolutionResult(BaseModel):
     # Strongest tier whose evidence was cut off, on an incomplete result. None
     # there means unknown, which counts as exact.
     _incomplete_tier: MatchTier | None = PrivateAttr(default=None)
+
+    # Tier of the evidence. It differs from ``match_tier`` when the match rests on
+    # a spelling correction, which is reported as fuzzy. Merging across packs uses it.
+    _evidence_tier: MatchTier | None = PrivateAttr(default=None)
 
     # Exact matches that an ambiguous result has no room for in ``candidates``.
     # A tie-break needs all of them to tell that a match is the only one.
