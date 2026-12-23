@@ -88,6 +88,12 @@ inputs, applies the territory migration, both label passes and the inventory,
 rebuilds the search indexes and compares every output with package metadata.
 It creates a **new** cache directory only on success.
 
+The replay needs the country IDs as owners of administrative links. It checks
+the bundled `geo.countries` IDs against `COUNTRY_IDS_SHA256` in
+`replay_remote.py`, the digest of the reviewed set. Other changes to that pack,
+such as region links, do not affect the optional packs. After a deliberate ID
+change, review the inventory links before updating the digest.
+
 ```bash
 uv sync --frozen --all-groups --all-extras
 uv run --no-sync python -m scripts.data_maintenance.replay_remote ../december-cache
@@ -128,6 +134,27 @@ Q12712755 for Yoko, now Q2600586. If both match a query, exact name search prefe
 before truncating candidates. The original codes and IDs continue to work.
 A missing destination, explicit geographic, historical or language context,
 or a type restriction excluding the target preserves access to the old match.
+
+## Country regions
+
+`refresh_country_regions` applies the region rules in
+`builder/containment.py` to the packaged countries. On 22 December 2026 it
+changed three links after the inventory pass.
+
+- Kosovo joined Southern Europe. M49 has no entry for it. The link follows
+  [World Population Prospects 2024](https://population.un.org/wpp/assets/Excel%20Files/4_Metadata/WPP2024_F01_LOCATIONS.xlsx),
+  LocID 412.
+- The German Democratic Republic moved from Western to Eastern Europe,
+  following the [Demographic Yearbook 1985](https://unstats.un.org/unsd/demographic-social/products/dyb/dybsets/1985%20DYB.pdf),
+  p. 34.
+- The Netherlands Antilles link to the Caribbean now carries the dates
+  1954-12-15 and 2010-10-10. [M49](https://unstats.un.org/unsd/methodology/m49)
+  records the dissolution.
+
+```bash
+python -m scripts.data_maintenance.refresh_country_regions src/resolvekit/_data/geo/countries
+python -m scripts.release.sync_manifest
+```
 
 ## Administrative ancestor audit
 

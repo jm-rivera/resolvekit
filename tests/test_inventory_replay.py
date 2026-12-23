@@ -154,3 +154,44 @@ def test_replay_schema_matches_the_published_search_index(tmp_path):
     rebuilt = tmp_path / "entities.sqlite"
     copy_subset_to_datapack(published, rebuilt, set(), schema_sql=PUBLISHED_SCHEMA)
     assert index_layout(rebuilt) == index_layout(published)
+
+
+def test_replay_checks_country_ids_and_allows_other_changes(tmp_path):
+    import shutil
+    import sqlite3
+    from contextlib import closing
+
+    from resolvekit.builder.utils import sha256_file
+    from scripts.data_maintenance.replay_remote import DATA, verified_country_hash
+
+    database = tmp_path / "entities.sqlite"
+    shutil.copyfile(DATA / "geo" / "countries" / "entities.sqlite", database)
+    with closing(sqlite3.connect(database)) as db, db:
+        db.execute("DELETE FROM relations WHERE entity_id = 'country/XKS'")
+    assert verified_country_hash(database) == sha256_file(database)
+
+    for statement in (
+        "UPDATE entities SET entity_id = 'country/XKX' WHERE entity_id = 'country/XKS'",
+        "DELETE FROM entities WHERE entity_id = 'country/XKX'",
+    ):
+        with closing(sqlite3.connect(database)) as db, db:
+            db.execute(statement)
+        with pytest.raises(ValueError, match="Country IDs differ"):
+            verified_country_hash(database)
+
+
+def test_replay_stops_before_downloads_when_country_ids_differ(tmp_path, monkeypatch):
+    import sqlite3
+    from contextlib import closing
+
+    from scripts.data_maintenance import replay_remote
+
+    folder = tmp_path / "data" / "geo" / "countries"
+    folder.mkdir(parents=True)
+    with closing(sqlite3.connect(folder / "entities.sqlite")) as db, db:
+        db.execute("CREATE TABLE entities(entity_id)")
+        db.execute("INSERT INTO entities VALUES('country/FRA')")
+    monkeypatch.setattr(replay_remote, "DATA", tmp_path / "data")
+    with pytest.raises(ValueError, match="Country IDs differ"):
+        replay_remote.replay(tmp_path / "cache", inputs=tmp_path)
+    assert not (tmp_path / "cache").exists()

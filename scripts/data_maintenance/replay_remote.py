@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import csv
 import gzip
+import hashlib
 import json
 import shutil
 import sqlite3
@@ -27,6 +28,23 @@ DATA = Path(__file__).resolve().parents[2] / "src" / "resolvekit" / "_data"
 # The published packs index entity IDs in full-text search. Replay compares
 # bytes, so it must create that layout.
 PUBLISHED_SCHEMA = SCHEMA_SQL.replace("entity_id UNINDEXED,", "entity_id,")
+# SHA-256 of the sorted, newline-joined entity IDs in the geo.countries database
+# pinned by inventory-2026-12.json.gz. The replay reads nothing else from it.
+COUNTRY_IDS_SHA256 = "9298dec7fbbb86345830df1d4a5d128b0e6885bd702e3cbec0bf6cebbbf7275b"
+
+
+def verified_country_hash(database: Path) -> str:
+    """Return the file hash of a country database that holds the reviewed IDs.
+
+    Codes, names and relations may change without affecting the remote packs.
+    A changed ID could orphan or duplicate their records.
+    """
+    uri = f"{database.resolve().as_uri()}?mode=ro"
+    with closing(sqlite3.connect(uri, uri=True)) as db:
+        ids = sorted(key for (key,) in db.execute("SELECT entity_id FROM entities"))
+    if hashlib.sha256("\n".join(ids).encode()).hexdigest() != COUNTRY_IDS_SHA256:
+        raise ValueError("Country IDs differ from the reviewed inventory")
+    return sha256_file(database)
 
 
 def replay(destination: Path, inputs: Path | None = None) -> None:
@@ -34,7 +52,7 @@ def replay(destination: Path, inputs: Path | None = None) -> None:
     assets = json.loads((SNAPSHOTS / "remote-2026-10.json").read_bytes())
     with gzip.open(SNAPSHOT, "rt", encoding="utf-8") as file:
         plan = json.load(file)
-    country_hash = plan["base"]["geo.countries"]
+    country_hash = verified_country_hash(DATA / "geo" / "countries" / "entities.sqlite")
     for field in ("base", "modules"):
         plan[field] = {key: plan[field][key] for key in assets}
     with gzip.open(
@@ -90,8 +108,8 @@ def replay(destination: Path, inputs: Path | None = None) -> None:
                         db, [r for r in labels if "admin" + r["level"] == name]
                     )
                 rebuild_fts(target)
-        # Country and territory ancestors are bundled. Verify their owners
-        # against the pinned database without exporting it to the remote cache.
+        # Country and territory ancestors are bundled. The inventory needs them
+        # as owners. They are not exported to the remote cache.
         plan["base"]["geo.countries"] = country_hash
         shutil.copytree(DATA / "geo" / "countries", stage / "geo" / "countries")
         subset = stage / "remote.json.gz"

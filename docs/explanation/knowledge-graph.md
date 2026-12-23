@@ -150,7 +150,7 @@ For a complete worked example — iterating M.49 sub-regions, mixing `entity_typ
 
 The graph carries two distinct entity types that represent supra-country groupings, and they mean different things:
 
-- **`geo.subregion`** — UN M.49 geographic sub-regions (Western Africa, Western Europe, Sub-Saharan Africa, …). IDs use the `m49/` namespace (e.g., `m49/155` for Western Europe). These reflect geographic position.
+- **`geo.subregion`** — UN M.49 geographic sub-regions (Western Africa, Western Europe, Sub-Saharan Africa, …). IDs use the `m49/` namespace (e.g., `m49/155` for Western Europe). These reflect geographic position. M.49 has no entry for Kosovo, so its place in Southern Europe follows the UN's World Population Prospects 2024.
 - **`geo.region`** — statistical aggregates (LDCs, Small Island Developing States, development groups). These reflect political or economic classifications, not geography.
 
 When you call `r.within("Africa", entity_type="geo.subregion")` you get the M.49 geographic sub-regions. Passing `entity_type="geo.region"` returns any statistical aggregates contained in Africa instead — a different set. To inspect a sub-region node directly:

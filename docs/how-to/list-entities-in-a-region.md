@@ -122,6 +122,20 @@ r.within("Europe", entity_type="geo.country", to="iso3", as_of=date(1980, 1, 1))
 This matters for containment edges tied to political changes. Most geographic
 edges have no validity bounds, so they appear on every date.
 
+Former countries appear in the region where UN statistics placed them.
+
+| Former country | Region | Last date returned |
+|---|---|---|
+| Netherlands Antilles (`ANT`) | Caribbean | 2010-10-09 |
+| Czechoslovakia (`CSK`) | Eastern Europe | 1992-12-31 |
+| East Germany (`DDR`) | Eastern Europe | 1990-10-02 |
+| Yugoslavia (`YUG`) | Southern Europe | 1992-04-26 |
+
+!!! note
+    UN M.49 has no entry for Kosovo. resolvekit places `country/XKS` in Southern
+    Europe, following the UN's World Population Prospects 2024. The edge has no
+    validity dates.
+
 ## Use within() at module level
 
 `within()` is a `Resolver` method — there is no module-level `rk.within()`.

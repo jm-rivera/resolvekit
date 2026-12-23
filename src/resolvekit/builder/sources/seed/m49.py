@@ -16,8 +16,10 @@ Design decisions:
 - South America (Q18) and Northern America / North America (Q49) are reused
   from the shipped continents pack — they are NOT minted here.
 
-Country assignments (``M49_COUNTRY_ASSIGNMENTS``) map every bundled iso3 to
-its **leaf** M.49 node:
+Country assignments (``M49_COUNTRY_ASSIGNMENTS``) map current countries by
+iso3 to their **leaf** M.49 node. ``builder/containment.py`` places former
+countries, Kosovo and the British Antarctic Territory.
+
 - South-American countries → ``wikidataId/Q18`` (reused continent).
 - USA, Canada, Greenland, Bermuda, St. Pierre & Miquelon → ``wikidataId/Q49``.
 - All other countries → the appropriate minted ``m49/<code>`` sub-region.
@@ -383,7 +385,6 @@ M49_COUNTRY_ASSIGNMENTS: dict[str, str] = {
     "JAM": "m49/029",  # Jamaica
     "MTQ": "m49/029",  # Martinique
     "MSR": "m49/029",  # Montserrat
-    "ANT": "m49/029",  # Netherlands Antilles (legacy)
     "PRI": "m49/029",  # Puerto Rico
     "KNA": "m49/029",  # Saint Kitts and Nevis
     "LCA": "m49/029",  # Saint Lucia

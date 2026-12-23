@@ -14,6 +14,8 @@ Design:
   ``contained_in`` relation pointing at its parent.
 - Country-sourced ``contained_in`` edges (country → leaf node) are derived
   from ``M49_COUNTRY_ASSIGNMENTS`` by looking up iso3 in the DB.
+- ``HISTORICAL_ASSIGNMENTS`` and ``SUPPLEMENTARY_ASSIGNMENTS`` cover the
+  countries that the current M.49 table does not place.
 - The two continent-sourced reuse edges (``Q18→m49/419``, ``Q49→Q828``) are
   NOT emitted here — those live in ``geo.continents`` and are written by
   ``build_continents.py``.
@@ -33,6 +35,34 @@ logger = logging.getLogger(__name__)
 
 GEO_REGION_ENTITY_TYPE = "geo.subregion"
 
+# Former countries have no current M.49 assignment. Each edge carries the
+# validity dates of its entity (entity_validity.yaml), so ``within()`` returns
+# the country only for a date on which it existed.
+HISTORICAL_ASSIGNMENTS = {
+    # Dissolved on 10 October 2010 (M.49, footnote 4).
+    # https://unstats.un.org/unsd/methodology/m49
+    "country/ANT": "m49/029",
+    "country/CSK": "m49/151",
+    # UN statistics listed the German Democratic Republic under Eastern Europe:
+    # Demographic Yearbook 1985, p. 34.
+    # https://unstats.un.org/unsd/demographic-social/products/dyb/dybsets/1985%20DYB.pdf
+    "country/DDR": "m49/151",
+    "country/YUG": "m49/039",
+}
+
+# Current places that M.49 does not list under a subregion. These are
+# resolvekit's own assignments.
+SUPPLEMENTARY_ASSIGNMENTS = {
+    # Antarctica has no M.49 subregion. Link the British Antarctic Territory
+    # directly to the continent, without assigning an ISO code.
+    "country/ATB": "wikidataId/Q51",
+    # M.49 has no entry for Kosovo and counts it within Serbia, which is in
+    # Southern Europe. World Population Prospects 2024 lists "Kosovo (under
+    # UNSC res. 1244)", LocID 412, under Southern Europe (925).
+    # https://population.un.org/wpp/assets/Excel%20Files/4_Metadata/WPP2024_F01_LOCATIONS.xlsx
+    "country/XKS": "m49/039",
+}
+
 
 def build_containment_contribution(db_path: Path) -> GraphContribution:
     """Compute M.49 region entities, names, codes, and ``contained_in`` relations.
@@ -48,6 +78,9 @@ def build_containment_contribution(db_path: Path) -> GraphContribution:
     - One region-sourced ``contained_in`` relation per region (region → parent).
     - One country-sourced ``contained_in`` relation per ``M49_COUNTRY_ASSIGNMENTS``
       entry where the iso3 is found in the DB.
+    - One ``contained_in`` relation per former country (dated) and per
+      supplementary assignment found in the DB. Existing M.49 edges of former
+      countries are deleted first.
 
     Does NOT emit the two continent-sourced reuse edges (``CONTINENT_REUSE_EDGES``)
     — those are owned by ``geo.continents`` and written by ``build_continents.py``.
@@ -64,18 +97,11 @@ def build_containment_contribution(db_path: Path) -> GraphContribution:
             ).fetchall()
         }
 
-        # Historical states have no current M.49 assignment. Use the
-        # territory they occupied and the dates from entity_validity.yaml.
-        historical = {
-            "country/CSK": "m49/151",
-            "country/DDR": "m49/155",
-            "country/YUG": "m49/039",
-        }
         dated_edges = [
             {
                 "entity_id": eid,
                 "relation_type": "contained_in",
-                "target_id": historical[eid],
+                "target_id": HISTORICAL_ASSIGNMENTS[eid],
                 "valid_from": start,
                 "valid_until": end,
             }
@@ -83,24 +109,36 @@ def build_containment_contribution(db_path: Path) -> GraphContribution:
                 "SELECT entity_id, valid_from, valid_until FROM entities "
                 "WHERE entity_type = 'geo.country' AND valid_until IS NOT NULL"
             )
-            if eid in historical
+            if eid in HISTORICAL_ASSIGNMENTS
         ]
-        # Antarctica has no M.49 subregion. Link the British Antarctic
-        # Territory directly to the continent, without assigning an ISO code.
-        if conn.execute(
-            "SELECT 1 FROM entities WHERE entity_id='country/ATB' AND entity_type='geo.country'"
-        ).fetchone():
-            dated_edges.append(
-                {
-                    "entity_id": "country/ATB",
-                    "relation_type": "contained_in",
-                    "target_id": "wikidataId/Q51",
-                    "valid_from": None,
-                    "valid_until": None,
-                }
+        # Relation inserts ignore existing keys, so a reused staging DB would
+        # keep an undated edge or a former region.
+        stale_edges = [
+            {"entity_id": eid, "relation_type": "contained_in", "target_id": target}
+            for eid, target in conn.execute(
+                "SELECT entity_id, target_id FROM relations "
+                "WHERE relation_type = 'contained_in' AND target_id LIKE 'm49/%'"
             )
+            if eid in HISTORICAL_ASSIGNMENTS
+        ]
+        supplementary_edges = [
+            {
+                "entity_id": eid,
+                "relation_type": "contained_in",
+                "target_id": SUPPLEMENTARY_ASSIGNMENTS[eid],
+                "valid_from": None,
+                "valid_until": None,
+            }
+            for (eid,) in conn.execute(
+                "SELECT entity_id FROM entities WHERE entity_type = 'geo.country'"
+            )
+            if eid in SUPPLEMENTARY_ASSIGNMENTS
+        ]
 
-    contribution = GraphContribution(relations=dated_edges)
+    contribution = GraphContribution(
+        relations=[*dated_edges, *supplementary_edges],
+        relations_to_delete=stale_edges,
+    )
 
     # ── Mint each M49Region ──────────────────────────────────────────────────
     for region in M49_REGIONS:
