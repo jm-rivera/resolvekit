@@ -413,29 +413,6 @@ def test_named_overlay_rejects_artifacts_changed_during_intake(tmp_path):
         Resolver.from_spec(spec, inputs={"updates": Input()})
 
 
-def test_named_overlay_respects_subclass_input_transformation():
-    class LocalResolver(Resolver):
-        @classmethod
-        def from_records(cls, data, **options):
-            return super().from_records(
-                [*data, {"key": "extra", "name": "Additional Company"}], **options
-            )
-
-    spec = ResolverSpec(
-        records=_company_source(),
-        warm=False,
-        overlays=[
-            Overlay("updates", link_on=["name"], add_aliases="alias", cache=False)
-        ],
-    )
-    inputs = {
-        "companies": [{"key": "base", "name": "Base Company"}],
-        "updates": [{"name": "Additional Company", "alias": "Bluebird"}],
-    }
-    with LocalResolver.from_spec(spec, inputs=inputs) as resolver:
-        assert resolver.resolve_id("Bluebird") == "company/extra"
-
-
 def test_empty_overlay_rows_have_no_columns_to_check():
     spec = ResolverSpec(
         records=RecordSource("base", name="name", codes=["sku"]),

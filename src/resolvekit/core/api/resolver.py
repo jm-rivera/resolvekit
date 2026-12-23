@@ -1083,6 +1083,12 @@ class Resolver:
         custom ``normalizer``, ``sqlite_tuning``, or ``sentinel_blocklist``
         here and use ``sentinel_blocklist=None`` to disable the default blocklist.
         The returned resolver owns its stores and supports context management.
+
+        Raises:
+            ValueError: If the recipe has overlays and this class overrides the
+                base constructor, ``from_modules``, ``from_datapacks``,
+                ``augment`` or ``store_for_domain``. Open the base and call
+                ``augment()`` for each layer instead.
         """
         spec = ResolverSpec.model_validate(spec)
         from resolvekit.capabilities._wire import bind_capabilities
