@@ -428,6 +428,10 @@ class Constraint(ABC):
         """
         return None
 
+    def _accepts_parent(self, parent_id: str) -> bool:
+        """Whether this constraint can use a parent that no loaded module describes."""
+        return False
+
     @abstractmethod
     def apply(
         self,

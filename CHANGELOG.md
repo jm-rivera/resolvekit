@@ -6,6 +6,8 @@
 
 **Geography and groups** now include 86 World Bank high-income economies and 43 least developed countries after Lao PDR's graduation. Czechoslovakia, East Germany and Yugoslavia have dated regional and UN memberships. M49 searches ignore political links between countries to avoid counting overseas territories in two regions. The OECD DAC source lists, government names, geographic regions and data sources have been refreshed.
 
+**Changed behaviour.** `resolve()`, `bulk()`, `suggest()`, `parse()`, `snap()` and the other calls that take `context=` raise a `UserWarning` when `entity_types` or `parent_ids` names something that nothing loaded can match. With organization data, any ISO 3166-1 country is a valid parent, because it limits national agencies to that donor. `entity_types` needs full types, so `{"geo"}` warns. For an unknown type, the warning names the module that holds it, or the nearest loaded type. Results do not change.
+
 **Changed behaviour.** `Resolver.within()` with no `as_of` now returns the edges valid today, as `members_of()` and `is_member()` already did. `within("Europe", entity_type="geo.country")` no longer lists Czechoslovakia, East Germany or Yugoslavia. Pass a past date such as `as_of="1980-01-01"` to include them. Continent and subregion walks load each record once.
 
 **Changed behaviour.** Three entities have corrected regions. `Resolver.within()` now returns Kosovo for Europe and Southern Europe. UN M49 has no entry for Kosovo, so its region follows the UN's World Population Prospects 2024. The Netherlands Antilles is returned for the Caribbean only with an `as_of` before its dissolution on 2010-10-10. East Germany moves from Western Europe to Eastern Europe (`m49/151`), following the UN Demographic Yearbook 1985.

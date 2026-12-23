@@ -3,11 +3,12 @@
 import logging
 import math
 import os
+import sqlite3
 import threading
 import time
 import weakref
 from collections.abc import Callable, Collection, Mapping, Sequence
-from contextlib import ExitStack, nullcontext
+from contextlib import ExitStack, nullcontext, suppress
 from dataclasses import replace
 from datetime import date, datetime
 from functools import cached_property
@@ -77,6 +78,7 @@ from resolvekit.core.api.query.match_policy import (
     MatchPolicy,
     MinTier,
     match_policy_options,
+    warn_caller,
     warn_unknown_types,
 )
 from resolvekit.core.api.query.operation import Operation
@@ -138,6 +140,7 @@ from resolvekit.core.model.name_grammar import parse_name_grammar
 from resolvekit.core.store.sqlite import SQLiteEntityStore, SQLiteTuning
 from resolvekit.core.util.lookup_input import _LookupText, coerce_lookup_input
 from resolvekit.core.util.normalization import (
+    NormalizationError,
     NormalizationProfile,
     TextNormalizer,
 )
@@ -220,6 +223,9 @@ def _coerce_as_of(value: "date | str | None") -> "date | None":
 
 # Shared default used when callers pass context=None.
 _DEFAULT_CONTEXT = ResolutionContext()
+
+# Relations whose target ``parent_ids`` can name.
+_PARENT_RELATIONS = ("contained_in", "member_of", "part_of", "subsidiary_of")
 assert ResolutionContext.model_config.get("frozen", False), (
     "ResolutionContext must remain frozen — _DEFAULT_CONTEXT singleton "
     "depends on it for cache key stability."
@@ -809,6 +815,104 @@ class Resolver:
         if prefer_types is not None and (known := self._full_entity_types) is not None:
             warn_unknown_types(options["policy"].preferred, available=known)
         return options
+
+    def _warn_unmatchable_context(
+        self,
+        context: ResolutionContext | None,
+        text: str,
+        *,
+        deadline: float | None = None,
+    ) -> bool:
+        """Warn about entity types and parents that nothing loaded can match.
+
+        Does nothing when *text* is answered without a lookup, because the check
+        reads the store.
+
+        Returns:
+            Whether the check is done, so that a column needs it only once.
+        """
+        if context is None or not (context.entity_types or context.parent_ids):
+            return True
+        if self._answers_without_data(text, deadline):
+            return False
+        if context.entity_types and (known := self._full_entity_types) is not None:
+            if self._loaded_overlays:
+                # augment() gives a new entity its domain as the type.
+                known |= self._loaded_modules.keys()
+            warn_unknown_types(
+                self._unmatchable_types(context.entity_types, known),
+                available=known,
+                argument="entity_types",
+                allow_prefix=False,
+                catalogue=lambda: self._catalogue_modules_by_type,
+            )
+        if not self._loaded_modules:
+            return True
+        for parent in context.parent_ids or ():
+            if parent in self._found_parents or (
+                isinstance(self._runner, MultiPackRunner)
+                and self._runner._accepts_parent(parent)
+            ):
+                continue
+            if deadline is not None and time.monotonic() >= deadline:
+                break
+            try:
+                # A parent can be a link target that only another module describes.
+                found = self._runner.get_entity(parent) is not None or any(
+                    self._runner.get_reverse_relations(
+                        entity_id=parent, relation_type=relation
+                    )
+                    for relation in _PARENT_RELATIONS
+                )
+            except sqlite3.Error:
+                # Unknown. The pipeline reports the failing store.
+                continue
+            if found:
+                self._found_parents.add(parent)
+            else:
+                warn_caller(f"parent_ids: no loaded module has the entity {parent!r}")
+        return True
+
+    def _answers_without_data(self, text: str, deadline: float | None) -> bool:
+        """Whether the budget is spent, or no pack has anything left to look up."""
+        if not text.strip() or (deadline is not None and time.monotonic() >= deadline):
+            return True
+        text = text[: self._max_query_length]
+        for pack_id in self._runner.available_packs:
+            with suppress(NormalizationError):
+                if self._query_preparer.normalize(text, pack_id).normalized:
+                    return False
+        return True
+
+    def _unmatchable_types(
+        self, requested: frozenset[str], known: frozenset[str]
+    ) -> frozenset[str]:
+        """Return the requested types that no loaded type satisfies."""
+        unknown = requested - known
+        if not unknown:
+            return unknown
+        widenings = [
+            widen
+            for pack_id in self._loaded_modules
+            if (widen := self._parse_policy_for(pack_id).compatible_types)
+        ]
+        return frozenset(
+            kind
+            for kind in unknown
+            if not any(widen(kind) & known for widen in widenings)
+        )
+
+    @cached_property
+    def _catalogue_modules_by_type(self) -> dict[str, str]:
+        """Map each entity type in the catalogue to the module that holds it."""
+        from resolvekit.core.api.modules import modules as _list_modules
+
+        return {kind: m.module_id for m in _list_modules() for kind in m.entity_types}
+
+    @cached_property
+    def _found_parents(self) -> set[str]:
+        """Parent IDs already found, so that repeated calls do not read the store."""
+        return set()
 
     @cached_property
     def _full_entity_types(self) -> frozenset[str] | None:
@@ -1873,6 +1977,8 @@ class Resolver:
                 return result._bind_explanation(weakref.ref(self), source="timeout")
             if on_context is not None:
                 on_context(self._query_preparer.effective_context(typed_context))
+            if from_system is not None or self._sentinel_result(value) is None:
+                self._warn_unmatchable_context(typed_context, value, deadline=deadline)
             options: dict[str, Any] = {}
             if from_system is not None:
                 options["from_system"] = from_system
@@ -2515,6 +2621,8 @@ class Resolver:
                     prepared = coerce_context(context, resolver=self, deadline=deadline)
                 except TimeoutError:
                     return [], None, (ReasonCode.TIMEOUT,)
+                if isinstance(prefix, str):
+                    self._warn_unmatchable_context(prepared, prefix, deadline=deadline)
                 hits = self._suggest_flow.suggest(
                     prefix,
                     top_k=top_k,
@@ -2748,6 +2856,11 @@ class Resolver:
                 )
             else:
                 rows = [text]
+            for row in rows:
+                if isinstance(row, str) and self._warn_unmatchable_context(
+                    context, row, deadline=deadline
+                ):
+                    break
             failures: list[tuple[str, tuple[ReasonCode, ...]]] = []
             entities, dropped = parse_documents(
                 rows,
@@ -3014,6 +3127,11 @@ class Resolver:
         from resolvekit.core.api.search.snap import _snap_dispatch
 
         context = coerce_context(context, resolver=self)
+        candidates = list(candidates)
+        if candidates and isinstance(query, str):
+            self._warn_unmatchable_context(
+                context, query, deadline=self._deadline(None)
+            )
 
         return _snap_dispatch(
             resolver=self,

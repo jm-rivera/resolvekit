@@ -309,6 +309,7 @@ def _resolve_rows(
     reviewed = (
         _crosswalk_results(items, crosswalk, resolver) if crosswalk is not None else {}
     )
+    checked_contexts: set[Any] = set()
     seen: dict[str | tuple[str, Any], int] = {}
     results: list[ResolutionResult] = []
     originals: list[Any] = []
@@ -338,6 +339,7 @@ def _resolve_rows(
                 indexer.append(None)
                 continue
             row_context = fixed_context
+            signature = None
             key = text
             if columns is not None:
                 # The fixed hints and column order apply to all rows in the batch.
@@ -381,6 +383,17 @@ def _resolve_rows(
                     country_name = None
                     row_context = fixed_context
                     in_scope = True
+                if (
+                    signature not in checked_contexts
+                    and (
+                        from_system is not None
+                        or resolver._sentinel_result(text) is None
+                    )
+                    and resolver._warn_unmatchable_context(
+                        row_context, text, deadline=deadline
+                    )
+                ):
+                    checked_contexts.add(signature)
                 result = resolver._resolve_inner(
                     text,
                     normalized_domain=domains,
@@ -394,9 +407,11 @@ def _resolve_rows(
                     **options,
                 )
         except Exception as exc:
-            if (resolving_fixed_country or on_error == "raise") and not isinstance(
-                exc, TimeoutError
-            ):
+            if (
+                resolving_fixed_country
+                or on_error == "raise"
+                or isinstance(exc, Warning)  # The caller turned warnings into errors.
+            ) and not isinstance(exc, TimeoutError):
                 raise
             if isinstance(exc, TimeoutError):
                 reason = ReasonCode.TIMEOUT

@@ -937,6 +937,8 @@ from resolvekit import ResolutionContext
 | `languages` | `list[str] | None` | Preferred language codes for name matching. |
 | `attributes` | `dict` | Escape hatch for domain-specific hints. |
 
+An entity type or parent ID that nothing loaded can match raises a `UserWarning` when a resolver looks up text with the context. See [Refine resolution with context hints](../how-to/refine-resolution-with-context.md).
+
 **Methods**
 
 | Method | Returns | Meaning |
@@ -948,9 +950,9 @@ from resolvekit import ResolutionContext
 ```python
 >>> from datetime import date
 >>> from resolvekit import ResolutionContext
->>> ctx = ResolutionContext(country="US", entity_types={"geo.state"})
+>>> ctx = ResolutionContext(country="US", entity_types={"geo.admin1"})
 >>> ctx.replace(as_of=date(2020, 1, 1))
-ResolutionContext(as_of=datetime.date(2020, 1, 1), entity_types=frozenset({'geo.state'}), parent_ids=None, country='US', languages=None, attributes={})
+ResolutionContext(as_of=datetime.date(2020, 1, 1), entity_types=frozenset({'geo.admin1'}), parent_ids=None, country='US', languages=None, attributes={})
 ```
 
 ---
