@@ -67,14 +67,14 @@ class DomainAvailability:
 class DomainPlan:
     """Pack-owned stages selected for one resolver open."""
 
-    matchers: frozenset[Matching]
+    matching: frozenset[Matching]
     threshold: float | None
     opaque_default: bool = False
     fuzzy_retrieval: bool = False
     preferred_types: tuple[str, ...] = ()
 
     def includes(self, matching: Matching) -> bool:
-        return matching in self.matchers
+        return matching in self.matching
 
 
 @dataclass(frozen=True, slots=True)

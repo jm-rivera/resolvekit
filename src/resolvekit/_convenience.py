@@ -653,7 +653,7 @@ def parse(
             span.
         to: Output pivot applied to each RESOLVED entity (e.g. ``"iso3"``).
             NIL spans get ``output=None``.  Does not collapse the result.
-        confidence_threshold: Minimum calibrated confidence.  ``None`` uses
+        confidence_threshold: Minimum confidence.  ``None`` uses
             each pack's built-in threshold.
         include_nil: Surface detected-but-below-threshold spans when ``True``.
         correct_spelling: Also find misspelt country names, such as
@@ -789,7 +789,7 @@ def parse_bulk(
         domain: Pack(s) to detect over.  ``None`` routes to all available.
         context: Resolution hints broadcast to every span in every row.
         to: Output pivot applied to each RESOLVED entity.
-        confidence_threshold: Minimum calibrated confidence.
+        confidence_threshold: Minimum confidence.
         include_nil: Surface detected-but-below-threshold spans when ``True``.
         correct_spelling: Also find misspelt country names, such as
             "bangladseh". A word of six letters or more may be one edit from the

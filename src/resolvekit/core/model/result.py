@@ -202,7 +202,7 @@ class CandidateSummary(BaseModel):
 
     Attributes:
         entity_id: The entity ID
-        confidence: Calibrated confidence score
+        confidence: Confidence score
         top_evidence: Key evidence (limited to top 3)
         key_features: Selected features for transparency (limited set)
         parent_name: Human-readable name of the parent entity (e.g. country or
@@ -258,7 +258,7 @@ class ResolutionResult(BaseModel):
         status: RESOLVED, AMBIGUOUS, NO_MATCH, or ERROR
         entity_id: The resolved entity ID (only if RESOLVED)
         entity: Full entity record (optional, only if requested)
-        confidence: Calibrated confidence (only if RESOLVED)
+        confidence: Confidence score (only if RESOLVED)
         candidates: Top-k candidate summaries (bounded)
         reasons: Reason codes explaining the result
         is_spelling_correction: True when the match was reached only after

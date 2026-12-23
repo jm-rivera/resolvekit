@@ -61,7 +61,7 @@ r = Resolver.lite(module_ids=["geo.countries", "geo.admin1"])
 Loads a specific list of installed modules.
 
 ```python
-# country/DEU   0.91
+# country/DEU   0.95
 r = Resolver.from_modules(module_ids=["geo.countries"])
 result = r.resolve("Germany")
 result.entity_id   # "country/DEU"

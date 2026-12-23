@@ -329,6 +329,14 @@ class SourcePhase(StrEnum):
     RERANK = "rerank"  # Adds evidence to the candidates already found.
 
 
+_REMOVED_ATTRIBUTES = {
+    "requires_existing_candidates": (
+        "set phase = SourcePhase.RERANK for a source that needs candidates"
+    ),
+    "reason_code": "the reason follows from the match_tier of each evidence",
+}
+
+
 class CandidateSource(ABC):
     """Interface for candidate generators.
 
@@ -362,11 +370,13 @@ class CandidateSource(ABC):
 
     def __init_subclass__(cls, **kwargs: object) -> None:
         super().__init_subclass__(**kwargs)
-        if "requires_existing_candidates" in vars(cls):
-            raise TypeError(
-                f"{cls.__name__} sets requires_existing_candidates, which is removed; "
-                "set phase = SourcePhase.RERANK for a source that needs candidates"
-            )
+        for name, advice in _REMOVED_ATTRIBUTES.items():
+            # Reads inherited attributes too. Without the error, the engine would
+            # ignore the attribute and the results would change.
+            if hasattr(cls, name):
+                raise TypeError(
+                    f"{cls.__name__} sets {name}, which is removed; {advice}"
+                )
 
     def should_skip(self, found: Mapping[str, Sequence[CandidateEvidence]]) -> bool:
         """Whether earlier evidence makes this source unnecessary.
