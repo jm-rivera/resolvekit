@@ -9,6 +9,7 @@ import pytest
 from resolvekit import Resolver
 from resolvekit.capabilities import FuzzyMatching
 from resolvekit.core.model import ReasonCode
+from resolvekit.core.parse.automaton import PackAutomaton
 from resolvekit.specs import Column, EntityType
 
 pytest.importorskip("ahocorasick_rs")
@@ -137,7 +138,7 @@ def test_default_timeout_does_not_limit_a_country_name_in_the_context():
 
 
 @pytest.mark.parametrize("nil", [False, True])
-def test_expired_timeout_drops_the_unfinished_mention(nil):
+def test_expired_timeout_drops_the_unfinished_mentions(nil):
     with documents() as resolver:
         resolver.parse("Amber Field")
         decide = resolver._resolve_flow.decide
@@ -150,15 +151,39 @@ def test_expired_timeout_drops_the_unfinished_mention(nil):
 
         with patch.object(resolver._resolve_flow, "decide", slow_second):
             parsed = resolver.parse(
-                "Amber Field and Alps Xavier", timeout=0.5, include_nil=nil
+                "Amber Field and Alps Xavier. Amber Field North.",
+                timeout=0.5,
+                include_nil=nil,
             )
         assert [hit.entity_id for hit in parsed.entities] == ["custom/0"]
         assert [(hit.surface, hit.reason) for hit in parsed.dropped_spans] == [
-            ("Alps Xavier", "lookup_failed")
+            ("Alps Xavier", "lookup_failed"),
+            ("Amber Field North", "lookup_failed"),
         ]
         assert parsed.timed_out
         assert "timed_out=True" in repr(parsed)
         assert "timed out" in parsed._repr_html_()
+
+
+def test_names_found_at_the_deadline_are_not_looked_up():
+    with documents() as resolver:
+        resolver.parse("Amber Field")
+        find = PackAutomaton.find
+
+        def slow_find(self, *args, **kwargs):
+            hits = find(self, *args, **kwargs)
+            time.sleep(0.6)
+            return hits
+
+        store = resolver.store_for("custom")
+        with (
+            patch.object(PackAutomaton, "find", slow_find),
+            patch.object(store, "entity_types_by_id") as read,
+        ):
+            parsed = resolver.parse("Amber Field", timeout=0.5)
+        assert parsed.timed_out
+        assert [hit.reason for hit in parsed.dropped_spans] == ["lookup_failed"]
+        read.assert_not_called()
 
 
 def test_repeated_mentions_reuse_decisions_under_a_timeout():
@@ -233,6 +258,9 @@ def test_detector_pins_link_output_and_replay(routing_mode):
                 result = resolver.parse("France")
                 assert [hit.pack_id for hit in result.entities] == ["geo"]
                 assert result._pack_failures == (("custom", (ReasonCode.STORE_ERROR,)),)
+                assert [(hit.pack_id, hit.reason) for hit in result.dropped_spans] == [
+                    ("custom", "lookup_failed")
+                ]
 
 
 def test_scoped_code_casing_only_considers_in_scope_owners():

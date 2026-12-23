@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from resolvekit.core.model import ResolutionContext, ResolutionResult
-from resolvekit.core.model.matcher_answers import MentionScope, RowAnswers
+from resolvekit.core.model.matcher_answers import RowAnswers
 
 if TYPE_CHECKING:
     from resolvekit.core.api.query.matchers import MatcherCall
     from resolvekit.core.api.resolver import Resolver
+    from resolvekit.core.model.matcher_answers import MentionScope
 
 
 class ResolverMentionMatchers:
@@ -20,7 +21,6 @@ class ResolverMentionMatchers:
     Args:
         resolver: Links each mention.
         call: The questions sent so far, and the matchers to ask.
-        scope: What the call allows a mention to mean.
         deadline: Monotonic time at which the call runs out of time.
     """
 
@@ -29,43 +29,48 @@ class ResolverMentionMatchers:
         resolver: Resolver,
         call: MatcherCall,
         *,
-        scope: MentionScope,
         deadline: float | None,
     ) -> None:
         self._resolver = resolver
         self._call = call
-        self._scope = scope
         self._deadline = deadline
 
-    def questions(self, texts: Sequence[str]) -> list[tuple[str, frozenset[str]]]:
-        """Return each text as it is sent, with the domains it may match."""
-        limit = self._resolver._max_query_length
-        return [(text[:limit], self._scope.domains) for text in texts]
-
-    def ask(self, texts: Sequence[str], *, exact: bool) -> list[RowAnswers]:
-        """Ask the exact or the inexact matchers about *texts*.
+    def ask(
+        self, mentions: Sequence[tuple[str, MentionScope]], *, exact: bool
+    ) -> Iterator[RowAnswers]:
+        """Ask the exact or the inexact matchers about *mentions*, in batches.
 
         Raises:
-            TimeoutError: If the call runs out of time.
+            TimeoutError: If a call has to start after the deadline.
         """
-        answers = self._call.ask(
-            self.questions(texts), exact=exact, deadline=self._deadline
-        )
-        return [replace(answer, mention=self._scope) for answer in answers]
+        limit = self._resolver._max_query_length
+        questions = [(text[:limit], scope.domains) for text, scope in mentions]
+        replies = self._call.ask(questions, exact=exact, deadline=self._deadline)
+        for (_, scope), answers in zip(mentions, replies, strict=True):
+            yield replace(answers, mention=scope)
 
-    def link(
+    def match(self, text: str, *, context: ResolutionContext) -> ResolutionResult:
+        """Return the built-in match, without asking the matchers."""
+        return self._resolver._resolve_one(
+            text,
+            context=context,
+            deadline=self._deadline,
+            matcher_answers=RowAnswers(),
+        )
+
+    def combine(
         self,
         text: str,
         *,
         context: ResolutionContext,
         answers: RowAnswers,
-        built: ResolutionResult | None = None,
+        built: ResolutionResult,
     ) -> ResolutionResult:
-        """Combine *answers* with the built-in match, or with *built* if given."""
+        """Combine *answers* with *built*, the match that the mention has."""
         return self._resolver._resolve_one(
             text,
             context=context,
             deadline=self._deadline,
             matcher_answers=answers,
-            built=None if built is None else built._raw_decision or built,
+            built=built._raw_decision or built,
         )

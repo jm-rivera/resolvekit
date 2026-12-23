@@ -79,7 +79,7 @@ with httpx.Client(base_url="https://register.internal", timeout=5) as client:
         print(resolver.resolve_id("WB-1"))  # dc/s/WorldBank
 ```
 
-You open and close the client. Set its timeout too, because ResolveKit cannot interrupt a function that is running. A `timeout=` on `resolve()` or `parse()` includes the time spent in the function, but takes effect only after the function returns. `bulk()` does not charge that time to its rows.
+You open and close the client. Set its timeout too, because ResolveKit cannot interrupt a function that is running. A `timeout=` on `resolve()` or `parse()` includes the time spent in the function, but takes effect only after the function returns. `parse()` keeps the links made from replies that arrived in time, and lists the undecided mentions in `dropped_spans` with the reason `lookup_failed`. `bulk()` does not charge that time to its rows.
 
 ResolveKit does not retry. If the function raises an error or returns something invalid, the error is logged and the call continues as follows:
 
@@ -194,7 +194,7 @@ If the call's filters exclude an exact answer, the result is the built-in one wh
 
 `parse()` finds mentions from the stored names, so your function cannot add new ones. It can settle or question what a mention means. An exact matcher is asked about every mention that passes the usual checks. An inexact one is asked about the mentions left without a link, even if their text is a stored name. These are often short abbreviations. A function that always answers can therefore link the wrong entity or make a mention ambiguous.
 
-To keep suggestions out, skip the entities whose `resolution.match_tier` is `"suggested"`. A `confidence_threshold=` on the call applies to suggestions too.
+To keep suggestions out, skip the entities whose `resolution.match_tier` is `"suggested"`. A `confidence_threshold=` on the call applies to suggestions too. One below the threshold is ignored. Suggestions score at most 0.89, so above that threshold inexact matchers are not asked.
 
 ## Limit it to one domain
 

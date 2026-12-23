@@ -2980,7 +2980,12 @@ class Resolver:
             # holds many lookups, so only an explicit timeout can cut it short.
             deadline = self._deadline(timeout) if timeout is not None else None
             from resolvekit.core.api._pivot import apply_to_pivot
-            from resolvekit.core.parse.engine import parse_documents
+            from resolvekit.core.parse.engine import (
+                ParseCall,
+                ParseScope,
+                parse_documents,
+                target_packs,
+            )
             from resolvekit.core.parse.result import ParseResult
 
             _validate_confidence_threshold(confidence_threshold)
@@ -3017,21 +3022,18 @@ class Resolver:
                 )
             else:
                 rows = [text]
-            failures: list[tuple[str, tuple[ReasonCode, ...]]] = []
-            entities, dropped = parse_documents(
-                rows,
-                tag_rows=bulk,
+            call = ParseCall(
                 backend=self,
-                domain=domain,
-                context=context,
-                confidence_threshold=confidence_threshold,
+                matchers=self._mention_matchers(deadline, matcher_call),
                 include_nil=include_nil,
                 correct_spelling=correct_spelling,
-                failures=failures,
                 deadline=deadline,
-                matchers=self._mention_matchers(
-                    domain, context, deadline, matcher_call
-                ),
+            )
+            scope = ParseScope(
+                target_packs(domain, self), context, confidence_threshold
+            )
+            entities, dropped = parse_documents(
+                rows, scope=scope, call=call, tag_rows=bulk
             )
             entities = apply_to_pivot(
                 entities, to, runner=self._runner, code_systems=self.code_systems()
@@ -3039,19 +3041,15 @@ class Resolver:
             parsed = ParseResult(
                 entities=entities,
                 dropped_spans=dropped,
-                _pack_failures=tuple(failures),
+                _pack_failures=tuple(call.failures),
                 _correct_spelling=correct_spelling,
             )
             return parsed, context
 
     def _mention_matchers(
-        self,
-        domain: str | list[str] | None,
-        context: ResolutionContext | None,
-        deadline: float | None,
-        call: "MatcherCall | None" = None,
+        self, deadline: float | None, call: "MatcherCall | None" = None
     ) -> "ResolverMentionMatchers | None":
-        """Return the custom matchers for one document call, if there are any.
+        """Return the custom matchers for one ``parse()`` call, if there are any.
 
         *call* continues earlier questions, whose replies are used again.
         """
@@ -3059,17 +3057,8 @@ class Resolver:
         if step is None:
             return None
         from resolvekit.core.api.query.mentions import ResolverMentionMatchers
-        from resolvekit.core.model.matcher_answers import MentionScope
 
-        packs = self.available_packs & (
-            _normalize_domain(domain) or self.available_packs
-        )
-        return ResolverMentionMatchers(
-            self,
-            call or step.start(),
-            scope=MentionScope(packs, context or ResolutionContext()),
-            deadline=deadline,
-        )
+        return ResolverMentionMatchers(self, call or step.start(), deadline=deadline)
 
     def parse_bulk(
         self,

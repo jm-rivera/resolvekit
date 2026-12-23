@@ -7,13 +7,21 @@ from collections.abc import Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from time import perf_counter
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from resolvekit.capabilities._compiler import BoundMatcher
 from resolvekit.core.api.query.context import coerce_context
 from resolvekit.core.api.query.matchers import MatcherCall, _checked
+from resolvekit.core.api.query.mentions import ResolverMentionMatchers
 from resolvekit.core.api.query.operation import Operation
-from resolvekit.core.parse.engine import _parse_steps
+from resolvekit.core.model import ReasonCode, ResolutionResult, ResolutionStatus
+from resolvekit.core.parse.engine import (
+    ParseCall,
+    ParseScope,
+    detect,
+    link_documents,
+    target_packs,
+)
 from resolvekit.core.util.lookup_input import coerce_lookup_input
 from resolvekit.evals._inputs.collections import ParseCase
 from resolvekit.evals._inputs.resolution import Case, CaseId
@@ -22,9 +30,7 @@ from resolvekit.evals._results.report import MatcherUse
 if TYPE_CHECKING:
     from resolvekit import Resolver
     from resolvekit.capabilities import Match, Matcher
-    from resolvekit.core.api.query.mentions import ResolverMentionMatchers
     from resolvekit.core.model.matcher_answers import RowAnswers
-    from resolvekit.core.parse.engine import _Questions, _Steps
     from resolvekit.evals._execution.custom import EvaluationCase
 
 type _Reply = tuple[Match, ...] | Exception
@@ -145,7 +151,8 @@ def _ask_about_lookups(
     call: MatcherCall,
     asked: AskedMatchers,
 ) -> None:
-    rows = {}
+    # No min_tier admits a suggestion, so those cases ask no inexact matcher.
+    rows: dict[bool, dict] = {True: {}, False: {}}
     for case in cases:
         if not isinstance(case, Case) or case.from_system is not None:
             continue
@@ -155,29 +162,15 @@ def _ask_about_lookups(
             if text is not None:
                 domains = resolver._validate_lookup_options(case._call_domain, None)
                 context = coerce_context(case.context, resolver=resolver)
-                rows[case.id] = (text, context, domains)
-    replies = resolver._ask_matchers(list(rows.values()), call=call)
-    for case_id, answers in zip(rows, replies, strict=True):
-        if answers is not None:
-            asked.answers[case_id] = answers
-            asked._mark(case_id, answers)
-
-
-@dataclass(slots=True)
-class _Document:
-    """A parse case that is worked on up to its next questions."""
-
-    case_id: CaseId
-    matchers: ResolverMentionMatchers
-    steps: _Steps[object]
-    questions: _Questions | None = None
-
-    def advance(self, answers: list[RowAnswers] | None) -> None:
-        self.questions = None
-        # StopIteration ends the document. An error raises again when the case
-        # itself is parsed.
-        with suppress(Exception):
-            self.questions = self.steps.send(answers)
+                rows[case.min_tier is None][case.id] = (text, context, domains)
+    for suggestions, chosen in rows.items():
+        replies = resolver._ask_matchers(
+            list(chosen.values()), suggestions=suggestions, call=call
+        )
+        for case_id, answers in zip(chosen, replies, strict=True):
+            if answers is not None:
+                asked.answers[case_id] = answers
+                asked._mark(case_id, answers)
 
 
 def _ask_about_mentions(
@@ -186,59 +179,41 @@ def _ask_about_mentions(
     call: MatcherCall,
     asked: AskedMatchers,
 ) -> None:
-    """Parse all documents in step, so that their questions share batches.
+    """Link the mentions of all parse cases, so that their questions share batches.
 
     Only the replies are kept. Each case is parsed again on its own, which gives
     it its own time budget without the time of the matchers.
     """
-    documents = []
+    matchers = _CaseMatchers(resolver, call, deadline=None)
+    parse_call = ParseCall(backend=resolver, matchers=matchers)
+    documents = {}
     for case in cases:
-        if isinstance(case, ParseCase):
-            with suppress(Exception):
-                document = _document(resolver, case, call)
-                document.advance(None)
-                documents.append(document)
-    for exact in (True, False):
-        while turn := [
-            (document, questions.texts)
-            for document in documents
-            if (questions := document.questions) and questions.exact is exact
-        ]:
-            call.ask(
-                [
-                    question
-                    for document, texts in turn
-                    for question in document.matchers.questions(texts)
-                ],
-                exact=exact,
+        # A case that cannot be read raises again when it is parsed.
+        with suppress(Exception):
+            if isinstance(case, ParseCase):
+                text, domain = case.input, case._call_domain
+                assert isinstance(text, str)
+                resolver._validate_parse_domain(domain)
+                scope = ParseScope(
+                    target_packs(domain, resolver),
+                    coerce_context(case.context, resolver=resolver, deadline=math.inf),
+                    case.confidence_threshold,
+                )
+                documents[case.id] = detect(text, scope, parse_call)
+    link_documents(list(documents.values()), parse_call)
+    for case_id, document in documents.items():
+        for mention in document.mentions:
+            if mention.answers is not None:
+                asked._mark(case_id, mention.answers)
+
+
+class _CaseMatchers(ResolverMentionMatchers):
+    """The matchers of all parse cases, where one faulty answer stops no other case."""
+
+    def combine(self, text: str, **match: Any) -> ResolutionResult:
+        try:
+            return super().combine(text, **match)
+        except Exception:  # The case raises it again when it is parsed.
+            return ResolutionResult(
+                status=ResolutionStatus.ERROR, reasons=(ReasonCode.INTERNAL_ERROR,)
             )
-            for document, texts in turn:
-                answers = document.matchers.ask(texts, exact=exact)
-                for answer in answers:
-                    asked._mark(document.case_id, answer)
-                document.advance(answers)
-
-
-def _document(resolver: Resolver, case: ParseCase, call: MatcherCall) -> _Document:
-    """Prepare a case as ``parse_observation`` does, without its time budget."""
-    domain = case._call_domain
-    resolver._validate_parse_domain(domain)
-    context = coerce_context(case.context, resolver=resolver, deadline=math.inf)
-    matchers = resolver._mention_matchers(domain, context, None, call)
-    text = case.input
-    assert matchers is not None
-    assert isinstance(text, str)
-    steps = _parse_steps(
-        text,
-        backend=resolver,
-        domain=domain,
-        context=context,
-        confidence_threshold=case.confidence_threshold,
-        include_nil=True,
-        correct_spelling=False,
-        row_idx=None,
-        deadline=None,
-        failures=None,
-        matchers=matchers,
-    )
-    return _Document(case.id, matchers, steps)

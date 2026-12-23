@@ -8,9 +8,9 @@ built-in result.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from dataclasses import replace
 from functools import partial
-from itertools import batched
 from typing import TYPE_CHECKING
 
 from resolvekit.capabilities import Match, Matcher
@@ -41,6 +41,9 @@ logger = logging.getLogger(__name__)
 # the filters are the query's domains and the context.
 type Row = tuple[Query, ResolutionContext]
 
+# A text, the domains it may match, and the answers that it has so far.
+type _Question = tuple[str, frozenset[str], RowAnswers]
+
 
 class MatcherCall:
     """The questions that one public call sends to its matchers.
@@ -62,8 +65,11 @@ class MatcherCall:
         *,
         exact: bool,
         deadline: float | None = None,
-    ) -> list[RowAnswers]:
-        """Ask the exact or the inexact matchers, and return answers in order.
+    ) -> Iterator[RowAnswers]:
+        """Ask the exact or the inexact matchers, and yield the answers in order.
+
+        A batch is sent when the caller needs an answer from it, so the answers
+        that arrive before *deadline* can be used before it.
 
         Args:
             questions: Each text with the domains it may match. A matcher whose
@@ -72,39 +78,58 @@ class MatcherCall:
             deadline: Checked before each call. A running function is not stopped.
 
         Raises:
-            TimeoutError: If *deadline* passes.
+            TimeoutError: If a call has to start after *deadline*.
         """
-        found: list[list[Answer]] = [[] for _ in questions]
-        failed: dict[int, str] = {}
+        asked: Iterator[_Question] = (
+            (text, domains, RowAnswers()) for text, domains in questions
+        )
         for bound in self._exact if exact else self._inexact:
-            matcher = bound.matcher
-            replies = self._replies.setdefault(matcher.name, {})
-            pending = [
-                index
-                for index, (_, domains) in enumerate(questions)
-                if index not in failed and domains & bound.domains
-            ]
-            texts = dict.fromkeys(questions[index][0] for index in pending)
-            unasked = [text for text in texts if text not in replies]
-            for batch in batched(unasked, matcher.batch_size):
+            asked = self._add_answers(bound, asked, deadline)
+        for _, _, answers in asked:
+            yield replace(answers, exact=exact and bool(answers.answers))
+
+    def _add_answers(
+        self,
+        bound: BoundMatcher,
+        questions: Iterator[_Question],
+        deadline: float | None,
+    ) -> Iterator[_Question]:
+        """Add the answers of one matcher to the questions, a batch at a time."""
+        matcher = bound.matcher
+        replies = self._replies.setdefault(matcher.name, {})
+        waiting: list[tuple[_Question, bool]] = []
+        batch: dict[str, None] = {}
+
+        def answered() -> Iterator[_Question]:
+            if batch:
                 check_deadline(deadline)
-                reply = _call(matcher, batch)
+                reply = _call(matcher, tuple(batch))
                 for text in batch:
                     replies[text] = None if reply is None else reply[text]
-            for index in pending:
-                matches = replies[questions[index][0]]
-                if matches is None:
-                    failed[index] = matcher.name
-                    continue
-                found[index] += [
+                batch.clear()
+            for (text, domains, known), concerned in waiting:
+                matches = replies[text] if concerned else ()
+                new = tuple(
                     Answer(matcher.name, bound.domains, matcher.accept_from, match)
-                    for match in matches
-                ]
-        check_deadline(deadline)
-        return [
-            RowAnswers(exact and bool(answers), tuple(answers), failed.get(index))
-            for index, answers in enumerate(found)
-        ]
+                    for match in matches or ()
+                )
+                failed = matcher.name if matches is None else known.failed
+                yield (
+                    text,
+                    domains,
+                    replace(known, answers=known.answers + new, failed=failed),
+                )
+            waiting.clear()
+
+        for question in questions:
+            text, domains, answers = question
+            concerned = answers.failed is None and bool(domains & bound.domains)
+            waiting.append((question, concerned))
+            if concerned and text not in replies:
+                batch[text] = None
+            if not batch or len(batch) == matcher.batch_size:
+                yield from answered()
+        yield from answered()
 
 
 class MatcherStep:
@@ -191,7 +216,8 @@ class MatcherStep:
 
         def put(pending: list[int], *, exact: bool) -> None:
             questions = [(rows[i][0].raw_text, scopes[i]) for i in pending]
-            replies = call.ask(questions, exact=exact, deadline=deadline)
+            replies = list(call.ask(questions, exact=exact, deadline=deadline))
+            check_deadline(deadline)
             answers.update(zip(pending, replies, strict=True))
 
         put(list(scopes), exact=True)

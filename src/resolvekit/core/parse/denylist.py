@@ -18,7 +18,7 @@ Why not ``functools.cache``?  ``@cache`` memoizes per argument — calling
 one entry per distinct surface, growing unbounded.  The frozenset lookup is O(1)
 and requires no per-call allocation.
 
-The deny-list runs BEFORE the case channel in ``link_span``.  Casefolded matching
+The deny-list runs BEFORE the case channel in ``gate_span``.  Casefolded matching
 means a term in the list blocks ALL casings, so the list must NEVER contain a term
 whose UPPERCASE form is a wanted ISO code or org acronym — see the ``note`` field
 in ``deny_list.json`` for the full invariant.
