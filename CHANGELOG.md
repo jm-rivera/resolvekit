@@ -89,13 +89,18 @@ existing module and datapack loaders, with Python arguments for runtime objects.
 **Added.** `with rk.override(resolver):` temporarily uses an existing resolver
 for module-level lookups in the current Python context.
 
-**Performance.** With the bundled data and warm indexes, `resolve()` takes about
-40% to 60% less time for geographic names and 10% less for organizations.
-`suggest()` takes about half the time and `bulk()` about 45% less.
-`import resolvekit` takes about 25 ms instead of 200 ms, because most modules now
-load when first used. The first lookup does that loading, so it takes about 60 ms
-longer. Call `resolvekit.warm()` at startup to avoid that delay in a service.
-Results are unchanged. Locally compiled spelling dictionaries rebuild once.
+**Performance.** With the bundled data and warm indexes, `resolve()`, `bulk()`
+and `suggest()` take about half the time. `import resolvekit` takes about 25 ms
+instead of 200 ms, because most modules now load when first used. The first
+lookup does that loading, so it takes about 60 ms longer. Call
+`resolvekit.warm()` at startup to avoid that delay in a service. Results are
+unchanged.
+
+**Large geographic packs.** With the admin2 to admin5 and cities packs, the first
+lookup that needs them takes about 0.1 seconds in each process instead of about
+6 seconds, and the process uses about 170 MB of memory instead of 1.5 GB. The
+first use after an install takes about 18 seconds instead of 49 seconds. The
+spelling index is rebuilt once after the upgrade.
 
 ## 0.1.13 (2026-10-12)
 
