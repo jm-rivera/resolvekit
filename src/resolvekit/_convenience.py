@@ -21,11 +21,11 @@ from resolvekit.core.api.output_spec import UNSET, check_on_missing
 from resolvekit.core.config import _UNSET as _CONFIG_UNSET
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterator
+    from collections.abc import Iterator
 
     from resolvekit.core.api.modules import ModuleInfo
     from resolvekit.core.api.output_view import OutputView
-    from resolvekit.core.api.query.match_policy import MinTier
+    from resolvekit.core.api.query.match_policy import MinTier, TypePreference
     from resolvekit.core.api.resolver import Resolver, _ResolveTarget, _ResolveValue
     from resolvekit.core.model import EntityRecord, ResolutionContext
     from resolvekit.core.model.crosswalk import Crosswalk
@@ -278,7 +278,7 @@ def resolve(
     include_entity: bool = True,
     timeout: float | None = None,
     min_tier: MinTier | None = None,
-    prefer_types: str | Collection[str] | None = None,
+    prefer_types: TypePreference = UNSET,
 ) -> _ResolveValue:
     """Resolve a single text string using the active resolver.
 
@@ -315,6 +315,8 @@ def resolve(
             ``"org.development_finance_provider"``. An ambiguous result resolves
             when exactly one of the entities that carry the query as a code or
             name has one of these types or a subtype.
+            Omit to use the resolver's ``PreferTypes`` capability. ``None``
+            leaves ties unbroken.
 
     Returns:
         A :class:`~resolvekit.ResolutionResult` for an explicit raw request,
@@ -347,7 +349,7 @@ def resolve_id(
     context: ResolutionContext | dict[str, Any] | None = None,
     timeout: float | None = None,
     min_tier: MinTier | None = None,
-    prefer_types: str | Collection[str] | None = None,
+    prefer_types: TypePreference = UNSET,
 ) -> str | None:
     """Resolve text and return entity_id or None.
 
@@ -374,6 +376,8 @@ def resolve_id(
             ``"org.development_finance_provider"``. An ambiguous result resolves
             when exactly one of the entities that carry the query as a code or
             name has one of these types or a subtype.
+            Omit to use the resolver's ``PreferTypes`` capability. ``None``
+            leaves ties unbroken.
 
     Returns:
         Entity ID string, or None if no match.
@@ -410,7 +414,7 @@ def bulk(
     on_ambiguous: Literal["null", "raise", "best"] = "null",
     crosswalk: Crosswalk | None = None,
     min_tier: MinTier | None = None,
-    prefer_types: str | Collection[str] | None = None,
+    prefer_types: TypePreference = UNSET,
 ) -> Any:
     """Bulk resolution using the active resolver.
 
@@ -451,6 +455,8 @@ def bulk(
             ``"org.development_finance_provider"``. An ambiguous result resolves
             when exactly one of the entities that carry the query as a code or
             name has one of these types or a subtype.
+            Omit to use the resolver's ``PreferTypes`` capability. ``None``
+            leaves ties unbroken.
             Neither rule applies to values in the crosswalk.
 
     Returns:

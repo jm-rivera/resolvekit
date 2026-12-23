@@ -256,6 +256,9 @@ def _build_resolver_from_paths(
         resolver._profile = compiled.profile_for(
             available_packs, decision_policies=runner._decision_policies()
         )
+        resolver._warn_unknown_types(
+            {kind for _, kind in resolver._preferred_types}, "PreferTypes"
+        )
         # Keep constructor customisation of runtime settings while preserving
         # the matching, tracing and legacy choices bound by this loader.
         resolver._options = replace(

@@ -19,6 +19,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from resolvekit.core.api.output_spec import UNSET
 from resolvekit.core.errors import AmbiguousResolutionError
 from resolvekit.core.model import (
     CandidateSummary,
@@ -136,7 +137,7 @@ class TestModuleLevelResolveId:
             context=None,
             timeout=None,
             min_tier=None,
-            prefer_types=None,
+            prefer_types=UNSET,
         )
         assert result is None
 

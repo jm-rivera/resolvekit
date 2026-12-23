@@ -14,6 +14,7 @@ from resolvekit.capabilities import (
     DefaultMatching,
     ExactMatching,
     ForDomain,
+    PreferTypes,
 )
 from resolvekit.errors import BundleError
 from resolvekit.specs import Overlay, RecordSource
@@ -67,6 +68,7 @@ def test_saved_recipe_and_its_bundle_replay_the_same_selection(tmp_path):
         capabilities=[
             DefaultMatching(),
             ForDomain("custom", [ConfidenceThreshold(0.8)]),
+            PreferTypes(["fund", "company"]),
         ],
         default_to="reg",
         warm=False,

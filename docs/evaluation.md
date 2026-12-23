@@ -29,7 +29,8 @@ Omit `to` to check a resolver's configured default projection.
 `Case` also takes `min_tier` and `prefer_types`, with the same values as
 `Resolver.resolve`, so that a case runs as your pipeline does. They are saved
 in reports, and two reports are comparable only if their cases set the same
-rules. `ParseCase` and `SuggestCase` do not accept them.
+rules. When `prefer_types` is omitted, the resolver's `PreferTypes` applies, and
+`None` turns it off. `ParseCase` and `SuggestCase` do not accept them.
 
 For eager pandas or Polars labels, use `Dataset.from_dataframe` with the names
 of the `id`, `input` and `expected` columns. An optional `status` column supports
@@ -38,7 +39,8 @@ ambiguous rows, leave the target empty to check the status alone or supply a
 list of qualified identity structs with `pack_id` and `entity_id` keys. Use
 `pack_id` for one literal pack or `pack_column` for per-row packs. Column names
 mapped through `context`, `from_system`, `min_tier` or `prefer_types` affect the
-request. A `prefer_types` cell holds one type or a list of types. Columns listed
+request. A `prefer_types` cell holds one type or a list of types, and an empty
+cell uses the resolver's preference. Columns listed
 under `tags` are available as independent comparison slices.
 
 Compare both arms on the same labels and rules.

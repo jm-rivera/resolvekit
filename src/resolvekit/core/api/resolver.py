@@ -75,6 +75,7 @@ from resolvekit.core.api.query.flow import ResolveFlow
 from resolvekit.core.api.query.match_policy import (
     MatchPolicy,
     MinTier,
+    TypePreference,
     match_policy_options,
     warn_unknown_types,
 )
@@ -712,6 +713,7 @@ class Resolver:
             timeout=None,
             deadline=deadline,
             _self_ref=weakref.ref(self),
+            **self._match_rules(None, UNSET),
         )
 
     # ------------------------------------------------------------------
@@ -803,13 +805,28 @@ class Resolver:
         return full if full is not None else self._runner.available_entity_types
 
     def _match_rules(
-        self, min_tier: MinTier | None, prefer_types: str | Collection[str] | None
+        self, min_tier: MinTier | None, prefer_types: TypePreference
     ) -> dict[str, Any]:
         """Validate both rules, warning about a type that no loaded module has."""
-        options = match_policy_options(min_tier, prefer_types)
-        if prefer_types is not None and (known := self._full_entity_types) is not None:
-            warn_unknown_types(options["policy"].preferred, available=known)
+        options = match_policy_options(
+            min_tier, prefer_types, default=self._preferred_types
+        )
+        if prefer_types is not None and not isinstance(prefer_types, _Unset):
+            self._warn_unknown_types(
+                {kind for _, kind in options["policy"].preferred}, "prefer_types"
+            )
         return options
+
+    @cached_property
+    def _preferred_types(self) -> frozenset[tuple[str, str]]:
+        """The types that ``PreferTypes`` selects, each with its domain."""
+        if self._compiled is None:
+            return frozenset()
+        return self._compiled.preferred_types
+
+    def _warn_unknown_types(self, kinds: Collection[str], name: str) -> None:
+        if kinds and (known := self._full_entity_types) is not None:
+            warn_unknown_types(kinds, available=known, name=name)
 
     @cached_property
     def _full_entity_types(self) -> frozenset[str] | None:
@@ -2096,7 +2113,7 @@ class Resolver:
         include_entity: bool = False,
         timeout: float | None = None,
         min_tier: MinTier | None = None,
-        prefer_types: str | Collection[str] | None = None,
+        prefer_types: TypePreference = UNSET,
     ) -> ResolutionResult: ...
     @overload
     def resolve(
@@ -2111,7 +2128,7 @@ class Resolver:
         include_entity: bool = False,
         timeout: float | None = None,
         min_tier: MinTier | None = None,
-        prefer_types: str | Collection[str] | None = None,
+        prefer_types: TypePreference = UNSET,
     ) -> ResolutionResult: ...
     @overload
     def resolve(
@@ -2126,7 +2143,7 @@ class Resolver:
         include_entity: bool = False,
         timeout: float | None = None,
         min_tier: MinTier | None = None,
-        prefer_types: str | Collection[str] | None = None,
+        prefer_types: TypePreference = UNSET,
     ) -> ResolutionResult: ...
     @overload
     def resolve(
@@ -2141,7 +2158,7 @@ class Resolver:
         include_entity: bool = False,
         timeout: float | None = None,
         min_tier: MinTier | None = None,
-        prefer_types: str | Collection[str] | None = None,
+        prefer_types: TypePreference = UNSET,
     ) -> ResolutionResult | str | None: ...
     @overload
     def resolve(
@@ -2156,7 +2173,7 @@ class Resolver:
         include_entity: bool = False,
         timeout: float | None = None,
         min_tier: MinTier | None = None,
-        prefer_types: str | Collection[str] | None = None,
+        prefer_types: TypePreference = UNSET,
     ) -> EntityRecord | None: ...
     @overload
     def resolve(
@@ -2171,7 +2188,7 @@ class Resolver:
         include_entity: bool = False,
         timeout: float | None = None,
         min_tier: MinTier | None = None,
-        prefer_types: str | Collection[str] | None = None,
+        prefer_types: TypePreference = UNSET,
     ) -> str | None: ...
     @overload
     def resolve(
@@ -2186,7 +2203,7 @@ class Resolver:
         include_entity: bool = False,
         timeout: float | None = None,
         min_tier: MinTier | None = None,
-        prefer_types: str | Collection[str] | None = None,
+        prefer_types: TypePreference = UNSET,
     ) -> list[str] | None: ...
     @overload
     def resolve(
@@ -2201,7 +2218,7 @@ class Resolver:
         include_entity: bool = False,
         timeout: float | None = None,
         min_tier: MinTier | None = None,
-        prefer_types: str | Collection[str] | None = None,
+        prefer_types: TypePreference = UNSET,
     ) -> _StringTargetResult: ...
     @overload
     def resolve(
@@ -2216,7 +2233,7 @@ class Resolver:
         include_entity: bool = False,
         timeout: float | None = None,
         min_tier: MinTier | None = None,
-        prefer_types: str | Collection[str] | None = None,
+        prefer_types: TypePreference = UNSET,
     ) -> str | None: ...
     def resolve(
         self,
@@ -2230,7 +2247,7 @@ class Resolver:
         include_entity: bool = False,
         timeout: float | None = None,
         min_tier: MinTier | None = None,
-        prefer_types: str | Collection[str] | None = None,
+        prefer_types: TypePreference = UNSET,
     ) -> _ResolveValue:
         """Resolve a single text string, optionally pivoting to a code or attribute.
 
@@ -2279,6 +2296,8 @@ class Resolver:
                 ``"org.development_finance_provider"``. An ambiguous result
                 resolves when exactly one of the entities that carry the query
                 as a code or name has one of these types or a subtype.
+                Omit to use the resolver's ``PreferTypes`` capability. ``None``
+                leaves ties unbroken.
 
         Returns:
             - ``to=UNSET`` + no spec → :class:`ResolutionResult` (legacy).
@@ -2363,7 +2382,7 @@ class Resolver:
         context: ResolutionContext | dict[str, Any] | None = None,
         timeout: float | None = None,
         min_tier: MinTier | None = None,
-        prefer_types: str | Collection[str] | None = None,
+        prefer_types: TypePreference = UNSET,
     ) -> str | None:
         """Resolve text and return entity_id or None.
 
@@ -2398,6 +2417,8 @@ class Resolver:
                 ``"org.development_finance_provider"``. An ambiguous result
                 resolves when exactly one of the entities that carry the query
                 as a code or name has one of these types or a subtype.
+                Omit to use the resolver's ``PreferTypes`` capability. ``None``
+                leaves ties unbroken.
 
         Returns:
             Entity ID string, or None if no match.
@@ -2425,7 +2446,7 @@ class Resolver:
             rules: dict[str, Any] = {}
             if min_tier is not None:
                 rules["min_tier"] = min_tier
-            if prefer_types is not None:
+            if not isinstance(prefer_types, _Unset):
                 rules["prefer_types"] = prefer_types
             result = self.resolve(
                 text,
@@ -2628,7 +2649,7 @@ class Resolver:
         on_ambiguous: "Literal['null', 'raise', 'best']" = "null",
         crosswalk: "Crosswalk | None" = None,
         min_tier: MinTier | None = None,
-        prefer_types: str | Collection[str] | None = None,
+        prefer_types: TypePreference = UNSET,
     ) -> Any:
         """Resolve a collection of values in bulk using this resolver.
 
@@ -2677,6 +2698,8 @@ class Resolver:
                 ``"org.development_finance_provider"``. An ambiguous result
                 resolves when exactly one of the entities that carry the query
                 as a code or name has one of these types or a subtype.
+                Omit to use the resolver's ``PreferTypes`` capability. ``None``
+                leaves ties unbroken.
                 Neither rule applies to values in the crosswalk.
 
         Returns:
@@ -3006,7 +3029,7 @@ class Resolver:
         from_system: str | None = None,
         timeout: float | None = None,
         min_tier: MinTier | None = None,
-        prefer_types: str | Collection[str] | None = None,
+        prefer_types: TypePreference = UNSET,
     ) -> "ResolutionResult | str | None":
         """Resolve *text* applying *spec* as the output chain.
 
@@ -3049,7 +3072,7 @@ class Resolver:
         on_ambiguous: str = "null",
         crosswalk: "Crosswalk | None" = None,
         min_tier: MinTier | None = None,
-        prefer_types: str | Collection[str] | None = None,
+        prefer_types: TypePreference = UNSET,
     ) -> Any:
         """Internal bulk dispatch wiring spec + on_missing inherit/override.
 

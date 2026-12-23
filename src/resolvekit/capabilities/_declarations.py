@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from numbers import Real
 from typing import Annotated, Any, ClassVar, Literal
@@ -102,8 +102,33 @@ class ConfidenceThreshold(Capability):
         object.__setattr__(self, "value", float(value) or 0.0)
 
 
+def preferred_types(
+    value: str | Collection[str], *, name: str = "prefer_types"
+) -> frozenset[str]:
+    """Validate the entity types of a preference.
+
+    Args:
+        value: One entity type or a collection of them.
+        name: What the caller set, for the error message.
+
+    Raises:
+        ValueError: If there is no type or a blank one.
+        TypeError: If *value* is not a string or a collection of strings.
+    """
+    kinds = [value] if isinstance(value, str) else value
+    if not isinstance(kinds, Collection) or not all(isinstance(k, str) for k in kinds):
+        raise TypeError(
+            f"{name} must be an entity type or a collection of them, such as "
+            f"['org.development_finance_provider']; got {value!r}"
+        )
+    if not kinds or not all(kind.strip() for kind in kinds):
+        raise ValueError(f"{name} must name at least one entity type, and none blank")
+    return frozenset(kinds)
+
+
 def _ordered(value: object) -> object:
-    return tuple(value) if isinstance(value, Sequence) else value
+    is_ordered = isinstance(value, Sequence) and not isinstance(value, (str, bytes))
+    return tuple(value) if is_ordered else value
 
 
 def _reject_subclass(value: object, handler: ValidatorFunctionWrapHandler) -> object:
@@ -137,12 +162,40 @@ _BY_TYPE = (
 # Strict tuples reject sets and iterators.
 _NONEMPTY = (Field(strict=True, min_length=1), BeforeValidator(_ordered))
 
+
+@dataclass(frozen=True, slots=True, init=False)
+class PreferTypes(Capability):
+    """Break ties between exact matches in favour of these entity types.
+
+    A subtype counts as its parent type. ``prefer_types=`` replaces this
+    preference for one call, and ``prefer_types=None`` turns it off.
+    """
+
+    type: Literal["prefer_types"] = field(
+        default="prefer_types", init=False, repr=False
+    )
+    types: Annotated[
+        tuple[Annotated[str, Field(strict=True, pattern=r"\S")], ...], *_NONEMPTY
+    ]
+
+    def __init__(self, types: str | Collection[str]) -> None:
+        object.__setattr__(self, "type", "prefer_types")
+        object.__setattr__(self, "types", types)
+        self.__post_init__()
+
+    def __post_init__(self) -> None:
+        # The order has no meaning, so equal preferences are saved alike.
+        types = tuple(sorted(preferred_types(self.types, name="PreferTypes")))
+        object.__setattr__(self, "types", types)
+
+
 _Unscoped = (
     ExactMatching
     | FullTextSearch
     | FuzzyMatching
     | DefaultMatching
     | ConfidenceThreshold
+    | PreferTypes
 )
 
 

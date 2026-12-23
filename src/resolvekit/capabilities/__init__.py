@@ -8,6 +8,7 @@ from resolvekit.capabilities._declarations import (
     ForDomain,
     FullTextSearch,
     FuzzyMatching,
+    PreferTypes,
 )
 from resolvekit.capabilities._profile import DomainProfile, Feature, ResolverProfile
 
@@ -21,5 +22,6 @@ __all__ = [
     "ForDomain",
     "FullTextSearch",
     "FuzzyMatching",
+    "PreferTypes",
     "ResolverProfile",
 ]

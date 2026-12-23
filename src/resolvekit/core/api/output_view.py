@@ -7,12 +7,11 @@ and is deliberately immune to the bound spec.
 
 from __future__ import annotations
 
-from collections.abc import Collection
 from dataclasses import dataclass
 from typing import Any, Literal, cast, overload
 
 from resolvekit.core.api.output_spec import UNSET, OutputSpec
-from resolvekit.core.api.query.match_policy import MinTier
+from resolvekit.core.api.query.match_policy import MinTier, TypePreference
 from resolvekit.core.api.query.operation import Operation
 from resolvekit.core.api.resolver import Resolver
 from resolvekit.core.model import ResolutionContext, ResolutionResult
@@ -48,7 +47,7 @@ class OutputView:
         from_system: str | None = None,
         timeout: float | None = None,
         min_tier: MinTier | None = None,
-        prefer_types: str | Collection[str] | None = None,
+        prefer_types: TypePreference = UNSET,
     ) -> ResolutionResult: ...
     @overload
     def resolve(
@@ -61,7 +60,7 @@ class OutputView:
         from_system: str | None = None,
         timeout: float | None = None,
         min_tier: MinTier | None = None,
-        prefer_types: str | Collection[str] | None = None,
+        prefer_types: TypePreference = UNSET,
     ) -> str | None: ...
     @overload
     def resolve(
@@ -74,7 +73,7 @@ class OutputView:
         from_system: str | None = None,
         timeout: float | None = None,
         min_tier: MinTier | None = None,
-        prefer_types: str | Collection[str] | None = None,
+        prefer_types: TypePreference = UNSET,
     ) -> ResolutionResult | str | None: ...
     def resolve(
         self,
@@ -86,7 +85,7 @@ class OutputView:
         from_system: str | None = None,
         timeout: float | None = None,
         min_tier: MinTier | None = None,
-        prefer_types: str | Collection[str] | None = None,
+        prefer_types: TypePreference = UNSET,
     ) -> ResolutionResult | str | None:
         """Resolve *text* applying the bound output spec.
 
@@ -132,7 +131,7 @@ class OutputView:
         context: Any = None,
         timeout: float | None = None,
         min_tier: MinTier | None = None,
-        prefer_types: str | Collection[str] | None = None,
+        prefer_types: TypePreference = UNSET,
     ) -> str | None:
         """Resolve *text* and return the entity ID.
 
@@ -180,7 +179,7 @@ class OutputView:
         on_ambiguous: str = "null",
         crosswalk: Crosswalk | None = None,
         min_tier: MinTier | None = None,
-        prefer_types: str | Collection[str] | None = None,
+        prefer_types: TypePreference = UNSET,
     ) -> Any:
         """Resolve *values* in bulk applying the bound output spec.
 

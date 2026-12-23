@@ -38,6 +38,8 @@ class DomainProfile:
     threshold_scope: str = "Ordinary decision after any pack early-accept rules"
     score_basis: str = "unknown"
     early_accept: str | None = None
+    preferred_types: tuple[str, ...] = ()
+    preference_declaration: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
