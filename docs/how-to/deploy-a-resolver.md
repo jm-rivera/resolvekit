@@ -43,7 +43,7 @@ print(deployed.resolve("France", to="iso3"))  # FRA
 deployed.close()
 ```
 
-The bundle can move to another path without changing its fingerprint. Supply trusted extension bindings with `extensions=` if the bundle declares application sources.
+The bundle can move to another path without changing its fingerprint.
 
 ## Open a bundle on a different runtime
 

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from typing import Annotated, Literal
 
 from pydantic import (
@@ -23,11 +22,6 @@ from resolvekit.capabilities._declarations import (
     FullTextSearch,
     FuzzyMatching,
     freeze_capabilities,
-)
-from resolvekit.capabilities._source import (
-    SourceCapability,
-    _SourceDescriptor,
-    _SourceFields,
 )
 
 _MatcherTag = Literal[
@@ -87,23 +81,6 @@ def _encode(
             "domain": declaration.domain,
             "capabilities": children,
         }
-    descriptor = (
-        declaration._descriptor
-        if isinstance(declaration, SourceCapability)
-        else declaration
-    )
-    if isinstance(descriptor, _SourceDescriptor):
-        return {
-            "type": "source",
-            "version": _WIRE_VERSION,
-            "id": descriptor.id,
-            "source_version": descriptor.version,
-            "domain": descriptor.domain,
-            "provides": descriptor.provides,
-            "requires_code_system": descriptor.requires_code_system,
-            "implementation": descriptor.implementation,
-            "parameters": descriptor.parameters,
-        }
     raise TypeError(f"Unsupported capability {cls.__name__} at {path}")
 
 
@@ -131,19 +108,11 @@ class _Threshold(_Declaration):
         return ConfidenceThreshold(self.value)
 
 
-class _Source(_SourceFields):
-    type: Literal["source"]
-    version: _Version
-
-    def decode(self) -> _SourceDescriptor:
-        return self.descriptor()
-
-
 def _array(value: object) -> object:
     return list(value) if isinstance(value, tuple) else value
 
 
-_Leaf = Annotated[_Matcher | _Threshold | _Source, Field(discriminator="type")]
+_Leaf = Annotated[_Matcher | _Threshold, Field(discriminator="type")]
 
 
 class _Scope(_Declaration):
@@ -157,9 +126,7 @@ class _Scope(_Declaration):
         )
 
 
-_Entry = Annotated[
-    _Matcher | _Threshold | _Source | _Scope, Field(discriminator="type")
-]
+_Entry = Annotated[_Matcher | _Threshold | _Scope, Field(discriminator="type")]
 WIRE = TypeAdapter(Annotated[list[_Entry], Field(min_length=1, strict=True)])
 
 
@@ -181,46 +148,3 @@ def decode_capabilities(value: object) -> tuple[Capability, ...]:
         except ValueError as exc:
             raise ValueError(f"capabilities[{index}]: {exc}") from exc
     return freeze_capabilities(declarations)
-
-
-def bind_capabilities(
-    capabilities: tuple[Capability, ...], bindings: Sequence[SourceCapability]
-) -> tuple[Capability, ...]:
-    """Resolve wire descriptors against explicit bindings without running factories."""
-    available = {}
-    for binding in freeze_capabilities(bindings, "extensions"):
-        if not isinstance(binding, SourceCapability):
-            raise TypeError("Source bindings must be SourceCapability objects")
-        if binding.id in available:
-            raise ValueError(f"Duplicate trusted binding for source {binding.id!r}")
-        available[binding.id] = binding
-
-    used: set[str] = set()
-
-    def bind(declaration: Capability) -> Capability:
-        if isinstance(declaration, ForDomain):
-            return ForDomain(
-                declaration.domain,
-                tuple(bind(child) for child in declaration.capabilities),
-            )
-        if isinstance(declaration, _SourceDescriptor):
-            binding = available.get(declaration.id)
-            if binding is None:
-                raise ValueError(
-                    f"Missing trusted binding for source {declaration.id!r}"
-                )
-            if binding._descriptor != declaration:
-                raise ValueError(
-                    f"Trusted binding for source {declaration.id!r} does not match the declared descriptor"
-                )
-            used.add(declaration.id)
-            return binding
-        return declaration
-
-    bound = tuple(
-        bind(declaration) for declaration in freeze_capabilities(capabilities)
-    )
-    unused = available.keys() - used
-    if unused:
-        raise ValueError(f"Unused trusted source bindings: {', '.join(sorted(unused))}")
-    return bound

@@ -8,9 +8,15 @@ import warnings
 
 import pytest
 
-from resolvekit import Resolver, SentinelBlocklist
-from resolvekit.capabilities import ConfidenceThreshold, ExactMatching
+from resolvekit import Resolver, ResolverSpec, SentinelBlocklist
+from resolvekit.capabilities import (
+    ConfidenceThreshold,
+    DefaultMatching,
+    ExactMatching,
+    ForDomain,
+)
 from resolvekit.errors import BundleError
+from resolvekit.specs import Overlay, RecordSource
 
 
 def _export(tmp_path):
@@ -49,6 +55,50 @@ def test_relocated_bundle_replays_offline(tmp_path, monkeypatch):
         assert replay.fingerprint() == expected
         assert replay.resolve("Sunbird") == "C17"
         assert replay.resolve("mystery", as_result=True).entity_id is None
+
+
+def test_saved_recipe_and_its_bundle_replay_the_same_selection(tmp_path):
+    spec = ResolverSpec(
+        records=RecordSource("companies", name="name", id="key", cache=False),
+        overlays=[
+            Overlay("registry", link_on=["name"], add_codes=["reg"], cache=False),
+            Overlay("warehouse", link_on=["reg"], add_aliases="alias", cache=False),
+        ],
+        capabilities=[
+            DefaultMatching(),
+            ForDomain("custom", [ConfidenceThreshold(0.8)]),
+        ],
+        default_to="reg",
+        warm=False,
+    )
+    inputs = {
+        "companies": [{"key": "17", "name": "Copper Finch"}],
+        "registry": [{"name": "Copper Finch", "reg": "007"}],
+        "warehouse": [{"reg": "007", "alias": "Sunbird"}],
+    }
+    restored = ResolverSpec.model_validate_json(spec.model_dump_json())
+    with Resolver.from_spec(restored, inputs=inputs) as resolver:
+        assert resolver.capabilities == spec.capabilities
+        assert resolver.resolve("Sunbird") == "007"
+        with resolver.snapshot() as snapshot:
+            path = snapshot.export(tmp_path / "bundle")
+            expected = snapshot.id
+
+    with Resolver.from_bundle(path) as replay:
+        assert replay.capabilities == spec.capabilities
+        assert replay.fingerprint() == expected
+        assert replay.resolve("Sunbird") == "007"
+        assert replay.resolve_id("007") == "custom/17"
+
+
+def test_bundle_rejects_an_unknown_capability(tmp_path):
+    source, _ = _export(tmp_path)
+    path = source / "manifest.json"
+    manifest = json.loads(path.read_bytes())
+    manifest["options"]["capabilities"].append({"type": "unknown", "version": 1})
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(BundleError, match=r"capabilities\[2\]"):
+        Resolver.from_bundle(source)
 
 
 def _from_other_runtime(source, part="versions", name="sqlite"):

@@ -27,11 +27,9 @@ In Python, selectors take lists or tuples and are stored as tuples. JSON uses ar
 
 Saved recipes carry a format `version`, which is 1. A recipe that omits it is read as version 1, and any other version is refused. Capability declarations are saved by type and version. `DefaultMatching()` keeps the default selection symbolic so it can be applied when rebuilding. To set a threshold, pass `capabilities=[DefaultMatching(), ConfidenceThreshold(0.85)]`.
 
-For an application source, bind the declarative source ID to a trusted `SourceCapability` with `Resolver.from_spec(spec, extensions=[source])`. The binding must match its recorded version, implementation identifier, and parameters. The JSON contains declarations for your application to resolve against those bindings.
-
 ## Rebind named tables
 
-Use `RecordSource` to name a base input and `Overlay` to name each update table. Every overlay links against the preceding catalogue. ResolveKit binds matching capabilities and output fields once, after applying the last overlay. A source or default output can therefore use a code system added by an overlay. Overlays require one selected domain, so filter a multi-domain base to one domain in the recipe.
+Use `RecordSource` to name a base input and `Overlay` to name each update table. Every overlay links against the preceding catalogue. ResolveKit binds matching capabilities and output fields once, after applying the last overlay. A default output can therefore use a code system added by an overlay. Overlays require one selected domain, so filter a multi-domain base to one domain in the recipe.
 
 ```python
 from resolvekit import Resolver, ResolverSpec

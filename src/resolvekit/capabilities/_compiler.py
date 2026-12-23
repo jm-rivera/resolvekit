@@ -23,12 +23,6 @@ from resolvekit.capabilities._profile import (
     DomainProfile,
     Feature,
     ResolverProfile,
-    SourceProfile,
-)
-from resolvekit.capabilities._source import (
-    CUSTOM_BUILTIN_IDS,
-    SourceCapability,
-    _SourceDescriptor,
 )
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
 from resolvekit.core.engine.suggest_rank import FUZZY_AUTO_MAX_NAMES
@@ -78,7 +72,6 @@ class DomainPlan:
     threshold: float | None
     opaque_default: bool = False
     fuzzy_retrieval: bool = False
-    sources: tuple[SourceCapability, ...] = ()
 
     def includes(self, matching: Matching) -> bool:
         return matching in self.matchers
@@ -107,20 +100,8 @@ class CompiledCapabilities:
             )
             # 1 and 1.0 select the same threshold and must share an identity.
             threshold = None if plan.threshold is None else float(plan.threshold)
-            base = (domain, families, threshold)
-            extensions = tuple(source._descriptor.identity() for source in plan.sources)
-            identity.append((*base, extensions) if extensions else base)
+            identity.append((domain, families, threshold))
         return tuple(identity)
-
-    @property
-    def opaque_sources(self) -> tuple[str, ...]:
-        """IDs of bindings that permit exploration but lack replay identity."""
-        return tuple(
-            source.id
-            for plan in self.plans.values()
-            for source in plan.sources
-            if source.implementation is None
-        )
 
     def profile_for(
         self,
@@ -258,7 +239,6 @@ def _compile_domain(
     legacy_threshold: float | None,
 ) -> tuple[DomainPlan, DomainProfile]:
     declarations: dict[Matching, str] = {}
-    sources: dict[str, tuple[SourceCapability, str]] = {}
     threshold = legacy_threshold
     threshold_path = (
         None if legacy_threshold is None else "confidence_threshold (legacy)"
@@ -285,12 +265,6 @@ def _compile_domain(
                 )
             threshold = declaration.value
             threshold_path = path
-        elif isinstance(declaration, SourceCapability):
-            _add_source(sources, declaration, located, domain, availability)
-        elif isinstance(declaration, _SourceDescriptor):
-            raise ValueError(
-                f"Missing trusted binding for source {declaration.id!r} at {path}"
-            )
         else:
             raise TypeError(f"Unsupported capability at {path}")
 
@@ -331,7 +305,6 @@ def _compile_domain(
         ExactMatching in declarations
         or (FullTextSearch in declarations and availability.fts != "unavailable")
         or fuzzy.enabled
-        or sources
     ):
         detail = ""
         if FullTextSearch in declarations and availability.fts == "unavailable":
@@ -345,12 +318,10 @@ def _compile_domain(
             f"Domain {domain!r}: full-text index missing for {explicit_fulltext}"
         )
 
-    ordered_sources = tuple(sources[id_] for id_ in sorted(sources))
     plan = DomainPlan(
         frozenset(declarations),
         threshold,
         fuzzy_retrieval=bool(fuzzy.enabled),
-        sources=tuple(source for source, _ in ordered_sources),
     )
     profile = DomainProfile(
         exact_matching=_feature(declarations.get(ExactMatching), "available"),
@@ -373,52 +344,8 @@ def _compile_domain(
         code_systems_complete=availability.code_systems_complete,
         confidence_threshold=threshold,
         threshold_declaration=threshold_path,
-        sources=tuple(
-            SourceProfile(
-                source.id, source.version, source.provides, _feature(path, "available")
-            )
-            for source, path in ordered_sources
-        ),
     )
     return plan, profile
-
-
-def _add_source(
-    sources: dict[str, tuple[SourceCapability, str]],
-    source: SourceCapability,
-    located: _Located,
-    domain: str,
-    availability: DomainAvailability,
-) -> None:
-    path = located.path
-    if source.domain != domain:
-        raise ValueError(
-            f"Source {source.id!r} at {path} declares domain {source.domain!r} "
-            f"and cannot target {domain!r}; use ForDomain({source.domain!r}, [...])"
-        )
-    if domain != "custom" or not availability.supports_selection:
-        raise ValueError(
-            f"Domain {domain!r} cannot accept source evidence role {source.provides!r} at {path}"
-        )
-    if source.id in CUSTOM_BUILTIN_IDS:
-        raise ValueError(
-            f"Source ID {source.id!r} at {path} collides with a built-in source"
-        )
-    if source.id in sources:
-        raise ValueError(
-            f"Duplicate source ID {source.id!r}: {sources[source.id][1]} and {path}"
-        )
-    if source.requires_code_system not in availability.code_systems:
-        problem = (
-            "is missing"
-            if availability.code_systems_complete
-            else "could not be verified"
-        )
-        raise ValueError(
-            f"Source {source.id!r} at {path} requires code system {source.requires_code_system!r}, "
-            f"which {problem} in domain {domain!r}; supply data containing that code system"
-        )
-    sources[source.id] = (source, path)
 
 
 def _add_matching(

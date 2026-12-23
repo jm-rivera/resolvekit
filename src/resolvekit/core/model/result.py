@@ -285,10 +285,6 @@ class ResolutionResult(BaseModel):
         default=()
     )
 
-    # Set on an ERROR when a declared exact source failed. Another pack's match
-    # cannot then stand as the only exact evidence.
-    _exact_source_failed: bool = PrivateAttr(default=False)
-
     # Strongest tier whose evidence was cut off, on an incomplete result. None
     # there means unknown, which counts as exact.
     _incomplete_tier: MatchTier | None = PrivateAttr(default=None)
