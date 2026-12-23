@@ -25,7 +25,7 @@ Pass exactly one of `module_ids`, `datapack_paths`, or `records` to infer the so
 
 In Python, selectors take lists or tuples and are stored as tuples. JSON uses arrays and needs an explicit `source`. `ResolverSpec.model_json_schema()` describes the wire format. Pass runtime options such as a custom normalizer or trace sink to `Resolver.from_spec()` in Python.
 
-Saved recipes carry a format `version`, which is 1. A recipe that omits it is read as version 1, and any other version is refused. Capability declarations are saved by type and version. `DefaultMatching()` keeps the default selection symbolic so it can be applied when rebuilding. To set a threshold, pass `capabilities=[DefaultMatching(), ConfidenceThreshold(0.85)]`.
+Saved recipes carry a format `version`, which is 1. A recipe that omits it is read as version 1, and any other version is refused. Capabilities are saved by type, with their settings. `DefaultMatching()` keeps the default selection symbolic so it can be applied when rebuilding. To set a threshold, pass `capabilities=[DefaultMatching(), ConfidenceThreshold(0.85)]`.
 
 ## Rebind named tables
 

@@ -18,6 +18,10 @@ from resolvekit.capabilities import (
 )
 
 
+class _CustomMatching(ExactMatching):
+    pass
+
+
 def test_inference_freezes_python_lists_and_preserves_false_and_zero() -> None:
     modules = ["geo.countries", "geo.continents"]
     output = ["iso3", "name"]
@@ -44,8 +48,8 @@ def test_inference_freezes_python_lists_and_preserves_false_and_zero() -> None:
     assert data["warm"] is False
     assert data["cache_size"] == 0
     assert data["capabilities"] == [
-        {"type": "default_matching", "version": 1},
-        {"type": "confidence_threshold", "version": 1, "value": 0.0},
+        {"type": "default_matching"},
+        {"type": "confidence_threshold", "value": 0.0},
     ]
     assert ResolverSpec.model_validate_json(spec.model_dump_json()) == spec
     assert ResolverSpec.model_validate(data) == spec
@@ -67,6 +71,10 @@ def test_inference_freezes_python_lists_and_preserves_false_and_zero() -> None:
         {"source": "auto", "capabilities": None},
         {"source": "auto", "capabilities": []},
         {"source": "auto", "capabilities": [Capability()]},
+        {"source": "auto", "capabilities": {ExactMatching()}},
+        {"source": "auto", "capabilities": iter([ExactMatching()])},
+        {"source": "auto", "capabilities": [_CustomMatching()]},
+        {"source": "auto", "capabilities": [ForDomain("geo", [_CustomMatching()])]},
         {"source": "auto", "capabilities": [ForDomain("geo", [])]},
         {
             "source": "auto",
@@ -97,7 +105,7 @@ def test_finite_capability_sequence_is_supported() -> None:
 def test_wire_mapping_needs_a_source_only_as_json() -> None:
     payload = {
         "module_ids": ["geo.countries"],
-        "capabilities": [{"type": "exact_matching", "version": 1}],
+        "capabilities": [{"type": "exact_matching"}],
     }
     spec = ResolverSpec.model_validate(payload)
     assert spec.source == "modules"
@@ -111,8 +119,12 @@ def test_wire_mapping_needs_a_source_only_as_json() -> None:
 @pytest.mark.parametrize(
     "options", [{}, {"exclude_unset": True}, {"exclude_defaults": True}]
 )
-def test_every_dump_records_the_version(options: dict[str, bool]) -> None:
-    spec = ResolverSpec(source="auto", capabilities=[ExactMatching()], warm=False)
+def test_every_dump_records_the_version_and_types(options: dict[str, bool]) -> None:
+    spec = ResolverSpec(
+        source="auto",
+        capabilities=[ExactMatching(), ForDomain("geo", [ConfidenceThreshold(0)])],
+        warm=False,
+    )
     assert spec.model_dump(**options)["version"] == 1
     payload = spec.model_dump_json(**options)
     assert json.loads(payload)["version"] == 1
@@ -127,7 +139,8 @@ def test_every_dump_records_the_version(options: dict[str, bool]) -> None:
         '{"module_ids":["geo.countries"]}',
         '{"version":1,"module_ids":["geo.countries"]}',
         '{"version":2,"source":"auto"}',
-        '{"version":1,"source":"auto","capabilities":[{"type":"unknown","version":1}]}',
+        '{"version":1,"source":"auto","capabilities":[{"type":"unknown"}]}',
+        '{"version":1,"source":"auto","capabilities":[{"type":"confidence_threshold","value":NaN}]}',
         '{"version":1,"source":"auto","capabilities":null}',
         '{"version":1,"source":"auto","capabilities":[]}',
     ],
@@ -144,5 +157,7 @@ def test_schema_describes_required_selection_and_capability_tags() -> None:
     assert "confidence_threshold" not in schema["properties"]
     assert "module_ids" in schema["oneOf"][2]["required"]
     assert "exact_matching" in json.dumps(schema["properties"]["capabilities"])
+    assert schema["properties"]["capabilities"]["type"] == "array"
     assert schema["properties"]["capabilities"]["minItems"] == 1
+    assert schema["$defs"]["ConfidenceThreshold"]["required"] == ["type", "value"]
     assert r"\S" in repr(schema["properties"]["datapack_paths"])

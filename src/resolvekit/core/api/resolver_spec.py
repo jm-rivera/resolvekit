@@ -10,7 +10,6 @@ from typing import (
     Self,
     TypedDict,
     Unpack,
-    cast,
     overload,
 )
 
@@ -19,21 +18,18 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
-    GetJsonSchemaHandler,
-    GetPydanticSchema,
     SerializationInfo,
     SerializerFunctionWrapHandler,
     StrictBool,
     ValidationInfo,
     WithJsonSchema,
-    field_serializer,
     field_validator,
     model_serializer,
     model_validator,
 )
 
 from resolvekit.capabilities import Capability
-from resolvekit.capabilities._compiler import freeze_capabilities
+from resolvekit.capabilities._declarations import Selection
 from resolvekit.core.api._spec_fields import (
     Items,
     NonBlankText,
@@ -101,14 +97,10 @@ def _source_schema(
     return {"properties": properties, "required": list(required)}
 
 
-def _capabilities_schema(_schema: Any, handler: GetJsonSchemaHandler) -> dict[str, Any]:
-    from resolvekit.capabilities._wire import WIRE
-
-    return handler(WIRE.core_schema)
-
-
 def _spec_schema(schema: dict[str, Any]) -> None:
-    schema["properties"]["capabilities"].pop("default", None)
+    # None means omitted here. An explicit null is rejected.
+    selection, _null = schema["properties"]["capabilities"]["anyOf"]
+    schema["properties"]["capabilities"] = selection
     schema["required"] = ["source"]
     schema["oneOf"] = [
         _source_schema("auto", optional=("domains",)),
@@ -147,7 +139,6 @@ class ResolverSpec(BaseModel):
         frozen=True,
         extra="forbid",
         revalidate_instances="always",
-        arbitrary_types_allowed=True,
         json_schema_extra=_spec_schema,
     )
 
@@ -175,10 +166,7 @@ class ResolverSpec(BaseModel):
     default_timeout: float | None = Field(
         default=None, strict=True, gt=0, allow_inf_nan=False
     )
-    capabilities: Annotated[
-        tuple[Capability, ...] | None,
-        GetPydanticSchema(get_pydantic_json_schema=_capabilities_schema),
-    ] = None
+    capabilities: Selection | None = None
     default_to: NonBlankText | OrderedText | None = None
     on_missing: OnMissing = "auto"
     warm: StrictBool = True
@@ -265,29 +253,6 @@ class ResolverSpec(BaseModel):
             raise ValueError(f"unsupported ResolverSpec version {value!r}; expected 1")
         return value
 
-    @field_validator("capabilities", mode="plain")
-    @classmethod
-    def _validate_capabilities(cls, value: object) -> tuple[Capability, ...] | None:
-        if value is None:
-            return None
-        if not isinstance(value, Sequence) or isinstance(
-            value, (str, bytes, bytearray)
-        ):
-            raise ValueError("capabilities must be an ordered sequence")
-        if _contains_wire_objects(value):
-            from resolvekit.capabilities._wire import decode_capabilities
-
-            return decode_capabilities(value)
-        from resolvekit.capabilities._wire import encode_capabilities
-
-        try:
-            selection = freeze_capabilities(cast(Sequence[Capability], value))
-            if not encode_capabilities(selection):
-                raise ValueError("capabilities requires at least one declaration")
-            return selection
-        except TypeError as exc:
-            raise ValueError(str(exc)) from exc
-
     @field_validator("default_to")
     @classmethod
     def _validate_output_grammar(
@@ -330,12 +295,6 @@ class ResolverSpec(BaseModel):
             raise ValueError("capabilities must be an ordered sequence")
         return self
 
-    @field_serializer("capabilities", when_used="unless-none")
-    def _encode_capabilities(self, value: tuple[Capability, ...]):
-        from resolvekit.capabilities._wire import encode_capabilities
-
-        return encode_capabilities(value)
-
     @model_serializer(mode="wrap")
     def _serialize(
         self, handler: SerializerFunctionWrapHandler, info: SerializationInfo
@@ -353,11 +312,3 @@ class ResolverSpec(BaseModel):
         if not self.overlays:
             data.pop("overlays", None)
         return data
-
-
-def _contains_wire_objects(value: object) -> bool:
-    return (
-        isinstance(value, Sequence)
-        and not isinstance(value, (str, bytes, bytearray))
-        and any(isinstance(item, Mapping) for item in value)
-    )

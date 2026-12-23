@@ -47,7 +47,7 @@ The bundle can move to another path without changing its fingerprint.
 
 ## Open a bundle on a different runtime
 
-`Resolver.from_bundle()` always checks the data files against the digests recorded at export, and raises `BundleError` if they differ.
+`Resolver.from_bundle()` always checks the data files and settings against the digests recorded at export, and raises `BundleError` if they differ.
 
 The bundle also records the runtime that exported it: the Python minor version, the SQLite, Unicode, resolvekit and dependency versions, and the resolvekit code that the bundle uses. If any of these differ, the resolver opens and a `UserWarning` lists them:
 
