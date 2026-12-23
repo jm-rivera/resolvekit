@@ -216,7 +216,11 @@ def test_calibration_only_covers_actual_calibrator_outputs():
         calibrated = Dataset(
             cases=[
                 Case("Aster Boats", expected=ASTER),
-                Case("Tern Tools", expected=ASTER),
+                # An answer for an entity the catalogue lacks is a wrong answer.
+                Case(
+                    "Tern Tools",
+                    expected=Resolved(pack_id="custom", entity_id="absent"),
+                ),
                 Case("777", from_system="reg", expected=ASTER),
             ]
         ).evaluate(resolver)
