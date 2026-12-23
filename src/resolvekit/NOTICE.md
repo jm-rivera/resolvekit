@@ -52,7 +52,8 @@ The mappings and any errors in them are ResolveKit's responsibility.
 
 Wikidata lexemes also supply most of the ordinary words in
 `_data/parse/spelling_exclusions.json`, which `parse(correct_spelling=True)`
-does not correct to a country name.
+does not correct to a country name. The `name_words` in that file, organization
+names that are also English words, come from the same lexemes.
 
 ## Tatoeba
 

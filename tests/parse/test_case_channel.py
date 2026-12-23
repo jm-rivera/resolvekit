@@ -7,12 +7,16 @@ aliases) are unaffected — recall is preserved.
 
 Tests cover both geo (country/AND) and org (GAP) to confirm the gate is
 pack-agnostic, not geo-only.
+
+An organization name that is also an ordinary word ("Found") links only in its
+stored capitals.
 """
 
 from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -402,3 +406,74 @@ def test_bundled_alias_stored_in_lowercase_is_code_shaped(
     """Codes the countries pack stores in lower case go through the case channel."""
     hits = {h.surface: h.code_shaped for h in bundled_countries_automaton.find(text)}
     assert hits == {surface: code_shaped}
+
+
+# ---------------------------------------------------------------------------
+# Organization names that are ordinary words
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def default_resolver() -> Iterator[Resolver]:
+    with Resolver.auto(warm=False) as resolver:
+        yield resolver
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("The committee found that aid rose in Peru", [(37, 41, "country/PER")]),
+        ("FOUND in the state archive", []),
+        ("Peace talks left a mess", []),
+        ("They sold an orange", []),
+        (
+            "Grants from Found in Kenya",
+            [(12, 17, "org/oecd:agency:DEU:17"), (21, 26, "country/KEN")],
+        ),
+        ("Café “PEACE” rose", [(6, 11, "org/oecd:agency:USA:10")]),
+        (
+            "usaid and Usaid",
+            [(0, 5, "org/oecd:agency:USA:1"), (10, 15, "org/oecd:agency:USA:1")],
+        ),
+        (
+            "germany, france and turkey",
+            [(0, 7, "country/DEU"), (9, 15, "country/FRA"), (20, 26, "country/TUR")],
+        ),
+    ],
+    ids=[
+        "ordinary-word",
+        "all-capitals",
+        "other-capitals",
+        "full-name",
+        "stored-capitals",
+        "offsets-after-accents",
+        "not-a-word",
+        "lowercase-countries",
+    ],
+)
+def test_ordinary_word_links_only_in_the_stored_capitals(
+    default_resolver: Resolver, text: str, expected: list[tuple[int, int, str]]
+) -> None:
+    result = default_resolver.parse(text)
+    assert [(e.start, e.end, e.entity_id) for e in result] == expected
+    rows = default_resolver.parse_bulk(values=["", text])
+    assert [(e.row_idx, e.start, e.end, e.entity_id) for e in rows] == [
+        (1, *span) for span in expected
+    ]
+
+
+def test_ordinary_word_is_reported_and_still_resolves(
+    default_resolver: Resolver,
+) -> None:
+    [dropped] = default_resolver.parse("We found water").dropped_spans
+    assert (dropped.surface, dropped.start, dropped.reason) == ("found", 3, "deny_list")
+    assert default_resolver.resolve("found", to="oecd:agency") == "DEU:17"
+    assert default_resolver.bulk(values=["found"], to="oecd:agency") == ["DEU:17"]
+
+
+def test_ordinary_word_from_the_callers_data_links_in_any_capitals() -> None:
+    with Resolver.from_records(
+        [{"name": "Found"}], name="name", domain="org", warm=False, cache=False
+    ) as resolver:
+        [entity] = resolver.parse("They found it")
+        assert (entity.surface, entity.entity_id) == ("found", "org/0")

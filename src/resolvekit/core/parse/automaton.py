@@ -64,6 +64,9 @@ class _RawHit(NamedTuple):
             is a code-shaped alias — a single-case ASCII ``alias`` ("AND",
             "per") whose length is ≤ ``_SHORT_ALPHA_MAX_LEN``.  Used by
             ``link_span`` to gate the case-sensitive code channel.
+        ordinary_word: True when the pattern is also an ordinary word and the
+            surface has other capitals than every stored spelling of the name:
+            "found" where "Found" is stored.
     """
 
     start: int
@@ -74,6 +77,7 @@ class _RawHit(NamedTuple):
     code_shaped: bool = False
     # Only mixed-case patterns need extra ownership information when scoped.
     noncode_owners: frozenset[str] | None = None
+    ordinary_word: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -211,11 +215,19 @@ class PackAutomaton:
         self._side_table: list[list[str]] = []  # pattern_index → [entity_id, ...]
         self._code_shaped: list[bool] = []
         self._mixed: dict[int, frozenset[str]] = {}
+        # Same normalization, but capitals still differ.
+        self._cased_profile = profile.model_copy(update={"casefold": False})
+        # pattern_index → stored spellings of a name that is an ordinary word
+        self._spellings: dict[int, set[str]] = {}
         self._build()
 
     def _build(self) -> None:
         """Enumerate names, build side-table, construct the AC automaton."""
+        from resolvekit.core.parse.spelling import name_words
+
         ac_mod = _load_ac()
+        words = name_words()
+        spellings: dict[str, set[str]] = {}
 
         # Most names have just one owner. Track alias casing only for the
         # short keys on which a code and a name could collide.
@@ -233,6 +245,8 @@ class PackAutomaton:
             ),
         ):
             pattern_to_ids.setdefault(value_norm, []).append(entity_id)
+            if value_norm in words:
+                spellings.setdefault(value_norm, set()).add(self._cased(value))
             row_is_code_shaped = (
                 name_kind == "alias"
                 and value.isascii()
@@ -251,6 +265,12 @@ class PackAutomaton:
             self._code_shaped.append(pattern in code_keys and pattern not in noncode)
             if pattern in code_keys and pattern in noncode:
                 self._mixed[i] = frozenset(noncode[pattern])
+            # An owner outside the list brought the name from other data, where
+            # any capitals link.
+            if pattern in spellings and words[pattern].issuperset(
+                pattern_to_ids[pattern]
+            ):
+                self._spellings[i] = spellings[pattern]
 
         if not patterns:
             self._ac = None
@@ -260,6 +280,9 @@ class PackAutomaton:
             patterns,
             matchkind=ac_mod.MatchKind.Standard,
         )
+
+    def _cased(self, text: str) -> str:
+        return normalize_aligned(text, self._cased_profile)[0]
 
     @property
     def pattern_count(self) -> int:
@@ -313,6 +336,7 @@ class PackAutomaton:
 
             entity_ids = self._side_table[pat_idx]
             surface = raw[start:end]
+            spellings = self._spellings.get(pat_idx)
             hits.append(
                 _RawHit(
                     start=start,
@@ -322,6 +346,8 @@ class PackAutomaton:
                     pack_id=self._pack_id,
                     code_shaped=self._code_shaped[pat_idx],
                     noncode_owners=self._mixed.get(pat_idx),
+                    ordinary_word=spellings is not None
+                    and self._cased(surface) not in spellings,
                 )
             )
 

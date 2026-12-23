@@ -226,4 +226,5 @@ candidates that `build_spelling_exclusions.py` found in Tatoeba (CC BY 2.0 FR)
 and among the proper nouns of Wikidata's lexemes (CC0). The script adds the
 common words from Wikidata by itself and writes
 `src/resolvekit/_data/parse/spelling_exclusions.json`, which records the
-download date and SHA-256 of both sources.
+download date and SHA-256 of both sources. The same script writes `name_words`,
+the organization names that are also English words, with its own source record.

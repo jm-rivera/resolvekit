@@ -113,7 +113,23 @@ result.dropped_spans
 # [('and', 'code_case_mismatch'), ('in', 'deny_list')]
 ```
 
-The `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold` (matched but confidence under the abstain floor), `deny_list` (common words suppressed by default), `code_case_mismatch` (code-channel candidate rejected for wrong case), `lookup_failed` (a timeout or store error ended the lookup), or `spelling_unconfirmed` (with `correct_spelling=True`, `resolve()` did not lead to the corrected country).
+The `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold` (matched but confidence under the abstain floor), `deny_list` (a common word, or an [organization name typed as the ordinary word](#organization-names-that-are-ordinary-words)), `code_case_mismatch` (code-channel candidate rejected for wrong case), `lookup_failed` (a timeout or store error ended the lookup), or `spelling_unconfirmed` (with `correct_spelling=True`, `resolve()` did not lead to the corrected country).
+
+## Organization names that are ordinary words
+
+Some organizations have a stored name that is also an English word. "Found" is the OECD's short name for a group of German foundations, and "PEACE" is the short name of the United States Peace Corps. `parse()` and `parse_bulk()` link such a name only when the text has the same capitals as one of its stored spellings:
+
+```python
+import resolvekit as rk
+
+result = rk.parse("The committee found that aid from the PEACE programme rose.")
+[(e.surface, e.entity_id) for e in result]
+# [('PEACE', 'org/oecd:agency:USA:10')]
+```
+
+The other mentions go to `dropped_spans` with the reason `deny_list`. A sentence that starts with "Found" still links, because those are the stored capitals.
+
+The rule covers one-word names in the bundled organization data. Any capitals still link for other organization names ("usaid"), for places ("germany", "global") and for names from your own data. `resolve()` and `bulk()` ignore capitals.
 
 ## NIL spans with `include_nil`
 
