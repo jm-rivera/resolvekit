@@ -1,0 +1,67 @@
+{
+  "version": "1.0",
+  "note": "Phrases that may stand before a country's name without being stored with it, and countries they must not lead to. Generated from geo.countries by scripts/data_maintenance/build_optional_phrases.py; do not edit by hand.",
+  "phrases": [
+    "republic of",
+    "republic of the",
+    "republik",
+    "rep\u00fablica de",
+    "rep\u00fablica del",
+    "rep\u00fablica do",
+    "r\u00e9publique d'",
+    "r\u00e9publique de",
+    "r\u00e9publique des",
+    "r\u00e9publique du",
+    "r\u00e9publique d\u2019",
+    "the republic of",
+    "the republic of the"
+  ],
+  "exceptions": [
+    {
+      "id": "country/CHN",
+      "reason": "\"republic of china\" is a name of another country.",
+      "names": [
+        "china",
+        "china (people's republic of)",
+        "china pr",
+        "chine",
+        "chine (republique populaire de)",
+        "cina",
+        "communist china",
+        "people's republic of china",
+        "people\u2019s republic of china",
+        "pr china",
+        "prc",
+        "red china",
+        "republica popular china",
+        "republique populaire de chine",
+        "the people's republic of china",
+        "the pr china",
+        "the prc",
+        "uchina",
+        "volksrepublik china",
+        "\u043a\u0438\u0442\u0430\u0438",
+        "\u0627\u0644\u0635\u064a\u0646",
+        "\u4e2d\u56fd"
+      ]
+    },
+    {
+      "id": "country/VNM",
+      "reason": "The Republic of Vietnam was South Vietnam, 1955 to 1975 (https://www.wikidata.org/wiki/Q180573).",
+      "names": [
+        "socialist republic of viet nam",
+        "socialist republic of vietnam",
+        "the socialist republic of viet nam",
+        "viet nam",
+        "vietna",
+        "vietnam",
+        "vietnamu",
+        "vn",
+        "\u0432\u044c\u0435\u0442\u043d\u0430\u043c",
+        "\u0641\u064a\u062a\u0646\u0627\u0645",
+        "\u30d8\u30c8\u30ca\u30e0",
+        "\u8d8a\u5357"
+      ]
+    }
+  ]
+}

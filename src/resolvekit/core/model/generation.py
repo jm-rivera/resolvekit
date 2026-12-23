@@ -50,6 +50,7 @@ class GenerationContext:
 
     incomplete: bool = field(default=False, init=False)
     _code_out_of_scope: bool = field(default=False, init=False)
+    _skip_approximate: bool = field(default=False, init=False)
 
     def mark_incomplete(self) -> None:
         """Report that some eligible evidence could not be enumerated."""
@@ -62,6 +63,15 @@ class GenerationContext:
         approximately would resolve it to an unrelated entity.
         """
         self._code_out_of_scope = True
+        self._skip_approximate = True
+
+    def _mark_name_out_of_scope(self) -> None:
+        """Report that the query names an entity of this pack that is out of scope.
+
+        Only exact sources of this pack run after this, as for a code. Other
+        packs keep their matches.
+        """
+        self._skip_approximate = True
 
     @property
     def has_retrieval_scope(self) -> bool:

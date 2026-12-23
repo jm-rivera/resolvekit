@@ -146,6 +146,7 @@ _ORGS = [
     ("orsk", "ORSK"),
     ("relief", "World Relief Office"),
     ("trees", "World Forest Office"),
+    ("friends", "Republic of France Friends"),
 ]
 # An acronym matches at a weaker tier than a name.
 _ACRONYMS = {"relief": "OSTRA", "trees": "PINE"}
@@ -309,6 +310,11 @@ def test_only_the_snap_candidates_decide_how_capitals_are_read(places):
     assert places.snap(query="GEORGIA", candidates=["geo/georgia-us"]) == (
         "geo/georgia-us"
     )
+
+
+def test_a_country_out_of_scope_does_not_hide_an_organization(with_orgs):
+    context = {"country": "US"}
+    assert with_orgs.resolve_id("Republic of France", context=context) == "org/friends"
 
 
 def test_domain_geo_reads_capitals_as_a_place(with_orgs):

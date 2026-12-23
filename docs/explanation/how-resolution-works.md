@@ -75,6 +75,17 @@ An acronym that is missing from the loaded data can therefore match a town: with
 
 The unaccented name of a small place can be one typing error away from a country. `"Cermany"` is Čermany without its accent and Germany with one wrong letter. The result is then ambiguous and lists both. Pass `country` or `entity_types` as context to choose.
 
+**Optional phrases** — for countries, looks up the rest of the input after a phrase that says only that the country is a republic, such as "republic of", "república de", "république du" or "republik". `"Republic of Slovakia"` finds `"Slovakia"`, although the data does not store the longer form. The source answers only under these conditions:
+
+- The whole input is not a stored name, with or without its accents and with any form of apostrophe or dash. An input that has accents where the stored name has none is refused only when another entity holds that name. `"Republic of China"` is a name of Taiwan and stays so. Checking this reads the accented names of every type, even when `context` asks for countries.
+- The rest of the input is a complete stored name. It may lack its accents, which marks the match as a spelling correction. Other misspellings are not corrected.
+- A rest of up to three letters counts only as typed, and only in capitals or with a country or region type in `entity_types`, as it would alone. When the whole input is in capitals, it needs one of those types too, because it may be a cut-off name. `"Republic of USA"` finds the United States, and `"Republic of usa"` and `"REPUBLIC OF USA"` are left to the sources below.
+- Exactly one country has that name, and the caller's `context` admits it. A city or district of the same name does not compete, because the phrase says that the input names a state. `"Republik Georgia"` finds the country when `geo.admin1` is loaded, and gives no match with `entity_types={"geo.admin1"}`.
+
+When the rest names one country, none of the sources below runs, so a similar or longer name does not compete. `"Republic of Iran"` is Iran and not a misspelt "Republic of Iraq", even when the candidates given to `snap()` hold only Iraq. `"República de Guinea"` is Guinea, although Equatorial Guinea has the name "República de Guinea Ecuatorial".
+
+The match tier is `fts`, the confidence is below that of an exact name, and `explain()` lists the source as `geo_optional_phrase`. Phrases that also name other things, such as "state of" and "kingdom of", are left out. The source never leads to China or Vietnam, because the Republic of China is Taiwan and the Republic of Vietnam was South Vietnam. That rule goes by name, so it also covers your own list of countries. Full-text search can still find Vietnam for `"Republic of Vietnam"`. This source is part of `FuzzyMatching()`.
+
 **FTS (full-text search)** — runs a SQLite FTS5 query over the name index. Handles partial matches and alternate word orders. `"Cote dIvoire"` (missing the accent) resolves here at a lower confidence than the accented form.
 
 **Fuzzy (rapidfuzz)** — computes edit-distance similarity between the query and candidate names. Catches close variants.
@@ -83,11 +94,11 @@ The unaccented name of a small place can be one typing error away from a country
 
 The result and the candidate set `is_spelling_correction=True` when the strongest evidence comes only from a correction. This applies at every tier: `"Untied Kingdm"` is two edits from "united kingdom" and is reported as `fts`. `min_tier` refuses all of these matches.
 
-A correction does not replace the name of another entity. `"Republic of Slovakia"` is two edits from "republic of slovenia", but Slovakia is itself a country name, so Slovenia is neither returned nor listed as a candidate. Punctuation does not hide the name, so `"Republic of Niue."` is not corrected to Niger, and a name can have several words, as in `"Republic of North Sudan"`. Two kinds of name are still corrected: one that differs by a single edit, so `"Central Africa Republic"` gives the Central African Republic, and one of up to three letters, which may be cut off.
+A correction does not replace the name of another entity. `"Republic of Slovakia"` is two edits from "republic of slovenia", but Slovakia is itself a country name, so Slovenia is neither returned nor listed as a candidate. The optional phrases above give Slovakia. Punctuation does not hide the name, so `"Republic of Niue."` is not corrected to Niger, and a name can have several words, as in `"Republic of North Sudan"`. Two kinds of name are still corrected: one that differs by a single edit, so `"Central Africa Republic"` gives the Central African Republic, and one of up to three letters, which may be cut off.
 
 The SymSpell index is built lazily: it is constructed the first time a query reaches the fuzzy tier, not during `Resolver` construction. On installs with the remote data tiers (admin2–admin5, cities), the 706k-term dictionary takes ~6 seconds to build. By default, `Resolver` construction starts a background thread that pre-builds the index so this cost does not land on a query. For the bundled data, that thread pauses between small steps to let queries run, until a query needs the index. Call [`rk.warm()`](../reference/api.md#warm) or [`Resolver.warm()`](../reference/resolver.md#resolverwarm) to build all indexes synchronously before processing begins. Pass `warm=False` to any constructor to keep the original fully-lazy behavior.
 
-When an exact-code or exact-name hit is found, the pipeline stops generating candidates — there's no point running fuzzy after a certain match.
+When an exact code, an exact name or a country behind an optional phrase is found, the pipeline stops generating candidates — there's no point running fuzzy after a certain match.
 
 ## Point-in-time filter (as_of)
 

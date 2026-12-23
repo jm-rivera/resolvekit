@@ -82,11 +82,13 @@ def implementation_identity() -> dict[str, Any]:
     """Verify shipped auxiliary rules and identify trusted dependencies."""
     from resolvekit.core.parse.denylist import denylist_identity
     from resolvekit.core.parse.spelling import spelling_exclusions_identity
+    from resolvekit.packs.geo.sources.optional_phrase import optional_phrases_identity
 
     return {
         **_implementation_identity(),
         "parse_denylist": denylist_identity(),
         "parse_spelling_exclusions": spelling_exclusions_identity(),
+        "geo_optional_phrases": optional_phrases_identity(),
     }
 
 

@@ -137,6 +137,7 @@ class GeoFeatureExtractor(FeatureExtractor):
         fts_bm25_norm = None
         fts_bm25_raw = None
         symspell_edit_norm = None
+        optional_phrase_hit = False
 
         for ev in candidate.sources:
             if ev.source_name.endswith("exact_code"):
@@ -153,6 +154,8 @@ class GeoFeatureExtractor(FeatureExtractor):
                     )
             elif ev.source_name.endswith("symspell"):
                 symspell_edit_norm = ev.raw_score
+            elif ev.source_name.endswith("optional_phrase"):
+                optional_phrase_hit = True
 
         # Fuzzy signals are populated on retrieval, not as separate sources.
         fuzzy_edit_sim = candidate.retrieval.signals.get("fuzzy_edit_sim")
@@ -233,6 +236,7 @@ class GeoFeatureExtractor(FeatureExtractor):
             # Candidate
             hierarchy_rank=hierarchy_rank,
             candidate_prominence=candidate_prominence,
+            optional_phrase_hit=optional_phrase_hit,
         )
 
         if trace_enabled(trace):

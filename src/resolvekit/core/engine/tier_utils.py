@@ -110,6 +110,10 @@ def _evidence_tier(evidence: CandidateEvidence) -> MatchTier | None:
     return evidence.match_tier or _source_name_tier_fallback(evidence.source_name)
 
 
+def _is_correction(evidence: CandidateEvidence) -> bool:
+    return evidence.signals.get("symspell_edit_distance", 0) > 0
+
+
 def derive_candidate_match_tier(candidate: Candidate) -> MatchTier:
     """Infer a candidate's strongest tier from its evidence.
 
@@ -136,11 +140,33 @@ def is_spelling_correction(candidate: Candidate) -> bool:
     literal: list[int] = []
     for evidence in candidate.sources:
         rank = match_tier_rank(_evidence_tier(evidence))
-        if evidence.signals.get("symspell_edit_distance", 0) > 0:
+        if _is_correction(evidence):
             corrected.append(rank)
         elif rank > MATCH_TIER_PRIORITY[MatchTier.FUZZY]:
             literal.append(rank)
     return bool(corrected) and (not literal or max(corrected) > max(literal))
+
+
+def deciding_evidence(candidate: Candidate) -> CandidateEvidence | None:
+    """Return the evidence that the candidate's match tier rests on.
+
+    That is the best score in the strongest tier, among the corrections when the
+    match rests on a spelling correction and among the other evidence when it does
+    not. As in :func:`is_spelling_correction`, a fuzzy score decides only when
+    nothing else found the candidate.
+    """
+    corrected = is_spelling_correction(candidate)
+
+    def strength(evidence: CandidateEvidence) -> tuple[bool, bool, int, float]:
+        tier = _evidence_tier(evidence)
+        return (
+            _is_correction(evidence) == corrected,
+            tier is not MatchTier.FUZZY,
+            match_tier_rank(tier),
+            evidence.raw_score or 0.0,
+        )
+
+    return max(candidate.sources, key=strength, default=None)
 
 
 def is_literal_exact(candidate: Candidate) -> bool:
@@ -209,6 +235,7 @@ __all__ = [
     "_SOURCE_TIER_TOKENS",
     "_source_name_tier_fallback",
     "build_candidate_summary",
+    "deciding_evidence",
     "derive_candidate_match_tier",
     "is_literal_exact",
     "is_spelling_correction",

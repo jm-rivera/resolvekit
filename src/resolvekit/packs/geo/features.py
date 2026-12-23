@@ -43,6 +43,9 @@ class GeoFeaturesV1(BaseModel):
     hierarchy_rank: float | None = Field(default=None)
     candidate_prominence: float | None = Field(default=None)
 
+    # Last, so that candidate summaries keep showing the same key features
+    optional_phrase_hit: bool = Field(default=False)
+
     @property
     def schema_version(self) -> str:
         return "geo.features.v1"

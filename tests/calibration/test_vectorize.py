@@ -24,7 +24,7 @@ class TestGeoFeatureNames:
         assert model_keys == GEO_FEATURE_NAMES
 
     def test_feature_names_length(self):
-        assert len(GEO_FEATURE_NAMES) == 18
+        assert len(GEO_FEATURE_NAMES) == 19
 
     def test_query_len_scale(self):
         assert QUERY_LEN_SCALE == 20.0

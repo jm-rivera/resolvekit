@@ -40,10 +40,15 @@ from resolvekit.packs.geo.sources import (
     GeoFTSSource,
     GeoFuzzyRetrievalSource,
     GeoFuzzySource,
+    GeoOptionalPhraseSource,
     GeoSymSpellSource,
 )
 from resolvekit.packs.geo.sources._short_input import short_input_blocked
 from resolvekit.packs.geo.sources.folded_name import FOLDED_NAME_SOURCE
+from resolvekit.packs.geo.sources.optional_phrase import (
+    OPTIONAL_PHRASE_RAW_SCORE,
+    OPTIONAL_PHRASE_SOURCE,
+)
 from resolvekit.packs.geo.sources.symspell import (
     _SMALL_ENTITY_TYPE_PREFIXES,
     _is_small_only_entity_types,
@@ -129,6 +134,14 @@ GEO_PIPELINE_CONFIG = PipelineConfig(
             name="folded_name_decisive",
             source_name=FOLDED_NAME_SOURCE,
             min_confidence=0.90,
+            phase="generation",
+        ),
+        # The text after the phrase is a complete country name, so a similar
+        # or longer name does not compete with it.
+        StopCondition(
+            name="optional_phrase_decisive",
+            source_name=OPTIONAL_PHRASE_SOURCE,
+            min_confidence=OPTIONAL_PHRASE_RAW_SCORE,
             phase="generation",
         ),
     ]
@@ -262,7 +275,9 @@ class GeoPack:
                 fuzzy_name="geo_fuzzy_retrieval",
                 large_tier=False,
             )
-            self._sources.append(GeoFoldedNameSource(typos=small_pair[0]))
+            folded_names = GeoFoldedNameSource(typos=small_pair[0])
+            self._sources.append(folded_names)
+            self._sources.append(GeoOptionalPhraseSource(folded_names))
             fuzzy.extend(small_pair)
             if symspell_dict_paths_large:
                 fuzzy.extend(
