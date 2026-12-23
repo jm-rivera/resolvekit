@@ -3,6 +3,7 @@ import json
 import pytest
 
 from resolvekit import ResolverSpec
+from resolvekit.capabilities import DefaultMatching, Matcher
 from resolvekit.evals import Case, Dataset, NoMatch, Report
 from resolvekit.evals._cli import main
 from resolvekit.specs import Overlay, RecordSource
@@ -107,6 +108,25 @@ def test_bundle_cli_uses_verified_resolver_without_mocks(tmp_path):
     assert main(["check", str(evidence)]) == 0
     report = Report.model_validate_json(evidence.read_text())
     assert expected_identity == report.resolver_id
+
+
+def test_cli_refuses_a_saved_matcher(tmp_path, capsys):
+    matcher = Matcher("register", lambda texts: {}, evidence="exact", version="1")
+    selection = [DefaultMatching(), matcher]
+    labels = tmp_path / "labels.json"
+    spec = tmp_path / "spec.json"
+    bundle = tmp_path / "bundle"
+    labels.write_text(json.dumps({"cases": []}))
+    spec.write_text(
+        ResolverSpec(source="auto", capabilities=selection).model_dump_json()
+    )
+    with companies(capabilities=selection) as resolver, resolver.snapshot() as snapshot:
+        snapshot.export(bundle)
+    for source in (["--spec", str(spec)], ["--bundle", str(bundle)]):
+        assert main(["run", str(labels), *source]) == 2
+        error = capsys.readouterr().err
+        assert "'register'" in error
+        assert "Dataset.evaluate" in error
 
 
 def test_cli_binds_recipe_tables(tmp_path, capsys):

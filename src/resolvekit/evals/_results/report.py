@@ -9,7 +9,13 @@ from enum import StrEnum
 from html import escape
 from typing import TYPE_CHECKING, Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+)
 
 from resolvekit.evals._inputs.collections import ParseExpectation, SuggestExpectation
 from resolvekit.evals._inputs.resolution import CaseId, Expectation, Resolved
@@ -51,6 +57,20 @@ class Status(StrEnum):
 
 class _Evidence(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
+
+
+class _MatcherEvidence(_Evidence):
+    """Evidence whose ``matchers`` field is saved only when a matcher was used.
+
+    A report without matchers keeps its JSON form and its evidence ID.
+    """
+
+    @model_serializer(mode="wrap")
+    def _serialize(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
+        data = handler(self)
+        if not data.get("matchers"):
+            data.pop("matchers", None)
+        return data
 
 
 class Contract(_Evidence):
@@ -127,8 +147,12 @@ def combine_verdict(
 Label = Expectation | ParseExpectation | SuggestExpectation
 
 
-class Observation(_Evidence):
-    """A frozen decision made by one execution of the resolver."""
+class Observation(_MatcherEvidence):
+    """A frozen decision made by one execution of the resolver.
+
+    ``matchers`` names the custom matchers that gave an answer for the row, or
+    that failed on it.
+    """
 
     status: Status
     identity: Resolved | None = None
@@ -145,6 +169,7 @@ class Observation(_Evidence):
     projection_issue: str | None = None
     pack_failures: tuple[tuple[str, tuple[str, ...]], ...] = ()
     error_detail: str | None = None
+    matchers: tuple[str, ...] = ()
 
     @property
     def effective_context(self) -> dict[str, object] | None:
@@ -165,6 +190,7 @@ class Observation(_Evidence):
     def _frame_evidence(self, operation: str, prefix: str = "") -> dict[str, object]:
         return {
             f"{prefix}effective_context": self.effective_context,
+            f"{prefix}matchers": list(self.matchers) or None,
             f"{prefix}spans": [span.model_dump(mode="json") for span in self.spans]
             if operation == "parse"
             else None,
@@ -287,7 +313,25 @@ class Metrics(_Evidence):
         )
 
 
-class Report(_Evidence):
+class MatcherUse(_Evidence):
+    """The work of one custom matcher during an evaluation.
+
+    Attributes:
+        name: The matcher.
+        calls: How often its function was called.
+        texts: How many distinct texts those calls sent.
+        reused: How many texts had an answer from the other arm of a comparison.
+        seconds: The time spent in the function. No row's ``timeout`` covers it.
+    """
+
+    name: str
+    calls: int
+    texts: int
+    reused: int
+    seconds: float
+
+
+class Report(_MatcherEvidence):
     """Detached results for one resolver and one evaluation contract."""
 
     contract: Contract
@@ -296,6 +340,7 @@ class Report(_Evidence):
     rows: tuple[Row, ...]
     evaluator_versions: tuple[tuple[str, str], ...] = ()
     evidence_id: str | None = None
+    matchers: tuple[MatcherUse, ...] = ()
 
     @property
     def metrics(self) -> Metrics:
@@ -357,6 +402,11 @@ class Report(_Evidence):
     def summary(self) -> dict[str, object]:
         """Return aggregate metrics suitable for sharing."""
         metrics = self.metrics
+        matchers = [
+            use.model_dump()
+            | {"rows": sum(use.name in row.observed.matchers for row in self.rows)}
+            for use in self.matchers
+        ]
         return {
             **metrics.model_dump(),
             "success": metrics.success,
@@ -364,6 +414,7 @@ class Report(_Evidence):
             "parse": self.parse_metrics.summary(),
             "suggestion": self.suggestion_metrics.summary(),
             "calibration": self.calibration.summary(),
+            **({"matchers": matchers} if matchers else {}),
         }
 
     def to_json(self, *, full: bool = False) -> str:

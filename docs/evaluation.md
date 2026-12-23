@@ -111,6 +111,12 @@ scalar assignments with verified calibrated probabilities.
 
 `ParseCase(timeout=...)` sets a latency budget in seconds. The clock starts once the span index is built. Parsing stops at the deadline, keeps the spans linked so far and records a pack failure, which leaves the evidence incomplete. The report also flags a parse that finishes every span but runs over the budget. For `SuggestCase`, the timeout limits retrieval. A skipped search leaves the evidence incomplete even if an earlier stage found the expected entity. A completed search can run longer than the budget.
 
+## Evaluate custom matchers
+
+An evaluation asks each custom `Matcher` about all lookup cases first, in groups of `batch_size`. `compare()` asks about each text once if both resolvers hold the same `Matcher` object. `row.observed.matchers` names the matchers that answered a case or failed on it. `report.matchers` gives the calls, texts, reused answers and seconds of each matcher. A case's `timeout` does not include that time.
+
+Set a `version` on every matcher. A resolver with an unversioned matcher has no fingerprint, so its report cannot pass.
+
 ## Add a release condition
 
 Use a versioned `Evaluator` to enforce an additional requirement. For example, a shipping integration might only accept a winning entity from its own catalogue.
@@ -155,6 +161,8 @@ Use `--spec resolver.json` in place of `--bundle` to open a ResolverSpec.
 If the recipe names input tables, bind each one to a CSV, JSON or JSONL file
 with `--input name=path`, for example
 `--input companies=companies.csv --input updates=updates.jsonl`.
+
+The command line cannot open a recipe or bundle that has a custom matcher, because it cannot supply the matcher's function. Evaluate that resolver in Python.
 
 The run command prints a redacted summary and writes full local evidence when
 `--output` names a new file. Compare and check consume full evidence. A valid
