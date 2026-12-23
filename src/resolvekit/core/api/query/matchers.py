@@ -148,6 +148,7 @@ class MatcherStep:
         *,
         deadline: float | None = None,
         trace: TraceSink | None = None,
+        call: MatcherCall | None = None,
     ) -> list[RowAnswers]:
         """Ask about the rows and return the answers for each, in order.
 
@@ -155,6 +156,7 @@ class MatcherStep:
         about a text when a row with it has no stored owner and no exact answer.
         A text that several rows share is sent once. A row whose stored data
         cannot be read is reported as unreadable and does not stop the others.
+        *call* continues earlier questions, whose replies are used again.
 
         Raises:
             TimeoutError: If *deadline* passes.
@@ -176,7 +178,7 @@ class MatcherStep:
         for index, row in enumerate(rows):
             read(scopes, index, partial(self._runner.packs_in_scope, *row))
 
-        call = self.start()
+        call = call or self.start()
         answers = dict.fromkeys(range(len(rows)), RowAnswers(unreadable=True))
 
         def put(pending: list[int], *, exact: bool) -> None:

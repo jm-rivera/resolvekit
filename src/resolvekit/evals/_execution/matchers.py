@@ -1,26 +1,30 @@
-"""Ask custom matchers about all the lookup cases before matching starts."""
+"""Ask custom matchers about all the cases before matching starts."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+import math
+from collections.abc import Sequence
+from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from time import perf_counter
 from typing import TYPE_CHECKING
 
 from resolvekit.capabilities._compiler import BoundMatcher
 from resolvekit.core.api.query.context import coerce_context
-from resolvekit.core.api.query.matchers import _checked
+from resolvekit.core.api.query.matchers import MatcherCall, _checked
 from resolvekit.core.api.query.operation import Operation
-from resolvekit.core.engine import MultiPackRunner
+from resolvekit.core.parse.engine import _parse_steps
 from resolvekit.core.util.lookup_input import coerce_lookup_input
+from resolvekit.evals._inputs.collections import ParseCase
 from resolvekit.evals._inputs.resolution import Case, CaseId
 from resolvekit.evals._results.report import MatcherUse
 
 if TYPE_CHECKING:
     from resolvekit import Resolver
     from resolvekit.capabilities import Match, Matcher
-    from resolvekit.core.api.query.matchers import Row
+    from resolvekit.core.api.query.mentions import ResolverMentionMatchers
     from resolvekit.core.model.matcher_answers import RowAnswers
+    from resolvekit.core.parse.engine import _Questions, _Steps
     from resolvekit.evals._execution.custom import EvaluationCase
 
 type _Reply = tuple[Match, ...] | Exception
@@ -74,52 +78,24 @@ class _Meter:
 
 @dataclass(frozen=True, slots=True)
 class AskedMatchers:
-    """The answers for each lookup case, and how much work they took."""
+    """What the matchers said about the cases, and how much work it took.
 
-    answers: Mapping[CaseId, RowAnswers | Exception] = field(default_factory=dict)
-    uses: tuple[MatcherUse, ...] = ()
+    Attributes:
+        call: Every question so far. A parse case repeats its own at no cost.
+        answers: The answers for each lookup case.
+        used: The matchers that answered or failed for each case.
+    """
 
-    def answers_for(self, case: Case) -> RowAnswers | None:
-        """Return the answers for a case, or None if it is not sent to matchers."""
-        answers = self.answers.get(case.id)
-        if isinstance(answers, Exception):
-            raise answers
-        return answers
+    call: MatcherCall | None = None
+    answers: dict[CaseId, RowAnswers] = field(default_factory=dict)
+    used: dict[CaseId, dict[str, None]] = field(default_factory=dict)
+    _meters: tuple[_Meter, ...] = ()
 
+    def used_by(self, case: EvaluationCase) -> tuple[str, ...]:
+        return tuple(self.used.get(case.id, ()))
 
-def ask_matchers(
-    resolver: Resolver, cases: Sequence[EvaluationCase], shared: SharedReplies
-) -> AskedMatchers:
-    """Ask the resolver's matchers about all lookup cases, in batches."""
-    compiled = resolver._compiled
-    if compiled is None or not compiled.matchers:
-        return AskedMatchers()
-    meters = [
-        _Meter(bound.matcher, shared.of(bound.matcher)) for bound in compiled.matchers
-    ]
-    runner = resolver._runner
-    assert isinstance(runner, MultiPackRunner)
-    step = resolver._matcher_step(
-        [
-            BoundMatcher(replace(bound.matcher, function=meter.ask), bound.domains)
-            for bound, meter in zip(compiled.matchers, meters, strict=True)
-        ],
-        runner,
-    )
-    rows: dict[CaseId, Row] = {}
-    for case in cases:
-        if isinstance(case, Case) and (row := _row(resolver, case)) is not None:
-            rows[case.id] = row
-    answers: dict[CaseId, RowAnswers | Exception]
-    try:
-        with Operation(resolver):
-            answers = dict(zip(rows, step.ask(list(rows.values())), strict=True))
-    except Exception as error:
-        # A failing store. Each case reports it, and none asks on its own.
-        answers = dict.fromkeys(rows, error)
-    return AskedMatchers(
-        answers,
-        tuple(
+    def uses(self) -> tuple[MatcherUse, ...]:
+        return tuple(
             MatcherUse(
                 name=meter.matcher.name,
                 calls=meter.calls,
@@ -127,32 +103,142 @@ def ask_matchers(
                 reused=meter.reused,
                 seconds=meter.seconds,
             )
-            for meter in meters
-        ),
+            for meter in self._meters
+        )
+
+    def _mark(self, case_id: CaseId, answers: RowAnswers) -> None:
+        names = [answer.matcher for answer in answers.answers]
+        if answers.failed is not None:
+            names.append(answers.failed)
+        self.used.setdefault(case_id, {}).update(dict.fromkeys(names))
+
+
+def ask_matchers(
+    resolver: Resolver, cases: Sequence[EvaluationCase], shared: SharedReplies
+) -> AskedMatchers:
+    """Ask the resolver's matchers about all lookup and parse cases, in batches."""
+    compiled = resolver._compiled
+    # A closed resolver raises for each case, whose row then reports it.
+    if compiled is None or not compiled.matchers or resolver._closed:
+        return AskedMatchers()
+    meters = tuple(
+        _Meter(bound.matcher, shared.of(bound.matcher)) for bound in compiled.matchers
     )
+    metered = [
+        BoundMatcher(replace(bound.matcher, function=meter.ask), bound.domains)
+        for bound, meter in zip(compiled.matchers, meters, strict=True)
+    ]
+    call = MatcherCall(
+        [bound for bound in metered if bound.matcher.evidence == "exact"],
+        [bound for bound in metered if bound.matcher.evidence == "inexact"],
+    )
+    asked = AskedMatchers(call, _meters=meters)
+    with Operation(resolver):
+        _ask_about_lookups(resolver, cases, call, asked)
+        _ask_about_mentions(resolver, cases, call, asked)
+    return asked
 
 
-def used_matchers(answers: RowAnswers | None) -> tuple[str, ...]:
-    """Name the matchers that answered or failed for a row, without repeats."""
-    if answers is None:
-        return ()
-    names = [answer.matcher for answer in answers.answers]
-    if answers.failed is not None:
-        names.append(answers.failed)
-    return tuple(dict.fromkeys(names))
+def _ask_about_lookups(
+    resolver: Resolver,
+    cases: Sequence[EvaluationCase],
+    call: MatcherCall,
+    asked: AskedMatchers,
+) -> None:
+    rows = {}
+    for case in cases:
+        if not isinstance(case, Case) or case.from_system is not None:
+            continue
+        # A case that cannot be prepared raises again in its own lookup.
+        with suppress(Exception):
+            text = coerce_lookup_input(case.input)
+            if text is not None:
+                domains = resolver._validate_lookup_options(case._call_domain, None)
+                context = coerce_context(case.context, resolver=resolver)
+                rows[case.id] = (text, context, domains)
+    replies = resolver._ask_matchers(list(rows.values()), call=call)
+    for case_id, answers in zip(rows, replies, strict=True):
+        if answers is not None:
+            asked.answers[case_id] = answers
+            asked._mark(case_id, answers)
 
 
-def _row(resolver: Resolver, case: Case) -> Row | None:
-    """Prepare a case as ``resolve()`` does, or return None if it asks no matcher."""
-    if case.from_system is not None:
-        return None
-    try:
-        text = coerce_lookup_input(case.input)
-        if text is None or not text.strip() or resolver._sentinel_result(text):
-            return None
-        domains = resolver._validate_lookup_options(case._call_domain, None)
-        context = coerce_context(case.context, resolver=resolver)
-        return resolver._query_preparer.prepare_query(text, context, domains)
-    except Exception:
-        # The lookup of this case raises the same error, and its row reports it.
-        return None
+@dataclass(slots=True)
+class _Document:
+    """A parse case that is worked on up to its next questions."""
+
+    case_id: CaseId
+    matchers: ResolverMentionMatchers
+    steps: _Steps[object]
+    questions: _Questions | None = None
+
+    def advance(self, answers: list[RowAnswers] | None) -> None:
+        self.questions = None
+        # StopIteration ends the document. An error raises again when the case
+        # itself is parsed.
+        with suppress(Exception):
+            self.questions = self.steps.send(answers)
+
+
+def _ask_about_mentions(
+    resolver: Resolver,
+    cases: Sequence[EvaluationCase],
+    call: MatcherCall,
+    asked: AskedMatchers,
+) -> None:
+    """Parse all documents in step, so that their questions share batches.
+
+    Only the replies are kept. Each case is parsed again on its own, which gives
+    it its own time budget without the time of the matchers.
+    """
+    documents = []
+    for case in cases:
+        if isinstance(case, ParseCase):
+            with suppress(Exception):
+                document = _document(resolver, case, call)
+                document.advance(None)
+                documents.append(document)
+    for exact in (True, False):
+        while turn := [
+            (document, questions.texts)
+            for document in documents
+            if (questions := document.questions) and questions.exact is exact
+        ]:
+            call.ask(
+                [
+                    question
+                    for document, texts in turn
+                    for question in document.matchers.questions(texts)
+                ],
+                exact=exact,
+            )
+            for document, texts in turn:
+                answers = document.matchers.ask(texts, exact=exact)
+                for answer in answers:
+                    asked._mark(document.case_id, answer)
+                document.advance(answers)
+
+
+def _document(resolver: Resolver, case: ParseCase, call: MatcherCall) -> _Document:
+    """Prepare a case as ``parse_observation`` does, without its time budget."""
+    domain = case._call_domain
+    resolver._validate_parse_domain(domain)
+    context = coerce_context(case.context, resolver=resolver, deadline=math.inf)
+    matchers = resolver._mention_matchers(domain, context, None, call)
+    text = case.input
+    assert matchers is not None
+    assert isinstance(text, str)
+    steps = _parse_steps(
+        text,
+        backend=resolver,
+        domain=domain,
+        context=context,
+        confidence_threshold=case.confidence_threshold,
+        include_nil=True,
+        correct_spelling=False,
+        row_idx=None,
+        deadline=None,
+        failures=None,
+        matchers=matchers,
+    )
+    return _Document(case.id, matchers, steps)

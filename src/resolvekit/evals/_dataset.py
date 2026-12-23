@@ -158,8 +158,8 @@ class Dataset:
     def evaluate(self, resolver: Resolver | _Snapshot) -> Report:
         """Borrow a resolver or open and close a retained snapshot.
 
-        Custom matchers are asked about all lookup cases first, in batches. A
-        case's ``timeout`` covers its own lookup only. ``Report.matchers`` has the
+        Custom matchers are asked about all lookup and parse cases first, in
+        batches. A case's ``timeout`` does not include that time. ``Report.matchers`` has the
         calls and the time of each matcher.
         """
         return self._report(resolver, SharedReplies())
@@ -213,7 +213,7 @@ class Dataset:
             evaluator_versions=tuple(
                 (item.name, item.version) for item in self.evaluators
             ),
-            matchers=asked.uses,
+            matchers=asked.uses(),
         )._seal()
 
     def compare(

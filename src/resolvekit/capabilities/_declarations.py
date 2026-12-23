@@ -268,6 +268,10 @@ class Matcher(Capability):
     entity that owns the text as a stored name or code. An inexact matcher is
     asked about texts that exact matching and exact matchers did not find.
 
+    ``bulk()`` asks about all distinct values first, in batches. ``parse()`` and
+    ``parse_bulk()`` ask only about the mentions they find from stored names, and
+    ask inexact matchers about those that are still unlinked.
+
     Attributes:
         name: Identifies the matcher in profiles, results and explanations.
         function: The function to ask. Async functions are not supported.
