@@ -1,15 +1,26 @@
-"""Tests for GeoExactNameSource."""
+"""Tests for GeoExactNameSource and GeoFoldedNameSource."""
 
+import threading
+import time
+from collections.abc import Iterator
+from dataclasses import replace
+
+import pytest
+
+from resolvekit import Resolver
+from resolvekit.capabilities import ExactMatching
 from resolvekit.core.explain import NullTraceSink
 from resolvekit.core.model import (
     EntityRecord,
     GenerationContext,
+    MatchTier,
     NormalizedText,
     Query,
     ResolutionContext,
 )
 from resolvekit.core.store import EntityStore
 from resolvekit.packs.geo.sources.exact_name import GeoExactNameSource
+from resolvekit.packs.geo.sources.folded_name import GeoFoldedNameSource
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -341,3 +352,264 @@ class TestGeoExactNameSource:
         assert evidence[0].entity_id == country_id, (
             "country must sort ahead of junk canonical admin2 (type-specificity-first)"
         )
+
+
+# ---------------------------------------------------------------------------
+# Names typed without their accents
+# ---------------------------------------------------------------------------
+
+_PLACES = [
+    ("lodz", "Łódź", "geo.city"),
+    ("dakdoa", "Đắk Đoa", "geo.admin2"),
+    ("kirkagac", "K\N{LATIN SMALL LETTER DOTLESS I}rkağaç", "geo.admin2"),
+    ("tromso", "Tromsø", "geo.city"),
+    ("kucove", "Kuçovë", "geo.admin1"),
+    # The accent is all that separates these two.
+    ("accented", "Källby", "geo.city"),
+    ("plain", "Kallby", "geo.city"),
+    ("sable", "Sable", "geo.city"),
+    ("sablé", "Sablé", "geo.admin2"),
+    ("pena1", "Peña", "geo.city"),
+    ("pena2", "Peña", "geo.city"),
+    ("pena3", "Peña Nueva", "geo.city"),
+    ("hue", "Huế", "geo.city"),
+    ("cad", "Çad", "geo.country"),
+    ("marken", "Marken", "geo.city"),
+]
+
+
+def _open_places() -> Resolver:
+    return Resolver.from_records(
+        [{"id": id_, "name": name, "type": kind} for id_, name, kind in _PLACES],
+        domain="geo",
+        id="id",
+        name="name",
+        entity_type="type",
+        cache=False,
+        warm=False,
+    )
+
+
+@pytest.fixture(scope="module")
+def places() -> Iterator[Resolver]:
+    with _open_places() as resolver:
+        yield resolver
+
+
+@pytest.fixture
+def listings(places: Resolver, monkeypatch) -> list[frozenset[str] | None]:
+    """The type filter of each name listing, for a source with nothing cached."""
+    store = places.store_for("geo")
+    read = store.iter_names
+    calls = []
+
+    def iter_names(*, entity_type_prefixes=None, with_name_meta=False):
+        calls.append(entity_type_prefixes)
+        return read(
+            entity_type_prefixes=entity_type_prefixes, with_name_meta=with_name_meta
+        )
+
+    monkeypatch.setattr(store, "iter_names", iter_names)
+    return calls
+
+
+def _fold(store: EntityStore, text: str, **fields) -> GenerationContext:
+    return replace(_make_ctx(text, text.casefold(), store), **fields)
+
+
+@pytest.mark.parametrize(
+    ("typed", "stored", "expected"),
+    [
+        ("Lodz", "Łódź", "geo/lodz"),
+        ("Dak Doa", "Đắk Đoa", "geo/dakdoa"),
+        ("Kirkagac", "K\N{LATIN SMALL LETTER DOTLESS I}rkağaç", "geo/kirkagac"),
+        ("Tromso", "Tromsø", "geo/tromso"),
+        ("Tromsö", "Tromsø", "geo/tromso"),
+        ("kucove", "Kuçovë", "geo/kucove"),
+    ],
+)
+def test_unaccented_name_is_a_correction(places, typed, stored, expected):
+    literal = places.resolve(stored, as_result=True)
+    assert (literal.entity_id, literal.is_spelling_correction) == (expected, False)
+
+    result = places.resolve(typed, as_result=True)
+    assert (result.entity_id, result.is_spelling_correction) == (expected, True)
+    assert result.match_tier is MatchTier.EXACT_NAME
+    assert places.resolve_id(typed, min_tier="exact") is None
+    assert places.resolve_id(typed, min_tier="fts") is None
+    bulk = places.bulk(values=[typed, stored], to=None, output="record")
+    assert [(r.entity_id, r.is_spelling_correction) for r in bulk.source] == [
+        (expected, True),
+        (expected, False),
+    ]
+    ids = [f"geo/{id_}" for id_, _, _ in _PLACES]
+    assert places.snap(query=typed, candidates=ids) == expected
+
+
+def test_names_that_differ_only_in_accents_keep_their_owners(places):
+    for typed, expected in (("Källby", "geo/accented"), ("Kallby", "geo/plain")):
+        result = places.resolve(typed, as_result=True)
+        assert (result.entity_id, result.is_spelling_correction) == (expected, False)
+
+
+def test_literal_name_out_of_scope_does_not_hide_the_accented_one(places):
+    result = places.resolve(
+        "Sable", context={"entity_types": {"geo.admin2"}}, as_result=True
+    )
+    assert (result.entity_id, result.is_spelling_correction) == ("geo/sablé", True)
+
+
+def test_shared_accented_name_stays_ambiguous(places):
+    result = places.resolve("Pena", as_result=True)
+    assert result.is_ambiguous
+    assert {c.entity_id for c in result.candidates} == {"geo/pena1", "geo/pena2"}
+
+
+@pytest.mark.parametrize("typed", ["Loda Wielka", "Zzyzx", "CAD", "cad", "Hue"])
+def test_absent_and_short_names_do_not_match(places, typed):
+    assert places.resolve_id(typed, on_ambiguous="null") is None
+
+
+def test_exact_matching_alone_keeps_accents_significant():
+    with Resolver.from_records(
+        [{"id": "lodz", "name": "Łódź"}],
+        domain="geo",
+        id="id",
+        name="name",
+        cache=False,
+        capabilities=[ExactMatching()],
+    ) as strict:
+        assert strict.resolve_id("Łódź") == "geo/lodz"
+        assert strict.resolve_id("Lodz") is None
+
+
+def test_alias_added_by_augment_is_found_without_accents(places):
+    with places.augment(
+        [{"name": "Tromsø", "alias": "Paříž severu"}],
+        link_on=["name"],
+        columns={"name": "name"},
+        add_aliases="alias",
+        cache=False,
+    ) as augmented:
+        result = augmented.resolve("Pariz severu", as_result=True)
+        assert (result.entity_id, result.is_spelling_correction) == ("geo/tromso", True)
+        assert augmented.resolve_id("Lodz") == "geo/lodz"
+
+
+def test_accents_missing_from_the_stored_name_are_not_ignored(places):
+    ctx = _fold(places.store_for("geo"), "Märken")
+    assert GeoFoldedNameSource().generate(ctx) == []
+
+
+def test_names_are_listed_once_and_only_when_needed(places, listings):
+    store = places.store_for("geo")
+    source = GeoFoldedNameSource()
+    expired = _fold(store, "Lodz", deadline=0.0)
+    for unneeded in (_fold(store, "Łódź"), _fold(store, "Kallby"), expired):
+        assert source.generate(unneeded) == []
+    assert listings == []
+
+    for _ in range(2):
+        assert [e.entity_id for e in source.generate(_fold(store, "Lodz"))] == [
+            "geo/lodz"
+        ]
+    assert listings == [None]
+
+
+def test_warm_reads_the_names_before_the_first_query(monkeypatch):
+    with _open_places() as resolver:
+        resolver.warm()
+
+        def iter_names(**_):
+            raise AssertionError("the names were read again")
+
+        monkeypatch.setattr(resolver.store_for("geo"), "iter_names", iter_names)
+        assert resolver.resolve_id("Lodz") == "geo/lodz"
+        scope = {"entity_types": {"geo.admin1"}}
+        assert resolver.resolve_id("Kucove", context=scope) == "geo/kucove"
+
+
+def test_caller_with_a_deadline_does_not_wait_for_another_read(places, monkeypatch):
+    store = places.store_for("geo")
+    read = store.iter_names
+    source = GeoFoldedNameSource()
+    reading, resume = threading.Event(), threading.Event()
+
+    def iter_names(**options):
+        reading.set()
+        assert resume.wait(timeout=30)
+        return read(**options)
+
+    monkeypatch.setattr(store, "iter_names", iter_names)
+    reader = threading.Thread(target=source._warm_from, args=(store,))
+    reader.start()
+    try:
+        assert reading.wait(timeout=30)
+        soon = _fold(store, "Lodz", deadline=time.monotonic() + 0.05)
+        assert source.generate(soon) == []
+    finally:
+        resume.set()
+        reader.join()
+    assert [e.entity_id for e in source.generate(_fold(store, "Lodz"))] == ["geo/lodz"]
+
+
+def test_country_scope_does_not_list_cities(places, listings):
+    store = places.store_for("geo")
+    scope = ResolutionContext(entity_types=frozenset({"geo.admin1"}))
+    [hit] = GeoFoldedNameSource().generate(_fold(store, "Kucove", context=scope))
+    assert hit.entity_id == "geo/kucove"
+    [prefixes] = listings
+    assert prefixes is not None
+    assert "geo.city" not in prefixes
+
+
+def test_store_that_cannot_list_names_finds_nothing(places, monkeypatch):
+    store = places.store_for("geo")
+
+    def iter_names(**_):
+        raise NotImplementedError
+
+    monkeypatch.setattr(store, "iter_names", iter_names)
+    assert GeoFoldedNameSource().generate(_fold(store, "Lodz")) == []
+
+
+@pytest.fixture(scope="module")
+def near_countries() -> Iterator[Resolver]:
+    """The bundled countries beside places one letter away from them."""
+    rows = [
+        {"id": "cermany", "name": "Čermany"},
+        {"id": "lodz", "name": "Łódź"},
+    ]
+    with (
+        Resolver.from_records(
+            [row | {"type": "geo.admin3"} for row in rows],
+            domain="geo",
+            id="id",
+            name="name",
+            entity_type="type",
+            cache=False,
+            warm=False,
+        ) as local,
+        Resolver.from_modules(module_ids=["geo.countries"], warm=False) as countries,
+        Resolver.from_datapacks(
+            datapack_paths=[
+                r._selection.bases[0].load_path for r in (countries, local)
+            ],
+            warm=False,
+        ) as opened,
+    ):
+        yield opened
+
+
+def test_country_one_typo_away_competes_with_an_unaccented_place(near_countries):
+    result = near_countries.resolve("Cermany", as_result=True)
+    assert result.is_ambiguous
+    assert [c.entity_id for c in result.candidates] == ["country/DEU", "geo/cermany"]
+    assert all(c.is_spelling_correction for c in result.candidates)
+    [row] = near_countries.bulk(values=["Cermany"], to=None, output="record").source
+    assert row.is_ambiguous
+
+    scope = {"entity_types": {"geo.admin3"}}
+    assert near_countries.resolve_id("Cermany", context=scope) == "geo/cermany"
+    assert near_countries.resolve_id("Čermany") == "geo/cermany"
+    assert near_countries.resolve_id("Lodz") == "geo/lodz"

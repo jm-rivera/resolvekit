@@ -19,8 +19,9 @@ A correction needs all of the following:
 - a text that is not in the reviewed ``spelling_exclusions.json``, the ordinary
   words that happen to be close to a country name ("malaria", "nigerian").
 
-The index and the exclusions are loaded on first use, so a caller that never
-sets the option pays nothing.
+The index is built on first use, so a caller that never sets the option pays
+nothing. The exclusions file also lists the ordinary words that equal a name
+without its accents, which ``PackAutomaton`` reads.
 """
 
 from __future__ import annotations
@@ -80,16 +81,33 @@ def _read_exclusions() -> bytes:
     )
 
 
+class Exclusions(NamedTuple):
+    """Reviewed ordinary words, normalized, that parse() must not link.
+
+    ``terms`` are close to a country name. ``unaccented`` equal a stored name
+    without its accents.
+    """
+
+    terms: frozenset[str]
+    unaccented: frozenset[str]
+    digest: str
+
+
 @cache
-def _load_exclusions() -> tuple[frozenset[str], str]:
+def load_exclusions() -> Exclusions:
+    """Read the shipped exclusions once."""
     payload = _read_exclusions()
-    terms = json.loads(payload)["terms"]
-    return frozenset(terms), hashlib.sha256(payload).hexdigest()
+    lists = json.loads(payload)
+    return Exclusions(
+        terms=frozenset(lists["terms"]),
+        unaccented=frozenset(lists["unaccented"]),
+        digest=hashlib.sha256(payload).hexdigest(),
+    )
 
 
 def spelling_exclusions_identity() -> str:
     """Verify the shipped exclusions against the bytes in use."""
-    digest = _load_exclusions()[1]
+    digest = load_exclusions().digest
     if hashlib.sha256(_read_exclusions()).hexdigest() != digest:
         raise ValueError("Parse spelling exclusions changed since loading")
     return digest
@@ -324,7 +342,7 @@ def build_or_get_index(
                 store=store,
                 profile=profile,
                 entity_types=entity_types,
-                exclusions=_load_exclusions()[0],
+                exclusions=load_exclusions().terms,
                 rival_types=rival_types,
             ),
         )
@@ -444,5 +462,6 @@ __all__ = [
     "SpellingIndex",
     "build_or_get_index",
     "invalidate",
+    "load_exclusions",
     "spelling_exclusions_identity",
 ]

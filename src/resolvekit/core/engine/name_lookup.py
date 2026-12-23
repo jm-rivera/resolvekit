@@ -7,7 +7,7 @@ from itertools import chain, pairwise, product
 
 from rapidfuzz.distance import OSA
 
-from resolvekit.core.model import Query
+from resolvekit.core.model import CandidateSummary, Query
 from resolvekit.core.store import EntityStore
 from resolvekit.core.util.normalization import TextNormalizer
 
@@ -47,6 +47,16 @@ def holds_exact_name(store: EntityStore, query: Query) -> bool:
         return True
     legacy = legacy_name_key(query)
     return legacy is not None and bool(store.lookup_name_exact(legacy))
+
+
+def has_user_alias_hit(candidate: CandidateSummary, store: EntityStore) -> bool:
+    """Return whether *candidate* matched on an alias that is user data."""
+    return any(
+        e.matched_field == "name.alias"
+        and e.matched_value is not None
+        and candidate.entity_id in store.lookup_user_name_exact(e.matched_value)
+        for e in candidate.top_evidence
+    )
 
 
 def without_replaced_names(

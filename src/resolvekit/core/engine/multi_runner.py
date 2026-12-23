@@ -19,7 +19,7 @@ from resolvekit.core.engine.interfaces import (
     DecisionPolicy,
     PipelineResult,
 )
-from resolvekit.core.engine.name_lookup import holds_exact_name
+from resolvekit.core.engine.name_lookup import has_user_alias_hit, holds_exact_name
 from resolvekit.core.engine.router import AutoRouter, Router, RoutingDecision
 from resolvekit.core.engine.runner import PipelineRunner
 from resolvekit.core.engine.suggest_rank import SuggestCandidate
@@ -1102,13 +1102,7 @@ class MultiPackRunner:
 
     def _has_user_alias_hit(self, pack_id: str, candidate: CandidateSummary) -> bool:
         """Return whether *candidate* matched on an alias that is user data."""
-        store = self._stores[pack_id]
-        return any(
-            e.matched_field == "name.alias"
-            and e.matched_value is not None
-            and candidate.entity_id in store.lookup_user_name_exact(e.matched_value)
-            for e in candidate.top_evidence
-        )
+        return has_user_alias_hit(candidate, self._stores[pack_id])
 
     def _normalize_confidence(self, pack_id: str, raw_confidence: float) -> float:
         """Normalize pack-specific confidence to a comparable scale using declared bands."""

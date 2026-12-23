@@ -51,8 +51,8 @@ The mappings and any errors in them are ResolveKit's responsibility.
   https://creativecommons.org/publicdomain/zero/1.0/
 
 Wikidata lexemes also supply most of the ordinary words in
-`_data/parse/spelling_exclusions.json`, which `parse(correct_spelling=True)`
-does not correct to a country name.
+`_data/parse/spelling_exclusions.json`, which `parse()` does not take for a
+misspelt country name or for a name without its accents.
 
 ## Tatoeba
 
@@ -62,8 +62,9 @@ does not correct to a country name.
 - **License:** Creative Commons Attribution 2.0 France (CC BY 2.0 FR)
   https://creativecommons.org/licenses/by/2.0/fr/
 - **Modifications:** texts of one or a few words within two letters of a country
-  name were extracted, normalized and selected by a language model. No person
-  has checked the selection.
+  name, and words that equal a stored name without its accents, were extracted,
+  normalized and selected by a language model or by how often they occur. No
+  person has checked the selection.
 - **Attribution required:** Tatoeba (https://tatoeba.org) and its contributors.
 
 ## Eurostat

@@ -244,8 +244,9 @@ statements are CC0. See the package notice for Data Commons attribution.
 ## Spelling exclusions
 
 `spelling_exclusions_review.json` lists texts close to a country name that mean
-something else, such as "Columbia" and "the status". Claude chose them on
-22 December 2026 and no person has checked them yet. They come from the
+something else, such as "Columbia" and "the status", and words that equal a
+stored name without its accents, such as "suede" (Suède). Claude chose them on
+22 and 23 December 2026 and no person has checked them yet. They come from the
 candidates that `build_spelling_exclusions.py` found in Tatoeba (CC BY 2.0 FR)
 and among the proper nouns of Wikidata's lexemes (CC0). The script adds the
 common words from Wikidata by itself and writes

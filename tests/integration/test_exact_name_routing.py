@@ -24,6 +24,7 @@ _NAMES = {
     "Care Australia": "in",
     "Save the Children Somalia": "no",
     "Bancoland": "usa",
+    "Republique tcheque": "rtq",
 }
 
 
@@ -248,6 +249,20 @@ def test_spelling_correction_flag_survives_copies_and_caches(bundled):
         assert result.is_spelling_correction
     assert first.candidates[0].model_copy().is_spelling_correction
     assert first.to_dict()["is_spelling_correction"] is True
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [("Turkiye", "country/TUR"), ("Republik Osterreich", "country/AUT")],
+)
+def test_country_typed_without_accents_is_a_correction(bundled, text, expected):
+    result = bundled.resolve(text, as_result=True)
+    assert (result.entity_id, result.is_spelling_correction) == (expected, True)
+
+
+def test_stored_name_of_another_domain_wins_over_an_unaccented_one(custom):
+    assert custom.resolve_id("Republique tcheque") == "org/mine/4"
+    assert custom.resolve_id("République tchèque") == "country/CZE"
 
 
 def test_literal_match_is_not_a_spelling_correction(bundled):

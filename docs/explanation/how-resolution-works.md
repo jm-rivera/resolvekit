@@ -60,6 +60,10 @@ The pipeline runs several sources in order and merges the results before scoring
 
 **exact_name** — checks the normalized input against canonical names and all registered aliases. `"United States"`, `"Estados Unidos"`, and `"Vereinigte Staaten"` all resolve via this path.
 
+**Unaccented names** — for places, when no stored name equals the input, compares it with the accented names after removing accents from both. `"Turkiye"` finds `"Türkiye"` and `"Lodz"` finds `"Łódź"`. The match tier is `exact_name`, and the result has `is_spelling_correction=True`, as for a corrected typo. All forms of an apostrophe count as the same character, and so do all forms of a dash. A name that differs from the input only in these is not marked as a correction. Inputs of three letters or fewer are left out, because they read as codes. `warm()` reads the accented names from the data. Otherwise the first query that is not an exact match does, which takes a few seconds with every admin and city pack loaded and can overrun `timeout=`. This source is part of `FuzzyMatching()`.
+
+The unaccented name of a small place can be one typing error away from a country. `"Cermany"` is Čermany without its accent and Germany with one wrong letter. The result is then ambiguous and lists both. Pass `country` or `entity_types` as context to choose.
+
 **FTS (full-text search)** — runs a SQLite FTS5 query over the name index. Handles partial matches and alternate word orders. `"Cote dIvoire"` (missing the accent) resolves here at a lower confidence than the accented form.
 
 **Fuzzy (rapidfuzz)** — computes edit-distance similarity between the query and candidate names. Catches close variants.

@@ -14,7 +14,6 @@ import threading
 import time
 import uuid
 import warnings
-import weakref
 from collections.abc import Callable, Iterable, Iterator
 from importlib import import_module
 from importlib.metadata import PackageNotFoundError
@@ -37,6 +36,7 @@ from resolvekit.core.model import (
     GenerationContext,
 )
 from resolvekit.core.store import EntityStore
+from resolvekit.core.util.fork import reset_in_forked_child
 from resolvekit.shared.sources._symspell_cache import (
     read_authenticated_cache,
     write_authenticated_cache,
@@ -75,31 +75,6 @@ _STALE_TMP_AGE_SECONDS = 3600.0
 # How long a background build works before it pauses, and how long each pause
 # lasts. Pauses shorter than the work between them would leave threads mostly waiting.
 _PACE_SECONDS = 0.001
-
-# Live sources needing their build lock re-initialized in a forked child.
-_LIVE_SOURCES: "weakref.WeakSet[SymSpellSource]" = weakref.WeakSet()
-
-
-def _reset_sources_after_fork() -> None:
-    """Re-initialize build locks (and in-flight build state) in a forked child.
-
-    A fork can happen while another thread — typically the resolver's
-    background warm-up — holds a source's build lock.  The child would inherit
-    a permanently-held lock and deadlock on its first query that reaches the
-    source.  Fresh locks fix that.  Sources whose build was in flight at fork
-    time are reset to unbuilt so the child rebuilds from scratch instead of
-    reading a half-built index; fully built indexes are immutable and kept.
-    """
-    for source in list(_LIVE_SOURCES):
-        source._build_lock = threading.Lock()
-        source._wanted = threading.Event()
-        if not source._built:
-            source._build_attempted = False
-            source._sym_spell = None
-
-
-if hasattr(os, "register_at_fork"):
-    os.register_at_fork(after_in_child=_reset_sources_after_fork)
 
 
 def _load_symspell_class() -> Any | None:
@@ -302,8 +277,19 @@ class SymSpellSource(CandidateSource):
         # guarding the lock-free fast-path so no thread ever observes a half-built
         # index.
         self._built = False
-        # Registered for the after-fork lock reset (see _reset_sources_after_fork).
-        _LIVE_SOURCES.add(self)
+        reset_in_forked_child(self)
+
+    def _reset_after_fork(self) -> None:
+        """Free the build lock and drop a build that was in flight.
+
+        A half-built index is discarded, so the child builds it again. A finished
+        index is immutable and kept.
+        """
+        self._build_lock = threading.Lock()
+        self._wanted = threading.Event()
+        if not self._built:
+            self._build_attempted = False
+            self._sym_spell = None
 
     # ------------------------------------------------------------------
     # Lazy build

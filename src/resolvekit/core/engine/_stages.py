@@ -48,7 +48,7 @@ from resolvekit.core.store import EntityStore
 type _EvidenceByEntity = dict[str, list[CandidateEvidence]]
 
 
-def _declared_tier(source: CandidateSource) -> MatchTier | None:
+def declared_tier(source: CandidateSource) -> MatchTier | None:
     return max(
         source.tier, reason_to_match_tier(source.reason_code), key=match_tier_rank
     )
@@ -64,7 +64,7 @@ def _truncated_tier(
     """
     strongest = max(
         (
-            _declared_tier(source),
+            declared_tier(source),
             *(
                 ev.match_tier or _source_name_tier_fallback(ev.source_name)
                 for ev in evidence_list
@@ -123,7 +123,7 @@ def run_primary_sources(
         if source.requires_existing_candidates:
             continue
         # As in _truncated_tier, an unknown tier counts as exact.
-        tier = _declared_tier(source) or MatchTier.EXACT_CODE
+        tier = declared_tier(source) or MatchTier.EXACT_CODE
         if code_out_of_scope and tier not in EXACT_TIERS:
             continue
         if not defer_stops and should_skip_source(source, all_evidence):

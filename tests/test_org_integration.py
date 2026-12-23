@@ -274,7 +274,7 @@ class TestOrgIntegration:
 
         pack = OrgPack()
         assert pack.pack_id == "org"
-        assert len(pack.sources) == 6
+        assert len(pack.sources) == 7
         assert len(pack.constraints) == 6
         assert pack.decision_policy is not None
 

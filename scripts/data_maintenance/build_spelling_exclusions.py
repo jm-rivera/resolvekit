@@ -1,18 +1,27 @@
-"""Build the words that parse(correct_spelling=True) must leave alone.
+"""Build the words that parse() must not take for a misspelt or unaccented name.
 
-Runs the country spelling index over two multilingual sources and collects the
-ordinary words and phrases it would have corrected to a country name:
+The file it writes holds two lists. ``terms`` are the ordinary words and phrases
+that ``parse(correct_spelling=True)`` would correct to a country name.
+``unaccented`` are the ordinary words that equal a stored name without its
+accents, such as "suede" (Suède) and "very" (Véry). Both come from two
+multilingual sources:
 
 - Wikidata lexemes, CC0 1.0, https://www.wikidata.org/wiki/Wikidata:Lexicographical_data
 - Tatoeba sentences, CC BY 2.0 FR, https://tatoeba.org/en/downloads
 
-Every form of a lexeme that is not a proper noun goes in. Proper nouns and texts
-found only in Tatoeba can also be misspelt, inflected or foreign names of the
-country, which are corrected rightly. They go in when a reviewer lists them in
+Every form of a lexeme that is not a proper noun goes into ``terms``. Proper nouns
+and texts found only in Tatoeba can also be misspelt, inflected or foreign names of
+the country, which are corrected rightly. They go in when a reviewer lists them in
 ``snapshots/spelling_exclusions_review.json``.
 
-To refresh, download ``LEXEMES_URL`` and ``TATOEBA_URL``, set their paths and
-``retrieved`` in ``__main__``, and run
+The bundled packs have few names that lose their accents, most of them country
+names, so ``unaccented`` takes only the reviewed ones. The optional packs have tens
+of thousands. For them a word also goes in when it is a form of a lexeme that is
+not a proper noun and Tatoeba has it in lower case, which leaves out words that
+people meet mostly as a place, such as "Cordoba".
+
+To refresh, download ``LEXEMES_URL`` and ``TATOEBA_URL`` and
+every optional module, set the paths and ``retrieved`` in ``__main__``, and run
 ``uv run python -m scripts.data_maintenance.build_spelling_exclusions``. It takes
 about half an hour. The candidates file lists every text with its counts and the
 decision taken. Read the ``undecided`` ones, add those that mean something else to
@@ -26,19 +35,24 @@ import hashlib
 import io
 import json
 import multiprocessing
+import re
 import sys
 import tarfile
 import threading
 from collections import Counter
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from itertools import batched
 from pathlib import Path
+from typing import Literal
 
+from resolvekit import Resolver
+from resolvekit.core.parse.automaton import unaccented_spelling
 from resolvekit.core.parse.spelling import SpellingIndex
 from resolvekit.packs.geo.pack import GEO_NORMALIZATION_PROFILE, GeoPack
 
 _REPO_ROOT = Path(__file__).parents[2]
+_MANIFEST = _REPO_ROOT / "src/resolvekit/_data/manifest.json"
 _BATCH = 20_000
 _PROPER_NOUN = "Q147276"
 
@@ -47,7 +61,14 @@ LEXEMES_URL = (
     "https://dumps.wikimedia.org/wikidatawiki/entities/latest-lexemes.json.bz2"
 )
 
+_WORD = re.compile(r"[^\W\d_]+")
+
+# A text found by the spelling index, or a word equal to an unaccented name.
+type _Kind = Literal["typo", "unaccented"]
+type _Counts = Counter[tuple[_Kind, str, str]]
+
 _index: SpellingIndex | None = None
+_unaccented: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -58,7 +79,8 @@ class BuildConfig:
         tatoeba: The file at ``TATOEBA_URL``.
         lexemes: The file at ``LEXEMES_URL``.
         retrieved: Date the two files were downloaded.
-        min_sentences: Tatoeba sentences needed before a text is worth a review.
+        min_sentences: Tatoeba sentences needed before a text is worth a review,
+            and before a lexeme that equals an unaccented name is excluded.
         processes: Worker processes.
         candidates: Where to write the counts behind each decision.
     """
@@ -77,8 +99,6 @@ class BuildConfig:
 
 def country_index() -> SpellingIndex:
     """Build the index parse() uses, with nothing excluded."""
-    from resolvekit import Resolver
-
     policy = GeoPack.parse_policy
     with Resolver.from_modules(module_ids=["geo.countries"]) as resolver:
         return SpellingIndex(
@@ -86,6 +106,19 @@ def country_index() -> SpellingIndex:
             profile=GEO_NORMALIZATION_PROFILE,
             entity_types=policy.spelling_types,
             exclusions=(),
+        )
+
+
+def unaccented_words(*, distribution: Literal["bundled", "remote"]) -> frozenset[str]:
+    """Return the single words that equal an accented name of these modules."""
+    modules = json.loads(_MANIFEST.read_text("utf-8"))["modules"]
+    chosen = [m["module_id"] for m in modules if m["distribution"] == distribution]
+    with Resolver.from_modules(module_ids=chosen, warm=False) as resolver:
+        return frozenset(
+            spelling
+            for pack_id in resolver.available_packs
+            for name, *_ in resolver.store_for(pack_id).iter_names()
+            if (spelling := unaccented_spelling(name)) and spelling.isalpha()
         )
 
 
@@ -115,25 +148,41 @@ def lexeme_forms(path: Path) -> Iterator[tuple[str, bool]]:
                 yield text, lexeme["lexicalCategory"] == _PROPER_NOUN
 
 
-def _start_worker() -> None:
-    global _index
+def _start_worker(unaccented: frozenset[str]) -> None:
+    global _index, _unaccented
     _index = country_index()
+    _unaccented = unaccented
 
 
-def _count_batch(batch: tuple[tuple[str, str], ...]) -> Counter[tuple[str, str]]:
+def _count_batch(batch: tuple[tuple[str, str], ...]) -> _Counts:
     assert _index is not None
-    return Counter(
-        (source, found)
-        for source, text in batch
-        for found in {c.text_norm for c in _index.candidates(text)}
-    )
+    counts: _Counts = Counter()
+    for source, text in batch:
+        counts.update(
+            ("typo", source, found)
+            for found in {c.text_norm for c in _index.candidates(text)}
+        )
+        if source == "sentence":
+            words = {
+                (source if word.islower() else "capitalized", word.casefold())
+                for word in _WORD.findall(text)
+            }
+        else:
+            words = {(source, text.casefold())}
+        counts.update(
+            ("unaccented", seen, word) for seen, word in words if word in _unaccented
+        )
+    return counts
 
 
 def count_candidates(
-    sourced_texts: Iterable[tuple[str, str]], *, processes: int
-) -> Counter[tuple[str, str]]:
-    """Count, per source, the texts in which each correctable text occurs."""
-    total: Counter[tuple[str, str]] = Counter()
+    sourced_texts: Iterable[tuple[str, str]],
+    *,
+    unaccented: frozenset[str],
+    processes: int,
+) -> _Counts:
+    """Count, per source, the texts in which each candidate occurs."""
+    total: _Counts = Counter()
     # The pool reads its input eagerly; hold it to a few batches at a time.
     waiting = threading.Semaphore(processes * 4)
 
@@ -142,10 +191,10 @@ def count_candidates(
             waiting.acquire()
             yield batch
 
-    with multiprocessing.Pool(processes, initializer=_start_worker) as pool:
+    with multiprocessing.Pool(processes, _start_worker, (unaccented,)) as pool:
         for found in pool.imap_unordered(_count_batch, paced()):
             waiting.release()
-            total += found
+            total.update(found)
     return total
 
 
@@ -156,8 +205,6 @@ def _sha256(path: Path) -> str:
 
 def reachable(texts: Iterable[str]) -> list[str]:
     """Drop texts holding an exact name, where no correction is attempted."""
-    from resolvekit import Resolver
-
     with Resolver.from_modules(module_ids=["geo.countries"]) as resolver:
         return [text for text in texts if not resolver.parse(text).entities]
 
@@ -169,36 +216,80 @@ def _sourced_texts(config: BuildConfig) -> Iterator[tuple[str, str]]:
         yield "sentence", text
 
 
+def _decide(
+    counts: _Counts,
+    kind: _Kind,
+    *,
+    automatic: Callable[[str], bool],
+    reviewed: Iterable[str],
+    min_sentences: int,
+) -> tuple[list[str], list[str]]:
+    """Return the excluded texts of one kind and a table row for each candidate."""
+    reviewed = set(reviewed)
+    excluded, rows = [], []
+    seen = {text for found, _, text in counts if found == kind}
+    for text in sorted(seen | reviewed):
+        words, names, sentences, capitalized = (
+            counts[kind, source, text]
+            for source in ("word", "name", "sentence", "capitalized")
+        )
+        if text in reviewed or automatic(text):
+            decision = "excluded"
+            excluded.append(text)
+        elif names or sentences + capitalized >= min_sentences:
+            decision = "undecided"
+        else:
+            decision = "rare"
+        rows.append(
+            f"{kind}\t{text}\t{words}\t{names}\t{sentences}\t{capitalized}\t{decision}\n"
+        )
+    return excluded, rows
+
+
 def main(*, config: BuildConfig) -> int:
     """Write the exclusion file and the candidates behind it.
 
     Returns:
         0 on success, 1 when a reviewed text is no longer a candidate.
     """
-    counts = count_candidates(_sourced_texts(config), processes=config.processes)
-    reviewed = set(json.loads(config.review.read_text("utf-8"))["other_meanings"])
-
-    excluded = []
-    rows = ["text\twords\tnames\tsentences\tdecision\n"]
-    for text in sorted({text for _, text in counts}):
-        words, names, sentences = (
-            counts[source, text] for source in ("word", "name", "sentence")
-        )
-        if words or text in reviewed:
-            decision = "excluded"
-            excluded.append(text)
-        elif names or sentences >= config.min_sentences:
-            decision = "undecided"
-        else:
-            decision = "rare"
-        rows.append(f"{text}\t{words}\t{names}\t{sentences}\t{decision}\n")
-    config.candidates.write_text("".join(rows), encoding="utf-8")
+    bundled = unaccented_words(distribution="bundled")
+    optional = unaccented_words(distribution="remote") - bundled
+    counts = count_candidates(
+        _sourced_texts(config),
+        unaccented=bundled | optional,
+        processes=config.processes,
+    )
+    review = json.loads(config.review.read_text("utf-8"))
+    excluded, rows = _decide(
+        counts,
+        "typo",
+        automatic=lambda text: counts["typo", "word", text] > 0,
+        # A text that left the reach of every name is reported below.
+        reviewed=set(review["other_meanings"])
+        & {text for kind, _, text in counts if kind == "typo"},
+        min_sentences=config.min_sentences,
+    )
+    unaccented, more_rows = _decide(
+        counts,
+        "unaccented",
+        automatic=lambda text: (
+            text in optional
+            and counts["unaccented", "word", text] > 0
+            and counts["unaccented", "sentence", text] >= config.min_sentences
+        ),
+        reviewed=(bundled | optional).intersection(review["unaccented"]),
+        min_sentences=config.min_sentences,
+    )
+    header = "kind\ttext\twords\tnames\tsentences\tcapitalized\tdecision\n"
+    config.candidates.write_text("".join([header, *rows, *more_rows]), "utf-8")
     terms = reachable(excluded)
     payload = {
-        "version": "1.0",
+        "version": "1.1",
         "note": (
-            "Ordinary words and phrases that parse(correct_spelling=True) must not "
-            "correct to a country name. Generated by "
+            "Ordinary words that parse() must not take for a name. 'terms' are words "
+            "and phrases that correct_spelling=True must not correct to a country "
+            "name. 'unaccented' are words that equal a stored name without its "
+            "accents. Generated by "
             "scripts/data_maintenance/build_spelling_exclusions.py; do not edit by "
             "hand. Texts are stored as normalized by the geo pack, so every casing "
             "matches."
@@ -222,10 +313,15 @@ def main(*, config: BuildConfig) -> int:
             },
         ],
         "terms": terms,
+        "unaccented": unaccented,
     }
     config.output.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    print(f"{len(terms)} terms written to {config.output}")
-    if stale := sorted(reviewed - set(terms)):
+    print(f"{len(terms)} terms and {len(unaccented)} unaccented words written")
+    stale = sorted(
+        set(review["other_meanings"]).difference(terms)
+        | set(review["unaccented"]).difference(unaccented)
+    )
+    if stale:
         print(f"reviewed but no longer a candidate, remove: {stale}", file=sys.stderr)
         return 1
     return 0
@@ -243,7 +339,7 @@ if __name__ == "__main__":
             config=BuildConfig(
                 tatoeba=downloads / "sentences.tar.bz2",
                 lexemes=downloads / "latest-lexemes.json.bz2",
-                retrieved="2026-12-22",
+                retrieved="2026-12-23",
                 candidates=downloads / "spelling_candidates.tsv",
             )
         )

@@ -153,6 +153,8 @@ class _SpanContext(ResolutionContext):
     """
 
     detected_pack: str = Field(exclude=True)
+    # The stored names, normalized, that the text spells without their accents.
+    detected_names: tuple[str, ...] = Field(default=(), exclude=True)
 
     def _cache_key(self) -> tuple:
-        return (*super()._cache_key(), self.detected_pack)
+        return (*super()._cache_key(), self.detected_pack, self.detected_names)
