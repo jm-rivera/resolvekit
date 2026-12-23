@@ -34,6 +34,7 @@ nav = [
         { "Build typeahead autocomplete" = "how-to/build-typeahead-autocomplete.md" },
         { "Bring your own data" = "how-to/bring-your-own-data.md" },
         { "Configure matching" = "how-to/configure-matching.md" },
+        { "Match with your own function" = "how-to/match-with-your-own-function.md" },
         { "Rebuild a resolver from a recipe" = "how-to/rebuild-a-resolver.md" },
         { "Evaluate resolution" = "evaluation.md" },
         { "Deploy a verified resolver" = "how-to/deploy-a-resolver.md" },

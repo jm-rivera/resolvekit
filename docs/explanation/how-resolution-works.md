@@ -12,12 +12,14 @@ input string
     → normalization       (Unicode NFC + casefold + whitespace)
     → candidate generation (exact code, exact name, FTS, fuzzy, typo correction)
     → as_of filter        (hard point-in-time constraint — drops out-of-window candidates)
-    → scoring             (feature extraction + calibrated confidence)
+    → scoring             (feature extraction + confidence score)
     → decision            (threshold + gap check → resolved / ambiguous / no_match)
     → optional pivot      (to="iso3", to="flag", …)
 ```
 
 No network calls happen at resolution time. The pipeline runs entirely against bundled SQLite data.
+
+If you add a [custom matcher](../how-to/match-with-your-own-function.md), ResolveKit calls your function before this pipeline and combines its answers with the decision. The function may use the network, and results then also depend on what it returns.
 
 ## Sentinel check
 
@@ -94,11 +96,11 @@ With no `as_of` the filter is a no-op — all candidates pass regardless of thei
 
 ## Scoring
 
-Each candidate gets a feature vector, then a calibrated confidence score in `[0, 1]`.
+Each candidate gets a feature vector, then a confidence score in `[0, 1]`.
 
 Features include: whether there was an exact code or name hit, edit-distance similarity, query length, candidate prominence (a pre-computed relevance weight in the data), retrieval rank, and others. The scorer combines these into a raw score and then applies calibration to produce the final confidence.
 
-The confidence is meaningful in absolute terms — it's calibrated against real resolution outcomes, not a raw similarity metric. You'll see approximately:
+Calibration puts different kinds of match on one scale. For geographic data it is fitted on labelled examples. The result is a score. It has [not been validated as a probability](confidence.md). You'll see approximately:
 
 | Match tier | Typical confidence |
 |---|---|
@@ -110,7 +112,7 @@ The confidence is meaningful in absolute terms — it's calibrated against real 
 These aren't guarantees — the scorer weights multiple features — but the ordering is stable: code matches score higher than name matches, which score higher than fuzzy matches.
 
 !!! info "Why"
-    We calibrate confidence rather than leaving it as raw similarity so that `0.90` means roughly the same thing across query types. A raw rapidfuzz score of `0.90` for a three-character query is much weaker evidence than `0.90` for a fifteen-character query; calibration accounts for this.
+    We calibrate confidence rather than leaving it as raw similarity so that scores for different query types can be compared. A raw rapidfuzz score of `0.90` for a three-character query is much weaker evidence than `0.90` for a fifteen-character query; calibration accounts for this.
 
 ## Decision
 
@@ -226,13 +228,13 @@ Resolution produces the same output for the same input, every time, without a ne
 This makes resolvekit suitable for reproducible pipelines: the same CSV processed today and next month produces identical entity IDs as long as the data version doesn't change. The data version is available at `rk.default().info.data_version`.
 
 ??? abstract "Under the hood"
-    The pipeline is implemented in `resolvekit.core.engine`. `PipelineRunner` orchestrates candidate generation, constraint application, feature extraction, and scoring. `ThresholdDecisionPolicy` implements the threshold + gap decision. The scorer applies a per-pack logistic calibration model trained on held-out resolution outcomes; the calibration coefficients are bundled with each data pack.
+    The pipeline is implemented in `resolvekit.core.engine`. `PipelineRunner` orchestrates candidate generation, constraint application, feature extraction, and scoring. `ThresholdDecisionPolicy` implements the threshold + gap decision. The scorer gives each pack's candidates a score. For geographic data, coefficients fitted on labelled resolution outcomes put it on its final scale.
 
     The multi-pack `Resolver` (returned by `Resolver.auto()`) runs each domain pack's pipeline independently and merges results before returning. For a query like `"Germany"`, the geo pack resolves it and the org pack finds no match; the geo result wins.
 
 ## parse() and the same pipeline
 
-`rk.parse()` is a separate entry point that runs this same linking pipeline once per entity span detected in free text, returning calibrated confidence and character offsets for each match. See [Extract entities from text](../how-to/extract-entities-from-text.md) for usage.
+`rk.parse()` is a separate entry point that runs this same linking pipeline once per entity span detected in free text, returning a confidence score and character offsets for each match. See [Extract entities from text](../how-to/extract-entities-from-text.md) for usage.
 
 ## Next
 

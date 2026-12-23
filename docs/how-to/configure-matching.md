@@ -2,6 +2,8 @@
 
 Pass `capabilities` when you open a resolver to select the matching behavior for its domains. Omit the argument to use the pack defaults.
 
+Capabilities choose what is looked up. [`min_tier`](../reference/api.md#resolve) on a call chooses which kinds of match are accepted.
+
 ```python
 from resolvekit import Resolver
 from resolvekit.capabilities import ExactMatching
@@ -44,6 +46,7 @@ finally:
 | `DefaultMatching()` | Use each domain pack's standard matching selection. |
 | `ConfidenceThreshold(value)` | Set a finite threshold from 0 to 1 for the ordinary decision after any pack early-accept rules. |
 | `PreferTypes(types)` | Break ties between exact matches in favour of one or more entity types. |
+| `Matcher(name, function, evidence=...)` | Ask your own function as well. Select it beside a built-in matcher. See [Match with your own function](match-with-your-own-function.md). |
 
 Exact matching applies the pack's normalization, context constraints, and decision policy. A stored alias can resolve, and multiple eligible entities for a code or name can still produce ambiguity. The candidate matching selection also governs linking after span detection in `parse()`. Explicit code lookup with `from_system=` uses the stored code index. `suggest()` uses its own prefix, token, and optional fuzzy retrieval over stored names.
 
