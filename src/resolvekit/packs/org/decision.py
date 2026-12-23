@@ -3,7 +3,11 @@
 from typing import override
 
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
-from resolvekit.core.engine.tier_utils import EXACT_TIERS, derive_candidate_match_tier
+from resolvekit.core.engine.tier_utils import (
+    EXACT_TIERS,
+    derive_candidate_match_tier,
+    is_spelling_correction,
+)
 from resolvekit.core.explain import TraceSink
 from resolvekit.core.model import (
     Candidate,
@@ -160,14 +164,16 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
 
 
 def _sole_donor(candidates: list[Candidate]) -> str | None:
-    """The country code of the one donor behind every literal match, if any.
+    """The country code of the one donor behind every name match, if any.
 
-    Text-search hits do not count, since they do not carry the queried name.
+    A name with its spelling corrected counts. Text-search hits do not, since they
+    do not carry the queried name.
     """
     donors = {
         agency_donor(candidate.entity_id)
         for candidate in candidates
         if derive_candidate_match_tier(candidate) not in _SEARCH_TIERS
+        or is_spelling_correction(candidate)
     }
     if len(donors) != 1:
         return None

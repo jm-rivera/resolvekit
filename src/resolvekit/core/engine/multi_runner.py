@@ -22,7 +22,7 @@ from resolvekit.core.engine.runner import PipelineRunner
 from resolvekit.core.engine.suggest_rank import SuggestCandidate
 from resolvekit.core.engine.tier_utils import (
     EXACT_TIERS,
-    derive_candidate_match_tier,
+    candidate_reported_tier,
     is_spelling_correction,
     match_strength,
     match_tier_rank,
@@ -65,17 +65,6 @@ MAX_RESULT_CANDIDATES: Final[int] = 10
 
 # Tiers that name an entity by its own code, name or acronym
 _LITERAL_TIERS: Final = EXACT_TIERS | {MatchTier.ACRONYM}
-
-
-def _evidence_tier(result: ResolutionResult) -> MatchTier | None:
-    """The tier of the evidence, which a corrected result reports as fuzzy."""
-    return result._evidence_tier or result.match_tier
-
-
-def _strength(result: ResolutionResult) -> float:
-    return match_strength(
-        _evidence_tier(result), corrected=result.is_spelling_correction
-    )
 
 
 def _is_exact(match: ResolutionResult | CandidateSummary) -> bool:
@@ -950,22 +939,21 @@ class MultiPackRunner:
         """Whether a match gives way to *other*, the entity it is named after.
 
         "Russia" names the country before the agency reported as "Russia". When
-        the other pack corrected the spelling first, the corrected text must name
-        the match too: "Thailande" does, and "DANIDA" read as Denmark does not.
+        the text is no exact name of the other entity, the text that found it must
+        name the match too: "Thailande" does, and "DANIDA" read as Denmark does
+        not.
         """
         pack_id, result = item
-        if (
-            result._named_after is None
-            or other.entity_id != result._named_after
-            or _evidence_tier(other) not in EXACT_TIERS
-        ):
+        if result._named_after is None or other.entity_id != result._named_after:
             return False
-        exact = [s for s in result.candidates if _is_exact(s)]
-        if any(self._has_user_alias_hit(pack_id, s) for s in exact):
+        named = [
+            s for s in result.candidates if _is_exact(s) or s.is_spelling_correction
+        ]
+        if any(self._has_user_alias_hit(pack_id, s) for s in named):
             return False  # The caller gave the agency this name on purpose.
-        if not other.is_spelling_correction:
+        if _is_exact(other):
             return True
-        owners = {s.entity_id for s in exact}
+        owners = {s.entity_id for s in named}
         store = self._stores[pack_id]
         return any(
             not owners.isdisjoint(store.lookup_name_exact(evidence.matched_value))
@@ -989,7 +977,7 @@ class MultiPackRunner:
             ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in result.reasons
             and truncation_blocks_decision(
                 result._incomplete_tier or MatchTier.EXACT_CODE,
-                _evidence_tier(ranked[0][1]),
+                ranked[0][1].match_tier,
                 corrected=ranked[0][1].is_spelling_correction,
             )
             for _, result in ranked
@@ -1098,7 +1086,7 @@ class MultiPackRunner:
                 default=0.0,
             )
         return (
-            -_strength(result),
+            -match_strength(result.match_tier, corrected=result.is_spelling_correction),
             -self._normalize_confidence(pack_id, confidence or 0.0),
             pack_id,
         )
@@ -1110,7 +1098,7 @@ class MultiPackRunner:
         pack_id, candidate = item
         return (
             -match_strength(
-                derive_candidate_match_tier(candidate),
+                candidate_reported_tier(candidate),
                 corrected=is_spelling_correction(candidate),
             ),
             -self._normalize_confidence(pack_id, candidate.scores.calibrated_score),
@@ -1178,7 +1166,6 @@ class MultiPackRunner:
             )
             if _is_exact(summary) and (summary.pack_id, summary.entity_id) not in listed
         )
-        merged._evidence_tier = strongest._evidence_tier
         merged._incomplete_tier = max(
             (
                 result._incomplete_tier or MatchTier.EXACT_CODE

@@ -269,12 +269,60 @@ def test_corrected_ambiguous_result_is_fuzzy(bundled):
     assert result.is_spelling_correction
 
 
-@pytest.mark.parametrize("text", ["Mali Republic", "Wallis Futuna"])
-def test_full_text_match_of_typed_words_is_not_a_correction(bundled, text):
-    # "wallis futuna" is also two edits from "wallis & futuna".
+@pytest.mark.parametrize(
+    ("text", "country"),
+    [
+        ("Mali Republic", "country/MLI"),
+        # Each of these is also one or two edits from a stored name.
+        ("Wallis Futuna", "country/WLF"),
+        ("Guinea Bissau", "country/GNB"),
+        ("Burkina-Faso", "country/BFA"),
+        ("Costa-Rica", "country/CRI"),
+        ("Bosnia Herzegovina", "country/BIH"),
+        ("Bolivia Plurinational", "country/BOL"),
+    ],
+)
+def test_full_text_match_of_typed_words_is_not_a_correction(bundled, text, country):
     result = bundled.resolve(text, as_result=True)
+    assert result.entity_id == country
     assert result.match_tier is MatchTier.FTS
+    assert result.reasons == (ReasonCode.FTS_MATCH,)
     assert not result.is_spelling_correction
+
+
+@pytest.mark.parametrize("text", ["Republic of Frnce", "South Afrca"])
+def test_one_misspelt_word_makes_the_match_a_correction(bundled, text):
+    result = bundled.resolve(text, as_result=True)
+    assert result.is_resolved
+    assert result.match_tier is MatchTier.FUZZY
+    assert result.reasons == (ReasonCode.FUZZY_MATCH,)
+    assert result.is_spelling_correction
+
+
+def test_equal_corrections_rank_the_same_in_every_domain(bundled):
+    result = bundled.resolve("African Deveopment Bank", as_result=True)
+    assert result.is_ambiguous
+    assert {c.pack_id for c in result.candidates} == {"geo", "org"}
+    assert all(c.is_spelling_correction for c in result.candidates)
+
+
+@pytest.mark.parametrize(
+    ("text", "corrected"),
+    [
+        ("Copper Finch", False),
+        ("Copper-Finch", False),
+        ("Finch Copper", False),
+        ("Copper Fnch", True),
+        ("Coper-Finch", True),
+    ],
+)
+def test_custom_match_is_flagged_only_when_misspelt(text, corrected):
+    with Resolver.from_records(
+        [{"id": "1", "name": "Copper Finch"}], name="name", id="id", cache=False
+    ) as resolver:
+        result = resolver.resolve(text, as_result=True)
+    assert result.is_resolved
+    assert result.is_spelling_correction is corrected
 
 
 def test_misspelt_region_in_capitals_resolves(bundled):

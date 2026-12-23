@@ -206,15 +206,16 @@ class TestBuildCandidateSummary:
         assert summary.top_evidence[1].source_name == "mid"
 
 
-def test_spelling_correction_ranks_between_acronym_and_fulltext():
-    corrected = match_strength(MatchTier.EXACT_NAME, corrected=True)
-    assert match_strength(MatchTier.FTS, corrected=False) < corrected
-    assert corrected < match_strength(MatchTier.ACRONYM, corrected=False)
-    assert match_strength(MatchTier.FUZZY, corrected=True) < corrected
+def test_every_spelling_correction_ranks_with_fulltext():
+    fulltext = match_strength(MatchTier.FTS, corrected=False)
+    assert match_strength(MatchTier.EXACT_NAME, corrected=True) == fulltext
+    assert match_strength(MatchTier.FUZZY, corrected=True) == fulltext
+    assert fulltext < match_strength(MatchTier.ACRONYM, corrected=False)
 
 
 def test_unseen_acronym_evidence_blocks_a_spelling_correction():
     exact = MatchTier.EXACT_NAME
     assert not truncation_blocks_decision(MatchTier.ACRONYM, exact)
     assert truncation_blocks_decision(MatchTier.ACRONYM, exact, corrected=True)
-    assert not truncation_blocks_decision(MatchTier.FTS, exact, corrected=True)
+    assert truncation_blocks_decision(MatchTier.FTS, exact, corrected=True)
+    assert not truncation_blocks_decision(MatchTier.FUZZY, exact, corrected=True)
