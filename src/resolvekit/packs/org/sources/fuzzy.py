@@ -13,7 +13,6 @@ class OrgFuzzySource(FuzzySource):
     def __init__(self) -> None:
         super().__init__(
             name="org_fuzzy",
-            domain="org",
             edit_weight=0.4,  # Less weight on character similarity
             token_weight=0.6,  # More weight on word-level matching
         )

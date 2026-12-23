@@ -62,8 +62,6 @@ class TestGeoExactNameSource:
     def test_source_properties(self):
         source = GeoExactNameSource()
         assert source.name == "geo_exact_name"
-        assert source.supports("geo") is True
-        assert source.supports("org") is False
 
     def test_finds_by_canonical_name(self):
         usa = _make_entity("country/USA", "geo.country", prominence=0.99)

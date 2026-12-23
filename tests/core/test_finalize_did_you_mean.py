@@ -50,9 +50,6 @@ class _MockSpellSource(CandidateSource):
     def name(self) -> str:
         return self._name
 
-    def supports(self, domain_pack_id: str) -> bool:
-        return True
-
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         return []
 

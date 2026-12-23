@@ -10,8 +10,6 @@ class TestGeoSymSpellSource:
 
         source = GeoSymSpellSource()
         assert source.name == "geo_symspell"
-        assert source.supports("geo") is True
-        assert source.supports("org") is False
 
     def test_finds_with_prefix_search_fallback(self):
         """When no dictionary is provided, falls back to prefix search."""

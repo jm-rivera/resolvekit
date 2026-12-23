@@ -23,7 +23,6 @@ class GeoFuzzySource(FuzzySource):
     def __init__(self, edit_weight: float = 0.6, token_weight: float = 0.4):
         super().__init__(
             name="geo_fuzzy",
-            domain="geo",
             edit_weight=edit_weight,
             token_weight=token_weight,
         )

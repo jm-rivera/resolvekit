@@ -725,9 +725,6 @@ class SymSpellSource(CandidateSource):
     def name(self) -> str:
         return self._name
 
-    def supports(self, domain_pack_id: str) -> bool:
-        return domain_pack_id == self._domain
-
     def spelling_suggestions(
         self, text: str, *, max_edit_distance: int | None = None
     ) -> list[Any]:

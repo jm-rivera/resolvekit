@@ -31,7 +31,6 @@ class GeoFTSSource(FTSSource):
     def __init__(self) -> None:
         super().__init__(
             name="geo_fts",
-            domain="geo",
             min_query_length=2,  # Geo codes can be short
             # Uses default BM25ScoreTiers
         )

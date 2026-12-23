@@ -101,9 +101,6 @@ class TestPipelineRunner:
             def name(self) -> str:
                 return "mock_exact_code"
 
-            def supports(self, domain_pack_id: str) -> bool:
-                return True
-
             def generate(self, ctx: GenerationContext):
                 # Simulate finding USA by code "US"
                 if ctx.text_norm.upper() in ("US", "USA"):
@@ -210,9 +207,6 @@ class TestPipelineRunner:
             def name(self):
                 return "tracking_source"
 
-            def supports(self, domain_pack_id):
-                return True
-
             def generate(self, ctx: GenerationContext):
                 sources_called.append(True)
                 return []
@@ -295,9 +289,6 @@ class TestPipelineRunner:
             def name(self):
                 return "slow_source"
 
-            def supports(self, domain_pack_id):
-                return True
-
             def generate(self, ctx: GenerationContext):
                 sources_called.append("slow")
                 time.sleep(0.15)
@@ -309,9 +300,6 @@ class TestPipelineRunner:
             @property
             def name(self):
                 return "fast_source"
-
-            def supports(self, domain_pack_id):
-                return True
 
             def generate(self, ctx: GenerationContext):
                 sources_called.append("fast")

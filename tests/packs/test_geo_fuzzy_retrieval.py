@@ -12,8 +12,6 @@ class TestGeoFuzzyRetrievalSource:
 
         source = GeoFuzzyRetrievalSource()
         assert source.name == "geo_fuzzy_retrieval"
-        assert source.supports("geo") is True
-        assert source.supports("org") is False
 
     def test_retrieves_candidates(self):
         """Source must be a true retrieval source, not a reranker."""

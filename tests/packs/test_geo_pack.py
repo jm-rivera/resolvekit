@@ -11,8 +11,6 @@ class TestGeoExactCodeSource:
         source = GeoExactCodeSource()
         assert source.name == "geo_exact_code"
         assert source.tier == MatchTier.EXACT_CODE
-        assert source.supports("geo") is True
-        assert source.supports("org") is False
 
     def test_source_generates_evidence_for_code(self, null_trace, empty_context):
         store = MockEntityStore(

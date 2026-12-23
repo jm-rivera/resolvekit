@@ -14,7 +14,6 @@ class CustomFuzzySource(FuzzySource):
     def __init__(self) -> None:
         super().__init__(
             name="custom_fuzzy",
-            domain="custom",
             edit_weight=0.5,
             token_weight=0.5,
         )

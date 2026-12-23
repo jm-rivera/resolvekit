@@ -42,9 +42,6 @@ class MockCodeSource(CandidateSource):
     def name(self) -> str:
         return "mock_exact_code"
 
-    def supports(self, domain_pack_id: str) -> bool:
-        return True
-
     def generate(self, ctx: GenerationContext):
         if ctx.text_norm == "us":
             return [
@@ -69,9 +66,6 @@ class MockAmbiguousSource(CandidateSource):
     @property
     def name(self) -> str:
         return "mock_fts"
-
-    def supports(self, domain_pack_id: str) -> bool:
-        return True
 
     def generate(self, ctx: GenerationContext):
         if ctx.text_norm != "paris":
@@ -106,9 +100,6 @@ class MockLowConfidenceFTSSource(CandidateSource):
     @property
     def name(self) -> str:
         return "mock_fts"
-
-    def supports(self, domain_pack_id: str) -> bool:
-        return True
 
     def generate(self, ctx: GenerationContext):
         if ctx.text_norm != "springfeld":
