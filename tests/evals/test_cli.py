@@ -13,7 +13,7 @@ def test_cli_gates_full_reports_and_rejects_redacted_summaries(tmp_path):
         cases=[
             Case("Aster Boats", expected="company/A17", id="alias"),
             Case("Astar Marine", expected="company/A17", id="typo"),
-            Case("Tester Tools", expected=NoMatch(), id="negative"),
+            Case("Fern Tools", expected=NoMatch(), id="negative"),
         ],
     )
     baseline, candidate, summary = [

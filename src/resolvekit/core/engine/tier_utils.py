@@ -16,6 +16,7 @@ from resolvekit.core.model import (
     MatchTier,
     ReasonCode,
 )
+from resolvekit.core.util.normalization import fold_for_match
 
 MATCH_TIER_PRIORITY: dict[MatchTier, int] = {
     MatchTier.EXACT_CODE: 5,
@@ -192,6 +193,39 @@ def is_spelling_correction(candidate: Candidate) -> bool:
     return spelling_correction(candidate) is not None
 
 
+def only_lacks_letters(text: str, name: str) -> bool:
+    """Tell whether adding letters to *text*, and no other change, gives *name*."""
+    rest = iter(name)
+    return all(char in rest for char in text)
+
+
+# Fewest letters of typed text in which one and two wrong letters are accepted.
+_ONE_EDIT_LETTERS = 5
+_TWO_EDIT_LETTERS = 9
+
+
+def is_weak_correction(typed: str, candidate: Candidate) -> bool:
+    """Return whether *candidate* corrects more letters than *typed* allows.
+
+    One wrong letter is accepted in a text of five letters or more, and two in a
+    text of nine or more. Swapping two neighbouring letters counts as one. The
+    length is the number of letters in the whole of *typed*, the normalized query.
+    Spaces, digits and punctuation do not count.
+
+    A correction is never weak when *typed* only lacks letters of the corrected
+    text, as "swed" does for "sweden".
+    """
+    correction = spelling_correction(candidate)
+    if correction is None:
+        return False
+    folded = fold_for_match(typed)
+    if any(only_lacks_letters(folded, fold_for_match(t)) for t in correction.texts):
+        return False
+    letters = sum(map(str.isalpha, typed))
+    allowed = (letters >= _ONE_EDIT_LETTERS) + (letters >= _TWO_EDIT_LETTERS)
+    return correction.edits > allowed
+
+
 def candidate_reported_tier(candidate: Candidate) -> MatchTier:
     """Return the tier shown to callers for *candidate*."""
     corrected = is_spelling_correction(candidate)
@@ -269,8 +303,10 @@ __all__ = [
     "derive_candidate_match_tier",
     "is_literal_exact",
     "is_spelling_correction",
+    "is_weak_correction",
     "match_strength",
     "match_tier_rank",
+    "only_lacks_letters",
     "reason_to_match_tier",
     "reported_tier",
     "spelling_correction",

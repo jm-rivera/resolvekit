@@ -7,6 +7,7 @@ from rapidfuzz import fuzz
 from resolvekit.core.engine import FeatureExtractor
 from resolvekit.core.engine.tier_utils import (
     SPELLING_EDITS_SIGNAL,
+    only_lacks_letters,
     spelling_correction,
 )
 from resolvekit.core.explain import TraceSink
@@ -15,10 +16,7 @@ from resolvekit.core.explain.helpers import trace_enabled
 from resolvekit.core.model import Candidate, ConstraintRole, Query, ResolutionContext
 from resolvekit.core.store import EntityStore
 from resolvekit.packs.geo.features import GeoFeaturesV1
-from resolvekit.shared.sources.symspell_base import (
-    SYMSPELL_SHORT_QUERY_MAX_LENGTH,
-    only_lacks_letters,
-)
+from resolvekit.shared.sources.symspell_base import SYMSPELL_SHORT_QUERY_MAX_LENGTH
 
 # continent 1.0 > continental_union 0.9 > country 0.85 > organization 0.80
 # > subregion 0.78 > region 0.75 > city 0.70 > admin1 0.65 > admin2 0.55

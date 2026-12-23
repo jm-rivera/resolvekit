@@ -194,12 +194,6 @@ def max_correction_distance(text: str, limit: int) -> int:
     return limit
 
 
-def only_lacks_letters(text: str, name: str) -> bool:
-    """Tell whether adding letters to *text*, and no other change, gives *name*."""
-    rest = iter(name)
-    return all(char in rest for char in text)
-
-
 def _by_prominence(
     entity_ids: list[str], store: EntityStore
 ) -> tuple[list[str], list[float]]:

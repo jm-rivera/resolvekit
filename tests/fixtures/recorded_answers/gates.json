@@ -1,14 +1,14 @@
 {
   "geo": {
-    "wrong_missing": 6,
-    "correct_known": 792
+    "wrong_missing": 3,
+    "correct_known": 762
   },
   "org": {
     "wrong_missing": 2,
-    "correct_known": 512
+    "correct_known": 506
   },
   "both": {
-    "wrong_missing": 8,
-    "correct_known": 1281
+    "wrong_missing": 5,
+    "correct_known": 1246
   }
 }

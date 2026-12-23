@@ -59,6 +59,12 @@ def bundled() -> Iterator[Resolver]:
         yield resolver
 
 
+@pytest.fixture(scope="module")
+def geo_only() -> Iterator[Resolver]:
+    with Resolver.auto(domains=["geo"], warm=False) as resolver:
+        yield resolver
+
+
 @pytest.mark.parametrize("text", [*_NAMES, *_NAMES.values()])
 def test_custom_org_is_found_by_every_name_and_alias(custom, text):
     owner = next(
@@ -251,15 +257,89 @@ def test_confidence_falls_with_every_wrong_letter(
         [bundled.resolve(text, as_result=True) for text in texts]
         for texts in (one_letter, two_letters)
     ]
-    for result in (*groups[0], *groups[1]):
-        assert result.entity_id == exact.entity_id
+    for text, result in zip(
+        (*one_letter, *two_letters), (*groups[0], *groups[1]), strict=True
+    ):
+        assert result.candidates[0].entity_id == exact.entity_id
         for match in (result, result.candidates[0]):
             assert match.match_tier is MatchTier.FUZZY
             assert match.is_spelling_correction
-        assert result.reasons == (ReasonCode.FUZZY_MATCH,)
+        # Two wrong letters need a text of nine letters.
+        if text in {"Nrowayy", "Noerweay", "Norfnudd"}:
+            assert result.entity_id is None
+            assert result.reasons == (ReasonCode.WEAK_SPELLING_CORRECTION,)
+        else:
+            assert result.entity_id == exact.entity_id
+            assert result.reasons == (ReasonCode.FUZZY_MATCH,)
     one, two = ([r.confidence for r in group] for group in groups)
     assert exact.confidence > max(one)
     assert min(one) > max(two)
+
+
+@pytest.mark.parametrize("domains", [["geo"], ["geo", "org"]])
+@pytest.mark.parametrize(
+    ("text", "country", "accepted"),
+    [
+        # One wrong letter, or two letters swapped, needs five letters.
+        ("Cuab", "country/CUB", False),
+        ("Kenia", "country/KEN", True),
+        ("Kneya", "country/KEN", True),
+        # Two need nine.
+        ("Belatrsu", "country/BLR", False),
+        ("Mozambqeu", "country/MOZ", True),
+        # Spaces do not count, so this has eight.
+        ("Sri Lnkaa", "country/LKA", False),
+        # Text that only lacks letters is accepted at any length.
+        ("Taiw", "country/TWN", True),
+        # A code, and full-text search of the typed words, are not corrections.
+        ("CU", "country/CUB", True),
+        ("the Chad", "country/TCD", True),
+    ],
+)
+def test_correction_needs_enough_typed_letters(
+    bundled, geo_only, domains, text, country, accepted
+):
+    resolver = geo_only if domains == ["geo"] else bundled
+    result = resolver.resolve(text, as_result=True)
+    assert result.candidates[0].entity_id == country
+    [row] = resolver.bulk(values=[text]).to_list()
+    for entity_id in (row and row.entity_id, resolver.to("iso3").resolve_id(text)):
+        assert entity_id == (country if accepted else None)
+    if accepted:
+        assert result.entity_id == country
+        return
+    assert result.status is ResolutionStatus.NO_MATCH
+    assert result.reasons == (ReasonCode.WEAK_SPELLING_CORRECTION,)
+    assert result.entity_id is None
+    assert result.candidates[0].is_spelling_correction
+
+
+def test_rejected_correction_does_not_decide_a_tie(bundled):
+    # "suri" is one letter from "syri", and only lacks letters of "suriname".
+    result = bundled.resolve("Suri", as_result=True)
+    assert result.status is ResolutionStatus.NO_MATCH
+    assert result.reasons == (ReasonCode.WEAK_SPELLING_CORRECTION,)
+    assert {"country/SYR", "country/SUR"} <= {c.entity_id for c in result.candidates}
+
+
+@pytest.mark.parametrize(("text", "accepted"), [("Acne", False), ("Widgetorn", True)])
+def test_custom_correction_needs_enough_typed_letters(text, accepted):
+    rows = [{"id": "1", "name": "Acme"}, {"id": "2", "name": "Widgetron"}]
+    with Resolver.from_records(rows, name="name", id="id", cache=False) as resolver:
+        result = resolver.resolve(text, as_result=True)
+    assert result.is_resolved is accepted
+    assert result.candidates[0].is_spelling_correction
+    reason = ReasonCode.FUZZY_MATCH if accepted else ReasonCode.WEAK_SPELLING_CORRECTION
+    assert result.reasons == (reason,)
+
+
+@pytest.mark.parametrize("text", ["Apple Ik.c", "Non Patpy"])
+def test_no_match_keeps_the_near_miss_of_any_domain(bundled, geo_only, text):
+    assert geo_only.resolve(text, as_result=True).candidates == ()
+    result = bundled.resolve(text, as_result=True)
+    assert result.status is ResolutionStatus.NO_MATCH
+    assert result.reasons == (ReasonCode.WEAK_SPELLING_CORRECTION,)
+    assert result.candidates[0].pack_id == "org"
 
 
 def test_corrected_ambiguous_result_is_fuzzy(bundled):

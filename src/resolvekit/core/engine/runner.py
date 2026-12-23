@@ -31,9 +31,11 @@ from resolvekit.core.engine.interfaces import (
 )
 from resolvekit.core.engine.tier_utils import (
     DEFAULT_BUDGET,
+    DEFAULT_TOP_K_RESULTS,
     build_candidate_summary,
     derive_candidate_match_tier,
     is_literal_exact,
+    is_weak_correction,
     truncation_blocks_decision,
 )
 from resolvekit.core.explain import NullTraceSink, TraceSink
@@ -53,6 +55,7 @@ from resolvekit.core.model import (
     MatchTier,
     Query,
     ReasonCode,
+    RefinementHint,
     ResolutionContext,
     ResolutionResult,
     ResolutionStatus,
@@ -854,7 +857,6 @@ class PipelineRunner:
         constraints = self._constraints
         feature_extractor = self._feature_extractor
         scorer = self._scorer
-        source_reason_codes = self._source_reason_codes
 
         token = retrieval_failures.set(())
         try:
@@ -974,38 +976,9 @@ class PipelineRunner:
                 )
                 return _make_result(result, candidates)
 
-            if truncated is not None and truncation_blocks_decision(
-                truncated,
-                derive_candidate_match_tier(candidates[0]),
-                ranked_by_score=True,
-            ):
-                emit_decision(
-                    trace,
-                    ResolutionStatus.AMBIGUOUS,
-                    reason=ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE,
-                )
-                return _make_result(_INCOMPLETE_EVIDENCE_RESULT, candidates)
-
-            # Check for early exit conditions (e.g. exact code match)
-            stop_result = _stages.check_post_scoring_stop(
-                candidates,
-                config=config,
-                source_reason_codes=source_reason_codes,
+            result = self._decide(
+                query, context, candidates, trace, truncated=truncated
             )
-            if stop_result is not None:
-                emit_decision(
-                    trace, stop_result.status, trigger="post_scoring_stop_condition"
-                )
-                return _make_result(stop_result, candidates)
-
-            # Make final decision
-            result = self._decision_policy.decide(
-                query=query,
-                context=context,
-                candidates=candidates,
-                trace=trace,
-            )
-            emit_decision(trace, result.status)
             return _make_result(result, candidates)
 
         except Exception as e:
@@ -1018,3 +991,101 @@ class PipelineRunner:
             )
         finally:
             retrieval_failures.reset(token)
+
+    def _decide(
+        self,
+        query: Query,
+        context: ResolutionContext,
+        candidates: list[Candidate],
+        trace: TraceSink,
+        *,
+        truncated: MatchTier | None,
+    ) -> ResolutionResult:
+        """Decide on scored candidates, without accepting a weak correction.
+
+        A weak correction still counts as a rival, so rejecting it never makes
+        another candidate the match. The result is no match when a weak correction
+        wins, or when a tie is left with fewer than two other candidates. Every
+        candidate stays listed then.
+
+        Args:
+            query: The query, normalized for this pack.
+            context: Resolution context for the call.
+            candidates: Every scored candidate, best first.
+            trace: Trace sink for the call.
+            truncated: Strongest tier whose evidence was cut off, if any.
+        """
+        result = self._verdict(query, context, candidates, trace, truncated=truncated)
+        if (
+            result.status not in (ResolutionStatus.RESOLVED, ResolutionStatus.AMBIGUOUS)
+            or ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in result.reasons
+        ):
+            return result
+
+        typed = query.normalized.normalized
+        weak = {c.entity_id for c in candidates if is_weak_correction(typed, c)}
+        if not weak or (result.is_resolved and result.entity_id not in weak):
+            return result
+
+        others = [c for c in candidates if c.entity_id not in weak]
+        if result.is_ambiguous and others:
+            tie = self._verdict(query, context, others, trace, truncated=truncated)
+            if tie.is_ambiguous:
+                return tie
+
+        emit_decision(
+            trace,
+            ResolutionStatus.NO_MATCH,
+            reason=ReasonCode.WEAK_SPELLING_CORRECTION,
+        )
+        return ResolutionResult(
+            status=ResolutionStatus.NO_MATCH,
+            confidence=candidates[0].scores.calibrated_score,
+            candidates=tuple(
+                build_candidate_summary(c) for c in candidates[:DEFAULT_TOP_K_RESULTS]
+            ),
+            reasons=(ReasonCode.WEAK_SPELLING_CORRECTION,),
+            refinement_hints=(RefinementHint.DID_YOU_MEAN,),
+        )
+
+    def _verdict(
+        self,
+        query: Query,
+        context: ResolutionContext,
+        candidates: list[Candidate],
+        trace: TraceSink,
+        *,
+        truncated: MatchTier | None,
+    ) -> ResolutionResult:
+        """Apply the evidence check, the stop conditions and the pack's policy."""
+        if truncated is not None and truncation_blocks_decision(
+            truncated,
+            derive_candidate_match_tier(candidates[0]),
+            ranked_by_score=True,
+        ):
+            emit_decision(
+                trace,
+                ResolutionStatus.AMBIGUOUS,
+                reason=ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE,
+            )
+            return _INCOMPLETE_EVIDENCE_RESULT
+
+        stop_result = _stages.check_post_scoring_stop(
+            candidates,
+            config=self._config,
+            source_reason_codes=self._source_reason_codes,
+        )
+        if stop_result is not None:
+            emit_decision(
+                trace, stop_result.status, trigger="post_scoring_stop_condition"
+            )
+            return stop_result
+
+        result = self._decision_policy.decide(
+            query=query,
+            context=context,
+            candidates=candidates,
+            trace=trace,
+        )
+        emit_decision(trace, result.status)
+        return result

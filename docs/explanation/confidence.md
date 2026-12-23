@@ -25,7 +25,7 @@ print(result_fuzzy.match_tier)  # fuzzy
 print(result_fuzzy.is_spelling_correction)  # True
 ```
 
-Both resolve to `country/DEU`. A canonical-name query like `"Germany"` hits `exact_name`; a code query like `"DEU"` or `"DE"` hits `exact_code` and scores slightly higher (≈ 0.96). `"Germny"` matches only after its spelling is corrected, so its tier is `fuzzy` and `is_spelling_correction` is `True`. A corrected name scores below the same name typed correctly, and the score usually falls with each wrong letter: `"Germnyy"`, with two, scores ≈ 0.873.
+Both resolve to `country/DEU`. A canonical-name query like `"Germany"` hits `exact_name`; a code query like `"DEU"` or `"DE"` hits `exact_code` and scores slightly higher (≈ 0.96). `"Germny"` matches only after its spelling is corrected, so its tier is `fuzzy` and `is_spelling_correction` is `True`. A corrected name scores below the same name typed correctly, and the score usually falls with each wrong letter: `"Mozambqeu"`, with two, scores ≈ 0.825.
 
 !!! note
     Exact confidence values shift slightly when the calibrator is retrained on new labeled data. Treat reported floats as approximate.
@@ -90,7 +90,19 @@ print(result.reasons)      # [<ReasonCode.BELOW_CONFIDENCE_THRESHOLD: 'below_con
 r.close()
 ```
 
-Here `confidence ≈ 0.947` tells you there's a strong candidate (`country/DEU`) that just didn't clear the stricter threshold. A confidence of `None` on a `no_match` means no candidate reached the pipeline at all—nothing remotely matched.
+Here `confidence ≈ 0.947` tells you there's a strong candidate (`country/DEU`) that just didn't clear the stricter threshold. A confidence of `None` on a `no_match` means no candidate was scored. `result.candidates` can still hold spelling suggestions.
+
+A spelling correction of text that is too short is also a near miss. It keeps its confidence and its candidate, with the reason `weak_spelling_correction`:
+
+```python
+result = rk.resolve("Germnyy")        # two wrong letters in seven
+
+print(result.status)                  # no_match
+print(result.confidence)              # ≈ 0.873
+print(result.candidates[0].entity_id) # country/DEU
+```
+
+[How resolution works](how-resolution-works.md#decision) gives the lengths.
 
 ## Confidence and the kind of match
 
