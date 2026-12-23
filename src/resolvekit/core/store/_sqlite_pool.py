@@ -77,7 +77,8 @@ class SQLitePool:
             if self._closed:
                 raise RuntimeError("SQLiteEntityStore has been closed")
             if self._idle:
-                return self._idle.popleft()
+                # The last connection returned has recent pages in its cache.
+                return self._idle.pop()
             connect = self._connect()
             if connect is None:
                 raise RuntimeError("SQLiteEntityStore has been closed")

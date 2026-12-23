@@ -336,7 +336,7 @@ class Resolver:
             sqlite_tuning: SQLite connection tuning parameters. Forwarded by
                 ``from_*``/``auto`` constructors at store-construction time;
                 when ``None`` they use ``SQLiteTuning()`` defaults
-                (pool_size=2, cache_size_mb=64, mmap_size_mb=128).
+                (pool_size=2, cache_size_mb=8, mmap_size_mb=128).
                 Pass-through here is for symmetry; the runtime path of
                 ``__init__`` does not consume it (the runner already holds
                 pre-built stores).

@@ -62,13 +62,14 @@ class SQLiteTuning:
     Attributes:
         pool_size: Number of pooled connections per store. Reduce to 1 for
             single-threaded notebooks; raise for highly concurrent workloads.
-        cache_size_mb: SQLite page cache size in megabytes (``PRAGMA cache_size``).
+        cache_size_mb: SQLite page cache size of each connection in megabytes
+            (``PRAGMA cache_size``).
         mmap_size_mb: Memory-mapped I/O window in megabytes (``PRAGMA mmap_size``).
             Set to 0 to disable mmap entirely (relies on the page cache only).
     """
 
     pool_size: int = 2
-    cache_size_mb: int = 64
+    cache_size_mb: int = 8
     mmap_size_mb: int = 128
 
     def __post_init__(self) -> None:
@@ -974,11 +975,13 @@ class SQLiteEntityStore(EntityStore):
                         {"system": system, "value": value, "value_norm": value_norm}
                     )
 
+                # The indexes of a composed database do not give this order.
                 relations: dict[str, list[dict[str, Any]]] = defaultdict(list)
                 for eid, relation_type, target_id, start, end in conn.execute(
                     f"SELECT entity_id, relation_type, target_id,"
                     f" {self._relation_start}, {self._relation_end}"
-                    f" FROM relations WHERE entity_id IN ({placeholders})",
+                    f" FROM relations WHERE entity_id IN ({placeholders})"
+                    f" ORDER BY entity_id, relation_type, rowid",
                     chunk,
                 ):
                     relations[eid].append(

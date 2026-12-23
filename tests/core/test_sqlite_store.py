@@ -715,6 +715,45 @@ def test_closing_wakes_blocked_reader_without_waiting_for_lease(test_db, monkeyp
         assert held.execute("SELECT 1").fetchone()[0] == 1
 
 
+def test_pool_hands_out_the_connection_returned_last(test_db):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from resolvekit.core.store.sqlite import SQLiteEntityStore, SQLiteTuning
+
+    threads = 3
+    store = SQLiteEntityStore(test_db, tuning=SQLiteTuning(pool_size=threads))
+    pool = store._pool
+    # Each thread holds one connection until all of them do.
+    holding = Barrier(threads, timeout=10)
+
+    def read_together(_):
+        with store._connection() as conn:
+            holding.wait()
+            return conn, conn.execute("SELECT COUNT(*) FROM entities").fetchone()[0]
+
+    def read_often(_):
+        for _ in range(200):
+            assert store.all_entity_ids() == {"country/USA"}
+
+    with closing(store), ThreadPoolExecutor(threads) as workers:
+        connections, counts = zip(
+            *workers.map(read_together, range(threads)), strict=True
+        )
+        assert set(connections) == pool._live
+        assert counts == (1,) * threads
+
+        first, second = pool.acquire(), pool.acquire()
+        pool.release(second)
+        pool.release(first)
+        for _ in range(threads):
+            with store._connection() as conn:
+                assert conn is first
+
+        list(workers.map(read_often, range(threads * 2)))
+        assert set(pool._idle) == pool._live == set(connections)
+
+
 def test_abandoned_temporary_store_removes_database(test_db):
     import gc
     import weakref

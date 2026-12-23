@@ -37,6 +37,7 @@ from typing import TYPE_CHECKING, NamedTuple, cast
 
 from rapidfuzz.distance import OSA
 
+from resolvekit.core.parse._store_cache import StoreCache, drop_entries, entries_for
 from resolvekit.core.parse.offsets import normalize_aligned
 from resolvekit.core.util.normalization import NormalizationProfile
 
@@ -136,8 +137,6 @@ class SpellingIndex:
         exclusions: Collection[str],
         rival_types: frozenset[str] = frozenset(),
     ) -> None:
-        # Held so that id(store), part of the cache key, is not reused.
-        self._store = store
         self._profile = profile
         self._exclusions = exclusions
 
@@ -299,8 +298,8 @@ class SpellingIndex:
         return True
 
 
-# (id(store), data version, pack, types, rival types, profile flags) -> index
-_INDEX_CACHE: dict[tuple, SpellingIndex] = {}
+# Per store: (data version, pack, types, rival types, profile flags) -> index
+_INDEX_CACHE: StoreCache[SpellingIndex] = {}
 
 
 def build_or_get_index(
@@ -315,10 +314,11 @@ def build_or_get_index(
     """Return the cached index of this store and pack, building it if needed."""
     # A pack may subclass the profile with unhashable fields, as for the automaton.
     flags = tuple(getattr(profile, name) for name in NormalizationProfile.model_fields)
-    key = (id(store), data_version_summary, pack_id, entity_types, rival_types, flags)
-    index = _INDEX_CACHE.get(key)
+    key = (data_version_summary, pack_id, entity_types, rival_types, flags)
+    cache = entries_for(_INDEX_CACHE, store)
+    index = cache.get(key)
     if index is None:
-        index = _INDEX_CACHE.setdefault(
+        index = cache.setdefault(
             key,
             SpellingIndex(
                 store=store,
@@ -333,9 +333,7 @@ def build_or_get_index(
 
 def invalidate(store: EntityStore) -> None:
     """Evict the indexes built from *store*."""
-    for key in tuple(_INDEX_CACHE):
-        if key[0] == id(store):
-            _INDEX_CACHE.pop(key, None)
+    drop_entries(_INDEX_CACHE, store)
 
 
 # ---------------------------------------------------------------------------
