@@ -246,23 +246,22 @@ class GeoPack:
                 small_paths = symspell_dict_paths
             if small_paths is None:
                 small_paths = [symspell_dict_path] if symspell_dict_path else []
-            self._sources.extend(
-                _build_symspell_pair(
-                    paths=small_paths,
-                    symspell_name="geo_symspell",
-                    fuzzy_name="geo_fuzzy_retrieval",
-                    large_tier=False,
-                )
+            small = _build_symspell_pair(
+                paths=small_paths,
+                symspell_name="geo_symspell",
+                fuzzy_name="geo_fuzzy_retrieval",
+                large_tier=False,
             )
+            self._sources.extend(small)
             if symspell_dict_paths_large:
-                self._sources.extend(
-                    _build_symspell_pair(
-                        paths=symspell_dict_paths_large,
-                        symspell_name="geo_symspell_large",
-                        fuzzy_name="geo_fuzzy_retrieval_large",
-                        large_tier=True,
-                    )
+                large = _build_symspell_pair(
+                    paths=symspell_dict_paths_large,
+                    symspell_name="geo_symspell_large",
+                    fuzzy_name="geo_fuzzy_retrieval_large",
+                    large_tier=True,
                 )
+                large[0].share_gap_with(small[0])
+                self._sources.extend(large)
             self._sources.append(GeoFuzzySource())
 
         self._constraints: list[Constraint] = [

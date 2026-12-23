@@ -192,12 +192,32 @@ def test_distance_must_be_within_the_maximum() -> None:
         SymSpellIndex(2, 2)
 
 
-def test_has_all_stops_at_the_first_missing_name() -> None:
+def test_has_near_finds_words_within_the_distance() -> None:
     _, index = _pair([("france", 5), ("paris", 3)])
-    assert index.has_all(["paris", "france", "paris"])
-    names = iter(["paris", "kenya", "france"])
-    assert not index.has_all(names)
-    assert list(names) == ["france"]
+    assert sorted(index.iter_words()) == ["france", "paris"]
+    assert index.has_near("farnce", 1)
+    assert not index.has_near("pris x", 1)
+    empty = index.empty_copy()
+    assert (empty.word_count, empty.has_near("paris", 2)) == (0, False)
+
+
+def test_matches_symspellpy_on_words_run_together() -> None:
+    """A split is tried only where the index has the parts that it needs."""
+    rng = random.Random("split")
+    for size in (3, 8, 20, 60):
+        entries = [
+            ("".join(rng.choices("ab ", k=rng.randint(1, 5))).strip() or "a", 1)
+            for _ in range(size)
+        ]
+        plain, index = _pair(entries)
+        terms = [term for term, _ in entries]
+        for _ in range(250):
+            word = rng.choice(terms) + rng.choice(["", "x", "b"]) + rng.choice(terms)
+            query = _edit(rng, word.replace(" ", ""), "ab")
+            for distance in (1, 2):
+                assert _items(index.lookup_compound(query, distance)) == _items(
+                    plain.lookup_compound(query, distance)
+                ), (query, distance, terms)
 
 
 def test_changing_a_result_does_not_change_the_next() -> None:

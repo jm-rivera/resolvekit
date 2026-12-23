@@ -16,13 +16,13 @@ import time
 import uuid
 import warnings
 import weakref
-from collections.abc import Callable, Generator, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from functools import cache
 from importlib import import_module
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _pkg_version
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 from rapidfuzz.distance import OSA
 
@@ -38,6 +38,7 @@ from resolvekit.core.model import (
     GenerationContext,
 )
 from resolvekit.core.store import EntityStore
+from resolvekit.shared.sources._name_gap import NameGap
 from resolvekit.shared.sources._symspell_cache import (
     read_authenticated_cache,
     write_authenticated_cache,
@@ -77,15 +78,6 @@ _STALE_TMP_AGE_SECONDS = 3600.0
 # lasts. Pauses shorter than the work between them would leave other threads waiting
 # most of the time.
 _PACE_SECONDS = 0.001
-
-# Reading the names of a store with more of them than this delays a query too much.
-# The check that needs them then waits until it has been worth it this many times.
-_QUICK_CHECK_NAMES = 20_000
-_CHECK_AFTER_COMPOUNDS = 200
-
-# What the compiled cache records about the names of a store.
-_COVERED = b"covered"
-_NOT_COVERED = b"not covered"
 
 # Live sources needing their build lock re-initialized in a forked child.
 _LIVE_SOURCES: "weakref.WeakSet[SymSpellSource]" = weakref.WeakSet()
@@ -304,12 +296,8 @@ class SymSpellSource(CandidateSource):
         # guarding the lock-free fast-path so no thread ever observes a half-built
         # index.
         self._built = False
-        # Whether the index has every name of a store: see _covers().
-        self._coverage: weakref.WeakKeyDictionary[EntityStore, bool | None] = (
-            weakref.WeakKeyDictionary()
-        )
-        # Lookups that a check of a large store's names would have saved.
-        self._compound_lookups = 0
+        # Tells when a compound lookup cannot find a stored name.
+        self._gap = NameGap(self)
         # Registered for the after-fork lock reset (see _reset_sources_after_fork).
         _LIVE_SOURCES.add(self)
 
@@ -339,6 +327,17 @@ class SymSpellSource(CandidateSource):
                 "share_symspell_from() called after the index was already built"
             )
         self._symspell_provider: SymSpellSource | None = provider
+
+    def share_gap_with(self, other: "SymSpellSource") -> None:
+        """Treat the names in either dictionary as known to both sources.
+
+        For sources that split the names of one store between them. Neither then
+        looks for a name in several parts that the other would find whole.
+        """
+        if other._max_edit != self._max_edit:
+            raise ValueError("The sources allow different edit distances")
+        self._gap = other._gap
+        self._gap.add(self)
 
     def _ensure_built(self) -> None:
         """Build the SymSpell index if it hasn't been built yet.
@@ -419,7 +418,9 @@ class SymSpellSource(CandidateSource):
             if self._use_compiled_cache and not partially_observed
             else None
         )
-        if digest is not None and self._try_load_from_cache(symspell_class, digest):
+        if digest is not None and self._try_load_from_cache(
+            symspell_class, digest, files
+        ):
             try:
                 for file in files:
                     if file is not None:
@@ -438,7 +439,7 @@ class SymSpellSource(CandidateSource):
                 file.assert_unchanged()
         index = self._new_index(symspell_class)
         index.load(words)
-        index.cache_digest = digest
+        index.source_files = None if partially_observed else files
         self._sym_spell = index
         logger.debug(
             "SymSpell index built for '%s' (text build): %d paths, %.2fs",
@@ -492,7 +493,25 @@ class SymSpellSource(CandidateSource):
     def _cache_path(self, digest: str) -> Path:
         return get_cache_dir() / "compiled" / f"symspell-{self._name}-{digest}.bin"
 
-    def _try_load_from_cache(self, symspell_class: Any, digest: str) -> bool:
+    def _words_key(self) -> str | None:
+        """Identify the words of the index, or return None if that is not possible."""
+        files = self._sym_spell and self._sym_spell.source_files
+        if files is None:
+            return None
+        try:
+            return self._compiled_cache_key(files)
+        except (OSError, ValueError):  # A file has changed since.
+            return None
+
+    def _read_cache(self, path: Path) -> bytes | None:
+        try:
+            return read_authenticated_cache(path)
+        except OSError:
+            return None
+
+    def _try_load_from_cache(
+        self, symspell_class: Any, digest: str, files: list[ArtifactFile | None]
+    ) -> bool:
         """Load an authenticated local derivation or fall back to text."""
         try:
             payload = read_authenticated_cache(self._cache_path(digest))
@@ -500,7 +519,7 @@ class SymSpellSource(CandidateSource):
                 return False
             instance = self._new_index(symspell_class)
             instance.load_bytes(payload)
-            instance.cache_digest = digest
+            instance.source_files = files
         except FileNotFoundError:
             return False
         except Exception as exc:
@@ -672,7 +691,7 @@ class SymSpellSource(CandidateSource):
             words = self._sym_spell.words
             self._load_dictionary_from_path(path, words)
             self._sym_spell.load(words)
-            self._coverage = weakref.WeakKeyDictionary()
+            self._gap.forget()
 
     def load_dictionary(self, dict_path: str) -> None:
         """Replace the primary dictionary path.
@@ -696,7 +715,7 @@ class SymSpellSource(CandidateSource):
                 self._build_attempted = False
                 self._built = False
                 self._sym_spell = None
-                self._coverage = weakref.WeakKeyDictionary()
+                self._gap.forget()
 
     def load_additional_dictionary(self, dict_path: str) -> None:
         """Queue an additional dictionary file for merging.
@@ -928,74 +947,6 @@ class SymSpellSource(CandidateSource):
                 break
         return evidence, rank
 
-    def _covers(self, store: EntityStore, deadline: float | None = None) -> bool:
-        """Tell whether the index has every name in *store*, checked once per store.
-
-        A store that can gain names or cannot list them, such as a custom one, is
-        not covered. A large store counts as not covered until enough queries have
-        asked, and until one without a *deadline* has checked it, because reading
-        its names takes long. The compiled cache keeps the answer for the next
-        process.
-        """
-        index = self._sym_spell
-        if index is None or not getattr(store, "_rows_are_fixed", False):
-            return False
-        # A dictionary loaded meanwhile replaces this, so an old answer is not kept.
-        coverage = self._coverage
-        try:
-            if store not in coverage:
-                coverage[store] = self._read_coverage(store)
-            covered = coverage[store]
-        except TypeError:  # The store has no hash or allows no weak reference.
-            return False
-        if covered is not None:
-            return covered
-        if index.word_count > _QUICK_CHECK_NAMES:
-            self._compound_lookups += 1
-            if deadline is not None or self._compound_lookups <= _CHECK_AFTER_COMPOUNDS:
-                return False
-        record = self._coverage_path(store)
-        try:
-            rows = cast(Generator[tuple[str, str]], store.iter_names())
-            # Close on an early exit too, because the iterator holds a connection.
-            with contextlib.closing(rows):
-                covered = index.has_all(name for name, _ in rows)
-        except NotImplementedError:
-            covered = False
-        except Exception:
-            # It may work next time, so do not keep the answer.
-            logger.debug(
-                "SymSpell source '%s' could not read the store's names",
-                self.name,
-                exc_info=True,
-            )
-            return False
-        coverage[store] = covered
-        # A dictionary loaded meanwhile has cleared the digest that the path needs.
-        if record is not None and record == self._coverage_path(store):
-            answer = _COVERED if covered else _NOT_COVERED
-            self._write_cache(record, lambda: answer)
-        return covered
-
-    def _coverage_path(self, store: EntityStore) -> Path | None:
-        """Return where the answer is cached for these exact names and this index."""
-        digest = self._sym_spell and self._sym_spell.cache_digest
-        snapshot = getattr(store, "_snapshot", None)
-        if not digest or snapshot is None:
-            return None
-        # One digest, because two would make the path too long for Windows.
-        both = hashlib.sha256(f"{digest} {snapshot.digest}".encode()).hexdigest()
-        return self._cache_path(f"covers-{both}")
-
-    def _read_coverage(self, store: EntityStore) -> bool | None:
-        """Return the cached answer, or None without one."""
-        path = self._coverage_path(store)
-        try:
-            answer = read_authenticated_cache(path) if path is not None else None
-        except OSError:
-            return None
-        return {_COVERED: True, _NOT_COVERED: False}.get(answer or b"")
-
     def _generate_with_symspell(
         self,
         text_norm: str,
@@ -1075,11 +1026,20 @@ class SymSpellSource(CandidateSource):
             # Fallback: for multi-word queries where lookup() found nothing,
             # try lookup_compound() which corrects each word independently.
             # Its result counts only if it is a stored name within max_edit of the
-            # query. If the index has every stored name, lookup() finds any such name.
+            # query, and lookup() has shown that no name in this index is.
             if (
                 not evidence
                 and " " in text_norm
-                and (suggestions or not self._covers(store, deadline))
+                and (
+                    suggestions
+                    or self._gap.may_have_near(
+                        text_norm,
+                        store,
+                        self,
+                        max_distance=self._max_edit,
+                        deadline=deadline,
+                    )
+                )
             ):
                 lookup_compound = getattr(self._sym_spell, "lookup_compound", None)
                 if lookup_compound is not None:

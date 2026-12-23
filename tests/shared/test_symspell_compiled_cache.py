@@ -14,7 +14,7 @@ import pytest
 
 pytest.importorskip("symspellpy")
 
-from resolvekit.shared.sources import symspell_base
+from resolvekit.shared.sources import _name_gap
 from resolvekit.shared.sources._symspell_index import SymSpellIndex
 
 
@@ -562,41 +562,52 @@ class _Store:
         yield from ((name, "x/1") for name in self._names)
 
 
-@pytest.mark.parametrize("covered", [True, False])
-def test_coverage_is_kept_for_the_next_process(covered, tmp_path, monkeypatch):
+def _may_find(source, text, store, deadline=None) -> bool:
+    return source._gap.may_have_near(
+        text, store, source, max_distance=2, deadline=deadline
+    )
+
+
+def test_missing_names_are_kept_for_the_next_process(tmp_path, monkeypatch):
     cache_dir = _patch_cache_dir(monkeypatch, tmp_path)
+    monkeypatch.setattr(_name_gap, "_QUICK_CHECK_WORDS", 0)
+    monkeypatch.setattr(_name_gap, "_CHECK_AFTER_COMPOUNDS", 0)
     dictionary = tmp_path / "dict.txt"
     _make_dict(dictionary, [("france", 100), ("kenya", 3)])
-    names = ["france"] if covered else ["france", "peru"]
+    names = ["france", "costa rica"]
 
     first, store = _make_source(dictionary), _Store(*names)
     first.warm()
-    assert first._covers(store) is covered
+    assert _may_find(first, "cost rica", store)
+    assert not _may_find(first, "zzz qqqq", store)
     assert store.scans == 1
 
     # A query with a deadline may use the answer, even for a large store.
-    monkeypatch.setattr(symspell_base, "_QUICK_CHECK_NAMES", 0)
     peer, same = _make_source(dictionary), _Store(*names)
     peer.warm()
-    assert peer._covers(same, deadline=1.0) is covered
+    assert not _may_find(peer, "zzz qqqq", same, deadline=1.0)
+    assert _may_find(peer, "cost rica", same, deadline=1.0)
     assert same.scans == 0
 
-    # Other names, another dictionary and a changed file each need a new check.
-    assert not peer._covers(_Store("peru", digest="d2"), deadline=1.0)
+    # Other names and another dictionary each need a new check.
+    assert _may_find(peer, "zzz qqqq", _Store("peru", digest="d2"), deadline=1.0)
     extra = tmp_path / "extra.txt"
     _make_dict(extra, [("chad", 1)])
     peer.load_additional_dictionary(str(extra))
-    assert not peer._covers(_Store(*names), deadline=1.0)
-    [record] = cache_dir.glob("compiled/*-covers-*")
-    record.write_bytes(record.read_bytes().replace(b"not covered", b"covered"))
-    if not covered:
-        tampered = _make_source(dictionary)
-        tampered.warm()
-        assert not tampered._covers(_Store(*names), deadline=1.0)
+    assert _may_find(peer, "zzz qqqq", _Store(*names), deadline=1.0)
+
+    # So does a file that someone else has changed.
+    [record] = cache_dir.glob("compiled/*-gap-*")
+    record.write_bytes(record.read_bytes().replace(b"costa rica", b"costa ricx"))
+    tampered = _make_source(dictionary)
+    tampered.warm()
+    assert _may_find(tampered, "zzz qqqq", _Store(*names), deadline=1.0)
 
 
-def test_coverage_with_a_later_dictionary_is_not_kept(tmp_path, monkeypatch):
+def test_missing_names_with_a_later_dictionary_are_not_kept(tmp_path, monkeypatch):
     cache_dir = _patch_cache_dir(monkeypatch, tmp_path)
+    monkeypatch.setattr(_name_gap, "_QUICK_CHECK_WORDS", 0)
+    monkeypatch.setattr(_name_gap, "_CHECK_AFTER_COMPOUNDS", 0)
     dictionary, extra = tmp_path / "dict.txt", tmp_path / "extra.txt"
     _make_dict(dictionary, [("france", 100)])
     _make_dict(extra, [("peru", 1)])
@@ -605,5 +616,5 @@ def test_coverage_with_a_later_dictionary_is_not_kept(tmp_path, monkeypatch):
     borrower.warm()
     borrower.load_additional_dictionary(str(extra))
 
-    assert source._covers(_Store("france", "peru"))
-    assert not list(cache_dir.glob("compiled/*-covers-*"))
+    assert not _may_find(source, "zzz qqqq", _Store("france", "peru"))
+    assert not list(cache_dir.glob("compiled/*-gap-*"))

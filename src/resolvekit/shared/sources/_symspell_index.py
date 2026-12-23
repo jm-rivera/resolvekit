@@ -12,15 +12,17 @@ import struct
 import sys
 from array import array
 from bisect import bisect_left
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from functools import cache, cached_property, partial
-from itertools import combinations, compress
+from itertools import chain, combinations, compress
 
 from rapidfuzz import process
 from rapidfuzz.distance import OSA
 from symspellpy import SymSpell, Verbosity
 from symspellpy.helpers import parse_words
 from symspellpy.suggest_item import SuggestItem
+
+from resolvekit.core.datapack import ArtifactFile
 
 # Entries kept per cache. A full cache is emptied.
 _CACHE_MAX = 8192
@@ -111,6 +113,8 @@ class _BitSets:
         self._codes = codes
         self._width = width
         self._chunks = range((number + 63) // 64)
+        # The codes at each place that a query has used, apart for every eighth word.
+        self._columns: dict[int, list[bytes]] = {}
         # For a first and last place away, the words with a code there by ``lacking``
         # key.
         self._tables: dict[tuple[int, int], dict[int, int]] = {}
@@ -132,7 +136,11 @@ class _BitSets:
             table = self._tables[first, last]
             having = [table[key] for key in keys]
         except KeyError:
-            having = [self._make(key, first, last) for key in keys]
+            table = self._tables.get((first, last), {})
+            having = [
+                table[key] if key in table else self._make(key, first, last)
+                for key in keys
+            ]
         none = one = two = among
         if limit == 0:
             for have in having:
@@ -159,10 +167,15 @@ class _BitSets:
         words = 0
         if first == last == 0:
             if place < self._width:
+                columns = self._columns.get(place)
+                if columns is None:
+                    width = self._width
+                    columns = self._columns[place] = [
+                        self._codes[place + bit * width :: 8 * width]
+                        for bit in range(8)
+                    ]
                 # Every eighth word gives one bit of each byte.
-                for bit in range(8):
-                    start = place + bit * self._width
-                    column = self._codes[start :: 8 * self._width]
+                for bit, column in enumerate(columns):
                     bits = column.translate(_bit_table(code, bit))
                     words |= int.from_bytes(bits, "little")
         else:
@@ -223,6 +236,11 @@ class _Words:
     def bit_sets(self) -> _BitSets:
         self._decode()
         return _BitSets(_codes(self._text), self._length, len(self))
+
+    def at(self, numbers: list[int]) -> list[str]:
+        """Return the words with these numbers. Decode the text first."""
+        text, length = self._text, self._length
+        return [text[i * length : (i + 1) * length] for i in numbers]
 
     def __getitem__(self, i: int) -> str:
         return self._text[i * self._length : (i + 1) * self._length]
@@ -349,7 +367,7 @@ class _LargeMatcher:
                     found |= lacking[missing]
                 if found:
                     numbers = words.bit_sets.numbers(found)
-                    texts += [words[i] for i in numbers]
+                    texts += words.at(numbers)
                     places += [(words, i) for i in numbers]
             yield distance, texts, partial(_row_at, places)
 
@@ -410,9 +428,9 @@ class SymSpellIndex:
         if end != len(payload) or len(positions) != rows:
             raise ValueError("The size of the payload does not match its header")
 
-        # Set by the owner to identify these words in a cache on disk. Cleared before
-        # the words change.
-        self.cache_digest: str | None = None
+        # Set by the owner to the dictionary files with exactly these words. Cleared
+        # before the words change.
+        self.source_files: list[ArtifactFile | None] | None = None
         self._payload = payload
         self._by_length = by_length
         # A lookup reads this once, and so sees either all old or all new words.
@@ -440,10 +458,16 @@ class SymSpellIndex:
         )
         return {word: count for _, word, count in ordered}
 
-    def has_all(self, names: Iterable[str]) -> bool:
-        """Tell whether every one of *names* is a word. Stops at the first that is not."""
-        words = set().union(*self._by_length.values())
-        return all(map(words.__contains__, names))
+    def iter_words(self) -> Iterator[str]:
+        return chain.from_iterable(self._by_length.values())
+
+    def empty_copy(self) -> "SymSpellIndex":
+        """Return an index with the same parameters and no words."""
+        return SymSpellIndex(self._max_distance, self._prefix_length)
+
+    def has_near(self, phrase: str, max_distance: int) -> bool:
+        """Tell whether a word is within *max_distance* of *phrase*."""
+        return bool(self._lookup(phrase, Verbosity.CLOSEST, max_distance))
 
     def lookup(
         self, phrase: str, verbosity: Verbosity, max_edit_distance: int | None = None
@@ -664,11 +688,36 @@ class SymSpellIndex:
             cache[key] = correction
         return correction
 
+    def _may_split(self, word: str, max_distance: int) -> bool:
+        """Tell whether two words of the index may be near *word*, which has no space.
+
+        One edit puts the space in, before a character or in place of it. A second one
+        can change the left or the right part, but the other is then as it is in
+        *word*.
+        """
+        if max_distance > 2:
+            return True
+        count = self._matcher.count
+        places = range(1, len(word))
+        if max_distance == 2:
+            return any(
+                count(word[:i]) is not None or count(word[i:]) is not None
+                for i in places
+            )
+        return any(
+            count(word[:i]) is not None
+            and (count(word[i:]) is not None or count(word[i + 1 :]) is not None)
+            for i in places
+        )
+
     def _best_split(
         self, word: str, single: _Match | None, max_distance: int
     ) -> _Match | None:
         """Return the best of *single* and the corrections of *word* as two words."""
         best = single
+        # Without a single word, the parts count however far they are from *word*.
+        if single is not None and not self._may_split(word, single[1]):
+            return single
         for i in range(1, len(word)):
             left = self._top(word[:i], max_distance)
             if left is None:
