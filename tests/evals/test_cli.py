@@ -141,6 +141,14 @@ def test_json_labels_follow_python_numeric_and_id_validation(tmp_path):
             lambda: Case("Aster Boats", id=1.0, expected="company/A17"),
         ),
         (
+            {**resolve, "min_tier": "fuzzy"},
+            lambda: Case("Aster Boats", min_tier="fuzzy", expected="company/A17"),
+        ),
+        (
+            {**parse, "min_tier": "exact"},
+            None,
+        ),
+        (
             {**resolve, "timeout": True},
             lambda: Case("Aster Boats", timeout=True, expected="company/A17"),
         ),
@@ -168,8 +176,9 @@ def test_json_labels_follow_python_numeric_and_id_validation(tmp_path):
     ]
     command = ["run", str(labels), "--bundle", str(bundle), "--output", str(output)]
     for payload, python_case in rejected:
-        with pytest.raises(ValueError):
-            python_case()
+        if python_case is not None:
+            with pytest.raises(ValueError):
+                python_case()
         labels.write_text(json.dumps({"pack_id": "custom", "cases": [payload]}))
         assert main(command) == 2, payload
         assert not output.exists()
@@ -180,7 +189,7 @@ def test_json_labels_follow_python_numeric_and_id_validation(tmp_path):
                 "pack_id": "custom",
                 "cases": [
                     {**resolve, "id": "0001", "timeout": 1},
-                    {**resolve, "id": 1},
+                    {**resolve, "id": 1, "min_tier": "exact", "prefer_types": ["x"]},
                 ],
             }
         )
@@ -188,6 +197,7 @@ def test_json_labels_follow_python_numeric_and_id_validation(tmp_path):
     assert main(command) == 0
     report = Report.model_validate_json(output.read_text())
     assert [row.case_id for row in report.rows] == ["0001", 1]
+    assert "min_tier" in report.rows[1].request_evidence
 
 
 def test_invalid_nested_labels_cannot_weaken_a_cli_gate():

@@ -132,6 +132,8 @@ class Dataset:
         pack_column: str | None = None,
         context: Mapping[str, str] | None = None,
         from_system: str | None = None,
+        min_tier: str | None = None,
+        prefer_types: str | None = None,
         tags: Sequence[str] = (),
         evaluators: Iterable[Evaluator] = (),
     ) -> Dataset:
@@ -146,6 +148,8 @@ class Dataset:
             pack_column=pack_column,
             context=context,
             from_system=from_system,
+            min_tier=min_tier,
+            prefer_types=prefer_types,
             tags=tags,
         )
         return cls(cases=cases, pack_id=pack_id, evaluators=evaluators)

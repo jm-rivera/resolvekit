@@ -10,6 +10,8 @@ from resolvekit.core.errors import AmbiguousResolutionError
 from resolvekit.core.model import ReasonCode, ResolutionStatus
 from resolvekit.core.util.lookup_input import coerce_lookup_input
 from resolvekit.evals._execution.collections import (
+    absent_issue,
+    describe,
     gold_entities,
     grade_parse,
     grade_suggest,
@@ -59,6 +61,7 @@ def _observe(resolver: Resolver, case: Case) -> Observation:
             include_entity=projection,
             timeout=case.timeout,
             on_context=effective_context.append,
+            **resolver._match_rules(case.min_tier, case.prefer_types),
         )
     except TypeError:
         # Only a genuine invalid query type may satisfy InvalidInput().
@@ -162,22 +165,16 @@ def _observe_projection(
         )
 
 
-def _describe(value: Resolved | None) -> str:
-    return f"{value.pack_id}:{value.entity_id}" if value else "unqualified entity"
-
-
 def _grade(  # noqa: PLR0911
     expected: Expectation, observed: Observation, projection: str | None
 ) -> tuple[bool | None, str]:
     if expected.kind != observed.status.value:
         received = (
-            _describe(observed.identity)
+            describe(observed.identity)
             if observed.status is Status.RESOLVED
             else observed.status.value
         )
-        wanted = (
-            _describe(expected) if isinstance(expected, Resolved) else expected.kind
-        )
+        wanted = describe(expected) if isinstance(expected, Resolved) else expected.kind
         return False, f"expected {wanted}. Observed {received}"
     if isinstance(expected, Resolved):
         if observed.identity is None:
@@ -185,7 +182,7 @@ def _grade(  # noqa: PLR0911
         if expected != observed.identity:
             return (
                 False,
-                f"expected {_describe(expected)}. Observed {_describe(observed.identity)}",
+                f"expected {describe(expected)}. Observed {describe(observed.identity)}",
             )
     if isinstance(expected, Ambiguous):
         missing = set(expected.includes).difference(observed.candidates)
@@ -197,7 +194,7 @@ def _grade(  # noqa: PLR0911
                 )
             return (
                 False,
-                f"expected ambiguity including {', '.join(sorted(map(_describe, missing)))}. Required candidates were absent",
+                f"expected ambiguity including {', '.join(sorted(map(describe, missing)))}. Required candidates were absent",
             )
     if projection is not None:
         if observed.projection_evidence is None:
@@ -267,11 +264,9 @@ def evaluate_case(
     for item in gold_entities(expected):
         try:
             if not entity_exists(item):
-                issues.append(
-                    f"gold entity {_describe(item)} is absent from the catalogue"
-                )
+                issues.append(absent_issue(item))
         except Exception:
-            issues.append(f"could not verify gold entity {_describe(item)}")
+            issues.append(f"could not verify gold entity {describe(item)}")
     passed, reason = grade_observation(expected, observed, case._projection)
     if passed is None and reason not in issues:
         reasons = f" ({', '.join(observed.reasons)})" if observed.reasons else ""

@@ -50,6 +50,31 @@ def test_frame_backends_freeze_eager_labels_in_row_order():
         ingest(polars_frame.lazy())
 
 
+@pytest.mark.parametrize("backend", ["pandas", "polars"])
+def test_frame_columns_supply_match_rules(backend):
+    frames = pytest.importorskip(backend)
+    frame = frames.DataFrame(
+        {
+            "id": ["a", "b"],
+            "query": ["x", "y"],
+            "target": ["company/01", "company/01"],
+            "tier": ["exact", None],
+            "types": [["fund", "company"], None],
+        }
+    )
+    ruled, unruled = Dataset.from_dataframe(
+        frame,
+        id="id",
+        input="query",
+        expected="target",
+        pack_id="custom",
+        min_tier="tier",
+        prefer_types="types",
+    ).cases
+    assert (ruled.min_tier, ruled.prefer_types) == ("exact", ("company", "fund"))
+    assert (unruled.min_tier, unruled.prefer_types) == (None, None)
+
+
 def test_frame_labels_reject_duplicate_keys_and_missing_gold():
     pd = pytest.importorskip("pandas")
     frame = pd.DataFrame(

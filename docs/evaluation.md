@@ -26,13 +26,19 @@ report.assert_passed()
 value alongside a raw decision, set `Case(to="reg", expected_projection="777")`.
 Omit `to` to check a resolver's configured default projection.
 
+`Case` also takes `min_tier` and `prefer_types`, with the same values as
+`Resolver.resolve`, so that a case runs as your pipeline does. They are saved
+in reports, and two reports are comparable only if their cases set the same
+rules. `ParseCase` and `SuggestCase` do not accept them.
+
 For eager pandas or Polars labels, use `Dataset.from_dataframe` with the names
 of the `id`, `input` and `expected` columns. An optional `status` column supports
 `resolved`, `ambiguous`, `no_match`, `invalid_input` and `blocked`. For
 ambiguous rows, leave the target empty to check the status alone or supply a
 list of qualified identity structs with `pack_id` and `entity_id` keys. Use
 `pack_id` for one literal pack or `pack_column` for per-row packs. Column names
-mapped through `context` or `from_system` affect the request. Columns listed
+mapped through `context`, `from_system`, `min_tier` or `prefer_types` affect the
+request. A `prefer_types` cell holds one type or a list of types. Columns listed
 under `tags` are available as independent comparison slices.
 
 Compare both arms on the same labels and rules.
@@ -46,7 +52,9 @@ comparison.candidate.assert_passed()
 
 The regression gate requires a baseline success and protects every previously
 passing case. A separate assertion requires all candidate cases to pass.
-Both gates require verified provenance and complete observations. Report
+Both gates require verified provenance and complete observations.
+`matched_quality` is the share of resolved cases whose entity is the expected
+one. A wrong projection or a failed evaluator does not change it. Report
 summaries omit original queries, identities and exception details.
 `to_pandas()`, `to_polars()` and `to_json(full=True)` export local row evidence.
 
@@ -73,7 +81,10 @@ parser matches each label to at most one observation by offsets and qualified
 identity. A span without an identity explicitly expects an emitted NIL
 (`no_match`) span. Use `nil="ignore"` to omit NIL and ambiguous spans from both
 detection and linking measurement. The report exposes micro-averaged detection and linking
-precision, recall and F1, with counts for each denominator.
+precision, recall and F1, with counts for each denominator. An expected entity
+that the catalogue lacks counts as a miss in parse and suggestion metrics, and
+the report's gates still name it. Cases with incomplete evidence are left out
+of these metrics.
 
 ```python
 from resolvekit.evals import Dataset, ParseCase, Resolved, Span, SuggestCase
@@ -129,7 +140,8 @@ A dataset JSON file lists cases, with an optional dataset-wide `pack_id`.
 A scalar case requires `input` and `expected`. Use a canonical ID string or an
 object such as `{"kind": "no_match"}` for `expected`. Parse and suggestion rows
 set `operation` to `"parse"` or `"suggest"` and supply a list of expected spans
-or qualified identities.
+or qualified identities. A scalar row can set `min_tier` and `prefer_types`,
+for example `"prefer_types": ["org.development_finance_provider"]`.
 
 ```bash
 python -m resolvekit.evals run labels.json --bundle ./candidate --output candidate.json

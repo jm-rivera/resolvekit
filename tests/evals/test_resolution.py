@@ -17,10 +17,12 @@ from resolvekit.evals import (
     IncompleteEvidenceError,
     InvalidInput,
     NoMatch,
+    ParseCase,
     QualityError,
     Report,
     Resolved,
     Status,
+    SuggestCase,
 )
 from tests.evals.conftest import companies
 
@@ -90,6 +92,64 @@ def test_projected_default_and_raw_status_from_one_execution():
     assert report.rows[0].observed.identity == Resolved(
         pack_id="custom", entity_id="company/A17"
     )
+
+
+def test_matched_quality_judges_the_entity_alone():
+    checks = Dataset(
+        pack_id="custom",
+        cases=[Case("Aster Boats", expected="company/A17", expected_projection="x")],
+    )
+    with companies(default_to="reg") as resolver:
+        comparison = checks.compare(baseline=resolver, candidate=resolver)
+    metrics = comparison.candidate.metrics
+    assert (metrics.correct, metrics.false_assignments) == (0, 0)
+    assert metrics.matched_quality == 1
+    assert comparison.metrics.baseline_matched_quality == 1
+    assert comparison.metrics.candidate_matched_quality == 1
+
+
+def test_match_rules_reach_the_call_and_the_contract():
+    twins = [
+        {"key": "A", "name": "Twin", "kind": "company"},
+        {"key": "B", "name": "Twin", "kind": "fund"},
+    ]
+    typo = Case("Astar Marine", expected=NoMatch(), min_tier="exact")
+    tie = Case("Twin", expected="company/B", prefer_types=["fund"])
+    with companies() as resolver:
+        report = Dataset(cases=[typo]).evaluate(resolver)
+    with Resolver.from_records(
+        twins,
+        id="key",
+        name="name",
+        entity_type="kind",
+        namespace="company",
+        cache=False,
+        warm=False,
+    ) as resolver:
+        tied = Dataset(pack_id="custom", cases=[tie]).evaluate(resolver)
+    report.assert_passed()
+    tied.assert_passed()
+    assert Report.model_validate_json(tied.to_json(full=True)) == tied
+
+    plain = Case("Astar Marine", expected=NoMatch())
+    assert plain.id != typo.id
+    unruled = Dataset(cases=[Case("x", expected=NoMatch(), id="a")])
+    ruled = Dataset(cases=[Case("x", expected=NoMatch(), id="a", min_tier="fts")])
+    assert unruled.contract.options != ruled.contract.options
+    assert Case("x", expected=NoMatch(), prefer_types="fund").id == (
+        Case("x", expected=NoMatch(), prefer_types=["fund"]).id
+    )
+
+    with pytest.raises(ValueError, match="min_tier"):
+        Case("x", expected=NoMatch(), min_tier="fuzzy")
+    with pytest.raises(ValueError, match="prefer_types"):
+        Case("x", expected=NoMatch(), prefer_types=[])
+    with pytest.raises(TypeError, match="prefer_types"):
+        Case("x", expected=NoMatch(), prefer_types=3)
+    with pytest.raises(TypeError, match="min_tier"):
+        ParseCase("x", expected=[], min_tier="exact")
+    with pytest.raises(TypeError, match="prefer_types"):
+        SuggestCase("x", expected=[], prefer_types="fund")
 
 
 def test_no_match_discriminates_sentinel_and_invalid_inputs():
