@@ -424,14 +424,16 @@ entity.to("name:fr")                  # "Allemagne"  (entity-level)
 ```
 
 When an entity lacks the requested language variant, these surfaces return
-`None` (a quiet miss). To provide a fallback, use `default_to=` or `rk.to()`
-with a chain — per-call `to=` accepts only a single target:
+`None` (a quiet miss). To provide a fallback, pass a list of names to `to=`,
+`default_to=` or `rk.to()`. `resolve()` and `bulk()` accept the list:
 
 ```python
 # French name if available, canonical English otherwise
 resolver = rk.Resolver.auto(default_to=["name:fr", "name"])
 resolver.resolve("Germany")  # "Allemagne"  (French name present)
 resolver.resolve("ASEAN")    # "Association of Southeast Asian Nations"  (no French name — falls back)
+
+rk.resolve("Germany", to=["name:fr", "name"])  # "Allemagne"  (per-call)
 ```
 
 ## As of v0.1

@@ -17,7 +17,8 @@ from pathlib import Path
 
 import pytest
 
-from resolvekit import OutputMissingError, Resolver
+import resolvekit as rk
+from resolvekit import Crosswalk, OutputMissingError, Resolver
 from resolvekit.core.api.output_view import OutputView
 from resolvekit.core.model import ResolutionResult
 from resolvekit.core.model.bulk_result import BulkResult
@@ -113,6 +114,28 @@ def test_bound_bulk_keeps_miss_precedence_and_warning_caller() -> None:
             with pytest.warns(UserWarning, match="column wholly empty") as caught:
                 assert bound.bulk(values=values, on_missing="auto") == [None]
             assert Path(caught[0].filename) == Path(__file__)
+
+
+def test_view_bulk_applies_a_crosswalk(r_geo: Resolver) -> None:
+    crosswalk = Crosswalk.from_dict({"Frogland": "country/FRA"})
+    values = ["Frogland", "Germany"]
+    assert r_geo.to("iso3").bulk(values=values, crosswalk=crosswalk) == ["FRA", "DEU"]
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda r: r.to("iso3", on_missing="nul"),
+        lambda _: Resolver.from_modules(
+            module_ids=["geo.countries"], on_missing="nul", warm=False
+        ),
+        lambda _: rk.configure(on_missing="nul"),
+    ],
+    ids=["to", "constructor", "configure"],
+)
+def test_unknown_on_missing_is_rejected(r_geo: Resolver, call) -> None:
+    with pytest.raises(ValueError, match="on_missing="):
+        call(r_geo)
 
 
 # ---------------------------------------------------------------------------

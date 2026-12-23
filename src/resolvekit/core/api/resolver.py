@@ -59,6 +59,7 @@ from resolvekit.core.api.output_spec import (
     OutputSpec,
     _Unset,
     apply_resolved_output,
+    check_on_missing,
     compile_output_spec,
 )
 from resolvekit.core.api.query.codes import (
@@ -141,7 +142,9 @@ from resolvekit.core.util.normalization import (
 from resolvekit.core.util.sentinel import DEFAULT_BLOCKLIST, SentinelBlocklist
 
 type _OmittedResolveTarget = _Unset | EllipsisType
-type _ResolveTarget = str | type[EntityRecord] | None | _OmittedResolveTarget
+type _ResolveTarget = (
+    str | list[str] | type[EntityRecord] | None | _OmittedResolveTarget
+)
 type _TextTarget = Literal["iso3", "iso2", "numeric", "name", "flag", "continent"]
 type _StringTargetResult = str | int | float | bool | list[str] | None
 type _ResolveValue = ResolutionResult | EntityRecord | _StringTargetResult
@@ -386,6 +389,7 @@ class Resolver:
                 build.  Pass ``False`` to restore the previous fully-lazy
                 behaviour.
         """
+        check_on_missing(on_missing)
         self._runner = runner
         self._normalizer = normalizer or TextNormalizer()
         self._directories: list[SharedDirectory] = []
@@ -2197,6 +2201,21 @@ class Resolver:
         min_tier: MinTier | None = None,
         prefer_types: str | Collection[str] | None = None,
     ) -> _StringTargetResult: ...
+    @overload
+    def resolve(
+        self,
+        text: _LookupText,
+        *,
+        to: list[str],
+        as_result: bool = False,
+        domain: str | list[str] | None = None,
+        context: ResolutionContext | dict[str, Any] | None = None,
+        from_system: str | None = None,
+        include_entity: bool = False,
+        timeout: float | None = None,
+        min_tier: MinTier | None = None,
+        prefer_types: str | Collection[str] | None = None,
+    ) -> str | None: ...
     def resolve(
         self,
         text: object,
@@ -2228,7 +2247,10 @@ class Resolver:
                 A code-system name (``"iso3"``, ``"dcid"``) returns the matching
                 code string.  An attribute name (``"continent"``, ``"name"``,
                 ``"flag"``) returns that attribute.  ``EntityRecord`` returns the
-                full entity record.
+                full entity record.  A list of names (``["iso3", "name"]``) is a
+                fallback chain: the first name the entity has a value for wins,
+                and the call returns that one string.  A chain takes the same
+                names as :meth:`to`.
                 IDE-known canonical values: ``"iso3"``, ``"iso2"``, ``"numeric"``,
                 ``"name"``, ``"flag"``, ``"continent"``, ``"aliases"``.
             as_result: Return the full ``ResolutionResult`` even when a default
@@ -2268,6 +2290,7 @@ class Resolver:
             - ``to="aliases"`` → ``list[str] | None``. Other attributes use
               their stored value types.
             - ``to=EntityRecord`` → :class:`EntityRecord` or ``None``.
+            - ``to=[...]`` → ``str | None``.
             - ``text=None`` → :class:`ResolutionResult` even with a pivot.
 
         Raises:
@@ -2278,8 +2301,11 @@ class Resolver:
                 or any other unsupported type.  ``int`` and ``float`` are
                 accepted (coerced); ``None`` is accepted (soft NO_MATCH).
             AmbiguousResolutionError: When pivoting and the result is ambiguous.
+            ResolutionError: When pivoting and the lookup failed, for example by
+                timing out.
             OutputMissingError: When a spec is active and the entity lacks the
-                requested output and ``on_missing="raise"`` (or ``"auto"`` scalar).
+                requested output and ``on_missing="raise"`` (or ``"auto"`` scalar),
+                or when the entity has none of the names in a ``to=`` list.
             RuntimeError: If the resolver has been closed.
         """
         if to is ...:
@@ -2289,7 +2315,15 @@ class Resolver:
 
         if as_result:
             to = None
-        pivoting = to is not None and (to is not UNSET or self._output_spec is not None)
+        chain: OutputSpec | None = None
+        if isinstance(to, list):
+            chain = compile_output_spec(
+                cast("list[str]", to), "auto", known_systems=self.code_systems()
+            )
+            to = UNSET
+        pivoting = to is not None and (
+            to is not UNSET or chain is not None or self._output_spec is not None
+        )
         if to is not UNSET and to is not None:
             validate_pivot_target(to)
         result = self._resolve_input(
@@ -2303,6 +2337,8 @@ class Resolver:
         )
         if from_system is not None and result._explicit_candidates:
             raise code_collision_error(result._explicit_candidates)
+        if chain is not None and text is not None:
+            return cast(_ResolveValue, apply_resolved_output(result, spec=chain))
         return self._resolve_output(result, text=text, to=to)
 
     def _resolve_output(
@@ -2499,9 +2535,10 @@ class Resolver:
                 ``UnknownContextKeyError`` listing the valid keys.
                 context is validated for shape but does not yet affect suggest ranking.
             to: Output code system or name variant for ``display`` (e.g.
-                ``"iso3"``, ``"name"``).  Overrides ``default_to`` for this
-                call.  ``None`` (default) uses ``canonical_name`` as the
-                display value.
+                ``"iso3"``, ``"name"``), or a fallback list.  Overrides
+                ``default_to`` for this call.  ``None`` (default) renders
+                ``display`` with ``default_to``, or with ``canonical_name``
+                when the resolver has no default.
             fuzzy: Fuzzy-matching policy.
                 ``"auto"`` (default) — fuzzy on small non-denylisted tiers
                 (bundled geo tiers ≤20 k names, excl. cities/admin2+).
@@ -2605,14 +2642,17 @@ class Resolver:
             to: Explicit pivot target.  ``UNSET`` (default) activates the
                 resolver's configured ``default_to`` spec when set.  ``None``
                 forces raw :class:`BulkResult` output.  A scalar code/attribute
-                returns native shape directly.
+                returns native shape directly.  A list of names is a fallback
+                chain: each row gets the first value its entity has, in the same
+                shape as a single name.
             on_missing: Miss policy override for the default output spec.
                 ``UNSET`` (default) = defaults to the resolver's configured
                 ``on_missing`` policy.  ``"raise"`` raises
                 :class:`~resolvekit.errors.OutputMissingError` on the first
                 resolved-but-missing entity, aborting the batch.  ``"null"``
                 forces null silently.
-                ``"auto"`` = null for bulk rows.  Only applies on the spec path.
+                ``"auto"`` = null for bulk rows.  Applies to the default output
+                chain and to ``to=``.
             output: ``"series"`` (default), ``"record"``, or ``"frame"``.
                 Ignored when ``to`` is a scalar.
             domain: Optional domain filter.
@@ -2638,7 +2678,7 @@ class Resolver:
                 Neither rule applies to values in the crosswalk.
 
         Returns:
-            Native shape when ``to`` is scalar or a default spec is active with
+            Native shape when ``to`` is given or a default spec is active with
             ``output="series"``; :class:`BulkResult` otherwise.
         """
         return self._bulk_with_spec(
@@ -3017,6 +3057,14 @@ class Resolver:
         """
         with Operation(self):
             from resolvekit.core.api.bulk import _bulk_dispatch
+
+            if isinstance(to, list):
+                spec = compile_output_spec(
+                    to,
+                    "auto" if on_missing is UNSET else on_missing,
+                    known_systems=self.code_systems(),
+                )
+                to = UNSET
 
             effective_on_missing: str
             if spec is not None and on_missing is UNSET:

@@ -10,7 +10,6 @@ The public surface lives at :func:`resolvekit.bulk` (convenience layer) and
 
 from __future__ import annotations
 
-import difflib
 import time
 import warnings
 import weakref
@@ -25,8 +24,9 @@ from resolvekit.core.api.bulk.native import (
 from resolvekit.core.api.output_spec import UNSET as _UNSET
 from resolvekit.core.api.output_spec import (
     OutputSpec,
-    _coerce_on_missing,
+    _invalid_policy,
     apply_output,
+    check_on_missing,
 )
 from resolvekit.core.api.query.codes import select_ambiguous_candidate
 from resolvekit.core.api.query.context import (
@@ -54,19 +54,6 @@ from resolvekit.core.model.entity_attributes import (
 )
 from resolvekit.core.model.result import ReasonCode
 from resolvekit.core.util.lookup_input import coerce_lookup_input
-
-
-def _invalid_policy(name: str, value: str, choices: tuple[str, ...]) -> ValueError:
-    matches = (
-        difflib.get_close_matches(value, choices, n=1, cutoff=0.6)
-        if isinstance(value, str)
-        else []
-    )
-    hint = f"; did you mean {matches[0]!r}?" if matches else ""
-    expected = ", ".join(map(repr, choices))
-    return ValueError(
-        f"{name}={value!r} is not valid; expected one of {expected}{hint}"
-    )
 
 
 def _validate_row_policies(
@@ -581,7 +568,7 @@ def _bulk_dispatch(
         if on_missing != output_spec.on_missing:
             effective_spec = OutputSpec(
                 chain=output_spec.chain,
-                on_missing=_coerce_on_missing(on_missing),
+                on_missing=check_on_missing(on_missing),
             )
         else:
             effective_spec = output_spec

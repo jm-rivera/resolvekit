@@ -56,7 +56,7 @@ def register() -> None:
         def resolve(
             self,
             *,
-            to: str,
+            to: str | list[str],
             domain: str | list[str] | None = None,
             context: ResolutionContext | dict | None = None,
             from_system: str | None = None,
@@ -72,7 +72,8 @@ def register() -> None:
             pivoted values in the same index/name as the original.
 
             Args:
-                to: Target pivot (e.g. ``"iso3"``, ``"flag"``, ``"name"``).
+                to: Target pivot (e.g. ``"iso3"``, ``"flag"``, ``"name"``), or a
+                    fallback list such as ``["iso3", "name"]``.
                 domain: Optional domain filter.
                 context: Resolution hints, as a ``ResolutionContext`` or a plain ``dict``.
                     Dict shorthand keys: ``country`` (ISO alpha-2/alpha-3 or a country
@@ -112,7 +113,7 @@ def register() -> None:
         def bulk(
             self,
             *,
-            to: str | None = None,
+            to: str | list[str] | None = None,
             output: str = "series",
             domain: str | list[str] | None = None,
             context: ResolutionContext | dict | None = None,
@@ -128,7 +129,7 @@ def register() -> None:
             Delegates to :func:`resolvekit.bulk` with ``values=self._series``.
 
             Args:
-                to: Optional pivot target.
+                to: Optional pivot target, or a fallback list.
                 output: ``"series"`` (default), ``"record"`` (Series-of-struct),
                     or ``"frame"`` (DataFrame).  Forwarded straight through to
                     the underlying dispatch.

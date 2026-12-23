@@ -25,6 +25,7 @@ from resolvekit.core.errors import (
     AmbiguousResolutionError,
     OutputMissingError,
     UnknownOutputError,
+    _resolution_error,
 )
 from resolvekit.core.model.entity_attributes import KNOWN_PIVOTS, dispatch_pivot
 from resolvekit.core.model.name_grammar import (
@@ -33,6 +34,7 @@ from resolvekit.core.model.name_grammar import (
     apply_name,
     parse_name_grammar,
 )
+from resolvekit.core.model.result import ResolutionStatus
 
 if TYPE_CHECKING:
     from resolvekit.core.model.entity import EntityRecord
@@ -69,16 +71,29 @@ _ToArg = "str | list[str] | type[EntityRecord] | None | _Unset"
 OnMissing = Literal["raise", "null", "auto"]
 
 
-def _coerce_on_missing(on_missing: str) -> OnMissing:
-    """Narrow an arbitrary miss-policy string to the ``OnMissing`` literal.
+def _invalid_policy(name: str, value: object, choices: tuple[str, ...]) -> ValueError:
+    """Build the error for a value outside a closed set of policy names."""
+    matches = (
+        difflib.get_close_matches(value, choices, n=1, cutoff=0.6)
+        if isinstance(value, str)
+        else []
+    )
+    hint = f"; did you mean {matches[0]!r}?" if matches else ""
+    expected = ", ".join(map(repr, choices))
+    return ValueError(
+        f"{name}={value!r} is not valid; expected one of {expected}{hint}"
+    )
 
-    Unrecognised values fall back to ``"auto"`` (the safe default policy).
-    """
+
+def check_on_missing(on_missing: object) -> OnMissing:
+    """Return *on_missing* as an ``OnMissing`` literal, or raise ``ValueError``."""
     if on_missing == "raise":
         return "raise"
     if on_missing == "null":
         return "null"
-    return "auto"
+    if on_missing == "auto":
+        return "auto"
+    raise _invalid_policy("on_missing", on_missing, ("raise", "null", "auto"))
 
 
 # ---------------------------------------------------------------------------
@@ -138,12 +153,20 @@ def compile_output_spec(
 
     Raises:
         UnknownOutputError: On bad name grammar or unknown code system.
+        TypeError: If a token is not a string.
+        ValueError: If ``output`` is an empty list or ``on_missing`` is not a
+            known policy.
     """
+    policy = check_on_missing(on_missing)
     tokens: list[str] = [output] if isinstance(output, str) else list(output)
     targets: list[OutputTarget] = []
     valid_codes = known_systems | KNOWN_PIVOTS
+    if not tokens:
+        raise ValueError("an output chain needs at least one name; got []")
 
     for raw in tokens:
+        if not isinstance(raw, str):
+            raise TypeError(f"output names must be strings; got {type(raw).__name__!r}")
         if raw == "name" or raw.startswith("name:"):
             targets.append(parse_name_grammar(raw))
         elif raw in KNOWN_PIVOTS:
@@ -161,7 +184,7 @@ def compile_output_spec(
                 raise UnknownOutputError(raw, available, hint=hint)
             targets.append(OutputTarget(raw=raw, kind="code"))
 
-    return OutputSpec(chain=tuple(targets), on_missing=_coerce_on_missing(on_missing))
+    return OutputSpec(chain=tuple(targets), on_missing=policy)
 
 
 # ---------------------------------------------------------------------------
@@ -318,10 +341,13 @@ def apply_resolved_output(
     Raises:
         AmbiguousResolutionError: When the result is ambiguous (regardless of
             which path is active).
+        ResolutionError: When the lookup failed, for example by timing out.
     """
     if not result.is_resolved or result.entity is None:
         if result.is_ambiguous:
             raise AmbiguousResolutionError(candidates=list(result.candidates))
+        if result.status is ResolutionStatus.ERROR:
+            raise _resolution_error(result.query_text or "", result)
         return None
 
     entity = result.entity

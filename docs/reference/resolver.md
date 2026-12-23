@@ -198,7 +198,7 @@ Resolves a single string.
 **Parameters**
 
 - **`text`** (`str`) — The text or code to resolve. Required.
-- **`to`** (`str | type[EntityRecord] | None`, default: `UNSET`) — Controls the return type. `UNSET` (omitted) activates the resolver's configured `default_to` spec when set, or returns a raw `ResolutionResult` when no default is configured. `None` (explicit) always returns a `ResolutionResult`. A code system name (`"iso3"`, `"dcid"`) returns that code string. An attribute name (`"flag"`, `"name"`) returns that attribute. `EntityRecord` returns the full entity object. A per-call `to=` overrides any configured `default_to`.
+- **`to`** (`str | list[str] | type[EntityRecord] | None`, default: `UNSET`) — Controls the return type. `UNSET` (omitted) activates the resolver's configured `default_to` spec when set, or returns a raw `ResolutionResult` when no default is configured. `None` (explicit) always returns a `ResolutionResult`. A code system name (`"iso3"`, `"dcid"`) returns that code string. An attribute name (`"flag"`, `"name"`) returns that attribute. `EntityRecord` returns the full entity object. A list such as `["iso3", "name"]` is a fallback chain: the first value the entity has is returned, and the chain takes the same names as [`to()`](#resolver-to). A per-call `to=` overrides any configured `default_to`.
 - **`as_result`** (`bool`, default: `False`) — Return the full `ResolutionResult` even when a `default_to` is configured — equivalent to `to=None`. Raises `ValueError` when combined with an explicit non-`None` `to=`.
 - **`domain`** (`str | list[str] | None`, default: `None`) — Route to a specific domain (`"geo"`) or list of domains. Requires `routing_mode=RoutingMode.EXPLICIT`; with the default `AUTO` mode, passing `domain=` raises `ValueError`. To scope resolution without EXPLICIT routing, load fewer modules instead (`from_modules` / `auto(domains=...)`).
 - **`context`** (`ResolutionContext | dict | None`, default: `None`) — Resolution hints. Accepts a [`ResolutionContext`](api.md#resolutioncontext) or a plain `dict` with shorthand keys (`country`, `entity_types`, `parent_ids`, `languages`, `attributes`, `as_of`). Unknown dict keys raise `UnknownContextKeyError`. When `as_of` is set, acts as a hard point-in-time filter: entities outside their `[valid_from, valid_until)` window are dropped, and a closed organization found by exact name or explicit code is replaced by its recorded successor.
@@ -215,11 +215,13 @@ Resolves a single string.
 - `to=None` or `as_result=True` → `ResolutionResult`.
 - `to="iso3"` (or any scalar code/attribute) → `str | None`.
 - `to=EntityRecord` → `EntityRecord | None`.
+- `to=[...]` → `str | None`.
 
 **Raises**
 
 - **`AmbiguousResolutionError`** — When `to=` is set and the result is ambiguous.
-- **`OutputMissingError`** — When a `default_to` spec is active and the entity lacks the requested output under `on_missing="raise"` (or `"auto"` for scalar calls).
+- **`OutputMissingError`** — When a `default_to` spec is active and the entity lacks the requested output under `on_missing="raise"` (or `"auto"` for scalar calls), or when the entity has none of the names in a `to=` list.
+- **`ResolutionError`** — When an output was requested and the lookup failed, for example by exceeding `timeout`. With `to=None` the result has status `error` instead.
 - **`UnknownCodeSystemError`** — When `to=` names a code system or attribute that no loaded pack carries.
 - **`ValueError`** — When `as_result=True` is combined with an explicit `to=`, when `timeout <= 0`, or when `min_tier` is not a known tier.
 - **`RuntimeError`** — When the resolver has been closed.
@@ -322,8 +324,8 @@ Resolves a collection of values.
 **Parameters**
 
 - **`values`** — Input collection: `pd.Series`, `pl.Series`, `numpy.ndarray`, `list`, or `tuple`. Required.
-- **`to`** — Explicit pivot target. `UNSET` (omitted) activates the resolver's configured `default_to` spec when set. `None` forces a raw `BulkResult`. A scalar code or attribute name returns the native shape directly.
-- **`on_missing`** (`"raise" | "null" | "auto" | UNSET`, default: `UNSET`) — Miss policy override for the output spec. `UNSET` inherits the spec's configured `on_missing` policy. `"raise"` aborts the batch on the first resolved-but-missing entity; `"null"` returns `None` per row silently; `"auto"` returns `None` with a `UserWarning`. Only relevant on the spec path.
+- **`to`** — Explicit pivot target. `UNSET` (omitted) activates the resolver's configured `default_to` spec when set. `None` forces a raw `BulkResult`. A scalar code or attribute name returns the native shape directly, and so does a list of names, which is a fallback chain.
+- **`on_missing`** (`"raise" | "null" | "auto" | UNSET`, default: `UNSET`) — Miss policy override for the output spec. `UNSET` inherits the spec's configured `on_missing` policy. `"raise"` aborts the batch on the first resolved-but-missing entity; `"null"` returns `None` per row silently; `"auto"` returns `None` with a `UserWarning`. Applies to the default output chain and to `to=`.
 - **`output`** (`"series" | "record" | "frame"`, default: `"series"`) — Output shape when `to=None`. Ignored when `to=` is a scalar.
 - **`domain`** — Optional domain filter.
 - **`context`** (`ResolutionContext | dict | None`) — Resolution hints, broadcast to every row. Dict shorthand keys: `country` (ISO alpha-2/alpha-3 or a country name), `entity_types`, `parent_ids`, `languages`, `attributes`, `as_of`. Dict values may be a `pd.Series` or `pl.Series` for per-row context. Unknown keys raise `UnknownContextKeyError`.
@@ -333,7 +335,7 @@ Resolves a collection of values.
 - **`on_ambiguous`** (`"null" | "raise" | "best"`, default: `"null"`) — What to do on ambiguous inputs. `"best"` requires a ranked candidate and raises for an unranked exact-code tie. `BulkResult.source` retains the raw ambiguity for review.
 - **`min_tier`**, **`prefer_types`** — Same as `resolve()`, applied to every row before `on_ambiguous`. A row below `min_tier` follows `not_found`. Entries in `crosswalk` are not checked.
 
-**Returns** — Native shape (e.g. `pd.Series`) when `to=` is scalar or a `default_to` spec is active; `BulkResult` otherwise.
+**Returns** — Native shape (e.g. `pd.Series`) when `to=` is given or a `default_to` spec is active; `BulkResult` otherwise.
 
 Identical inputs are deduplicated automatically — each unique value is resolved once.
 
@@ -413,7 +415,7 @@ Returns a ranked typeahead suggestion list for `prefix`. Built for per-keystroke
 - **`domain`** (`str | list[str] | None`, default: `None`) — Pack filter by simple domain name (`"geo"`, `"org"`). A dotted value like `"geo.country"` raises `ValueError` — pass it via `entity_type=` instead.
 - **`entity_type`** (`str | list[str] | None`, default: `None`) — Entity-type prefix filter (`"geo.country"`, `["geo.country", "geo.region"]`).
 - **`context`** (`ResolutionContext | None`, default: `None`) — Accepted but ignored in this cut; reserved for future caller hints.
-- **`to`** (`str | list[str] | None`, default: `None`) — Output code system or name variant for the `display` field, same grammar as `resolve(to=...)` and [`Resolver.to()`](#resolver-to) (`"iso3"`, `"name:fr"`). Overrides any configured `default_to` for this call. `None` renders `display` from the `canonical_name`. Output misses are coerced to `None` (`on_missing="null"`) and never raised, even on a resolver built with `on_missing="raise"`.
+- **`to`** (`str | list[str] | None`, default: `None`) — Output code system or name variant for the `display` field, same grammar as `resolve(to=...)` and [`Resolver.to()`](#resolver-to) (`"iso3"`, `"name:fr"`). Overrides any configured `default_to` for this call. `None` renders `display` with `default_to`, or from the `canonical_name` when the resolver has none. Output misses are coerced to `None` (`on_missing="null"`) and never raised, even on a resolver built with `on_missing="raise"`.
 - **`fuzzy`** (`"auto" | "always" | "never"`, default: `"auto"`) — Fuzzy-matching policy. `"auto"` runs fuzzy on tiers with at most 25,000 eligible names, excluding the denylisted `geo.city` and `geo.admin2`–`geo.admin5` (those still get exact/prefix matching). `"always"` forces fuzzy regardless of the gate. `"never"` does prefix/infix only.
 - **`timeout`** (`float | None`, default: `None`) — Per-call time budget in seconds. Exceeding it returns partial results rather than raising, and `0` returns `[]`. `None` = the resolver's `default_timeout`, if set. Negative, infinite and NaN values raise `ValueError`.
 

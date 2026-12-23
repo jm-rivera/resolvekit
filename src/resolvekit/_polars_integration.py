@@ -59,7 +59,7 @@ def register() -> None:
         def resolve(
             self,
             *,
-            to: str,
+            to: str | list[str],
             domain: str | list[str] | None = None,
             context: ResolutionContext | dict | None = None,
             from_system: str | None = None,
@@ -76,7 +76,8 @@ def register() -> None:
             ``rk.bulk(values=series, to=to)`` directly.
 
             Args:
-                to: Target pivot (e.g. ``"iso3"``, ``"flag"``, ``"name"``).
+                to: Target pivot (e.g. ``"iso3"``, ``"flag"``, ``"name"``), or a
+                    fallback list such as ``["iso3", "name"]``.
                 domain: Optional domain filter.
                 context: Resolution hints, as a ``ResolutionContext`` or a plain ``dict``.
                     Dict shorthand keys: ``country`` (ISO alpha-2/alpha-3 or a country
@@ -115,6 +116,7 @@ def register() -> None:
                 _to_plain_list,
             )
             from resolvekit.core.api.bulk.rows import _validate_row_policies
+            from resolvekit.core.api.output_spec import compile_output_spec
             from resolvekit.core.api.query.context import _validate_context_keys
             from resolvekit.core.api.query.match_policy import match_policy_options
 
@@ -122,7 +124,13 @@ def register() -> None:
             _validate_row_policies(on_error=on_error, on_ambiguous=on_ambiguous)
             match_policy_options(min_tier, prefer_types)
             resolver = _get_default()
-            validate_scalar_pivot(to, available_code_systems=resolver.code_systems())
+            if isinstance(to, list):
+                to = list(to)
+                compile_output_spec(to, "auto", known_systems=resolver.code_systems())
+            else:
+                validate_scalar_pivot(
+                    to, available_code_systems=resolver.code_systems()
+                )
             domains = list(domain) if isinstance(domain, list) else domain
             resolver._validate_lookup_options(domains, from_system)
 

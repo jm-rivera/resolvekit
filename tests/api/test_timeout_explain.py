@@ -5,7 +5,7 @@ import types
 
 import pytest
 
-from resolvekit import Resolver
+from resolvekit import ResolutionError, Resolver
 from resolvekit.core.api import resolver as resolver_module
 from resolvekit.core.model import ReasonCode, ResolutionStatus
 
@@ -78,3 +78,18 @@ def test_hydration_timeout_result_explains(resolver, monkeypatch):
     assert result.reasons == (ReasonCode.TIMEOUT,)
     assert _decision(card) == _decision(result)
     assert card.primary_source == "timeout"
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda r: r.resolve("France", to="iso3", timeout=1e-12),
+        lambda r: r.resolve("France", to=["iso3", "name"], timeout=1e-12),
+        lambda r: r.to("iso3").resolve("France", timeout=1e-12),
+    ],
+    ids=["to", "chain", "view"],
+)
+def test_a_timed_out_projection_raises_as_resolve_id_does(resolver, call):
+    with pytest.raises(ResolutionError) as raised:
+        call(resolver)
+    assert raised.value.status is ResolutionStatus.ERROR

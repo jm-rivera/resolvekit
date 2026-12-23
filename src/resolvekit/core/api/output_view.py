@@ -16,6 +16,7 @@ from resolvekit.core.api.query.match_policy import MinTier
 from resolvekit.core.api.query.operation import Operation
 from resolvekit.core.api.resolver import Resolver
 from resolvekit.core.model import ResolutionContext, ResolutionResult
+from resolvekit.core.model.crosswalk import Crosswalk
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,6 +105,10 @@ class OutputView:
         Returns:
             The configured output value (``str | None``), or a
             :class:`ResolutionResult` when ``as_result=True``.
+
+        Raises:
+            ResolutionError: When the lookup failed, for example by timing out,
+                and ``as_result`` is false.
         """
         return self._resolver._resolve_with_spec(
             text,
@@ -173,6 +178,7 @@ class OutputView:
         not_found: str = "null",
         on_error: str = "raise",
         on_ambiguous: str = "null",
+        crosswalk: Crosswalk | None = None,
         min_tier: MinTier | None = None,
         prefer_types: str | Collection[str] | None = None,
     ) -> Any:
@@ -190,6 +196,8 @@ class OutputView:
             not_found: How to handle unresolved inputs.
             on_error: How to handle pipeline errors.
             on_ambiguous: How to handle ambiguous inputs.
+            crosswalk: Reviewed mappings that bypass resolution. See
+                :meth:`Resolver.bulk`.
             min_tier: Weakest kind of match to accept. See :meth:`Resolver.bulk`.
             prefer_types: Entity types that break a tie. See :meth:`Resolver.bulk`.
 
@@ -208,6 +216,7 @@ class OutputView:
             not_found=not_found,
             on_error=on_error,
             on_ambiguous=on_ambiguous,
+            crosswalk=crosswalk,
             min_tier=min_tier,
             prefer_types=prefer_types,
         )
