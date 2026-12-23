@@ -1,0 +1,113 @@
+# Contributing
+
+Issues and pull requests are welcome. Open an issue before starting a large change. Report security problems through the [security policy](.github/SECURITY.md).
+
+## Set up
+
+You need [uv](https://docs.astral.sh/uv/) and Python 3.12 or later.
+
+```bash
+uv sync --all-groups --all-extras
+uv run pre-commit install
+```
+
+## Design principles
+
+| Principle | Consequence |
+| --- | --- |
+| One representation per concept | Each behaviour is configured in one way. There are no parallel string, boolean and object forms. |
+| Defaults are ordinary compositions | Users can inspect, change and extend the defaults, because they are built from public parts. |
+| Composition over configuration | Behaviour lives in small objects that can be understood and combined separately. New behaviour is a new object before it is a new option. |
+| Progressive disclosure | Common tasks need no setup. Advanced use adds more objects to the same model. |
+| Built-ins use the extension interface | Custom components can do what built-in ones do, in every domain. |
+| Explicit ownership | Capabilities describe behaviour. The resolver owns connections, caches and files, and the caller that opens a resolver closes it. |
+| Compile once | Options are validated and compiled when the resolver opens. Queries do not read configuration. |
+| Inspectable behaviour | The profile shows every setting in effect, and `result.explain()` shows why a name matched. |
+| Comparable behaviour | Any two resolvers can be compared on the same cases with `resolvekit.evals`. |
+
+Existing code does not meet all of these. New code should.
+
+### Matching
+
+- Return no match when the evidence is weak, and include the closest candidates in the result.
+- Score inexact matches below exact ones, and label spelling corrections.
+- Describe `confidence` as a score. It has not been validated as a probability.
+- Test every matching change on names that should match and names that should not.
+
+### Implementation
+
+- Remove a feature only if it duplicates another or gives wrong results.
+- Leave out checks for errors that Python or Pydantic already reports clearly.
+- Add an extension point only for a specific use case.
+- Avoid registration calls, `hasattr` checks, and logic that depends on parts of a string name.
+- Fix the cause of a bug, including when that means changing the design.
+- Look in `core/util/` and `shared/` before writing a helper.
+
+## Code style
+
+Ruff handles formatting, import order and older syntax. These rules cover the rest.
+
+- Write functions by default. Use a class for state, a lifecycle or interchangeable implementations.
+- Prefer composition to inheritance, and `Protocol` to abstract base classes that share no code.
+- Keep file, network and database access out of the matching logic.
+- Make arguments keyword-only after the first one or two. Do not accept `**kwargs` in public functions.
+- Add types to every public signature. Avoid `Any` and `cast` there.
+- Use Pydantic for data that is saved or loaded, and dataclasses for internal data.
+- Let exceptions propagate unless you can add information. Catch specific exceptions.
+- Return early instead of nesting.
+- Write Google-style docstrings for public names.
+- Give the reason next to every `# noqa` and `# type: ignore`.
+- Delete unused code. Do not comment it out.
+
+## Layout
+
+The package is `src/resolvekit/`. Imports under `if TYPE_CHECKING:` are exempt from the import rules below.
+
+| Part | Holds | Must not |
+| --- | --- | --- |
+| `__init__.py`, `_convenience.py`, dataframe accessors | module-level functions over the default resolver | decide a match |
+| `evals/` | labelled cases, reports and release checks | be imported by the rest of the package |
+| `core/api/` | `Resolver`, opening data, bulk, review and output | hold the rules of one domain |
+| `capabilities/` | matching declarations and their compiled plan | open data |
+| `packs/` | the rules for one domain (`geo`, `org`, `custom`) | import another pack or `core/api/` |
+| `shared/` | stages and builders used by several packs | import a pack |
+| `core/engine/` | the pipeline, merging across domains and the decision | import a pack or `core/api/` |
+| `core/store/` | reading entities from SQLite | score or decide |
+| `core/model/` | results, entities, evidence and crosswalks | query a store |
+| `calibration/` | fitting and applying the curves behind scores | import `core/api/` |
+| `builder/` | tools that build the data packs | be imported by any other part |
+
+## Data
+
+Packs in `src/resolvekit/_data/` are generated. To change one, edit the source data or the build script, rebuild, and run `scripts.release.verify_bundled_data`. Cite the source of each new code, name or relation next to it.
+
+Data releases are separate from package releases, and each package version downloads the data release it is pinned to. Do not rename or change published assets. Released versions must be able to read the metadata. The steps are in [data-releases.md](data-releases.md).
+
+## Before you open a pull request
+
+```bash
+uv run ruff format --check .
+uv run ruff check .
+uv run ty check
+uv run pytest -n auto --benchmark-disable
+```
+
+For changes to matching, scoring, parsing, suggestions or data, also run:
+
+```bash
+uv run python -m benchmarks.parse
+uv run python -m scripts.benchmark.check_parse_eval_gate
+uv run python -m scripts.benchmark.check_autocomplete_eval_gate
+uv run python -m scripts.release.verify_bundled_data
+```
+
+A pull request needs:
+
+- one change, with a title in [Conventional Commits](https://www.conventionalcommits.org/) form, such as `fix(parse): keep offsets in accented text`
+- a test for new behaviour, and for a bug fix a test that fails without it
+- updated docs, and a `CHANGELOG.md` entry if the change affects users
+- for a matching change, the number of names gained and lost, with examples
+
+## Changing the public API
+
+Before 1.0, public names can be removed or renamed without a deprecation period. Add a changelog entry and an error that names the replacement. Before adding a public name, check that no existing one covers the need.
