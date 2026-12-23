@@ -1,7 +1,9 @@
 """One provider code or DCID on two records still names one entity."""
 
 from collections.abc import Iterator
+from datetime import date
 from pathlib import Path
+from typing import TYPE_CHECKING, cast
 
 import pytest
 import yaml
@@ -12,9 +14,13 @@ from resolvekit.builder.oecd_curation import _CURATION_YAML
 from resolvekit.core.linking.record_links import (
     SHARES_CODE_PREFIX,
     drop_shared_codes,
+    follow_successors,
     shares_code_relation,
 )
 from resolvekit.core.model import EntityRecord, RelationRecord
+
+if TYPE_CHECKING:
+    from resolvekit.core.store import EntityStore
 
 _DATA = Path(resolvekit.builder.__file__).parent / "data"
 CROSSWALK = {
@@ -193,3 +199,41 @@ def test_shared_codes_point_to_a_record_with_that_code(auto: Resolver) -> None:
                     assert owner is not None
                     assert entity is not None
                     assert owner.code(system) == entity.code(system)
+
+
+def test_records_that_point_at_each_other_keep_the_code() -> None:
+    records = {"a": _record("a", dcid="b"), "b": _record("b", dcid="a")}
+    assert drop_shared_codes("dcid", ["a", "b"], records) == ["a", "b"]
+    assert drop_shared_codes("dcid", ["a"], {"a": _record("a", dcid="a")}) == ["a"]
+
+
+def test_code_the_caller_adds_matches_as_bare_text() -> None:
+    """UNDP shares its own provider code, but this one is the caller's."""
+    with (
+        Resolver.auto(domains=["org"], warm=False) as base,
+        base.augment(
+            [{"dcid": "UNDP", "oecd:provider": "77123"}],
+            link_on=["dcid"],
+            add_codes=["oecd:provider"],
+            cache=False,
+            on_miss="error",
+        ) as own,
+    ):
+        assert own.resolve_id("77123") == "UNDP"
+
+
+def test_successor_that_is_not_loaded_is_not_returned() -> None:
+    closed = _record("closed").model_copy(
+        update={
+            "valid_until": date(2020, 1, 1),
+            "relations": [RelationRecord(relation_type="succeeded_by", target_id="x")],
+        }
+    )
+
+    class Store:
+        def get_entity(self, entity_id: str) -> EntityRecord | None:
+            return closed if entity_id == "closed" else None
+
+    store = cast("EntityStore", Store())
+    found = follow_successors(["closed"], store=store, as_of=date(2021, 1, 1))
+    assert found == ["closed"]

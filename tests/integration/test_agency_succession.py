@@ -126,3 +126,31 @@ def test_ifu_is_never_the_international_finance_corporation(mode: RoutingMode) -
 
 def test_ifc_still_resolves(auto: Resolver) -> None:
     assert auto.resolve_id("IFC") == IFC
+
+
+def test_three_letters_find_the_named_donors_agency(auto: Resolver) -> None:
+    for context in ({"country": "ARE"}, {"parent_ids": ["country/ARE"]}):
+        assert auto.resolve_id("EAU", context=context) == "org/oecd:agency:ARE:22"
+
+
+def test_another_donors_abbreviation_does_not_win(auto: Resolver) -> None:
+    """MIN abbreviates an Austrian agency and is part of a German one's name."""
+    assert auto.resolve_id("MIN", context={"country": "DEU"}) is None
+
+
+@pytest.mark.parametrize("name", ["INV Holdings", "MIN Group"])
+def test_three_letters_still_find_the_callers_own_organization(name: str) -> None:
+    with (
+        Resolver.auto(domains=["org"], warm=False) as base,
+        base.augment(
+            [{"name": name}],
+            link_on=["name"],
+            on_miss="mint",
+            namespace="mine",
+            cache=False,
+        ) as own,
+    ):
+        expected = own.resolve_id(name)
+        assert expected is not None
+        found = own.resolve(name[:3], as_result=True)
+        assert expected in {found.entity_id, *(c.entity_id for c in found.candidates)}

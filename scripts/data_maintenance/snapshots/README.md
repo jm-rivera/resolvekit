@@ -164,7 +164,7 @@ Republic of the Congo to the packaged countries, regions, governments and
 providers. The sources are in the comments of the YAML file. On 22 December
 2026 it added:
 
-- `oecd:provider` codes for 28 organization records and for EU Institutions.
+- `oecd:provider` codes for 32 organization records and for EU Institutions.
 - The names and the DCID of a duplicate record on the record that replaces it.
 - The former names IFU and CDC Group, and the closing date of OPIC with its
   successor.

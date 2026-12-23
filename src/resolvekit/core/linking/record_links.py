@@ -42,13 +42,17 @@ def shared_code_owner(entity: EntityRecord | None, system: str) -> str | None:
 def drop_shared_codes(
     system: str, entity_ids: Iterable[str], entities: Mapping[str, EntityRecord]
 ) -> list[str]:
-    """Drop records whose code belongs to another of the matched records."""
+    """Drop records whose code belongs to another of the matched records.
+
+    Records that point at each other all stay, since none of them is the owner.
+    """
     matched = list(entity_ids)
-    return [
+    kept = [
         entity_id
         for entity_id in matched
         if shared_code_owner(entities.get(entity_id), system) not in matched
     ]
+    return kept or matched
 
 
 def follow_successors(
@@ -56,8 +60,8 @@ def follow_successors(
 ) -> list[str]:
     """Replace each record that had closed by *as_of* with its successor.
 
-    Without a date nothing changes. A closed record with no successor stays, and
-    the temporal constraint drops it later.
+    Without a date nothing changes. A closed record stays when no successor is
+    recorded or loaded, and the temporal constraint drops it later.
     """
     matched = list(entity_ids)
     if as_of is None:
@@ -78,7 +82,7 @@ def _in_force(entity_id: str, store: EntityStore, as_of: date) -> str:
             (r.target_id for r in entity.relations if r.relation_type == SUCCEEDED_BY),
             None,
         )
-        if successor is None:
+        if successor is None or store.get_entity(successor) is None:
             break
         entity_id = successor
     return entity_id

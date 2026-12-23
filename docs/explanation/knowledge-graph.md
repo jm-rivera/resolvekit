@@ -106,7 +106,7 @@ r.resolve("OPIC", to="oecd:agency", context={"as_of": "2019-12-19"})   # 'USA:22
 r.resolve("OPIC", to="oecd:agency", context={"as_of": "2019-12-20"})   # 'USA:34'
 ```
 
-A lookup by name or by explicit code (`from_system="oecd:agency"`) follows the edge. OPIC is the only bundled organization with one.
+A lookup by exact name or by explicit code (`from_system="oecd:agency"`) follows the edge. OPIC is the only bundled organization with one.
 
 !!! note
     Coverage is curated for known-clear cases: states that came into existence (South Sudan 2011, Montenegro 2006, Timor-Leste 2002) and states that dissolved (Czechoslovakia, Yugoslavia, Netherlands Antilles). Most entities have no validity window and are always candidates.

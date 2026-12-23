@@ -63,25 +63,13 @@ class OrgExactCodeSource(CandidateSource):
 
         # Catch-all fallback when prioritized lookups miss
         if not evidence:
-            # Bare text matches a code only on the record it belongs to. "807" is
-            # North Macedonia's ISO number and the code UNEP shares with the UN
-            # record, so UNEP matches it only when the caller names the system.
             hits = [
-                (eid, system)
-                for eid, system in ctx.store.lookup_code_any(text)
-                if shared_code_owner(ctx.store.get_entity(eid), system) is None
+                hit
+                for hit in ctx.store.lookup_code_any(text)
+                if _matches_bare_text(*hit, ctx)
             ]
-            user_hits = {
-                (eid, system)
-                for system in {system for _, system in hits} & EXPLICIT_CODE_SYSTEMS
-                for eid in ctx.store.lookup_user_code(system, text)
-            }
             evidence = evidence_from_code_hits(
-                [
-                    hit
-                    for hit in hits
-                    if hit[1] not in EXPLICIT_CODE_SYSTEMS or hit in user_hits
-                ],
+                hits,
                 source_name=self.name,
                 matched_value=ctx.query.raw_text,
                 budget=ctx.budget,
@@ -97,3 +85,19 @@ class OrgExactCodeSource(CandidateSource):
         )
 
         return evidence
+
+
+def _matches_bare_text(entity_id: str, system: str, ctx: GenerationContext) -> bool:
+    """Whether a code may match when the caller does not name its system.
+
+    A shared code matches only on the record it belongs to. "807" is North
+    Macedonia's ISO number and the code UNEP shares with the UN record, so it
+    does not find UNEP. A code the caller added always matches.
+    """
+    shipped_code_matches = (
+        system not in EXPLICIT_CODE_SYSTEMS
+        and shared_code_owner(ctx.store.get_entity(entity_id), system) is None
+    )
+    return shipped_code_matches or entity_id in ctx.store.lookup_user_code(
+        system, ctx.text_norm
+    )
