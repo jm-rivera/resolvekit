@@ -185,7 +185,8 @@ class GroupAPI:
 
         Fires only when result.is_ambiguous, the top 2 candidates contain
         exactly one entity whose type is in its pack's group_entity_types,
-        and that group candidate is at rank 1 or 2.
+        and that group candidate is at rank 1 or 2. A spelling correction that was
+        rejected because the text is too short cannot be promoted.
         """
         if (
             not result.is_ambiguous
@@ -198,6 +199,8 @@ class GroupAPI:
         group_typed: list[CandidateSummary] = []
         for cand in top_two:
             if cand.pack_id is None or cand.entity_type is None:
+                continue
+            if cand.entity_id in result._rejected_ids:
                 continue
             pack_types = self._runner.get_pack_group_types(pack_id=cand.pack_id)
             if cand.entity_type in pack_types:

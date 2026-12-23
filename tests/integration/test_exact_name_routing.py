@@ -291,6 +291,10 @@ def test_confidence_falls_with_every_wrong_letter(
         ("Sri Lnkaa", "country/LKA", False),
         # Text that only lacks letters is accepted at any length.
         ("Taiw", "country/TWN", True),
+        # The closest name is "swe", which hides that "sweden" starts with this.
+        ("Swed", "country/SWE", True),
+        # A missing accent is not a wrong letter: this swaps two of "norvège".
+        ("Norvgee", "country/NOR", True),
         # A code, and full-text search of the typed words, are not corrections.
         ("CU", "country/CUB", True),
         ("the Chad", "country/TCD", True),
@@ -314,17 +318,83 @@ def test_correction_needs_enough_typed_letters(
     assert result.candidates[0].is_spelling_correction
 
 
-def test_rejected_correction_does_not_decide_a_tie(bundled):
-    # "suri" is one letter from "syri", and only lacks letters of "suriname".
-    result = bundled.resolve("Suri", as_result=True)
+@pytest.mark.parametrize(
+    ("text", "accepted", "rejected"),
+    [
+        # Two names of one custom domain: found by full text, and corrected.
+        ("Mali", "Mali Trust", "Mala"),
+        ("Corportaion", "Acme Corporation", "Orion"),
+    ],
+)
+def test_rejected_correction_ties_within_a_domain(text, accepted, rejected):
+    rows = [{"id": name, "name": name} for name in (rejected, accepted)]
+    with Resolver.from_records(rows, name="name", id="id", cache=False) as resolver:
+        result = resolver.resolve(text, as_result=True)
+        best = resolver.resolve_id(text, on_ambiguous="best")
+    assert result.is_ambiguous
+    assert [c.canonical_name for c in result.candidates] == [accepted, rejected]
+    assert best == f"custom/{accepted}"
+
+
+@pytest.mark.parametrize(
+    ("text", "country", "org"),
+    [
+        ("SLEBIEN", "country/SRB", "org/oecd:agency:MEX:5"),
+        ("Berlicn", "country/BLZ", "org/oecd:agency:DEU:90"),
+        ("DAjNIDA", "country/DNK", "org/oecd:agency:DNK:2"),
+    ],
+)
+def test_rejected_correction_ties_across_domains(bundled, text, country, org):
+    result = bundled.resolve(text, as_result=True)
+    assert result.is_ambiguous
+    assert [c.entity_id for c in result.candidates] == [org, country]
+    assert bundled.resolve_id(text, on_ambiguous="best") == org
+
+
+def test_rejected_correction_beats_a_weaker_match_in_another_domain():
+    names = ["Sebien", "Sebien", "Srebiaa"]
+    rows = [{"id": f"mine/{i}", "name": name} for i, name in enumerate(names)]
+    with (
+        Resolver.from_records(
+            rows, domain="org", name="name", id="id", cache=False, warm=False
+        ) as orgs,
+        Resolver.from_datapacks(
+            datapack_paths=[_COUNTRIES, orgs._selection.bases[0].load_path],
+            warm=False,
+        ) as resolver,
+    ):
+        result = resolver.resolve("Slebien", as_result=True)
+        exact = resolver.resolve_id("Srebiaa")
     assert result.status is ResolutionStatus.NO_MATCH
     assert result.reasons == (ReasonCode.WEAK_SPELLING_CORRECTION,)
-    assert {"country/SYR", "country/SUR"} <= {c.entity_id for c in result.candidates}
+    assert result.candidates[0].entity_id == "country/SRB"
+    # An exact name still wins: "srebiaa" is two edits from "serbia".
+    assert exact == "org/mine/2"
 
 
-@pytest.mark.parametrize(("text", "accepted"), [("Acne", False), ("Widgetorn", True)])
+def test_group_preference_does_not_pick_a_rejected_correction(bundled):
+    # A tie of a group with one other candidate goes to the group.
+    result = bundled.resolve("ogp.i.c.", as_result=True)
+    assert result.is_ambiguous
+    assert {"groups/OPEC", "org/oecd:agency:ITA:3"} == {
+        c.entity_id for c in result.candidates
+    }
+
+
+@pytest.mark.parametrize(
+    ("text", "accepted"),
+    [
+        ("Acne", False),
+        ("Widgetorn", True),
+        # Only the accents are missing, apart from the first letter.
+        ("Lodz Works", True),
+        # One wrong letter in six, counting vowel signs as letters.
+        ("भारटीय", True),
+    ],
+)
 def test_custom_correction_needs_enough_typed_letters(text, accepted):
-    rows = [{"id": "1", "name": "Acme"}, {"id": "2", "name": "Widgetron"}]
+    names = ["Acme", "Widgetron", "Łódź Works", "भारतीय"]
+    rows = [{"id": str(i), "name": name} for i, name in enumerate(names)]
     with Resolver.from_records(rows, name="name", id="id", cache=False) as resolver:
         result = resolver.resolve(text, as_result=True)
     assert result.is_resolved is accepted
@@ -340,6 +410,12 @@ def test_no_match_keeps_the_near_miss_of_any_domain(bundled, geo_only, text):
     assert result.status is ResolutionStatus.NO_MATCH
     assert result.reasons == (ReasonCode.WEAK_SPELLING_CORRECTION,)
     assert result.candidates[0].pack_id == "org"
+
+
+def test_no_match_keeps_a_specific_reason(bundled):
+    result = bundled.resolve("Swed", context={"country": "PER"}, as_result=True)
+    assert result.status is ResolutionStatus.NO_MATCH
+    assert result.reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
 
 
 def test_corrected_ambiguous_result_is_fuzzy(bundled):

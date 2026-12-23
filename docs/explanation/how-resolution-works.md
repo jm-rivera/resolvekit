@@ -120,11 +120,13 @@ After scoring, a match must pass three checks:
 
 2. **Gap** — when two or more candidates score above the threshold, they must be separated by a minimum confidence gap for the top one to be declared the winner. If the gap is too small, the result is `ambiguous`.
 
-3. **Typed length** — a match that rests on a spelling correction needs enough typed text. One wrong letter needs at least five letters, and two need at least nine. Swapping two neighbouring letters counts as one. The length is the number of letters in the normalized text, without spaces, digits or punctuation. Text that only lacks letters of the name, such as `"Taiw"`, is accepted at any length. A correction that fails this check gives `no_match` with the reason `weak_spelling_correction`, and stays first in `result.candidates`.
+3. **Typed length** — a match that rests on a spelling correction needs enough typed text. One wrong letter needs at least five letters, and two need at least nine. Swapping two neighbouring letters counts as one, and a missing or extra accent as none. The length is the number of letters in the normalized text, including combining marks such as Hindi vowel signs, without spaces, digits or punctuation. Text that only lacks letters of the corrected name, or is the start of a name, is accepted at any length. `"Taiw"` and `"Swed"` are examples.
+
+A correction that fails the third check is never the answer, but it still competes. If it would have won, the result is `no_match` with the reason `weak_spelling_correction`, and it stays first in `result.candidates`. If it ties with an acceptable candidate, the result is `ambiguous` and lists the acceptable candidate first. This holds within a pack and across packs. An exact match in another pack still wins.
 
 The same checks apply to every pack, including custom data. `snap()` and `suggest()` do not apply the third one, and `parse(correct_spelling=True)` has stricter limits of its own.
 
-When no pack finds a match, the result comes from the pack with the most confident candidate, with that pack's reason.
+When no pack finds a match, the result comes from the pack with the most confident candidate, with that pack's reason. If no candidate has a confidence, a specific reason such as `filtered_by_constraint` comes before `no_candidates`.
 
 The three outcomes map directly to `result.status`:
 

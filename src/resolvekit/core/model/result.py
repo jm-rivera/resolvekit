@@ -303,6 +303,10 @@ class ResolutionResult(BaseModel):
     # reports for. The match yields when another pack resolves the query to it.
     _named_after: str | None = PrivateAttr(default=None)
 
+    # Candidates that are spelling corrections of text that is too short. They
+    # compete, but no tie-break may pick one.
+    _rejected_ids: frozenset[str] = PrivateAttr(default=frozenset())
+
     # Call-owned provenance, attached after decision caching.
     _resolve_domain: tuple[str, ...] | None = PrivateAttr(default=None)
     _resolve_context: ResolutionContext | None = PrivateAttr(default=None)

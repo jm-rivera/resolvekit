@@ -72,6 +72,16 @@ def _is_exact(match: ResolutionResult | CandidateSummary) -> bool:
     return match.match_tier in EXACT_TIERS and not match.is_spelling_correction
 
 
+def _is_rejected(result: ResolutionResult) -> bool:
+    """Whether the best match is a spelling correction of text that is too short."""
+    return ReasonCode.WEAK_SPELLING_CORRECTION in result.reasons
+
+
+def _matched_id(result: ResolutionResult) -> str | None:
+    """The entity that the pack matched, even if it rejected the match."""
+    return result.candidates[0].entity_id if _is_rejected(result) else result.entity_id
+
+
 def _may_reuse_code(result: ResolutionResult) -> bool:
     """Whether a result can stand for a code another pack placed out of scope.
 
@@ -879,6 +889,9 @@ class MultiPackRunner:
     ) -> tuple[ResolutionResult, str | None]:
         """Merge results when multiple packs succeeded.
 
+        A pack that rejected a weak correction still competes, so its rejection
+        does not make another pack's entity the match.
+
         Args:
             successful_results: Results from packs that didn't error
 
@@ -888,7 +901,7 @@ class MultiPackRunner:
         contenders = [
             (pack_id, result)
             for pack_id, result in successful_results.items()
-            if result.status in (ResolutionStatus.RESOLVED, ResolutionStatus.AMBIGUOUS)
+            if result.is_resolved or result.is_ambiguous or _is_rejected(result)
         ]
         code_packs = [
             pack_id
@@ -950,7 +963,8 @@ class MultiPackRunner:
         not.
         """
         pack_id, result = item
-        if result._named_after is None or other.entity_id != result._named_after:
+        other_id = _matched_id(other)
+        if result._named_after is None or other_id != result._named_after:
             return False
         named = [
             s for s in result.candidates if _is_exact(s) or s.is_spelling_correction
@@ -964,7 +978,7 @@ class MultiPackRunner:
         return any(
             not owners.isdisjoint(store.lookup_name_exact(evidence.matched_value))
             for summary in other.candidates
-            if summary.entity_id == other.entity_id
+            if summary.entity_id == other_id
             for evidence in summary.top_evidence
             if evidence.matched_value is not None
         )
@@ -1025,19 +1039,19 @@ class MultiPackRunner:
             # Negative when the other pack is the more confident one.
             gap = other_neg_confidence - neg_confidence
             both_exact = _is_exact(result) and _is_exact(other)
-            if result.is_resolved and other.is_ambiguous:
+            if not result.is_ambiguous and other.is_ambiguous:
                 # Only an ambiguity at least as strong can unsettle a match.
                 competes = gap <= 0
             elif tier == other_tier:
                 competes = gap < CROSS_PACK_AMBIGUITY_GAP
-            elif result.is_ambiguous and other.is_resolved:
+            elif result.is_ambiguous and not other.is_ambiguous:
                 competes = both_exact or gap < 0
             else:
                 # Weaker resolved hits lose to stronger ones.
                 competes = both_exact and other.is_ambiguous and gap <= 0
             if competes:
                 competing.append(item)
-        if len(competing) == 1:
+        if len(competing) == 1 or all(_is_rejected(r) for _, r in competing):
             return result, pack_id
         return self._build_ambiguous_result(competing, context), None
 
@@ -1099,11 +1113,18 @@ class MultiPackRunner:
 
     def _near_miss_sort_key(
         self, item: tuple[str, ResolutionResult]
-    ) -> tuple[bool, float, float, str]:
-        """Order the unmatched result with the most confident candidate first."""
+    ) -> tuple[float, bool, bool, float, str]:
+        """Order the unmatched result with the most confident candidate first.
+
+        Without a confidence, a specific reason comes before the candidates, which
+        are only spelling suggestions.
+        """
         pack_id, result = item
         strength, neg_confidence, _ = self._result_sort_key(item)
-        return (not result.candidates, neg_confidence, strength, pack_id)
+        generic = (
+            result.confidence is None and ReasonCode.NO_CANDIDATES in result.reasons
+        )
+        return (neg_confidence, generic, not result.candidates, strength, pack_id)
 
     def _candidate_sort_key(
         self, item: tuple[str, Candidate]
@@ -1127,7 +1148,8 @@ class MultiPackRunner:
         """Build ambiguous result by interleaving candidates from multiple packs.
 
         Packs take turns in order of match strength. Exact matches come first,
-        so weaker hits cannot push out an entity that owns the name. Up to
+        so weaker hits cannot push out an entity that owns the name. A pack that
+        rejected a weak correction comes last. Up to
         MAX_CANDIDATES_PER_PACK candidates from each pack fill what is left.
 
         Args:
@@ -1136,7 +1158,10 @@ class MultiPackRunner:
         Returns:
             AMBIGUOUS result with interleaved candidates
         """
-        sorted_results = sorted(resolved_results, key=self._result_sort_key)
+        sorted_results = sorted(
+            resolved_results,
+            key=lambda item: (_is_rejected(item[1]), *self._result_sort_key(item)),
+        )
 
         # Interleave candidates round-robin style
         interleaved = list(
@@ -1170,6 +1195,9 @@ class MultiPackRunner:
             is_spelling_correction=strongest.is_spelling_correction,
             reasons=reasons,
             refinement_hints=tuple(hints),
+        )
+        merged._rejected_ids = frozenset().union(
+            *(result._rejected_ids for _, result in sorted_results)
         )
         listed = {(item.pack_id, item.entity_id) for item in interleaved}
         merged._unlisted_exact = tuple(
