@@ -64,6 +64,8 @@
 
 **Matchers in evaluations.** `Dataset.evaluate()` asks matchers about all lookup cases first, in batches. `Dataset.compare()` asks about each text once when both resolvers hold the same `Matcher` object. `row.observed.matchers` names the matchers that answered or failed on a case, and `report.matchers` gives the calls, texts, reused answers and seconds of each one. A case's `timeout` does not include that time. Dataframe exports have a new `matchers` column, `baseline_matchers` and `candidate_matchers` in comparisons. Saved reports still load. `python -m resolvekit.evals run` refuses a recipe or bundle with a matcher, because it cannot supply the function.
 
+**Changed behaviour.** `entity()` raises `ResolutionError` when the lookup of a free text fails, for example because a custom matcher raised an error. It used to return `None`, as it does for a text without a match.
+
 **Added.** `Resolver.names()` lists the stored names with their entity IDs, for example to build an index for a matcher.
 
 **Added.** `ParseResult.timed_out` reports whether `timeout=` cut `parse()` or `parse_bulk()` short. A mention whose lookup fails goes to `dropped_spans` with the reason `lookup_failed`.

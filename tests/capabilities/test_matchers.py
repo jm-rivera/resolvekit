@@ -4,9 +4,14 @@ import asyncio
 import functools
 import logging
 import pickle
+import re
+import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
+from types import ModuleType
+from typing import Self
 
 import numpy as np
 import pytest
@@ -16,14 +21,17 @@ from resolvekit import Resolver
 from resolvekit.capabilities import (
     ConfidenceThreshold,
     DefaultMatching,
-    ExactMatching,
     ForDomain,
     FuzzyMatching,
     Match,
     Matcher,
     PreferTypes,
 )
-from resolvekit.core.errors import UnknownCodeSystemError, UnknownDomainError
+from resolvekit.core.errors import (
+    ResolutionError,
+    UnknownCodeSystemError,
+    UnknownDomainError,
+)
 from resolvekit.core.errors_base import FingerprintError
 from resolvekit.core.model import MatchTier, ReasonCode, ResolutionStatus
 from resolvekit.core.model.bulk_result import BulkResult
@@ -616,8 +624,15 @@ def test_failed_call_is_an_error_and_is_not_cached(world, function, caplog):
 
 
 def test_suggestion_without_a_score_is_a_failure(world):
-    result = ask(world.base, UNKNOWN, inexact(Match(id=world.other)))
+    matcher = inexact(Match(id=world.other))
+    result = ask(world.base, UNKNOWN, matcher)
     assert result.reasons == (ReasonCode.MATCHER_FAILED,)
+    capabilities = [*world.base.capabilities, matcher]
+    with world.base.variant(capabilities=capabilities) as resolver:
+        for lookup in (resolver.entity, resolver.resolve_id):
+            with pytest.raises(ResolutionError) as raised:
+                lookup(UNKNOWN)
+            assert raised.value.status is ERROR
 
 
 def test_matcher_time_counts_towards_the_timeout(world):
@@ -861,43 +876,26 @@ def test_bad_selection_fails_on_opening(selection):
 # The documented examples
 # ---------------------------------------------------------------------------
 
+GUIDE = Path(__file__).parents[2] / "docs/how-to/match-with-your-own-function.md"
+
 
 def _embed(texts: list[str]) -> np.ndarray:
-    """A stand-in for a model: the lender on H Street is the World Bank."""
-    meaning = {"the lender on H Street": "World Bank"}
-    vectors = np.zeros((len(texts), 256))
-    for row, text in enumerate(texts):
-        for char in meaning.get(text, text):
-            vectors[row, ord(char) % 256] += 1
-    lengths = np.linalg.norm(vectors, axis=1, keepdims=True)
-    return vectors / np.where(lengths, lengths, 1)
+    """A stand-in for a model: a description lies midway between what it means."""
+    meanings = {
+        "the lender on H Street": ["World Bank"],
+        "the regional lender": ["African Development Bank", "Asian Development Bank"],
+    }
 
+    def unit(vector: np.ndarray) -> np.ndarray:
+        return vector / (np.linalg.norm(vector) or 1)
 
-def test_embedding_example():
-    base = Resolver.auto(domains=["org"], warm=False)
-    rows = list(base.names(domain="org"))
-    index = _embed([name for name, _ in rows])
+    def spell(name: str) -> np.ndarray:
+        codes = [ord(char) % 256 for char in name]
+        return unit(np.bincount(codes, minlength=256))
 
-    def similar(texts: list[str]) -> dict[str, list[Match]]:
-        found = {}
-        for text, scores in zip(texts, _embed(texts) @ index.T, strict=True):
-            best = int(scores.argmax())
-            score = min(max(float(scores[best]), 0.0), 1.0)
-            found[text] = [Match(id=rows[best][1], score=score)]
-        return found
-
-    embeddings = Matcher(
-        "org-embeddings",
-        similar,
-        evidence="inexact",
-        accept_from=0.82,
-        batch_size=256,
-        version="model-3/2026-12",
+    return np.array(
+        [unit(sum(map(spell, meanings.get(text, [text])))) for text in texts]
     )
-    with base, base.variant(capabilities=[*base.capabilities, embeddings]) as resolver:
-        result = resolver.resolve("the lender on H Street")
-        assert result.match_tier is MatchTier.SUGGESTED
-        assert result.entity_id == base.resolve_id("World Bank")
 
 
 class _Response:
@@ -914,6 +912,15 @@ class _Response:
 class _Client:
     """A stand-in for an HTTP client whose service knows two texts."""
 
+    def __init__(self, *, base_url: str, timeout: float) -> None:
+        pass
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        pass
+
     def post(self, url: str, json: dict[str, list[str]]) -> _Response:
         assert url == "/lookup"
         known = {"KE-77-X": {"iso3": "KEN"}, "WB-1": {"name": "World Bank"}}
@@ -922,50 +929,24 @@ class _Client:
         )
 
 
-def test_register_example():
-    client = _Client()
+def test_the_guide_prints_what_it_says(monkeypatch, capsys):
+    """Run the Python blocks of the guide in order, as a reader would."""
+    for name, member in {
+        "httpx": {"Client": _Client},
+        "my_model": {"embed": _embed},
+    }.items():
+        module = ModuleType(name)
+        vars(module).update(member)
+        monkeypatch.setitem(sys.modules, name, module)
 
-    def register(texts: list[str]) -> dict[str, list[Match]]:
-        response = client.post("/lookup", json={"names": texts})
-        response.raise_for_status()
-        found = {}
-        for row in response.json():
-            if row.get("iso3"):
-                found[row["query"]] = [Match(code=("iso3", row["iso3"]))]
-            elif row.get("name"):
-                found[row["query"]] = [Match(name=row["name"])]
-        return found
+    text = GUIDE.read_text(encoding="utf-8")
+    namespace: dict[str, object] = {}
+    said = []
+    for block in re.finditer(r"^```python\n(.*?)^```$", text, re.M | re.S):
+        # The blank lines make a traceback point at the line in the guide.
+        source = "\n" * text.count("\n", 0, block.start(1)) + block[1]
+        exec(compile(source, str(GUIDE), "exec"), namespace)
+        said += re.findall(r"^ *print\(.*\)  # (.*)$", source, re.M)
 
-    with Resolver.auto(
-        domains=["geo", "org"],
-        capabilities=[
-            DefaultMatching(),
-            Matcher("register", register, evidence="exact"),
-        ],
-    ) as resolver:
-        assert resolver.resolve_id("KE-77-X") == "country/KEN"
-        assert resolver.resolve_id("WB-1") == "dc/s/WorldBank"
-        assert resolver.resolve_id(UNKNOWN) is None
-
-
-def test_rule_example():
-    def registration(texts: list[str]) -> dict[str, list[Match]]:
-        return {
-            t: [Match(code=("reg", t[4:]))]
-            for t in texts
-            if t.lower().startswith("reg:")
-        }
-
-    with Resolver.from_records(
-        [{"key": "A17", "name": "Aster Marine", "reg": "777"}],
-        name="name",
-        id="key",
-        codes=["reg"],
-        cache=False,
-        capabilities=[
-            DefaultMatching(),
-            Matcher("registration", registration, evidence="exact", version="1"),
-        ],
-    ) as resolver:
-        assert resolver.resolve_id("reg:777") == "custom/A17"
-        assert ExactMatching() not in resolver.capabilities
+    assert {"registration", "register", "similar"} <= namespace.keys()
+    assert capsys.readouterr().out.splitlines() == said
