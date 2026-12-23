@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
 from pydantic import ConfigDict, StrictInt, with_config
 
+from resolvekit.core.api.query.match_policy import MinTier, match_policy_options
 from resolvekit.core.model import ResolutionContext
 from resolvekit.core.model.entity_attributes import validate_pivot_target
 from resolvekit.evals._inputs.values import Scalar, capture, evidence_id, restore
@@ -212,6 +213,8 @@ class Case(_CaseInput):
     expected: Expectation | str
     from_system: str | None
     to: str | None
+    min_tier: MinTier | None
+    prefer_types: tuple[str, ...] | None
     _projection: str | None
 
     def __init__(
@@ -226,6 +229,8 @@ class Case(_CaseInput):
         timeout: float | None = None,
         to: str | None = None,
         expected_projection: object = OMITTED,
+        min_tier: MinTier | None = None,
+        prefer_types: str | Collection[str] | None = None,
         tags: Mapping[str, Scalar] | None = None,
     ) -> None:
         if isinstance(expected, str):
@@ -242,9 +247,19 @@ class Case(_CaseInput):
             not isinstance(from_system, str) or not from_system.strip()
         ):
             raise ValueError("from_system must be a non-empty string")
+        options = match_policy_options(min_tier, prefer_types)
+        # Sorted, so that the order of the types does not change the case ID.
+        preferred = tuple(sorted(options["policy"].preferred)) if options else ()
+        rules: dict[str, object] = {}
+        if min_tier is not None:
+            rules["min_tier"] = min_tier
+        if preferred:
+            rules["prefer_types"] = preferred
         self._init_input(
             input=input, domain=domain, context=context, timeout=timeout, tags=tags
         )
+        object.__setattr__(self, "min_tier", min_tier)
+        object.__setattr__(self, "prefer_types", preferred or None)
         object.__setattr__(self, "from_system", from_system)
         object.__setattr__(self, "to", to)
         object.__setattr__(self, "expected", expected)
@@ -253,7 +268,8 @@ class Case(_CaseInput):
             "_projection",
             None if expected_projection is OMITTED else capture(expected_projection),
         )
-        self._init_request(id, "resolve", from_system, to)
+        # Appended only when set: a case without rules keeps its ID and contract.
+        self._init_request(id, "resolve", from_system, to, *((rules,) if rules else ()))
 
     @property
     def expected_projection(self) -> object:

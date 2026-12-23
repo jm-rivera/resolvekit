@@ -64,7 +64,9 @@ Invalid bundles raise `resolvekit.errors.BundleError`.
 serialized extensions explicitly when opening a recipe or bundle.
 
 **Added.** Evaluate parsed spans, ranked suggestions and custom checks. Run,
-compare and check saved evidence with `python -m resolvekit.evals`.
+compare and check saved evidence with `python -m resolvekit.evals`. An expected
+entity that the catalogue lacks counts as a miss. `Case` accepts `min_tier` and
+`prefer_types`.
 
 **Changed.** Locally compiled spelling dictionaries are authenticated on reuse.
 Existing unsigned caches rebuild once. Set `RESOLVEKIT_KEY_DIR` where the home

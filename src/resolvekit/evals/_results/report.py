@@ -262,6 +262,7 @@ class Metrics(_Evidence):
     @classmethod
     def measure(cls, rows: tuple[Row, ...]) -> Metrics:
         matched = tuple(row for row in rows if row.observed.status is Status.RESOLVED)
+        matched_correct = sum(row.expected == row.observed.identity for row in matched)
         return cls(
             cases=len(rows),
             correct=sum(row.passed is True for row in rows),
@@ -275,10 +276,8 @@ class Metrics(_Evidence):
                 for row in rows
             ),
             matched=len(matched),
-            matched_correct=sum(row.passed is True for row in matched),
-            false_assignments=sum(
-                row.expected != row.observed.identity for row in matched
-            ),
+            matched_correct=matched_correct,
+            false_assignments=len(matched) - matched_correct,
             false_abstentions=sum(
                 isinstance(row.expected, Resolved)
                 and row.observed.status is Status.NO_MATCH

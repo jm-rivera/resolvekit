@@ -18,7 +18,7 @@ from resolvekit.evals import (
     Span,
     SuggestCase,
 )
-from tests.evals.conftest import companies
+from tests.evals.conftest import RECORDS, companies
 
 ASTER = Resolved(pack_id="custom", entity_id="company/A17")
 TERN = Resolved(pack_id="custom", entity_id="company/B28")
@@ -92,6 +92,29 @@ def test_suggestion_rank_and_negative_prefix_metrics():
     assert metrics.false_suggestion_rate == 1
     assert metrics.unranked > 0
     assert report.rows[0].observed.suggestions[0].identity == ASTER
+
+
+def test_entities_the_catalogue_lacks_count_as_misses():
+    pytest.importorskip("ahocorasick_rs")
+    checks = Dataset(
+        cases=[
+            ParseCase("Aster Boats", expected=[Span(start=0, end=11, identity=ASTER)]),
+            ParseCase("Tern Tools", expected=[Span(start=0, end=10, identity=TERN)]),
+            SuggestCase("Aster B", expected=[ASTER], fuzzy="never"),
+            SuggestCase("Tern T", expected=[TERN], fuzzy="never"),
+        ]
+    )
+    with companies(RECORDS[:1]) as resolver:
+        report = checks.evaluate(resolver)
+    assert (report.metrics.cases, report.metrics.correct) == (4, 2)
+    parsed = report.parse_metrics
+    assert (parsed.cases, parsed.observed) == (2, 2)
+    assert parsed.detection.recall == parsed.linking.recall == 0.5
+    suggested = report.suggestion_metrics
+    assert (suggested.observed, suggested.positive) == (2, 2)
+    assert suggested.mean_reciprocal_rank == suggested.success_at[0].rate == 0.5
+    with pytest.raises(IncompleteEvidenceError, match=r"B28.*absent"):
+        report.assert_passed()
 
 
 def test_scalar_and_suggestion_timeouts_do_not_clear_gates():
