@@ -101,6 +101,7 @@ class TestGeoFuzzyTier:
             Candidate,
             CandidateEvidence,
             EntityRecord,
+            MatchTier,
             RetrievalSummary,
             ScoreSummary,
         )
@@ -126,6 +127,7 @@ class TestGeoFuzzyTier:
                         entity_id="country/USA",
                         source_name="geo_fts",
                         raw_score=0.7,
+                        match_tier=MatchTier.FTS,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="geo_fts"),

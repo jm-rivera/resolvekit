@@ -7,6 +7,7 @@ class TestOrgFeatureExtractor:
         from resolvekit.core.model import (
             Candidate,
             CandidateEvidence,
+            MatchTier,
             NormalizedText,
             Query,
             ResolutionContext,
@@ -56,6 +57,7 @@ class TestOrgFeatureExtractor:
                     source_name="org_acronym",
                     raw_score=1.0,
                     matched_field="name.acronym",
+                    match_tier=MatchTier.ACRONYM,
                 ),
             ],
             retrieval=RetrievalSummary(best_source="org_acronym"),
@@ -78,6 +80,7 @@ class TestOrgFeatureExtractor:
             CandidateEvidence,
             ConstraintOutcome,
             ConstraintRole,
+            MatchTier,
             NormalizedText,
             Query,
             ResolutionContext,
@@ -122,7 +125,10 @@ class TestOrgFeatureExtractor:
             entity_id="org/IDA",
             sources=[
                 CandidateEvidence(
-                    entity_id="org/IDA", source_name="org_acronym", raw_score=1.0
+                    entity_id="org/IDA",
+                    source_name="org_acronym",
+                    raw_score=1.0,
+                    match_tier=MatchTier.ACRONYM,
                 )
             ],
             retrieval=RetrievalSummary(best_source="org_acronym"),

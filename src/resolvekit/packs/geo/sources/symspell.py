@@ -2,12 +2,10 @@
 
 from typing import Any, override
 
-from resolvekit.core.engine.tier_utils import REASON_TO_MATCH_TIER
 from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
     MatchTier,
-    ReasonCode,
 )
 from resolvekit.core.store import EntityStore
 from resolvekit.packs.geo.sources._short_input import short_input_blocked
@@ -31,9 +29,6 @@ SYMSPELL_EXACT_NAME_MIN_QUERY_LEN = 5
 # SymSpell.lookup cache size. Country queries cluster on a small vocabulary,
 # so a single-process LRU eliminates most repeat work for hot terms.
 _LOOKUP_CACHE_MAX = 8192
-
-# Main symspell evidence tier: FTS-level, not exact.
-_SYMSPELL_TIER = REASON_TO_MATCH_TIER.get(ReasonCode.FTS_MATCH)
 
 # Entity-type prefixes that belong to the SMALL index group (countries, admin1,
 # regions, continents, continental unions). Used to gate the LARGE index.
@@ -157,6 +152,7 @@ class GeoSymSpellSource(SymSpellSource):
                     rank=rank,
                     matched_field="symspell",
                     matched_value=text_norm,
+                    match_tier=MatchTier.FALLBACK,
                 )
             )
 
@@ -180,7 +176,7 @@ class GeoSymSpellSource(SymSpellSource):
         This rescues short obvious typos like "Mexco"->"Mexico" from the weaker fuzzy path.
         """
         records = [
-            record.model_copy(update={"match_tier": _SYMSPELL_TIER})
+            record.model_copy(update={"match_tier": self.tier})
             for record in super()._process_suggestion(
                 corrected=corrected,
                 edit_distance=edit_distance,

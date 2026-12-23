@@ -2,13 +2,12 @@
 
 from resolvekit.core.engine import CandidateSource
 from resolvekit.core.engine.name_lookup import legacy_name_key
-from resolvekit.core.engine.tier_utils import REASON_TO_MATCH_TIER
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.linking.record_links import follow_successors
 from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
-    ReasonCode,
+    MatchTier,
     ResolutionContext,
 )
 from resolvekit.packs.org._donor import agency_donor, context_names_donor
@@ -43,20 +42,17 @@ class OrgExactNameSource(CandidateSource):
     ``as_of``, the name of a closed organization finds its successor.
     """
 
+    tier = MatchTier.EXACT_NAME
+
     @property
     def name(self) -> str:
         return "org_exact_name"
-
-    @property
-    def reason_code(self) -> ReasonCode:
-        return ReasonCode.EXACT_NAME_MATCH
 
     def supports(self, domain_pack_id: str) -> bool:
         return domain_pack_id == "org"
 
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         text_norm = ctx.text_norm
-        _tier = REASON_TO_MATCH_TIER.get(self.reason_code)
         key = text_norm
         matches, aliases = self._owners(ctx, key)
         # Some packs keep punctuation in the stored key ("walmart inc.").
@@ -84,7 +80,7 @@ class OrgExactNameSource(CandidateSource):
                 rank=rank,
                 matched_field=f"name.{matches[eid][0]}",
                 matched_value=key,
-                match_tier=_tier,
+                match_tier=self.tier,
             )
             for rank, eid in enumerate(ctx.limit_exact(list(matches)), start=1)
         ]

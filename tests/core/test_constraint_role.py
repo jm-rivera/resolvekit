@@ -8,6 +8,7 @@ Verifies that:
 """
 
 import pytest
+from pydantic import ValidationError
 
 
 class TestConstraintRole:
@@ -88,16 +89,16 @@ class TestConstraintOutcomeRole:
 
 
 class TestCandidateEvidenceMatchTier:
-    """CandidateEvidence.match_tier field — additive, default None, frozen."""
+    """CandidateEvidence.match_tier field — required and frozen."""
 
     def _make_evidence(self, **kwargs):
         from resolvekit.core.model.candidate import CandidateEvidence
 
         return CandidateEvidence(entity_id="country/USA", source_name="fts", **kwargs)
 
-    def test_match_tier_defaults_none(self):
-        ev = self._make_evidence()
-        assert ev.match_tier is None
+    def test_match_tier_is_required(self):
+        with pytest.raises(ValidationError, match="match_tier"):
+            self._make_evidence()
 
     def test_match_tier_accepts_match_tier(self):
         from resolvekit.core.model.result import MatchTier
@@ -112,7 +113,7 @@ class TestCandidateEvidenceMatchTier:
         assert ev.match_tier == "fuzzy"
 
     def test_model_is_frozen(self):
-        ev = self._make_evidence()
+        ev = self._make_evidence(match_tier="fts")
         with pytest.raises(Exception):
             ev.match_tier = "mutated"  # type: ignore[assignment]
 
@@ -122,6 +123,7 @@ class TestCandidateEvidenceMatchTier:
             rank=1,
             matched_field="code.iso3",
             matched_value="USA",
+            match_tier="fts",
         )
         assert ev.entity_id == "country/USA"
         assert ev.source_name == "fts"
@@ -129,4 +131,4 @@ class TestCandidateEvidenceMatchTier:
         assert ev.rank == 1
         assert ev.matched_field == "code.iso3"
         assert ev.matched_value == "USA"
-        assert ev.match_tier is None
+        assert ev.match_tier == "fts"

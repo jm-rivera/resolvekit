@@ -299,12 +299,14 @@ class TestScorecardBuilder:
                     matched_field="name.canonical",
                     matched_value="United States",
                     signals={"exact_match": 1.0},
+                    match_tier=MatchTier.EXACT_NAME,
                 ),
                 CandidateEvidence(
                     entity_id="country/USA",
                     source_name="geo_fts",
                     raw_score=0.892,
                     matched_field="name.all",
+                    match_tier=MatchTier.FTS,
                 ),
             ],
             retrieval=RetrievalSummary(best_source="geo_exact_name", best_rank=1),
@@ -414,6 +416,7 @@ class TestScorecardBuilder:
                     matched_field="fts",
                     matched_value="united states",
                     signals={"bm25_raw": -3.2},
+                    match_tier=MatchTier.FTS,
                 ),
             ],
             retrieval=RetrievalSummary(best_source="geo_fts", best_rank=1),
@@ -724,7 +727,12 @@ def test_scorecard_does_not_assign_shared_id_evidence_to_the_wrong_pack(
     candidate = Candidate(
         entity_id="same/0",
         sources=[
-            CandidateEvidence(entity_id="same/0", source_name="full_org", raw_score=1.0)
+            CandidateEvidence(
+                entity_id="same/0",
+                source_name="full_org",
+                raw_score=1.0,
+                match_tier=MatchTier.FALLBACK,
+            )
         ],
         retrieval=RetrievalSummary(best_source="full_org", best_rank=1),
         scores=ScoreSummary(raw_score=1.0, calibrated_score=0.9),

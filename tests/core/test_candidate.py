@@ -5,6 +5,7 @@ class TestCandidateEvidence:
     """Tests for CandidateEvidence model."""
 
     def test_create_evidence(self):
+        from resolvekit.core.model import MatchTier
         from resolvekit.core.model.candidate import CandidateEvidence
 
         ev = CandidateEvidence(
@@ -14,6 +15,7 @@ class TestCandidateEvidence:
             rank=1,
             matched_field="code.iso2",
             matched_value="US",
+            match_tier=MatchTier.EXACT_CODE,
         )
         assert ev.source_name == "exact_code"
         assert ev.raw_score == 1.0
@@ -22,9 +24,12 @@ class TestCandidateEvidence:
         assert ev.matched_value == "US"
 
     def test_create_evidence_minimal(self):
+        from resolvekit.core.model import MatchTier
         from resolvekit.core.model.candidate import CandidateEvidence
 
-        ev = CandidateEvidence(entity_id="country/USA", source_name="fts")
+        ev = CandidateEvidence(
+            entity_id="country/USA", source_name="fts", match_tier=MatchTier.FTS
+        )
         assert ev.source_name == "fts"
         assert ev.raw_score is None
         assert ev.rank is None
@@ -94,6 +99,7 @@ class TestCandidate:
     """Tests for Candidate model."""
 
     def test_create_candidate_minimal(self):
+        from resolvekit.core.model import MatchTier
         from resolvekit.core.model.candidate import (
             Candidate,
             CandidateEvidence,
@@ -105,7 +111,10 @@ class TestCandidate:
             entity_id="country/USA",
             sources=[
                 CandidateEvidence(
-                    entity_id="country/USA", source_name="exact_code", raw_score=1.0
+                    entity_id="country/USA",
+                    source_name="exact_code",
+                    raw_score=1.0,
+                    match_tier=MatchTier.EXACT_CODE,
                 )
             ],
             retrieval=RetrievalSummary(best_source="exact_code"),
@@ -119,6 +128,7 @@ class TestCandidate:
         assert c.constraint_outcomes == []
 
     def test_candidate_with_multiple_sources(self):
+        from resolvekit.core.model import MatchTier
         from resolvekit.core.model.candidate import (
             Candidate,
             CandidateEvidence,
@@ -134,9 +144,14 @@ class TestCandidate:
                     source_name="exact_code",
                     raw_score=1.0,
                     rank=1,
+                    match_tier=MatchTier.EXACT_CODE,
                 ),
                 CandidateEvidence(
-                    entity_id="country/USA", source_name="fts", raw_score=0.8, rank=2
+                    entity_id="country/USA",
+                    source_name="fts",
+                    raw_score=0.8,
+                    rank=2,
+                    match_tier=MatchTier.FTS,
                 ),
             ],
             retrieval=RetrievalSummary(

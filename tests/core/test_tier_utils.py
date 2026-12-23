@@ -137,7 +137,7 @@ def _ev(
     source_name: str = "src",
     raw_score: float | None = None,
     rank: int | None = None,
-    match_tier: MatchTier | None = None,
+    match_tier: MatchTier = MatchTier.FALLBACK,
 ) -> CandidateEvidence:
     return CandidateEvidence(
         entity_id=entity_id,
@@ -160,16 +160,11 @@ class TestDeriveCandidateMatchTier:
         )
         assert derive_candidate_match_tier(candidate) == MatchTier.EXACT_NAME
 
-    def test_fallback_when_no_evidence(self):
-        candidate = _make_candidate(sources=[_ev(raw_score=0.5)])
-        # source_name="src" has no tier token and no stamped tier → FALLBACK
-        assert derive_candidate_match_tier(candidate) == MatchTier.FALLBACK
-
-    def test_uses_source_name_fallback_for_unstamped_evidence(self):
+    def test_ignores_the_source_name(self):
         candidate = _make_candidate(
             sources=[_ev(source_name="exact_code_src", raw_score=0.9)]
         )
-        assert derive_candidate_match_tier(candidate) == MatchTier.EXACT_CODE
+        assert derive_candidate_match_tier(candidate) == MatchTier.FALLBACK
 
 
 # ---------------------------------------------------------------------------

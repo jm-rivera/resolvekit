@@ -1,10 +1,5 @@
 """Resolution engine and pipeline components."""
 
-from resolvekit.core.engine.config import (
-    DEFAULT_PACK_PIPELINE_CONFIG,
-    PipelineConfig,
-    StopCondition,
-)
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
 from resolvekit.core.engine.enrichment import ResultEnricher
 from resolvekit.core.engine.interfaces import (
@@ -17,6 +12,7 @@ from resolvekit.core.engine.interfaces import (
     ResolverBackend,
     Scorer,
     ScoringModel,
+    SourcePhase,
 )
 from resolvekit.core.engine.multi_runner import MultiPackRunner
 from resolvekit.core.engine.router import (
@@ -31,7 +27,6 @@ from resolvekit.core.engine.runner import PipelineRunner
 from resolvekit.core.engine.tier_utils import build_candidate_summary
 
 __all__ = [
-    "DEFAULT_PACK_PIPELINE_CONFIG",
     "AutoRouter",
     "CandidateSource",
     "Constraint",
@@ -41,7 +36,6 @@ __all__ = [
     "FeatureExtractor",
     "HybridRouter",
     "MultiPackRunner",
-    "PipelineConfig",
     "PipelineResult",
     "PipelineRunner",
     "ResolverBackend",
@@ -51,7 +45,7 @@ __all__ = [
     "RoutingMode",
     "Scorer",
     "ScoringModel",
-    "StopCondition",
+    "SourcePhase",
     "ThresholdDecisionPolicy",
     "build_candidate_summary",
 ]

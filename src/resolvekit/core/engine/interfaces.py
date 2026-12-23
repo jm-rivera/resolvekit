@@ -7,8 +7,10 @@ Domain packs implement these to provide domain-specific behavior.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
+from enum import StrEnum
 from typing import (
     TYPE_CHECKING,
     Literal,
@@ -320,6 +322,13 @@ class ResolverBackend(Protocol):
         return []
 
 
+class SourcePhase(StrEnum):
+    """When the engine runs a source."""
+
+    RETRIEVE = "retrieve"  # Finds candidates.
+    RERANK = "rerank"  # Adds evidence to the candidates already found.
+
+
 class CandidateSource(ABC):
     """Interface for candidate generators.
 
@@ -340,31 +349,41 @@ class CandidateSource(ABC):
         ...
 
     @property
-    def reason_code(self) -> ReasonCode:
-        """ReasonCode to use when this source provides the best match.
+    @abstractmethod
+    def tier(self) -> MatchTier:
+        """The kind of match this source finds, such as ``MatchTier.FTS``.
 
-        Override this property to specify a custom reason code.
-        Default is FTS_MATCH for generic sources.
+        The engine reads it before the source runs. Each piece of evidence carries
+        its own ``match_tier``, which is usually this one.
         """
-        return ReasonCode.FTS_MATCH
+        ...
 
-    @property
-    def tier(self) -> MatchTier | None:
-        """The tier this source's evidence defaults to; used for source-level skip/routing
-        decisions before the source runs.
-
-        Override to declare the tier. Defaults to None (tier derived from reason_code).
-        """
-        return None
+    phase: SourcePhase = SourcePhase.RETRIEVE
 
     @abstractmethod
     def supports(self, domain_pack_id: str) -> bool:
         """Check if this source supports the given domain pack."""
         ...
 
-    @property
-    def requires_existing_candidates(self) -> bool:
-        """Whether this source needs existing candidates (e.g., fuzzy rerankers)."""
+    def should_skip(self, found: Mapping[str, Sequence[CandidateEvidence]]) -> bool:
+        """Whether earlier evidence makes this source unnecessary.
+
+        Called in the retrieve phase, before the source runs.
+
+        Args:
+            found: Evidence from earlier sources, by entity ID.
+        """
+        return False
+
+    def should_stop(self, found: Mapping[str, Sequence[CandidateEvidence]]) -> bool:
+        """Whether to leave out the retrieve sources after this one.
+
+        Called in the retrieve phase, after this source has found something.
+        Rerank sources still run.
+
+        Args:
+            found: All evidence so far, including this source's, by entity ID.
+        """
         return False
 
     def warm(self) -> None:  # noqa: B027 — intentional no-op default; subclasses override to build indexes

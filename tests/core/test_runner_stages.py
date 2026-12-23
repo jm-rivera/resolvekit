@@ -11,9 +11,8 @@ from collections import defaultdict
 import pytest
 
 from resolvekit.core.engine import _stages
-from resolvekit.core.engine.config import PipelineConfig, StopCondition
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
-from resolvekit.core.engine.interfaces import CandidateSource, Constraint
+from resolvekit.core.engine.interfaces import CandidateSource, Constraint, SourcePhase
 from resolvekit.core.engine.tier_utils import DEFAULT_FALLBACK_SCORE
 from resolvekit.core.explain import NullTraceSink
 from resolvekit.core.model import (
@@ -23,12 +22,18 @@ from resolvekit.core.model import (
     MatchTier,
     NormalizedText,
     Query,
-    ReasonCode,
     ResolutionContext,
     RetrievalSummary,
     ScoreSummary,
 )
 from resolvekit.core.store import EntityStore
+from resolvekit.packs.custom.sources import CustomFuzzyRetrievalSource
+from resolvekit.packs.geo.sources import (
+    GeoExactCodeSource,
+    GeoExactNameSource,
+    GeoFuzzyRetrievalSource,
+)
+from tests.conftest import MockEntityStore, make_query
 
 # ---------------------------------------------------------------------------
 # Module-level helpers
@@ -55,7 +60,7 @@ class _MockStore(EntityStore):
         return {}
 
 
-def _make_runner(*, sources=None, store=None, config=None):
+def _make_runner(*, sources=None, store=None):
     """Build a minimal PipelineRunner — used only for its config/budget attributes
     when constructing explicit stage-function arguments."""
     from resolvekit.core.engine.runner import PipelineRunner
@@ -69,7 +74,6 @@ def _make_runner(*, sources=None, store=None, config=None):
             min_gap=0.1,
             gap_inclusive=True,
         ),
-        config=config,
     )
 
 
@@ -80,7 +84,7 @@ def _ev(
     raw_score=None,
     rank=None,
     signals=None,
-    match_tier=None,
+    match_tier=MatchTier.FTS,
 ) -> CandidateEvidence:
     """Build a CandidateEvidence for test inputs."""
     return CandidateEvidence(
@@ -130,21 +134,19 @@ _CONTEXT = ResolutionContext()
 
 
 class _StaticSource(CandidateSource):
-    """Returns a fixed evidence list; supports configuring reranker flag and tier."""
+    """Returns a fixed evidence list; supports configuring phase and tier."""
 
-    def __init__(self, name, evidence, *, reranker=False, tier=None):
+    def __init__(
+        self, name, evidence, *, phase=SourcePhase.RETRIEVE, tier=MatchTier.FTS
+    ):
         self._name = name
         self._evidence = evidence
-        self._reranker = reranker
+        self.phase = phase
         self._tier = tier
 
     @property
     def name(self):
         return self._name
-
-    @property
-    def requires_existing_candidates(self):
-        return self._reranker
 
     @property
     def tier(self):
@@ -160,20 +162,24 @@ class _StaticSource(CandidateSource):
 class _RecordingSource(CandidateSource):
     """Appends to a caller-supplied list on generate() to detect whether it ran."""
 
-    def __init__(self, name, calls, *, reranker=False, tier=None, evidence=None):
+    def __init__(
+        self,
+        name,
+        calls,
+        *,
+        phase=SourcePhase.RETRIEVE,
+        tier=MatchTier.FTS,
+        evidence=None,
+    ):
         self._name = name
         self._calls = calls
-        self._reranker = reranker
+        self.phase = phase
         self._tier = tier
         self._evidence = evidence or []
 
     @property
     def name(self):
         return self._name
-
-    @property
-    def requires_existing_candidates(self):
-        return self._reranker
 
     @property
     def tier(self):
@@ -185,6 +191,20 @@ class _RecordingSource(CandidateSource):
     def generate(self, ctx: GenerationContext):
         self._calls.append(self._name)
         return list(self._evidence)
+
+
+@pytest.fixture(params=[GeoFuzzyRetrievalSource, CustomFuzzyRetrievalSource])
+def recording_fuzzy(request, monkeypatch):
+    """Build a bundled fuzzy source that records its runs as "fuzzy_src"."""
+
+    def build(calls):
+        source = request.param()
+        monkeypatch.setattr(
+            source, "generate", lambda ctx: calls.append("fuzzy_src") or []
+        )
+        return source
+
+    return build
 
 
 # ---------------------------------------------------------------------------
@@ -212,7 +232,6 @@ class TestRunPrimarySources:
             sources=sources,
             store=store,
             budget=50,
-            config=None,
         )
 
         assert set(all_evidence.keys()) == {"geo/USA", "geo/CAN"}
@@ -221,12 +240,12 @@ class TestRunPrimarySources:
         assert all_evidence["geo/USA"][0].raw_score == pytest.approx(0.9)
 
     def test_reranker_sources_skipped_in_primary_phase(self):
-        """Behavior 2: source with requires_existing_candidates=True does not run."""
+        """Behavior 2: rerank-phase source does not run."""
         store = _MockStore()
         calls = []
         sources = [
-            _RecordingSource("primary_src", calls, reranker=False),
-            _RecordingSource("reranker_src", calls, reranker=True),
+            _RecordingSource("primary_src", calls, phase=SourcePhase.RETRIEVE),
+            _RecordingSource("reranker_src", calls, phase=SourcePhase.RERANK),
         ]
         all_evidence = defaultdict(list)
         _stages.run_primary_sources(
@@ -237,18 +256,19 @@ class TestRunPrimarySources:
             sources=sources,
             store=store,
             budget=50,
-            config=None,
         )
 
         assert "primary_src" in calls
         assert "reranker_src" not in calls
 
-    def test_fuzzy_source_skipped_when_exactly_one_exact_name_entity(self):
+    def test_fuzzy_source_skipped_when_exactly_one_exact_name_entity(
+        self, recording_fuzzy
+    ):
         """Behavior 3 (skip case): fuzzy source skipped with exactly one EXACT_NAME entity."""
         store = _MockStore()
         pre_evidence = [_ev("geo/USA", match_tier=MatchTier.EXACT_NAME)]
         calls = []
-        sources = [_RecordingSource("fuzzy_src", calls, tier=MatchTier.FUZZY)]
+        sources = [recording_fuzzy(calls)]
         all_evidence = defaultdict(list)
         all_evidence["geo/USA"].extend(pre_evidence)
 
@@ -260,18 +280,17 @@ class TestRunPrimarySources:
             sources=sources,
             store=store,
             budget=50,
-            config=None,
         )
 
         assert "fuzzy_src" not in calls, (
             "fuzzy source must be skipped with exactly one EXACT_NAME entity"
         )
 
-    def test_fuzzy_source_runs_when_zero_exact_name_entities(self):
+    def test_fuzzy_source_runs_when_zero_exact_name_entities(self, recording_fuzzy):
         """Behavior 3 (control: zero): fuzzy source DOES run with no EXACT_NAME evidence."""
         store = _MockStore()
         calls = []
-        sources = [_RecordingSource("fuzzy_src", calls, tier=MatchTier.FUZZY)]
+        sources = [recording_fuzzy(calls)]
         all_evidence = defaultdict(list)
         _stages.run_primary_sources(
             _QUERY,
@@ -281,16 +300,15 @@ class TestRunPrimarySources:
             sources=sources,
             store=store,
             budget=50,
-            config=None,
         )
 
         assert "fuzzy_src" in calls
 
-    def test_fuzzy_source_runs_when_two_exact_name_entities(self):
+    def test_fuzzy_source_runs_when_two_exact_name_entities(self, recording_fuzzy):
         """Behavior 3 (control: two): fuzzy source DOES run with two EXACT_NAME entities."""
         store = _MockStore()
         calls = []
-        sources = [_RecordingSource("fuzzy_src", calls, tier=MatchTier.FUZZY)]
+        sources = [recording_fuzzy(calls)]
         all_evidence = defaultdict(list)
         all_evidence["geo/USA"].append(_ev("geo/USA", match_tier=MatchTier.EXACT_NAME))
         all_evidence["geo/CAN"].append(_ev("geo/CAN", match_tier=MatchTier.EXACT_NAME))
@@ -303,49 +321,56 @@ class TestRunPrimarySources:
             sources=sources,
             store=store,
             budget=50,
-            config=None,
         )
 
         assert "fuzzy_src" in calls
 
-    def test_stop_condition_halts_iteration_after_source_a(self):
-        """Behavior 4: generation-phase stop condition after source A prevents source B."""
-        store = _MockStore()
-        config = PipelineConfig(
-            stop_conditions=[
-                StopCondition(
-                    name="stop_after_src_a",
-                    phase="generation",
-                    source_name="src_a",
-                )
-            ]
-        )
-        calls_a = []
-        calls_b = []
-        # src_a emits one entity so stop condition can match (candidate_count > 0)
-        src_a = _RecordingSource(
-            "src_a",
-            calls_a,
-            evidence=[_ev("geo/USA", source_name="src_a", raw_score=0.9)],
-        )
-        src_b = _RecordingSource("src_b", calls_b)
-        sources = [src_a, src_b]
-        all_evidence = defaultdict(list)
+    @pytest.mark.parametrize(
+        ("source", "store", "text", "later_runs"),
+        [
+            (
+                GeoExactCodeSource(),
+                MockEntityStore(codes={("iso2", "us"): ["country/USA"]}),
+                "US",
+                False,
+            ),
+            # Later sources cannot settle a code that two entities share.
+            (
+                GeoExactCodeSource(),
+                MockEntityStore(codes={("iso2", "us"): ["country/USA", "country/X"]}),
+                "US",
+                False,
+            ),
+            (
+                GeoExactNameSource(),
+                MockEntityStore(names={"saint martin": ["country/MAF"]}),
+                "Saint Martin",
+                False,
+            ),
+            # Later sources help to separate the owners of a shared name.
+            (
+                GeoExactNameSource(),
+                MockEntityStore(names={"saint martin": ["country/MAF", "country/SXM"]}),
+                "Saint Martin",
+                True,
+            ),
+            (GeoExactNameSource(), MockEntityStore(), "Saint Martin", True),
+        ],
+    )
+    def test_exact_geo_match_stops_later_sources(self, source, store, text, later_runs):
+        """Behavior 4: a decisive exact match leaves out the sources after it."""
+        calls = []
         _stages.run_primary_sources(
-            _QUERY,
+            make_query(text),
             _CONTEXT,
-            all_evidence,
+            defaultdict(list),
             NullTraceSink(),
-            sources=sources,
+            sources=[source, _RecordingSource("later", calls)],
             store=store,
             budget=50,
-            config=config,
         )
 
-        assert "src_a" in calls_a, "src_a must have run"
-        assert "src_b" not in calls_b, (
-            "src_b must be skipped after stop condition fires"
-        )
+        assert calls == (["later"] if later_runs else [])
 
     def test_expired_deadline_runs_no_sources(self):
         """Behavior 5: already-expired deadline causes no source to run."""
@@ -363,7 +388,6 @@ class TestRunPrimarySources:
             sources=sources,
             store=store,
             budget=50,
-            config=None,
             deadline=past_deadline,
         )
 
@@ -371,19 +395,15 @@ class TestRunPrimarySources:
         assert len(all_evidence) == 0
 
     @pytest.mark.parametrize(
-        ("evidence_tier", "reason", "expected"),
+        ("evidence_tier", "expected"),
         [
-            (None, ReasonCode.FTS_MATCH, MatchTier.FTS),
+            (MatchTier.FUZZY, MatchTier.FTS),
             # A source may promote evidence above the tier it declares.
-            (MatchTier.EXACT_NAME, ReasonCode.FTS_MATCH, MatchTier.EXACT_NAME),
-            # Without a declared tier, exact evidence could be missing.
-            (None, ReasonCode.NO_CANDIDATES, MatchTier.EXACT_CODE),
+            (MatchTier.EXACT_NAME, MatchTier.EXACT_NAME),
         ],
     )
-    def test_truncation_reports_strongest_tier(self, evidence_tier, reason, expected):
+    def test_truncation_reports_strongest_tier(self, evidence_tier, expected):
         class TruncatedSource(_StaticSource):
-            reason_code = reason
-
             def generate(self, ctx):
                 ctx.mark_incomplete()
                 return super().generate(ctx)
@@ -397,7 +417,6 @@ class TestRunPrimarySources:
             sources=[source],
             store=_MockStore(),
             budget=50,
-            config=None,
         )
         assert truncated == expected
 
@@ -406,9 +425,6 @@ class TestRunPrimarySources:
             def generate(self, ctx):
                 ctx._mark_code_out_of_scope()
                 return []
-
-        class UnknownTierSource(_RecordingSource):
-            reason_code = ReasonCode.NO_CANDIDATES
 
         calls = []
         _, code_out_of_scope = _stages.run_primary_sources(
@@ -421,15 +437,12 @@ class TestRunPrimarySources:
                 _RecordingSource("exact_name", calls, tier=MatchTier.EXACT_NAME),
                 _RecordingSource("fts", calls),
                 _RecordingSource("fuzzy", calls, tier=MatchTier.FUZZY),
-                UnknownTierSource("unknown", calls),
             ],
             store=_MockStore(),
             budget=50,
-            config=None,
         )
         assert code_out_of_scope
-        # An unknown tier could be exact, so that source still runs.
-        assert calls == ["exact_name", "unknown"]
+        assert calls == ["exact_name"]
 
 
 @pytest.mark.parametrize(("seconds_left", "expected"), [(60, ["geo/USA"]), (-1, [])])
@@ -467,8 +480,8 @@ class TestRunRerankerSources:
         store = _MockStore()
         calls = []
         sources = [
-            _RecordingSource("primary_src", calls, reranker=False),
-            _RecordingSource("reranker_src", calls, reranker=True),
+            _RecordingSource("primary_src", calls, phase=SourcePhase.RETRIEVE),
+            _RecordingSource("reranker_src", calls, phase=SourcePhase.RERANK),
         ]
         candidates = [
             _candidate("geo/USA", sources=[_ev("geo/USA", source_name="reranker_src")])
@@ -496,7 +509,7 @@ class TestRunRerankerSources:
             _StaticSource(
                 "reranker_src",
                 [reranker_ev_known, reranker_ev_unknown],
-                reranker=True,
+                phase=SourcePhase.RERANK,
             )
         ]
         initial_ev = _ev("geo/USA", source_name="primary_src", raw_score=0.8)
@@ -525,7 +538,7 @@ class TestRunRerankerSources:
             _StaticSource(
                 "reranker_src",
                 [_ev("geo/ZZZ", source_name="reranker_src", raw_score=0.7)],
-                reranker=True,
+                phase=SourcePhase.RERANK,
             )
         ]
         initial_ev = _ev("geo/USA", source_name="primary_src", raw_score=0.8)
@@ -549,7 +562,7 @@ class TestRunRerankerSources:
         """Behavior 8: already-expired deadline skips reranker sources."""
         store = _MockStore()
         calls = []
-        sources = [_RecordingSource("reranker_src", calls, reranker=True)]
+        sources = [_RecordingSource("reranker_src", calls, phase=SourcePhase.RERANK)]
         candidates = [
             _candidate("geo/USA", sources=[_ev("geo/USA", source_name="src")])
         ]

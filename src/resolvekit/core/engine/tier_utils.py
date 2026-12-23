@@ -1,11 +1,12 @@
 """Tier-rank helpers and candidate-summary builder for the resolution pipeline.
 
-These utilities are consumed by sources (to stamp match_tier on evidence),
-by the decision policy (to build candidate summaries), and by the pipeline
-runner (to check stop conditions).  Factoring them here keeps sources from
+These utilities are consumed by sources (to decide when to skip), by the
+decision policy (to build candidate summaries), and by the pipeline runner
+(to check for cut-off evidence).  Factoring them here keeps sources from
 importing the full runner module.
 """
 
+from collections.abc import Mapping, Sequence
 from typing import NamedTuple
 
 from resolvekit.core.model import (
@@ -93,45 +94,29 @@ def truncation_blocks_decision(
     return match_strength(leading, corrected=corrected) <= match_tier_rank(truncated)
 
 
-_SOURCE_TIER_TOKENS: tuple[tuple[str, MatchTier], ...] = (
-    ("exact_code", MatchTier.EXACT_CODE),
-    ("exact_name", MatchTier.EXACT_NAME),
-    ("acronym", MatchTier.ACRONYM),
-    ("fuzzy", MatchTier.FUZZY),
-    ("fts", MatchTier.FTS),
-)
-
-
-def _source_name_tier_fallback(source_name: str) -> MatchTier | None:
-    """Infer tier from source_name substring — fallback for evidence without match_tier.
-
-    Used only when ``CandidateEvidence.match_tier`` is None (e.g. for backward
-    compatibility with sources that predate explicit tier stamping).
-    """
-    for token, tier in _SOURCE_TIER_TOKENS:
-        if token in source_name:
-            return tier
-    return None
-
-
 def derive_candidate_match_tier(candidate: Candidate) -> MatchTier:
-    """Infer a candidate's strongest tier from its evidence.
+    """Return the strongest tier of a candidate's evidence.
 
     Corrected evidence counts only when the candidate rests on a correction.
-
-    Prefers ``CandidateEvidence.match_tier`` (stamped at emission by the source's
-    reason_code via ``REASON_TO_MATCH_TIER``).  Falls back to source-name substring
-    matching for evidence that predates the stamp (backward compatibility).
     """
     best_tier = MatchTier.FALLBACK
     corrected = is_spelling_correction(candidate)
     for evidence in candidate.sources:
         if _wrong_letters(evidence) and not corrected:
             continue
-        tier = evidence.match_tier or _source_name_tier_fallback(evidence.source_name)
-        if tier is not None and match_tier_rank(tier) > match_tier_rank(best_tier):
+        tier = evidence.match_tier
+        if match_tier_rank(tier) > match_tier_rank(best_tier):
             best_tier = tier
     return best_tier
+
+
+def one_entity_named(found: Mapping[str, Sequence[CandidateEvidence]]) -> bool:
+    """Return whether exactly one entity in *found* has exact-name evidence."""
+    named = (
+        any(ev.match_tier == MatchTier.EXACT_NAME for ev in evidence)
+        for evidence in found.values()
+    )
+    return sum(named) == 1
 
 
 class SpellingCorrection(NamedTuple):
@@ -179,8 +164,7 @@ def spelling_correction(candidate: Candidate) -> SpellingCorrection | None:
         if edits := _wrong_letters(evidence):
             texts.setdefault(edits, []).append(evidence.matched_value or "")
             continue
-        tier = evidence.match_tier or _source_name_tier_fallback(evidence.source_name)
-        if match_tier_rank(tier) >= match_tier_rank(MatchTier.FTS):
+        if match_tier_rank(evidence.match_tier) >= match_tier_rank(MatchTier.FTS):
             return None
     if not texts:
         return None
@@ -295,9 +279,7 @@ __all__ = [
     "MATCH_TIER_PRIORITY",
     "REASON_TO_MATCH_TIER",
     "SPELLING_EDITS_SIGNAL",
-    "_SOURCE_TIER_TOKENS",
     "SpellingCorrection",
-    "_source_name_tier_fallback",
     "build_candidate_summary",
     "candidate_reported_tier",
     "derive_candidate_match_tier",
@@ -306,6 +288,7 @@ __all__ = [
     "is_weak_correction",
     "match_strength",
     "match_tier_rank",
+    "one_entity_named",
     "only_lacks_letters",
     "reason_to_match_tier",
     "reported_tier",

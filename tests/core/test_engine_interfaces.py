@@ -13,20 +13,23 @@ class TestCandidateSourceInterface:
     def test_mock_source_implements_interface(self):
         from resolvekit.core.engine.interfaces import CandidateSource
         from resolvekit.core.explain import TraceSink
-        from resolvekit.core.model import CandidateEvidence, Query, ResolutionContext
+        from resolvekit.core.model import (
+            CandidateEvidence,
+            MatchTier,
+            Query,
+            ResolutionContext,
+        )
         from resolvekit.core.store import EntityStore
 
         class MockCodeSource(CandidateSource):
+            tier = MatchTier.EXACT_CODE
+
             @property
             def name(self) -> str:
                 return "mock_code"
 
             def supports(self, domain_pack_id: str) -> bool:
                 return domain_pack_id == "geo"
-
-            @property
-            def requires_existing_candidates(self) -> bool:
-                return False
 
             def generate(
                 self,
@@ -45,6 +48,7 @@ class TestCandidateSourceInterface:
                         rank=1,
                         matched_field="code.iso2",
                         matched_value="US",
+                        match_tier=self.tier,
                     )
                 ]
 

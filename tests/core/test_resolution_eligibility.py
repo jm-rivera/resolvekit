@@ -89,7 +89,6 @@ def test_exact_name_budget_counts_eligible_owners(context):
         feature_extractor=pack.feature_extractor,
         scorer=pack.scorer,
         decision_policy=pack.decision_policy,
-        config=pack.config,
         pack_id="geo",
     )
     query = Query(
@@ -105,7 +104,6 @@ def test_exact_owner_overflow_remains_incomplete():
         store=ScopedStore(),
         sources=[source for source in pack.sources if source.name == "geo_exact_name"],
         constraints=pack.constraints,
-        config=pack.config,
         decision_policy=pack.decision_policy,
         pack_id="geo",
         budget=20,
@@ -154,7 +152,6 @@ def _geo_runner(store, sources, budget=20):
         feature_extractor=pack.feature_extractor,
         scorer=pack.scorer,
         decision_policy=pack.decision_policy,
-        config=pack.config,
         pack_id="geo",
         budget=budget,
     )
@@ -329,7 +326,7 @@ def test_evidence_dependent_extension_constraint_runs_once_after_fallback():
 
     class FallbackSource(CandidateSource):
         name = "fallback_exact_name"
-        reason_code = ReasonCode.EXACT_NAME_MATCH
+        tier = MatchTier.EXACT_NAME
 
         def supports(self, domain_pack_id):
             return domain_pack_id == "geo"
@@ -340,7 +337,7 @@ def test_evidence_dependent_extension_constraint_runs_once_after_fallback():
                     entity_id="region/eligible",
                     source_name=self.name,
                     raw_score=1.0,
-                    match_tier=MatchTier.EXACT_NAME,
+                    match_tier=self.tier,
                 )
             ]
 
@@ -358,7 +355,6 @@ def test_evidence_dependent_extension_constraint_runs_once_after_fallback():
         constraints=[constraint],
         feature_extractor=pack.feature_extractor,
         scorer=pack.scorer,
-        config=pack.config,
         decision_policy=pack.decision_policy,
         pack_id="geo",
     )

@@ -7,9 +7,9 @@ mechanism the ``suggest()`` path already uses.  Unlike the SymSpell-backed
 directly over whatever names are in the store, making it suitable for
 programmatically-built packs (``Resolver.from_records``, ``domain="custom"``).
 
-The engine's fuzzy-skip guard (``should_skip_source``) bypasses this source
-when a confident exact-name match is already present, so the always-on
-registration is free on clean canonical-name queries.
+``should_skip()`` leaves this source out when exactly one entity already has the
+query as its name, so the always-on registration is free on clean canonical-name
+queries.
 
 Short-input guard
 -----------------
@@ -24,7 +24,8 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from typing import Any
+from collections.abc import Mapping, Sequence
+from typing import Any, override
 
 from rapidfuzz.distance import OSA
 
@@ -35,13 +36,12 @@ from resolvekit.core.engine.suggest_rank import (
     collect_fuzzy_names,
     fuzzy_candidates,
 )
-from resolvekit.core.engine.tier_utils import SPELLING_EDITS_SIGNAL
+from resolvekit.core.engine.tier_utils import SPELLING_EDITS_SIGNAL, one_entity_named
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
     MatchTier,
-    ReasonCode,
 )
 
 logger = logging.getLogger(__name__)
@@ -166,12 +166,7 @@ class FuzzyRetrievalBruteSource(CandidateSource):
     ``generate()`` call (``warm()`` cannot pre-build it because
     ``CandidateSource.warm()`` receives no store reference), then runs
     ``fuzzy_candidates`` over it on every query that is not short-circuited by
-    the short-input guard or the engine's skip logic.
-
-    ``tier = MatchTier.FUZZY`` is declared as a **class attribute** so that
-    ``should_skip_source`` (``core/engine/_stages.py``) can read it before
-    ``generate()`` is called — this is the mechanism that makes the always-on
-    registration free on exact-name queries.
+    the short-input guard or ``should_skip()``.
 
     The name list is keyed by the fixed ``entity_type_prefixes`` passed at
     construction time.  For a custom pack (``entity_type_prefixes=None``) there
@@ -202,8 +197,7 @@ class FuzzyRetrievalBruteSource(CandidateSource):
         prefixes are included in the name list.  ``None`` = all types.
     """
 
-    # Class-level declaration — read by should_skip_source BEFORE generate() runs.
-    tier: MatchTier = MatchTier.FUZZY  # type: ignore[assignment]
+    tier = MatchTier.FUZZY
 
     def __init__(
         self,
@@ -239,16 +233,12 @@ class FuzzyRetrievalBruteSource(CandidateSource):
     def name(self) -> str:
         return self._name
 
-    @property
-    def reason_code(self) -> ReasonCode:
-        return ReasonCode.FUZZY_MATCH
-
     def supports(self, domain_pack_id: str) -> bool:
         return domain_pack_id == self._domain
 
-    @property
-    def requires_existing_candidates(self) -> bool:
-        return False
+    @override
+    def should_skip(self, found: Mapping[str, Sequence[CandidateEvidence]]) -> bool:
+        return one_entity_named(found)
 
     # ------------------------------------------------------------------
     # Cache build (thread-safe)
@@ -415,7 +405,7 @@ class FuzzyRetrievalBruteSource(CandidateSource):
                 ):
                     best[eid] = cand
 
-        # 7. Map to CandidateEvidence, stamping match_tier=FUZZY explicitly.
+        # 7. Map to CandidateEvidence.
         evidence: list[CandidateEvidence] = []
         for rank, cand in enumerate(best.values(), start=1):
             evidence.append(
@@ -431,7 +421,7 @@ class FuzzyRetrievalBruteSource(CandidateSource):
                             _wrong_letters(query_norm, cand.matched_value_norm)
                         )
                     },
-                    match_tier=MatchTier.FUZZY,
+                    match_tier=self.tier,
                 )
             )
 

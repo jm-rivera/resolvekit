@@ -12,8 +12,6 @@ from resolvekit.core.engine import (
     Constraint,
     DecisionPolicy,
     FeatureExtractor,
-    PipelineConfig,
-    StopCondition,
 )
 from resolvekit.core.linking import Normalizer
 from resolvekit.core.registry import ParsePolicy, RoutingHints
@@ -93,34 +91,6 @@ _GEO_PARSE_POLICY = ParsePolicy(
             "geo.subregion",
         }
     ),
-)
-
-# Skip downstream retrieval when early sources already produced a decisive hit.
-# Evaluated in generation phase against raw evidence scores (before scoring/calibration).
-# exact_code emits raw 1.0; exact_name emits raw 1.0 (canonical) or 0.95 (alias).
-GEO_PIPELINE_CONFIG = PipelineConfig(
-    stop_conditions=[
-        # exact_code is decisive regardless of candidate count: ISO code lookup
-        # returning multiple entities reflects a real collision (e.g. deprecated
-        # codes) that downstream fuzzy sources cannot disambiguate.
-        StopCondition(
-            name="exact_code_decisive",
-            source_name="geo_exact_code",
-            min_confidence=0.95,
-            phase="generation",
-        ),
-        # exact_name short-circuits only when exactly one entity matches. Names
-        # like "Saint Martin" (MAF/SXM) resolve to 2+ entities; those need
-        # downstream sources to break the tie.
-        StopCondition(
-            name="exact_name_unambiguous",
-            source_name="geo_exact_name",
-            min_candidates=1,
-            max_candidates=1,
-            min_confidence=0.90,
-            phase="generation",
-        ),
-    ]
 )
 
 
@@ -343,10 +313,6 @@ class GeoPack:
     @property
     def merge_normalizer(self) -> Normalizer:
         return self._merge_normalizer
-
-    @property
-    def config(self) -> PipelineConfig:
-        return GEO_PIPELINE_CONFIG
 
     def candidate_ordering_key(self, entity_type: str) -> int | None:
         """Return specificity rank for a geo entity type.

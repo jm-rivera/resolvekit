@@ -5,7 +5,13 @@ from resolvekit.core.engine.tier_utils import spelling_correction
 from resolvekit.core.explain import TraceSink
 from resolvekit.core.explain.events import EventType, TraceEvent
 from resolvekit.core.explain.helpers import trace_enabled
-from resolvekit.core.model import Candidate, ConstraintRole, Query, ResolutionContext
+from resolvekit.core.model import (
+    Candidate,
+    ConstraintRole,
+    MatchTier,
+    Query,
+    ResolutionContext,
+)
 from resolvekit.core.store import EntityStore
 from resolvekit.packs.org._acronym import is_acronym_like
 from resolvekit.packs.org.features import OrgFeaturesV1
@@ -44,14 +50,14 @@ class OrgFeatureExtractor(FeatureExtractor):
         fts_bm25_norm = None
 
         for ev in candidate.sources:
-            if ev.source_name == "org_exact_code":
+            if ev.match_tier == MatchTier.EXACT_CODE:
                 exact_code_hit = True
-            elif ev.source_name == "org_acronym":
+            elif ev.match_tier == MatchTier.ACRONYM:
                 acronym_hit = True
                 acronym_exact = ev.matched_field == "name.acronym" and (
                     ev.raw_score is not None and ev.raw_score >= 0.99
                 )
-            elif ev.source_name == "org_exact_name":
+            elif ev.match_tier == MatchTier.EXACT_NAME:
                 exact_name_hit = True
             elif ev.source_name == "org_fts":
                 fts_bm25_norm = ev.raw_score

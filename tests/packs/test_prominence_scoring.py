@@ -23,6 +23,7 @@ def _city_candidate(
     from resolvekit.core.model import (
         Candidate,
         CandidateEvidence,
+        MatchTier,
         RetrievalSummary,
         ScoreSummary,
     )
@@ -35,6 +36,7 @@ def _city_candidate(
                 entity_id=entity_id,
                 source_name="geo_exact_name",
                 raw_score=calibrated_score,
+                match_tier=MatchTier.EXACT_NAME,
             )
         ],
         retrieval=RetrievalSummary(best_source="geo_exact_name"),
@@ -203,6 +205,7 @@ class TestCityAdminDecision:
         from resolvekit.core.model import (
             Candidate,
             CandidateEvidence,
+            MatchTier,
             NormalizedText,
             Query,
             ResolutionContext,
@@ -228,6 +231,7 @@ class TestCityAdminDecision:
                         entity_id="country/GEO",
                         source_name="geo_exact_name",
                         raw_score=0.85,
+                        match_tier=MatchTier.EXACT_NAME,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="geo_exact_name"),
@@ -241,6 +245,7 @@ class TestCityAdminDecision:
                         entity_id="admin1/USA_GA",
                         source_name="geo_exact_name",
                         raw_score=0.80,
+                        match_tier=MatchTier.EXACT_NAME,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="geo_exact_name"),

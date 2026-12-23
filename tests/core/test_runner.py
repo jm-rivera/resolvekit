@@ -2,21 +2,7 @@
 
 import pytest
 
-
-class TestDefaultPipelineConfig:
-    """The shared default pack config must not short-circuit the decision policy."""
-
-    def test_default_pack_config_has_no_auto_resolve_stop_condition(self):
-        from resolvekit.core.engine.config import DEFAULT_PACK_PIPELINE_CONFIG
-
-        # A stop condition with min_confidence set in post_scoring phase bypasses
-        # decision-policy gap/ambiguity checks and can silently resolve a tied
-        # high-confidence pair to the wrong entity. The default config must not
-        # carry that shape — packs opt in explicitly if they need early exit.
-        for cond in DEFAULT_PACK_PIPELINE_CONFIG.stop_conditions:
-            assert not (
-                cond.phase == "post_scoring" and cond.min_confidence is not None
-            )
+from resolvekit.core.model import MatchTier
 
 
 class TestPipelineRunner:
@@ -70,6 +56,7 @@ class TestPipelineRunner:
             CandidateSummary,
             EntityRecord,
             GenerationContext,
+            MatchTier,
             NormalizedText,
             Query,
             ReasonCode,
@@ -108,6 +95,8 @@ class TestPipelineRunner:
 
         # Mock source that finds USA by ISO2 code
         class MockCodeSource(CandidateSource):
+            tier = MatchTier.EXACT_CODE
+
             @property
             def name(self) -> str:
                 return "mock_exact_code"
@@ -126,6 +115,7 @@ class TestPipelineRunner:
                             rank=1,
                             matched_field="code.iso2",
                             matched_value="US",
+                            match_tier=self.tier,
                         )
                     ]
                 return []
@@ -214,6 +204,8 @@ class TestPipelineRunner:
                 return {}
 
         class TrackingSource(CandidateSource):
+            tier = MatchTier.FTS
+
             @property
             def name(self):
                 return "tracking_source"
@@ -297,6 +289,8 @@ class TestPipelineRunner:
                 return {}
 
         class SlowSource(CandidateSource):
+            tier = MatchTier.FTS
+
             @property
             def name(self):
                 return "slow_source"
@@ -310,6 +304,8 @@ class TestPipelineRunner:
                 return []
 
         class FastSource(CandidateSource):
+            tier = MatchTier.FTS
+
             @property
             def name(self):
                 return "fast_source"

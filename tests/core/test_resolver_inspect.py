@@ -10,6 +10,7 @@ from resolvekit.core.model import (
     CandidateEvidence,
     EntityRecord,
     GenerationContext,
+    MatchTier,
 )
 from resolvekit.core.model.entity import CodeRecord
 from resolvekit.core.model.inspection import InspectionReport, InspectMatch
@@ -31,6 +32,8 @@ class MockEntityStoreWithSystems(MockEntityStore):
 class FuzzyFTSSource(CandidateSource):
     """Returns near-match candidates regardless of exact text."""
 
+    tier = MatchTier.FTS
+
     @property
     def name(self) -> str:
         return "mock_fts"
@@ -47,6 +50,7 @@ class FuzzyFTSSource(CandidateSource):
                 rank=1,
                 matched_field="fts",
                 matched_value="united states",
+                match_tier=self.tier,
             ),
             CandidateEvidence(
                 entity_id="country/GBR",
@@ -55,6 +59,7 @@ class FuzzyFTSSource(CandidateSource):
                 rank=2,
                 matched_field="fts",
                 matched_value="united kingdom",
+                match_tier=self.tier,
             ),
         ]
 

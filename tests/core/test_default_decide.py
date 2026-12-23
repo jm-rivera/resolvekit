@@ -2,8 +2,7 @@
 
 Pins the exact threshold and gap boundaries. All tests instantiate
 ``ThresholdDecisionPolicy(confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True)``.
-With an empty ``_source_reason_codes`` map, the resolved reason is always ``FTS_MATCH`` —
-that behavior is intentional and pinned here.
+The evidence has the weakest tier, so the resolved reason is always ``FTS_MATCH``.
 """
 
 from __future__ import annotations
@@ -30,6 +29,7 @@ def _cand(entity_id: str, score: float) -> Candidate:
                 entity_id=entity_id,
                 source_name="x",
                 raw_score=score,
+                match_tier=MatchTier.FALLBACK,
             )
         ],
         retrieval=RetrievalSummary(best_source="x"),

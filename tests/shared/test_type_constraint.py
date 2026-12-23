@@ -5,6 +5,7 @@ from resolvekit.core.model import (
     Candidate,
     CandidateEvidence,
     EntityRecord,
+    MatchTier,
     NormalizedText,
     Query,
     ResolutionContext,
@@ -52,7 +53,12 @@ def _make_candidate(entity_id: str) -> Candidate:
     return Candidate(
         entity_id=entity_id,
         sources=[
-            CandidateEvidence(entity_id=entity_id, source_name="test", raw_score=1.0)
+            CandidateEvidence(
+                entity_id=entity_id,
+                source_name="test",
+                raw_score=1.0,
+                match_tier=MatchTier.FALLBACK,
+            )
         ],
         retrieval=RetrievalSummary(best_source="test"),
         scores=ScoreSummary(raw_score=0.9, calibrated_score=0.9),
