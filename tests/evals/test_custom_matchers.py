@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from resolvekit import Resolver
 from resolvekit.capabilities import (
     ConfidenceThreshold,
     DefaultMatching,
@@ -21,9 +22,12 @@ from resolvekit.evals import (
     Dataset,
     InvalidInput,
     NoMatch,
+    ParseCase,
     Report,
     Resolved,
+    Span,
     Status,
+    SuggestCase,
 )
 from tests.evals.conftest import companies
 
@@ -189,11 +193,143 @@ def test_matcher_time_is_reported_and_not_charged_to_a_row(register):
     with opened(matcher) as resolver:
         # Build the indexes first, so that the budget covers one lookup.
         resolver.resolve("Aster Marine")
-        report = Dataset(cases=[Case("KX-1", expected=A17, timeout=0.5)]).evaluate(
-            resolver
-        )
-    assert report.rows[0].passed
+        report = Dataset(
+            cases=[
+                Case("KX-1", expected=A17, timeout=0.5),
+                mention("Paid by Tern Tools", "Tern Tools", B28, timeout=0.5),
+            ]
+        ).evaluate(resolver)
+    assert [row.passed for row in report.rows] == [True, True]
     assert report.matchers[0].seconds >= 0.5
+
+
+def mention(text: str, surface: str, identity: Resolved | None, **options):
+    start = text.index(surface)
+    span = Span(start=start, end=start + len(surface), identity=identity)
+    return ParseCase(text, expected=[span], **options)
+
+
+def test_mentions_of_all_parse_cases_share_batches():
+    """The cases differ in every option that a parse case has."""
+    calls = []
+
+    def confirm(texts):
+        calls.append(texts)
+        return {text: [Match(name=text)] for text in texts}
+
+    matcher = Matcher("register", confirm, evidence="exact", batch_size=128)
+    records = [{"key": f"{n}", "name": f"Quilpen {n} Holdings"} for n in range(300)]
+    options = [
+        {},
+        {"domain": "custom"},
+        {"confidence_threshold": 0.5},
+        {"context": {"languages": ["en"]}},
+    ]
+    cases = [
+        mention(
+            f"Paid by {record['name']} today",
+            record["name"],
+            Resolved(pack_id="custom", entity_id=f"company/{record['key']}"),
+            id=f"{n}-{index}",
+            **chosen,
+        )
+        for n, record in enumerate(records)
+        for index, chosen in enumerate(options)
+    ]
+    cases += [
+        Case(
+            records[0]["name"],
+            expected=Resolved(pack_id="custom", entity_id="company/0"),
+            id="lookup",
+        ),
+        ParseCase("Nothing here", expected=[], id="none"),
+        SuggestCase(
+            "Quilpen 7 H",
+            expected=[Resolved(pack_id="custom", entity_id="company/7")],
+            id="suggest",
+        ),
+    ]
+    with Resolver.from_records(
+        records,
+        id="key",
+        name="name",
+        namespace="company",
+        capabilities=[DefaultMatching(), matcher],
+        cache=False,
+        warm=False,
+    ) as resolver:
+        report = Dataset(cases=cases).evaluate(resolver)
+    assert all(row.passed for row in report.rows)
+    # The lookup is sent first, and its text is not sent again as a mention.
+    assert [len(texts) for texts in calls] == [1, 128, 128, 43]
+    (use,) = report.matchers
+    assert (use.calls, use.texts, use.reused) == (4, 300, 0)
+    unmarked = {row.case_id for row in report.rows if not row.observed.matchers}
+    assert unmarked == {"none", "suggest"}
+
+
+def test_open_mentions_are_asked_together_and_shared_by_both_arms():
+    calls = []
+    agency = Resolved(pack_id="org", entity_id="org/oecd:agency:USA:1")
+
+    def similar(texts):
+        calls.append(texts)
+        return {t: [Match(id=agency.entity_id, score=0.85)] for t in texts if t == "FK"}
+
+    guess = Matcher("model", similar, evidence="inexact", accept_from=0.7)
+    # Detection finds both short names, and built-in matching links neither.
+    dataset = Dataset(
+        cases=[
+            mention("FK and others", "FK", agency, id=1, domain="org"),
+            mention("Sent to AG", "AG", None, id=2, domain="org"),
+            mention("Then FK again", "FK", agency, id=3, domain="org"),
+        ]
+    )
+    selection = [DefaultMatching(), guess]
+    with (
+        Resolver.auto(domains=["org"], warm=False, capabilities=selection) as baseline,
+        baseline.variant(capabilities=[*selection, ConfidenceThreshold(0.6)]) as other,
+    ):
+        comparison = dataset.compare(baseline=baseline, candidate=other)
+    assert calls == [["FK", "AG"]]
+    for report in (comparison.baseline, comparison.candidate):
+        assert [row.passed for row in report.rows] == [True] * 3
+        assert [row.observed.matchers for row in report.rows] == [
+            ("model",),
+            (),
+            ("model",),
+        ]
+    (use,) = comparison.candidate.matchers
+    assert (use.calls, use.texts, use.reused, use.seconds) == (0, 0, 2, 0)
+
+
+def test_a_failed_batch_marks_only_the_parse_cases_that_need_it(register):
+    def fail_on_tern(texts):
+        register.calls.append(texts)
+        if "Tern Tools" in texts:
+            raise ConnectionError("down")
+        return {}
+
+    matcher = Matcher("register", fail_on_tern, evidence="exact", batch_size=1)
+    dataset = Dataset(
+        cases=[
+            mention("Paid by Aster Marine", "Aster Marine", A17, id="kept"),
+            mention("Paid by Tern Tools", "Tern Tools", B28, id="lost"),
+            # A case that cannot be parsed does not stop the others.
+            mention("Aster Marine", "Aster Marine", A17, id="bad", domain="nowhere"),
+        ]
+    )
+    with opened(matcher) as resolver, pytest.warns(UserWarning, match="matcher"):
+        report = dataset.evaluate(resolver)
+    rows = {row.case_id: row for row in report.rows}
+    assert {key: row.passed for key, row in rows.items()} == {
+        "kept": True,
+        "lost": None,
+        "bad": None,
+    }
+    assert rows["lost"].observed.matchers == ("register",)
+    assert rows["bad"].observed.status is Status.ERROR
+    assert register.calls == [["Aster Marine"], ["Tern Tools"]]
 
 
 def test_reports_without_matchers_keep_their_format():

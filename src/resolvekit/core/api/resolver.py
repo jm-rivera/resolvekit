@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from resolvekit.core.api.diagnostics import _DiagnosticsNamespace
     from resolvekit.core.api.info import ResolverInfo
     from resolvekit.core.api.output_view import OutputView
-    from resolvekit.core.api.query.matchers import MatcherStep
+    from resolvekit.core.api.query.matchers import MatcherCall
     from resolvekit.core.api.query.mentions import ResolverMentionMatchers
     from resolvekit.core.byod.prepare import AugmentPrep
     from resolvekit.core.byod.result import AugmentResult
@@ -509,15 +509,9 @@ class Resolver:
         self, matchers: tuple[BoundMatcher, ...], runner: MultiPackRunner
     ) -> None:
         """Ask *matchers* in resolve(). The loader calls this once, on opening."""
-        self._resolve_flow.matchers = self._matcher_step(matchers, runner)
-
-    def _matcher_step(
-        self, matchers: Sequence[BoundMatcher], runner: MultiPackRunner
-    ) -> "MatcherStep":
-        """Build the step that asks *matchers* and looks their answers up."""
         from resolvekit.core.api.query.matchers import MatcherStep
 
-        return MatcherStep(
+        self._resolve_flow.matchers = MatcherStep(
             matchers,
             runner=runner,
             code_lookup=self._code_lookup,
@@ -530,6 +524,7 @@ class Resolver:
         rows: "Sequence[tuple[str, ResolutionContext | None, frozenset[str] | None]]",
         *,
         deadline: float | None = None,
+        call: "MatcherCall | None" = None,
     ) -> "list[RowAnswers | None]":
         """Ask the custom matchers about many rows before matching any of them.
 
@@ -539,6 +534,7 @@ class Resolver:
         Args:
             rows: Text, context and domains of each row.
             deadline: Monotonic time after which no further call starts.
+            call: Earlier questions to continue, whose replies are used again.
 
         Returns:
             The answers in row order. The item is None for a row that is decided
@@ -562,7 +558,7 @@ class Resolver:
                 prepared[index] = self._query_preparer.prepare_query(
                     text, context, domains
                 )
-        answers = matchers.ask(list(prepared.values()), deadline=deadline)
+        answers = matchers.ask(list(prepared.values()), deadline=deadline, call=call)
         for index, answer in zip(prepared, answers, strict=True):
             asked[index] = answer
         return asked
@@ -2967,6 +2963,7 @@ class Resolver:
         correct_spelling: bool = False,
         timeout: float | None = None,
         bulk: bool = False,
+        matcher_call: "MatcherCall | None" = None,
     ) -> tuple["ParseResult", ResolutionContext | None]:
         """Return the document and its prepared context under the same admission."""
         with Operation(self):
@@ -3023,7 +3020,9 @@ class Resolver:
                 correct_spelling=correct_spelling,
                 failures=failures,
                 deadline=deadline,
-                matchers=self._mention_matchers(domain, context, deadline),
+                matchers=self._mention_matchers(
+                    domain, context, deadline, matcher_call
+                ),
             )
             entities = apply_to_pivot(
                 entities, to, runner=self._runner, code_systems=self.code_systems()
@@ -3041,8 +3040,12 @@ class Resolver:
         domain: str | list[str] | None,
         context: ResolutionContext | None,
         deadline: float | None,
+        call: "MatcherCall | None" = None,
     ) -> "ResolverMentionMatchers | None":
-        """Return the custom matchers for one document call, if there are any."""
+        """Return the custom matchers for one document call, if there are any.
+
+        *call* continues earlier questions, whose replies are used again.
+        """
         step = self._resolve_flow.matchers
         if step is None:
             return None
@@ -3054,7 +3057,7 @@ class Resolver:
         )
         return ResolverMentionMatchers(
             self,
-            step,
+            call or step.start(),
             scope=MentionScope(packs, context or ResolutionContext()),
             deadline=deadline,
         )
