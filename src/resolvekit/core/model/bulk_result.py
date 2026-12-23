@@ -535,11 +535,13 @@ class BulkResult:
 
         A resolved row is certain when its match reaches *min_tier* or when a
         crosswalk decided it. Certain rows are stored when the value has one
-        outcome and one context. Values that a crosswalk ignored stay ignored. If *review* is given, each row with
-        a non-empty ``chosen`` column overrides (or adds to) these entries:
-        ``chosen == "IGNORE"`` maps the value to the IGNORE sentinel; any other
-        non-empty value is treated as an entity-id.  The review file's ``value``
-        and ``chosen`` columns are the only ones read.
+        outcome and one context. Values that a crosswalk ignored stay ignored.
+
+        If *review* is given, each row with a non-empty ``chosen`` column
+        overrides (or adds to) these entries: ``chosen == "IGNORE"`` maps the
+        value to the IGNORE sentinel; any other non-empty value is treated as an
+        entity-id.  The review file's ``value`` and ``chosen`` columns are the
+        only ones read.
 
         Parameters
         ----------
@@ -572,8 +574,9 @@ class BulkResult:
         ------
         ValueError
             When *min_tier* is not a known tier, or *review* lacks required
-            columns (``value``, ``chosen``) or contains conflicting choices for one value, or supplies a decision
-            for a value with conflicting contexts, targets, or candidate IDs.
+            columns (``value``, ``chosen``), contains conflicting choices for one
+            value, or supplies a decision for a value with conflicting contexts,
+            targets, or candidate IDs.
         """
         pending = self._rows_to_review(weakest_accepted(min_tier))
         outcomes, conflicts = self._text_outcomes()

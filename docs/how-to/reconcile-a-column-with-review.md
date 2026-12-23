@@ -165,13 +165,11 @@ check.summary().ambiguous   # 0
 
 **`ValueError` reporting conflicting recorded contexts or resolution outcomes** occurs when a value to review has conflicting rows, or when a filled CSV supplies a choice for such a value. For example, reviewing `Springfield` under two countries requires independent choices. Split the input into groups that share the same context and run the review separately for each group with that fixed context. Apply each resulting crosswalk only to its corresponding group. For an older filled CSV, use the original inputs to regenerate the affected reviews. A saved crosswalk carries a single choice per text value and has no row context to recover.
 
-**`CrosswalkError: crosswalk references N unknown entity-id(s)`** — A `chosen` (or `from_dict`) entity ID doesn't exist in the loaded data, usually after a data rebuild changed IDs. Fix the IDs, or build the crosswalk with `strict=False` to downgrade unknown IDs to per-value misses (they follow `not_found`) instead of raising:
+**`CrosswalkError: crosswalk references N unknown entity-id(s)`** — A `chosen` (or `from_dict`) entity ID doesn't exist in the loaded data. Either a data rebuild changed the ID, or the file holds a code such as `COG` in place of the ID `country/COG`. [`rk.resolve_id`](../reference/api.md#resolve-id) gives the ID of a name. Fix the IDs, or build the crosswalk with `strict=False` to downgrade unknown IDs to per-value misses (they follow `not_found`) instead of raising:
 
 ```python
 crosswalk = rk.Crosswalk.from_csv("country_crosswalk.csv", strict=False)
 ```
-
-**`ValueError: crosswalk entry '...' is not a well-formed entity-id`** — A `chosen` value isn't a `pack/code` entity ID. `Congo` resolves to `country/COG`, not `COG` — put the full entity ID in `chosen`. Run the value through [`rk.resolve_id`](../reference/api.md#resolve-id) if you're unsure of the ID.
 
 ## See also
 

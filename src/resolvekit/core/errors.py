@@ -346,6 +346,7 @@ class CrosswalkError(ResolverError):
         super().__init__(
             f"crosswalk references {len(offenders)} unknown entity-id(s): [{preview}]",
             hint=(
+                "use entity IDs such as 'country/COG' rather than codes, or "
                 "rebuild the crosswalk with strict=False "
                 "(Crosswalk.from_dict(..., strict=False) / from_csv(..., strict=False)) "
                 "to downgrade these to per-value misses, or regenerate it against the current data"
