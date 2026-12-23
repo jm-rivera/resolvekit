@@ -574,6 +574,8 @@ ccf-psaii	1
 ccr	1
 cdb-administered	2
 cdb-administered deutsche gesellschaft fuer internationale zusammenarbeit	2
+cdc	1
+cdc group	1
 cdp	6
 ceb	1
 cef	1
@@ -822,7 +824,7 @@ costa rican institute of electricity (ice)	2
 council	14
 council of europe (coe)	1
 council of europe development bank (ceb)	1
-countries	7
+countries	8
 country	3
 courts	2
 covax)	2
@@ -963,7 +965,7 @@ deutsche investitions- und entwicklungsgesellschaft mbh (german investment and d
 deutsche investitions- und entwicklungsgesellschaft mbh (société allemande d'investissement et de développement)	1
 deve	2
 developed	3
-developing	4
+developing	5
 development	156
 development bank of latin america	1
 development fund for the colombia-peru border integration zone	2
@@ -1447,7 +1449,7 @@ fonds vert pour le climat	1
 fonprode	1
 food	14
 food aid	2
-for	245
+for	246
 foral	2
 ford	2
 ford foundation	1
@@ -1501,7 +1503,7 @@ ftc	1
 fti	2
 fuer	2
 function	2
-fund	399
+fund	400
 fund for african private sector assistance	2
 fund for increasing productivity and promoting inclusive economic growth	2
 fund for special operations	2
@@ -1639,7 +1641,7 @@ green growth planning and implementation	4
 green investment services	2
 grf	2
 grn	1
-group	4
+group	5
 group)	1
 groups	2
 growth	10
@@ -1732,6 +1734,7 @@ ifad	2
 ifdk	1
 ifdk pi	1
 iffim	1
+ifu	1
 ihc	1
 ii	2
 iib	1
@@ -1856,9 +1859,10 @@ investing	1
 investissements	1
 investisseurs	1
 investitions-	2
-investment	45
+investment	46
 investment and policy solutions division	4
 investment climate facilitation fund	2
+investment fund for developing countries	1
 investments	2
 iom	2
 ipbes	2

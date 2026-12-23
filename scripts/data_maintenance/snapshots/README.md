@@ -156,6 +156,27 @@ python -m scripts.data_maintenance.refresh_country_regions src/resolvekit/_data/
 python -m scripts.release.sync_manifest
 ```
 
+## OECD codes and agency names
+
+`refresh_org_codes` applies `builder/data/oecd_curation.yaml`, the duplicate
+records in `packs/org/data/same_as.json` and the two new names of the Democratic
+Republic of the Congo to the packaged countries, regions, governments and
+providers. The sources are in the comments of the YAML file. On 22 December
+2026 it added:
+
+- `oecd:provider` codes for 32 organization records and for EU Institutions.
+- The names and the DCID of a duplicate record on the record that replaces it.
+- The former names IFU and CDC Group, and the closing date of OPIC with its
+  successor.
+- The recipient wording "Latin America & Caribbean Regional" for code 498.
+
+It adds rows only, apart from the closing date, and a second run changes nothing.
+
+```bash
+python -m scripts.data_maintenance.refresh_org_codes src/resolvekit/_data
+python -m scripts.release.sync_manifest
+```
+
 ## Administrative ancestor audit
 
 Of 2,291 previously unlinked records across admin1–4, 2,190 now have a

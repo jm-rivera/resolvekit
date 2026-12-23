@@ -2,6 +2,10 @@
 
 from resolvekit.shared.sources import SymSpellSource
 
+# One edit turns most three-letter acronyms into another organization's:
+# "IFU", Denmark's development fund, would become "IFC".
+_MIN_QUERY_LENGTH = 4
+
 
 class OrgSymSpellSource(SymSpellSource):
     """SymSpell-based typo correction for org names.
@@ -23,4 +27,5 @@ class OrgSymSpellSource(SymSpellSource):
             max_edit_distance=max_edit_distance,
             prefix_length=prefix_length,
             matched_field="symspell_correction",
+            min_query_length=_MIN_QUERY_LENGTH,
         )

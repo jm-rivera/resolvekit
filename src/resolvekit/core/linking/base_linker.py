@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from resolvekit.core.linking.exact_code import lookup_exact_code
 from resolvekit.core.linking.linker import LinkResult
+from resolvekit.core.linking.record_links import drop_shared_codes
 from resolvekit.core.util.lookup_input import coerce_lookup_input
 
 if TYPE_CHECKING:
@@ -171,6 +172,10 @@ class BaseLinker:
                 )
                 if not normalized:
                     continue
+                if len(matches) > 1:
+                    matches = drop_shared_codes(
+                        key, matches, base_store.bulk_get_entities(matches)
+                    )
 
             evaluated = True
             if len(matches) == 1:

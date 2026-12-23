@@ -57,10 +57,11 @@ class OrgSameAsConstraint(Constraint):
 
     The two records describe one institution, so keeping both makes the query
     ambiguous. The duplicate stays when the other record is only a weaker match.
-    "FADES" is an alias of the Data Commons record for the Arab Fund and just a
-    word in a name of the OECD one, so dropping the duplicate would lose the
-    match. A candidate matched by its code alone also stays, so a DCID or OECD
-    code typed directly still resolves to its own record.
+    The bundled packs copy the names of a duplicate to the record that replaces
+    it, but a pack built without that step can hold a name on the duplicate
+    alone, and dropping it would lose the match. A candidate matched by its code
+    alone also stays, so a DCID or OECD code typed directly still resolves to its
+    own record.
     """
 
     @property

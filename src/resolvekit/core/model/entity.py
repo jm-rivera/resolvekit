@@ -53,7 +53,8 @@ class RelationRecord(BaseModel):
     """A relation to another entity.
 
     Attributes:
-        relation_type: Type of relation (e.g., "contained_in", "member_of", "subsidiary_of")
+        relation_type: Type of relation (e.g., "contained_in", "member_of",
+            "subsidiary_of", "succeeded_by")
         target_id: Entity ID of the related entity
         valid_from: ISO-8601 date string when this relation became valid
             (None = always valid from the start). Compared lexicographically;

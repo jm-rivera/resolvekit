@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from resolvekit.core.engine.interfaces import _TIMEOUT_RESULT
 from resolvekit.core.errors import AmbiguousResolutionError, UnknownCodeSystemError
 from resolvekit.core.linking.exact_code import check_deadline, lookup_exact_code
+from resolvekit.core.linking.record_links import drop_shared_codes
 from resolvekit.core.model import (
     CandidateSummary,
     EntityRecord,
@@ -64,6 +65,28 @@ class CodeLookup:
             raise UnknownCodeSystemError(system, sorted(systems))
 
     def _matches(
+        self,
+        system: str,
+        value: str,
+        context: ResolutionContext,
+        *,
+        domains: frozenset[str] | None,
+        deadline: float | None,
+    ) -> tuple[list[tuple[str | None, str]], bool]:
+        matches, filtered = self._all_matches(
+            system, value, context, domains=domains, deadline=deadline
+        )
+        if len(matches) > 1:
+            entities = {
+                entity_id: entity
+                for pack_id, entity_id in matches
+                if (entity := self.get_entity(pack_id, entity_id)) is not None
+            }
+            kept = set(drop_shared_codes(system, (eid for _, eid in matches), entities))
+            matches = [match for match in matches if match[1] in kept]
+        return matches, filtered
+
+    def _all_matches(
         self,
         system: str,
         value: str,

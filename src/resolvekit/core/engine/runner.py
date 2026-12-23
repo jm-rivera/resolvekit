@@ -46,6 +46,7 @@ from resolvekit.core.explain.helpers import (
 )
 from resolvekit.core.linking import BaseNormalizer, Normalizer
 from resolvekit.core.linking.exact_code import check_deadline, lookup_exact_code
+from resolvekit.core.linking.record_links import follow_successors
 from resolvekit.core.model import (
     Candidate,
     CandidateEvidence,
@@ -307,6 +308,7 @@ class PipelineRunner:
         )
         if not ids or not self._constraints:
             return [(self._pack_id, entity_id) for entity_id in ids], False
+        ids = follow_successors(ids, store=store, as_of=context.as_of)
 
         query = Query(
             raw_text=value,
@@ -321,6 +323,7 @@ class PipelineRunner:
                         source_name="explicit_code",
                         matched_field=f"code.{system}",
                         matched_value=value,
+                        match_tier=MatchTier.EXACT_CODE,
                     )
                 ]
                 for entity_id in ids
