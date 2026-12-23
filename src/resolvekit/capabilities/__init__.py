@@ -2,7 +2,6 @@
 
 from resolvekit.capabilities._declarations import (
     Capability,
-    CompositeCapability,
     ConfidenceThreshold,
     DefaultMatching,
     ExactMatching,
@@ -15,7 +14,6 @@ from resolvekit.capabilities._source import SourceCapability
 
 __all__ = [
     "Capability",
-    "CompositeCapability",
     "ConfidenceThreshold",
     "DefaultMatching",
     "DomainProfile",

@@ -10,18 +10,12 @@ from pydantic import ValidationError
 from resolvekit import ResolverSpec
 from resolvekit.capabilities import (
     Capability,
-    CompositeCapability,
     ConfidenceThreshold,
     DefaultMatching,
     ExactMatching,
     ForDomain,
     FullTextSearch,
 )
-
-
-class EmptyComposite(CompositeCapability):
-    def expand(self) -> tuple[Capability, ...]:
-        return ()
 
 
 def test_inference_freezes_python_lists_and_preserves_false_and_zero() -> None:
@@ -73,7 +67,6 @@ def test_inference_freezes_python_lists_and_preserves_false_and_zero() -> None:
         {"source": "auto", "capabilities": None},
         {"source": "auto", "capabilities": []},
         {"source": "auto", "capabilities": [Capability()]},
-        {"source": "auto", "capabilities": [EmptyComposite()]},
         {"source": "auto", "capabilities": [ForDomain("geo", [])]},
         {
             "source": "auto",

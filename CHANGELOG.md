@@ -60,9 +60,8 @@
 Transfer verified catalogues using `snapshot.export()` and `Resolver.from_bundle()`.
 Invalid bundles raise `resolvekit.errors.BundleError`.
 
-**Added.** Compose reusable strategies with `CompositeCapability` and contribute
-Custom exact evidence with `SourceCapability`. Bind serialized extensions
-explicitly when opening a recipe or bundle.
+**Added.** Contribute Custom exact evidence with `SourceCapability`. Bind
+serialized extensions explicitly when opening a recipe or bundle.
 
 **Added.** Evaluate parsed spans, ranked suggestions and custom checks. Run,
 compare and check saved evidence with `python -m resolvekit.evals`.

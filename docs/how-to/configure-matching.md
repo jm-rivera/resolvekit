@@ -126,7 +126,29 @@ candidate.close()
 baseline.close()
 ```
 
-Use a `CompositeCapability` when a reusable group needs to own its expansion. Its `expand()` method returns a tuple of declarations. Validation checks the expanded selection for duplicates and conflicts, and recipe serialization saves the expanded declarations.
+Use a function that returns a list when a reusable group takes parameters. Unpack or pass the list wherever you pass declarations.
+
+```python
+from resolvekit import Resolver
+from resolvekit.capabilities import (
+    Capability,
+    ConfidenceThreshold,
+    ExactMatching,
+    FullTextSearch,
+)
+
+
+def strict_matching(threshold: float) -> list[Capability]:
+    return [ExactMatching(), FullTextSearch(), ConfidenceThreshold(threshold)]
+
+
+resolver = Resolver.from_modules(
+    module_ids=["geo.countries"], capabilities=strict_matching(0.9)
+)
+
+print(resolver.profile.for_domain("geo").confidence_threshold)  # 0.9
+resolver.close()
+```
 
 [Evaluate resolution](../evaluation.md) to compare a baseline and candidate on the same cases. [Rebuild a resolver from a recipe](rebuild-a-resolver.md) to save a selection alongside its source settings.
 
