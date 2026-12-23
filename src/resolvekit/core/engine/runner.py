@@ -516,23 +516,31 @@ class PipelineRunner:
             # An empty list means no retrieval is possible (empty or over cap).
             # None means we haven't checked, so skipping the work is a timeout.
             names: list[NameRow] | None = None
+            choices: list[str] = []
             index: FuzzyNameIndex | None = None
             reads = 0
 
             def get(
                 deadline: float | None,
-            ) -> tuple[list[NameRow], FuzzyNameIndex | None]:
-                nonlocal names, index, reads
+            ) -> tuple[list[NameRow], list[str], FuzzyNameIndex | None]:
+                nonlocal names, choices, index, reads
                 if deadline is not None and time.monotonic() >= deadline:
                     if names is None or names:
                         record_retrieval_failure(ReasonCode.TIMEOUT)
-                    return [], None
+                    return [], [], None
                 if names is None:
-                    names = load(prefixes, auto) or []
+                    loaded = load(prefixes, auto) or []
+                    choices = [row[0] for row in loaded]
+                    names = loaded
                 reads += 1
-                if index is None and names and reads > _SUGGEST_SCANS_MAX:
-                    index = FuzzyNameIndex([row[0] for row in names])
-                return names, index
+                # A larger pool takes seconds to index, which one query would wait for.
+                if (
+                    index is None
+                    and reads > _SUGGEST_SCANS_MAX
+                    and 0 < len(names) <= FUZZY_AUTO_MAX_NAMES
+                ):
+                    index = FuzzyNameIndex(choices)
+                return names, choices, index
 
             return get
 
@@ -689,7 +697,7 @@ class PipelineRunner:
             and len(literals) < top_k
             and (fuzzy == "always" or (fuzzy == "auto" and not auto_denied))
         ):
-            names, index = self._suggest_names_cache(
+            names, choices, index = self._suggest_names_cache(
                 entity_type_prefixes, fuzzy == "auto"
             )(deadline)
             if names and deadline is not None and time.monotonic() >= deadline:
@@ -697,7 +705,7 @@ class PipelineRunner:
                 names = []
             best: dict[str, suggest_rank.FuzzyMatch] = {}
             for match in suggest_rank.fuzzy_matches(
-                query_norm, names, top_k=top_k, index=index
+                query_norm, names, top_k=top_k, choices=choices, index=index
             ):
                 entity_id = match.row[1]
                 # A literal match always outranks a fuzzy one for the same entity.

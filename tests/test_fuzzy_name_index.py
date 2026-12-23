@@ -10,6 +10,7 @@ from rapidfuzz import fuzz, process
 
 from resolvekit import Resolver
 from resolvekit.core.engine import runner as runner_module
+from resolvekit.core.engine import suggest_rank
 from resolvekit.core.engine.suggest_rank import (
     FUZZY_DENYLIST_PREFIXES,
     FuzzyMatch,
@@ -159,11 +160,16 @@ def test_the_index_is_built_only_after_several_suggestions(monkeypatch):
         read = resolver._runner._runners["geo"]._suggest_names_cache
         assert results[0]
         assert all(result == results[0] for result in results)
-        assert read(None, True)(None)[1] is not None
+        assert read(None, True)(None)[-1] is not None
 
     with Resolver.auto(warm=False) as resolver:
         read = resolver._runner._runners["geo"]._suggest_names_cache(None, True)
-        assert [read(None)[1] is not None for _ in range(4)] == [0, 0, 1, 1]
+        assert [read(None)[-1] is not None for _ in range(4)] == [0, 0, 1, 1]
+
+    monkeypatch.setattr(suggest_rank, "FUZZY_AUTO_MAX_NAMES", 5)
+    with Resolver.auto(warm=False) as resolver:
+        read = resolver._runner._runners["geo"]._suggest_names_cache(None, False)
+        assert [read(None)[-1] for _ in range(4)] == [None] * 4
 
 
 @pytest.mark.parametrize("query", ["germny", "untied sta", "afr", "south amerca"])
@@ -172,7 +178,7 @@ def test_suggest_fuzzy_ranks_as_if_it_read_every_entity(query: str):
     with Resolver.auto() as resolver:
         runner = resolver._runner._runners["geo"]
         store = runner._require_store()
-        names, _ = runner._suggest_names_cache(None, True)(None)
+        names, *_ = runner._suggest_names_cache(None, True)(None)
         literals = runner._suggest_literals(
             query_norm=query, top_k=30, entity_type_prefixes=None, deadline=None
         )
