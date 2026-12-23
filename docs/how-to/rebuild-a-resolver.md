@@ -52,6 +52,23 @@ print(resolver.resolve_id("Bluebird"))  # company/0017
 resolver.close()
 ```
 
-Bind exactly the declared input names. Tables can come from lists of records, CSV or JSON files, or pandas or Polars DataFrames. All explicitly named columns must exist, and every row must have a value when an ID column is declared. Omit `id` to allow automatically assigned IDs. Use `Column("category")` for an entity type read from a column or `EntityType("supplier")` for a fixed value. Import both from `resolvekit.specs`.
+Bind exactly the declared input names. Tables can come from lists of records, CSV or JSON files, or pandas or Polars DataFrames. All explicitly named columns must exist, and every row must have a value when an ID column is declared. Without `id`, entity IDs follow the row order, so a saved ID can point to another entity after the table changes, and opening the recipe warns. The keys of a keyed table (a dict or JSON object of records) serve as IDs. Use `Column("category")` for an entity type read from a column or `EntityType("supplier")` for a fixed value. Import both from `resolvekit.specs`.
 
 For interactive builds, call [`Resolver.from_records()` or `resolver.augment()`](bring-your-own-data.md) directly. Legacy `from_records()` calls warn if an explicitly requested alias column is missing or a declared ID is missing or null. During migration, these calls keep their existing lookup behavior.
+
+### Check the links
+
+Opening a recipe warns when no row of an overlay table links to the catalogue or becomes a new entity. The warning names the input and gives its row counts. Pass `return_report=True` to get the counts for every overlay:
+
+```python
+reports = Resolver.from_spec(
+    spec,
+    inputs={"companies": companies, "updates": updates},
+    return_report=True,
+)
+report = reports["updates"]
+print(report.linked, report.minted, report.skipped, report.ambiguous)  # 1 0 0 0
+report.resolver.close()
+```
+
+The result maps each overlay's input name to an `AugmentResult`. `minted` counts the rows that became new entities. The four counts add up to the number of rows. Every report holds the same resolver, so close it once. A recipe without overlays has no links to report, and `return_report=True` raises `ValueError`.

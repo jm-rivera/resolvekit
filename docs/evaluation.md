@@ -150,6 +150,10 @@ python -m resolvekit.evals check candidate.json --baseline baseline.json
 ```
 
 Use `--spec resolver.json` in place of `--bundle` to open a ResolverSpec.
+If the recipe names input tables, bind each one to a CSV, JSON or JSONL file
+with `--input name=path`, for example
+`--input companies=companies.csv --input updates=updates.jsonl`.
+
 The run command prints a redacted summary and writes full local evidence when
 `--output` names a new file. Compare and check consume full evidence. A valid
 run or successful gate exits with status 0. A quality failure in compare or

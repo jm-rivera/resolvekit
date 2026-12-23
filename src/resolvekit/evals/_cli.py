@@ -58,10 +58,18 @@ def _report(path: Path) -> Report:
     return Report.model_validate_json(path.read_bytes())
 
 
+def _named_path(value: str) -> tuple[str, Path]:
+    name, separator, path = value.partition("=")
+    if not (name.strip() and separator and path):
+        raise argparse.ArgumentTypeError(f"expected name=path, got {value!r}")
+    return name, Path(path)
+
+
 def _resolver(args: argparse.Namespace) -> Resolver:
     if args.spec is not None:
         return Resolver.from_spec(
-            ResolverSpec.model_validate_json(args.spec.read_bytes())
+            ResolverSpec.model_validate_json(args.spec.read_bytes()),
+            inputs=dict(args.input),
         )
     return Resolver.from_bundle(args.bundle)
 
@@ -116,6 +124,14 @@ def main(argv: list[str] | None = None) -> int:
     selector.add_argument(
         "--spec", type=Path, help="JSON file describing a ResolverSpec"
     )
+    run.add_argument(
+        "--input",
+        type=_named_path,
+        action="append",
+        default=[],
+        metavar="NAME=PATH",
+        help="CSV, JSON or JSONL table for a named input of --spec; repeatable",
+    )
     run.add_argument("--output", type=Path, help="new file for full local row evidence")
     run.set_defaults(execute=_run)
 
@@ -132,6 +148,12 @@ def main(argv: list[str] | None = None) -> int:
     check.set_defaults(execute=_check)
 
     args = parser.parse_args(argv)
+    if args.command == "run" and args.input:
+        if args.spec is None:
+            run.error("--input requires --spec")
+        names = [name for name, _ in args.input]
+        if len(set(names)) != len(names):
+            run.error("--input names must be distinct")
     try:
         args.execute(args)
     except QualityError as exc:

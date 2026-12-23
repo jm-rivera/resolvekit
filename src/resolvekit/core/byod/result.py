@@ -1,4 +1,4 @@
-"""AugmentResult — diagnostics dataclass returned by Resolver.augment."""
+"""The report on the rows that an overlay linked."""
 
 from __future__ import annotations
 
@@ -7,14 +7,18 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from resolvekit.core.api.resolver import Resolver
+    from resolvekit.core.byod.build import ByodBuildOutcome
 
 
 @dataclass(frozen=True)
 class AugmentResult:
-    """Diagnostics from an augment() call, with the composed resolver attached.
+    """How the rows of one overlay were used, with the composed resolver attached.
+
+    Returned by ``augment(return_report=True)``, and for each overlay of a recipe
+    by ``from_spec(return_report=True)``. Every row is in exactly one count.
 
     Attributes:
-        resolver: New ``Resolver`` composing the base + the built overlay.
+        resolver: New ``Resolver`` composing the base and every overlay.
         linked: Number of rows successfully linked to a base entity.
         minted: Number of rows that became new entities (``on_miss="mint"``).
         skipped: Number of rows left unlinked and unminted, excluding ambiguity.
@@ -36,3 +40,15 @@ class AugmentResult:
     skipped: int
     ambiguous: int
     errors: list[str]
+
+
+def overlay_report(resolver: Resolver, outcome: ByodBuildOutcome) -> AugmentResult:
+    """Attach the row counts of a built overlay to the resolver that uses it."""
+    return AugmentResult(
+        resolver=resolver,
+        linked=outcome.linked,
+        minted=outcome.minted,
+        skipped=outcome.skipped,
+        ambiguous=outcome.ambiguous,
+        errors=outcome.errors,
+    )

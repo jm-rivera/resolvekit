@@ -2,8 +2,10 @@ import json
 
 import pytest
 
+from resolvekit import ResolverSpec
 from resolvekit.evals import Case, Dataset, NoMatch, Report
 from resolvekit.evals._cli import main
+from resolvekit.specs import Overlay, RecordSource
 from tests.evals.conftest import companies
 
 
@@ -105,6 +107,48 @@ def test_bundle_cli_uses_verified_resolver_without_mocks(tmp_path):
     assert main(["check", str(evidence)]) == 0
     report = Report.model_validate_json(evidence.read_text())
     assert expected_identity == report.resolver_id
+
+
+def test_cli_binds_recipe_tables(tmp_path):
+    spec = tmp_path / "spec.json"
+    labels = tmp_path / "labels.json"
+    companies = tmp_path / "companies.csv"
+    updates = tmp_path / "updates.jsonl"
+    spec.write_text(
+        ResolverSpec(
+            records=RecordSource(
+                "companies", id="key", name="name", codes=["reg"], cache=False
+            ),
+            overlays=[
+                Overlay("updates", link_on=["reg"], add_aliases="alias", cache=False)
+            ],
+        ).model_dump_json()
+    )
+    labels.write_text(
+        json.dumps(
+            {
+                "pack_id": "custom",
+                "cases": [{"input": "Bluebird", "expected": "custom/0017"}],
+            }
+        )
+    )
+    companies.write_text("key,name,reg\n0017,Lunar Supply,R17\n")
+    updates.write_text('{"reg": "R17", "alias": "Bluebird"}\n')
+    command = ["run", str(labels), "--spec", str(spec)]
+    first = ["--input", f"companies={companies}"]
+    second = ["--input", f"updates={updates}"]
+    output = tmp_path / "run.json"
+    assert main([*command, *first, *second, "--output", str(output)]) == 0
+    Report.model_validate_json(output.read_text()).assert_passed()
+    assert main([*command, *first]) == 2
+    for misused in (
+        [*command, *first, *first],
+        [*command, "--input", "companies"],
+        ["run", str(labels), "--bundle", str(tmp_path), *first],
+    ):
+        with pytest.raises(SystemExit) as stopped:
+            main(misused)
+        assert stopped.value.code == 2
 
 
 def test_cli_rejects_an_edited_pass_claim(tmp_path):
