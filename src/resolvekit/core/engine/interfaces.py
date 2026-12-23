@@ -342,12 +342,6 @@ class CandidateSource(ABC):
 
     Each source produces candidate evidence entries. The engine handles
     merging evidence into Candidate objects.
-
-    Implementations:
-    - ExactCodeSource: Look up by code (ISO, DCID, etc.)
-    - ExactNameSource: Exact name match
-    - FTSSource: Full-text search
-    - FuzzySource: Fuzzy/edit-distance matching
     """
 
     @property
@@ -399,7 +393,7 @@ class CandidateSource(ABC):
         """
         return False
 
-    def warm(self) -> None:  # noqa: B027 — intentional no-op default; subclasses override to build indexes
+    def warm(self) -> None:  # noqa: B027 - intentional no-op default, subclasses override to build indexes
         """Eagerly build any lazily-constructed internal index.
 
         Default is a no-op. Sources with expensive lazy initialization
@@ -441,7 +435,8 @@ class Constraint(ABC):
 
         Return ``True`` only for an ID-based filter whose result and outcomes can
         be reused on the eventual candidate. ``False`` declares a constraint that
-        is inactive, soft, or drops only duplicates of a kept candidate. The default leaves extension constraints in scoring.
+        is inactive, soft, or drops only duplicates of a kept candidate. The
+        default leaves extension constraints in scoring.
         """
         return None
 
@@ -511,7 +506,7 @@ class FeatureExtractor(ABC):
 class Scorer(ABC):
     """Interface for scoring and calibration.
 
-    Scorers convert feature vectors into calibrated confidence scores.
+    Scorers convert feature vectors into confidence scores.
     """
 
     @abstractmethod
@@ -529,7 +524,7 @@ class Scorer(ABC):
 
     @abstractmethod
     def calibrate(self, raw_score: float, query: Query, candidate: Candidate) -> float:
-        """Calibrate raw score to probability.
+        """Put a raw score on the 0 to 1 confidence scale.
 
         Args:
             raw_score: Score from score()
@@ -537,7 +532,7 @@ class Scorer(ABC):
             candidate: The candidate
 
         Returns:
-            Calibrated probability (0-1)
+            Confidence score (0-1)
         """
         ...
 
@@ -558,7 +553,7 @@ class Scorer(ABC):
             retrieval: Retrieval summary
 
         Returns:
-            Fallback score (0-1)
+            Fallback score, on the scale of score() by default
         """
         return self.score(features, retrieval)
 

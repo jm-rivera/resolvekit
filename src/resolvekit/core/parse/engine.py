@@ -16,7 +16,7 @@ When ``to=`` is set, the pivot hydrates unique resolved identities by pack.
 
 Use one Resolver per worker thread.
 
-No quadratic cost in overlap/arbitration (greedy sweep is ``O(m log m)``).
+Overlap arbitration is a greedy sweep, ``O(m log m)``.
 """
 
 from __future__ import annotations
@@ -75,7 +75,7 @@ class ParseCall:
     """What the documents of one call share.
 
     Attributes:
-        backend: Resolver seam implementing ``ParseBackend``.
+        backend: The resolver, as a ``ParseBackend``.
         matchers: The resolver's custom matchers, if any.
         include_nil: Whether an unlinked mention is reported as an entity.
         correct_spelling: Whether misspelt names are linked too.
@@ -437,7 +437,7 @@ def _suggest(mentions: list[_Mention], call: ParseCall) -> None:
         for mention, answers in zip(
             mentions, _ask(mentions, call, exact=False), strict=True
         ):
-            # A suggestion that the caller's threshold refuses says nothing.
+            # Ignore suggestions below the caller's threshold.
             floor = mention.scope.confidence_threshold or 0.0
             kept = tuple(a for a in answers.answers if (a.match.score or 0.0) >= floor)
             if kept or answers.failed is not None:
@@ -683,13 +683,12 @@ def target_packs(domain: str | list[str] | None, backend: ParseBackend) -> list[
     """Return the ordered list of pack IDs to detect over.
 
     When *domain* is None, defaults to all available packs (sorted for
-    determinism).  A single string or list is intersected with available
-    packs so callers can pass unknown domains without errors (silently
-    skipped — e.g. requesting "org" on a geo-only resolver).
+    determinism).  A single string or list is intersected with the available
+    packs, keeping the caller's order. Unknown domains are skipped without an
+    error, such as ``"org"`` on a geo-only resolver.
     """
     available = backend.available_packs
     if domain is None:
         return sorted(available)
     requested = [domain] if isinstance(domain, str) else list(domain)
-    # Preserve caller-supplied order; skip unknown packs silently.
     return [p for p in requested if p in available]

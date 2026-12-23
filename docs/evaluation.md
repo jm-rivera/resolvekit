@@ -43,7 +43,7 @@ request. A `prefer_types` cell holds one type or a list of types, and an empty
 cell uses the resolver's preference. Columns listed
 under `tags` are available as independent comparison slices.
 
-Compare both arms on the same labels and rules.
+Compare the baseline and the candidate on the same labels and rules.
 
 ```python
 comparison = checks.compare(baseline=shipped, candidate=proposed)

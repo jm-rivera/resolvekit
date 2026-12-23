@@ -1,4 +1,4 @@
-"""ResolveFlow — per-call resolution orchestrator.
+"""Per-call resolution orchestrator (``ResolveFlow``).
 
 Owns literal and text dispatch, pipeline execution, and decision caching.
 The facade hydrates results and attaches call provenance.

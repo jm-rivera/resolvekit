@@ -145,7 +145,7 @@ def _ask_about_lookups(
     call: MatcherCall,
     asked: AskedMatchers,
 ) -> None:
-    # No min_tier admits a suggestion, so those cases ask no inexact matcher.
+    # A case with min_tier accepts no suggestion, so it asks no inexact matcher.
     rows: dict[bool, dict] = {True: {}, False: {}}
     for case in cases:
         if not isinstance(case, Case) or case.from_system is not None:
