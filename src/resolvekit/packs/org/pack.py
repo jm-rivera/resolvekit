@@ -37,6 +37,7 @@ from resolvekit.packs.org.sources import (
     OrgFuzzySource,
     OrgSymSpellSource,
 )
+from resolvekit.shared.sources.selection import select_sources
 
 # Org normalization profile: aggressive, strips punctuation for matching
 ORG_NORMALIZATION_PROFILE = NormalizationProfile(
@@ -46,6 +47,13 @@ ORG_NORMALIZATION_PROFILE = NormalizationProfile(
     strip_punctuation=True,  # Strip punctuation like "AT&T" → "ATT"
     preserve_digits=True,
 )
+
+
+def _symspell_source(paths: list[str]) -> OrgSymSpellSource:
+    source = OrgSymSpellSource(dictionary_path=paths[0] if paths else None)
+    for path in paths[1:]:
+        source.load_additional_dictionary(path)
+    return source
 
 
 class OrgPack:
@@ -72,24 +80,26 @@ class OrgPack:
     ):
         self._model_path = model_path
 
-        self._sources: list[CandidateSource] = []
-        if plan is None or plan.includes(ExactMatching):
-            self._sources.extend(
-                (OrgExactCodeSource(), OrgExactNameSource(), OrgAcronymSource())
-            )
-        use_fuzzy = plan is None or plan.includes(FuzzyMatching)
-        if use_fuzzy:
-            paths = symspell_dict_paths
-            if paths is None:
-                paths = [symspell_dict_path] if symspell_dict_path else []
-            symspell = OrgSymSpellSource(dictionary_path=paths[0] if paths else None)
-            for path in paths[1:]:
-                symspell.load_additional_dictionary(path)
-            self._sources.append(symspell)
-        if plan is None or plan.includes(FullTextSearch):
-            self._sources.append(OrgFTSSource())
-        if use_fuzzy:
-            self._sources.append(OrgFuzzySource())
+        paths = symspell_dict_paths
+        if paths is None:
+            paths = [symspell_dict_path] if symspell_dict_path else []
+
+        self._sources = select_sources(
+            [
+                (
+                    ExactMatching,
+                    lambda: (
+                        OrgExactCodeSource(),
+                        OrgExactNameSource(),
+                        OrgAcronymSource(),
+                    ),
+                ),
+                (FuzzyMatching, lambda: (_symspell_source(paths),)),
+                (FullTextSearch, lambda: (OrgFTSSource(),)),
+                (FuzzyMatching, lambda: (OrgFuzzySource(),)),
+            ],
+            plan,
+        )
 
         self._constraints: list[Constraint] = [
             OrgTypeConstraint(),

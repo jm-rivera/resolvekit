@@ -44,6 +44,7 @@ from resolvekit.packs.geo.sources.symspell import (
     _SMALL_ENTITY_TYPE_PREFIXES,
     _is_small_only_entity_types,
 )
+from resolvekit.shared.sources.selection import select_sources
 
 if TYPE_CHECKING:
     from resolvekit.core.model.query import ResolutionContext
@@ -133,6 +134,29 @@ def _build_symspell_pair(
     return symspell, fuzzy_retrieval
 
 
+def _fuzzy_sources(
+    small_paths: list[str], large_paths: list[str] | None
+) -> list[CandidateSource]:
+    sources: list[CandidateSource] = [
+        *_build_symspell_pair(
+            paths=small_paths,
+            symspell_name="geo_symspell",
+            fuzzy_name="geo_fuzzy_retrieval",
+            large_tier=False,
+        )
+    ]
+    if large_paths:
+        sources.extend(
+            _build_symspell_pair(
+                paths=large_paths,
+                symspell_name="geo_symspell_large",
+                fuzzy_name="geo_fuzzy_retrieval_large",
+                large_tier=True,
+            )
+        )
+    return [*sources, GeoFuzzySource()]
+
+
 class GeoPack:
     """Geo domain pack.
 
@@ -204,36 +228,24 @@ class GeoPack:
             calibrator_path: Optional path to a JSON calibrator file.
             model_path: Optional path to a JSON logistic scoring model file.
         """
-        self._sources: list[CandidateSource] = []
-        if plan is None or plan.includes(ExactMatching):
-            self._sources.extend((GeoExactCodeSource(), GeoExactNameSource()))
-        if plan is None or plan.includes(FullTextSearch):
-            self._sources.append(GeoFTSSource())
-        if plan is None or plan.includes(FuzzyMatching):
-            # Legacy paths refer to the small group when no split paths are supplied.
-            small_paths = symspell_dict_paths_small
-            if small_paths is None:
-                small_paths = symspell_dict_paths
-            if small_paths is None:
-                small_paths = [symspell_dict_path] if symspell_dict_path else []
-            self._sources.extend(
-                _build_symspell_pair(
-                    paths=small_paths,
-                    symspell_name="geo_symspell",
-                    fuzzy_name="geo_fuzzy_retrieval",
-                    large_tier=False,
-                )
-            )
-            if symspell_dict_paths_large:
-                self._sources.extend(
-                    _build_symspell_pair(
-                        paths=symspell_dict_paths_large,
-                        symspell_name="geo_symspell_large",
-                        fuzzy_name="geo_fuzzy_retrieval_large",
-                        large_tier=True,
-                    )
-                )
-            self._sources.append(GeoFuzzySource())
+        # Legacy paths refer to the small group when no split paths are supplied.
+        small_paths = symspell_dict_paths_small
+        if small_paths is None:
+            small_paths = symspell_dict_paths
+        if small_paths is None:
+            small_paths = [symspell_dict_path] if symspell_dict_path else []
+
+        self._sources = select_sources(
+            [
+                (ExactMatching, lambda: (GeoExactCodeSource(), GeoExactNameSource())),
+                (FullTextSearch, lambda: (GeoFTSSource(),)),
+                (
+                    FuzzyMatching,
+                    lambda: _fuzzy_sources(small_paths, symspell_dict_paths_large),
+                ),
+            ],
+            plan,
+        )
 
         self._constraints: list[Constraint] = [
             GeoTypeConstraint(),

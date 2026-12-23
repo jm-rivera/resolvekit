@@ -26,6 +26,7 @@ from resolvekit.packs.custom.sources import (
     CustomFuzzySource,
 )
 from resolvekit.shared.constraints import TypeConstraint
+from resolvekit.shared.sources.selection import select_sources
 
 # Custom normalization profile: standard NFKC + casefold + whitespace collapse.
 # No punctuation stripping (user data may have meaningful punctuation like
@@ -80,15 +81,24 @@ class GenericPack:
         *,
         plan: DomainPlan | None = None,
     ) -> None:
-        self._sources: list[CandidateSource] = []
-        if plan is None or plan.includes(ExactMatching):
-            self._sources.extend((CustomExactCodeSource(), CustomExactNameSource()))
-        if plan is None or plan.includes(FullTextSearch):
-            self._sources.append(CustomFTSSource())
-        if plan is None or plan.fuzzy_retrieval:
-            self._sources.append(CustomFuzzyRetrievalSource())
-        if plan is None or plan.includes(FuzzyMatching):
-            self._sources.append(CustomFuzzySource())
+
+        def fuzzy() -> list[CandidateSource]:
+            # Retrieval is off when the catalogue has too many names to compare.
+            if plan is None or plan.fuzzy_retrieval:
+                return [CustomFuzzyRetrievalSource(), CustomFuzzySource()]
+            return [CustomFuzzySource()]
+
+        self._sources = select_sources(
+            [
+                (
+                    ExactMatching,
+                    lambda: (CustomExactCodeSource(), CustomExactNameSource()),
+                ),
+                (FullTextSearch, lambda: (CustomFTSSource(),)),
+                (FuzzyMatching, fuzzy),
+            ],
+            plan,
+        )
 
         self._constraints: list[Constraint] = [
             TypeConstraint("custom_type_constraint", role=ConstraintRole.TYPE_SCOPE)
