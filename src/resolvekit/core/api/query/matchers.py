@@ -1,0 +1,291 @@
+"""Ask the custom matchers, and look their answers up in the loaded data.
+
+The engine never calls a user's function. ``ask`` runs before matching and takes
+any number of rows. ``settle`` then combines the answers of one row with its
+built-in result.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from itertools import batched
+from typing import TYPE_CHECKING
+
+from resolvekit.capabilities import Match, Matcher
+from resolvekit.core.engine.settle import (
+    MatcherEvidence,
+    MatcherHit,
+    StoredText,
+    settle,
+)
+from resolvekit.core.explain.events import EventType, TraceEvent
+from resolvekit.core.explain.helpers import trace_enabled
+from resolvekit.core.linking.exact_code import check_deadline
+from resolvekit.core.model import Query, ResolutionContext, ResolutionResult
+from resolvekit.core.model.matcher_answers import Answer, RowAnswers
+from resolvekit.core.util.normalization import NormalizationError
+
+if TYPE_CHECKING:
+    from resolvekit.capabilities._compiler import BoundMatcher
+    from resolvekit.core.api.query.codes import CodeLookup
+    from resolvekit.core.api.query.prepare import QueryPreparer
+    from resolvekit.core.engine import MultiPackRunner, PipelineResult
+    from resolvekit.core.explain import TraceSink
+
+logger = logging.getLogger(__name__)
+
+# A prepared text with its row filters. The text is the query's ``raw_text``, and
+# the filters are the query's domains and the context.
+type Row = tuple[Query, ResolutionContext]
+
+
+class MatcherStep:
+    """The custom matchers of one resolver.
+
+    Args:
+        matchers: The matchers, in the order of the selection.
+        runner: Looks up names, IDs and row filters.
+        code_lookup: Looks up codes.
+        query_preparer: Normalizes the names that matchers return.
+        prefer_group: The built-in preference between tied names.
+    """
+
+    def __init__(
+        self,
+        matchers: Sequence[BoundMatcher],
+        *,
+        runner: MultiPackRunner,
+        code_lookup: CodeLookup,
+        query_preparer: QueryPreparer,
+        prefer_group: Callable[[ResolutionResult], ResolutionResult],
+    ) -> None:
+        self._exact = [m for m in matchers if m.matcher.evidence == "exact"]
+        self._inexact = [m for m in matchers if m.matcher.evidence == "inexact"]
+        self._runner = runner
+        self._code_lookup = code_lookup
+        self._query_preparer = query_preparer
+        self._prefer_group = prefer_group
+
+    @property
+    def trace_sink(self) -> TraceSink:
+        """The sink that the built-in matching reports to by default."""
+        return self._runner.trace_sink
+
+    def ask(
+        self, rows: Sequence[Row], *, deadline: float | None = None
+    ) -> list[RowAnswers]:
+        """Ask about the rows and return the answers for each, in order.
+
+        Exact matchers are asked about every distinct text. Inexact ones are asked
+        about a text when a row with it has no stored owner and no exact answer.
+        A text that several rows share is sent once.
+
+        Raises:
+            TimeoutError: If *deadline* passes.
+        """
+        scopes = [self._runner.packs_in_scope(*row) for row in rows]
+        found: list[list[Answer]] = [[] for _ in rows]
+        failed: dict[int, str] = {}
+
+        def put(matchers: Iterable[BoundMatcher], pending: Sequence[int]) -> None:
+            for bound in matchers:
+                matcher = bound.matcher
+                asked: dict[str, list[int]] = {}
+                for index in pending:
+                    if index not in failed and scopes[index] & bound.domains:
+                        asked.setdefault(rows[index][0].raw_text, []).append(index)
+                for texts in batched(asked, matcher.batch_size):
+                    check_deadline(deadline)
+                    reply = _call(matcher, texts)
+                    for text in texts:
+                        for index in asked[text]:
+                            if reply is None:
+                                failed[index] = matcher.name
+                                continue
+                            found[index] += [
+                                Answer(
+                                    matcher.name,
+                                    bound.domains,
+                                    matcher.accept_from,
+                                    match,
+                                )
+                                for match in reply[text]
+                            ]
+
+        put(self._exact, range(len(rows)))
+        answered = {index for index, answers in enumerate(found) if answers}
+        if self._inexact:
+            unanswered = [
+                i for i in range(len(rows)) if i not in answered | failed.keys()
+            ]
+            put(
+                self._inexact,
+                [i for i in unanswered if not self._is_stored(rows[i], deadline)],
+            )
+        check_deadline(deadline)
+        return [
+            RowAnswers(index in answered, tuple(answers), failed.get(index))
+            for index, answers in enumerate(found)
+        ]
+
+    def _is_stored(self, row: Row, deadline: float | None) -> bool:
+        stored = self._runner.stored_text(*row, deadline=deadline)
+        check_deadline(deadline)
+        return bool(stored.owners) or stored.hidden_code
+
+    def settle(
+        self,
+        row: Row,
+        answers: RowAnswers,
+        built: PipelineResult,
+        *,
+        trace: TraceSink,
+    ) -> PipelineResult:
+        """Combine the answers for one row with its merged built-in result.
+
+        Raises:
+            UnknownCodeSystemError: If an answer uses a code system that no loaded
+                domain has.
+        """
+        if not answers.answers:
+            return built
+        query, context = row
+        scope = self._runner.packs_in_scope(query, context)
+        hits: list[MatcherHit] = []
+        unknown = False
+        for answer in answers.answers:
+            found = self._find(answer.match, scope & answer.domains, context)
+            located = [
+                _hit(answer, pack_id, entity_id)
+                for pack_id, entity_id in self._runner.retain_in_scope(
+                    query, context, found
+                )
+            ]
+            hits += located
+            score = answer.match.score
+            if not located and (score is None or score >= (answer.accept_from or 0.0)):
+                # An entity that the row's filters exclude is still known.
+                unknown |= not found and not self._find(
+                    answer.match, answer.domains, ResolutionContext()
+                )
+        settled = settle(
+            built,
+            MatcherEvidence(
+                exact=answers.exact,
+                stored=self._runner.stored_text(query, context)
+                if answers.exact
+                else StoredText(),
+                hits=tuple(hits),
+                unknown=unknown,
+            ),
+            get_entity=self._code_lookup.get_entity,
+        )
+        if trace_enabled(trace):
+            trace.emit(_trace_event(answers, settled.result))
+        return settled
+
+    def _find(
+        self, match: Match, packs: frozenset[str], context: ResolutionContext
+    ) -> list[tuple[str, str]]:
+        """Look one match up in *packs*, by the built-in exact rules."""
+        if match.code is not None:
+            system, value = match.code
+            self._code_lookup.validate_system(system)
+            found, _ = self._code_lookup._matches(
+                system, value, context, domains=packs, deadline=None
+            )
+            return [(pack_id, eid) for pack_id, eid in found if pack_id is not None]
+        if not packs:
+            return []
+        if match.id is not None:
+            return self._runner.find_id(match.id, packs)
+        assert match.name is not None
+        try:
+            query, _ = self._query_preparer.prepare_query(match.name, context, None)
+        except NormalizationError:
+            return []
+        return self._runner.find_name(
+            query, context, packs, break_tie=self._prefer_group
+        )
+
+
+def _hit(answer: Answer, pack_id: str, entity_id: str) -> MatcherHit:
+    field, value = _reference(answer.match)
+    return MatcherHit(
+        matcher=answer.matcher,
+        pack_id=pack_id,
+        entity_id=entity_id,
+        field=field,
+        value=value,
+        score=answer.match.score,
+        accept_from=answer.accept_from,
+    )
+
+
+def _reference(match: Match) -> tuple[str, str]:
+    """Return how a match names its entity, and the ID, code or name it gives."""
+    if match.code is not None:
+        return f"code.{match.code[0]}", match.code[1]
+    return ("id", match.id) if match.id is not None else ("name", match.name or "")
+
+
+def _trace_event(answers: RowAnswers, result: ResolutionResult) -> TraceEvent:
+    return TraceEvent(
+        event_type=EventType.DECIDED,
+        source="matchers",
+        data={
+            "status": result.status.value,
+            "reasons": [reason.value for reason in result.reasons],
+            "answers": [
+                {
+                    "matcher": answer.matcher,
+                    "field": _reference(answer.match)[0],
+                    "value": _reference(answer.match)[1],
+                    "score": answer.match.score,
+                    "accept_from": answer.accept_from,
+                }
+                for answer in answers.answers
+            ],
+        },
+    )
+
+
+def _call(
+    matcher: Matcher, texts: Sequence[str]
+) -> Mapping[str, Sequence[Match]] | None:
+    """Call the function once, or return None and log why it failed."""
+    try:
+        return _checked(matcher, texts, matcher.function(list(texts)))
+    except Exception:  # The function is the user's code, so any error is possible.
+        logger.warning("Matcher %r failed", matcher.name, exc_info=True)
+        return None
+
+
+def _checked(
+    matcher: Matcher, texts: Sequence[str], reply: object
+) -> dict[str, tuple[Match, ...]]:
+    """Copy a function's reply, or raise if it breaks the contract."""
+    if not isinstance(reply, Mapping):
+        raise TypeError(
+            "a matcher must return a mapping from text to a list of matches, "
+            f"got {type(reply).__name__}"
+        )
+    if unknown := set(reply) - set(texts):
+        raise ValueError(f"the reply has texts that were not asked: {unknown!r}")
+    checked: dict[str, tuple[Match, ...]] = {}
+    for text in texts:
+        matches = reply.get(text, ())
+        if not isinstance(matches, (list, tuple)):
+            raise TypeError(f"the reply for {text!r} must be a list of Match objects")
+        checked[text] = ()
+        for match in matches:
+            if not isinstance(match, Match):
+                raise TypeError(f"the reply for {text!r} has {match!r}, not a Match")
+            if (match.score is None) != (matcher.evidence == "exact"):
+                raise ValueError(
+                    "every match of an inexact matcher needs a score, and a match "
+                    f"of an exact matcher takes none: {match!r}"
+                )
+            checked[text] += (match,)
+    return checked

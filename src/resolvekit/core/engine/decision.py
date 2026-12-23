@@ -27,6 +27,7 @@ TIER_TO_REASON: dict[MatchTier, ReasonCode] = {
     MatchTier.ACRONYM: ReasonCode.ACRONYM_MATCH,
     MatchTier.FUZZY: ReasonCode.FUZZY_MATCH,
     MatchTier.FTS: ReasonCode.FTS_MATCH,
+    MatchTier.SUGGESTED: ReasonCode.MATCHER_SUGGESTION,
     MatchTier.FALLBACK: ReasonCode.FTS_MATCH,
 }
 

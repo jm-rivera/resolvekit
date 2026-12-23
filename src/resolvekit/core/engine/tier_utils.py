@@ -28,6 +28,9 @@ MATCH_TIER_PRIORITY: dict[MatchTier, int] = {
     MatchTier.ACRONYM: 3,
     MatchTier.FTS: 2,
     MatchTier.FUZZY: 1,
+    # Below full-text search, so that a suggestion never counts as evidence for
+    # the text as typed and never reaches ``min_tier``.
+    MatchTier.SUGGESTED: 1,
     MatchTier.FALLBACK: 0,
 }
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from numbers import Real
 from typing import Annotated, Any, ClassVar, Literal
@@ -78,6 +78,21 @@ class DefaultMatching(Capability):
     )
 
 
+def _unit_interval(value: float | None, name: str) -> float:
+    """Return a number from 0 to 1 as a plain float, or raise ``ValueError``."""
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, Real)
+        or not 0 <= value <= 1
+        or not math.isfinite(value)
+    ):
+        raise ValueError(
+            f"{name} requires a finite real number in [0, 1], got {value!r}"
+        )
+    # Normalize numeric subclasses and negative zero for serialization.
+    return float(value) or 0.0
+
+
 @dataclass(frozen=True, slots=True)
 class ConfidenceThreshold(Capability):
     """Set the ordinary decision threshold on a target pack's score scale."""
@@ -88,18 +103,8 @@ class ConfidenceThreshold(Capability):
     value: Annotated[float, Field(strict=True, ge=0, le=1, allow_inf_nan=False)]
 
     def __post_init__(self) -> None:
-        value = self.value
-        if (
-            isinstance(value, bool)
-            or not isinstance(value, Real)
-            or not 0 <= value <= 1
-            or not math.isfinite(value)
-        ):
-            raise ValueError(
-                f"ConfidenceThreshold requires a finite real number in [0, 1], got {value!r}"
-            )
-        # Normalize numeric subclasses and negative zero for serialization.
-        object.__setattr__(self, "value", float(value) or 0.0)
+        value = _unit_interval(self.value, "ConfidenceThreshold")
+        object.__setattr__(self, "value", value)
 
 
 def preferred_types(
@@ -189,6 +194,136 @@ class PreferTypes(Capability):
         object.__setattr__(self, "types", types)
 
 
+def _is_text(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Match:
+    """One entity that a :class:`Matcher` names for a text.
+
+    Set exactly one of ``id``, ``code`` and ``name``. The resolver looks it up in
+    the loaded data.
+
+    Attributes:
+        id: The full entity ID, such as ``"country/KEN"``.
+        code: A code system and a value, such as ``("iso3", "KEN")``.
+        name: A stored name of the entity.
+        score: How well the entity fits, from 0 to 1. An inexact matcher sets it
+            on every match, and an exact matcher leaves it out.
+
+    Raises:
+        ValueError: If not exactly one reference is set, or a value is not valid.
+    """
+
+    id: str | None = None
+    code: tuple[str, str] | None = None
+    name: str | None = None
+    score: float | None = None
+
+    def __post_init__(self) -> None:
+        given = [
+            field
+            for field in ("id", "code", "name")
+            if getattr(self, field) is not None
+        ]
+        if len(given) != 1:
+            raise ValueError(
+                "Match requires exactly one of id, code and name; "
+                f"got {', '.join(given) or 'none'}"
+            )
+        if self.code is None:
+            if not _is_text(self.id if self.id is not None else self.name):
+                raise ValueError(f"Match requires a nonempty string for {given[0]}")
+        elif (
+            not isinstance(self.code, tuple)
+            or len(self.code) != 2
+            or not all(map(_is_text, self.code))
+        ):
+            raise ValueError(
+                "Match requires code to be a pair of nonempty strings, such as "
+                f"('iso3', 'KEN'); got {self.code!r}"
+            )
+        if self.score is not None:
+            score = _unit_interval(self.score, "Match score")
+            object.__setattr__(self, "score", score)
+
+
+@dataclass(frozen=True, slots=True)
+class Matcher(Capability):
+    """Ask a function which entities a text means.
+
+    The function receives a list of distinct texts, as typed, and returns a
+    mapping from text to matches. A text it leaves out has no match. The caller
+    opens and closes any client the function uses, and sets its timeout.
+
+    An exact matcher is asked about every text. Its answer gives way only to an
+    entity that owns the text as a stored name or code. An inexact matcher is
+    asked about texts that exact matching and exact matchers did not find.
+
+    Attributes:
+        name: Identifies the matcher in profiles, results and explanations.
+        function: The function to ask. Async functions are not supported.
+        evidence: ``"exact"`` when an answer is certain, or ``"inexact"`` when it
+            is a suggestion with a score.
+        accept_from: The lowest score at which a suggestion can become the
+            result. Required for an inexact matcher, and only valid there.
+        batch_size: The most texts to send in one call.
+        version: Identifies the model, rules or data behind the function.
+
+    Raises:
+        TypeError: If ``function`` cannot be called.
+        ValueError: If another argument is not valid.
+    """
+
+    type: Literal["matcher"] = field(default="matcher", init=False, repr=False)
+    name: str
+    function: Callable[[list[str]], Mapping[str, Sequence[Match]]]
+    evidence: Literal["exact", "inexact"] = field(kw_only=True)
+    accept_from: float | None = field(default=None, kw_only=True)
+    batch_size: int = field(default=256, kw_only=True)
+    version: str | None = field(default=None, kw_only=True)
+
+    def __post_init__(self) -> None:
+        if not _is_text(self.name):
+            raise ValueError(f"Matcher requires a nonempty name, got {self.name!r}")
+        if not callable(self.function):
+            raise TypeError(f"Matcher {self.name!r} requires a function")
+        if self.evidence not in ("exact", "inexact"):
+            raise ValueError(
+                f"Matcher {self.name!r} requires evidence 'exact' or 'inexact', "
+                f"got {self.evidence!r}"
+            )
+        if self.evidence == "exact":
+            if self.accept_from is not None:
+                raise ValueError(
+                    f"Matcher {self.name!r} is exact, so it takes no accept_from"
+                )
+        else:
+            accept_from = _unit_interval(
+                self.accept_from, f"accept_from of matcher {self.name!r}"
+            )
+            object.__setattr__(self, "accept_from", accept_from)
+        if type(self.batch_size) is not int or self.batch_size < 1:
+            raise ValueError(
+                f"Matcher {self.name!r} requires a positive integer batch_size, "
+                f"got {self.batch_size!r}"
+            )
+        if self.version is not None and not _is_text(self.version):
+            raise ValueError(f"Matcher {self.name!r} requires a nonempty version")
+
+
+def _reject_matchers(value: object) -> object:
+    for item in value if isinstance(value, (list, tuple)) else ():
+        if isinstance(item, Matcher):
+            raise ValueError(
+                f"Matcher {item.name!r} holds a function, so it cannot be part of "
+                "a saved selection. Open the resolver without it and add it with "
+                "variant()."
+            )
+    return value
+
+
 _Unscoped = (
     ExactMatching
     | FullTextSearch
@@ -205,7 +340,11 @@ class ForDomain(Capability):
 
     type: Literal["for_domain"] = field(default="for_domain", init=False, repr=False)
     domain: Annotated[str, Field(strict=True, pattern=r"\S")]
-    capabilities: Annotated[tuple[Annotated[_Unscoped, *_BY_TYPE], ...], *_NONEMPTY]
+    capabilities: Annotated[
+        tuple[Annotated[_Unscoped, *_BY_TYPE], ...],
+        *_NONEMPTY,
+        BeforeValidator(_reject_matchers),
+    ]
 
     def __init__(self, domain: str, capabilities: Sequence[Capability]) -> None:
         object.__setattr__(self, "domain", domain)
@@ -224,6 +363,7 @@ class ForDomain(Capability):
 Selection = Annotated[
     tuple[Annotated[_Unscoped | ForDomain, *_BY_TYPE], ...],
     *_NONEMPTY,
+    BeforeValidator(_reject_matchers),
 ]
 
 

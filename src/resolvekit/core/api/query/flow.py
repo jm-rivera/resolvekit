@@ -9,18 +9,26 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+from resolvekit.core.engine.interfaces import _TIMEOUT_RESULT
+from resolvekit.core.errors import UnknownCodeSystemError
+from resolvekit.core.explain.helpers import emit_pipeline_error
+from resolvekit.core.linking.exact_code import check_deadline
 from resolvekit.core.model import (
+    ReasonCode,
     ResolutionContext,
     ResolutionResult,
+    ResolutionStatus,
 )
 
 if TYPE_CHECKING:
     from resolvekit.core.api.cache import _QueryCache
     from resolvekit.core.api.query.codes import CodeLookup
+    from resolvekit.core.api.query.matchers import MatcherStep
     from resolvekit.core.api.query.prepare import QueryPreparer
     from resolvekit.core.engine.interfaces import PipelineResult, ResolverBackend
     from resolvekit.core.explain import TraceSink
     from resolvekit.core.model import Query
+    from resolvekit.core.model.matcher_answers import RowAnswers
 
 
 class ResolveFlow:
@@ -53,6 +61,8 @@ class ResolveFlow:
         self._code_lookup = code_lookup
         self._cache = cache
         self._max_query_length = max_query_length
+        # Set once, by the loader, when the selection holds custom matchers.
+        self.matchers: MatcherStep | None = None
 
     def decide(
         self,
@@ -65,8 +75,14 @@ class ResolveFlow:
         on_detailed: Callable[[Query, PipelineResult], None] | None = None,
         trace_sink: TraceSink | None = None,
         id_only: bool = False,
+        use_matchers: bool = True,
+        matcher_answers: RowAnswers | None = None,
     ) -> ResolutionResult:
-        """Resolve a row before hydration, reusing eligible decisions."""
+        """Resolve a row before hydration, reusing eligible decisions.
+
+        *matcher_answers* replays earlier answers instead of asking again.
+        """
+        matchers = self.matchers if use_matchers and from_system is None else None
 
         def run() -> ResolutionResult:
             if from_system is not None:
@@ -76,6 +92,17 @@ class ResolveFlow:
                     domains=normalized_domain,
                     context=self._query_preparer.effective_context(context),
                     deadline=deadline,
+                )
+            if matchers is not None:
+                return self._resolve_with_matchers(
+                    text,
+                    matchers,
+                    normalized_domain=normalized_domain,
+                    context=context,
+                    deadline=deadline,
+                    on_detailed=on_detailed,
+                    trace_sink=trace_sink,
+                    answers=matcher_answers,
                 )
             return self._resolve_text(
                 text,
@@ -100,8 +127,62 @@ class ResolveFlow:
                 inner=run,
                 id_only=id_only,
                 deadline=deadline,
+                with_matchers=matchers is not None,
             )
         return run()
+
+    def _resolve_with_matchers(
+        self,
+        text: str,
+        matchers: MatcherStep,
+        *,
+        normalized_domain: frozenset[str] | None,
+        context: ResolutionContext | None,
+        deadline: float | None,
+        on_detailed: Callable[[Query, PipelineResult], None] | None,
+        trace_sink: TraceSink | None,
+        answers: RowAnswers | None,
+    ) -> ResolutionResult:
+        """Ask the custom matchers, run the built-in matching and combine both."""
+        from resolvekit.core.util.normalization import NormalizationError
+
+        try:
+            query, ctx = self._query_preparer.prepare_query(
+                text, context, normalized_domain
+            )
+        except NormalizationError:
+            return self._query_preparer.invalid_query_result()
+
+        row = (query, ctx)
+        trace = trace_sink if trace_sink is not None else matchers.trace_sink
+        try:
+            if answers is None:
+                (answers,) = matchers.ask([row], deadline=deadline)
+            if answers.failed is not None:
+                result = _error(ReasonCode.MATCHER_FAILED)
+            else:
+                details = self._runner.resolve_detailed(
+                    query, ctx, deadline=deadline, trace_sink=trace_sink
+                )
+                # The group preference belongs to the built-in result. It must
+                # not settle a conflict between that result and a matcher.
+                details.result = self._prefer_group(details.result)
+                details = matchers.settle(row, answers, details, trace=trace)
+                check_deadline(deadline)
+                if on_detailed is not None:
+                    on_detailed(query, details)
+                result = details.result
+        except TimeoutError:
+            result = _TIMEOUT_RESULT
+        except UnknownCodeSystemError:
+            raise
+        except Exception as error:
+            # A failing store is an error result here, as in the runner.
+            emit_pipeline_error(trace, error)
+            result = _error(ReasonCode.INTERNAL_ERROR)
+        result = result.model_copy(update={"query_text": text})
+        result._matcher_answers = answers
+        return result
 
     def _resolve_text(
         self,
@@ -132,3 +213,7 @@ class ResolveFlow:
             on_detailed(query, details)
             result = details.result
         return self._prefer_group(result.model_copy(update={"query_text": text}))
+
+
+def _error(reason: ReasonCode) -> ResolutionResult:
+    return ResolutionResult(status=ResolutionStatus.ERROR, reasons=(reason,))

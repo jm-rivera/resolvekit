@@ -247,6 +247,11 @@ def fingerprint(resolver: Resolver) -> str:
         raise FingerprintError(
             "Cannot identify a resolver opened from an injected runner"
         )
+    if compiled.matchers:
+        names = ", ".join(repr(bound.matcher.name) for bound in compiled.matchers)
+        raise FingerprintError(
+            f"Cannot identify or save a resolver with custom matchers yet: {names}"
+        )
     try:
         _verify_resolver_type(resolver)
         for pack in selection.packs:

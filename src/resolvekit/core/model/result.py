@@ -14,6 +14,7 @@ from resolvekit.core.model.entity import EntityRecord
 if TYPE_CHECKING:
     from resolvekit.core.explain.protocol import Explainer
     from resolvekit.core.explain.scorecard import Scorecard, Verbosity
+    from resolvekit.core.model.matcher_answers import RowAnswers
     from resolvekit.core.model.query import ResolutionContext
 
 
@@ -77,6 +78,8 @@ class MatchTier(StrEnum):
     ACRONYM = "acronym"
     FTS = "fts"
     FUZZY = "fuzzy"
+    # An inexact custom matcher proposed the entity.
+    SUGGESTED = "suggested"
     FALLBACK = "fallback"
 
 
@@ -120,6 +123,9 @@ class ReasonCode(StrEnum):
     FTS_MATCH = "fts_match"
     FUZZY_MATCH = "fuzzy_match"
     PARENT_CONTEXT_TIEBREAK = "parent_context_tiebreak"
+    # A custom matcher named the entity as certain, or suggested it.
+    MATCHER_EXACT = "matcher_exact"
+    MATCHER_SUGGESTION = "matcher_suggestion"
 
     # No match reasons
     NO_CANDIDATES = "no_candidates"
@@ -129,6 +135,8 @@ class ReasonCode(StrEnum):
     WEAK_SPELLING_CORRECTION = "weak_spelling_correction"
     # The best match was weaker than the caller's ``min_tier``.
     BELOW_MIN_TIER = "below_min_tier"
+    # A custom matcher named an entity that no loaded domain holds.
+    MATCHER_UNKNOWN_ENTITY = "matcher_unknown_entity"
 
     # Ambiguous reasons
     AMBIGUOUS_LOW_GAP = "ambiguous_low_gap"
@@ -137,6 +145,9 @@ class ReasonCode(StrEnum):
     ACRONYM_MATCH_AMBIGUOUS = "acronym_match_ambiguous"
     AMBIGUOUS_DOMAIN_COLLISION = "ambiguous_domain_collision"
     AMBIGUOUS_SIBLING_ENTITIES = "ambiguous_sibling_entities"
+    # A custom matcher disagrees with the stored names, the built-in match or
+    # another answer. No preference settles it.
+    MATCHER_CONFLICT = "matcher_conflict"
 
     # Tiebreak reasons (emitted by Resolver, not by pack decision policies)
     # GROUP_PREFERENCE_TIEBREAK: emitted when an AMBIGUOUS result is promoted to
@@ -157,6 +168,8 @@ class ReasonCode(StrEnum):
     MODEL_MISSING_FALLBACK_USED = "model_missing_fallback_used"
     INTERNAL_ERROR = "internal_error"
     TIMEOUT = "timeout"
+    # A custom matcher raised an error or returned something that is not valid.
+    MATCHER_FAILED = "matcher_failed"
 
     # Context-related
     CONTEXT_PARENT_NOT_FOUND = "context_parent_not_found"
@@ -307,6 +320,9 @@ class ResolutionResult(BaseModel):
     # compete, but no tie-break may pick one.
     _rejected_ids: frozenset[str] = PrivateAttr(default=frozenset())
 
+    # What the custom matchers answered, so that explain() does not ask again.
+    _matcher_answers: RowAnswers | None = PrivateAttr(default=None)
+
     # Call-owned provenance, attached after decision caching.
     _resolve_domain: tuple[str, ...] | None = PrivateAttr(default=None)
     _resolve_context: ResolutionContext | None = PrivateAttr(default=None)
@@ -421,7 +437,8 @@ class ResolutionResult(BaseModel):
 
         Overrides, invalid input, explicit code lookups, and errors use their
         recorded outcome. Ordinary queries replay with the original options,
-        except that a timed call replays without a time budget.
+        except that a timed call replays without a time budget. Custom matchers
+        are not asked again, because the result keeps their answers.
         A bulk display value selected by ``on_ambiguous="best"`` explains the
         underlying ambiguous decision. A result changed by ``min_tier`` or
         ``prefer_types`` explains the decision those rules were applied to.
@@ -474,6 +491,8 @@ class ResolutionResult(BaseModel):
             # unbounded. An infinite budget also overrides the resolver's
             # default timeout.
             options["timeout"] = math.inf
+        if self._matcher_answers is not None:
+            options["_matcher_answers"] = self._matcher_answers
         explained = resolver.resolve_explained(
             self.query_text,
             domain=list(self._resolve_domain)
