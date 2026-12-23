@@ -7,7 +7,7 @@ import threading
 import time
 import weakref
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
-from contextlib import ExitStack, nullcontext
+from contextlib import ExitStack, nullcontext, suppress
 from dataclasses import replace
 from datetime import date, datetime
 from functools import cached_property
@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from resolvekit.core.api.diagnostics import _DiagnosticsNamespace
     from resolvekit.core.api.info import ResolverInfo
     from resolvekit.core.api.output_view import OutputView
+    from resolvekit.core.api.query.mentions import ResolverMentionMatchers
     from resolvekit.core.byod.prepare import AugmentPrep
     from resolvekit.core.byod.result import AugmentResult
     from resolvekit.core.catalogue import Snapshot
@@ -515,13 +516,47 @@ class Resolver:
             prefer_group=self._group_api.apply_group_preference_tiebreak,
         )
 
-    def _refuse_matchers(self, method: str) -> None:
-        # TODO: drop when the bulk and parse methods ask matchers in batches.
-        if self._resolve_flow.matchers is not None:
-            raise NotImplementedError(
-                f"{method} does not support custom matchers yet. Use resolve(), or "
-                "open a variant() without the Matcher."
-            )
+    def _ask_matchers(
+        self,
+        rows: "Sequence[tuple[str, ResolutionContext | None, frozenset[str] | None]]",
+        *,
+        deadline: float | None = None,
+    ) -> "list[RowAnswers | None]":
+        """Ask the custom matchers about many rows before matching any of them.
+
+        Pass each item as ``matcher_answers=`` to ``_resolve_inner`` or
+        ``_resolve_input`` for its row, which then asks nothing.
+
+        Args:
+            rows: Text, context and domains of each row.
+            deadline: Monotonic time after which no further call starts.
+
+        Returns:
+            The answers in row order. The item is None for a row that is decided
+            without matching, such as blank or blocklisted text, and for every row
+            of a resolver without matchers.
+
+        Raises:
+            TimeoutError: If *deadline* passes.
+        """
+        from resolvekit.core.util.normalization import NormalizationError
+
+        asked: list[RowAnswers | None] = [None] * len(rows)
+        matchers = self._resolve_flow.matchers
+        if matchers is None:
+            return asked
+        prepared = {}
+        for index, (text, context, domains) in enumerate(rows):
+            if not text.strip() or self._sentinel_result(text) is not None:
+                continue
+            with suppress(NormalizationError):
+                prepared[index] = self._query_preparer.prepare_query(
+                    text, context, domains
+                )
+        answers = matchers.ask(list(prepared.values()), deadline=deadline)
+        for index, answer in zip(prepared, answers, strict=True):
+            asked[index] = answer
+        return asked
 
     def _reset_after_fork(self) -> None:
         # Only the forking thread survives, so inherited locks may never be
@@ -737,6 +772,8 @@ class Resolver:
         *,
         context: ResolutionContext | None,
         deadline: float | None = None,
+        matcher_answers: "RowAnswers | None" = None,
+        built: ResolutionResult | None = None,
     ) -> ResolutionResult:
         """Link a detected mention within its owning document operation."""
         return self._resolve_inner(
@@ -747,6 +784,8 @@ class Resolver:
             timeout=None,
             deadline=deadline,
             _self_ref=weakref.ref(self),
+            matcher_answers=matcher_answers,
+            built=built,
             **self._match_rules(None, UNSET),
         )
 
@@ -2055,6 +2094,7 @@ class Resolver:
         policy: MatchPolicy | None = None,
         use_matchers: bool = True,
         matcher_answers: "RowAnswers | None" = None,
+        built: ResolutionResult | None = None,
     ) -> ResolutionResult:
         """Execute one validated row and bind provenance to the returned decision."""
         ref = (
@@ -2106,6 +2146,7 @@ class Resolver:
             id_only=id_only,
             use_matchers=use_matchers,
             matcher_answers=matcher_answers,
+            built=built,
         )
         # The cache holds the decision itself, so each call applies its own rules.
         decision = result
@@ -2737,6 +2778,10 @@ class Resolver:
         as the resolver — the same dispatch the convenience-layer
         :func:`resolvekit.bulk` uses.
 
+        Custom matchers are asked about all distinct texts first, in groups of
+        their ``batch_size``, and that time is not charged to a row. When one
+        fails, the rows of that group are errors and follow ``on_error``.
+
         Args:
             values: Input collection — ``pd.Series``, ``pl.Series``,
                 ``numpy.ndarray``, ``list``, ``tuple``, or ``dict``
@@ -2834,6 +2879,10 @@ class Resolver:
         one ``get_entity`` hydration per RESOLVED span is added (SQLite point
         read; not currently batched).  Use one Resolver per worker thread.
 
+        Custom matchers are asked about the mentions that pass the gates, and that
+        time counts towards ``timeout``. When one fails, its mentions are dropped
+        and one warning gives their number.
+
         Args:
             text: Free-text input string.
             domain: Pack(s) to detect over.  ``None`` routes to all available.
@@ -2896,7 +2945,6 @@ class Resolver:
     ) -> tuple["ParseResult", ResolutionContext | None]:
         """Return the document and its prepared context under the same admission."""
         with Operation(self):
-            self._refuse_matchers("parse_bulk()" if bulk else "parse()")
             # default_timeout is a per-lookup budget. One document or column
             # holds many lookups, so only an explicit timeout can cut it short.
             deadline = self._deadline(timeout) if timeout is not None else None
@@ -2950,6 +2998,7 @@ class Resolver:
                 correct_spelling=correct_spelling,
                 failures=failures,
                 deadline=deadline,
+                matchers=self._mention_matchers(domain, context, deadline),
             )
             entities = apply_to_pivot(
                 entities, to, runner=self._runner, code_systems=self.code_systems()
@@ -2961,6 +3010,29 @@ class Resolver:
                 _correct_spelling=correct_spelling,
             )
             return parsed, context
+
+    def _mention_matchers(
+        self,
+        domain: str | list[str] | None,
+        context: ResolutionContext | None,
+        deadline: float | None,
+    ) -> "ResolverMentionMatchers | None":
+        """Return the custom matchers for one document call, if there are any."""
+        step = self._resolve_flow.matchers
+        if step is None:
+            return None
+        from resolvekit.core.api.query.mentions import ResolverMentionMatchers
+        from resolvekit.core.model.matcher_answers import MentionScope
+
+        packs = self.available_packs & (
+            _normalize_domain(domain) or self.available_packs
+        )
+        return ResolverMentionMatchers(
+            self,
+            step,
+            scope=MentionScope(packs, context or ResolutionContext()),
+            deadline=deadline,
+        )
 
     def parse_bulk(
         self,
@@ -2992,6 +3064,10 @@ class Resolver:
         Cost is ``O(rows x spans x packs x passes x pipeline)``.  When
         ``to=`` is set, resolved IDs are hydrated once per pack.  ``None``/NaN rows contribute zero
         entities (no crash).
+
+        Custom matchers are asked about the mentions of all rows together, and that
+        time counts towards ``timeout``. When one fails, its mentions are dropped
+        and one warning gives their number.
 
         Args:
             values: Text column — ``list``, ``tuple``, ``pd.Series``,
@@ -3163,8 +3239,6 @@ class Resolver:
         with Operation(self):
             from resolvekit.core.api.bulk import _bulk_dispatch
 
-            if from_system is None:
-                self._refuse_matchers("bulk()")
             if isinstance(to, list):
                 spec = compile_output_spec(
                     to,
@@ -3196,6 +3270,9 @@ class Resolver:
                 on_error=on_error,
                 on_ambiguous=on_ambiguous,
                 crosswalk=crosswalk,
+                ask_matchers=self._ask_matchers
+                if from_system is None and self._resolve_flow.matchers is not None
+                else None,
                 **self._match_rules(min_tier, prefer_types),
             )
 

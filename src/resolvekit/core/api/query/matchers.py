@@ -8,7 +8,8 @@ built-in result.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from functools import partial
 from itertools import batched
 from typing import TYPE_CHECKING
 
@@ -20,7 +21,7 @@ from resolvekit.core.engine.settle import (
     settle,
 )
 from resolvekit.core.explain.events import EventType, TraceEvent
-from resolvekit.core.explain.helpers import trace_enabled
+from resolvekit.core.explain.helpers import emit_pipeline_error, trace_enabled
 from resolvekit.core.linking.exact_code import check_deadline
 from resolvekit.core.model import Query, ResolutionContext, ResolutionResult
 from resolvekit.core.model.matcher_answers import Answer, RowAnswers
@@ -38,6 +39,71 @@ logger = logging.getLogger(__name__)
 # A prepared text with its row filters. The text is the query's ``raw_text``, and
 # the filters are the query's domains and the context.
 type Row = tuple[Query, ResolutionContext]
+
+
+class MatcherCall:
+    """The questions that one public call sends to its matchers.
+
+    Each function sees a text once, however many rows or documents hold it and
+    however often ``ask`` is called. A failed text is not sent again either.
+    """
+
+    def __init__(
+        self, exact: Sequence[BoundMatcher], inexact: Sequence[BoundMatcher]
+    ) -> None:
+        self._exact = exact
+        self._inexact = inexact
+        self._replies: dict[str, dict[str, tuple[Match, ...] | None]] = {}
+
+    def ask(
+        self,
+        questions: Sequence[tuple[str, frozenset[str]]],
+        *,
+        exact: bool,
+        deadline: float | None = None,
+    ) -> list[RowAnswers]:
+        """Ask the exact or the inexact matchers, and return answers in order.
+
+        Args:
+            questions: Each text with the domains it may match. A matcher whose
+                answers count in none of them is not asked.
+            exact: Which kind of matcher to ask.
+            deadline: Checked before each call. A running function is not stopped.
+
+        Raises:
+            TimeoutError: If *deadline* passes.
+        """
+        found: list[list[Answer]] = [[] for _ in questions]
+        failed: dict[int, str] = {}
+        for bound in self._exact if exact else self._inexact:
+            matcher = bound.matcher
+            replies = self._replies.setdefault(matcher.name, {})
+            pending = [
+                index
+                for index, (_, domains) in enumerate(questions)
+                if index not in failed and domains & bound.domains
+            ]
+            texts = dict.fromkeys(questions[index][0] for index in pending)
+            unasked = [text for text in texts if text not in replies]
+            for batch in batched(unasked, matcher.batch_size):
+                check_deadline(deadline)
+                reply = _call(matcher, batch)
+                for text in batch:
+                    replies[text] = None if reply is None else reply[text]
+            for index in pending:
+                matches = replies[questions[index][0]]
+                if matches is None:
+                    failed[index] = matcher.name
+                    continue
+                found[index] += [
+                    Answer(matcher.name, bound.domains, matcher.accept_from, match)
+                    for match in matches
+                ]
+        check_deadline(deadline)
+        return [
+            RowAnswers(exact and bool(answers), tuple(answers), failed.get(index))
+            for index, answers in enumerate(found)
+        ]
 
 
 class MatcherStep:
@@ -72,62 +138,61 @@ class MatcherStep:
         """The sink that the built-in matching reports to by default."""
         return self._runner.trace_sink
 
+    def start(self) -> MatcherCall:
+        """Return the questions of one public call, which start empty."""
+        return MatcherCall(self._exact, self._inexact)
+
     def ask(
-        self, rows: Sequence[Row], *, deadline: float | None = None
+        self,
+        rows: Sequence[Row],
+        *,
+        deadline: float | None = None,
+        trace: TraceSink | None = None,
     ) -> list[RowAnswers]:
         """Ask about the rows and return the answers for each, in order.
 
         Exact matchers are asked about every distinct text. Inexact ones are asked
         about a text when a row with it has no stored owner and no exact answer.
-        A text that several rows share is sent once.
+        A text that several rows share is sent once. A row whose stored data
+        cannot be read is reported as unreadable and does not stop the others.
 
         Raises:
             TimeoutError: If *deadline* passes.
         """
-        scopes = [self._runner.packs_in_scope(*row) for row in rows]
-        found: list[list[Answer]] = [[] for _ in rows]
-        failed: dict[int, str] = {}
+        scopes: dict[int, frozenset[str]] = {}
+        stored: dict[int, bool] = {}
+        unreadable: set[int] = set()
 
-        def put(matchers: Iterable[BoundMatcher], pending: Sequence[int]) -> None:
-            for bound in matchers:
-                matcher = bound.matcher
-                asked: dict[str, list[int]] = {}
-                for index in pending:
-                    if index not in failed and scopes[index] & bound.domains:
-                        asked.setdefault(rows[index][0].raw_text, []).append(index)
-                for texts in batched(asked, matcher.batch_size):
-                    check_deadline(deadline)
-                    reply = _call(matcher, texts)
-                    for text in texts:
-                        for index in asked[text]:
-                            if reply is None:
-                                failed[index] = matcher.name
-                                continue
-                            found[index] += [
-                                Answer(
-                                    matcher.name,
-                                    bound.domains,
-                                    matcher.accept_from,
-                                    match,
-                                )
-                                for match in reply[text]
-                            ]
+        def read[T](into: dict[int, T], index: int, lookup: Callable[[], T]) -> None:
+            try:
+                into[index] = lookup()
+            except TimeoutError:
+                raise
+            except Exception as error:
+                # A failing store is an error result for its row, as in the runner.
+                emit_pipeline_error(trace or self.trace_sink, error)
+                unreadable.add(index)
 
-        put(self._exact, range(len(rows)))
-        answered = {index for index, answers in enumerate(found) if answers}
+        for index, row in enumerate(rows):
+            read(scopes, index, partial(self._runner.packs_in_scope, *row))
+
+        call = self.start()
+        answers = dict.fromkeys(range(len(rows)), RowAnswers(unreadable=True))
+
+        def put(pending: list[int], *, exact: bool) -> None:
+            questions = [(rows[i][0].raw_text, scopes[i]) for i in pending]
+            replies = call.ask(questions, exact=exact, deadline=deadline)
+            answers.update(zip(pending, replies, strict=True))
+
+        put(list(scopes), exact=True)
         if self._inexact:
-            unanswered = [
-                i for i in range(len(rows)) if i not in answered | failed.keys()
-            ]
-            put(
-                self._inexact,
-                [i for i in unanswered if not self._is_stored(rows[i], deadline)],
-            )
-        check_deadline(deadline)
-        return [
-            RowAnswers(index in answered, tuple(answers), failed.get(index))
-            for index, answers in enumerate(found)
-        ]
+            for index in scopes:
+                if not answers[index].answers and answers[index].failed is None:
+                    read(stored, index, partial(self._is_stored, rows[index], deadline))
+            put([index for index, found in stored.items() if not found], exact=False)
+        for index in unreadable:
+            answers[index] = RowAnswers(unreadable=True)
+        return list(answers.values())
 
     def _is_stored(self, row: Row, deadline: float | None) -> bool:
         stored = self._runner.stored_text(*row, deadline=deadline)
@@ -152,16 +217,31 @@ class MatcherStep:
             return built
         query, context = row
         scope = self._runner.packs_in_scope(query, context)
+        # A mention may mean anything that the call allows. What detection adds
+        # to that is evidence, so an answer beyond it is a contradiction.
+        mention = answers.mention
+        wide, filters = (
+            (scope, context) if mention is None else (mention.domains, mention.context)
+        )
         hits: list[MatcherHit] = []
         unknown = False
         for answer in answers.answers:
-            found = self._find(answer.match, scope & answer.domains, context)
+            found = self._find(answer.match, wide & answer.domains, filters)
             located = [
                 _hit(answer, pack_id, entity_id)
                 for pack_id, entity_id in self._runner.retain_in_scope(
-                    query, context, found
+                    query, context, [hit for hit in found if hit[0] in scope]
                 )
             ]
+            if mention is not None:
+                inside = {hit.entity_id for hit in located}
+                located += [
+                    _hit(answer, pack_id, entity_id, outside=True)
+                    for pack_id, entity_id in self._runner.retain_in_scope(
+                        query, filters, found
+                    )
+                    if entity_id not in inside
+                ]
             hits += located
             score = answer.match.score
             if not located and (score is None or score >= (answer.accept_from or 0.0)):
@@ -210,7 +290,9 @@ class MatcherStep:
         )
 
 
-def _hit(answer: Answer, pack_id: str, entity_id: str) -> MatcherHit:
+def _hit(
+    answer: Answer, pack_id: str, entity_id: str, *, outside: bool = False
+) -> MatcherHit:
     field, value = _reference(answer.match)
     return MatcherHit(
         matcher=answer.matcher,
@@ -220,6 +302,7 @@ def _hit(answer: Answer, pack_id: str, entity_id: str) -> MatcherHit:
         value=value,
         score=answer.match.score,
         accept_from=answer.accept_from,
+        outside=outside,
     )
 
 
@@ -253,7 +336,7 @@ def _trace_event(answers: RowAnswers, result: ResolutionResult) -> TraceEvent:
 
 def _call(
     matcher: Matcher, texts: Sequence[str]
-) -> Mapping[str, Sequence[Match]] | None:
+) -> dict[str, tuple[Match, ...]] | None:
     """Call the function once, or return None and log why it failed."""
     try:
         return _checked(matcher, texts, matcher.function(list(texts)))

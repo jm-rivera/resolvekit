@@ -22,6 +22,9 @@ from resolvekit.core.parse.automaton import _SHORT_ALPHA_MAX_LEN
 from resolvekit.core.registry.parsing import parse_policy_for
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from resolvekit.core.model.matcher_answers import RowAnswers
     from resolvekit.core.model.query import ResolutionContext
     from resolvekit.core.model.result import ReasonCode, ResolutionResult
     from resolvekit.core.parse.automaton import _RawHit
@@ -86,12 +89,35 @@ class ParseBackend(Protocol):
         ...
 
 
+class MentionMatchers(Protocol):
+    """The custom matchers of one call, as ``parse_documents`` uses them."""
+
+    def ask(self, texts: Sequence[str], *, exact: bool) -> list[RowAnswers]:
+        """Return the answers for each text, sending it once in the whole call.
+
+        Raises:
+            TimeoutError: If the call runs out of time.
+        """
+        ...
+
+    def link(
+        self,
+        text: str,
+        *,
+        context: ResolutionContext,
+        answers: RowAnswers,
+        built: ResolutionResult | None = None,
+    ) -> ResolutionResult:
+        """Combine *answers* with the built-in match, or with *built* if given."""
+        ...
+
+
 # ---------------------------------------------------------------------------
 # link_span
 # ---------------------------------------------------------------------------
 
 
-def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-exit)
+def link_span(
     hit: _RawHit,
     *,
     backend: ParseBackend,
@@ -135,19 +161,48 @@ def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-
         ``DroppedSpan`` on sentinel-block, short-input block, a failed
         lookup, or below-threshold when ``include_nil=False``.
     """
-    from resolvekit.core.model.result import ResolutionStatus
-    from resolvekit.core.parse.detect import _LinkedSpan
     from resolvekit.core.parse.result import DroppedSpan
+
+    ctx = gate_span(
+        hit,
+        backend=backend,
+        base_context=base_context,
+        ctx_cache=ctx_cache,
+        policy=policy,
+        entity_types=entity_types,
+    )
+    if isinstance(ctx, DroppedSpan):
+        return ctx
+
+    # Resolve via backend (full pipeline; result carries live _explainer weakref).
+    result = (
+        backend._resolve_one(hit.surface, context=ctx)
+        if deadline is None
+        else backend._resolve_one(hit.surface, context=ctx, deadline=deadline)
+    )
+    return finish_span(
+        hit,
+        result,
+        confidence_threshold=confidence_threshold,
+        include_nil=include_nil,
+        failures=failures,
+    )
+
+
+def gate_span(
+    hit: _RawHit,
+    *,
+    backend: ParseBackend,
+    base_context: ResolutionContext | None,
+    ctx_cache: dict,
+    policy: ParsePolicy | None = None,
+    entity_types: frozenset[str] | None = None,
+) -> ResolutionContext | DroppedSpan:
+    """Return the context to link *hit* in, or the gate that rejects it."""
     from resolvekit.core.util.sentinel import DEFAULT_BLOCKLIST
 
     def _dropped(reason: str) -> DroppedSpan:
-        return DroppedSpan(
-            surface=hit.surface,
-            start=hit.start,
-            end=hit.end,
-            pack_id=hit.pack_id,
-            reason=reason,
-        )
+        return dropped_span(hit, reason)
 
     # Sentinel gate: block hard-coded non-entities.
     if DEFAULT_BLOCKLIST.is_blocked(hit.surface):
@@ -185,13 +240,24 @@ def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-
     policy = policy if policy is not None else parse_policy_for(backend, hit.pack_id)
     if policy.blocks_short_input and policy.blocks_short_input(hit.surface, ctx):
         return _dropped("short_input")
+    return ctx
 
-    # Resolve via backend (full pipeline; result carries live _explainer weakref).
-    result = (
-        backend._resolve_one(hit.surface, context=ctx)
-        if deadline is None
-        else backend._resolve_one(hit.surface, context=ctx, deadline=deadline)
-    )
+
+def finish_span(
+    hit: _RawHit,
+    result: ResolutionResult,
+    *,
+    confidence_threshold: float | None,
+    include_nil: bool,
+    failures: list[tuple[str, tuple[ReasonCode, ...]]] | None = None,
+) -> _LinkedSpan | DroppedSpan:
+    """Turn the decision for a mention into a link, a NIL or a dropped span."""
+    from resolvekit.core.model.result import ReasonCode, ResolutionStatus
+    from resolvekit.core.parse.detect import _LinkedSpan
+
+    def _dropped(reason: str) -> DroppedSpan:
+        return dropped_span(hit, reason)
+
     # Record lookup failures even when a confidence, display or overlap policy
     # later hides the span.
     if failures is not None:
@@ -200,7 +266,11 @@ def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-
     # A timeout or store error decides nothing about the mention, so it is
     # neither a link nor a NIL.
     if result.status is ResolutionStatus.ERROR:
-        return _dropped("lookup_failed")
+        return _dropped(
+            "matcher_failed"
+            if ReasonCode.MATCHER_FAILED in result.reasons
+            else "lookup_failed"
+        )
 
     # Apply confidence_threshold override when supplied by caller.  The resolver
     # applies its built-in threshold; an explicit override enforces a stricter
@@ -211,7 +281,7 @@ def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-
         and result.status == ResolutionStatus.RESOLVED
         and result.confidence < confidence_threshold
     ):
-        from resolvekit.core.model.result import ReasonCode, ResolutionResult
+        from resolvekit.core.model.result import ResolutionResult
 
         previous = result
         result = ResolutionResult(
@@ -278,6 +348,18 @@ def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+def dropped_span(hit: _RawHit, reason: str) -> DroppedSpan:
+    from resolvekit.core.parse.result import DroppedSpan
+
+    return DroppedSpan(
+        surface=hit.surface,
+        start=hit.start,
+        end=hit.end,
+        pack_id=hit.pack_id,
+        reason=reason,
+    )
 
 
 def _is_ordinary_word(surface: str) -> bool:
@@ -379,7 +461,11 @@ def _intern_context(
 
 
 __all__ = [
+    "MentionMatchers",
     "ParseBackend",
+    "dropped_span",
+    "finish_span",
+    "gate_span",
     "link_span",
     "names_an_entity",
 ]

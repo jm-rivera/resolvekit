@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from resolvekit.capabilities._declarations import Match
+
+if TYPE_CHECKING:
+    from resolvekit.core.model.query import ResolutionContext
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,6 +29,22 @@ class Answer:
 
 
 @dataclass(frozen=True, slots=True)
+class MentionScope:
+    """What the caller of ``parse()`` allows a mention to mean.
+
+    Detection narrows a mention to one domain and the types of its stored name.
+    An answer beyond that, but inside this scope, contradicts the detection.
+
+    Attributes:
+        domains: The domains that the call reads.
+        context: The filters of the call.
+    """
+
+    domains: frozenset[str]
+    context: ResolutionContext
+
+
+@dataclass(frozen=True, slots=True)
 class RowAnswers:
     """The answers that apply to one row.
 
@@ -35,8 +55,19 @@ class RowAnswers:
         exact: Whether an exact matcher answered.
         answers: The matches, in the order of the matchers.
         failed: The name of the matcher that failed, or None.
+        unreadable: Whether the loaded data could not be read for this row, so
+            that nobody knows which matchers to ask.
+        mention: The scope of the call for a mention in a document, or None when
+            the row is a whole value.
     """
 
     exact: bool = False
     answers: tuple[Answer, ...] = ()
     failed: str | None = None
+    unreadable: bool = False
+    mention: MentionScope | None = None
+
+    @property
+    def decide_nothing(self) -> bool:
+        """Whether the built-in decision stands as it is."""
+        return not self.answers and self.failed is None and not self.unreadable

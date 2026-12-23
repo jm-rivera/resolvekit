@@ -695,21 +695,42 @@ def test_every_lookup_method_uses_matchers(world):
         assert rk.resolve(UNKNOWN).entity_id == world.other
 
 
-def test_unsupported_entry_points_refuse(world):
-    for matcher in (exact(), inexact()):
+@pytest.mark.parametrize("filtered", [False, True])
+def test_bulk_agrees_with_resolve(world, filtered):
+    context = world.only if filtered else None
+    texts = [
+        world.stored[0],
+        world.code[1],
+        world.typo,
+        world.shared[0],
+        world.unclear,
+        UNKNOWN,
+        "",
+        "n/a",
+    ]
+    for matcher in (
+        exact(),
+        exact(Match(id=world.other)),
+        exact(Match(id="nowhere/1")),
+        inexact(Match(id=world.other, score=0.9)),
+        inexact(Match(id=world.other, score=0.5)),
+        exact(Match(id=world.other, score=1)),
+    ):
         capabilities = [*world.base.capabilities, matcher]
         with world.base.variant(capabilities=capabilities) as resolver:
-            for call in (
-                lambda: resolver.bulk(values=[UNKNOWN]),
-                lambda: resolver.to("name").bulk(values=[UNKNOWN]),
-                lambda: resolver.parse(UNKNOWN),
-                lambda: resolver.parse_bulk(values=[UNKNOWN]),
-            ):
-                with pytest.raises(NotImplementedError):
-                    call()
-            for call in (resolver.fingerprint, resolver.snapshot):
-                with pytest.raises(FingerprintError):
-                    call()
+            rows = resolver.bulk(values=texts, context=context, on_error="null").source
+            for text, row in zip(texts, rows, strict=True):
+                assert same_decision(row, resolver.resolve(text, context=context))
+                if row.is_resolved:
+                    assert row.explain().entity_id == row.entity_id
+
+
+def test_a_fingerprint_refuses_a_matcher(world):
+    capabilities = [*world.base.capabilities, exact()]
+    with world.base.variant(capabilities=capabilities) as resolver:
+        for call in (resolver.fingerprint, resolver.snapshot):
+            with pytest.raises(FingerprintError):
+                call()
 
 
 def test_a_saved_selection_refuses_a_matcher():

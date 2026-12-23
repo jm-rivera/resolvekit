@@ -77,6 +77,8 @@ class MatcherHit:
         value: The ID, code or name it gave.
         score: The score it gave, or None for an exact matcher.
         accept_from: The matcher's threshold, or None for an exact matcher.
+        outside: Whether the entity lies outside the domain or the types that
+            detection gave a mention, so that it cannot be the link by itself.
     """
 
     matcher: str
@@ -86,6 +88,7 @@ class MatcherHit:
     value: str
     score: float | None = None
     accept_from: float | None = None
+    outside: bool = False
 
     @property
     def accepted(self) -> bool:
@@ -188,7 +191,12 @@ def _settle_exact(
         return _no_match(result, ReasonCode.FILTERED_BY_CONSTRAINT)
     if evidence.unknown and not named and not owners:
         return _no_match(result, ReasonCode.MATCHER_UNKNOWN_ENTITY)
-    if evidence.unknown or len(named) > 1 or (owners and named.isdisjoint(owners)):
+    if (
+        evidence.unknown
+        or len(named) > 1
+        or (owners and named.isdisjoint(owners))
+        or hits[0].outside
+    ):
         listed = {c.entity_id: c for c in result.candidates}
         rivals = [
             listed.get(owner.entity_id) or _owner_summary(owner, get_entity)
@@ -221,7 +229,7 @@ def _settle_suggestions(
     elif result.status is ResolutionStatus.NO_MATCH:
         if evidence.unknown and not accepted:
             return _no_match(result, ReasonCode.MATCHER_UNKNOWN_ENTITY)
-        if len(accepted) > 1 or evidence.unknown:
+        if evidence.unknown or len(accepted) > 1 or (accepted and accepted[0].outside):
             return _conflict(result, [], hits, get_entity)
         if accepted:
             return _resolved(

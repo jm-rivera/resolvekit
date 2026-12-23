@@ -296,10 +296,10 @@ def compile_capabilities(
                 True,
                 "available",
                 bool(matchers),
-                "Used by resolve() and the methods built on it. suggest(), snap(), "
+                "Used by resolve(), bulk(), parse(), parse_bulk() and the methods "
+                "built on them. suggest(), snap(), "
                 "from_system= lookups, diagnostics, group labels and country= names "
-                "in a context never use a matcher. bulk(), parse() and parse_bulk() raise "
-                "NotImplementedError when one is selected",
+                "in a context never use a matcher",
             ),
         ),
         matchers,
