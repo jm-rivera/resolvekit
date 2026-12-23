@@ -19,6 +19,7 @@ LAZY_PACKAGES = [
     "resolvekit.core.catalogue",
     "resolvekit.core.explain",
     "resolvekit.core.parse",
+    "resolvekit.shared",
     "resolvekit.shared.build",
 ]
 

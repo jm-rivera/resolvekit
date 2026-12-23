@@ -77,6 +77,10 @@ def _has_type(entity_type: str, prefixes: frozenset[str] | None) -> bool:
 # Bound the number of per-runner fuzzy pools retained across filters and modes.
 _SUGGEST_NAMES_CACHE_MAX = 8
 
+# Fuzzy suggestions that score every name before one of them builds an index.
+# The index takes about as long to build as these scans.
+_SUGGEST_SCANS_MAX = 8
+
 
 _INCOMPLETE_EVIDENCE_RESULT = ResolutionResult(
     status=ResolutionStatus.AMBIGUOUS,
@@ -513,19 +517,21 @@ class PipelineRunner:
             # None means we haven't checked, so skipping the work is a timeout.
             names: list[NameRow] | None = None
             index: FuzzyNameIndex | None = None
+            reads = 0
 
             def get(
                 deadline: float | None,
             ) -> tuple[list[NameRow], FuzzyNameIndex | None]:
-                nonlocal names, index
+                nonlocal names, index, reads
                 if deadline is not None and time.monotonic() >= deadline:
                     if names is None or names:
                         record_retrieval_failure(ReasonCode.TIMEOUT)
                     return [], None
                 if names is None:
-                    loaded = load(prefixes, auto) or []
-                    index = FuzzyNameIndex([row[0] for row in loaded])
-                    names = loaded
+                    names = load(prefixes, auto) or []
+                reads += 1
+                if index is None and names and reads > _SUGGEST_SCANS_MAX:
+                    index = FuzzyNameIndex([row[0] for row in names])
                 return names, index
 
             return get

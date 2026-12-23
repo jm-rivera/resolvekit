@@ -638,6 +638,11 @@ class SQLiteEntityStore(EntityStore):
                 attributes=attrs,
             )
 
+    @property
+    @override
+    def _rows_are_fixed(self) -> bool:
+        return self._snapshot is not None
+
     def _caches_value(self, value: str) -> bool:
         """Return whether a lookup of *value* may be answered from a cache.
 

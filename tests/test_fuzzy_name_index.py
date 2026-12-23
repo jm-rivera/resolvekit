@@ -9,6 +9,7 @@ import pytest
 from rapidfuzz import fuzz, process
 
 from resolvekit import Resolver
+from resolvekit.core.engine import runner as runner_module
 from resolvekit.core.engine.suggest_rank import (
     FUZZY_DENYLIST_PREFIXES,
     FuzzyMatch,
@@ -149,6 +150,20 @@ def test_match_rank_orders_like_sort_key():
     assert sorted(matches, key=FuzzyMatch.rank) == sorted(
         matches, key=lambda match: sort_key(match.candidate())
     )
+
+
+def test_the_index_is_built_only_after_several_suggestions(monkeypatch):
+    monkeypatch.setattr(runner_module, "_SUGGEST_SCANS_MAX", 2)
+    with Resolver.auto(warm=False) as resolver:
+        results = [resolver.suggest("germny") for _ in range(4)]
+        read = resolver._runner._runners["geo"]._suggest_names_cache
+        assert results[0]
+        assert all(result == results[0] for result in results)
+        assert read(None, True)(None)[1] is not None
+
+    with Resolver.auto(warm=False) as resolver:
+        read = resolver._runner._runners["geo"]._suggest_names_cache(None, True)
+        assert [read(None)[1] is not None for _ in range(4)] == [0, 0, 1, 1]
 
 
 @pytest.mark.parametrize("query", ["germny", "untied sta", "afr", "south amerca"])

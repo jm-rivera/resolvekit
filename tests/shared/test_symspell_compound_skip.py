@@ -13,6 +13,7 @@ pytest.importorskip("symspellpy")
 from rapidfuzz.distance import OSA
 from symspellpy import Verbosity
 
+from resolvekit.shared.sources import symspell_base
 from resolvekit.shared.sources._symspell_index import SymSpellIndex
 from resolvekit.shared.sources.symspell_base import SymSpellSource
 from tests.shared.test_symspell_short_query_gate import _NameStore
@@ -22,6 +23,8 @@ WORDS = ["united", "states", "france"]
 
 class _ListedStore(_NameStore):
     """A store that lists its names and counts scans and closed scans."""
+
+    _rows_are_fixed = True
 
     def __init__(self, *names: str) -> None:
         super().__init__({name: [f"country/{name}"] for name in names})
@@ -81,7 +84,7 @@ def test_covered_store_skips_compound_with_the_same_evidence(
     assert compounds == []
     assert (store.scans, store.closed) == (1, 1)
 
-    monkeypatch.setattr(source, "_covers", lambda _: False)
+    monkeypatch.setattr(source, "_covers", lambda *_: False)
     assert [_found(source, query, store) for query in queries] == skipped
     assert compounds == queries
 
@@ -145,6 +148,35 @@ def test_stores_that_cannot_list_names_are_not_covered(source, compounds) -> Non
     for store in (_NameStore({}), Unhashable("france"), Failing("france")):
         _found(source, "unknown place", store)
     assert len(compounds) == 3
+
+
+def test_a_failed_read_of_the_names_is_tried_again(source, monkeypatch) -> None:
+    store = _ListedStore(*WORDS)
+    with monkeypatch.context() as patch:
+        patch.setattr(store, "iter_names", lambda: 1 / 0)
+        assert not source._covers(store)
+    assert source._covers(store)
+
+
+def test_a_store_that_can_gain_names_is_not_covered(source, compounds) -> None:
+    store = _ListedStore(*WORDS)
+    store._rows_are_fixed = False
+    assert _found(source, "untied staets", store) == []
+
+    store._names["united states"] = ["country/united states"]
+    assert _found(source, "untied staets", store) == ["country/united states"]
+
+
+def test_a_query_with_a_deadline_does_not_read_a_large_store(
+    source, monkeypatch
+) -> None:
+    store = _ListedStore(*WORDS)
+    monkeypatch.setattr(symspell_base, "_SCAN_MAX_NAMES", 2)
+    assert not source._covers(store, deadline=1.0)
+    assert store.scans == 0
+
+    assert source._covers(store)
+    assert source._covers(store, deadline=1.0)
 
 
 def test_coverage_does_not_keep_a_store_alive(source) -> None:

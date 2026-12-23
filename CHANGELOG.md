@@ -89,6 +89,14 @@ existing module and datapack loaders, with Python arguments for runtime objects.
 **Added.** `with rk.override(resolver):` temporarily uses an existing resolver
 for module-level lookups in the current Python context.
 
+**Performance.** With the bundled data and warm indexes, `resolve()` takes about
+40% to 60% less time for geographic names and 10% less for organizations.
+`suggest()` takes about half the time and `bulk()` about 45% less.
+`import resolvekit` takes about 25 ms instead of 200 ms, because most modules now
+load when first used. The first lookup does that loading, so it takes about 50 ms
+longer. Call `resolvekit.warm()` at startup to avoid this in a service. Results
+are unchanged. Locally compiled spelling dictionaries rebuild once.
+
 ## 0.1.13 (2026-10-12)
 
 **Updated.** Data snapshot `2026.10` carries the World Bank FY27 income-group

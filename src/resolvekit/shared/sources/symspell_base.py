@@ -976,13 +976,15 @@ class SymSpellSource(CandidateSource):
                 break
         return evidence, rank
 
-    def _covers(self, store: EntityStore) -> bool:
+    def _covers(self, store: EntityStore, deadline: float | None = None) -> bool:
         """Tell whether the index has every name in *store*, checked once per store.
 
-        A store that cannot list its names, such as a custom one, is not covered.
+        A store that can gain names or cannot list them, such as a custom one, is
+        not covered. With a *deadline*, a large store is not either until a query
+        without one has checked it, because reading its names can take too long.
         """
         index = self._sym_spell
-        if index is None:
+        if index is None or not getattr(store, "_rows_are_fixed", False):
             return False
         # A dictionary loaded meanwhile replaces this, so an old answer is not kept.
         coverage = self._coverage
@@ -991,14 +993,24 @@ class SymSpellSource(CandidateSource):
         except TypeError:  # The store has no hash or allows no weak reference.
             return False
         if covered is None:
+            words = index.words
+            if deadline is not None and len(words) > _SCAN_MAX_NAMES:
+                return False
             try:
-                words = index.words
                 rows = cast(Generator[tuple[str, str]], store.iter_names())
                 # Closed on an early exit too: the iterator holds a connection.
                 with contextlib.closing(rows):
                     covered = all(name in words for name, _ in rows)
-            except Exception:
+            except NotImplementedError:
                 covered = False
+            except Exception:
+                # It may work next time, so do not keep the answer.
+                logger.debug(
+                    "SymSpell source '%s' could not read the store's names",
+                    self.name,
+                    exc_info=True,
+                )
+                return False
             coverage[store] = covered
         return covered
 
@@ -1085,7 +1097,7 @@ class SymSpellSource(CandidateSource):
             if (
                 not evidence
                 and " " in text_norm
-                and (suggestions or not self._covers(store))
+                and (suggestions or not self._covers(store, deadline))
             ):
                 lookup_compound = getattr(self._sym_spell, "lookup_compound", None)
                 if lookup_compound is not None:
