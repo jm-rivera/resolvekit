@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import shutil
+import warnings
 
 import pytest
 
@@ -40,29 +41,56 @@ def test_relocated_bundle_replays_offline(tmp_path, monkeypatch):
     relocated = tmp_path / "relocated"
     shutil.move(source, relocated)
     monkeypatch.setenv("RESOLVEKIT_OFFLINE", "1")
-    with Resolver.from_bundle(relocated) as replay:
+    with (
+        warnings.catch_warnings(action="error", category=UserWarning),
+        Resolver.from_bundle(relocated, strict=True) as replay,
+    ):
         shutil.rmtree(relocated)
         assert replay.fingerprint() == expected
         assert replay.resolve("Sunbird") == "C17"
         assert replay.resolve("mystery", as_result=True).entity_id is None
 
 
-def test_bundle_rejects_modified_file_and_unknown_implementation(tmp_path):
+def _from_other_runtime(source, part="versions", name="sqlite"):
+    """Rewrite the manifest as a different runtime would have recorded it."""
+    path = source / "manifest.json"
+    manifest = json.loads(path.read_bytes())
+    recorded = manifest["implementation"][part]
+    assert name in recorded
+    recorded[name] = "other"
+    # The fingerprint covers the runtime, so it differs too.
+    manifest["identity"] = f"sha256:{'0' * 64}"
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+
+
+@pytest.mark.parametrize("same_runtime", [True, False])
+@pytest.mark.filterwarnings("ignore:The bundle was exported:UserWarning")
+def test_bundle_rejects_modified_data_on_every_runtime(tmp_path, same_runtime):
     source, _ = _export(tmp_path)
-    database = source / "0" / "entities.sqlite"
-    with database.open("ab") as stream:
+    if not same_runtime:
+        _from_other_runtime(source)
+    with (source / "0" / "entities.sqlite").open("ab") as stream:
         stream.write(b"tampered")
     with pytest.raises(BundleError, match="Checksum mismatch for sqlite"):
         Resolver.from_bundle(source)
 
-    manifest_path = source / "manifest.json"
-    manifest = json.loads(manifest_path.read_bytes())
-    manifest["implementation"]["source"] = "0" * 64
-    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
-    with pytest.raises(
-        BundleError, match=r"dependencies differ.*source \(bundle '0000"
+
+@pytest.mark.parametrize(
+    ("part", "name"),
+    [("versions", "python"), ("versions", "rapidfuzz"), ("code", "custom")],
+)
+def test_different_runtime_warns_once_and_strict_refuses(tmp_path, part, name):
+    source, expected = _export(tmp_path)
+    _from_other_runtime(source, part, name)
+    with (
+        pytest.warns(UserWarning, match=name) as caught,
+        Resolver.from_bundle(source) as replay,
     ):
-        Resolver.from_bundle(source)
+        assert replay.resolve("Sunbird") == "C17"
+        assert replay.fingerprint() == expected
+    assert [warning.filename for warning in caught] == [__file__]
+    with pytest.raises(BundleError, match=name):
+        Resolver.from_bundle(source, strict=True)
 
 
 def test_bundle_rejects_outside_file_even_with_updated_metadata_digest(tmp_path):

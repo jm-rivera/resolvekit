@@ -58,7 +58,10 @@
 
 **Added.** Rebuild records and ordered overlays with named `ResolverSpec` inputs.
 Transfer verified catalogues using `snapshot.export()` and `Resolver.from_bundle()`.
-Invalid bundles raise `resolvekit.errors.BundleError`.
+Opening a bundle always checks its data files, and an invalid bundle raises
+`resolvekit.errors.BundleError`. If Python, SQLite, a dependency or the resolvekit
+code that the bundle uses differs from the export, a warning lists the differences.
+Pass `strict=True` to raise `BundleError` instead.
 
 **Added.** Contribute Custom exact evidence with `SourceCapability`. Bind
 serialized extensions explicitly when opening a recipe or bundle.

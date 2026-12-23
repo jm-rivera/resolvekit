@@ -1056,12 +1056,28 @@ class Resolver:
 
     @classmethod
     def from_bundle(
-        cls, path: str | Path, *, extensions: Sequence[SourceCapability] | None = None
+        cls,
+        path: str | Path,
+        *,
+        extensions: Sequence[SourceCapability] | None = None,
+        strict: bool = False,
     ) -> "Resolver":
-        """Open an exported, verified catalogue locally without discovery."""
+        """Open an exported, verified catalogue locally without discovery.
+
+        Args:
+            path: Directory written by ``Snapshot.export()``.
+            extensions: Trusted source bindings the bundle declares.
+            strict: Refuse a bundle exported from a different runtime. By
+                default, a ``UserWarning`` lists what differs: Python, SQLite,
+                dependency or package versions, or code the bundle uses.
+
+        Raises:
+            BundleError: If the data files differ from those exported, the bundle
+                is otherwise invalid, or ``strict`` is set and the runtime differs.
+        """
         from resolvekit.core.catalogue import open_bundle
 
-        return open_bundle(cls, path, extensions=extensions)
+        return open_bundle(cls, path, extensions=extensions, strict=strict)
 
     @classmethod
     def from_spec(
