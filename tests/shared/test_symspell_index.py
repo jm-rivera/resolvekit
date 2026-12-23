@@ -2,6 +2,8 @@
 
 import random
 import struct
+import sys
+import tracemalloc
 from concurrent.futures import ThreadPoolExecutor
 from importlib.resources import files
 from pathlib import Path
@@ -234,7 +236,6 @@ def test_changing_a_result_does_not_change_the_next() -> None:
 
 def test_caches_are_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(_symspell_index, "_CACHE_MAX", 10)
-    monkeypatch.setattr(_symspell_index, "_BIT_SETS_MAX", 5)
     rng = random.Random("bounds")
     plain, index = _pair(_random_entries(rng, 60))
     _assert_same_results(
@@ -242,13 +243,37 @@ def test_caches_are_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     assert len(index._matches) <= 10
     assert len(index._corrections) <= 10
-    matcher = index._matcher
-    bit_sets = (
-        [matcher._bit_sets]
-        if isinstance(matcher, _symspell_index._SmallMatcher)
-        else [words.bit_sets for words in index._matcher._by_length.values()]
-    )
-    assert all(each.kept <= 5 for each in bit_sets)
+
+
+def test_memory_is_bounded_for_queries_in_many_scripts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Memory stops growing, whatever the letters of the queries."""
+    monkeypatch.setattr(_symspell_index, "_CACHE_MAX", 10)
+    rng = random.Random("scripts")
+    alphabet = [chr(code) for code in range(0x400, 0x600)]
+    index = SymSpellIndex()
+    index.load({"".join(rng.choices(alphabet, k=10)): 1 for _ in range(4000)})
+    tracemalloc.start()
+    try:
+        for _ in range(1500):
+            query = "".join(rng.choices(alphabet, k=rng.randint(8, 12)))
+            index.lookup(query, Verbosity.CLOSEST, 2)
+        used, _ = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert used < 250 * index.word_count
+
+
+def test_loading_does_not_keep_the_payload() -> None:
+    _, index = _pair([("france", 5), ("paris", 3), ("lyon", 2)])
+    payload = index.to_bytes()
+    references = sys.getrefcount(payload)
+    loaded = SymSpellIndex()
+    loaded.load_bytes(payload)
+    loaded.lookup("farnce", Verbosity.TOP, 2)
+    assert sys.getrefcount(payload) == references
+    assert loaded.to_bytes() == payload
 
 
 def test_lookups_on_other_threads_during_a_load_see_one_set_of_words() -> None:

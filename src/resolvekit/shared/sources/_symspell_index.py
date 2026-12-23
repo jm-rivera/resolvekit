@@ -12,9 +12,10 @@ import struct
 import sys
 from array import array
 from bisect import bisect_left
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from functools import cache, cached_property, partial
 from itertools import chain, combinations, compress
+from operator import or_
 
 from rapidfuzz import process
 from rapidfuzz.distance import OSA
@@ -27,10 +28,6 @@ from resolvekit.core.datapack import ArtifactFile
 # Entries kept per cache. A full cache is emptied.
 _CACHE_MAX = 8192
 
-# Bit sets kept per word length. At this limit they take 270 MB for 700,000 words.
-# Several thousand different queries used 150 MB.
-_BIT_SETS_MAX = 3072
-
 # An index of at most this many words compares all of them in one go. A larger one
 # takes the words of each length by themselves, which leaves fewer to look at.
 _SMALL_INDEX_WORDS = 15_000
@@ -38,6 +35,14 @@ _SMALL_INDEX_WORDS = 15_000
 # Only this many characters at the start of the query are compared bit by bit. More
 # would rule out few further words.
 _COMPARED_CHARS = 10
+
+# Characters are compared by a code of this many bits, their code point's lowest. The
+# letters a to z have different codes.
+_CODE_BITS = 5
+_LOWEST_BITS = bytes(byte % (1 << _CODE_BITS) for byte in range(256))
+
+# Fills short words up in a small index. Few characters share its code.
+_PADDING = "\x1f"
 
 # What symspellpy divides word counts by to estimate probabilities.
 _CORPUS_SIZE = SymSpell.N
@@ -91,10 +96,12 @@ def _bit_table(code: int, bit: int) -> bytes:
 
 
 def _codes(text: str) -> bytes:
-    """Return one byte per character. Different characters may share a byte."""
+    """Return one code per character. Different characters may share a code."""
     if text.isascii():
-        return text.encode("ascii")
-    return text.encode("utf-32-le", "surrogatepass")[::4]
+        lowest = text.encode("ascii")
+    else:
+        lowest = text.encode("utf-32-le", "surrogatepass")[::4]
+    return lowest.translate(_LOWEST_BITS)
 
 
 # A word's place in the order in which the index was given them, the word, its count.
@@ -105,90 +112,77 @@ type _Row = tuple[int, str, int]
 type _Candidates = tuple[int, list[str], Callable[[int], _Row]]
 
 
+def _get_all(
+    table: dict[int, int], keys: list[int], places: int, make: Callable[[int], int]
+) -> list[int]:
+    """Return the sets in *table* for *keys* moved by *places*. Make missing ones."""
+    move = places << _CODE_BITS
+    try:
+        return [table[key + move] for key in keys]
+    except KeyError:
+        return [
+            table[key + move] if key + move in table else make(key + move)
+            for key in keys
+        ]
+
+
 class _BitSets:
     """Compares many words with a query at once. Bit *i* of each set is word *i*."""
 
-    def __init__(self, codes: bytes, width: int, number: int) -> None:
-        # The codes of every word, each cut or padded to *width* characters.
-        self._codes = codes
+    def __init__(self, text: str, width: int, number: int) -> None:
+        # The words, each of *width* characters.
+        self._text = text
         self._width = width
         self._chunks = range((number + 63) // 64)
         # The codes at each place that a query has used, apart for every eighth word.
         self._columns: dict[int, list[bytes]] = {}
-        # For a first and last place away, the words with a code there by ``lacking``
-        # key.
-        self._tables: dict[tuple[int, int], dict[int, int]] = {}
-        self.kept = 0
+        # The words that have a code at a place, by ``place << _CODE_BITS | code``,
+        # and the words that have it there or at the next place. Queries of two edits
+        # look at 12 places, so the sets for 32 codes take at most 52 bytes a word in
+        # each table. For the 712,000 words of the large geo packs they take 55 MB
+        # together. Wider unions would take several times that, so only a small index
+        # keeps them.
+        self._sets: dict[int, int] = {}
+        self._pairs: dict[int, int] = {}
 
-    def lacking(
-        self, keys: list[int], first: int, last: int, limit: int, among: int
-    ) -> list[int]:
-        """Return the words that lack at most 0, 1 ... *limit* of the characters.
+    def having(self, keys: list[int], first: int, last: int) -> Iterable[int]:
+        """Yield the words that have each character *first* to *last* places away.
 
-        A word has a character if one with its code is *first* to *last* places away.
-        *keys* has ``place << 8 | code`` for each character of the query. Only the
-        words in *among* count.
+        *keys* has the key in ``_sets`` of each character. Other characters may have
+        the same code.
         """
-        if limit > 2:
-            # resolvekit allows two edits. For more, leave it all to rapidfuzz.
-            return [among] * (limit + 1)
-        try:
-            table = self._tables[first, last]
-            having = [table[key] for key in keys]
-        except KeyError:
-            table = self._tables.get((first, last), {})
-            having = [
-                table[key] if key in table else self._make(key, first, last)
-                for key in keys
-            ]
-        none = one = two = among
-        if limit == 0:
-            for have in having:
-                none &= have
-            return [none]
-        if limit == 1:
-            for have in having:
-                one = one & have | none
-                none &= have
-            return [none, one]
-        for have in having:
-            two = two & have | one
-            one = one & have | none
-            none &= have
-        return [none, one, two]
+        if first == last:
+            return _get_all(self._sets, keys, first, self._make)
+        having: Iterable[int] = _get_all(self._pairs, keys, last - 1, self._make_pair)
+        for places in range(first, last - 1, 2):
+            pairs = _get_all(self._pairs, keys, places, self._make_pair)
+            having = map(or_, having, pairs)
+        return having
 
-    def _make(self, key: int, first: int, last: int) -> int:
-        """Return the words that have the character of *key* in the given places."""
-        table = self._tables.setdefault((first, last), {})
-        words = table.get(key)
-        if words is not None:
-            return words
-        place, code = divmod(key, 256)
+    def _make(self, key: int) -> int:
+        """Return the words that have the code of *key* at its place, and keep them."""
+        place, code = divmod(key, 1 << _CODE_BITS)
         words = 0
-        if first == last == 0:
-            if place < self._width:
-                columns = self._columns.get(place)
-                if columns is None:
-                    width = self._width
-                    columns = self._columns[place] = [
-                        self._codes[place + bit * width :: 8 * width]
-                        for bit in range(8)
-                    ]
-                # Every eighth word gives one bit of each byte.
-                for bit, column in enumerate(columns):
-                    bits = column.translate(_bit_table(code, bit))
-                    words |= int.from_bytes(bits, "little")
-        else:
-            for near in range(max(place + first, 0), place + last + 1):
-                if near < self._width:
-                    words |= self._make(near << 8 | code, 0, 0)
-        # An empty set takes almost no memory.
-        if words:
-            if self.kept >= _BIT_SETS_MAX:
-                self._tables = {}
-                self.kept = 0
-            self.kept += 1
-        table[key] = words
+        if 0 <= place < self._width:
+            columns = self._columns.get(place)
+            if columns is None:
+                codes = _codes(self._text[place :: self._width])
+                columns = self._columns[place] = [codes[bit::8] for bit in range(8)]
+            # Every eighth word gives one bit of each byte.
+            for bit, column in enumerate(columns):
+                bits = column.translate(_bit_table(code, bit))
+                words |= int.from_bytes(bits, "little")
+        self._sets[key] = words
+        return words
+
+    def _make_pair(self, key: int) -> int:
+        """Return the words that have the code at its place or the next. Keep them."""
+        here, following = _get_all(
+            self._sets, [key, key + (1 << _CODE_BITS)], 0, self._make
+        )
+        # Without a copy where one of them is empty.
+        words = here | following if here and following else here or following
+        self._pairs[key] = words
         return words
 
     def numbers(self, words: int) -> list[int]:
@@ -213,6 +207,37 @@ class _BitSets:
         return numbers
 
 
+def _lacking(having: Iterable[int], limit: int, among: int) -> list[int]:
+    """Return the words that lack at most 0, 1 ... *limit* of the query's characters.
+
+    *having* gives the words with each character. Only the words in *among* count.
+    """
+    if limit > 2:
+        # resolvekit allows two edits. For more, leave it all to rapidfuzz.
+        return [among] * (limit + 1)
+    none = one = two = among
+    if limit == 0:
+        for have in having:
+            none &= have
+            if not none:
+                break
+        return [none]
+    if limit == 1:
+        for have in having:
+            one = one & have | none
+            none &= have
+            if not one:
+                break
+        return [none, one]
+    for have in having:
+        two = two & have | one
+        one = one & have | none
+        none &= have
+        if not two:
+            break
+    return [none, one, two]
+
+
 class _Words:
     """The words of one length, sorted."""
 
@@ -232,10 +257,15 @@ class _Words:
             self._text = utf8.decode("utf-8", "surrogatepass")
             self._utf8 = None  # Last, because other threads check it first.
 
+    def utf8(self) -> bytes:
+        """Return the text of all words."""
+        utf8 = self._utf8
+        return self._text.encode("utf-8", "surrogatepass") if utf8 is None else utf8
+
     @cached_property
     def bit_sets(self) -> _BitSets:
         self._decode()
-        return _BitSets(_codes(self._text), self._length, len(self))
+        return _BitSets(self._text, self._length, len(self))
 
     def at(self, numbers: list[int]) -> list[str]:
         """Return the words with these numbers. Decode the text first."""
@@ -275,9 +305,9 @@ def _row_at(places: list[tuple[_Words, int]], candidate: int) -> _Row:
 
 
 def _query_keys(phrase: str) -> list[int]:
-    """Return the start of *phrase* as keys for ``_BitSets.lacking``."""
+    """Return the start of *phrase* as keys for ``_BitSets.having``."""
     codes = _codes(phrase[:_COMPARED_CHARS])
-    return [place << 8 | code for place, code in enumerate(codes)]
+    return [place << _CODE_BITS | code for place, code in enumerate(codes)]
 
 
 class _SmallMatcher:
@@ -299,8 +329,10 @@ class _SmallMatcher:
             for length in range(max(lengths, default=0) + 2)
         ]
         width = _COMPARED_CHARS + max_distance
-        text = "".join([word[:width].ljust(width, "\0") for word in self._words])
-        self._bit_sets = _BitSets(_codes(text), width, len(self._words))
+        text = "".join([word[:width].ljust(width, _PADDING) for word in self._words])
+        self._bit_sets = _BitSets(text, width, len(self._words))
+        # The words that have a character at a possible place, by its key.
+        self._having: dict[int, int] = {}
 
     def __len__(self) -> int:
         return len(self._words)
@@ -310,6 +342,9 @@ class _SmallMatcher:
 
     def words(self) -> dict[str, int]:
         return dict(self._counts)
+
+    def to_bytes(self) -> bytes:
+        return _to_bytes(self._counts)
 
     def count(self, word: str) -> int | None:
         return self._counts.get(word)
@@ -325,10 +360,15 @@ class _SmallMatcher:
             self._shorter[min(len(phrase) + longer + 1, last)]
             for longer in range(max_distance + 1)
         ]
-        lacking = self._bit_sets.lacking(
-            _query_keys(phrase),
-            -self._max_distance,
-            self._max_distance,
+        keys = _query_keys(phrase)
+        try:
+            having = [self._having[key] for key in keys]
+        except KeyError:
+            reach = self._max_distance
+            having = list(self._bit_sets.having(keys, -reach, reach))
+            self._having.update(zip(keys, having, strict=True))
+        lacking = _lacking(
+            having,
             max_distance,
             (1 << ends[-1]) - (1 << start),
         )
@@ -360,6 +400,14 @@ class _LargeMatcher:
     def words(self) -> dict[str, int]:
         return _in_order(self._by_length)
 
+    def to_bytes(self) -> bytes:
+        return _join_columns(
+            [
+                (length, words.counts, words.positions, words.utf8())
+                for length, words in self._by_length.items()
+            ]
+        )
+
     def count(self, word: str) -> int | None:
         words = self._by_length.get(len(word))
         if words is None or (i := words.find(word)) is None:
@@ -374,7 +422,7 @@ class _LargeMatcher:
         A caller that wants *only_closest* can stop at the first distance with a match.
         """
         keys = _query_keys(phrase)
-        # The results of ``_BitSets.lacking``, which the second distance uses again.
+        # The results of ``_lacking``, which the second distance uses again.
         compared: dict[tuple[int, int, int], list[int]] = {}
         # Most typos are a single edit.
         for distance in (
@@ -391,8 +439,10 @@ class _LargeMatcher:
                 for first, last, missing in _alignments(distance, longer):
                     lacking = compared.get((longer, first, last))
                     if lacking is None:
-                        lacking = words.bit_sets.lacking(
-                            keys, first, last, missing + spare, words.everything
+                        lacking = _lacking(
+                            words.bit_sets.having(keys, first, last),
+                            missing + spare,
+                            words.everything,
                         )
                         compared[longer, first, last] = lacking
                     found |= lacking[missing]
@@ -424,11 +474,11 @@ class SymSpellIndex:
         if len(words) > _SMALL_INDEX_WORDS:
             self.load_bytes(_to_bytes(words))
         else:
-            self._replace(_SmallMatcher(words, self._max_distance), None)
+            self._replace(_SmallMatcher(words, self._max_distance))
 
     def to_bytes(self) -> bytes:
         """Return the words in the form that ``load_bytes`` takes."""
-        return self._payload or _to_bytes(self.words)
+        return self._matcher.to_bytes()
 
     def load_bytes(self, payload: bytes) -> None:
         """Replace all words with those in *payload*, from ``to_bytes``.
@@ -443,10 +493,11 @@ class SymSpellIndex:
         ]
         rows = sum(number for _, number, _ in headers)
         start = 4 + lengths * _LENGTH_HEADER.size
-        end = start + rows * _COUNT_BYTES
-        counts = view[start:end].cast("q")
-        start, end = end, end + rows * _POSITION_BYTES
-        positions = view[start:end].cast("I")
+        end = start + rows * (_COUNT_BYTES + _POSITION_BYTES)
+        # A copy, so that the index does not keep the whole payload.
+        columns = memoryview(payload[start:end])
+        counts = columns[: rows * _COUNT_BYTES].cast("q")
+        positions = columns[rows * _COUNT_BYTES :].cast("I")
         by_length = {}
         row = 0
         for length, number, size in headers:
@@ -463,19 +514,14 @@ class SymSpellIndex:
             raise ValueError("The size of the payload does not match its header")
 
         if rows > _SMALL_INDEX_WORDS:
-            self._replace(_LargeMatcher(by_length), payload)
+            self._replace(_LargeMatcher(by_length))
         else:
-            self._replace(
-                _SmallMatcher(_in_order(by_length), self._max_distance), payload
-            )
+            self._replace(_SmallMatcher(_in_order(by_length), self._max_distance))
 
-    def _replace(
-        self, matcher: "_SmallMatcher | _LargeMatcher", payload: bytes | None
-    ) -> None:
+    def _replace(self, matcher: _SmallMatcher | _LargeMatcher) -> None:
         # Set by the owner to the dictionary files with exactly these words. Cleared
         # before the words change.
         self.source_files: list[ArtifactFile | None] | None = None
-        self._payload = payload
         # A lookup reads this once, and so sees either all old or all new words.
         self._matcher = matcher
         # A lookup keeps the cache it started with. These are replaced last, so one
@@ -781,17 +827,36 @@ def _to_bytes(words: Mapping[str, int]) -> bytes:
             group = by_length[len(word)] = ([], [])
         group[0].append(word)
         group[1].append(position)
-    headers = bytearray(struct.pack("=I", len(by_length)))
-    counts, positions, texts = array("q"), array("I"), []
+    columns = []
     for length, (group_words, group_positions) in by_length.items():
         order = sorted(range(len(group_words)), key=group_words.__getitem__)
         ordered = [group_words[i] for i in order]
-        text = "".join(ordered).encode("utf-8", "surrogatepass")
-        headers += _LENGTH_HEADER.pack(length, len(order), len(text))
-        counts.extend(map(words.__getitem__, ordered))
-        positions.extend([group_positions[i] for i in order])
-        texts.append(text)
-    return b"".join([headers, counts.tobytes(), positions.tobytes(), *texts])
+        columns.append(
+            (
+                length,
+                memoryview(array("q", map(words.__getitem__, ordered))),
+                memoryview(array("I", [group_positions[i] for i in order])),
+                "".join(ordered).encode("utf-8", "surrogatepass"),
+            )
+        )
+    return _join_columns(columns)
+
+
+def _join_columns(columns: list[tuple[int, memoryview, memoryview, bytes]]) -> bytes:
+    """Join the word length, counts, positions and text of each length."""
+    headers = [
+        _LENGTH_HEADER.pack(length, len(counts), len(text))
+        for length, counts, _, text in columns
+    ]
+    return b"".join(
+        [
+            struct.pack("=I", len(columns)),
+            *headers,
+            *[counts for _, counts, _, _ in columns],
+            *[positions for _, _, positions, _ in columns],
+            *[text for *_, text in columns],
+        ]
+    )
 
 
 def _unknown(word: str, max_distance: int) -> _Match:
