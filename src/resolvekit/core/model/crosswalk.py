@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import copy
 import csv
-import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -64,22 +63,6 @@ IGNORE: _Ignore = _Ignore()
 # ---------------------------------------------------------------------------
 
 _IGNORE_TOKEN = "IGNORE"
-
-# ---------------------------------------------------------------------------
-# Structural validation
-# ---------------------------------------------------------------------------
-
-_ENTITY_ID_RE = re.compile(r"^[^/]+/[^/]+$")
-
-
-def _validate_entity_id(value: str, eid: str) -> None:
-    """Raise ValueError when *eid* is not a well-formed ``pack/code`` entity-id."""
-    if not _ENTITY_ID_RE.fullmatch(eid):
-        raise ValueError(
-            f"crosswalk entry {value!r} -> {eid!r} is not a well-formed entity-id"
-            " (expected 'pack/code')"
-        )
-
 
 # ---------------------------------------------------------------------------
 # Crosswalk frozen dataclass
@@ -133,23 +116,16 @@ class Crosswalk:
         mapping:
             ``{value: entity_id | IGNORE | None}``.  ``IGNORE`` and ``None``
             are both treated as "ignore this value" (normalised to internal
-            ``None``).  Entity-id strings are structurally validated (must
-            match ``pack/code``).
+            ``None``).  ``bulk()`` checks that each entity-id exists.
         strict:
             Carried onto the ``Crosswalk`` instance; controls apply-time
             existence validation in ``bulk()``.
-
-        Raises
-        ------
-        ValueError
-            When any entity-id string is malformed.
         """
         internal: dict[str, str | None] = {}
         for value, eid in mapping.items():
             if eid is None or isinstance(eid, _Ignore):
                 internal[value] = None
             else:
-                _validate_entity_id(value, eid)
                 internal[value] = eid
         # Deep-copy so external mutation cannot leak in.
         return cls(_mapping=copy.deepcopy(internal), strict=strict)
@@ -162,7 +138,7 @@ class Crosswalk:
         (additional columns are ignored).  In the ``entity_id`` column:
 
         - ``IGNORE`` (case-sensitive) or an empty cell → IGNORE entry.
-        - Anything else → treated as an entity-id and structurally validated.
+        - Anything else → treated as an entity-id.
 
         Parameters
         ----------
@@ -174,8 +150,8 @@ class Crosswalk:
         Raises
         ------
         ValueError
-            When required columns are missing, a ``value`` appears more than
-            once, or an entity-id string is malformed.
+            When required columns are missing or a ``value`` appears more than
+            once.
         """
         path = Path(path)
         internal: dict[str, str | None] = {}
@@ -197,7 +173,6 @@ class Crosswalk:
                 if raw_eid in ("", _IGNORE_TOKEN):
                     internal[value] = None
                 else:
-                    _validate_entity_id(value, raw_eid)
                     internal[value] = raw_eid
         return cls(_mapping=internal, strict=strict)
 

@@ -1035,7 +1035,7 @@ from resolvekit import Crosswalk, IGNORE
 
 **Constructors**
 
-- **`Crosswalk.from_dict(mapping, *, strict=True)`** — `mapping` is `dict[str, str | None]` mapping each input value to an entity ID (e.g. `"country/COG"`) or to `IGNORE` (equivalently `None`) to map it to no output. Entity IDs are validated structurally (must be `pack/code`); existence is checked later, at `bulk` time.
+- **`Crosswalk.from_dict(mapping, *, strict=True)`** — `mapping` is `dict[str, str | None]` mapping each input value to an entity ID (e.g. `"country/COG"`) or to `IGNORE` (equivalently `None`) to map it to no output. `bulk` checks that each entity ID exists.
 - **`Crosswalk.from_csv(path, *, strict=True)`** — load a crosswalk written by `to_csv`. Columns must be exactly `value,entity_id`; an `IGNORE` token or empty `entity_id` cell is read as ignore.
 
 **Parameters**
@@ -1052,7 +1052,7 @@ from resolvekit import Crosswalk, IGNORE
 
 **Raises**
 
-- **`ValueError`** — at construction, when an entry's value isn't `None`/`IGNORE` or a well-formed `pack/code` entity ID, or (from `from_csv`) when columns are missing or a value is duplicated.
+- **`ValueError`** — from `from_csv`, when columns are missing or a value is duplicated.
 
 **Example**
 
