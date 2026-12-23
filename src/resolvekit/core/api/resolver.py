@@ -1097,6 +1097,7 @@ class Resolver:
 
         return open_bundle(cls, path, strict=strict)
 
+    @overload
     @classmethod
     def from_spec(
         cls,
@@ -1107,7 +1108,35 @@ class Resolver:
         normalizer: TextNormalizer | None = None,
         sqlite_tuning: SQLiteTuning | None = None,
         sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
-    ) -> "Resolver":
+        return_report: Literal[False] = False,
+    ) -> "Resolver": ...
+
+    @overload
+    @classmethod
+    def from_spec(
+        cls,
+        spec: ResolverSpec | Mapping[str, object],
+        *,
+        inputs: Mapping[str, object] | None = None,
+        trace: bool | TraceSink | None = None,
+        normalizer: TextNormalizer | None = None,
+        sqlite_tuning: SQLiteTuning | None = None,
+        sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
+        return_report: Literal[True],
+    ) -> "dict[str, AugmentResult]": ...
+
+    @classmethod
+    def from_spec(
+        cls,
+        spec: ResolverSpec | Mapping[str, object],
+        *,
+        inputs: Mapping[str, object] | None = None,
+        trace: bool | TraceSink | None = None,
+        normalizer: TextNormalizer | None = None,
+        sqlite_tuning: SQLiteTuning | None = None,
+        sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
+        return_report: bool = False,
+    ) -> "Resolver | dict[str, AugmentResult]":
         """Open a resolver from validated configuration or a mapping.
 
         ``inputs`` supplies named tables for a record source or ordered overlays.
@@ -1116,13 +1145,23 @@ class Resolver:
         here and use ``sentinel_blocklist=None`` to disable the default blocklist.
         The returned resolver owns its stores and supports context management.
 
+        ``return_report=True`` returns an :class:`AugmentResult` for each overlay,
+        by input name. All of them hold the same opened resolver.
+
+        Warns:
+            UserWarning: If a record table has no ID column, or if no row of an
+                overlay table was linked or added.
+
         Raises:
+            ValueError: If ``return_report`` is set and the recipe has no overlays.
             ValueError: If the recipe has overlays and this class overrides the
                 base constructor, ``from_modules``, ``from_datapacks``,
                 ``augment`` or ``store_for_domain``. Open the base and call
                 ``augment()`` for each layer instead.
         """
         spec = ResolverSpec.model_validate(spec)
+        if return_report and not spec.overlays:
+            raise ValueError("return_report=True requires a recipe with overlays")
         options = OpenOptions(
             routing_mode=spec.routing_mode,
             trace=spec.trace if trace is None else trace,
@@ -1163,8 +1202,15 @@ class Resolver:
         if spec.records is None and not spec.overlays and inputs is None:
             return open_base(options.factory_kwargs())
         from resolvekit.core.api._spec_inputs import open_with_inputs
+        from resolvekit.core.byod.result import overlay_report
 
-        return open_with_inputs(cls, spec, inputs, options, open_base)
+        resolver, outcomes = open_with_inputs(cls, spec, inputs, options, open_base)
+        if not return_report:
+            return resolver
+        return {
+            name: overlay_report(resolver, outcome)
+            for name, outcome in outcomes.items()
+        }
 
     @classmethod
     def from_datapacks(
@@ -3473,6 +3519,10 @@ class Resolver:
             A new :class:`Resolver` (or :class:`AugmentResult` when
             ``return_report=True``) composing the original base + overlay.
 
+        Warns:
+            UserWarning: If no row was linked or added, or if the table has no column for an
+                entry in *link_on*. The message gives the row counts.
+
         Raises:
             ValueError: If *link_on* is empty.
             ValueError: If any *link_on* entry is not ``"name"`` and not in
@@ -3486,7 +3536,7 @@ class Resolver:
             cleanup_failed_open,
             prepare_augment_pack,
         )
-        from resolvekit.core.byod.result import AugmentResult
+        from resolvekit.core.byod.result import overlay_report
 
         # Bind subclass callbacks only after preparation captures the options.
         def get_store(domain: str) -> "EntityStore":
@@ -3525,14 +3575,7 @@ class Resolver:
                 new_resolver = self._open_augmented(prep)
 
         if return_report:
-            return AugmentResult(
-                resolver=new_resolver,
-                linked=prep.outcome.linked,
-                minted=prep.outcome.minted,
-                skipped=prep.outcome.skipped,
-                ambiguous=prep.outcome.ambiguous,
-                errors=prep.outcome.errors,
-            )
+            return overlay_report(new_resolver, prep.outcome)
         return new_resolver
 
     def _open_augmented(self, prep: "AugmentPrep") -> "Resolver":
