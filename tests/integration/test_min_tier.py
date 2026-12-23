@@ -50,7 +50,7 @@ def test_codes_names_and_aliases_meet_every_tier(resolver, text, tier):
 
 
 @pytest.mark.parametrize("tier", ["exact", "acronym", "fts"])
-@pytest.mark.parametrize("typo", [TYPO, "Franncee"])
+@pytest.mark.parametrize("typo", [TYPO, "Republic of Frnace"])
 def test_spelling_correction_is_below_every_tier(resolver, typo, tier):
     default = resolver.resolve(typo, as_result=True)
     assert default.entity_id == "country/FRA"

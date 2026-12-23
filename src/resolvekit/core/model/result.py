@@ -125,6 +125,8 @@ class ReasonCode(StrEnum):
     NO_CANDIDATES = "no_candidates"
     FILTERED_BY_CONSTRAINT = "filtered_by_constraint"
     BELOW_CONFIDENCE_THRESHOLD = "below_confidence_threshold"
+    # The best match corrects more letters than a text of this length allows.
+    WEAK_SPELLING_CORRECTION = "weak_spelling_correction"
     # The best match was weaker than the caller's ``min_tier``.
     BELOW_MIN_TIER = "below_min_tier"
 

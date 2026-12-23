@@ -13,7 +13,7 @@ from rapidfuzz import fuzz
 from rapidfuzz.distance import OSA
 
 from resolvekit.core._retrieval_health import record_retrieval_failure
-from resolvekit.core.engine.tier_utils import SPELLING_EDITS_SIGNAL
+from resolvekit.core.engine.tier_utils import SPELLING_EDITS_SIGNAL, only_lacks_letters
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
     CandidateEvidence,
@@ -28,7 +28,6 @@ from resolvekit.shared.sources.symspell_base import (
     corrects_to_abbreviation,
     is_scoped,
     max_correction_distance,
-    only_lacks_letters,
 )
 
 logger = logging.getLogger(__name__)

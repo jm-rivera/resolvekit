@@ -903,8 +903,15 @@ class MultiPackRunner:
                 if pack_id in code_packs or _may_reuse_code(result)
             ]
         if not contenders:
-            pack_id = min(code_packs or successful_results)
-            return successful_results[pack_id], pack_id
+            pack_id, result = min(
+                (
+                    (pack_id, result)
+                    for pack_id, result in successful_results.items()
+                    if not code_packs or pack_id in code_packs
+                ),
+                key=self._near_miss_sort_key,
+            )
+            return result, pack_id
 
         yielding = [
             item
@@ -1090,6 +1097,14 @@ class MultiPackRunner:
             -self._normalize_confidence(pack_id, confidence or 0.0),
             pack_id,
         )
+
+    def _near_miss_sort_key(
+        self, item: tuple[str, ResolutionResult]
+    ) -> tuple[bool, float, float, str]:
+        """Order the unmatched result with the most confident candidate first."""
+        pack_id, result = item
+        strength, neg_confidence, _ = self._result_sort_key(item)
+        return (not result.candidates, neg_confidence, strength, pack_id)
 
     def _candidate_sort_key(
         self, item: tuple[str, Candidate]

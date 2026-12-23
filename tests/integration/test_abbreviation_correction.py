@@ -5,7 +5,7 @@ from collections.abc import Iterator
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.model import MatchTier
+from resolvekit.core.model import MatchTier, ReasonCode
 from resolvekit.shared.sources.symspell_base import corrects_to_abbreviation
 
 USAID = "org/oecd:agency:USA:1"
@@ -78,10 +78,6 @@ def test_usaid_is_not_a_country_without_organizations() -> None:
     ("query", "expected"),
     [
         ("Mexco", "country/MEX"),
-        ("Cuab", "country/CUB"),
-        ("Chda", "country/TCD"),
-        ("Swed", "country/SWE"),
-        ("Ugan", "country/UGA"),
         ("Taiw", "country/TWN"),
         ("Grmny", "country/DEU"),
         ("Brzl", "country/BRA"),
@@ -102,7 +98,7 @@ def test_misspelt_names_still_resolve(
 @pytest.mark.parametrize(
     ("query", "expected"), [("USSA", "country/USA"), ("UAEE", "country/ARE")]
 )
-def test_one_edit_is_accepted_among_given_countries(
+def test_one_edit_in_four_letters_is_accepted_only_by_snap(
     resolver: Resolver, query: str, expected: str
 ) -> None:
     candidates = ["country/USA", "country/ARE", "country/FRA"]
@@ -110,7 +106,9 @@ def test_one_edit_is_accepted_among_given_countries(
     result = resolver.resolve(
         query, as_result=True, context={"entity_types": ["geo.country"]}
     )
-    assert result.entity_id == expected
+    assert result.entity_id is None
+    assert result.reasons == (ReasonCode.WEAK_SPELLING_CORRECTION,)
+    assert result.candidates[0].entity_id == expected
 
 
 def test_usaid_is_not_a_country_among_given_countries(resolver: Resolver) -> None:
