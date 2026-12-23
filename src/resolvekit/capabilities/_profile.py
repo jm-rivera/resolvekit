@@ -24,6 +24,21 @@ class Feature:
 
 
 @dataclass(frozen=True, slots=True)
+class MatcherProfile:
+    """One custom matcher whose answers are looked up in a domain.
+
+    ``accept_from`` is the only threshold for its suggestions. The domain's
+    ``confidence_threshold`` does not apply to them.
+    """
+
+    name: str
+    evidence: Literal["exact", "inexact"]
+    accept_from: float | None
+    version: str | None
+    declaration: str
+
+
+@dataclass(frozen=True, slots=True)
 class DomainProfile:
     """Matching and decision behavior for one active domain."""
 
@@ -40,6 +55,7 @@ class DomainProfile:
     early_accept: str | None = None
     preferred_types: tuple[str, ...] = ()
     preference_declaration: str | None = None
+    matchers: tuple[MatcherProfile, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +66,7 @@ class ResolverProfile:
     parsing: Feature
     explicit_code_lookup: Feature
     suggestions: Feature
+    custom_matching: Feature
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "domains", MappingProxyType(dict(self.domains)))

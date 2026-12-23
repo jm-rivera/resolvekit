@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterable, Iterator
 from datetime import date
 from functools import cached_property
 from itertools import islice, zip_longest
@@ -19,6 +19,7 @@ from resolvekit.core.engine.interfaces import (
 from resolvekit.core.engine.name_lookup import holds_exact_name
 from resolvekit.core.engine.router import AutoRouter, Router, RoutingDecision
 from resolvekit.core.engine.runner import PipelineRunner
+from resolvekit.core.engine.settle import StoredText
 from resolvekit.core.engine.suggest_rank import SuggestCandidate
 from resolvekit.core.engine.tier_utils import (
     EXACT_TIERS,
@@ -431,18 +432,25 @@ class MultiPackRunner:
         deadline: float | None = None,
         _ranked: bool = False,
         _allowed: frozenset[tuple[str | None, str]] | None = None,
+        _names_in: frozenset[str] | None = None,
     ) -> PipelineResult:
-        """Internal implementation: run resolution and return a PipelineResult."""
+        """Internal implementation: run resolution and return a PipelineResult.
+
+        *_names_in* looks the text up as a stored name in exactly these packs.
+        """
         trace = trace_sink if trace_sink is not None else self._trace
         tracing = trace_enabled(trace)
         try:
-            decision = (
-                RoutingDecision(
+            if _names_in is not None:
+                decision = RoutingDecision(
+                    target_packs=sorted(_names_in), reason="Name from a matcher"
+                )
+            elif isinstance(context, _SpanContext):
+                decision = RoutingDecision(
                     target_packs=[context.detected_pack], reason="Detected mention"
                 )
-                if isinstance(context, _SpanContext)
-                else self._router.route(query, context)
-            )
+            else:
+                decision = self._router.route(query, context)
             target_packs = decision.target_packs
             if _allowed is not None:
                 if query.domains:
@@ -451,7 +459,9 @@ class MultiPackRunner:
                     target_packs = sorted(self._runners)
 
             routed = list(target_packs)
-            named = self._packs_naming(query, context, routed)
+            named = (
+                self._packs_naming(query, context, routed) if _names_in is None else []
+            )
             reason = decision.reason
             if named:
                 target_packs = sorted([*target_packs, *named])
@@ -531,6 +541,14 @@ class MultiPackRunner:
                         _ranked=True,
                         _allowed=allowed,
                     )
+                elif _names_in is not None:
+                    run_result = runner.resolve_detailed(
+                        pack_query,
+                        context,
+                        trace_sink=trace,
+                        deadline=deadline,
+                        _names_only=True,
+                    )
                 else:
                     run_result = runner.resolve_detailed(
                         pack_query,
@@ -559,7 +577,7 @@ class MultiPackRunner:
                 return PipelineResult(result=result, candidates=candidates)
 
             answered = {result.entity_id for result in results.values()}
-            for pack_id in named:
+            for pack_id in named if _names_in is None else routed:
                 result = results.get(pack_id)
                 if (
                     result is not None
@@ -668,6 +686,121 @@ class MultiPackRunner:
             except Exception:
                 continue  # The pack's own pipeline reported the failing store.
         return False
+
+    # ------------------------------------------------------------------
+    # Lookups for custom matchers
+    # ------------------------------------------------------------------
+
+    def packs_in_scope(
+        self, query: Query, context: ResolutionContext
+    ) -> frozenset[str]:
+        """Return the packs whose entities the row may match.
+
+        ``domain=``, a detected mention and a custom router restrict them.
+        Automatic routing only judges the shape of the text, so it does not.
+        """
+        available = frozenset(self._runners)
+        if isinstance(context, _SpanContext):
+            return available & {context.detected_pack}
+        if type(self._router) is not AutoRouter:
+            return available & set(self._router.route(query, context).target_packs)
+        return available & query.domains if query.domains else available
+
+    def stored_text(
+        self,
+        query: Query,
+        context: ResolutionContext,
+        *,
+        deadline: float | None = None,
+    ) -> StoredText:
+        """Return the owners that the selected exact matching finds for a row."""
+        found = []
+        for pack_id in sorted(self.packs_in_scope(query, context)):
+            try:
+                pack_query = self._query_for_pack(pack_id, query)
+            except NormalizationError:
+                continue
+            found.append(
+                self._runners[pack_id]._stored_text(
+                    pack_query, context, deadline=deadline
+                )
+            )
+        return StoredText(
+            tuple(owner for stored in found for owner in stored.owners),
+            any(stored.hidden_code for stored in found),
+        )
+
+    def find_id(self, entity_id: str, packs: frozenset[str]) -> list[tuple[str, str]]:
+        """Return each of *packs* that holds the entity, paired with its ID."""
+        return [
+            (pack_id, entity_id)
+            for pack_id, store in self._stores.items()
+            if pack_id in packs and store.get_entity(entity_id) is not None
+        ]
+
+    def find_name(
+        self,
+        query: Query,
+        context: ResolutionContext,
+        packs: frozenset[str],
+        *,
+        break_tie: Callable[[ResolutionResult], ResolutionResult],
+    ) -> list[tuple[str, str]]:
+        """Return the entities that *query* names, by the built-in name rules.
+
+        Those rules put a country before an agency named after it. A tie they
+        leave open returns every owner. A pack without exact matching has no such
+        rules, so every owner of the name counts.
+
+        Raises:
+            RuntimeError: If a pack fails.
+        """
+        ruled = frozenset(p for p in packs if self._runners[p]._finds_names)
+        found: list[tuple[str, str]] = []
+        for pack_id in sorted(packs - ruled):
+            try:
+                key = self._query_for_pack(pack_id, query).normalized.normalized
+            except NormalizationError:
+                continue
+            owners = self._stores[pack_id].lookup_name_exact(key)
+            found += [(pack_id, entity_id) for entity_id in owners]
+        if not ruled:
+            return found
+        result = self._run(
+            query, context, trace_sink=NullTraceSink(), _names_in=ruled
+        ).result
+        if result.status is ResolutionStatus.ERROR or result._pack_failures:
+            raise RuntimeError("A domain failed to look up a name from a matcher")
+        result = break_tie(result)
+        if result.is_resolved and result.pack_id and result.entity_id:
+            return [*found, (result.pack_id, result.entity_id)]
+        return found + [
+            (summary.pack_id or result.pack_id or "", summary.entity_id)
+            for summary in (*result.candidates, *result._unlisted_exact)
+            if _is_exact(summary)
+        ]
+
+    def retain_in_scope(
+        self,
+        query: Query,
+        context: ResolutionContext,
+        found: Iterable[tuple[str, str]],
+    ) -> list[tuple[str, str]]:
+        """Keep the entities that pass the row's hard filters, one pack for each."""
+        by_pack: dict[str, list[str]] = {}
+        for pack_id, entity_id in found:
+            by_pack.setdefault(pack_id, []).append(entity_id)
+        kept: dict[str, str] = {}
+        for pack_id, entity_ids in by_pack.items():
+            try:
+                pack_query = self._query_for_pack(pack_id, query)
+            except NormalizationError:
+                pack_query = query
+            for entity_id in self._runners[pack_id]._retain(
+                pack_query, context, entity_ids
+            ):
+                kept.setdefault(entity_id, pack_id)
+        return [(pack_id, entity_id) for entity_id, pack_id in kept.items()]
 
     # ------------------------------------------------------------------
     # suggest_prefix — autocomplete path (bypasses resolution pipeline)

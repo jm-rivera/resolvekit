@@ -6,7 +6,7 @@ import os
 import threading
 import time
 import weakref
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import ExitStack, nullcontext
 from dataclasses import replace
 from datetime import date, datetime
@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from resolvekit.core.catalogue.inputs import ArtifactUse
     from resolvekit.core.explain.protocol import Explainer
     from resolvekit.core.model.crosswalk import Crosswalk
+    from resolvekit.core.model.matcher_answers import RowAnswers
     from resolvekit.core.model.result import SuggestionResult
     from resolvekit.core.parse.result import ParseResult
     from resolvekit.core.registry import ParsePolicy
@@ -38,7 +39,11 @@ from resolvekit.capabilities import (
     DefaultMatching,
     ResolverProfile,
 )
-from resolvekit.capabilities._compiler import CompiledCapabilities, freeze_capabilities
+from resolvekit.capabilities._compiler import (
+    BoundMatcher,
+    CompiledCapabilities,
+    freeze_capabilities,
+)
 from resolvekit.core._retrieval_health import retrieval_failures
 from resolvekit.core._warmup import background_warmup
 from resolvekit.core.api._pivot import pivot_entities, validate_scalar_pivot
@@ -496,6 +501,28 @@ class Resolver:
         if warm:
             self._start_background_warmup()
 
+    def _use_matchers(
+        self, matchers: tuple[BoundMatcher, ...], runner: MultiPackRunner
+    ) -> None:
+        """Ask *matchers* in resolve(). The loader calls this once, on opening."""
+        from resolvekit.core.api.query.matchers import MatcherStep
+
+        self._resolve_flow.matchers = MatcherStep(
+            matchers,
+            runner=runner,
+            code_lookup=self._code_lookup,
+            query_preparer=self._query_preparer,
+            prefer_group=self._group_api.apply_group_preference_tiebreak,
+        )
+
+    def _refuse_matchers(self, method: str) -> None:
+        # TODO: drop when the bulk and parse methods ask matchers in batches.
+        if self._resolve_flow.matchers is not None:
+            raise NotImplementedError(
+                f"{method} does not support custom matchers yet. Use resolve(), or "
+                "open a variant() without the Matcher."
+            )
+
     def _reset_after_fork(self) -> None:
         # Only the forking thread survives, so inherited locks may never be
         # released and other threads' operations will never finish.
@@ -684,10 +711,16 @@ class Resolver:
         timeout: float | None = None,
         normalized_domain: frozenset[str] | None = None,
     ) -> ResolutionResult:
-        """Resolve a nested label using the outer operation's admission."""
+        """Resolve a nested label using the outer operation's admission.
+
+        Labels are not the text that a caller resolves, so matchers are not asked.
+        """
         value = coerce_lookup_input(text)
         if value is None:
             return self._invalid_query_result(ReasonCode.INVALID_QUERY)
+        options: dict[str, Any] = {}
+        if self._resolve_flow.matchers is not None:
+            options["use_matchers"] = False
         return self._resolve_inner(
             value,
             normalized_domain=normalized_domain,
@@ -695,6 +728,7 @@ class Resolver:
             include_entity=False,
             # An infinite budget overrides the default timeout.
             timeout=None if timeout == math.inf else self._lookup_timeout(timeout),
+            **options,
         )
 
     def _resolve_one(
@@ -856,6 +890,44 @@ class Resolver:
     def code_systems(self) -> frozenset[str]:
         """Return all code system names known to loaded packs."""
         return self._runner.available_code_systems
+
+    def names(
+        self, *, domain: str | list[str] | None = None
+    ) -> Iterator[tuple[str, str]]:
+        """Iterate over the stored names, as written, with their entity IDs.
+
+        Use it to build an index of names for a :class:`Matcher`, or to compare the
+        loaded names with another list. An entity has one pair for each of its
+        names. The order is not specified, and a pair can occur more than once.
+
+        Args:
+            domain: Restrict the names to these domains, whichever routing mode the
+                resolver uses. ``None`` (default) covers every loaded domain.
+
+        Returns:
+            An iterator over ``(name, entity_id)``. Read it before closing the
+            resolver.
+
+        Raises:
+            RuntimeError: If the resolver has been closed.
+            UnknownDomainError: If ``domain`` names a domain that is not loaded.
+        """
+        with Operation(self):
+            domains = _normalize_domain(domain)
+            available = self._runner.available_packs
+            if domains is None:
+                domains = available
+            if unknown := sorted(domains - available):
+                raise UnknownDomainError(unknown, sorted(available))
+            stores = [self._runner.store_for_domain(pack) for pack in sorted(domains)]
+        return (
+            (value, entity_id)
+            for store in stores
+            for _, entity_id, _, value in cast(
+                "Iterator[tuple[str, str, str, str]]",
+                store.iter_names(with_name_meta=True),
+            )
+        )
 
     def _validate_parse_domain(self, domain: str | list[str] | None) -> None:
         """Reject unknown ``domain`` names for parse(), mirroring resolve().
@@ -1898,6 +1970,7 @@ class Resolver:
         on_detailed: Callable[[Query, PipelineResult], None] | None = None,
         trace_sink: TraceSink | None = None,
         policy: MatchPolicy | None = None,
+        matcher_answers: "RowAnswers | None" = None,
     ) -> ResolutionResult:
         with Operation(self):
             domains = self._validate_lookup_options(domain, from_system)
@@ -1951,6 +2024,8 @@ class Resolver:
                 options["trace_sink"] = trace_sink
             if policy is not None:
                 options["policy"] = policy
+            if matcher_answers is not None:
+                options["matcher_answers"] = matcher_answers
             return self._resolve_inner(
                 value,
                 normalized_domain=domains,
@@ -1976,6 +2051,8 @@ class Resolver:
         on_detailed: Callable[[Query, PipelineResult], None] | None = None,
         trace_sink: TraceSink | None = None,
         policy: MatchPolicy | None = None,
+        use_matchers: bool = True,
+        matcher_answers: "RowAnswers | None" = None,
     ) -> ResolutionResult:
         """Execute one validated row and bind provenance to the returned decision."""
         ref = (
@@ -2025,6 +2102,8 @@ class Resolver:
             on_detailed=on_detailed,
             trace_sink=trace_sink,
             id_only=id_only,
+            use_matchers=use_matchers,
+            matcher_answers=matcher_answers,
         )
         # The cache holds the decision itself, so each call applies its own rules.
         decision = result
@@ -2815,6 +2894,7 @@ class Resolver:
     ) -> tuple["ParseResult", ResolutionContext | None]:
         """Return the document and its prepared context under the same admission."""
         with Operation(self):
+            self._refuse_matchers("parse_bulk()" if bulk else "parse()")
             # default_timeout is a per-lookup budget. One document or column
             # holds many lookups, so only an explicit timeout can cut it short.
             deadline = self._deadline(timeout) if timeout is not None else None
@@ -3081,6 +3161,8 @@ class Resolver:
         with Operation(self):
             from resolvekit.core.api.bulk import _bulk_dispatch
 
+            if from_system is None:
+                self._refuse_matchers("bulk()")
             if isinstance(to, list):
                 spec = compile_output_spec(
                     to,
@@ -3182,6 +3264,7 @@ class Resolver:
         from_system: str | None,
         timeout: float | None,
         trace_sink: TraceSink | None = None,
+        matcher_answers: "RowAnswers | None" = None,
     ) -> tuple[Query | None, PipelineResult]:
         query: Query | None = None
         pipeline: PipelineResult | None = None
@@ -3199,6 +3282,7 @@ class Resolver:
             timeout=timeout,
             on_detailed=collect,
             trace_sink=trace_sink,
+            matcher_answers=matcher_answers,
         )
         if from_system is not None and result._explicit_candidates:
             raise code_collision_error(result._explicit_candidates)
@@ -3219,6 +3303,7 @@ class Resolver:
         from_system: str | None = None,
         verbosity: "Verbosity | str" = Verbosity.STANDARD,
         timeout: float | None = None,
+        _matcher_answers: "RowAnswers | None" = None,
     ) -> ExplainedResolution:
         """Resolve with tracing and return the decision and its scorecard.
 
@@ -3235,6 +3320,7 @@ class Resolver:
             from_system=from_system,
             timeout=timeout,
             trace_sink=sink,
+            matcher_answers=_matcher_answers,
         )
         card = ScorecardBuilder(verbosity=verbosity).build(
             query=query,

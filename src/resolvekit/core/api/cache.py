@@ -1,7 +1,7 @@
 """Query-level LRU cache for ``Resolver.resolve()``.
 
 Each ``_QueryCache`` instance owns a cached lookup keyed by
-``(raw_text, context_key, domains, from_system)``
+``(raw_text, context_key, domains, from_system, with_matchers)``
 where ``context_key`` is ``context._cache_key()`` (a stable content-based
 tuple) rather than ``id(context)``.  Two structurally-equal ``ResolutionContext``
 objects therefore share the same cache entry — this is required for per-row
@@ -71,7 +71,7 @@ class _QueryCache:
     def __init__(self, *, maxsize: int) -> None:
         self._maxsize = max(0, maxsize)
         self._entries: OrderedDict[
-            tuple[str, tuple[object, ...], frozenset[str] | None, str | None],
+            tuple[str, tuple[object, ...], frozenset[str] | None, str | None, bool],
             ResolutionResult,
         ] = OrderedDict()
         self._lock = Lock()
@@ -94,6 +94,7 @@ class _QueryCache:
         id_only: bool = False,
         from_system: str | None = None,
         deadline: float | None = None,
+        with_matchers: bool = False,
     ) -> ResolutionResult:
         """Return a cached result or call *inner* and cache the result.
 
@@ -105,13 +106,16 @@ class _QueryCache:
         domain set. An empty scope can exclude all packs for explicit codes,
         while ``None`` allows all packs.
 
+        *with_matchers* separates decisions that may rest on a custom matcher
+        from those of calls that never use one.
+
         The key leaves out *deadline* because a decision finished in time is the
         same one an untimed call would reach. A late decision may rest on
         truncated evidence, so it is returned but not stored.
         """
         domain_key = frozenset(domains) if domains is not None else None
         ctx_key = _DEFAULT_KEY if context is None else context._cache_key()
-        key = (raw_text, ctx_key, domain_key, from_system)
+        key = (raw_text, ctx_key, domain_key, from_system, with_matchers)
         with self._lock:
             result = self._entries.get(key)
             generation = self._generation
