@@ -1,4 +1,4 @@
-"""Tests for per-call ``to=`` name-grammar support and list-chain error.
+"""Tests for per-call ``to=`` name-grammar support and list chains.
 
 Coverage:
 - resolve(to="name:fr") → localized name string
@@ -8,7 +8,7 @@ Coverage:
 - Per-entity miss: valid grammar, entity lacks that lang → None (not raise)
 - Malformed grammar via resolve: resolve(to="name:") → UnknownOutputError
 - Malformed grammar via entity.to(): entity.to("name:") → UnknownOutputError
-- Per-call list: resolve(to=["iso3","name"]) → TypeError with directive hint
+- Per-call list: resolve/bulk(to=["iso3","name"]) → fallback chain
 - Regression: existing view/default_to grammar + chain still works
 """
 
@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import pytest
 
-from resolvekit import Resolver
+from resolvekit import OutputMissingError, Resolver
 from resolvekit.core.errors import UnknownOutputError
 from resolvekit.core.model.entity import CodeRecord, EntityRecord, NameRecord
 
@@ -185,40 +185,59 @@ class TestMalformedGrammarRaises:
 
 
 # ---------------------------------------------------------------------------
-# Per-call list to= raises TypeError with directive hint (chains are view-only)
+# Per-call list to= is a fallback chain
 # ---------------------------------------------------------------------------
 
 
-class TestPerCallListRaisesTypeError:
-    def test_resolve_list_to_raises_type_error(self, r_geo: Resolver) -> None:
-        """resolve(to=['iso3','name']) → TypeError (chains stay view/default_to-only)."""
-        with pytest.raises(TypeError):
-            r_geo.resolve("Germany", to=["iso3", "name"])  # type: ignore[arg-type]
+class TestPerCallChain:
+    def test_resolve_and_bulk_take_the_first_name_the_entity_has(
+        self, r_geo: Resolver
+    ) -> None:
+        chain = ["iso3", "name"]
+        assert r_geo.resolve("Germany", to=chain) == "DEU"
+        # The European Union has no iso3 code, so the chain reaches its name.
+        with Resolver.from_modules(
+            module_ids=["geo.countries", "geo.continental_unions"], warm=False
+        ) as resolver:
+            values = ["Germany", "European Union", "zzznotacountry"]
+            assert resolver.resolve("European Union", to=chain) == "European Union"
+            assert resolver.bulk(values=values, to=chain) == [
+                "DEU",
+                "European Union",
+                None,
+            ]
 
-    def test_resolve_list_to_error_has_hint(self, r_geo: Resolver) -> None:
-        """TypeError.hint mentions rk.to or default_to."""
-        try:
-            r_geo.resolve("Germany", to=["iso3", "name"])  # type: ignore[arg-type]
-        except TypeError as exc:
-            hint = getattr(exc, "hint", None)
-            assert hint is not None, "TypeError should carry a .hint attribute"
-            assert "rk.to" in hint or "default_to" in hint, (
-                f"Hint should mention 'rk.to' or 'default_to', got: {hint!r}"
-            )
-        else:
-            pytest.fail("Expected TypeError was not raised")
+    def test_a_chain_miss_raises_on_resolve_and_follows_on_missing_on_bulk(
+        self,
+    ) -> None:
+        with Resolver.from_modules(
+            module_ids=["geo.countries", "geo.continental_unions"],
+            on_missing="null",
+            warm=False,
+        ) as resolver:
+            with pytest.raises(OutputMissingError):
+                resolver.resolve("European Union", to=["iso3"])
+            assert resolver.bulk(values=["European Union"], to=["iso3"]) == [None]
+            with pytest.raises(OutputMissingError):
+                resolver.bulk(
+                    values=["European Union"], to=["iso3"], on_missing="raise"
+                )
 
-    def test_resolve_list_to_message_is_directive(self, r_geo: Resolver) -> None:
-        """TypeError message directs caller to rk.to([...]) or default_to=[...]."""
-        try:
-            r_geo.resolve("Germany", to=["iso3", "name"])  # type: ignore[arg-type]
-        except TypeError as exc:
-            msg = str(exc)
-            assert "rk.to" in msg or "default_to" in msg, (
-                f"Message should direct caller, got: {msg!r}"
-            )
-        else:
-            pytest.fail("Expected TypeError was not raised")
+    @pytest.mark.parametrize(
+        ("chain", "error"),
+        [
+            (["iso3", "nope"], UnknownOutputError),
+            ([], ValueError),
+            (["iso3", 1], TypeError),
+        ],
+    )
+    def test_an_unusable_chain_is_rejected(
+        self, r_geo: Resolver, chain: list, error: type[Exception]
+    ) -> None:
+        with pytest.raises(error):
+            r_geo.resolve("Germany", to=chain)
+        with pytest.raises(error):
+            r_geo.bulk(values=["Germany"], to=chain)
 
 
 # ---------------------------------------------------------------------------

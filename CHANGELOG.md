@@ -58,6 +58,10 @@
 
 **Added.** Rebuild records and ordered overlays with named `ResolverSpec` inputs.
 Transfer verified catalogues using `snapshot.export()` and `Resolver.from_bundle()`.
+**Added.** `to=` on `resolve()`, `bulk()` and the pandas and polars accessors accepts a list as a fallback chain. `to=["iso3", "name"]` returns the first value that the entity has. `Resolver.to()` views accept `crosswalk=` in `bulk()`.
+
+**Changed behaviour.** `resolve()` with an output, from `to=`, `default_to` or a `Resolver.to()` view, raises `ResolutionError` when the lookup fails or times out. It used to return `None`. An `on_missing=` value other than `"raise"`, `"null"` or `"auto"` raises `ValueError`, as does an empty output list.
+
 Opening a bundle always checks its data files, and an invalid bundle raises
 `resolvekit.errors.BundleError`. If Python, SQLite, a dependency or the resolvekit
 code that the bundle uses differs from the export, a warning lists the differences.

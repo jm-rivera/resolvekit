@@ -128,6 +128,8 @@ def test_resolve_valid_call_still_works():
     result = s.resolvekit.resolve(to="iso3")
     assert isinstance(result, pd.Series)
     assert result.tolist() == ["FRA", "DEU"]
+    chain = s.resolvekit.resolve(to=["iso3", "name"])
+    assert chain.tolist() == ["FRA", "DEU"]
 
 
 def test_resolve_on_error_null_returns_none_rows():

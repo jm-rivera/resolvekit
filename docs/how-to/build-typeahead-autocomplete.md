@@ -130,7 +130,8 @@ r.suggest("united", domain="geo.country")
 
 ## Render the display with `to=`
 
-By default each `SuggestionResult.display` is the `canonical_name`. Pass `to=`
+Each `SuggestionResult.display` is rendered with the resolver's `default_to`,
+or is the `canonical_name` when the resolver has none. Pass `to=`
 to render it as a code or name variant instead — same grammar as
 `resolve(to=...)`:
 

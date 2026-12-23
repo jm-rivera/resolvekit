@@ -8,10 +8,21 @@ from __future__ import annotations
 
 import importlib
 import importlib.util
+import inspect
+from collections.abc import Collection
+from typing import Any, Literal, get_type_hints
 
 import pytest
 
 import resolvekit
+from resolvekit import _convenience
+from resolvekit.core.api import resolver as resolver_module
+from resolvekit.core.api.output_view import OutputView
+from resolvekit.core.api.query.match_policy import MinTier
+from resolvekit.core.model import EntityRecord, ResolutionContext
+from resolvekit.core.model.crosswalk import Crosswalk
+from resolvekit.core.parse.result import ParseResult
+from resolvekit.core.util.lookup_input import _LookupText
 
 _requires_calibration = pytest.mark.skipif(
     any(importlib.util.find_spec(dep) is None for dep in ("numpy", "pandas")),
@@ -316,3 +327,81 @@ def test_resolvekit_builder_sources_all() -> None:
 @_requires_calibration
 def test_resolvekit_builder_sqlite_all() -> None:
     assert _all("resolvekit.builder.sqlite") == _EXPECTED["resolvekit.builder.sqlite"]
+
+
+_WRAPPERS = (
+    "bulk",
+    "entity",
+    "parse",
+    "parse_bulk",
+    "resolve",
+    "resolve_id",
+    "snap",
+    "suggest",
+    "to",
+    "warm",
+)
+
+# (function, parameter, attribute) -> why the module function differs.
+_INTENDED_DIFFERENCES = {
+    ("resolve", "include_entity", "default"): (
+        "the module function fills result.entity for interactive use"
+    ),
+    ("resolve", "text", "annotation"): (
+        "the method states the accepted types in its overloads, so its "
+        "implementation takes object"
+    ),
+}
+
+# Names the signatures use that one of the two modules imports for typing only.
+_ANNOTATION_NAMES = {
+    "Any": Any,
+    "Collection": Collection,
+    "Crosswalk": Crosswalk,
+    "EntityRecord": EntityRecord,
+    "Literal": Literal,
+    "MinTier": MinTier,
+    "OutputView": OutputView,
+    "ParseResult": ParseResult,
+    "ResolutionContext": ResolutionContext,
+    "Resolver": resolvekit.Resolver,
+    "_LookupText": _LookupText,
+    "_ResolveTarget": resolver_module._ResolveTarget,
+    "_ResolveValue": resolver_module._ResolveValue,
+}
+
+
+def test_every_module_wrapper_is_compared() -> None:
+    wrappers = {
+        name
+        for name, value in vars(_convenience).items()
+        if inspect.isfunction(value)
+        and not name.startswith("_")
+        and hasattr(resolvekit.Resolver, name)
+    }
+    assert wrappers == set(_WRAPPERS)
+
+
+def test_module_functions_match_the_resolver_methods() -> None:
+    differences = set()
+    for name in _WRAPPERS:
+        function = getattr(_convenience, name)
+        method = getattr(resolvekit.Resolver, name)
+        ours = dict(inspect.signature(function).parameters)
+        theirs = dict(inspect.signature(method).parameters)
+        del theirs["self"]
+        assert list(ours) == list(theirs), name
+        our_types = get_type_hints(function, localns=_ANNOTATION_NAMES)
+        their_types = get_type_hints(method, localns=_ANNOTATION_NAMES)
+        assert our_types.get("return") == their_types.get("return"), name
+        for parameter, ours_p in ours.items():
+            theirs_p = theirs[parameter]
+            if ours_p.default is not theirs_p.default and (
+                ours_p.default != theirs_p.default
+            ):
+                differences.add((name, parameter, "default"))
+            if ours_p.kind is not theirs_p.kind:
+                differences.add((name, parameter, "kind"))
+            if our_types.get(parameter) != their_types.get(parameter):
+                differences.add((name, parameter, "annotation"))
+    assert differences == set(_INTENDED_DIFFERENCES)

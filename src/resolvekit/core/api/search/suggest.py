@@ -92,7 +92,7 @@ class SuggestFlow:
             domain: Pack filter (same validation as ``resolve()``).
             entity_type: Entity-type filter (e.g. ``"geo.country"``).
             context: Ignored in this cut — present for future caller hints.
-            to: Per-call output override; takes precedence over ``default_to``.
+            to: Per-call output override. ``None`` keeps ``default_to``.
             fuzzy: Fuzzy policy propagated to the runner.
             deadline: Absolute monotonic deadline; ``None`` = no limit.
 
@@ -199,7 +199,8 @@ def _render_display(
 ) -> str | None:
     """Render the ``display`` field for *cand*.
 
-    When no spec is active, falls back to ``canonical_name``.
+    The spec is the call's ``to=`` or the resolver's ``default_to``. With
+    neither, ``display`` is ``canonical_name``.
     When a spec is active, applies it via ``apply_output`` with
     ``scalar=False`` (on_missing="null" semantics).
     """

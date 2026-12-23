@@ -106,6 +106,8 @@ def test_resolve_valid_call_returns_string_column():
         pl.col("country").resolvekit.resolve(to="iso3").alias("iso3")
     )
     assert result["iso3"].to_list() == ["FRA", "DEU", None]
+    chain = df.select(pl.col("country").resolvekit.resolve(to=["iso3", "name"]))
+    assert chain["country"].to_list() == ["FRA", "DEU", None]
 
 
 def test_resolve_bad_to_raises_unknown_code_system():
