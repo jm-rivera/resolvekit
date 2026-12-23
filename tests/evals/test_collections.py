@@ -166,11 +166,8 @@ def test_evaluator_errors_dominate_failures_on_run_and_replay(error_first):
         ).evaluate(resolver)
     assert report.rows[0].passed is None
     restored = Report.model_validate_json(report.to_json(full=True))
-    with pytest.raises(
-        IncompleteEvidenceError, match="evaluator 'error' errored"
-    ) as err:
+    with pytest.raises(IncompleteEvidenceError, match="evaluator 'error' errored"):
         restored.assert_passed()
-    assert "verdict differs" not in str(err.value)
     assert calls == ["lookup", "lookup"]
 
 

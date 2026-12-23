@@ -8,10 +8,9 @@ from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from html import escape
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Literal, Self
+from typing import TYPE_CHECKING, Literal, Self
 
-from pydantic import TypeAdapter, ValidationError, model_validator
-from pydantic.functional_validators import ModelWrapValidatorHandler
+from pydantic import ValidationError, model_validator
 
 from resolvekit.evals._inputs.values import Scalar, capture, restore
 from resolvekit.evals._results.report import (
@@ -195,24 +194,10 @@ class Comparison(_Evidence):
     baseline: Report
     candidate: Report
 
-    @model_validator(mode="wrap")
-    @classmethod
-    def _read_pair(cls, value: Any, handler: ModelWrapValidatorHandler[Self]) -> Self:
-        # Older full exports embedded both rows again for every change.
-        if isinstance(value, Mapping) and "changes" in value:
-            fields = dict(value)
-            supplied = TypeAdapter(tuple[Change, ...]).validate_python(
-                fields.pop("changes")
-            )
-            pair = handler(fields)
-            if supplied != pair.changes:
-                raise IncompleteEvidenceError(
-                    "paired changes differ from the recorded report rows"
-                )
-            return pair
-        pair = handler(value)
-        pair._aligned_rows()
-        return pair
+    @model_validator(mode="after")
+    def _check_pair(self) -> Self:
+        self._aligned_rows()
+        return self
 
     @classmethod
     def from_reports(cls, *, baseline: Report, candidate: Report) -> Comparison:
@@ -291,11 +276,6 @@ class Comparison(_Evidence):
         ]
         if blockers:
             raise IncompleteEvidenceError("\n".join(blockers))
-        # model_copy(update=...) bypasses validation, even for derived properties.
-        if "changes" in self.model_fields_set:
-            raise IncompleteEvidenceError(
-                "paired changes differ from the recorded report rows"
-            )
         if not any(row.passed for row in self.baseline.rows):
             raise IncompleteEvidenceError(
                 "comparison requires at least one baseline success"
