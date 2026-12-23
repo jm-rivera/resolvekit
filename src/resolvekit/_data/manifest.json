@@ -246,9 +246,9 @@
       "entity_types": [
         "org.government_organization"
       ],
-      "size_mb": 1.95,
+      "size_mb": 1.96,
       "checksums": {
-        "sqlite": "b50c2afaac5802d3b9d18ebb4b6d172be2ac2e13d8749960b458a57bfefccce2"
+        "sqlite": "6881b7dc57a4d2031075d0f1cf59b8bb22ab722bf4b7957acda23c635e666bc5"
       }
     },
     {

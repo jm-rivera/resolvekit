@@ -23,9 +23,18 @@ from resolvekit.shared.sources.fts_base import retrieve_fulltext
 from resolvekit.shared.sources.symspell_base import (
     SymSpellSource,
     _load_symspell_verbosity,
+    corrects_to_abbreviation,
+    is_scoped,
+    max_correction_distance,
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _only_lacks_letters(word: str, name: str) -> bool:
+    """Tell whether adding letters to *word*, and no other change, gives *name*."""
+    rest = iter(name)
+    return all(char in rest for char in word)
 
 
 class FuzzyRetrievalSource(SymSpellSource):
@@ -131,6 +140,17 @@ class FuzzyRetrievalSource(SymSpellSource):
                 verbosity.CLOSEST,
                 max_edit_distance=self._max_edit,
             )
+            if len(words) == 1 and suggestions:
+                # Two edits turn a short word into an unrelated name, unless they
+                # only put back missing letters ("grmny", "taiw").
+                limit = max_correction_distance(word, self._max_edit)
+                suggestions = [
+                    s
+                    for s in suggestions
+                    if s.distance <= limit or _only_lacks_letters(word, s.term)
+                ]
+                if not suggestions:
+                    return []
             if suggestions:
                 corrected_words.append(suggestions[0].term)
             else:
@@ -147,7 +167,7 @@ class FuzzyRetrievalSource(SymSpellSource):
 
         # Try exact name lookup first
         entity_ids = ctx.retain_eligible(
-            ctx.store.lookup_name_exact(corrected_phrase, name_kinds=self._name_kinds)
+            self._owners(text_norm, corrected_phrase, ctx.store, scoped=is_scoped(ctx))
         )
         # Evidence emitted by fuzzy retrieval is FUZZY-tier (derived from word
         # correction, not an exact name or code lookup).
@@ -169,7 +189,7 @@ class FuzzyRetrievalSource(SymSpellSource):
                 )
 
         # Fall back to full-text search if no exact match
-        if not entity_ids:
+        if not entity_ids and not corrects_to_abbreviation(text_norm, corrected_phrase):
             fts_results = retrieve_fulltext(ctx, corrected_phrase)
             for entity_id, *_ in fts_results:
                 if entity_id not in seen_ids and len(evidence) < ctx.budget:

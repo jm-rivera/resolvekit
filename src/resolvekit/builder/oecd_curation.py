@@ -197,7 +197,8 @@ def _add_curated_facts(contribution: GraphContribution, records: _Records) -> No
             continue
         contribution.names.extend(
             _alias(entity_id, name["value"], kind=name["kind"])
-            for name in facts.get("former_names", ())
+            for section in ("names", "former_names")
+            for name in facts.get(section, ())
         )
         if successor := facts.get("succeeded_by"):
             contribution.entity_validity_updates.append(
