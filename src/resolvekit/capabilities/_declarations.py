@@ -143,27 +143,6 @@ def _reject_subclass(value: object, handler: ValidatorFunctionWrapHandler) -> ob
     return declaration
 
 
-def _without_version(value: object) -> object:
-    """Read a declaration of the first saved form, which had a version in each."""
-    if not isinstance(value, Mapping):
-        return value
-    if value.get("type") == "source":
-        raise ValueError(
-            "this selection was saved with a SourceCapability, which no longer "
-            "exists. Use a CandidateSource in a domain pack"
-        )
-    version = value.get("version")
-    # True equals 1, and is not a version.
-    if type(version) is not int or version != 1:
-        return value
-    return {key: item for key, item in value.items() if key != "version"}
-
-
-_BY_TYPE = (
-    Field(discriminator="type"),
-    WrapValidator(_reject_subclass),
-    BeforeValidator(_without_version),
-)
 # Strict tuples reject sets and iterators.
 _NONEMPTY = (Field(strict=True, min_length=1), BeforeValidator(_ordered))
 
@@ -196,6 +175,34 @@ class PreferTypes(Capability):
 
 def _is_text(value: object) -> bool:
     return isinstance(value, str) and bool(value.strip())
+
+
+def _check_matcher(matcher: Matcher | SavedMatcher) -> None:
+    """Check the fields that a matcher and its saved form share."""
+    if not _is_text(matcher.name):
+        raise ValueError(f"Matcher requires a nonempty name, got {matcher.name!r}")
+    if matcher.evidence not in ("exact", "inexact"):
+        raise ValueError(
+            f"Matcher {matcher.name!r} requires evidence 'exact' or 'inexact', "
+            f"got {matcher.evidence!r}"
+        )
+    if matcher.evidence == "exact":
+        if matcher.accept_from is not None:
+            raise ValueError(
+                f"Matcher {matcher.name!r} is exact, so it takes no accept_from"
+            )
+    else:
+        accept_from = _unit_interval(
+            matcher.accept_from, f"accept_from of matcher {matcher.name!r}"
+        )
+        object.__setattr__(matcher, "accept_from", accept_from)
+    if type(matcher.batch_size) is not int or matcher.batch_size < 1:
+        raise ValueError(
+            f"Matcher {matcher.name!r} requires a positive integer batch_size, "
+            f"got {matcher.batch_size!r}"
+        )
+    if matcher.version is not None and not _is_text(matcher.version):
+        raise ValueError(f"Matcher {matcher.name!r} requires a nonempty version")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -285,44 +292,77 @@ class Matcher(Capability):
     version: str | None = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
-        if not _is_text(self.name):
-            raise ValueError(f"Matcher requires a nonempty name, got {self.name!r}")
+        _check_matcher(self)
         if not callable(self.function):
             raise TypeError(f"Matcher {self.name!r} requires a function")
-        if self.evidence not in ("exact", "inexact"):
-            raise ValueError(
-                f"Matcher {self.name!r} requires evidence 'exact' or 'inexact', "
-                f"got {self.evidence!r}"
-            )
-        if self.evidence == "exact":
-            if self.accept_from is not None:
-                raise ValueError(
-                    f"Matcher {self.name!r} is exact, so it takes no accept_from"
-                )
-        else:
-            accept_from = _unit_interval(
-                self.accept_from, f"accept_from of matcher {self.name!r}"
-            )
-            object.__setattr__(self, "accept_from", accept_from)
-        if type(self.batch_size) is not int or self.batch_size < 1:
-            raise ValueError(
-                f"Matcher {self.name!r} requires a positive integer batch_size, "
-                f"got {self.batch_size!r}"
-            )
-        if self.version is not None and not _is_text(self.version):
-            raise ValueError(f"Matcher {self.name!r} requires a nonempty version")
 
 
-def _reject_matchers(value: object) -> object:
-    for item in value if isinstance(value, (list, tuple)) else ():
-        if isinstance(item, Matcher):
-            raise ValueError(
-                f"Matcher {item.name!r} holds a function, so it cannot be part of "
-                "a saved selection. Open the resolver without it and add it with "
-                "variant()."
-            )
-    return value
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SavedMatcher(Capability):
+    """A :class:`Matcher` as a recipe or bundle stores it, without its function."""
 
+    __pydantic_config__: ClassVar[ConfigDict] = ConfigDict(
+        extra="forbid",
+        revalidate_instances="always",
+        # Only an inexact matcher has a threshold.
+        json_schema_extra={
+            "if": {"properties": {"evidence": {"const": "exact"}}},
+            "then": {"properties": {"accept_from": {"type": "null"}}},
+            "else": {
+                "properties": {"accept_from": {"type": "number"}},
+                "required": ["accept_from"],
+            },
+        },
+    )
+
+    type: Literal["matcher"] = field(default="matcher", init=False, repr=False)
+    name: Annotated[str, Field(strict=True, pattern=r"\S")]
+    evidence: Literal["exact", "inexact"]
+    accept_from: (
+        Annotated[float, Field(strict=True, ge=0, le=1, allow_inf_nan=False)] | None
+    ) = None
+    batch_size: Annotated[int, Field(strict=True, ge=1)] = 256
+    version: Annotated[str, Field(strict=True, pattern=r"\S")] | None = None
+
+    def __post_init__(self) -> None:
+        _check_matcher(self)
+
+
+def _saved_form(value: object) -> object:
+    if type(value) is not Matcher:
+        return value
+    return SavedMatcher(
+        name=value.name,
+        evidence=value.evidence,
+        accept_from=value.accept_from,
+        batch_size=value.batch_size,
+        version=value.version,
+    )
+
+
+def _without_version(value: object) -> object:
+    """Read a declaration of the first saved form, which had a version in each."""
+    if not isinstance(value, Mapping):
+        return value
+    if value.get("type") == "source":
+        raise ValueError(
+            "this selection was saved with a SourceCapability, which no longer "
+            "exists. Use a Matcher, or a CandidateSource in a domain pack"
+        )
+    version = value.get("version")
+    # The version of a matcher belongs to the matcher, and True is not a version.
+    if value.get("type") == "matcher" or type(version) is not int or version != 1:
+        return value
+    return {key: item for key, item in value.items() if key != "version"}
+
+
+# The last validator listed runs first.
+_BY_TYPE = (
+    Field(discriminator="type"),
+    WrapValidator(_reject_subclass),
+    BeforeValidator(_saved_form),
+    BeforeValidator(_without_version),
+)
 
 _Unscoped = (
     ExactMatching
@@ -331,6 +371,7 @@ _Unscoped = (
     | DefaultMatching
     | ConfidenceThreshold
     | PreferTypes
+    | SavedMatcher
 )
 
 
@@ -343,7 +384,6 @@ class ForDomain(Capability):
     capabilities: Annotated[
         tuple[Annotated[_Unscoped, *_BY_TYPE], ...],
         *_NONEMPTY,
-        BeforeValidator(_reject_matchers),
     ]
 
     def __init__(self, domain: str, capabilities: Sequence[Capability]) -> None:
@@ -363,7 +403,6 @@ class ForDomain(Capability):
 Selection = Annotated[
     tuple[Annotated[_Unscoped | ForDomain, *_BY_TYPE], ...],
     *_NONEMPTY,
-    BeforeValidator(_reject_matchers),
 ]
 
 

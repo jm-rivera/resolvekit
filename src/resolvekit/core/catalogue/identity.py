@@ -24,6 +24,7 @@ from resolvekit.core.util.normalization import TextNormalizer
 from resolvekit.core.util.sentinel import SentinelBlocklist
 
 if TYPE_CHECKING:
+    from resolvekit.capabilities._compiler import CompiledCapabilities
     from resolvekit.core.api.resolver import Resolver
 
 _SOURCE = Path(__file__).resolve().parents[2]
@@ -237,6 +238,31 @@ def _store_identity(resolver: Resolver) -> list[str]:
     return digests
 
 
+def _matcher_identity(compiled: CompiledCapabilities) -> list[dict[str, object]]:
+    """Describe the custom matchers, whose functions only a version identifies.
+
+    The order of the selection counts, because it orders equal candidates. The
+    batch size is left out, because it changes no answer.
+    """
+    unversioned = [b.matcher.name for b in compiled.matchers if not b.matcher.version]
+    if unversioned:
+        names = ", ".join(map(repr, unversioned))
+        raise FingerprintError(
+            f"Cannot identify the function of a matcher without a version: {names}. "
+            "Set Matcher(..., version=...)"
+        )
+    return [
+        {
+            "name": bound.matcher.name,
+            "evidence": bound.matcher.evidence,
+            "accept_from": bound.matcher.accept_from,
+            "version": bound.matcher.version,
+            "domains": sorted(bound.domains),
+        }
+        for bound in compiled.matchers
+    ]
+
+
 def fingerprint(resolver: Resolver) -> str:
     """Verify live data generations, then identify the resulting resolver."""
     if resolver._closed:
@@ -247,11 +273,7 @@ def fingerprint(resolver: Resolver) -> str:
         raise FingerprintError(
             "Cannot identify a resolver opened from an injected runner"
         )
-    if compiled.matchers:
-        names = ", ".join(repr(bound.matcher.name) for bound in compiled.matchers)
-        raise FingerprintError(
-            f"Cannot identify or save a resolver with custom matchers yet: {names}"
-        )
+    matchers = _matcher_identity(compiled)
     try:
         _verify_resolver_type(resolver)
         for pack in selection.packs:
@@ -271,6 +293,8 @@ def fingerprint(resolver: Resolver) -> str:
             ],
             "artifacts": artifacts,
             "plan": compiled.identity,
+            # Present only when used, as for the preferences in the plan.
+            **({"matchers": matchers} if matchers else {}),
             "decisions": {
                 domain: (_number(profile.confidence_threshold), profile.score_basis)
                 for domain, profile in resolver.profile.domains.items()

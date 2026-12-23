@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from resolvekit.core.api.diagnostics import _DiagnosticsNamespace
     from resolvekit.core.api.info import ResolverInfo
     from resolvekit.core.api.output_view import OutputView
+    from resolvekit.core.api.query.matchers import MatcherStep
     from resolvekit.core.api.query.mentions import ResolverMentionMatchers
     from resolvekit.core.byod.prepare import AugmentPrep
     from resolvekit.core.byod.result import AugmentResult
@@ -38,6 +39,7 @@ from resolvekit.capabilities import (
     Capability,
     ConfidenceThreshold,
     DefaultMatching,
+    Matcher,
     ResolverProfile,
 )
 from resolvekit.capabilities._compiler import (
@@ -45,6 +47,7 @@ from resolvekit.capabilities._compiler import (
     CompiledCapabilities,
     freeze_capabilities,
 )
+from resolvekit.capabilities._saved import matchers_by_name, restore_matchers
 from resolvekit.core._retrieval_health import retrieval_failures
 from resolvekit.core._warmup import background_warmup
 from resolvekit.core.api._pivot import pivot_entities, validate_scalar_pivot
@@ -506,9 +509,15 @@ class Resolver:
         self, matchers: tuple[BoundMatcher, ...], runner: MultiPackRunner
     ) -> None:
         """Ask *matchers* in resolve(). The loader calls this once, on opening."""
+        self._resolve_flow.matchers = self._matcher_step(matchers, runner)
+
+    def _matcher_step(
+        self, matchers: Sequence[BoundMatcher], runner: MultiPackRunner
+    ) -> "MatcherStep":
+        """Build the step that asks *matchers* and looks their answers up."""
         from resolvekit.core.api.query.matchers import MatcherStep
 
-        self._resolve_flow.matchers = MatcherStep(
+        return MatcherStep(
             matchers,
             runner=runner,
             code_lookup=self._code_lookup,
@@ -1153,7 +1162,9 @@ class Resolver:
         """Verify and identify the effective catalogue, policies and implementation.
 
         This may read catalogue files. A fingerprint identifies data without
-        retaining a copy, and raises FingerprintError for unverifiable inputs.
+        retaining a copy, and raises FingerprintError for unverifiable inputs. A
+        custom matcher is one of those unless it has a ``version``, because its
+        function cannot be inspected.
         """
         from resolvekit.core.catalogue import fingerprint
 
@@ -1191,6 +1202,7 @@ class Resolver:
         path: str | Path,
         *,
         strict: bool = False,
+        matchers: Sequence[Matcher] = (),
     ) -> "Resolver":
         """Open an exported, verified catalogue locally without discovery.
 
@@ -1199,14 +1211,18 @@ class Resolver:
             strict: Refuse a bundle exported from a different runtime. By
                 default, a ``UserWarning`` lists what differs: Python, SQLite,
                 dependency or package versions, or code the bundle uses.
+            matchers: The custom matchers of the exported resolver, because a
+                bundle does not hold their functions.
 
         Raises:
+            ValueError: If ``matchers`` does not name the bundle's matchers, or
+                one differs from the exported one in a field.
             BundleError: If the data files differ from those exported, the bundle
                 is otherwise invalid, or ``strict`` is set and the runtime differs.
         """
         from resolvekit.core.catalogue import open_bundle
 
-        return open_bundle(cls, path, strict=strict)
+        return open_bundle(cls, path, strict=strict, matchers=matchers)
 
     @overload
     @classmethod
@@ -1215,6 +1231,7 @@ class Resolver:
         spec: ResolverSpec | Mapping[str, object],
         *,
         inputs: Mapping[str, object] | None = None,
+        matchers: Sequence[Matcher] = (),
         trace: bool | TraceSink | None = None,
         normalizer: TextNormalizer | None = None,
         sqlite_tuning: SQLiteTuning | None = None,
@@ -1229,6 +1246,7 @@ class Resolver:
         spec: ResolverSpec | Mapping[str, object],
         *,
         inputs: Mapping[str, object] | None = None,
+        matchers: Sequence[Matcher] = (),
         trace: bool | TraceSink | None = None,
         normalizer: TextNormalizer | None = None,
         sqlite_tuning: SQLiteTuning | None = None,
@@ -1242,6 +1260,7 @@ class Resolver:
         spec: ResolverSpec | Mapping[str, object],
         *,
         inputs: Mapping[str, object] | None = None,
+        matchers: Sequence[Matcher] = (),
         trace: bool | TraceSink | None = None,
         normalizer: TextNormalizer | None = None,
         sqlite_tuning: SQLiteTuning | None = None,
@@ -1251,6 +1270,8 @@ class Resolver:
         """Open a resolver from validated configuration or a mapping.
 
         ``inputs`` supplies named tables for a record source or ordered overlays.
+        ``matchers`` supplies the custom matchers that the recipe names, because a
+        recipe does not hold their functions.
         ``trace`` overrides the spec's trace setting when supplied. Pass a
         custom ``normalizer``, ``sqlite_tuning``, or ``sentinel_blocklist``
         here and use ``sentinel_blocklist=None`` to disable the default blocklist.
@@ -1265,6 +1286,8 @@ class Resolver:
 
         Raises:
             ValueError: If ``return_report`` is set and the recipe has no overlays.
+            ValueError: If ``matchers`` does not name the recipe's matchers, or one
+                differs from the saved one in a field.
             ValueError: If the recipe has overlays and this class overrides the
                 base constructor, ``from_modules``, ``from_datapacks``,
                 ``augment`` or ``store_for_domain``. Open the base and call
@@ -1285,7 +1308,9 @@ class Resolver:
             default_to=spec.default_to,
             on_missing=spec.on_missing,
             warm=spec.warm,
-            capabilities=spec.capabilities,
+            capabilities=restore_matchers(
+                spec.capabilities, matchers_by_name(matchers)
+            ),
         )
 
         def open_base(load_options: _ResolverLoadOptions) -> Resolver:

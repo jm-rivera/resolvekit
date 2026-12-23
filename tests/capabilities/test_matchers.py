@@ -10,7 +10,6 @@ from dataclasses import dataclass
 
 import numpy as np
 import pytest
-from pydantic import ValidationError
 
 import resolvekit as rk
 from resolvekit import Resolver
@@ -24,7 +23,6 @@ from resolvekit.capabilities import (
     Matcher,
     PreferTypes,
 )
-from resolvekit.core.api.resolver_spec import ResolverSpec
 from resolvekit.core.errors import UnknownCodeSystemError, UnknownDomainError
 from resolvekit.core.errors_base import FingerprintError
 from resolvekit.core.model import MatchTier, ReasonCode, ResolutionStatus
@@ -731,12 +729,6 @@ def test_a_fingerprint_refuses_a_matcher(world):
         for call in (resolver.fingerprint, resolver.snapshot):
             with pytest.raises(FingerprintError):
                 call()
-
-
-def test_a_saved_selection_refuses_a_matcher():
-    for selection in ([DefaultMatching(), exact()], [ForDomain("geo", [exact()])]):
-        with pytest.raises((ValidationError, ValueError), match="register"):
-            ResolverSpec(source="auto", capabilities=selection)
 
 
 def test_profile_shows_matchers_and_thresholds():
