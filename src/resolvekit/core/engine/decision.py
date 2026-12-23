@@ -4,6 +4,7 @@ from resolvekit.core.engine.interfaces import DecisionPolicy
 from resolvekit.core.engine.tier_utils import (
     DEFAULT_TOP_K_RESULTS,
     build_candidate_summary,
+    is_spelling_correction,
 )
 from resolvekit.core.explain import TraceSink
 from resolvekit.core.explain.helpers import emit_decision
@@ -223,6 +224,9 @@ class ThresholdDecisionPolicy(DecisionPolicy):
     def _resolved_reason(self, top: Candidate) -> ReasonCode:
         """Return the ReasonCode to attach when the decision is RESOLVED.
 
+        A match that rests on a spelling correction is a FUZZY_MATCH. For any
+        other match the reason comes from the evidence.
+
         Two-pass derivation:
         - Pass 1: first stamped tier above the FTS floor (EXACT_CODE, EXACT_NAME,
           ACRONYM, FUZZY), in source order.  FTS and FALLBACK are NOT early-return
@@ -231,6 +235,8 @@ class ThresholdDecisionPolicy(DecisionPolicy):
           substring tokens.  No "fts" token; un-matched names fall to the default.
         - Default: FTS_MATCH.
         """
+        if is_spelling_correction(top):
+            return ReasonCode.FUZZY_MATCH
         # Pass 1 — stamped tiers above the FTS floor, source order
         for ev in top.sources:
             tier = ev.match_tier

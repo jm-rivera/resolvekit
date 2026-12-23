@@ -67,8 +67,15 @@ MAX_RESULT_CANDIDATES: Final[int] = 10
 _LITERAL_TIERS: Final = EXACT_TIERS | {MatchTier.ACRONYM}
 
 
-def _strength(match: ResolutionResult | CandidateSummary) -> float:
-    return match_strength(match.match_tier, corrected=match.is_spelling_correction)
+def _evidence_tier(result: ResolutionResult) -> MatchTier | None:
+    """The tier of the evidence, which a corrected result reports as fuzzy."""
+    return result._evidence_tier or result.match_tier
+
+
+def _strength(result: ResolutionResult) -> float:
+    return match_strength(
+        _evidence_tier(result), corrected=result.is_spelling_correction
+    )
 
 
 def _is_exact(match: ResolutionResult | CandidateSummary) -> bool:
@@ -950,7 +957,7 @@ class MultiPackRunner:
         if (
             result._named_after is None
             or other.entity_id != result._named_after
-            or other.match_tier not in EXACT_TIERS
+            or _evidence_tier(other) not in EXACT_TIERS
         ):
             return False
         exact = [s for s in result.candidates if _is_exact(s)]
@@ -982,7 +989,7 @@ class MultiPackRunner:
             ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in result.reasons
             and truncation_blocks_decision(
                 result._incomplete_tier or MatchTier.EXACT_CODE,
-                ranked[0][1].match_tier,
+                _evidence_tier(ranked[0][1]),
                 corrected=ranked[0][1].is_spelling_correction,
             )
             for _, result in ranked
@@ -1171,6 +1178,7 @@ class MultiPackRunner:
             )
             if _is_exact(summary) and (summary.pack_id, summary.entity_id) not in listed
         )
+        merged._evidence_tier = strongest._evidence_tier
         merged._incomplete_tier = max(
             (
                 result._incomplete_tier or MatchTier.EXACT_CODE

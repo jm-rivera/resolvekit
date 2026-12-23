@@ -22,6 +22,7 @@ from resolvekit.core.engine.tier_utils import (
     EXACT_TIERS,
     _source_name_tier_fallback,
     build_candidate_summary,
+    is_spelling_correction,
     match_tier_rank,
     reason_to_match_tier,
 )
@@ -643,8 +644,12 @@ def check_post_scoring_stop(
             continue
 
         # All conditions met (including explicit min_confidence) - return RESOLVED
-        reason = source_reason_codes.get(
-            top.retrieval.best_source, ReasonCode.FTS_MATCH
+        reason = (
+            ReasonCode.FUZZY_MATCH
+            if is_spelling_correction(top)
+            else source_reason_codes.get(
+                top.retrieval.best_source, ReasonCode.FTS_MATCH
+            )
         )
         return ResolutionResult(
             status=ResolutionStatus.RESOLVED,

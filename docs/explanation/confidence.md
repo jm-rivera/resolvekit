@@ -16,16 +16,16 @@ Match quality drives the score directly. An exact code or canonical-name match s
 import resolvekit as rk
 
 result_exact = rk.resolve("Germany")
-print(result_exact.confidence)  # ≈ 0.93
+print(result_exact.confidence)  # ≈ 0.952
 print(result_exact.match_tier)  # exact_name
 
 result_fuzzy = rk.resolve("Germny")   # one character missing
-print(result_fuzzy.confidence)  # ≈ 0.93
-print(result_fuzzy.match_tier)  # exact_name
+print(result_fuzzy.confidence)  # ≈ 0.947
+print(result_fuzzy.match_tier)  # fuzzy
 print(result_fuzzy.is_spelling_correction)  # True
 ```
 
-Both resolve to `country/DEU`. A canonical-name query like `"Germany"` hits `exact_name`; a code query like `"DEU"` or `"DE"` hits `exact_code` and scores slightly higher (≈ 0.96). The one-character typo in `"Germny"` goes through SymSpell correction first, so it also lands on `exact_name` at a similar confidence level. Check `is_spelling_correction` to tell the two apart.
+Both resolve to `country/DEU`. A canonical-name query like `"Germany"` hits `exact_name`; a code query like `"DEU"` or `"DE"` hits `exact_code` and scores slightly higher (≈ 0.96). `"Germny"` matches only after its spelling is corrected, so its tier is `fuzzy` and `is_spelling_correction` is `True`. A corrected name scores below the same name typed correctly, and the score usually falls with each wrong letter: `"Germnyy"`, with two, scores ≈ 0.873.
 
 !!! note
     Exact confidence values shift slightly when the calibrator is retrained on new labeled data. Treat reported floats as approximate.
@@ -85,16 +85,16 @@ r = rk.Resolver.auto(confidence_threshold=0.99)
 result = r.resolve("Germny")
 
 print(result.status)       # no_match
-print(result.confidence)   # ≈ 0.93
+print(result.confidence)   # ≈ 0.947
 print(result.reasons)      # [<ReasonCode.BELOW_CONFIDENCE_THRESHOLD: 'below_confidence_threshold'>]
 r.close()
 ```
 
-Here `confidence ≈ 0.93` tells you there's a strong candidate (`country/DEU`) that just didn't clear the stricter threshold. A confidence of `None` on a `no_match` means no candidate reached the pipeline at all—nothing remotely matched.
+Here `confidence ≈ 0.947` tells you there's a strong candidate (`country/DEU`) that just didn't clear the stricter threshold. A confidence of `None` on a `no_match` means no candidate reached the pipeline at all—nothing remotely matched.
 
 ## Confidence and the kind of match
 
-A corrected typo can score as high as many exact names, so a threshold cannot separate the two. `min_tier` sets the weakest kind of match to accept instead. With `min_tier="exact"`, a call accepts only codes and names as typed:
+A corrected typo of one name can score as high as another name typed correctly, so a threshold cannot separate the two. `min_tier` sets the weakest kind of match to accept instead. With `min_tier="exact"`, a call accepts only codes and names as typed:
 
 ```python
 rk.resolve("Frnace").entity_id                  # country/FRA

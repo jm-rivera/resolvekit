@@ -6,6 +6,8 @@ runner (to check stop conditions).  Factoring them here keeps sources from
 importing the full runner module.
 """
 
+from typing import NamedTuple
+
 from resolvekit.core.model import (
     Candidate,
     CandidateEvidenceSummary,
@@ -50,9 +52,21 @@ _CORRECTED_MATCH_RANK = (
 
 
 def match_strength(tier: MatchTier | None, *, corrected: bool) -> float:
-    """Rank a match for comparison across packs, demoting spelling corrections."""
+    """Rank a match for comparison across packs, demoting spelling corrections.
+
+    *tier* is the tier of the evidence, before ``reported_tier``.
+    """
     rank = match_tier_rank(tier)
     return min(rank, _CORRECTED_MATCH_RANK) if corrected else rank
+
+
+def reported_tier(tier: MatchTier | None, *, corrected: bool) -> MatchTier | None:
+    """Return the tier shown to callers for evidence of *tier*.
+
+    A match that rests on a spelling correction is fuzzy, because the text as
+    typed is not a name of the entity.
+    """
+    return MatchTier.FUZZY if corrected else tier
 
 
 def reason_to_match_tier(reason: ReasonCode | None) -> MatchTier | None:
@@ -120,16 +134,60 @@ def derive_candidate_match_tier(candidate: Candidate) -> MatchTier:
     return best_tier
 
 
+class SpellingCorrection(NamedTuple):
+    """The closest corrections that found a candidate.
+
+    Attributes:
+        edits: Number of letters changed.
+        texts: The query after correction, for each correction of that many letters.
+    """
+
+    edits: int
+    texts: tuple[str, ...]
+
+    @property
+    def similarity(self) -> float:
+        """One less the edits per letter of the corrected text, from 0 to 1.
+
+        For one name it falls with every edit, whichever kind of edit it is.
+        """
+        longest = max(map(len, self.texts), default=0)
+        return max(0.0, 1.0 - self.edits / max(longest, 1))
+
+
+# Signal that marks evidence found by correcting the query. Its value is the
+# number of letters changed.
+SPELLING_EDITS_SIGNAL = "symspell_edit_distance"
+
+
+def spelling_correction(candidate: Candidate) -> SpellingCorrection | None:
+    """Return the correction a candidate rests on, or None if it rests on none.
+
+    A candidate rests on a correction when no evidence for the text as typed is
+    as strong as the corrected evidence. Fuzzy evidence that is not a correction
+    only compares names of a candidate that another source found, so it does not
+    count.
+    """
+    texts: dict[int, list[str]] = {}
+    corrected = match_tier_rank(MatchTier.FUZZY)
+    typed = -1
+    for evidence in candidate.sources:
+        tier = evidence.match_tier or _source_name_tier_fallback(evidence.source_name)
+        edits = int(evidence.signals.get(SPELLING_EDITS_SIGNAL, 0))
+        if edits > 0:
+            corrected = max(corrected, match_tier_rank(tier))
+            texts.setdefault(edits, []).append(evidence.matched_value or "")
+        elif tier is not MatchTier.FUZZY:
+            typed = max(typed, match_tier_rank(tier))
+    if not texts or typed >= corrected:
+        return None
+    closest = min(texts)
+    return SpellingCorrection(closest, tuple(dict.fromkeys(texts[closest])))
+
+
 def is_spelling_correction(candidate: Candidate) -> bool:
-    """Return whether an exact tier rests only on a spelling-corrected query."""
-    exact = [
-        evidence
-        for evidence in candidate.sources
-        if evidence.match_tier in {MatchTier.EXACT_CODE, MatchTier.EXACT_NAME}
-    ]
-    return bool(exact) and all(
-        evidence.signals.get("symspell_edit_distance", 0) > 0 for evidence in exact
-    )
+    """Return whether a candidate rests on a spelling correction."""
+    return spelling_correction(candidate) is not None
 
 
 def is_literal_exact(candidate: Candidate) -> bool:
@@ -145,6 +203,7 @@ def build_candidate_summary(
     max_features: int = 5,
 ) -> CandidateSummary:
     """Build a CandidateSummary with evidence and features from a full Candidate."""
+    corrected = is_spelling_correction(candidate)
     # Top evidence: sorted by score, capped
     sorted_evidence = sorted(
         candidate.sources, key=lambda e: e.raw_score or 0.0, reverse=True
@@ -175,10 +234,12 @@ def build_candidate_summary(
     return CandidateSummary(
         entity_id=candidate.entity_id,
         confidence=candidate.scores.calibrated_score,
-        match_tier=derive_candidate_match_tier(candidate),
+        match_tier=reported_tier(
+            derive_candidate_match_tier(candidate), corrected=corrected
+        ),
         top_evidence=tuple(top_evidence),
         key_features=key_features,
-        is_spelling_correction=is_spelling_correction(candidate),
+        is_spelling_correction=corrected,
     )
 
 
@@ -195,7 +256,9 @@ __all__ = [
     "EXACT_TIERS",
     "MATCH_TIER_PRIORITY",
     "REASON_TO_MATCH_TIER",
+    "SPELLING_EDITS_SIGNAL",
     "_SOURCE_TIER_TOKENS",
+    "SpellingCorrection",
     "_source_name_tier_fallback",
     "build_candidate_summary",
     "derive_candidate_match_tier",
@@ -204,5 +267,7 @@ __all__ = [
     "match_strength",
     "match_tier_rank",
     "reason_to_match_tier",
+    "reported_tier",
+    "spelling_correction",
     "truncation_blocks_decision",
 ]

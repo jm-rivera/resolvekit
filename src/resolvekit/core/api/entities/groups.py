@@ -17,6 +17,7 @@ from collections.abc import Callable
 from datetime import date
 from typing import TYPE_CHECKING
 
+from resolvekit.core.engine.tier_utils import reported_tier
 from resolvekit.core.errors import (
     AmbiguousResolutionError,
     GroupNotFoundError,
@@ -210,9 +211,11 @@ class GroupAPI:
                 "entity_id": winner.entity_id,
                 "confidence": winner.confidence,
                 "pack_id": winner.pack_id,
-                # match_tier omitted: GROUP_PREFERENCE_TIEBREAK is a decision-level
-                # signal, not a match-level signal (e.g. FUZZY).
-                "match_tier": None,
+                # The preference decided this result, so no match tier explains
+                # it, but a correction is always reported as fuzzy.
+                "match_tier": reported_tier(
+                    None, corrected=winner.is_spelling_correction
+                ),
                 "is_spelling_correction": winner.is_spelling_correction,
                 "reasons": (ReasonCode.GROUP_PREFERENCE_TIEBREAK,),
             }

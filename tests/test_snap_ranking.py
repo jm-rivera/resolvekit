@@ -67,7 +67,7 @@ def test_snap_searches_without_restriction_only_for_inexact_hits(monkeypatch):
         assert resolver.snap(query="France", candidates=["country/FRA"])
         assert restricted == [True]
         restricted.clear()
-        # A spelling correction reports the exact-name tier but is not exact.
+        # A spelling correction is not exact.
         assert resolver.snap(query="Germny", candidates=["country/DEU"])
         assert restricted == [True, False]
 

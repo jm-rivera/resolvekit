@@ -66,6 +66,7 @@ class TestOrgSymSpellSource:
         assert len(evidence) >= 1
         assert evidence[0].source_name == "org_symspell"
         assert evidence[0].matched_field == "symspell_correction"
+        assert evidence[0].signals == {"symspell_edit_distance": 1.0}
 
     def test_respects_edit_distance_limit(self, tmp_path):
         pytest.importorskip("symspellpy")
