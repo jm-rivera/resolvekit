@@ -123,8 +123,10 @@ def run_primary_sources(
         if source.requires_existing_candidates:
             continue
         # As in _truncated_tier, an unknown tier counts as exact.
-        tier = _declared_tier(source) or MatchTier.EXACT_CODE
-        if code_out_of_scope and tier not in EXACT_TIERS:
+        if (
+            code_out_of_scope
+            and (_declared_tier(source) or MatchTier.EXACT_CODE) not in EXACT_TIERS
+        ):
             continue
         if not defer_stops and should_skip_source(source, all_evidence):
             continue

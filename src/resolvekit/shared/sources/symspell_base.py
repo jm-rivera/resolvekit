@@ -16,7 +16,7 @@ import uuid
 import warnings
 import weakref
 from collections.abc import Callable, Generator, Iterable, Iterator
-from functools import partial
+from functools import cache, partial
 from importlib import import_module
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _pkg_version
@@ -120,10 +120,15 @@ def _load_symspell_class() -> Any | None:
         return None
 
 
+@cache
+def _symspell_verbosity() -> Any:
+    return import_module("symspellpy").Verbosity
+
+
 def _load_symspell_verbosity() -> Any | None:
     """Load the optional SymSpell verbosity enum at runtime."""
     try:
-        return import_module("symspellpy").Verbosity
+        return _symspell_verbosity()
     except ImportError:
         return None
 

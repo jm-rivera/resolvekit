@@ -7,7 +7,7 @@ import weakref
 from collections import deque
 from collections.abc import Callable
 from contextlib import ExitStack
-from threading import Condition
+from threading import Condition, RLock
 
 _pools: weakref.WeakSet["SQLitePool"] = weakref.WeakSet()
 
@@ -41,7 +41,7 @@ class SQLitePool:
             if inspect.ismethod(connect)
             else lambda: connect
         )
-        self._available = Condition()
+        self._new_lock()
         self._closed = False
         self._draining = False
         self._idle: deque[sqlite3.Connection] = deque()
@@ -59,8 +59,16 @@ class SQLitePool:
             raise
         _pools.add(self)
 
+    def _new_lock(self) -> None:
+        # A finalizer can close the pool on a thread that already holds the lock.
+        self._lock = RLock()
+        self._available = Condition(self._lock)
+
+    def lease(self) -> "_Lease":
+        return _Lease(self)
+
     def acquire(self) -> sqlite3.Connection:
-        with self._available:
+        with self._lock:
             while not self._idle and len(self._live) >= self._size:
                 if self._closed or self._draining:
                     raise RuntimeError("SQLiteEntityStore has been closed")
@@ -79,7 +87,7 @@ class SQLitePool:
 
     def call_on_drained(self, release: Callable[[], None]) -> None:
         """Run *release* once every connection is closed, or now if they are."""
-        with self._available:
+        with self._lock:
             if not self._closed or self._live:
                 self.on_drained.callback(release)
                 return
@@ -87,12 +95,12 @@ class SQLitePool:
 
     def stop_waiting(self) -> None:
         """During shutdown, let active operations use free capacity but never block."""
-        with self._available:
+        with self._lock:
             self._draining = True
             self._available.notify_all()
 
     def release(self, conn: sqlite3.Connection) -> None:
-        with self._available:
+        with self._lock:
             if conn not in self._live:
                 # Leased before a fork. It belongs to the parent process.
                 _inherited.append(conn)
@@ -104,7 +112,7 @@ class SQLitePool:
         self._retire(conn)
 
     def close(self) -> None:
-        with self._available:
+        with self._lock:
             if self._closed:
                 return
             self._closed = True
@@ -119,7 +127,7 @@ class SQLitePool:
     def _retire(self, conn: sqlite3.Connection) -> None:
         # Count idle and borrowed connections until close actually completes.
         conn.close()
-        with self._available:
+        with self._lock:
             self._live.discard(conn)
             drained = not self._live
         if drained:
@@ -128,9 +136,25 @@ class SQLitePool:
     def _reset_after_fork(self) -> None:
         # Only the forking thread survives, so the inherited lock may be held
         # by a thread that no longer exists. Replace it before anything else.
-        self._available = Condition()
+        self._new_lock()
         _inherited.extend(self._live)
         self._live = set()
         self._idle = deque()
         # Backing files belong to the parent, so the child must not remove them.
         self.on_drained = ExitStack()
+
+
+class _Lease:
+    """Hold one connection for a ``with`` block. Every store read takes one."""
+
+    __slots__ = ("_conn", "_pool")
+
+    def __init__(self, pool: SQLitePool) -> None:
+        self._pool = pool
+
+    def __enter__(self) -> sqlite3.Connection:
+        self._conn = self._pool.acquire()
+        return self._conn
+
+    def __exit__(self, *exc_info: object) -> None:
+        self._pool.release(self._conn)

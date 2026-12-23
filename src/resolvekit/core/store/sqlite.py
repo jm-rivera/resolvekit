@@ -11,7 +11,7 @@ import time
 import weakref
 from collections import defaultdict
 from collections.abc import Callable, Generator, Iterable, Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -53,6 +53,7 @@ _MAX_SCOPED_FTS_WINDOW = 256
 # costs less than walking the matches again.
 _SUGGEST_MATCH_JOIN_MAX = 2000
 _NAME_COLUMNS = "n.value_norm, n.entity_id, n.name_kind, n.is_preferred, n.value"
+_ASCII_ALNUM = re.compile(r"[a-z0-9]", re.IGNORECASE | re.ASCII)
 # CROSS JOIN keeps the index as the outer loop.
 _MATCHING_NAMES = "names_fts f CROSS JOIN names n ON n.rowid = f.rowid"
 
@@ -89,6 +90,14 @@ def _chunked(lst: list[str], size: int) -> Generator[list[str], None, None]:
     """Yield successive chunks of the given size."""
     for i in range(0, len(lst), size):
         yield lst[i : i + size]
+
+
+# Entity type, canonical name and prominence.
+type _SuggestDetail = tuple[str, str, float]
+
+
+def _empty_suggest_slot(_entity_id: str) -> list[_SuggestDetail | None]:
+    return []
 
 
 def _empty_entity_slot(_entity_id: str) -> list[EntityRecord | None]:
@@ -269,6 +278,9 @@ class SQLiteEntityStore(EntityStore):
             _empty_entity_slot
         )
         # Only a snapshot's rows are known not to change, so only it uses these.
+        self._suggest_slot = functools.lru_cache(maxsize=_READ_CACHE_SIZE)(
+            _empty_suggest_slot
+        )
         self._cached_name_owners = functools.lru_cache(maxsize=_READ_CACHE_SIZE)(
             self._read_name_owners
         )
@@ -396,13 +408,8 @@ class SQLiteEntityStore(EntityStore):
             or "attempt to write" in message
         )
 
-    @contextmanager
-    def _connection(self) -> Generator[sqlite3.Connection, None, None]:
-        conn = self._pool.acquire()
-        try:
-            yield conn
-        finally:
-            self._pool.release(conn)
+    def _connection(self) -> AbstractContextManager[sqlite3.Connection]:
+        return self._pool.lease()
 
     def mark_shipped(self, *, user_rows: EntityStore | None = None) -> None:
         """Record that this store was built from resolvekit's shipped modules.
@@ -815,6 +822,30 @@ class SQLiteEntityStore(EntityStore):
             return []
         return [(r["entity_id"], abs(r["score"]), i + 1) for i, r in enumerate(rows)]
 
+    @staticmethod
+    def _fulltext_may_match(
+        conn: sqlite3.Connection, query_norm: str, *, prefix: bool = False
+    ) -> bool:
+        """Return False when no name holds every word of *query_norm*.
+
+        Most searches find nothing, and ranking no rows still has a cost. No name
+        can hold the phrase unless it holds each word, so one check covers both
+        searches. FTS5 finds nothing for a word without a token, such as "&",
+        while the phrase skips it. An ASCII letter or digit always makes a token.
+        *prefix* lets the last word be the start of a longer one.
+        """
+        words = query_norm.split()
+        if not all(_ASCII_ALNUM.search(word) for word in words):
+            return True
+        try:
+            row = conn.execute(
+                "SELECT 1 FROM names_fts WHERE value_norm MATCH ? LIMIT 1",
+                (escape_fts5_query_tokens(query_norm) + ("*" if prefix else ""),),
+            ).fetchone()
+        except sqlite3.OperationalError:
+            return True  # The ranked search reports the failure.
+        return row is not None
+
     def search_fulltext(
         self,
         query_norm: str,
@@ -831,6 +862,8 @@ class SQLiteEntityStore(EntityStore):
             return []
         scope = () if _eligible_ids is None else (_eligible_ids,)
         with self._connection() as conn:
+            if not self._fulltext_may_match(conn, query_norm):
+                return []
             if not skip_phrase:
                 # Exact phrase match first — most queries match this way.
                 escaped_phrase = escape_fts5_query(query_norm)
@@ -864,6 +897,10 @@ class SQLiteEntityStore(EntityStore):
             if deadline is not None and time.monotonic() >= deadline:
                 return [], False
             with self._connection() as conn:
+                if expression is expressions[0] and not self._fulltext_may_match(
+                    conn, query_norm
+                ):
+                    return [], True
                 hits = self._execute_fts_query(conn, expression, window + 1)
             # Eligibility may read this same store with a one-connection pool.
             page = hits[:window]
@@ -1133,8 +1170,12 @@ class SQLiteEntityStore(EntityStore):
         self, query_norm: str, field: str, limit: int = 10
     ) -> list[tuple[str, float, int]]:
         """Find name token prefixes with FTS5 or a names-table fallback."""
-        if field != "name":
+        if field != "name" or not query_norm:
             return []
+        if self._has_fts:
+            with self._connection() as conn:
+                if not self._fulltext_may_match(conn, query_norm, prefix=True):
+                    return []
         return self._search_name_prefix(query_norm, None, limit)
 
     @property
@@ -1210,9 +1251,35 @@ class SQLiteEntityStore(EntityStore):
     def _suggest_entities(
         self, entity_ids: list[str], query_norm: str | None = None
     ) -> dict[str, SuggestEntity]:
-        result: dict[str, SuggestEntity] = {}
         if not entity_ids:
-            return result
+            return {}
+        if self._snapshot is None:
+            details = self._read_suggest_details(entity_ids)
+        else:
+            self._require_open()
+            slots = {eid: self._suggest_slot(eid) for eid in entity_ids}
+            missing = [eid for eid, slot in slots.items() if not slot]
+            found = self._read_suggest_details(missing)
+            for eid in missing:
+                slots[eid].append(found.get(eid))
+            details = {eid: slot[0] for eid, slot in slots.items() if slot[0]}
+        result = {
+            eid: SuggestEntity(entity_type, name, prominence, [])
+            for eid, (entity_type, name, prominence) in details.items()
+        }
+        if query_norm is not None:
+            with self._connection() as conn:
+                for row in self._suggest_name_rows(conn, entity_ids, query_norm):
+                    if (entity := result.get(row[1])) is not None:
+                        entity.names.append(
+                            (row[0], row[1], row[2], bool(row[3]), row[4])
+                        )
+        return result
+
+    def _read_suggest_details(self, entity_ids: list[str]) -> dict[str, _SuggestDetail]:
+        details: dict[str, _SuggestDetail] = {}
+        if not entity_ids:
+            return details
         with self._connection() as conn:
             for chunk in _chunked(entity_ids, _BULK_CHUNK_SIZE):
                 placeholders = ",".join("?" * len(chunk))
@@ -1228,19 +1295,12 @@ class SQLiteEntityStore(EntityStore):
                     if attrs_json and '"prominence"' in attrs_json:
                         with contextlib.suppress(json.JSONDecodeError):
                             attrs = json.loads(attrs_json)
-                    result[row["entity_id"]] = SuggestEntity(
-                        entity_type=row["entity_type"],
-                        canonical_name=row["canonical_name"],
-                        prominence=prominence_of(attrs),
-                        names=[],
+                    details[row["entity_id"]] = (
+                        row["entity_type"],
+                        row["canonical_name"],
+                        prominence_of(attrs),
                     )
-            if query_norm is not None:
-                for row in self._suggest_name_rows(conn, entity_ids, query_norm):
-                    if (entity := result.get(row[1])) is not None:
-                        entity.names.append(
-                            (row[0], row[1], row[2], bool(row[3]), row[4])
-                        )
-        return result
+        return details
 
     @override
     def _suggest_matches(

@@ -57,3 +57,10 @@ def test_dotted_na_still_caught_by_degenerate_token(text: str) -> None:
 def test_non_initialism_dotted_shapes_not_treated_as_initialism(text: str) -> None:
     """Multi-letter runs around periods are not single-letter initialisms."""
     assert is_dotted_initialism(text) is False
+
+
+@pytest.mark.parametrize("mark", "#/\\-_.,;:!?*|()[]{}'\"`")
+def test_every_listed_mark_is_stripped_before_the_length_check(mark: str) -> None:
+    assert is_punctuation_noise(mark * 2) is True
+    assert is_punctuation_noise(f" n{mark}{mark}ab ") is True
+    assert is_punctuation_noise(f"n{mark}abcd") is False

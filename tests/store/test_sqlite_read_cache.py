@@ -187,6 +187,7 @@ def test_closed_store_does_not_answer_from_its_caches(database: Path) -> None:
         lambda: store.lookup_name_exact("shared"),
         lambda: store.lookup_code("iso2", "xx"),
         lambda: store.lookup_code_any("xx"),
+        lambda: store._suggest_entities(["a"]),
     )
     for read in reads:
         assert read()
@@ -232,3 +233,70 @@ def test_writable_store_sees_new_rows(database: Path) -> None:
         assert store.lookup_code("iso2", "nw") == ["a"]
         assert store.lookup_code_any("nw") == [("a", "iso2")]
         assert store.bulk_get_entities(["a"])["a"].canonical_name == "New"
+
+
+def test_suggest_entities_match_an_uncached_read(bundled: SQLiteEntityStore) -> None:
+    ids = sorted(bundled.all_entity_ids())
+    asked = [*random.Random(7).sample(ids, min(len(ids), 600)), "missing/a"]
+    details = bundled._read_suggest_details(asked)
+    assert "missing/a" not in details
+    for _ in range(2):
+        found = bundled._suggest_entities(asked)
+        assert {eid: tuple(entity[:3]) for eid, entity in found.items()} == details
+        for entity in found.values():
+            assert entity.names == []
+            # The caller fills this list, so it must not come from the cache.
+            entity.names.append(("x", "x", "alias", False, "x"))
+
+
+def _search_texts(store: SQLiteEntityStore) -> list[str]:
+    rng = random.Random(7)
+    with store._connection() as conn:
+        names = [row[0] for row in conn.execute("SELECT value_norm FROM names")]
+    texts = ["", " ", "&", "a & b", '"', 'say "cheese"', "-", "\N{SNOWMAN}", "zzqx"]
+    for name in rng.sample(names, min(len(names), 400)):
+        words = name.split()
+        other = rng.choice(names).split()
+        texts += [
+            name,
+            name[: rng.randint(1, len(name))],
+            " ".join(rng.sample(words, len(words))),
+            " ".join([words[0], other[-1]]),
+            " & ".join(words),
+            f"{name} zzqx",
+            f"({name}) -",
+        ]
+    return texts
+
+
+def test_fulltext_check_never_hides_a_match(
+    bundled: SQLiteEntityStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    texts = _search_texts(bundled)
+    scope = set(sorted(bundled.all_entity_ids())[::5])
+
+    def search(text: str) -> tuple[object, ...]:
+        return (
+            bundled.search_fulltext(text, limit=20),
+            bundled.search_fulltext(text, limit=20, skip_phrase=True),
+            bundled.search_prefix(text, "name", 20),
+            bundled._search_fulltext_in_scope(
+                text, 20, lambda ids: [eid for eid in ids if eid in scope]
+            ),
+        )
+
+    checked = [search(text) for text in texts]
+    monkeypatch.setattr(bundled, "_fulltext_may_match", lambda *_, **__: True)
+    for text, found in zip(texts, checked, strict=True):
+        assert found == search(text), text
+
+
+def test_a_connection_returns_to_the_pool_after_an_error(
+    snapshot_store: SQLiteEntityStore,
+) -> None:
+    pool = snapshot_store._pool
+    idle = len(pool._idle)
+    with pytest.raises(ZeroDivisionError), snapshot_store._connection():
+        assert len(pool._idle) == idle - 1
+        raise ZeroDivisionError
+    assert len(pool._idle) == idle

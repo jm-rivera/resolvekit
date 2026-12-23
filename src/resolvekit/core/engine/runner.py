@@ -83,6 +83,16 @@ _INCOMPLETE_EVIDENCE_RESULT = ResolutionResult(
     reasons=(ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE,),
 )
 
+_NO_CANDIDATES_RESULT = ResolutionResult(
+    status=ResolutionStatus.NO_MATCH,
+    reasons=(ReasonCode.NO_CANDIDATES,),
+)
+
+_FILTERED_RESULT = ResolutionResult(
+    status=ResolutionStatus.NO_MATCH,
+    reasons=(ReasonCode.FILTERED_BY_CONSTRAINT,),
+)
+
 
 class PipelineRunner:
     """The core resolution pipeline runner.
@@ -904,14 +914,9 @@ class PipelineRunner:
                 return _make_result(
                     _INCOMPLETE_EVIDENCE_RESULT
                     if truncated is not None
-                    else ResolutionResult(
-                        status=ResolutionStatus.NO_MATCH,
-                        reasons=(
-                            ReasonCode.FILTERED_BY_CONSTRAINT
-                            if scope is not None and scope.filtered
-                            else ReasonCode.NO_CANDIDATES,
-                        ),
-                    )
+                    else _FILTERED_RESULT
+                    if scope is not None and scope.filtered
+                    else _NO_CANDIDATES_RESULT
                 )
 
             # Sort by initial retrieval score so rerankers process strongest first
@@ -949,10 +954,7 @@ class PipelineRunner:
                 return _make_result(
                     _INCOMPLETE_EVIDENCE_RESULT
                     if truncated is not None
-                    else ResolutionResult(
-                        status=ResolutionStatus.NO_MATCH,
-                        reasons=(ReasonCode.FILTERED_BY_CONSTRAINT,),
-                    )
+                    else _FILTERED_RESULT
                 )
 
             if deadline is not None and time.monotonic() >= deadline:
