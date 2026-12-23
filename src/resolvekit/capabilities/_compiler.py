@@ -43,13 +43,6 @@ __all__ = [
 type Matching = type[ExactMatching] | type[FullTextSearch] | type[FuzzyMatching]
 
 _DEFAULT_MATCHERS: tuple[Matching, ...] = (ExactMatching, FullTextSearch, FuzzyMatching)
-_MATCHING_IDS: Mapping[Matching, str] = MappingProxyType(
-    {
-        ExactMatching: "exact_matching",
-        FullTextSearch: "full_text_search",
-        FuzzyMatching: "fuzzy_matching",
-    }
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,7 +86,7 @@ class CompiledCapabilities:
                 ("pack_default",)
                 if plan.opaque_default
                 else tuple(
-                    _MATCHING_IDS[matcher]
+                    matcher().type
                     for matcher in _DEFAULT_MATCHERS
                     if plan.includes(matcher)
                 )

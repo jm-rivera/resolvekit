@@ -4,41 +4,88 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from numbers import Real
+from typing import Annotated, Any, ClassVar, Literal
+
+from pydantic import (
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    GetCoreSchemaHandler,
+    ValidatorFunctionWrapHandler,
+    WrapValidator,
+)
+from pydantic_core import CoreSchema
 
 
 class Capability:
     """A declaration of matching behavior or decision policy."""
 
     __slots__ = ()
+    __pydantic_config__: ClassVar[ConfigDict] = ConfigDict(
+        extra="forbid", revalidate_instances="always"
+    )
+
+    @classmethod
+    def __get_pydantic_core_schema__(
+        cls, source: type[Capability], handler: GetCoreSchemaHandler
+    ) -> CoreSchema:
+        """Require and always save ``type``, which Python callers cannot set."""
+        schema = handler(source)
+        declaration: Any = handler.resolve_ref_schema(schema)
+        for item in declaration["schema"]["fields"]:
+            # A class used twice may arrive with its schema already adapted.
+            if item["name"] == "type" and item["schema"]["type"] == "default":
+                item["init"] = True
+                item["schema"] = item["schema"]["schema"]
+        return schema
 
 
 @dataclass(frozen=True, slots=True)
 class ExactMatching(Capability):
     """Look up eligible stored codes, names and aliases."""
 
+    type: Literal["exact_matching"] = field(
+        default="exact_matching", init=False, repr=False
+    )
+
 
 @dataclass(frozen=True, slots=True)
 class FullTextSearch(Capability):
     """Retrieve candidates through the domain's full-text index."""
+
+    type: Literal["full_text_search"] = field(
+        default="full_text_search", init=False, repr=False
+    )
 
 
 @dataclass(frozen=True, slots=True)
 class FuzzyMatching(Capability):
     """Enable the domain's approximate retrieval and reranking together."""
 
+    type: Literal["fuzzy_matching"] = field(
+        default="fuzzy_matching", init=False, repr=False
+    )
+
 
 @dataclass(frozen=True, slots=True)
 class DefaultMatching(Capability):
     """Use each target pack's current default matching recipe."""
+
+    type: Literal["default_matching"] = field(
+        default="default_matching", init=False, repr=False
+    )
 
 
 @dataclass(frozen=True, slots=True)
 class ConfidenceThreshold(Capability):
     """Set the ordinary decision threshold on a target pack's score scale."""
 
-    value: float
+    type: Literal["confidence_threshold"] = field(
+        default="confidence_threshold", init=False, repr=False
+    )
+    value: Annotated[float, Field(strict=True, ge=0, le=1, allow_inf_nan=False)]
 
     def __post_init__(self) -> None:
         value = self.value
@@ -55,20 +102,56 @@ class ConfidenceThreshold(Capability):
         object.__setattr__(self, "value", float(value) or 0.0)
 
 
+def _ordered(value: object) -> object:
+    return tuple(value) if isinstance(value, Sequence) else value
+
+
+def _reject_subclass(value: object, handler: ValidatorFunctionWrapHandler) -> object:
+    declaration = handler(value)
+    if isinstance(value, Capability) and type(declaration) is not type(value):
+        raise ValueError(f"Unsupported capability {type(value).__name__}")
+    return declaration
+
+
+_BY_TYPE = (Field(discriminator="type"), WrapValidator(_reject_subclass))
+# Strict tuples reject sets and iterators.
+_NONEMPTY = (Field(strict=True, min_length=1), BeforeValidator(_ordered))
+
+_Unscoped = (
+    ExactMatching
+    | FullTextSearch
+    | FuzzyMatching
+    | DefaultMatching
+    | ConfidenceThreshold
+)
+
+
 @dataclass(frozen=True, slots=True, init=False)
 class ForDomain(Capability):
     """Contribute an explicit group to a single active domain."""
 
-    domain: str
-    capabilities: tuple[Capability, ...]
+    type: Literal["for_domain"] = field(default="for_domain", init=False, repr=False)
+    domain: Annotated[str, Field(strict=True, pattern=r"\S")]
+    capabilities: Annotated[tuple[Annotated[_Unscoped, *_BY_TYPE], ...], *_NONEMPTY]
 
     def __init__(self, domain: str, capabilities: Sequence[Capability]) -> None:
-        if not isinstance(domain, str) or not domain.strip():
-            raise ValueError(
-                f"ForDomain requires a nonempty domain name, got {domain!r}"
-            )
         object.__setattr__(self, "domain", domain)
+        object.__setattr__(self, "type", "for_domain")
+        self.__post_init__()
         object.__setattr__(self, "capabilities", freeze_capabilities(capabilities))
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.domain, str) or not self.domain.strip():
+            raise ValueError(
+                f"ForDomain requires a nonempty domain name, got {self.domain!r}"
+            )
+
+
+# The selection a recipe or bundle stores.
+Selection = Annotated[
+    tuple[Annotated[_Unscoped | ForDomain, *_BY_TYPE], ...],
+    *_NONEMPTY,
+]
 
 
 def freeze_capabilities(capabilities: Sequence[Capability]) -> tuple[Capability, ...]:

@@ -95,9 +95,9 @@ def test_bundle_rejects_an_unknown_capability(tmp_path):
     source, _ = _export(tmp_path)
     path = source / "manifest.json"
     manifest = json.loads(path.read_bytes())
-    manifest["options"]["capabilities"].append({"type": "unknown", "version": 1})
+    manifest["options"]["capabilities"].append({"type": "unknown"})
     path.write_text(json.dumps(manifest), encoding="utf-8")
-    with pytest.raises(BundleError, match=r"capabilities\[2\]"):
+    with pytest.raises(BundleError, match=r"capabilities\.2"):
         Resolver.from_bundle(source)
 
 
@@ -115,10 +115,18 @@ def _from_other_runtime(source, part="versions", name="sqlite"):
 
 @pytest.mark.parametrize("same_runtime", [True, False])
 @pytest.mark.filterwarnings("ignore:The bundle was exported:UserWarning")
-def test_bundle_rejects_modified_data_on_every_runtime(tmp_path, same_runtime):
+def test_bundle_rejects_modified_contents_on_every_runtime(tmp_path, same_runtime):
     source, _ = _export(tmp_path)
     if not same_runtime:
         _from_other_runtime(source)
+    path = source / "manifest.json"
+    original = path.read_bytes()
+    manifest = json.loads(original)
+    manifest["options"]["max_query_length"] += 1
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(BundleError):
+        Resolver.from_bundle(source)
+    path.write_bytes(original)
     with (source / "0" / "entities.sqlite").open("ab") as stream:
         stream.write(b"tampered")
     with pytest.raises(BundleError, match="Checksum mismatch for sqlite"):

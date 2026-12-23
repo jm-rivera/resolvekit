@@ -14,10 +14,11 @@ from collections.abc import Mapping
 from contextlib import ExitStack
 from dataclasses import asdict
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from resolvekit.capabilities._declarations import Selection
 from resolvekit.core.catalogue.identity import (
     ImplementationIdentity,
     canonical_json,
@@ -59,7 +60,7 @@ class _BundleOptions(BaseModel):
     default_to: str | list[str] | None
     on_missing: Literal["auto", "raise", "null"]
     confidence_threshold: float | None
-    capabilities: list[dict[str, object]] | None
+    capabilities: Selection | None
     normalizer: NormalizationProfile | None
     sentinels: list[str] | None
     cache_size: int = Field(ge=0)
@@ -69,11 +70,8 @@ class _BundleOptions(BaseModel):
 
     @classmethod
     def from_options(cls, options: OpenOptions) -> _BundleOptions:
-        from resolvekit.capabilities._wire import encode_capabilities
-
         normalizer = options.normalizer
         sentinels = options.sentinel_blocklist
-        capabilities = options.capabilities
         tuning = options.sqlite_tuning
         return cls(
             routing_mode=RoutingMode(options.routing_mode),
@@ -84,9 +82,8 @@ class _BundleOptions(BaseModel):
             else options.default_to,
             on_missing=options.on_missing,
             confidence_threshold=options.confidence_threshold,
-            capabilities=encode_capabilities(tuple(capabilities))
-            if capabilities is not None
-            else None,
+            # Validation rejects declarations that have no JSON form.
+            capabilities=cast("Selection | None", options.capabilities),
             normalizer=normalizer._profile if normalizer is not None else None,
             sentinels=sorted(sentinels._blocked) if sentinels is not None else None,
             cache_size=options.cache_size,
@@ -95,14 +92,11 @@ class _BundleOptions(BaseModel):
             warm=options.warm,
         )
 
-    def open_options(self) -> OpenOptions:
-        from resolvekit.capabilities._wire import decode_capabilities
+    @property
+    def digest(self) -> str:
+        return hashlib.sha256(canonical_json(self.model_dump(mode="json"))).hexdigest()
 
-        capabilities = (
-            decode_capabilities(self.capabilities)
-            if self.capabilities is not None
-            else None
-        )
+    def open_options(self) -> OpenOptions:
         if self.capabilities is not None and self.confidence_threshold is not None:
             raise BundleError(
                 "Bundle contains conflicting threshold and capability settings"
@@ -127,7 +121,7 @@ class _BundleOptions(BaseModel):
             else None,
             trace=self.trace,
             warm=self.warm,
-            capabilities=capabilities,
+            capabilities=self.capabilities,
             confidence_threshold=self.confidence_threshold,
         )
 
@@ -156,6 +150,8 @@ class _BundleManifest(BaseModel):
     identity: _Identity
     implementation: ImplementationIdentity
     options: _BundleOptions
+    # The identity covers the options too, but only the exporting runtime can check it.
+    options_digest: _Digest
     packs: list[_BundlePack] = Field(min_length=1)
 
 
@@ -291,6 +287,7 @@ def export_bundle(snapshot: Snapshot, path: str | Path) -> Path:
                 identity=snapshot.id,
                 implementation=implementation_identity(selection.domains),
                 options=options,
+                options_digest=options.digest,
                 packs=entries,
             )
             (stage / _MANIFEST).write_bytes(
@@ -328,6 +325,8 @@ def open_bundle(
         _directory(root)
         _regular_file(root / _MANIFEST)
         manifest = _BundleManifest.model_validate_json((root / _MANIFEST).read_bytes())
+        if manifest.options.digest != manifest.options_digest:
+            raise BundleError("Bundle options differ from those exported")
         options = manifest.options.open_options()
         module_names = [str(index) for index in range(len(manifest.packs))]
         if {path.name for path in root.iterdir()} != {_MANIFEST, *module_names}:
@@ -367,7 +366,7 @@ def open_bundle(
                 directories=(private,),
                 cache=private.path / "composed",
                 # The identity includes the runtime, so it can only match on the
-                # same one. The file digests are checked on every runtime.
+                # same one. The digests are checked on every runtime.
                 expected_id=None if differences else manifest.identity,
             )
     except (OSError, ValueError, TypeError, FingerprintError) as exc:
