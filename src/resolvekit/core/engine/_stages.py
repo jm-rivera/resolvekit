@@ -423,6 +423,8 @@ def score_candidates(
         {} if scorer is not None and scorer._scores_are_probabilities else None
     )
     tracing = trace_enabled(trace)
+    if feature_extractor:
+        feature_extractor._read_query(query, context, candidates, store)
     for i, candidate in enumerate(candidates):
         if i % 8 == 0 and deadline is not None and time.monotonic() >= deadline:
             break

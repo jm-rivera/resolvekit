@@ -15,6 +15,7 @@ from resolvekit.core.model import (
     ResolutionStatus,
 )
 from resolvekit.packs.geo.extractor import GEO_HIERARCHY_RANK
+from resolvekit.packs.geo.scoring import is_acronym_shaped
 from resolvekit.packs.geo.sources.folded_name import FOLDED_NAME_SOURCE
 
 
@@ -23,6 +24,10 @@ def _canonical_hit(c: Candidate) -> bool:
         e.matched_field == "name.canonical" and e.match_tier == MatchTier.EXACT_NAME
         for e in c.sources
     )
+
+
+def _unaccented_hit(c: Candidate) -> bool:
+    return any(e.source_name == FOLDED_NAME_SOURCE for e in c.sources)
 
 
 def _hierarchy_rank(candidate: Candidate) -> float | None:
@@ -108,13 +113,18 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
         """Return AMBIGUOUS for a name collision, else decide as usual.
 
         A place whose name equals the query without its accents collides with a
-        country whose name is one typing error away. Either may be meant.
+        country whose name is one typing error away. Either may be meant. In
+        capitals the place may be refused, and then the country is no answer.
 
         A local collision is a shared exact admin5 name, a scoped canonical name
         shared by an equal-rank rival, or an unrated alias that would displace
         a canonical name (see ``_local_name_collision``). The candidates are
         listed with canonical-name hits first.
         """
+        refused = self._refused_place(query, candidates)
+        if refused is not None:
+            emit_decision(trace, refused.status)
+            return refused
         if len(candidates) > 1 and self._accent_or_typo(candidates):
             return self._ambiguous(candidates, trace)
         if len(candidates) > 1 and self._local_name_collision(candidates, context):
@@ -148,10 +158,31 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
             for c in candidates
             if c.scores.calibrated_score >= self._confidence_threshold
         ]
-        unaccented = [
-            any(e.source_name == FOLDED_NAME_SOURCE for e in c.sources) for c in likely
-        ]
+        unaccented = [_unaccented_hit(c) for c in likely]
         return any(unaccented) and not all(unaccented)
+
+    def _refused_place(
+        self, query: Query, candidates: list[Candidate]
+    ) -> ResolutionResult | None:
+        """Return NO_MATCH when capitals rule out every name found without accents.
+
+        "ALMERIA" is refused as Almería, since it may be an acronym. That does
+        not make it a mistyped Algeria, so the places are listed first.
+        """
+        if not is_acronym_shaped(query.normalized.original):
+            return None
+        places = [c for c in candidates if _unaccented_hit(c)]
+        if not places or any(
+            c.scores.calibrated_score >= self._confidence_threshold for c in places
+        ):
+            return None
+        others = [c for c in candidates if not _unaccented_hit(c)]
+        return ResolutionResult(
+            status=ResolutionStatus.NO_MATCH,
+            confidence=places[0].scores.calibrated_score,
+            candidates=self._make_summaries([*places, *others]),
+            reasons=(ReasonCode.BELOW_CONFIDENCE_THRESHOLD,),
+        )
 
     def _local_name_collision(
         self, candidates: list[Candidate], context: ResolutionContext

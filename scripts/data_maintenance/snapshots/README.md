@@ -101,6 +101,7 @@ export RESOLVEKIT_CACHE_DIR="$PWD/../december-cache"
 export RESOLVEKIT_OFFLINE=1
 uv run --no-sync python -m benchmarks
 uv run --no-sync python -m scripts.benchmark.check_eval_gate
+uv run --no-sync python -m scripts.benchmark.check_capitals_eval_gate
 ```
 
 For offline input add `--inputs DIRECTORY` to the replay command. Supply

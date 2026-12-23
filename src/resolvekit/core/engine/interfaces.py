@@ -471,6 +471,18 @@ class FeatureExtractor(ABC):
         """Feature schema version this extractor produces."""
         ...
 
+    def _read_query(  # noqa: B027 — intentional no-op default for extractors that judge each candidate alone
+        self,
+        query: Query,
+        context: ResolutionContext,
+        candidates: list[Candidate],
+        store: EntityStore,
+    ) -> None:
+        """Mark the candidates with what only the whole eligible list shows.
+
+        Runs once per query, after the constraints and before ``extract()``.
+        """
+
     @abstractmethod
     def extract(
         self,

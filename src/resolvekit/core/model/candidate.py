@@ -178,7 +178,7 @@ class Candidate(BaseModel):
 
     # Runtime attribution stays outside Pydantic's fields and private state,
     # which participate in equality and serialization.
-    __slots__ = ("_producing_pack_id",)
+    __slots__ = ("_in_capitals", "_producing_pack_id")
 
     model_config = ConfigDict(frozen=False, arbitrary_types_allowed=True)
 
@@ -195,3 +195,14 @@ class Candidate(BaseModel):
 
     def _set_origin_pack_id(self, pack_id: str) -> None:
         object.__setattr__(self, "_producing_pack_id", pack_id)
+
+    @property
+    def _place_in_capitals(self) -> bool:
+        """Whether text in capitals was read as a place name, not as an acronym.
+
+        It describes the query, so every candidate of the pack has the same value.
+        """
+        return getattr(self, "_in_capitals", False)
+
+    def _set_place_in_capitals(self) -> None:
+        object.__setattr__(self, "_in_capitals", True)

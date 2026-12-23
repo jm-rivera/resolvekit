@@ -30,6 +30,7 @@ class GeoFeaturesV1(BaseModel):
     # Query features
     query_len: int = Field(default=0)
     query_has_digits: bool = Field(default=False)
+    # Capitals that may be an acronym: unset for dotted forms and place names.
     query_is_upper: bool = Field(default=False)
 
     # Constraint features

@@ -56,6 +56,25 @@ class MatchPolicy:
             get_entity: Reads a record by pack and entity ID, for candidates that
                 do not carry their type.
         """
+        decided = self._decide(result, get_entity)
+        if result._before_yield is None:
+            return decided
+        # A place in capitals yielded to a match in another domain. It does so
+        # only for a match these rules accept.
+        place = result._before_yield.model_copy(
+            update={"query_text": result.query_text}
+        )
+        place._pack_failures = result._pack_failures
+        other = self._decide(place, get_entity)
+        if not self._accepts(_winner(result)) or self._prefers(
+            other, over=decided, get_entity=get_entity
+        ):
+            return other
+        return decided
+
+    def _decide(
+        self, result: ResolutionResult, get_entity: _GetEntity
+    ) -> ResolutionResult:
         if self.preferred and result.is_ambiguous:
             result = self._break_tie(result, get_entity)
         if self.weakest is not None and result.status is not ResolutionStatus.ERROR:
@@ -73,11 +92,7 @@ class MatchPolicy:
         if ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in result.reasons:
             return result  # A second preferred match may not have been found.
         exact = result._explicit_candidates or (
-            *(
-                c
-                for c in result.candidates
-                if c.match_tier in EXACT_TIERS and not c.is_spelling_correction
-            ),
+            *filter(_is_exact, result.candidates),
             *result._unlisted_exact,
         )
         winners = [
@@ -110,6 +125,25 @@ class MatchPolicy:
         resolved._explicit_candidates = ()
         resolved._unlisted_exact = ()
         return resolved
+
+    def _prefers(
+        self, other: ResolutionResult, *, over: ResolutionResult, get_entity: _GetEntity
+    ) -> bool:
+        """Whether a preferred type is a reason to answer *other* and not *over*."""
+
+        def preferred(match: ResolutionResult | CandidateSummary) -> bool:
+            if match.entity_id is None:
+                return False
+            entity = get_entity(match.pack_id, match.entity_id)
+            return entity is not None and self._is_preferred(entity.entity_type)
+
+        if not self.preferred or preferred(over):
+            return False
+        if other.is_resolved:
+            return preferred(other)
+        return over.is_resolved and any(
+            map(preferred, filter(_is_exact, other.candidates))
+        )
 
     def _is_preferred(self, entity_type: str | None) -> bool:
         return entity_type is not None and any(
@@ -179,6 +213,10 @@ class MatchPolicy:
             match_tier_rank(result._incomplete_tier or MatchTier.EXACT_CODE)
             >= match_tier_rank(self.weakest)
         )
+
+
+def _is_exact(candidate: CandidateSummary) -> bool:
+    return candidate.match_tier in EXACT_TIERS and not candidate.is_spelling_correction
 
 
 def _described(candidate: CandidateSummary, get_entity: _GetEntity) -> CandidateSummary:

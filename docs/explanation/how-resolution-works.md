@@ -60,6 +60,17 @@ The pipeline runs several sources in order and merges the results before scoring
 
 **exact_name** — checks the normalized input against canonical names and all registered aliases. `"United States"`, `"Estados Unidos"`, and `"Vereinigte Staaten"` all resolve via this path.
 
+**Names in capitals** — text of 4 to 10 characters in capitals may be an acronym, so a place that only resembles it is refused: `"DENVR"` does not match Denver. When the text is the name of a loaded city, admin1 or admin2, it matches as in title case, and `"NEW YORK"` and `"DENVER"` resolve. There are four exceptions:
+
+- A country, region, group, loaded organization or custom entity with the same name wins, also in `snap()`. `"MENA"` is the region. An organization or custom entity with the text as a code wins too: if `"DENVER"` is the code of a warehouse in your data, it is the warehouse. In title case, automatic routing does not search custom data for codes, so `"Denver"` is the city.
+- Names found only at admin3 to admin5 are refused, because many acronyms are also the name of a village.
+- Names typed without their accents are refused: `"NASA"` does not match Naşa, and `"MEDELLIN"` does not match Medellín. `"ALMERIA"` gives no match, although Algeria is one typing error away.
+- `parse()` reads such text as an acronym.
+
+Only names that your context allows count, and in `snap()` only those of the candidates. `"GEORGIA"` with `country="US"` is the state, because the country is out of scope. A place keeps its name against an organization or custom entity in two cases: you gave the place that name as an alias, or `min_tier` or `prefer_types` does not accept the other match. `prefer_types="geo.city"` reads `"IRENA"` as the town.
+
+An acronym that is missing from the loaded data can therefore match a town: with city data, `"SWIFT"` resolves to the town of Swift. When a column holds one kind of name, say so. Pass `entity_types` with organization types, or `domain="org"` on a resolver with explicit routing, to leave places out. Pass `entity_types` with place types to accept a name at every level you list, including admin3 to admin5, and names typed without their accents.
+
 **Unaccented names** — for places, when no stored name equals the input, compares it with the accented names after removing accents from both. `"Turkiye"` finds `"Türkiye"` and `"Lodz"` finds `"Łódź"`. The match tier is `exact_name`, and the result has `is_spelling_correction=True`, as for a corrected typo. All forms of an apostrophe count as the same character, and so do all forms of a dash. A name that differs from the input only in these is not marked as a correction. Inputs of three letters or fewer are left out, because they read as codes. `warm()` reads the accented names from the data. Otherwise the first query that is not an exact match does, which takes a few seconds with every admin and city pack loaded and can overrun `timeout=`. This source is part of `FuzzyMatching()`.
 
 The unaccented name of a small place can be one typing error away from a country. `"Cermany"` is Čermany without its accent and Germany with one wrong letter. The result is then ambiguous and lists both. Pass `country` or `entity_types` as context to choose.
