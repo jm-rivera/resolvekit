@@ -49,18 +49,11 @@ def ranked_search(
     except NormalizationError:
         return []
     details = None
-    # A subclass that overrides ``resolve_detailed`` knows only its public signature.
-    if (
-        isinstance(runner, MultiPackRunner)
-        and type(runner).resolve_detailed is MultiPackRunner.resolve_detailed
-    ):
+    if isinstance(runner, MultiPackRunner):
         details = runner.resolve_detailed(
             query, ctx, _ranked=True, _allowed=allowed_identities
         )
-    elif (
-        isinstance(runner, PipelineRunner)
-        and type(runner).resolve_detailed is PipelineRunner.resolve_detailed
-    ):
+    elif isinstance(runner, PipelineRunner):
         allowed = (
             None
             if allowed_identities is None
@@ -85,32 +78,22 @@ def ranked_search(
             for candidate in candidates
         ]
 
+    # Any other backend knows only the public signature.
     details = runner.resolve_detailed(query, ctx)
     summaries = list(details.result.candidates)
     seen = {summary.entity_id for summary in summaries}
     extras = [c for c in details.candidates or () if c.entity_id not in seen]
-    if isinstance(runner, (PipelineRunner, MultiPackRunner)):
-        records = _ranked_records(extras, runner) if with_records else {}
-        summaries.extend(
-            _enrich_summary(
-                build_candidate_summary(candidate),
-                candidate._origin_pack_id or details.pack_id or runner.lookup_pack_id(),
-                records.get((candidate._origin_pack_id, candidate.entity_id)),
-            )
-            for candidate in extras
+    pack_id = details.pack_id or runner.lookup_pack_id()
+    summaries.extend(
+        _enrich_summary(
+            build_candidate_summary(candidate),
+            pack_id,
+            _hit_record(candidate.entity_id, runner.get_entity)
+            if with_records
+            else None,
         )
-    else:
-        pack_id = details.pack_id or runner.lookup_pack_id()
-        summaries.extend(
-            _enrich_summary(
-                build_candidate_summary(candidate),
-                pack_id,
-                _hit_record(candidate.entity_id, runner.get_entity)
-                if with_records
-                else None,
-            )
-            for candidate in extras
-        )
+        for candidate in extras
+    )
     if allowed_identities is not None:
         summaries = [
             summary

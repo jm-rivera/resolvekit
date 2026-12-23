@@ -179,7 +179,7 @@ class TestDidYouMeanCandidatePopulation:
         assert candidates[0].entity_id == "country/USA"
 
     def test_finalize_result_populates_candidates_on_did_you_mean(self) -> None:
-        """_finalize_result patches result.candidates when DID_YOU_MEAN fires."""
+        """finalize_result patches result.candidates when DID_YOU_MEAN fires."""
         store = MockEntityStore(
             entities={"country/USA": _make_entity("country/USA", "United States")},
             names={"united states": ["country/USA"]},
@@ -194,7 +194,7 @@ class TestDidYouMeanCandidatePopulation:
             ),
         )
 
-        finalized = runner._finalize_result(
+        finalized = runner._enricher.finalize_result(
             result=_stub_no_match(),
             final_candidates=None,
             context=ResolutionContext(),

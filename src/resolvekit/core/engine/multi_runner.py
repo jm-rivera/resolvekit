@@ -88,40 +88,6 @@ def _may_reuse_code(result: ResolutionResult) -> bool:
     return result.match_tier in _LITERAL_TIERS and not result.is_spelling_correction
 
 
-def _ranked_pack_result(
-    runner: PipelineRunner,
-    query: Query,
-    context: ResolutionContext,
-    *,
-    pack_id: str,
-    allowed: frozenset[str] | None,
-    trace_sink: TraceSink,
-    deadline: float | None,
-) -> PipelineResult:
-    """Rank one pack, keeping to the public signature when a subclass overrides it."""
-    if type(runner).resolve_detailed is PipelineRunner.resolve_detailed:
-        return runner.resolve_detailed(
-            query,
-            context,
-            trace_sink=trace_sink,
-            deadline=deadline,
-            _ranked=True,
-            _allowed=allowed,
-        )
-    details = runner.resolve_detailed(
-        query, context, trace_sink=trace_sink, deadline=deadline
-    )
-    candidates = [
-        candidate
-        for candidate in details.candidates or ()
-        if allowed is None or candidate.entity_id in allowed
-    ]
-    for candidate in candidates:
-        if candidate._origin_pack_id is None:
-            candidate._set_origin_pack_id(pack_id)
-    return PipelineResult(result=details.result, candidates=candidates)
-
-
 class MultiPackRunner:
     """Orchestrates multi-domain resolution.
 
@@ -552,14 +518,13 @@ class MultiPackRunner:
                         allowed = frozenset(store.entity_types_by_id(ids))
                         if not allowed:
                             continue
-                    run_result = _ranked_pack_result(
-                        runner,
+                    run_result = runner.resolve_detailed(
                         pack_query,
                         context,
-                        pack_id=pack_id,
-                        allowed=allowed,
                         trace_sink=trace,
                         deadline=deadline,
+                        _ranked=True,
+                        _allowed=allowed,
                     )
                 else:
                     run_result = runner.resolve_detailed(

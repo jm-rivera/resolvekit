@@ -53,7 +53,6 @@ from resolvekit.core.model import (
     MatchTier,
     Query,
     ReasonCode,
-    RefinementHint,
     ResolutionContext,
     ResolutionResult,
     ResolutionStatus,
@@ -800,7 +799,7 @@ class PipelineRunner:
                     result = result.model_copy()
                     result._pack_failures = ((self._pack_id or "unknown", failures),)
                 return PipelineResult(result=result, candidates=final_candidates)
-            enriched_result = self._finalize_result(
+            enriched_result = self._enricher.finalize_result(
                 result=result,
                 final_candidates=final_candidates,
                 context=context,
@@ -1019,48 +1018,3 @@ class PipelineRunner:
             )
         finally:
             retrieval_failures.reset(token)
-
-    def _finalize_result(
-        self,
-        result: ResolutionResult,
-        final_candidates: list[Candidate] | None,
-        context: ResolutionContext,
-        query: Query | None = None,
-        *,
-        retain_eligible: Callable[[list[str]], list[str]] | None = None,
-    ) -> ResolutionResult:
-        """Attach user-facing metadata to a pipeline result.
-
-        Delegates to ``ResultEnricher.finalize_result``, passing
-        ``self._derive_refinement_hints`` so subclass overrides (e.g. spy runners in
-        tests) are still honoured.
-        """
-        return self._enricher.finalize_result(
-            result=result,
-            final_candidates=final_candidates,
-            context=context,
-            query=query,
-            derive_hints_fn=self._derive_refinement_hints,
-            retain_eligible=retain_eligible,
-        )
-
-    def _derive_refinement_hints(
-        self,
-        result: ResolutionResult,
-        close_candidates: list[Candidate],
-        entities: dict[str, EntityRecord],
-        context: ResolutionContext,
-        query: Query | None = None,
-    ) -> list[RefinementHint]:
-        """Suggest which ResolutionContext fields would best improve the next attempt.
-
-        Delegates to ``ResultEnricher._derive_refinement_hints``.  Kept on
-        ``PipelineRunner`` so subclass overrides continue to intercept hint derivation.
-        """
-        return self._enricher._derive_refinement_hints(
-            result=result,
-            close_candidates=close_candidates,
-            entities=entities,
-            context=context,
-            query=query,
-        )

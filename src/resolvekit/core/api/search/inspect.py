@@ -111,7 +111,7 @@ def _run_inspection(
     fuzzy_candidates: list[InspectMatch] = []
     pipeline_result = runner.resolve_detailed(query, context)
     if isinstance(pipeline_result, PipelineResult):
-        # Reuse the enrichment _finalize_result already did on result.candidates
+        # The pipeline has already enriched result.candidates
         # (canonical_name / entity_type / pack_id) — no per-candidate re-fetch.
         for summary in pipeline_result.result.candidates[:5]:
             fuzzy_candidates.append(
