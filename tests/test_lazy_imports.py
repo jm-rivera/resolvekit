@@ -86,12 +86,60 @@ def test_submodules_need_no_import_statement() -> None:
 @pytest.mark.parametrize("package", LAZY_PACKAGES)
 def test_every_lazy_name_resolves(package: str) -> None:
     module = importlib.import_module(package)
+    assert module.__all__
     names = [name for name in dir(module) if not name.startswith("__")]
-    assert set(getattr(module, "__all__", ())) <= set(dir(module))
+    assert set(module.__all__) <= set(dir(module))
     for name in names:
         assert getattr(module, name) is not None
     with pytest.raises(AttributeError, match="has no attribute 'missing'"):
         module.missing  # noqa: B018 - the access is what raises
+
+
+def test_threads_can_use_different_names_first() -> None:
+    # A pause before each import lets the threads meet inside the import cycles.
+    assert (
+        _run(
+            """
+import sys, threading, time
+import resolvekit as rk
+
+class Pause:
+    def find_spec(self, name, path=None, target=None):
+        if name.startswith("resolvekit"):
+            time.sleep(0.002)
+
+sys.meta_path.insert(0, Pause())
+uses = [
+    lambda: rk.Crosswalk,
+    lambda: rk.ParseResult,
+    lambda: rk.ResolutionContext,
+    lambda: rk.AmbiguousResolutionError,
+    lambda: rk.Snapshot,
+    lambda: rk.catalogues,
+    lambda: rk.configure(default_to=["iso3"]),
+    lambda: rk.resolve_id("France"),
+    lambda: rk.modules(),
+]
+start = threading.Barrier(len(uses))
+errors = []
+
+def run(use):
+    start.wait()
+    try:
+        use()
+    except Exception as error:
+        errors.append(repr(error))
+
+threads = [threading.Thread(target=run, args=[use]) for use in uses]
+for thread in threads:
+    thread.start()
+for thread in threads:
+    thread.join()
+print(errors)
+"""
+        )
+        == "[]"
+    )
 
 
 def test_lazy_exports_are_the_defining_objects() -> None:

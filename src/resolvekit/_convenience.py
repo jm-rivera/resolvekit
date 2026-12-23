@@ -17,6 +17,7 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
+from resolvekit._lazy import load_core
 from resolvekit.core.config import _UNSET as _CONFIG_UNSET
 
 if TYPE_CHECKING:
@@ -175,6 +176,7 @@ def configure(
             code system.  Unknown code systems with no singleton defer to the
             next resolver build (first resolve call).
     """
+    load_core()
     from resolvekit.core.api.output_spec import _validate_grammar_only
     from resolvekit.core.config import configure as _configure_core
 
@@ -315,6 +317,7 @@ def resolve(
         or entity record, or ``None`` on a miss. A configured output returns
         a string or ``None``.
     """
+    load_core()
     from resolvekit.core.api.output_spec import UNSET
 
     effective_to = UNSET if to is ... else to
@@ -450,6 +453,7 @@ def bulk(
         :class:`~resolvekit.core.model.bulk_result.BulkResult` or native
         series/list when a pivot spec is active.
     """
+    load_core()
     from resolvekit.core.api.output_spec import UNSET
 
     effective_to = UNSET if to is ... else to
@@ -503,6 +507,7 @@ def snap(
         default spec is set, or pivoted via ``to``), or ``None`` when no
         candidate is accepted.
     """
+    load_core()
     from resolvekit.core.api.output_spec import UNSET
 
     effective_to = UNSET if to is ... else to
@@ -558,6 +563,7 @@ def modules() -> list[ModuleInfo]:
         List of :class:`~resolvekit.core.api.modules.ModuleInfo`, sorted by
         ``module_id``.
     """
+    load_core()
     from resolvekit.core.api.modules import modules as _modules
 
     return _modules()
@@ -573,6 +579,7 @@ def download(target: str, *, force: bool = False) -> dict[str, Path]:
     Returns:
         Dict of module_id -> cache_path for downloaded modules
     """
+    load_core()
     from resolvekit.core.download_api import download as _download
 
     return _download(target, force=force)
@@ -587,6 +594,7 @@ def download_all(*, force: bool = False) -> dict[str, Path]:
     Returns:
         Dict of module_id -> cache_path for downloaded modules
     """
+    load_core()
     from resolvekit.core.download_api import download_all as _download_all
 
     return _download_all(force=force)
@@ -598,6 +606,7 @@ def clear_cache(target: str | None = None) -> None:
     Args:
         target: Module ID to clear, or None to clear all.
     """
+    load_core()
     from resolvekit.core.download_api import clear_cache as _clear_cache
 
     _clear_cache(target)

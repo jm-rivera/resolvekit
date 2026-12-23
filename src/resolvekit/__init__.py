@@ -34,6 +34,7 @@ import pkgutil
 from typing import TYPE_CHECKING
 
 from resolvekit._lazy import lazy_exports as _lazy_exports
+from resolvekit._lazy import load_core as _load_core
 
 __path__ = pkgutil.extend_path(__path__, __name__)
 
@@ -143,6 +144,7 @@ else:
             "resolvekit.core.util.sentinel": ["SentinelBlocklist"],
         },
         submodules=["capabilities", "catalogues", "core", "shared", "specs"],
+        before=_load_core,
     )
 
 # ``default``, ``download_all``, ``clear_cache``, and ``reset`` are importable
