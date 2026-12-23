@@ -170,8 +170,8 @@ providers. The sources are in the comments of the YAML file. On 22 December
   successor.
 - The recipient wording "Latin America & Caribbean Regional" for code 498.
 
-On 23 December 2026 it added the names USAID, US AID and the two full forms of the
-U.S. Agency for International Development.
+On 23 December 2026 it added the name USAID and the two full forms of the U.S.
+Agency for International Development.
 
 It adds rows only, apart from the closing date, and a second run changes nothing.
 

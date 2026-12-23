@@ -168,15 +168,22 @@ def corrects_to_abbreviation(text_norm: str, corrected: str) -> bool:
     """Tell whether correcting *text_norm* gives the letters of an abbreviation.
 
     A leading "the", periods and spaces do not count, so "theu.s.a" may still
-    become "the u.s.a.".
+    become "the u.s.a.". Neither does a query that already ends with the
+    abbreviation, as "teh usa" does.
     """
     letters = corrected.removeprefix("the ").replace(".", "").replace(" ", "")
-    query = text_norm.replace(".", "").replace(" ", "")
+    query = text_norm.replace(".", "")
     return (
         len(letters) <= ABBREVIATION_MAX_LENGTH
-        and query not in (letters, f"the{letters}")
+        and query.replace(" ", "") not in (letters, f"the{letters}")
+        and query.split()[-1:] != [letters]
         and all(char < _FIRST_UNCHECKED_CHAR for char in letters)
     )
+
+
+def is_scoped(ctx: GenerationContext) -> bool:
+    """Tell whether the caller gave the entity types or the candidates."""
+    return bool(ctx.context.entity_types) or ctx.allowed_entity_ids is not None
 
 
 def max_correction_distance(text: str, limit: int) -> int:
@@ -770,6 +777,7 @@ class SymSpellSource(CandidateSource):
                 else None,
                 exhaustive=ctx.allowed_entity_ids is not None,
                 mark_incomplete=ctx.mark_incomplete,
+                scoped=is_scoped(ctx),
             )
         else:
             evidence = self._generate_fallback(text_norm, ctx.store, ctx.budget)
@@ -792,14 +800,19 @@ class SymSpellSource(CandidateSource):
 
         return evidence
 
-    def _owners(self, text_norm: str, corrected: str, store: EntityStore) -> list[str]:
+    def _owners(
+        self, text_norm: str, corrected: str, store: EntityStore, *, scoped: bool
+    ) -> list[str]:
         """Return the entities that correcting *text_norm* to *corrected* may find.
 
         An abbreviation finds an entity only when the query is the start of one of
-        its names, as "swed" is for Sweden.
+        its names, as "swed" is for Sweden. With *scoped*, the caller has given the
+        entity types or the candidates, and one edit is accepted too.
         """
         entity_ids = store.lookup_name_exact(corrected, name_kinds=self._name_kinds)
         if not entity_ids or not corrects_to_abbreviation(text_norm, corrected):
+            return entity_ids
+        if scoped and OSA.distance(text_norm, corrected) <= 1:
             return entity_ids
         entities = store.bulk_get_entities(entity_ids)
         return [
@@ -851,6 +864,7 @@ class SymSpellSource(CandidateSource):
         entity_types: frozenset[str] | None = None,
         retain_eligible: Callable[[list[str]], list[str]] | None = None,
         mark_incomplete: Callable[[], None] | None = None,
+        scoped: bool = False,
     ) -> tuple[list[CandidateEvidence], int]:
         """Convert SymSpell suggestions into candidate evidence.
 
@@ -877,7 +891,7 @@ class SymSpellSource(CandidateSource):
                 continue
             if edit_distance > max_correction_distance(text_norm, self._max_edit):
                 continue
-            entity_ids = self._owners(text_norm, corrected, store)
+            entity_ids = self._owners(text_norm, corrected, store, scoped=scoped)
             # Only owners inside the caller's scope consume the budget.
             if retain_eligible is not None:
                 entity_ids = retain_eligible(entity_ids)
@@ -925,6 +939,7 @@ class SymSpellSource(CandidateSource):
         retain_eligible: Callable[[list[str]], list[str]] | None = None,
         exhaustive: bool = False,
         mark_incomplete: Callable[[], None] | None = None,
+        scoped: bool = False,
     ) -> list[CandidateEvidence]:
         """Generate candidates using SymSpell typo correction."""
         try:
@@ -960,6 +975,7 @@ class SymSpellSource(CandidateSource):
                 entity_types=entity_types,
                 retain_eligible=retain_eligible,
                 mark_incomplete=mark_incomplete,
+                scoped=scoped,
             )
 
             # CLOSEST returns only the nearest distance tier. When the type
@@ -986,6 +1002,7 @@ class SymSpellSource(CandidateSource):
                     entity_types=entity_types,
                     retain_eligible=retain_eligible,
                     mark_incomplete=mark_incomplete,
+                    scoped=scoped,
                 )
 
             # Fallback: for multi-word queries where lookup() found nothing,
@@ -1009,6 +1026,7 @@ class SymSpellSource(CandidateSource):
                             entity_types=entity_types,
                             retain_eligible=retain_eligible,
                             mark_incomplete=mark_incomplete,
+                            scoped=scoped,
                         )
                         evidence.extend(compound_ev)
                     except Exception as e:

@@ -2,6 +2,7 @@
 
 from typing import override
 
+from resolvekit.core.model import EntityRecord
 from resolvekit.core.store import EntityStore
 from resolvekit.shared.sources import SymSpellSource
 
@@ -38,18 +39,27 @@ class OrgSymSpellSource(SymSpellSource):
         )
 
     @override
-    def _owners(self, text_norm: str, corrected: str, store: EntityStore) -> list[str]:
+    def _owners(
+        self, text_norm: str, corrected: str, store: EntityStore, *, scoped: bool
+    ) -> list[str]:
         """Leave out the entities that have *corrected* only as an acronym."""
-        entity_ids = super()._owners(text_norm, corrected, store)
+        entity_ids = super()._owners(text_norm, corrected, store, scoped=scoped)
         if len(corrected) > _ACRONYM_MAX_LENGTH or not entity_ids:
             return entity_ids
         entities = store.bulk_get_entities(entity_ids)
         return [
             eid
             for eid in entity_ids
-            if eid in entities
-            and any(
-                name.value_norm == corrected and not name.value.isupper()
-                for name in entities[eid].names
-            )
+            if eid in entities and not _is_acronym_of(corrected, entities[eid])
         ]
+
+
+def _is_acronym_of(name_norm: str, entity: EntityRecord) -> bool:
+    """Tell whether *name_norm* is in capitals and *entity* has a longer name too.
+
+    "UNDP" is. "VALEO" is the only name of the company, so it is not.
+    """
+    spellings = [name for name in entity.names if name.value_norm == name_norm]
+    return all(name.value.isupper() for name in spellings) and any(
+        len(name.value_norm) > len(name_norm) for name in entity.names
+    )

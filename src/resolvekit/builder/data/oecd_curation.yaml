@@ -72,8 +72,7 @@ agencies:
     # The OECD lists the agency as "Agency for International Development" (AID).
     # https://www.usaid.gov
     names:
-      - {value: USAID, kind: acronym}
-      - {value: US AID, kind: alias}
+      - {value: USAID, kind: alias}
       - {value: U.S. Agency for International Development, kind: alias}
       - {value: United States Agency for International Development, kind: alias}
   "USA:22":
