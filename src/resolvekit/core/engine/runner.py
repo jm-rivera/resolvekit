@@ -30,7 +30,6 @@ from resolvekit.core.engine.interfaces import (
 )
 from resolvekit.core.engine.tier_utils import (
     DEFAULT_BUDGET,
-    DEFAULT_TOP_K_RESULTS,
     build_candidate_summary,
     derive_candidate_match_tier,
     is_literal_exact,
@@ -994,10 +993,10 @@ class PipelineRunner:
     ) -> ResolutionResult:
         """Decide on scored candidates, without accepting a weak correction.
 
-        A weak correction still counts as a rival, so rejecting it never makes
-        another candidate the match. The result is no match when a weak correction
-        wins, or when a tie is left with fewer than two other candidates. Every
-        candidate stays listed then.
+        A weak correction still counts as a rival. The result is no match when it
+        wins, or when it ties only with other weak ones, and it stays the first
+        candidate. The result is ambiguous when it ties with another candidate,
+        which is then listed before it.
 
         Args:
             query: The query, normalized for this pack.
@@ -1014,29 +1013,55 @@ class PipelineRunner:
             return result
 
         typed = query.normalized.normalized
-        weak = {c.entity_id for c in candidates if is_weak_correction(typed, c)}
+        weak = {
+            c.entity_id
+            for c in candidates
+            if is_weak_correction(typed, c)
+            and not self._starts_a_name(typed, c.entity_id)
+        }
         if not weak or (result.is_resolved and result.entity_id not in weak):
             return result
 
-        others = [c for c in candidates if c.entity_id not in weak]
-        if result.is_ambiguous and others:
-            tie = self._verdict(query, context, others, trace, truncated=truncated)
-            if tie.is_ambiguous:
-                return tie
+        if result.is_ambiguous:
+            # Leave out the other weak corrections to see what the leader ties with.
+            leader = candidates[0]
+            rivals = [c for c in candidates if c is leader or c.entity_id not in weak]
+            tie = self._verdict(
+                query, context, rivals, NullTraceSink(), truncated=truncated
+            )
+            if tie.entity_id not in weak:
+                listed = sorted(result.candidates, key=lambda c: c.entity_id in weak)
+                result = result.model_copy(update={"candidates": tuple(listed)})
+                result._rejected_ids = frozenset(weak)
+                return result
 
         emit_decision(
             trace,
             ResolutionStatus.NO_MATCH,
             reason=ReasonCode.WEAK_SPELLING_CORRECTION,
         )
-        return ResolutionResult(
-            status=ResolutionStatus.NO_MATCH,
-            confidence=candidates[0].scores.calibrated_score,
-            candidates=tuple(
-                build_candidate_summary(c) for c in candidates[:DEFAULT_TOP_K_RESULTS]
-            ),
-            reasons=(ReasonCode.WEAK_SPELLING_CORRECTION,),
-            refinement_hints=(RefinementHint.DID_YOU_MEAN,),
+        rejected = result.model_copy(
+            update={
+                "status": ResolutionStatus.NO_MATCH,
+                "entity_id": None,
+                "confidence": candidates[0].scores.calibrated_score,
+                "reasons": (ReasonCode.WEAK_SPELLING_CORRECTION,),
+                "refinement_hints": (RefinementHint.DID_YOU_MEAN,),
+            }
+        )
+        rejected._rejected_ids = frozenset(weak)
+        return rejected
+
+    def _starts_a_name(self, typed: str, entity_id: str) -> bool:
+        """Tell whether *typed* is the start of a name of the entity.
+
+        "swed" finds Sweden through its alias "swe", which hides that the text
+        only lacks letters of "sweden".
+        """
+        entity = self._require_store().get_entity(entity_id)
+        folded = fold_for_match(typed)
+        return entity is not None and any(
+            fold_for_match(name.value_norm).startswith(folded) for name in entity.names
         )
 
     def _verdict(

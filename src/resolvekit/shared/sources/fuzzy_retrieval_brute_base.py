@@ -36,7 +36,11 @@ from resolvekit.core.engine.suggest_rank import (
     collect_fuzzy_names,
     fuzzy_candidates,
 )
-from resolvekit.core.engine.tier_utils import SPELLING_EDITS_SIGNAL, one_entity_named
+from resolvekit.core.engine.tier_utils import (
+    SPELLING_EDITS_SIGNAL,
+    one_entity_named,
+    without_accents,
+)
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
     CandidateEvidence,
@@ -139,8 +143,9 @@ def _wrong_letters(text: str, name: str) -> int:
 
     *text* may be the whole name, some of its words, or the name among other
     words. The count is for the reading that needs the fewest changes, and is zero
-    when every word is spelt as in the name.
+    when every word is spelt as in the name. Accents do not count.
     """
+    text, name = without_accents(text), without_accents(name)
     typed, named = text.split(), name.split()
     return min(
         OSA.distance(text, name),

@@ -6,8 +6,11 @@ decision policy (to build candidate summaries), and by the pipeline runner
 importing the full runner module.
 """
 
+import unicodedata
 from collections.abc import Mapping, Sequence
 from typing import NamedTuple
+
+from rapidfuzz.distance import OSA
 
 from resolvekit.core.model import (
     Candidate,
@@ -183,6 +186,18 @@ def only_lacks_letters(text: str, name: str) -> bool:
     return all(char in rest for char in text)
 
 
+# Combining class of the lowest accent. Vowel signs and other marks that are part
+# of the spelling, as in Hindi and Arabic, are in lower classes.
+_LOWEST_ACCENT_CLASS = 200
+
+
+def without_accents(text: str) -> str:
+    """Return *text* casefolded and without accents, for counting wrong letters."""
+    decomposed = unicodedata.normalize("NFD", text.casefold())
+    kept = (c for c in decomposed if unicodedata.combining(c) < _LOWEST_ACCENT_CLASS)
+    return unicodedata.normalize("NFC", "".join(kept))
+
+
 # Fewest letters of typed text in which one and two wrong letters are accepted.
 _ONE_EDIT_LETTERS = 5
 _TWO_EDIT_LETTERS = 9
@@ -192,22 +207,29 @@ def is_weak_correction(typed: str, candidate: Candidate) -> bool:
     """Return whether *candidate* corrects more letters than *typed* allows.
 
     One wrong letter is accepted in a text of five letters or more, and two in a
-    text of nine or more. Swapping two neighbouring letters counts as one. The
-    length is the number of letters in the whole of *typed*, the normalized query.
-    Spaces, digits and punctuation do not count.
+    text of nine or more. Swapping two neighbouring letters counts as one, and a
+    missing or extra accent as none. The length is the number of letters and
+    combining marks in the whole of *typed*, the normalized query. Spaces, digits
+    and punctuation do not count.
 
-    A correction is never weak when *typed* only lacks letters of the corrected
-    text, as "swed" does for "sweden".
+    A correction is never weak when *typed* only lacks letters of a corrected
+    text, as "taiw" does for "taiwan".
     """
-    correction = spelling_correction(candidate)
-    if correction is None:
+    if not is_spelling_correction(candidate):
         return False
-    folded = fold_for_match(typed)
-    if any(only_lacks_letters(folded, fold_for_match(t)) for t in correction.texts):
-        return False
-    letters = sum(map(str.isalpha, typed))
+    letters = sum(unicodedata.category(char)[0] in "LM" for char in typed)
     allowed = (letters >= _ONE_EDIT_LETTERS) + (letters >= _TWO_EDIT_LETTERS)
-    return correction.edits > allowed
+    folded, unaccented = fold_for_match(typed), without_accents(typed)
+    for evidence in candidate.sources:
+        if edits := _wrong_letters(evidence):
+            text = evidence.matched_value or ""
+            if (
+                edits <= allowed
+                or only_lacks_letters(folded, fold_for_match(text))
+                or OSA.distance(unaccented, without_accents(text)) <= allowed
+            ):
+                return False
+    return True
 
 
 def candidate_reported_tier(candidate: Candidate) -> MatchTier:
@@ -294,4 +316,5 @@ __all__ = [
     "reported_tier",
     "spelling_correction",
     "truncation_blocks_decision",
+    "without_accents",
 ]

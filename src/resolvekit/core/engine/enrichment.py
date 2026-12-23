@@ -328,7 +328,11 @@ class ResultEnricher:
             if has_specific and has_aggregating:
                 enriched = sorted(
                     enriched,
-                    key=lambda c: (-round(c.confidence or 0.0, 3), ranks[c.entity_id]),
+                    key=lambda c: (
+                        c.entity_id in result._rejected_ids,
+                        -round(c.confidence or 0.0, 3),
+                        ranks[c.entity_id],
+                    ),
                 )
 
         return result.model_copy(update={"candidates": tuple(enriched)})

@@ -78,6 +78,8 @@ def test_usaid_is_not_a_country_without_organizations() -> None:
     ("query", "expected"),
     [
         ("Mexco", "country/MEX"),
+        ("Swed", "country/SWE"),
+        ("Ugan", "country/UGA"),
         ("Taiw", "country/TWN"),
         ("Grmny", "country/DEU"),
         ("Brzl", "country/BRA"),
