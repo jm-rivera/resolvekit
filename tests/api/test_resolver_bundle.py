@@ -1,6 +1,5 @@
 """Portable catalogue integrity and replay through the public API."""
 
-import errno
 import hashlib
 import json
 import os
@@ -199,21 +198,9 @@ def test_integer_timeout_survives_a_bundle(tmp_path):
         assert replay.fingerprint() == snapshot.id
 
 
-@pytest.mark.skipif(os.name == "nt", reason="Windows renames exclusively")
-def test_publish_without_an_exclusive_rename(tmp_path, monkeypatch):
-    from types import SimpleNamespace
-
+def test_publish_keeps_an_existing_bundle(tmp_path):
     from resolvekit.core.catalogue import bundle
 
-    def unsupported(*_):
-        bundle.ctypes.set_errno(errno.EINVAL)
-        return -1
-
-    monkeypatch.setattr(
-        bundle.ctypes,
-        "CDLL",
-        lambda *_, **__: SimpleNamespace(renamex_np=unsupported, renameat2=unsupported),
-    )
     first, second, target = (tmp_path / name for name in ("a", "b", "target"))
     for source in (first, second):
         source.mkdir()
@@ -222,3 +209,22 @@ def test_publish_without_an_exclusive_rename(tmp_path, monkeypatch):
     with pytest.raises(FileExistsError):
         bundle._publish(second, target)
     assert (target / "file").read_text() == "a"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows renames exclusively")
+def test_publish_keeps_files_written_after_the_name_is_reserved(tmp_path, monkeypatch):
+    from resolvekit.core.catalogue import bundle
+
+    source, target = tmp_path / "source", tmp_path / "target"
+    source.mkdir()
+    rename = os.rename
+
+    def write_first(old, new):
+        (target / "file").write_text("other")
+        rename(old, new)
+
+    monkeypatch.setattr(bundle.os, "rename", write_first)
+    with pytest.raises(OSError):
+        bundle._publish(source, target)
+    assert (target / "file").read_text() == "other"
+    assert source.is_dir()
