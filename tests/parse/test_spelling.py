@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Iterator
 from importlib import resources
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
 import resolvekit as rk
 from resolvekit.core.model.query import ResolutionContext
-from resolvekit.core.parse import spelling
+from resolvekit.core.parse import engine, spelling
 from resolvekit.core.parse.result import ParsedEntity, ParseResult
 from resolvekit.core.registry.parsing import parse_policy_for
 
@@ -220,9 +223,25 @@ def test_index_is_shared_and_released_on_close() -> None:
     assert len(spelling._INDEX_CACHE) == before
 
 
-def test_timeout_keeps_what_was_found(resolver: rk.Resolver) -> None:
-    result = resolver.parse("Germny", correct_spelling=True, timeout=1e-9)
+def test_timeout_keeps_what_was_found(
+    resolver: rk.Resolver, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The budget runs out after the exact mentions, while the index is built."""
+    late = 0.0
+    build = spelling.build_or_get_index
+
+    def slow_build(**kwargs: Any) -> spelling.SpellingIndex:
+        nonlocal late
+        late = 3600.0
+        return build(**kwargs)
+
+    monkeypatch.setattr(spelling, "build_or_get_index", slow_build)
+    monkeypatch.setattr(
+        engine, "time", SimpleNamespace(monotonic=lambda: time.monotonic() + late)
+    )
+    result = resolver.parse("Kenya and Germny", correct_spelling=True, timeout=60)
     assert result.timed_out
+    assert links(result) == [("Kenya", "country/KEN", False)]
 
 
 @pytest.mark.parametrize(
