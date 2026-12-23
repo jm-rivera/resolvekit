@@ -533,6 +533,10 @@ class PipelineRunner:
                     choices = [row[0] for row in loaded]
                     names = loaded
                 reads += 1
+                # The index is still partly built while queries use it, and a scan is
+                # the safer way to meet a deadline.
+                if deadline is not None:
+                    return names, choices, None
                 # A larger pool takes seconds to index, which one query would wait for.
                 if (
                     index is None

@@ -106,9 +106,12 @@ class NameGap:
     ) -> Any:
         """Compare the names of *store* with the words, if that is worth it now."""
         path = None
-        if _is_large(indexes):
-            self._compound_lookups += 1
-            if deadline is not None or self._compound_lookups <= _CHECK_AFTER_COMPOUNDS:
+        large = _is_large(indexes)
+        self._compound_lookups += large
+        if deadline is not None:
+            return _UNKNOWN
+        if large:
+            if self._compound_lookups <= _CHECK_AFTER_COMPOUNDS:
                 return _UNKNOWN
             # Other threads need not read the names too.
             self._compound_lookups = 0

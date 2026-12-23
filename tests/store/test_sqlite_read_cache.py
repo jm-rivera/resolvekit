@@ -229,6 +229,7 @@ def test_closed_store_does_not_answer_from_its_caches(database: Path) -> None:
     store = _open(database)
     reads = (
         lambda: store.bulk_get_entities(["a"]),
+        lambda: store.get_entity("a"),
         lambda: store.lookup_name_exact("shared"),
         lambda: store.lookup_code("iso2", "xx"),
         lambda: store.lookup_code_any("xx"),
@@ -315,6 +316,7 @@ def _search_texts(store: SQLiteEntityStore) -> list[str]:
             f"zzqx {name}",
             f"zzqx & {words[-1]}",
             f"({name}) -",
+            f"{name[: rng.randint(1, len(name))]} ...",
         ]
     return texts
 

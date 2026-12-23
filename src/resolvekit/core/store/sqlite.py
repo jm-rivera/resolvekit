@@ -557,6 +557,7 @@ class SQLiteEntityStore(EntityStore):
                     yield row[0], row[1], row[2], row[3]
 
     def get_entity(self, entity_id: str) -> EntityRecord | None:
+        self._require_open()
         slot = self._entity_slot(entity_id)
         if not slot:
             slot.append(self._read_entities([entity_id]).get(entity_id))
@@ -761,16 +762,14 @@ class SQLiteEntityStore(EntityStore):
         can hold the phrase unless it holds each word, so one check covers both
         searches. FTS5 finds nothing for a word without a token, such as "&",
         while the phrase skips it. An ASCII letter or digit always makes a token.
-        *prefix* lets the last word be the start of a longer one.
+        *prefix* lets the last word that makes a token be the start of a longer one.
         """
         words = query_norm.split()
         searchable = [word for word in words if _ASCII_ALNUM.search(word)]
         # Text that FTS5 cannot parse is not printable. Its search must run, and
         # report the failure.
         if self._rows_are_fixed and query_norm.isprintable():
-            complete = searchable
-            if prefix and searchable and searchable[-1] is words[-1]:
-                complete = searchable[:-1]
+            complete = searchable[:-1] if prefix else searchable
             if not all(self._holds_word(conn, word) for word in complete):
                 return False
             if len(words) == len(complete) == 1:

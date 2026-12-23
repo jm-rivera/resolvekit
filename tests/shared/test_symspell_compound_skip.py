@@ -1,6 +1,7 @@
 """lookup_compound is skipped only when it cannot find a stored name."""
 
 import gc
+import time
 import weakref
 from collections.abc import Iterator
 from itertools import product
@@ -97,6 +98,13 @@ def test_covered_store_skips_compound_with_the_same_evidence(
     _unskipped(monkeypatch)
     assert [_found(source, query, store) for query in queries] == skipped
     assert compounds == queries
+
+
+def test_a_query_with_a_deadline_does_not_read_the_names(source) -> None:
+    store = _ListedStore(*WORDS)
+    assert _may_find(source, "unknown place", store, deadline=time.monotonic() + 60)
+    assert store.scans == 0
+    assert not _may_find(source, "unknown place", store)
 
 
 def test_compound_runs_only_near_a_name_missing_from_the_dictionary(

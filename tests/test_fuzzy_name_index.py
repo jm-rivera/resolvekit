@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -165,6 +166,8 @@ def test_the_index_is_built_only_after_several_suggestions(monkeypatch):
     with Resolver.auto(warm=False) as resolver:
         read = resolver._runner._runners["geo"]._suggest_names_cache(None, True)
         assert [read(None)[-1] is not None for _ in range(4)] == [0, 0, 1, 1]
+        # The scan gives the same names and has no one-off work to delay a query.
+        assert read(time.monotonic() + 60)[-1] is None
 
     monkeypatch.setattr(suggest_rank, "FUZZY_AUTO_MAX_NAMES", 5)
     with Resolver.auto(warm=False) as resolver:
