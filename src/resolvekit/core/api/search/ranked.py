@@ -166,7 +166,7 @@ def _enrich_summary(
     pack_id: str | None,
     record: _HitRecord | None,
 ) -> CandidateSummary:
-    enriched = summary.model_copy(
+    return summary.model_copy(
         update={
             "canonical_name": record.entity.canonical_name if record else None,
             "entity_type": record.entity.entity_type if record else None,
@@ -175,7 +175,3 @@ def _enrich_summary(
             "parent_country": record.parent_country if record else None,
         }
     )
-    # Copying drops state held outside the model's fields.
-    if summary._is_spelling_correction:
-        enriched._mark_spelling_correction()
-    return enriched

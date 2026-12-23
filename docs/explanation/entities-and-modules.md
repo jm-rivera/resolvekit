@@ -169,6 +169,19 @@ rk.resolve_id("United States")  # routes to geo.countries -> "country/USA"
 rk.resolve_id("Republic of Korea")  # -> "country/KOR"
 ```
 
+The router also includes any domain that holds the query as an exact name, so an
+organization is found even when its name reads like a place:
+
+```python
+rk.resolve_id("Bank of Thailand")  # -> "org/oecd:agency:THA:22"
+```
+
+Lowercase and title-case text of up to three letters, such as "in" or "Aus",
+adds a domain this way only when the name comes from your own data.
+
+Some donors report aid under the name of the country itself. `"Russia"` resolves
+to the country, and the agency follows it in `candidates`.
+
 To load only a subset of modules, use `Resolver.from_modules()`:
 
 ```python

@@ -172,6 +172,7 @@ def catalog_entries() -> tuple[ModuleCatalogEntry, ...]:
         #   dc/s/StatisticsSweden                → already an OECD-DAC org.government_organization
         #   c/s/1 + dc/s/WorldHealthOrganization → WHO (two Source rows; WHO is a geo entity)
         #   .../Oecd, .../BankFor...Bis          → OECD/BIS already exist as geo entities
+        #   dc/s/UnitedNationsUn, c/s/2          → groups/UN and groups/OECD.DAC in geo
         ModuleCatalogEntry(
             module_id="org.data_sources",
             domain="org",
@@ -184,6 +185,8 @@ def catalog_entries() -> tuple[ModuleCatalogEntry, ...]:
                 "dc/s/WorldHealthOrganizationWho",
                 "dc/s/OrganisationForEconomicCo-operationAndDevelopmentOecd",
                 "dc/s/BankForInternationalSettlementsBis",
+                "dc/s/UnitedNationsUn",
+                "c/s/2",
             ),
         ),
     ]

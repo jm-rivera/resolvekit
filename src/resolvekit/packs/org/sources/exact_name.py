@@ -1,6 +1,7 @@
 """Exact name source for org entities."""
 
 from resolvekit.core.engine import CandidateSource
+from resolvekit.core.engine.name_lookup import legacy_name_key
 from resolvekit.core.engine.tier_utils import REASON_TO_MATCH_TIER
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
@@ -9,10 +10,7 @@ from resolvekit.core.model import (
     ReasonCode,
     ResolutionContext,
 )
-from resolvekit.core.util.normalization import TextNormalizer
 from resolvekit.packs.org._donor import agency_donor, context_names_donor
-
-_LEGACY_NORMALIZER = TextNormalizer()
 
 
 def _agency_alias_in_scope(
@@ -57,39 +55,21 @@ class OrgExactNameSource(CandidateSource):
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         text_norm = ctx.text_norm
         _tier = REASON_TO_MATCH_TIER.get(self.reason_code)
-        matches: dict[str, tuple[str, float]] = {}
-        for name_kind, score in [
-            ("canonical", 1.0),
-            ("legal", 0.98),
-            ("short", 0.95),
-        ]:
-            entity_ids = ctx.store.lookup_name_exact(text_norm, name_kinds={name_kind})
-            for eid in ctx.retain_eligible(entity_ids):
-                matches[eid] = (name_kind, score)
-            if matches:
-                break
-
-        alias_key = text_norm
-        aliases = ctx.retain_eligible(
-            ctx.store.lookup_name_exact(alias_key, name_kinds={"alias"})
-        )
-        # Older agency packs stored punctuation in the casefolded key.
+        key = text_norm
+        matches, aliases = self._owners(ctx, key)
+        # Some packs keep punctuation in the stored key ("walmart inc.").
         # Only fall back on a miss so current matches retain precedence.
-        if not aliases and not matches and len(text_norm) > 3:
-            legacy = _LEGACY_NORMALIZER.normalize(ctx.query.raw_text)
-            if legacy != text_norm:
-                alias_key = legacy
-                aliases = ctx.retain_eligible(
-                    ctx.store.lookup_name_exact(alias_key, name_kinds={"alias"})
-                )
+        if not aliases and not matches:
+            legacy = legacy_name_key(ctx.query)
+            if legacy is not None:
+                key = legacy
+                matches, aliases = self._owners(ctx, key)
         user_aliases: set[str] | None = None
         for eid in aliases:
-            if not _agency_alias_in_scope(eid, alias_key, ctx.context):
+            if not _agency_alias_in_scope(eid, key, ctx.context):
                 # The caller's own data may still use the short form.
                 if user_aliases is None:
-                    user_aliases = set(
-                        ctx.store.lookup_user_name_exact(alias_key, {"alias"})
-                    )
+                    user_aliases = set(ctx.store.lookup_user_name_exact(key, {"alias"}))
                 if eid not in user_aliases:
                     continue
             matches.setdefault(eid, ("alias", 0.95))
@@ -101,7 +81,7 @@ class OrgExactNameSource(CandidateSource):
                 raw_score=matches[eid][1],
                 rank=rank,
                 matched_field=f"name.{matches[eid][0]}",
-                matched_value=alias_key if matches[eid][0] == "alias" else text_norm,
+                matched_value=key,
                 match_tier=_tier,
             )
             for rank, eid in enumerate(ctx.limit_exact(list(matches)), start=1)
@@ -115,3 +95,22 @@ class OrgExactNameSource(CandidateSource):
         )
 
         return evidence
+
+    @staticmethod
+    def _owners(
+        ctx: GenerationContext, key: str
+    ) -> tuple[dict[str, tuple[str, float]], list[str]]:
+        """Return the owners of *key* by its best name kind, and its alias owners."""
+        matches: dict[str, tuple[str, float]] = {}
+        for name_kind, score in [
+            ("canonical", 1.0),
+            ("legal", 0.98),
+            ("short", 0.95),
+        ]:
+            entity_ids = ctx.store.lookup_name_exact(key, name_kinds={name_kind})
+            for eid in ctx.retain_eligible(entity_ids):
+                matches[eid] = (name_kind, score)
+            if matches:
+                break
+        aliases = ctx.store.lookup_name_exact(key, name_kinds={"alias"})
+        return matches, ctx.retain_eligible(aliases)

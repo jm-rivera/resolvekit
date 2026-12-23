@@ -6,7 +6,6 @@
 (cpcb)	1
 (crdc)	1
 (cso),	1
-(dac)	1
 (dea)	1
 (dol)	1
 (e-stat)	1
@@ -37,7 +36,6 @@
 (rff)	1
 (uae)	1
 (un	1
-(un)	1
 (university	1
 (usan)	1
 (usda)	1
@@ -57,7 +55,6 @@ and	14
 angeles	1
 arab	1
 assessment	1
-assistance	1
 assistance,	1
 atlas	2
 atmospheric	1
@@ -102,7 +99,7 @@ colombia	1
 colombia dane national administrative department of statistics	1
 commerce	1
 commission	1
-committee	2
+committee	1
 commons	1
 communities	1
 consortium	1
@@ -125,7 +122,7 @@ datameet	1
 denmark	1
 department	10
 department of statistics singapore	1
-development	3
+development	2
 disease	1
 dna	1
 drug	1
@@ -250,7 +247,7 @@ national institute of statistics and economic studies, france	1
 national institution for transforming india	1
 national statistical institute of bulgaria	1
 national statistical institute of poland	1
-nations	3
+nations	2
 ncbi)	1
 new	6
 new york botanical garden (nybg)	1
@@ -259,8 +256,6 @@ new york state department of health	1
 new york university	1
 oceanic	1
 ocha)	1
-oecd	1
-oecd development assistance committee (dac)	1
 of	48
 office	6
 office of civil rights data	1
@@ -372,9 +367,8 @@ uk office for national statistics	1
 union	2
 unique	1
 unique identification authority of india	1
-united	11
+united	10
 united arab emirates (uae) bayanat open data portal	1
-united nations (un)	1
 united nations office for the coordination of humanitarian affairs (un ocha)	1
 united states adopted names (usan) council	1
 united states bureau of transportation statistics	1

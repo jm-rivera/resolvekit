@@ -6,7 +6,7 @@ import time
 from collections.abc import Iterator
 from datetime import date
 from functools import cached_property
-from itertools import islice
+from itertools import islice, zip_longest
 from typing import TYPE_CHECKING, Final, Literal
 
 from resolvekit.core._retrieval_health import record_retrieval_failure
@@ -19,13 +19,15 @@ from resolvekit.core.engine.interfaces import (
     DecisionPolicy,
     PipelineResult,
 )
-from resolvekit.core.engine.router import Router, RoutingDecision
+from resolvekit.core.engine.name_lookup import holds_exact_name
+from resolvekit.core.engine.router import AutoRouter, Router, RoutingDecision
 from resolvekit.core.engine.runner import PipelineRunner
 from resolvekit.core.engine.suggest_rank import SuggestCandidate
 from resolvekit.core.engine.tier_utils import (
     EXACT_TIERS,
     derive_candidate_match_tier,
-    match_tier_rank,
+    is_spelling_correction,
+    match_strength,
     truncation_blocks_decision,
 )
 from resolvekit.core.explain import NullTraceSink, TraceSink
@@ -60,8 +62,20 @@ MAX_CANDIDATES_PER_PACK: Final[int] = 3
 # Maximum total candidates to return in ambiguous cross-pack results
 MAX_AMBIGUOUS_CANDIDATES: Final[int] = 5
 
+# Maximum candidates a result can carry
+MAX_RESULT_CANDIDATES: Final[int] = 10
+
 # Tiers that name an entity by its own code, name or acronym
 _LITERAL_TIERS: Final = EXACT_TIERS | {MatchTier.ACRONYM}
+
+
+def _strength(match: ResolutionResult | CandidateSummary) -> float:
+    return match_strength(match.match_tier, corrected=match.is_spelling_correction)
+
+
+def _is_exact(match: ResolutionResult | CandidateSummary) -> bool:
+    """Whether the query as typed is a code or name of the match."""
+    return match.match_tier in EXACT_TIERS and not match.is_spelling_correction
 
 
 def _may_reuse_code(result: ResolutionResult) -> bool:
@@ -73,7 +87,7 @@ def _may_reuse_code(result: ResolutionResult) -> bool:
         tier = result._incomplete_tier or MatchTier.EXACT_CODE
         if tier in _LITERAL_TIERS:
             return True
-    return result.match_tier in _LITERAL_TIERS
+    return result.match_tier in _LITERAL_TIERS and not result.is_spelling_correction
 
 
 def _ranked_pack_result(
@@ -474,6 +488,13 @@ class MultiPackRunner:
                 elif not context.entity_types:
                     target_packs = sorted(self._runners)
 
+            routed = list(target_packs)
+            named = self._packs_naming(query, context, routed)
+            reason = decision.reason
+            if named:
+                target_packs = sorted([*target_packs, *named])
+                reason = f"{reason}; exact name in {', '.join(named)}"
+
             if tracing:
                 trace.emit(
                     TraceEvent(
@@ -482,7 +503,7 @@ class MultiPackRunner:
                         data={
                             "target_packs": list(target_packs),
                             "confidence": decision.confidence,
-                            "reason": decision.reason,
+                            "reason": reason,
                         },
                     )
                 )
@@ -510,23 +531,10 @@ class MultiPackRunner:
                         )
                     continue
 
-                pack_query = query
-                normalizer = self.pack_normalizers.get(pack_id)
-                if normalizer is not None:
-                    surface = (
-                        query.normalized.normalized
-                        if self._use_prepared_normalization
-                        else query.raw_text
-                    )
-                    try:
-                        normalized = normalizer.normalize_with_original(surface)
-                    except NormalizationError:
-                        continue
-                    if normalized.original != query.raw_text:
-                        normalized = normalized.model_copy(
-                            update={"original": query.raw_text}
-                        )
-                    pack_query = query.model_copy(update={"normalized": normalized})
+                try:
+                    pack_query = self._query_for_pack(pack_id, query)
+                except NormalizationError:
+                    continue
                 matched_key = pack_query.normalized.normalized
                 pack_normalizations.append((pack_id, matched_key))
                 if tracing:
@@ -589,6 +597,16 @@ class MultiPackRunner:
                 result._pack_failures = tuple(failures)
                 return PipelineResult(result=result, candidates=candidates)
 
+            answered = {result.entity_id for result in results.values()}
+            for pack_id in named:
+                result = results.get(pack_id)
+                if (
+                    result is not None
+                    and result._named_after not in answered
+                    and self._stands_in(result, query, context, routed)
+                ):
+                    del results[pack_id]
+
             merged_result, winning_pack_id = self._merge_results(
                 results, trace, context
             )
@@ -615,6 +633,80 @@ class MultiPackRunner:
                 reasons=(ReasonCode.INTERNAL_ERROR,),
             )
             return PipelineResult(result=error_result, candidates=None)
+
+    def _query_for_pack(self, pack_id: str, query: Query) -> Query:
+        """Normalize *query* the way *pack_id* stores its names."""
+        normalizer = self.pack_normalizers.get(pack_id)
+        if normalizer is None:
+            return query
+        surface = (
+            query.normalized.normalized
+            if self._use_prepared_normalization
+            else query.raw_text
+        )
+        normalized = normalizer.normalize_with_original(surface)
+        if normalized.original != query.raw_text:
+            normalized = normalized.model_copy(update={"original": query.raw_text})
+        return query.model_copy(update={"normalized": normalized})
+
+    def _packs_naming(
+        self, query: Query, context: ResolutionContext, routed: list[str]
+    ) -> list[str]:
+        """Return packs the heuristic router skipped that hold *query* as a name.
+
+        ``AutoRouter`` judges the shape of the text, so it can skip the pack that
+        owns the name. A custom router, a requested domain or type and a detected
+        mention are choices the caller made, and stay as they are.
+        """
+        if (
+            type(self._router) is not AutoRouter
+            or query.domains
+            or context.entity_types
+            or isinstance(context, _SpanContext)
+        ):
+            return []
+        named = []
+        for pack_id, store in self._stores.items():
+            if pack_id in routed or pack_id not in self._runners:
+                continue
+            try:
+                if holds_exact_name(store, self._query_for_pack(pack_id, query)):
+                    named.append(pack_id)
+            except NormalizationError:
+                continue
+            except Exception:
+                # Run the pack, so that its pipeline reports the failing store.
+                named.append(pack_id)
+        return named
+
+    def _stands_in(
+        self,
+        result: ResolutionResult,
+        query: Query,
+        context: ResolutionContext,
+        routed: list[str],
+    ) -> bool:
+        """Whether a match only replaces the entity it is named after.
+
+        "Russia" within Russia matches no place, since a country does not contain
+        itself. The routed pack owns the name and the context ruled its entity
+        out, so the agency reported as "Russia" is not what the text means.
+        ``parent_ids`` asks for what belongs to the country, agencies included.
+        """
+        namesake = result._named_after
+        if namesake is None or namesake in (context.parent_ids or ()):
+            return False
+        for pack_id in routed:
+            store = self._stores.get(pack_id)
+            if store is None:
+                continue
+            try:
+                key = self._query_for_pack(pack_id, query).normalized.normalized
+                if namesake in store.lookup_name_exact(key):
+                    return True
+            except Exception:
+                continue  # The pack's own pipeline reported the failing store.
+        return False
 
     # ------------------------------------------------------------------
     # suggest_prefix — autocomplete path (bypasses resolution pipeline)
@@ -876,6 +968,71 @@ class MultiPackRunner:
         if not contenders:
             pack_id = min(code_packs or successful_results)
             return successful_results[pack_id], pack_id
+
+        yielding = [
+            item
+            for item in contenders
+            if any(self._yields_to(item, winner) for _, winner in contenders)
+        ]
+        merged, winner = self._merge_contenders(
+            [item for item in contenders if item not in yielding], context
+        )
+        # Entities that own the name but lost to a resolved match stay visible.
+        beaten = contenders if merged.is_resolved else yielding
+        namesakes = [
+            summary
+            for pack_id, result in beaten
+            if pack_id != winner
+            for summary in self._with_pack(pack_id, result.candidates)
+            if _is_exact(summary)
+        ]
+        if namesakes:
+            merged = merged.model_copy(
+                update={
+                    "candidates": (*merged.candidates, *namesakes)[
+                        :MAX_RESULT_CANDIDATES
+                    ]
+                }
+            )
+        return merged, winner
+
+    def _yields_to(
+        self, item: tuple[str, ResolutionResult], other: ResolutionResult
+    ) -> bool:
+        """Whether a match gives way to *other*, the entity it is named after.
+
+        "Russia" names the country before the agency reported as "Russia". When
+        the other pack corrected the spelling first, the corrected text must name
+        the match too: "Thailande" does, and "DANIDA" read as Denmark does not.
+        """
+        pack_id, result = item
+        if (
+            result._named_after is None
+            or other.entity_id != result._named_after
+            or other.match_tier not in EXACT_TIERS
+        ):
+            return False
+        exact = [s for s in result.candidates if _is_exact(s)]
+        if any(self._has_user_alias_hit(pack_id, s) for s in exact):
+            return False  # The caller gave the agency this name on purpose.
+        if not other.is_spelling_correction:
+            return True
+        owners = {s.entity_id for s in exact}
+        store = self._stores[pack_id]
+        return any(
+            not owners.isdisjoint(store.lookup_name_exact(evidence.matched_value))
+            for summary in other.candidates
+            if summary.entity_id == other.entity_id
+            for evidence in summary.top_evidence
+            if evidence.matched_value is not None
+        )
+
+    def _merge_contenders(
+        self,
+        contenders: list[tuple[str, ResolutionResult]],
+        context: ResolutionContext,
+    ) -> tuple[ResolutionResult, str | None]:
+        """Pick the strongest contender, or report the ones that tie with it."""
         if len(contenders) == 1:
             pack_id, result = contenders[0]
             return result, pack_id
@@ -885,6 +1042,7 @@ class MultiPackRunner:
             and truncation_blocks_decision(
                 result._incomplete_tier or MatchTier.EXACT_CODE,
                 ranked[0][1].match_tier,
+                corrected=ranked[0][1].is_spelling_correction,
             )
             for _, result in ranked
         ):
@@ -924,7 +1082,7 @@ class MultiPackRunner:
             other_tier, other_neg_confidence, _ = self._result_sort_key(item)
             # Negative when the other pack is the more confident one.
             gap = other_neg_confidence - neg_confidence
-            both_exact = {result.match_tier, other.match_tier} <= EXACT_TIERS
+            both_exact = _is_exact(result) and _is_exact(other)
             if result.is_resolved and other.is_ambiguous:
                 # Only an ambiguity at least as strong can unsettle a match.
                 competes = gap <= 0
@@ -978,7 +1136,7 @@ class MultiPackRunner:
 
     def _result_sort_key(
         self, item: tuple[str, ResolutionResult]
-    ) -> tuple[int, float, str]:
+    ) -> tuple[float, float, str]:
         """Order strongest tiers and normalized confidence first, with stable pack ties."""
         pack_id, result = item
         confidence = result.confidence
@@ -992,18 +1150,21 @@ class MultiPackRunner:
                 default=0.0,
             )
         return (
-            -match_tier_rank(result.match_tier),
+            -_strength(result),
             -self._normalize_confidence(pack_id, confidence or 0.0),
             pack_id,
         )
 
     def _candidate_sort_key(
         self, item: tuple[str, Candidate]
-    ) -> tuple[int, float, str]:
+    ) -> tuple[float, float, str]:
         """Order pooled candidates the way ``_result_sort_key`` orders verdicts."""
         pack_id, candidate = item
         return (
-            -match_tier_rank(derive_candidate_match_tier(candidate)),
+            -match_strength(
+                derive_candidate_match_tier(candidate),
+                corrected=is_spelling_correction(candidate),
+            ),
             -self._normalize_confidence(pack_id, candidate.scores.calibrated_score),
             pack_id,
         )
@@ -1015,8 +1176,9 @@ class MultiPackRunner:
     ) -> ResolutionResult:
         """Build ambiguous result by interleaving candidates from multiple packs.
 
-        Candidates are round-robin interleaved from each pack (sorted by normalized
-        confidence), taking up to MAX_CANDIDATES_PER_PACK from each pack.
+        Packs take turns in order of match strength. Exact matches come first,
+        so weaker hits cannot push out an entity that owns the name. Up to
+        MAX_CANDIDATES_PER_PACK candidates from each pack fill what is left.
 
         Args:
             resolved_results: List of (pack_id, result) tuples
@@ -1042,11 +1204,7 @@ class MultiPackRunner:
         ):
             hints.append(RefinementHint.COUNTRY)
 
-        top_tier = max(
-            (result.match_tier for _, result in sorted_results),
-            key=match_tier_rank,
-            default=None,
-        )
+        strongest = sorted_results[0][1]
 
         reasons = (ReasonCode.AMBIGUOUS_DOMAIN_COLLISION,)
         if any(
@@ -1058,7 +1216,8 @@ class MultiPackRunner:
         merged = ResolutionResult(
             status=ResolutionStatus.AMBIGUOUS,
             candidates=tuple(interleaved),
-            match_tier=top_tier,
+            match_tier=strongest.match_tier,
+            is_spelling_correction=strongest.is_spelling_correction,
             reasons=reasons,
             refinement_hints=tuple(hints),
         )
@@ -1100,19 +1259,28 @@ class MultiPackRunner:
     def _interleave_candidates(
         self, sorted_results: list[tuple[str, ResolutionResult]]
     ) -> Iterator[CandidateSummary]:
-        """Yield candidates round-robin from each pack.
+        """Yield every exact match round-robin by pack, then the best others."""
+        exact = []
+        others = []
+        for pack_id, result in sorted_results:
+            summaries = self._with_pack(pack_id, result.candidates)
+            exact.append([s for s in summaries if _is_exact(s)])
+            others.append(
+                [s for s in summaries[:MAX_CANDIDATES_PER_PACK] if not _is_exact(s)]
+            )
+        for lists in (exact, others):
+            for turn in zip_longest(*lists):
+                yield from (summary for summary in turn if summary is not None)
 
-        Takes up to MAX_CANDIDATES_PER_PACK from each result set.
-        """
-        for position in range(MAX_CANDIDATES_PER_PACK):
-            for pack_id, result in sorted_results:
-                if position < len(result.candidates):
-                    summary = result.candidates[position]
-                    yield (
-                        summary
-                        if summary.pack_id is not None
-                        else summary.model_copy(update={"pack_id": pack_id})
-                    )
+    @staticmethod
+    def _with_pack(
+        pack_id: str, summaries: tuple[CandidateSummary, ...]
+    ) -> list[CandidateSummary]:
+        """Name the pack on summaries that do not carry one."""
+        return [
+            s if s.pack_id is not None else s.model_copy(update={"pack_id": pack_id})
+            for s in summaries
+        ]
 
     # -------------------------------------------------------------------------
     # ResolverBackend introspection methods

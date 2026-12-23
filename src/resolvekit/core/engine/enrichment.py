@@ -14,6 +14,7 @@ from resolvekit.core.engine.tier_utils import (
     DEFAULT_TOP_K_RESULTS,
     build_candidate_summary,
     derive_candidate_match_tier,
+    is_spelling_correction,
     match_tier_rank,
     reason_to_match_tier,
 )
@@ -96,6 +97,19 @@ def derive_parent_context(
             if parent_country is not None:
                 break
     return parent_name, parent_country
+
+
+def _rests_on_correction(
+    result: ResolutionResult,
+    tier: MatchTier | None,
+    candidate_map: dict[str, Candidate],
+) -> bool:
+    """Whether every match behind *tier* needed a spelling correction."""
+    if result.entity_id is not None:
+        winner = candidate_map.get(result.entity_id)
+        return winner is not None and is_spelling_correction(winner)
+    matched = [s for s in result.candidates if s.match_tier == tier]
+    return bool(matched) and all(s.is_spelling_correction for s in matched)
 
 
 class ResultEnricher:
@@ -187,7 +201,9 @@ class ResultEnricher:
         result = self._enrich_result_candidates(result, entities, candidate_map)
         close_candidates = self._close_candidates(result, candidate_map)
         reasons = self._refine_result_reasons(result, close_candidates, context)
-        match_tier = self._derive_result_match_tier(result, candidate_map)
+        match_tier = result.match_tier or self._derive_result_match_tier(
+            result, candidate_map
+        )
         refinement_hints = hints_fn(result, close_candidates, entities, context, query)
         if spelling_candidates:
             refinement_hints = [RefinementHint.DID_YOU_MEAN]
@@ -195,7 +211,10 @@ class ResultEnricher:
         return result.model_copy(
             update={
                 "pack_id": result.pack_id or self._pack_id,
-                "match_tier": result.match_tier or match_tier,
+                "match_tier": match_tier,
+                "is_spelling_correction": _rests_on_correction(
+                    result, match_tier, candidate_map
+                ),
                 "reasons": tuple(reasons),
                 "refinement_hints": tuple(
                     dict.fromkeys(result.refinement_hints or refinement_hints)
@@ -454,7 +473,9 @@ class ResultEnricher:
                     seen.add(entity_id)
                     candidates.append(
                         CandidateSummary(
-                            entity_id=entity_id, match_tier=MatchTier.FUZZY
+                            entity_id=entity_id,
+                            match_tier=MatchTier.FUZZY,
+                            is_spelling_correction=True,
                         )
                     )
                     if len(candidates) >= 3:

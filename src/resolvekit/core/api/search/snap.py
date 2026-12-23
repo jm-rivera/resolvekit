@@ -129,7 +129,7 @@ def _is_similar(query_norm: str, names: set[str]) -> bool:
 
 
 def _is_exact(hit: CandidateSummary) -> bool:
-    return hit.match_tier in _EXACT_TIERS and not hit._is_spelling_correction
+    return hit.match_tier in _EXACT_TIERS and not hit.is_spelling_correction
 
 
 def _is_candidate(
