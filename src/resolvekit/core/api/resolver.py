@@ -1581,6 +1581,8 @@ class Resolver:
         Raises:
             ValueError: If more than one code-system kwarg is provided.
             AmbiguousResolutionError: If the lookup matches multiple entities.
+            ResolutionError: If the lookup of a free text failed, for example
+                because a custom matcher raised an error.
             RuntimeError: If the resolver has been closed.
         """
         with Operation(self):

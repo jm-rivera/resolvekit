@@ -20,8 +20,17 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from resolvekit.core.api.query.codes import code_collision_error
-from resolvekit.core.errors import AmbiguousResolutionError, EntityNotFoundError
-from resolvekit.core.model import CandidateSummary, EntityRecord, ResolutionContext
+from resolvekit.core.errors import (
+    AmbiguousResolutionError,
+    EntityNotFoundError,
+    _resolution_error,
+)
+from resolvekit.core.model import (
+    CandidateSummary,
+    EntityRecord,
+    ResolutionContext,
+    ResolutionStatus,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -121,6 +130,8 @@ def _entity_dispatch(
     )
     if result.is_ambiguous:
         raise AmbiguousResolutionError(candidates=list(result.candidates))
+    if result.status is ResolutionStatus.ERROR:
+        raise _resolution_error(text_or_id, result)
     return result.entity
 
 
