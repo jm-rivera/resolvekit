@@ -201,49 +201,27 @@ def _source_paths(cls: type[Resolver], spec: ResolverSpec) -> list[str | Path]:
     )
 
 
-def _uses_custom_loader(cls: type[Resolver], spec: ResolverSpec) -> bool:
+def _overridden_loader(cls: type[Resolver], spec: ResolverSpec) -> str | None:
+    """Name a public method that an overlay build would bypass on ``cls``."""
     from resolvekit.core.api.resolver import Resolver
 
     if cls is Resolver:
-        return False
+        return None
     source = spec.source if spec.source in {"auto", "lite"} else f"from_{spec.source}"
-    return any(
-        getattr_static(cls, name) is not getattr_static(Resolver, name)
-        for name in (
-            source,
-            "from_modules",
-            "from_datapacks",
-            "augment",
-            "store_for_domain",
-        )
+    return next(
+        (
+            name
+            for name in (
+                source,
+                "from_modules",
+                "from_datapacks",
+                "augment",
+                "store_for_domain",
+            )
+            if getattr_static(cls, name) is not getattr_static(Resolver, name)
+        ),
+        None,
     )
-
-
-def _bind_final_options(resolver: Resolver, options: OpenOptions) -> None:
-    """Hand the settings withheld during staging to the next reopen.
-
-    ``resolver`` keeps running with its staged settings. Only its reopening
-    options change, so whatever a subclass loader configured carries over. A
-    loader that replaced a withheld output, trace or warm-up setting keeps its own.
-    """
-    current = resolver._open_options()
-    current = replace(
-        current,
-        default_to=options.default_to
-        if current.default_to is None
-        else current.default_to,
-        trace=options.trace if current.trace is False else current.trace,
-        warm=current.warm or options.warm,
-    )
-    # A loader cannot tell that the spec's selection was withheld, so it may have
-    # filled in its own default. The explicit selection wins.
-    if options.capabilities is not None or options.confidence_threshold is not None:
-        current = replace(
-            current,
-            capabilities=options.capabilities,
-            confidence_threshold=options.confidence_threshold,
-        )
-    resolver._options = current
 
 
 def open_with_inputs(
@@ -263,55 +241,15 @@ def open_with_inputs(
     from resolvekit.core.catalogue.opening import finish_open
     from resolvekit.core.catalogue.selection import SharedDirectory
 
+    if spec.overlays and (method := _overridden_loader(cls, spec)):
+        raise ValueError(
+            f"A recipe with overlays cannot call the {method}() override on "
+            f"{cls.__name__}. Open the base and add each layer with augment(), "
+            "for example from_records().augment()."
+        )
     bindings = validate_input_bindings(spec, inputs)
     if not bindings:
         return open_base(options.factory_kwargs())
-
-    if spec.overlays and _uses_custom_loader(cls, spec):
-        # A subclass may transform inputs in a public constructor or augment.
-        # Only those overrides require materializing intermediate resolvers.
-        tables = freeze_record_inputs(spec, bindings)
-        staging = replace(
-            options,
-            capabilities=None,
-            confidence_threshold=None,
-            default_to=None,
-            warm=False,
-            trace=False,
-        ).factory_kwargs()
-        # Let legacy constructor overrides use their own matching defaults.
-        staging.pop("confidence_threshold", None)
-        current = (
-            cls.from_records(
-                tables[spec.records.input], **spec.records._loader_options(), **staging
-            )
-            if spec.records is not None
-            else open_base(staging)
-        )
-        try:
-            for position, layer in enumerate(spec.overlays, start=1):
-                if len(current.available_packs) != 1:
-                    raise ValueError("Named overlays require a single selected domain")
-                if position == len(spec.overlays):
-                    # Every layer is visible once this augment reopens, and its
-                    # result keeps any state the subclass attaches to it.
-                    _bind_final_options(current, options)
-                previous = current
-                current = current.augment(
-                    tables[layer.input], **layer._loader_options()
-                )
-                if previous is not current:
-                    previous.close()
-            if previous is not current:
-                return current
-            # An override that declined the last layer never reopened.
-            with current._reserve_files():
-                reopened = current._reopen(current._selection, current._open_options())
-            current.close()
-            return reopened
-        except BaseException:
-            current.close()
-            raise
 
     with ExitStack() as pending:
         directories: list[SharedDirectory] = []
