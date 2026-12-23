@@ -125,6 +125,8 @@ class ReasonCode(StrEnum):
     NO_CANDIDATES = "no_candidates"
     FILTERED_BY_CONSTRAINT = "filtered_by_constraint"
     BELOW_CONFIDENCE_THRESHOLD = "below_confidence_threshold"
+    # The best match was weaker than the caller's ``min_tier``.
+    BELOW_MIN_TIER = "below_min_tier"
 
     # Ambiguous reasons
     AMBIGUOUS_LOW_GAP = "ambiguous_low_gap"
@@ -143,6 +145,10 @@ class ReasonCode(StrEnum):
     # top candidate strictly outranks every close runner-up in the geo hierarchy
     # (e.g. a continent winning over a same-named sub-continental region).
     HIERARCHY_PREFERENCE_TIEBREAK = "hierarchy_preference_tiebreak"
+
+    # TYPE_PREFERENCE_TIEBREAK: emitted when the caller's ``prefer_types`` fits
+    # exactly one of the entities that match the query exactly.
+    TYPE_PREFERENCE_TIEBREAK = "type_preference_tiebreak"
 
     # Error reasons
     STORE_ERROR = "store_error"
@@ -288,6 +294,10 @@ class ResolutionResult(BaseModel):
     # there means unknown, which counts as exact.
     _incomplete_tier: MatchTier | None = PrivateAttr(default=None)
 
+    # Exact matches that an ambiguous result has no room for in ``candidates``.
+    # A tie-break needs all of them to tell that a match is the only one.
+    _unlisted_exact: tuple[CandidateSummary, ...] = PrivateAttr(default=())
+
     # True when this pack knows the query as a code whose owners are all outside
     # the caller's scope, so other packs may not match its letters approximately.
     _code_out_of_scope: bool = PrivateAttr(default=False)
@@ -412,7 +422,8 @@ class ResolutionResult(BaseModel):
         recorded outcome. Ordinary queries replay with the original options,
         except that a timed call replays without a time budget.
         A bulk display value selected by ``on_ambiguous="best"`` explains the
-        underlying ambiguous decision.
+        underlying ambiguous decision. A result changed by ``min_tier`` or
+        ``prefer_types`` explains the decision those rules were applied to.
 
         Args:
             verbosity: Scorecard detail level.  Accepts the ``Verbosity`` enum

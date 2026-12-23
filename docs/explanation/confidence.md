@@ -92,6 +92,15 @@ r.close()
 
 Here `confidence ≈ 0.93` tells you there's a strong candidate (`country/DEU`) that just didn't clear the stricter threshold. A confidence of `None` on a `no_match` means no candidate reached the pipeline at all—nothing remotely matched.
 
+## Confidence and the kind of match
+
+A corrected typo can score as high as many exact names, so a threshold cannot separate the two. `min_tier` sets the weakest kind of match to accept instead. With `min_tier="exact"`, a call accepts only codes and names as typed:
+
+```python
+rk.resolve("Frnace").entity_id                  # country/FRA
+rk.resolve("Frnace", min_tier="exact").status   # no_match
+```
+
 ## Adjusting the threshold
 
 The default threshold (~0.70) is tuned for country and geo entity resolution. You can override it at resolver construction time:

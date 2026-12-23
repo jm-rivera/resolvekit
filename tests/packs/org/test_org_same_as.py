@@ -20,6 +20,10 @@ from scripts.data_maintenance.propose_org_same_as import (
 )
 
 
+def _pairs() -> list[tuple[str, str]]:
+    return [(dup, kept) for dup, ids in org_same_as().items() for kept in ids]
+
+
 def _candidate(entity_id: str, tier: MatchTier) -> Candidate:
     return Mock(entity_id=entity_id, sources=[Mock(match_tier=tier)])
 
@@ -33,11 +37,17 @@ def _candidate(entity_id: str, tier: MatchTier) -> Candidate:
             MatchTier.EXACT_NAME,
             ["org/oecd:agency:1024:1"],
         ),
-        # Target absent: nothing to collapse onto.
+        # A record can give way to either of two.
         (
             ["AsianInfrastructureInvestmentBank", "org/oecd:provider:1024"],
             MatchTier.EXACT_NAME,
-            ["AsianInfrastructureInvestmentBank", "org/oecd:provider:1024"],
+            ["org/oecd:provider:1024"],
+        ),
+        # Target absent: nothing to collapse onto.
+        (
+            ["AdaptationFund", "org/oecd:provider:1024"],
+            MatchTier.EXACT_NAME,
+            ["AdaptationFund", "org/oecd:provider:1024"],
         ),
         # A DCID typed directly keeps its record.
         (
@@ -74,7 +84,7 @@ def test_constraint_drops_linked_duplicate(
 
 def test_every_committed_pair_shares_a_name() -> None:
     records = load_names(DATA_ROOT)
-    for pair in org_same_as().items():
+    for pair in _pairs():
         oecd_ids = [eid for eid in pair if eid.startswith(OECD_PREFIXES)]
         assert len(oecd_ids) == 1, pair
         (dc_id,) = set(pair) - set(oecd_ids)
@@ -105,3 +115,62 @@ def test_data_commons_id_still_resolves_to_its_own_record() -> None:
         "AsianInfrastructureInvestmentBank", as_result=True
     )
     assert result.entity_id == "AsianInfrastructureInvestmentBank"
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        ("Adaptation Fund", "org/oecd:provider:1012"),
+        ("Bezos Earth Fund", "org/oecd:provider:1646"),
+        # The text is the Data Commons id as well as a name of both records.
+        ("UNAIDS", "org/oecd:provider:971"),
+    ],
+)
+def test_uncoded_provider_folds_into_its_coded_twin(query: str, expected: str) -> None:
+    result = resolvekit.default().resolve(query, as_result=True)
+    ids = {result.entity_id, *(c.entity_id for c in result.candidates)}
+    assert expected in ids
+    assert not ids & {k for k, v in _pairs() if v == expected}
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [("FADES", "ArabFundAFESD"), ("Wellcome", "WellcomeTrust")],
+)
+def test_duplicate_stays_when_its_twin_matches_less_well(
+    query: str, expected: str
+) -> None:
+    result = resolvekit.default().resolve(query, as_result=True)
+    assert result.entity_id == expected
+
+
+def test_provider_pairs_share_a_full_name_and_have_one_coded_side() -> None:
+    records = load_names(DATA_ROOT)
+    for pair in _pairs():
+        provider = [eid for eid in pair if eid.startswith("org/oecd:provider:")]
+        if not provider:
+            continue
+        reasons = match_reasons(records[pair[0]][1], records[pair[1]][1])
+        assert any(reason.startswith("name: ") for reason in reasons), pair
+
+
+def test_reporting_categories_are_not_paired() -> None:
+    linked = {eid for pair in _pairs() for eid in pair}
+    assert not linked & {"UNAGENCIES", "OtherArabAgencies"}
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        (
+            "European Bank for Reconstruction and Development",
+            "org/oecd:provider:990",
+        ),
+        ("Asian Infrastructure Investment Bank", "org/oecd:provider:1024"),
+    ],
+)
+def test_bank_named_in_full_has_one_provider_record(name: str, expected: str) -> None:
+    provider = "org.development_finance_provider"
+    resolver = resolvekit.default()
+    assert resolver.resolve_id(name, prefer_types=provider) == expected
+    assert resolver.resolve_id(name, context={"entity_types": {provider}}) == expected

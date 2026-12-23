@@ -41,8 +41,10 @@ def test_org_resolution_is_independent_of_module_order(
             )
 
         assert foundation.status is ResolutionStatus.AMBIGUOUS
-        assert "HMFoundation" in {
-            candidate.entity_id for candidate in foundation.candidates
+        # The duplicate record "HMFoundation" folds into the OECD provider.
+        assert {candidate.entity_id for candidate in foundation.candidates} == {
+            "org/oecd:agency:1612:1",
+            "org/oecd:provider:1612",
         }
         assert company.status is ResolutionStatus.RESOLVED
         assert company.entity_id == "figi/BBG001S5N9M6"

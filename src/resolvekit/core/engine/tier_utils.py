@@ -132,6 +132,13 @@ def is_spelling_correction(candidate: Candidate) -> bool:
     )
 
 
+def is_literal_exact(candidate: Candidate) -> bool:
+    """Return whether the query as typed is a code or name of the candidate."""
+    return derive_candidate_match_tier(
+        candidate
+    ) in EXACT_TIERS and not is_spelling_correction(candidate)
+
+
 def build_candidate_summary(
     candidate: Candidate,
     max_evidence: int = 3,
@@ -192,6 +199,7 @@ __all__ = [
     "_source_name_tier_fallback",
     "build_candidate_summary",
     "derive_candidate_match_tier",
+    "is_literal_exact",
     "is_spelling_correction",
     "match_strength",
     "match_tier_rank",

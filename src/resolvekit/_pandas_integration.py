@@ -14,6 +14,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
+    from resolvekit.core.api.query.match_policy import MinTier
     from resolvekit.core.model import ResolutionContext
 
 _REGISTERED: bool = False
@@ -60,6 +63,8 @@ def register() -> None:
             not_found: str = "null",
             on_error: str = "raise",
             on_ambiguous: str = "null",
+            min_tier: MinTier | None = None,
+            prefer_types: str | Collection[str] | None = None,
         ) -> pd.Series:
             """Resolve the Series and pivot to a code or attribute.
 
@@ -84,6 +89,10 @@ def register() -> None:
                     ``"null"`` silently returns ``None``; ``"keep"`` returns the
                     original input value.
                 on_ambiguous: ``"null"`` (default), ``"raise"``, or ``"best"``.
+                min_tier: Weakest kind of match to accept: ``"exact"``,
+                    ``"acronym"`` or ``"fts"``. See :func:`resolvekit.bulk`.
+                prefer_types: Entity types that break a tie. See
+                    :func:`resolvekit.bulk`.
 
             Returns:
                 ``pd.Series`` of pivot values, aligned to the input Series.
@@ -96,6 +105,8 @@ def register() -> None:
                 not_found=not_found,
                 on_error=on_error,
                 on_ambiguous=on_ambiguous,
+                min_tier=min_tier,
+                prefer_types=prefer_types,
             )
 
         def bulk(
@@ -109,6 +120,8 @@ def register() -> None:
             not_found: str = "null",
             on_error: str = "raise",
             on_ambiguous: str = "null",
+            min_tier: MinTier | None = None,
+            prefer_types: str | Collection[str] | None = None,
         ) -> object:
             """Run bulk resolution on the Series.
 
@@ -135,6 +148,10 @@ def register() -> None:
                     ``"null"`` silently returns ``None``; ``"keep"`` returns the
                     original input value.
                 on_ambiguous: ``"null"`` (default), ``"raise"``, or ``"best"``.
+                min_tier: Weakest kind of match to accept: ``"exact"``,
+                    ``"acronym"`` or ``"fts"``. See :func:`resolvekit.bulk`.
+                prefer_types: Entity types that break a tie. See
+                    :func:`resolvekit.bulk`.
 
             Returns:
                 Native ``pd.Series`` when ``to`` is a scalar, or
@@ -153,6 +170,8 @@ def register() -> None:
                 not_found=not_found,
                 on_error=on_error,
                 on_ambiguous=on_ambiguous,
+                min_tier=min_tier,
+                prefer_types=prefer_types,
             )
 
     _REGISTERED = True

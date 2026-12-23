@@ -22,6 +22,14 @@
 
 **Added.** `is_spelling_correction` on `ResolutionResult` and `CandidateSummary` is true when a match was reached only by correcting the query's spelling. `match_tier` is still `exact_name` for these. Across domains, a corrected match now ranks below an acronym match and above full-text search.
 
+**Added.** `min_tier` on `resolve()`, `resolve_id()`, `bulk()`, `Resolver.to()` views and the pandas and polars accessors sets the weakest kind of match to accept: `"exact"` (a code or name), `"acronym"` or `"fts"`. Fuzzy matches and spelling corrections never qualify. Weaker candidates are dropped, and an input with none left returns no match with the reason `below_min_tier`. The default accepts every match, as before.
+
+**Added.** `prefer_types` on the same calls breaks a tie in favour of an entity type. `prefer_types="org.development_finance_provider"` resolves a donor name shared by a provider, its reporting agency and a lender to the provider. It applies only when exactly one entity of that type carries the text as a code or name.
+
+**Changed behaviour.** A country in the `parent_ids` context, such as `"country/KEN"`, now excludes the national aid agencies of other donors, so "Ministry of Industry and Trade" no longer matches the Czech agency under it. The `country` context is still only a hint. Leave the country out of `parent_ids` to search every donor's agencies.
+
+**Changed behaviour.** 102 more organizations listed twice, as a Data Commons record and as an OECD provider, are now merged. When both match a name equally well, only the OECD provider is returned. "Climate Investment Funds" resolves to `org/oecd:provider:1011` instead of being ambiguous, and `"UNAIDS"` lists two records instead of three. A Data Commons ID with `from_system="dcid"` still resolves to its own record. The OECD provider records carry `oecd:provider` and no `dcid`, so `to="dcid"` returns `None` for them.
+
 **Build changes** switch the default Data Commons source to datacommons.org, refresh the dependency lock and fix the gzip timestamp for release assets. The optional calibration extra uses NumPy and pandas for synthetic character edits and preserves results for existing seeds. It installs through standard package resolvers without bringing in Gecko or lxml.
 
 **Added.** `ParseResult.timed_out` reports whether `timeout=` cut `parse()` or `parse_bulk()` short. A mention whose lookup fails goes to `dropped_spans` with the reason `lookup_failed`.

@@ -20,6 +20,7 @@ from resolvekit.core.util.normalization import NormalizationProfile
 from resolvekit.packs._artifacts import load_scoring_artifacts
 from resolvekit.packs.org.constraints import (
     CountryRelevanceConstraint,
+    DonorScopeConstraint,
     OrgSameAsConstraint,
     OrgTemporalConstraint,
     OrgTypeConstraint,
@@ -94,6 +95,7 @@ class OrgPack:
 
         self._constraints: list[Constraint] = [
             OrgTypeConstraint(),
+            DonorScopeConstraint(),
             ParentOrgConstraint(),
             OrgTemporalConstraint(),
             CountryRelevanceConstraint(),

@@ -154,7 +154,8 @@ def test_short_words_do_not_match_bundled_abbreviations(bundled, text):
     ("text", "owners"),
     [
         ("CIRAD", {"org/oecd:agency:FRA:46", "org/oecd:agency:FRA:47"}),
-        ("UNAIDS", {"UNAIDS", "org/oecd:agency:971:1", "org/oecd:provider:971"}),
+        # The Data Commons record "UNAIDS" folds into the OECD provider.
+        ("UNAIDS", {"org/oecd:agency:971:1", "org/oecd:provider:971"}),
         (
             "UNICEF",
             {

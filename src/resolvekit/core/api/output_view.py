@@ -7,10 +7,12 @@ and is deliberately immune to the bound spec.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from typing import Any, Literal, cast, overload
 
 from resolvekit.core.api.output_spec import UNSET, OutputSpec
+from resolvekit.core.api.query.match_policy import MinTier
 from resolvekit.core.api.query.operation import Operation
 from resolvekit.core.api.resolver import Resolver
 from resolvekit.core.model import ResolutionContext, ResolutionResult
@@ -44,6 +46,8 @@ class OutputView:
         context: ResolutionContext | dict[str, Any] | None = None,
         from_system: str | None = None,
         timeout: float | None = None,
+        min_tier: MinTier | None = None,
+        prefer_types: str | Collection[str] | None = None,
     ) -> ResolutionResult: ...
     @overload
     def resolve(
@@ -55,6 +59,8 @@ class OutputView:
         context: ResolutionContext | dict[str, Any] | None = None,
         from_system: str | None = None,
         timeout: float | None = None,
+        min_tier: MinTier | None = None,
+        prefer_types: str | Collection[str] | None = None,
     ) -> str | None: ...
     @overload
     def resolve(
@@ -66,6 +72,8 @@ class OutputView:
         context: ResolutionContext | dict[str, Any] | None = None,
         from_system: str | None = None,
         timeout: float | None = None,
+        min_tier: MinTier | None = None,
+        prefer_types: str | Collection[str] | None = None,
     ) -> ResolutionResult | str | None: ...
     def resolve(
         self,
@@ -76,6 +84,8 @@ class OutputView:
         context: ResolutionContext | dict[str, Any] | None = None,
         from_system: str | None = None,
         timeout: float | None = None,
+        min_tier: MinTier | None = None,
+        prefer_types: str | Collection[str] | None = None,
     ) -> ResolutionResult | str | None:
         """Resolve *text* applying the bound output spec.
 
@@ -87,6 +97,9 @@ class OutputView:
             context: Optional resolution context.
             from_system: Force-disambiguate input as a code system.
             timeout: Maximum seconds to wait.
+            min_tier: Weakest kind of match to accept. See :meth:`Resolver.resolve`.
+            prefer_types: Entity types that break a tie. See
+                :meth:`Resolver.resolve`.
 
         Returns:
             The configured output value (``str | None``), or a
@@ -100,6 +113,8 @@ class OutputView:
             context=context,
             from_system=from_system,
             timeout=timeout,
+            min_tier=min_tier,
+            prefer_types=prefer_types,
         )
 
     def resolve_id(
@@ -111,6 +126,8 @@ class OutputView:
         domain: str | list[str] | None = None,
         context: Any = None,
         timeout: float | None = None,
+        min_tier: MinTier | None = None,
+        prefer_types: str | Collection[str] | None = None,
     ) -> str | None:
         """Resolve *text* and return the entity ID.
 
@@ -125,6 +142,9 @@ class OutputView:
             domain: Optional domain(s) to route to.
             context: Optional resolution context.
             timeout: Maximum seconds to wait.
+            min_tier: Weakest kind of match to accept. See :meth:`Resolver.resolve`.
+            prefer_types: Entity types that break a tie. See
+                :meth:`Resolver.resolve`.
 
         Returns:
             Entity ID string, or ``None`` if no match.
@@ -137,6 +157,8 @@ class OutputView:
             domain=domain,
             context=context,
             timeout=timeout,
+            min_tier=min_tier,
+            prefer_types=prefer_types,
         )
 
     def bulk(
@@ -151,6 +173,8 @@ class OutputView:
         not_found: str = "null",
         on_error: str = "raise",
         on_ambiguous: str = "null",
+        min_tier: MinTier | None = None,
+        prefer_types: str | Collection[str] | None = None,
     ) -> Any:
         """Resolve *values* in bulk applying the bound output spec.
 
@@ -166,6 +190,8 @@ class OutputView:
             not_found: How to handle unresolved inputs.
             on_error: How to handle pipeline errors.
             on_ambiguous: How to handle ambiguous inputs.
+            min_tier: Weakest kind of match to accept. See :meth:`Resolver.bulk`.
+            prefer_types: Entity types that break a tie. See :meth:`Resolver.bulk`.
 
         Returns:
             A native series when ``output="series"`` and spec is active;
@@ -182,6 +208,8 @@ class OutputView:
             not_found=not_found,
             on_error=on_error,
             on_ambiguous=on_ambiguous,
+            min_tier=min_tier,
+            prefer_types=prefer_types,
         )
 
     def snap(

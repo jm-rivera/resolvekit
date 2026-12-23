@@ -40,6 +40,8 @@ result.summary()
 
 Two rows resolved (the `France`s), two are ambiguous (`Congo`), one matched nothing (`Atlantis`).
 
+To review everything that did not match a code or name exactly, pass `min_tier="exact"` here. Corrected typos and full-text matches then count as `no_match` and go into the review file, without suggested candidates.
+
 ### 2. Export the hard cases for review
 
 `to_review` writes a CSV containing only the ambiguous and no-match values — **deduplicated**, so `Congo` appears once even though the column has it twice. Each row carries the top candidates so the reviewer has something to choose from:

@@ -35,6 +35,7 @@ from resolvekit.core.api.query.context import (
     _with_resolved_country,
     coerce_context,
 )
+from resolvekit.core.api.query.match_policy import MatchPolicy
 from resolvekit.core.errors import (
     CrosswalkError,
     ResolutionError,
@@ -290,6 +291,7 @@ def _resolve_rows(
     include_entity: bool,
     on_error: str,
     crosswalk: Crosswalk | None,
+    policy: MatchPolicy | None = None,
 ) -> tuple[list[ResolutionResult], list[Any], list[int | None], ResolutionResult]:
     ref = weakref.ref(resolver)
     missing = ResolutionResult(
@@ -312,6 +314,7 @@ def _resolve_rows(
     originals: list[Any] = []
     indexer: list[int | None] = []
 
+    options = {} if policy is None else {"policy": policy}
     records: dict[tuple[str | None, str], Any] | None = (
         {} if include_entity and timeout is None else None
     )
@@ -388,6 +391,7 @@ def _resolve_rows(
                     deadline=deadline,
                     _self_ref=ref,
                     records=records,
+                    **options,
                 )
         except Exception as exc:
             if (resolving_fixed_country or on_error == "raise") and not isinstance(
@@ -520,6 +524,7 @@ def _bulk_dispatch(
     output_spec: OutputSpec | None = None,
     on_missing: str = "auto",
     crosswalk: Crosswalk | None = None,
+    policy: MatchPolicy | None = None,
 ) -> Any:
     """Core implementation shared by ``Resolver.bulk()`` and ``resolvekit.bulk()``.
 
@@ -546,6 +551,8 @@ def _bulk_dispatch(
         crosswalk: Optional :class:`~resolvekit.core.model.crosswalk.Crosswalk`
             mapping.  Matched values bypass code-detection and name resolution
             entirely; IGNORE entries map unconditionally to ``None``.
+        policy: The caller's ``min_tier`` and ``prefer_types``.  Applied to every
+            row the resolver decides, before the ``on_ambiguous`` policy.
     """
     if output not in {"series", "record", "frame"}:
         raise ValueError(
@@ -600,6 +607,7 @@ def _bulk_dispatch(
         include_entity=include_entity_for_call,
         on_error=on_error,
         crosswalk=crosswalk,
+        policy=policy,
     )
     out_values, out_source = _assemble_output(
         record_output=output in {"record", "frame"},

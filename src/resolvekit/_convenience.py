@@ -20,10 +20,11 @@ from typing import TYPE_CHECKING, Any, Literal
 from resolvekit.core.config import _UNSET as _CONFIG_UNSET
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Collection, Iterator
 
     from resolvekit.core.api.modules import ModuleInfo
     from resolvekit.core.api.output_view import OutputView
+    from resolvekit.core.api.query.match_policy import MinTier
     from resolvekit.core.api.resolver import Resolver, _ResolveTarget, _ResolveValue
     from resolvekit.core.model import EntityRecord, ResolutionContext
     from resolvekit.core.model.crosswalk import Crosswalk
@@ -270,6 +271,8 @@ def resolve(
     from_system: str | None = None,
     include_entity: bool = True,
     timeout: float | None = None,
+    min_tier: MinTier | None = None,
+    prefer_types: str | Collection[str] | None = None,
 ) -> _ResolveValue:
     """Resolve a single text string using the active resolver.
 
@@ -296,6 +299,14 @@ def resolve(
         include_entity: Populate ``result.entity``. Defaults to ``True``
             at the module level for notebook ergonomics.
         timeout: Maximum seconds to wait.
+        min_tier: Weakest kind of match to accept. ``"exact"`` accepts codes and
+            names, ``"acronym"`` adds acronym matches and ``"fts"`` adds full-text
+            matches. Fuzzy matches and spelling corrections never qualify. With
+            no candidate left, the result is NO_MATCH.
+        prefer_types: Entity types that break a tie, such as
+            ``"org.development_finance_provider"``. An ambiguous result resolves
+            when exactly one of the entities that carry the query as a code or
+            name has one of these types or a subtype.
 
     Returns:
         A :class:`~resolvekit.ResolutionResult` for an explicit raw request,
@@ -316,6 +327,8 @@ def resolve(
         from_system=from_system,
         include_entity=include_entity,
         timeout=timeout,
+        min_tier=min_tier,
+        prefer_types=prefer_types,
     )
 
 
@@ -327,6 +340,8 @@ def resolve_id(
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict | None = None,
     timeout: float | None = None,
+    min_tier: MinTier | None = None,
+    prefer_types: str | Collection[str] | None = None,
 ) -> str | None:
     """Resolve text and return entity_id or None.
 
@@ -345,6 +360,14 @@ def resolve_id(
         domain: Optional domain(s) to route to.
         context: Optional resolution context.
         timeout: Maximum seconds to wait.
+        min_tier: Weakest kind of match to accept. ``"exact"`` accepts codes and
+            names, ``"acronym"`` adds acronym matches and ``"fts"`` adds full-text
+            matches. Fuzzy matches and spelling corrections never qualify. With
+            no candidate left, the result is NO_MATCH.
+        prefer_types: Entity types that break a tie, such as
+            ``"org.development_finance_provider"``. An ambiguous result resolves
+            when exactly one of the entities that carry the query as a code or
+            name has one of these types or a subtype.
 
     Returns:
         Entity ID string, or None if no match.
@@ -362,6 +385,8 @@ def resolve_id(
         domain=domain,
         context=context,
         timeout=timeout,
+        min_tier=min_tier,
+        prefer_types=prefer_types,
     )
 
 
@@ -378,6 +403,8 @@ def bulk(
     on_error: Literal["raise", "null", "keep"] = "raise",
     on_ambiguous: Literal["null", "raise", "best"] = "null",
     crosswalk: Crosswalk | None = None,
+    min_tier: MinTier | None = None,
+    prefer_types: str | Collection[str] | None = None,
 ) -> Any:
     """Bulk resolution using the active resolver.
 
@@ -409,6 +436,15 @@ def bulk(
             code-detection, ``on_ambiguous``, ``not_found``, and
             ``from_system`` entirely.  ``rk.IGNORE`` entries yield ``None``
             unconditionally.
+        min_tier: Weakest kind of match to accept. ``"exact"`` accepts codes and
+            names, ``"acronym"`` adds acronym matches and ``"fts"`` adds full-text
+            matches. Fuzzy matches and spelling corrections never qualify. With
+            no candidate left, the row is NO_MATCH.
+        prefer_types: Entity types that break a tie, such as
+            ``"org.development_finance_provider"``. An ambiguous result resolves
+            when exactly one of the entities that carry the query as a code or
+            name has one of these types or a subtype.
+            Neither rule applies to values in the crosswalk.
 
     Returns:
         :class:`~resolvekit.core.model.bulk_result.BulkResult` or native
@@ -430,6 +466,8 @@ def bulk(
         on_error=on_error,
         on_ambiguous=on_ambiguous,
         crosswalk=crosswalk,
+        min_tier=min_tier,
+        prefer_types=prefer_types,
     )
 
 

@@ -19,6 +19,12 @@ def check_direct(
     assert_type(resolver.resolve(None, to="iso3"), ResolutionResult)
     assert_type(resolver.resolve("USA", to="iso3"), str | None)
     assert_type(resolver.resolve("USA", to="dcid"), str | None)
+    assert_type(
+        resolver.resolve(
+            "USA", to="iso3", min_tier="exact", prefer_types=["geo.country"]
+        ),
+        str | None,
+    )
     assert_type(resolver.resolve("USA", to="oecd:dotstat"), str | None)
     assert_type(resolver.resolve(Fraction(840), to="iso3"), str | None)
     assert_type(resolver.resolve("USA", to="aliases"), list[str] | None)

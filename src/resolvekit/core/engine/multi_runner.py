@@ -28,6 +28,7 @@ from resolvekit.core.engine.tier_utils import (
     derive_candidate_match_tier,
     is_spelling_correction,
     match_strength,
+    match_tier_rank,
     truncation_blocks_decision,
 )
 from resolvekit.core.explain import NullTraceSink, TraceSink
@@ -1220,6 +1221,24 @@ class MultiPackRunner:
             is_spelling_correction=strongest.is_spelling_correction,
             reasons=reasons,
             refinement_hints=tuple(hints),
+        )
+        listed = {(item.pack_id, item.entity_id) for item in interleaved}
+        merged._unlisted_exact = tuple(
+            summary
+            for pack_id, result in sorted_results
+            for summary in self._with_pack(
+                pack_id, (*result.candidates, *result._unlisted_exact)
+            )
+            if _is_exact(summary) and (summary.pack_id, summary.entity_id) not in listed
+        )
+        merged._incomplete_tier = max(
+            (
+                result._incomplete_tier or MatchTier.EXACT_CODE
+                for _, result in sorted_results
+                if ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in result.reasons
+            ),
+            key=match_tier_rank,
+            default=None,
         )
         # A group preference can later promote one of these candidates. Retain
         # only its pack-qualified score, bounded by the visible preview.

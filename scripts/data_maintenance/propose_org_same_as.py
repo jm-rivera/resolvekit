@@ -19,12 +19,13 @@ import re
 import sqlite3
 import sys
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
+
+from resolvekit.packs.org.constraints.same_as import org_same_as
 
 _REPO = Path(__file__).resolve().parent.parent.parent
 DATA_ROOT = _REPO / "src/resolvekit/_data/org"
-_SAME_AS = _REPO / "src/resolvekit/packs/org/data/same_as.json"
 OECD_PREFIXES = ("org/oecd:agency:", "org/oecd:provider:")
 _MIN_ACRONYM = 3
 _STOPWORDS = frozenset({"and", "for", "of", "the", "de", "la", "le", "et", "des"})
@@ -76,9 +77,11 @@ def match_reasons(left: Iterable[str], right: Iterable[str]) -> list[str]:
     return reasons
 
 
-def propose(data_root: Path, existing: dict[str, str]) -> list[dict[str, object]]:
+def propose(
+    data_root: Path, existing: Mapping[str, Sequence[str]]
+) -> list[dict[str, object]]:
     records = load_names(data_root)
-    linked = set(existing) | set(existing.values())
+    linked = set(existing).union(*existing.values())
     oecd = {
         eid: ns
         for eid, (_, ns) in records.items()
@@ -104,8 +107,7 @@ def propose(data_root: Path, existing: dict[str, str]) -> list[dict[str, object]
 
 def main(argv: list[str]) -> int:
     data_root = Path(argv[0]) if argv else DATA_ROOT
-    existing = json.loads(_SAME_AS.read_text())
-    proposals = propose(data_root, existing)
+    proposals = propose(data_root, org_same_as())
     for row in proposals:
         sys.stdout.write(json.dumps(row, ensure_ascii=False) + "\n")
     sys.stderr.write(f"{len(proposals)} proposed pairs for review\n")
