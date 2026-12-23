@@ -117,6 +117,7 @@ from resolvekit.core.explain import (
     Verbosity,
 )
 from resolvekit.core.explain.result_types import ExplainedResolution
+from resolvekit.core.linking.containment import counts_country_links
 from resolvekit.core.linking.exact_code import check_deadline
 from resolvekit.core.model import (
     CandidateSummary,
@@ -1712,15 +1713,19 @@ class Resolver:
             entity_type: Restrict OUTPUT to these types (e.g. ``"geo.country"``,
                 ``"geo.subregion"`` for UN M.49 sub-regions, ``"geo.region"`` for
                 statistical aggregates). Intermediate regions are traversed
-                regardless. Queries under continents or M.49 subregions
-                exclude administrative country-to-country ties.
+                regardless. A territory is within its sovereign's country but
+                does not inherit that country's regions, unions or statistical
+                groups. ``within("EU", entity_type="geo.country")`` returns the
+                27 member states.
                 Accepts a single string or a list of strings.
             recursive: Walk transitively (default). False ⇒ direct children only.
             max_depth: Bound the descent in hops (1 = direct children). None =
                 unbounded.
             as_of: Half-open [valid_from, valid_until) filter. Defaults to
                 today. Accepts a ``datetime.date`` or an ISO-8601 string
-                (``"2020-01-01"``).
+                (``"2020-01-01"``). Links to the EU carry no dates, so a past
+                date still returns today's members. Use ``members_of`` for
+                dated membership.
             to: Scalar pivot (e.g. "iso3"); returns code strings (None where
                 absent) instead of EntityRecords.
 
@@ -1759,18 +1764,12 @@ class Resolver:
                 else:
                     entity_type_set = frozenset(entity_type)
 
-            geographic = container_entity.entity_type in {
-                "geo.continent",
-                "geo.subregion",
-            }
-            countries_only = entity_type_set == {"geo.country"}
             records = self._containment_api.within(
                 container_id=container_entity.entity_id,
+                exclude_nested_countries=not counts_country_links(
+                    container_entity.entity_type
+                ),
                 container_pack=owner_pack(container_entity, runner=self._runner),
-                # M.49 countries are geographic leaves. Administrative links
-                # (e.g. Guam -> USA) would put territories in two subregions.
-                stop_at="geo.country" if geographic and countries_only else None,
-                exclude_nested_countries=geographic and not countries_only,
                 entity_type=entity_type_set,
                 recursive=recursive,
                 max_depth=max_depth,

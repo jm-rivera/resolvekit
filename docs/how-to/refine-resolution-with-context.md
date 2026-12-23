@@ -26,7 +26,7 @@ The valid context keys are:
 |-----|------|-------------|
 | `country` | `str` | ISO alpha-2 (`"FR"`) or alpha-3 (`"FRA"`) or country name (`"France"`) — restricts to entities in that country |
 | `entity_types` | `set[str]` or `list[str]` | Restrict to these entity types, e.g. `{"geo.country"}`, `["org.lender"]` |
-| `parent_ids` | `list[str]` | Restrict to entities whose parent is one of these entity IDs |
+| `parent_ids` | `list[str]` | Restrict to entities within one of these entity IDs, at any depth |
 | `languages` | `list[str]` | Preferred BCP 47 language codes for name matching |
 | `attributes` | `dict` | Pack-specific escape hatch for domain attributes |
 | `as_of` | `date` or ISO date `str` | Resolve against entities valid at this date |

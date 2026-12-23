@@ -895,6 +895,7 @@ class _Store(MockEntityStore):
     """A store that indexes names as the packs do and can start to fail."""
 
     broken = False
+    listing_broken = False
 
     def __init__(self, *records: EntityRecord) -> None:
         names: dict[str, list[str]] = {}
@@ -919,6 +920,11 @@ class _Store(MockEntityStore):
     ) -> list[str]:
         self._check()
         return super().lookup_name_exact(value_norm, name_kinds)
+
+    def list_entities_by_type(self, entity_type: str) -> list[EntityRecord]:
+        if self.listing_broken:
+            raise sqlite3.OperationalError("disk I/O error")
+        return [e for e in self._entities.values() if e.entity_type == entity_type]
 
     def get_relations_as_of(
         self, entity_id: str, relation_type: str, as_of: date
@@ -1037,6 +1043,41 @@ def test_container_id_in_two_packs_prefers_the_geographic_node() -> None:
     assert resolver.within("shared/one") == [child]
     with pytest.raises(AmbiguousResolutionError):
         resolver.related("shared/one")
+
+
+def test_country_filter_reads_the_links_of_every_pack() -> None:
+    """Only the second pack links the country to an area of its own."""
+
+    resolver = _two_packs(
+        _Store(_record("country/FRA", "France", entity_type="geo.country")),
+        _Store(
+            _record("my/outer", "Outer"),
+            _record("my/inner", "Inner", "my/outer"),
+            _record("country/FRA", "France", "my/inner", entity_type="geo.country"),
+        ),
+    )
+
+    def ids(**options: str) -> list[str]:
+        return [e.entity_id for e in _records(resolver.within("my/outer", **options))]
+
+    assert ids() == ["country/FRA", "my/inner"]
+    assert ids(entity_type="geo.country") == ["country/FRA"]
+
+
+def test_country_filter_survives_an_unrelated_failing_store() -> None:
+    other = _Store(_record("org/one", "One", entity_type="org.igo"))
+    resolver = _two_packs(
+        _Store(
+            _record("region", "Region"),
+            _record("country/FRA", "France", "region", entity_type="geo.country"),
+        ),
+        other,
+    )
+    region = resolver.entity("region")
+    assert region is not None
+    other.listing_broken = True
+    found = resolver.within(region, entity_type="geo.country")
+    assert [e.entity_id for e in _records(found)] == ["country/FRA"]
 
 
 @pytest.mark.parametrize("broken", ["geo", "org"])
