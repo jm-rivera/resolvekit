@@ -213,7 +213,31 @@ geographic containment and does not imply immediate legal parentage.
   17 with missing or competing countries, 16 with a dissolution or successor,
   and one school whose place type needs review.
 
-All paths were checked on 20 December 2026. Data Commons records can be
+The audit also adds `country/FRA` as a second parent of four mainland regions
+that Data Commons places only in Metropolitan France (`country/FXX`):
+Centre-Val de Loire (`nuts/FR24`), Pays de la Loire (`nuts/FR51`),
+Provence-Alpes-Côte d'Azur (`nuts/FR82`) and Corsica (`nuts/FR83`). The other
+mainland regions already had that link. Eurostat's
+[GEO code list](https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/codelist/ESTAT/GEO?format=TSV)
+has the four codes under the country code FR. The `add_parent` operation checks
+the existing parents before it adds the link. These four rows were checked on
+23 December 2026.
+
+The same operation adds the European Union as a parent of the 63 places that
+Data Commons puts directly in Guadeloupe, Martinique, French Guiana, Réunion or
+Saint Martin. The European Commission
+[lists these territories and Mayotte](https://oceans-and-fisheries.ec.europa.eu/coastal-communities/europes-outermost-regions_en)
+as outermost regions and "an integral part of the EU". The packs hold no place
+directly in Mayotte. The territories themselves get no such link, because
+`within("EU", entity_type="geo.country")` lists member states. Places in French
+Polynesia, New Caledonia and the other French territories get none either. These
+rows were checked on 24 December 2026.
+
+Bélep, Koné and Poya are communes of New Caledonia that Data Commons also places
+directly in France, which would put them in the EU. The `drop_parent` operation
+removes that link. They keep `country/NCL`, which is itself in `country/FRA`.
+
+All other paths were checked on 20 December 2026. Data Commons records can be
 inspected at https://datacommons.org/browser/ followed by the DCID. Wikidata
 statements are CC0. See the package notice for Data Commons attribution.
 
