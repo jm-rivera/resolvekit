@@ -109,7 +109,7 @@ def test_bundle_cli_uses_verified_resolver_without_mocks(tmp_path):
     assert expected_identity == report.resolver_id
 
 
-def test_cli_binds_recipe_tables(tmp_path):
+def test_cli_binds_recipe_tables(tmp_path, capsys):
     spec = tmp_path / "spec.json"
     labels = tmp_path / "labels.json"
     companies = tmp_path / "companies.csv"
@@ -140,8 +140,11 @@ def test_cli_binds_recipe_tables(tmp_path):
     output = tmp_path / "run.json"
     assert main([*command, *first, *second, "--output", str(output)]) == 0
     Report.model_validate_json(output.read_text()).assert_passed()
+    capsys.readouterr()
     assert main([*command, *first]) == 2
+    assert "updates" in capsys.readouterr().err
     for misused in (
+        [*command, *first, "--input", f"updates={tmp_path / 'absent.csv'}"],
         [*command, *first, *first],
         [*command, "--input", "companies"],
         ["run", str(labels), "--bundle", str(tmp_path), *first],
