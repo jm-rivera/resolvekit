@@ -7,7 +7,11 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 from resolvekit.core.engine.interfaces import _TIMEOUT_RESULT
-from resolvekit.core.errors import AmbiguousResolutionError, UnknownCodeSystemError
+from resolvekit.core.errors import (
+    AmbiguousResolutionError,
+    UnknownCodeSystemError,
+    _ambiguous_error,
+)
 from resolvekit.core.linking.exact_code import check_deadline, lookup_exact_code
 from resolvekit.core.linking.record_links import drop_shared_codes
 from resolvekit.core.model import (
@@ -47,7 +51,7 @@ def select_ambiguous_candidate(
             hint="Exact-match evidence is incomplete. Refine the query or select an entity ID explicitly.",
         )
     if policy == "raise":
-        raise AmbiguousResolutionError(candidates=result.candidates)
+        raise _ambiguous_error(result)
     return result.best_candidate
 
 

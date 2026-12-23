@@ -7,6 +7,7 @@ The facade hydrates results and attaches call provenance.
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from resolvekit.core.engine.interfaces import _TIMEOUT_RESULT, PipelineResult
@@ -23,6 +24,7 @@ from resolvekit.core.model import (
 if TYPE_CHECKING:
     from resolvekit.core.api.cache import _QueryCache
     from resolvekit.core.api.query.codes import CodeLookup
+    from resolvekit.core.api.query.match_policy import MatchPolicy
     from resolvekit.core.api.query.matchers import MatcherStep
     from resolvekit.core.api.query.prepare import QueryPreparer
     from resolvekit.core.engine.interfaces import ResolverBackend
@@ -78,12 +80,14 @@ class ResolveFlow:
         use_matchers: bool = True,
         matcher_answers: RowAnswers | None = None,
         built: ResolutionResult | None = None,
+        policy: MatchPolicy | None = None,
     ) -> ResolutionResult:
         """Resolve a row before hydration, reusing eligible decisions.
 
         *matcher_answers* gives the answers of a batch, or replays earlier ones,
         instead of asking again. *built* is an earlier decision to combine them
-        with, instead of matching again.
+        with, instead of matching again. The caller applies *policy* to the
+        decision. Here it only says what to ask and how to read the answers.
         """
         if (
             matcher_answers is not None
@@ -104,6 +108,9 @@ class ResolveFlow:
             result._matcher_answers = matcher_answers
             return result
         matchers = self.matchers if use_matchers and from_system is None else None
+        # No tier admits a suggestion, so a call with min_tier asks for none.
+        suggestions = policy is None or policy.weakest is None
+        preferred = policy.preferred if policy is not None else None
 
         def run() -> ResolutionResult:
             if from_system is not None:
@@ -125,6 +132,8 @@ class ResolveFlow:
                     trace_sink=trace_sink,
                     answers=matcher_answers,
                     built=built,
+                    suggestions=suggestions,
+                    preferred=preferred,
                 )
             return self._resolve_text(
                 text,
@@ -150,7 +159,9 @@ class ResolveFlow:
                 inner=run,
                 id_only=id_only,
                 deadline=deadline,
-                with_matchers=matchers is not None,
+                matcher_key=None
+                if matchers is None
+                else (matchers.suggests and suggestions, preferred or None),
             )
         return run()
 
@@ -166,6 +177,8 @@ class ResolveFlow:
         trace_sink: TraceSink | None,
         answers: RowAnswers | None,
         built: ResolutionResult | None,
+        suggestions: bool,
+        preferred: frozenset[tuple[str | None, str]] | None,
     ) -> ResolutionResult:
         """Ask the custom matchers, run the built-in matching and combine both."""
         from resolvekit.core.util.normalization import NormalizationError
@@ -181,7 +194,11 @@ class ResolveFlow:
         trace = trace_sink if trace_sink is not None else matchers.trace_sink
         try:
             if answers is None:
-                (answers,) = matchers.ask([row], deadline=deadline, trace=trace)
+                (answers,) = matchers.ask(
+                    [row], suggestions=suggestions, deadline=deadline, trace=trace
+                )
+            if preferred is not None:
+                answers = replace(answers, preferred=preferred)
             if answers.failed is not None:
                 result = _error(ReasonCode.MATCHER_FAILED)
             elif answers.unreadable:
@@ -193,8 +210,6 @@ class ResolveFlow:
                     details = self._runner.resolve_detailed(
                         query, ctx, deadline=deadline, trace_sink=trace_sink
                     )
-                    # The group preference belongs to the built-in result. It must
-                    # not settle a conflict between that result and a matcher.
                     details.result = self._prefer_group(details.result)
                 details = matchers.settle(row, answers, details, trace=trace)
                 check_deadline(deadline)

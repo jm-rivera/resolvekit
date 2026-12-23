@@ -23,6 +23,7 @@ from resolvekit.core.engine.settle import StoredText
 from resolvekit.core.engine.suggest_rank import SuggestCandidate
 from resolvekit.core.engine.tier_utils import (
     EXACT_TIERS,
+    MAX_RESULT_CANDIDATES,
     candidate_reported_tier,
     is_spelling_correction,
     match_strength,
@@ -60,9 +61,6 @@ MAX_CANDIDATES_PER_PACK: Final[int] = 3
 
 # Maximum total candidates to return in ambiguous cross-pack results
 MAX_AMBIGUOUS_CANDIDATES: Final[int] = 5
-
-# Maximum candidates a result can carry
-MAX_RESULT_CANDIDATES: Final[int] = 10
 
 # Tiers that name an entity by its own code, name or acronym
 _LITERAL_TIERS: Final = EXACT_TIERS | {MatchTier.ACRONYM}

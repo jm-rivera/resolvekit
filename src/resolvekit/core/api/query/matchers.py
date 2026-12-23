@@ -14,6 +14,7 @@ from itertools import batched
 from typing import TYPE_CHECKING
 
 from resolvekit.capabilities import Match, Matcher
+from resolvekit.core.api.query.match_policy import MatchPolicy
 from resolvekit.core.engine.settle import (
     MatcherEvidence,
     MatcherHit,
@@ -114,7 +115,7 @@ class MatcherStep:
         runner: Looks up names, IDs and row filters.
         code_lookup: Looks up codes.
         query_preparer: Normalizes the names that matchers return.
-        prefer_group: The built-in preference between tied names.
+        prefer_group: The built-in preference for groups between tied names.
     """
 
     def __init__(
@@ -134,6 +135,11 @@ class MatcherStep:
         self._prefer_group = prefer_group
 
     @property
+    def suggests(self) -> bool:
+        """Whether any of the matchers is inexact."""
+        return bool(self._inexact)
+
+    @property
     def trace_sink(self) -> TraceSink:
         """The sink that the built-in matching reports to by default."""
         return self._runner.trace_sink
@@ -146,6 +152,7 @@ class MatcherStep:
         self,
         rows: Sequence[Row],
         *,
+        suggestions: bool = True,
         deadline: float | None = None,
         trace: TraceSink | None = None,
         call: MatcherCall | None = None,
@@ -156,7 +163,8 @@ class MatcherStep:
         about a text when a row with it has no stored owner and no exact answer.
         A text that several rows share is sent once. A row whose stored data
         cannot be read is reported as unreadable and does not stop the others.
-        *call* continues earlier questions, whose replies are used again.
+        *call* continues earlier questions, whose replies are used again. Without
+        *suggestions*, no inexact matcher is asked.
 
         Raises:
             TimeoutError: If *deadline* passes.
@@ -187,7 +195,7 @@ class MatcherStep:
             answers.update(zip(pending, replies, strict=True))
 
         put(list(scopes), exact=True)
-        if self._inexact:
+        if self._inexact and suggestions:
             for index in scopes:
                 if not answers[index].answers and answers[index].failed is None:
                     read(stored, index, partial(self._is_stored, rows[index], deadline))
@@ -218,6 +226,10 @@ class MatcherStep:
         if not answers.answers:
             return built
         query, context = row
+        prefer = partial(self._prefer, preferred=answers.preferred)
+        # A preference belongs to the built-in result. It must not settle a conflict
+        # between that result and a matcher.
+        built.result = prefer(built.result)
         scope = self._runner.packs_in_scope(query, context)
         # A mention may mean anything that the call allows. What detection adds
         # to that is evidence, so an answer beyond it is a contradiction.
@@ -226,9 +238,11 @@ class MatcherStep:
             (scope, context) if mention is None else (mention.domains, mention.context)
         )
         hits: list[MatcherHit] = []
-        unknown = False
+        unknown = filtered = False
         for answer in answers.answers:
-            found = self._find(answer.match, wide & answer.domains, filters)
+            found = self._find(
+                answer.match, wide & answer.domains, filters, prefer=prefer
+            )
             located = [
                 _hit(answer, pack_id, entity_id)
                 for pack_id, entity_id in self._runner.retain_in_scope(
@@ -248,9 +262,13 @@ class MatcherStep:
             score = answer.match.score
             if not located and (score is None or score >= (answer.accept_from or 0.0)):
                 # An entity that the row's filters exclude is still known.
-                unknown |= not found and not self._find(
-                    answer.match, answer.domains, ResolutionContext()
+                known = bool(found) or bool(
+                    self._find(
+                        answer.match, answer.domains, ResolutionContext(), prefer=prefer
+                    )
                 )
+                filtered |= known
+                unknown |= not known
         settled = settle(
             built,
             MatcherEvidence(
@@ -260,6 +278,7 @@ class MatcherStep:
                 else StoredText(),
                 hits=tuple(hits),
                 unknown=unknown,
+                filtered=filtered,
             ),
             get_entity=self._code_lookup.get_entity,
         )
@@ -267,8 +286,25 @@ class MatcherStep:
             trace.emit(_trace_event(answers, settled.result))
         return settled
 
+    def _prefer(
+        self,
+        result: ResolutionResult,
+        *,
+        preferred: frozenset[tuple[str | None, str]],
+    ) -> ResolutionResult:
+        """Settle a tie between the owners of one name, as built-in matching does."""
+        policy = MatchPolicy(weakest=None, preferred=preferred)
+        return policy.apply(
+            self._prefer_group(result), get_entity=self._code_lookup.get_entity
+        )
+
     def _find(
-        self, match: Match, packs: frozenset[str], context: ResolutionContext
+        self,
+        match: Match,
+        packs: frozenset[str],
+        context: ResolutionContext,
+        *,
+        prefer: Callable[[ResolutionResult], ResolutionResult],
     ) -> list[tuple[str, str]]:
         """Look one match up in *packs*, by the built-in exact rules."""
         if match.code is not None:
@@ -287,15 +323,13 @@ class MatcherStep:
             query, _ = self._query_preparer.prepare_query(match.name, context, None)
         except NormalizationError:
             return []
-        return self._runner.find_name(
-            query, context, packs, break_tie=self._prefer_group
-        )
+        return self._runner.find_name(query, context, packs, break_tie=prefer)
 
 
 def _hit(
     answer: Answer, pack_id: str, entity_id: str, *, outside: bool = False
 ) -> MatcherHit:
-    field, value = _reference(answer.match)
+    field, value = answer.reference
     return MatcherHit(
         matcher=answer.matcher,
         pack_id=pack_id,
@@ -308,13 +342,6 @@ def _hit(
     )
 
 
-def _reference(match: Match) -> tuple[str, str]:
-    """Return how a match names its entity, and the ID, code or name it gives."""
-    if match.code is not None:
-        return f"code.{match.code[0]}", match.code[1]
-    return ("id", match.id) if match.id is not None else ("name", match.name or "")
-
-
 def _trace_event(answers: RowAnswers, result: ResolutionResult) -> TraceEvent:
     return TraceEvent(
         event_type=EventType.DECIDED,
@@ -325,8 +352,8 @@ def _trace_event(answers: RowAnswers, result: ResolutionResult) -> TraceEvent:
             "answers": [
                 {
                     "matcher": answer.matcher,
-                    "field": _reference(answer.match)[0],
-                    "value": _reference(answer.match)[1],
+                    "field": answer.reference[0],
+                    "value": answer.reference[1],
                     "score": answer.match.score,
                     "accept_from": answer.accept_from,
                 }
@@ -350,27 +377,40 @@ def _call(
 def _checked(
     matcher: Matcher, texts: Sequence[str], reply: object
 ) -> dict[str, tuple[Match, ...]]:
-    """Copy a function's reply, or raise if it breaks the contract."""
+    """Copy a function's reply, or raise if it breaks the contract.
+
+    The errors go to the log, so they count the faults and leave out the texts.
+    """
     if not isinstance(reply, Mapping):
         raise TypeError(
             "a matcher must return a mapping from text to a list of matches, "
             f"got {type(reply).__name__}"
         )
     if unknown := set(reply) - set(texts):
-        raise ValueError(f"the reply has texts that were not asked: {unknown!r}")
-    checked: dict[str, tuple[Match, ...]] = {}
-    for text in texts:
-        matches = reply.get(text, ())
-        if not isinstance(matches, (list, tuple)):
-            raise TypeError(f"the reply for {text!r} must be a list of Match objects")
-        checked[text] = ()
-        for match in matches:
-            if not isinstance(match, Match):
-                raise TypeError(f"the reply for {text!r} has {match!r}, not a Match")
-            if (match.score is None) != (matcher.evidence == "exact"):
-                raise ValueError(
-                    "every match of an inexact matcher needs a score, and a match "
-                    f"of an exact matcher takes none: {match!r}"
-                )
-            checked[text] += (match,)
+        raise ValueError(f"the reply has {len(unknown)} texts that were not asked")
+    found = {
+        text: matches
+        for text in texts
+        if isinstance(matches := reply.get(text, ()), (list, tuple))
+    }
+    if wrong := len(texts) - len(found):
+        raise TypeError(
+            f"the reply for {wrong} of {len(texts)} texts is not a list of Match objects"
+        )
+    checked = {
+        text: tuple(match for match in matches if isinstance(match, Match))
+        for text, matches in found.items()
+    }
+    total = sum(map(len, found.values()))
+    if wrong := total - sum(map(len, checked.values())):
+        raise TypeError(f"{wrong} of {total} matches are not Match objects")
+    scores = [match.score for matches in checked.values() for match in matches]
+    if matcher.evidence == "inexact" and (wrong := scores.count(None)):
+        raise ValueError(
+            f"{wrong} of {total} matches have no score, and an inexact matcher needs one"
+        )
+    if matcher.evidence == "exact" and (wrong := total - scores.count(None)):
+        raise ValueError(
+            f"{wrong} of {total} matches have a score, and an exact matcher takes none"
+        )
     return checked

@@ -27,6 +27,14 @@ class Answer:
     accept_from: float | None
     match: Match
 
+    @property
+    def reference(self) -> tuple[str, str]:
+        """How the match names its entity, and the ID, code or name it gives."""
+        match = self.match
+        if match.code is not None:
+            return f"code.{match.code[0]}", match.code[1]
+        return ("id", match.id) if match.id is not None else ("name", match.name or "")
+
 
 @dataclass(frozen=True, slots=True)
 class MentionScope:
@@ -59,6 +67,9 @@ class RowAnswers:
             that nobody knows which matchers to ask.
         mention: The scope of the call for a mention in a document, or None when
             the row is a whole value.
+        preferred: Entity types that settle a tie between the owners of a name, each
+            with the domain it applies to, or None for every domain. An explanation
+            replays the answers with the preference of the call.
     """
 
     exact: bool = False
@@ -66,8 +77,21 @@ class RowAnswers:
     failed: str | None = None
     unreadable: bool = False
     mention: MentionScope | None = None
+    preferred: frozenset[tuple[str | None, str]] = frozenset()
 
     @property
     def decide_nothing(self) -> bool:
         """Whether the built-in decision stands as it is."""
         return not self.answers and self.failed is None and not self.unreadable
+
+    def describe(self) -> list[str]:
+        """Return each answer as text, or the failure, with the matcher's name."""
+        if self.failed is not None:
+            return [f"{self.failed}: failed"]
+        lines = []
+        for answer in self.answers:
+            field, value = answer.reference
+            score = answer.match.score
+            suffix = "" if score is None else f" ({score:.2f})"
+            lines.append(f"{answer.matcher}: {field} {value!r}{suffix}")
+        return lines

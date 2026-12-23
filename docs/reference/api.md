@@ -1271,7 +1271,7 @@ A capability that asks your function which entities a text means. Pass it in `ca
 |---|---|---|
 | `name` | `str` | Identifies the matcher in profiles, results and explanations. Unique within a resolver. |
 | `function` | `Callable[[list[str]], Mapping[str, Sequence[Match]]]` | Receives distinct texts and returns the [matches](#match) for each. A text left out has no match. |
-| `evidence` | `"exact" \| "inexact"` | Whether an answer is certain or a suggestion with a score. |
+| `evidence` | `"exact" \| "inexact"` | Whether an answer is certain or a suggestion with a score. A call with `min_tier` does not ask an inexact matcher. |
 | `accept_from` | `float \| None` | Lowest score at which a suggestion can become the result, from 0 to 1. Required for an inexact matcher and refused for an exact one. |
 | `batch_size` | `int` | Most texts to send in one call. |
 | `version` | `str \| None` | Identifies the model, rules or data behind the function. `fingerprint()` and `snapshot()` need it. |
@@ -1298,8 +1298,8 @@ One entity that a [`Matcher`](#matcher) function names for a text. Import it fro
 |---|---|---|
 | `id` | `str \| None` | Full entity ID, e.g. `"country/KEN"`. |
 | `code` | `tuple[str, str] \| None` | Code system and value, e.g. `("iso3", "KEN")`. |
-| `name` | `str \| None` | A stored name of the entity. |
-| `score` | `float \| None` | How well the entity fits, from 0 to 1. Required from an inexact matcher and refused from an exact one. |
+| `name` | `str \| None` | A stored name of the entity. `PreferTypes` and `prefer_types` settle a name that several entities share. |
+| `score` | `float \| None` | How well the entity fits, from 0 to 1. Required from an inexact matcher and refused from an exact one. A value outside 0 to 1 raises `ValueError`, so clip scores such as cosine similarity. |
 
 ---
 

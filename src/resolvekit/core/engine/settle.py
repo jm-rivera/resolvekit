@@ -10,9 +10,12 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from typing import Final, NamedTuple
 
-from resolvekit.core.engine.enrichment import derive_parent_context
+from resolvekit.core.engine.enrichment import (
+    DESCRIBED_CANDIDATES,
+    derive_parent_context,
+)
 from resolvekit.core.engine.interfaces import PipelineResult
-from resolvekit.core.engine.tier_utils import match_strength
+from resolvekit.core.engine.tier_utils import MAX_RESULT_CANDIDATES, match_strength
 from resolvekit.core.model import (
     Candidate,
     CandidateEvidence,
@@ -34,12 +37,8 @@ EXACT_ANSWER_SCORE: Final[float] = 0.95
 # A suggestion scores below every exact answer.
 MAX_SUGGESTION_SCORE: Final[float] = 0.89
 
-# Most candidates a result can carry, and most of them that suggestions can add.
-_MAX_CANDIDATES: Final[int] = 10
+# Most candidates that suggestions can add to a result.
 _MAX_SUGGESTIONS: Final[int] = 5
-
-# Candidates of an ambiguous result that show their parent, as in the enricher.
-_DESCRIBED_CANDIDATES: Final[int] = 3
 
 type GetEntity = Callable[[str | None, str], EntityRecord | None]
 
@@ -120,12 +119,15 @@ class MatcherEvidence:
         hits: Every entity that passes the row's filters.
         unknown: Whether an exact answer, or a suggestion that reached its
             threshold, names an entity that no loaded domain holds.
+        filtered: Whether the row's filters exclude an entity that such an answer
+            names.
     """
 
     exact: bool
     stored: StoredText = StoredText()
     hits: tuple[MatcherHit, ...] = ()
     unknown: bool = False
+    filtered: bool = False
 
 
 def settle(
@@ -134,8 +136,9 @@ def settle(
     """Return the final decision for one row.
 
     Args:
-        built: The merged result of the built-in matching, after any preference
-            for groups. A match that such a preference chose counts as built in.
+        built: The merged result of the built-in matching, after the preferences
+            between tied names. A match that such a preference chose counts as
+            built in.
         evidence: The answers that apply to the row.
         get_entity: Reads a record by pack and entity ID.
     """
@@ -200,7 +203,7 @@ def _settle_exact(
         listed = {c.entity_id: c for c in result.candidates}
         rivals = [
             listed.get(owner.entity_id) or _owner_summary(owner, get_entity)
-            for owner in evidence.stored.owners[:_MAX_CANDIDATES]
+            for owner in evidence.stored.owners[:MAX_RESULT_CANDIDATES]
             if owner.entity_id not in named
         ]
         return _conflict(result, rivals, hits, get_entity)
@@ -227,14 +230,16 @@ def _settle_suggestions(
             others = [hit for hit in hits if hit.entity_id != result.entity_id]
             return _conflict(result, [winner], others, get_entity)
     elif result.status is ResolutionStatus.NO_MATCH:
-        if evidence.unknown and not accepted:
-            return _no_match(result, ReasonCode.MATCHER_UNKNOWN_ENTITY)
-        if evidence.unknown or len(accepted) > 1 or (accepted and accepted[0].outside):
-            return _conflict(result, [], hits, get_entity)
         if accepted:
+            if evidence.unknown or len(accepted) > 1 or accepted[0].outside:
+                return _conflict(result, [], hits, get_entity)
             return _resolved(
                 result, accepted[0], ReasonCode.MATCHER_SUGGESTION, get_entity
             )
+        if evidence.unknown:
+            result = _no_match(result, ReasonCode.MATCHER_UNKNOWN_ENTITY)
+        elif evidence.filtered:
+            result = _no_match(result, ReasonCode.FILTERED_BY_CONSTRAINT)
     candidates = _listing(result.candidates, hits, get_entity, most=_MAX_SUGGESTIONS)
     if candidates == result.candidates:
         return result
@@ -254,16 +259,21 @@ def _resolved(
     reason: ReasonCode,
     get_entity: GetEntity,
 ) -> ResolutionResult:
+    confidence = hit.confidence
+    if result.is_resolved and result.entity_id == hit.entity_id:
+        # The built-in match agrees, so its evidence can only add confidence.
+        confidence = max(confidence, result.confidence or 0.0)
+    winner = _summary(hit, get_entity).model_copy(update={"confidence": confidence})
     others = tuple(c for c in result.candidates if c.entity_id != hit.entity_id)
     return _decision(
         result,
         ResolutionResult(
             status=ResolutionStatus.RESOLVED,
             entity_id=hit.entity_id,
-            confidence=hit.confidence,
+            confidence=confidence,
             pack_id=hit.pack_id,
             match_tier=hit.tier,
-            candidates=(_summary(hit, get_entity), *others)[:_MAX_CANDIDATES],
+            candidates=(winner, *others)[:MAX_RESULT_CANDIDATES],
             reasons=(reason,),
         ),
     )
@@ -276,19 +286,15 @@ def _conflict(
     get_entity: GetEntity,
 ) -> ResolutionResult:
     """Report the built-in rivals and the matchers' answers as ambiguous."""
-    members = _listing(
-        tuple(rivals), hits, get_entity, most=_MAX_CANDIDATES - bool(rivals)
+    candidates = _listing(
+        tuple(rivals), hits, get_entity, most=MAX_RESULT_CANDIDATES - bool(rivals)
     )
-    listed = {c.entity_id for c in members}
-    guesses = (c for c in result.candidates if c.entity_id not in listed)
-    candidates = [*members, *guesses][:_MAX_CANDIDATES]
-    for index, candidate in enumerate(candidates[:_DESCRIBED_CANDIDATES]):
-        candidates[index] = _with_parent(candidate, get_entity)
     leading = max(
-        members,
+        candidates,
         key=lambda c: match_strength(c.match_tier, corrected=c.is_spelling_correction),
     )
-    packs = {c.pack_id for c in members}
+    packs = {c.pack_id for c in candidates}
+    described = [_with_parent(c, get_entity) for c in candidates[:DESCRIBED_CANDIDATES]]
     return _decision(
         result,
         ResolutionResult(
@@ -296,7 +302,7 @@ def _conflict(
             pack_id=packs.pop() if len(packs) == 1 else None,
             match_tier=leading.match_tier,
             is_spelling_correction=leading.is_spelling_correction,
-            candidates=tuple(candidates),
+            candidates=(*described, *candidates[DESCRIBED_CANDIDATES:]),
             reasons=(ReasonCode.MATCHER_CONFLICT,),
         ),
     )
@@ -335,7 +341,7 @@ def _listing(
     listed = {c.entity_id for c in kept}
     new = [hit for hit in hits if hit.entity_id not in listed]
     added = [_summary(hit, get_entity) for hit in new[:most]]
-    return (*kept[: _MAX_CANDIDATES - len(added)], *added)
+    return (*kept[: MAX_RESULT_CANDIDATES - len(added)], *added)
 
 
 def _summary(hit: MatcherHit, get_entity: GetEntity) -> CandidateSummary:
@@ -399,7 +405,9 @@ def _with_evidence(
         retrieval = RetrievalSummary(
             best_source=hit.matcher, best_raw_score=evidence.raw_score
         )
-        scores = ScoreSummary(raw_score=hit.confidence, calibrated_score=hit.confidence)
+        won = decided.entity_id == hit.entity_id and decided.match_tier is hit.tier
+        confidence = (won and decided.confidence) or hit.confidence
+        scores = ScoreSummary(raw_score=confidence, calibrated_score=confidence)
         known = next((c for c in full if c.entity_id == hit.entity_id), None)
         if known is None:
             found = Candidate(
@@ -412,7 +420,7 @@ def _with_evidence(
             full.append(found)
             continue
         known.sources = [evidence, *known.sources]
-        if decided.entity_id == hit.entity_id and decided.match_tier is hit.tier:
+        if won:
             known.retrieval = retrieval
             known.scores = scores
     return full

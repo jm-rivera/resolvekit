@@ -10,7 +10,7 @@ from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import ExitStack, nullcontext, suppress
 from dataclasses import replace
 from datetime import date, datetime
-from functools import cached_property
+from functools import cached_property, partial
 from inspect import getattr_static
 from pathlib import Path
 from types import EllipsisType
@@ -114,9 +114,9 @@ from resolvekit.core.engine import (
 )
 from resolvekit.core.engine.interfaces import _TIMEOUT_RESULT, ResolverBackend
 from resolvekit.core.errors import (
-    AmbiguousResolutionError,
     UnknownCodeSystemError,
     UnknownDomainError,
+    _ambiguous_error,
     _resolution_error,
 )
 from resolvekit.core.explain import (
@@ -523,6 +523,7 @@ class Resolver:
         self,
         rows: "Sequence[tuple[str, ResolutionContext | None, frozenset[str] | None]]",
         *,
+        suggestions: bool = True,
         deadline: float | None = None,
         call: "MatcherCall | None" = None,
     ) -> "list[RowAnswers | None]":
@@ -533,6 +534,8 @@ class Resolver:
 
         Args:
             rows: Text, context and domains of each row.
+            suggestions: Whether to ask inexact matchers. A call with ``min_tier``
+                refuses every suggestion.
             deadline: Monotonic time after which no further call starts.
             call: Earlier questions to continue, whose replies are used again.
 
@@ -558,7 +561,12 @@ class Resolver:
                 prepared[index] = self._query_preparer.prepare_query(
                     text, context, domains
                 )
-        answers = matchers.ask(list(prepared.values()), deadline=deadline, call=call)
+        answers = matchers.ask(
+            list(prepared.values()),
+            suggestions=suggestions,
+            deadline=deadline,
+            call=call,
+        )
         for index, answer in zip(prepared, answers, strict=True):
             asked[index] = answer
         return asked
@@ -2168,6 +2176,7 @@ class Resolver:
             use_matchers=use_matchers,
             matcher_answers=matcher_answers,
             built=built,
+            policy=policy,
         )
         # The cache holds the decision itself, so each call applies its own rules.
         decision = result
@@ -2646,7 +2655,7 @@ class Resolver:
         if result.is_resolved and result.entity_id is not None:
             return result.entity_id
         if result.is_ambiguous:
-            raise AmbiguousResolutionError(candidates=list(result.candidates))
+            raise _ambiguous_error(result)
         raise _resolution_error(text, result)
 
     def suggest(
@@ -3298,7 +3307,7 @@ class Resolver:
                 on_error=on_error,
                 on_ambiguous=on_ambiguous,
                 crosswalk=crosswalk,
-                ask_matchers=self._ask_matchers
+                ask_matchers=partial(self._ask_matchers, suggestions=min_tier is None)
                 if from_system is None and self._resolve_flow.matchers is not None
                 else None,
                 **self._match_rules(min_tier, prefer_types),

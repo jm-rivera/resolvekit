@@ -165,6 +165,7 @@ class Scorecard(BaseModel):
         trace_events: Raw trace events (FULL verbosity only)
         timing: Pipeline timing breakdown (FULL verbosity only)
         pack_id: Domain pack that handled the query
+        matcher_answers: What each custom matcher answered, or that it failed
     """
 
     model_config = ConfigDict(frozen=True)
@@ -183,6 +184,7 @@ class Scorecard(BaseModel):
     trace_events: list[dict[str, Any]] = Field(default_factory=list)
     timing: PipelineTiming | None = Field(default=None)
     pack_id: str | None = Field(default=None)
+    matcher_answers: list[str] = Field(default_factory=list)
 
     def as_text(self) -> str:
         """Render the scorecard as plain text."""
@@ -338,6 +340,7 @@ class ScorecardBuilder:
                 ]
             timing = self._extract_timing(trace_events)
 
+        answers = result._matcher_answers
         normalized_text = query.normalized.normalized if query else ""
         if pack_normalizations is not None:
             by_pack = dict(pack_normalizations)
@@ -364,6 +367,7 @@ class ScorecardBuilder:
             trace_events=events_data,
             timing=timing,
             pack_id=winner_pack_id,
+            matcher_answers=answers.describe() if answers is not None else [],
         )
 
     def _build_winner_scorecard(

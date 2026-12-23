@@ -217,7 +217,9 @@ class Match:
         code: A code system and a value, such as ``("iso3", "KEN")``.
         name: A stored name of the entity.
         score: How well the entity fits, from 0 to 1. An inexact matcher sets it
-            on every match, and an exact matcher leaves it out.
+            on every match, and an exact matcher leaves it out. A value outside
+            0 to 1 raises, so clip a score that can leave that range, such as a
+            cosine similarity.
 
     Raises:
         ValueError: If not exactly one reference is set, or a value is not valid.
@@ -264,9 +266,11 @@ class Matcher(Capability):
     mapping from text to matches. A text it leaves out has no match. The caller
     opens and closes any client the function uses, and sets its timeout.
 
-    An exact matcher is asked about every text. Its answer gives way only to an
-    entity that owns the text as a stored name or code. An inexact matcher is
-    asked about texts that exact matching and exact matchers did not find.
+    An exact matcher is asked about every text. Its answer is the result, unless
+    the text is a stored name or code of other entities only, or another exact
+    answer differs. The result is then ambiguous. An inexact matcher is asked
+    about texts that exact matching and exact matchers did not find, and only in
+    calls without ``min_tier``.
 
     ``bulk()`` asks about all distinct values first, in batches. ``parse()`` and
     ``parse_bulk()`` ask only about the mentions they find from stored names, and
