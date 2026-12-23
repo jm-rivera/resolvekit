@@ -110,7 +110,7 @@ resolver.close()
 
 Python recipes can infer `source` from exactly one of `module_ids`, `datapack_paths`, or `records`. Set `source` explicitly for `"auto"` and `"lite"`. Put serializable settings in the spec. Pass a custom `trace` sink, `normalizer`, `sqlite_tuning`, or `sentinel_blocklist` to `Resolver.from_spec()` in Python.
 
-`inputs` binds each named table. A recipe stores a custom `Matcher` without its function, so pass the same matchers again with `matchers=[...]`. Opening raises `ValueError` if one is missing, unknown or different from the saved one. `return_report=True` returns a dictionary with an [`AugmentResult`](api.md#augmentresult) for each overlay, and each one holds the opened resolver.
+`inputs` binds each named table. A recipe stores a custom `Matcher` without its function, so pass the same [matchers](api.md#matcher) again with `matchers=[...]`. Opening raises `ValueError` if one is missing, unknown or different from the saved one. `return_report=True` returns a dictionary with an [`AugmentResult`](api.md#augmentresult) for each overlay, and each one holds the opened resolver.
 
 See [Rebuild a resolver from a recipe](../how-to/rebuild-a-resolver.md) for versioned JSON, named records, and ordered overlays.
 
@@ -205,7 +205,7 @@ Resolves a single string.
 - **`from_system`** (`str | None`, default: `None`) — Treat the input as a code in this system. Accepts any system known to the loaded packs (`code_systems()` lists them); common ones are `"iso2"`, `"iso3"`, `"iso_numeric"`, `"dcid"`, `"wikidata"`. An unknown system raises `UnknownCodeSystemError`. Skips name resolution.
 - **`include_entity`** (`bool`, default: `False`) — Populate `result.entity` with the full `EntityRecord`. When `to=` is set or a default spec is active, this is forced `True` internally. Note: the module-level `rk.resolve()` defaults this to `True` for notebook ergonomics; `Resolver.resolve()` defaults to `False`.
 - **`timeout`** (`float | None`, default: `None`) — Per-call limit in seconds. Overrides `default_timeout`. Must be positive if set. The deadline is cooperative. A blocking store operation, including a wait for a SQLite connection, can delay the timeout response.
-- **`min_tier`** (`"exact" | "acronym" | "fts" | None`, default: `None`) — Weakest kind of match to accept. `"exact"` accepts codes and names, including aliases. `"acronym"` adds acronym matches and `"fts"` adds full-text matches. Fuzzy matches and spelling corrections never qualify, even when a weaker full-text match supports them. A national agency's abbreviation of up to three letters, such as `"KFW"`, counts as a name only when `country` or `parent_ids` gives its donor. Weaker candidates are dropped, and an input with none left returns no match with the reason `below_min_tier`. Any other value raises `ValueError`.
+- **`min_tier`** (`"exact" | "acronym" | "fts" | None`, default: `None`) — Weakest kind of match to accept. `"exact"` accepts codes and names, including aliases. `"acronym"` adds acronym matches and `"fts"` adds full-text matches. Fuzzy matches, spelling corrections and [suggestions](api.md#matcher) never qualify, even when a weaker full-text match supports them. A national agency's abbreviation of up to three letters, such as `"KFW"`, counts as a name only when `country` or `parent_ids` gives its donor. Weaker candidates are dropped, and an input with none left returns no match with the reason `below_min_tier`. Any other value raises `ValueError`.
 - **`prefer_types`** (`str | Collection[str] | None`, default: `UNSET`) — Entity type, or a collection of them, that breaks a tie, such as `"org.development_finance_provider"`. An ambiguous result resolves when exactly one entity that carries the query as a code or name has one of these types or a subtype. Duplicate records of one institution are merged first, so use `entity_types` to reach a merged one. A type that no loaded module has does nothing and raises a `UserWarning`. Other results do not change. When omitted, the resolver's [`PreferTypes`](../how-to/configure-matching.md#prefer-an-entity-type) capability applies. `None` leaves ties unbroken.
 
 **Returns**
@@ -485,6 +485,34 @@ r.entity("France")            # by name
 r.entity("country/FRA")       # by entity ID
 r.entity(iso2="DE")           # by ISO 3166-1 alpha-2
 r.entity(wikidata="Q30")      # by any code system
+```
+
+---
+
+### `names(*, domain=None)` { #resolvernames }
+
+Iterates over the stored names, as written, with their entity IDs. Use it to [build an index of names](../how-to/match-with-your-own-function.md#suggest-matches-from-embeddings) for a custom matcher. An entity has one pair for each of its names. The order is not specified, and a pair can occur more than once.
+
+**Parameters**
+
+- **`domain`** (`str | list[str] | None`, default: `None`) — Restrict the names to these domains, in any routing mode. `None` covers every loaded domain.
+
+**Returns** — `Iterator[tuple[str, str]]` of `(name, entity_id)`. Read it before closing the resolver.
+
+**Raises**
+
+- **`UnknownDomainError`** — When `domain` names a domain that is not loaded.
+- **`RuntimeError`** — When the resolver has been closed.
+
+**Example**
+
+```python
+from resolvekit import Resolver
+
+with Resolver.from_records(
+    [{"key": "A17", "name": "Aster Marine"}], id="key", name="name"
+) as r:
+    print(list(r.names()))  # [('Aster Marine', 'custom/A17')]
 ```
 
 ---

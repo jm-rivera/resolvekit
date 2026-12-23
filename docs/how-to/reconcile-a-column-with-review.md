@@ -65,9 +65,9 @@ To send fewer values to review, pass `min_tier` to both `to_review` and `to_cros
 | `"exact"` (default) | codes and names |
 | `"acronym"` | codes, names, and acronyms |
 | `"fts"` | codes, names, acronyms, and full-text matches |
-| `None` | every resolved value, including spelling corrections |
+| `None` | every resolved value, including spelling corrections, except suggestions |
 
-The names mean the same as in [`resolve`](../reference/api.md#resolve). Values decided by an earlier crosswalk, `IGNORE` included, are stored at every setting.
+Suggestions come from [your own inexact function](match-with-your-own-function.md) and always go to review, with the `match_tier` `suggested`. The names mean the same as in [`resolve`](../reference/api.md#resolve). Values decided by an earlier crosswalk, `IGNORE` included, are stored at every setting.
 
 Some results settle a tie between two entities. A tie settled by `prefer_types` counts as exact. A tie settled in favour of a group, such as `European Union`, is judged by how the group itself matched.
 

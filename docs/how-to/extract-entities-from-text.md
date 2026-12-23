@@ -113,7 +113,7 @@ result.dropped_spans
 # [('and', 'code_case_mismatch'), ('in', 'deny_list')]
 ```
 
-The `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold` (matched but confidence under the abstain floor), `deny_list` (a common word, or an [organization name typed as the ordinary word](#organization-names-that-are-ordinary-words)), `code_case_mismatch` (code-channel candidate rejected for wrong case), `lookup_failed` (a timeout or store error ended the lookup), or `spelling_unconfirmed` (with `correct_spelling=True`, `resolve()` did not lead to the corrected country).
+The `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold` (matched but confidence under the abstain floor), `deny_list` (a common word, or an [organization name typed as the ordinary word](#organization-names-that-are-ordinary-words)), `code_case_mismatch` (code-channel candidate rejected for wrong case), `continent_excluded` (a continent or a union such as the European Union), `lookup_failed` (a timeout or store error ended the lookup), `matcher_failed` (your own function failed), or `spelling_unconfirmed` (with `correct_spelling=True`, `resolve()` did not lead to the corrected country).
 
 ## Organization names that are ordinary words
 
@@ -194,6 +194,10 @@ A word or phrase is corrected under these rules:
     The list cannot hold every word in every language. A rare surname, place or foreign word one letter from a country name can still link. Names of a country in another language or grammatical case, such as Russian "Австрии", also link and are marked as corrections. Review the corrected rows when a wrong country would matter.
 
 Cities, admin areas and organizations are never corrected, because most words are close to one of their names. The first call with the option builds a small index of country names, and each call takes longer than a plain `parse()`.
+
+## Use your own function
+
+A custom matcher can link abbreviations that `parse()` finds but cannot place, and can settle a name that several entities share. It cannot add mentions. See [Match with your own function](match-with-your-own-function.md#use-it-in-parse).
 
 ## Limit the entity types
 

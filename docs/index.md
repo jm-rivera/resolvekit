@@ -74,10 +74,10 @@ df["iso3"] = rk.bulk(values=df["country"], to="iso3")
 - **Convert between representations.** Pivot any input to `iso2`, `iso3`, `name`, `flag`, `dcid`, or any other code system in one call: `rk.resolve("Japan", to="flag")` → `🇯🇵`.
 - **Handle typos and aliases.** "Brasil", "Cote dIvoire", and "Republic of Korea" all resolve correctly without pre-cleaning.
 - **Clean a whole Series or list with `bulk()`.** Deduplicated internally; unresolved rows get `None` by default. Returns the same type you passed in.
-- **Inspect a calibrated confidence score.** Every `ResolutionResult` carries a `confidence` float and a `match_tier`. Call `.explain(verbosity="full")` for a full scorecard.
+- **Inspect a confidence score.** Every `ResolutionResult` carries a `confidence` float and a `match_tier`. Call `.explain(verbosity="full")` for a full scorecard.
 - **Resolve group membership.** The data is a graph — entities linked by typed relations — so you can list the members of a group (EU, NATO, OECD, and 29 others), check membership, and query it as of a past date: `rk.default().members_of("EU", as_codes="iso3")`.
 - **Run fully offline.** Resolution hits no network, no LLM, no external service. The bundled packs ship in the wheel and work immediately after install.
-- **Extract entity mentions from free text.** `rk.parse("Leaders from Kenya, Uganda and the United States met in Nairobi")` returns linked entities with character offsets and calibrated confidence — no NER model required. Requires the `[parsing]` extra.
+- **Extract entity mentions from free text.** `rk.parse("Leaders from Kenya, Uganda and the United States met in Nairobi")` returns linked entities with character offsets and a confidence score — no NER model required. Requires the `[parsing]` extra.
 - **Autocomplete a search box.** `Resolver.lite().suggest("germny")` returns ranked, typo-tolerant suggestions (Germany, Greece, …) with match-class and highlight offsets — safe to call per keystroke.
 - **List what a region contains.** `rk.default().within("Eastern Africa", entity_type="geo.country", to="iso3")` walks the containment graph and returns every matching descendant. Works for continents, UN M.49 sub-regions (e.g. Western Africa, South-Eastern Asia), and any node in the hierarchy.
 - **Bring your own data.** `Resolver.from_records(rows, domain=..., name=..., codes=[...])` stands up a resolver from your records in one call; `resolver.augment(rows, link_on=[...])` attaches extra codes or attributes to existing entities by joining on a shared code system.

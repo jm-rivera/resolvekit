@@ -43,7 +43,7 @@ class DroppedSpan(NamedTuple):
             ended the lookup, or ``"matcher_failed"`` when a custom matcher
             failed. Gates are ``"short_input"``, ``"sentinel"``,
             ``"word_boundary"``, ``"below_threshold"``, ``"deny_list"``,
-            ``"code_case_mismatch"`` and, with ``correct_spelling=True``,
+            ``"code_case_mismatch"``, ``"continent_excluded"`` and, with ``correct_spelling=True``,
             ``"spelling_unconfirmed"``.
     """
 
