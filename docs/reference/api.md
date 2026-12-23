@@ -979,8 +979,8 @@ Frozen dataclass. Returned by `bulk()` when `to=None`.
 | `.to_list()` | `list` | Convert `values` to a plain Python list. |
 | `.to_pandas()` | `pd.Series` | Convert to pandas. Raises `ImportError` if pandas isn't installed. |
 | `.to_polars()` | `pl.Series` | Convert to polars. |
-| `.to_review(path, *, top_n=3)` | `None` | Write the ambiguous and no-match unique values (deduplicated) to a CSV for human review, each with up to `top_n` candidates. Resolved rows are omitted; an all-resolved result writes a header-only file. `Added in v0.1.` |
-| `.to_crosswalk(review=None, *, strict=True)` | [`Crosswalk`](#crosswalk) | Build a complete crosswalk from this result's resolved rows, optionally merged with a filled review file (`review=` path). The filled `chosen` column overrides the auto-resolved entries. `Added in v0.1.` |
+| `.to_review(path, *, top_n=3, min_tier="exact")` | `None` | Write each unique value that needs a decision to a CSV, with up to `top_n` candidates. These are the ambiguous values, the values with no match, and the resolved values whose match is weaker than `min_tier`. A resolved row lists its current match first and gives its tier in `match_tier`. If no value needs a decision, the file holds only the header. `Added in v0.1.` |
+| `.to_crosswalk(review=None, *, strict=True, min_tier="exact")` | [`Crosswalk`](#crosswalk) | Build a crosswalk from the resolved rows that need no review and the decisions in a filled review file (`review=` path). The `chosen` column overrides the resolved rows. Warns with the number of distinct values that have no entry. `Added in v0.1.` |
 | `.explain(verbosity="standard")` | `list[Scorecard | None]` | Scorecards for every row; `None` for detached rows. |
 
 `BulkResult` supports `len()`, iteration, and integer/slice indexing (over `source`).
@@ -989,14 +989,18 @@ Frozen dataclass. Returned by `bulk()` when `to=None`.
 
 ```python
 >>> result = rk.bulk(values=["France", "Congo", "Atlantis"], to=None)
->>> result.to_review("review.csv")          # writes Congo (ambiguous) + Atlantis (no_match)
+>>> result.to_review("review.csv")          # writes Congo (ambiguous) + Atlantis (a fuzzy match)
 >>> # ... a human fills the `chosen` column ...
 >>> crosswalk = result.to_crosswalk(review="review.csv")
 >>> rk.bulk(values=["France", "Congo", "Atlantis"], to="iso3", crosswalk=crosswalk)
 ['FRA', 'COG', None]
 ```
 
-Review CSVs represent one choice per exact text value. Use the original `BulkResult` so resolved occurrences can be checked alongside ambiguous and no-match occurrences. `.to_review()` raises `ValueError` when a value to review has conflicting recorded contexts or outcomes. An ERROR row conflicts only when it failed under a different context; a row whose context could not be built is left out. Blank inputs and blocklisted values such as `N/A` never cause a conflict, because they end before the context is used. `.to_crosswalk()` omits conflicting automatic entries and raises `ValueError` when a filled CSV tries to supply a choice for a conflicted value.
+`min_tier` has the same meaning in both methods as in [`resolve`](#resolve), so pass both the same value. `"exact"` (default) stores rows that matched a code or name as typed. `"acronym"` also stores acronym matches, and `"fts"` also stores full-text matches. Fuzzy matches and spelling corrections always go to review. `None` stores every resolved row. A row decided by a crosswalk is stored at every `min_tier`.
+
+A tie settled by `prefer_types` is stored, because only exact matches take part in it. A tie settled in favour of a group, such as `European Union`, has no tier of its own, so the group's own match is judged: it is stored when the group matched exactly.
+
+Review CSVs represent one choice per exact text value. Use the original `BulkResult` so resolved occurrences can be checked alongside ambiguous and no-match occurrences. `.to_review()` raises `ValueError` when a value to review has conflicting recorded contexts or outcomes. An ERROR row conflicts only when it failed under a different context; a row whose context could not be built is left out. Blank inputs and blocklisted values such as `N/A` never cause a conflict, because they end before the context is used. `.to_crosswalk()` omits conflicting resolved rows and raises `ValueError` when a filled CSV tries to supply a choice for a conflicted value.
 
 See [how to reconcile a column with a review](../how-to/reconcile-a-column-with-review.md) for the full workflow and CSV formats.
 
