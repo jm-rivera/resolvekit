@@ -22,8 +22,9 @@ def open_bundle(
     path: str | Path,
     *,
     extensions: Sequence[SourceCapability] | None = None,
+    strict: bool = False,
 ) -> Resolver:
     """Open a verified portable bundle without discovery or downloads."""
     from resolvekit.core.catalogue.bundle import open_bundle as _open_bundle
 
-    return _open_bundle(cls, path, extensions=extensions)
+    return _open_bundle(cls, path, extensions=extensions, strict=strict)

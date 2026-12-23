@@ -9,17 +9,20 @@ import os
 import shutil
 import stat
 import tempfile
-from collections.abc import Sequence
+import warnings
+from collections.abc import Mapping, Sequence
 from contextlib import ExitStack
 from dataclasses import asdict
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any, Literal
+from typing import TYPE_CHECKING, Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from resolvekit.core.catalogue.identity import (
+    ImplementationIdentity,
     canonical_json,
     implementation_identity,
+    verify_registered_pack_types,
 )
 from resolvekit.core.catalogue.opening import open_catalogue
 from resolvekit.core.catalogue.options import OpenOptions
@@ -158,7 +161,7 @@ class _BundleManifest(BaseModel):
     # A numeric Literal accepts True and 1.0 on some Pydantic versions.
     version: int = Field(strict=True, ge=1, le=1)
     identity: _Identity
-    implementation: dict[str, Any]
+    implementation: ImplementationIdentity
     options: _BundleOptions
     packs: list[_BundlePack] = Field(min_length=1)
 
@@ -216,18 +219,26 @@ def _copy_pack(
     return metadata
 
 
-def _differences(
-    bundled: dict[str, Any], current: dict[str, Any], prefix: str = ""
+def _changed(old: Mapping[str, str | None], new: Mapping[str, str | None]) -> list[str]:
+    return [
+        name
+        for name in sorted(old.keys() | new.keys())
+        if old.get(name) != new.get(name)
+    ]
+
+
+def _runtime_differences(
+    bundled: ImplementationIdentity, current: ImplementationIdentity
 ) -> list[str]:
-    """Name each runtime input that changed, with both values."""
-    found = []
-    for name in sorted(bundled.keys() | current.keys()):
-        old, new = bundled.get(name), current.get(name)
-        if isinstance(old, dict) and isinstance(new, dict):
-            found += _differences(old, new, f"{prefix}{name}.")
-        elif old != new:
-            found.append(f"{prefix}{name} (bundle {old!r}, runtime {new!r})")
-    return found
+    """Name each version, with both values, and each part of the code that changed."""
+    old, new = bundled.versions, current.versions
+    return [
+        *(
+            f"{name} (bundle {old.get(name)}, runtime {new.get(name)})"
+            for name in _changed(old, new)
+        ),
+        *(f"resolvekit code: {name}" for name in _changed(bundled.code, current.code)),
+    ]
 
 
 def _publish(source: Path, destination: Path) -> None:
@@ -285,7 +296,7 @@ def export_bundle(snapshot: Snapshot, path: str | Path) -> Path:
             manifest = _BundleManifest(
                 version=1,
                 identity=snapshot.id,
-                implementation=implementation_identity(),
+                implementation=implementation_identity(selection.domains),
                 options=options,
                 packs=entries,
             )
@@ -307,6 +318,7 @@ def open_bundle(
     path: str | Path,
     *,
     extensions: Sequence[SourceCapability] | None = None,
+    strict: bool = False,
 ) -> Resolver:
     """Open verified local data with explicitly supplied trusted bindings."""
     from inspect import getattr_static
@@ -324,13 +336,6 @@ def open_bundle(
         _directory(root)
         _regular_file(root / _MANIFEST)
         manifest = _BundleManifest.model_validate_json((root / _MANIFEST).read_bytes())
-        if differences := _differences(
-            manifest.implementation, implementation_identity()
-        ):
-            raise BundleError(
-                "Bundle implementation or dependencies differ from this runtime: "
-                + "; ".join(differences)
-            )
         options = manifest.options.open_options(extensions)
         module_names = [str(index) for index in range(len(manifest.packs))]
         if {path.name for path in root.iterdir()} != {_MANIFEST, *module_names}:
@@ -350,6 +355,18 @@ def open_bundle(
                 )
             ]
             domains = list(dict.fromkeys(item.domain_pack_id for item in metadata))
+            verify_registered_pack_types(domains)
+            differences = _runtime_differences(
+                manifest.implementation, implementation_identity(domains)
+            )
+            if differences:
+                message = "The bundle was exported from a different runtime: "
+                message += "; ".join(differences)
+                if strict:
+                    raise BundleError(message)
+                warnings.warn(
+                    f"{message}. Its answers may differ.", UserWarning, stacklevel=4
+                )
             return open_catalogue(
                 cls,
                 options,
@@ -357,7 +374,9 @@ def open_bundle(
                 domains=domains,
                 directories=(private,),
                 cache=private.path / "composed",
-                expected_id=manifest.identity,
+                # The identity includes the runtime, so it can only match on the
+                # same one. The file digests are checked on every runtime.
+                expected_id=None if differences else manifest.identity,
             )
     except (OSError, ValueError, TypeError, FingerprintError) as exc:
         raise BundleError(f"Cannot verify the resolver bundle: {exc}") from exc

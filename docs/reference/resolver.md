@@ -123,7 +123,7 @@ See [Rebuild a resolver from a recipe](../how-to/rebuild-a-resolver.md) for vers
 | `resolver.variant(capabilities=...)` | Independently open the same catalogue with a replacement capability selection. |
 | `resolver.fingerprint()` | Verify and identify the effective catalogue and plan. |
 | `resolver.snapshot()` | Retain verified data and options for independent opens or export. |
-| `Resolver.from_bundle(path)` | Open an exported snapshot bundle. |
+| `Resolver.from_bundle(path, *, strict=False)` | Open an exported snapshot bundle. `strict=True` refuses a different runtime. |
 
 See [Configure matching](../how-to/configure-matching.md) and [Deploy a verified resolver](../how-to/deploy-a-resolver.md).
 
