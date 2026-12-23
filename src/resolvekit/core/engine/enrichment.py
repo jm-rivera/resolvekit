@@ -148,17 +148,6 @@ class ResultEnricher:
         context: ResolutionContext,
         query: Query | None,
         *,
-        derive_hints_fn: Callable[
-            [
-                ResolutionResult,
-                list[Candidate],
-                dict[str, EntityRecord],
-                ResolutionContext,
-                Query | None,
-            ],
-            list[RefinementHint],
-        ]
-        | None = None,
         retain_eligible: Callable[[list[str]], list[str]] | None = None,
     ) -> ResolutionResult:
         """Attach user-facing metadata to a pipeline result.
@@ -168,16 +157,9 @@ class ResultEnricher:
             final_candidates: Full internal candidate list (may be None on early exit).
             context: Resolution context for the call.
             query: Original query (used for spelling hints).
-            derive_hints_fn: Optional override for ``_derive_refinement_hints``; when
-                provided (e.g. by a ``PipelineRunner`` subclass that overrides the method),
-                this callable is used instead of the enricher's own implementation.  This
-                allows ``_SpyRunner``-style test subclasses to intercept hint derivation
-                even after the logic has moved to ``ResultEnricher``.
             retain_eligible: Filter for the caller's scope, applied to spelling
                 suggestions.
         """
-        hints_fn = derive_hints_fn or self._derive_refinement_hints
-
         result = self._attach_recovery_candidates(result, final_candidates)
         candidate_map = {
             candidate.entity_id: candidate for candidate in (final_candidates or [])
@@ -204,7 +186,9 @@ class ResultEnricher:
         match_tier = result.match_tier or self._derive_result_match_tier(
             result, candidate_map
         )
-        refinement_hints = hints_fn(result, close_candidates, entities, context, query)
+        refinement_hints = self._derive_refinement_hints(
+            result, close_candidates, entities, context, query
+        )
         if spelling_candidates:
             refinement_hints = [RefinementHint.DID_YOU_MEAN]
 

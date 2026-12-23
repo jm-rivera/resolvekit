@@ -136,13 +136,13 @@ def test_snap_empty_domain_means_no_filter():
             )
 
 
-def _two_pack_runner(geo_store, org_store, runner_class=None):
+def _two_pack_runner(geo_store, org_store):
     from resolvekit.core.engine.multi_runner import MultiPackRunner
     from resolvekit.core.engine.router import HybridRouter
     from resolvekit.packs.geo.pack import GeoPack
     from resolvekit.packs.org.pack import OrgPack
 
-    return (runner_class or MultiPackRunner)(
+    return MultiPackRunner(
         HybridRouter(["geo", "org"]),
         {"geo": GeoPack(), "org": OrgPack()},
         {"geo": geo_store, "org": org_store},
@@ -224,41 +224,6 @@ def test_ranked_packs_merge_by_tier_then_normalized_confidence():
             answer("org", _candidate("x/org", org_tier, 0.86))
             hits = resolver.diagnostics.search("anything")
             assert [hit.entity_id for hit in hits] == ["x/org", "x/geo"]
-
-
-def test_search_supports_runners_that_override_resolve_detailed():
-    from resolvekit.core.engine.multi_runner import MultiPackRunner
-    from resolvekit.core.engine.runner import PipelineRunner
-    from tests.conftest import MockEntityStore
-
-    class CustomMulti(MultiPackRunner):
-        def resolve_detailed(self, query, context, *, trace_sink=None, deadline=None):
-            return super().resolve_detailed(
-                query, context, trace_sink=trace_sink, deadline=deadline
-            )
-
-    class CustomPipeline(PipelineRunner):
-        def resolve_detailed(self, query, context, *, trace_sink=None, deadline=None):
-            return super().resolve_detailed(
-                query, context, trace_sink=trace_sink, deadline=deadline
-            )
-
-    nested = _two_pack_runner(_springfields(), MockEntityStore())
-    nested._runners["geo"].__class__ = CustomPipeline
-    single = _two_pack_runner(_springfields(), MockEntityStore())._runners["geo"]
-    single.__class__ = CustomPipeline
-    for runner in (
-        _two_pack_runner(_springfields(), MockEntityStore(), CustomMulti),
-        nested,
-        single,
-    ):
-        with Resolver(runner=runner, warm=False) as resolver:
-            hits = resolver.diagnostics.search("Springfield")
-            assert {(hit.entity_id, hit.pack_id) for hit in hits} == {
-                ("x/1", "geo"),
-                ("x/2", "geo"),
-            }
-            assert resolver.snap(query="Springfield", candidates=["x/2"]) == "x/2"
 
 
 def test_snap_loads_no_records_for_the_hits_it_ranks(monkeypatch):
