@@ -57,9 +57,9 @@ def parse_one(
     4. Create a per-call ``ctx_cache`` for context interning.
     5. ``link_span`` each hit → ``_LinkedSpan | DroppedSpan``.
     6. Split linked vs. dropped spans.
-    7. ``arbitrate_cross_pack`` over linked spans.
        With ``correct_spelling``, add misspelt names found between the
        exact mentions.
+    7. ``arbitrate_cross_pack`` over linked spans.
     8. Assemble ``ParsedEntity`` objects.
     9. Sort by ``start`` offset; return ``(entities, dropped)``.
 
@@ -249,7 +249,7 @@ def _link_misspelt(
     """Find and link misspelt names between the exact mentions in *taken*.
 
     ``resolve()`` judges each one again, under the caller's context and
-    threshold. A correction stands only when both lead to the same entity.
+    threshold. A correction stands only when it leads to the same entity.
     """
     from resolvekit.core.model.result import ReasonCode
     from resolvekit.core.parse.automaton import _RawHit
@@ -393,7 +393,7 @@ def parse_documents(
         confidence_threshold: Override minimum calibrated confidence.
         include_nil: Surface detected-but-below-threshold spans as NIL
             entities (``status=NO_MATCH``) when True.
-        correct_spelling: Also link misspelt names, see ``parse_one``.
+        correct_spelling: Also link misspelt names (see ``parse_one``).
 
     Returns:
         ``(entities, dropped_spans)`` with all rows concatenated.

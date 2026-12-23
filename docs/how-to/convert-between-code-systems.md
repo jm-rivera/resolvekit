@@ -170,7 +170,7 @@ resolvekit carries both, as three separate code systems:
 
 | System | Scheme | Example (United States) |
 |--------|--------|-------------------------|
-| `oecd:provider` | legacy OECD.Stat donor code; multilateral providers carry it too | `"302"` |
+| `oecd:provider` | legacy OECD.Stat donor code, also carried by multilateral organizations in the org packs | `"302"` |
 | `oecd:recipient` | legacy OECD.Stat recipient code | — |
 | `oecd:dotstat` | OECD Data Explorer code | `"USA"` |
 
@@ -256,8 +256,8 @@ Each channel points to its parent category with a `part_of` relation:
 #  ('shares_code:oecd:provider', 'undata-geo/G00601500')]
 ```
 
-The 26 channels that are also donors carry an `oecd:provider` code. Asking another
-channel for one raises `UnknownCodeSystemError`. The code belongs to
+The 26 channels that are also donors carry an `oecd:provider` code. Asking any
+other channel for one raises `UnknownCodeSystemError`. The code belongs to
 the organization or, for some, to the UN statistics record behind it, and a lookup
 returns that record. It returns the channel only when neither is loaded. Code 918
 belongs to the European Union, a geographic record, so with `domain="org"` it

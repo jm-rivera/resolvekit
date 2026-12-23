@@ -2646,9 +2646,8 @@ class Resolver:
                 surfaced with ``status=NO_MATCH``; when ``False`` they are
                 dropped (not included in ``entities`` or ``dropped_spans``).
             correct_spelling: Also find misspelt country names, such as
-                "bangladseh". A word is corrected when it is one edit from a name (two
-                from nine letters), has at least six letters and points to one
-                country. Exact mentions always win. Corrected entities have
+                "bangladseh". A word of six letters or more may be one edit from the
+                name, a word of nine or more two edits, and it must point to one country. Exact mentions always win. Corrected entities have
                 ``is_spelling_correction=True``. No other entity type is corrected.
             timeout: Soft budget in seconds, checked between packs and spans.
                 Completed spans are kept and ``ParseResult.timed_out`` is set.
@@ -2803,9 +2802,8 @@ class Resolver:
                 each pack's built-in threshold.
             include_nil: Surface detected-but-below-threshold spans when ``True``.
             correct_spelling: Also find misspelt country names, such as
-                "bangladseh". A word is corrected when it is one edit from a name (two
-                from nine letters), has at least six letters and points to one
-                country. Exact mentions always win. Corrected entities have
+                "bangladseh". A word of six letters or more may be one edit from the
+                name, a word of nine or more two edits, and it must point to one country. Exact mentions always win. Corrected entities have
                 ``is_spelling_correction=True``. No other entity type is corrected.
             timeout: Soft budget in seconds shared across all rows. Completed
                 spans are kept and ``ParseResult.timed_out`` is set, in which

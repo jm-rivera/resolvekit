@@ -89,7 +89,7 @@ def geo_scoring_fn(text: str, text_lower: str) -> float:
 
     elif has_rep_word(text) and text.isupper():
         # "MALI REP" reads as an acronym to the org pack, like the short tokens
-        # above. Match its boost so the country pack is searched too.
+        # above. Give it the same boost so the country pack is searched too.
         score += 0.15
 
     if any(text_lower.endswith(suffix) for suffix in _GEO_SUFFIXES):

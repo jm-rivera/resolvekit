@@ -135,7 +135,7 @@ for statistical aggregates.
 
 `org.channels` has the entity type `org.channel` and the code system
 `oecd:channel`. `Resolver.auto()` leaves it out, because a channel often has the
-same name as a provider or an agency: "UNDP" is all three. Name it in
+same name as a provider or an agency. "UNDP" names all three. Name it in
 `from_modules()` to load it. See
 [Look up CRS channel codes](../how-to/convert-between-code-systems.md#look-up-crs-channel-codes).
 
