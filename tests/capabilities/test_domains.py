@@ -9,6 +9,7 @@ from resolvekit.capabilities import (
     ForDomain,
     FullTextSearch,
     FuzzyMatching,
+    PreferTypes,
 )
 from resolvekit.capabilities._compiler import DomainAvailability, compile_capabilities
 from resolvekit.packs.geo import GeoPack
@@ -83,6 +84,32 @@ def test_scopes_are_additive_and_preserve_scope_path():
             ),
             _DOMAINS,
         ).identity
+    )
+
+
+def test_later_rule_wins_and_a_scoped_one_beats_a_global_one():
+    compiled = compile_capabilities(
+        (
+            ConfidenceThreshold(0.5),
+            PreferTypes("org.a"),
+            ForDomain("org", [ConfidenceThreshold(0.6), PreferTypes("org.b")]),
+            ForDomain("org", [ConfidenceThreshold(0.7), PreferTypes("org.c")]),
+            ConfidenceThreshold(0.8),
+            PreferTypes(["org.e", "org.d"]),
+        ),
+        _DOMAINS,
+    )
+    geo, org = map(compiled.profile.for_domain, ("geo", "org"))
+    assert (geo.confidence_threshold, org.confidence_threshold) == (0.8, 0.7)
+    assert geo.preferred_types == ("org.d", "org.e")
+    assert geo.preference_declaration == "capabilities[5] → PreferTypes"
+    assert org.preferred_types == ("org.c",)
+    assert org.preference_declaration == (
+        "capabilities[3] → ForDomain('org') → capabilities[1] → PreferTypes"
+    )
+    assert (compiled.plans["geo"].threshold, compiled.plans["org"].threshold) == (
+        0.8,
+        0.7,
     )
 
 

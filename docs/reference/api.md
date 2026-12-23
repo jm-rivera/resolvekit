@@ -38,7 +38,7 @@ rk.resolve(
     include_entity: bool = True,
     timeout: float | None = None,
     min_tier: Literal["exact", "acronym", "fts"] | None = None,
-    prefer_types: str | Collection[str] | None = None,
+    prefer_types: str | Collection[str] | None = UNSET,
 ) -> ResolutionResult | Any
 ```
 
@@ -57,7 +57,7 @@ Resolve a text string or code against all loaded modules.
 | `include_entity` | Populate `result.entity`. Defaults to `True` at the module level for notebook ergonomics. Set to `False` in pipelines where you don't need the full entity. |
 | `timeout` | Maximum seconds before the pipeline is cut short. `None` = no limit. |
 | `min_tier` | Weakest kind of match to accept. `"exact"` accepts codes and names, including aliases. `"acronym"` adds acronym matches and `"fts"` adds full-text matches. Fuzzy matches and spelling corrections never qualify, even when a weaker full-text match supports them. A national agency's abbreviation of up to three letters, such as `"KFW"`, counts as a name only when `country` or `parent_ids` gives its donor. Weaker candidates are dropped, and an input with none left returns no match with the reason `below_min_tier`. `None` (default) accepts every match. Any other value raises `ValueError`. |
-| `prefer_types` | Entity type, or a collection of them, that breaks a tie, such as `"org.development_finance_provider"`. An ambiguous result resolves when exactly one entity that carries the query as a code or name has one of these types or a subtype. Duplicate records of one institution are merged first, so use `entity_types` to reach a merged one. A type that no loaded module has does nothing and raises a `UserWarning`. Other results do not change. |
+| `prefer_types` | Entity type, or a collection of them, that breaks a tie, such as `"org.development_finance_provider"`. An ambiguous result resolves when exactly one entity that carries the query as a code or name has one of these types or a subtype. Duplicate records of one institution are merged first, so use `entity_types` to reach a merged one. A type that no loaded module has does nothing and raises a `UserWarning`. Other results do not change. When omitted, the resolver's [`PreferTypes`](../how-to/configure-matching.md#prefer-an-entity-type) capability applies. `None` leaves ties unbroken. |
 
 **Returns**
 
@@ -94,7 +94,7 @@ rk.resolve_id(
     context: ResolutionContext | dict | None = None,
     timeout: float | None = None,
     min_tier: Literal["exact", "acronym", "fts"] | None = None,
-    prefer_types: str | Collection[str] | None = None,
+    prefer_types: str | Collection[str] | None = UNSET,
 ) -> str | None
 ```
 
@@ -149,7 +149,7 @@ rk.bulk(
     on_ambiguous: Literal["null", "raise", "best"] = "null",
     crosswalk: Crosswalk | None = None,
     min_tier: Literal["exact", "acronym", "fts"] | None = None,
-    prefer_types: str | Collection[str] | None = None,
+    prefer_types: str | Collection[str] | None = UNSET,
 ) -> Any
 ```
 
@@ -911,9 +911,9 @@ view.bulk(values=["France", "Germany"])  # → ["FRA", "DEU"]
 
 | Method | Returns | Notes |
 |---|---|---|
-| `.resolve(text, *, as_result=False, domain=None, context=None, from_system=None, timeout=None, min_tier=None, prefer_types=None)` | `str \| None` or `ResolutionResult` | Applies the bound spec. `as_result=True` returns a raw `ResolutionResult`. |
-| `.resolve_id(text, *, on_ambiguous="raise", from_system=None, domain=None, context=None, timeout=None, min_tier=None, prefer_types=None)` | `str \| None` | Always returns entity ID — the bound output spec has no effect here. |
-| `.bulk(*, values, on_missing=UNSET, output="series", domain=None, context=None, from_system=None, not_found="null", on_error="raise", on_ambiguous="null", crosswalk=None, min_tier=None, prefer_types=None)` | native shape or `BulkResult` | Applies the bound spec to every row. |
+| `.resolve(text, *, as_result=False, domain=None, context=None, from_system=None, timeout=None, min_tier=None, prefer_types=UNSET)` | `str \| None` or `ResolutionResult` | Applies the bound spec. `as_result=True` returns a raw `ResolutionResult`. |
+| `.resolve_id(text, *, on_ambiguous="raise", from_system=None, domain=None, context=None, timeout=None, min_tier=None, prefer_types=UNSET)` | `str \| None` | Always returns entity ID — the bound output spec has no effect here. |
+| `.bulk(*, values, on_missing=UNSET, output="series", domain=None, context=None, from_system=None, not_found="null", on_error="raise", on_ambiguous="null", crosswalk=None, min_tier=None, prefer_types=UNSET)` | native shape or `BulkResult` | Applies the bound spec to every row. |
 | `.snap(*, query, candidates, max_distance=0.5, domain=None, context=None)` | `str \| None` | Returns the closest match pivoted to the bound output. |
 
 `OutputView` is not exported from `resolvekit` directly; it is the return type of `rk.to()` and `Resolver.to()`.

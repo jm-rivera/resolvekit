@@ -43,20 +43,21 @@ finally:
 | `FuzzyMatching()` | Enable the pack's approximate candidate retrieval and fuzzy reranking. Retrieval depends on the loaded data and indexes, and reranking requires candidates. |
 | `DefaultMatching()` | Use each domain pack's standard matching selection. |
 | `ConfidenceThreshold(value)` | Set a finite threshold from 0 to 1 for the ordinary decision after any pack early-accept rules. |
+| `PreferTypes(types)` | Break ties between exact matches in favour of one or more entity types. |
 
 Exact matching applies the pack's normalization, context constraints, and decision policy. A stored alias can resolve, and multiple eligible entities for a code or name can still produce ambiguity. The candidate matching selection also governs linking after span detection in `parse()`. Explicit code lookup with `from_system=` uses the stored code index. `suggest()` uses its own prefix, token, and optional fuzzy retrieval over stored names.
 
 ## Set a threshold
 
-Pair one threshold with a matching selection. To keep the default matchers, use `DefaultMatching()`.
+Add a threshold to a matching selection. A selection that holds only `ConfidenceThreshold` or `PreferTypes` uses `DefaultMatching()`, and `resolver.profile` reports the matchers as implied.
 
 ```python
 from resolvekit import Resolver
-from resolvekit.capabilities import ConfidenceThreshold, DefaultMatching
+from resolvekit.capabilities import ConfidenceThreshold
 
 resolver = Resolver.from_modules(
     module_ids=["geo.countries"],
-    capabilities=[DefaultMatching(), ConfidenceThreshold(0.85)],
+    capabilities=[ConfidenceThreshold(0.85)],
 )
 
 profile = resolver.profile.for_domain("geo")
@@ -66,9 +67,30 @@ resolver.close()
 
 A threshold applies on the domain's score scale. Check `score_basis` and `early_accept` on the domain profile when comparing thresholds across packs.
 
+## Prefer an entity type
+
+`PreferTypes` sets the type preference for the whole resolver. It has the same meaning as `prefer_types=` on a call.
+
+```python
+from resolvekit import Resolver
+from resolvekit.capabilities import PreferTypes
+
+resolver = Resolver.auto(
+    capabilities=[PreferTypes("org.development_finance_provider")],
+)
+
+print(resolver.resolve_id("UNAIDS"))  # org/oecd:provider:971
+print(resolver.resolve("UNAIDS", prefer_types=None).status)  # ambiguous
+resolver.close()
+```
+
+A tie resolves when exactly one of the exact matches has a preferred type or a subtype. Pass a list to prefer several types. Their order has no effect. All other results stay the same. A type that no loaded module has raises a `UserWarning` when the resolver opens.
+
+`prefer_types=` on a call replaces the resolver's preference, and `prefer_types=None` turns it off for that call. The preference applies to `resolve()`, `resolve_id()`, `require_id()`, `bulk()`, `parse()`, `parse_bulk()`, output views, the module functions and the pandas and polars accessors. `parse()` and `parse_bulk()` have no `prefer_types` argument. It does not apply to `entity()`, `suggest()`, `snap()` or the names passed to the group methods.
+
 ## Select behavior for each domain
 
-Declarations outside `ForDomain` apply to every selected domain. A scoped declaration contributes only to its named active domain. Supply a complete selection with at least one candidate generator for each active domain.
+Declarations outside `ForDomain` apply to every selected domain. A scoped declaration contributes only to its named active domain. If a selection names any matcher, every active domain needs at least one candidate generator.
 
 ```python
 from resolvekit import Resolver
@@ -91,7 +113,9 @@ print(resolver.profile.for_domain("geo").fuzzy_retrieval.enabled)  # False
 resolver.close()
 ```
 
-Use domain names such as `geo`, `org`, or `custom` in `ForDomain`. If a global and scoped declaration set the same feature or threshold for one domain, opening raises an error. For example, `[DefaultMatching(), ForDomain("geo", [ExactMatching()])]` declares exact matching twice for Geo. A global `DefaultMatching()` plus a scoped threshold is valid when that domain supports the threshold.
+Use domain names such as `geo`, `org`, or `custom` in `ForDomain`. If two declarations select the same matcher for one domain, opening raises an error. For example, `[DefaultMatching(), ForDomain("geo", [ExactMatching()])]` declares exact matching twice for Geo.
+
+`ConfidenceThreshold` and `PreferTypes` each have one value per domain. A declaration in `ForDomain` beats one outside it, whatever their order. Otherwise the later one wins. A scoped preference applies only to candidates from its domain. When entities from several domains tie, each candidate is checked against the preference of its own domain, and the tie resolves if exactly one is preferred.
 
 ## Inspect and compare selections
 
@@ -111,7 +135,7 @@ print(candidate.resolve("France", to="iso3"))  # FRA
 candidate.close()
 ```
 
-Use an ordinary list or tuple to reuse declarations across trials. For a threshold sweep, keep shared matchers in one list and append a single threshold to each selection.
+Use an ordinary list or tuple to reuse declarations across trials. For a threshold sweep, append a threshold to a shared selection.
 
 ```python
 from resolvekit import Resolver

@@ -189,7 +189,7 @@ with Resolver.from_modules(module_ids=["geo.countries"]) as r:
 
 ## Methods
 
-### `resolve(text, *, to=UNSET, as_result=False, domain=None, context=None, from_system=None, include_entity=False, timeout=None, min_tier=None, prefer_types=None)`
+### `resolve(text, *, to=UNSET, as_result=False, domain=None, context=None, from_system=None, include_entity=False, timeout=None, min_tier=None, prefer_types=UNSET)`
 
 Resolves a single string.
 
@@ -204,7 +204,7 @@ Resolves a single string.
 - **`include_entity`** (`bool`, default: `False`) — Populate `result.entity` with the full `EntityRecord`. When `to=` is set or a default spec is active, this is forced `True` internally. Note: the module-level `rk.resolve()` defaults this to `True` for notebook ergonomics; `Resolver.resolve()` defaults to `False`.
 - **`timeout`** (`float | None`, default: `None`) — Per-call limit in seconds. Overrides `default_timeout`. Must be positive if set. The deadline is cooperative. A blocking store operation, including a wait for a SQLite connection, can delay the timeout response.
 - **`min_tier`** (`"exact" | "acronym" | "fts" | None`, default: `None`) — Weakest kind of match to accept. `"exact"` accepts codes and names, including aliases. `"acronym"` adds acronym matches and `"fts"` adds full-text matches. Fuzzy matches and spelling corrections never qualify, even when a weaker full-text match supports them. A national agency's abbreviation of up to three letters, such as `"KFW"`, counts as a name only when `country` or `parent_ids` gives its donor. Weaker candidates are dropped, and an input with none left returns no match with the reason `below_min_tier`. Any other value raises `ValueError`.
-- **`prefer_types`** (`str | Collection[str] | None`, default: `None`) — Entity type, or a collection of them, that breaks a tie, such as `"org.development_finance_provider"`. An ambiguous result resolves when exactly one entity that carries the query as a code or name has one of these types or a subtype. Duplicate records of one institution are merged first, so use `entity_types` to reach a merged one. A type that no loaded module has does nothing and raises a `UserWarning`. Other results do not change.
+- **`prefer_types`** (`str | Collection[str] | None`, default: `UNSET`) — Entity type, or a collection of them, that breaks a tie, such as `"org.development_finance_provider"`. An ambiguous result resolves when exactly one entity that carries the query as a code or name has one of these types or a subtype. Duplicate records of one institution are merged first, so use `entity_types` to reach a merged one. A type that no loaded module has does nothing and raises a `UserWarning`. Other results do not change. When omitted, the resolver's [`PreferTypes`](../how-to/configure-matching.md#prefer-an-entity-type) capability applies. `None` leaves ties unbroken.
 
 **Returns**
 
@@ -270,7 +270,7 @@ See also [`OutputView`](api.md#outputview) for the full method list.
 
 ---
 
-### `resolve_id(text, *, on_ambiguous="raise", from_system=None, domain=None, context=None, timeout=None, min_tier=None, prefer_types=None)`
+### `resolve_id(text, *, on_ambiguous="raise", from_system=None, domain=None, context=None, timeout=None, min_tier=None, prefer_types=UNSET)`
 
 Resolves text and returns the entity ID string, or `None`.
 
@@ -301,7 +301,7 @@ r.resolve_id("Congo", on_ambiguous="null")
 
 ### `require_id(text, *, domain=None, context=None)`
 
-Like `resolve_id()`, but raises instead of returning `None`.
+Like `resolve_id()`, but raises instead of returning `None`. The resolver's `PreferTypes` capability applies.
 
 **Returns** — Entity ID string. Guaranteed non-None.
 
@@ -315,7 +315,7 @@ Use this when a missing match should be treated as a pipeline error rather than 
 
 ---
 
-### `bulk(*, values, to=UNSET, on_missing=UNSET, output="series", domain=None, context=None, from_system=None, not_found="null", on_error="raise", on_ambiguous="null", min_tier=None, prefer_types=None)`
+### `bulk(*, values, to=UNSET, on_missing=UNSET, output="series", domain=None, context=None, from_system=None, not_found="null", on_error="raise", on_ambiguous="null", min_tier=None, prefer_types=UNSET)`
 
 Resolves a collection of values.
 

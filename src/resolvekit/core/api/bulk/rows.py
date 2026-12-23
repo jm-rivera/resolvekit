@@ -539,7 +539,7 @@ def _bulk_dispatch(
         crosswalk: Optional :class:`~resolvekit.core.model.crosswalk.Crosswalk`
             mapping.  Matched values bypass code-detection and name resolution
             entirely; IGNORE entries map unconditionally to ``None``.
-        policy: The caller's ``min_tier`` and ``prefer_types``.  Applied to every
+        policy: The call's ``min_tier`` and type preference.  Applied to every
             row the resolver decides, before the ``on_ambiguous`` policy.
     """
     if output not in {"series", "record", "frame"}:

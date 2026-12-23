@@ -16,6 +16,7 @@ from resolvekit.capabilities import (
 _EXACT = {"type": "exact_matching"}
 _SCOPE = {"type": "for_domain", "domain": "custom", "capabilities": [_EXACT]}
 _THRESHOLD = {"type": "confidence_threshold"}
+_PREFER = {"type": "prefer_types"}
 
 
 @pytest.mark.parametrize(
@@ -36,6 +37,13 @@ _THRESHOLD = {"type": "confidence_threshold"}
         (_THRESHOLD | {"value": True}, False),
         (_THRESHOLD | {"value": "0.5"}, False),
         (_THRESHOLD | {"value": 1.5}, False),
+        (_PREFER | {"types": ["org.a", "org.b"]}, True),
+        (_SCOPE | {"capabilities": [_PREFER | {"types": ["org.a"]}]}, True),
+        (_PREFER, False),
+        (_PREFER | {"types": "org.a"}, False),
+        (_PREFER | {"types": []}, False),
+        (_PREFER | {"types": [" "]}, False),
+        (_PREFER | {"types": [1]}, False),
     ],
 )
 def test_capability_schema_matches_validation(declaration, valid):

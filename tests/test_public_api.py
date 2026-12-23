@@ -18,7 +18,7 @@ import resolvekit
 from resolvekit import _convenience
 from resolvekit.core.api import resolver as resolver_module
 from resolvekit.core.api.output_view import OutputView
-from resolvekit.core.api.query.match_policy import MinTier
+from resolvekit.core.api.query.match_policy import MinTier, TypePreference
 from resolvekit.core.model import EntityRecord, ResolutionContext
 from resolvekit.core.model.crosswalk import Crosswalk
 from resolvekit.core.parse.result import ParseResult
@@ -366,6 +366,7 @@ _ANNOTATION_NAMES = {
     "ResolutionContext": ResolutionContext,
     "Resolver": resolvekit.Resolver,
     "_LookupText": _LookupText,
+    "TypePreference": TypePreference,
     "_ResolveTarget": resolver_module._ResolveTarget,
     "_ResolveValue": resolver_module._ResolveValue,
 }

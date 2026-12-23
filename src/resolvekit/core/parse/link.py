@@ -244,9 +244,16 @@ def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-
 
     # RESOLVED or AMBIGUOUS.
     entity_type: str | None = None
-    if result.entity_id and result.candidates:
-        top = result.candidates[0]
-        entity_type = top.entity_type
+    if result.entity_id:
+        # A preferred type can win a tie from behind the first candidate.
+        entity_type = next(
+            (
+                c.entity_type
+                for c in result.candidates
+                if c.entity_id == result.entity_id
+            ),
+            None,
+        )
 
     # Continent type-scope gate: drop spans resolved to broad geographic
     # groupings (geo.continent, geo.continental_union) — these rarely represent

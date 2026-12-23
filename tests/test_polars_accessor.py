@@ -543,3 +543,33 @@ def test_zero_dimensional_array_context_is_rejected():
         pytest.raises(ValueError, match="0-d array"),
     ):
         resolver.bulk(values=["France"], to="iso3", context=context)
+
+
+@pytest.mark.parametrize(
+    ("rule", "expected"),
+    [({}, "B"), ({"prefer_types": "company"}, "A"), ({"prefer_types": None}, None)],
+)
+def test_resolver_preference_yields_to_the_call(rule, expected):
+    import resolvekit as rk
+    import resolvekit.polars
+    from resolvekit.capabilities import PreferTypes
+
+    twins = [
+        {"name": "Twin", "ref": "A", "kind": "company"},
+        {"name": "Twin", "ref": "B", "kind": "fund"},
+    ]
+    with (
+        rk.Resolver.from_records(
+            twins,
+            name="name",
+            codes=["ref"],
+            entity_type=rk.specs.Column("kind"),
+            capabilities=[PreferTypes("fund")],
+            cache=False,
+            warm=False,
+        ) as resolver,
+        rk.override(resolver),
+    ):
+        frame = pl.DataFrame({"name": ["Twin"]})
+        found = frame.select(pl.col("name").resolvekit.resolve(to="ref", **rule))
+        assert found["name"].to_list() == [expected]

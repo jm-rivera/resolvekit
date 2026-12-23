@@ -9,8 +9,10 @@ from resolvekit.capabilities import (
     ConfidenceThreshold,
     DefaultMatching,
     ExactMatching,
+    ForDomain,
     FullTextSearch,
     FuzzyMatching,
+    PreferTypes,
 )
 from resolvekit.capabilities._compiler import (
     DomainAvailability,
@@ -125,16 +127,49 @@ def test_compile_errors_explain_domain_and_conflicts():
         match=r"custom.*duplicate ExactMatching.*capabilities\[0\].*DefaultMatching.*capabilities\[1\]",
     ):
         compile_capabilities((DefaultMatching(), ExactMatching()), _CUSTOM)
-    with pytest.raises(
-        ValueError, match=r"custom.*0.0.*capabilities\[1\].*1.0.*capabilities\[2\]"
-    ):
-        compile_capabilities(
-            (ExactMatching(), ConfidenceThreshold(0), ConfidenceThreshold(1)), _CUSTOM
-        )
     with pytest.raises(TypeError, match=r"Unsupported capability at capabilities\[0\]"):
         compile_capabilities((Capability(),), _CUSTOM)
     with pytest.raises(ValueError, match=r"custom.*no candidate generator"):
-        compile_capabilities((ConfidenceThreshold(0),), _CUSTOM)
+        compile_capabilities((), _CUSTOM)
+
+
+@pytest.mark.parametrize(
+    "rules",
+    [
+        (ConfidenceThreshold(0.8),),
+        (PreferTypes("fund"),),
+        (ForDomain("custom", [PreferTypes("fund")]), ConfidenceThreshold(0.8)),
+    ],
+)
+def test_rules_without_a_matcher_imply_the_default(rules):
+    compiled = compile_capabilities(rules, _CUSTOM)
+    explicit = compile_capabilities((DefaultMatching(), *rules), _CUSTOM)
+    assert compiled.identity == explicit.identity
+    profile = compiled.profile.for_domain("custom")
+    assert profile.exact_matching.enabled
+    assert profile.exact_matching.declaration == (
+        "DefaultMatching (implied) → ExactMatching"
+    )
+
+
+def test_preference_joins_the_identity_only_when_set():
+    families = ("exact_matching", "full_text_search", "fuzzy_matching")
+    plain = compile_capabilities((DefaultMatching(),), _CUSTOM)
+    assert plain.identity == (("custom", families, None),)
+    preferring, reordered = (
+        compile_capabilities((DefaultMatching(), PreferTypes(types)), _CUSTOM)
+        for types in (["fund", "company"], ["company", "fund"])
+    )
+    assert preferring.identity == reordered.identity != plain.identity
+
+
+@pytest.mark.parametrize(
+    ("value", "error"),
+    [([], ValueError), (" ", ValueError), ([1], TypeError), (3, TypeError)],
+)
+def test_invalid_preferred_types(value, error):
+    with pytest.raises(error, match="PreferTypes"):
+        PreferTypes(value)
 
 
 def test_missing_fulltext_index_removes_a_generator():
@@ -154,16 +189,13 @@ def test_missing_fulltext_index_removes_a_generator():
 def test_pack_owned_matching_accepts_one_threshold():
     opaque = {"products": DomainAvailability(supports_selection=False)}
     compiled = compile_capabilities(
-        (DefaultMatching(), ConfidenceThreshold(0.8)), opaque
+        (DefaultMatching(), ConfidenceThreshold(0.8), PreferTypes("item")), opaque
     )
     assert compiled.plans["products"].opaque_default
     assert compiled.plans["products"].threshold == 0.8
-    for invalid in (
-        (ConfidenceThreshold(0.8),),
-        (ExactMatching(), ConfidenceThreshold(0.8)),
-    ):
-        with pytest.raises(ValueError, match="supports only DefaultMatching"):
-            compile_capabilities(invalid, opaque)
+    assert compiled.plans["products"].preferred_types == ("item",)
+    with pytest.raises(ValueError, match="supports only DefaultMatching"):
+        compile_capabilities((ExactMatching(), ConfidenceThreshold(0.8)), opaque)
 
 
 def test_integer_and_float_thresholds_share_an_identity():

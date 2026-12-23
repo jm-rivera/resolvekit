@@ -13,10 +13,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    from collections.abc import Collection
+from resolvekit.core.api.output_spec import UNSET
 
-    from resolvekit.core.api.query.match_policy import MinTier
+if TYPE_CHECKING:
+    from resolvekit.core.api.query.match_policy import MinTier, TypePreference
     from resolvekit.core.model import ResolutionContext
 
 _REGISTERED: bool = False
@@ -64,7 +64,7 @@ def register() -> None:
             on_error: str = "raise",
             on_ambiguous: str = "null",
             min_tier: MinTier | None = None,
-            prefer_types: str | Collection[str] | None = None,
+            prefer_types: TypePreference = UNSET,
         ) -> pd.Series:
             """Resolve the Series and pivot to a code or attribute.
 
@@ -122,7 +122,7 @@ def register() -> None:
             on_error: str = "raise",
             on_ambiguous: str = "null",
             min_tier: MinTier | None = None,
-            prefer_types: str | Collection[str] | None = None,
+            prefer_types: TypePreference = UNSET,
         ) -> object:
             """Run bulk resolution on the Series.
 

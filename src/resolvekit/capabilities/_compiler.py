@@ -16,6 +16,7 @@ from resolvekit.capabilities._declarations import (
     ForDomain,
     FullTextSearch,
     FuzzyMatching,
+    PreferTypes,
     freeze_capabilities,
 )
 from resolvekit.capabilities._profile import (
@@ -65,6 +66,7 @@ class DomainPlan:
     threshold: float | None
     opaque_default: bool = False
     fuzzy_retrieval: bool = False
+    preferred_types: tuple[str, ...] = ()
 
     def includes(self, matching: Matching) -> bool:
         return matching in self.matchers
@@ -93,8 +95,19 @@ class CompiledCapabilities:
             )
             # 1 and 1.0 select the same threshold and must share an identity.
             threshold = None if plan.threshold is None else float(plan.threshold)
-            identity.append((domain, families, threshold))
+            # Present only when set, so other resolvers keep their fingerprint.
+            preference = (plan.preferred_types,) if plan.preferred_types else ()
+            identity.append((domain, families, threshold, *preference))
         return tuple(identity)
+
+    @property
+    def preferred_types(self) -> frozenset[tuple[str, str]]:
+        """Each domain with a type it prefers among its own candidates."""
+        return frozenset(
+            (domain, kind)
+            for domain, plan in self.plans.items()
+            for kind in plan.preferred_types
+        )
 
     def profile_for(
         self,
@@ -171,7 +184,24 @@ def _locate_capabilities(
                 located.append(_Located(declaration, path, domain))
 
     visit(freeze_capabilities(capabilities), "capabilities", None)
+    if located and all(
+        type(item.declaration) in (ConfidenceThreshold, PreferTypes) for item in located
+    ):
+        located.append(_Located(DefaultMatching(), "DefaultMatching (implied)"))
     return tuple(located)
+
+
+def _effective[T: Capability](
+    selection: tuple[_Located, ...], kind: type[T]
+) -> tuple[T, str] | None:
+    """The last declaration of a single-value rule, scoped ones first."""
+    found = None
+    for located in selection:
+        if type(located.declaration) is kind and (
+            found is None or located.domain is not None or found.domain is None
+        ):
+            found = located
+    return None if found is None else (cast(T, found.declaration), found.path)
 
 
 def compile_capabilities(
@@ -236,6 +266,12 @@ def _compile_domain(
     threshold_path = (
         None if legacy_threshold is None else "confidence_threshold (legacy)"
     )
+    if declared := _effective(selection, ConfidenceThreshold):
+        threshold, threshold_path = declared[0].value, declared[1]
+    preference = _effective(selection, PreferTypes)
+    types, types_path = (
+        (preference[0].types, preference[1]) if preference else ((), None)
+    )
     explicit_fulltext = None
     for located in selection:
         declaration, path = located.declaration, located.path
@@ -249,28 +285,19 @@ def _compile_domain(
             _add_matching(declarations, matching, path, domain)
             if matching is FullTextSearch:
                 explicit_fulltext = path
-        elif type(declaration) is ConfidenceThreshold:
-            if threshold_path is not None:
-                raise ValueError(
-                    f"Domain {domain!r} has two confidence thresholds: {threshold!r} from "
-                    f"{threshold_path} and {declaration.value!r} from {path}. "
-                    "Build each trial from the shared matchers and one threshold."
-                )
-            threshold = declaration.value
-            threshold_path = path
-        else:
+        elif type(declaration) not in (ConfidenceThreshold, PreferTypes):
             raise TypeError(f"Unsupported capability at {path}")
 
     if not availability.supports_selection:
         matching = [
             located
             for located in selection
-            if type(located.declaration) is not ConfidenceThreshold
+            if type(located.declaration) not in (ConfidenceThreshold, PreferTypes)
         ]
         if len(matching) != 1 or type(matching[0].declaration) is not DefaultMatching:
             raise ValueError(
                 f"Domain {domain!r} supports only DefaultMatching(), "
-                "with an optional ConfidenceThreshold"
+                "with an optional ConfidenceThreshold and PreferTypes"
             )
         unknown = Feature(
             None,
@@ -280,7 +307,9 @@ def _compile_domain(
             matching[0].path,
         )
         return (
-            DomainPlan(frozenset(), threshold, opaque_default=True),
+            DomainPlan(
+                frozenset(), threshold, opaque_default=True, preferred_types=types
+            ),
             DomainProfile(
                 unknown,
                 unknown,
@@ -290,6 +319,8 @@ def _compile_domain(
                 availability.code_systems_complete,
                 confidence_threshold=threshold,
                 threshold_declaration=threshold_path,
+                preferred_types=types,
+                preference_declaration=types_path,
             ),
         )
 
@@ -315,6 +346,7 @@ def _compile_domain(
         frozenset(declarations),
         threshold,
         fuzzy_retrieval=bool(fuzzy.enabled),
+        preferred_types=types,
     )
     profile = DomainProfile(
         exact_matching=_feature(declarations.get(ExactMatching), "available"),
@@ -337,6 +369,8 @@ def _compile_domain(
         code_systems_complete=availability.code_systems_complete,
         confidence_threshold=threshold,
         threshold_declaration=threshold_path,
+        preferred_types=types,
+        preference_declaration=types_path,
     )
     return plan, profile
 

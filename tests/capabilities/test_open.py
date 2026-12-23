@@ -8,16 +8,20 @@ from threading import Event
 
 import pytest
 
+import resolvekit as rk
 from resolvekit import Resolver
 from resolvekit.capabilities import (
     ConfidenceThreshold,
     DefaultMatching,
     ExactMatching,
+    ForDomain,
     FullTextSearch,
     FuzzyMatching,
+    PreferTypes,
 )
 from resolvekit.core.model import ReasonCode
 from resolvekit.packs.custom.sources import CustomExactCodeSource
+from resolvekit.specs import Column
 
 ROWS = [
     {"key": "A17", "name": "Aster Marine", "alias": "Aster Boats", "reg": "777"},
@@ -107,9 +111,7 @@ def test_reopen_preserves_threshold_and_aliases():
     "selection",
     [
         [],
-        [ConfidenceThreshold(0.9)],
         [DefaultMatching(), ExactMatching()],
-        [ExactMatching(), ConfidenceThreshold(0), ConfidenceThreshold(0.9)],
     ],
 )
 def test_bad_plan_fails_without_losing_baseline(selection):
@@ -124,6 +126,131 @@ def test_legacy_threshold_is_not_a_second_override():
         catalogue(confidence_threshold=None, capabilities=[ExactMatching()])
     with pytest.raises(TypeError, match="capabilities"):
         catalogue(capabilities=None)
+
+
+TWINS = [
+    {"key": "A", "name": "Twin", "kind": "company"},
+    {"key": "B", "name": "Twin", "kind": "fund"},
+    {"key": "C", "name": "Single", "kind": "company"},
+]
+
+
+def twins(**kwargs):
+    return Resolver.from_records(
+        TWINS,
+        id="key",
+        name="name",
+        entity_type=Column("kind"),
+        namespace="twin",
+        cache=False,
+        warm=False,
+        **kwargs,
+    )
+
+
+def test_resolver_preference_yields_to_the_call():
+    with (
+        twins(capabilities=[ConfidenceThreshold(0.5)]) as base,
+        base.variant(
+            capabilities=[*base.capabilities, PreferTypes("fund")]
+        ) as resolver,
+        rk.override(resolver),
+    ):
+        assert base.resolve_id("Twin", on_ambiguous="null") is None
+        assert resolver.profile.for_domain("custom").preferred_types == ("fund",)
+        assert resolver.fingerprint() != base.fingerprint()
+        assert resolver.require_id("Twin") == "twin/B"
+
+        view = resolver.to("name")
+        calls = {
+            "resolve": lambda **rule: resolver.resolve("Twin", **rule).entity_id,
+            "resolve_id": lambda **rule: resolver.resolve_id(
+                "Twin", on_ambiguous="null", **rule
+            ),
+            "bulk": lambda **rule: resolver.bulk(values=["Twin"], **rule)[0].entity_id,
+            "view": lambda **rule: (
+                view.resolve("Twin", as_result=True, **rule).entity_id
+            ),
+            "view id": lambda **rule: view.resolve_id(
+                "Twin", on_ambiguous="null", **rule
+            ),
+            "view bulk": lambda **rule: (
+                view.bulk(values=["Twin"], output="record", **rule)[0].entity_id
+            ),
+            "module resolve": lambda **rule: rk.resolve("Twin", **rule).entity_id,
+            "module resolve_id": lambda **rule: rk.resolve_id(
+                "Twin", on_ambiguous="null", **rule
+            ),
+            "module bulk": lambda **rule: rk.bulk(values=["Twin"], **rule)[0].entity_id,
+        }
+        for name, call in calls.items():
+            assert call() == "twin/B", name
+            assert call(prefer_types="company") == "twin/A", name
+            assert call(prefer_types=None) is None, name
+
+        text = "Paid by Twin today"
+        for [mention] in (resolver.parse(text), resolver.parse_bulk(values=[text])):
+            assert (mention.entity_id, mention.entity_type) == ("twin/B", "fund")
+
+        # It breaks ties between exact matches and changes nothing else.
+        for query in ("Single", "Twinn", "nothing alike"):
+            assert resolver.resolve(query).to_dict() == base.resolve(query).to_dict()
+
+
+def test_override_receives_an_explicit_none():
+    class Loud(Resolver):
+        rules = ()
+
+        def resolve(self, text, **kwargs):
+            self.rules = (*self.rules, kwargs.get("prefer_types", "omitted"))
+            return super().resolve(text, **kwargs)
+
+    resolver = Loud.from_records(
+        TWINS,
+        id="key",
+        name="name",
+        entity_type=Column("kind"),
+        capabilities=[PreferTypes("fund")],
+        cache=False,
+        warm=False,
+    )
+    with resolver:
+        assert resolver.resolve_id("Twin") == "custom/B"
+        assert (
+            resolver.resolve_id("Twin", prefer_types=None, on_ambiguous="null") is None
+        )
+        assert resolver.rules == ("omitted", None)
+
+
+def test_scoped_preference_concerns_candidates_of_its_domain(monkeypatch, tmp_path):
+    from resolvekit.core import registry
+    from resolvekit.packs.custom import GenericPack
+
+    registry._ensure_builtin_factories()
+    monkeypatch.setitem(registry._pack_factories, "products", GenericPack)
+    with twins() as records:
+        source = records._selection.bases[0].load_path
+        packs = [shutil.copytree(source, tmp_path / name) for name in ("a", "b")]
+    metadata = json.loads((packs[1] / "metadata.json").read_text())
+    metadata |= {"domain_pack_id": "products", "module_id": "products.twins"}
+    (packs[1] / "metadata.json").write_text(json.dumps(metadata))
+
+    fund = PreferTypes("fund")
+    company = PreferTypes("company")
+    with Resolver.from_datapacks(datapack_paths=packs, warm=False) as base:
+        for selection, expected in (
+            ([], None),
+            ([fund], None),  # One fund in each domain.
+            ([ForDomain("products", [fund])], ("products", "twin/B")),
+            ([ForDomain("custom", [company])], ("custom", "twin/A")),
+            ([ForDomain("products", [fund]), company], None),
+        ):
+            with base.variant(capabilities=[DefaultMatching(), *selection]) as resolver:
+                result = resolver.resolve("Twin")
+                found = (result.pack_id, result.entity_id)
+                assert (found if result.is_resolved else None) == expected
+                # The preference of a call covers every domain.
+                assert resolver.resolve("Twin", prefer_types="fund").is_ambiguous
 
 
 def test_exact_only_skips_custom_name_counts(monkeypatch):
