@@ -167,15 +167,20 @@ def test_a_store_that_can_gain_names_is_not_covered(source, compounds) -> None:
     assert _found(source, "untied staets", store) == ["country/united states"]
 
 
-def test_a_query_with_a_deadline_does_not_read_a_large_store(
-    source, monkeypatch
+def test_a_large_store_is_read_once_enough_queries_would_gain(
+    source, compounds, monkeypatch
 ) -> None:
     store = _ListedStore(*WORDS)
-    monkeypatch.setattr(symspell_base, "_SCAN_MAX_NAMES", 2)
+    monkeypatch.setattr(symspell_base, "_QUICK_CHECK_NAMES", 2)
+    monkeypatch.setattr(symspell_base, "_CHECK_AFTER_COMPOUNDS", 3)
+    for _ in range(3):
+        _found(source, "unknown place", store)
+    # A query with a deadline cannot wait for the check.
     assert not source._covers(store, deadline=1.0)
-    assert store.scans == 0
+    assert (store.scans, len(compounds)) == (0, 3)
 
-    assert source._covers(store)
+    _found(source, "unknown place", store)
+    assert (store.scans, len(compounds)) == (1, 3)
     assert source._covers(store, deadline=1.0)
 
 
@@ -203,7 +208,7 @@ def test_lookup_finds_every_word_within_the_maximum_distance(word: str) -> None:
     for length in (3, 6, 7, 8, 9, 10):
         term = word[:length].strip()
         index = SymSpellIndex(2, 7)
-        index.create_dictionary_entry(term, 1)
+        index.load({term: 1})
         once = _one_edit(term, "ax ")
         for query in once | {twice for q in once for twice in _one_edit(q, "ax ")}:
             for limit in (1, 2):

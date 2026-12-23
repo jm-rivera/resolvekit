@@ -1,4 +1,4 @@
-"""Tests for the compiled-index (pickle) cache in SymSpellSource.
+"""Tests for the compiled-index cache in SymSpellSource.
 
 All tests use small synthetic tab-separated dict files in tmp_path — never real data.
 The cache dir is redirected via monkeypatching so tests are fully isolated.
@@ -8,10 +8,14 @@ import os
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
 
 import pytest
 
-symspellpy = pytest.importorskip("symspellpy")
+pytest.importorskip("symspellpy")
+
+from resolvekit.shared.sources import symspell_base
+from resolvekit.shared.sources._symspell_index import SymSpellIndex
 
 
 def _make_dict(path, terms):
@@ -45,8 +49,8 @@ def _make_source(dict_path, name="test_ss", use_compiled_cache=True):
 
 
 class TestCompiledCacheCreate:
-    def test_build_creates_exactly_one_pkl_file(self, tmp_path, monkeypatch):
-        """Warming a source with use_compiled_cache=True creates one .pkl file."""
+    def test_build_creates_exactly_one_file(self, tmp_path, monkeypatch):
+        """Warming a source with use_compiled_cache=True creates one cache file."""
         cache_dir = _patch_cache_dir(monkeypatch, tmp_path)
         d = tmp_path / "dict.txt"
         _make_dict(d, [("france", 100), ("germany", 80)])
@@ -55,10 +59,10 @@ class TestCompiledCacheCreate:
         source.warm()
 
         compiled_dir = cache_dir / "compiled"
-        pkls = list(compiled_dir.glob("symspell-test_ss-*.pkl"))
-        assert len(pkls) == 1, f"Expected 1 .pkl file, found: {pkls}"
+        files = list(compiled_dir.glob("symspell-test_ss-*.bin"))
+        assert len(files) == 1, f"Expected 1 cache file, found: {files}"
 
-    def test_no_pkl_when_cache_disabled(self, tmp_path, monkeypatch):
+    def test_no_file_when_cache_disabled(self, tmp_path, monkeypatch):
         """use_compiled_cache=False (default) must not create any artifacts."""
         cache_dir = _patch_cache_dir(monkeypatch, tmp_path)
         d = tmp_path / "dict.txt"
@@ -69,13 +73,13 @@ class TestCompiledCacheCreate:
 
         compiled_dir = cache_dir / "compiled"
         assert not compiled_dir.exists() or not list(
-            compiled_dir.glob("symspell-test_ss-*.pkl")
-        ), "No .pkl files should be created when use_compiled_cache=False"
+            compiled_dir.glob("symspell-test_ss-*.bin")
+        ), "No cache files should be created when use_compiled_cache=False"
 
 
 class TestCompiledCacheLoad:
     def test_second_instance_loads_from_cache_not_text(self, tmp_path, monkeypatch):
-        """A fresh instance with identical paths loads from the pickle, not text."""
+        """A fresh instance with identical paths loads from the cache, not text."""
         _patch_cache_dir(monkeypatch, tmp_path)
         d = tmp_path / "dict.txt"
         _make_dict(d, [("france", 100), ("germany", 80)])
@@ -153,9 +157,9 @@ class TestCompiledCacheInvalidation:
         source1 = _make_source(d)
         source1.warm()
         compiled_dir = cache_dir / "compiled"
-        pkls_before = list(compiled_dir.glob("symspell-test_ss-*.pkl"))
-        assert len(pkls_before) == 1
-        first_pkl = pkls_before[0]
+        files_before = list(compiled_dir.glob("symspell-test_ss-*.bin"))
+        assert len(files_before) == 1
+        first_file = files_before[0]
 
         # Modify the dict file (content + mtime change).
         _make_dict(d, [("france", 100), ("germany", 80), ("italy", 60)])
@@ -163,19 +167,23 @@ class TestCompiledCacheInvalidation:
         new_mtime = d.stat().st_mtime + 2
         os.utime(d, (new_mtime, new_mtime))
 
-        # Second build — must detect the change, rebuild, and evict the old pkl.
+        # Second build — must detect the change, rebuild, and evict the old file.
         source2 = _make_source(d)
         source2.warm()
 
-        pkls_after = list(compiled_dir.glob("symspell-test_ss-*.pkl"))
-        assert len(pkls_after) == 1, f"Expected 1 .pkl after rebuild, got: {pkls_after}"
-        assert pkls_after[0] != first_pkl, "New cache file should have a different key"
-        assert not first_pkl.exists(), "Old cache file must be evicted"
+        files_after = list(compiled_dir.glob("symspell-test_ss-*.bin"))
+        assert len(files_after) == 1, (
+            f"Expected 1 cache file after rebuild, got: {files_after}"
+        )
+        assert files_after[0] != first_file, (
+            "New cache file should have a different key"
+        )
+        assert not first_file.exists(), "Old cache file must be evicted"
 
 
 class TestCompiledCacheCorruptFile:
     def test_corrupt_cache_falls_back_to_text_build(self, tmp_path, monkeypatch):
-        """A corrupt .pkl file → graceful fallback to text build, query still works."""
+        """A corrupt cache file → graceful fallback to text build, query still works."""
         cache_dir = _patch_cache_dir(monkeypatch, tmp_path)
         d = tmp_path / "dict.txt"
         _make_dict(d, [("france", 100)])
@@ -184,8 +192,8 @@ class TestCompiledCacheCorruptFile:
         source1 = _make_source(d)
         source1.warm()
         compiled_dir = cache_dir / "compiled"
-        pkl = next(compiled_dir.glob("symspell-test_ss-*.pkl"))
-        pkl.write_bytes(b"not a valid pickle at all!!!")
+        file = next(compiled_dir.glob("symspell-test_ss-*.bin"))
+        file.write_bytes(b"not a valid cache at all!!!")
 
         # A new instance must survive the corrupt file and fall back to text build.
         source2 = _make_source(d)
@@ -222,34 +230,32 @@ class TestCompiledCacheSaveFailure:
         assert source._sym_spell is not None, (
             "Build must succeed even when cache write fails"
         )
-        # No pkl file should exist (the temp file might linger but the target won't).
+        # No file file should exist (the temp file might linger but the target won't).
         cache_dir = tmp_path / "cache"
         compiled_dir = cache_dir / "compiled"
-        pkls = (
-            list(compiled_dir.glob("symspell-test_ss-*.pkl"))
+        files = (
+            list(compiled_dir.glob("symspell-test_ss-*.bin"))
             if compiled_dir.exists()
             else []
         )
-        assert len(pkls) == 0, f"No .pkl should exist after a failed save: {pkls}"
+        assert len(files) == 0, (
+            f"No cache file should exist after a failed save: {files}"
+        )
 
     def test_non_oserror_save_failure_keeps_built_index(self, tmp_path, monkeypatch):
-        """A non-OSError from save_pickle (e.g. PicklingError) must not escape.
+        """A non-OSError from serializing the index must not escape.
 
         If it escaped _do_build(), _ensure_built() would mark the build failed
         and discard the successfully built in-memory index for the process.
         """
-        import pickle
-
         _patch_cache_dir(monkeypatch, tmp_path)
         d = tmp_path / "dict.txt"
         _make_dict(d, [("france", 100)])
 
-        def _failing_save(self, *, compressed=True, to_bytes=False):
-            raise pickle.PicklingError("simulated unpicklable state")
+        def _failing_save(self):
+            raise ValueError("simulated failure")
 
-        monkeypatch.setattr(
-            symspellpy.SymSpell, "save_pickle", _failing_save, raising=True
-        )
+        monkeypatch.setattr(SymSpellIndex, "to_bytes", _failing_save)
 
         source = _make_source(d)
         source.warm()  # Must not raise
@@ -353,7 +359,7 @@ def test_compiled_cache_uses_content_not_file_location_or_timestamps(
     assert "france" not in source._sym_spell.words
 
 
-def test_verified_dictionary_ignores_pickle_without_trusted_derivation(
+def test_verified_dictionary_ignores_cache_without_trusted_derivation(
     tmp_path, monkeypatch
 ):
     from resolvekit.core.datapack import ArtifactFile
@@ -364,11 +370,11 @@ def test_verified_dictionary_ignores_pickle_without_trusted_derivation(
     file = ArtifactFile.observe(dictionary)
     source = _make_source(dictionary)
     source._observed_dicts[str(dictionary)] = file
-    cache = source._compiled_cache_path([file])
+    cache = source._cache_path(source._compiled_cache_key([file]))
     cache.parent.mkdir(parents=True)
-    unrelated = symspellpy.SymSpell()
-    unrelated.create_dictionary_entry("greece", 100)
-    unrelated.save_pickle(cache, compressed=False)
+    unrelated = SymSpellIndex()
+    unrelated.load({"greece": 100})
+    cache.write_bytes(unrelated.to_bytes())
 
     source.warm()
     assert "france" in source._sym_spell.words
@@ -440,7 +446,7 @@ def test_concurrent_builders_create_one_local_key(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("change", ["payload", "recipe", "key", "origin"])
-def test_verified_cache_mismatch_never_reaches_pickle_loader(
+def test_verified_cache_mismatch_never_reaches_the_loader(
     change, tmp_path, monkeypatch
 ):
     from resolvekit.core.datapack import ArtifactFile
@@ -452,7 +458,7 @@ def test_verified_cache_mismatch_never_reaches_pickle_loader(
     if change != "origin":
         source._observed_dicts[str(dictionary)] = ArtifactFile.observe(dictionary)
     source.warm()
-    cache = next(cache_dir.glob("compiled/*.pkl"))
+    cache = next(cache_dir.glob("compiled/*.bin"))
     if change == "key":
         (tmp_path / "local-state" / "cache-key").unlink()
     elif change == "payload":
@@ -466,13 +472,24 @@ def test_verified_cache_mismatch_never_reaches_pickle_loader(
     file = ArtifactFile.observe(dictionary)
     peer._observed_dicts[str(dictionary)] = file
     if change in {"recipe", "origin"}:
-        peer._compiled_cache_path([file]).write_bytes(cache.read_bytes())
+        path = peer._cache_path(peer._compiled_cache_key([file]))
+        path.write_bytes(cache.read_bytes())
 
-    def reject_pickle_load(*args, **kwargs):
-        pytest.fail("unattested bytes reached the pickle loader")
+    events = []
+    load_text, load_bytes = peer._load_dictionary_from_path, SymSpellIndex.load_bytes
 
-    monkeypatch.setattr(symspellpy.SymSpell, "load_pickle", reject_pickle_load)
+    def record_text(path, words):
+        events.append("text")
+        load_text(path, words)
+
+    def record_bytes(index, payload):
+        events.append("bytes")
+        load_bytes(index, payload)
+
+    monkeypatch.setattr(peer, "_load_dictionary_from_path", record_text)
+    monkeypatch.setattr(SymSpellIndex, "load_bytes", record_bytes)
     peer.warm()
+    assert events[0] == "text"
     assert set(peer._sym_spell.words) == (
         {"greece"} if change == "recipe" else {"france"}
     )
@@ -519,12 +536,74 @@ def test_configured_key_directory_replaces_an_unusable_home(
     _warn_cache_disabled.cache_clear()
     for _ in range(2):
         _make_source(dictionary).warm()
-    assert not list(cache_dir.glob("compiled/*.pkl"))
+    assert not list(cache_dir.glob("compiled/*.bin"))
     assert caplog.text.count("RESOLVEKIT_KEY_DIR") == 1
 
     # The parent is as open as /tmp. Only the key directory has to be private.
     monkeypatch.setenv("RESOLVEKIT_KEY_DIR", str(home / "keys"))
     _make_source(dictionary).warm()
-    assert len(list(cache_dir.glob("compiled/*.pkl"))) == 1
+    assert len(list(cache_dir.glob("compiled/*.bin"))) == 1
     assert (home / "keys").stat().st_mode & 0o077 == 0
     _warn_cache_disabled.cache_clear()
+
+
+class _Store:
+    """A store with fixed names that counts how often they are read."""
+
+    _rows_are_fixed = True
+
+    def __init__(self, *names, digest="d1"):
+        self._names = names
+        self._snapshot = SimpleNamespace(digest=digest)
+        self.scans = 0
+
+    def iter_names(self):
+        self.scans += 1
+        yield from ((name, "x/1") for name in self._names)
+
+
+@pytest.mark.parametrize("covered", [True, False])
+def test_coverage_is_kept_for_the_next_process(covered, tmp_path, monkeypatch):
+    cache_dir = _patch_cache_dir(monkeypatch, tmp_path)
+    dictionary = tmp_path / "dict.txt"
+    _make_dict(dictionary, [("france", 100), ("kenya", 3)])
+    names = ["france"] if covered else ["france", "peru"]
+
+    first, store = _make_source(dictionary), _Store(*names)
+    first.warm()
+    assert first._covers(store) is covered
+    assert store.scans == 1
+
+    # A query with a deadline may use the answer, even for a large store.
+    monkeypatch.setattr(symspell_base, "_QUICK_CHECK_NAMES", 0)
+    peer, same = _make_source(dictionary), _Store(*names)
+    peer.warm()
+    assert peer._covers(same, deadline=1.0) is covered
+    assert same.scans == 0
+
+    # Other names, another dictionary and a changed file each need a new check.
+    assert not peer._covers(_Store("peru", digest="d2"), deadline=1.0)
+    extra = tmp_path / "extra.txt"
+    _make_dict(extra, [("chad", 1)])
+    peer.load_additional_dictionary(str(extra))
+    assert not peer._covers(_Store(*names), deadline=1.0)
+    [record] = cache_dir.glob("compiled/*-covers-*")
+    record.write_bytes(record.read_bytes().replace(b"not covered", b"covered"))
+    if not covered:
+        tampered = _make_source(dictionary)
+        tampered.warm()
+        assert not tampered._covers(_Store(*names), deadline=1.0)
+
+
+def test_coverage_with_a_later_dictionary_is_not_kept(tmp_path, monkeypatch):
+    cache_dir = _patch_cache_dir(monkeypatch, tmp_path)
+    dictionary, extra = tmp_path / "dict.txt", tmp_path / "extra.txt"
+    _make_dict(dictionary, [("france", 100)])
+    _make_dict(extra, [("peru", 1)])
+    source, borrower = _make_source(dictionary), _make_source(dictionary)
+    borrower.share_symspell_from(source)
+    borrower.warm()
+    borrower.load_additional_dictionary(str(extra))
+
+    assert source._covers(_Store("france", "peru"))
+    assert not list(cache_dir.glob("compiled/*-covers-*"))

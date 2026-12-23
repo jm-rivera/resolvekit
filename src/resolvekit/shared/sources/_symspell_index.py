@@ -1,19 +1,20 @@
-"""A symspellpy index with the same results and faster lookups and builds.
+"""A spelling index with symspellpy's results that is quick to load and small.
 
-symspellpy compares the query with one dictionary word at a time in Python. Here
-rapidfuzz drops the words that are too far away in one C call, and symspellpy's own
-selection rules then run over the few that are left.
+symspellpy finds the words near a query in a table of deletes, which takes long to
+build and much memory for a large dictionary. Here the words of each length are
+compared with the query all at once, one bit per word, and symspellpy's own selection
+rules then run over the few that are near.
 
 This module imports symspellpy, so load it only when an index is built.
 """
 
-import threading
-from collections import defaultdict
-from collections.abc import Callable, Iterable
-from itertools import combinations
-from pathlib import Path
-from re import Pattern
-from typing import IO, Any, override
+import struct
+import sys
+from array import array
+from bisect import bisect_left
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from functools import cache, cached_property, partial
+from itertools import combinations, compress
 
 from rapidfuzz import process
 from rapidfuzz.distance import OSA
@@ -24,15 +25,27 @@ from symspellpy.suggest_item import SuggestItem
 # Entries kept per cache. A full cache is emptied.
 _CACHE_MAX = 8192
 
-# Lookups to answer by scanning the words before one of them builds the buckets.
-# Together they cost about as much as the build.
-_MAX_SCANS = 256
+# Bit sets kept per word length. At this limit they take 270 MB for 700,000 words.
+# Several thousand different queries used 150 MB.
+_BIT_SETS_MAX = 3072
+
+# An index of at most this many words compares all of them in one go. A larger one
+# takes the words of each length by themselves, which leaves fewer to look at.
+_SMALL_INDEX_WORDS = 15_000
+
+# Only this many characters at the start of the query are compared bit by bit. More
+# would rule out few further words.
+_COMPARED_CHARS = 10
+
+# What symspellpy divides word counts by to estimate probabilities.
+_CORPUS_SIZE = SymSpell.N
 
 # The term, distance and count of a SuggestItem, which callers may change.
 type _Match = tuple[str, int, int]
 
-# The length of a delete, the delete, and the words that have it.
-type _Bucket = tuple[int, str, list[str]]
+_LENGTH_HEADER = struct.Struct("=III")  # Word length, words, bytes of UTF-8 text.
+_COUNT_BYTES = array("q").itemsize
+_POSITION_BYTES = array("I").itemsize
 
 
 def _deletes_of(prefix: str, depth: int) -> dict[str, None]:
@@ -49,224 +62,403 @@ def _deletes_of(prefix: str, depth: int) -> dict[str, None]:
     return dict.fromkeys(deletes)
 
 
-class SymSpellIndex(SymSpell):
-    """Drop-in ``SymSpell`` that always measures distance with rapidfuzz's OSA.
+@cache
+def _alignments(max_distance: int, longer: int) -> list[tuple[int, int, int]]:
+    """Return the ways a word *longer* than the query by that much can be near it.
 
-    Calls with options that resolvekit does not use go to symspellpy. Unlike there,
-    ``lookup_compound`` does not record its corrections in ``replaced_words``.
+    Each is ``(first, last, missing)``. All but *missing* of the query's characters
+    are in the word, moved by *first* to *last* places. Every inserted or deleted
+    character moves the ones after it by one place.
+    """
+    first, last = min(longer, 0), max(longer, 0)
+    missing = max_distance - last
+    ways = [(first, last, missing)]
+    # The remaining edits may be substitutions, which move nothing, or
+    # transpositions and pairs of an insertion and a deletion. One of these moves
+    # characters by one more place, and leaves one character fewer missing.
+    if spare := max_distance - abs(longer):
+        extra = (spare + 1) // 2
+        ways.append((first - extra, last + extra, missing - 1))
+    return ways
 
-    Most deletes come from one prefix only, and then list exactly the words with that
-    prefix. Those deletes share one list, which makes the index smaller and faster to
-    build. ``deletes`` has the same contents as in symspellpy, but only the methods
-    here may change it.
 
-    ``defer_buckets`` makes a new index usable as soon as its words are loaded. Until
-    ``build_buckets`` has run, a lookup compares the query with every word of a
-    similar length, which gives the same results.
+@cache
+def _bit_table(code: int, bit: int) -> bytes:
+    """Return the table that translates *code* to a set *bit* and the rest to 0."""
+    return bytes(1 << bit if byte == code else 0 for byte in range(256))
+
+
+def _codes(text: str) -> bytes:
+    """Return one byte per character. Different characters may share a byte."""
+    if text.isascii():
+        return text.encode("ascii")
+    return text.encode("utf-32-le", "surrogatepass")[::4]
+
+
+# A word's place in the order in which the index was given them, the word, its count.
+type _Row = tuple[int, str, int]
+
+# A distance, words that may be within it, and a function from the index of one of
+# them to its row.
+type _Candidates = tuple[int, list[str], Callable[[int], _Row]]
+
+
+class _BitSets:
+    """Compares many words with a query at once. Bit *i* of each set is word *i*."""
+
+    def __init__(self, codes: bytes, width: int, number: int) -> None:
+        # The codes of every word, each cut or padded to *width* characters.
+        self._codes = codes
+        self._width = width
+        self._chunks = range((number + 63) // 64)
+        # For a first and last place away, the words with a code there by ``lacking``
+        # key.
+        self._tables: dict[tuple[int, int], dict[int, int]] = {}
+        self.kept = 0
+
+    def lacking(
+        self, keys: list[int], first: int, last: int, limit: int, among: int
+    ) -> list[int]:
+        """Return the words that lack at most 0, 1 ... *limit* of the characters.
+
+        A word has a character if one with its code is *first* to *last* places away.
+        *keys* has ``place << 8 | code`` for each character of the query. Only the
+        words in *among* count.
+        """
+        if limit > 2:
+            # resolvekit allows two edits. For more, leave it all to rapidfuzz.
+            return [among] * (limit + 1)
+        try:
+            table = self._tables[first, last]
+            having = [table[key] for key in keys]
+        except KeyError:
+            having = [self._make(key, first, last) for key in keys]
+        none = one = two = among
+        if limit == 0:
+            for have in having:
+                none &= have
+            return [none]
+        if limit == 1:
+            for have in having:
+                one = one & have | none
+                none &= have
+            return [none, one]
+        for have in having:
+            two = two & have | one
+            one = one & have | none
+            none &= have
+        return [none, one, two]
+
+    def _make(self, key: int, first: int, last: int) -> int:
+        """Return the words that have the character of *key* in the given places."""
+        table = self._tables.setdefault((first, last), {})
+        words = table.get(key)
+        if words is not None:
+            return words
+        place, code = divmod(key, 256)
+        words = 0
+        if first == last == 0:
+            if place < self._width:
+                # Every eighth word gives one bit of each byte.
+                for bit in range(8):
+                    start = place + bit * self._width
+                    column = self._codes[start :: 8 * self._width]
+                    bits = column.translate(_bit_table(code, bit))
+                    words |= int.from_bytes(bits, "little")
+        else:
+            for near in range(max(place + first, 0), place + last + 1):
+                if near < self._width:
+                    words |= self._make(near << 8 | code, 0, 0)
+        # An empty set takes almost no memory.
+        if words:
+            if self.kept >= _BIT_SETS_MAX:
+                self._tables = {}
+                self.kept = 0
+            self.kept += 1
+        table[key] = words
+        return words
+
+    def numbers(self, words: int) -> list[int]:
+        """Return the numbers of the bits that are set in *words*."""
+        numbers = []
+        if words.bit_count() < 32:
+            while words:
+                lowest = words & -words
+                numbers.append(lowest.bit_length() - 1)
+                words ^= lowest
+            return numbers
+        chunks = array("Q", words.to_bytes(8 * len(self._chunks), "little"))
+        if sys.byteorder == "big":
+            chunks.byteswap()
+        for i in compress(self._chunks, chunks):
+            chunk = chunks[i]
+            before = 64 * i - 1
+            while chunk:
+                lowest = chunk & -chunk
+                numbers.append(before + lowest.bit_length())
+                chunk ^= lowest
+        return numbers
+
+
+class _Words:
+    """The words of one length, sorted."""
+
+    def __init__(
+        self, length: int, text: bytes, counts: memoryview, positions: memoryview
+    ) -> None:
+        self._length = length
+        self.counts = counts
+        # The place of each word in the order in which the index was given them.
+        self.positions = positions
+        self.everything = (1 << len(counts)) - 1
+        self._utf8: bytes | None = text
+        self._text = ""
+
+    def _decode(self) -> None:
+        if (utf8 := self._utf8) is not None:
+            self._text = utf8.decode("utf-8", "surrogatepass")
+            self._utf8 = None  # Last, because other threads check it first.
+
+    @cached_property
+    def bit_sets(self) -> _BitSets:
+        self._decode()
+        return _BitSets(_codes(self._text), self._length, len(self))
+
+    def __getitem__(self, i: int) -> str:
+        return self._text[i * self._length : (i + 1) * self._length]
+
+    def __len__(self) -> int:
+        return len(self.counts)
+
+    def __iter__(self) -> Iterator[str]:
+        self._decode()
+        return (self[i] for i in range(len(self)))
+
+    def find(self, word: str) -> int | None:
+        """Return the number of *word*, which has the right length."""
+        self._decode()
+        i = bisect_left(self, word)
+        return i if i < len(self) and self[i] == word else None
+
+
+def _row_at(places: list[tuple[_Words, int]], candidate: int) -> _Row:
+    words, i = places[candidate]
+    return words.positions[i], words[i], words.counts[i]
+
+
+def _query_keys(phrase: str) -> list[int]:
+    """Return the start of *phrase* as keys for ``_BitSets.lacking``."""
+    codes = _codes(phrase[:_COMPARED_CHARS])
+    return [place << 8 | code for place, code in enumerate(codes)]
+
+
+class _SmallMatcher:
+    """Compares all words at once, whatever their length."""
+
+    def __init__(self, by_length: Mapping[int, _Words], max_distance: int) -> None:
+        self._max_distance = max_distance
+        self._words: list[str] = []
+        self._rows: list[_Row] = []
+        # The number of words shorter than each length.
+        self._shorter = [0]
+        for length in range(max(by_length, default=0) + 1):
+            if words := by_length.get(length):
+                self._words += words
+                self._rows += zip(words.positions, words, words.counts, strict=True)
+            self._shorter.append(len(self._rows))
+        self._counts = {word: count for _, word, count in self._rows}
+        width = _COMPARED_CHARS + max_distance
+        text = "".join([word[:width].ljust(width, "\0") for word in self._words])
+        self._bit_sets = _BitSets(_codes(text), width, len(self._words))
+
+    def count(self, word: str) -> int | None:
+        return self._counts.get(word)
+
+    def candidates(
+        self, phrase: str, max_distance: int, *, only_closest: bool
+    ) -> Iterator[_Candidates]:
+        """See ``_LargeMatcher.candidates``."""
+        last = len(self._shorter) - 1
+        start = self._shorter[min(max(len(phrase) - max_distance, 0), last)]
+        # Where the words end that are longer than the query by 0, 1 ... characters.
+        ends = [
+            self._shorter[min(len(phrase) + longer + 1, last)]
+            for longer in range(max_distance + 1)
+        ]
+        lacking = self._bit_sets.lacking(
+            _query_keys(phrase),
+            -self._max_distance,
+            self._max_distance,
+            max_distance,
+            (1 << ends[-1]) - (1 << start),
+        )
+        found = 0
+        # Each character more takes one edit, and only the others drop or replace one
+        # of the query's characters.
+        for longer, end in enumerate(ends):
+            found |= lacking[max_distance - longer] & ((1 << end) - 1)
+        numbers = self._bit_sets.numbers(found)
+        yield (
+            max_distance,
+            [self._words[i] for i in numbers],
+            lambda i: self._rows[numbers[i]],
+        )
+
+
+class _LargeMatcher:
+    """Compares the words of one length at a time, which leaves fewer candidates."""
+
+    def __init__(self, by_length: Mapping[int, _Words]) -> None:
+        self._by_length = by_length
+
+    def count(self, word: str) -> int | None:
+        words = self._by_length.get(len(word))
+        if words is None or (i := words.find(word)) is None:
+            return None
+        return words.counts[i]
+
+    def candidates(
+        self, phrase: str, max_distance: int, *, only_closest: bool
+    ) -> Iterator[_Candidates]:
+        """Yield all words that may be within some distance, and few others.
+
+        A caller that wants *only_closest* can stop at the first distance with a match.
+        """
+        keys = _query_keys(phrase)
+        # The results of ``_BitSets.lacking``, which the second distance uses again.
+        compared: dict[tuple[int, int, int], list[int]] = {}
+        # Most typos are a single edit.
+        for distance in (
+            (1, 2) if only_closest and max_distance == 2 else (max_distance,)
+        ):
+            spare = max_distance - distance
+            texts: list[str] = []
+            places: list[tuple[_Words, int]] = []
+            for longer in range(-distance, distance + 1):
+                words = self._by_length.get(len(phrase) + longer)
+                if words is None:
+                    continue
+                found = 0
+                for first, last, missing in _alignments(distance, longer):
+                    lacking = compared.get((longer, first, last))
+                    if lacking is None:
+                        lacking = words.bit_sets.lacking(
+                            keys, first, last, missing + spare, words.everything
+                        )
+                        compared[longer, first, last] = lacking
+                    found |= lacking[missing]
+                if found:
+                    numbers = words.bit_sets.numbers(found)
+                    texts += [words[i] for i in numbers]
+                    places += [(words, i) for i in numbers]
+            yield distance, texts, partial(_row_at, places)
+
+
+class SymSpellIndex:
+    """Gives the results of ``SymSpell.lookup`` and ``lookup_compound``.
+
+    It has only the parts and options of ``SymSpell`` that resolvekit uses. The
+    distance is always rapidfuzz's OSA, which equals symspellpy's default.
     """
 
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-        self._has_shared_buckets = False
-        # True while the words have yet to go into _deletes. Lookups leave it alone.
-        self._deferred = False
-        self._scans = 0
-        # The words of each length by position, for scans.
-        self._words_by_length: dict[int, dict[int, str]] | None = None
-        self._build_lock = threading.RLock()
-        self.forget_prefixes()
-        self._forget_results()
-
-    def defer_buckets(self) -> None:
-        """Only record the words added from now on, until ``build_buckets``."""
-        if self._words or self._count_threshold != 1:
-            raise ValueError("Only an empty index with the default threshold can defer")
-        self._deferred = True
-
-    def build_buckets(
-        self, pace: Callable[[Iterable[str]], Iterable[str]] = iter
+    def __init__(
+        self, max_dictionary_edit_distance: int = 2, prefix_length: int = 7
     ) -> None:
-        """Index the words recorded since ``defer_buckets``, if any.
+        if not 0 <= max_dictionary_edit_distance < prefix_length:
+            raise ValueError("The prefix must be longer than the edit distance")
+        self._max_distance = max_dictionary_edit_distance
+        self._prefix_length = prefix_length
+        self.load({})
 
-        Lookups on other threads go on meanwhile. *pace* may pause between words.
+    def load(self, words: Mapping[str, int]) -> None:
+        """Replace all words. The order of *words* breaks ties, as in symspellpy."""
+        self.load_bytes(_to_bytes(words))
+
+    def to_bytes(self) -> bytes:
+        """Return the words in the form that ``load_bytes`` takes."""
+        return self._payload
+
+    def load_bytes(self, payload: bytes) -> None:
+        """Replace all words with those in *payload*, from ``to_bytes``.
+
+        Raises ``ValueError`` or ``struct.error`` if its size is wrong.
         """
-        if not self._deferred:
-            return
-        with self._build_lock:
-            if not self._deferred:
-                return
-            # An earlier build may have stopped partway.
-            self._deletes = defaultdict(list)
-            self._has_shared_buckets = False
-            self.forget_prefixes()
-            for word in pace(self._words):
-                self._index_word(word)
-            self.forget_prefixes()
-            self._deferred = False
-            self._words_by_length = None
+        view = memoryview(payload)
+        [lengths] = struct.unpack_from("=I", view)
+        headers = [
+            _LENGTH_HEADER.unpack_from(view, 4 + i * _LENGTH_HEADER.size)
+            for i in range(lengths)
+        ]
+        rows = sum(number for _, number, _ in headers)
+        start = 4 + lengths * _LENGTH_HEADER.size
+        end = start + rows * _COUNT_BYTES
+        counts = view[start:end].cast("q")
+        start, end = end, end + rows * _POSITION_BYTES
+        positions = view[start:end].cast("I")
+        by_length = {}
+        row = 0
+        for length, number, size in headers:
+            start, end = end, end + size
+            next_row = row + number
+            by_length[length] = _Words(
+                length,
+                bytes(view[start:end]),
+                counts[row:next_row],
+                positions[row:next_row],
+            )
+            row = next_row
+        if end != len(payload) or len(positions) != rows:
+            raise ValueError("The size of the payload does not match its header")
 
-    def reset_after_fork(self) -> None:
-        """Free the lock if another thread was building when the process forked."""
-        self._build_lock = threading.RLock()
-
-    def _forget_results(self) -> None:
-        """Start new caches, after every change to the index.
-
-        A lookup keeps the cache it started with, so one that overlaps the change
-        cannot store an outdated result in the new cache.
-        """
-        self._words_by_length = None
+        # Set by the owner to identify these words in a cache on disk. Cleared before
+        # the words change.
+        self.cache_digest: str | None = None
+        self._payload = payload
+        self._by_length = by_length
+        # A lookup reads this once, and so sees either all old or all new words.
+        self._matcher: _SmallMatcher | _LargeMatcher = (
+            _SmallMatcher(by_length, self._max_distance)
+            if rows <= _SMALL_INDEX_WORDS
+            else _LargeMatcher(by_length)
+        )
+        # A lookup keeps the cache it started with. These are replaced last, so one
+        # that overlaps the change cannot store an outdated result in a new cache.
         self._matches: dict[tuple[str, int, int], tuple[_Match, ...]] = {}
         self._corrections: dict[tuple[str, int], _Match] = {}
 
-    def forget_prefixes(self) -> None:
-        """Free what is needed only to add entries, once the dictionaries are loaded.
+    @property
+    def word_count(self) -> int:
+        return sum(map(len, self._by_length.values()))
 
-        Entries can still be added later, after copying the shared lists.
-        """
-        # The distinct buckets of each prefix.
-        self._prefix_buckets: dict[str, list[list[str]]] = {}
-        # The same values, by the id of the bucket that the prefix shares.
-        self._sharers: dict[int, list[list[str]]] = {}
+    @property
+    def words(self) -> dict[str, int]:
+        """A new dictionary of all words and their counts, in their original order."""
+        ordered = sorted(
+            row
+            for words in self._by_length.values()
+            for row in zip(words.positions, words, words.counts, strict=True)
+        )
+        return {word: count for _, word, count in ordered}
 
-    def _unshare_buckets(self) -> None:
-        """Give every delete its own list, as symspellpy's own methods expect."""
-        if self._has_shared_buckets:
-            copies = {delete: [*bucket] for delete, bucket in self._deletes.items()}
-            self._deletes = defaultdict(list, copies)
-            self._has_shared_buckets = False
-        self.forget_prefixes()
+    def has_all(self, names: Iterable[str]) -> bool:
+        """Tell whether every one of *names* is a word. Stops at the first that is not."""
+        words = set().union(*self._by_length.values())
+        return all(map(words.__contains__, names))
 
-    @override
-    def create_dictionary_entry(self, key: str, count: int) -> bool:
-        if key in self._words or count <= 0 or self._count_threshold != 1:
-            if self._count_threshold != 1:
-                self._unshare_buckets()
-            created = super().create_dictionary_entry(key, count)
-            self._forget_results()
-            return created
-
-        if not self._deferred and self._has_shared_buckets and not self._prefix_buckets:
-            self._unshare_buckets()
-        self._words[key] = count
-        self._max_length = max(self._max_length, len(key))
-        if not self._deferred:
-            self._index_word(key)
-        self._forget_results()
-        return True
-
-    def _index_word(self, key: str) -> None:
-        """Add *key* to the bucket of each of its deletes."""
-        prefix = key[: self._prefix_length]
-        buckets = self._prefix_buckets.get(prefix)
-        if buckets is None:
-            self._add_prefix(prefix, key)
-        else:
-            for bucket in buckets:
-                bucket.append(key)
-
-    def _add_prefix(self, prefix: str, key: str) -> None:
-        """Index *key*, the first word seen with *prefix*."""
-        deletes = self._deletes
-        sharers = self._sharers
-        shared = [key]
-        buckets = [shared]
-        self._prefix_buckets[prefix] = buckets
-        sharers[id(shared)] = buckets
-        self._has_shared_buckets = True
-        # symspellpy indexes single deletes even when the maximum distance is 0.
-        for delete in _deletes_of(prefix, max(self._max_dictionary_edit_distance, 1)):
-            bucket = deletes.get(delete)
-            if bucket is None:
-                deletes[delete] = shared
-                continue
-            owner_buckets = sharers.get(id(bucket))
-            if owner_buckets is None:
-                bucket.append(key)
-            else:
-                # Another prefix shares this list, so this delete now needs its own.
-                bucket = [*bucket, key]
-                deletes[delete] = bucket
-                owner_buckets.append(bucket)
-            buckets.append(bucket)
-
-    @override
-    def delete_dictionary_entry(self, key: str) -> bool:
-        self.build_buckets()
-        self._unshare_buckets()
-        deleted = super().delete_dictionary_entry(key)
-        self._forget_results()
-        return deleted
-
-    @override
-    def _load_bigram_dictionary_stream(
-        self,
-        corpus_stream: IO[str],
-        term_index: int,
-        count_index: int,
-        separator: str | None = None,
-    ) -> bool:
-        try:
-            return super()._load_bigram_dictionary_stream(
-                corpus_stream, term_index, count_index, separator
-            )
-        finally:
-            self._forget_results()
-
-    @override
-    def save_pickle(
-        self,
-        filename: Path | None = None,
-        compressed: bool = True,
-        to_bytes: bool = False,
-    ) -> bytes | None:
-        self.build_buckets()
-        return super().save_pickle(filename, compressed, to_bytes)
-
-    @override
-    def load_pickle(
-        self, data: bytes | Path, compressed: bool = True, from_bytes: bool = False
-    ) -> bool:
-        self.build_buckets()
-        try:
-            return super().load_pickle(data, compressed, from_bytes)
-        finally:
-            self.forget_prefixes()
-            self._has_shared_buckets = True
-            self._forget_results()
-
-    @override
     def lookup(
-        self,
-        phrase: str,
-        verbosity: Verbosity,
-        max_edit_distance: int | None = None,
-        include_unknown: bool = False,
-        ignore_token: Pattern[str] | None = None,
-        transfer_casing: bool = False,
+        self, phrase: str, verbosity: Verbosity, max_edit_distance: int | None = None
     ) -> list[SuggestItem]:
-        limit = self._max_dictionary_edit_distance
         if max_edit_distance is None:
-            max_edit_distance = limit
-        if (
-            include_unknown
-            or ignore_token is not None
-            or transfer_casing
-            or not 0 <= max_edit_distance <= limit
-        ):
-            self.build_buckets()
-            return super().lookup(
-                phrase,
-                verbosity,
-                max_edit_distance,
-                include_unknown,
-                ignore_token,
-                transfer_casing,
-            )
+            max_edit_distance = self._max_distance
+        self._check_distance(max_edit_distance)
         return [
             SuggestItem(*match)
             for match in self._lookup(phrase, verbosity, max_edit_distance)
         ]
+
+    def _check_distance(self, max_distance: int) -> None:
+        if not 0 <= max_distance <= self._max_distance:
+            raise ValueError("distance too large")
 
     def _lookup(
         self, phrase: str, verbosity: Verbosity, max_distance: int
@@ -285,39 +477,88 @@ class SymSpellIndex(SymSpell):
         self, phrase: str, verbosity: Verbosity, max_distance: int
     ) -> list[_Match]:
         """Do what symspellpy's ``lookup`` does with default options."""
-        phrase_len = len(phrase)
-        if phrase_len - max_distance > self._max_length:
-            return []
+        matcher = self._matcher
+        find_all = verbosity == Verbosity.ALL
+        count = matcher.count(phrase)
+        exact = [(phrase, 0, count)] if count is not None else []
+        if max_distance == 0 or (exact and not find_all):
+            return exact
+        # Farther words change nothing then: symspellpy drops them once it meets one of
+        # the closest. With more than two edits they could change the order of these.
+        only_closest = not find_all and max_distance <= 2
+
+        near: list[tuple[int, _Row]] = []
+        for distance, words, row in matcher.candidates(
+            phrase, max_distance, only_closest=only_closest
+        ):
+            near = [
+                (edits, row(i))
+                for _, edits, i in process.extract(
+                    phrase,
+                    words,
+                    scorer=OSA.distance,
+                    score_cutoff=distance,
+                    limit=None,
+                )
+            ]
+            if near:
+                break
+        if not only_closest:
+            return self._select(phrase, near, verbosity, max_distance, exact)
+        closest = min([edits for edits, _ in near], default=0)
+        ranked = [
+            (-count, word) for edits, (_, word, count) in near if edits == closest
+        ]
+        ranked.sort()
+        if (
+            verbosity == Verbosity.TOP
+            and len(ranked) > 1
+            and ranked[0][0] != ranked[1][0]
+        ):
+            del ranked[1:]
+        if len({count for count, _ in ranked}) == len(ranked):
+            return [(word, closest, -count) for count, word in ranked]
+        # The order in which symspellpy meets words decides between equal counts.
+        near = [match for match in near if match[0] == closest]
+        return self._select(phrase, near, verbosity, max_distance, [])
+
+    def _select(
+        self,
+        phrase: str,
+        found: list[tuple[int, _Row]],
+        verbosity: Verbosity,
+        max_distance: int,
+        matches: list[_Match],
+    ) -> list[_Match]:
+        """Run the loop of symspellpy's ``lookup`` over only the words *found* near.
+
+        The words left out would change nothing there. A word leaves ``near`` where
+        symspellpy marks it as considered.
+        """
+        # symspellpy keeps the words of each delete in the order they were added.
+        found.sort(key=lambda match: match[1][0])
+        near = {word: (edits, count) for edits, (_, word, count) in found}
+        near.pop(phrase, None)
         find_all = verbosity == Verbosity.ALL
         only_top = verbosity == Verbosity.TOP
-        words = self._words
-        matches: list[_Match] = []
-        if phrase in words:
-            matches.append((phrase, 0, words[phrase]))
-            if not find_all:
-                return matches
-        if max_distance == 0:
-            return matches
-
+        phrase_len = len(phrase)
         prefix_length = self._prefix_length
         prefix = phrase[:prefix_length]
         prefix_len = len(prefix)
-        deletes = _deletes_of(prefix, max_distance)
-        if self._deferred and self._may_scan():
-            near, buckets = self._scan(phrase, deletes, max_distance)
-        else:
-            near, buckets = self._read_buckets(phrase, deletes, max_distance)
-        near.discard(phrase)
+        buckets: dict[str, list[str]] = {}
+        for word in near:
+            for delete in _deletes_of(word[:prefix_length], self._max_distance):
+                buckets.setdefault(delete, []).append(word)
 
-        # From here on this is symspellpy's loop, over the near words only. The words
-        # left out would change nothing there: each is past max_distance. A word
-        # leaves *near* where symspellpy marks it as considered.
         best = max_distance  # Falls to the closest distance found, except for ALL.
-        for delete_len, delete, bucket in buckets:
+        for delete in _deletes_of(prefix, max_distance):
+            delete_len = len(delete)
             if not near or prefix_len - delete_len > best:
                 break
             suffix_matters = prefix_length - max_distance == delete_len
-            for word in filter(near.__contains__, bucket):
+            for word in buckets.get(delete, ()):
+                if word not in near:
+                    continue
                 word_len = len(word)
                 if (
                     abs(word_len - phrase_len) > best
@@ -328,6 +569,7 @@ class SymSpellIndex(SymSpell):
                 word_prefix_len = min(word_len, prefix_length)
                 if word_prefix_len > prefix_len and word_prefix_len - delete_len > best:
                     continue
+                distance, count = near[word]
                 if delete_len == 0:
                     distance = max(phrase_len, word_len)
                 elif word_len == 1:
@@ -337,13 +579,12 @@ class SymSpellIndex(SymSpell):
                 ):
                     continue
                 else:
-                    near.remove(word)
-                    distance = OSA.distance(phrase, word, score_cutoff=best)
+                    del near[word]
                 if distance > best:
                     continue
-                match = (word, distance, words[word])
+                match = (word, distance, count)
                 if only_top and matches:
-                    if distance < best or match[2] > matches[0][2]:
+                    if distance < best or count > matches[0][2]:
                         best = distance
                         matches[0] = match
                     continue
@@ -356,101 +597,8 @@ class SymSpellIndex(SymSpell):
             matches.sort(key=lambda match: (match[1], -match[2]))
         return matches
 
-    def _may_scan(self) -> bool:
-        """Count a scan. After many, build the buckets unless a thread already is."""
-        self._scans += 1
-        if self._scans > _MAX_SCANS and self._build_lock.acquire(blocking=False):
-            try:
-                self.build_buckets()
-            finally:
-                self._build_lock.release()
-        return self._deferred
-
-    def _read_buckets(
-        self, phrase: str, deletes: Iterable[str], max_distance: int
-    ) -> tuple[set[str], list[_Bucket]]:
-        """Return the words near *phrase* and the buckets that may have them."""
-        # Read with get(): _deletes is a defaultdict, which [] would add to.
-        find_bucket = self._deletes.get
-        buckets = [
-            (len(delete), delete, bucket)
-            for delete in deletes
-            if (bucket := find_bucket(delete))
-        ]
-        near = {
-            word
-            for word, _, _ in process.extract(
-                phrase,
-                set().union(*[bucket for _, _, bucket in buckets]),
-                scorer=OSA.distance,
-                score_cutoff=max_distance,
-                limit=None,
-            )
-        }
-        return near, buckets
-
-    def _scan(
-        self, phrase: str, deletes: Iterable[str], max_distance: int
-    ) -> tuple[set[str], list[_Bucket]]:
-        """Return what ``_read_buckets`` does, with only the near words in buckets."""
-        by_length = self._words_by_length
-        if by_length is None:
-            by_length = {}
-            for position, word in enumerate(list(self._words)):
-                by_length.setdefault(len(word), {})[position] = word
-            self._words_by_length = by_length
-        found: list[tuple[int, str]] = []
-        for length in range(len(phrase) - max_distance, len(phrase) + max_distance + 1):
-            if words := by_length.get(length):
-                found += [
-                    (position, words[position])
-                    for _, _, position in process.extract(
-                        phrase,
-                        words,
-                        scorer=OSA.distance,
-                        score_cutoff=max_distance,
-                        limit=None,
-                    )
-                ]
-        # Buckets list their words in the order in which these were added.
-        near = [word for _, word in sorted(found)]
-        depth = max(self._max_dictionary_edit_distance, 1)
-        near_deletes = [
-            (word, _deletes_of(word[: self._prefix_length], depth)) for word in near
-        ]
-        buckets = [
-            (len(delete), delete, bucket)
-            for delete in deletes
-            if (bucket := [word for word, of in near_deletes if delete in of])
-        ]
-        return set(near), buckets
-
-    @override
-    def lookup_compound(
-        self,
-        phrase: str,
-        max_edit_distance: int,
-        ignore_non_words: bool = False,
-        transfer_casing: bool = False,
-        split_by_space: bool = False,
-        ignore_term_with_digits: bool = False,
-    ) -> list[SuggestItem]:
-        if (
-            ignore_non_words
-            or transfer_casing
-            or split_by_space
-            or ignore_term_with_digits
-            or not 0 <= max_edit_distance <= self._max_dictionary_edit_distance
-        ):
-            self.build_buckets()
-            return super().lookup_compound(
-                phrase,
-                max_edit_distance,
-                ignore_non_words,
-                transfer_casing,
-                split_by_space,
-                ignore_term_with_digits,
-            )
+    def lookup_compound(self, phrase: str, max_edit_distance: int) -> list[SuggestItem]:
+        self._check_distance(max_edit_distance)
         words = parse_words(phrase)
         parts: list[_Match] = []
         previous_joined = False
@@ -472,9 +620,9 @@ class SymSpellIndex(SymSpell):
 
         corrected = " ".join([term for term, _, _ in parts]).rstrip()
         # The product of the word probabilities, multiplied in symspellpy's order.
-        count: float = self.N
+        count: float = _CORPUS_SIZE
         for _, _, part_count in parts:
-            count *= part_count / self.N
+            count *= part_count / _CORPUS_SIZE
         return [SuggestItem(corrected, OSA.distance(phrase, corrected), int(count))]
 
     def _top(self, word: str, max_distance: int) -> _Match | None:
@@ -493,7 +641,7 @@ class SymSpellIndex(SymSpell):
         distance += 1
         apart = corrected[1] + single[1]
         if distance < apart or (
-            distance == apart and count > corrected[2] / self.N * single[2]
+            distance == apart and count > corrected[2] / _CORPUS_SIZE * single[2]
         ):
             return term, distance, count
         return None
@@ -533,24 +681,34 @@ class SymSpellIndex(SymSpell):
             distance = OSA.distance(word, term, score_cutoff=max_distance)
             if best is not None and distance > best[1]:
                 continue
-            count = self._split_count(word, term, left, right, single)
+            count = min(
+                SymSpell.bigram_count_min, int(left[2] / _CORPUS_SIZE * right[2])
+            )
             if best is None or distance < best[1] or count > best[2]:
                 best = (term, distance, count)
         return best
 
-    def _split_count(
-        self, word: str, term: str, left: _Match, right: _Match, single: _Match | None
-    ) -> int:
-        count = self._bigrams.get(term)
-        if count is None:
-            return min(self.bigram_count_min, int(left[2] / self.N * right[2]))
-        # A known pair beats the correction to a single word.
-        if left[0] + right[0] == word:
-            rival = max(left[2], right[2]) if single is None else single[2]
-            return max(count, rival + 2)
-        if single is not None and single[0] in (left[0], right[0]):
-            return max(count, single[2] + 1)
-        return count
+
+def _to_bytes(words: Mapping[str, int]) -> bytes:
+    """Lay out *words* by length and then sorted, as ``_Words`` reads them."""
+    by_length: dict[int, tuple[list[str], list[int]]] = {}
+    for position, word in enumerate(words):
+        group = by_length.get(len(word))
+        if group is None:
+            group = by_length[len(word)] = ([], [])
+        group[0].append(word)
+        group[1].append(position)
+    headers = bytearray(struct.pack("=I", len(by_length)))
+    counts, positions, texts = array("q"), array("I"), []
+    for length, (group_words, group_positions) in by_length.items():
+        order = sorted(range(len(group_words)), key=group_words.__getitem__)
+        ordered = [group_words[i] for i in order]
+        text = "".join(ordered).encode("utf-8", "surrogatepass")
+        headers += _LENGTH_HEADER.pack(length, len(order), len(text))
+        counts.extend(map(words.__getitem__, ordered))
+        positions.extend([group_positions[i] for i in order])
+        texts.append(text)
+    return b"".join([headers, counts.tobytes(), positions.tobytes(), *texts])
 
 
 def _unknown(word: str, max_distance: int) -> _Match:

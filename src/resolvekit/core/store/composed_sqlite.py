@@ -32,8 +32,6 @@ from resolvekit.core.store.sqlite_helpers import (
     attached_db,
     connect_sqlite,
     ensure_sqlite_schema,
-    rebuild_fts,
-    transaction,
 )
 
 logger = logging.getLogger(__name__)
@@ -171,6 +169,21 @@ def _try_open_cached(
         return None
 
 
+# Nothing else reads the database before it is complete, and a failed build deletes
+# it. It needs no journal then, and no rollback either.
+_BUILD_PRAGMAS = (
+    "PRAGMA journal_mode=OFF",
+    "PRAGMA synchronous=OFF",
+    "PRAGMA cache_size=-64000",
+)
+
+_COPIED_TABLES = (
+    ("names", "OR IGNORE"),
+    ("codes", "OR REPLACE"),
+    ("relations", "OR IGNORE"),
+)
+
+
 def _build_composed_db(
     *,
     domain: str,
@@ -187,29 +200,35 @@ def _build_composed_db(
     try:
         ensure_sqlite_schema(db_path)
 
-        with connect_sqlite(db_path, busy_timeout_ms=30000, uri=True) as conn:
-            conn.execute(
-                "CREATE TABLE composed_sources(entity_id TEXT PRIMARY KEY, module_id TEXT NOT NULL)"
-            )
-            # Match the cache key's module ordering so cold builds are equivalent
-            # even when input order differs. Insertion order affects FTS ties.
-            for loaded in sorted(loaded_packs, key=lambda pack: pack.module_id):
+        # Match the cache key's module ordering so cold builds are equivalent
+        # even when input order differs. Insertion order affects FTS ties.
+        ordered = sorted(loaded_packs, key=lambda pack: pack.module_id)
+        with connect_sqlite(
+            db_path, busy_timeout_ms=30000, pragmas=_BUILD_PRAGMAS, uri=True
+        ) as conn:
+            indexes = _drop_indexes(conn)
+            for i, loaded in enumerate(ordered):
                 loaded.assert_unchanged()
-                # DETACH cannot release a source while it is used by a transaction.
-                # The target is private until all sources and the FTS index succeed.
-                with (
-                    attached_db(conn, alias="src", db_path=loaded.sqlite_snapshot.uri),
-                    transaction(conn),
-                ):
-                    _copy_attached_module(
-                        conn=conn,
-                        alias="src",
-                        domain=domain,
-                        loaded=loaded,
-                    )
-            conn.execute("DROP TABLE composed_sources")
-
-        rebuild_fts(db_path)
+                with attached_db(conn, alias="src", db_path=loaded.sqlite_snapshot.uri):
+                    # DETACH cannot release a source while a transaction uses it.
+                    conn.execute("BEGIN")
+                    try:
+                        _copy_table(conn, alias="src", table="entities")
+                    except sqlite3.IntegrityError as exc:
+                        raise _conflict(domain, ordered[:i], loaded) from exc
+                    for table, conflict_clause in _COPIED_TABLES:
+                        _copy_table(
+                            conn,
+                            alias="src",
+                            table=table,
+                            conflict_clause=conflict_clause,
+                        )
+                    conn.commit()
+            conn.execute("BEGIN")
+            for sql in indexes:
+                conn.execute(sql)
+            conn.execute("INSERT INTO names_fts(names_fts) VALUES('rebuild')")
+            conn.commit()
         return db_path, temp_dir
     except BaseException:
         shutil.rmtree(temp_dir, ignore_errors=True)
@@ -401,43 +420,45 @@ def compose_base_module_store(
 # ---------------------------------------------------------------------------
 
 
-def _copy_attached_module(
-    *,
-    conn: sqlite3.Connection,
-    alias: str,
-    domain: str,
-    loaded: LoadedDataPack,
-) -> None:
-    try:
-        _copy_table(conn, alias=alias, table="entities")
-    except sqlite3.IntegrityError as exc:
-        overlap_rows = conn.execute(
-            f"""
-            SELECT src.entity_id, composed.module_id
-            FROM {alias}.entities src
-            INNER JOIN composed_sources composed
-                ON composed.entity_id = src.entity_id
-            ORDER BY src.entity_id
-            LIMIT 10
-            """
-        ).fetchall()
-        overlapping_entity_ids = [str(row[0]) for row in overlap_rows]
-        left_module_id = str(overlap_rows[0][1]) if overlap_rows else loaded.module_id
-        raise ModuleConflictError(
-            domain=domain,
-            left_module_id=left_module_id,
-            right_module_id=loaded.module_id,
-            overlapping_entity_ids=overlapping_entity_ids,
-        ) from exc
+def _drop_indexes(conn: sqlite3.Connection) -> list[str]:
+    """Drop the indexes and return the SQL to create them again, in the same order.
 
-    conn.execute(
-        f"INSERT INTO composed_sources(entity_id, module_id) "
-        f"SELECT entity_id, ? FROM {alias}.entities",
-        (loaded.module_id,),
+    Creating an index over all rows is faster than updating it for every row.
+    SQLite may choose between two indexes by their order.
+    """
+    indexes = conn.execute(
+        "SELECT name, sql FROM sqlite_master"
+        " WHERE type = 'index' AND sql IS NOT NULL ORDER BY rowid"
+    ).fetchall()
+    for name, _ in indexes:
+        conn.execute(f'DROP INDEX "{name}"')
+    return [sql for _, sql in indexes]
+
+
+def _conflict(
+    domain: str, earlier: list[LoadedDataPack], loaded: LoadedDataPack
+) -> ModuleConflictError:
+    """Name the first entity IDs that *loaded* shares with an *earlier* pack."""
+    overlaps: list[tuple[str, str]] = []
+    for other in earlier:
+        with (
+            connect_sqlite(Path(":memory:"), uri=True) as conn,
+            attached_db(conn, alias="src", db_path=loaded.sqlite_snapshot.uri),
+            attached_db(conn, alias="other", db_path=other.sqlite_snapshot.uri),
+        ):
+            rows = conn.execute(
+                "SELECT src.entity_id FROM src.entities src"
+                " INNER JOIN other.entities other ON other.entity_id = src.entity_id"
+                " ORDER BY src.entity_id LIMIT 10"
+            ).fetchall()
+        overlaps += [(str(entity_id), other.module_id) for (entity_id,) in rows]
+    overlaps.sort()
+    return ModuleConflictError(
+        domain=domain,
+        left_module_id=overlaps[0][1] if overlaps else loaded.module_id,
+        right_module_id=loaded.module_id,
+        overlapping_entity_ids=[entity_id for entity_id, _ in overlaps[:10]],
     )
-    _copy_table(conn, alias=alias, table="names", conflict_clause="OR IGNORE")
-    _copy_table(conn, alias=alias, table="codes", conflict_clause="OR REPLACE")
-    _copy_table(conn, alias=alias, table="relations", conflict_clause="OR IGNORE")
 
 
 def _copy_table(

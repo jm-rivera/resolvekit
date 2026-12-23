@@ -10,13 +10,14 @@ import hashlib
 import json
 import logging
 import os
+import sys
 import threading
 import time
 import uuid
 import warnings
 import weakref
 from collections.abc import Callable, Generator, Iterable, Iterator
-from functools import cache, partial
+from functools import cache
 from importlib import import_module
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _pkg_version
@@ -26,7 +27,7 @@ from typing import Any, cast
 from rapidfuzz.distance import OSA
 
 from resolvekit.core._retrieval_health import record_retrieval_failure
-from resolvekit.core._warmup import in_background_warmup, run_after_warmup
+from resolvekit.core._warmup import in_background_warmup
 from resolvekit.core.catalogue.inputs import observed_artifact
 from resolvekit.core.config import get_cache_dir
 from resolvekit.core.datapack import ArtifactFile
@@ -77,12 +78,14 @@ _STALE_TMP_AGE_SECONDS = 3600.0
 # most of the time.
 _PACE_SECONDS = 0.001
 
-# Queries can use an index of at most this many names before its buckets are built,
-# because comparing them all takes well under a millisecond.
-_SCAN_MAX_NAMES = 20_000
+# Reading the names of a store with more of them than this delays a query too much.
+# The check that needs them then waits until it has been worth it this many times.
+_QUICK_CHECK_NAMES = 20_000
+_CHECK_AFTER_COMPOUNDS = 200
 
-# How long the background build of such buckets pauses. No query waits for them.
-_BUCKET_PAUSE_SECONDS = 0.004
+# What the compiled cache records about the names of a store.
+_COVERED = b"covered"
+_NOT_COVERED = b"not covered"
 
 # Live sources needing their build lock re-initialized in a forked child.
 _LIVE_SOURCES: "weakref.WeakSet[SymSpellSource]" = weakref.WeakSet()
@@ -101,12 +104,9 @@ def _reset_sources_after_fork() -> None:
     for source in list(_LIVE_SOURCES):
         source._build_lock = threading.Lock()
         source._wanted = threading.Event()
-        source._buckets_wanted = threading.Event()
         if not source._built:
             source._build_attempted = False
             source._sym_spell = None
-        elif source._sym_spell is not None:
-            source._sym_spell.reset_after_fork()
 
 
 if hasattr(os, "register_at_fork"):
@@ -161,41 +161,10 @@ def _symspell_warns_on_bad_counts() -> bool:
     return (int(major), int(minor)) >= (6, 9)
 
 
-def _distance_comparer_options() -> dict[str, Any]:
-    """Return the SymSpell constructor arguments that select rapidfuzz's OSA.
-
-    Since 6.10 symspellpy measures edit distance in pure Python unless the
-    optional editdistpy package is installed and selected. symspellpy 6.7.7
-    takes no comparer and always uses editdistpy, so nothing is passed there.
-    """
-    # Imported here because symspellpy is only loaded when an index is built.
-    from symspellpy.editdistance import (
-        AbstractDistanceComparer,
-        DistanceAlgorithm,
-        EditDistance,
-    )
-    from symspellpy.helpers import null_distance_results
-
-    user_provided = getattr(DistanceAlgorithm, "USER_PROVIDED", None)
-    if user_provided is None:
-        return {}
-
-    class RapidfuzzOsa(AbstractDistanceComparer):
-        """Same results as symspellpy's ``DamerauOsa``, without shared buffers."""
-
-        def distance(
-            self, string_1: str | None, string_2: str | None, max_distance: int
-        ) -> int:
-            if string_1 is None or string_2 is None:
-                return null_distance_results(string_1, string_2, max_distance)
-            if max_distance <= 0:
-                # symspellpy treats a negative bound as zero; rapidfuzz rejects it.
-                return 0 if string_1 == string_2 else -1
-            distance = OSA.distance(string_1, string_2, score_cutoff=max_distance)
-            # Past the cutoff rapidfuzz returns cutoff + 1, symspellpy -1.
-            return distance if distance <= max_distance else -1
-
-    return {"distance_comparer": EditDistance(user_provided, RapidfuzzOsa())}
+def _add_entry(words: dict[str, int], term: str, count: int) -> None:
+    """Add to the count of *term*, as symspellpy's ``create_dictionary_entry`` does."""
+    if count > 0:
+        words[term] = min(words.get(term, 0) + count, sys.maxsize)
 
 
 def corrects_to_abbreviation(text_norm: str, corrected: str) -> bool:
@@ -264,7 +233,7 @@ class SymSpellSource(CandidateSource):
     - min_query_length: Minimum query length to process (default: 3)
     - matched_field: Field name for evidence (default: "symspell")
     - name_kinds: Set of name kinds to search (default: None = all)
-    - use_compiled_cache: Cache the built index as an authenticated local pickle
+    - use_compiled_cache: Cache the built index as an authenticated local file
       under the resolvekit cache dir; intended for large dictionaries where the
       text build is expensive.  Keyed on symspellpy version, build params, and
       source-file fingerprints so stale entries are evicted automatically.
@@ -300,7 +269,7 @@ class SymSpellSource(CandidateSource):
             matched_field: Field name for evidence
             name_kinds: Set of name kinds to search when looking up corrected terms
             use_compiled_cache: Cache the built index as an authenticated
-                local pickle under the resolvekit cache dir.  Intended for large
+                local file under the resolvekit cache dir.  Intended for large
                 dictionaries where the text build is expensive.
         """
         self._name = name
@@ -326,8 +295,6 @@ class SymSpellSource(CandidateSource):
         # Set by the first caller that needs the index now. A background build
         # gives way to other threads until then.
         self._wanted = threading.Event()
-        # The same for the buckets of an index that queries can already use.
-        self._buckets_wanted = threading.Event()
         # _build_attempted: set True inside the lock once a build attempt starts
         # (success or failure).  Prevents retries; callers that see _sym_spell=None
         # after a failed build degrade gracefully via the None-guard in generate().
@@ -338,9 +305,11 @@ class SymSpellSource(CandidateSource):
         # index.
         self._built = False
         # Whether the index has every name of a store: see _covers().
-        self._coverage: weakref.WeakKeyDictionary[EntityStore, bool] = (
+        self._coverage: weakref.WeakKeyDictionary[EntityStore, bool | None] = (
             weakref.WeakKeyDictionary()
         )
+        # Lookups that a check of a large store's names would have saved.
+        self._compound_lookups = 0
         # Registered for the after-fork lock reset (see _reset_sources_after_fork).
         _LIVE_SOURCES.add(self)
 
@@ -355,16 +324,6 @@ class SymSpellSource(CandidateSource):
         ``CandidateSource`` so callers can pre-warm expensive indexes.
         """
         self._ensure_built()
-        index = self._sym_spell
-        if index is None:
-            return
-        owner = getattr(self, "_symspell_provider", None) or self
-        pace = partial(
-            _paced, wanted=owner._buckets_wanted, pause=_BUCKET_PAUSE_SECONDS
-        )
-        if not run_after_warmup(partial(index.build_buckets, pace)):
-            owner._buckets_wanted.set()
-            index.build_buckets()
 
     def share_symspell_from(self, provider: "SymSpellSource") -> None:
         """Share the SymSpell instance from *provider* instead of building one.
@@ -455,14 +414,12 @@ class SymSpellSource(CandidateSource):
         if partially_observed:
             for file in self._observed_dicts.values():
                 file.mark_unverifiable()
-        cache_path = (
-            self._compiled_cache_path(files)
+        digest = (
+            self._compiled_cache_key(files)
             if self._use_compiled_cache and not partially_observed
             else None
         )
-        if cache_path is not None and self._try_load_from_cache(
-            symspell_class, cache_path
-        ):
+        if digest is not None and self._try_load_from_cache(symspell_class, digest):
             try:
                 for file in files:
                     if file is not None:
@@ -473,36 +430,30 @@ class SymSpellSource(CandidateSource):
             return
 
         t0 = time.perf_counter()
-        self._sym_spell = self._new_index(symspell_class)
-        if not self._use_compiled_cache:
-            self._sym_spell.defer_buckets()
-        try:
-            for file in files:
-                if file is not None:
-                    file.assert_unchanged()
-                    self._load_dictionary_from_path(file.path)
-                    file.assert_unchanged()
-        except BaseException:
-            self._sym_spell = None
-            raise
-        if self._sym_spell.word_count > _SCAN_MAX_NAMES:
-            self._sym_spell.build_buckets(self._paced)
-        self._sym_spell.forget_prefixes()
+        words: dict[str, int] = {}
+        for file in files:
+            if file is not None:
+                file.assert_unchanged()
+                self._load_dictionary_from_path(file.path, words)
+                file.assert_unchanged()
+        index = self._new_index(symspell_class)
+        index.load(words)
+        index.cache_digest = digest
+        self._sym_spell = index
         logger.debug(
             "SymSpell index built for '%s' (text build): %d paths, %.2fs",
             self._name,
             len(all_paths),
             time.perf_counter() - t0,
         )
-        if cache_path is not None:
-            self._save_to_cache(cache_path)
+        if digest is not None:
+            self._save_to_cache(self._cache_path(digest))
 
     def _new_index(self, symspell_class: Any) -> Any:
         """Create an empty SymSpell index with this source's parameters."""
         return symspell_class(
             max_dictionary_edit_distance=self._max_edit,
             prefix_length=self._prefix_len,
-            **_distance_comparer_options(),
         )
 
     def _observe_dictionary(self, path: str) -> None:
@@ -527,31 +478,29 @@ class SymSpellSource(CandidateSource):
         except PackageNotFoundError:
             return None
         payload = [
-            3,  # Bump when changing how the dictionary is constructed.
+            4,  # Bump when changing how the index is laid out.
             "observed" if self._observed_dicts else "standalone",
             [type(self).__module__, type(self).__qualname__],
             symspell_version,
+            sys.byteorder,
             self._max_edit,
             self._prefix_len,
             [file.digest if file is not None else None for file in files],
         ]
         return hashlib.sha256(json.dumps(payload).encode()).hexdigest()
 
-    def _compiled_cache_path(self, files: list[ArtifactFile | None]) -> Path | None:
-        digest = self._compiled_cache_key(files)
-        if digest is None:
-            return None
-        return get_cache_dir() / "compiled" / f"symspell-{self._name}-{digest}.pkl"
+    def _cache_path(self, digest: str) -> Path:
+        return get_cache_dir() / "compiled" / f"symspell-{self._name}-{digest}.bin"
 
-    def _try_load_from_cache(self, symspell_class: Any, cache_path: Path) -> bool:
+    def _try_load_from_cache(self, symspell_class: Any, digest: str) -> bool:
         """Load an authenticated local derivation or fall back to text."""
         try:
-            payload = read_authenticated_cache(cache_path)
+            payload = read_authenticated_cache(self._cache_path(digest))
             if payload is None:
                 return False
             instance = self._new_index(symspell_class)
-            if not instance.load_pickle(payload, compressed=False, from_bytes=True):
-                return False
+            instance.load_bytes(payload)
+            instance.cache_digest = digest
         except FileNotFoundError:
             return False
         except Exception as exc:
@@ -567,35 +516,17 @@ class SymSpellSource(CandidateSource):
     def _save_to_cache(self, cache_path: Path) -> None:
         """Persist the current SymSpell index to *cache_path* atomically.
 
-        Uses a uniquely-named sibling temp file + os.replace so concurrent
-        writers and readers never see a partial write.  After a successful
-        save, any OTHER stale ``symspell-<name>-*.pkl`` files in the same
-        directory are removed (old keys from previous data versions), and
-        temp files past a generous age threshold are reaped.
-
-        All save errors are caught and logged at DEBUG; a read-only or full
-        cache dir must never break resolution — and never discard the
-        successfully built in-memory index by propagating out of _do_build().
+        After a successful save, any OTHER ``symspell-<name>-*`` files in the same
+        directory are removed (old keys from previous data versions, and the
+        pickles of earlier releases), and temp files past a generous age threshold
+        are reaped.
         """
         sym_spell = self._sym_spell
         if sym_spell is None:
             return
+        if not self._write_cache(cache_path, sym_spell.to_bytes):
+            return
         try:
-            cache_path.parent.mkdir(parents=True, exist_ok=True)
-            # Unique per writer: two sources with the same name and key in one
-            # process (each on its own warm thread) must never interleave
-            # writes into a shared temp file.
-            tmp_path = cache_path.with_suffix(
-                f".tmp.{os.getpid()}.{uuid.uuid4().hex[:8]}"
-            )
-            # Authenticate bytes returned from the in-memory builder. A
-            # temporary file in the configurable cache is not a trusted input.
-            if not write_authenticated_cache(
-                cache_path,
-                tmp_path,
-                lambda: sym_spell.save_pickle(compressed=False, to_bytes=True),
-            ):
-                return
             logger.debug(
                 "SymSpell index for '%s' saved to cache: %s",
                 self._name,
@@ -610,33 +541,56 @@ class SymSpellSource(CandidateSource):
                 if sibling == cache_path:
                     continue
                 with contextlib.suppress(OSError):
-                    if sibling.name.endswith(".pkl") or (
+                    if sibling.suffix in (".bin", ".pkl") or (
                         ".tmp." in sibling.name
                         and now - sibling.stat().st_mtime > _STALE_TMP_AGE_SECONDS
                     ):
                         sibling.unlink(missing_ok=True)
         except Exception as exc:
             logger.debug(
-                "SymSpell cache save failed for '%s' (non-fatal): %s",
+                "SymSpell cache clean-up failed for '%s' (non-fatal): %s",
                 self._name,
                 exc,
             )
 
+    def _write_cache(self, path: Path, serialize: Callable[[], bytes]) -> bool:
+        """Write an authenticated file atomically, and tell whether that worked.
+
+        Uses a uniquely-named sibling temp file + os.replace so concurrent
+        writers and readers never see a partial write.
+
+        All save errors are caught and logged at DEBUG; a read-only or full
+        cache dir must never break resolution — and never discard the
+        successfully built in-memory index by propagating out of _do_build().
+        """
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            # Unique per writer: two sources with the same name and key in one
+            # process (each on its own warm thread) must never interleave
+            # writes into a shared temp file.
+            tmp_path = path.with_suffix(f".tmp.{os.getpid()}.{uuid.uuid4().hex[:8]}")
+            # Authenticate bytes returned from the in-memory builder. A
+            # temporary file in the configurable cache is not a trusted input.
+            return write_authenticated_cache(path, tmp_path, serialize)
+        except Exception as exc:
+            logger.debug(
+                "SymSpell cache save failed for '%s' (non-fatal): %s",
+                self._name,
+                exc,
+            )
+            return False
+
     def _init_symspell(self) -> None:
         """No-op: kept for any subclasses that call super()._init_symspell()."""
 
-    def _load_dictionary_from_path(self, path: Path) -> None:
-        """Load dictionary file, auto-detecting separator.
+    def _load_dictionary_from_path(self, path: Path, words: dict[str, int]) -> None:
+        """Add a dictionary file to *words*, auto-detecting separator.
 
         Supports:
         - Tab-separated: term<TAB>frequency
         - Space-separated: term frequency (last token is numeric)
         - Single column: term (uses frequency=1)
         """
-        sym_spell = self._sym_spell
-        if sym_spell is None:
-            return
-
         # Read only first line to detect format (streaming, memory-safe)
         with open(path, encoding="utf-8") as f:
             first_line = f.readline()
@@ -644,7 +598,6 @@ class SymSpellSource(CandidateSource):
         if "\t" in first_line:
             # Tab-separated: term<TAB>frequency
             with open(path, encoding="utf-8") as f:
-                # Before symspellpy 6.9, load_dictionary() takes only a path.
                 for number, line in enumerate(self._paced(f), 1):
                     fields = line.rstrip().split("\t")
                     if len(fields) < 2:
@@ -661,18 +614,18 @@ class SymSpellSource(CandidateSource):
                                 stacklevel=2,
                             )
                         continue
-                    sym_spell.create_dictionary_entry(fields[0], count)
+                    _add_entry(words, fields[0], count)
         elif self._is_space_delimited_with_count(first_line):
             # Space-separated: term count (last token is numeric)
             # Must use rsplit to handle multi-word terms like "world bank 123"
-            self._load_space_delimited_dictionary(path)
+            self._load_space_delimited_dictionary(path, words)
         else:
             # Single column dictionary - create entries with default frequency
             with open(path, encoding="utf-8") as f:
                 for line in self._paced(f):
                     term = line.strip()
                     if term:
-                        sym_spell.create_dictionary_entry(term, 1)
+                        _add_entry(words, term, 1)
 
     def _paced(self, lines: Iterable[str]) -> Iterable[str]:
         """Yield *lines*, pausing in a background build until the index is wanted."""
@@ -691,12 +644,10 @@ class SymSpellSource(CandidateSource):
                 pass
         return False
 
-    def _load_space_delimited_dictionary(self, path: Path) -> None:
+    def _load_space_delimited_dictionary(
+        self, path: Path, words: dict[str, int]
+    ) -> None:
         """Load space-delimited dictionary where last token is frequency."""
-        sym_spell = self._sym_spell
-        if sym_spell is None:
-            return
-
         with open(path, encoding="utf-8") as f:
             for raw_line in self._paced(f):
                 line = raw_line.strip()
@@ -707,20 +658,20 @@ class SymSpellSource(CandidateSource):
                     term, count_str = parts
                     try:
                         count = int(count_str)
-                        sym_spell.create_dictionary_entry(term, count)
+                        _add_entry(words, term, count)
                     except ValueError:
                         # Not a valid count, treat as single-column
-                        sym_spell.create_dictionary_entry(line, 1)
+                        _add_entry(words, line, 1)
                 else:
                     # Single word, no count
-                    sym_spell.create_dictionary_entry(line, 1)
+                    _add_entry(words, line, 1)
 
     def _load_into_live_index(self, dict_path: str) -> None:
         path = Path(dict_path)
         if self._sym_spell is not None and path.exists():
-            self._sym_spell.build_buckets()
-            self._load_dictionary_from_path(path)
-            self._sym_spell.forget_prefixes()
+            words = self._sym_spell.words
+            self._load_dictionary_from_path(path, words)
+            self._sym_spell.load(words)
             self._coverage = weakref.WeakKeyDictionary()
 
     def load_dictionary(self, dict_path: str) -> None:
@@ -981,8 +932,10 @@ class SymSpellSource(CandidateSource):
         """Tell whether the index has every name in *store*, checked once per store.
 
         A store that can gain names or cannot list them, such as a custom one, is
-        not covered. With a *deadline*, a large store counts as not covered until a
-        query without one has checked it, because reading its names can take too long.
+        not covered. A large store counts as not covered until enough queries have
+        asked, and until one without a *deadline* has checked it, because reading
+        its names takes long. The compiled cache keeps the answer for the next
+        process.
         """
         index = self._sym_spell
         if index is None or not getattr(store, "_rows_are_fixed", False):
@@ -990,30 +943,58 @@ class SymSpellSource(CandidateSource):
         # A dictionary loaded meanwhile replaces this, so an old answer is not kept.
         coverage = self._coverage
         try:
-            covered = coverage.get(store)
+            if store not in coverage:
+                coverage[store] = self._read_coverage(store)
+            covered = coverage[store]
         except TypeError:  # The store has no hash or allows no weak reference.
             return False
-        if covered is None:
-            words = index.words
-            if deadline is not None and len(words) > _SCAN_MAX_NAMES:
+        if covered is not None:
+            return covered
+        if index.word_count > _QUICK_CHECK_NAMES:
+            self._compound_lookups += 1
+            if deadline is not None or self._compound_lookups <= _CHECK_AFTER_COMPOUNDS:
                 return False
-            try:
-                rows = cast(Generator[tuple[str, str]], store.iter_names())
-                # Close on an early exit too, because the iterator holds a connection.
-                with contextlib.closing(rows):
-                    covered = all(name in words for name, _ in rows)
-            except NotImplementedError:
-                covered = False
-            except Exception:
-                # It may work next time, so do not keep the answer.
-                logger.debug(
-                    "SymSpell source '%s' could not read the store's names",
-                    self.name,
-                    exc_info=True,
-                )
-                return False
-            coverage[store] = covered
+        record = self._coverage_path(store)
+        try:
+            rows = cast(Generator[tuple[str, str]], store.iter_names())
+            # Close on an early exit too, because the iterator holds a connection.
+            with contextlib.closing(rows):
+                covered = index.has_all(name for name, _ in rows)
+        except NotImplementedError:
+            covered = False
+        except Exception:
+            # It may work next time, so do not keep the answer.
+            logger.debug(
+                "SymSpell source '%s' could not read the store's names",
+                self.name,
+                exc_info=True,
+            )
+            return False
+        coverage[store] = covered
+        # A dictionary loaded meanwhile has cleared the digest that the path needs.
+        if record is not None and record == self._coverage_path(store):
+            answer = _COVERED if covered else _NOT_COVERED
+            self._write_cache(record, lambda: answer)
         return covered
+
+    def _coverage_path(self, store: EntityStore) -> Path | None:
+        """Return where the answer is cached for these exact names and this index."""
+        digest = self._sym_spell and self._sym_spell.cache_digest
+        snapshot = getattr(store, "_snapshot", None)
+        if not digest or snapshot is None:
+            return None
+        # One digest, because two would make the path too long for Windows.
+        both = hashlib.sha256(f"{digest} {snapshot.digest}".encode()).hexdigest()
+        return self._cache_path(f"covers-{both}")
+
+    def _read_coverage(self, store: EntityStore) -> bool | None:
+        """Return the cached answer, or None without one."""
+        path = self._coverage_path(store)
+        try:
+            answer = read_authenticated_cache(path) if path is not None else None
+        except OSError:
+            return None
+        return {_COVERED: True, _NOT_COVERED: False}.get(answer or b"")
 
     def _generate_with_symspell(
         self,

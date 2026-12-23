@@ -5,14 +5,12 @@ import warnings
 from pathlib import Path
 
 import pytest
-from symspellpy import SymSpell
 
 from resolvekit import Resolver
 from resolvekit.core._warmup import background_warmup, in_background_warmup
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
 from resolvekit.core.engine.runner import PipelineRunner
 from resolvekit.shared.sources import symspell_base
-from resolvekit.shared.sources._symspell_index import SymSpellIndex
 from resolvekit.shared.sources.symspell_base import SymSpellSource
 
 
@@ -79,70 +77,6 @@ def test_query_on_a_borrowing_source_reaches_the_provider(
 
     thread.join(10)
     assert borrower._sym_spell is provider._sym_spell is not None
-
-
-def test_query_does_not_wait_for_the_buckets(
-    dictionary: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Once the names are loaded, only an explicit warm-up waits for the rest."""
-    source = _Source("s", "geo", dictionary)
-    source._ensure_built()
-    monkeypatch.setattr(symspell_base, "_PACE_SECONDS", 0.0)
-    paused, wait = threading.Event(), source._buckets_wanted.wait
-
-    def wait_until_wanted(timeout: float | None = None) -> bool:
-        paused.set()
-        return wait(30)
-
-    monkeypatch.setattr(source._buckets_wanted, "wait", wait_until_wanted)
-
-    def build() -> None:
-        with background_warmup():
-            source.warm()
-
-    thread = threading.Thread(target=build, daemon=True)
-    thread.start()
-    assert paused.wait(10)
-
-    assert [item.term for item in source.spelling_suggestions("nmae7")] == ["name7"]
-    index = source._sym_spell
-    assert index is not None
-    assert index._deferred
-
-    source.warm()
-    assert not index._deferred
-    thread.join(10)
-
-
-def test_close_does_not_wait_for_the_buckets(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The warm-up is an operation, and close() frees nothing while one runs."""
-    building, release, closed = (threading.Event() for _ in range(3))
-
-    def build_buckets(self: SymSpellIndex, pace: object = None) -> None:
-        building.set()
-        release.wait(30)
-
-    monkeypatch.setattr(SymSpellIndex, "build_buckets", build_buckets)
-    monkeypatch.setattr(Resolver, "_close_runtime", lambda self: closed.set())
-    resolver = Resolver.from_modules(module_ids=["geo.countries"])
-    try:
-        assert building.wait(10)
-        resolver.close()
-        assert closed.is_set()
-    finally:
-        release.set()
-        monkeypatch.undo()
-        resolver._close_runtime()
-
-
-def test_large_dictionary_is_indexed_before_the_first_query(
-    dictionary: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(symspell_base, "_SCAN_MAX_NAMES", 49)
-    source = _Source("s", "geo", dictionary)
-    source._ensure_built()
-    assert source._sym_spell is not None
-    assert not source._sym_spell._deferred
 
 
 def test_foreground_build_never_pauses(
@@ -272,18 +206,3 @@ def test_tab_separated_build_skips_malformed_lines(
     assert [str(w.message).split(":")[-2] for w in caught] == warned_lines
     assert source._sym_spell is not None
     assert source._sym_spell.words == {"new york": 7, "paris": 3}
-
-
-def test_build_does_not_need_a_stream_loader(
-    dictionary: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """symspellpy 6.7 only loads dictionaries from a path."""
-    monkeypatch.setattr(
-        SymSpell, "load_dictionary", lambda *args, **kwargs: pytest.fail("called")
-    )
-    source = _Source("s", "geo", dictionary)
-
-    source.warm()
-
-    assert source._sym_spell is not None
-    assert source._sym_spell.word_count == 50

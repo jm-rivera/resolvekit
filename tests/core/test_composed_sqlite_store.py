@@ -22,6 +22,7 @@ from resolvekit.core.store.composed_sqlite import (
     _compose_cache_key,
     compose_base_module_store,
 )
+from resolvekit.core.store.sqlite_helpers import ensure_sqlite_schema
 
 
 def _make_datapack(
@@ -141,6 +142,20 @@ def test_compose_base_module_store_merges_entities_relations_and_cleans_up(
     store = compose_base_module_store(domain="geo", loaded_packs=[regions, countries])
     db_path = store._db_path
 
+    # SQLite may choose between two indexes by their order.
+    plain = tmp_path / "plain.sqlite"
+    ensure_sqlite_schema(plain)
+    index_names = []
+    for path in (db_path, plain):
+        with closing(sqlite3.connect(path)) as conn:
+            index_names.append(
+                conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'index'"
+                    " AND sql IS NOT NULL ORDER BY rowid"
+                ).fetchall()
+            )
+    assert index_names[0] == index_names[1] != []
+
     assert store.lookup_name_exact("north america") == ["region/NAM"]
     assert store.lookup_name_exact("united states") == ["country/USA"]
     assert store.get_relations("country/USA", "contained_in") == ["region/NAM"]
@@ -174,8 +189,19 @@ def test_compose_base_module_store_rejects_overlapping_entities(
         )
     )
 
-    with pytest.raises(ModuleConflictError):
-        compose_base_module_store(domain="geo", loaded_packs=[left, right])
+    first = loader.load(
+        _make_datapack(
+            tmp_path / "geo_first",
+            module_id="geo.first",
+            entity_rows=[("country/FRA", "geo.country", "France")],
+        )
+    )
+
+    with pytest.raises(ModuleConflictError) as error:
+        compose_base_module_store(domain="geo", loaded_packs=[right, left, first])
+    assert error.value.left_module_id == "geo.one"
+    assert error.value.right_module_id == "geo.two"
+    assert error.value.overlapping_entity_ids == ["country/USA"]
 
 
 def test_cache_hit_returns_identical_entity_set(
