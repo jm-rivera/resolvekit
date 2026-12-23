@@ -745,7 +745,7 @@ Frozen Pydantic model. Returned by `resolve()` (when `to` is not set) and by the
 | `entity` | [`EntityRecord`](#entityrecord) `| None` | Populated when `include_entity=True`. |
 | `pack_id` | `str | None` | Domain pack that produced the result (e.g. `"geo"`). |
 | `match_tier` | `str | None` | How the match was found: `"exact_code"`, `"exact_name"`, `"acronym"`, `"fts"`, `"fuzzy"`, or `"fallback"`. |
-| `is_spelling_correction` | `bool` | `True` when the match was reached only after correcting the query's spelling. `match_tier` can still be `"exact_name"`. Each `CandidateSummary` has the same field. |
+| `is_spelling_correction` | `bool` | `True` when the match was reached only after correcting the query's spelling. `match_tier` can still be `"exact_name"` or `"fts"`. Each `CandidateSummary` has the same field. |
 | `candidates` | `tuple[CandidateSummary, ...]` | Top candidates (up to 10), including the winner on a resolved result. |
 | `reasons` | `tuple[str, ...]` | Reason codes explaining the outcome (e.g. `("exact_code_match",)`). Currently always a single-element tuple. |
 | `refinement_hints` | `tuple[str, ...]` | Suggestions for a retry that would likely succeed (e.g. `("entity_types",)`). |

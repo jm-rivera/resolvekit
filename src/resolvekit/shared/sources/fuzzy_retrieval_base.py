@@ -10,8 +10,10 @@ import time
 from typing import override
 
 from rapidfuzz import fuzz
+from rapidfuzz.distance import OSA
 
 from resolvekit.core._retrieval_health import record_retrieval_failure
+from resolvekit.core.engine.name_lookup import without_replaced_names
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
     CandidateEvidence,
@@ -162,6 +164,9 @@ class FuzzyRetrievalSource(SymSpellSource):
         if corrected_phrase == text_norm:
             return []
 
+        signals = {
+            "symspell_edit_distance": float(OSA.distance(text_norm, corrected_phrase))
+        }
         evidence: list[CandidateEvidence] = []
         seen_ids: set[str] = set()
 
@@ -185,13 +190,17 @@ class FuzzyRetrievalSource(SymSpellSource):
                         matched_field="fuzzy_retrieval",
                         matched_value=corrected_phrase,
                         match_tier=_tier,
+                        signals=signals,
                     )
                 )
 
         # Fall back to full-text search if no exact match
         if not entity_ids and not corrects_to_abbreviation(text_norm, corrected_phrase):
             fts_results = retrieve_fulltext(ctx, corrected_phrase)
-            for entity_id, *_ in fts_results:
+            found = [entity_id for entity_id, *_ in fts_results]
+            for entity_id in without_replaced_names(
+                text_norm, corrected_phrase, found, ctx.store
+            ):
                 if entity_id not in seen_ids and len(evidence) < ctx.budget:
                     seen_ids.add(entity_id)
                     score = fuzz.ratio(text_norm, corrected_phrase) / 100.0
@@ -204,6 +213,7 @@ class FuzzyRetrievalSource(SymSpellSource):
                             matched_field="fuzzy_retrieval",
                             matched_value=corrected_phrase,
                             match_tier=_tier,
+                            signals=signals,
                         )
                     )
 

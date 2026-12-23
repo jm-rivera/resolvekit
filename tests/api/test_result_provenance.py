@@ -109,6 +109,16 @@ def test_typo_explanation_reports_the_correction_even_after_promotion(resolver):
     assert "france" in evidence
 
 
+def test_exact_name_is_not_explained_as_a_correction(resolver):
+    # Spelling correction also finds this name, from the text without punctuation.
+    explained = resolver.resolve_explained("Delta Air Lines, Inc.")
+    assert not explained.result.is_spelling_correction
+    assert explained.scorecard.winner is not None
+    evidence = explained.scorecard.winner.evidence_text
+    assert "matched canonical name exactly" in evidence
+    assert not any("correct" in detail for detail in evidence)
+
+
 def test_best_projection_stays_ambiguous_in_source_and_review(resolver, tmp_path: Path):
     result = resolver.bulk(values=["Congo"], to=None, on_ambiguous="best")
     assert result.values[0].entity_id in {"country/COG", "country/COD"}

@@ -30,6 +30,7 @@ from resolvekit.core.catalogue.inputs import observed_artifact
 from resolvekit.core.config import get_cache_dir
 from resolvekit.core.datapack import ArtifactFile
 from resolvekit.core.engine import CandidateSource
+from resolvekit.core.engine.name_lookup import without_replaced_names
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
     CandidateEvidence,
@@ -805,11 +806,17 @@ class SymSpellSource(CandidateSource):
     ) -> list[str]:
         """Return the entities that correcting *text_norm* to *corrected* may find.
 
+        A correction may not replace the name of another entity.
         An abbreviation finds an entity only when the query is the start of one of
         its names, as "swed" is for Sweden. With *scoped*, the caller has given the
         entity types or the candidates, and one edit is accepted too.
         """
-        entity_ids = store.lookup_name_exact(corrected, name_kinds=self._name_kinds)
+        entity_ids = without_replaced_names(
+            text_norm,
+            corrected,
+            store.lookup_name_exact(corrected, name_kinds=self._name_kinds),
+            store,
+        )
         if not entity_ids or not corrects_to_abbreviation(text_norm, corrected):
             return entity_ids
         if scoped and OSA.distance(text_norm, corrected) <= 1:
@@ -850,6 +857,7 @@ class SymSpellSource(CandidateSource):
                 rank=rank,
                 matched_field=self._matched_field,
                 matched_value=corrected,
+                signals={"symspell_edit_distance": float(edit_distance)},
             )
         ]
 

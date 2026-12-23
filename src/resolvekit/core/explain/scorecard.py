@@ -534,15 +534,20 @@ class ScorecardBuilder:
             )
             key_features = self._extract_key_features(features_dict)
             evidence_text = describe_features(features_dict)
-            correction = next(
-                (
-                    ev.matched_value
-                    for ev in full_candidate.sources
-                    if ev.signals.get("symspell_edit_distance", 0) > 0
-                    and ev.matched_value
-                ),
-                None,
-            )
+            # Imported here because core.engine imports this package.
+            from resolvekit.core.engine.tier_utils import is_spelling_correction
+
+            correction = None
+            if is_spelling_correction(full_candidate):
+                correction = next(
+                    (
+                        ev.matched_value
+                        for ev in full_candidate.sources
+                        if ev.signals.get("symspell_edit_distance", 0) > 0
+                        and ev.matched_value
+                    ),
+                    None,
+                )
             if correction is not None:
                 evidence_text = [
                     detail
