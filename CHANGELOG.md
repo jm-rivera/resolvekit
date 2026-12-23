@@ -93,9 +93,9 @@ for module-level lookups in the current Python context.
 40% to 60% less time for geographic names and 10% less for organizations.
 `suggest()` takes about half the time and `bulk()` about 45% less.
 `import resolvekit` takes about 25 ms instead of 200 ms, because most modules now
-load when first used. The first lookup does that loading, so it takes about 50 ms
-longer. Call `resolvekit.warm()` at startup to avoid this in a service. Results
-are unchanged. Locally compiled spelling dictionaries rebuild once.
+load when first used. The first lookup does that loading, so it takes about 60 ms
+longer. Call `resolvekit.warm()` at startup to avoid that delay in a service.
+Results are unchanged. Locally compiled spelling dictionaries rebuild once.
 
 ## 0.1.13 (2026-10-12)
 

@@ -68,7 +68,7 @@ class SymSpellIndex(SymSpell):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self._has_shared_buckets = False
-        # Whether the words are not in _deletes yet. Lookups then leave it alone.
+        # True while the words have yet to go into _deletes. Lookups leave it alone.
         self._deferred = False
         self._scans = 0
         # The words of each length by position, for scans.

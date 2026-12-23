@@ -23,7 +23,7 @@ type Hits = list[tuple[str, float, int]]
 
 
 def scan(query: str, choices: list[str], limit: int | None) -> Hits:
-    """Score every row, as suggest() did before the index."""
+    """Score every row, which gives the hits the index must return."""
     return process.extract(
         query, choices, scorer=fuzz.partial_ratio, score_cutoff=70, limit=limit
     )

@@ -31,7 +31,7 @@ def dictionary(tmp_path: Path) -> str:
 def _start_paused_build(
     source: SymSpellSource, monkeypatch: pytest.MonkeyPatch
 ) -> threading.Thread:
-    """Start a background build that pauses for good unless the index is wanted."""
+    """Start a background build that stays paused until the index is wanted."""
     monkeypatch.setattr(symspell_base, "_PACE_SECONDS", 0.0)
     owner = source.__dict__.get("_symspell_provider") or source
     paused = threading.Event()

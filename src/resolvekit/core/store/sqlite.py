@@ -277,7 +277,7 @@ class SQLiteEntityStore(EntityStore):
         self._entity_slot = functools.lru_cache(maxsize=_READ_CACHE_SIZE)(
             _empty_entity_slot
         )
-        # Only a snapshot's rows are known not to change, so only it uses these.
+        # The caches below serve only a snapshot, whose rows are known not to change.
         self._suggest_slot = functools.lru_cache(maxsize=_READ_CACHE_SIZE)(
             _empty_suggest_slot
         )
@@ -647,7 +647,7 @@ class SQLiteEntityStore(EntityStore):
         """Return whether a lookup of *value* may be answered from a cache.
 
         Raises:
-            RuntimeError: The store is closed, so a cached answer must not hide it.
+            RuntimeError: The store is closed. A cached answer must not hide that.
         """
         if self._snapshot is None or len(value) > _CACHED_VALUE_MAX_LENGTH:
             return False

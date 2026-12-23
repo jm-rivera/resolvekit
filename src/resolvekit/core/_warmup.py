@@ -14,7 +14,7 @@ _after: ContextVar[list[Callable[[], None]] | None] = ContextVar(
 def background_warmup() -> Generator[None]:
     """Mark builds in this context as work that should give way to queries.
 
-    What they passed to ``run_after_warmup`` runs once the context ends.
+    Tasks that the builds pass to ``run_after_warmup`` run once the context ends.
     """
     after: list[Callable[[], None]] = []
     token = _after.set(after)

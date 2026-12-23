@@ -125,7 +125,7 @@ class SQLitePool:
             self.on_drained.close()
 
     def _retire(self, conn: sqlite3.Connection) -> None:
-        # Count idle and borrowed connections until close actually completes.
+        # Count idle and borrowed connections until close completes.
         conn.close()
         with self._lock:
             self._live.discard(conn)

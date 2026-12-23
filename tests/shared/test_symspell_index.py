@@ -99,7 +99,7 @@ def _assert_same_results(
     plain: SymSpell, index: SymSpellIndex, queries: list[str]
 ) -> None:
     limit = plain._max_dictionary_edit_distance
-    # Later passes read the caches, after compound lookups used them too.
+    # The second pass reads the caches, which compound lookups have used too.
     for query in queries * 2:
         for max_distance in range(limit + 1):
             for verbosity in Verbosity:

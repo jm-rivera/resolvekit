@@ -73,7 +73,8 @@ SYMSPELL_TYPED_SUGGESTION_MULTIPLE = 4
 _STALE_TMP_AGE_SECONDS = 3600.0
 
 # How long a background build works before it pauses, and how long each pause
-# lasts. Pauses shorter than the work between them would leave threads mostly waiting.
+# lasts. Pauses shorter than the work between them would leave other threads waiting
+# most of the time.
 _PACE_SECONDS = 0.001
 
 # Queries can use an index of at most this many names before its buckets are built,
@@ -980,8 +981,8 @@ class SymSpellSource(CandidateSource):
         """Tell whether the index has every name in *store*, checked once per store.
 
         A store that can gain names or cannot list them, such as a custom one, is
-        not covered. With a *deadline*, a large store is not either until a query
-        without one has checked it, because reading its names can take too long.
+        not covered. With a *deadline*, a large store counts as not covered until a
+        query without one has checked it, because reading its names can take too long.
         """
         index = self._sym_spell
         if index is None or not getattr(store, "_rows_are_fixed", False):
@@ -998,7 +999,7 @@ class SymSpellSource(CandidateSource):
                 return False
             try:
                 rows = cast(Generator[tuple[str, str]], store.iter_names())
-                # Closed on an early exit too: the iterator holds a connection.
+                # Close on an early exit too, because the iterator holds a connection.
                 with contextlib.closing(rows):
                     covered = all(name in words for name, _ in rows)
             except NotImplementedError:

@@ -500,7 +500,7 @@ class FuzzyNameIndex:
       names at once, as bit operations on integers with one bit per character of
       the concatenated names.
 
-    Safe to share between threads: only the bounded mask caches change.
+    Safe to share between threads, because only the bounded mask caches change.
     """
 
     def __init__(self, choices: list[str]) -> None:
@@ -754,7 +754,7 @@ class FuzzyMatch(NamedTuple):
     def rank(self) -> tuple[int, int, int]:
         """Order the matches of one entity as ``sort_key`` orders candidates.
 
-        An exact match needs no field of its own: it is the one without typos.
+        An exact match needs no field of its own, because it is the one without typos.
         """
         value_norm, _, kind, is_preferred, _ = self.row
         return (

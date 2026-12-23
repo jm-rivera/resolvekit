@@ -1,7 +1,7 @@
 """Package exports that are imported on first use.
 
-A package that imports everything it exports makes ``import resolvekit`` load
-modules, and build pydantic models, that most programs never use.
+Importing every export up front would make ``import resolvekit`` load modules, and
+build pydantic models, that most programs never use.
 """
 
 import sys
