@@ -14,21 +14,19 @@ from __future__ import annotations
 from datetime import date
 from typing import TYPE_CHECKING
 
+from resolvekit.core.api.entities.ownership import OwnedEntity, incoming_relations
+
 if TYPE_CHECKING:
     from resolvekit.core.engine.interfaces import ResolverBackend
     from resolvekit.core.model import EntityRecord
 
 
 def select_geographic_container(
-    entity_ids: list[str], *, runner: ResolverBackend, hierarchy_types: frozenset[str]
-) -> str | None:
+    owners: list[OwnedEntity], *, hierarchy_types: frozenset[str]
+) -> OwnedEntity | None:
     """Choose the sole geographic hierarchy node among exact matches."""
-    canonical_ids: list[str] = []
-    for entity_id in entity_ids:
-        record = runner.get_entity(entity_id)
-        if record is not None and record.entity_type in hierarchy_types:
-            canonical_ids.append(entity_id)
-    return canonical_ids[0] if len(canonical_ids) == 1 else None
+    nodes = [owner for owner in owners if owner.record.entity_type in hierarchy_types]
+    return nodes[0] if len(nodes) == 1 else None
 
 
 class ContainmentAPI:
@@ -45,6 +43,7 @@ class ContainmentAPI:
         self,
         *,
         container_id: str,
+        container_pack: str | None = None,
         relation: str = "contained_in",
         entity_type: frozenset[str] | None,
         recursive: bool,
@@ -69,6 +68,8 @@ class ContainmentAPI:
 
         Args:
             container_id: Entity ID of the geographic container.
+            container_pack: Pack that holds the container.  When another pack
+                holds the same ID, relations to that entity are left out.
             relation: Relation type to walk (default ``"contained_in"``).
                 Kept as an internal arg for testability; not exposed publicly.
             entity_type: If given, keep only descendants whose
@@ -108,10 +109,12 @@ class ContainmentAPI:
             children_by_node = [
                 (
                     node,
-                    self._runner.get_reverse_relations(
-                        entity_id=node,
+                    incoming_relations(
+                        node,
+                        pack_id=container_pack if node == container_id else None,
                         relation_type=relation,
                         as_of=effective_as_of,
+                        runner=self._runner,
                     ),
                 )
                 for node in frontier

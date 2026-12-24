@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from resolvekit.core.api.entities.ownership import owner_pack
+
 if TYPE_CHECKING:
     from datetime import date
 
@@ -18,7 +20,12 @@ def related_entities(
     relation: str | None,
     as_of: date | None,
 ) -> list[EntityRecord]:
-    """Hydrate outgoing targets, keeping the first occurrence of each entity."""
+    """Hydrate outgoing targets, keeping the first occurrence of each entity.
+
+    A target is read from the entity's own pack first.
+    """
+    pack_id = owner_pack(entity, runner=runner)
+    own_store = runner.store_for_domain(pack_id) if pack_id is not None else None
     effective_as_of = as_of.isoformat() if as_of is not None else None
     seen: set[str] = set()
     result: list[EntityRecord] = []
@@ -31,7 +38,9 @@ def related_entities(
                 continue
             if rel.valid_until is not None and effective_as_of >= rel.valid_until:
                 continue
-        target = runner.get_entity(rel.target_id)
+        target = own_store.get_entity(rel.target_id) if own_store is not None else None
+        if target is None:
+            target = runner.get_entity(rel.target_id)
         if target is None or target.entity_id in seen:
             continue
         seen.add(target.entity_id)

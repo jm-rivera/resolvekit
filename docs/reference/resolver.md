@@ -464,7 +464,7 @@ See [How to build typeahead autocomplete](../how-to/build-typeahead-autocomplete
 
 Looks up a fully hydrated `EntityRecord` by text, entity ID, or code.
 
-Resolution order: (1) code kwarg if provided, (2) entity ID if `text_or_id` looks like `"domain/Value"`, (3) free-text resolution.
+Resolution order: (1) code kwarg if provided, (2) entity ID if `text_or_id` looks like `"domain/Value"`, (3) free-text resolution. When two domains hold the same entity ID, pass `domain=` to select one.
 
 **Returns** — `EntityRecord | None`.
 
@@ -491,7 +491,7 @@ Returns the members of a named group.
 
 **Parameters**
 
-- **`group`** (`str`) — Group name, abbreviation, or entity ID. Accepts the same forms as `resolve()`: `"EU"`, `"European Union"`, `"NATO"`, `"G20"`, `"EU-27"`.
+- **`group`** (`str`) — Group name, abbreviation, or entity ID. Names accept the same forms as `resolve()`: `"EU"`, `"European Union"`, `"NATO"`, `"G20"`, `"EU-27"`. An exact entity ID, such as `"groups/NATO"` or `"EuropeanUnion"`, wins over a name with the same text.
 - **`as_of`** (`date | None`, default: today) — Reference date for membership lookup. Has no effect on snapshot groups (e.g. `"BRIC"`, `"BRICS"`, `"European Union (28 members, 2013–2020)"`) and emits a `UserWarning` when passed for one.
 - **`as_codes`** (`str | None`, default: `None`) — Return code values instead of entity IDs. Pass a code system name: `"iso3"`, `"iso2"`. The result may be shorter than the entity-ID form when entities lack that code.
 
@@ -500,7 +500,8 @@ Returns the members of a named group.
 **Raises**
 
 - **`GroupNotFoundError`** — Group does not resolve to any entity.
-- **`AmbiguousResolutionError`** — Group resolves ambiguously.
+- **`AmbiguousResolutionError`** — Group resolves ambiguously, or two domains hold the same entity ID.
+- **`ResolutionError`** — The group was not found and a data file could not be read.
 - **`UnknownCodeSystemError`** — `as_codes` names an unrecognized code system.
 - **`RuntimeError`** — When the resolver has been closed.
 
@@ -518,7 +519,7 @@ r.members_of("EU", as_codes="iso3")
 
 ### `is_member(country, group, *, as_of=None)`
 
-Checks whether `country` is a member of `group` on the reference date.
+Checks whether `country` is a member of `group` on the reference date. Both arguments accept a name or an entity ID, as in `members_of()`.
 
 **Returns** — `bool`.
 
@@ -547,7 +548,7 @@ Follow an entity's relation edges and return the resolved target entities, dedup
 
 **Parameters**
 
-- **`entity_or_id`** (`str | EntityRecord`) — The entity whose relations to traverse. An `EntityRecord` is used directly. A string is matched by exact entity ID (e.g. `"country/DEU"`) then by exact name or alias — deterministic, never fuzzy.
+- **`entity_or_id`** (`str | EntityRecord`) — The entity whose relations to traverse. An `EntityRecord` is used directly. A string is matched by exact entity ID (e.g. `"country/DEU"` or `"AfricanDevelopmentBank"`) then by exact name or alias — deterministic, never fuzzy. Names ignore case and follow each pack's normalization, so any stored name is accepted. A name or ID that several entities own raises `AmbiguousResolutionError`. Pass an `EntityRecord` to select one.
 - **`relation`** (`str | None`, default: `None`) — Filter to a specific edge type (`"contained_in"`, `"member_of"`, `"subsidiary_of"`, `"succeeded_by"`, `"shares_code:<system>"`). `None` follows all edge types.
 - **`as_of`** (`date | None`, default: `None`) — Hard point-in-time filter: only include edges whose validity window `[valid_from, valid_until)` contains this date. `None` returns all edges regardless of time.
 - **`to`** (`str | None`, default: `None`) — Pivot each resolved entity to a code or attribute (e.g. `"iso3"`, `"name"`). Must be a scalar pivot; passing a list-valued system like `"aliases"` raises `UnknownCodeSystemError`. When set the return type changes to `list[str | None]`.

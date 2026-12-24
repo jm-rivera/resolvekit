@@ -51,6 +51,7 @@ from resolvekit.core.api.entities.containment import (
 )
 from resolvekit.core.api.entities.groups import GroupAPI
 from resolvekit.core.api.entities.lookup import resolve_exact_reference
+from resolvekit.core.api.entities.ownership import owner_pack
 from resolvekit.core.api.entities.relations import related_entities
 from resolvekit.core.api.loading import (
     _build_resolver_from_paths,
@@ -880,9 +881,10 @@ class Resolver:
         """Return entity IDs (or codes) of all members of the given group.
 
         Args:
-            group: Group name, abbreviation, or entity ID. Same forms as resolve().
-                Examples: "EU", "European Union", "country/EuropeanUnion", "NATO",
-                "EU27", "G8".
+            group: Group name, abbreviation, or entity ID. Names take the same
+                forms as resolve(). An exact entity ID wins over a name with the
+                same text. Examples: "EU", "European Union", "EuropeanUnion",
+                "groups/NATO", "EU27", "G8".
             as_of: Reference date for membership lookup. Defaults to today.
                 Accepts a ``datetime.date`` or an ISO-8601 string
                 (``"2020-01-01"``); an invalid string raises ``ValueError``.
@@ -929,7 +931,8 @@ class Resolver:
         """Check whether a country is a member of a group on the given date.
 
         Args:
-            country: Country name, code, or entity ID (same forms as resolve()).
+            country: Country name, code, or entity ID. Names and codes take the
+                same forms as resolve().
             group: Group name, abbreviation, or entity ID.
             as_of: Reference date. Defaults to today.  Accepts a
                 ``datetime.date`` or an ISO-8601 string (``"2020-01-01"``).
@@ -1499,7 +1502,7 @@ class Resolver:
         1. If any code-system kwarg is set (``alpha_2``, ``iso2``, etc.),
            look up via that code system.
         2. Else if ``text_or_id`` looks like an entity ID
-           (e.g. ``"country/USA"``), call ``_runner.get_entity()`` directly.
+           (e.g. ``"country/USA"``), look up that exact ID.
         3. Else resolve ``text_or_id`` as free text and return the entity.
 
         Ambiguous matches raise :class:`AmbiguousResolutionError` from every
@@ -1517,7 +1520,8 @@ class Resolver:
             iso2: ISO 3166-1 alpha-2 code (alias for ``alpha_2``).
             iso3: ISO 3166-1 alpha-3 code (alias for ``alpha_3``).
             dcid: Data Commons ID.
-            domain: Optional domain filter.
+            domain: Optional domain filter. For an entity ID, it selects one
+                record when several domains hold the ID.
             **code_kwargs: Any other code system by name (e.g.
                 ``wikidata="Q30"``).
 
@@ -1551,7 +1555,13 @@ class Resolver:
 
     def _resolve_entity_arg(self, entity_or_id: "str | EntityRecord") -> EntityRecord:
         """Resolve the source of a relation by exact ID or name."""
-        return resolve_exact_reference(entity_or_id, runner=self._runner)
+        return resolve_exact_reference(
+            entity_or_id, runner=self._runner, normalize=self._name_key
+        )
+
+    def _name_key(self, text: str, pack_id: str) -> str:
+        """Return the key *pack_id* stores for the name *text*."""
+        return self._normalize(text, pack_id).normalized
 
     def related(
         self,
@@ -1565,9 +1575,10 @@ class Resolver:
 
         Resolves the input deterministically (EntityRecord used directly; a
         string is matched by exact entity ID then exact name/alias — never
-        fuzzy). For each relation edge (optionally filtered by *relation* and
-        *as_of*), looks up the target via exact entity-ID lookup; unresolvable
-        targets are omitted. With *to* set, each resolved entity is pivoted via
+        fuzzy). Names ignore case and follow each pack's normalization. For each
+        relation edge (optionally filtered by *relation* and *as_of*), looks up
+        the target via exact entity-ID lookup; unresolvable targets are
+        omitted. With *to* set, each resolved entity is pivoted via
         ``EntityRecord.to(to)`` and the method returns those code/attribute
         values instead.
 
@@ -1577,8 +1588,8 @@ class Resolver:
 
         Args:
             entity_or_id: An EntityRecord, an entity ID string (e.g.
-                ``"country/FRA"``), or an exact canonical name/alias string
-                (e.g. ``"France"``).
+                ``"country/FRA"`` or ``"AfricanDevelopmentBank"``), or an exact
+                canonical name/alias string (e.g. ``"France"``).
             relation: When given, only follow edges of this type (e.g.
                 ``"contained_in"``).  ``None`` follows all edge types.
             as_of: When given, only edges whose validity window includes this
@@ -1650,8 +1661,9 @@ class Resolver:
         return resolve_exact_reference(
             container,
             runner=self._runner,
-            select_ambiguous_id=lambda ids: select_geographic_container(
-                ids, runner=self._runner, hierarchy_types=self._GEO_HIERARCHY_TYPES
+            normalize=self._name_key,
+            select_owner=lambda owners: select_geographic_container(
+                owners, hierarchy_types=self._GEO_HIERARCHY_TYPES
             ),
         )
 
@@ -1687,7 +1699,8 @@ class Resolver:
         geographic hierarchy node — one whose ``entity_type`` is ``"geo.subregion"``
         (UN M.49 sub-regions such as Western Europe or Sub-Saharan Africa) or
         ``"geo.continent"``.  Genuinely-ambiguous non-geographic cases still raise
-        ``AmbiguousResolutionError``.
+        ``AmbiguousResolutionError``.  The same preference applies to an entity ID
+        that several domains hold.
 
         **entity_type filter vs. statistical aggregates (breaking change in 0.1):**
         ``entity_type="geo.region"`` returns *statistical* aggregates (LDCs, SIDS,
@@ -1761,6 +1774,7 @@ class Resolver:
             countries_only = entity_type_set == {"geo.country"}
             records = self._containment_api.within(
                 container_id=container_entity.entity_id,
+                container_pack=owner_pack(container_entity, runner=self._runner),
                 # M.49 countries are geographic leaves. Administrative links
                 # (e.g. Guam -> USA) would put territories in two subregions.
                 stop_at="geo.country" if geographic and countries_only else None,
