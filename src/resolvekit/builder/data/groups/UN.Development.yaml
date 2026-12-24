@@ -1,0 +1,392 @@
+id: UN.Development
+publisher: UN
+name: Development regions of World Population Prospects
+names: [World Population Prospects, WPP]
+edition: World Population Prospects 2024
+published: 2024-07-11
+read: 2026-12-24
+url: https://population.un.org/wpp/assets/Excel%20Files/4_Metadata/WPP2024_F01_LOCATIONS.xlsx
+licence: CC BY 3.0 IGO
+check_after: 2027-07-01
+note: More developed regions are Europe, Northern America, Australia, New Zealand and Japan. The copy of the least developed countries is left out.
+groups:
+- id: groups/UN.Development.MoreDeveloped
+  name: More developed regions
+  members:
+  - {iso3: ALB}
+  - {iso3: AND}
+  - {iso3: AUS}
+  - {iso3: AUT}
+  - {iso3: BEL}
+  - {iso3: BGR}
+  - {iso3: BIH}
+  - {iso3: BLR}
+  - {iso3: BMU}
+  - {iso3: CAN}
+  - {iso3: CHE}
+  - {iso3: CZE, label: Czechia}
+  - {iso3: DEU}
+  - {iso3: DNK}
+  - {iso3: ESP}
+  - {iso3: EST}
+  - {iso3: FIN}
+  - {iso3: FRA}
+  - {iso3: FRO}
+  - {iso3: GBR}
+  - {iso3: GGY}
+  - {iso3: GIB}
+  - {iso3: GRC}
+  - {iso3: GRL}
+  - {iso3: HRV}
+  - {iso3: HUN}
+  - {iso3: IMN}
+  - {iso3: IRL}
+  - {iso3: ISL}
+  - {iso3: ITA}
+  - {iso3: JEY}
+  - {iso3: JPN}
+  - {iso3: LIE}
+  - {iso3: LTU}
+  - {iso3: LUX}
+  - {iso3: LVA}
+  - {iso3: MCO}
+  - {iso3: MDA, label: Republic of Moldova}
+  - {iso3: MKD, label: North Macedonia}
+  - {iso3: MLT}
+  - {iso3: MNE}
+  - {iso3: NLD}
+  - {iso3: NOR}
+  - {iso3: NZL}
+  - {iso3: POL}
+  - {iso3: PRT}
+  - {iso3: ROU}
+  - {iso3: RUS, label: Russian Federation}
+  - {iso3: SMR}
+  - {iso3: SPM}
+  - {iso3: SRB}
+  - {iso3: SVK}
+  - {iso3: SVN}
+  - {iso3: SWE}
+  - {iso3: UKR}
+  - {iso3: USA, label: United States of America}
+  - {iso3: VAT, label: Holy See}
+  - {iso3: XKX, label: Kosovo (under UNSC res. 1244)}
+- id: groups/UN.Development.LessDeveloped
+  name: Less developed regions
+  members:
+  - {iso3: ABW}
+  - {iso3: AFG}
+  - {iso3: AGO}
+  - {iso3: AIA}
+  - {iso3: ARE}
+  - {iso3: ARG}
+  - {iso3: ARM}
+  - {iso3: ASM}
+  - {iso3: ATG}
+  - {iso3: AZE}
+  - {iso3: BDI}
+  - {iso3: BEN}
+  - {iso3: BES}
+  - {iso3: BFA}
+  - {iso3: BGD}
+  - {iso3: BHR}
+  - {iso3: BHS}
+  - {iso3: BLM}
+  - {iso3: BLZ}
+  - {iso3: BOL, label: Bolivia (Plurinational State of)}
+  - {iso3: BRA}
+  - {iso3: BRB}
+  - {iso3: BRN, label: Brunei Darussalam}
+  - {iso3: BTN}
+  - {iso3: BWA}
+  - {iso3: CAF}
+  - {iso3: CHL}
+  - {iso3: CHN}
+  - {iso3: CIV}
+  - {iso3: CMR}
+  - {iso3: COD, label: Democratic Republic of the Congo}
+  - {iso3: COG, label: Congo}
+  - {iso3: COK}
+  - {iso3: COL}
+  - {iso3: COM}
+  - {iso3: CPV, label: Cabo Verde}
+  - {iso3: CRI}
+  - {iso3: CUB}
+  - {iso3: CUW}
+  - {iso3: CYM}
+  - {iso3: CYP}
+  - {iso3: DJI}
+  - {iso3: DMA}
+  - {iso3: DOM}
+  - {iso3: DZA}
+  - {iso3: ECU}
+  - {iso3: EGY}
+  - {iso3: ERI}
+  - {iso3: ESH}
+  - {iso3: ETH}
+  - {iso3: FJI}
+  - {iso3: FLK, label: Falkland Islands (Malvinas)}
+  - {iso3: FSM, label: Micronesia (Fed. States of)}
+  - {iso3: GAB}
+  - {iso3: GEO}
+  - {iso3: GHA}
+  - {iso3: GIN}
+  - {iso3: GLP}
+  - {iso3: GMB}
+  - {iso3: GNB}
+  - {iso3: GNQ}
+  - {iso3: GRD}
+  - {iso3: GTM}
+  - {iso3: GUF}
+  - {iso3: GUM}
+  - {iso3: GUY}
+  - {iso3: HKG, label: 'China, Hong Kong SAR'}
+  - {iso3: HND}
+  - {iso3: HTI}
+  - {iso3: IDN}
+  - {iso3: IND}
+  - {iso3: IRN, label: Iran (Islamic Republic of)}
+  - {iso3: IRQ}
+  - {iso3: ISR}
+  - {iso3: JAM}
+  - {iso3: JOR}
+  - {iso3: KAZ}
+  - {iso3: KEN}
+  - {iso3: KGZ}
+  - {iso3: KHM}
+  - {iso3: KIR}
+  - {iso3: KNA}
+  - {iso3: KOR, label: Republic of Korea}
+  - {iso3: KWT}
+  - {iso3: LAO, label: Lao People's Democratic Republic}
+  - {iso3: LBN}
+  - {iso3: LBR}
+  - {iso3: LBY}
+  - {iso3: LCA}
+  - {iso3: LKA}
+  - {iso3: LSO}
+  - {iso3: MAC, label: 'China, Macao SAR'}
+  - {iso3: MAF, label: Saint Martin (French part)}
+  - {iso3: MAR}
+  - {iso3: MDG}
+  - {iso3: MDV}
+  - {iso3: MEX}
+  - {iso3: MHL}
+  - {iso3: MLI}
+  - {iso3: MMR}
+  - {iso3: MNG}
+  - {iso3: MNP}
+  - {iso3: MOZ}
+  - {iso3: MRT}
+  - {iso3: MSR}
+  - {iso3: MTQ}
+  - {iso3: MUS}
+  - {iso3: MWI}
+  - {iso3: MYS}
+  - {iso3: MYT}
+  - {iso3: NAM}
+  - {iso3: NCL}
+  - {iso3: NER}
+  - {iso3: NGA}
+  - {iso3: NIC}
+  - {iso3: NIU}
+  - {iso3: NPL}
+  - {iso3: NRU}
+  - {iso3: OMN}
+  - {iso3: PAK}
+  - {iso3: PAN}
+  - {iso3: PER}
+  - {iso3: PHL}
+  - {iso3: PLW}
+  - {iso3: PNG}
+  - {iso3: PRI}
+  - {iso3: PRK, label: Dem. People's Republic of Korea}
+  - {iso3: PRY}
+  - {iso3: PSE, label: State of Palestine}
+  - {iso3: PYF}
+  - {iso3: QAT}
+  - {iso3: REU}
+  - {iso3: RWA}
+  - {iso3: SAU}
+  - {iso3: SDN}
+  - {iso3: SEN}
+  - {iso3: SGP}
+  - {iso3: SHN}
+  - {iso3: SLB}
+  - {iso3: SLE}
+  - {iso3: SLV}
+  - {iso3: SOM}
+  - {iso3: SSD}
+  - {iso3: STP, label: Sao Tome and Principe}
+  - {iso3: SUR}
+  - {iso3: SWZ}
+  - {iso3: SXM, label: Sint Maarten (Dutch part)}
+  - {iso3: SYC}
+  - {iso3: SYR, label: Syrian Arab Republic}
+  - {iso3: TCA}
+  - {iso3: TCD}
+  - {iso3: TGO}
+  - {iso3: THA}
+  - {iso3: TJK}
+  - {iso3: TKL}
+  - {iso3: TKM}
+  - {iso3: TLS, label: Timor-Leste}
+  - {iso3: TON}
+  - {iso3: TTO}
+  - {iso3: TUN}
+  - {iso3: TUR, label: Türkiye}
+  - {iso3: TUV}
+  - {iso3: TWN, label: 'China, Taiwan Province of China'}
+  - {iso3: TZA, label: United Republic of Tanzania}
+  - {iso3: UGA}
+  - {iso3: URY}
+  - {iso3: UZB}
+  - {iso3: VCT}
+  - {iso3: VEN, label: Venezuela (Bolivarian Republic of)}
+  - {iso3: VGB}
+  - {iso3: VIR, label: United States Virgin Islands}
+  - {iso3: VNM, label: Viet Nam}
+  - {iso3: VUT}
+  - {iso3: WLF, label: Wallis and Futuna Islands}
+  - {iso3: WSM}
+  - {iso3: YEM}
+  - {iso3: ZAF}
+  - {iso3: ZMB}
+  - {iso3: ZWE}
+- id: groups/UN.Development.LessDevelopedExcludingLDC
+  name: Less developed regions, excluding least developed countries
+  members:
+  - {iso3: ABW}
+  - {iso3: AIA}
+  - {iso3: ARE}
+  - {iso3: ARG}
+  - {iso3: ARM}
+  - {iso3: ASM}
+  - {iso3: ATG}
+  - {iso3: AZE}
+  - {iso3: BES}
+  - {iso3: BHR}
+  - {iso3: BHS}
+  - {iso3: BLM}
+  - {iso3: BLZ}
+  - {iso3: BOL, label: Bolivia (Plurinational State of)}
+  - {iso3: BRA}
+  - {iso3: BRB}
+  - {iso3: BRN, label: Brunei Darussalam}
+  - {iso3: BTN}
+  - {iso3: BWA}
+  - {iso3: CHL}
+  - {iso3: CHN}
+  - {iso3: CIV}
+  - {iso3: CMR}
+  - {iso3: COG, label: Congo}
+  - {iso3: COK}
+  - {iso3: COL}
+  - {iso3: CPV, label: Cabo Verde}
+  - {iso3: CRI}
+  - {iso3: CUB}
+  - {iso3: CUW}
+  - {iso3: CYM}
+  - {iso3: CYP}
+  - {iso3: DMA}
+  - {iso3: DOM}
+  - {iso3: DZA}
+  - {iso3: ECU}
+  - {iso3: EGY}
+  - {iso3: ESH}
+  - {iso3: FJI}
+  - {iso3: FLK, label: Falkland Islands (Malvinas)}
+  - {iso3: FSM, label: Micronesia (Fed. States of)}
+  - {iso3: GAB}
+  - {iso3: GEO}
+  - {iso3: GHA}
+  - {iso3: GLP}
+  - {iso3: GNQ}
+  - {iso3: GRD}
+  - {iso3: GTM}
+  - {iso3: GUF}
+  - {iso3: GUM}
+  - {iso3: GUY}
+  - {iso3: HKG, label: 'China, Hong Kong SAR'}
+  - {iso3: HND}
+  - {iso3: IDN}
+  - {iso3: IND}
+  - {iso3: IRN, label: Iran (Islamic Republic of)}
+  - {iso3: IRQ}
+  - {iso3: ISR}
+  - {iso3: JAM}
+  - {iso3: JOR}
+  - {iso3: KAZ}
+  - {iso3: KEN}
+  - {iso3: KGZ}
+  - {iso3: KNA}
+  - {iso3: KOR, label: Republic of Korea}
+  - {iso3: KWT}
+  - {iso3: LBN}
+  - {iso3: LBY}
+  - {iso3: LCA}
+  - {iso3: LKA}
+  - {iso3: MAC, label: 'China, Macao SAR'}
+  - {iso3: MAF, label: Saint Martin (French part)}
+  - {iso3: MAR}
+  - {iso3: MDV}
+  - {iso3: MEX}
+  - {iso3: MHL}
+  - {iso3: MNG}
+  - {iso3: MNP}
+  - {iso3: MSR}
+  - {iso3: MTQ}
+  - {iso3: MUS}
+  - {iso3: MYS}
+  - {iso3: MYT}
+  - {iso3: NAM}
+  - {iso3: NCL}
+  - {iso3: NGA}
+  - {iso3: NIC}
+  - {iso3: NIU}
+  - {iso3: NRU}
+  - {iso3: OMN}
+  - {iso3: PAK}
+  - {iso3: PAN}
+  - {iso3: PER}
+  - {iso3: PHL}
+  - {iso3: PLW}
+  - {iso3: PNG}
+  - {iso3: PRI}
+  - {iso3: PRK, label: Dem. People's Republic of Korea}
+  - {iso3: PRY}
+  - {iso3: PSE, label: State of Palestine}
+  - {iso3: PYF}
+  - {iso3: QAT}
+  - {iso3: REU}
+  - {iso3: SAU}
+  - {iso3: SGP}
+  - {iso3: SHN}
+  - {iso3: SLV}
+  - {iso3: SUR}
+  - {iso3: SWZ}
+  - {iso3: SXM, label: Sint Maarten (Dutch part)}
+  - {iso3: SYC}
+  - {iso3: SYR, label: Syrian Arab Republic}
+  - {iso3: TCA}
+  - {iso3: THA}
+  - {iso3: TJK}
+  - {iso3: TKL}
+  - {iso3: TKM}
+  - {iso3: TON}
+  - {iso3: TTO}
+  - {iso3: TUN}
+  - {iso3: TUR, label: Türkiye}
+  - {iso3: TWN, label: 'China, Taiwan Province of China'}
+  - {iso3: URY}
+  - {iso3: UZB}
+  - {iso3: VCT}
+  - {iso3: VEN, label: Venezuela (Bolivarian Republic of)}
+  - {iso3: VGB}
+  - {iso3: VIR, label: United States Virgin Islands}
+  - {iso3: VNM, label: Viet Nam}
+  - {iso3: VUT}
+  - {iso3: WLF, label: Wallis and Futuna Islands}
+  - {iso3: WSM}
+  - {iso3: ZAF}
+  - {iso3: ZWE}

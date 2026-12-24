@@ -167,14 +167,11 @@ def _collect_group(
                 relation_type="member_of",
             )
         )
-        # A pack holds one period per country and group, so the last one counts.
+        today = date.today()
         # Members that are not countries are only in the catalogue.
-        latest = {
-            member.iso3: member
-            for member in sorted(members, key=lambda m: m.valid_from or date.min)
-            if member.iso3
-        }
-        for iso3, member in sorted(latest.items()):
+        for iso3, member in sorted(_one_period_each(members, today).items()):
+            if snapshot and _has_ended(member, today):
+                continue
             member_entity_id = iso3_map.get(iso3)
             if member_entity_id is None:
                 logger.warning(
@@ -188,12 +185,34 @@ def _collect_group(
                     "entity_id": member_entity_id,
                     "relation_type": "member_of",
                     "target_id": entity_id,
-                    "valid_from": _iso(member.valid_from),
-                    "valid_until": _iso(member.valid_until),
+                    # A snapshot holds today's members, without dates.
+                    "valid_from": None if snapshot else _iso(member.valid_from),
+                    "valid_until": None if snapshot else _iso(member.valid_until),
                 }
             )
 
     return contribution
+
+
+def _one_period_each(
+    members: tuple[MemberSnapshot, ...], today: date
+) -> dict[str, MemberSnapshot]:
+    """Return one period per country: the one that holds today, or else the last.
+
+    A pack has room for one period per country and group.
+    """
+    chosen: dict[str, MemberSnapshot] = {}
+    for member in sorted(members, key=lambda m: m.valid_from or date.min):
+        if member.iso3 is None:
+            continue
+        earlier = chosen.get(member.iso3)
+        if earlier is None or _has_ended(earlier, today):
+            chosen[member.iso3] = member
+    return chosen
+
+
+def _has_ended(member: MemberSnapshot, today: date) -> bool:
+    return member.valid_until is not None and member.valid_until <= today
 
 
 def _iso(day: date | None) -> str | None:

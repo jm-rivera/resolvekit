@@ -1,0 +1,1487 @@
+id: WB.Aggregate
+publisher: World Bank
+name: Aggregates
+names: [World Development Indicators, WDI]
+edition: FY27
+published: 2026-07-01
+read: 2026-12-24
+url: https://datacatalogfiles.worldbank.org/ddh-published/0037712/DR0095333/CLASS_2026_10_08.xlsx
+licence: CC BY 4.0
+check_after: 2027-07-01
+note: The groups of World Development Indicators that no other World Bank list holds. The Bank's copies of the EU, the euro area, the OECD and the least developed countries are left out.
+groups:
+- id: groups/WB.Aggregate.AFE
+  code: AFE
+  name: Africa Eastern and Southern
+  members:
+  - {iso3: AGO}
+  - {iso3: BDI}
+  - {iso3: BWA}
+  - {iso3: COD, label: 'Congo, Dem. Rep.'}
+  - {iso3: COM}
+  - {iso3: ERI}
+  - {iso3: ETH}
+  - {iso3: KEN}
+  - {iso3: LSO}
+  - {iso3: MDG}
+  - {iso3: MOZ}
+  - {iso3: MUS}
+  - {iso3: MWI}
+  - {iso3: NAM}
+  - {iso3: RWA}
+  - {iso3: SDN}
+  - {iso3: SOM, label: 'Somalia, Fed. Rep.'}
+  - {iso3: SSD}
+  - {iso3: STP, label: São Tomé and Principe}
+  - {iso3: SWZ}
+  - {iso3: SYC}
+  - {iso3: TZA}
+  - {iso3: UGA}
+  - {iso3: ZAF}
+  - {iso3: ZMB}
+  - {iso3: ZWE}
+- id: groups/WB.Aggregate.AFW
+  code: AFW
+  name: Africa Western and Central
+  members:
+  - {iso3: BEN}
+  - {iso3: BFA}
+  - {iso3: CAF}
+  - {iso3: CIV}
+  - {iso3: CMR}
+  - {iso3: COG, label: 'Congo, Rep.'}
+  - {iso3: CPV, label: Cabo Verde}
+  - {iso3: GAB}
+  - {iso3: GHA}
+  - {iso3: GIN}
+  - {iso3: GMB, label: 'Gambia, The'}
+  - {iso3: GNB}
+  - {iso3: GNQ}
+  - {iso3: LBR}
+  - {iso3: MLI}
+  - {iso3: MRT}
+  - {iso3: NER}
+  - {iso3: NGA}
+  - {iso3: SEN}
+  - {iso3: SLE}
+  - {iso3: TCD}
+  - {iso3: TGO}
+- id: groups/WB.Aggregate.ARB
+  code: ARB
+  name: Arab World
+  members:
+  - {iso3: ARE}
+  - {iso3: BHR}
+  - {iso3: COM}
+  - {iso3: DJI}
+  - {iso3: DZA}
+  - {iso3: EGY, label: 'Egypt, Arab Rep.'}
+  - {iso3: IRQ}
+  - {iso3: JOR}
+  - {iso3: KWT}
+  - {iso3: LBN}
+  - {iso3: LBY}
+  - {iso3: MAR}
+  - {iso3: MRT}
+  - {iso3: OMN}
+  - {iso3: PSE, label: West Bank and Gaza}
+  - {iso3: QAT}
+  - {iso3: SAU}
+  - {iso3: SDN}
+  - {iso3: SOM, label: 'Somalia, Fed. Rep.'}
+  - {iso3: SYR, label: Syrian Arab Republic}
+  - {iso3: TUN}
+  - {iso3: YEM, label: 'Yemen, Rep.'}
+- id: groups/WB.Aggregate.CSS
+  code: CSS
+  name: Caribbean small states
+  members:
+  - {iso3: ATG}
+  - {iso3: BHS, label: 'Bahamas, The'}
+  - {iso3: BLZ}
+  - {iso3: BRB}
+  - {iso3: DMA}
+  - {iso3: GRD}
+  - {iso3: GUY}
+  - {iso3: KNA, label: St. Kitts and Nevis}
+  - {iso3: LCA, label: St. Lucia}
+  - {iso3: SUR}
+  - {iso3: TTO}
+  - {iso3: VCT, label: St. Vincent and the Grenadines}
+- id: groups/WB.Aggregate.CEB
+  code: CEB
+  name: Central Europe and the Baltics
+  members:
+  - {iso3: BGR}
+  - {iso3: CZE, label: Czechia}
+  - {iso3: EST}
+  - {iso3: HRV}
+  - {iso3: HUN}
+  - {iso3: LTU}
+  - {iso3: LVA}
+  - {iso3: POL}
+  - {iso3: ROU}
+  - {iso3: SVK, label: Slovak Republic}
+  - {iso3: SVN}
+- id: groups/WB.Aggregate.EAR
+  code: EAR
+  name: Early-demographic dividend
+  members:
+  - {iso3: ARG}
+  - {iso3: BGD}
+  - {iso3: BHR}
+  - {iso3: BLZ}
+  - {iso3: BOL}
+  - {iso3: BTN}
+  - {iso3: BWA}
+  - {iso3: CPV, label: Cabo Verde}
+  - {iso3: DJI}
+  - {iso3: DOM}
+  - {iso3: DZA}
+  - {iso3: ECU}
+  - {iso3: EGY, label: 'Egypt, Arab Rep.'}
+  - {iso3: ETH}
+  - {iso3: FSM, label: 'Micronesia, Fed. Sts.'}
+  - {iso3: GAB}
+  - {iso3: GHA}
+  - {iso3: GRD}
+  - {iso3: GTM}
+  - {iso3: HND}
+  - {iso3: HTI}
+  - {iso3: IDN}
+  - {iso3: IND}
+  - {iso3: IRN, label: 'Iran, Islamic Rep.'}
+  - {iso3: ISR}
+  - {iso3: JOR}
+  - {iso3: KHM}
+  - {iso3: KIR}
+  - {iso3: LAO, label: Lao PDR}
+  - {iso3: LBY}
+  - {iso3: LSO}
+  - {iso3: MDV}
+  - {iso3: MEX}
+  - {iso3: MMR}
+  - {iso3: NAM}
+  - {iso3: NIC}
+  - {iso3: NPL}
+  - {iso3: PAK}
+  - {iso3: PAN}
+  - {iso3: PER}
+  - {iso3: PHL}
+  - {iso3: PNG}
+  - {iso3: PRY}
+  - {iso3: PSE, label: West Bank and Gaza}
+  - {iso3: RWA}
+  - {iso3: SAU}
+  - {iso3: SLB}
+  - {iso3: SLV}
+  - {iso3: SUR}
+  - {iso3: SWZ}
+  - {iso3: SYR, label: Syrian Arab Republic}
+  - {iso3: TJK}
+  - {iso3: TKM}
+  - {iso3: TON}
+  - {iso3: TUR, label: 'Türkiye '}
+  - {iso3: UZB}
+  - {iso3: VEN, label: 'Venezuela, RB'}
+  - {iso3: VUT}
+  - {iso3: WSM}
+  - {iso3: YEM, label: 'Yemen, Rep.'}
+  - {iso3: ZAF}
+  - {iso3: ZWE}
+- id: groups/WB.Aggregate.EAP
+  code: EAP
+  name: East Asia & Pacific (excluding high income)
+  names: [East Asia and Pacific (excluding high income)]
+  entities: [EastAsiaAndPacificExcludingHighIncome]
+  members:
+  - {iso3: CHN}
+  - {iso3: FJI}
+  - {iso3: FSM, label: 'Micronesia, Fed. Sts.'}
+  - {iso3: IDN}
+  - {iso3: KHM}
+  - {iso3: KIR}
+  - {iso3: LAO, label: Lao PDR}
+  - {iso3: MHL}
+  - {iso3: MMR}
+  - {iso3: MNG}
+  - {iso3: MYS}
+  - {iso3: PHL}
+  - {iso3: PNG}
+  - {iso3: PRK, label: 'Korea, Dem. People''s Rep.'}
+  - {iso3: SLB}
+  - {iso3: THA}
+  - {iso3: TLS, label: Timor-Leste}
+  - {iso3: TON}
+  - {iso3: TUV}
+  - {iso3: VNM, label: Viet Nam}
+  - {iso3: VUT}
+  - {iso3: WSM}
+- id: groups/WB.Aggregate.TEA
+  code: TEA
+  name: East Asia & Pacific (IDA & IBRD)
+  names: [East Asia and Pacific (IDA and IBRD)]
+  members:
+  - {iso3: CHN}
+  - {iso3: FJI}
+  - {iso3: FSM, label: 'Micronesia, Fed. Sts.'}
+  - {iso3: IDN}
+  - {iso3: KHM}
+  - {iso3: KIR}
+  - {iso3: LAO, label: Lao PDR}
+  - {iso3: MHL}
+  - {iso3: MMR}
+  - {iso3: MNG}
+  - {iso3: MYS}
+  - {iso3: NRU, label: Naoero}
+  - {iso3: PHL}
+  - {iso3: PLW}
+  - {iso3: PNG}
+  - {iso3: SLB}
+  - {iso3: THA}
+  - {iso3: TLS, label: Timor-Leste}
+  - {iso3: TON}
+  - {iso3: TUV}
+  - {iso3: VNM, label: Viet Nam}
+  - {iso3: VUT}
+  - {iso3: WSM}
+- id: groups/WB.Aggregate.ECA
+  code: ECA
+  name: Europe & Central Asia (excluding high income)
+  names: [Europe and Central Asia (excluding high income)]
+  entities: [EuropeAndCentralAsiaExcludingHighIncome]
+  members:
+  - {iso3: ALB}
+  - {iso3: ARM}
+  - {iso3: AZE}
+  - {iso3: BIH}
+  - {iso3: BLR}
+  - {iso3: GEO}
+  - {iso3: KAZ}
+  - {iso3: KGZ, label: Kyrgyz Republic}
+  - {iso3: MDA}
+  - {iso3: MKD, label: North Macedonia}
+  - {iso3: MNE}
+  - {iso3: SRB}
+  - {iso3: TJK}
+  - {iso3: TKM}
+  - {iso3: TUR, label: 'Türkiye '}
+  - {iso3: UKR}
+  - {iso3: UZB}
+  - {iso3: XKX}
+- id: groups/WB.Aggregate.TEC
+  code: TEC
+  name: Europe & Central Asia (IDA & IBRD)
+  names: [Europe and Central Asia (IDA and IBRD)]
+  members:
+  - {iso3: ALB}
+  - {iso3: ARM}
+  - {iso3: AZE}
+  - {iso3: BGR}
+  - {iso3: BIH}
+  - {iso3: BLR}
+  - {iso3: GEO}
+  - {iso3: HRV}
+  - {iso3: KAZ}
+  - {iso3: KGZ, label: Kyrgyz Republic}
+  - {iso3: MDA}
+  - {iso3: MKD, label: North Macedonia}
+  - {iso3: MNE}
+  - {iso3: POL}
+  - {iso3: ROU}
+  - {iso3: RUS, label: Russian Federation}
+  - {iso3: SRB}
+  - {iso3: TJK}
+  - {iso3: TKM}
+  - {iso3: TUR, label: 'Türkiye '}
+  - {iso3: UKR}
+  - {iso3: UZB}
+  - {iso3: XKX}
+- id: groups/WB.Aggregate.HPC
+  code: HPC
+  name: Heavily indebted poor countries (HIPC)
+  names: [HIPC, HIPCs, Heavily indebted poor countries]
+  members:
+  - {iso3: AFG}
+  - {iso3: BDI}
+  - {iso3: BEN}
+  - {iso3: BFA}
+  - {iso3: BOL}
+  - {iso3: CAF}
+  - {iso3: CIV}
+  - {iso3: CMR}
+  - {iso3: COD, label: 'Congo, Dem. Rep.'}
+  - {iso3: COG, label: 'Congo, Rep.'}
+  - {iso3: COM}
+  - {iso3: ERI}
+  - {iso3: ETH}
+  - {iso3: GHA}
+  - {iso3: GIN}
+  - {iso3: GMB, label: 'Gambia, The'}
+  - {iso3: GNB}
+  - {iso3: GUY}
+  - {iso3: HND}
+  - {iso3: HTI}
+  - {iso3: LBR}
+  - {iso3: MDG}
+  - {iso3: MLI}
+  - {iso3: MOZ}
+  - {iso3: MRT}
+  - {iso3: MWI}
+  - {iso3: NER}
+  - {iso3: NIC}
+  - {iso3: RWA}
+  - {iso3: SDN}
+  - {iso3: SEN}
+  - {iso3: SLE}
+  - {iso3: SOM, label: 'Somalia, Fed. Rep.'}
+  - {iso3: STP, label: São Tomé and Principe}
+  - {iso3: TCD}
+  - {iso3: TGO}
+  - {iso3: TZA}
+  - {iso3: UGA}
+  - {iso3: ZMB}
+- id: groups/WB.Aggregate.IBT
+  code: IBT
+  name: IDA & IBRD total
+  names: [IDA and IBRD total]
+  members:
+  - {iso3: AFG}
+  - {iso3: AGO}
+  - {iso3: ALB}
+  - {iso3: ARG}
+  - {iso3: ARM}
+  - {iso3: ATG}
+  - {iso3: AZE}
+  - {iso3: BDI}
+  - {iso3: BEN}
+  - {iso3: BFA}
+  - {iso3: BGD}
+  - {iso3: BGR}
+  - {iso3: BIH}
+  - {iso3: BLR}
+  - {iso3: BLZ}
+  - {iso3: BOL}
+  - {iso3: BRA}
+  - {iso3: BRB}
+  - {iso3: BTN}
+  - {iso3: BWA}
+  - {iso3: CAF}
+  - {iso3: CHL}
+  - {iso3: CHN}
+  - {iso3: CIV}
+  - {iso3: CMR}
+  - {iso3: COD, label: 'Congo, Dem. Rep.'}
+  - {iso3: COG, label: 'Congo, Rep.'}
+  - {iso3: COL}
+  - {iso3: COM}
+  - {iso3: CPV, label: Cabo Verde}
+  - {iso3: CRI}
+  - {iso3: DJI}
+  - {iso3: DMA}
+  - {iso3: DOM}
+  - {iso3: DZA}
+  - {iso3: ECU}
+  - {iso3: EGY, label: 'Egypt, Arab Rep.'}
+  - {iso3: ERI}
+  - {iso3: ETH}
+  - {iso3: FJI}
+  - {iso3: FSM, label: 'Micronesia, Fed. Sts.'}
+  - {iso3: GAB}
+  - {iso3: GEO}
+  - {iso3: GHA}
+  - {iso3: GIN}
+  - {iso3: GMB, label: 'Gambia, The'}
+  - {iso3: GNB}
+  - {iso3: GNQ}
+  - {iso3: GRD}
+  - {iso3: GTM}
+  - {iso3: GUY}
+  - {iso3: HND}
+  - {iso3: HRV}
+  - {iso3: HTI}
+  - {iso3: IDN}
+  - {iso3: IND}
+  - {iso3: IRN, label: 'Iran, Islamic Rep.'}
+  - {iso3: IRQ}
+  - {iso3: JAM}
+  - {iso3: JOR}
+  - {iso3: KAZ}
+  - {iso3: KEN}
+  - {iso3: KGZ, label: Kyrgyz Republic}
+  - {iso3: KHM}
+  - {iso3: KIR}
+  - {iso3: KNA, label: St. Kitts and Nevis}
+  - {iso3: LAO, label: Lao PDR}
+  - {iso3: LBN}
+  - {iso3: LBR}
+  - {iso3: LBY}
+  - {iso3: LCA, label: St. Lucia}
+  - {iso3: LKA}
+  - {iso3: LSO}
+  - {iso3: MAR}
+  - {iso3: MDA}
+  - {iso3: MDG}
+  - {iso3: MDV}
+  - {iso3: MEX}
+  - {iso3: MHL}
+  - {iso3: MKD, label: North Macedonia}
+  - {iso3: MLI}
+  - {iso3: MMR}
+  - {iso3: MNE}
+  - {iso3: MNG}
+  - {iso3: MOZ}
+  - {iso3: MRT}
+  - {iso3: MUS}
+  - {iso3: MWI}
+  - {iso3: MYS}
+  - {iso3: NAM}
+  - {iso3: NER}
+  - {iso3: NGA}
+  - {iso3: NIC}
+  - {iso3: NPL}
+  - {iso3: NRU, label: Naoero}
+  - {iso3: PAK}
+  - {iso3: PAN}
+  - {iso3: PER}
+  - {iso3: PHL}
+  - {iso3: PLW}
+  - {iso3: PNG}
+  - {iso3: POL}
+  - {iso3: PRY}
+  - {iso3: ROU}
+  - {iso3: RUS, label: Russian Federation}
+  - {iso3: RWA}
+  - {iso3: SDN}
+  - {iso3: SEN}
+  - {iso3: SLB}
+  - {iso3: SLE}
+  - {iso3: SLV}
+  - {iso3: SOM, label: 'Somalia, Fed. Rep.'}
+  - {iso3: SRB}
+  - {iso3: SSD}
+  - {iso3: STP, label: São Tomé and Principe}
+  - {iso3: SUR}
+  - {iso3: SWZ}
+  - {iso3: SYC}
+  - {iso3: SYR, label: Syrian Arab Republic}
+  - {iso3: TCD}
+  - {iso3: TGO}
+  - {iso3: THA}
+  - {iso3: TJK}
+  - {iso3: TKM}
+  - {iso3: TLS, label: Timor-Leste}
+  - {iso3: TON}
+  - {iso3: TTO}
+  - {iso3: TUN}
+  - {iso3: TUR, label: 'Türkiye '}
+  - {iso3: TUV}
+  - {iso3: TZA}
+  - {iso3: UGA}
+  - {iso3: UKR}
+  - {iso3: URY}
+  - {iso3: UZB}
+  - {iso3: VCT, label: St. Vincent and the Grenadines}
+  - {iso3: VEN, label: 'Venezuela, RB'}
+  - {iso3: VNM, label: Viet Nam}
+  - {iso3: VUT}
+  - {iso3: WSM}
+  - {iso3: XKX}
+  - {iso3: YEM, label: 'Yemen, Rep.'}
+  - {iso3: ZAF}
+  - {iso3: ZMB}
+  - {iso3: ZWE}
+- id: groups/WB.Aggregate.IDA
+  code: IDA
+  name: IDA total
+  members:
+  - {iso3: AFG}
+  - {iso3: BDI}
+  - {iso3: BEN}
+  - {iso3: BFA}
+  - {iso3: BGD}
+  - {iso3: BLZ}
+  - {iso3: BTN}
+  - {iso3: CAF}
+  - {iso3: CIV}
+  - {iso3: CMR}
+  - {iso3: COD, label: 'Congo, Dem. Rep.'}
+  - {iso3: COG, label: 'Congo, Rep.'}
+  - {iso3: COM}
+  - {iso3: CPV, label: Cabo Verde}
+  - {iso3: DJI}
+  - {iso3: DMA}
+  - {iso3: ERI}
+  - {iso3: ETH}
+  - {iso3: FJI}
+  - {iso3: FSM, label: 'Micronesia, Fed. Sts.'}
+  - {iso3: GHA}
+  - {iso3: GIN}
+  - {iso3: GMB, label: 'Gambia, The'}
+  - {iso3: GNB}
+  - {iso3: GRD}
+  - {iso3: GUY}
+  - {iso3: HND}
+  - {iso3: HTI}
+  - {iso3: KEN}
+  - {iso3: KGZ, label: Kyrgyz Republic}
+  - {iso3: KHM}
+  - {iso3: KIR}
+  - {iso3: LAO, label: Lao PDR}
+  - {iso3: LBR}
+  - {iso3: LCA, label: St. Lucia}
+  - {iso3: LKA}
+  - {iso3: LSO}
+  - {iso3: MDG}
+  - {iso3: MDV}
+  - {iso3: MHL}
+  - {iso3: MLI}
+  - {iso3: MMR}
+  - {iso3: MOZ}
+  - {iso3: MRT}
+  - {iso3: MWI}
+  - {iso3: NER}
+  - {iso3: NGA}
+  - {iso3: NIC}
+  - {iso3: NPL}
+  - {iso3: PAK}
+  - {iso3: PNG}
+  - {iso3: RWA}
+  - {iso3: SDN}
+  - {iso3: SEN}
+  - {iso3: SLB}
+  - {iso3: SLE}
+  - {iso3: SOM, label: 'Somalia, Fed. Rep.'}
+  - {iso3: SSD}
+  - {iso3: STP, label: São Tomé and Principe}
+  - {iso3: SUR}
+  - {iso3: SWZ}
+  - {iso3: SYR, label: Syrian Arab Republic}
+  - {iso3: TCD}
+  - {iso3: TGO}
+  - {iso3: TJK}
+  - {iso3: TLS, label: Timor-Leste}
+  - {iso3: TON}
+  - {iso3: TUV}
+  - {iso3: TZA}
+  - {iso3: UGA}
+  - {iso3: UZB}
+  - {iso3: VCT, label: St. Vincent and the Grenadines}
+  - {iso3: VUT}
+  - {iso3: WSM}
+  - {iso3: XKX}
+  - {iso3: YEM, label: 'Yemen, Rep.'}
+  - {iso3: ZMB}
+  - {iso3: ZWE}
+- id: groups/WB.Aggregate.LTE
+  code: LTE
+  name: Late-demographic dividend
+  members:
+  - {iso3: ABW}
+  - {iso3: ALB}
+  - {iso3: ARE}
+  - {iso3: ARM}
+  - {iso3: AZE}
+  - {iso3: BHS, label: 'Bahamas, The'}
+  - {iso3: BRA}
+  - {iso3: BRN, label: Brunei Darussalam}
+  - {iso3: CHL}
+  - {iso3: CHN}
+  - {iso3: COL}
+  - {iso3: CRI}
+  - {iso3: CYP}
+  - {iso3: EST}
+  - {iso3: FJI}
+  - {iso3: GEO}
+  - {iso3: GUM}
+  - {iso3: GUY}
+  - {iso3: IRL}
+  - {iso3: ISL}
+  - {iso3: JAM}
+  - {iso3: KAZ}
+  - {iso3: KGZ, label: Kyrgyz Republic}
+  - {iso3: KWT}
+  - {iso3: LBN}
+  - {iso3: LCA, label: St. Lucia}
+  - {iso3: LKA}
+  - {iso3: LVA}
+  - {iso3: MAR}
+  - {iso3: MDA}
+  - {iso3: MKD, label: North Macedonia}
+  - {iso3: MNE}
+  - {iso3: MNG}
+  - {iso3: MUS}
+  - {iso3: MYS}
+  - {iso3: NCL}
+  - {iso3: OMN}
+  - {iso3: POL}
+  - {iso3: PRI, label: Puerto Rico (U.S.)}
+  - {iso3: PRK, label: 'Korea, Dem. People''s Rep.'}
+  - {iso3: PYF}
+  - {iso3: QAT}
+  - {iso3: ROU}
+  - {iso3: RUS, label: Russian Federation}
+  - {iso3: SRB}
+  - {iso3: SVK, label: Slovak Republic}
+  - {iso3: SYC}
+  - {iso3: THA}
+  - {iso3: TTO}
+  - {iso3: TUN}
+  - {iso3: URY}
+  - {iso3: VCT, label: St. Vincent and the Grenadines}
+  - {iso3: VIR, label: Virgin Islands (U.S.)}
+  - {iso3: VNM, label: Viet Nam}
+- id: groups/WB.Aggregate.LAC
+  code: LAC
+  name: Latin America & Caribbean (excluding high income)
+  names: [Latin America and Caribbean (excluding high income)]
+  entities: [LatinAmericaAndCaribbeanExcludingHighIncome]
+  members:
+  - {iso3: ARG}
+  - {iso3: BLZ}
+  - {iso3: BOL}
+  - {iso3: BRA}
+  - {iso3: COL}
+  - {iso3: CUB}
+  - {iso3: DMA}
+  - {iso3: DOM}
+  - {iso3: ECU}
+  - {iso3: GRD}
+  - {iso3: GTM}
+  - {iso3: HND}
+  - {iso3: HTI}
+  - {iso3: JAM}
+  - {iso3: LCA, label: St. Lucia}
+  - {iso3: MEX}
+  - {iso3: NIC}
+  - {iso3: PER}
+  - {iso3: PRY}
+  - {iso3: SLV}
+  - {iso3: SUR}
+  - {iso3: VCT, label: St. Vincent and the Grenadines}
+  - {iso3: VEN, label: 'Venezuela, RB'}
+- id: groups/WB.Aggregate.TLA
+  code: TLA
+  name: Latin America & Caribbean (IDA & IBRD)
+  names: [Latin America and Caribbean (IDA and IBRD)]
+  members:
+  - {iso3: ARG}
+  - {iso3: ATG}
+  - {iso3: BLZ}
+  - {iso3: BOL}
+  - {iso3: BRA}
+  - {iso3: BRB}
+  - {iso3: CHL}
+  - {iso3: COL}
+  - {iso3: CRI}
+  - {iso3: DMA}
+  - {iso3: DOM}
+  - {iso3: ECU}
+  - {iso3: GRD}
+  - {iso3: GTM}
+  - {iso3: GUY}
+  - {iso3: HND}
+  - {iso3: HTI}
+  - {iso3: JAM}
+  - {iso3: KNA, label: St. Kitts and Nevis}
+  - {iso3: LCA, label: St. Lucia}
+  - {iso3: MEX}
+  - {iso3: NIC}
+  - {iso3: PAN}
+  - {iso3: PER}
+  - {iso3: PRY}
+  - {iso3: SLV}
+  - {iso3: SUR}
+  - {iso3: TTO}
+  - {iso3: URY}
+  - {iso3: VCT, label: St. Vincent and the Grenadines}
+  - {iso3: VEN, label: 'Venezuela, RB'}
+- id: groups/WB.Aggregate.LMY
+  code: LMY
+  name: Low & middle income
+  names: [Low and middle income, Low- and middle-income countries]
+  members:
+  - {iso3: AFG}
+  - {iso3: AGO}
+  - {iso3: ALB}
+  - {iso3: ARG}
+  - {iso3: ARM}
+  - {iso3: AZE}
+  - {iso3: BDI}
+  - {iso3: BEN}
+  - {iso3: BFA}
+  - {iso3: BGD}
+  - {iso3: BIH}
+  - {iso3: BLR}
+  - {iso3: BLZ}
+  - {iso3: BOL}
+  - {iso3: BRA}
+  - {iso3: BTN}
+  - {iso3: BWA}
+  - {iso3: CAF}
+  - {iso3: CHN}
+  - {iso3: CIV}
+  - {iso3: CMR}
+  - {iso3: COD, label: 'Congo, Dem. Rep.'}
+  - {iso3: COG, label: 'Congo, Rep.'}
+  - {iso3: COL}
+  - {iso3: COM}
+  - {iso3: CPV, label: Cabo Verde}
+  - {iso3: CUB}
+  - {iso3: DJI}
+  - {iso3: DMA}
+  - {iso3: DOM}
+  - {iso3: DZA}
+  - {iso3: ECU}
+  - {iso3: EGY, label: 'Egypt, Arab Rep.'}
+  - {iso3: ERI}
+  - {iso3: ETH}
+  - {iso3: FJI}
+  - {iso3: FSM, label: 'Micronesia, Fed. Sts.'}
+  - {iso3: GAB}
+  - {iso3: GEO}
+  - {iso3: GHA}
+  - {iso3: GIN}
+  - {iso3: GMB, label: 'Gambia, The'}
+  - {iso3: GNB}
+  - {iso3: GNQ}
+  - {iso3: GRD}
+  - {iso3: GTM}
+  - {iso3: HND}
+  - {iso3: HTI}
+  - {iso3: IDN}
+  - {iso3: IND}
+  - {iso3: IRN, label: 'Iran, Islamic Rep.'}
+  - {iso3: IRQ}
+  - {iso3: JAM}
+  - {iso3: JOR}
+  - {iso3: KAZ}
+  - {iso3: KEN}
+  - {iso3: KGZ, label: Kyrgyz Republic}
+  - {iso3: KHM}
+  - {iso3: KIR}
+  - {iso3: LAO, label: Lao PDR}
+  - {iso3: LBN}
+  - {iso3: LBR}
+  - {iso3: LBY}
+  - {iso3: LCA, label: St. Lucia}
+  - {iso3: LKA}
+  - {iso3: LSO}
+  - {iso3: MAR}
+  - {iso3: MDA}
+  - {iso3: MDG}
+  - {iso3: MDV}
+  - {iso3: MEX}
+  - {iso3: MHL}
+  - {iso3: MKD, label: North Macedonia}
+  - {iso3: MLI}
+  - {iso3: MMR}
+  - {iso3: MNE}
+  - {iso3: MNG}
+  - {iso3: MOZ}
+  - {iso3: MRT}
+  - {iso3: MUS}
+  - {iso3: MWI}
+  - {iso3: MYS}
+  - {iso3: NAM}
+  - {iso3: NER}
+  - {iso3: NGA}
+  - {iso3: NIC}
+  - {iso3: NPL}
+  - {iso3: PAK}
+  - {iso3: PER}
+  - {iso3: PHL}
+  - {iso3: PNG}
+  - {iso3: PRK, label: 'Korea, Dem. People''s Rep.'}
+  - {iso3: PRY}
+  - {iso3: PSE, label: West Bank and Gaza}
+  - {iso3: RWA}
+  - {iso3: SDN}
+  - {iso3: SEN}
+  - {iso3: SLB}
+  - {iso3: SLE}
+  - {iso3: SLV}
+  - {iso3: SOM, label: 'Somalia, Fed. Rep.'}
+  - {iso3: SRB}
+  - {iso3: SSD}
+  - {iso3: STP, label: São Tomé and Principe}
+  - {iso3: SUR}
+  - {iso3: SWZ}
+  - {iso3: SYR, label: Syrian Arab Republic}
+  - {iso3: TCD}
+  - {iso3: TGO}
+  - {iso3: THA}
+  - {iso3: TJK}
+  - {iso3: TKM}
+  - {iso3: TLS, label: Timor-Leste}
+  - {iso3: TON}
+  - {iso3: TUN}
+  - {iso3: TUR, label: 'Türkiye '}
+  - {iso3: TUV}
+  - {iso3: TZA}
+  - {iso3: UGA}
+  - {iso3: UKR}
+  - {iso3: UZB}
+  - {iso3: VCT, label: St. Vincent and the Grenadines}
+  - {iso3: VEN, label: 'Venezuela, RB'}
+  - {iso3: VNM, label: Viet Nam}
+  - {iso3: VUT}
+  - {iso3: WSM}
+  - {iso3: XKX}
+  - {iso3: YEM, label: 'Yemen, Rep.'}
+  - {iso3: ZAF}
+  - {iso3: ZMB}
+  - {iso3: ZWE}
+- id: groups/WB.Aggregate.MNA
+  code: MNA
+  name: Middle East, North Africa, Afghanistan & Pakistan (excluding high income)
+  names: ['Middle East, North Africa, Afghanistan and Pakistan (excluding high income)']
+  entities: [MiddleEastNorthAfricaAfghanistanAndPakistanExcludingHighIncome]
+  members:
+  - {iso3: AFG}
+  - {iso3: DJI}
+  - {iso3: DZA}
+  - {iso3: EGY, label: 'Egypt, Arab Rep.'}
+  - {iso3: IRN, label: 'Iran, Islamic Rep.'}
+  - {iso3: IRQ}
+  - {iso3: JOR}
+  - {iso3: LBN}
+  - {iso3: LBY}
+  - {iso3: MAR}
+  - {iso3: PAK}
+  - {iso3: PSE, label: West Bank and Gaza}
+  - {iso3: SYR, label: Syrian Arab Republic}
+  - {iso3: TUN}
+  - {iso3: YEM, label: 'Yemen, Rep.'}
+- id: groups/WB.Aggregate.TMN
+  code: TMN
+  name: Middle East, North Africa, Afghanistan & Pakistan (IDA & IBRD)
+  names: ['Middle East, North Africa, Afghanistan and Pakistan (IDA and IBRD)']
+  members:
+  - {iso3: AFG}
+  - {iso3: DJI}
+  - {iso3: DZA}
+  - {iso3: EGY, label: 'Egypt, Arab Rep.'}
+  - {iso3: IRN, label: 'Iran, Islamic Rep.'}
+  - {iso3: IRQ}
+  - {iso3: JOR}
+  - {iso3: LBN}
+  - {iso3: LBY}
+  - {iso3: MAR}
+  - {iso3: PAK}
+  - {iso3: SYR, label: Syrian Arab Republic}
+  - {iso3: TUN}
+  - {iso3: YEM, label: 'Yemen, Rep.'}
+- id: groups/WB.Aggregate.MIC
+  code: MIC
+  name: Middle income
+  names: [Middle-income countries]
+  members:
+  - {iso3: AGO}
+  - {iso3: ALB}
+  - {iso3: ARG}
+  - {iso3: ARM}
+  - {iso3: AZE}
+  - {iso3: BEN}
+  - {iso3: BGD}
+  - {iso3: BIH}
+  - {iso3: BLR}
+  - {iso3: BLZ}
+  - {iso3: BOL}
+  - {iso3: BRA}
+  - {iso3: BTN}
+  - {iso3: BWA}
+  - {iso3: CHN}
+  - {iso3: CIV}
+  - {iso3: CMR}
+  - {iso3: COG, label: 'Congo, Rep.'}
+  - {iso3: COL}
+  - {iso3: COM}
+  - {iso3: CPV, label: Cabo Verde}
+  - {iso3: CUB}
+  - {iso3: DJI}
+  - {iso3: DMA}
+  - {iso3: DOM}
+  - {iso3: DZA}
+  - {iso3: ECU}
+  - {iso3: EGY, label: 'Egypt, Arab Rep.'}
+  - {iso3: FJI}
+  - {iso3: FSM, label: 'Micronesia, Fed. Sts.'}
+  - {iso3: GAB}
+  - {iso3: GEO}
+  - {iso3: GHA}
+  - {iso3: GIN}
+  - {iso3: GNQ}
+  - {iso3: GRD}
+  - {iso3: GTM}
+  - {iso3: HND}
+  - {iso3: HTI}
+  - {iso3: IDN}
+  - {iso3: IND}
+  - {iso3: IRN, label: 'Iran, Islamic Rep.'}
+  - {iso3: IRQ}
+  - {iso3: JAM}
+  - {iso3: JOR}
+  - {iso3: KAZ}
+  - {iso3: KEN}
+  - {iso3: KGZ, label: Kyrgyz Republic}
+  - {iso3: KHM}
+  - {iso3: KIR}
+  - {iso3: LAO, label: Lao PDR}
+  - {iso3: LBN}
+  - {iso3: LBY}
+  - {iso3: LCA, label: St. Lucia}
+  - {iso3: LKA}
+  - {iso3: LSO}
+  - {iso3: MAR}
+  - {iso3: MDA}
+  - {iso3: MDV}
+  - {iso3: MEX}
+  - {iso3: MHL}
+  - {iso3: MKD, label: North Macedonia}
+  - {iso3: MMR}
+  - {iso3: MNE}
+  - {iso3: MNG}
+  - {iso3: MRT}
+  - {iso3: MUS}
+  - {iso3: MYS}
+  - {iso3: NAM}
+  - {iso3: NGA}
+  - {iso3: NIC}
+  - {iso3: NPL}
+  - {iso3: PAK}
+  - {iso3: PER}
+  - {iso3: PHL}
+  - {iso3: PNG}
+  - {iso3: PRY}
+  - {iso3: PSE, label: West Bank and Gaza}
+  - {iso3: SEN}
+  - {iso3: SLB}
+  - {iso3: SLV}
+  - {iso3: SRB}
+  - {iso3: STP, label: São Tomé and Principe}
+  - {iso3: SUR}
+  - {iso3: SWZ}
+  - {iso3: TGO}
+  - {iso3: THA}
+  - {iso3: TJK}
+  - {iso3: TKM}
+  - {iso3: TLS, label: Timor-Leste}
+  - {iso3: TON}
+  - {iso3: TUN}
+  - {iso3: TUR, label: 'Türkiye '}
+  - {iso3: TUV}
+  - {iso3: TZA}
+  - {iso3: UKR}
+  - {iso3: UZB}
+  - {iso3: VCT, label: St. Vincent and the Grenadines}
+  - {iso3: VEN, label: 'Venezuela, RB'}
+  - {iso3: VNM, label: Viet Nam}
+  - {iso3: VUT}
+  - {iso3: WSM}
+  - {iso3: XKX}
+  - {iso3: ZAF}
+  - {iso3: ZMB}
+  - {iso3: ZWE}
+- id: groups/WB.Aggregate.OSS
+  code: OSS
+  name: Other small states
+  members:
+  - {iso3: BRN, label: Brunei Darussalam}
+  - {iso3: BTN}
+  - {iso3: COM}
+  - {iso3: CPV, label: Cabo Verde}
+  - {iso3: CYP}
+  - {iso3: DJI}
+  - {iso3: EST}
+  - {iso3: ISL}
+  - {iso3: MDV}
+  - {iso3: MLT}
+  - {iso3: MNE}
+  - {iso3: MUS}
+  - {iso3: SMR}
+  - {iso3: STP, label: São Tomé and Principe}
+  - {iso3: SWZ}
+  - {iso3: SYC}
+  - {iso3: TLS, label: Timor-Leste}
+- id: groups/WB.Aggregate.PSS
+  code: PSS
+  name: Pacific island small states
+  members:
+  - {iso3: FJI}
+  - {iso3: FSM, label: 'Micronesia, Fed. Sts.'}
+  - {iso3: KIR}
+  - {iso3: MHL}
+  - {iso3: NRU, label: Naoero}
+  - {iso3: PLW}
+  - {iso3: SLB}
+  - {iso3: TON}
+  - {iso3: TUV}
+  - {iso3: VUT}
+  - {iso3: WSM}
+- id: groups/WB.Aggregate.PST
+  code: PST
+  name: Post-demographic dividend
+  members:
+  - {iso3: ATG}
+  - {iso3: AUS}
+  - {iso3: AUT}
+  - {iso3: BEL}
+  - {iso3: BGR}
+  - {iso3: BIH}
+  - {iso3: BLR}
+  - {iso3: BRB}
+  - {iso3: CAN}
+  - {iso3: CHE}
+  - {iso3: CUB}
+  - {iso3: CZE, label: Czechia}
+  - {iso3: DEU}
+  - {iso3: DNK}
+  - {iso3: ESP}
+  - {iso3: FIN}
+  - {iso3: FRA}
+  - {iso3: GBR}
+  - {iso3: GRC}
+  - {iso3: HKG, label: 'Hong Kong SAR, China'}
+  - {iso3: HRV}
+  - {iso3: HUN}
+  - {iso3: ITA}
+  - {iso3: JPN}
+  - {iso3: KOR, label: 'Korea, Rep.'}
+  - {iso3: LTU}
+  - {iso3: LUX}
+  - {iso3: MAC, label: 'Macao SAR, China'}
+  - {iso3: MLT}
+  - {iso3: NLD}
+  - {iso3: NOR}
+  - {iso3: NZL}
+  - {iso3: PRT}
+  - {iso3: SGP}
+  - {iso3: SVN}
+  - {iso3: SWE}
+  - {iso3: UKR}
+  - {iso3: USA}
+- id: groups/WB.Aggregate.PRE
+  code: PRE
+  name: Pre-demographic dividend
+  members:
+  - {iso3: AFG}
+  - {iso3: AGO}
+  - {iso3: BDI}
+  - {iso3: BEN}
+  - {iso3: BFA}
+  - {iso3: CAF}
+  - {iso3: CIV}
+  - {iso3: CMR}
+  - {iso3: COD, label: 'Congo, Dem. Rep.'}
+  - {iso3: COG, label: 'Congo, Rep.'}
+  - {iso3: COM}
+  - {iso3: ERI}
+  - {iso3: GIN}
+  - {iso3: GMB, label: 'Gambia, The'}
+  - {iso3: GNB}
+  - {iso3: GNQ}
+  - {iso3: IRQ}
+  - {iso3: KEN}
+  - {iso3: LBR}
+  - {iso3: MDG}
+  - {iso3: MLI}
+  - {iso3: MOZ}
+  - {iso3: MRT}
+  - {iso3: MWI}
+  - {iso3: NER}
+  - {iso3: NGA}
+  - {iso3: SDN}
+  - {iso3: SEN}
+  - {iso3: SLE}
+  - {iso3: SOM, label: 'Somalia, Fed. Rep.'}
+  - {iso3: SSD}
+  - {iso3: TCD}
+  - {iso3: TGO}
+  - {iso3: TLS, label: Timor-Leste}
+  - {iso3: TZA}
+  - {iso3: UGA}
+  - {iso3: ZMB}
+- id: groups/WB.Aggregate.SST
+  code: SST
+  name: Small states
+  members:
+  - {iso3: ATG}
+  - {iso3: BHS, label: 'Bahamas, The'}
+  - {iso3: BLZ}
+  - {iso3: BRB}
+  - {iso3: BRN, label: Brunei Darussalam}
+  - {iso3: BTN}
+  - {iso3: COM}
+  - {iso3: CPV, label: Cabo Verde}
+  - {iso3: CYP}
+  - {iso3: DJI}
+  - {iso3: DMA}
+  - {iso3: EST}
+  - {iso3: FJI}
+  - {iso3: FSM, label: 'Micronesia, Fed. Sts.'}
+  - {iso3: GRD}
+  - {iso3: GUY}
+  - {iso3: ISL}
+  - {iso3: KIR}
+  - {iso3: KNA, label: St. Kitts and Nevis}
+  - {iso3: LCA, label: St. Lucia}
+  - {iso3: MDV}
+  - {iso3: MHL}
+  - {iso3: MLT}
+  - {iso3: MNE}
+  - {iso3: MUS}
+  - {iso3: NRU, label: Naoero}
+  - {iso3: PLW}
+  - {iso3: SLB}
+  - {iso3: SMR}
+  - {iso3: STP, label: São Tomé and Principe}
+  - {iso3: SUR}
+  - {iso3: SWZ}
+  - {iso3: SYC}
+  - {iso3: TLS, label: Timor-Leste}
+  - {iso3: TON}
+  - {iso3: TTO}
+  - {iso3: TUV}
+  - {iso3: VCT, label: St. Vincent and the Grenadines}
+  - {iso3: VUT}
+  - {iso3: WSM}
+- id: groups/WB.Aggregate.TSA
+  code: TSA
+  name: South Asia (IDA & IBRD)
+  names: [South Asia (IDA and IBRD)]
+  members:
+  - {iso3: BGD}
+  - {iso3: BTN}
+  - {iso3: IND}
+  - {iso3: LKA}
+  - {iso3: MDV}
+  - {iso3: NPL}
+- id: groups/WB.Aggregate.SSA
+  code: SSA
+  name: Sub-Saharan Africa (excluding high income)
+  entities: [SubSaharanAfricaExcludingHighIncome]
+  members:
+  - {iso3: AGO}
+  - {iso3: BDI}
+  - {iso3: BEN}
+  - {iso3: BFA}
+  - {iso3: BWA}
+  - {iso3: CAF}
+  - {iso3: CIV}
+  - {iso3: CMR}
+  - {iso3: COD, label: 'Congo, Dem. Rep.'}
+  - {iso3: COG, label: 'Congo, Rep.'}
+  - {iso3: COM}
+  - {iso3: CPV, label: Cabo Verde}
+  - {iso3: ERI}
+  - {iso3: ETH}
+  - {iso3: GAB}
+  - {iso3: GHA}
+  - {iso3: GIN}
+  - {iso3: GMB, label: 'Gambia, The'}
+  - {iso3: GNB}
+  - {iso3: GNQ}
+  - {iso3: KEN}
+  - {iso3: LBR}
+  - {iso3: LSO}
+  - {iso3: MDG}
+  - {iso3: MLI}
+  - {iso3: MOZ}
+  - {iso3: MRT}
+  - {iso3: MUS}
+  - {iso3: MWI}
+  - {iso3: NAM}
+  - {iso3: NER}
+  - {iso3: NGA}
+  - {iso3: RWA}
+  - {iso3: SDN}
+  - {iso3: SEN}
+  - {iso3: SLE}
+  - {iso3: SOM, label: 'Somalia, Fed. Rep.'}
+  - {iso3: SSD}
+  - {iso3: STP, label: São Tomé and Principe}
+  - {iso3: SWZ}
+  - {iso3: TCD}
+  - {iso3: TGO}
+  - {iso3: TZA}
+  - {iso3: UGA}
+  - {iso3: ZAF}
+  - {iso3: ZMB}
+  - {iso3: ZWE}
+- id: groups/WB.Aggregate.TSS
+  code: TSS
+  name: Sub-Saharan Africa (IDA & IBRD)
+  names: [Sub-Saharan Africa (IDA and IBRD)]
+  members:
+  - {iso3: AGO}
+  - {iso3: BDI}
+  - {iso3: BEN}
+  - {iso3: BFA}
+  - {iso3: BWA}
+  - {iso3: CAF}
+  - {iso3: CIV}
+  - {iso3: CMR}
+  - {iso3: COD, label: 'Congo, Dem. Rep.'}
+  - {iso3: COG, label: 'Congo, Rep.'}
+  - {iso3: COM}
+  - {iso3: CPV, label: Cabo Verde}
+  - {iso3: ERI}
+  - {iso3: ETH}
+  - {iso3: GAB}
+  - {iso3: GHA}
+  - {iso3: GIN}
+  - {iso3: GMB, label: 'Gambia, The'}
+  - {iso3: GNB}
+  - {iso3: GNQ}
+  - {iso3: KEN}
+  - {iso3: LBR}
+  - {iso3: LSO}
+  - {iso3: MDG}
+  - {iso3: MLI}
+  - {iso3: MOZ}
+  - {iso3: MRT}
+  - {iso3: MUS}
+  - {iso3: MWI}
+  - {iso3: NAM}
+  - {iso3: NER}
+  - {iso3: NGA}
+  - {iso3: RWA}
+  - {iso3: SDN}
+  - {iso3: SEN}
+  - {iso3: SLE}
+  - {iso3: SOM, label: 'Somalia, Fed. Rep.'}
+  - {iso3: SSD}
+  - {iso3: STP, label: São Tomé and Principe}
+  - {iso3: SWZ}
+  - {iso3: SYC}
+  - {iso3: TCD}
+  - {iso3: TGO}
+  - {iso3: TZA}
+  - {iso3: UGA}
+  - {iso3: ZAF}
+  - {iso3: ZMB}
+  - {iso3: ZWE}
+- id: groups/WB.Aggregate.WLD
+  code: WLD
+  name: World
+  defines: m49/001
+  members:
+  - {iso3: ABW}
+  - {iso3: AFG}
+  - {iso3: AGO}
+  - {iso3: ALB}
+  - {iso3: AND}
+  - {iso3: ARE}
+  - {iso3: ARG}
+  - {iso3: ARM}
+  - {iso3: ASM}
+  - {iso3: ATG}
+  - {iso3: AUS}
+  - {iso3: AUT}
+  - {iso3: AZE}
+  - {iso3: BDI}
+  - {iso3: BEL}
+  - {iso3: BEN}
+  - {iso3: BFA}
+  - {iso3: BGD}
+  - {iso3: BGR}
+  - {iso3: BHR}
+  - {iso3: BHS, label: 'Bahamas, The'}
+  - {iso3: BIH}
+  - {iso3: BLR}
+  - {iso3: BLZ}
+  - {iso3: BMU}
+  - {iso3: BOL}
+  - {iso3: BRA}
+  - {iso3: BRB}
+  - {iso3: BRN, label: Brunei Darussalam}
+  - {iso3: BTN}
+  - {iso3: BWA}
+  - {iso3: CAF}
+  - {iso3: CAN}
+  - {iso3: CHE}
+  - {iso3: CHL}
+  - {iso3: CHN}
+  - {iso3: CIV}
+  - {iso3: CMR}
+  - {iso3: COD, label: 'Congo, Dem. Rep.'}
+  - {iso3: COG, label: 'Congo, Rep.'}
+  - {iso3: COL}
+  - {iso3: COM}
+  - {iso3: CPV, label: Cabo Verde}
+  - {iso3: CRI}
+  - {iso3: CUB}
+  - {iso3: CUW}
+  - {iso3: CYM}
+  - {iso3: CYP}
+  - {iso3: CZE, label: Czechia}
+  - {iso3: DEU}
+  - {iso3: DJI}
+  - {iso3: DMA}
+  - {iso3: DNK}
+  - {iso3: DOM}
+  - {iso3: DZA}
+  - {iso3: ECU}
+  - {iso3: EGY, label: 'Egypt, Arab Rep.'}
+  - {iso3: ERI}
+  - {iso3: ESP}
+  - {iso3: EST}
+  - {iso3: ETH}
+  - {iso3: FIN}
+  - {iso3: FJI}
+  - {iso3: FRA}
+  - {iso3: FRO}
+  - {iso3: FSM, label: 'Micronesia, Fed. Sts.'}
+  - {iso3: GAB}
+  - {iso3: GBR}
+  - {iso3: GEO}
+  - {iso3: GHA}
+  - {iso3: GIB}
+  - {iso3: GIN}
+  - {iso3: GMB, label: 'Gambia, The'}
+  - {iso3: GNB}
+  - {iso3: GNQ}
+  - {iso3: GRC}
+  - {iso3: GRD}
+  - {iso3: GRL}
+  - {iso3: GTM}
+  - {iso3: GUM}
+  - {iso3: GUY}
+  - {iso3: HKG, label: 'Hong Kong SAR, China'}
+  - {iso3: HND}
+  - {iso3: HRV}
+  - {iso3: HTI}
+  - {iso3: HUN}
+  - {iso3: IDN}
+  - {iso3: IMN}
+  - {iso3: IND}
+  - {iso3: IRL}
+  - {iso3: IRN, label: 'Iran, Islamic Rep.'}
+  - {iso3: IRQ}
+  - {iso3: ISL}
+  - {iso3: ISR}
+  - {iso3: ITA}
+  - {iso3: JAM}
+  - {iso3: JOR}
+  - {iso3: JPN}
+  - {iso3: KAZ}
+  - {iso3: KEN}
+  - {iso3: KGZ, label: Kyrgyz Republic}
+  - {iso3: KHM}
+  - {iso3: KIR}
+  - {iso3: KNA, label: St. Kitts and Nevis}
+  - {iso3: KOR, label: 'Korea, Rep.'}
+  - {iso3: KWT}
+  - {iso3: LAO, label: Lao PDR}
+  - {iso3: LBN}
+  - {iso3: LBR}
+  - {iso3: LBY}
+  - {iso3: LCA, label: St. Lucia}
+  - {iso3: LIE}
+  - {iso3: LKA}
+  - {iso3: LSO}
+  - {iso3: LTU}
+  - {iso3: LUX}
+  - {iso3: LVA}
+  - {iso3: MAC, label: 'Macao SAR, China'}
+  - {iso3: MAF, label: St. Martin (French part)}
+  - {iso3: MAR}
+  - {iso3: MCO}
+  - {iso3: MDA}
+  - {iso3: MDG}
+  - {iso3: MDV}
+  - {iso3: MEX}
+  - {iso3: MHL}
+  - {iso3: MKD, label: North Macedonia}
+  - {iso3: MLI}
+  - {iso3: MLT}
+  - {iso3: MMR}
+  - {iso3: MNE}
+  - {iso3: MNG}
+  - {iso3: MNP}
+  - {iso3: MOZ}
+  - {iso3: MRT}
+  - {iso3: MUS}
+  - {iso3: MWI}
+  - {iso3: MYS}
+  - {iso3: NAM}
+  - {iso3: NCL}
+  - {iso3: NER}
+  - {iso3: NGA}
+  - {iso3: NIC}
+  - {iso3: NLD}
+  - {iso3: NOR}
+  - {iso3: NPL}
+  - {iso3: NRU, label: Naoero}
+  - {iso3: NZL}
+  - {iso3: OMN}
+  - {iso3: PAK}
+  - {iso3: PAN}
+  - {iso3: PER}
+  - {iso3: PHL}
+  - {iso3: PLW}
+  - {iso3: PNG}
+  - {iso3: POL}
+  - {iso3: PRI, label: Puerto Rico (U.S.)}
+  - {iso3: PRK, label: 'Korea, Dem. People''s Rep.'}
+  - {iso3: PRT}
+  - {iso3: PRY}
+  - {iso3: PSE, label: West Bank and Gaza}
+  - {iso3: PYF}
+  - {iso3: QAT}
+  - {iso3: ROU}
+  - {iso3: RUS, label: Russian Federation}
+  - {iso3: RWA}
+  - {iso3: SAU}
+  - {iso3: SDN}
+  - {iso3: SEN}
+  - {iso3: SGP}
+  - {iso3: SLB}
+  - {iso3: SLE}
+  - {iso3: SLV}
+  - {iso3: SMR}
+  - {iso3: SOM, label: 'Somalia, Fed. Rep.'}
+  - {iso3: SRB}
+  - {iso3: SSD}
+  - {iso3: STP, label: São Tomé and Principe}
+  - {iso3: SUR}
+  - {iso3: SVK, label: Slovak Republic}
+  - {iso3: SVN}
+  - {iso3: SWE}
+  - {iso3: SWZ}
+  - {iso3: SXM, label: Sint Maarten (Dutch part)}
+  - {iso3: SYC}
+  - {iso3: SYR, label: Syrian Arab Republic}
+  - {iso3: TCA}
+  - {iso3: TCD}
+  - {iso3: TGO}
+  - {iso3: THA}
+  - {iso3: TJK}
+  - {iso3: TKM}
+  - {iso3: TLS, label: Timor-Leste}
+  - {iso3: TON}
+  - {iso3: TTO}
+  - {iso3: TUN}
+  - {iso3: TUR, label: 'Türkiye '}
+  - {iso3: TUV}
+  - {iso3: TWN, label: 'Taiwan, China'}
+  - {iso3: TZA}
+  - {iso3: UGA}
+  - {iso3: UKR}
+  - {iso3: URY}
+  - {iso3: USA}
+  - {iso3: UZB}
+  - {iso3: VCT, label: St. Vincent and the Grenadines}
+  - {iso3: VEN, label: 'Venezuela, RB'}
+  - {iso3: VGB}
+  - {iso3: VIR, label: Virgin Islands (U.S.)}
+  - {iso3: VNM, label: Viet Nam}
+  - {iso3: VUT}
+  - {iso3: WSM}
+  - {iso3: XKX}
+  - {iso3: YEM, label: 'Yemen, Rep.'}
+  - {iso3: ZAF}
+  - {iso3: ZMB}
+  - {iso3: ZWE}
+  - {code: CHI, label: Channel Islands}

@@ -3,29 +3,39 @@ publisher: UN
 name: Small island developing States
 names: [SIDS]
 edition: December 2026
-read: 2026-12-20
-url: https://www.un.org/ohrlls/content/list-sids
+read: 2026-12-24
+url: https://unstats.un.org/sdgapi/v1/sdg/GeoArea/Tree
 licence: United Nations terms of use
-history_from: 2026-12-20
-check_after: 2027-12-20
+history_from: 2026-12-24
+check_after: 2027-12-24
+default: true
+note: As in M.49, which adds territories to the member States of the UN.
 groups:
 - id: groups/UN.SIDS
+  code: '722'
   name: Small island developing States
   entities: [undata-geo/G00405000]
   members:
+  - {iso3: ABW}
+  - {iso3: AIA}
+  - {iso3: ASM}
   - {iso3: ATG}
-  - {iso3: BHS}
+  - {iso3: BES}
+  - {iso3: BHS, label: Bahamas (The)}
   - {iso3: BLZ}
   - {iso3: BRB}
+  - {iso3: COK}
   - {iso3: COM}
-  - {iso3: CPV}
+  - {iso3: CPV, label: Cabo Verde}
   - {iso3: CUB}
+  - {iso3: CUW}
   - {iso3: DMA}
   - {iso3: DOM}
   - {iso3: FJI}
-  - {iso3: FSM}
+  - {iso3: FSM, label: Micronesia (Federated States of)}
   - {iso3: GNB}
   - {iso3: GRD}
+  - {iso3: GUM}
   - {iso3: GUY}
   - {iso3: HTI}
   - {iso3: JAM}
@@ -34,19 +44,105 @@ groups:
   - {iso3: LCA}
   - {iso3: MDV}
   - {iso3: MHL}
+  - {iso3: MNP}
+  - {iso3: MSR}
   - {iso3: MUS}
-  - {iso3: NRU}
+  - {iso3: NCL}
+  - {iso3: NIU}
+  - {iso3: NRU, label: Naoero}
   - {iso3: PLW}
   - {iso3: PNG}
+  - {iso3: PRI}
+  - {iso3: PYF}
   - {iso3: SGP}
   - {iso3: SLB}
-  - {iso3: STP}
+  - {iso3: STP, label: Sao Tome and Principe}
   - {iso3: SUR}
+  - {iso3: SXM, label: Sint Maarten (Dutch part)}
   - {iso3: SYC}
-  - {iso3: TLS}
+  - {iso3: TLS, label: Timor-Leste}
   - {iso3: TON}
   - {iso3: TTO}
   - {iso3: TUV}
   - {iso3: VCT}
+  - {iso3: VGB}
+  - {iso3: VIR, label: United States Virgin Islands}
+  - {iso3: VUT}
+  - {iso3: WSM}
+- id: groups/UN.SIDS.Africa
+  code: '931'
+  name: SIDS Africa
+  names: ['Small Island Developing States (SIDS): Africa', SIDS in Africa]
+  entities: [undata-geo/G00405100]
+  members:
+  - {iso3: COM}
+  - {iso3: CPV, label: Cabo Verde}
+  - {iso3: GNB}
+  - {iso3: MUS}
+  - {iso3: STP, label: Sao Tome and Principe}
+  - {iso3: SYC}
+- id: groups/UN.SIDS.Americas
+  code: '932'
+  name: SIDS Americas
+  names: ['Small Island Developing States (SIDS): Americas', SIDS in the Americas]
+  entities: [undata-geo/G00405200]
+  members:
+  - {iso3: ABW}
+  - {iso3: AIA}
+  - {iso3: ATG}
+  - {iso3: BES}
+  - {iso3: BHS, label: Bahamas (The)}
+  - {iso3: BLZ}
+  - {iso3: BRB}
+  - {iso3: CUB}
+  - {iso3: CUW}
+  - {iso3: DMA}
+  - {iso3: DOM}
+  - {iso3: GRD}
+  - {iso3: GUY}
+  - {iso3: HTI}
+  - {iso3: JAM}
+  - {iso3: KNA}
+  - {iso3: LCA}
+  - {iso3: MSR}
+  - {iso3: PRI}
+  - {iso3: SUR}
+  - {iso3: SXM, label: Sint Maarten (Dutch part)}
+  - {iso3: TTO}
+  - {iso3: VCT}
+  - {iso3: VGB}
+  - {iso3: VIR, label: United States Virgin Islands}
+- id: groups/UN.SIDS.Asia
+  code: '933'
+  name: SIDS Asia
+  names: ['Small Island Developing States (SIDS): Asia', SIDS in Asia]
+  entities: [undata-geo/G00405300]
+  members:
+  - {iso3: MDV}
+  - {iso3: SGP}
+  - {iso3: TLS, label: Timor-Leste}
+- id: groups/UN.SIDS.Oceania
+  code: '934'
+  name: SIDS Oceania
+  names: ['Small Island Developing States (SIDS): Oceania', SIDS in Oceania]
+  entities: [undata-geo/G00405400]
+  members:
+  - {iso3: ASM}
+  - {iso3: COK}
+  - {iso3: FJI}
+  - {iso3: FSM, label: Micronesia (Federated States of)}
+  - {iso3: GUM}
+  - {iso3: KIR}
+  - {iso3: MHL}
+  - {iso3: MNP}
+  - {iso3: NCL}
+  - {iso3: NIU}
+  - {iso3: NRU, label: Naoero}
+  - {iso3: PLW}
+  - {iso3: PNG}
+  - {iso3: PYF}
+  - {iso3: SLB}
+  - {iso3: TON}
+  - {iso3: TUV}
   - {iso3: VUT}
   - {iso3: WSM}

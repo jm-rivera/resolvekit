@@ -167,6 +167,7 @@ test = [
 data = [
     "babel>=2.18.0",
     "datacommons-client>=2.1.4",
+    "openpyxl>=3.1",
     "pycountry>=23.12.11",
     "pyyaml>=6.0",
 ]

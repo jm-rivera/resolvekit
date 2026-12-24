@@ -208,10 +208,17 @@ def _periods(*periods):
         pytest.param(
             [
                 _list("A", {"members": [{"iso3": "COG", "label": "Congo"}]}),
-                _list("B", {"members": [{"iso3": "FRA", "label": "Congo"}]}),
+                _list(
+                    "B",
+                    {
+                        "name": "Other",
+                        "members": [{"iso3": "FRA", "label": "Congo"}],
+                    },
+                ),
             ],
             id="label",
         ),
+        pytest.param([_list("A"), _list("B")], id="name-in-publisher"),
     ],
 )
 def test_broken_rule_stops_the_compiler(lists):

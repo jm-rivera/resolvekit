@@ -28,5 +28,7 @@
   aliases: [Organization of the Petroleum Exporting Countries]
 - name: UN
   aliases: [United Nations, U.N., UNSD]
+- name: UNICEF
+  aliases: [United Nations Children's Fund]
 - name: World Bank
   aliases: [WB, World Bank Group]

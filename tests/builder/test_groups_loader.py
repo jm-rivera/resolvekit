@@ -236,13 +236,16 @@ def test_enrich_groups_inserts_member_of_relations(tmp_path: Path) -> None:
                 "aliases": ["TEST"],
                 "snapshot": False,
                 "members": [
+                    {"iso3": "DEU", "from": "1980-01-01", "until": "1990-01-01"},
                     {"iso3": "DEU", "from": "2000-01-01"},
+                    {"iso3": "FRA", "until": "1990-01-01"},
                     {
                         "iso3": "FRA",
                         "from": "1999-01-01",
                         "until": "2010-01-01",
                     },
-                    {"iso3": "GBR"},
+                    {"iso3": "GBR", "from": "1990-01-01", "until": "9998-01-01"},
+                    {"iso3": "GBR", "from": "9998-01-01"},
                 ],
             }
         ],
@@ -261,7 +264,8 @@ def test_enrich_groups_inserts_member_of_relations(tmp_path: Path) -> None:
     by_eid = {r[0]: (r[1], r[2]) for r in rows}
     assert by_eid["country/DEU"] == ("2000-01-01", None)
     assert by_eid["country/FRA"] == ("1999-01-01", "2010-01-01")
-    assert by_eid["country/GBR"] == (None, None)
+    # Of several periods, the one that holds today counts, or else the last.
+    assert by_eid["country/GBR"] == ("1990-01-01", "9998-01-01")
 
 
 @pytest.mark.unit
@@ -428,7 +432,7 @@ def test_enrich_groups_unknown_iso3_warns(
 
 @pytest.mark.unit
 def test_enrich_groups_snapshot_null_bounds(tmp_path: Path) -> None:
-    """Snapshot group: all member relations have null valid_from and valid_until."""
+    """Snapshot group: today's members only, with null valid_from and valid_until."""
     db_path = _build_staging_db(tmp_path)
     yaml_path = _minimal_groups_yaml(
         tmp_path,
@@ -441,8 +445,8 @@ def test_enrich_groups_snapshot_null_bounds(tmp_path: Path) -> None:
                 "snapshot": True,
                 "members": [
                     {"iso3": "DEU"},
-                    {"iso3": "FRA"},
-                    {"iso3": "GBR"},
+                    {"iso3": "FRA", "from": "2000-01-01"},
+                    {"iso3": "GBR", "until": "2010-01-01"},
                 ],
             }
         ],
@@ -451,14 +455,11 @@ def test_enrich_groups_snapshot_null_bounds(tmp_path: Path) -> None:
 
     conn = sqlite3.connect(db_path)
     rows = conn.execute(
-        "SELECT valid_from, valid_until FROM relations WHERE target_id = 'groups/SNAP28'"
+        "SELECT entity_id, valid_from, valid_until FROM relations WHERE target_id = 'groups/SNAP28'"
     ).fetchall()
     conn.close()
 
-    assert len(rows) == 3
-    for vf, vu in rows:
-        assert vf is None, f"Expected null valid_from, got {vf!r}"
-        assert vu is None, f"Expected null valid_until, got {vu!r}"
+    assert sorted(rows) == [("country/DEU", None, None), ("country/FRA", None, None)]
 
 
 @pytest.mark.unit

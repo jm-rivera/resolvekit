@@ -7,9 +7,31 @@ read: 2026-12-24
 url: https://sdmx.oecd.org/public/rest/hierarchicalcodelist/OECD.DCD.FSD/HCL_DACRECIPIENTS/1.7
 licence: CC BY 4.0
 history_from: 1960-01-01
-check_after: 2027-12-20
-note: Members are every recipient the DAC has assigned to a region, including ones that have since left the DAC List, and the lines for aid that is not split by country. Each region in the DAC2A table equals the sum of its members in every year from 1960 to 2024. Bermuda is in Northern America and in Central America and the Caribbean, as in the DAC2A totals, though the code list has it only in Northern America. Names are from the code list CL_AREA_ORG 1.6.
+check_after: 2027-12-24
+note: Members are every recipient the DAC has assigned to a region, including ones that have since left the DAC List, and the lines for aid that is not split by country. Each region in the DAC2A table equals the sum of its members in every year from 1960 to 2024. Bermuda is in Northern America and in Central America and the Caribbean, as in the DAC2A totals, though the code list has it only in Northern America. Names are from the code list CL_AREA_ORG.
 groups:
+- id: groups/OECD.DAC.Region.Europe
+  code: E
+  name: Europe
+  defines: wikidataId/Q46
+  members:
+  - {iso3: ALB}
+  - {iso3: BIH}
+  - {iso3: BLR}
+  - {iso3: CYP}
+  - {iso3: GIB}
+  - {iso3: HRV}
+  - {iso3: MDA}
+  - {iso3: MKD, label: North Macedonia}
+  - {iso3: MLT}
+  - {iso3: MNE}
+  - {iso3: SRB}
+  - {iso3: SVN}
+  - {iso3: TUR, label: Türkiye}
+  - {iso3: UKR}
+  - {iso3: XKX}
+  - {entity: 'geo.region/oecd:88', label: States ex-Yugoslavia unspecified}
+  - {entity: 'geo.region/oecd:89', label: Europe unspecified}
 - id: groups/OECD.DAC.Region.Africa
   code: F
   name: Africa
@@ -281,12 +303,6 @@ groups:
   - {entity: 'geo.region/oecd:389', label: Central America and the Caribbean unspecified}
   - {entity: 'geo.region/oecd:489', label: South America unspecified}
   - {entity: 'geo.region/oecd:498', label: America unspecified}
-- id: groups/OECD.DAC.Region.NorthernAmerica
-  code: A2
-  name: Northern America
-  defines: wikidataId/Q49
-  members:
-  - {iso3: BMU}
 - id: groups/OECD.DAC.Region.CaribbeanAndCentralAmerica
   code: A5
   name: Central America and the Caribbean
@@ -324,20 +340,6 @@ groups:
   - {entity: 'geo.region/oecd:1031', label: Caribbean unspecified}
   - {entity: 'geo.region/oecd:1032', label: Central America unspecified}
   - {entity: 'geo.region/oecd:389', label: Central America and the Caribbean unspecified}
-- id: groups/OECD.DAC.Region.CentralAmerica
-  code: A3
-  name: Central America
-  defines: m49/013
-  members:
-  - {iso3: BLZ}
-  - {iso3: CRI}
-  - {iso3: GTM}
-  - {iso3: HND}
-  - {iso3: MEX}
-  - {iso3: NIC}
-  - {iso3: PAN}
-  - {iso3: SLV}
-  - {entity: 'geo.region/oecd:1032', label: Central America unspecified}
 - id: groups/OECD.DAC.Region.Caribbean
   code: A4
   name: Caribbean
@@ -364,6 +366,20 @@ groups:
   - {iso3: VCT}
   - {iso3: VGB}
   - {entity: 'geo.region/oecd:1031', label: Caribbean unspecified}
+- id: groups/OECD.DAC.Region.CentralAmerica
+  code: A3
+  name: Central America
+  defines: m49/013
+  members:
+  - {iso3: BLZ}
+  - {iso3: CRI}
+  - {iso3: GTM}
+  - {iso3: HND}
+  - {iso3: MEX}
+  - {iso3: NIC}
+  - {iso3: PAN}
+  - {iso3: SLV}
+  - {entity: 'geo.region/oecd:1032', label: Central America unspecified}
 - id: groups/OECD.DAC.Region.SouthAmerica
   code: A7
   name: South America
@@ -382,6 +398,12 @@ groups:
   - {iso3: URY}
   - {iso3: VEN}
   - {entity: 'geo.region/oecd:489', label: South America unspecified}
+- id: groups/OECD.DAC.Region.NorthernAmerica
+  code: A2
+  name: Northern America
+  defines: wikidataId/Q49
+  members:
+  - {iso3: BMU}
 - id: groups/OECD.DAC.Region.Asia
   code: S
   name: Asia
@@ -512,28 +534,6 @@ groups:
   - {iso3: SYR, label: Syrian Arab Republic}
   - {iso3: YEM}
   - {entity: 'geo.region/oecd:589', label: Middle East unspecified}
-- id: groups/OECD.DAC.Region.Europe
-  code: E
-  name: Europe
-  defines: wikidataId/Q46
-  members:
-  - {iso3: ALB}
-  - {iso3: BIH}
-  - {iso3: BLR}
-  - {iso3: CYP}
-  - {iso3: GIB}
-  - {iso3: HRV}
-  - {iso3: MDA}
-  - {iso3: MKD, label: North Macedonia}
-  - {iso3: MLT}
-  - {iso3: MNE}
-  - {iso3: SRB}
-  - {iso3: SVN}
-  - {iso3: TUR, label: Türkiye}
-  - {iso3: UKR}
-  - {iso3: XKX}
-  - {entity: 'geo.region/oecd:88', label: States ex-Yugoslavia unspecified}
-  - {entity: 'geo.region/oecd:89', label: Europe unspecified}
 - id: groups/OECD.DAC.Region.Oceania
   code: O
   name: Oceania

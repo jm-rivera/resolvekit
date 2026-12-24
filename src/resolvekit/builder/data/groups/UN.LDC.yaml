@@ -4,56 +4,144 @@ name: Least developed countries
 names: [LDC]
 edition: November 2026
 published: 2026-11-24
-read: 2026-12-20
-url: https://unctad.org/topic/least-developed-countries/list
+read: 2026-12-24
+url: https://policy.desa.un.org/sites/default/files/2025-06/ldc_list.pdf
 licence: United Nations terms of use
-check_after: 2027-12-20
-note: 'Without Lao PDR, which graduated on 24 November 2026: https://laopdr.un.org/en/327553-post-ldc-graduation-support-lao-pdr-unct-and-development-partners%E2%80%99-dialogue-un-committee'
+history_from: 1971-11-18
+check_after: 2027-12-13
+default: true
+note: 'The UN gives the year of inclusion, so membership starts on 1 January of that year, or with the first list on 18 November 1971. Sikkim, on that list until 1975, is left out. Scheduled to graduate: Solomon Islands on 13 December 2027, Bangladesh on 24 November 2029, Nepal on 24 November 2029, Cambodia on 19 December 2029, Senegal on 19 December 2029.'
 groups:
 - id: groups/UN.LDC
+  code: '199'
   name: Least developed countries
   entities: [undata-geo/G00404000]
   members:
-  - {iso3: AFG}
-  - {iso3: AGO}
-  - {iso3: BDI}
-  - {iso3: BEN}
-  - {iso3: BFA}
-  - {iso3: BGD}
-  - {iso3: CAF}
-  - {iso3: COD}
-  - {iso3: COM}
-  - {iso3: DJI}
-  - {iso3: ERI}
-  - {iso3: ETH}
-  - {iso3: GIN}
-  - {iso3: GMB}
-  - {iso3: GNB}
-  - {iso3: HTI}
-  - {iso3: KHM}
-  - {iso3: KIR}
-  - {iso3: LBR}
-  - {iso3: LSO}
-  - {iso3: MDG}
-  - {iso3: MLI}
-  - {iso3: MMR}
-  - {iso3: MOZ}
-  - {iso3: MRT}
-  - {iso3: MWI}
-  - {iso3: NER}
-  - {iso3: NPL}
-  - {iso3: RWA}
-  - {iso3: SDN}
-  - {iso3: SEN}
-  - {iso3: SLB}
-  - {iso3: SLE}
-  - {iso3: SOM}
-  - {iso3: SSD}
-  - {iso3: TCD}
-  - {iso3: TGO}
-  - {iso3: TLS}
-  - {iso3: TUV}
-  - {iso3: TZA}
-  - {iso3: UGA}
-  - {iso3: YEM}
-  - {iso3: ZMB}
+  - {iso3: AFG, from: 1971-11-18}
+  - {iso3: AGO, from: 1994-01-01}
+  - {iso3: BDI, from: 1971-11-18}
+  - {iso3: BEN, from: 1971-11-18}
+  - {iso3: BFA, from: 1971-11-18}
+  - {iso3: BGD, from: 1975-01-01}
+  - {iso3: BTN, from: 1971-11-18, until: 2023-12-13}
+  - {iso3: BWA, from: 1971-11-18, until: 1994-12-19}
+  - {iso3: CAF, from: 1975-01-01}
+  - {iso3: COD, label: Democratic Republic of the Congo, from: 1991-01-01}
+  - {iso3: COM, from: 1977-01-01}
+  - {iso3: CPV, label: Cabo Verde, from: 1977-01-01, until: 2007-12-20}
+  - {iso3: DJI, from: 1982-01-01}
+  - {iso3: ERI, from: 1994-01-01}
+  - {iso3: ETH, from: 1971-11-18}
+  - {iso3: GIN, from: 1971-11-18}
+  - {iso3: GMB, from: 1975-01-01}
+  - {iso3: GNB, from: 1981-01-01}
+  - {iso3: GNQ, from: 1982-01-01, until: 2017-06-04}
+  - {iso3: HTI, from: 1971-11-18}
+  - {iso3: KHM, from: 1991-01-01}
+  - {iso3: KIR, from: 1986-01-01}
+  - {iso3: LAO, label: Lao People's Democratic Republic, from: 1971-11-18, until: 2026-11-24}
+  - {iso3: LBR, from: 1990-01-01}
+  - {iso3: LSO, from: 1971-11-18}
+  - {iso3: MDG, from: 1991-01-01}
+  - {iso3: MDV, from: 1971-11-18, until: 2011-01-01}
+  - {iso3: MLI, from: 1971-11-18}
+  - {iso3: MMR, from: 1987-01-01}
+  - {iso3: MOZ, from: 1988-01-01}
+  - {iso3: MRT, from: 1986-01-01}
+  - {iso3: MWI, from: 1971-11-18}
+  - {iso3: NER, from: 1971-11-18}
+  - {iso3: NPL, from: 1971-11-18}
+  - {iso3: RWA, from: 1971-11-18}
+  - {iso3: SDN, from: 1971-11-18}
+  - {iso3: SEN, from: 2000-01-01}
+  - {iso3: SLB, from: 1991-01-01}
+  - {iso3: SLE, from: 1982-01-01}
+  - {iso3: SOM, from: 1971-11-18}
+  - {iso3: SSD, from: 2012-01-01}
+  - {iso3: STP, label: Sao Tome and Principe, from: 1982-01-01, until: 2024-12-13}
+  - {iso3: TCD, from: 1971-11-18}
+  - {iso3: TGO, from: 1982-01-01}
+  - {iso3: TLS, label: Timor-Leste, from: 2003-01-01}
+  - {iso3: TUV, from: 1986-01-01}
+  - {iso3: TZA, label: United Republic of Tanzania, from: 1971-11-18}
+  - {iso3: UGA, from: 1971-11-18}
+  - {iso3: VUT, from: 1985-01-01, until: 2020-12-04}
+  - {iso3: WSM, from: 1971-11-18, until: 2014-01-01}
+  - {iso3: YEM, from: 1971-11-18}
+  - {iso3: ZMB, from: 1991-01-01}
+- id: groups/UN.LDC.Africa
+  code: '927'
+  name: LDC Africa
+  names: ['Least developed countries (LDCs): Africa', LDCs in Africa]
+  entities: [undata-geo/G00404100]
+  members:
+  - {iso3: AGO, from: 1994-01-01}
+  - {iso3: BDI, from: 1971-11-18}
+  - {iso3: BEN, from: 1971-11-18}
+  - {iso3: BFA, from: 1971-11-18}
+  - {iso3: BWA, from: 1971-11-18, until: 1994-12-19}
+  - {iso3: CAF, from: 1975-01-01}
+  - {iso3: COD, label: Democratic Republic of the Congo, from: 1991-01-01}
+  - {iso3: COM, from: 1977-01-01}
+  - {iso3: CPV, label: Cabo Verde, from: 1977-01-01, until: 2007-12-20}
+  - {iso3: DJI, from: 1982-01-01}
+  - {iso3: ERI, from: 1994-01-01}
+  - {iso3: ETH, from: 1971-11-18}
+  - {iso3: GIN, from: 1971-11-18}
+  - {iso3: GMB, from: 1975-01-01}
+  - {iso3: GNB, from: 1981-01-01}
+  - {iso3: GNQ, from: 1982-01-01, until: 2017-06-04}
+  - {iso3: LBR, from: 1990-01-01}
+  - {iso3: LSO, from: 1971-11-18}
+  - {iso3: MDG, from: 1991-01-01}
+  - {iso3: MLI, from: 1971-11-18}
+  - {iso3: MOZ, from: 1988-01-01}
+  - {iso3: MRT, from: 1986-01-01}
+  - {iso3: MWI, from: 1971-11-18}
+  - {iso3: NER, from: 1971-11-18}
+  - {iso3: RWA, from: 1971-11-18}
+  - {iso3: SDN, from: 1971-11-18}
+  - {iso3: SEN, from: 2000-01-01}
+  - {iso3: SLE, from: 1982-01-01}
+  - {iso3: SOM, from: 1971-11-18}
+  - {iso3: SSD, from: 2012-01-01}
+  - {iso3: STP, label: Sao Tome and Principe, from: 1982-01-01, until: 2024-12-13}
+  - {iso3: TCD, from: 1971-11-18}
+  - {iso3: TGO, from: 1982-01-01}
+  - {iso3: TZA, label: United Republic of Tanzania, from: 1971-11-18}
+  - {iso3: UGA, from: 1971-11-18}
+  - {iso3: ZMB, from: 1991-01-01}
+- id: groups/UN.LDC.Americas
+  code: '928'
+  name: LDC Americas
+  names: ['Least developed countries (LDCs): Americas', LDCs in the Americas]
+  entities: [undata-geo/G00404200]
+  members:
+  - {iso3: HTI, from: 1971-11-18}
+- id: groups/UN.LDC.Asia
+  code: '929'
+  name: LDC Asia
+  names: ['Least developed countries (LDCs): Asia', LDCs in Asia]
+  entities: [undata-geo/G00404300]
+  members:
+  - {iso3: AFG, from: 1971-11-18}
+  - {iso3: BGD, from: 1975-01-01}
+  - {iso3: BTN, from: 1971-11-18, until: 2023-12-13}
+  - {iso3: KHM, from: 1991-01-01}
+  - {iso3: LAO, label: Lao People's Democratic Republic, from: 1971-11-18, until: 2026-11-24}
+  - {iso3: MDV, from: 1971-11-18, until: 2011-01-01}
+  - {iso3: MMR, from: 1987-01-01}
+  - {iso3: NPL, from: 1971-11-18}
+  - {iso3: TLS, label: Timor-Leste, from: 2003-01-01}
+  - {iso3: YEM, from: 1971-11-18}
+- id: groups/UN.LDC.Oceania
+  code: '930'
+  name: LDC Oceania
+  names: ['Least developed countries (LDCs): Oceania', LDCs in Oceania]
+  entities: [undata-geo/G00404400]
+  members:
+  - {iso3: KIR, from: 1986-01-01}
+  - {iso3: SLB, from: 1991-01-01}
+  - {iso3: TUV, from: 1986-01-01}
+  - {iso3: VUT, from: 1985-01-01, until: 2020-12-04}
+  - {iso3: WSM, from: 1971-11-18, until: 2014-01-01}

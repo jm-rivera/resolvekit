@@ -2037,6 +2037,7 @@ benchmark = [
 data = [
     { name = "babel" },
     { name = "datacommons-client" },
+    { name = "openpyxl" },
     { name = "pycountry" },
     { name = "pyyaml" },
 ]
@@ -2092,6 +2093,7 @@ benchmark = [
 data = [
     { name = "babel", specifier = ">=2.18.0" },
     { name = "datacommons-client", specifier = ">=2.1.4" },
+    { name = "openpyxl", specifier = ">=3.1" },
     { name = "pycountry", specifier = ">=23.12.11" },
     { name = "pyyaml", specifier = ">=6.0" },
 ]

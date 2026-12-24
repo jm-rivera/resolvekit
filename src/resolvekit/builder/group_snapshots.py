@@ -369,6 +369,7 @@ def _name_problems(
 
     publisher_names = {publisher.name for publisher in publishers}
     defaults: dict[str, str] = {}
+    by_publisher: dict[tuple[str, str], str] = {}
     labels: dict[tuple[str, str], str] = {}
     for snapshot in lists:
         if snapshot.publisher not in publisher_names:
@@ -391,7 +392,15 @@ def _name_problems(
                         f"{snapshot.id}: {group.id}: the label {member.label!r} means "
                         f"{labels[label]} and {member.key}"
                     )
-        if snapshot.default:
+        if not snapshot.default:
+            for name, group_id in in_list.items():
+                owner = by_publisher.setdefault((snapshot.publisher, name), group_id)
+                if owner != group_id:
+                    yield (
+                        f"{snapshot.id}: {group_id} shares the name {name!r} with "
+                        f"{owner}, of the same publisher, and neither list is default"
+                    )
+        else:
             for name, group_id in in_list.items():
                 if name in defaults:
                     yield (

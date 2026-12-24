@@ -1,15 +1,16 @@
 id: OECD.NonDAC
 publisher: OECD
 name: Non-DAC providers
-edition: December 2026
-read: 2026-12-20
-url: https://www.oecd.org/dac/financing-sustainable-development/development-finance-standards/daclist.htm
+edition: HCL_DACDONORS 1.6
+read: 2026-12-24
+url: https://sdmx.oecd.org/public/rest/hierarchicalcodelist/OECD.DCD.FSD/HCL_DACDONORS/1.6
 licence: CC BY 4.0
-history_from: 2026-12-20
-check_after: 2027-12-20
-note: The providers of the type 'Non-DAC member' in oecd_dac.yaml.
+history_from: 2026-12-24
+check_after: 2027-12-24
+note: Countries outside the DAC that report their aid to the OECD.
 groups:
 - id: groups/OECD.NonDAC
+  code: WXDAC
   name: Non-DAC countries
   members:
   - {iso3: ARE}
@@ -31,6 +32,7 @@ groups:
   - {iso3: RUS}
   - {iso3: SAU}
   - {iso3: THA}
-  - {iso3: TLS}
-  - {iso3: TUR}
-  - {iso3: TWN}
+  - {iso3: TLS, label: Timor-Leste}
+  - {iso3: TUR, label: Türkiye}
+  - {iso3: TWN, label: Chinese Taipei}
+  - {code: W_O, label: Other countries}
