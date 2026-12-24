@@ -454,68 +454,6 @@ class TestMultiPackRunner:
         assert RefinementHint.ENTITY_TYPES in result.refinement_hints
         assert {candidate.pack_id for candidate in result.candidates} == {"geo", "org"}
 
-    def test_multi_runner_forwards_pack_config_to_pipeline_runner(self):
-        """MultiPackRunner passes pack.config to each PipelineRunner."""
-        from unittest.mock import patch
-
-        from resolvekit.core.engine import ExplicitRouter
-        from resolvekit.core.engine.config import PipelineConfig, StopCondition
-        from resolvekit.core.engine.multi_runner import MultiPackRunner
-        from resolvekit.core.engine.runner import PipelineRunner
-        from resolvekit.core.explain import NullTraceSink
-        from resolvekit.core.store import EntityStore
-        from resolvekit.packs.geo import GeoPack
-
-        class MockStore(EntityStore):
-            def get_entity(self, entity_id):
-                return None
-
-            def lookup_code(self, system, value_norm):
-                return []
-
-            def lookup_name_exact(self, value_norm, name_kinds=None):
-                return []
-
-            def search_fulltext(self, query_norm, fields=None, limit=10):
-                return []
-
-            def bulk_get_entities(self, entity_ids):
-                return {}
-
-        config = PipelineConfig(
-            stop_conditions=[
-                StopCondition(
-                    name="high_conf_stop", phase="generation", min_confidence=0.9
-                ),
-            ]
-        )
-
-        GeoPack()
-        # Inject a config onto the pack via monkeypatching the property
-
-        constructed_runners = []
-        original_init = PipelineRunner.__init__
-
-        def capturing_init(self_runner, *args, **kwargs):
-            constructed_runners.append(kwargs.get("config"))
-            original_init(self_runner, *args, **kwargs)
-
-        with (
-            patch.object(
-                GeoPack, "config", new_callable=lambda: property(lambda self: config)
-            ),
-            patch.object(PipelineRunner, "__init__", capturing_init),
-        ):
-            MultiPackRunner(
-                router=ExplicitRouter(available_packs=["geo"]),
-                packs={"geo": GeoPack()},
-                stores={"geo": MockStore()},
-                trace_sink=NullTraceSink(),
-            )
-
-        assert len(constructed_runners) == 1
-        assert constructed_runners[0] is config
-
 
 class TestMultiPackRunnerApplyConfidenceThreshold:
     """Tests for MultiPackRunner.apply_confidence_threshold."""

@@ -14,4 +14,4 @@ class CustomFuzzyRetrievalSource(FuzzyRetrievalBruteSource):
     """
 
     def __init__(self) -> None:
-        super().__init__(name="custom_fuzzy_retrieval", domain="custom")
+        super().__init__(name="custom_fuzzy_retrieval")

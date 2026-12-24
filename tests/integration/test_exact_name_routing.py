@@ -13,6 +13,7 @@ from resolvekit.core.engine import Router, RoutingDecision
 from resolvekit.core.model import (
     MatchTier,
     Query,
+    ReasonCode,
     ResolutionContext,
     ResolutionStatus,
 )
@@ -56,6 +57,12 @@ def custom() -> Iterator[Resolver]:
 @pytest.fixture(scope="module")
 def bundled() -> Iterator[Resolver]:
     with Resolver.auto(warm=False) as resolver:
+        yield resolver
+
+
+@pytest.fixture(scope="module")
+def geo_only() -> Iterator[Resolver]:
+    with Resolver.auto(domains=["geo"], warm=False) as resolver:
         yield resolver
 
 
@@ -188,6 +195,7 @@ def test_corrected_country_ranks_below_the_orgs_named_so(bundled):
     assert result.match_tier is MatchTier.EXACT_NAME
     assert not result.is_spelling_correction
     assert [c.is_spelling_correction for c in result.candidates] == [False, False, True]
+    assert result.candidates[-1].match_tier is MatchTier.FUZZY
     assert result.candidates[-1].entity_id == "country/TCD"
 
 
@@ -232,6 +240,256 @@ def test_requested_type_limits_routing(bundled):
     assert all(c.pack_id == "geo" for c in result.candidates)
 
 
+@pytest.mark.parametrize(
+    ("name", "one_letter", "two_letters"),
+    [
+        ("Norway", ("Nrway", "Norwaay", "Norwey"), ("Nrowayy", "Noerweay")),
+        ("Mozambique", ("Mozambiqeu", "Mozambque"), ("Mzmbique", "Mozzambiquue")),
+        ("Belize", ("Belise", "Beliize"), ("Beli",)),
+        ("World Bank", ("Wrold Bank", "World Baank"), ("Wrold Bnak", "Wooerld Bank")),
+        ("Norfund", ("Nofund", "Norfuund", "Norfumd"), ("Norfnudd", "Noorfuund")),
+    ],
+)
+def test_confidence_falls_with_every_wrong_letter(
+    bundled, name, one_letter, two_letters
+):
+    exact = bundled.resolve(name, as_result=True)
+    groups = [
+        [bundled.resolve(text, as_result=True) for text in texts]
+        for texts in (one_letter, two_letters)
+    ]
+    for text, result in zip(
+        (*one_letter, *two_letters), (*groups[0], *groups[1]), strict=True
+    ):
+        assert result.candidates[0].entity_id == exact.entity_id
+        for match in (result, result.candidates[0]):
+            assert match.match_tier is MatchTier.FUZZY
+            assert match.is_spelling_correction
+        # Two wrong letters need a text of nine letters.
+        if text in {"Nrowayy", "Noerweay", "Norfnudd"}:
+            assert result.entity_id is None
+            assert result.reasons == (ReasonCode.WEAK_SPELLING_CORRECTION,)
+        else:
+            assert result.entity_id == exact.entity_id
+            assert result.reasons == (ReasonCode.FUZZY_MATCH,)
+    one, two = ([r.confidence for r in group] for group in groups)
+    assert exact.confidence > max(one)
+    assert min(one) > max(two)
+
+
+@pytest.mark.parametrize("domains", [["geo"], ["geo", "org"]])
+@pytest.mark.parametrize(
+    ("text", "country", "accepted"),
+    [
+        # One wrong letter, or two letters swapped, needs five letters.
+        ("Cuab", "country/CUB", False),
+        ("Kenia", "country/KEN", True),
+        ("Kneya", "country/KEN", True),
+        # Two need nine.
+        ("Belatrsu", "country/BLR", False),
+        ("Mozambqeu", "country/MOZ", True),
+        # Spaces do not count, so this has eight.
+        ("Sri Lnkaa", "country/LKA", False),
+        # Text that only lacks letters is accepted at any length.
+        ("Taiw", "country/TWN", True),
+        # The closest name is "swe", which hides that "sweden" starts with this.
+        ("Swed", "country/SWE", True),
+        # A missing accent is not a wrong letter: this swaps two of "norvège".
+        ("Norvgee", "country/NOR", True),
+        # A code, and full-text search of the typed words, are not corrections.
+        ("CU", "country/CUB", True),
+        ("the Chad", "country/TCD", True),
+    ],
+)
+def test_correction_needs_enough_typed_letters(
+    bundled, geo_only, domains, text, country, accepted
+):
+    resolver = geo_only if domains == ["geo"] else bundled
+    result = resolver.resolve(text, as_result=True)
+    assert result.candidates[0].entity_id == country
+    [row] = resolver.bulk(values=[text]).to_list()
+    for entity_id in (row and row.entity_id, resolver.to("iso3").resolve_id(text)):
+        assert entity_id == (country if accepted else None)
+    if accepted:
+        assert result.entity_id == country
+        return
+    assert result.status is ResolutionStatus.NO_MATCH
+    assert result.reasons == (ReasonCode.WEAK_SPELLING_CORRECTION,)
+    assert result.entity_id is None
+    assert result.candidates[0].is_spelling_correction
+
+
+@pytest.mark.parametrize(
+    ("text", "accepted", "rejected"),
+    [
+        # Two names of one custom domain: found by full text, and corrected.
+        ("Mali", "Mali Trust", "Mala"),
+        ("Corportaion", "Acme Corporation", "Orion"),
+    ],
+)
+def test_rejected_correction_ties_within_a_domain(text, accepted, rejected):
+    rows = [{"id": name, "name": name} for name in (rejected, accepted)]
+    with Resolver.from_records(rows, name="name", id="id", cache=False) as resolver:
+        result = resolver.resolve(text, as_result=True)
+        best = resolver.resolve_id(text, on_ambiguous="best")
+    assert result.is_ambiguous
+    assert [c.canonical_name for c in result.candidates] == [accepted, rejected]
+    assert best == f"custom/{accepted}"
+
+
+@pytest.mark.parametrize(
+    ("text", "country", "org"),
+    [
+        ("SLEBIEN", "country/SRB", "org/oecd:agency:MEX:5"),
+        ("Berlicn", "country/BLZ", "org/oecd:agency:DEU:90"),
+        ("DAjNIDA", "country/DNK", "org/oecd:agency:DNK:2"),
+    ],
+)
+def test_rejected_correction_ties_across_domains(bundled, text, country, org):
+    result = bundled.resolve(text, as_result=True)
+    assert result.is_ambiguous
+    assert [c.entity_id for c in result.candidates] == [org, country]
+    assert bundled.resolve_id(text, on_ambiguous="best") == org
+
+
+def test_rejected_correction_beats_a_weaker_match_in_another_domain():
+    names = ["Sebien", "Sebien", "Srebiaa"]
+    rows = [{"id": f"mine/{i}", "name": name} for i, name in enumerate(names)]
+    with (
+        Resolver.from_records(
+            rows, domain="org", name="name", id="id", cache=False, warm=False
+        ) as orgs,
+        Resolver.from_datapacks(
+            datapack_paths=[_COUNTRIES, orgs._selection.bases[0].load_path],
+            warm=False,
+        ) as resolver,
+    ):
+        result = resolver.resolve("Slebien", as_result=True)
+        exact = resolver.resolve_id("Srebiaa")
+    assert result.status is ResolutionStatus.NO_MATCH
+    assert result.reasons == (ReasonCode.WEAK_SPELLING_CORRECTION,)
+    assert result.candidates[0].entity_id == "country/SRB"
+    # An exact name still wins: "srebiaa" is two edits from "serbia".
+    assert exact == "org/mine/2"
+
+
+def test_group_preference_does_not_pick_a_rejected_correction(bundled):
+    # A tie of a group with one other candidate goes to the group.
+    result = bundled.resolve("ogp.i.c.", as_result=True)
+    assert result.is_ambiguous
+    assert {"groups/OPEC", "org/oecd:agency:ITA:3"} == {
+        c.entity_id for c in result.candidates
+    }
+
+
+@pytest.mark.parametrize(
+    ("text", "accepted"),
+    [
+        ("Acne", False),
+        ("Widgetorn", True),
+        # Only the accents are missing, apart from the first letter.
+        ("Lodz Works", True),
+        # One wrong letter in six, counting vowel signs as letters.
+        ("भारटीय", True),
+    ],
+)
+def test_custom_correction_needs_enough_typed_letters(text, accepted):
+    names = ["Acme", "Widgetron", "Łódź Works", "भारतीय"]
+    rows = [{"id": str(i), "name": name} for i, name in enumerate(names)]
+    with Resolver.from_records(rows, name="name", id="id", cache=False) as resolver:
+        result = resolver.resolve(text, as_result=True)
+    assert result.is_resolved is accepted
+    assert result.candidates[0].is_spelling_correction
+    reason = ReasonCode.FUZZY_MATCH if accepted else ReasonCode.WEAK_SPELLING_CORRECTION
+    assert result.reasons == (reason,)
+
+
+@pytest.mark.parametrize("text", ["Apple Ik.c", "Non Patpy"])
+def test_no_match_keeps_the_near_miss_of_any_domain(bundled, geo_only, text):
+    assert geo_only.resolve(text, as_result=True).candidates == ()
+    result = bundled.resolve(text, as_result=True)
+    assert result.status is ResolutionStatus.NO_MATCH
+    assert result.reasons == (ReasonCode.WEAK_SPELLING_CORRECTION,)
+    assert result.candidates[0].pack_id == "org"
+
+
+def test_no_match_keeps_a_specific_reason(bundled):
+    result = bundled.resolve("Swed", context={"country": "PER"}, as_result=True)
+    assert result.status is ResolutionStatus.NO_MATCH
+    assert result.reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
+
+
+def test_corrected_ambiguous_result_is_fuzzy(bundled):
+    result = bundled.resolve("Libria", as_result=True)
+    assert result.is_ambiguous
+    assert result.match_tier is MatchTier.FUZZY
+    assert result.is_spelling_correction
+
+
+@pytest.mark.parametrize(
+    ("text", "country"),
+    [
+        ("Mali Republic", "country/MLI"),
+        # Each of these is also one or two edits from a stored name.
+        ("Wallis Futuna", "country/WLF"),
+        ("Guinea Bissau", "country/GNB"),
+        ("Burkina-Faso", "country/BFA"),
+        ("Costa-Rica", "country/CRI"),
+        ("Bosnia Herzegovina", "country/BIH"),
+        ("Bolivia Plurinational", "country/BOL"),
+    ],
+)
+def test_full_text_match_of_typed_words_is_not_a_correction(bundled, text, country):
+    result = bundled.resolve(text, as_result=True)
+    assert result.entity_id == country
+    assert result.match_tier is MatchTier.FTS
+    assert result.reasons == (ReasonCode.FTS_MATCH,)
+    assert not result.is_spelling_correction
+
+
+@pytest.mark.parametrize("text", ["Republic of Frnce", "South Afrca"])
+def test_one_misspelt_word_makes_the_match_a_correction(bundled, text):
+    result = bundled.resolve(text, as_result=True)
+    assert result.is_resolved
+    assert result.match_tier is MatchTier.FUZZY
+    assert result.reasons == (ReasonCode.FUZZY_MATCH,)
+    assert result.is_spelling_correction
+
+
+def test_equal_corrections_rank_the_same_in_every_domain(bundled):
+    result = bundled.resolve("African Deveopment Bank", as_result=True)
+    assert result.is_ambiguous
+    assert {c.pack_id for c in result.candidates} == {"geo", "org"}
+    assert all(c.is_spelling_correction for c in result.candidates)
+
+
+@pytest.mark.parametrize(
+    ("text", "corrected"),
+    [
+        ("Copper Finch", False),
+        ("Copper-Finch", False),
+        ("Finch Copper", False),
+        ("Copper Fnch", True),
+        ("Coper-Finch", True),
+    ],
+)
+def test_custom_match_is_flagged_only_when_misspelt(text, corrected):
+    with Resolver.from_records(
+        [{"id": "1", "name": "Copper Finch"}], name="name", id="id", cache=False
+    ) as resolver:
+        result = resolver.resolve(text, as_result=True)
+    assert result.is_resolved
+    assert result.is_spelling_correction is corrected
+
+
+def test_misspelt_region_in_capitals_resolves(bundled):
+    # Capitals of 4 to 10 letters are treated as an acronym, which a region
+    # matches only by name. One wrong letter does not change that.
+    result = bundled.resolve("MELANSIA", as_result=True)
+    assert result.entity_id == "m49/054"
+    assert result.match_tier is MatchTier.FUZZY
+
+
 def test_spelling_correction_flag_survives_copies_and_caches(bundled):
     first = bundled.resolve("Germny", as_result=True)
     cached = bundled.resolve("Germny", as_result=True)
@@ -245,7 +503,7 @@ def test_spelling_correction_flag_survives_copies_and_caches(bundled):
     assert id_only.candidates == ()
     for result in (first, cached, id_only, first.model_copy()):
         assert result.entity_id == "country/DEU"
-        assert result.match_tier is MatchTier.EXACT_NAME
+        assert result.match_tier is MatchTier.FUZZY
         assert result.is_spelling_correction
     assert first.candidates[0].model_copy().is_spelling_correction
     assert first.to_dict()["is_spelling_correction"] is True
@@ -275,6 +533,7 @@ def test_search_hits_carry_the_flag(bundled):
     hits = bundled.diagnostics.search("Germny")
     assert hits[0].entity_id == "country/DEU"
     assert hits[0].is_spelling_correction
+    assert hits[0].match_tier is MatchTier.FUZZY
 
 
 class _GeoOnlyRouter(Router):

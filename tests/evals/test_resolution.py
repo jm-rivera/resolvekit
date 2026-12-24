@@ -35,9 +35,7 @@ def test_same_accuracy_still_contains_a_regression():
         Case(
             "Astar Marine", expected="company/A17", id="typo", tags={"language": "en"}
         ),
-        Case(
-            "Tester Tools", expected=NoMatch(), id="negative", tags={"language": "en"}
-        ),
+        Case("Fern Tools", expected=NoMatch(), id="negative", tags={"language": "en"}),
     ]
     dataset = Dataset(pack_id="custom", cases=cases)
     with companies() as baseline, companies(confidence_threshold=0.90) as candidate:

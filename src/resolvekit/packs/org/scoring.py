@@ -41,6 +41,11 @@ class OrgScorer(PackScorer):
             (features.exact_name_hit, EXACT_NAME_SCORE),
             (features.acronym_exact, ACRONYM_EXACT_SCORE),
             (features.acronym_hit, ACRONYM_HIT_SCORE),
+            # Token similarity can rate two added letters above one changed letter.
+            (
+                features.correction_sim is not None,
+                TOKEN_SIM_BASE + ((features.correction_sim or 0) * TOKEN_SIM_BONUS),
+            ),
             (
                 features.token_set_sim is not None,
                 TOKEN_SIM_BASE + ((features.token_set_sim or 0) * TOKEN_SIM_BONUS),

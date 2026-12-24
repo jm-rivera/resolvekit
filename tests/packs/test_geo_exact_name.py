@@ -75,8 +75,6 @@ class TestGeoExactNameSource:
     def test_source_properties(self):
         source = GeoExactNameSource()
         assert source.name == "geo_exact_name"
-        assert source.supports("geo") is True
-        assert source.supports("org") is False
 
     def test_finds_by_canonical_name(self):
         usa = _make_entity("country/USA", "geo.country", prominence=0.99)
@@ -436,7 +434,7 @@ def test_unaccented_name_is_a_correction(places, typed, stored, expected):
 
     result = places.resolve(typed, as_result=True)
     assert (result.entity_id, result.is_spelling_correction) == (expected, True)
-    assert result.match_tier is MatchTier.EXACT_NAME
+    assert result.match_tier is MatchTier.FUZZY
     assert places.resolve_id(typed, min_tier="exact") is None
     assert places.resolve_id(typed, min_tier="fts") is None
     bulk = places.bulk(values=[typed, stored], to=None, output="record")

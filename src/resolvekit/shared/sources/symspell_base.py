@@ -32,10 +32,12 @@ from resolvekit.core.config import get_cache_dir
 from resolvekit.core.datapack import ArtifactFile
 from resolvekit.core.engine import CandidateSource
 from resolvekit.core.engine.name_lookup import without_replaced_names
+from resolvekit.core.engine.tier_utils import SPELLING_EDITS_SIGNAL
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
+    MatchTier,
 )
 from resolvekit.core.store import EntityStore
 from resolvekit.core.util.fork import reset_in_forked_child
@@ -209,6 +211,8 @@ class SymSpellSource(CandidateSource):
     Subclasses can override:
     - _generate_fallback: Called when SymSpell is unavailable
     """
+
+    tier = MatchTier.FTS
 
     def __init__(
         self,
@@ -726,9 +730,6 @@ class SymSpellSource(CandidateSource):
     def name(self) -> str:
         return self._name
 
-    def supports(self, domain_pack_id: str) -> bool:
-        return domain_pack_id == self._domain
-
     def spelling_suggestions(
         self, text: str, *, max_edit_distance: int | None = None
     ) -> list[Any]:
@@ -846,8 +847,8 @@ class SymSpellSource(CandidateSource):
     ) -> list[CandidateEvidence]:
         """Build evidence record(s) for one (corrected term → entity_id) pair.
 
-        Base emits a single record. Subclasses override to stamp tiers / add
-        signals / emit synthetic promotion records.
+        The record carries the number of letters changed, which marks it as a
+        correction. Subclasses override to change the tier or add records.
         """
         score = max(
             SYMSPELL_MIN_SCORE,
@@ -861,7 +862,9 @@ class SymSpellSource(CandidateSource):
                 rank=rank,
                 matched_field=self._matched_field,
                 matched_value=corrected,
-                signals={"symspell_edit_distance": float(edit_distance)},
+                signals={SPELLING_EDITS_SIGNAL: float(edit_distance)},
+                # Weakest tier, so other evidence for the entity sets its tier.
+                match_tier=MatchTier.FALLBACK,
             )
         ]
 

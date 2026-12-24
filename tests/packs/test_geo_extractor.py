@@ -4,6 +4,7 @@ from resolvekit.core.explain import NullTraceSink
 from resolvekit.core.model import (
     Candidate,
     CandidateEvidence,
+    MatchTier,
     NormalizedText,
     Query,
     ResolutionContext,
@@ -40,7 +41,10 @@ def _make_candidate(entity_id: str = "country/USA") -> Candidate:
         entity_id=entity_id,
         sources=[
             CandidateEvidence(
-                entity_id=entity_id, source_name="geo_exact_name", raw_score=1.0
+                entity_id=entity_id,
+                source_name="geo_exact_name",
+                raw_score=1.0,
+                match_tier=MatchTier.EXACT_NAME,
             )
         ],
         retrieval=RetrievalSummary(best_source="geo_exact_name"),
@@ -67,6 +71,7 @@ class TestGeoFeatureExtractor:
         from resolvekit.core.model import (
             Candidate,
             CandidateEvidence,
+            MatchTier,
             NormalizedText,
             Query,
             ResolutionContext,
@@ -101,7 +106,10 @@ class TestGeoFeatureExtractor:
             entity_id="country/USA",
             sources=[
                 CandidateEvidence(
-                    entity_id="country/USA", source_name="geo_exact_code", raw_score=1.0
+                    entity_id="country/USA",
+                    source_name="geo_exact_code",
+                    raw_score=1.0,
+                    match_tier=MatchTier.EXACT_CODE,
                 )
             ],
             retrieval=RetrievalSummary(best_source="geo_exact_code"),
@@ -121,6 +129,7 @@ class TestGeoFeatureExtractor:
         from resolvekit.core.model import (
             Candidate,
             CandidateEvidence,
+            MatchTier,
             NormalizedText,
             Query,
             ResolutionContext,
@@ -161,6 +170,7 @@ class TestGeoFeatureExtractor:
                     source_name="geo_fts",
                     raw_score=0.85,
                     rank=1,
+                    match_tier=MatchTier.FTS,
                 )
             ],
             retrieval=RetrievalSummary(best_source="geo_fts", best_rank=1),

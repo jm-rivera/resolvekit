@@ -1,12 +1,11 @@
 """Exact code source for custom entities."""
 
 from resolvekit.core.engine import CandidateSource
-from resolvekit.core.engine.tier_utils import REASON_TO_MATCH_TIER
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
-    ReasonCode,
+    MatchTier,
 )
 from resolvekit.shared.sources import evidence_from_code_hits
 
@@ -18,20 +17,14 @@ class CustomExactCodeSource(CandidateSource):
     no catalog cross-reference noise, so the geo-style allowlist is unnecessary.
     """
 
+    tier = MatchTier.EXACT_CODE
+
     @property
     def name(self) -> str:
         return "custom_exact_code"
 
-    @property
-    def reason_code(self) -> ReasonCode:
-        return ReasonCode.EXACT_CODE_MATCH
-
-    def supports(self, domain_pack_id: str) -> bool:
-        return domain_pack_id == "custom"
-
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         text_norm = ctx.text_norm
-        _tier = REASON_TO_MATCH_TIER.get(self.reason_code)
 
         hits = ctx.store.lookup_code_any(text_norm)
         evidence = evidence_from_code_hits(
@@ -40,7 +33,6 @@ class CustomExactCodeSource(CandidateSource):
             matched_value=ctx.query.raw_text,
             budget=ctx.budget,
             context=ctx,
-            match_tier=_tier,
         )
 
         emit_candidate_evidence(

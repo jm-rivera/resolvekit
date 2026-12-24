@@ -341,6 +341,19 @@ def test_every_reviewed_text_is_shipped() -> None:
     assert shipped["unaccented"] == sorted(set(shipped["unaccented"]))
 
 
+def test_name_words_list_the_current_holders_of_each_name() -> None:
+    """An entity missing here would link the ordinary word in any capitals."""
+    from scripts.data_maintenance.build_spelling_exclusions import organization_names
+
+    stored = organization_names()
+    words = {
+        word: sorted(ids) for word, ids in spelling.load_word_lists().name_words.items()
+    }
+    assert words == {word: stored.get(word) for word in words}, (
+        "rerun scripts/data_maintenance/build_spelling_exclusions.py"
+    )
+
+
 # ----------------------------------------------------------------------
 # Names typed without their accents, found without correct_spelling
 # ----------------------------------------------------------------------

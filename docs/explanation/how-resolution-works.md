@@ -71,7 +71,7 @@ Only names that your context allows count, and in `snap()` only those of the can
 
 An acronym that is missing from the loaded data can therefore match a town: with city data, `"SWIFT"` resolves to the town of Swift. When a column holds one kind of name, say so. Pass `entity_types` with organization types, or `domain="org"` on a resolver with explicit routing, to leave places out. Pass `entity_types` with place types to accept a name at every level you list, including admin3 to admin5, and names typed without their accents.
 
-**Unaccented names** — for places, when no stored name equals the input, compares it with the accented names after removing accents from both. `"Turkiye"` finds `"Türkiye"` and `"Lodz"` finds `"Łódź"`. The match tier is `exact_name`, and the result has `is_spelling_correction=True`, as for a corrected typo. All forms of an apostrophe count as the same character, and so do all forms of a dash. A name that differs from the input only in these is not marked as a correction. Inputs of three letters or fewer are left out, because they read as codes. `warm()` reads the accented names from the data. Otherwise the first query that is not an exact match does, which takes a few seconds with every admin and city pack loaded and can overrun `timeout=`. This source is part of `FuzzyMatching()`.
+**Unaccented names** — for places, when no stored name equals the input, compares it with the accented names after removing accents from both. `"Turkiye"` finds `"Türkiye"` and `"Lodz"` finds `"Łódź"`. The match tier is `fuzzy`, and the result has `is_spelling_correction=True`, as for a corrected typo. A missing accent does not count as a wrong letter, so names of any length above three letters are accepted. All forms of an apostrophe count as the same character, and so do all forms of a dash. A name that differs from the input only in these is not marked as a correction. Inputs of three letters or fewer are left out, because they read as codes. `warm()` reads the accented names from the data. Otherwise the first query that is not an exact match does, which takes a few seconds with every admin and city pack loaded and can overrun `timeout=`. This source is part of `FuzzyMatching()`.
 
 The unaccented name of a small place can be one typing error away from a country. `"Cermany"` is Čermany without its accent and Germany with one wrong letter. The result is then ambiguous and lists both. Pass `country` or `entity_types` as context to choose.
 
@@ -84,13 +84,13 @@ The unaccented name of a small place can be one typing error away from a country
 
 When the rest names one country, none of the sources below runs, so a similar or longer name does not compete. `"Republic of Iran"` is Iran and not a misspelt "Republic of Iraq", even when the candidates given to `snap()` hold only Iraq. `"República de Guinea"` is Guinea, although Equatorial Guinea has the name "República de Guinea Ecuatorial".
 
-The match tier is `fts`, the confidence is below that of an exact name, and `explain()` lists the source as `geo_optional_phrase`. Phrases that also name other things, such as "state of" and "kingdom of", are left out. The source never leads to China or Vietnam, because the Republic of China is Taiwan and the Republic of Vietnam was South Vietnam. That rule goes by name, so it also covers your own list of countries. Full-text search can still find Vietnam for `"Republic of Vietnam"`. This source is part of `FuzzyMatching()`.
+The match tier is `fts`, or `fuzzy` when the rest lacks its accents, the confidence is below that of an exact name, and `explain()` lists the source as `geo_optional_phrase`. Phrases that also name other things, such as "state of" and "kingdom of", are left out. The source never leads to China or Vietnam, because the Republic of China is Taiwan and the Republic of Vietnam was South Vietnam. That rule goes by name, so it also covers your own list of countries. Full-text search can still find Vietnam for `"Republic of Vietnam"`. This source is part of `FuzzyMatching()`.
 
-**FTS (full-text search)** — runs a SQLite FTS5 query over the name index. Handles partial matches and alternate word orders. `"Cote dIvoire"` (missing the accent) resolves here at a lower confidence than the accented form.
+**FTS (full-text search)** — runs a SQLite FTS5 query over the name index. Handles partial matches and alternate word orders. It looks for the words as typed, so a match found here is not a spelling correction, even when a stored name is only a letter or two away. `"Mali Republic"` and `"Guinea Bissau"` (stored with a hyphen) resolve here.
 
 **Fuzzy (rapidfuzz)** — computes edit-distance similarity between the query and candidate names. Catches close variants.
 
-**SymSpell typo correction** — generates spelling corrections for the input before re-running exact and name lookups. `"Germny"` → corrected to `"germany"` → hits exact_name for `country/DEU`. The corrected form still shows `exact_name` as the match tier because the corrected string matched the canonical name exactly; the SymSpell step is the source, not the tier. When several packs answer the same query, a match corrected to an exact name ranks below an acronym match and above full-text search.
+**SymSpell typo correction** — generates spelling corrections for the input before re-running exact and name lookups. `"Germny"` → corrected to `"germany"` → matches the name of `country/DEU`. The result and the candidate report the tier `fuzzy` and set `is_spelling_correction=True`, because the text as typed is not a name of the entity. When several packs answer the same query, a corrected match ranks level with a full-text match in every pack, and below a code, name or acronym match. The more confident of two level matches comes first, and the result is `ambiguous` when their confidences are close.
 
 The result and the candidate set `is_spelling_correction=True` when the strongest evidence comes only from a correction. This applies at every tier: `"Untied Kingdm"` is two edits from "united kingdom" and is reported as `fts`. `min_tier` refuses all of these matches.
 
@@ -144,17 +144,25 @@ These aren't guarantees — the scorer weights multiple features — but the ord
 
 ## Decision
 
-After scoring, the decision policy applies two checks:
+After scoring, a match must pass three checks:
 
 1. **Threshold** — the top candidate's confidence must be at or above the per-pack threshold (~0.70 for bundled packs). Below this, the result is `no_match`, with the near-miss confidence attached so you can distinguish a genuine miss from a bad input.
 
 2. **Gap** — when two or more candidates score above the threshold, they must be separated by a minimum confidence gap for the top one to be declared the winner. If the gap is too small, the result is `ambiguous`.
 
+3. **Typed length** — a match that rests on a spelling correction needs enough typed text. One wrong letter needs at least five letters, and two need at least nine. Swapping two neighbouring letters counts as one, and a missing or extra accent as none. The length is the number of letters in the normalized text, including combining marks such as Hindi vowel signs, without spaces, digits or punctuation. Text that only lacks letters of the corrected name, or is the start of a name, is accepted at any length. `"Taiw"` and `"Swed"` are examples.
+
+A correction that fails the third check is never the answer, but it still competes. If it would have won, the result is `no_match` with the reason `weak_spelling_correction`, and it stays first in `result.candidates`. If it ties with an acceptable candidate, the result is `ambiguous` and lists the acceptable candidate first. This holds within a pack and across packs. An exact match in another pack still wins.
+
+The same checks apply to every pack, including custom data. `snap()` and `suggest()` do not apply the third one, and `parse(correct_spelling=True)` has stricter limits of its own.
+
+When no pack finds a match, the result comes from the pack with the most confident candidate, with that pack's reason. If no candidate has a confidence, a specific reason such as `filtered_by_constraint` comes before `no_candidates`.
+
 The three outcomes map directly to `result.status`:
 
 - `resolved` — one clear winner above threshold with sufficient gap
 - `ambiguous` — multiple candidates above threshold, gap too small
-- `no_match` — no candidate above threshold, or sentinel blocked
+- `no_match` — no candidate above threshold, a correction of text that is too short, or sentinel blocked
 
 ```python
 import resolvekit as rk
@@ -170,6 +178,11 @@ rk.resolve("Congo").is_ambiguous   # True
 
 # No match: unknown input
 rk.resolve("zzznotacountry").status  # no_match
+
+# No match: two wrong letters in eight
+result = rk.resolve("Belatrsu")
+result.reasons                     # (ReasonCode.WEAK_SPELLING_CORRECTION,)
+result.candidates[0].entity_id     # country/BLR
 ```
 
 ## Prominence-based tiebreaking

@@ -24,7 +24,7 @@ from resolvekit.core.engine.suggest_rank import SuggestCandidate
 from resolvekit.core.engine.tier_utils import (
     EXACT_TIERS,
     build_candidate_summary,
-    derive_candidate_match_tier,
+    candidate_reported_tier,
     is_spelling_correction,
     match_strength,
     match_tier_rank,
@@ -69,13 +69,19 @@ MAX_RESULT_CANDIDATES: Final[int] = 10
 _LITERAL_TIERS: Final = EXACT_TIERS | {MatchTier.ACRONYM}
 
 
-def _strength(match: ResolutionResult | CandidateSummary) -> float:
-    return match_strength(match.match_tier, corrected=match.is_spelling_correction)
-
-
 def _is_exact(match: ResolutionResult | CandidateSummary) -> bool:
     """Whether the query as typed is a code or name of the match."""
     return match.match_tier in EXACT_TIERS and not match.is_spelling_correction
+
+
+def _is_rejected(result: ResolutionResult) -> bool:
+    """Whether the best match is a spelling correction of text that is too short."""
+    return ReasonCode.WEAK_SPELLING_CORRECTION in result.reasons
+
+
+def _matched_id(result: ResolutionResult) -> str | None:
+    """The entity that the pack matched, even if it rejected the match."""
+    return result.candidates[0].entity_id if _is_rejected(result) else result.entity_id
 
 
 def _is_literal(match: ResolutionResult | CandidateSummary) -> bool:
@@ -119,40 +125,6 @@ def _literal_matches(details: PipelineResult, *, ranked: bool) -> PipelineResult
         if _is_literal(build_candidate_summary(candidate))
     ]
     return PipelineResult(result=details.result, candidates=literal)
-
-
-def _ranked_pack_result(
-    runner: PipelineRunner,
-    query: Query,
-    context: ResolutionContext,
-    *,
-    pack_id: str,
-    allowed: frozenset[str] | None,
-    trace_sink: TraceSink,
-    deadline: float | None,
-) -> PipelineResult:
-    """Rank one pack, keeping to the public signature when a subclass overrides it."""
-    if type(runner).resolve_detailed is PipelineRunner.resolve_detailed:
-        return runner.resolve_detailed(
-            query,
-            context,
-            trace_sink=trace_sink,
-            deadline=deadline,
-            _ranked=True,
-            _allowed=allowed,
-        )
-    details = runner.resolve_detailed(
-        query, context, trace_sink=trace_sink, deadline=deadline
-    )
-    candidates = [
-        candidate
-        for candidate in details.candidates or ()
-        if allowed is None or candidate.entity_id in allowed
-    ]
-    for candidate in candidates:
-        if candidate._origin_pack_id is None:
-            candidate._set_origin_pack_id(pack_id)
-    return PipelineResult(result=details.result, candidates=candidates)
 
 
 class MultiPackRunner:
@@ -233,7 +205,6 @@ class MultiPackRunner:
                 feature_extractor=pack.feature_extractor,
                 scorer=pack.scorer,
                 decision_policy=pack.decision_policy,
-                config=pack.config,
                 budget=self._budget,
                 pack_id=pack_id,
                 candidate_ordering_key=ordering_fn if callable(ordering_fn) else None,
@@ -595,14 +566,13 @@ class MultiPackRunner:
                         allowed = frozenset(store.entity_types_by_id(ids))
                         if not allowed:
                             continue
-                    run_result = _ranked_pack_result(
-                        runner,
+                    run_result = runner.resolve_detailed(
                         pack_query,
                         context,
-                        pack_id=pack_id,
-                        allowed=allowed,
                         trace_sink=trace,
                         deadline=deadline,
+                        _ranked=True,
+                        _allowed=allowed,
                     )
                 else:
                     run_result = runner.resolve_detailed(
@@ -1002,6 +972,9 @@ class MultiPackRunner:
     ) -> tuple[ResolutionResult, str | None]:
         """Merge results when multiple packs succeeded.
 
+        A pack that rejected a weak correction still competes, so its rejection
+        does not make another pack's entity the match.
+
         Args:
             successful_results: Results from packs that didn't error
 
@@ -1011,7 +984,7 @@ class MultiPackRunner:
         contenders = [
             (pack_id, result)
             for pack_id, result in successful_results.items()
-            if result.status in (ResolutionStatus.RESOLVED, ResolutionStatus.AMBIGUOUS)
+            if result.is_resolved or result.is_ambiguous or _is_rejected(result)
         ]
         code_packs = [
             pack_id
@@ -1025,8 +998,15 @@ class MultiPackRunner:
                 if pack_id in code_packs or _may_reuse_code(result)
             ]
         if not contenders:
-            pack_id = min(code_packs or successful_results)
-            return successful_results[pack_id], pack_id
+            pack_id, result = min(
+                (
+                    (pack_id, result)
+                    for pack_id, result in successful_results.items()
+                    if not code_packs or pack_id in code_packs
+                ),
+                key=self._near_miss_sort_key,
+            )
+            return result, pack_id
 
         yielding = [
             item
@@ -1079,34 +1059,34 @@ class MultiPackRunner:
         name or acronym: "IRENA" is the agency before it is a town.
 
         "Russia" names the country before the agency reported as "Russia". When
-        the other pack corrected the spelling first, the corrected text must name
-        the match too: "Thailande" does, and "DANIDA" read as Denmark does not.
+        the text is no exact name of the other entity, the text that found it must
+        name the match too: "Thailande" does, and "DANIDA" read as Denmark does
+        not.
         """
         pack_id, result = item
         if (
             result._place_in_capitals
             and other is not result
             and result.match_tier is MatchTier.EXACT_NAME
-            and not result.is_spelling_correction
         ):
             matches = (*result.candidates, *result._unlisted_exact)
             return _is_literal(other) and self._may_yield(pack_id, matches)
-        if (
-            result._named_after is None
-            or other.entity_id != result._named_after
-            or other.match_tier not in EXACT_TIERS
-        ):
+        other_id = _matched_id(other)
+        if result._named_after is None or other_id != result._named_after:
             return False
-        if not self._may_yield(pack_id, result.candidates):
-            return False
-        if not other.is_spelling_correction:
+        named = [
+            s for s in result.candidates if _is_exact(s) or s.is_spelling_correction
+        ]
+        if any(self._has_user_alias_hit(pack_id, s) for s in named):
+            return False  # The caller gave the agency this name on purpose.
+        if _is_exact(other):
             return True
-        owners = {s.entity_id for s in result.candidates if _is_exact(s)}
+        owners = {s.entity_id for s in named}
         store = self._stores[pack_id]
         return any(
             not owners.isdisjoint(store.lookup_name_exact(evidence.matched_value))
             for summary in other.candidates
-            if summary.entity_id == other.entity_id
+            if summary.entity_id == other_id
             for evidence in summary.top_evidence
             if evidence.matched_value is not None
         )
@@ -1174,19 +1154,19 @@ class MultiPackRunner:
             # Negative when the other pack is the more confident one.
             gap = other_neg_confidence - neg_confidence
             both_exact = _is_exact(result) and _is_exact(other)
-            if result.is_resolved and other.is_ambiguous:
+            if not result.is_ambiguous and other.is_ambiguous:
                 # Only an ambiguity at least as strong can unsettle a match.
                 competes = gap <= 0
             elif tier == other_tier:
                 competes = gap < CROSS_PACK_AMBIGUITY_GAP
-            elif result.is_ambiguous and other.is_resolved:
+            elif result.is_ambiguous and not other.is_ambiguous:
                 competes = both_exact or gap < 0
             else:
                 # Weaker resolved hits lose to stronger ones.
                 competes = both_exact and other.is_ambiguous and gap <= 0
             if competes:
                 competing.append(item)
-        if len(competing) == 1:
+        if len(competing) == 1 or all(_is_rejected(r) for _, r in competing):
             return result, pack_id
         return self._build_ambiguous_result(competing, context), None
 
@@ -1235,10 +1215,25 @@ class MultiPackRunner:
                 default=0.0,
             )
         return (
-            -_strength(result),
+            -match_strength(result.match_tier, corrected=result.is_spelling_correction),
             -self._normalize_confidence(pack_id, confidence or 0.0),
             pack_id,
         )
+
+    def _near_miss_sort_key(
+        self, item: tuple[str, ResolutionResult]
+    ) -> tuple[float, bool, bool, float, str]:
+        """Order the unmatched result with the most confident candidate first.
+
+        Without a confidence, a specific reason comes before the candidates, which
+        are only spelling suggestions.
+        """
+        pack_id, result = item
+        strength, neg_confidence, _ = self._result_sort_key(item)
+        generic = (
+            result.confidence is None and ReasonCode.NO_CANDIDATES in result.reasons
+        )
+        return (neg_confidence, generic, not result.candidates, strength, pack_id)
 
     def _candidate_sort_key(
         self, item: tuple[str, Candidate], *, yields: bool
@@ -1248,7 +1243,7 @@ class MultiPackRunner:
         *yields* says that names in this pack give way, as in ``_yields_to``.
         """
         pack_id, candidate = item
-        tier = derive_candidate_match_tier(candidate)
+        tier = candidate_reported_tier(candidate)
         strength = match_strength(tier, corrected=is_spelling_correction(candidate))
         if yields and tier is MatchTier.EXACT_NAME:
             strength = min(strength, _YIELDING_STRENGTH)
@@ -1266,7 +1261,8 @@ class MultiPackRunner:
         """Build ambiguous result by interleaving candidates from multiple packs.
 
         Packs take turns in order of match strength. Exact matches come first,
-        so weaker hits cannot push out an entity that owns the name. Up to
+        so weaker hits cannot push out an entity that owns the name. A pack that
+        rejected a weak correction comes last. Up to
         MAX_CANDIDATES_PER_PACK candidates from each pack fill what is left.
 
         Args:
@@ -1275,7 +1271,10 @@ class MultiPackRunner:
         Returns:
             AMBIGUOUS result with interleaved candidates
         """
-        sorted_results = sorted(resolved_results, key=self._result_sort_key)
+        sorted_results = sorted(
+            resolved_results,
+            key=lambda item: (_is_rejected(item[1]), *self._result_sort_key(item)),
+        )
 
         # Interleave candidates round-robin style
         interleaved = list(
@@ -1309,6 +1308,9 @@ class MultiPackRunner:
             is_spelling_correction=strongest.is_spelling_correction,
             reasons=reasons,
             refinement_hints=tuple(hints),
+        )
+        merged._rejected_ids = frozenset().union(
+            *(result._rejected_ids for _, result in sorted_results)
         )
         listed = {(item.pack_id, item.entity_id) for item in interleaved}
         merged._unlisted_exact = tuple(

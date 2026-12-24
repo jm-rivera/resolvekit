@@ -14,7 +14,6 @@ def evidence_from_code_hits(
     source_name: str,
     matched_value: str,
     budget: int,
-    match_tier: MatchTier | None = None,
     *,
     context: GenerationContext | None = None,
 ) -> list[CandidateEvidence]:
@@ -25,8 +24,6 @@ def evidence_from_code_hits(
         source_name: Name of the calling source
         matched_value: Display value for the match (typically raw user input)
         budget: Max candidates to return
-        match_tier: Tier to stamp on each evidence record (stamped from the
-            source's reason_code at the call site).
     """
     if context is None:
         hits = hits[:budget]
@@ -43,7 +40,7 @@ def evidence_from_code_hits(
             rank=i + 1,
             matched_field=f"code.{system}",
             matched_value=matched_value,
-            match_tier=match_tier,
+            match_tier=MatchTier.EXACT_CODE,
         )
         for i, (eid, system) in enumerate(hits)
     ]

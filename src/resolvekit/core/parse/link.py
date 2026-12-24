@@ -176,6 +176,11 @@ def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-
     ):
         return _dropped("code_case_mismatch")
 
+    # "found" is the ordinary word; "Found" is how the agency's name is stored.
+    # The code channel above already decides short codes.
+    if hit.ordinary_word and not hit.code_shaped:
+        return _dropped("deny_list")
+
     if entity_types is None:
         entity_types = _entity_types_from_ids(hit.entity_ids, backend, hit.pack_id)
     ctx = _intern_context(

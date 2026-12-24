@@ -17,6 +17,7 @@ from resolvekit.core.explain import NullTraceSink
 from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
+    MatchTier,
 )
 from tests.conftest import MockEntityStore
 
@@ -28,12 +29,11 @@ from tests.conftest import MockEntityStore
 class _MinimalSource(CandidateSource):
     """Minimal concrete subclass that does not override warm()."""
 
+    tier = MatchTier.FTS
+
     @property
     def name(self) -> str:
         return "minimal"
-
-    def supports(self, domain_pack_id: str) -> bool:
-        return True
 
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         return []

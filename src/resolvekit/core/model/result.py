@@ -125,6 +125,8 @@ class ReasonCode(StrEnum):
     NO_CANDIDATES = "no_candidates"
     FILTERED_BY_CONSTRAINT = "filtered_by_constraint"
     BELOW_CONFIDENCE_THRESHOLD = "below_confidence_threshold"
+    # The best match corrects more letters than a text of this length allows.
+    WEAK_SPELLING_CORRECTION = "weak_spelling_correction"
     # The best match was weaker than the caller's ``min_tier``.
     BELOW_MIN_TIER = "below_min_tier"
 
@@ -196,9 +198,8 @@ class CandidateSummary(BaseModel):
         parent_country: ISO alpha-2 code of the country the entity belongs to.
             Only populated for AMBIGUOUS results and ``diagnostics.search`` hits.
         is_spelling_correction: True when the entity was found only after
-            correcting the query's spelling or, for places, its missing accents.
-            ``match_tier`` can still be ``exact_name`` or ``fts``, because the
-            corrected text equals one of its names.
+            correcting the query's spelling or adding its missing accents.
+            ``match_tier`` is then ``fuzzy``.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -248,8 +249,8 @@ class ResolutionResult(BaseModel):
         confidence: Calibrated confidence (only if RESOLVED)
         candidates: Top-k candidate summaries (bounded)
         reasons: Reason codes explaining the result
-        is_spelling_correction: True when the match in ``match_tier`` was reached
-            only after correcting the query's spelling
+        is_spelling_correction: True when the match was reached only after
+            correcting the query's spelling. ``match_tier`` is then ``fuzzy``.
         trace: Detailed trace (only if requested)
     """
 
@@ -302,6 +303,10 @@ class ResolutionResult(BaseModel):
     # Entity this pack's match is named after, such as the country an agency
     # reports for. The match yields when another pack resolves the query to it.
     _named_after: str | None = PrivateAttr(default=None)
+
+    # Candidates that are spelling corrections of text that is too short. They
+    # compete, but no tie-break may pick one.
+    _rejected_ids: frozenset[str] = PrivateAttr(default=frozenset())
 
     # True when the query is in capitals and this pack read it as the name of a
     # place. The match yields when another pack has the text as a name or acronym.

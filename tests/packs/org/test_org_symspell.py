@@ -11,8 +11,6 @@ class TestOrgSymSpellSource:
 
         source = OrgSymSpellSource(dictionary_path=None)
         assert source.name == "org_symspell"
-        assert source.supports("org") is True
-        assert source.supports("geo") is False
 
     def test_corrects_typo_in_org_name(self, tmp_path):
         pytest.importorskip("symspellpy")
@@ -66,6 +64,7 @@ class TestOrgSymSpellSource:
         assert len(evidence) >= 1
         assert evidence[0].source_name == "org_symspell"
         assert evidence[0].matched_field == "symspell_correction"
+        assert evidence[0].signals == {"symspell_edit_distance": 1.0}
 
     def test_respects_edit_distance_limit(self, tmp_path):
         pytest.importorskip("symspellpy")

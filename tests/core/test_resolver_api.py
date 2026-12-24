@@ -36,12 +36,11 @@ _DEFAULT_POLICY = ThresholdDecisionPolicy(
 class MockCodeSource(CandidateSource):
     """Mock source that returns evidence when normalized text is 'us'."""
 
+    tier = MatchTier.EXACT_CODE
+
     @property
     def name(self) -> str:
         return "mock_exact_code"
-
-    def supports(self, domain_pack_id: str) -> bool:
-        return True
 
     def generate(self, ctx: GenerationContext):
         if ctx.text_norm == "us":
@@ -53,6 +52,7 @@ class MockCodeSource(CandidateSource):
                     rank=1,
                     matched_field="code.iso2",
                     matched_value="US",
+                    match_tier=self.tier,
                 )
             ]
         return []
@@ -61,12 +61,11 @@ class MockCodeSource(CandidateSource):
 class MockAmbiguousSource(CandidateSource):
     """Mock source that returns two close candidates for ambiguity tests."""
 
+    tier = MatchTier.FTS
+
     @property
     def name(self) -> str:
         return "mock_fts"
-
-    def supports(self, domain_pack_id: str) -> bool:
-        return True
 
     def generate(self, ctx: GenerationContext):
         if ctx.text_norm != "paris":
@@ -79,6 +78,7 @@ class MockAmbiguousSource(CandidateSource):
                 rank=1,
                 matched_field="fts",
                 matched_value="Paris",
+                match_tier=self.tier,
             ),
             CandidateEvidence(
                 entity_id="city/Paris_TX",
@@ -87,6 +87,7 @@ class MockAmbiguousSource(CandidateSource):
                 rank=2,
                 matched_field="fts",
                 matched_value="Paris",
+                match_tier=self.tier,
             ),
         ]
 
@@ -94,12 +95,11 @@ class MockAmbiguousSource(CandidateSource):
 class MockLowConfidenceFTSSource(CandidateSource):
     """Mock source that returns a near-miss candidate below threshold."""
 
+    tier = MatchTier.FTS
+
     @property
     def name(self) -> str:
         return "mock_fts"
-
-    def supports(self, domain_pack_id: str) -> bool:
-        return True
 
     def generate(self, ctx: GenerationContext):
         if ctx.text_norm != "springfeld":
@@ -112,6 +112,7 @@ class MockLowConfidenceFTSSource(CandidateSource):
                 rank=1,
                 matched_field="fts",
                 matched_value="springfield",
+                match_tier=self.tier,
             )
         ]
 

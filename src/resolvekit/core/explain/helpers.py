@@ -25,7 +25,6 @@ def emit_decision(
     status: ResolutionStatus,
     *,
     reason: ReasonCode | None = None,
-    trigger: str | None = None,
 ) -> None:
     """Emit the status and any branch-specific decision metadata."""
     if not trace_enabled(trace):
@@ -33,8 +32,6 @@ def emit_decision(
     data = {"status": status.value}
     if reason is not None:
         data["reason"] = reason.value
-    if trigger is not None:
-        data["trigger"] = trigger
     trace.emit(TraceEvent(event_type=EventType.DECIDED, data=data))
 
 

@@ -13,6 +13,7 @@ from resolvekit.core.engine.runner import PipelineRunner
 from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
+    MatchTier,
     ReasonCode,
     RefinementHint,
     ResolutionContext,
@@ -54,6 +55,8 @@ class _SpellingSuggestion:
 class _MockSpellSource(CandidateSource):
     """A source that returns no retrieval candidates but exposes spelling_suggestions."""
 
+    tier = MatchTier.FUZZY
+
     def __init__(self, name: str, suggestions: list[_SpellingSuggestion]) -> None:
         self._name = name
         self._suggestions = suggestions
@@ -62,13 +65,6 @@ class _MockSpellSource(CandidateSource):
     @property
     def name(self) -> str:
         return self._name
-
-    def supports(self, domain_pack_id: str) -> bool:
-        return True
-
-    @property
-    def reason_code(self) -> ReasonCode:
-        return ReasonCode.FUZZY_MATCH
 
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         return []
@@ -179,7 +175,7 @@ class TestDidYouMeanCandidatePopulation:
         assert candidates[0].entity_id == "country/USA"
 
     def test_finalize_result_populates_candidates_on_did_you_mean(self) -> None:
-        """_finalize_result patches result.candidates when DID_YOU_MEAN fires."""
+        """finalize_result patches result.candidates when DID_YOU_MEAN fires."""
         store = MockEntityStore(
             entities={"country/USA": _make_entity("country/USA", "United States")},
             names={"united states": ["country/USA"]},
@@ -194,7 +190,7 @@ class TestDidYouMeanCandidatePopulation:
             ),
         )
 
-        finalized = runner._finalize_result(
+        finalized = runner._enricher.finalize_result(
             result=_stub_no_match(),
             final_candidates=None,
             context=ResolutionContext(),

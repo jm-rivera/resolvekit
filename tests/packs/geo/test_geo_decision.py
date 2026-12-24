@@ -276,7 +276,10 @@ def test_unrated_local_alias_cannot_displace_canonical_name():
         == "geo/2"
     )
     old_code = CandidateEvidence(
-        entity_id=alias.entity_id, source_name="custom_exact_code", raw_score=1
+        entity_id=alias.entity_id,
+        source_name="custom_exact_code",
+        raw_score=1,
+        match_tier=MatchTier.EXACT_CODE,
     )
     coded = alias.model_copy(update={"sources": [*alias.sources, old_code]})
     assert (

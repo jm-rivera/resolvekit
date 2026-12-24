@@ -9,8 +9,6 @@ class TestOrgExactNameSource:
 
         source = OrgExactNameSource()
         assert source.name == "org_exact_name"
-        assert source.supports("org") is True
-        assert source.supports("geo") is False
 
     def test_finds_by_canonical_name(self):
         from resolvekit.core.explain import NullTraceSink

@@ -44,6 +44,7 @@ class CandidateEvidence(BaseModel):
         matched_field: Which field matched (e.g., "code.iso2", "name.canonical")
         matched_value: The value that matched (for trace; not always returned to user)
         signals: Component signals for feature extraction (e.g., fuzzy_edit_sim)
+        match_tier: Kind of match this evidence is, usually the source's ``tier``
     """
 
     model_config = ConfigDict(frozen=True)
@@ -55,14 +56,7 @@ class CandidateEvidence(BaseModel):
     matched_field: str | None = Field(default=None)
     matched_value: str | None = Field(default=None)
     signals: dict[str, float] = Field(default_factory=dict)
-    match_tier: MatchTier | None = Field(
-        default=None,
-        description=(
-            "Authoritative tier of THIS evidence; stamped from the source's reason_code"
-            " at emission — set explicitly only for synthetic evidence whose source"
-            " isn't a registered CandidateSource."
-        ),
-    )
+    match_tier: MatchTier
 
 
 class RetrievalSummary(BaseModel):

@@ -5,12 +5,12 @@ from collections.abc import Sequence
 from rapidfuzz.distance import OSA
 
 from resolvekit.core.engine import CandidateSource
+from resolvekit.core.engine.tier_utils import SPELLING_EDITS_SIGNAL
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
     MatchTier,
-    ReasonCode,
 )
 
 
@@ -22,16 +22,11 @@ class CustomExactNameSource(CandidateSource):
     since custom packs have no type specificity).
     """
 
+    tier = MatchTier.EXACT_NAME
+
     @property
     def name(self) -> str:
         return "custom_exact_name"
-
-    @property
-    def reason_code(self) -> ReasonCode:
-        return ReasonCode.EXACT_NAME_MATCH
-
-    def supports(self, domain_pack_id: str) -> bool:
-        return domain_pack_id == "custom"
 
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         return evidence_for_names(ctx, [ctx.text_norm], source_name=self.name)
@@ -76,7 +71,7 @@ def evidence_for_names(
                 rank=rank,
                 matched_field=matched_field,
                 matched_value=name,
-                signals={"symspell_edit_distance": float(distance)} if distance else {},
+                signals={SPELLING_EDITS_SIGNAL: float(distance)} if distance else {},
                 match_tier=MatchTier.EXACT_NAME,
             )
         )

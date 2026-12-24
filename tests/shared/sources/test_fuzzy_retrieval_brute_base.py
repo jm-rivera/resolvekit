@@ -107,7 +107,7 @@ def _make_ctx(query: str, store: EntityStore) -> GenerationContext:
 
 
 def _make_source(**kwargs) -> FuzzyRetrievalBruteSource:
-    defaults = {"name": "test_fuzzy_retrieval", "domain": "custom"}
+    defaults = {"name": "test_fuzzy_retrieval"}
     defaults.update(kwargs)
     return FuzzyRetrievalBruteSource(**defaults)
 

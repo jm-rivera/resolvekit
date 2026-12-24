@@ -30,6 +30,12 @@ FUZZY_LENGTH_PENALTY_FLOOR = 4
 # in raw-score space, giving the calibrator a sharper signal.
 FUZZY_SYMSPELL_QUALITY_THRESHOLD = 0.7
 FUZZY_SYMSPELL_QUALITY_ANCHOR = 0.75
+# A spelling correction scores by similarity to the corrected text. Every wrong
+# letter after the first cuts the bonus to this share, as the factor above does for
+# two. Adding two missing letters to a query of up to six ("beli", "belize") is exempt.
+CORRECTION_DECAY = 0.8
+# The most a correction can score falls by this much with every wrong letter.
+CORRECTION_CAP_STEP = 0.01
 FTS_BASE = 0.4
 FTS_BONUS = 0.4
 FALLBACK_SCORE = 0.3
@@ -95,6 +101,10 @@ class GeoScorer(PackScorer):
             # exempt.
             if self._is_acronym_admin_mismatch(features):
                 score = FALLBACK_SCORE
+        elif features.correction_edits is not None:
+            score = self._correction_score(features, features.correction_edits)
+            if self._is_acronym_admin_mismatch(features):
+                score = FALLBACK_SCORE
         # Tier 2: Fuzzy matches (with query-length penalty)
         elif features.fuzzy_edit_sim is not None:
             length_factor = self._fuzzy_length_factor(
@@ -146,7 +156,8 @@ class GeoScorer(PackScorer):
         organization=0.80) always pass.  City (0.70) and admin1-5 (0.65-0.25)
         never do ("NASA" -> exact_name geo.admin4 "Nasa").  Region/world_region
         (0.75) is allowed on an exact name/code hit (a world-region acronym like
-        MENA is a real target) but suppressed on a fuzzy match ("FIFA" -> fuzzy
+        MENA is a real target), and on a name with one wrong letter that has five
+        letters or more, but suppressed on a fuzzy match ("FIFA" -> fuzzy
         geo.region IFAD).  ``query_is_upper`` is unset when the query is the name
         of a place ("DENVER"), so every candidate passes.
         """
@@ -160,7 +171,27 @@ class GeoScorer(PackScorer):
         if rank < ACRONYM_REGION_RANK:
             return True
         # region tier: legitimate only when matched exactly, not fuzzily.
-        return not (features.exact_name_hit or features.exact_code_hit)
+        return not (
+            features.exact_name_hit
+            or features.exact_code_hit
+            or features.corrected_name_hit
+        )
+
+    def _correction_score(self, features: GeoFeaturesV1, edits: int) -> float:
+        """Score a spelling correction, always below an exact name.
+
+        The similarity bonus and the cap both fall with every wrong letter.
+        """
+        similarity = features.correction_sim or 0.0
+        bonus = similarity * (
+            FUZZY_EDIT_SIM_BONUS
+            * self._fuzzy_length_factor(features.query_len, similarity)
+            + FUZZY_TOKEN_SIM_BONUS
+        )
+        if not (edits == 2 and features.completes_short_text):
+            bonus *= CORRECTION_DECAY ** (edits - 1)
+        cap = EXACT_NAME_SCORE - CORRECTION_CAP_STEP * edits
+        return self._apply_constraint_penalties(features, min(FUZZY_BASE + bonus, cap))
 
     def _fuzzy_length_factor(self, query_len: int, fuzzy_edit_sim: float) -> float:
         # Trust strong fuzzy matches regardless of length: country names like

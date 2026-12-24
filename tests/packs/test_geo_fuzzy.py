@@ -5,13 +5,12 @@ class TestGeoFuzzySource:
     """Tests for GeoFuzzySource."""
 
     def test_source_properties(self):
+        from resolvekit.extensions import SourcePhase
         from resolvekit.packs.geo.sources.fuzzy import GeoFuzzySource
 
         source = GeoFuzzySource()
         assert source.name == "geo_fuzzy"
-        assert source.supports("geo") is True
-        assert source.supports("org") is False
-        assert source.requires_existing_candidates is True
+        assert source.phase is SourcePhase.RERANK
 
     def test_reranks_candidates_with_fuzzy_scores(self):
         from resolvekit.core.explain import NullTraceSink
@@ -20,6 +19,7 @@ class TestGeoFuzzySource:
             CandidateEvidence,
             EntityRecord,
             GenerationContext,
+            MatchTier,
             NormalizedText,
             Query,
             ResolutionContext,
@@ -70,7 +70,10 @@ class TestGeoFuzzySource:
                 entity_id="country/USA",
                 sources=[
                     CandidateEvidence(
-                        entity_id="country/USA", source_name="fts", raw_score=0.6
+                        entity_id="country/USA",
+                        source_name="fts",
+                        raw_score=0.6,
+                        match_tier=MatchTier.FTS,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="fts"),
@@ -145,6 +148,7 @@ class TestGeoFuzzySource:
             CandidateEvidence,
             EntityRecord,
             GenerationContext,
+            MatchTier,
             NormalizedText,
             Query,
             ResolutionContext,
@@ -202,7 +206,10 @@ class TestGeoFuzzySource:
                 entity_id="country/USA",
                 sources=[
                     CandidateEvidence(
-                        entity_id="country/USA", source_name="fts", raw_score=0.5
+                        entity_id="country/USA",
+                        source_name="fts",
+                        raw_score=0.5,
+                        match_tier=MatchTier.FTS,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="fts"),
@@ -212,7 +219,10 @@ class TestGeoFuzzySource:
                 entity_id="country/GBR",
                 sources=[
                     CandidateEvidence(
-                        entity_id="country/GBR", source_name="fts", raw_score=0.5
+                        entity_id="country/GBR",
+                        source_name="fts",
+                        raw_score=0.5,
+                        match_tier=MatchTier.FTS,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="fts"),
@@ -244,6 +254,7 @@ class TestGeoFuzzySource:
             CandidateEvidence,
             EntityRecord,
             GenerationContext,
+            MatchTier,
             NameRecord,
             NormalizedText,
             Query,
@@ -299,7 +310,10 @@ class TestGeoFuzzySource:
                 entity_id="country/USA",
                 sources=[
                     CandidateEvidence(
-                        entity_id="country/USA", source_name="fts", raw_score=0.5
+                        entity_id="country/USA",
+                        source_name="fts",
+                        raw_score=0.5,
+                        match_tier=MatchTier.FTS,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="fts"),

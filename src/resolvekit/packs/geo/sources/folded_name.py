@@ -2,10 +2,12 @@
 
 import threading
 import time
+from collections.abc import Mapping, Sequence
 from typing import override
 from weakref import WeakKeyDictionary
 
 from resolvekit.core.engine import CandidateSource
+from resolvekit.core.engine.tier_utils import SPELLING_EDITS_SIGNAL
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import CandidateEvidence, GenerationContext, MatchTier
 from resolvekit.core.store import EntityStore
@@ -55,6 +57,7 @@ class GeoFoldedNameSource(CandidateSource):
         typos: Typo correction over an index that holds the country names.
     """
 
+    tier = MatchTier.EXACT_NAME
     _links_detected_names = True
 
     def __init__(self, *, typos: CandidateSource | None = None) -> None:
@@ -74,8 +77,12 @@ class GeoFoldedNameSource(CandidateSource):
         return FOLDED_NAME_SOURCE
 
     @override
-    def supports(self, domain_pack_id: str) -> bool:
-        return domain_pack_id == "geo"
+    def should_stop(self, found: Mapping[str, Sequence[CandidateEvidence]]) -> bool:
+        """Stop on any hit: a name that only lacks accents beats other corrections.
+
+        The source itself adds the one exception, a country one edit away.
+        """
+        return True
 
     @override
     def _warm_from(self, store: EntityStore) -> None:
@@ -104,7 +111,7 @@ class GeoFoldedNameSource(CandidateSource):
             item
             for item in self._typos.generate(ctx)
             if item.match_tier is MatchTier.EXACT_NAME
-            and item.signals.get("symspell_edit_distance") == 1
+            and item.signals.get(SPELLING_EDITS_SIGNAL) == 1
         ]
         types = ctx.store.entity_types_by_id({item.entity_id for item in near})
         return [item for item in near if types.get(item.entity_id) == _COUNTRY]

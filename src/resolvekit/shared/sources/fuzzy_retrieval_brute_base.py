@@ -7,9 +7,9 @@ mechanism the ``suggest()`` path already uses.  Unlike the SymSpell-backed
 directly over whatever names are in the store, making it suitable for
 programmatically-built packs (``Resolver.from_records``, ``domain="custom"``).
 
-The engine's fuzzy-skip guard (``should_skip_source``) bypasses this source
-when a confident exact-name match is already present, so the always-on
-registration is free on clean canonical-name queries.
+``should_skip()`` leaves this source out when exactly one entity already has the
+query as its name, so the always-on registration is free on clean canonical-name
+queries.
 
 Short-input guard
 -----------------
@@ -24,7 +24,10 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from typing import Any
+from collections.abc import Mapping, Sequence
+from typing import Any, override
+
+from rapidfuzz.distance import OSA
 
 from resolvekit.core._retrieval_health import record_retrieval_failure
 from resolvekit.core.engine import CandidateSource
@@ -33,13 +36,17 @@ from resolvekit.core.engine.suggest_rank import (
     collect_fuzzy_names,
     fuzzy_candidates,
 )
+from resolvekit.core.engine.tier_utils import (
+    SPELLING_EDITS_SIGNAL,
+    one_entity_named,
+)
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
     MatchTier,
-    ReasonCode,
 )
+from resolvekit.core.util.normalization import without_accents
 
 logger = logging.getLogger(__name__)
 
@@ -131,6 +138,33 @@ def _short_input_blocked(query_norm: str) -> bool:
     return _is_punctuation_noise(query_norm)
 
 
+def _wrong_letters(text: str, name: str) -> int:
+    """Return how many letters of *text* must change for it to mean *name*.
+
+    *text* may be the whole name, some of its words, or the name among other
+    words. The count is for the reading that needs the fewest changes, and is zero
+    when every word is spelt as in the name. A missing or extra accent does not
+    add to the count, but it is one when nothing else is wrong, so that the match
+    is still marked as a correction.
+    """
+    edits = _fewest_edits(without_accents(text), without_accents(name))
+    return edits or min(_fewest_edits(text, name), 1)
+
+
+def _fewest_edits(text: str, name: str) -> int:
+    typed, named = text.split(), name.split()
+    return min(
+        OSA.distance(text, name),
+        _edits_to_words(typed, named),
+        _edits_to_words(named, typed),
+    )
+
+
+def _edits_to_words(words: list[str], targets: list[str]) -> int:
+    """Return the edits that turn each of *words* into the closest of *targets*."""
+    return sum(min(OSA.distance(word, target) for target in targets) for word in words)
+
+
 # ---------------------------------------------------------------------------
 # Source
 # ---------------------------------------------------------------------------
@@ -143,12 +177,7 @@ class FuzzyRetrievalBruteSource(CandidateSource):
     ``generate()`` call (``warm()`` cannot pre-build it because
     ``CandidateSource.warm()`` receives no store reference), then runs
     ``fuzzy_candidates`` over it on every query that is not short-circuited by
-    the short-input guard or the engine's skip logic.
-
-    ``tier = MatchTier.FUZZY`` is declared as a **class attribute** so that
-    ``should_skip_source`` (``core/engine/_stages.py``) can read it before
-    ``generate()`` is called — this is the mechanism that makes the always-on
-    registration free on exact-name queries.
+    the short-input guard or ``should_skip()``.
 
     The name list is keyed by the fixed ``entity_type_prefixes`` passed at
     construction time.  For a custom pack (``entity_type_prefixes=None``) there
@@ -163,8 +192,6 @@ class FuzzyRetrievalBruteSource(CandidateSource):
     -----------------------
     name : str
         Unique name for this source (e.g. ``"custom_fuzzy_retrieval"``).
-    domain : str
-        Domain pack ID this source supports (e.g. ``"custom"``).
     min_query_length : int
         Minimum normalized query length to process.  Shorter queries return
         ``[]`` immediately.  Default 3.
@@ -179,21 +206,18 @@ class FuzzyRetrievalBruteSource(CandidateSource):
         prefixes are included in the name list.  ``None`` = all types.
     """
 
-    # Class-level declaration — read by should_skip_source BEFORE generate() runs.
-    tier: MatchTier = MatchTier.FUZZY  # type: ignore[assignment]
+    tier = MatchTier.FUZZY
 
     def __init__(
         self,
         *,
         name: str,
-        domain: str,
         min_query_length: int = 3,
         max_names: int = FUZZY_AUTO_MAX_NAMES,
         top_k: int = 25,
         entity_type_prefixes: frozenset[str] | None = None,
     ) -> None:
         self._name = name
-        self._domain = domain
         self._min_query_length = min_query_length
         self._max_names = max_names
         self._top_k = top_k
@@ -216,16 +240,9 @@ class FuzzyRetrievalBruteSource(CandidateSource):
     def name(self) -> str:
         return self._name
 
-    @property
-    def reason_code(self) -> ReasonCode:
-        return ReasonCode.FUZZY_MATCH
-
-    def supports(self, domain_pack_id: str) -> bool:
-        return domain_pack_id == self._domain
-
-    @property
-    def requires_existing_candidates(self) -> bool:
-        return False
+    @override
+    def should_skip(self, found: Mapping[str, Sequence[CandidateEvidence]]) -> bool:
+        return one_entity_named(found)
 
     # ------------------------------------------------------------------
     # Cache build (thread-safe)
@@ -392,7 +409,7 @@ class FuzzyRetrievalBruteSource(CandidateSource):
                 ):
                     best[eid] = cand
 
-        # 7. Map to CandidateEvidence, stamping match_tier=FUZZY explicitly.
+        # 7. Map to CandidateEvidence.
         evidence: list[CandidateEvidence] = []
         for rank, cand in enumerate(best.values(), start=1):
             evidence.append(
@@ -403,7 +420,12 @@ class FuzzyRetrievalBruteSource(CandidateSource):
                     rank=rank,
                     matched_field="fuzzy_retrieval",
                     matched_value=cand.matched_value,
-                    match_tier=MatchTier.FUZZY,
+                    signals={
+                        SPELLING_EDITS_SIGNAL: float(
+                            _wrong_letters(query_norm, cand.matched_value_norm)
+                        )
+                    },
+                    match_tier=self.tier,
                 )
             )
 

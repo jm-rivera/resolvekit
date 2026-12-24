@@ -8,12 +8,11 @@ import time
 from dataclasses import dataclass
 
 from resolvekit.core.engine import CandidateSource
-from resolvekit.core.engine.tier_utils import REASON_TO_MATCH_TIER
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
-    ReasonCode,
+    MatchTier,
 )
 
 _EDGE_PUNCTUATION = re.compile(r"^[\W_]+|[\W_]+$")
@@ -125,15 +124,15 @@ class FTSSource(CandidateSource):
 
     Configurable parameters:
     - name: Source name for tracing
-    - domain: Domain pack ID this source supports
     - min_query_length: Minimum query length to search (skip codes)
     - score_tiers: BM25 score normalization configuration
     """
 
+    tier = MatchTier.FTS
+
     def __init__(
         self,
         name: str,
-        domain: str,
         min_query_length: int = 2,
         score_tiers: BM25ScoreTiers | None = None,
     ):
@@ -141,25 +140,16 @@ class FTSSource(CandidateSource):
 
         Args:
             name: Unique name for this source (e.g., "org_fts", "geo_fts")
-            domain: Domain pack ID this source supports (e.g., "org", "geo")
             min_query_length: Minimum query length to process (default: 2)
             score_tiers: Score tier configuration (default: standard tiers)
         """
         self._name = name
-        self._domain = domain
         self._min_query_length = min_query_length
         self._score_tiers = score_tiers or BM25ScoreTiers()
 
     @property
     def name(self) -> str:
         return self._name
-
-    @property
-    def reason_code(self) -> ReasonCode:
-        return ReasonCode.FTS_MATCH
-
-    def supports(self, domain_pack_id: str) -> bool:
-        return domain_pack_id == self._domain
 
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         """Generate FTS candidates for the query.
@@ -179,7 +169,6 @@ class FTSSource(CandidateSource):
 
         results = self._retrieve(ctx, text_norm)
 
-        _tier = REASON_TO_MATCH_TIER.get(self.reason_code)
         evidence: list[CandidateEvidence] = []
         for entity_id, bm25_score, rank in results:
             normalized_score = self._score_tiers.score_for_rank(rank)
@@ -193,7 +182,7 @@ class FTSSource(CandidateSource):
                     matched_field="fts",
                     matched_value=text_norm,
                     signals={"bm25_raw": bm25_score},
-                    match_tier=_tier,
+                    match_tier=self.tier,
                 )
             )
 

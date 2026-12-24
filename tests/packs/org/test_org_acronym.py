@@ -13,7 +13,6 @@ class TestOrgAcronymSource:
 
         source = OrgAcronymSource()
         assert source.name == "org_acronym"
-        assert source.supports("org") is True
 
     def test_finds_eu_acronym(self):
         from resolvekit.core.explain import NullTraceSink

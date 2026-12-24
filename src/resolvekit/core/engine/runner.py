@@ -18,7 +18,6 @@ from resolvekit.core._retrieval_health import (
     retrieval_failures,
 )
 from resolvekit.core.engine import _stages
-from resolvekit.core.engine.config import PipelineConfig
 from resolvekit.core.engine.interfaces import (
     _TIMEOUT_RESULT,
     CandidateSource,
@@ -34,6 +33,7 @@ from resolvekit.core.engine.tier_utils import (
     build_candidate_summary,
     derive_candidate_match_tier,
     is_literal_exact,
+    is_weak_correction,
     truncation_blocks_decision,
 )
 from resolvekit.core.explain import NullTraceSink, TraceSink
@@ -121,7 +121,6 @@ class PipelineRunner:
         constraints: list[Constraint] | None = None,
         feature_extractor: FeatureExtractor | None = None,
         scorer: Scorer | None = None,
-        config: PipelineConfig | None = None,
         budget: int = DEFAULT_BUDGET,
         pack_id: str | None = None,
         candidate_ordering_key: Callable[[str], int | None] | None = None,
@@ -145,7 +144,6 @@ class PipelineRunner:
         self._feature_extractor = feature_extractor
         self._scorer = scorer
         self._decision_policy = decision_policy
-        self._config = config
         self._budget = budget
         self._pack_id = pack_id
         self._candidate_ordering_key = candidate_ordering_key
@@ -156,10 +154,6 @@ class PipelineRunner:
         self._type_prefixes = type_prefixes
         self._country_relation_prefixes = country_relation_prefixes
         self._country_scoped_type_prefixes = country_scoped_type_prefixes
-        # Map source names to their reason codes for decision logic
-        self._source_reason_codes: dict[str, ReasonCode] = {
-            source.name: source.reason_code for source in self._sources
-        }
         from resolvekit.core.engine.enrichment import (
             ResultEnricher,
         )  # local to avoid circular
@@ -845,7 +839,7 @@ class PipelineRunner:
                     result = result.model_copy()
                     result._pack_failures = ((self._pack_id or "unknown", failures),)
                 return PipelineResult(result=result, candidates=final_candidates)
-            enriched_result = self._finalize_result(
+            enriched_result = self._enricher.finalize_result(
                 result=result,
                 final_candidates=final_candidates,
                 context=context,
@@ -899,11 +893,9 @@ class PipelineRunner:
 
         sources = self._sources_for(context)
         budget = self._budget
-        config = self._config
         constraints = self._constraints
         feature_extractor = self._feature_extractor
         scorer = self._scorer
-        source_reason_codes = self._source_reason_codes
 
         token = retrieval_failures.set(())
         try:
@@ -917,7 +909,6 @@ class PipelineRunner:
                 sources=sources,
                 store=store,
                 budget=budget,
-                config=config,
                 deadline=deadline,
                 retain_eligible=retain_eligible,
                 defer_stops=scope is not None and scope.has_unchecked,
@@ -1015,38 +1006,9 @@ class PipelineRunner:
                 )
                 return _make_result(result, candidates)
 
-            if truncated is not None and truncation_blocks_decision(
-                truncated,
-                derive_candidate_match_tier(candidates[0]),
-                ranked_by_score=True,
-            ):
-                emit_decision(
-                    trace,
-                    ResolutionStatus.AMBIGUOUS,
-                    reason=ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE,
-                )
-                return _make_result(_INCOMPLETE_EVIDENCE_RESULT, candidates)
-
-            # Check for early exit conditions (e.g. exact code match)
-            stop_result = _stages.check_post_scoring_stop(
-                candidates,
-                config=config,
-                source_reason_codes=source_reason_codes,
+            result = self._decide(
+                query, context, candidates, trace, truncated=truncated
             )
-            if stop_result is not None:
-                emit_decision(
-                    trace, stop_result.status, trigger="post_scoring_stop_condition"
-                )
-                return _make_result(stop_result, candidates)
-
-            # Make final decision
-            result = self._decision_policy.decide(
-                query=query,
-                context=context,
-                candidates=candidates,
-                trace=trace,
-            )
-            emit_decision(trace, result.status)
             return _make_result(result, candidates)
 
         except Exception as e:
@@ -1077,52 +1039,119 @@ class PipelineRunner:
             return [
                 source
                 for source in self._sources
-                if source._links_detected_names
-                or _stages.declared_tier(source) not in _LITERAL_TIERS
+                if source._links_detected_names or source.tier not in _LITERAL_TIERS
             ]
         return self._sources
 
-    def _finalize_result(
+    def _decide(
         self,
-        result: ResolutionResult,
-        final_candidates: list[Candidate] | None,
+        query: Query,
         context: ResolutionContext,
-        query: Query | None = None,
+        candidates: list[Candidate],
+        trace: TraceSink,
         *,
-        retain_eligible: Callable[[list[str]], list[str]] | None = None,
+        truncated: MatchTier | None,
     ) -> ResolutionResult:
-        """Attach user-facing metadata to a pipeline result.
+        """Decide on scored candidates, without accepting a weak correction.
 
-        Delegates to ``ResultEnricher.finalize_result``, passing
-        ``self._derive_refinement_hints`` so subclass overrides (e.g. spy runners in
-        tests) are still honoured.
+        A weak correction still counts as a rival. The result is no match when it
+        wins, or when it ties only with other weak ones, and it stays the first
+        candidate. The result is ambiguous when it ties with another candidate,
+        which is then listed before it.
+
+        Args:
+            query: The query, normalized for this pack.
+            context: Resolution context for the call.
+            candidates: Every scored candidate, best first.
+            trace: Trace sink for the call.
+            truncated: Strongest tier whose evidence was cut off, if any.
         """
-        return self._enricher.finalize_result(
-            result=result,
-            final_candidates=final_candidates,
-            context=context,
-            query=query,
-            derive_hints_fn=self._derive_refinement_hints,
-            retain_eligible=retain_eligible,
+        result = self._verdict(query, context, candidates, trace, truncated=truncated)
+        if (
+            result.status not in (ResolutionStatus.RESOLVED, ResolutionStatus.AMBIGUOUS)
+            or ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in result.reasons
+        ):
+            return result
+
+        typed = query.normalized.normalized
+        weak = {
+            c.entity_id
+            for c in candidates
+            if is_weak_correction(typed, c)
+            and not self._starts_a_name(typed, c.entity_id)
+        }
+        if not weak or (result.is_resolved and result.entity_id not in weak):
+            return result
+
+        if result.is_ambiguous:
+            # Leave out the other weak corrections to see what the leader ties with.
+            leader = candidates[0]
+            rivals = [c for c in candidates if c is leader or c.entity_id not in weak]
+            tie = self._verdict(
+                query, context, rivals, NullTraceSink(), truncated=truncated
+            )
+            if tie.entity_id not in weak:
+                listed = sorted(result.candidates, key=lambda c: c.entity_id in weak)
+                result = result.model_copy(update={"candidates": tuple(listed)})
+                result._rejected_ids = frozenset(weak)
+                return result
+
+        emit_decision(
+            trace,
+            ResolutionStatus.NO_MATCH,
+            reason=ReasonCode.WEAK_SPELLING_CORRECTION,
+        )
+        rejected = result.model_copy(
+            update={
+                "status": ResolutionStatus.NO_MATCH,
+                "entity_id": None,
+                "confidence": candidates[0].scores.calibrated_score,
+                "reasons": (ReasonCode.WEAK_SPELLING_CORRECTION,),
+                "refinement_hints": (RefinementHint.DID_YOU_MEAN,),
+            }
+        )
+        rejected._rejected_ids = frozenset(weak)
+        return rejected
+
+    def _starts_a_name(self, typed: str, entity_id: str) -> bool:
+        """Tell whether *typed* is the start of a name of the entity.
+
+        "swed" finds Sweden through its alias "swe", which hides that the text
+        only lacks letters of "sweden".
+        """
+        entity = self._require_store().get_entity(entity_id)
+        folded = fold_for_match(typed)
+        return entity is not None and any(
+            fold_for_match(name.value_norm).startswith(folded) for name in entity.names
         )
 
-    def _derive_refinement_hints(
+    def _verdict(
         self,
-        result: ResolutionResult,
-        close_candidates: list[Candidate],
-        entities: dict[str, EntityRecord],
+        query: Query,
         context: ResolutionContext,
-        query: Query | None = None,
-    ) -> list[RefinementHint]:
-        """Suggest which ResolutionContext fields would best improve the next attempt.
+        candidates: list[Candidate],
+        trace: TraceSink,
+        *,
+        truncated: MatchTier | None,
+    ) -> ResolutionResult:
+        """Apply the evidence check and the pack's policy."""
+        if truncated is not None and truncation_blocks_decision(
+            truncated,
+            derive_candidate_match_tier(candidates[0]),
+            ranked_by_score=True,
+        ):
+            emit_decision(
+                trace,
+                ResolutionStatus.AMBIGUOUS,
+                reason=ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE,
+            )
+            return _INCOMPLETE_EVIDENCE_RESULT
 
-        Delegates to ``ResultEnricher._derive_refinement_hints``.  Kept on
-        ``PipelineRunner`` so subclass overrides continue to intercept hint derivation.
-        """
-        return self._enricher._derive_refinement_hints(
-            result=result,
-            close_candidates=close_candidates,
-            entities=entities,
-            context=context,
+        result = self._decision_policy.decide(
             query=query,
+            context=context,
+            candidates=candidates,
+            trace=trace,
         )
+        emit_decision(trace, result.status)
+        return result

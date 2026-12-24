@@ -36,13 +36,9 @@ class CustomFeatureExtractor(FeatureExtractor):
         fts_bm25_norm = None
 
         for ev in candidate.sources:
-            if ev.match_tier == MatchTier.EXACT_CODE or (
-                ev.match_tier is None and ev.source_name == "custom_exact_code"
-            ):
+            if ev.match_tier == MatchTier.EXACT_CODE:
                 exact_code_hit = True
-            elif ev.match_tier == MatchTier.EXACT_NAME or (
-                ev.match_tier is None and ev.source_name == "custom_exact_name"
-            ):
+            elif ev.match_tier == MatchTier.EXACT_NAME:
                 exact_name_hit = True
             elif ev.source_name == "custom_fts":
                 fts_bm25_norm = ev.raw_score

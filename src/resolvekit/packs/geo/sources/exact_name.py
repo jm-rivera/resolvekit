@@ -1,16 +1,17 @@
 """Exact name source for geo entities."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from typing import override
 
 from rapidfuzz.distance import OSA
 
 from resolvekit.core.engine import CandidateSource
+from resolvekit.core.engine.tier_utils import SPELLING_EDITS_SIGNAL
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
     MatchTier,
-    ReasonCode,
 )
 from resolvekit.core.util.normalization import straighten_punctuation
 from resolvekit.packs.geo._specificity import geo_candidate_ordering_key
@@ -29,16 +30,20 @@ class GeoExactNameSource(CandidateSource):
     Returns high confidence (1.0) for exact canonical matches.
     """
 
+    tier = MatchTier.EXACT_NAME
+
     @property
     def name(self) -> str:
         return "geo_exact_name"
 
-    @property
-    def reason_code(self) -> ReasonCode:
-        return ReasonCode.EXACT_NAME_MATCH
+    @override
+    def should_stop(self, found: Mapping[str, Sequence[CandidateEvidence]]) -> bool:
+        """Stop when one entity owns the name.
 
-    def supports(self, domain_pack_id: str) -> bool:
-        return domain_pack_id == "geo"
+        Names such as "Saint Martin" have several owners, and later sources help
+        to separate them.
+        """
+        return len(found) == 1
 
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         # Gating canonical names and aliases together prevents canonical
@@ -159,7 +164,7 @@ def evidence_for_names(
                 rank=i + 1,
                 matched_field=matched_field,
                 matched_value=name,
-                signals={"symspell_edit_distance": float(distance)} if distance else {},
+                signals={SPELLING_EDITS_SIGNAL: float(distance)} if distance else {},
                 match_tier=MatchTier.EXACT_NAME,
             )
         )

@@ -3,6 +3,7 @@ outcomes under various confidence and gap conditions.
 """
 
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
+from resolvekit.core.model import MatchTier
 from resolvekit.packs.geo.decision import GeoDecisionPolicy
 from resolvekit.packs.org.decision import OrgDecisionPolicy
 
@@ -22,7 +23,7 @@ class TestDecisionPolicyInheritance:
 # ---------------------------------------------------------------------------
 
 
-def _make_candidate(entity_id: str, score: float, source_name: str):
+def _make_candidate(entity_id: str, score: float, tier: MatchTier):
     from resolvekit.core.model import (
         Candidate,
         CandidateEvidence,
@@ -35,11 +36,12 @@ def _make_candidate(entity_id: str, score: float, source_name: str):
         sources=[
             CandidateEvidence(
                 entity_id=entity_id,
-                source_name=source_name,
+                source_name=tier.value,
                 raw_score=score,
+                match_tier=tier,
             )
         ],
-        retrieval=RetrievalSummary(best_source=source_name),
+        retrieval=RetrievalSummary(best_source=tier.value),
         scores=ScoreSummary(raw_score=score, calibrated_score=score),
     )
 
@@ -79,7 +81,7 @@ class TestGeoDecisionPolicyOutcomes:
         )
 
         policy = GeoDecisionPolicy()
-        candidates = [_make_candidate("country/USA", 0.9, "geo_exact_name")]
+        candidates = [_make_candidate("country/USA", 0.9, MatchTier.EXACT_NAME)]
         result = policy.decide(
             _geo_query(), ResolutionContext(), candidates, NullTraceSink()
         )
@@ -97,7 +99,7 @@ class TestGeoDecisionPolicyOutcomes:
         )
 
         policy = GeoDecisionPolicy()
-        candidates = [_make_candidate("country/USA", 0.5, "geo_fts")]
+        candidates = [_make_candidate("country/USA", 0.5, MatchTier.FTS)]
         result = policy.decide(
             _geo_query(), ResolutionContext(), candidates, NullTraceSink()
         )
@@ -116,8 +118,8 @@ class TestGeoDecisionPolicyOutcomes:
         policy = GeoDecisionPolicy()
         # gap = 0.01 < DEFAULT_MIN_GAP (0.10)
         candidates = [
-            _make_candidate("country/USA", 0.80, "geo_fts"),
-            _make_candidate("country/GBR", 0.79, "geo_fts"),
+            _make_candidate("country/USA", 0.80, MatchTier.FTS),
+            _make_candidate("country/GBR", 0.79, MatchTier.FTS),
         ]
         result = policy.decide(
             _geo_query(), ResolutionContext(), candidates, NullTraceSink()
@@ -133,8 +135,8 @@ class TestGeoDecisionPolicyOutcomes:
         policy = GeoDecisionPolicy()
         # gap = 0.20 > DEFAULT_MIN_GAP (0.10)
         candidates = [
-            _make_candidate("country/USA", 0.90, "geo_fts"),
-            _make_candidate("country/GBR", 0.70, "geo_fts"),
+            _make_candidate("country/USA", 0.90, MatchTier.FTS),
+            _make_candidate("country/GBR", 0.70, MatchTier.FTS),
         ]
         result = policy.decide(
             _geo_query(), ResolutionContext(), candidates, NullTraceSink()
@@ -186,6 +188,7 @@ class TestGeoDecisionPolicyOutcomes:
                         entity_id="country/GBR",
                         source_name="geo_fts",
                         raw_score=0.99,
+                        match_tier=MatchTier.FTS,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="geo_fts"),
@@ -226,7 +229,7 @@ class TestOrgDecisionPolicyOutcomes:
         from resolvekit.core.model import ResolutionContext, ResolutionStatus
 
         policy = OrgDecisionPolicy()
-        candidates = [_make_candidate("org/WorldBank", 0.85, "org_exact_name")]
+        candidates = [_make_candidate("org/WorldBank", 0.85, MatchTier.EXACT_NAME)]
         result = policy.decide(
             _org_query(), ResolutionContext(), candidates, NullTraceSink()
         )
@@ -243,7 +246,7 @@ class TestOrgDecisionPolicyOutcomes:
         )
 
         policy = OrgDecisionPolicy()
-        candidates = [_make_candidate("org/WorldBank", 0.4, "org_fts")]
+        candidates = [_make_candidate("org/WorldBank", 0.4, MatchTier.FTS)]
         result = policy.decide(
             _org_query(), ResolutionContext(), candidates, NullTraceSink()
         )
@@ -262,8 +265,8 @@ class TestOrgDecisionPolicyOutcomes:
         policy = OrgDecisionPolicy()
         # gap = 0.01 < DEFAULT_MIN_GAP (0.10)
         candidates = [
-            _make_candidate("org/A", 0.80, "org_fts"),
-            _make_candidate("org/B", 0.79, "org_fts"),
+            _make_candidate("org/A", 0.80, MatchTier.FTS),
+            _make_candidate("org/B", 0.79, MatchTier.FTS),
         ]
         result = policy.decide(
             _org_query(), ResolutionContext(), candidates, NullTraceSink()
@@ -290,8 +293,8 @@ class TestOrgDecisionPolicyOutcomes:
         )
         # gap = 0.01 < ACRONYM_MIN_GAP (0.15)
         candidates = [
-            _make_candidate("org/A", 0.85, "org_acronym"),
-            _make_candidate("org/B", 0.84, "org_acronym"),
+            _make_candidate("org/A", 0.85, MatchTier.ACRONYM),
+            _make_candidate("org/B", 0.84, MatchTier.ACRONYM),
         ]
         result = policy.decide(query, ResolutionContext(), candidates, NullTraceSink())
 
@@ -305,8 +308,8 @@ class TestOrgDecisionPolicyOutcomes:
         policy = OrgDecisionPolicy()
         # gap = 0.20 > DEFAULT_MIN_GAP (0.10)
         candidates = [
-            _make_candidate("org/WorldBank", 0.90, "org_fts"),
-            _make_candidate("org/IMF", 0.70, "org_fts"),
+            _make_candidate("org/WorldBank", 0.90, MatchTier.FTS),
+            _make_candidate("org/IMF", 0.70, MatchTier.FTS),
         ]
         result = policy.decide(
             _org_query(), ResolutionContext(), candidates, NullTraceSink()
@@ -351,8 +354,8 @@ class TestGapInclusiveBoundary:
         exact_gap = top - second  # same arithmetic the policy uses internally
         policy = GeoDecisionPolicy(min_gap=exact_gap)
         candidates = [
-            _make_candidate("country/USA", top, "geo_fts"),
-            _make_candidate("country/GBR", second, "geo_fts"),
+            _make_candidate("country/USA", top, MatchTier.FTS),
+            _make_candidate("country/GBR", second, MatchTier.FTS),
         ]
         result = policy.decide(
             _geo_query(), ResolutionContext(), candidates, NullTraceSink()
@@ -370,8 +373,8 @@ class TestGapInclusiveBoundary:
         policy = OrgDecisionPolicy(min_gap=exact_gap)
         # Non-acronym query so the standard min_gap (not acronym_gap) applies.
         candidates = [
-            _make_candidate("org/A", top, "org_fts"),
-            _make_candidate("org/B", second, "org_fts"),
+            _make_candidate("org/A", top, MatchTier.FTS),
+            _make_candidate("org/B", second, MatchTier.FTS),
         ]
         result = policy.decide(
             _org_query("World Bank"), ResolutionContext(), candidates, NullTraceSink()

@@ -2,12 +2,10 @@
 
 from typing import override
 
-from resolvekit.core.engine.tier_utils import REASON_TO_MATCH_TIER
 from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
     MatchTier,
-    ReasonCode,
 )
 from resolvekit.core.store import EntityStore
 from resolvekit.packs.geo.sources._short_input import short_input_blocked
@@ -16,11 +14,6 @@ from resolvekit.packs.geo.sources.query_shapes import (
     is_subdivision_code_query,
 )
 from resolvekit.shared.sources import SymSpellSource
-from resolvekit.shared.sources.symspell_base import (
-    SYMSPELL_BASE_SCORE,
-    SYMSPELL_DISTANCE_PENALTY,
-    SYMSPELL_MIN_SCORE,
-)
 
 # When SymSpell corrects a typo to an indexed exact-name term within this many
 # edits, we treat it as an exact_name hit (with the same raw score the symspell
@@ -32,9 +25,6 @@ SYMSPELL_EXACT_NAME_MAX_EDIT_DISTANCE = 1
 # (e.g. "Pers"->"Peru", "Turk"->"Turkey"/"Turks", "Neth"->"Niger") — abstain
 # from promoting their SymSpell hits to exact_name.
 SYMSPELL_EXACT_NAME_MIN_QUERY_LEN = 5
-
-# Main symspell evidence tier: FTS-level, not exact.
-_SYMSPELL_TIER = REASON_TO_MATCH_TIER.get(ReasonCode.FTS_MATCH)
 
 # Entity-type prefixes that belong to the SMALL index group (countries, admin1,
 # regions, continents, continental unions). Used to gate the LARGE index.
@@ -123,6 +113,7 @@ class GeoSymSpellSource(SymSpellSource):
                     rank=rank,
                     matched_field="symspell",
                     matched_value=text_norm,
+                    match_tier=MatchTier.FALLBACK,
                 )
             )
 
@@ -145,39 +136,30 @@ class GeoSymSpellSource(SymSpellSource):
         an additional synthetic evidence record is emitted with match_tier=EXACT_NAME.
         This rescues short obvious typos like "Mexco"->"Mexico" from the weaker fuzzy path.
         """
-        score = max(
-            SYMSPELL_MIN_SCORE,
-            SYMSPELL_BASE_SCORE - (edit_distance * SYMSPELL_DISTANCE_PENALTY),
-        )
-        signals = {"symspell_edit_distance": float(edit_distance)}
-        records: list[CandidateEvidence] = [
-            CandidateEvidence(
+        records = [
+            record.model_copy(update={"match_tier": self.tier})
+            for record in super()._process_suggestion(
+                corrected=corrected,
+                edit_distance=edit_distance,
                 entity_id=entity_id,
-                source_name=self.name,
-                raw_score=score,
+                text_norm=text_norm,
                 rank=rank,
-                matched_field=self._matched_field,
-                matched_value=corrected,
-                signals=signals,
-                match_tier=_SYMSPELL_TIER,
             )
         ]
         if (
             edit_distance <= SYMSPELL_EXACT_NAME_MAX_EDIT_DISTANCE
             and len(text_norm) >= SYMSPELL_EXACT_NAME_MIN_QUERY_LEN
         ):
-            records.append(
-                CandidateEvidence(
-                    entity_id=entity_id,
-                    source_name=f"{self.name}_exact_name",
-                    raw_score=score,
-                    rank=rank,
-                    matched_field="exact_name",
-                    matched_value=corrected,
-                    signals=signals,
-                    match_tier=MatchTier.EXACT_NAME,
+            records += [
+                record.model_copy(
+                    update={
+                        "source_name": f"{self.name}_exact_name",
+                        "matched_field": "exact_name",
+                        "match_tier": MatchTier.EXACT_NAME,
+                    }
                 )
-            )
+                for record in records
+            ]
         return records
 
     @override

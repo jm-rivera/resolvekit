@@ -19,6 +19,7 @@ from resolvekit import (
 )
 from resolvekit.core.model import (
     CandidateSummary,
+    MatchTier,
     ReasonCode,
     ResolutionContext,
     ResolutionResult,
@@ -243,12 +244,21 @@ def test_ranked_best_preserves_the_bulk_raw_decision(
     countries: Resolver, monkeypatch: pytest.MonkeyPatch, has_candidates: bool
 ) -> None:
     candidates = (
-        (CandidateSummary(entity_id="country/FRA", pack_id="geo"),)
+        (
+            CandidateSummary(
+                entity_id="country/FRA",
+                pack_id="geo",
+                match_tier=MatchTier.FUZZY,
+                is_spelling_correction=True,
+            ),
+        )
         if has_candidates
         else ()
     )
     decision = ResolutionResult(
-        status=ResolutionStatus.AMBIGUOUS, candidates=candidates
+        status=ResolutionStatus.AMBIGUOUS,
+        candidates=candidates,
+        match_tier=MatchTier.FTS,
     )
     monkeypatch.setattr(countries, "resolve", lambda *args, **kwargs: decision)
     monkeypatch.setattr(countries, "_resolve_inner", lambda *args, **kwargs: decision)
@@ -282,6 +292,10 @@ def test_ranked_best_preserves_the_bulk_raw_decision(
     assert display is result.values[1]
     assert display.status is ResolutionStatus.RESOLVED
     assert display.entity_id == expected_id
+    assert (display.match_tier, display.is_spelling_correction) == (
+        MatchTier.FUZZY,
+        True,
+    )
     assert display._raw_decision is decision
 
     assert countries.bulk(

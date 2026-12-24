@@ -23,6 +23,7 @@ from resolvekit.core.api.entities.ownership import (
     incoming_relations,
     linking_packs,
 )
+from resolvekit.core.engine.tier_utils import reported_tier
 from resolvekit.core.errors import (
     AmbiguousResolutionError,
     GroupNotFoundError,
@@ -219,7 +220,8 @@ class GroupAPI:
 
         Fires only when result.is_ambiguous, the top 2 candidates contain
         exactly one entity whose type is in its pack's group_entity_types,
-        and that group candidate is at rank 1 or 2.
+        and that group candidate is at rank 1 or 2. A spelling correction that was
+        rejected because the text is too short cannot be promoted.
         """
         if (
             not result.is_ambiguous
@@ -233,6 +235,8 @@ class GroupAPI:
         for cand in top_two:
             if cand.pack_id is None or cand.entity_type is None:
                 continue
+            if cand.entity_id in result._rejected_ids:
+                continue
             pack_types = self._runner.get_pack_group_types(pack_id=cand.pack_id)
             if cand.entity_type in pack_types:
                 group_typed.append(cand)
@@ -245,9 +249,11 @@ class GroupAPI:
                 "entity_id": winner.entity_id,
                 "confidence": winner.confidence,
                 "pack_id": winner.pack_id,
-                # match_tier omitted: GROUP_PREFERENCE_TIEBREAK is a decision-level
-                # signal, not a match-level signal (e.g. FUZZY).
-                "match_tier": None,
+                # The preference decided this result, so no match tier explains
+                # it, but a correction is always reported as fuzzy.
+                "match_tier": reported_tier(
+                    None, corrected=winner.is_spelling_correction
+                ),
                 "is_spelling_correction": winner.is_spelling_correction,
                 "reasons": (ReasonCode.GROUP_PREFERENCE_TIEBREAK,),
             }

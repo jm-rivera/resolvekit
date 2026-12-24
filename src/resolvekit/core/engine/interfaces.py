@@ -7,8 +7,10 @@ Domain packs implement these to provide domain-specific behavior.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
+from enum import StrEnum
 from typing import (
     TYPE_CHECKING,
     Literal,
@@ -320,17 +322,26 @@ class ResolverBackend(Protocol):
         return []
 
 
+class SourcePhase(StrEnum):
+    """When the engine runs a source."""
+
+    RETRIEVE = "retrieve"  # Finds candidates.
+    RERANK = "rerank"  # Adds evidence to the candidates already found.
+
+
+_REMOVED_ATTRIBUTES = {
+    "requires_existing_candidates": (
+        "set phase = SourcePhase.RERANK for a source that needs candidates"
+    ),
+    "reason_code": "the reason follows from the match_tier of each evidence",
+}
+
+
 class CandidateSource(ABC):
     """Interface for candidate generators.
 
     Each source produces candidate evidence entries. The engine handles
     merging evidence into Candidate objects.
-
-    Implementations:
-    - ExactCodeSource: Look up by code (ISO, DCID, etc.)
-    - ExactNameSource: Exact name match
-    - FTSSource: Full-text search
-    - FuzzySource: Fuzzy/edit-distance matching
     """
 
     # Whether the source looks up the stored names behind an unaccented mention.
@@ -343,34 +354,49 @@ class CandidateSource(ABC):
         ...
 
     @property
-    def reason_code(self) -> ReasonCode:
-        """ReasonCode to use when this source provides the best match.
-
-        Override this property to specify a custom reason code.
-        Default is FTS_MATCH for generic sources.
-        """
-        return ReasonCode.FTS_MATCH
-
-    @property
-    def tier(self) -> MatchTier | None:
-        """The tier this source's evidence defaults to; used for source-level skip/routing
-        decisions before the source runs.
-
-        Override to declare the tier. Defaults to None (tier derived from reason_code).
-        """
-        return None
-
     @abstractmethod
-    def supports(self, domain_pack_id: str) -> bool:
-        """Check if this source supports the given domain pack."""
+    def tier(self) -> MatchTier:
+        """The kind of match this source finds, such as ``MatchTier.FTS``.
+
+        The engine reads it before the source runs. Each piece of evidence carries
+        its own ``match_tier``, which is usually this one.
+        """
         ...
 
-    @property
-    def requires_existing_candidates(self) -> bool:
-        """Whether this source needs existing candidates (e.g., fuzzy rerankers)."""
+    phase: SourcePhase = SourcePhase.RETRIEVE
+
+    def __init_subclass__(cls, **kwargs: object) -> None:
+        super().__init_subclass__(**kwargs)
+        for name, advice in _REMOVED_ATTRIBUTES.items():
+            # Reads inherited attributes too. Without the error, the engine would
+            # ignore the attribute and the results would change.
+            if hasattr(cls, name):
+                raise TypeError(
+                    f"{cls.__name__} sets {name}, which is removed; {advice}"
+                )
+
+    def should_skip(self, found: Mapping[str, Sequence[CandidateEvidence]]) -> bool:
+        """Whether earlier evidence makes this source unnecessary.
+
+        Called in the retrieve phase, before the source runs.
+
+        Args:
+            found: Evidence from earlier sources, by entity ID.
+        """
         return False
 
-    def warm(self) -> None:  # noqa: B027 — intentional no-op default; subclasses override to build indexes
+    def should_stop(self, found: Mapping[str, Sequence[CandidateEvidence]]) -> bool:
+        """Whether to leave out the retrieve sources after this one.
+
+        Called in the retrieve phase, after this source has found something.
+        Rerank sources still run.
+
+        Args:
+            found: All evidence so far, including this source's, by entity ID.
+        """
+        return False
+
+    def warm(self) -> None:  # noqa: B027 - intentional no-op default, subclasses override to build indexes
         """Eagerly build any lazily-constructed internal index.
 
         Default is a no-op. Sources with expensive lazy initialization
@@ -420,7 +446,8 @@ class Constraint(ABC):
 
         Return ``True`` only for an ID-based filter whose result and outcomes can
         be reused on the eventual candidate. ``False`` declares a constraint that
-        is inactive, soft, or drops only duplicates of a kept candidate. The default leaves extension constraints in scoring.
+        is inactive, soft, or drops only duplicates of a kept candidate. The
+        default leaves extension constraints in scoring.
         """
         return None
 
@@ -506,7 +533,7 @@ class FeatureExtractor(ABC):
 class Scorer(ABC):
     """Interface for scoring and calibration.
 
-    Scorers convert feature vectors into calibrated confidence scores.
+    Scorers convert feature vectors into confidence scores.
     """
 
     @abstractmethod
@@ -524,7 +551,7 @@ class Scorer(ABC):
 
     @abstractmethod
     def calibrate(self, raw_score: float, query: Query, candidate: Candidate) -> float:
-        """Calibrate raw score to probability.
+        """Put a raw score on the 0 to 1 confidence scale.
 
         Args:
             raw_score: Score from score()
@@ -532,7 +559,7 @@ class Scorer(ABC):
             candidate: The candidate
 
         Returns:
-            Calibrated probability (0-1)
+            Confidence score (0-1)
         """
         ...
 
@@ -553,7 +580,7 @@ class Scorer(ABC):
             retrieval: Retrieval summary
 
         Returns:
-            Fallback score (0-1)
+            Fallback score, on the scale of score() by default
         """
         return self.score(features, retrieval)
 

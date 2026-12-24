@@ -1,19 +1,17 @@
 """DID_YOU_MEAN candidates and refinement hints share one finalization pass.
 
-Pins the invariant: when did_you_mean_active=True (spelling suggestions found),
-the second _derive_refinement_hints call is skipped — call-count == 1.
-When no suggestions are found, did_you_mean_active stays False and
-the second call runs — call-count == 2.
+Hints are derived once, whether or not spelling suggestions are found.
 """
+
+from unittest.mock import patch
 
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
 from resolvekit.core.engine.interfaces import CandidateSource
 from resolvekit.core.engine.runner import PipelineRunner
 from resolvekit.core.model import (
-    Candidate,
     CandidateEvidence,
     GenerationContext,
-    Query,
+    MatchTier,
     ReasonCode,
     RefinementHint,
     ResolutionContext,
@@ -21,7 +19,6 @@ from resolvekit.core.model import (
     ResolutionStatus,
 )
 from resolvekit.core.model.entity import EntityRecord
-from resolvekit.core.store import EntityStore
 from tests.conftest import MockEntityStore, make_query
 
 # ---------------------------------------------------------------------------
@@ -42,6 +39,8 @@ class _MockSpellSource(CandidateSource):
     spelling_suggestions, allowing the test to control whether DID_YOU_MEAN fires.
     """
 
+    tier = MatchTier.FUZZY
+
     def __init__(self, name: str, suggestions: list[_SpellingSuggestion]) -> None:
         self._name = name
         self._suggestions = suggestions
@@ -50,13 +49,6 @@ class _MockSpellSource(CandidateSource):
     @property
     def name(self) -> str:
         return self._name
-
-    def supports(self, domain_pack_id: str) -> bool:
-        return True
-
-    @property
-    def reason_code(self) -> ReasonCode:
-        return ReasonCode.FUZZY_MATCH
 
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         return []
@@ -81,44 +73,14 @@ def _no_match_result() -> ResolutionResult:
     )
 
 
-# ---------------------------------------------------------------------------
-# Spy subclass: counts _derive_refinement_hints calls
-# ---------------------------------------------------------------------------
-
-
-class _SpyRunner(PipelineRunner):
-    """PipelineRunner subclass that counts calls to _derive_refinement_hints."""
-
-    def __init__(
-        self,
-        store: "EntityStore | None" = None,
-        sources: "list[CandidateSource] | None" = None,
-    ) -> None:
-        super().__init__(
-            store=store,  # type: ignore[arg-type]
-            sources=sources,
-            decision_policy=ThresholdDecisionPolicy(
-                confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
-            ),
-        )
-        self.hint_call_count = 0
-
-    def _derive_refinement_hints(  # type: ignore[override]
-        self,
-        result: ResolutionResult,
-        close_candidates: list[Candidate],
-        entities: dict[str, EntityRecord],
-        context: ResolutionContext,
-        query: Query | None = None,
-    ) -> list[RefinementHint]:
-        self.hint_call_count += 1
-        return super()._derive_refinement_hints(
-            result=result,
-            close_candidates=close_candidates,
-            entities=entities,
-            context=context,
-            query=query,
-        )
+def _runner(store: MockEntityStore, source: CandidateSource) -> PipelineRunner:
+    return PipelineRunner(
+        store=store,
+        sources=[source],
+        decision_policy=ThresholdDecisionPolicy(
+            confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
+        ),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -141,19 +103,21 @@ class TestFinalizeRefinementHints:
         )
         suggestions = [_SpellingSuggestion("united states", distance=1)]
         source = _MockSpellSource("mock_spell", suggestions)
-        runner = _SpyRunner(store=store, sources=[source])
+        enricher = _runner(store, source)._enricher
 
-        finalized = runner._finalize_result(
-            result=_no_match_result(),
-            final_candidates=None,
-            context=ResolutionContext(),
-            query=make_query("untied sttas"),
-        )
+        with patch.object(
+            enricher,
+            "_derive_refinement_hints",
+            wraps=enricher._derive_refinement_hints,
+        ) as derive:
+            finalized = enricher.finalize_result(
+                result=_no_match_result(),
+                final_candidates=None,
+                context=ResolutionContext(),
+                query=make_query("untied sttas"),
+            )
 
-        assert runner.hint_call_count == 1, (
-            f"expected 1 _derive_refinement_hints call when did_you_mean_active=True, "
-            f"got {runner.hint_call_count}"
-        )
+        assert derive.call_count == 1
         assert RefinementHint.DID_YOU_MEAN in finalized.refinement_hints
         assert len(finalized.candidates) >= 1
         assert finalized.candidates[0].entity_id == "country/USA"
@@ -162,13 +126,18 @@ class TestFinalizeRefinementHints:
         """When recovery finds no suggestions, hint derivation still runs once."""
         store = MockEntityStore(entities={}, names={})
         source = _MockSpellSource("mock_spell", suggestions=[])
-        runner = _SpyRunner(store=store, sources=[source])
+        enricher = _runner(store, source)._enricher
 
-        runner._finalize_result(
-            result=_no_match_result(),
-            final_candidates=None,
-            context=ResolutionContext(),
-            query=make_query("gost cuntry"),
-        )
+        with patch.object(
+            enricher,
+            "_derive_refinement_hints",
+            wraps=enricher._derive_refinement_hints,
+        ) as derive:
+            enricher.finalize_result(
+                result=_no_match_result(),
+                final_candidates=None,
+                context=ResolutionContext(),
+                query=make_query("gost cuntry"),
+            )
 
-        assert runner.hint_call_count == 1
+        assert derive.call_count == 1

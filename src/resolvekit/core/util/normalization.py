@@ -339,6 +339,23 @@ def fold_to_ascii(text: str) -> str | None:
     return folded if folded.isascii() else None
 
 
+# Combining class of the lowest accent. Vowel signs and other marks that are part
+# of the spelling, as in Hindi and Arabic, are in lower classes.
+_LOWEST_ACCENT_CLASS: Final = 200
+
+
+def without_accents(text: str) -> str:
+    """Return ``text`` casefolded and without accents, for counting wrong letters.
+
+    Treats letters, apostrophes and dashes as :func:`fold_to_ascii` does, and
+    keeps the vowel signs of other scripts.
+    """
+    decomposed = unicodedata.normalize("NFD", text.casefold())
+    kept = (c for c in decomposed if unicodedata.combining(c) < _LOWEST_ACCENT_CLASS)
+    composed = unicodedata.normalize("NFC", "".join(kept))
+    return straighten_punctuation(composed).translate(_UNDECOMPOSED_LATIN)
+
+
 def fold_with_offsets(text: str) -> tuple[str, list[int]]:
     """Fold ``text`` and return a code-point offset map.
 

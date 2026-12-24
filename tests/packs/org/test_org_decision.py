@@ -2,6 +2,8 @@
 
 import pytest
 
+from resolvekit.core.model import MatchTier
+
 
 class TestOrgDecisionPolicy:
     """Tests for ambiguity-aware org decision policy."""
@@ -11,6 +13,7 @@ class TestOrgDecisionPolicy:
         from resolvekit.core.model import (
             Candidate,
             CandidateEvidence,
+            MatchTier,
             NormalizedText,
             Query,
             ResolutionContext,
@@ -35,6 +38,7 @@ class TestOrgDecisionPolicy:
                         entity_id="org/IDA_WorldBank",
                         source_name="org_acronym",
                         raw_score=0.88,
+                        match_tier=MatchTier.ACRONYM,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="org_acronym"),
@@ -47,6 +51,7 @@ class TestOrgDecisionPolicy:
                         entity_id="org/IDA_Ireland",
                         source_name="org_acronym",
                         raw_score=0.87,
+                        match_tier=MatchTier.ACRONYM,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="org_acronym"),
@@ -66,6 +71,7 @@ class TestOrgDecisionPolicy:
             CandidateEvidence,
             ConstraintOutcome,
             ConstraintRole,
+            MatchTier,
             NormalizedText,
             Query,
             ResolutionContext,
@@ -94,6 +100,7 @@ class TestOrgDecisionPolicy:
                         entity_id="org/IDA_WorldBank",
                         source_name="org_acronym",
                         raw_score=0.88,
+                        match_tier=MatchTier.ACRONYM,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="org_acronym"),
@@ -114,6 +121,7 @@ class TestOrgDecisionPolicy:
                         entity_id="org/IDA_Ireland",
                         source_name="org_acronym",
                         raw_score=0.80,
+                        match_tier=MatchTier.ACRONYM,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="org_acronym"),
@@ -165,6 +173,7 @@ class TestOrgDecisionPolicy:
         from resolvekit.core.model import (
             Candidate,
             CandidateEvidence,
+            MatchTier,
             NormalizedText,
             Query,
             ReasonCode,
@@ -189,6 +198,7 @@ class TestOrgDecisionPolicy:
                         entity_id="org/SomeOrg",
                         source_name="org_fts",
                         raw_score=0.5,
+                        match_tier=MatchTier.FTS,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="org_fts"),
@@ -212,16 +222,16 @@ class TestOrgDecisionGapBoundaries:
     ``context.parent_ids=None`` ensures the parent tiebreak never fires and masks
     the gap behavior being tested.
 
-    Candidate construction follows the existing file's style: CandidateEvidence
-    source names determine the resolved reason code (org_acronym → ACRONYM_MATCH,
-    org_fts → FTS_MATCH).
+    Candidate construction follows the existing file's style: the evidence
+    tier determines the resolved reason code (ACRONYM → ACRONYM_MATCH,
+    FTS → FTS_MATCH).
     """
 
     def _make_cand(
         self,
         entity_id: str,
         score: float,
-        source_name: str,
+        tier: MatchTier,
     ):  # type: ignore[return]
         from resolvekit.core.model import (
             Candidate,
@@ -235,11 +245,12 @@ class TestOrgDecisionGapBoundaries:
             sources=[
                 CandidateEvidence(
                     entity_id=entity_id,
-                    source_name=source_name,
+                    source_name=tier.value,
                     raw_score=score,
+                    match_tier=tier,
                 )
             ],
-            retrieval=RetrievalSummary(best_source=source_name),
+            retrieval=RetrievalSummary(best_source=tier.value),
             scores=ScoreSummary(raw_score=score, calibrated_score=score),
         )
 
@@ -276,8 +287,8 @@ class TestOrgDecisionGapBoundaries:
         policy = OrgDecisionPolicy()
         # top=0.85, second=0.71, gap=0.14 < 0.15
         candidates = [
-            self._make_cand("org/A", 0.85, "org_acronym"),
-            self._make_cand("org/B", 0.71, "org_acronym"),
+            self._make_cand("org/A", 0.85, MatchTier.ACRONYM),
+            self._make_cand("org/B", 0.71, MatchTier.ACRONYM),
         ]
         result = policy.decide(
             self._acronym_query(),
@@ -292,7 +303,7 @@ class TestOrgDecisionGapBoundaries:
     def test_acronym_gap_at_acronym_min_resolves(self) -> None:
         """Acronym query, gap=0.15 (== ACRONYM_MIN_GAP, gap < required_gap is False) → RESOLVED.
 
-        Reason is ACRONYM_MATCH because the top candidate's source is org_acronym.
+        Reason is ACRONYM_MATCH because the top candidate's evidence is an acronym.
         """
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
@@ -305,8 +316,8 @@ class TestOrgDecisionGapBoundaries:
         policy = OrgDecisionPolicy()
         # top=0.85, second=0.70, gap=0.15 == 0.15 → gap < required_gap is False → RESOLVED
         candidates = [
-            self._make_cand("org/A", 0.85, "org_acronym"),
-            self._make_cand("org/B", 0.70, "org_acronym"),
+            self._make_cand("org/A", 0.85, MatchTier.ACRONYM),
+            self._make_cand("org/B", 0.70, MatchTier.ACRONYM),
         ]
         result = policy.decide(
             self._acronym_query(),
@@ -337,8 +348,8 @@ class TestOrgDecisionGapBoundaries:
         policy = OrgDecisionPolicy()
         # top=0.80, second=0.70, float gap=0.10000000000000009 → gap < 0.10 is False → RESOLVED
         candidates = [
-            self._make_cand("org/A", 0.80, "org_fts"),
-            self._make_cand("org/B", 0.70, "org_fts"),
+            self._make_cand("org/A", 0.80, MatchTier.FTS),
+            self._make_cand("org/B", 0.70, MatchTier.FTS),
         ]
         result = policy.decide(
             self._non_acronym_query(),
@@ -367,8 +378,8 @@ class TestOrgDecisionGapBoundaries:
         policy = OrgDecisionPolicy()
         # top=0.85, second=0.76, float gap=0.08999... < 0.10 → AMBIGUOUS
         candidates = [
-            self._make_cand("org/A", 0.85, "org_fts"),
-            self._make_cand("org/B", 0.76, "org_fts"),
+            self._make_cand("org/A", 0.85, MatchTier.FTS),
+            self._make_cand("org/B", 0.76, MatchTier.FTS),
         ]
         result = policy.decide(
             self._non_acronym_query(),
@@ -381,24 +392,24 @@ class TestOrgDecisionGapBoundaries:
         assert ReasonCode.AMBIGUOUS_LOW_GAP in result.reasons
 
     @pytest.mark.parametrize(
-        ("exact_id", "rival_source", "country", "expected"),
+        ("exact_id", "rival_tier", "country", "expected"),
         [
             # The rival came only from search: the sole exact match wins.
-            ("org/A", "org_fuzzy", None, "org/A"),
-            ("org/A", "org_fts", None, "org/A"),
-            ("org/oecd:agency:1014:6", "org_fts", None, "org/oecd:agency:1014:6"),
+            ("org/A", MatchTier.FUZZY, None, "org/A"),
+            ("org/A", MatchTier.FTS, None, "org/A"),
+            ("org/oecd:agency:1014:6", MatchTier.FTS, None, "org/oecd:agency:1014:6"),
             # The rival also matched exactly or by acronym: the tie stands.
-            ("org/A", "org_exact_name", None, None),
-            ("org/A", "org_acronym", None, None),
+            ("org/A", MatchTier.EXACT_NAME, None, None),
+            ("org/A", MatchTier.ACRONYM, None, None),
             # A national agency's name ("Government") needs its donor in context.
-            ("org/oecd:agency:FRA:1", "org_fts", None, None),
-            ("org/oecd:agency:FRA:1", "org_fts", "FR", "org/oecd:agency:FRA:1"),
+            ("org/oecd:agency:FRA:1", MatchTier.FTS, None, None),
+            ("org/oecd:agency:FRA:1", MatchTier.FTS, "FR", "org/oecd:agency:FRA:1"),
         ],
     )
     def test_sole_exact_match_breaks_acronym_tie(
         self,
         exact_id: str,
-        rival_source: str,
+        rival_tier: MatchTier,
         country: str | None,
         expected: str | None,
     ) -> None:
@@ -408,8 +419,8 @@ class TestOrgDecisionGapBoundaries:
         from resolvekit.packs.org.decision import OrgDecisionPolicy
 
         candidates = [
-            self._make_cand(exact_id, 0.92, "org_exact_name"),
-            self._make_cand("org/B", 0.85, rival_source),
+            self._make_cand(exact_id, 0.92, MatchTier.EXACT_NAME),
+            self._make_cand("org/B", 0.85, rival_tier),
         ]
         result = OrgDecisionPolicy().decide(
             self._acronym_query(),

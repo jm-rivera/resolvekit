@@ -5,12 +5,10 @@ from __future__ import annotations
 from resolvekit.capabilities import ExactMatching, FullTextSearch, FuzzyMatching
 from resolvekit.capabilities._compiler import DomainPlan
 from resolvekit.core.engine import (
-    DEFAULT_PACK_PIPELINE_CONFIG,
     CandidateSource,
     Constraint,
     DecisionPolicy,
     FeatureExtractor,
-    PipelineConfig,
 )
 from resolvekit.core.linking import Normalizer
 from resolvekit.core.model import ConstraintRole
@@ -29,6 +27,7 @@ from resolvekit.packs.custom.sources import (
     CustomFuzzySource,
 )
 from resolvekit.shared.constraints import TypeConstraint
+from resolvekit.shared.sources.selection import select_sources
 
 # Custom normalization profile: standard NFKC + casefold + whitespace collapse.
 # No punctuation stripping (user data may have meaningful punctuation like
@@ -60,14 +59,14 @@ class GenericPack:
                                       FUZZY-tier evidence so typo'd queries that
                                       FTS cannot tokenize-match still produce
                                       candidates.  Free on exact-name queries
-                                      (engine fuzzy-skip guard bypasses it when
-                                      a confident EXACT_NAME candidate is present).
+                                      (skipped when exactly one entity has the
+                                      text as its name).
                                       Callers needing stricter precision can raise
                                       ``confidence_threshold`` above the 0.89 FUZZY
                                       cap to suppress fuzzy-tier results.
     6. CustomFuzzySource            — reranks existing candidates with
                                       ``fuzzy_edit_sim`` / ``fuzzy_token_sim``
-                                      signals (requires_existing_candidates)
+                                      signals (rerank phase)
 
     Args:
         symspell_dict_path: Accepted but ignored to satisfy factory introspection.
@@ -85,18 +84,28 @@ class GenericPack:
         *,
         plan: DomainPlan | None = None,
     ) -> None:
-        self._sources: list[CandidateSource] = []
-        if plan is None or plan.includes(ExactMatching):
-            self._sources.extend((CustomExactCodeSource(), CustomExactNameSource()))
-        use_fuzzy = plan is None or plan.includes(FuzzyMatching)
-        if plan is None or plan.includes(FullTextSearch):
-            self._sources.append(CustomFTSSource())
-        if use_fuzzy:
-            self._sources.append(CustomFoldedNameSource())
-        if plan is None or plan.fuzzy_retrieval:
-            self._sources.append(CustomFuzzyRetrievalSource())
-        if use_fuzzy:
-            self._sources.append(CustomFuzzySource())
+
+        def fuzzy() -> list[CandidateSource]:
+            # Retrieval is off when the catalogue has too many names to compare.
+            if plan is None or plan.fuzzy_retrieval:
+                return [
+                    CustomFoldedNameSource(),
+                    CustomFuzzyRetrievalSource(),
+                    CustomFuzzySource(),
+                ]
+            return [CustomFoldedNameSource(), CustomFuzzySource()]
+
+        self._sources = select_sources(
+            [
+                (
+                    ExactMatching,
+                    lambda: (CustomExactCodeSource(), CustomExactNameSource()),
+                ),
+                (FullTextSearch, lambda: (CustomFTSSource(),)),
+                (FuzzyMatching, fuzzy),
+            ],
+            plan,
+        )
 
         self._constraints: list[Constraint] = [
             TypeConstraint("custom_type_constraint", role=ConstraintRole.TYPE_SCOPE)
@@ -160,10 +169,6 @@ class GenericPack:
     @property
     def merge_normalizer(self) -> Normalizer:
         return self._merge_normalizer
-
-    @property
-    def config(self) -> PipelineConfig:
-        return DEFAULT_PACK_PIPELINE_CONFIG
 
     def candidate_ordering_key(self, entity_type: str) -> int | None:
         """Custom pack has no candidate ordering opinion."""

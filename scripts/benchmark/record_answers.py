@@ -16,10 +16,11 @@ Answers, by file:
   [[start, end, drop_reason], ...]]``
 
 ``resolve`` rows also carry ``expect`` (the entity IDs that are correct) or
-``missing`` (the name is not in the bundled catalogue). ``gates.json`` holds, for
-each resolver, the number of resolved ``missing`` rows and the number of rows
-resolved to an ``expect`` entity. The test fails if the first rises or the second
-falls.
+``missing`` (the name is not in the bundled catalogue). ``gates.json`` holds five
+counts for each resolver. The test fails if ``wrong_missing`` (resolved ``missing``
+rows) or ``wrong_known`` (rows resolved to an entity outside ``expect``) rises, or
+if the rows resolved to an ``expect`` entity fall, in all (``correct_known``) or
+among names with one or two wrong letters (``correct_typo1``, ``correct_typo2``).
 
 Refresh the recorded answers after an intended change in behaviour::
 
@@ -214,24 +215,47 @@ def describe_changes(
     return "\n".join([f"{changed} rows changed. Rows by field: {by_field}", *examples])
 
 
+# Each gate, with whether a higher count is worse, and what it counts.
+_GATES = {
+    "wrong_missing": (True, "wrong matches among missing names"),
+    "wrong_known": (True, "wrong entities among known names"),
+    "correct_known": (False, "correct matches among known names"),
+    "correct_typo1": (False, "correct matches among names with one wrong letter"),
+    "correct_typo2": (False, "correct matches among names with two wrong letters"),
+}
+
+
 def gate_counts(rows: list[Row]) -> dict[str, dict[str, int]]:
-    """Count wrong matches of missing names and correct matches of known names.
+    """Count the right and wrong matches of the labelled rows, for each gate.
 
     Raises:
-        ValueError: If no row is labelled ``missing`` or none has ``expect``.
+        ValueError: If a gate has no labelled row to count.
     """
     missing = [r for r in rows if r.get("missing")]
     known = [r for r in rows if r.get("expect")]
-    if not missing or not known:
-        raise ValueError(
-            f"empty labelled set: {len(missing)} missing, {len(known)} known rows"
+    typos = {n: [r for r in known if f"typo{n}" in r["cat"].split("_")] for n in (1, 2)}
+    sizes = {
+        "missing": len(missing),
+        "known": len(known),
+        "typo1": len(typos[1]),
+        "typo2": len(typos[2]),
+    }
+    if not all(sizes.values()):
+        raise ValueError(f"empty labelled set: {sizes}")
+
+    def correct(name: str, chosen: list[Row]) -> int:
+        return sum(
+            r[name][0] == "resolved" and r[name][1] in r["expect"] for r in chosen
         )
+
     return {
         name: {
             "wrong_missing": sum(r[name][0] == "resolved" for r in missing),
-            "correct_known": sum(
-                r[name][0] == "resolved" and r[name][1] in r["expect"] for r in known
-            ),
+            "wrong_known": sum(r[name][0] == "resolved" for r in known)
+            - correct(name, known),
+            "correct_known": correct(name, known),
+            "correct_typo1": correct(name, typos[1]),
+            "correct_typo2": correct(name, typos[2]),
         }
         for name in MODULES
     }
@@ -252,20 +276,11 @@ def gate_failures(
     """
     failures = []
     for name, counts in current.items():
-        wrong, correct = (
-            baseline[name]["wrong_missing"],
-            baseline[name]["correct_known"],
-        )
-        if counts["wrong_missing"] > wrong:
-            failures.append(
-                f"{name}: wrong matches among missing names rose "
-                f"from {wrong} to {counts['wrong_missing']}"
-            )
-        if counts["correct_known"] < correct:
-            failures.append(
-                f"{name}: correct matches among known names fell "
-                f"from {correct} to {counts['correct_known']}"
-            )
+        for gate, (higher_is_worse, label) in _GATES.items():
+            before, after = baseline[name][gate], counts[gate]
+            if (after > before) if higher_is_worse else (after < before):
+                verb = "rose" if higher_is_worse else "fell"
+                failures.append(f"{name}: {label} {verb} from {before} to {after}")
     return failures
 
 
@@ -635,11 +650,9 @@ def main(argv: list[str] | None = None) -> int:
             s: answer(s, [_strip(r) for r in inputs[s]], resolvers) for s in SURFACES
         }
     gates = gate_counts(recorded["resolve"])
-    if GATES.exists():
-        failures = gate_failures(load_gates(), gates)
-        if failures and not args.allow_worse_gates:
-            print("\n".join([*failures, "Nothing written. See --allow-worse-gates."]))
-            return 1
+    if not args.allow_worse_gates and (failures := gate_failures(load_gates(), gates)):
+        print("\n".join([*failures, "Nothing written. See --allow-worse-gates."]))
+        return 1
     for surface, rows in recorded.items():
         _dump(surface, rows)
         print(f"{surface}: {len(rows)} rows")

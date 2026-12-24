@@ -7,6 +7,7 @@ candidates), this source retrieves candidates independently.
 
 import logging
 import time
+from collections.abc import Mapping, Sequence
 from typing import override
 
 from rapidfuzz import fuzz
@@ -14,12 +15,16 @@ from rapidfuzz.distance import OSA
 
 from resolvekit.core._retrieval_health import record_retrieval_failure
 from resolvekit.core.engine.name_lookup import without_replaced_names
+from resolvekit.core.engine.tier_utils import (
+    SPELLING_EDITS_SIGNAL,
+    one_entity_named,
+    only_lacks_letters,
+)
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
     MatchTier,
-    ReasonCode,
 )
 from resolvekit.shared.sources.fts_base import retrieve_fulltext
 from resolvekit.shared.sources.symspell_base import (
@@ -33,12 +38,6 @@ from resolvekit.shared.sources.symspell_base import (
 logger = logging.getLogger(__name__)
 
 
-def _only_lacks_letters(word: str, name: str) -> bool:
-    """Tell whether adding letters to *word*, and no other change, gives *name*."""
-    rest = iter(name)
-    return all(char in rest for char in word)
-
-
 class FuzzyRetrievalSource(SymSpellSource):
     """Fuzzy retrieval source using per-word SymSpell correction.
 
@@ -46,6 +45,8 @@ class FuzzyRetrievalSource(SymSpellSource):
     the corrected phrase in the store. Inherits dictionary loading from
     SymSpellSource but overrides generate() with word-level correction.
     """
+
+    tier = MatchTier.FUZZY
 
     def __init__(
         self,
@@ -68,10 +69,9 @@ class FuzzyRetrievalSource(SymSpellSource):
             name_kinds=name_kinds,
         )
 
-    @property
     @override
-    def reason_code(self) -> ReasonCode:
-        return ReasonCode.FUZZY_MATCH
+    def should_skip(self, found: Mapping[str, Sequence[CandidateEvidence]]) -> bool:
+        return one_entity_named(found)
 
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         """Generate candidates by correcting words and looking up the phrase."""
@@ -149,7 +149,7 @@ class FuzzyRetrievalSource(SymSpellSource):
                 suggestions = [
                     s
                     for s in suggestions
-                    if s.distance <= limit or _only_lacks_letters(word, s.term)
+                    if s.distance <= limit or only_lacks_letters(word, s.term)
                 ]
                 if not suggestions:
                     return []
@@ -164,19 +164,16 @@ class FuzzyRetrievalSource(SymSpellSource):
         if corrected_phrase == text_norm:
             return []
 
-        signals = {
-            "symspell_edit_distance": float(OSA.distance(text_norm, corrected_phrase))
-        }
         evidence: list[CandidateEvidence] = []
         seen_ids: set[str] = set()
+        signals = {
+            SPELLING_EDITS_SIGNAL: float(OSA.distance(text_norm, corrected_phrase))
+        }
 
         # Try exact name lookup first
         entity_ids = ctx.retain_eligible(
             self._owners(text_norm, corrected_phrase, ctx.store, scoped=is_scoped(ctx))
         )
-        # Evidence emitted by fuzzy retrieval is FUZZY-tier (derived from word
-        # correction, not an exact name or code lookup).
-        _tier = MatchTier.FUZZY
         for entity_id in entity_ids:
             if entity_id not in seen_ids and len(evidence) < ctx.budget:
                 seen_ids.add(entity_id)
@@ -189,8 +186,8 @@ class FuzzyRetrievalSource(SymSpellSource):
                         rank=len(evidence) + 1,
                         matched_field="fuzzy_retrieval",
                         matched_value=corrected_phrase,
-                        match_tier=_tier,
                         signals=signals,
+                        match_tier=self.tier,
                     )
                 )
 
@@ -212,8 +209,8 @@ class FuzzyRetrievalSource(SymSpellSource):
                             rank=len(evidence) + 1,
                             matched_field="fuzzy_retrieval",
                             matched_value=corrected_phrase,
-                            match_tier=_tier,
                             signals=signals,
+                            match_tier=self.tier,
                         )
                     )
 

@@ -1,5 +1,6 @@
 """Exact name lookup for mentions typed without their accents."""
 
+from collections.abc import Mapping, Sequence
 from typing import override
 
 from resolvekit.core.engine import CandidateSource
@@ -16,6 +17,7 @@ class CustomFoldedNameSource(CandidateSource):
     this source finds nothing. Its matches are spelling corrections.
     """
 
+    tier = MatchTier.EXACT_NAME
     _links_detected_names = True
 
     @property
@@ -23,14 +25,10 @@ class CustomFoldedNameSource(CandidateSource):
     def name(self) -> str:
         return FOLDED_NAME_SOURCE
 
-    @property
     @override
-    def tier(self) -> MatchTier:
-        return MatchTier.EXACT_NAME
-
-    @override
-    def supports(self, domain_pack_id: str) -> bool:
-        return domain_pack_id == "custom"
+    def should_stop(self, found: Mapping[str, Sequence[CandidateEvidence]]) -> bool:
+        """Stop on any hit, because the detector found every owner of the name."""
+        return True
 
     @override
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:

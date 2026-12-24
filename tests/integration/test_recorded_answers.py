@@ -36,3 +36,13 @@ def test_answers_are_unchanged(surface: str, resolvers: dict[str, Resolver]) -> 
         problems.append(f"{changes}\nIf intended, run: {_REFRESH}")
     if problems:
         pytest.fail("\n".join(problems), pytrace=False)
+
+
+@pytest.mark.parametrize("gate", ["wrong_missing", "wrong_known", "correct_typo2"])
+def test_a_worse_count_fails_its_gate(gate: str) -> None:
+    baseline = recording.load_gates()
+    worse = {name: dict(counts) for name, counts in baseline.items()}
+    worse["both"][gate] += 1 if gate.startswith("wrong") else -1
+    assert recording.gate_failures(baseline, baseline) == []
+    assert len(recording.gate_failures(baseline, worse)) == 1
+    assert recording.gate_failures(worse, baseline) == []

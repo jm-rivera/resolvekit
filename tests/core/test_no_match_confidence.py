@@ -15,6 +15,7 @@ from resolvekit.core.model import (
     Candidate,
     CandidateEvidence,
     GenerationContext,
+    MatchTier,
     NormalizedText,
     Query,
     ReasonCode,
@@ -31,18 +32,19 @@ from tests.conftest import MockEntityStore
 # ---------------------------------------------------------------------------
 
 
-def _cand(entity_id: str, score: float, source: str = "geo_fts") -> Candidate:
+def _cand(entity_id: str, score: float) -> Candidate:
     """Minimal Candidate with calibrated_score == raw_score == *score*."""
     return Candidate(
         entity_id=entity_id,
         sources=[
             CandidateEvidence(
                 entity_id=entity_id,
-                source_name=source,
+                source_name="geo_fts",
                 raw_score=score,
+                match_tier=MatchTier.FTS,
             )
         ],
-        retrieval=RetrievalSummary(best_source=source),
+        retrieval=RetrievalSummary(best_source="geo_fts"),
         scores=ScoreSummary(raw_score=score, calibrated_score=score),
     )
 
@@ -140,12 +142,11 @@ class TestNoMatchBelowThresholdCarriesConfidence:
         """End-to-end: PipelineRunner produces NO_MATCH with confidence via decision policy."""
 
         class LowConfidenceSource(CandidateSource):
+            tier = MatchTier.FTS
+
             @property
             def name(self) -> str:
                 return "geo_fts"
-
-            def supports(self, domain_pack_id: str) -> bool:
-                return True
 
             def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
                 return [
@@ -154,6 +155,7 @@ class TestNoMatchBelowThresholdCarriesConfidence:
                         source_name=self.name,
                         raw_score=0.63,
                         rank=1,
+                        match_tier=self.tier,
                     )
                 ]
 
@@ -180,12 +182,11 @@ class TestNoMatchBelowThresholdCarriesConfidence:
         """End-to-end: when pipeline finds no candidates, confidence stays None."""
 
         class EmptySource(CandidateSource):
+            tier = MatchTier.FTS
+
             @property
             def name(self) -> str:
                 return "geo_fts"
-
-            def supports(self, domain_pack_id: str) -> bool:
-                return True
 
             def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
                 return []
@@ -218,6 +219,8 @@ class TestNoMatchBelowThresholdCarriesConfidence:
 class MockScoreSource(CandidateSource):
     """Source that always returns a candidate with a fixed score."""
 
+    tier = MatchTier.FTS
+
     def __init__(self, entity_id: str, score: float) -> None:
         self._entity_id = entity_id
         self._score = score
@@ -226,9 +229,6 @@ class MockScoreSource(CandidateSource):
     def name(self) -> str:
         return "mock_fts"
 
-    def supports(self, domain_pack_id: str) -> bool:
-        return True
-
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         return [
             CandidateEvidence(
@@ -236,6 +236,7 @@ class MockScoreSource(CandidateSource):
                 source_name=self.name,
                 raw_score=self._score,
                 rank=1,
+                match_tier=self.tier,
             )
         ]
 

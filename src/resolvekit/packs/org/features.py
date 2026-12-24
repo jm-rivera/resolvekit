@@ -26,6 +26,7 @@ class OrgFeaturesV1(BaseModel):
     fts_bm25_norm: float | None = Field(default=None)
     token_set_sim: float | None = Field(default=None)
     fuzzy_edit_sim: float | None = Field(default=None)
+    correction_sim: float | None = Field(default=None)
 
     # ResolutionContext alignment
     parent_org_match: bool | None = Field(default=None)

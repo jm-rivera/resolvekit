@@ -2,7 +2,7 @@
 
 from typing import override
 
-from resolvekit.core.model import CandidateEvidence, GenerationContext, MatchTier
+from resolvekit.core.model import CandidateEvidence, GenerationContext
 from resolvekit.packs.geo.sources._short_input import short_input_blocked
 from resolvekit.packs.geo.sources.query_shapes import SUBDIVISION_PATTERN
 from resolvekit.packs.geo.sources.symspell import _is_small_only_entity_types
@@ -17,16 +17,10 @@ class GeoFuzzyRetrievalSource(FuzzyRetrievalSource):
     this source retrieves candidates independently for typo-heavy queries where
     no other source finds matches.
 
-    Declares tier=FUZZY so the engine's skip logic can identify this source
-    by tier rather than by name suffix.
-
     When ``large_tier=True``, this source covers admin2-5 / cities and skips
     queries typed exclusively to SMALL-group entity types so the LARGE index is
     never built for country-only resolvers.
     """
-
-    # Source-level tier declaration.
-    tier = MatchTier.FUZZY
 
     def __init__(
         self,

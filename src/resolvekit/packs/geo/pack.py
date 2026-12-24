@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -12,8 +13,6 @@ from resolvekit.core.engine import (
     Constraint,
     DecisionPolicy,
     FeatureExtractor,
-    PipelineConfig,
-    StopCondition,
 )
 from resolvekit.core.linking import Normalizer
 from resolvekit.core.registry import ParsePolicy, RoutingHints
@@ -44,15 +43,11 @@ from resolvekit.packs.geo.sources import (
     GeoSymSpellSource,
 )
 from resolvekit.packs.geo.sources._short_input import short_input_blocked
-from resolvekit.packs.geo.sources.folded_name import FOLDED_NAME_SOURCE
-from resolvekit.packs.geo.sources.optional_phrase import (
-    OPTIONAL_PHRASE_RAW_SCORE,
-    OPTIONAL_PHRASE_SOURCE,
-)
 from resolvekit.packs.geo.sources.symspell import (
     _SMALL_ENTITY_TYPE_PREFIXES,
     _is_small_only_entity_types,
 )
+from resolvekit.shared.sources.selection import select_sources
 
 if TYPE_CHECKING:
     from resolvekit.core.model.query import ResolutionContext
@@ -102,51 +97,6 @@ _GEO_PARSE_POLICY = ParsePolicy(
     ),
 )
 
-# Skip downstream retrieval when early sources already produced a decisive hit.
-# Evaluated in generation phase against raw evidence scores (before scoring/calibration).
-# exact_code emits raw 1.0; exact_name emits raw 1.0 (canonical) or 0.95 (alias).
-GEO_PIPELINE_CONFIG = PipelineConfig(
-    stop_conditions=[
-        # exact_code is decisive regardless of candidate count: ISO code lookup
-        # returning multiple entities reflects a real collision (e.g. deprecated
-        # codes) that downstream fuzzy sources cannot disambiguate.
-        StopCondition(
-            name="exact_code_decisive",
-            source_name="geo_exact_code",
-            min_confidence=0.95,
-            phase="generation",
-        ),
-        # exact_name short-circuits only when exactly one entity matches. Names
-        # like "Saint Martin" (MAF/SXM) resolve to 2+ entities; those need
-        # downstream sources to break the tie.
-        StopCondition(
-            name="exact_name_unambiguous",
-            source_name="geo_exact_name",
-            min_candidates=1,
-            max_candidates=1,
-            min_confidence=0.90,
-            phase="generation",
-        ),
-        # A name that differs from the query only in its accents beats every
-        # other correction, even when several entities share it. The source
-        # itself adds the one exception, a country one edit away.
-        StopCondition(
-            name="folded_name_decisive",
-            source_name=FOLDED_NAME_SOURCE,
-            min_confidence=0.90,
-            phase="generation",
-        ),
-        # The text after the phrase is a complete country name, so a similar
-        # or longer name does not compete with it.
-        StopCondition(
-            name="optional_phrase_decisive",
-            source_name=OPTIONAL_PHRASE_SOURCE,
-            min_confidence=OPTIONAL_PHRASE_RAW_SCORE,
-            phase="generation",
-        ),
-    ]
-)
-
 
 def _build_symspell_pair(
     *,
@@ -185,6 +135,23 @@ def _build_symspell_pair(
     )
     fuzzy_retrieval.share_symspell_from(symspell)
     return symspell, fuzzy_retrieval
+
+
+def _fuzzy_sources(
+    small_pair: tuple[GeoSymSpellSource, GeoFuzzyRetrievalSource],
+    large_paths: list[str] | None,
+) -> list[CandidateSource]:
+    sources: list[CandidateSource] = [*small_pair]
+    if large_paths:
+        large_pair = _build_symspell_pair(
+            paths=large_paths,
+            symspell_name="geo_symspell_large",
+            fuzzy_name="geo_fuzzy_retrieval_large",
+            large_tier=True,
+        )
+        large_pair[0].share_gap_with(small_pair[0])
+        sources.extend(large_pair)
+    return [*sources, GeoFuzzySource()]
 
 
 class GeoPack:
@@ -258,40 +225,38 @@ class GeoPack:
             calibrator_path: Optional path to a JSON calibrator file.
             model_path: Optional path to a JSON logistic scoring model file.
         """
-        self._sources: list[CandidateSource] = []
-        if plan is None or plan.includes(ExactMatching):
-            self._sources.extend((GeoExactCodeSource(), GeoExactNameSource()))
-        fuzzy: list[CandidateSource] = []
-        if plan is None or plan.includes(FuzzyMatching):
-            # Legacy paths refer to the small group when no split paths are supplied.
-            small_paths = symspell_dict_paths_small
-            if small_paths is None:
-                small_paths = symspell_dict_paths
-            if small_paths is None:
-                small_paths = [symspell_dict_path] if symspell_dict_path else []
-            small_pair = _build_symspell_pair(
+        # Legacy paths refer to the small group when no split paths are supplied.
+        small_paths = symspell_dict_paths_small
+        if small_paths is None:
+            small_paths = symspell_dict_paths
+        if small_paths is None:
+            small_paths = [symspell_dict_path] if symspell_dict_path else []
+
+        @cache
+        def small_pair() -> tuple[GeoSymSpellSource, GeoFuzzyRetrievalSource]:
+            return _build_symspell_pair(
                 paths=small_paths,
                 symspell_name="geo_symspell",
                 fuzzy_name="geo_fuzzy_retrieval",
                 large_tier=False,
             )
-            folded_names = GeoFoldedNameSource(typos=small_pair[0])
-            self._sources.append(folded_names)
-            self._sources.append(GeoOptionalPhraseSource(folded_names))
-            fuzzy.extend(small_pair)
-            if symspell_dict_paths_large:
-                large_pair = _build_symspell_pair(
-                    paths=symspell_dict_paths_large,
-                    symspell_name="geo_symspell_large",
-                    fuzzy_name="geo_fuzzy_retrieval_large",
-                    large_tier=True,
-                )
-                large_pair[0].share_gap_with(small_pair[0])
-                fuzzy.extend(large_pair)
-            fuzzy.append(GeoFuzzySource())
-        if plan is None or plan.includes(FullTextSearch):
-            self._sources.append(GeoFTSSource())
-        self._sources.extend(fuzzy)
+
+        def names_in_other_forms() -> tuple[CandidateSource, ...]:
+            folded_names = GeoFoldedNameSource(typos=small_pair()[0])
+            return folded_names, GeoOptionalPhraseSource(folded_names)
+
+        self._sources = select_sources(
+            [
+                (ExactMatching, lambda: (GeoExactCodeSource(), GeoExactNameSource())),
+                (FuzzyMatching, names_in_other_forms),
+                (FullTextSearch, lambda: (GeoFTSSource(),)),
+                (
+                    FuzzyMatching,
+                    lambda: _fuzzy_sources(small_pair(), symspell_dict_paths_large),
+                ),
+            ],
+            plan,
+        )
 
         self._constraints: list[Constraint] = [
             GeoTypeConstraint(),
@@ -371,10 +336,6 @@ class GeoPack:
     @property
     def merge_normalizer(self) -> Normalizer:
         return self._merge_normalizer
-
-    @property
-    def config(self) -> PipelineConfig:
-        return GEO_PIPELINE_CONFIG
 
     def candidate_ordering_key(self, entity_type: str) -> int | None:
         """Return specificity rank for a geo entity type.

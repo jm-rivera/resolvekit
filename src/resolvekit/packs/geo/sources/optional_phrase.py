@@ -1,7 +1,7 @@
 """Country lookup for names given with a phrase that the catalogue does not store."""
 
 import json
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from functools import cache
 from importlib.resources import files
 from typing import NamedTuple, override
@@ -9,12 +9,12 @@ from typing import NamedTuple, override
 from rapidfuzz.distance import OSA
 
 from resolvekit.core.engine import CandidateSource
+from resolvekit.core.engine.tier_utils import SPELLING_EDITS_SIGNAL
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
     MatchTier,
-    ReasonCode,
 )
 from resolvekit.core.util.normalization import (
     fold_for_match,
@@ -88,6 +88,8 @@ class GeoOptionalPhraseSource(CandidateSource):
     after finding that the country is out of scope.
     """
 
+    tier = MatchTier.FTS
+
     def __init__(self, folded_names: GeoFoldedNameSource) -> None:
         self._folded_names = folded_names
 
@@ -96,14 +98,10 @@ class GeoOptionalPhraseSource(CandidateSource):
     def name(self) -> str:
         return OPTIONAL_PHRASE_SOURCE
 
-    @property
     @override
-    def reason_code(self) -> ReasonCode:
-        return ReasonCode.FTS_MATCH
-
-    @override
-    def supports(self, domain_pack_id: str) -> bool:
-        return domain_pack_id == "geo"
+    def should_stop(self, found: Mapping[str, Sequence[CandidateEvidence]]) -> bool:
+        """Stop on any hit, so that a similar or longer name does not compete."""
+        return True
 
     @override
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
@@ -137,8 +135,8 @@ class GeoOptionalPhraseSource(CandidateSource):
                 rank=1,
                 matched_field="name",
                 matched_value=spelling if distance else name,
-                signals={"symspell_edit_distance": float(distance)} if distance else {},
-                match_tier=MatchTier.FTS,
+                signals={SPELLING_EDITS_SIGNAL: float(distance)} if distance else {},
+                match_tier=self.tier,
             )
         ]
 

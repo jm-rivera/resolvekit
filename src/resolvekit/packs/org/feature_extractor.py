@@ -1,14 +1,20 @@
 """Feature extractor for org domain pack."""
 
 from resolvekit.core.engine import FeatureExtractor
+from resolvekit.core.engine.tier_utils import spelling_correction
 from resolvekit.core.explain import TraceSink
 from resolvekit.core.explain.events import EventType, TraceEvent
 from resolvekit.core.explain.helpers import trace_enabled
-from resolvekit.core.model import Candidate, ConstraintRole, Query, ResolutionContext
+from resolvekit.core.model import (
+    Candidate,
+    ConstraintRole,
+    MatchTier,
+    Query,
+    ResolutionContext,
+)
 from resolvekit.core.store import EntityStore
 from resolvekit.packs.org._acronym import is_acronym_like
 from resolvekit.packs.org.features import OrgFeaturesV1
-from resolvekit.packs.org.sources.folded_name import FOLDED_NAME_SOURCE
 
 
 class OrgFeatureExtractor(FeatureExtractor):
@@ -44,14 +50,14 @@ class OrgFeatureExtractor(FeatureExtractor):
         fts_bm25_norm = None
 
         for ev in candidate.sources:
-            if ev.source_name == "org_exact_code":
+            if ev.match_tier == MatchTier.EXACT_CODE:
                 exact_code_hit = True
-            elif ev.source_name == "org_acronym":
+            elif ev.match_tier == MatchTier.ACRONYM:
                 acronym_hit = True
                 acronym_exact = ev.matched_field == "name.acronym" and (
                     ev.raw_score is not None and ev.raw_score >= 0.99
                 )
-            elif ev.source_name in ("org_exact_name", FOLDED_NAME_SOURCE):
+            elif ev.match_tier == MatchTier.EXACT_NAME:
                 exact_name_hit = True
             elif ev.source_name == "org_fts":
                 fts_bm25_norm = ev.raw_score
@@ -73,6 +79,8 @@ class OrgFeatureExtractor(FeatureExtractor):
             elif co.role == ConstraintRole.TYPE_SCOPE:
                 type_match = co.passed
 
+        correction = spelling_correction(candidate)
+
         features = OrgFeaturesV1(
             exact_code_hit=exact_code_hit,
             acronym_hit=acronym_hit,
@@ -81,6 +89,7 @@ class OrgFeatureExtractor(FeatureExtractor):
             fts_bm25_norm=fts_bm25_norm,
             token_set_sim=token_set_sim,
             fuzzy_edit_sim=fuzzy_edit_sim,
+            correction_sim=correction.similarity if correction else None,
             parent_org_match=parent_org_match,
             country_match=country_match,
             type_match=type_match,

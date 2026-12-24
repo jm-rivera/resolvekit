@@ -9,6 +9,7 @@ class TestCountryRelevanceConstraint:
         from resolvekit.core.model import (
             Candidate,
             CandidateEvidence,
+            MatchTier,
             NormalizedText,
             Query,
             ResolutionContext,
@@ -60,6 +61,7 @@ class TestCountryRelevanceConstraint:
                         entity_id="org/TestOrg_US",
                         source_name="org_exact_name",
                         raw_score=1.0,
+                        match_tier=MatchTier.EXACT_NAME,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="org_exact_name"),
@@ -72,6 +74,7 @@ class TestCountryRelevanceConstraint:
                         entity_id="org/TestOrg_DE",
                         source_name="org_exact_name",
                         raw_score=1.0,
+                        match_tier=MatchTier.EXACT_NAME,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="org_exact_name"),
@@ -107,6 +110,7 @@ class TestCountryRelevanceConstraint:
         from resolvekit.core.model import (
             Candidate,
             CandidateEvidence,
+            MatchTier,
             NormalizedText,
             Query,
             ResolutionContext,
@@ -157,6 +161,7 @@ class TestCountryRelevanceConstraint:
                         entity_id="org/TestOrg_US",
                         source_name="org_exact_name",
                         raw_score=1.0,
+                        match_tier=MatchTier.EXACT_NAME,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="org_exact_name"),
@@ -169,6 +174,7 @@ class TestCountryRelevanceConstraint:
                         entity_id="org/TestOrg_DE",
                         source_name="org_exact_name",
                         raw_score=1.0,
+                        match_tier=MatchTier.EXACT_NAME,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="org_exact_name"),
@@ -203,6 +209,7 @@ class TestCountryRelevanceConstraint:
         from resolvekit.core.model import (
             Candidate,
             CandidateEvidence,
+            MatchTier,
             NormalizedText,
             Query,
             ResolutionContext,
@@ -241,7 +248,10 @@ class TestCountryRelevanceConstraint:
                 entity_id="org/Test",
                 sources=[
                     CandidateEvidence(
-                        entity_id="org/Test", source_name="test", raw_score=0.1
+                        entity_id="org/Test",
+                        source_name="test",
+                        raw_score=0.1,
+                        match_tier=MatchTier.FALLBACK,
                     )
                 ],
                 retrieval=RetrievalSummary(best_source="test"),

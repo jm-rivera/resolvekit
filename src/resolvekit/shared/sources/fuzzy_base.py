@@ -7,13 +7,13 @@ import time
 
 from rapidfuzz import fuzz
 
-from resolvekit.core.engine import CandidateSource
-from resolvekit.core.engine.tier_utils import REASON_TO_MATCH_TIER
+from resolvekit.core.engine import CandidateSource, SourcePhase
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
     CandidateEvidence,
+    EntityRecord,
     GenerationContext,
-    ReasonCode,
+    MatchTier,
 )
 
 
@@ -28,15 +28,16 @@ class FuzzySource(CandidateSource):
 
     Configurable parameters:
     - name: Source name for tracing
-    - domain: Domain pack ID this source supports
     - edit_weight: Weight for edit distance similarity (default: 0.5)
     - token_weight: Weight for token set ratio (default: 0.5)
     """
 
+    tier = MatchTier.FUZZY
+    phase = SourcePhase.RERANK
+
     def __init__(
         self,
         name: str,
-        domain: str,
         edit_weight: float = 0.5,
         token_weight: float = 0.5,
     ):
@@ -44,7 +45,6 @@ class FuzzySource(CandidateSource):
 
         Args:
             name: Unique name for this source
-            domain: Domain pack ID this source supports
             edit_weight: Weight for edit distance similarity
             token_weight: Weight for token set ratio
 
@@ -53,7 +53,6 @@ class FuzzySource(CandidateSource):
             - Geos typically use (0.6, 0.4) to prefer strict character similarity
         """
         self._name = name
-        self._domain = domain
         self._edit_weight = edit_weight
         self._token_weight = token_weight
 
@@ -61,16 +60,11 @@ class FuzzySource(CandidateSource):
     def name(self) -> str:
         return self._name
 
-    @property
-    def reason_code(self) -> ReasonCode:
-        return ReasonCode.FUZZY_MATCH
-
-    def supports(self, domain_pack_id: str) -> bool:
-        return domain_pack_id == self._domain
-
-    @property
-    def requires_existing_candidates(self) -> bool:
-        return True
+    def _fetch(
+        self, ctx: GenerationContext, entity_ids: list[str]
+    ) -> dict[str, EntityRecord]:
+        """Load the records to score. Subclasses may use a cheaper lookup."""
+        return ctx.store.bulk_get_entities(entity_ids)
 
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         """Generate fuzzy evidence for existing candidates.
@@ -85,14 +79,13 @@ class FuzzySource(CandidateSource):
         if deadline is not None and time.monotonic() >= deadline:
             return []
         text_norm = ctx.text_norm
-        _tier = REASON_TO_MATCH_TIER.get(self.reason_code)
         evidence: list[CandidateEvidence] = []
 
         # Get entities for candidates
-        entity_ids = [c.entity_id for c in ctx.existing_candidates[: ctx.budget]]
-        entities = ctx.store.bulk_get_entities(entity_ids)
+        candidates = ctx.existing_candidates[: ctx.budget]
+        entities = self._fetch(ctx, [c.entity_id for c in candidates])
 
-        for i, candidate in enumerate(ctx.existing_candidates[: ctx.budget]):
+        for i, candidate in enumerate(candidates):
             if i % 4 == 0 and deadline is not None and time.monotonic() >= deadline:
                 break
             entity = entities.get(candidate.entity_id)
@@ -108,6 +101,9 @@ class FuzzySource(CandidateSource):
                 if name_norm not in seen:
                     seen.add(name_norm)
                     all_name_norms.append(name_norm)
+            # Only an identical name scores 1.0 on both measures.
+            if text_norm in seen and self._edit_weight > 0:
+                all_name_norms = [text_norm]
 
             # Find the best-matching variant
             best_combined = -1.0
@@ -139,7 +135,7 @@ class FuzzySource(CandidateSource):
                         "fuzzy_edit_sim": best_edit_sim,
                         "fuzzy_token_sim": best_token_sim,
                     },
-                    match_tier=_tier,
+                    match_tier=self.tier,
                 )
             )
 

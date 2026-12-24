@@ -25,7 +25,7 @@ def _pairs() -> list[tuple[str, str]]:
 
 
 def _candidate(entity_id: str, tier: MatchTier) -> Candidate:
-    return Mock(entity_id=entity_id, sources=[Mock(match_tier=tier)])
+    return Mock(entity_id=entity_id, sources=[Mock(match_tier=tier, signals={})])
 
 
 @pytest.mark.parametrize(

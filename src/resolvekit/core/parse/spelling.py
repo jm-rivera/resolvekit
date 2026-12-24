@@ -19,9 +19,10 @@ A correction needs all of the following:
 - a text that is not in the reviewed ``spelling_exclusions.json``, the ordinary
   words that happen to be close to a country name ("malaria", "nigerian").
 
-The index is built on first use, so a caller that never sets the option pays
-nothing. The exclusions file also lists the ordinary words that equal a name
-without its accents, which ``PackAutomaton`` reads.
+The index is built on first use, so a caller that never sets the option does not
+pay for it. The word file also holds two lists that ``PackAutomaton`` reads: the
+ordinary words that equal a name without its accents, and the organization names
+that are ordinary words.
 """
 
 from __future__ import annotations
@@ -82,33 +83,39 @@ def _read_exclusions() -> bytes:
     )
 
 
-class Exclusions(NamedTuple):
+class WordLists(NamedTuple):
     """Reviewed ordinary words, normalized, that parse() must not link.
 
     ``terms`` are close to a country name. ``unaccented`` equal a stored name
-    without its accents.
+    without its accents. ``name_words`` are names of bundled organizations, each
+    with the entities holding it, that link only in their stored capitals.
     """
 
     terms: frozenset[str]
     unaccented: frozenset[str]
+    name_words: dict[str, frozenset[str]]
     digest: str
 
 
 @cache
-def load_exclusions() -> Exclusions:
-    """Read the shipped exclusions once."""
+def load_word_lists() -> WordLists:
+    """Read the shipped word lists once."""
     payload = _read_exclusions()
     lists = json.loads(payload)
-    return Exclusions(
+    return WordLists(
         terms=frozenset(lists["terms"]),
         unaccented=frozenset(lists["unaccented"]),
+        name_words={
+            word: frozenset(entity_ids)
+            for word, entity_ids in lists["name_words"]["words"].items()
+        },
         digest=hashlib.sha256(payload).hexdigest(),
     )
 
 
 def spelling_exclusions_identity() -> str:
     """Verify the shipped exclusions against the bytes in use."""
-    digest = load_exclusions().digest
+    digest = load_word_lists().digest
     if hashlib.sha256(_read_exclusions()).hexdigest() != digest:
         raise ValueError("Parse spelling exclusions changed since loading")
     return digest
@@ -342,7 +349,7 @@ def build_or_get_index(
                 store=store,
                 profile=profile,
                 entity_types=entity_types,
-                exclusions=load_exclusions().terms,
+                exclusions=load_word_lists().terms,
                 rival_types=rival_types,
             ),
         )
@@ -460,6 +467,6 @@ __all__ = [
     "SpellingIndex",
     "build_or_get_index",
     "invalidate",
-    "load_exclusions",
+    "load_word_lists",
     "spelling_exclusions_identity",
 ]

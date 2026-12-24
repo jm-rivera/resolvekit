@@ -12,15 +12,14 @@ class TestGeoFuzzyRetrievalSource:
 
         source = GeoFuzzyRetrievalSource()
         assert source.name == "geo_fuzzy_retrieval"
-        assert source.supports("geo") is True
-        assert source.supports("org") is False
 
-    def test_requires_existing_candidates_is_false(self):
+    def test_retrieves_candidates(self):
         """Source must be a true retrieval source, not a reranker."""
+        from resolvekit.extensions import SourcePhase
         from resolvekit.packs.geo.sources.fuzzy_retrieval import GeoFuzzyRetrievalSource
 
         source = GeoFuzzyRetrievalSource()
-        assert source.requires_existing_candidates is False
+        assert source.phase is SourcePhase.RETRIEVE
 
     def test_no_dict_returns_empty(self):
         """When no SymSpell dictionary is provided, generate returns empty list."""

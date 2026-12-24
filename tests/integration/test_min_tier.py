@@ -70,12 +70,17 @@ def test_codes_names_and_aliases_meet_every_tier(resolver, text, tier):
 
 @pytest.mark.parametrize("tier", ["exact", "acronym", "fts"])
 @pytest.mark.parametrize(
-    ("text", "expected"), [(TYPO, "country/FRA"), ("Turkiye", "country/TUR")]
+    ("text", "expected"),
+    [
+        (TYPO, "country/FRA"),
+        ("Republic of Frnace", "country/FRA"),
+        ("Turkiye", "country/TUR"),
+    ],
 )
 def test_spelling_correction_is_below_every_tier(resolver, tier, text, expected):
     default = resolver.resolve(text, as_result=True)
     assert default.entity_id == expected
-    assert default.match_tier is MatchTier.EXACT_NAME
+    assert default.match_tier is MatchTier.FUZZY
     assert default.is_spelling_correction
 
     result = resolver.resolve(text, as_result=True, min_tier=tier)
@@ -87,16 +92,16 @@ def test_spelling_correction_is_below_every_tier(resolver, tier, text, expected)
 
 
 @pytest.mark.parametrize(
-    ("text", "entity_id", "tier"),
+    ("text", "entity_id"),
     [
-        ("Central Africa Republic", "country/CAF", MatchTier.EXACT_NAME),
-        ("Untied Kingdm", "country/GBR", MatchTier.FTS),
-        ("Grmany Fedral", "country/DEU", MatchTier.FUZZY),
+        ("Central Africa Republic", "country/CAF"),
+        ("Untied Kingdm", "country/GBR"),
+        ("Grmany Fedral", "country/DEU"),
     ],
 )
-def test_correction_is_marked_at_every_tier(by_domains, text, entity_id, tier):
+def test_correction_is_marked_as_one(by_domains, text, entity_id):
     result = by_domains.resolve(text, as_result=True)
-    assert (result.entity_id, result.match_tier) == (entity_id, tier)
+    assert (result.entity_id, result.match_tier) == (entity_id, MatchTier.FUZZY)
     assert result.is_spelling_correction
     assert result.candidates[0].is_spelling_correction
     [row] = by_domains.bulk(values=[text], to=None).source
@@ -188,8 +193,9 @@ def test_country_behind_a_phrase_that_is_not_stored(
         return
 
     assert (result.match_tier, result.reasons) == (
-        MatchTier.FTS,
-        (ReasonCode.FTS_MATCH,),
+        (MatchTier.FUZZY, (ReasonCode.FUZZY_MATCH,))
+        if corrected
+        else (MatchTier.FTS, (ReasonCode.FTS_MATCH,))
     )
     assert any("republic of" in line for line in result.explain().winner.evidence_text)
     assert result.explain().primary_source == "geo_optional_phrase"
