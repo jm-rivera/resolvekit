@@ -10,7 +10,7 @@ import sqlite3
 import time
 import weakref
 from collections import defaultdict
-from collections.abc import Callable, Generator, Iterable, Iterator
+from collections.abc import Callable, Collection, Generator, Iterable, Iterator
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import date
@@ -36,9 +36,12 @@ from resolvekit.core.util.normalization import fold_for_match
 logger = logging.getLogger(__name__)
 
 _BULK_CHUNK_SIZE = 500
+# For reads of one or two columns. SQLite before 3.32 binds at most 999 values.
+_NARROW_CHUNK_SIZE = 900
 # Calls this small usually ask for one query's candidates, which later stages
-# read again. Larger ones would only push those out of the cache.
-_BULK_CACHED_MAX = 64
+# read again, or for the countries of a region. Larger ones would only push those
+# out of the cache.
+_BULK_CACHED_MAX = 256
 _READ_CACHE_SIZE = 4096
 # Longer lookup values are rarely repeated and would only hold memory.
 _CACHED_VALUE_MAX_LENGTH = 256
@@ -469,18 +472,48 @@ class SQLiteEntityStore(EntityStore):
 
     @override
     def entity_types_by_id(self, entity_ids: set[str]) -> dict[str, str]:
+        return self._read_entity_column("entity_type", entity_ids)
+
+    @override
+    def canonical_names_by_id(self, entity_ids: set[str]) -> dict[str, str]:
+        return self._read_entity_column("canonical_name", entity_ids)
+
+    def _read_entity_column(self, column: str, entity_ids: set[str]) -> dict[str, str]:
+        values: dict[str, str] = {}
         if not entity_ids:
-            return {}
-        types: dict[str, str] = {}
+            return values
         with self._connection() as conn:
-            for chunk in _chunked(list(entity_ids), 900):
-                placeholders = ",".join("?" for _ in chunk)
-                rows = conn.execute(
-                    f"SELECT entity_id, entity_type FROM entities WHERE entity_id IN ({placeholders})",
-                    chunk,
+            # Sorted, so that neighbouring chunks read neighbouring pages.
+            for chunk in _chunked(sorted(entity_ids), _NARROW_CHUNK_SIZE):
+                placeholders = ",".join("?" * len(chunk))
+                values.update(
+                    conn.execute(
+                        f"SELECT entity_id, {column} FROM entities"
+                        f" WHERE entity_id IN ({placeholders})",
+                        chunk,
+                    )
                 )
-                types.update((row[0], row[1]) for row in rows)
-        return types
+        return values
+
+    @override
+    def codes_by_id(self, entity_ids: set[str], system: str) -> dict[str, str]:
+        if system == "iso_numeric":
+            # A record pads these codes.
+            return super().codes_by_id(entity_ids, system)
+        codes: dict[str, str] = {}
+        if not entity_ids:
+            return codes
+        with self._connection() as conn:
+            for chunk in _chunked(sorted(entity_ids), _NARROW_CHUNK_SIZE):
+                placeholders = ",".join("?" * len(chunk))
+                # The plus sign keeps SQLite from reading the whole system.
+                for entity_id, value in conn.execute(
+                    "SELECT entity_id, value FROM codes"
+                    f" WHERE entity_id IN ({placeholders}) AND +system = ?",
+                    (*chunk, system),
+                ):
+                    codes.setdefault(entity_id, value)
+        return codes
 
     @override
     def iter_names(
@@ -1078,39 +1111,39 @@ class SQLiteEntityStore(EntityStore):
         *,
         as_of: date | None = None,
     ) -> list[str]:
-        """Return entity IDs that have a given relation pointing to target_id.
+        return self.bulk_get_reverse_relations(
+            [target_id], relation_type, as_of=as_of
+        ).get(target_id, [])
 
-        Args:
-            target_id: Target entity ID to look up.
-            relation_type: Relation type to filter by.
-            as_of: When provided, only returns relations active on that date.
-                Null bounds are treated as always-valid.
-
-        Returns:
-            List of source entity IDs with the given relation to ``target_id``.
-        """
+    @override
+    def bulk_get_reverse_relations(
+        self,
+        target_ids: Collection[str],
+        relation_type: str,
+        *,
+        as_of: date | None = None,
+    ) -> dict[str, list[str]]:
+        active, dates = "", ()
+        if as_of is not None:
+            active = (
+                f" AND ({self._relation_start} IS NULL OR {self._relation_start} <= ?)"
+                f" AND ({self._relation_end} IS NULL OR {self._relation_end} > ?)"
+            )
+            dates = (as_of.isoformat(),) * 2
+        sources: dict[str, list[str]] = defaultdict(list)
+        if not target_ids:
+            return {}
         with self._connection() as conn:
-            if as_of is None or (self._relation_start == self._relation_end == "NULL"):
-                rows = conn.execute(
-                    "SELECT entity_id FROM relations"
-                    " WHERE target_id = ? AND relation_type = ?"
-                    " ORDER BY entity_id",
-                    (target_id, relation_type),
-                ).fetchall()
-            else:
-                as_of_str = as_of.isoformat()
-                rows = conn.execute(
-                    f"""
-                    SELECT entity_id FROM relations
-                    WHERE target_id = ?
-                      AND relation_type = ?
-                      AND ({self._relation_start} IS NULL OR {self._relation_start} <= ?)
-                      AND ({self._relation_end} IS NULL OR {self._relation_end} > ?)
-                    ORDER BY entity_id
-                    """,
-                    (target_id, relation_type, as_of_str, as_of_str),
-                ).fetchall()
-        return [r["entity_id"] for r in rows]
+            for chunk in _chunked(sorted(set(target_ids)), _NARROW_CHUNK_SIZE):
+                placeholders = ",".join("?" * len(chunk))
+                for target_id, entity_id in conn.execute(
+                    "SELECT target_id, entity_id FROM relations"
+                    f" WHERE target_id IN ({placeholders}) AND relation_type = ?"
+                    f"{active} ORDER BY entity_id",
+                    (*chunk, relation_type, *dates),
+                ):
+                    sources[target_id].append(entity_id)
+        return dict(sources)
 
     def list_entities_by_type(self, entity_type: str) -> list[EntityRecord]:
         """Return all entities of the given type.

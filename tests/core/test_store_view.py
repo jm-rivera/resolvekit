@@ -8,10 +8,17 @@ from __future__ import annotations
 
 from datetime import date
 
-from resolvekit.core.api.entities.containment import ContainmentAPI
+from resolvekit.core.api.entities.containment import (
+    ContainmentAPI,
+    StartNode,
+    output_values,
+)
 from resolvekit.core.model import EntityRecord
+from resolvekit.core.model.entity import CodeRecord
 from resolvekit.core.store.store_view import StoreView
 from tests.conftest import MockEntityStore
+
+_REGION = StartNode("region/R", "geo.region")
 
 
 def _make_entity(entity_id: str, entity_type: str = "geo.country") -> EntityRecord:
@@ -387,7 +394,7 @@ class TestGetRelationsAsOfUnion:
 #                    reverse edges: (M, contained_in) -> [C]
 #
 # BFS from R: hop1 finds M (store A edges), hop2 finds C (store B edges).
-# Hydration: M from store A, C from store B.  Sorted output: [M, C] by entity_id.
+# The type of M comes from store A, that of C from store B. Output is sorted by ID.
 
 
 class TestWithinMultiPackHydration:
@@ -421,15 +428,7 @@ class TestWithinMultiPackHydration:
         # Multi-pack view
         view_multi = StoreView([("geo", self.store_a), ("org", self.store_b)])
         api_multi = ContainmentAPI(runner=view_multi)
-        result_multi = api_multi.within(
-            container_id="region/R",
-            relation="contained_in",
-            entity_type=None,
-            recursive=True,
-            max_depth=None,
-            as_of=None,
-        )
-        multi_ids = [e.entity_id for e in result_multi]
+        multi_ids = api_multi.contained_ids([_REGION])
 
         # Single-pack baseline — same entities and edges in one store
         single_store = _RelationStore(
@@ -445,15 +444,7 @@ class TestWithinMultiPackHydration:
         )
         view_single = StoreView([("geo", single_store)])
         api_single = ContainmentAPI(runner=view_single)
-        result_single = api_single.within(
-            container_id="region/R",
-            relation="contained_in",
-            entity_type=None,
-            recursive=True,
-            max_depth=None,
-            as_of=None,
-        )
-        single_ids = [e.entity_id for e in result_single]
+        single_ids = api_single.contained_ids([_REGION])
 
         # Both paths must return the same sorted entity_id list (non-empty)
         assert multi_ids, "multi-pack result must be non-empty"
@@ -462,13 +453,12 @@ class TestWithinMultiPackHydration:
 
 
 # ---------------------------------------------------------------------------
-# ContainmentAPI + StoreView — first-wins hydration (characterization)
+# ContainmentAPI + StoreView — first store wins (characterization)
 # ---------------------------------------------------------------------------
 
 
 class TestWithinMultiPackFirstWins:
-    """When the same entity_id appears in multiple stores, the first store's
-    EntityRecord is the one returned by ContainmentAPI (first-wins hydration)."""
+    """When several stores hold an entity_id, the first one gives its type and values."""
 
     def setup_method(self) -> None:
         self.container = _make_entity("region/R", entity_type="geo.region")
@@ -485,6 +475,7 @@ class TestWithinMultiPackFirstWins:
             entity_type="geo.country",
             canonical_name="Leaf from B",
             canonical_name_norm="leaf from b",
+            codes=[CodeRecord(system="iso3", value="LEA", value_norm="lea")],
         )
 
         self.store_a = _RelationStore(
@@ -506,48 +497,41 @@ class TestWithinMultiPackFirstWins:
         self.view = _BackendView([("geo", self.store_a), ("org", self.store_b)])
         self.api = ContainmentAPI(runner=self.view)
 
-    def test_same_id_in_two_packs_first_store_record_wins(self) -> None:
-        result = self.api.within(
-            container_id="region/R",
-            relation="contained_in",
-            entity_type=None,
-            recursive=True,
-            max_depth=None,
-            as_of=None,
-        )
-        assert result, "result must be non-empty"
-        leaf = result[0]
-        # Object identity pins that StoreView.get_entity returned store A's record
-        assert leaf is self.leaf_in_a
-        assert leaf.canonical_name == "Leaf from A"
+    def test_same_id_in_two_packs_first_store_wins(self) -> None:
+        ids = self.api.contained_ids([_REGION])
+        assert ids == ["country/L"]
+        assert output_values(ids, "name", runner=self.view) == ["Leaf from A"]
+        # Store B has a code for the ID, but store A describes the entity.
+        assert output_values(ids, "iso3", runner=self.view) == [None]
 
-    def test_entity_type_filter_applies_after_hydration(self) -> None:
-        # The leaf has type "geo.country"; filtering to "geo.region" must drop it.
-        # This pins that the filter is applied post-hydration (not pre-BFS).
-        result_filtered = self.api.within(
-            container_id="region/R",
-            relation="contained_in",
-            entity_type=frozenset({"geo.region"}),
-            recursive=True,
-            max_depth=None,
-            as_of=None,
-        )
-        assert result_filtered == [], (
-            "filter to geo.region must drop the geo.country leaf"
-        )
+    def test_entity_type_filter_applies_to_the_output(self) -> None:
+        for entity_type, expected in (
+            ("geo.region", []),
+            ("geo.country", ["country/L"]),
+        ):
+            found = self.api.contained_ids(
+                [_REGION], entity_type=frozenset({entity_type})
+            )
+            assert found == expected
 
-        # Confirm with the matching type that the leaf IS reachable (non-empty guard)
-        result_country = self.api.within(
-            container_id="region/R",
-            relation="contained_in",
-            entity_type=frozenset({"geo.country"}),
-            recursive=True,
-            max_depth=None,
-            as_of=None,
-        )
-        assert result_country, (
-            "entity_type=frozenset({'geo.country'}) must return the leaf"
-        )
+    def test_walk_from_several_nodes(self) -> None:
+        # The type of a start node decides whether a link joins two countries.
+        self.store_b._entities["country/T"] = _make_entity("country/T")
+        self.store_b._entities["admin1/A"] = _make_entity("admin1/A", "geo.admin1")
+        self.store_b._relations[("country/L", "contained_in")] = [
+            "country/T",
+            "admin1/A",
+        ]
+        self.view = _BackendView([("geo", self.store_a), ("org", self.store_b)])
+        start = [_REGION, StartNode("country/L", "geo.country")]
+
+        def walk(*, exclude: bool) -> list[str]:
+            return ContainmentAPI(runner=self.view).contained_ids(
+                start, exclude_nested_countries=exclude
+            )
+
+        assert walk(exclude=False) == ["admin1/A", "country/T"]
+        assert walk(exclude=True) == ["admin1/A"]
 
 
 # ---------------------------------------------------------------------------

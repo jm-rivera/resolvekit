@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Collection, Iterable, Iterator
 from datetime import date
 from functools import cached_property
 from itertools import islice, zip_longest
@@ -284,6 +284,21 @@ class MultiPackRunner:
     def bulk_get_entities(self, entity_ids: list[str]) -> dict[str, EntityRecord]:
         """Fetch multiple entities by ID; missing IDs are omitted from the result."""
         return self._view.bulk_get_entities(entity_ids)
+
+    def entity_types_by_id(self, entity_ids: set[str]) -> dict[str, str]:
+        """Return the type of each entity ``bulk_get_entities`` would return."""
+        return self._view.entity_types_by_id(entity_ids)
+
+    def canonical_names_by_id(self, entity_ids: set[str]) -> dict[str, str]:
+        """Return the name of each entity ``bulk_get_entities`` would return."""
+        return self._view.canonical_names_by_id(entity_ids)
+
+    def codes_by_id(self, entity_ids: set[str], system: str) -> dict[str, str]:
+        """Return the code in *system* of each entity ``bulk_get_entities`` returns.
+
+        Entities without such a code are left out.
+        """
+        return self._view.codes_by_id(entity_ids, system)
 
     def normalize_code_value(
         self, system: str, value: str, *, pack_filter: frozenset[str] | None = None
@@ -1598,6 +1613,22 @@ class MultiPackRunner:
                 entity_id=entity_id, relation_type=relation_type, as_of=as_of
             )
         )
+
+    def bulk_get_reverse_relations(
+        self,
+        *,
+        entity_ids: Collection[str],
+        relation_type: str,
+        as_of: date | None = None,
+    ) -> dict[str, list[str]]:
+        """Return what ``get_reverse_relations`` returns for each entity.
+
+        Entities without any such relation are left out.
+        """
+        found = self._view.bulk_get_reverse_relations(
+            entity_ids=entity_ids, relation_type=relation_type, as_of=as_of
+        )
+        return {target_id: sorted(sources) for target_id, sources in found.items()}
 
     def get_relations_as_of(
         self,

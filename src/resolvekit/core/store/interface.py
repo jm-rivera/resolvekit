@@ -10,7 +10,7 @@ They must NOT run ad-hoc SQL directly. This abstraction enables:
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
 from datetime import date
 from typing import NamedTuple, Self
 
@@ -228,6 +228,24 @@ class EntityStore(ABC):
             for eid, entity in self.bulk_get_entities(list(entity_ids)).items()
         }
 
+    def canonical_names_by_id(self, entity_ids: set[str]) -> dict[str, str]:
+        """Return the canonical names of known IDs."""
+        return {
+            eid: entity.canonical_name
+            for eid, entity in self._suggest_entities(list(entity_ids)).items()
+        }
+
+    def codes_by_id(self, entity_ids: set[str], system: str) -> dict[str, str]:
+        """Return the code each entity has in *system*, as ``EntityRecord.code`` does.
+
+        Entities without such a code are left out.
+        """
+        return {
+            eid: code
+            for eid, entity in self.bulk_get_entities(list(entity_ids)).items()
+            if (code := entity.code(system)) is not None
+        }
+
     def iter_names(
         self,
         *,
@@ -386,6 +404,35 @@ class EntityStore(ABC):
             List of source entity IDs with the given relation to ``target_id``.
         """
         return []
+
+    def bulk_get_reverse_relations(
+        self,
+        target_ids: Collection[str],
+        relation_type: str,
+        *,
+        as_of: date | None = None,
+    ) -> dict[str, list[str]]:
+        """Return what ``get_reverse_relations`` returns for each target.
+
+        Override in backends that can read many targets at once.
+
+        Args:
+            target_ids: Target entity IDs to look up.
+            relation_type: Relation type to filter by.
+            as_of: When provided, only returns relations active on that date.
+
+        Returns:
+            Source entity IDs by target ID. Targets without any are left out.
+        """
+        return {
+            target_id: sources
+            for target_id in target_ids
+            if (
+                sources := self.get_reverse_relations(
+                    target_id, relation_type, as_of=as_of
+                )
+            )
+        }
 
     def list_entities_by_type(self, entity_type: str) -> list[EntityRecord]:
         """Return all entities of the given type.

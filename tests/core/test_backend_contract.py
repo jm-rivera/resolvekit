@@ -455,6 +455,9 @@ class TestMultiPackRunnerBackendContract:
         )
         assert "country/USA" in members
         assert "country/DEU" in members
+        assert two_pack_runner.bulk_get_reverse_relations(
+            entity_ids=["geo.group/G7", "org/WHO"], relation_type="member_of"
+        ) == {"geo.group/G7": members}
 
     def test_get_reverse_relations_with_as_of(
         self, two_pack_runner: MultiPackRunner

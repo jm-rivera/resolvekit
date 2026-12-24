@@ -1,0 +1,114 @@
+"""Reads of single fields and of many relations agree with the full reads."""
+
+from collections.abc import Callable, Iterator
+from datetime import date
+from pathlib import Path
+from random import Random
+
+import pytest
+
+from resolvekit.core.linking import BaseNormalizer
+from resolvekit.core.store.composite import CompositeStore
+from resolvekit.core.store.interface import EntityStore
+from resolvekit.core.store.merging import MergingCompositeStore, OverlayPolicy
+from resolvekit.core.store.sqlite import SQLiteEntityStore
+from resolvekit.shared import BaseDataPackBuilder
+
+# More than one chunk of any read.
+_COUNT = 2000
+
+
+def _write_pack(path: Path, *, seed: int, first: int, count: int) -> Path:
+    """Write random entities and links. Some links target IDs of no pack."""
+    random = Random(seed)
+    with BaseDataPackBuilder(output_dir=path) as builder:
+        db_path = builder.create_database()
+        for number in range(first, first + count):
+            entity_id = f"e/{number}"
+            kind = random.choice(["geo.country", "geo.admin1"])
+            builder.add_entity(entity_id, kind, f"Name {number} {seed}", f"n{number}")
+            if random.random() < 0.6:
+                builder.add_code(entity_id, "iso3", f"C{seed}{number}", f"c{number}")
+            if random.random() < 0.3:
+                builder.add_code(entity_id, "iso_numeric", str(number), str(number))
+            for target in random.sample(range(_COUNT + 300), 3):
+                builder.add_relation(
+                    entity_id,
+                    "contained_in",
+                    f"e/{target}",
+                    valid_until=random.choice([None, "2020-01-01"]),
+                )
+        builder.finalize()
+    return db_path
+
+
+@pytest.fixture(scope="module")
+def pack_paths(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path]:
+    root = tmp_path_factory.mktemp("narrow")
+    # The second pack shares some entities with the first and adds others.
+    return (
+        _write_pack(root / "base", seed=1, first=0, count=_COUNT),
+        _write_pack(root / "overlay", seed=2, first=_COUNT - 200, count=400),
+    )
+
+
+def _merged(policy: OverlayPolicy) -> Callable[[list[EntityStore]], EntityStore]:
+    return lambda stores: MergingCompositeStore(
+        stores, BaseNormalizer(), [None, policy]
+    )
+
+
+@pytest.fixture(
+    params=[
+        lambda stores: stores[0],
+        CompositeStore,
+        _merged(OverlayPolicy()),
+        _merged(OverlayPolicy(allow_new_entities=True)),
+        _merged(OverlayPolicy(preserve_canonical_name=True)),
+    ],
+    ids=["sqlite", "composite", "restricted", "open", "keeps_names"],
+)
+def store(
+    request: pytest.FixtureRequest, pack_paths: tuple[Path, Path]
+) -> Iterator[EntityStore]:
+    stores = [SQLiteEntityStore(path) for path in pack_paths]
+    yield request.param(stores)
+    for part in stores:
+        part.close()
+
+
+def test_single_fields_match_the_records(store: EntityStore) -> None:
+    ids = {f"e/{number}" for number in range(_COUNT + 300)}
+    records = store.bulk_get_entities(sorted(ids))
+    assert store.entity_types_by_id(ids) == {
+        eid: record.entity_type for eid, record in records.items()
+    }
+    assert store.canonical_names_by_id(ids) == {
+        eid: record.canonical_name for eid, record in records.items()
+    }
+    for system in ("iso3", "iso_numeric"):
+        codes = store.codes_by_id(ids, system)
+        assert codes, system
+        assert codes == {
+            eid: code
+            for eid, record in records.items()
+            if (code := record.code(system)) is not None
+        }
+
+
+def test_many_targets_match_one_at_a_time(store: EntityStore) -> None:
+    targets = [f"e/{number}" for number in range(_COUNT + 300)]
+    for as_of in (None, date(2019, 1, 1), date(2026, 1, 1)):
+        found = store.bulk_get_reverse_relations(targets, "contained_in", as_of=as_of)
+        one_by_one = {
+            target: sources
+            for target in targets
+            if (
+                sources := store.get_reverse_relations(
+                    target, "contained_in", as_of=as_of
+                )
+            )
+        }
+        assert found == one_by_one
+        # CompositeStore does not read relations backwards.
+        assert bool(found) is not isinstance(store, CompositeStore)

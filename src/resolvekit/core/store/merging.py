@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections import defaultdict
+from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import date
@@ -464,6 +465,28 @@ class MergingCompositeStore(EntityStore):
 
         return merged
 
+    def entity_types_by_id(self, entity_ids: set[str]) -> dict[str, str]:
+        # The merger preserves the first visible record's type.
+        types: dict[str, str] = {}
+        for i, store in enumerate(self._stores):
+            unresolved = entity_ids - types.keys()
+            if not unresolved:
+                break
+            types.update(store.entity_types_by_id(self._visible_in(i, unresolved)))
+        return types
+
+    def codes_by_id(self, entity_ids: set[str], system: str) -> dict[str, str]:
+        # The merger puts the codes of a later store first.
+        codes: dict[str, str] = {}
+        for i, store in enumerate(self._stores):
+            codes.update(store.codes_by_id(self._visible_in(i, entity_ids), system))
+        return codes
+
+    def _visible_in(self, store_index: int, entity_ids: set[str]) -> set[str]:
+        return {
+            eid for eid in entity_ids if not self._is_overlay_blocked(store_index, eid)
+        }
+
     def _ids_with_type(
         self,
         entity_ids: set[str],
@@ -472,17 +495,7 @@ class MergingCompositeStore(EntityStore):
         *,
         dotted: bool = True,
     ) -> set[str]:
-        # The merger preserves the first visible record's type.
-        types: dict[str, str] = {}
-        for i, store in enumerate(self._stores):
-            unresolved = entity_ids - types.keys()
-            if not unresolved:
-                break
-            allowed = {
-                eid for eid in unresolved if not self._is_overlay_blocked(i, eid)
-            }
-            types.update(store.entity_types_by_id(allowed))
-
+        types = self.entity_types_by_id(entity_ids)
         if dotted:
 
             def matches(entity_type: str, prefixes: frozenset[str]) -> bool:
@@ -665,15 +678,58 @@ class MergingCompositeStore(EntityStore):
     def get_reverse_relations(
         self, target_id: str, relation_type: str, *, as_of: date | None = None
     ) -> list[str]:
-        def read_active(store: EntityStore) -> list[str]:
-            return store.get_reverse_relations(target_id, relation_type, as_of=as_of)
+        return self.bulk_get_reverse_relations(
+            [target_id], relation_type, as_of=as_of
+        ).get(target_id, [])
 
-        return self._relation_ids(
-            target_id,
-            lambda store: store.get_reverse_relations(target_id, relation_type),
-            read_active if as_of is not None else None,
-            reverse=True,
+    def bulk_get_reverse_relations(
+        self,
+        target_ids: Collection[str],
+        relation_type: str,
+        *,
+        as_of: date | None = None,
+    ) -> dict[str, list[str]]:
+        targets = self._visible_relation_endpoints(set(target_ids), allow_external=True)
+        # See _relation_ids for the edges a restricted overlay may add.
+        strict_targets: set[str] | None = None
+        active_by_target: dict[str, dict[str, bool]] = defaultdict(dict)
+        for i, store in enumerate(self._stores):
+            readable = targets
+            if self._is_restricted(i):
+                if strict_targets is None:
+                    strict_targets = self._visible_relation_endpoints(
+                        targets, allow_external=False
+                    )
+                readable = strict_targets
+            edges = store.bulk_get_reverse_relations(readable, relation_type)
+            if not edges:
+                continue
+            active = (
+                store.bulk_get_reverse_relations(readable, relation_type, as_of=as_of)
+                if as_of is not None
+                else edges
+            )
+            for target_id, sources in edges.items():
+                current = set(active.get(target_id, ()))
+                active_by_target[target_id].update(
+                    (eid, eid in current)
+                    for eid in sources
+                    if not self._is_overlay_blocked(i, eid)
+                )
+        visible = self._visible_relation_endpoints(
+            {
+                eid
+                for sources in active_by_target.values()
+                for eid, active in sources.items()
+                if active
+            },
+            allow_external=False,
         )
+        return {
+            target_id: kept
+            for target_id, sources in active_by_target.items()
+            if (kept := [eid for eid in sources if sources[eid] and eid in visible])
+        }
 
     def _visible_relation_endpoints(
         self, ids: set[str], *, allow_external: bool
@@ -706,54 +762,41 @@ class MergingCompositeStore(EntityStore):
         anchor: str,
         read_all: Callable[[EntityStore], list[str]],
         read_active: Callable[[EntityStore], list[str]] | None = None,
-        *,
-        reverse: bool = False,
     ) -> list[str]:
-        if not self._visible_relation_endpoints({anchor}, allow_external=reverse):
+        if not self._visible_relation_endpoints({anchor}, allow_external=False):
             return []
         # An endpoint outside this view is accepted on the authority of the
         # layer that wrote the edge. A restricted overlay may only link
         # entities visible here, so its other edges are dropped before they
         # can shadow another layer's edge.
-        anchor_strict: bool | None = None
         edges: list[tuple[int, list[str], set[str] | None]] = []
         for i, store in enumerate(self._stores):
-            if not reverse and self._is_overlay_blocked(i, anchor):
+            if self._is_overlay_blocked(i, anchor):
                 continue
-            if reverse and self._is_restricted(i):
-                if anchor_strict is None:
-                    anchor_strict = bool(
-                        self._visible_relation_endpoints({anchor}, allow_external=False)
-                    )
-                if not anchor_strict:
-                    continue
             ids = read_all(store)
             if not ids:
                 continue
             active = set(read_active(store)) if read_active is not None else None
             edges.append((i, ids, active))
         strict_targets: set[str] = set()
-        if not reverse:
-            restricted_targets = {
-                eid for i, ids, _ in edges if self._is_restricted(i) for eid in ids
-            }
-            if restricted_targets:
-                strict_targets = self._visible_relation_endpoints(
-                    restricted_targets, allow_external=False
-                )
+        restricted_targets = {
+            eid for i, ids, _ in edges if self._is_restricted(i) for eid in ids
+        }
+        if restricted_targets:
+            strict_targets = self._visible_relation_endpoints(
+                restricted_targets, allow_external=False
+            )
         # Keep the first occurrence's order and the last visible edge's
         # validity. An expired replacement must still shadow an active edge.
         active_by_id: dict[str, bool] = {}
         for i, ids, active in edges:
             for eid in ids:
-                if reverse and self._is_overlay_blocked(i, eid):
-                    continue
-                if not reverse and self._is_restricted(i) and eid not in strict_targets:
+                if self._is_restricted(i) and eid not in strict_targets:
                     continue
                 active_by_id[eid] = active is None or eid in active
         visible = self._visible_relation_endpoints(
             {eid for eid, active in active_by_id.items() if active},
-            allow_external=not reverse,
+            allow_external=True,
         )
         return [eid for eid in active_by_id if eid in visible]
 

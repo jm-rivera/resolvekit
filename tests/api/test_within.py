@@ -15,6 +15,7 @@ from typing import cast
 import pytest
 
 from resolvekit.core.api import Resolver
+from resolvekit.core.api.entities import containment
 from resolvekit.core.engine import PipelineRunner
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
 from resolvekit.core.errors import (
@@ -613,6 +614,27 @@ class TestWithinToPivot:
 
         assert result == [None]
 
+    def test_code_system_falls_back_to_the_record(self) -> None:
+        """An entity without the code gives what its record gives: here, an attribute."""
+
+        class Store(MockEntityStore):
+            def code_systems(self) -> frozenset[str]:
+                return frozenset({"sku"})
+
+        coded = _country("country/AAA", "Coded", _contained_in("wikidataId/Q15"))
+        coded.codes.append(CodeRecord(system="sku", value="S-1", value_norm="s-1"))
+        described = _country("country/BBB", "Other", _contained_in("wikidataId/Q15"))
+        described.attributes["sku"] = "S-2"
+        entities = {e.entity_id: e for e in (coded, described)}
+        entities["wikidataId/Q15"] = _region("wikidataId/Q15", "Africa")
+        resolver = _resolver_for_store(Store(entities=entities))
+
+        assert resolver.within("wikidataId/Q15", to="sku") == ["S-1", "S-2"]
+
+        del described.attributes["sku"]
+        with pytest.raises(UnknownCodeSystemError):
+            resolver.within("wikidataId/Q15", to="sku")
+
 
 # ---------------------------------------------------------------------------
 # Unit: within() — error cases
@@ -1009,7 +1031,7 @@ class TestWithinAsOf:
 
 
 # ---------------------------------------------------------------------------
-# Unit: within() — each node is hydrated once
+# Unit: within() — records are loaded only for the output
 # ---------------------------------------------------------------------------
 
 
@@ -1029,6 +1051,19 @@ class _CountingStore(MockEntityStore):
         self.calls += 1
         self.requested.update(entity_ids)
         return super().bulk_get_entities(entity_ids)
+
+    def entity_types_by_id(self, entity_ids: set[str]) -> dict[str, str]:
+        return {
+            eid: self._entities[eid].entity_type
+            for eid in entity_ids & self._entities.keys()
+        }
+
+    def codes_by_id(self, entity_ids: set[str], system: str) -> dict[str, str]:
+        return {
+            eid: code
+            for eid in entity_ids & self._entities.keys()
+            if (code := self._entities[eid].code(system)) is not None
+        }
 
 
 def _contained_in(*targets: str) -> list[RelationRecord]:
@@ -1076,9 +1111,8 @@ class TestWithinHydration:
         return _resolver_for_store(store), store
 
     @pytest.mark.parametrize(
-        ("entity_type", "expected", "max_calls"),
+        ("entity_type", "expected"),
         [
-            # One batch per level plus none at the end.
             (
                 None,
                 [
@@ -1089,25 +1123,24 @@ class TestWithinHydration:
                     "m49/053",
                     "m49/057",
                 ],
-                4,
             ),
-            # The filter applies to the output, so the levels are the same.
-            ("geo.country", ["country/AUS", "country/GUM", "country/USA"], 4),
+            ("geo.country", ["country/AUS", "country/GUM", "country/USA"]),
         ],
     )
-    def test_each_node_hydrated_once(
-        self, entity_type: str | None, expected: list[str], max_calls: int
+    def test_only_the_output_is_hydrated(
+        self, entity_type: str | None, expected: list[str]
     ) -> None:
         resolver, store = self._make_oceania()
         store.requested.clear()
         store.calls = 0
 
-        result = _ids(resolver.within("Oceania", entity_type=entity_type))
+        assert _ids(resolver.within("Oceania", entity_type=entity_type)) == expected
+        assert store.requested == Counter(expected)
+        assert store.calls == 1
 
-        assert result == expected
-        assert store.requested, "within() hydrated nothing through bulk_get_entities"
-        assert max(store.requested.values()) == 1, store.requested
-        assert store.calls <= max_calls
+        codes = resolver.within("Oceania", entity_type=entity_type, to="iso3")
+        assert codes == [None] * len(expected)
+        assert store.calls == 1
 
 
 # ---------------------------------------------------------------------------
@@ -1170,6 +1203,13 @@ def _within_parent(
     return [candidate.entity_id for candidate in kept]
 
 
+@pytest.fixture
+def prune_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Skip branches without countries from the first level on, not only large ones."""
+    monkeypatch.setattr(containment, "_SMALL_LEVEL", 0)
+
+
+@pytest.mark.usefixtures("prune_at_once")
 @pytest.mark.parametrize("lists_types", [True, False])
 def test_country_below_an_administrative_area_is_found(lists_types: bool) -> None:
     store = _GraphStore(
@@ -1211,6 +1251,7 @@ def test_country_below_an_administrative_area_is_found(lists_types: bool) -> Non
     ]
 
 
+@pytest.mark.usefixtures("prune_at_once")
 @pytest.mark.parametrize("lists_types", [True, False])
 def test_within_its_filter_and_parent_ids_agree_on_any_graph(lists_types: bool) -> None:
     """Random graphs with cycles, territories and areas between countries."""
@@ -1285,6 +1326,20 @@ def test_within_africa_countries_iso3(geo_containment_resolver) -> None:  # type
     reason="geo pack does not include containment data",
 )
 @pytest.mark.integration
+def test_within_to_equals_the_pivot_of_each_record(geo_containment_resolver) -> None:  # type: ignore[no-untyped-def]
+    for name in ("Africa", "Americas", "Europe"):
+        records = geo_containment_resolver.within(name)
+        for to in ("name", "iso2", "iso3", "numeric", "flag", "continent", "name:fr"):
+            assert geo_containment_resolver.within(name, to=to) == [
+                record.to(to) for record in records
+            ], (name, to)
+
+
+@pytest.mark.integration
+@pytest.mark.skipif(
+    not _GEO_PACK_HAS_CONTAINMENT,
+    reason="Bundled geo pack lacks geographic containment data",
+)
 def test_within_europe_records(geo_containment_resolver) -> None:  # type: ignore[no-untyped-def]
     """Europe within returns EntityRecords (no to= pivot)."""
     result = cast(

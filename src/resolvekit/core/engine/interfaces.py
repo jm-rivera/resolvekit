@@ -7,7 +7,7 @@ Domain packs implement these to provide domain-specific behavior.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
@@ -148,6 +148,21 @@ class ResolverBackend(Protocol):
         """Fetch multiple entities by ID; missing IDs are omitted from the result."""
         ...
 
+    def entity_types_by_id(self, entity_ids: set[str]) -> dict[str, str]:
+        """Return the type of each entity ``bulk_get_entities`` would return."""
+        ...
+
+    def canonical_names_by_id(self, entity_ids: set[str]) -> dict[str, str]:
+        """Return the name of each entity ``bulk_get_entities`` would return."""
+        ...
+
+    def codes_by_id(self, entity_ids: set[str], system: str) -> dict[str, str]:
+        """Return the code in *system* of each entity ``bulk_get_entities`` returns.
+
+        Entities without such a code are left out.
+        """
+        ...
+
     def lookup_code(
         self,
         system: str,
@@ -199,6 +214,19 @@ class ResolverBackend(Protocol):
         as_of: date | None = None,
     ) -> list[str]:
         """Return entity IDs that have a relation of relation_type pointing to entity_id."""
+        ...
+
+    def bulk_get_reverse_relations(
+        self,
+        *,
+        entity_ids: Collection[str],
+        relation_type: str,
+        as_of: date | None = None,
+    ) -> dict[str, list[str]]:
+        """Return what ``get_reverse_relations`` returns for each entity.
+
+        Entities without any such relation are left out.
+        """
         ...
 
     def get_relations_as_of(

@@ -14,6 +14,7 @@ from resolvekit.core.errors import AmbiguousResolutionError
 from resolvekit.core.model import CandidateSummary
 
 if TYPE_CHECKING:
+    from collections.abc import Collection, Mapping
     from datetime import date
 
     from resolvekit.core.engine.interfaces import ResolverBackend
@@ -86,6 +87,46 @@ def linking_packs(
     owners, _ = entity_owners(entity_id, runner=runner)
     others = {owner.pack_id for owner in owners} - {pack_id}
     return runner.available_packs - others if others else None
+
+
+def incoming_by_target(
+    target_ids: Collection[str],
+    *,
+    target_packs: Mapping[str, str | None],
+    relation_type: str,
+    as_of: date,
+    runner: ResolverBackend,
+) -> dict[str, set[str]]:
+    """Return the IDs of entities related to each target. Targets without any are absent.
+
+    Args:
+        target_ids: Targets to read the relations of.
+        target_packs: Packs that hold some of the targets. Relations to an entity
+            that has the same ID in another pack are left out.
+        relation_type: Relation type to read.
+        as_of: Date on which a relation must be active.
+        runner: Backend to read from.
+    """
+    scopes = {
+        target_id: packs
+        for target_id, pack_id in target_packs.items()
+        if (packs := linking_packs(target_id, pack_id=pack_id, runner=runner))
+        is not None
+    }
+    found = runner.bulk_get_reverse_relations(
+        entity_ids=[target_id for target_id in target_ids if target_id not in scopes],
+        relation_type=relation_type,
+        as_of=as_of,
+    )
+    incoming = {target_id: set(source_ids) for target_id, source_ids in found.items()}
+    for target_id, packs in scopes.items():
+        for pack in packs:
+            source_ids = runner.store_for_domain(pack).get_reverse_relations(
+                target_id, relation_type, as_of=as_of
+            )
+            if source_ids:
+                incoming.setdefault(target_id, set()).update(source_ids)
+    return incoming
 
 
 def incoming_relations(

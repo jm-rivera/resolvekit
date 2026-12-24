@@ -8,6 +8,7 @@ entity_id; the single-store case is just N=1.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from datetime import date
 
 from resolvekit.core.model import EntityRecord
@@ -50,6 +51,44 @@ class StoreView:
             result.update(found)
             remaining = [eid for eid in remaining if eid not in result]
         return result
+
+    def entity_types_by_id(self, entity_ids: set[str]) -> dict[str, str]:
+        """Return the type of each entity ``bulk_get_entities`` would return."""
+        types: dict[str, str] = {}
+        for _, store in self._stores:
+            if not (remaining := entity_ids - types.keys()):
+                break
+            types.update(store.entity_types_by_id(remaining))
+        return types
+
+    def canonical_names_by_id(self, entity_ids: set[str]) -> dict[str, str]:
+        """Return the name of each entity ``bulk_get_entities`` would return."""
+        names: dict[str, str] = {}
+        for _, store in self._stores:
+            if not (remaining := entity_ids - names.keys()):
+                break
+            names.update(store.canonical_names_by_id(remaining))
+        return names
+
+    def codes_by_id(self, entity_ids: set[str], system: str) -> dict[str, str]:
+        """Return the code in *system* of each entity ``bulk_get_entities`` returns.
+
+        Entities without such a code are left out.
+        """
+        codes: dict[str, str] = {}
+        remaining = entity_ids
+        for i, (_, store) in enumerate(self._stores, 1):
+            if not remaining:
+                break
+            # The first store that holds an ID answers for it, code or no code.
+            held = (
+                remaining
+                if i == len(self._stores)
+                else set(store.entity_types_by_id(remaining))
+            )
+            codes.update(store.codes_by_id(held, system))
+            remaining = remaining - held
+        return codes
 
     # ------------------------------------------------------------------
     # Lookups — dedup by entity_id, preserve first-seen order
@@ -149,6 +188,32 @@ class StoreView:
                 if eid not in seen:
                     seen.add(eid)
                     result.append(eid)
+        return result
+
+    def bulk_get_reverse_relations(
+        self,
+        *,
+        entity_ids: Collection[str],
+        relation_type: str,
+        as_of: date | None = None,
+    ) -> dict[str, list[str]]:
+        """Return what ``get_reverse_relations`` returns for each entity.
+
+        Entities without any such relation are left out.
+        """
+        result: dict[str, list[str]] = {}
+        for i, (_, store) in enumerate(self._stores):
+            rv = self._relation_type_index[i]
+            if rv is not None and relation_type not in rv:
+                continue
+            found = store.bulk_get_reverse_relations(
+                entity_ids, relation_type, as_of=as_of
+            )
+            for target_id, sources in found.items():
+                known = result.get(target_id)
+                result[target_id] = (
+                    list(dict.fromkeys(known + sources)) if known else sources
+                )
         return result
 
     def get_relations_as_of(

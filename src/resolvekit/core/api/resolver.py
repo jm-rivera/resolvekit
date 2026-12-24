@@ -56,6 +56,8 @@ from resolvekit.core.api._pivot import pivot_entities, validate_scalar_pivot
 from resolvekit.core.api.cache import _QueryCache
 from resolvekit.core.api.entities.containment import (
     ContainmentAPI,
+    StartNode,
+    output_values,
     select_geographic_container,
 )
 from resolvekit.core.api.entities.groups import GroupAPI
@@ -2096,22 +2098,27 @@ class Resolver:
                 else:
                     entity_type_set = frozenset(entity_type)
 
-            records = self._containment_api.within(
-                container_id=container_entity.entity_id,
+            if not recursive:
+                max_depth = 1 if max_depth is None else min(max_depth, 1)
+            entity_ids = self._containment_api.contained_ids(
+                [
+                    StartNode(
+                        container_entity.entity_id,
+                        container_entity.entity_type,
+                        owner_pack(container_entity, runner=self._runner),
+                    )
+                ],
+                entity_type=entity_type_set,
+                max_depth=max_depth,
+                as_of=as_of,
                 exclude_nested_countries=not counts_country_links(
                     container_entity.entity_type
                 ),
-                container_pack=owner_pack(container_entity, runner=self._runner),
-                entity_type=entity_type_set,
-                recursive=recursive,
-                max_depth=max_depth,
-                as_of=as_of,
             )
-
-            if to is None:
-                return records
-
-            return pivot_entities(records, to)
+            if to is not None:
+                return output_values(entity_ids, to, runner=self._runner)
+            records = self._runner.bulk_get_entities(entity_ids)
+            return [records[eid] for eid in entity_ids]
 
     def _validate_lookup_options(
         self, domain: str | list[str] | None, from_system: str | None
