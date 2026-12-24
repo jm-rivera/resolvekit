@@ -59,9 +59,14 @@ class _Ignore:
 IGNORE: _Ignore = _Ignore()
 
 # ---------------------------------------------------------------------------
-# Reserved CSV token (IGNORE serialisation in the entity_id column)
+# CSV columns and values
 # ---------------------------------------------------------------------------
 
+_COLUMNS = ("value", "action", "entity_id")
+_MAP = "map"
+_IGNORE = "ignore"
+
+# Files without an ``action`` column mark an ignored value in ``entity_id``.
 _IGNORE_TOKEN = "IGNORE"
 
 # ---------------------------------------------------------------------------
@@ -134,11 +139,13 @@ class Crosswalk:
     def from_csv(cls, path: str | Path, *, strict: bool = True) -> Crosswalk:
         """Load a ``Crosswalk`` from a CSV file previously written by ``to_csv``.
 
-        The CSV must have exactly the columns ``value`` and ``entity_id``
-        (additional columns are ignored).  In the ``entity_id`` column:
+        The CSV has the columns ``value``, ``action`` and ``entity_id``. The
+        action ``map`` maps the value to ``entity_id``, which is read literally.
+        The action ``ignore`` ignores the value. Other columns are not read.
 
-        - ``IGNORE`` (case-sensitive) or an empty cell → IGNORE entry.
-        - Anything else → treated as an entity-id.
+        Files from earlier versions have no ``action`` column. In these,
+        ``IGNORE`` or an empty cell in ``entity_id`` ignores the value, and
+        spaces around an entity-id are removed.
 
         Parameters
         ----------
@@ -150,8 +157,8 @@ class Crosswalk:
         Raises
         ------
         ValueError
-            When required columns are missing or a ``value`` appears more than
-            once.
+            When required columns are missing, a ``value`` appears more than
+            once, or a row's action is unknown or contradicts its ``entity_id``.
         """
         path = Path(path)
         internal: dict[str, str | None] = {}
@@ -165,15 +172,12 @@ class Crosswalk:
                 raise ValueError(
                     f"crosswalk CSV must have columns 'value','entity_id'; got {got}"
                 )
+            read = _decision if "action" in reader.fieldnames else _legacy_decision
             for row in reader:
                 value = row["value"]
-                raw_eid = row["entity_id"].strip()
                 if value in internal:
                     raise ValueError(f"crosswalk CSV has duplicate value {value!r}")
-                if raw_eid in ("", _IGNORE_TOKEN):
-                    internal[value] = None
-                else:
-                    internal[value] = raw_eid
+                internal[value] = read(row)
         return cls(_mapping=internal, strict=strict)
 
     # ------------------------------------------------------------------
@@ -183,9 +187,9 @@ class Crosswalk:
     def to_csv(self, path: str | Path) -> None:
         """Write the crosswalk to a CSV file.
 
-        The file has columns ``value``, ``entity_id``.  IGNORE entries are
-        written as the literal token ``IGNORE`` in the ``entity_id`` column.
-        Readable by ``from_csv``.
+        The file has the columns ``value``, ``action`` and ``entity_id``. The
+        action is ``map``, or ``ignore`` with an empty ``entity_id``. ``from_csv``
+        reads it back unchanged.
 
         Parameters
         ----------
@@ -194,13 +198,14 @@ class Crosswalk:
         """
         path = Path(path)
         with path.open("w", newline="", encoding="utf-8") as fh:
-            writer = csv.DictWriter(fh, fieldnames=["value", "entity_id"])
+            writer = csv.DictWriter(fh, fieldnames=_COLUMNS)
             writer.writeheader()
             for value, eid in self._mapping.items():
                 writer.writerow(
                     {
                         "value": value,
-                        "entity_id": _IGNORE_TOKEN if eid is None else eid,
+                        "action": _IGNORE if eid is None else _MAP,
+                        "entity_id": eid or "",
                     }
                 )
 
@@ -235,3 +240,27 @@ class Crosswalk:
         if value not in self._mapping:
             return _MISSING
         return self._mapping[value]  # str or None
+
+
+def _decision(row: dict[str, str]) -> str | None:
+    """Return the entity-id of a CSV row, or None for an ignored value."""
+    action, entity_id = row["action"], row["entity_id"]
+    # DictReader puts the cells beyond the header under None.
+    if None in row:
+        raise ValueError(
+            f"crosswalk CSV row for {row['value']!r} has too many cells. "
+            "Quote a cell that holds a comma"
+        )
+    if action == _MAP and entity_id:
+        return entity_id
+    if action == _IGNORE and not entity_id:
+        return None
+    raise ValueError(
+        f"crosswalk CSV row for {row['value']!r} needs the action {_MAP!r} with an "
+        f"entity_id, or {_IGNORE!r} without one. Got {action!r} and {entity_id!r}"
+    )
+
+
+def _legacy_decision(row: dict[str, str]) -> str | None:
+    entity_id = row["entity_id"].strip()
+    return None if entity_id in ("", _IGNORE_TOKEN) else entity_id

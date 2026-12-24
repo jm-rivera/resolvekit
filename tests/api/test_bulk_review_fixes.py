@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 
 from resolvekit import ResolutionStatus, Resolver
 from resolvekit.core.api.bulk.rows import _typed_key
+from resolvekit.core.model import CandidateSummary, ResolutionResult
+from resolvekit.core.model.bulk_result import BulkResult
 
 
 @pytest.fixture(scope="module")
@@ -56,3 +59,25 @@ def test_crosswalk_skips_error_rows(countries: Resolver) -> None:
     crosswalk = result.to_crosswalk()
     assert "France" in crosswalk
     assert "Canada" not in crosswalk
+
+
+def test_a_review_choice_is_read_as_the_listed_id(tmp_path: Path) -> None:
+    result = BulkResult(
+        values=[None],
+        kind="list",
+        source=[
+            ResolutionResult(
+                status=ResolutionStatus.AMBIGUOUS,
+                query_text="Twin",
+                candidates=tuple(
+                    CandidateSummary(entity_id=e) for e in ("IGNORE", " A17 ")
+                ),
+            )
+        ],
+    )
+    path = tmp_path / "review.csv"
+    path.write_text("value,chosen\nTwin, A17 \n", encoding="utf-8")
+    assert result.to_crosswalk(path)._get("Twin") == " A17 "
+    path.write_text("value,chosen\nTwin,IGNORE\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="IGNORE"):
+        result.to_crosswalk(path)

@@ -116,14 +116,14 @@ crosswalk = rk.Crosswalk.from_csv("country_crosswalk.csv")
 rk.bulk(values=new_country_column, to="iso3", crosswalk=crosswalk)
 ```
 
-The saved file has one row per value, with `IGNORE` for ignored values:
+The saved file has one row per value. Its `action` is `map`, or `ignore` for ignored values:
 
 ```csv
-value,entity_id
-France,country/FRA
-Congo,country/COG
-Frnace,country/FRA
-Atlantis,IGNORE
+value,action,entity_id
+France,map,country/FRA
+Congo,map,country/COG
+Frnace,map,country/FRA
+Atlantis,ignore,
 ```
 
 ## Skip the file for known corrections

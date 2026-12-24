@@ -1036,7 +1036,7 @@ from resolvekit import Crosswalk, IGNORE
 **Constructors**
 
 - **`Crosswalk.from_dict(mapping, *, strict=True)`** — `mapping` is `dict[str, str | None]` mapping each input value to an entity ID (e.g. `"country/COG"`) or to `IGNORE` (equivalently `None`) to map it to no output. `bulk` checks that each entity ID exists.
-- **`Crosswalk.from_csv(path, *, strict=True)`** — load a crosswalk written by `to_csv`. Columns must be exactly `value,entity_id`; an `IGNORE` token or empty `entity_id` cell is read as ignore.
+- **`Crosswalk.from_csv(path, *, strict=True)`** — load a crosswalk written by `to_csv`. The `action` is `map` or `ignore`, and the entity ID is read exactly as written. In a file without an `action` column, as earlier versions wrote, `IGNORE` or an empty `entity_id` cell is read as ignore.
 
 **Parameters**
 
@@ -1046,13 +1046,13 @@ from resolvekit import Crosswalk, IGNORE
 
 | Method | Returns | Meaning |
 |---|---|---|
-| `.to_csv(path)` | `None` | Write the table to a `value,entity_id` CSV. `IGNORE` entries are written as the literal token `IGNORE`. |
+| `.to_csv(path)` | `None` | Write the table to a `value,action,entity_id` CSV. `IGNORE` entries have the action `ignore` and no entity ID. |
 | `len(cw)` | `int` | Number of entries. |
 | `value in cw` | `bool` | Whether a value is in the table. |
 
 **Raises**
 
-- **`ValueError`** — from `from_csv`, when columns are missing or a value is duplicated.
+- **`ValueError`** — from `from_csv`, when columns are missing, a value is duplicated, or an action is unknown or does not fit its entity ID.
 
 **Example**
 
@@ -1067,9 +1067,9 @@ from resolvekit import Crosswalk, IGNORE
 CSV format written by `to_csv`:
 
 ```csv
-value,entity_id
-Congo,country/COG
-Atlantis,IGNORE
+value,action,entity_id
+Congo,map,country/COG
+Atlantis,ignore,
 ```
 
 **See also** — [`BulkResult.to_crosswalk`](#bulkresult), [`bulk`](#bulk), [how to reconcile a column with a review](../how-to/reconcile-a-column-with-review.md).

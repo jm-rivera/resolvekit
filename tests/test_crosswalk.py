@@ -104,6 +104,29 @@ def test_to_csv_from_csv_roundtrip_identity(tmp_path: pathlib.Path) -> None:
     assert loaded._get("Congo") == "country/COD"
 
 
+def test_csv_keeps_every_decision_exactly(tmp_path: pathlib.Path) -> None:
+    decisions = {"a": "IGNORE", "b": " co/A17 ", "c": IGNORE, " d ": "map", "e": "\n1"}
+    original = Crosswalk.from_dict(decisions)
+    original.to_csv(tmp_path / "cw.csv")
+    assert Crosswalk.from_csv(tmp_path / "cw.csv") == original
+
+
+@pytest.mark.parametrize(
+    "row", ["X,,co/1", "X,map,", "X,ignore,co/1", "X,IGNORE,", "X,map,a,b"]
+)
+def test_from_csv_refuses_an_unclear_action(tmp_path: pathlib.Path, row: str) -> None:
+    path = tmp_path / "cw.csv"
+    path.write_text(f"value,action,entity_id\n{row}\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="'X'"):
+        Crosswalk.from_csv(path)
+
+
+def test_from_csv_reads_files_without_actions(tmp_path: pathlib.Path) -> None:
+    path = tmp_path / "cw.csv"
+    path.write_text("value,entity_id\nX,IGNORE\nY, co/1 \n", encoding="utf-8")
+    assert Crosswalk.from_csv(path) == Crosswalk.from_dict({"X": IGNORE, "Y": "co/1"})
+
+
 def test_from_csv_empty_cell_is_ignore(tmp_path: pathlib.Path) -> None:
     """An empty entity_id cell in the CSV is treated as IGNORE on read."""
     csv_path = tmp_path / "cw.csv"

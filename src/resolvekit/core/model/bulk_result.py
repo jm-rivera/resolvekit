@@ -576,7 +576,8 @@ class BulkResult:
             When *min_tier* is not a known tier, or *review* lacks required
             columns (``value``, ``chosen``), contains conflicting choices for one
             value, or supplies a decision for a value with conflicting contexts,
-            targets, or candidate IDs.
+            targets, or candidate IDs. Also when a choice is ``IGNORE`` and a
+            candidate of that value has this ID.
         """
         pending = self._rows_to_review(weakest_accepted(min_tier))
         outcomes, conflicts = self._text_outcomes()
@@ -606,15 +607,28 @@ class BulkResult:
                         f"review CSV must have columns 'value','chosen'; got {got}"
                     )
                 for row in reader:
-                    chosen = row["chosen"].strip()
-                    if chosen == "":
-                        continue  # still pending — skip
+                    chosen = row["chosen"]
+                    if not chosen.strip():
+                        continue  # still pending
                     value = row["value"]
+                    listed = (
+                        {c.entity_id for c in _review_candidates(pending[value])}
+                        if value in pending
+                        else set()
+                    )
+                    if chosen not in listed:
+                        chosen = chosen.strip()
                     if value in conflicts:
                         raise ValueError(
                             f"Cannot apply review decision for {value!r}: rows with "
                             "this value have conflicting recorded contexts or "
                             "resolution outcomes. Review the rows separately."
+                        )
+                    if chosen == "IGNORE" and chosen in listed:
+                        raise ValueError(
+                            f"The choice 'IGNORE' for {value!r} is unclear, because a "
+                            "candidate has that ID. Remove it from the file and add "
+                            "the decision with Crosswalk.from_dict()."
                         )
                     decision = _IGNORE_SENTINEL if chosen == "IGNORE" else chosen
                     if manual.setdefault(value, decision) != decision:
