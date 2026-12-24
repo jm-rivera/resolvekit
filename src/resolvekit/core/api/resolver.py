@@ -57,13 +57,11 @@ from resolvekit.core.api._pivot import pivot_entities, validate_scalar_pivot
 from resolvekit.core.api.cache import _QueryCache
 from resolvekit.core.api.entities.containment import (
     ContainmentAPI,
-    StartNode,
     output_values,
     select_geographic_container,
 )
 from resolvekit.core.api.entities.groups import GroupAPI
 from resolvekit.core.api.entities.lookup import resolve_exact_reference
-from resolvekit.core.api.entities.ownership import owner_pack
 from resolvekit.core.api.entities.relations import related_entities
 from resolvekit.core.api.loading import (
     _build_resolver_from_paths,
@@ -121,6 +119,7 @@ from resolvekit.core.engine import (
 )
 from resolvekit.core.engine.interfaces import _TIMEOUT_RESULT, ResolverBackend
 from resolvekit.core.errors import (
+    GroupCoverageError,
     UnknownCodeSystemError,
     UnknownDomainError,
     _ambiguous_error,
@@ -917,6 +916,10 @@ class Resolver:
 
         Returns:
             Whether the check is done, so that a column needs it only once.
+
+        Raises:
+            GroupCoverageError: If a parent is a group whose list does not go back to
+                ``as_of``. The pipeline would report an internal error.
         """
         if context is None or not (context.entity_types or context.parent_ids):
             return True
@@ -935,11 +938,15 @@ class Resolver:
             )
         if not self._loaded_modules:
             return True
+        if context.parent_ids and context.as_of is not None:
+            self._group_finder.check_coverage(context.parent_ids, context.as_of)
         for parent in context.parent_ids or ():
-            if parent in self._found_parents or (
-                isinstance(self._runner, MultiPackRunner)
-                and self._runner._accepts_parent(parent)
-            ):
+            if parent in self._found_parents:
+                continue
+            if isinstance(
+                self._runner, MultiPackRunner
+            ) and self._runner._accepts_parent(parent):
+                self._found_parents.add(parent)
                 continue
             if deadline is not None and time.monotonic() >= deadline:
                 break
@@ -2036,7 +2043,7 @@ class Resolver:
 
     def within(
         self,
-        container: "str | EntityRecord",
+        container: "str | EntityRecord | Group",
         *,
         entity_type: str | list[str] | None = None,
         recursive: bool = True,
@@ -2083,7 +2090,12 @@ class Resolver:
         Args:
             container: Region name, alias, or entity ID (e.g. "Africa",
                 "Eastern Africa", "wikidataId/Q15"). Resolved deterministically
-                (exact ID then exact name/alias — never fuzzy).
+                (exact ID then exact name/alias — never fuzzy). A published
+                group, given by its ID, by a record that stands for it or as a
+                ``Group``, contains its members, the entities with a
+                ``contained_in`` link to it, and the places inside both. The
+                name of a region that publishers define, such as "Africa",
+                means its geography.
             entity_type: Restrict OUTPUT to these types (e.g. ``"geo.country"``,
                 ``"geo.subregion"`` for UN M.49 sub-regions, ``"geo.region"`` for
                 statistical aggregates). Intermediate regions are traversed
@@ -2097,9 +2109,8 @@ class Resolver:
                 unbounded.
             as_of: Half-open [valid_from, valid_until) filter. Defaults to
                 today. Accepts a ``datetime.date`` or an ISO-8601 string
-                (``"2020-01-01"``). Links to the EU carry no dates, so a past
-                date still returns today's members. Use ``group()`` for
-                dated membership.
+                (``"2020-01-01"``). The members of a group are those on this
+                date. A ``Group`` keeps its own date when this is None.
             to: Scalar pivot (e.g. "iso3"); returns code strings (None where
                 absent) instead of EntityRecords.
 
@@ -2111,6 +2122,8 @@ class Resolver:
             EntityNotFoundError: *container* matches no entity.
             AmbiguousResolutionError: *container* matches multiple non-geographic
                 entities, or multiple canonical geographic nodes.
+            GroupCoverageError: *container* is a group whose list does not go
+                back to *as_of*.
             UnknownCodeSystemError: *to* is unknown or non-scalar.
             RuntimeError: Resolver is closed.
 
@@ -2118,6 +2131,7 @@ class Resolver:
             >>> r.within("Africa", entity_type="geo.country", to="iso3")   # ~54 ISO3
             >>> r.within("Europe", entity_type="geo.country")              # EntityRecords
             >>> r.within("Eastern Africa", entity_type="geo.country", to="iso3")
+            >>> r.within(r.group("Africa", source="OECD"), to="name")
         """
 
         with Operation(self):
@@ -2128,7 +2142,7 @@ class Resolver:
                 )
 
             as_of = coerce_as_of(as_of)
-            container_entity = self._resolve_container(container)
+            start = self._group_finder.containment_start(container, as_of)
 
             # Normalize entity_type to frozenset for the collaborator.
             entity_type_set: frozenset[str] | None = None
@@ -2141,18 +2155,13 @@ class Resolver:
             if not recursive:
                 max_depth = 1 if max_depth is None else min(max_depth, 1)
             entity_ids = self._containment_api.contained_ids(
-                [
-                    StartNode(
-                        container_entity.entity_id,
-                        container_entity.entity_type,
-                        owner_pack(container_entity, runner=self._runner),
-                    )
-                ],
+                start.nodes,
+                members=start.members,
                 entity_type=entity_type_set,
                 max_depth=max_depth,
-                as_of=as_of,
-                exclude_nested_countries=not counts_country_links(
-                    container_entity.entity_type
+                as_of=start.as_of,
+                exclude_nested_countries=not any(
+                    counts_country_links(node.entity_type) for node in start.nodes
                 ),
             )
             if to is not None:
@@ -2949,7 +2958,11 @@ class Resolver:
                 except TimeoutError:
                     return [], None, (ReasonCode.TIMEOUT,)
                 if isinstance(prefix, str):
-                    self._warn_unmatchable_context(prepared, prefix, deadline=deadline)
+                    # Suggestions are not filtered by context, so any date will do.
+                    with suppress(GroupCoverageError):
+                        self._warn_unmatchable_context(
+                            prepared, prefix, deadline=deadline
+                        )
                 hits = self._suggest_flow.suggest(
                     prefix,
                     top_k=top_k,

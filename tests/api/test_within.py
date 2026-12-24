@@ -21,6 +21,7 @@ from resolvekit.core.engine.decision import ThresholdDecisionPolicy
 from resolvekit.core.errors import (
     AmbiguousResolutionError,
     EntityNotFoundError,
+    GroupCoverageError,
     UnknownCodeSystemError,
 )
 from resolvekit.core.explain import NullTraceSink
@@ -1517,17 +1518,84 @@ def test_within_dissolved_states_only_with_past_as_of(  # type: ignore[no-untype
 )
 @pytest.mark.integration
 def test_within_eu_returns_member_states(geo_containment_resolver) -> None:  # type: ignore[no-untyped-def]
-    """Territories stay out, and a past as_of still follows the undated links."""
-    members = set(geo_containment_resolver.group("EU").countries())
-    assert len(members) == 27
-    for as_of in (None, "2018-01-01"):
-        for entity_type in (None, "geo.country"):
-            result = geo_containment_resolver.within(
-                "EU", entity_type=entity_type, as_of=as_of
-            )
-            assert set(_ids(result)) == members
-    assert len(geo_containment_resolver.group("EU", as_of="2018-01-01").members()) == 28
-    assert "country/PYF" in _ids(geo_containment_resolver.within("France"))
+    """Territories stay out, and the members are those on the date."""
+    resolver = geo_containment_resolver
+    for as_of, count in ((None, 27), ("2018-01-01", 28)):
+        group = resolver.group("EU", as_of=as_of)
+        assert len(group.countries()) == count
+        for container in ("EU", "EuropeanUnion", resolver.entity("EU"), group):
+            for options in ({}, {"entity_type": "geo.country"}, {"recursive": False}):
+                result = resolver.within(container, as_of=as_of, **options)
+                assert _ids(result) == group.countries()
+        # A group keeps its own date.
+        assert _ids(resolver.within(group)) == group.countries()
+    assert "country/PYF" in _ids(resolver.within("France"))
+
+
+@pytest.mark.skipif(
+    not _GEO_PACK_HAS_CONTAINMENT,
+    reason="geo pack does not include containment data",
+)
+@pytest.mark.integration
+def test_within_tells_a_group_from_the_region_it_defines(  # type: ignore[no-untyped-def]
+    geo_containment_resolver,
+) -> None:
+    """The name of a region reaches its geography, and the ID of a group its members."""
+    resolver = geo_containment_resolver
+    group = resolver.group("Africa", source="UN")
+    assert _ids(resolver.within(group.id, max_depth=1)) == group.members()
+    assert _ids(resolver.within(group, entity_type="geo.country")) == group.countries()
+    africa = _ids(resolver.within("Africa"))
+    assert africa == _ids(resolver.within("wikidataId/Q15"))
+    assert "m49/014" in africa
+    # Geography goes back further than the list that defines the region.
+    assert resolver.within("Africa", as_of="1950-01-01")
+
+
+@pytest.mark.skipif(
+    not _GEO_PACK_HAS_CONTAINMENT,
+    reason="geo pack does not include containment data",
+)
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "ask",
+    [
+        lambda r, text, context: r.resolve(text, context=context).entity_id,
+        lambda r, text, context: r.bulk(
+            values=[text],
+            context=ResolutionContext(**context),
+            to="iso3",
+            on_missing="null",
+        )[0],
+        lambda r, text, context: next(
+            (e.entity_id for e in r.parse(text, context=context).entities), None
+        ),
+        lambda r, text, context: r.snap(
+            query=text, candidates=[text], context=context, to="iso3"
+        ),
+    ],
+    ids=["resolve", "bulk", "parse", "snap"],
+)
+@pytest.mark.filterwarnings("error::UserWarning")
+def test_every_call_reads_the_members_of_a_parent_group(  # type: ignore[no-untyped-def]
+    geo_containment_resolver, ask
+) -> None:
+    def entity(text: str, **context: object) -> object:
+        return ask(geo_containment_resolver, text, context)
+
+    eu = {"parent_ids": ["EuropeanUnion"]}
+    assert entity("Germany", **eu) is not None
+    assert entity("United Kingdom", **eu) is None
+    assert entity("United Kingdom", **eu, as_of=date(2018, 1, 1)) is not None
+    with pytest.raises(GroupCoverageError):
+        entity("Germany", **eu, as_of=date(1950, 1, 1))
+    # No record in the packs stands for this group.
+    group = {"parent_ids": ["groups/UN.M49.Africa"]}
+    assert entity("Kenya", **group) is not None
+    assert entity("Germany", **group) is None
+    # suggest() does not filter by context, so it accepts any date.
+    early = {**eu, "as_of": date(1950, 1, 1)}
+    assert geo_containment_resolver.suggest("Germany", context=early)
 
 
 @pytest.mark.skipif(
@@ -1540,6 +1608,8 @@ def test_within_and_parent_ids_agree_on_every_bundled_container(  # type: ignore
 ) -> None:
     from functools import cache
     from types import SimpleNamespace
+
+    from resolvekit.core.groups import shipped_groups
 
     # The constraint ignores validity dates, so it also accepts states that
     # within() leaves out because their link has ended.
@@ -1562,6 +1632,11 @@ def test_within_and_parent_ids_agree_on_every_bundled_container(  # type: ignore
         if store.get_entity(parent) is not None
     }
     assert len(containers) > 200
+    groups = {group.id: group for group in geo_containment_resolver.groups()}
+    containers |= groups.keys()
+    containers |= {
+        entity_id for group in shipped_groups().groups for entity_id in group.entities
+    }
     countries = {
         entity_id
         for entity_id in entity_ids
@@ -1571,8 +1646,9 @@ def test_within_and_parent_ids_agree_on_every_bundled_container(  # type: ignore
 
     query = SimpleNamespace(normalized=SimpleNamespace(normalized=""))
     differences = {}
+    constraint = GeoContainmentConstraint(groups=shipped_groups)
     for container in containers:
-        kept = GeoContainmentConstraint().apply(
+        kept = constraint.apply(
             query,  # type: ignore[arg-type]  # only the normalized text is read
             ResolutionContext(parent_ids=[container]),
             [
@@ -1582,7 +1658,9 @@ def test_within_and_parent_ids_agree_on_every_bundled_container(  # type: ignore
             store,
             NullTraceSink(),
         )
-        within = _ids(geo_containment_resolver.within(store.get_entity(container)))
+        within = _ids(geo_containment_resolver.within(container))
+        if container in groups:
+            assert set(groups[container].countries()) <= set(within)
         difference = {c.entity_id for c in kept} ^ (countries & set(within))
         if difference:
             differences[container] = difference

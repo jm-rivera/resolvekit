@@ -607,11 +607,11 @@ Walk the containment graph and return entities geographically contained in `cont
 
 **Parameters**
 
-- **`container`** (`str | EntityRecord`) — The region to walk. A string is matched by exact entity ID then by exact name or alias — deterministic, never fuzzy. When a name matches both a geographic hierarchy node and a same-named statistical aggregate, `within()` prefers the geographic node.
+- **`container`** (`str | EntityRecord | Group`) — The region or group to walk. A string is matched by exact entity ID, then by exact name or alias — deterministic, never fuzzy. When a name matches both a geographic hierarchy node and a same-named statistical aggregate, `within()` prefers the geographic node. A published group, given by its ID, by the record that stands for it or as a [`Group`](api.md#group), contains its members, the entities with a `contained_in` link to it, and the places inside both. The name of a region that publishers define, such as "Africa", means its geography.
 - **`entity_type`** (`str | list[str] | None`, default: `None`) — Filter the **output** to this entity type only. Intermediate nodes are still traversed regardless of their type. Pass `"geo.country"` to collect countries, `"geo.subregion"` for UN M.49 sub-regions. `None` returns all descendant types.
 - **`recursive`** (`bool`, default: `True`) — When `True`, traverses the full containment subtree. When `False`, returns only direct children.
 - **`max_depth`** (`int | None`, default: `None`) — Cap traversal depth. `None` means no limit.
-- **`as_of`** (`date | str | None`, default: `None`) — Hard point-in-time filter on containment edges. `None` means today, as in `group()`, so dissolved states such as Czechoslovakia appear only when you pass an earlier date. Containment links to the EU have no dates, so a past date still returns today's 27 members. Use `group("EU", as_of=...)` for membership on a past date.
+- **`as_of`** (`date | str | None`, default: `None`) — Hard point-in-time filter on containment edges. `None` means today, as in `group()`, so dissolved states such as Czechoslovakia appear only when you pass an earlier date. The members of a group are those on this date, so `within("EU", entity_type="geo.country", as_of="2018-01-01")` returns 28 countries. A `Group` keeps its own date when `as_of` is `None`.
 - **`to`** (`str | None`, default: `None`) — Pivot each result to a scalar code or attribute (e.g. `"iso3"`, `"name"`). When set, the return type changes to `list[str | None]`.
 
 **Returns** — `list[EntityRecord]` when `to=None`; `list[str | None]` when `to=` is set.
@@ -620,6 +620,7 @@ Walk the containment graph and return entities geographically contained in `cont
 
 - **`EntityNotFoundError`** — `container` matches no entity.
 - **`AmbiguousResolutionError`** — `container` matches more than one entity by exact name.
+- **`GroupCoverageError`** — `container` is a group whose published list does not go back to `as_of`.
 - **`UnknownCodeSystemError`** — `to=` names an unknown or non-scalar system.
 - **`RuntimeError`** — When the resolver has been closed.
 

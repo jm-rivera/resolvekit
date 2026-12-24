@@ -1,5 +1,8 @@
 """Membership constraint for geo entities."""
 
+from collections.abc import Callable
+from typing import TYPE_CHECKING
+
 from resolvekit.core.engine import Constraint
 from resolvekit.core.explain import TraceSink, emit_constraint_applied
 from resolvekit.core.model import (
@@ -11,6 +14,10 @@ from resolvekit.core.model import (
     Severity,
 )
 from resolvekit.core.store import EntityStore
+from resolvekit.packs.geo.constraints._groups import group_scope
+
+if TYPE_CHECKING:
+    from resolvekit.core.groups import GroupIndex
 
 
 class GeoMembershipConstraint(Constraint):
@@ -18,7 +25,19 @@ class GeoMembershipConstraint(Constraint):
 
     Soft constraint: marks candidates with membership info.
     Useful for entities like EU member states.
+
+    A shipped group has its members on ``context.as_of``, or today. Another
+    organization has the entities linked to it by ``member_of``.
     """
+
+    def __init__(self, *, groups: "Callable[[], GroupIndex] | None" = None) -> None:
+        """Create the constraint.
+
+        Args:
+            groups: Returns the shipped groups. Called only for a context that names
+                an organization. None reads links alone.
+        """
+        self._groups = groups
 
     @property
     def name(self) -> str:
@@ -41,14 +60,25 @@ class GeoMembershipConstraint(Constraint):
 
         membership_org = context.attributes["membership_org"]
 
+        members: frozenset[str] | None = None
+        for group in (
+            self._groups().for_entity(str(membership_org)) if self._groups else ()
+        ):
+            if not group.list.covers(context.as_of):
+                return candidates  # Unknown, so there is nothing to mark.
+            members = group_scope(group, as_of=context.as_of, store=store).members
+
         for candidate in candidates:
-            if context.as_of is not None:
-                relations = store.get_relations_as_of(
+            if members is not None:
+                is_member = candidate.entity_id in members
+            elif context.as_of is not None:
+                is_member = membership_org in store.get_relations_as_of(
                     candidate.entity_id, "member_of", context.as_of
                 )
             else:
-                relations = store.get_relations(candidate.entity_id, "member_of")
-            is_member = membership_org in relations
+                is_member = membership_org in store.get_relations(
+                    candidate.entity_id, "member_of"
+                )
 
             candidate.constraint_outcomes.append(
                 ConstraintOutcome(

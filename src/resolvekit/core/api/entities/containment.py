@@ -12,7 +12,11 @@ from itertools import batched
 from typing import TYPE_CHECKING, NamedTuple, cast
 
 from resolvekit.core.api.entities.ownership import OwnedEntity, incoming_by_target
-from resolvekit.core.linking.containment import COUNTRY_TYPE, is_country_link
+from resolvekit.core.linking.containment import (
+    COUNTRY_TYPE,
+    counts_country_links,
+    is_country_link,
+)
 from resolvekit.core.model.entity_attributes import KNOWN_PIVOTS
 
 if TYPE_CHECKING:
@@ -33,11 +37,23 @@ class StartNode(NamedTuple):
 
     ``pack_id`` is the pack that holds the entity. When another pack holds the
     same ID, links to that entity are left out. None accepts links of any pack.
+    ``entity_type`` is None for a group, which can lack a record.
     """
 
     entity_id: str
-    entity_type: str
+    entity_type: str | None
     pack_id: str | None = None
+
+
+class ContainmentStart(NamedTuple):
+    """Where a walk starts.
+
+    ``members`` are the members of a group. They count as one level below the nodes.
+    """
+
+    nodes: list[StartNode]
+    members: list[str]
+    as_of: date | None
 
 
 def select_geographic_container(
@@ -59,6 +75,7 @@ class ContainmentAPI:
         self,
         start: Iterable[StartNode],
         *,
+        members: Iterable[str] = (),
         entity_type: frozenset[str] | None = None,
         max_depth: int | None = None,
         as_of: date | None = None,
@@ -71,6 +88,8 @@ class ContainmentAPI:
 
         Args:
             start: Nodes to walk down from. They are not part of the result.
+            members: Entities one level below the start nodes, besides those that a
+                link places there.
             entity_type: Types to keep in the result. Every type is walked, except
                 that a search for countries alone skips branches without any.
             max_depth: Number of levels to walk. None means all.
@@ -79,9 +98,15 @@ class ContainmentAPI:
             exclude_nested_countries: Ignore links between two countries.
         """
         nodes = {node.entity_id: node for node in start}
-        types = {node.entity_id: node.entity_type for node in nodes.values()}
+        types = {
+            node.entity_id: node.entity_type
+            for node in nodes.values()
+            if node.entity_type is not None
+        }
         packs = {node.entity_id: node.pack_id for node in nodes.values()}
         effective_as_of = as_of if as_of is not None else date.today()
+        # Members of a group count even where the only link to them is ignored.
+        unlinked = set(members)
         visited = set(nodes)
         frontier = set(nodes)
         depth = 0
@@ -94,7 +119,7 @@ class ContainmentAPI:
                 as_of=effective_as_of,
                 runner=self._runner,
             )
-            unseen = set().union(*children_by_parent.values()) - visited
+            unseen = unlinked.union(*children_by_parent.values()) - visited
             if entity_type == {COUNTRY_TYPE}:
                 unseen = self._on_country_paths(unseen)
             types.update(self._runner.entity_types_by_id(unseen))
@@ -102,13 +127,19 @@ class ContainmentAPI:
                 # A territory may have both a geographic parent and an
                 # administrative country parent. It stays unvisited until a link
                 # that counts reaches it.
-                unseen = {
-                    child
-                    for parent, children in children_by_parent.items()
-                    for child in children
-                    if child in unseen
-                    and not is_country_link(types.get(child), types.get(parent))
-                }
+                linked = unlinked.copy()
+                for parent, children in children_by_parent.items():
+                    parent_type = types.get(parent)
+                    if counts_country_links(parent_type):
+                        linked.update(
+                            child
+                            for child in children
+                            if not is_country_link(types.get(child), parent_type)
+                        )
+                    else:
+                        linked |= children
+                unseen &= linked
+            unlinked = set()
             visited |= unseen
             frontier = unseen
             depth += 1

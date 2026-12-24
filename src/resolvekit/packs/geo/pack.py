@@ -25,6 +25,7 @@ from resolvekit.packs.geo.constraints import (
     GeoTemporalConstraint,
     GeoTypeConstraint,
 )
+from resolvekit.packs.geo.constraints._groups import shipped_groups
 from resolvekit.packs.geo.constraints.redirects import GeoRedirectConstraint
 from resolvekit.packs.geo.constraints.type_constraint import _GEO_TYPE_COMPATIBILITY
 from resolvekit.packs.geo.decision import GeoDecisionPolicy
@@ -260,9 +261,9 @@ class GeoPack:
 
         self._constraints: list[Constraint] = [
             GeoTypeConstraint(),
-            GeoContainmentConstraint(),
+            GeoContainmentConstraint(groups=shipped_groups),
             GeoTemporalConstraint(),
-            GeoMembershipConstraint(),
+            GeoMembershipConstraint(groups=shipped_groups),
             GeoRedirectConstraint(),
         ]
 

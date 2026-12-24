@@ -224,7 +224,7 @@ def test_the_groups_of_a_member_depend_on_the_date(geo):
     assert "EuropeanUnion" in then - now
     # A frozen group has no dates, and this list was first read later.
     assert "groups/EU28" in now & then
-    assert "groups/Commonwealth" in now - then
+    assert "groups/UN.M49.Europe" in now - then
 
 
 def test_printed_forms(geo):
@@ -347,6 +347,9 @@ def test_links_in_your_own_data_make_a_group(tmp_path):
         assert "Northern Alliance" in group.citation
         old = resolver.group("Northern Alliance", as_of="2009-12-31")
         assert old.members() == ["country/CAN", "teams/red"]
+        assert [e.entity_id for e in resolver.within(old)] == old.members()
+        # The ID of your own group is a container for contained_in links alone.
+        assert resolver.within("teams/alliance") == []
 
         assert group in resolver.groups()
         assert [g.id for g in resolver.groups(member="Blue Team")] == ["teams/alliance"]
@@ -387,6 +390,8 @@ def test_links_to_a_shipped_group_add_members(tmp_path):
     shipped = rk.group("NATO").members()
     with _open(path) as resolver:
         assert resolver.group("NATO").members() == [*shipped, "teams/red"]
+        within = [record.entity_id for record in resolver.within("groups/NATO")]
+        assert within == [*shipped, "teams/red"]
         assert len(resolver.groups()) == len(rk.groups())
 
 

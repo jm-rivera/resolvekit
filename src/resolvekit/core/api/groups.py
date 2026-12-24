@@ -16,7 +16,11 @@ from typing import TYPE_CHECKING, Any, overload, override
 
 from resolvekit.core.api._pivot import validate_scalar_pivot
 from resolvekit.core.api.bulk.native import _is_per_row_value
-from resolvekit.core.api.entities.containment import output_values
+from resolvekit.core.api.entities.containment import (
+    ContainmentStart,
+    StartNode,
+    output_values,
+)
 from resolvekit.core.api.entities.lookup import name_owners
 from resolvekit.core.api.entities.ownership import (
     ambiguous_owners_error,
@@ -442,6 +446,64 @@ class GroupFinder:
                 f"as_of is ignored for {definition.name!r}: its members are frozen"
             )
         return self._open([definition], as_of)[0]
+
+    def check_coverage(self, entity_ids: Iterable[str], as_of: date) -> None:
+        """Raise ``GroupCoverageError`` for a shipped group that has no such date."""
+        for entity_id in entity_ids:
+            for definition in shipped_groups().for_entity(entity_id):
+                members_on(definition, as_of)
+
+    def containment_start(
+        self, container: str | EntityRecord | Group, as_of: date | None
+    ) -> ContainmentStart:
+        """Return where ``Resolver.within`` starts: at a place, or at a group's members.
+
+        A group is a container by its own ID or by a record that stands for it. The
+        region that a group only gives a definition of stays a place.
+        """
+        nodes: dict[str, StartNode] = {}
+        if isinstance(container, Group):
+            definition = container._definition
+            as_of = as_of or container.as_of
+        else:
+            try:
+                record = self._resolver._resolve_container(container)
+            except EntityNotFoundError:
+                # Most groups have no record in the packs.
+                definition = self._shipped(str(container))
+                if definition is None:
+                    raise
+            else:
+                definition = self._shipped(record.entity_id)
+                # Links to an ID that one pack holds can only mean its entity.
+                owners, _ = entity_owners(record.entity_id, runner=self._runner)
+                pack_id = (
+                    next((pack for pack, held in owners if held == record), None)
+                    if len(owners) > 1
+                    else None
+                )
+                nodes[record.entity_id] = StartNode(
+                    record.entity_id, record.entity_type, pack_id
+                )
+        if definition is None:
+            return ContainmentStart(list(nodes.values()), [], as_of)
+        # The list of a group in the user's own data has the ID of its pack.
+        published = definition.list
+        pack_id = None if published.shipped else published.id
+        for entity_id in (definition.id, *definition.entities):
+            nodes.setdefault(entity_id, StartNode(entity_id, None, pack_id))
+        members = [
+            member.entity_id
+            for member in members_on(definition, as_of)
+            if member.entity_id is not None
+        ]
+        return ContainmentStart(list(nodes.values()), members, as_of)
+
+    def _shipped(self, entity_id: str) -> GroupDefinition | None:
+        """Return the shipped group that an ID stands for, with the user's members."""
+        if not shipped_groups().for_entity(entity_id):
+            return None
+        return self._index.for_entity(entity_id)[0]
 
     def groups(
         self,

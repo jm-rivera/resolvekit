@@ -1,6 +1,8 @@
 """Containment constraint for geo entities."""
 
 from collections import deque
+from collections.abc import Callable, Set
+from typing import TYPE_CHECKING
 
 from resolvekit.core.engine import Constraint
 from resolvekit.core.explain import TraceSink, emit_constraint_applied
@@ -17,6 +19,10 @@ from resolvekit.core.model import (
     Severity,
 )
 from resolvekit.core.store import EntityStore
+from resolvekit.packs.geo.constraints._groups import group_scope
+
+if TYPE_CHECKING:
+    from resolvekit.core.groups import GroupIndex
 
 
 class GeoContainmentConstraint(Constraint):
@@ -29,13 +35,30 @@ class GeoContainmentConstraint(Constraint):
     A link from a territory to its sovereign counts only when the parent is
     itself a country, as ``core.linking.containment`` defines.
 
+    A parent that is a shipped group contains its members on ``context.as_of``, or
+    today, and what is below them. It also contains what a ``contained_in`` link
+    places in it.
+
     Text that is a parent's own name asks for the parent, which is outside its
     own scope. Only descendants sharing that exact name remain, so "France"
     within France cannot become French Guiana on a weaker match.
     """
 
-    def __init__(self, max_depth: int | None = None):
+    def __init__(
+        self,
+        max_depth: int | None = None,
+        *,
+        groups: "Callable[[], GroupIndex] | None" = None,
+    ) -> None:
+        """Create the constraint.
+
+        Args:
+            max_depth: Number of links to follow. None means all.
+            groups: Returns the shipped groups. Called only for a context with a
+                parent. None treats every parent as a place.
+        """
         self._max_depth = max_depth
+        self._groups = groups
 
     @property
     def name(self) -> str:
@@ -43,6 +66,10 @@ class GeoContainmentConstraint(Constraint):
 
     def retrieval_scope(self, context: ResolutionContext) -> bool:
         return bool(context.parent_ids or context.country)
+
+    def _accepts_parent(self, parent_id: str) -> bool:
+        # Most groups have no record in the packs.
+        return self._groups is not None and bool(self._groups().for_entity(parent_id))
 
     def apply(
         self,
@@ -56,15 +83,26 @@ class GeoContainmentConstraint(Constraint):
         if not parent_ids:
             return candidates
 
-        countries = {
-            p for p in parent_ids if counts_country_links(self._type_of(p, store))
-        }
-        groupings = parent_ids - countries
+        countries: set[str] = set()
+        groupings: set[str] = set()
+        members: set[str] = set()
+        for parent_id in parent_ids:
+            groups = self._groups().for_entity(parent_id) if self._groups else ()
+            for group in groups:
+                scope = group_scope(group, as_of=context.as_of, store=store)
+                groupings.update(scope.ids)
+                members |= scope.members
+            if groups:
+                continue
+            if counts_country_links(self._type_of(parent_id, store)):
+                countries.add(parent_id)
+            else:
+                groupings.add(parent_id)
 
         result = []
         filtered_count = 0
         namesakes = set(store.lookup_name_exact(query.normalized.normalized))
-        names_parent = not parent_ids.isdisjoint(namesakes)
+        names_parent = not namesakes.isdisjoint(countries | groupings)
 
         for candidate in candidates:
             # Check if candidate is contained in any parent
@@ -74,6 +112,7 @@ class GeoContainmentConstraint(Constraint):
                 candidate.entity_id,
                 countries=countries,
                 groupings=groupings,
+                members=members,
                 store=store,
             )
 
@@ -125,6 +164,7 @@ class GeoContainmentConstraint(Constraint):
         *,
         countries: set[str],
         groupings: set[str],
+        members: set[str],
         store: EntityStore,
     ) -> bool:
         if countries and self._check_containment(entity_id, countries, store)[0]:
@@ -133,9 +173,13 @@ class GeoContainmentConstraint(Constraint):
         # that some path links to a grouping.
         return (
             bool(groupings)
-            and self._check_containment(entity_id, groupings, store)[0]
+            and self._check_containment(entity_id, groupings, store, members=members)[0]
             and self._check_containment(
-                entity_id, groupings, store, skip_sovereign_links=True
+                entity_id,
+                groupings,
+                store,
+                members=members,
+                skip_sovereign_links=True,
             )[0]
         )
 
@@ -145,9 +189,13 @@ class GeoContainmentConstraint(Constraint):
         parent_ids: set[str],
         store: EntityStore,
         *,
+        members: Set[str] = frozenset(),
         skip_sovereign_links: bool = False,
     ) -> tuple[bool, int]:
-        """Check if entity is contained in any parent, using BFS."""
+        """Check if entity is contained in any parent, using BFS.
+
+        A member counts as linked to a parent.
+        """
         visited = {entity_id}
         # Queue of (entity_id, depth)
         queue = deque([(entity_id, 0)])
@@ -157,6 +205,9 @@ class GeoContainmentConstraint(Constraint):
 
             if self._max_depth is not None and depth >= self._max_depth:
                 continue
+
+            if current in members:
+                return True, depth + 1
 
             parents = store.get_relations(current, "contained_in")
 

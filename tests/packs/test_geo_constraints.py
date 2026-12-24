@@ -1330,3 +1330,79 @@ def test_parent_name_keeps_only_descendants_that_share_it():
 
     assert kept("new york") == {"city/nyc"}
     assert kept("york") == children
+
+
+def test_constraints_read_a_shipped_group_from_the_catalogue():
+    """The store has no link to the EU except those a user adds."""
+    from resolvekit.core.explain import NullTraceSink
+    from resolvekit.core.model import EntityRecord, RelationRecord, ResolutionContext
+    from resolvekit.packs.geo import GeoPack
+    from tests.conftest import MockEntityStore, make_query
+
+    def record(entity_id, *links):
+        return EntityRecord(
+            entity_id=entity_id,
+            entity_type=(
+                "geo.country" if entity_id.startswith("country/") else "geo.city"
+            ),
+            canonical_name=entity_id,
+            canonical_name_norm=entity_id.lower(),
+            relations=[
+                RelationRecord(
+                    relation_type=relation, target_id=target, valid_until=until
+                )
+                for relation, target, until in links
+            ],
+        )
+
+    class LinkedStore(MockEntityStore):
+        def get_relations(self, entity_id, relation_type=None):
+            links = self._entities[entity_id].relations
+            return [r.target_id for r in links if r.relation_type == relation_type]
+
+    store = LinkedStore(
+        entities={
+            entity.entity_id: entity
+            for entity in (
+                record("country/FRA"),
+                record("country/GBR"),
+                record("country/PYF", ("contained_in", "country/FRA", None)),
+                record("city/paris", ("contained_in", "country/FRA", None)),
+                record("city/papeete", ("contained_in", "country/PYF", None)),
+                record("city/linked", ("contained_in", "EuropeanUnion", None)),
+                record("city/member", ("member_of", "EuropeanUnion", None)),
+                record("city/former", ("member_of", "EuropeanUnion", "2020-01-01")),
+            )
+        }
+    )
+    constraints = {one.name: one for one in GeoPack().constraints}
+
+    def passed(name, context):
+        candidates = [_scoped(entity_id) for entity_id in store.all_entity_ids()]
+        constraints[name].apply(
+            make_query("text"), context, candidates, store, NullTraceSink()
+        )
+        return {
+            candidate.entity_id
+            for candidate in candidates
+            for outcome in candidate.constraint_outcomes
+            if outcome.passed
+        }
+
+    parent = ResolutionContext(parent_ids=["EuropeanUnion"])
+    member = ResolutionContext(attributes={"membership_org": "EuropeanUnion"})
+    past = {"as_of": date(2018, 1, 1)}
+    members = {"country/FRA", "city/member"}
+    former = {"country/GBR", "city/former"}
+    below = {"city/paris", "city/linked"}
+    containment, membership = "geo_containment_constraint", "geo_membership_constraint"
+    assert passed(containment, parent) == members | below
+    assert passed(containment, parent.replace(**past)) == members | below | former
+    assert passed(membership, member) == members
+    assert passed(membership, member.replace(**past)) == members | former
+
+
+def _scoped(entity_id):
+    from resolvekit.core.model import Candidate
+
+    return Candidate.model_construct(entity_id=entity_id, constraint_outcomes=[])

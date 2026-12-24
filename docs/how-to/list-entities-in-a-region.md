@@ -157,12 +157,33 @@ Guadeloupe, Martinique, French Guiana, Réunion, Mayotte and Saint Martin are
 part of the EU but are not member states, so they are not among the 27. With
 admin or city packs loaded, the places inside them are within the EU.
 
-Containment links to the EU have no dates. `within("EU", as_of=date(2018, 1, 1))`
-still returns today's 27 members. Use `group()` for membership on a past date:
+## List the places in a country group
+
+A [country group](resolve-group-membership.md) such as the EU contains its members and
+the places inside them. The members are those on `as_of`, or today:
 
 ```python
-len(r.within("EU", entity_type="geo.country", as_of=date(2018, 1, 1)))   # 27
-len(r.group("EU", as_of=date(2018, 1, 1)).countries())                   # 28
+len(r.within("EU", entity_type="geo.country"))                           # 27
+len(r.within("EU", entity_type="geo.country", as_of=date(2018, 1, 1)))   # 28
+```
+
+A date before the published list starts raises `GroupCoverageError`, as in `group()`.
+
+Pass a `Group` to choose the publisher. The name of a region, such as "Africa", always
+means its UN M.49 geography:
+
+```python
+r.within(r.group("Africa", source="OECD"), entity_type="geo.country")   # the OECD's list
+r.within("Africa", entity_type="geo.country")                           # UN M.49 geography
+```
+
+`within()` keeps the date of the `Group` unless you pass another `as_of`. A group ID such
+as `"groups/NATO"` works as text too.
+
+In a resolution context, `parent_ids` takes the ID of a group and `as_of` its date:
+
+```python
+r.resolve("United Kingdom", context={"parent_ids": ["EuropeanUnion"], "as_of": "2018-01-01"})
 ```
 
 ## Use within() at module level

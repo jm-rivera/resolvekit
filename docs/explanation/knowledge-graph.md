@@ -124,7 +124,7 @@ Call them on `rk.default()` or any `Resolver` instance. `group()`, `groups()` an
 
 ### Containment traversal: `within`
 
-`within()` reverse-walks `contained_in` edges from a container node and returns every descendant, optionally filtered by type.
+`within()` reverse-walks `contained_in` edges from a container node, or from the members of a group, and returns every descendant, optionally filtered by type.
 
 ```python
 from resolvekit import Resolver
@@ -149,7 +149,9 @@ len(r.within("Africa", entity_type="geo.country", to="iso3"))   # 57
 
 The container is resolved deterministically (exact ID, then exact name/alias — never fuzzy). When a name matches both a geographic hierarchy node and a same-named statistical aggregate, `within()` prefers the geographic node.
 
-A territory is contained in its sovereign's country, but does not inherit that country's regions, unions or statistical groups. `r.within("EU", entity_type="geo.country")` returns the 27 member states, without French Polynesia. Places inside the EU's outermost regions, such as Guadeloupe, have their own link to the EU. The EU's containment links have no dates, so use `group("EU", as_of=...)` for its membership on a past date.
+A territory is contained in its sovereign's country, but does not inherit that country's regions, unions or statistical groups. `r.within("EU", entity_type="geo.country")` returns the 27 member states, without French Polynesia. Places inside the EU's outermost regions, such as Guadeloupe, have their own link to the EU.
+
+The members of a published group come from the catalogue that `group()` reads, on `as_of` or today. `within()` starts from them and then walks the graph, so `r.within("EU", entity_type="geo.country", as_of="2018-01-01")` returns 28 countries. `parent_ids` in a resolution context uses the same members. The name of a region that publishers define, such as "Africa", still means its UN M.49 geography.
 
 !!! warning "Heads up"
     `within()` returns descendants, not the container node itself. `r.within("Western Europe", entity_type="geo.subregion")` returns `[]` because Western Europe has no sub-region children. To inspect the node, use `r.entity("Western Europe")` — which returns an `EntityRecord` with `entity_id='m49/155'` and `entity_type='geo.subregion'`. To list its countries, use `r.within("Western Europe", entity_type="geo.country")`.
@@ -174,7 +176,7 @@ e.entity_type  # 'geo.subregion'
 ### Traversal: `related`
 
 `related` follows an entity's edges and returns the resolved target entities.
-Edges whose `target_id` cannot be looked up in the loaded packs are **silently omitted** — you never get a `None` entry in the list.
+Edges whose `target_id` cannot be looked up in the loaded packs are **silently omitted** — you never get a `None` entry in the list. It reads stored links only. For the groups of a country, use `groups(member="Germany")`, which covers every publisher.
 
 ```python
 import resolvekit as rk
