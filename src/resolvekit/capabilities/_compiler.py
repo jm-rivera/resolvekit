@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from importlib.util import find_spec
+from inspect import isasyncgenfunction, iscoroutinefunction
 from types import MappingProxyType
 from typing import TYPE_CHECKING, cast
 
@@ -16,12 +17,15 @@ from resolvekit.capabilities._declarations import (
     ForDomain,
     FullTextSearch,
     FuzzyMatching,
+    Matcher,
+    PreferTypes,
     freeze_capabilities,
 )
 from resolvekit.capabilities._profile import (
     Availability,
     DomainProfile,
     Feature,
+    MatcherProfile,
     ResolverProfile,
 )
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
@@ -33,6 +37,7 @@ if TYPE_CHECKING:
     from resolvekit.core.registry import DomainPack
 
 __all__ = [
+    "BoundMatcher",
     "CompiledCapabilities",
     "DomainAvailability",
     "DomainPlan",
@@ -43,6 +48,7 @@ __all__ = [
 type Matching = type[ExactMatching] | type[FullTextSearch] | type[FuzzyMatching]
 
 _DEFAULT_MATCHERS: tuple[Matching, ...] = (ExactMatching, FullTextSearch, FuzzyMatching)
+_RULES = (ConfidenceThreshold, PreferTypes)
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,9 +71,18 @@ class DomainPlan:
     threshold: float | None
     opaque_default: bool = False
     fuzzy_retrieval: bool = False
+    preferred_types: tuple[str, ...] = ()
 
     def includes(self, matching: Matching) -> bool:
         return matching in self.matching
+
+
+@dataclass(frozen=True, slots=True)
+class BoundMatcher:
+    """A custom matcher and the domains in which its answers are looked up."""
+
+    matcher: Matcher
+    domains: frozenset[str]
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,6 +91,7 @@ class CompiledCapabilities:
 
     plans: Mapping[str, DomainPlan]
     profile: ResolverProfile
+    matchers: tuple[BoundMatcher, ...] = ()
 
     @property
     def identity(self) -> tuple[tuple[object, ...], ...]:
@@ -93,8 +109,19 @@ class CompiledCapabilities:
             )
             # 1 and 1.0 select the same threshold and must share an identity.
             threshold = None if plan.threshold is None else float(plan.threshold)
-            identity.append((domain, families, threshold))
+            # Present only when set, so other resolvers keep their fingerprint.
+            preference = (plan.preferred_types,) if plan.preferred_types else ()
+            identity.append((domain, families, threshold, *preference))
         return tuple(identity)
+
+    @property
+    def preferred_types(self) -> frozenset[tuple[str, str]]:
+        """Each domain with a type it prefers among its own candidates."""
+        return frozenset(
+            (domain, kind)
+            for domain, plan in self.plans.items()
+            for kind in plan.preferred_types
+        )
 
     def profile_for(
         self,
@@ -171,7 +198,50 @@ def _locate_capabilities(
                 located.append(_Located(declaration, path, domain))
 
     visit(freeze_capabilities(capabilities), "capabilities", None)
+    if located and all(type(item.declaration) in _RULES for item in located):
+        located.append(_Located(DefaultMatching(), "DefaultMatching (implied)"))
     return tuple(located)
+
+
+def _effective[T: Capability](
+    selection: tuple[_Located, ...], kind: type[T]
+) -> tuple[T, str] | None:
+    """The last declaration of a single-value rule, scoped ones first."""
+    found = None
+    for located in selection:
+        if type(located.declaration) is kind and (
+            found is None or located.domain is not None or found.domain is None
+        ):
+            found = located
+    return None if found is None else (cast(T, found.declaration), found.path)
+
+
+def _bind_matchers(
+    selection: tuple[_Located, ...], domains: Mapping[str, DomainAvailability]
+) -> tuple[BoundMatcher, ...]:
+    """Group the domains of each matcher, so that it is asked once."""
+    bound: dict[str, tuple[_Located, set[str]]] = {}
+    for located in selection:
+        matcher = located.declaration
+        if type(matcher) is not Matcher:
+            continue
+        for function in (matcher.function, getattr(matcher.function, "__call__", None)):  # noqa: B004 - an instance may define an async __call__
+            if iscoroutinefunction(function) or isasyncgenfunction(function):
+                raise TypeError(
+                    f"Matcher {matcher.name!r} at {located.path} uses an async "
+                    "function; pass a function that returns its matches directly"
+                )
+        first, scope = bound.setdefault(matcher.name, (located, set()))
+        added = {domain for domain in domains if located.applies_to(domain)}
+        if first.declaration is not matcher or scope & added:
+            raise ValueError(
+                f"Duplicate matcher {matcher.name!r}: {first.path} and {located.path}"
+            )
+        scope |= added
+    return tuple(
+        BoundMatcher(cast(Matcher, located.declaration), frozenset(scope))
+        for located, scope in bound.values()
+    )
 
 
 def compile_capabilities(
@@ -182,6 +252,7 @@ def compile_capabilities(
 ) -> CompiledCapabilities:
     """Validate matching against store facts before building sources or policies."""
     selection = _locate_capabilities(capabilities, domains)
+    matchers = _bind_matchers(selection, domains)
     plans = {}
     profiles = {}
     for domain, availability in domains.items():
@@ -221,7 +292,17 @@ def compile_capabilities(
                 True,
                 "Uses independent prefix, token and optional fuzzy retrieval over stored names",
             ),
+            custom_matching=Feature(
+                True,
+                "available",
+                bool(matchers),
+                "Used by resolve(), bulk(), parse(), parse_bulk() and the methods "
+                "built on them. suggest(), snap(), "
+                "from_system= lookups, diagnostics, group labels and country= names "
+                "in a context never use a matcher",
+            ),
         ),
+        matchers,
     )
 
 
@@ -236,6 +317,12 @@ def _compile_domain(
     threshold_path = (
         None if legacy_threshold is None else "confidence_threshold (legacy)"
     )
+    if declared := _effective(selection, ConfidenceThreshold):
+        threshold, threshold_path = declared[0].value, declared[1]
+    preference = _effective(selection, PreferTypes)
+    types, types_path = (
+        (preference[0].types, preference[1]) if preference else ((), None)
+    )
     explicit_fulltext = None
     for located in selection:
         declaration, path = located.declaration, located.path
@@ -249,28 +336,30 @@ def _compile_domain(
             _add_matching(declarations, matching, path, domain)
             if matching is FullTextSearch:
                 explicit_fulltext = path
-        elif type(declaration) is ConfidenceThreshold:
-            if threshold_path is not None:
-                raise ValueError(
-                    f"Domain {domain!r} has two confidence thresholds: {threshold!r} from "
-                    f"{threshold_path} and {declaration.value!r} from {path}. "
-                    "Build each trial from the shared matchers and one threshold."
-                )
-            threshold = declaration.value
-            threshold_path = path
-        else:
+        elif type(declaration) not in (*_RULES, Matcher):
             raise TypeError(f"Unsupported capability at {path}")
+    matchers = tuple(
+        MatcherProfile(
+            located.declaration.name,
+            located.declaration.evidence,
+            located.declaration.accept_from,
+            located.declaration.version,
+            located.path,
+        )
+        for located in selection
+        if isinstance(located.declaration, Matcher)
+    )
 
     if not availability.supports_selection:
         matching = [
             located
             for located in selection
-            if type(located.declaration) is not ConfidenceThreshold
+            if type(located.declaration) not in (*_RULES, Matcher)
         ]
         if len(matching) != 1 or type(matching[0].declaration) is not DefaultMatching:
             raise ValueError(
                 f"Domain {domain!r} supports only DefaultMatching(), "
-                "with an optional ConfidenceThreshold"
+                "with an optional ConfidenceThreshold, PreferTypes and Matcher"
             )
         unknown = Feature(
             None,
@@ -280,7 +369,9 @@ def _compile_domain(
             matching[0].path,
         )
         return (
-            DomainPlan(frozenset(), threshold, opaque_default=True),
+            DomainPlan(
+                frozenset(), threshold, opaque_default=True, preferred_types=types
+            ),
             DomainProfile(
                 unknown,
                 unknown,
@@ -290,6 +381,9 @@ def _compile_domain(
                 availability.code_systems_complete,
                 confidence_threshold=threshold,
                 threshold_declaration=threshold_path,
+                preferred_types=types,
+                preference_declaration=types_path,
+                matchers=matchers,
             ),
         )
 
@@ -304,6 +398,8 @@ def _compile_domain(
             detail += f" Full-text index missing for {declarations[FullTextSearch]}."
         if fuzzy.declaration and not fuzzy.enabled:
             detail += f" {fuzzy.reason} ({fuzzy.declaration})."
+        if matchers:
+            detail += " A Matcher adds to built-in matching, so also select DefaultMatching()."
         raise ValueError(f"Domain {domain!r} has no candidate generator.{detail}")
 
     if availability.fts == "unavailable" and explicit_fulltext is not None:
@@ -315,6 +411,7 @@ def _compile_domain(
         frozenset(declarations),
         threshold,
         fuzzy_retrieval=bool(fuzzy.enabled),
+        preferred_types=types,
     )
     profile = DomainProfile(
         exact_matching=_feature(declarations.get(ExactMatching), "available"),
@@ -337,6 +434,9 @@ def _compile_domain(
         code_systems_complete=availability.code_systems_complete,
         confidence_threshold=threshold,
         threshold_declaration=threshold_path,
+        preferred_types=types,
+        preference_declaration=types_path,
+        matchers=matchers,
     )
     return plan, profile
 

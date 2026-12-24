@@ -174,8 +174,8 @@ def test_all_caps_forms_bypass_deny_gate() -> None:
     """
     from resolvekit.core.parse.automaton import _RawHit
     from resolvekit.core.parse.denylist import is_denied
-    from resolvekit.core.parse.link import link_span
     from resolvekit.core.parse.result import DroppedSpan
+    from tests.parse.linking import link_span
 
     # Predicate still matches all casings — the gate is what's case-aware
     assert is_denied("la")
@@ -302,8 +302,8 @@ def test_deny_list_gate_fires_in_parse_pipeline(parse_geo_resolver) -> None:
     independent of whether the automaton actually detects "of" in bundled data.
     """
     from resolvekit.core.parse.automaton import _RawHit
-    from resolvekit.core.parse.link import link_span
     from resolvekit.core.parse.result import DroppedSpan
+    from tests.parse.linking import link_span
 
     class _Adapter:
         def __init__(self, resolver) -> None:
@@ -371,8 +371,8 @@ def test_deny_list_gate_fires_in_parse_pipeline(parse_geo_resolver) -> None:
 def test_deny_list_gate_fires_for_the(parse_geo_resolver) -> None:
     """'the' with any entity_ids in the hit → DroppedSpan(reason='deny_list')."""
     from resolvekit.core.parse.automaton import _RawHit
-    from resolvekit.core.parse.link import link_span
     from resolvekit.core.parse.result import DroppedSpan
+    from tests.parse.linking import link_span
 
     class _Adapter:
         def __init__(self, resolver) -> None:
@@ -434,8 +434,8 @@ def test_deny_list_gate_fires_for_the(parse_geo_resolver) -> None:
 def test_entity_names_pass_deny_gate(parse_geo_resolver) -> None:
     """Legitimate entity name surfaces are not dropped by the deny-list gate."""
     from resolvekit.core.parse.automaton import _RawHit
-    from resolvekit.core.parse.link import link_span
     from resolvekit.core.parse.result import DroppedSpan
+    from tests.parse.linking import link_span
 
     class _Adapter:
         def __init__(self, resolver) -> None:

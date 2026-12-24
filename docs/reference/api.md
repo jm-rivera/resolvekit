@@ -38,7 +38,7 @@ rk.resolve(
     include_entity: bool = True,
     timeout: float | None = None,
     min_tier: Literal["exact", "acronym", "fts"] | None = None,
-    prefer_types: str | Collection[str] | None = None,
+    prefer_types: str | Collection[str] | None = UNSET,
 ) -> ResolutionResult | Any
 ```
 
@@ -56,8 +56,8 @@ Resolve a text string or code against all loaded modules.
 | `from_system` | Treat `text` as a code in this system (e.g. `"iso2"`, `"iso3"`, `"dcid"`, `"wikidata"`). Skips name-matching. |
 | `include_entity` | Populate `result.entity`. Defaults to `True` at the module level for notebook ergonomics. Set to `False` in pipelines where you don't need the full entity. |
 | `timeout` | Maximum seconds before the pipeline is cut short. `None` = no limit. |
-| `min_tier` | Weakest kind of match to accept. `"exact"` accepts codes and names, including aliases. `"acronym"` adds acronym matches and `"fts"` adds full-text matches. Fuzzy matches and spelling corrections never qualify, even when a weaker full-text match supports them. A national agency's abbreviation of up to three letters, such as `"KFW"`, counts as a name only when `country` or `parent_ids` gives its donor. Weaker candidates are dropped, and an input with none left returns no match with the reason `below_min_tier`. `None` (default) accepts every match. Any other value raises `ValueError`. |
-| `prefer_types` | Entity type, or a collection of them, that breaks a tie, such as `"org.development_finance_provider"`. An ambiguous result resolves when exactly one entity that carries the query as a code or name has one of these types or a subtype. Duplicate records of one institution are merged first, so use `entity_types` to reach a merged one. A type that no loaded module has does nothing and raises a `UserWarning`. Other results do not change. |
+| `min_tier` | Weakest kind of match to accept. `"exact"` accepts codes and names, including aliases. `"acronym"` adds acronym matches and `"fts"` adds full-text matches. Fuzzy matches, spelling corrections and [suggestions](#matcher) never qualify, even when a weaker full-text match supports them. A national agency's abbreviation of up to three letters, such as `"KFW"`, counts as a name only when `country` or `parent_ids` gives its donor. Weaker candidates are dropped, and an input with none left returns no match with the reason `below_min_tier`. `None` (default) accepts every match. Any other value raises `ValueError`. |
+| `prefer_types` | Entity type, or a collection of them, that breaks a tie, such as `"org.development_finance_provider"`. An ambiguous result resolves when exactly one entity that carries the query as a code or name has one of these types or a subtype. Duplicate records of one institution are merged first, so use `entity_types` to reach a merged one. A type that no loaded module has does nothing and raises a `UserWarning`. Other results do not change. When omitted, the resolver's [`PreferTypes`](../how-to/configure-matching.md#prefer-an-entity-type) capability applies. `None` leaves ties unbroken. |
 
 **Returns**
 
@@ -94,7 +94,7 @@ rk.resolve_id(
     context: ResolutionContext | dict | None = None,
     timeout: float | None = None,
     min_tier: Literal["exact", "acronym", "fts"] | None = None,
-    prefer_types: str | Collection[str] | None = None,
+    prefer_types: str | Collection[str] | None = UNSET,
 ) -> str | None
 ```
 
@@ -149,7 +149,7 @@ rk.bulk(
     on_ambiguous: Literal["null", "raise", "best"] = "null",
     crosswalk: Crosswalk | None = None,
     min_tier: Literal["exact", "acronym", "fts"] | None = None,
-    prefer_types: str | Collection[str] | None = None,
+    prefer_types: str | Collection[str] | None = UNSET,
 ) -> Any
 ```
 
@@ -633,7 +633,7 @@ rk.parse(
 ) -> ParseResult
 ```
 
-Extract and link every pack-known entity mention in free text, returning character offsets and calibrated confidence for each span. Detection is dictionary-first over the loaded packs.
+Extract and link every pack-known entity mention in free text, returning character offsets and a confidence score for each span. Detection is dictionary-first over the loaded packs.
 
 !!! warning "Heads up"
     Requires the `[parsing]` extra: `pip install 'resolvekit[parsing]'`. Without it, calling `parse()` raises `ImportError`.
@@ -647,7 +647,7 @@ Extract and link every pack-known entity mention in free text, returning charact
 | `include_nil` | When `True`, below-threshold detected spans are included in the result with `status="no_match"` instead of going to `dropped_spans`. Default `False`. |
 | `domain` | Restrict entity matching to one or more domains. |
 | `context` | Resolution hints broadcast to every candidate span. |
-| `confidence_threshold` | Minimum calibrated confidence to accept a match. `None` uses each pack's built-in threshold. |
+| `confidence_threshold` | Minimum confidence to accept a match. `None` uses each pack's built-in threshold. |
 | `correct_spelling` | When `True`, also find [misspelt country names](../how-to/extract-entities-from-text.md#find-misspelt-country-names) such as "bangladseh", marked with `is_spelling_correction`. Default `False`. |
 | `timeout` | Soft per-call time budget in seconds. Mentions linked in time are kept and [`timed_out`](#parseresult) is set. `None` = no limit, whatever the resolver's `default_timeout`. |
 
@@ -708,7 +708,7 @@ Extract entities from a collection of text strings. Each `ParsedEntity` carries 
 | `include_nil` | Include below-threshold spans in the result. Default `False`. |
 | `domain` | Domain filter, broadcast to every row. |
 | `context` | Resolution hints, broadcast to every row. |
-| `confidence_threshold` | Minimum calibrated confidence to accept a match. `None` uses each pack's built-in threshold. |
+| `confidence_threshold` | Minimum confidence to accept a match. `None` uses each pack's built-in threshold. |
 | `correct_spelling` | Also find misspelt country names in every row. Default `False`. |
 | `timeout` | Soft time budget in seconds, shared by all rows. Mentions linked in time are kept and [`timed_out`](#parseresult) is set, in which case later rows may be missing. `None` = no limit, whatever the resolver's `default_timeout`. |
 
@@ -743,13 +743,13 @@ Frozen Pydantic model. Returned by `resolve()` (when `to` is not set) and by the
 |---|---|---|
 | `status` | [`ResolutionStatus`](#resolutionstatus) | Always set — never `None`. |
 | `entity_id` | `str | None` | Resolved entity ID (e.g. `"country/USA"`). Present only when `status == RESOLVED`. |
-| `confidence` | `float | None` | Calibrated confidence in `[0, 1]`. Present only when `status == RESOLVED`. |
+| `confidence` | `float | None` | Confidence score in `[0, 1]`. A `NO_MATCH` result can carry the score of its closest candidate. |
 | `entity` | [`EntityRecord`](#entityrecord) `| None` | Populated when `include_entity=True`. |
 | `pack_id` | `str | None` | Domain pack that produced the result (e.g. `"geo"`). |
-| `match_tier` | `str | None` | How the match was found: `"exact_code"`, `"exact_name"`, `"acronym"`, `"fts"`, `"fuzzy"`, or `"fallback"`. |
+| `match_tier` | `str | None` | How the match was found: `"exact_code"`, `"exact_name"`, `"acronym"`, `"fts"`, `"fuzzy"`, `"suggested"` (a suggestion from an inexact [`Matcher`](#matcher)), or `"fallback"`. |
 | `is_spelling_correction` | `bool` | `True` when the match was reached only after correcting the query's spelling or, for places, adding its missing accents. `match_tier` is then `"fuzzy"`. Each `CandidateSummary` has the same field. |
 | `candidates` | `tuple[CandidateSummary, ...]` | Top candidates (up to 10), including the winner on a resolved result. |
-| `reasons` | `tuple[str, ...]` | Reason codes explaining the outcome (e.g. `("exact_code_match",)`). Currently always a single-element tuple. |
+| `reasons` | `tuple[str, ...]` | Reason codes explaining the outcome (e.g. `("exact_code_match",)`). Currently always a single-element tuple. [`Matcher`](#matcher) lists the codes that custom matchers add. |
 | `refinement_hints` | `tuple[str, ...]` | Suggestions for a retry that would likely succeed (e.g. `("entity_types",)`). |
 | `query_text` | `str | None` | The original input text as seen by the resolver. |
 
@@ -911,9 +911,9 @@ view.bulk(values=["France", "Germany"])  # → ["FRA", "DEU"]
 
 | Method | Returns | Notes |
 |---|---|---|
-| `.resolve(text, *, as_result=False, domain=None, context=None, from_system=None, timeout=None, min_tier=None, prefer_types=None)` | `str \| None` or `ResolutionResult` | Applies the bound spec. `as_result=True` returns a raw `ResolutionResult`. |
-| `.resolve_id(text, *, on_ambiguous="raise", from_system=None, domain=None, context=None, timeout=None, min_tier=None, prefer_types=None)` | `str \| None` | Always returns entity ID — the bound output spec has no effect here. |
-| `.bulk(*, values, on_missing=UNSET, output="series", domain=None, context=None, from_system=None, not_found="null", on_error="raise", on_ambiguous="null", crosswalk=None, min_tier=None, prefer_types=None)` | native shape or `BulkResult` | Applies the bound spec to every row. |
+| `.resolve(text, *, as_result=False, domain=None, context=None, from_system=None, timeout=None, min_tier=None, prefer_types=UNSET)` | `str \| None` or `ResolutionResult` | Applies the bound spec. `as_result=True` returns a raw `ResolutionResult`. |
+| `.resolve_id(text, *, on_ambiguous="raise", from_system=None, domain=None, context=None, timeout=None, min_tier=None, prefer_types=UNSET)` | `str \| None` | Always returns entity ID — the bound output spec has no effect here. |
+| `.bulk(*, values, on_missing=UNSET, output="series", domain=None, context=None, from_system=None, not_found="null", on_error="raise", on_ambiguous="null", crosswalk=None, min_tier=None, prefer_types=UNSET)` | native shape or `BulkResult` | Applies the bound spec to every row. |
 | `.snap(*, query, candidates, max_distance=0.5, domain=None, context=None)` | `str \| None` | Returns the closest match pivoted to the bound output. |
 
 `OutputView` is not exported from `resolvekit` directly; it is the return type of `rk.to()` and `Resolver.to()`.
@@ -998,7 +998,7 @@ Frozen dataclass. Returned by `bulk()` when `to=None`.
 ['FRA', 'COG', None]
 ```
 
-`min_tier` has the same meaning in both methods as in [`resolve`](#resolve), so pass both the same value. `"exact"` (default) stores rows that matched a code or name as typed. `"acronym"` also stores acronym matches, and `"fts"` also stores full-text matches. Fuzzy matches and spelling corrections always go to review. `None` stores every resolved row. A row decided by a crosswalk is stored at every `min_tier`.
+`min_tier` has the same meaning in both methods as in [`resolve`](#resolve), so pass both the same value. `"exact"` (default) stores rows that matched a code or name as typed. `"acronym"` also stores acronym matches, and `"fts"` also stores full-text matches. Fuzzy matches and spelling corrections always go to review. `None` stores every resolved row except suggestions from a custom [`Matcher`](#matcher), which always go to review. A row decided by a crosswalk is stored at every `min_tier`.
 
 A tie settled by `prefer_types` is stored, because only exact matches take part in it. A tie settled in favour of a group, such as `European Union`, has no tier of its own, so the group's own match is judged: it is stored when the group matched exactly.
 
@@ -1100,7 +1100,7 @@ Returned by [`parse()`](#parse) and [`parse_bulk()`](#parse-bulk). Iterable over
 
 | Attribute | Type | Meaning |
 |---|---|---|
-| `dropped_spans` | `list[DroppedSpan]` | Spans detected but not emitted as entities. `DroppedSpan` is a `NamedTuple` with fields `surface`, `start`, `end`, `pack_id`, `reason` — where `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold`, `deny_list`, `code_case_mismatch`, `lookup_failed`, or `spelling_unconfirmed` for a correction that does not lead to the entity it was found for. |
+| `dropped_spans` | `list[DroppedSpan]` | Spans detected but not emitted as entities. `DroppedSpan` is a `NamedTuple` with fields `surface`, `start`, `end`, `pack_id`, `reason` — where `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold`, `deny_list`, `code_case_mismatch`, `continent_excluded`, `lookup_failed`, `matcher_failed` when a custom [`Matcher`](#matcher) failed, or `spelling_unconfirmed` for a correction that does not lead to the entity it was found for. |
 | `timed_out` | `bool` | `True` when `timeout=` cut the parse short. Mentions may be missing. After `parse_bulk()` later rows may be missing too, and a skipped row looks the same as one without mentions. |
 
 **Methods**
@@ -1128,7 +1128,7 @@ Represents a single entity mention extracted by [`parse()`](#parse) or [`parse_b
 | `entity_type` | `str | None` | Entity type, e.g. `"geo.country"`. |
 | `pack_id` | `str | None` | Domain pack that produced the match. |
 | `status` | `str` | Resolution status string (e.g. `"resolved"`, `"no_match"`). |
-| `confidence` | `float | None` | Calibrated confidence in `[0, 1]`. |
+| `confidence` | `float | None` | Confidence score in `[0, 1]`. |
 | `resolution` | `ResolutionResult | None` | Full resolution result — call `.resolution.explain()` for a detailed scorecard. |
 | `output` | `Any` | The `to=` pivot value, or `None` when `to` was not set. |
 | `row_idx` | `int | None` | Source-row index when produced by `parse_bulk()`; `None` for single-text `parse()`. |
@@ -1145,7 +1145,7 @@ Represents a single entity mention extracted by [`parse()`](#parse) or [`parse_b
 | `RESOLVED` | `"resolved"` | A single entity matched with sufficient confidence. |
 | `AMBIGUOUS` | `"ambiguous"` | Multiple plausible matches, none dominant. |
 | `NO_MATCH` | `"no_match"` | No candidates found, or all below threshold. |
-| `ERROR` | `"error"` | Internal pipeline error. |
+| `ERROR` | `"error"` | The lookup failed, for example by a timeout, an internal error or a failed custom matcher. |
 
 ---
 
@@ -1166,7 +1166,7 @@ from resolvekit.core.model import SuggestionResult, MatchClass
 | `entity_type` | `str | None` | Entity type string, e.g. `"geo.country"`. |
 | `pack_id` | `str | None` | Pack that produced the candidate. |
 | `match_class` | [`MatchClass`](#matchclass) | How the candidate was found. |
-| `fuzzy_score` | `float | None` | Raw RapidFuzz `partial_ratio` (0–100). `None` unless `match_class == FUZZY`. A similarity score, not a calibrated confidence. |
+| `fuzzy_score` | `float | None` | Raw RapidFuzz `partial_ratio` (0–100). `None` unless `match_class == FUZZY`. Not comparable with `confidence`. |
 | `ranking_quality` | `"ranked" | "unranked"` | Tier-based honesty hint about the sort. `"ranked"` for tiers with prominence data — `geo.country` and the region tiers (`geo.subregion`, `geo.region`, `geo.continental_union`); `"unranked"` otherwise (continents, organizations, admin/city — match-class + alphabetical). Tier-based, not per-candidate: a country with no prominence value still reports `"ranked"`. |
 | `display` | `str | None` | The `to=`-rendered output string, or `canonical_name` when no `to=` was set. `None` on an output miss. |
 | `highlight_ranges` | `list[tuple[int, int]]` | Unicode **code-point** offsets (not UTF-16), end-exclusive, into `display`. Empty for fuzzy matches and for matches that hit an alias rather than `display`. JS/browser callers must convert offsets. |
@@ -1214,7 +1214,7 @@ The four values, in ranking order (best first):
 
 ### `AugmentResult` { #augmentresult }
 
-Returned by `Resolver.augment(..., return_report=True)`, and for each overlay by `Resolver.from_spec(..., return_report=True)`. See the [`Resolver` reference](resolver.md) for the full `augment` signature.
+Returned by `Resolver.augment(..., return_report=True)`, and for each overlay by `Resolver.from_spec(..., return_report=True)`. [Bring your own data](../how-to/bring-your-own-data.md) shows how to use `augment`.
 
 **Fields**
 
@@ -1256,6 +1256,66 @@ report.resolver.entity("Kenya").attributes["pop_m"]              # 55
 ```
 
 `Resolver.from_records` and `Resolver.augment` are methods on `Resolver`, not module-level functions. See the [`Resolver` reference](resolver.md) for their full signatures.
+
+---
+
+### `Matcher` { #matcher }
+
+```python
+from resolvekit.capabilities import Matcher
+
+Matcher(name, function, *, evidence, accept_from=None, batch_size=256, version=None)
+```
+
+A capability that asks your function which entities a text means. Pass it in `capabilities` beside a built-in matcher. [Match with your own function](../how-to/match-with-your-own-function.md) has examples and the rules for combining answers.
+
+| Argument | Type | Meaning |
+|---|---|---|
+| `name` | `str` | Identifies the matcher in profiles, results and explanations. Unique within a resolver. |
+| `function` | `Callable[[list[str]], Mapping[str, Sequence[Match]]]` | Receives distinct texts and returns the [matches](#match) for each. A text left out has no match. |
+| `evidence` | `"exact" \| "inexact"` | Whether an answer is certain or a suggestion with a score. A call with `min_tier` does not ask an inexact matcher. |
+| `accept_from` | `float \| None` | Lowest score at which a suggestion can become the result, from 0 to 1. Required for an inexact matcher and refused for an exact one. |
+| `batch_size` | `int` | Most texts to send in one call. |
+| `version` | `str \| None` | Identifies the model, rules or data behind the function. `fingerprint()` and `snapshot()` need it. |
+
+**Raises** `ValueError` for an invalid argument and `TypeError` if `function` cannot be called. Opening a resolver raises `TypeError` for an async function and `ValueError` if two matchers share a name.
+
+These codes appear in `ResolutionResult.reasons`:
+
+| Reason | Status | Meaning |
+|---|---|---|
+| `matcher_exact` | `resolved` | An exact matcher named the entity. |
+| `matcher_suggestion` | `resolved` | An inexact matcher suggested the entity. |
+| `matcher_conflict` | `ambiguous` | An answer disagrees with a stored name, the built-in match or another answer. |
+| `matcher_unknown_entity` | `no_match` | The answer names an entity that is not in the loaded data. |
+| `matcher_failed` | `error` | The function raised an error or returned something invalid. |
+
+---
+
+### `Match` { #match }
+
+One entity that a [`Matcher`](#matcher) function names for a text. Import it from `resolvekit.capabilities`. All arguments are keyword-only. Set exactly one of `id`, `code` and `name`, or `ValueError` is raised.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | `str \| None` | Full entity ID, e.g. `"country/KEN"`. |
+| `code` | `tuple[str, str] \| None` | Code system and value, e.g. `("iso3", "KEN")`. |
+| `name` | `str \| None` | A stored name of the entity. `PreferTypes` and `prefer_types` settle a name that several entities share. |
+| `score` | `float \| None` | How well the entity fits, from 0 to 1. Required from an inexact matcher and refused from an exact one. A value outside 0 to 1 raises `ValueError`, so clip scores such as cosine similarity. |
+
+---
+
+### `MatcherProfile` { #matcherprofile }
+
+Describes one custom matcher of a domain. `resolver.profile.for_domain(domain).matchers` is a tuple of these.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `name` | `str` | Name of the [`Matcher`](#matcher). |
+| `evidence` | `"exact" \| "inexact"` | Its kind of evidence. |
+| `accept_from` | `float \| None` | Its threshold, which is the only one for its suggestions. |
+| `version` | `str \| None` | Its version. |
+| `declaration` | `str` | Where the matcher stands in `capabilities`. |
 
 ---
 

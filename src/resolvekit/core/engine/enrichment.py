@@ -40,6 +40,9 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+# Candidates of an ambiguous result that show their parent.
+DESCRIBED_CANDIDATES = 3
+
 PARENT_RELATION_TYPES = frozenset(
     {"contained_in", "part_of", "member_of", "subsidiary_of"}
 )
@@ -279,7 +282,7 @@ class ResultEnricher:
         parent_context: dict[str, tuple[str | None, str | None]] = {}
         if result.status == ResolutionStatus.AMBIGUOUS:
             parent_context = self._resolve_parent_context(
-                result.candidates[:3], entities
+                result.candidates[:DESCRIBED_CANDIDATES], entities
             )
 
         enriched = []

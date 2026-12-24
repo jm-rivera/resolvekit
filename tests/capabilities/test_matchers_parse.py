@@ -1,0 +1,655 @@
+"""Custom matchers in parse() and parse_bulk()."""
+
+import time
+import warnings
+from dataclasses import replace
+from unittest.mock import patch
+
+import pytest
+
+import resolvekit as rk
+from resolvekit import Resolver
+from resolvekit.capabilities import (
+    DefaultMatching,
+    ForDomain,
+    FullTextSearch,
+    FuzzyMatching,
+    Match,
+    Matcher,
+)
+from resolvekit.core.errors import UnknownCodeSystemError
+from resolvekit.core.model import MatchTier, ReasonCode, ResolutionStatus
+from resolvekit.specs import Column
+
+RESOLVED = ResolutionStatus.RESOLVED
+AMBIGUOUS = ResolutionStatus.AMBIGUOUS
+NO_MATCH = ResolutionStatus.NO_MATCH
+
+KENYA = "country/KEN"
+WORLD_BANK = "dc/s/WorldBank"
+# Two agencies with the type that detection gives "FK", which no lookup links.
+USAID = "org/oecd:agency:USA:1"
+AFD = "org/oecd:agency:FRA:3"
+CYPRUS_AGENCY = "org/oecd:agency:CYP:1"
+
+TEXTS = [
+    "In São Tomé, Côte d'Ivoire and Cyprus met the World Bank and MIN.",
+    "Ministry of Foreign Affairs of Congo; Africa, IFAD, FK and AG found us.",
+    "Trade between Bangladseh and Kenya, FK included.",
+    "Federation de Russie, Turkiye and Reunion",
+    "nothing to see here",
+    "",
+]
+
+
+class Function:
+    """Gives each known text its matches, and records each call.
+
+    A call takes *delay* seconds, or only the calls about *slow_on* if given.
+    """
+
+    def __init__(self, known=None, *, fails_on=(), delay=0.0, slow_on=None):
+        self.known = known or {}
+        self.fails_on = set(fails_on)
+        self.delay = delay
+        self.slow_on = slow_on
+        self.calls = []
+
+    def __call__(self, texts):
+        self.calls.append(texts)
+        if self.slow_on is None or self.slow_on in texts:
+            time.sleep(self.delay)
+        if self.fails_on.intersection(texts):
+            raise OSError("no connection")
+        return {text: self.known[text] for text in texts if text in self.known}
+
+    @property
+    def asked(self):
+        return [text for call in self.calls for text in call]
+
+
+def exact(known=None, **kwargs):
+    batch_size = kwargs.pop("batch_size", 256)
+    return Matcher(
+        "register", Function(known, **kwargs), evidence="exact", batch_size=batch_size
+    )
+
+
+def inexact(known=None, **kwargs):
+    batch_size = kwargs.pop("batch_size", 256)
+    return Matcher(
+        "model",
+        Function(known, **kwargs),
+        evidence="inexact",
+        accept_from=0.7,
+        batch_size=batch_size,
+    )
+
+
+def suggest(entity_id, score=0.85):
+    return [Match(id=entity_id, score=score)]
+
+
+@pytest.fixture(scope="module")
+def base():
+    with Resolver.auto(domains=["geo", "org"], warm=False) as resolver:
+        yield resolver
+
+
+def parse(base, text, *matchers, **options):
+    with base.variant(capabilities=[*base.capabilities, *matchers]) as resolver:
+        return resolver.parse(text, **options)
+
+
+def links(parsed):
+    return {mention.surface: mention.entity_id for mention in parsed}
+
+
+def dropped(parsed, surface):
+    return {span.reason for span in parsed.dropped_spans if span.surface == surface}
+
+
+def facts(parsed):
+    """Everything that a parse reports, without the live resolver in each result."""
+    return [
+        (
+            mention.row_idx,
+            (mention.start, mention.end, mention.surface),
+            (mention.pack_id, mention.entity_id, mention.entity_type),
+            (mention.status, mention.confidence, mention.is_spelling_correction),
+            mention.resolution.to_dict(),
+        )
+        for mention in parsed
+    ], parsed.dropped_spans
+
+
+# ---------------------------------------------------------------------------
+# Which mentions are sent
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {},
+        {"include_nil": True},
+        {"correct_spelling": True},
+        {"confidence_threshold": 0.9},
+        {"domain": "org"},
+        {"context": {"entity_types": {"geo.country"}}, "correct_spelling": True},
+    ],
+)
+def test_matchers_without_an_answer_change_nothing(base, options):
+    selection = [*base.capabilities, exact(), inexact()]
+    with base.variant(capabilities=selection) as resolver:
+        assert facts(resolver.parse_bulk(values=TEXTS, **options)) == facts(
+            base.parse_bulk(values=TEXTS, **options)
+        )
+        for text in TEXTS:
+            assert facts(resolver.parse(text, **options)) == facts(
+                base.parse(text, **options)
+            )
+
+
+def test_offsets_do_not_change(base):
+    matcher = exact({"Côte d'Ivoire": [Match(id="country/CIV")], "FK": []})
+    text = "São Tomé and Côte d'Ivoire, then Kenya."
+    parsed = parse(base, text, matcher)
+    assert [text[m.start : m.end] for m in parsed] == [m.surface for m in parsed]
+    assert [(m.start, m.end) for m in parsed] == [
+        (m.start, m.end) for m in base.parse(text)
+    ]
+
+
+def test_a_text_in_many_documents_is_sent_once(base):
+    certain, guess = exact(), inexact()
+    selection = [*base.capabilities, certain, guess]
+    with base.variant(capabilities=selection) as resolver:
+        parsed = resolver.parse_bulk(values=["FK and Kenya"] * 100, domain=None)
+        assert len(parsed) == 100
+        assert sorted(certain.function.asked) == ["FK", "Kenya"]
+        assert len(certain.function.calls) == 1
+        guess.function.calls.clear()
+        resolver.parse_bulk(values=["FK"] * 100, domain="org")
+        assert guess.function.calls == [["FK"]]
+
+
+def test_a_text_in_two_rounds_of_questions_is_sent_once(base):
+    """Both domains correct "Cyprsu", and org does so after geo is refused."""
+    matcher = exact({"Cyprsu": [Match(id="nowhere/1")]})
+    with base.variant(capabilities=[*base.capabilities, matcher]) as resolver:
+        policy_for = resolver._parse_policy_for
+
+        def correct_agencies_too(pack_id):
+            policy = policy_for(pack_id)
+            if pack_id != "org":
+                return policy
+            return replace(
+                policy, spelling_types=frozenset({"org.government_organization"})
+            )
+
+        with patch.object(resolver, "_parse_policy_for", correct_agencies_too):
+            parsed = resolver.parse("Trade with Cyprsu", correct_spelling=True)
+    assert [(span.surface, span.pack_id) for span in parsed.dropped_spans] == [
+        ("Cyprsu", "geo"),
+        ("Cyprsu", "org"),
+    ]
+    assert matcher.function.calls == [["Cyprsu"]]
+
+
+def test_exact_matchers_see_each_mention_that_passes_the_gates(base):
+    matcher = exact()
+    text = "In May they found us and the AND in Kenya, Congo, Africa, MIN and FK."
+    parsed = parse(base, text, matcher)
+    gated = {span.surface for span in base.parse(text).dropped_spans}
+    # Ordinary words that match only a name stored in capitals stay out.
+    assert {"and", "us", "found"} <= gated
+    asked = set(matcher.function.asked)
+    assert {"AND", "Kenya", "Congo", "Africa", "MIN", "FK"} <= asked
+    assert asked.isdisjoint({"In", "in", "and", "us", "found", "the"})
+    assert links(parsed) == links(base.parse(text))
+
+
+def test_inexact_matchers_see_only_unlinked_mentions(base):
+    matcher = inexact()
+    # The names of Congo, the ministry and AID have several owners each.
+    text = "FK, AG, MIN, Kenya, Congo, AID, Africa and Ministry of Foreign Affairs"
+    parse(base, text, matcher, domain="org")
+    assert matcher.function.asked == ["FK", "AG"]
+
+
+@pytest.mark.parametrize(("text", "linked"), [("LA", "LA"), ("FR-MF", "FR-MF")])
+def test_a_suggestion_loses_every_overlap(base, text, linked):
+    """Org detects "LA" and "MF" without linking them. Geo links a code there."""
+    matcher = inexact({"LA": suggest(USAID, 1), "MF": suggest(USAID, 1)})
+    alone = parse(base, f"Sent by {text}", matcher, domain="org")
+    assert set(links(alone).values()) == {USAID}
+
+    matcher.function.calls.clear()
+    parsed = parse(base, f"Sent by {text}", matcher)
+    assert links(parsed) == links(base.parse(f"Sent by {text}"))
+    assert links(parsed).keys() == {linked}
+    assert matcher.function.asked == []
+
+
+def test_an_exact_answer_leaves_nothing_to_suggest(base):
+    guess = inexact()
+    known = {"FK": [Match(id=USAID)], "AG": [Match(id="nowhere/1")]}
+    parsed = parse(base, "FK, AG and ND", exact(known), guess, domain="org")
+    assert links(parsed) == {"FK": USAID}
+    assert guess.function.asked == ["ND"]
+
+
+def test_an_ambiguity_between_other_names_is_sent_and_stays_ambiguous():
+    rows = [
+        {"key": str(number), "name": name}
+        for number, name in enumerate(
+            ["Cobalt Ferry", "Cobalt Ferry North", "Cobalt Ferry South", "Beetle Tools"]
+        )
+    ]
+    matcher = inexact({"Cobalt Ferry": suggest("custom/3")})
+    with Resolver.from_records(
+        rows,
+        id="key",
+        name="name",
+        cache=False,
+        warm=False,
+        capabilities=[FullTextSearch(), FuzzyMatching(), matcher],
+    ) as resolver:
+        [mention] = resolver.parse("The Cobalt Ferry sails")
+    assert matcher.function.asked == ["Cobalt Ferry"]
+    assert mention.status is AMBIGUOUS
+    assert "custom/3" in {c.entity_id for c in mention.resolution.candidates}
+
+
+# ---------------------------------------------------------------------------
+# How answers combine
+# ---------------------------------------------------------------------------
+
+
+def test_exact_answer_for_an_owner_settles_the_name(base):
+    parsed = parse(base, "Aid to Congo", exact({"Congo": [Match(id="country/COG")]}))
+    assert links(parsed) == {"Congo": "country/COG"}
+    assert parsed[0].entity_type == "geo.country"
+    assert parsed[0].resolution.reasons == (ReasonCode.MATCHER_EXACT,)
+
+    # Both domains detect "Cyprus". The answer agrees with one of them.
+    known = {"Cyprus": [Match(id=CYPRUS_AGENCY)]}
+    [mention] = parse(base, "Aid to Cyprus", exact(known))
+    assert (mention.entity_id, mention.pack_id) == (CYPRUS_AGENCY, "org")
+    [mention] = parse(base, "Aid to Cyprus", exact({"Cyprus": [Match(name="Cyprus")]}))
+    assert mention.entity_id == "country/CYP"
+
+
+@pytest.mark.parametrize(
+    ("surface", "answer"),
+    [("Kenya", "country/FRA"), ("Kenya", WORLD_BANK), ("World Bank", KENYA)],
+)
+def test_exact_answer_for_another_entity_is_ambiguous(base, surface, answer):
+    known = {surface: [Match(id=answer)]}
+    [mention] = parse(base, f"Aid from {surface} today", exact(known))
+    assert (mention.status, mention.entity_id) == (AMBIGUOUS, None)
+    assert mention.resolution.reasons == (ReasonCode.MATCHER_CONFLICT,)
+    listed = {candidate.entity_id for candidate in mention.resolution.candidates}
+    assert {answer, base.resolve_id(surface)} <= listed
+
+
+def test_suggestion_links_an_open_mention(base):
+    [mention] = parse(base, "Sent by FK", inexact({"FK": suggest(USAID)}), domain="org")
+    assert (mention.entity_id, mention.confidence) == (USAID, 0.85)
+    assert mention.entity_type == "org.government_organization"
+    assert mention.resolution.match_tier is MatchTier.SUGGESTED
+
+    parsed = parse(
+        base, "Sent by FK", inexact({"FK": suggest(USAID, 0.6)}), domain="org"
+    )
+    assert (links(parsed), dropped(parsed, "FK")) == ({}, {"below_threshold"})
+
+    both = [*suggest(USAID), *suggest(AFD)]
+    [mention] = parse(base, "Sent by FK", inexact({"FK": both}), domain="org")
+    assert mention.status is AMBIGUOUS
+
+
+def test_confidence_threshold_applies_to_suggestions(base):
+    # The score of a suggestion is capped at 0.89.
+    matcher = inexact({"FK": suggest(USAID, 1)})
+    for threshold, linked in ((0.85, True), (0.9, False)):
+        parsed = parse(
+            base,
+            "Sent by FK",
+            matcher,
+            domain="org",
+            confidence_threshold=threshold,
+        )
+        assert links(parsed) == ({"FK": USAID} if linked else {})
+        assert dropped(parsed, "FK") == (set() if linked else {"below_threshold"})
+    # Above the cap no suggestion can link, so nothing is asked.
+    assert matcher.function.asked == ["FK"]
+
+
+def test_a_link_below_the_threshold_is_open_and_is_not_redirected(base):
+    text = "Sent by MIN"
+    own = base.resolve_id("MIN")
+    options = {"confidence_threshold": 0.88}
+    assert links(base.parse(text)) == {"MIN": own}
+    assert links(base.parse(text, **options)) == {}
+    matcher = inexact({"MIN": suggest(own, 0.89)})
+    assert links(parse(base, text, matcher, **options)) == {}
+    assert matcher.function.asked == ["MIN"]
+    [mention] = parse(base, text, inexact({"MIN": suggest(USAID, 0.89)}), **options)
+    assert mention.status is AMBIGUOUS
+    # A suggestion below the caller's threshold says nothing.
+    expected = facts(base.parse(text, include_nil=True, **options))
+    for answer in (USAID, "nowhere/1"):
+        matcher = inexact({"MIN": suggest(answer, 0.87)})
+        parsed = parse(base, text, matcher, include_nil=True, **options)
+        assert facts(parsed) == expected
+        assert matcher.function.asked == ["MIN"]
+
+
+def test_answers_outside_the_detected_domain_or_type(base):
+    # "FK" is detected as a government organization.
+    for matcher in (
+        exact({"FK": [Match(id=WORLD_BANK)]}),
+        inexact({"FK": suggest(WORLD_BANK)}),
+    ):
+        [mention] = parse(base, "Sent by FK", matcher, domain="org")
+        assert (mention.status, mention.entity_id) == (AMBIGUOUS, None)
+        listed = {candidate.entity_id for candidate in mention.resolution.candidates}
+        assert WORLD_BANK in listed
+
+    # The caller excludes the answer, so it says nothing about the mention.
+    known = {"World Bank": [Match(id=KENYA)], "Kenya": [Match(id=WORLD_BANK)]}
+    for text, options, entity_id in (
+        ("The World Bank", {"domain": "org"}, WORLD_BANK),
+        ("The Kenya", {"domain": "geo"}, KENYA),
+        ("The Kenya", {"context": {"entity_types": {"geo.country"}}}, KENYA),
+    ):
+        [mention] = parse(base, text, exact(known), **options)
+        assert mention.entity_id == entity_id
+
+
+def test_a_mention_outside_every_loaded_answer(base):
+    known = {"Kenya": [Match(id="nowhere/1")]}
+    [mention] = parse(base, "Aid to Kenya", exact(known))
+    assert mention.status is AMBIGUOUS
+    known = {"FK": [Match(id="nowhere/1", score=1)]}
+    [mention] = parse(
+        base, "Sent by FK", inexact(known), domain="org", include_nil=True
+    )
+    assert mention.status is NO_MATCH
+    assert mention.resolution.reasons == (ReasonCode.MATCHER_UNKNOWN_ENTITY,)
+
+
+def test_an_answer_does_not_bring_back_a_continent(base):
+    itself, unknown = Match(id=base.resolve_id("Africa")), Match(id="nowhere/1")
+    for answer in ([itself], [unknown], [itself, unknown]):
+        parsed = parse(base, "All of Africa", exact({"Africa": answer}))
+        assert parsed.entities == []
+        assert dropped(parsed, "Africa") == {"continent_excluded"}
+    # Another entity contradicts the continent.
+    for answer in ([Match(id=KENYA)], [Match(id=KENYA), unknown]):
+        [mention] = parse(base, "All of Africa", exact({"Africa": answer}))
+        assert mention.status is AMBIGUOUS
+    guess = inexact({"Africa": suggest(USAID)})
+    assert links(parse(base, "All of Africa", guess)) == {}
+    assert guess.function.asked == []
+
+
+def test_a_matcher_in_one_domain_answers_only_there(base):
+    matcher = exact({"FK": [Match(id=USAID)], "Kenya": [Match(id=KENYA)]})
+    with base.variant(
+        capabilities=[*base.capabilities, ForDomain("org", [matcher])]
+    ) as resolver:
+        resolver.parse("Kenya and FK", domain="geo")
+        assert matcher.function.calls == []
+        assert links(resolver.parse("Sent by FK", domain="org")) == {"FK": USAID}
+
+
+# ---------------------------------------------------------------------------
+# Corrected spellings
+# ---------------------------------------------------------------------------
+
+BANGLADESH = "country/BGD"
+RUSSIA = "country/RUS"
+MISSPELT = "Trade with Bangladseh today"
+
+
+@pytest.mark.parametrize("make", ["exact", "inexact"])
+@pytest.mark.parametrize("answer", [BANGLADESH, KENYA, WORLD_BANK, "nowhere/1"])
+def test_a_matcher_confirms_or_blocks_a_correction(base, make, answer):
+    matcher = (
+        exact({"Bangladseh": [Match(id=answer)]})
+        if make == "exact"
+        else inexact({"Bangladseh": suggest(answer)})
+    )
+    parsed = parse(base, MISSPELT, matcher, correct_spelling=True)
+    assert matcher.function.asked == ["Bangladseh"]
+    if answer == BANGLADESH:
+        [mention] = parsed
+        assert mention.entity_id == BANGLADESH
+        assert mention.is_spelling_correction
+        assert mention.surface == "Bangladseh"
+    else:
+        assert links(parsed) == {}
+        assert dropped(parsed, "Bangladseh")
+
+
+def test_a_correction_that_nobody_answers_stands(base):
+    parsed = parse(base, MISSPELT, exact(), inexact(), correct_spelling=True)
+    assert links(parsed) == {"Bangladseh": BANGLADESH}
+
+
+@pytest.mark.parametrize("answer", [RUSSIA, KENYA, WORLD_BANK])
+def test_a_matcher_confirms_or_blocks_an_unaccented_name(base, answer):
+    texts = ["Federation de Russie", "with Federation de Russie today"]
+    matcher = exact({texts[0]: [Match(id=answer)]})
+    with base.variant(capabilities=[*base.capabilities, matcher]) as resolver:
+        parsed = resolver.parse_bulk(values=texts, domain="geo")
+    assert matcher.function.calls == [["Russie"], [texts[0]]]
+    # The stored name inside the longer one stands when that one is blocked.
+    surface = texts[0] if answer == RUSSIA else "Russie"
+    assert [(m.surface, m.entity_id) for m in parsed] == [(surface, RUSSIA)] * 2
+    assert all(m.is_spelling_correction == (answer == RUSSIA) for m in parsed)
+    assert bool(dropped(parsed, texts[0])) == (answer != RUSSIA)
+
+
+@pytest.mark.parametrize("answer", [RUSSIA, KENYA])
+def test_a_suggestion_can_contest_an_unaccented_name(base, answer):
+    matcher = inexact({"Federation de Russie": suggest(answer)})
+    [mention] = parse(base, "Federation de Russie", matcher, domain="geo")
+    assert matcher.function.asked == ["Federation de Russie"]
+    assert mention.status is (RESOLVED if answer == RUSSIA else AMBIGUOUS)
+    assert mention.is_spelling_correction
+    assert RUSSIA in {c.entity_id for c in mention.resolution.candidates}
+
+
+# ---------------------------------------------------------------------------
+# Failure and time
+# ---------------------------------------------------------------------------
+
+
+def test_a_failed_exact_matcher_drops_its_mentions_and_warns_once(base):
+    matcher = exact(fails_on=["Kenya"], batch_size=1)
+    selection = [*base.capabilities, matcher]
+    with base.variant(capabilities=selection) as resolver:
+        with pytest.warns(UserWarning, match="2 mention") as caught:
+            parsed = resolver.parse_bulk(
+                values=["Kenya and France", "France", "to Kenya"]
+            )
+        assert len(caught) == 1
+        assert [(m.row_idx, m.surface) for m in parsed] == [
+            (0, "France"),
+            (1, "France"),
+        ]
+        assert dropped(parsed, "Kenya") == {"matcher_failed"}
+        assert matcher.function.asked.count("Kenya") == 1
+        with pytest.warns(UserWarning, match="1 mention") as caught:
+            parsed = resolver.parse("Kenya", include_nil=True)
+        assert (len(caught), len(parsed)) == (1, 0)
+        assert caught[0].filename == __file__
+
+
+def test_a_failed_inexact_matcher_keeps_the_links(base):
+    matcher = inexact(fails_on=["FK"])
+    with pytest.warns(UserWarning, match="1 mention"):
+        parsed = parse(
+            base, "FK and the World Bank", matcher, domain="org", include_nil=True
+        )
+    assert links(parsed) == {"World Bank": WORLD_BANK}
+    assert dropped(parsed, "FK") == {"matcher_failed"}
+
+
+def test_a_failure_of_the_built_in_lookup_is_recorded_once():
+    # Full-text search finds more names than it retrieves, so its result is cut off.
+    names = ["Cobalt Ferry", *(f"Cobalt Ferry {number}" for number in range(600))]
+    rows = [
+        {"key": str(number), "name": name, "kind": "fund" if number % 50 else "firm"}
+        for number, name in enumerate(names)
+    ]
+    rows.append({"key": "other", "name": "Beetle Tools", "kind": "firm"})
+    matcher = inexact({"Cobalt Ferry": suggest("custom/other")})
+    with Resolver.from_records(
+        rows,
+        id="key",
+        name="name",
+        entity_type=Column("kind"),
+        cache=False,
+        warm=False,
+        capabilities=[FullTextSearch(), matcher],
+    ) as resolver:
+        parsed = resolver.parse("The Cobalt Ferry sails")
+    assert matcher.function.asked == ["Cobalt Ferry"]
+    reasons = (ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE,)
+    assert parsed._pack_failures == (("custom", reasons),)
+    assert "custom/other" in {c.entity_id for c in parsed[0].resolution.candidates}
+
+
+def test_no_warning_without_a_failure(base):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        parse(base, TEXTS[0], exact(), inexact())
+
+
+def test_an_unloaded_code_system_is_reported(base):
+    known = {"Kenya": [Match(code=("nope", "1"))]}
+    with pytest.raises(UnknownCodeSystemError):
+        parse(base, "Aid to Kenya", exact(known))
+
+
+def test_matcher_time_counts_towards_the_timeout(base):
+    text = "FK and the World Bank"
+    base.parse(text)  # Build the index of names before the clock starts.
+    # Without the exact answers, no mention can be trusted.
+    parsed = parse(base, text, exact(delay=1.2), domain="org", timeout=1)
+    assert (links(parsed), parsed.timed_out) == ({}, True)
+    assert dropped(parsed, "FK") == dropped(parsed, "World Bank") == {"lookup_failed"}
+    # Suggestions only add to the links. "FK" is undecided without its answer.
+    known = {"FK": suggest(USAID)}
+    parsed = parse(
+        base,
+        text,
+        inexact(known, delay=1.2),
+        domain="org",
+        timeout=1,
+        include_nil=True,
+    )
+    assert (links(parsed), parsed.timed_out) == ({"World Bank": WORLD_BANK}, True)
+    assert dropped(parsed, "FK") == {"lookup_failed"}
+    # A corrected spelling is a link already.
+    late = inexact({"Bangladseh": suggest(KENYA)}, delay=1.2)
+    base.parse(MISSPELT, correct_spelling=True)
+    parsed = parse(base, MISSPELT, late, correct_spelling=True, timeout=1)
+    assert (links(parsed), parsed.timed_out) == ({"Bangladseh": BANGLADESH}, True)
+    # A late reply without a suggestion is late too.
+    parsed = parse(base, text, inexact(delay=1.2), domain="org", timeout=1)
+    assert (links(parsed), parsed.timed_out) == ({"World Bank": WORLD_BANK}, True)
+    assert dropped(parsed, "FK") == {"lookup_failed"}
+    parsed = parse(base, text, inexact(known, delay=0.1), domain="org")
+    assert (links(parsed).get("FK"), parsed.timed_out) == (USAID, False)
+
+
+def test_replies_received_in_time_are_used(base):
+    values = ["Kenya, France", "Ghana", "Kenya", "Chad"]
+    base.parse_bulk(values=values)
+    matcher = exact(batch_size=1, delay=1.1, slow_on="Ghana")
+    with base.variant(capabilities=[*base.capabilities, matcher]) as resolver:
+        flow = resolver._resolve_flow
+        searches = []
+
+        def decide(*args, **kwargs):
+            searches.append(kwargs["deadline"] - time.monotonic())
+            return type(flow).decide(flow, *args, **kwargs)
+
+        with patch.object(flow, "decide", decide):
+            parsed = resolver.parse_bulk(values=values, domain="geo", timeout=1)
+    assert parsed.timed_out
+    assert [(m.row_idx, m.surface) for m in parsed] == [(0, "Kenya"), (0, "France")]
+    assert [(span.surface, span.reason) for span in parsed.dropped_spans] == [
+        ("Ghana", "lookup_failed"),
+        ("Kenya", "lookup_failed"),
+        ("Chad", "lookup_failed"),
+    ]
+    # No call and no search starts after the deadline.
+    assert matcher.function.asked == ["Kenya", "France", "Ghana"]
+    assert min(searches) > 0
+
+    known = {"FK": suggest(USAID), "AG": suggest(USAID), "ND": suggest(USAID)}
+    guess = inexact(known, batch_size=1, delay=1.1, slow_on="AG")
+    parsed = parse(base, "FK, AG and ND", guess, domain="org", timeout=1)
+    assert links(parsed) == {"FK": USAID}
+    assert dropped(parsed, "AG") == dropped(parsed, "ND") == {"lookup_failed"}
+    assert guess.function.asked == ["FK", "AG"]
+
+
+# ---------------------------------------------------------------------------
+# Results
+# ---------------------------------------------------------------------------
+
+
+def test_an_explanation_reaches_the_same_decision_without_asking(base):
+    certain = exact(
+        {"World Bank": [Match(id=KENYA)], "Congo": [Match(id="country/COG")]}
+    )
+    guess = inexact({"FK": suggest(USAID), "AG": suggest(WORLD_BANK)})
+    with base.variant(capabilities=[*base.capabilities, certain, guess]) as resolver:
+        mentions = [
+            *resolver.parse("World Bank, Congo and Kenya"),
+            *resolver.parse("FK and AG", domain="org"),
+        ]
+        assert [mention.status for mention in mentions] == [
+            AMBIGUOUS,
+            RESOLVED,
+            RESOLVED,
+            RESOLVED,
+            AMBIGUOUS,
+        ]
+        calls = len(certain.function.calls), len(guess.function.calls)
+        for mention in mentions:
+            card = mention.resolution.explain()
+            assert (card.status, card.entity_id) == (mention.status, mention.entity_id)
+        assert (len(certain.function.calls), len(guess.function.calls)) == calls
+
+
+def test_every_way_to_parse(base):
+    known = {"Congo": [Match(id="country/COG")]}
+    with (
+        base.variant(capabilities=[*base.capabilities, exact(known)]) as resolver,
+        rk.override(resolver),
+    ):
+        text = "Aid to Congo"
+        assert resolver.parse(text, to="iso3")[0].output == "COG"
+        for parsed in (
+            rk.parse(text),
+            rk.parse_bulk(values=[text]),
+            resolver.parse_bulk(values=[text]),
+        ):
+            assert links(parsed) == {"Congo": "country/COG"}
+
+
+def test_the_default_selection_takes_matchers_too():
+    matcher = exact({"Congo": [Match(id="country/COG")]})
+    with Resolver.auto(
+        domains=["geo"], warm=False, capabilities=[DefaultMatching(), matcher]
+    ) as resolver:
+        assert links(resolver.parse("Aid to Congo")) == {"Congo": "country/COG"}

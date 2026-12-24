@@ -7,7 +7,11 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 from resolvekit.core.engine.interfaces import _TIMEOUT_RESULT
-from resolvekit.core.errors import AmbiguousResolutionError, UnknownCodeSystemError
+from resolvekit.core.errors import (
+    AmbiguousResolutionError,
+    UnknownCodeSystemError,
+    _ambiguous_error,
+)
 from resolvekit.core.linking.exact_code import check_deadline, lookup_exact_code
 from resolvekit.core.linking.record_links import drop_shared_codes
 from resolvekit.core.model import (
@@ -47,7 +51,7 @@ def select_ambiguous_candidate(
             hint="Exact-match evidence is incomplete. Refine the query or select an entity ID explicitly.",
         )
     if policy == "raise":
-        raise AmbiguousResolutionError(candidates=result.candidates)
+        raise _ambiguous_error(result)
     return result.best_candidate
 
 
@@ -77,11 +81,11 @@ class CodeLookup:
             system, value, context, domains=domains, deadline=deadline
         )
         if len(matches) > 1:
-            entities = {
-                entity_id: entity
-                for pack_id, entity_id in matches
-                if (entity := self.get_entity(pack_id, entity_id)) is not None
-            }
+            entities = {}
+            for pack_id, entity_id in matches:
+                check_deadline(deadline)
+                if (entity := self.get_entity(pack_id, entity_id)) is not None:
+                    entities[entity_id] = entity
             kept = set(drop_shared_codes(system, (eid for _, eid in matches), entities))
             matches = [match for match in matches if match[1] in kept]
         return matches, filtered
@@ -111,8 +115,8 @@ class CodeLookup:
             if domains is None
             else domains & runner.available_packs
         )
-        # A stored short CIK stays authoritative across packs: the padded
-        # fallback runs only when no pack holds the key as given.
+        # A stored short CIK takes precedence in every pack. The padded fallback
+        # runs only when no pack holds the key as given.
         for pad in (False, True) if system == "sec:cik" else (True,):
             matches: dict[str, tuple[str | None, str]] = {}
             for pack in packs or [None]:

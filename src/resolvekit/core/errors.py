@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 from resolvekit.core.errors_base import ExplainNotAvailableError, ResolverError
-from resolvekit.core.model.result import CandidateSummary, ResolutionStatus
+from resolvekit.core.model.result import CandidateSummary, ReasonCode, ResolutionStatus
 
 if TYPE_CHECKING:
     from resolvekit.core.model.result import ResolutionResult
@@ -673,4 +673,35 @@ def _resolution_error(text: str, result: ResolutionResult) -> ResolutionError:
         candidates=list(result.candidates),
         message=f"Resolution error for {text!r}: "
         f"reasons={[r.value for r in result.reasons]}",
+        hint=_matcher_hint(result),
     )
+
+
+def _ambiguous_error(result: ResolutionResult) -> AmbiguousResolutionError:
+    """Build the error for an ambiguous result."""
+    return AmbiguousResolutionError(
+        candidates=list(result.candidates), hint=_matcher_hint(result)
+    )
+
+
+def _matcher_hint(result: ResolutionResult) -> str | None:
+    """Advise on a result that a custom matcher caused, or return None."""
+    answers = result._matcher_answers
+    if answers is None:
+        return None
+    if ReasonCode.MATCHER_FAILED in result.reasons:
+        return f"the custom matcher {answers.failed!r} failed; its error is in the log"
+    lines = answers.describe()
+    said = ", ".join(lines[:3]) + (", ..." if len(lines) > 3 else "")
+    if ReasonCode.MATCHER_UNKNOWN_ENTITY in result.reasons:
+        return (
+            "the loaded data does not hold an entity that a custom matcher named; "
+            f"check the answers ({said})"
+        )
+    if ReasonCode.MATCHER_CONFLICT in result.reasons:
+        return (
+            f"custom matchers answered ({said}); an answer missing from .candidates "
+            "is not in the loaded data or is excluded by the filters, so check it; "
+            "otherwise select an entity_id from .candidates"
+        )
+    return None

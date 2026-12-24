@@ -33,7 +33,7 @@ mid-expansion (i.e. ``ne`` does not land between two normalized chars that
 both originated from the same raw codepoint).  When a gazetteer pattern like
 ``weis`` fires on raw ``Weiß``, the recovered surface ``Weiß`` re-normalizes
 to ``weiss``, not ``weis`` — the invariant breaks at ``ne``, but the raw
-slice itself is a valid token and ``link_span`` resolves through the full
+slice itself is a valid token and the lookup runs through the full
 pipeline independently, so no offset corruption occurs in practice.
 
 Supported profile flags (geo and org today):

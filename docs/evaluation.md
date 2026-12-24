@@ -29,7 +29,8 @@ Omit `to` to check a resolver's configured default projection.
 `Case` also takes `min_tier` and `prefer_types`, with the same values as
 `Resolver.resolve`, so that a case runs as your pipeline does. They are saved
 in reports, and two reports are comparable only if their cases set the same
-rules. `ParseCase` and `SuggestCase` do not accept them.
+rules. When `prefer_types` is omitted, the resolver's `PreferTypes` applies, and
+`None` turns it off. `ParseCase` and `SuggestCase` do not accept them.
 
 For eager pandas or Polars labels, use `Dataset.from_dataframe` with the names
 of the `id`, `input` and `expected` columns. An optional `status` column supports
@@ -38,10 +39,11 @@ ambiguous rows, leave the target empty to check the status alone or supply a
 list of qualified identity structs with `pack_id` and `entity_id` keys. Use
 `pack_id` for one literal pack or `pack_column` for per-row packs. Column names
 mapped through `context`, `from_system`, `min_tier` or `prefer_types` affect the
-request. A `prefer_types` cell holds one type or a list of types. Columns listed
+request. A `prefer_types` cell holds one type or a list of types, and an empty
+cell uses the resolver's preference. Columns listed
 under `tags` are available as independent comparison slices.
 
-Compare both arms on the same labels and rules.
+Compare the baseline and the candidate on the same labels and rules.
 
 ```python
 comparison = checks.compare(baseline=shipped, candidate=proposed)
@@ -109,6 +111,12 @@ scalar assignments with verified calibrated probabilities.
 
 `ParseCase(timeout=...)` sets a latency budget in seconds. The clock starts once the span index is built. Parsing stops at the deadline, keeps the spans linked so far and records a pack failure, which leaves the evidence incomplete. The report also flags a parse that finishes every span but runs over the budget. For `SuggestCase`, the timeout limits retrieval. A skipped search leaves the evidence incomplete even if an earlier stage found the expected entity. A completed search can run longer than the budget.
 
+## Evaluate custom matchers
+
+An evaluation asks each custom `Matcher` about all lookup cases without a `timeout`, and about the mentions in all such parse cases, before it grades any of them. Each distinct text is sent once, in groups of `batch_size`. `compare()` uses a reply for both resolvers when they hold the same `Matcher` object and send it the same batch. It sends a batch again if its call failed. `row.observed.matchers` names the matchers that answered a case or failed on it. `report.matchers` gives the calls, texts, reused answers and seconds of each matcher. A case with a `timeout` asks the matchers on its own, so its budget covers the same work as the public call, with the time of the functions. Suggestion cases do not use matchers.
+
+Set a `version` on every matcher. A resolver with an unversioned matcher has no fingerprint, so its report cannot pass.
+
 ## Add a release condition
 
 Use a versioned `Evaluator` to enforce an additional requirement. For example, a shipping integration might only accept a winning entity from its own catalogue.
@@ -153,6 +161,8 @@ Use `--spec resolver.json` in place of `--bundle` to open a ResolverSpec.
 If the recipe names input tables, bind each one to a CSV, JSON or JSONL file
 with `--input name=path`, for example
 `--input companies=companies.csv --input updates=updates.jsonl`.
+
+The command line cannot open a recipe or bundle that has a custom matcher, because it cannot supply the matcher's function. Evaluate that resolver in Python.
 
 The run command prints a redacted summary and writes full local evidence when
 `--output` names a new file. Compare and check consume full evidence. A valid

@@ -37,7 +37,7 @@ _DOMAIN_PRIORITY_DEFAULT = 99
 class _LinkedSpan(NamedTuple):
     """A detected span together with its link outcome.
 
-    Produced by ``link_span`` and consumed by ``arbitrate_cross_pack``
+    Produced by ``finish_span`` and consumed by ``arbitrate_cross_pack``
     and the engine assembler.
 
     Attributes:

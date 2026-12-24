@@ -1,21 +1,22 @@
-"""Span linking: turn a detected ``_RawHit`` into a ``_LinkedSpan`` or ``DroppedSpan``.
+"""Span linking: gate a detected ``_RawHit``, and turn its match into a span.
 
-``link_span`` is the per-span hot path:
-1. Derive entity_types from the automaton side-table payload.
-2. Build (or intern) a per-span ``ResolutionContext`` that pins the pack
-   domain and supplies entity_types so the short-input gate is unlocked.
-3. Call ``backend._resolve_one(...)`` — the resolver runs its full pipeline
-   and returns a ``ResolutionResult`` with a live ``_explainer`` weakref.
-4. Apply the confidence threshold: status ≥ threshold → ``_LinkedSpan``
-   (RESOLVED/AMBIGUOUS); below threshold → NIL ``_LinkedSpan``
-   (NO_MATCH) when ``include_nil`` is True; otherwise drop.
-5. Sentinel or short-input gate rejects, and failed lookups → ``DroppedSpan``.
-6. A name typed without its accents carries the stored names it stands for. The
-   pack links their owners under the caller's scope, whatever else the text as
-   typed would match. The link is marked as a spelling correction. It is dropped
-   when no owner passes, and then displaces no stored name.
+1. ``gate_span`` rejects ordinary words, wrongly cased codes and short input as a
+   ``DroppedSpan``. Any other hit gets a ``ResolutionContext`` that pins the pack
+   domain and supplies entity_types, which lets short input pass the short-input
+   gate.
+2. The engine matches the span with ``backend._resolve_one(...)``, which runs the
+   full pipeline and returns a ``ResolutionResult`` with a live ``_explainer``
+   weakref.
+3. ``finish_span`` returns a ``_LinkedSpan`` for a RESOLVED or AMBIGUOUS result.
+   A RESOLVED result below the caller's confidence threshold counts as NO_MATCH.
+   A NO_MATCH result becomes a NIL ``_LinkedSpan`` when ``include_nil`` is True
+   and a ``DroppedSpan`` otherwise. Failed lookups and continents are dropped.
 
-Contexts are interned within one document. The resolver cache keys by value.
+A name typed without its accents carries the stored names it stands for. The pack
+links their owners under the caller's scope, whatever else the text as typed would
+match. The engine reports the link as a spelling correction.
+
+Contexts are interned within one call. The resolver cache keys by value.
 """
 
 from __future__ import annotations
@@ -23,11 +24,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from resolvekit.core.engine.name_lookup import has_user_alias_hit
-from resolvekit.core.linking.record_links import follow_successors
 from resolvekit.core.parse.automaton import _SHORT_ALPHA_MAX_LEN
 from resolvekit.core.registry.parsing import parse_policy_for
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator, Sequence
+
+    from resolvekit.core.model.matcher_answers import MentionScope, RowAnswers
     from resolvekit.core.model.query import ResolutionContext
     from resolvekit.core.model.result import ReasonCode, ResolutionResult
     from resolvekit.core.parse.automaton import _RawHit
@@ -51,7 +54,7 @@ _CONTINENT_TYPES: frozenset[str] = frozenset({"geo.continent", "geo.continental_
 
 @runtime_checkable
 class ParseBackend(Protocol):
-    """Structural protocol for the resolver seam used by parse/link/engine.
+    """What the parse, link and engine modules need from a resolver.
 
     Minimal interface that decouples the parsing engine from the Resolver facade.
     Any object satisfying these methods can be a valid backend.
@@ -92,70 +95,61 @@ class ParseBackend(Protocol):
         ...
 
 
-# ---------------------------------------------------------------------------
-# link_span
-# ---------------------------------------------------------------------------
+class MentionMatchers(Protocol):
+    """The custom matchers of one call, as ``parse_documents`` uses them."""
+
+    def ask(
+        self, mentions: Sequence[tuple[str, MentionScope]], *, exact: bool
+    ) -> Iterator[RowAnswers]:
+        """Yield the answers for each text, sending it once in the whole call.
+
+        A batch is sent when an answer from it is needed.
+
+        Raises:
+            TimeoutError: If a call has to start after the deadline.
+        """
+        ...
+
+    def match(self, text: str, *, context: ResolutionContext) -> ResolutionResult:
+        """Return the built-in match, without asking the matchers."""
+        ...
+
+    def combine(
+        self,
+        text: str,
+        *,
+        context: ResolutionContext,
+        answers: RowAnswers,
+        built: ResolutionResult,
+    ) -> ResolutionResult:
+        """Combine *answers* with *built*, the match that the mention has."""
+        ...
 
 
-def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-exit)
+def gate_span(
     hit: _RawHit,
     *,
     backend: ParseBackend,
     base_context: ResolutionContext | None,
-    confidence_threshold: float | None,
     ctx_cache: dict,
-    include_nil: bool,
     policy: ParsePolicy | None = None,
     entity_types: frozenset[str] | None = None,
-    deadline: float | None = None,
-    failures: list[tuple[str, tuple[ReasonCode, ...]]] | None = None,
-) -> _LinkedSpan | DroppedSpan:
-    """Link one detected span to an entity via the resolution engine.
-
-    Builds a per-span ``ResolutionContext`` (entity_types + pinned domain
-    from the hit's payload — unlocks the short-input gate, avoids 2x AutoRouter
-    fan-out), calls ``backend._resolve_one(...)``, applies the confidence
-    threshold, and returns either a ``_LinkedSpan`` (RESOLVED/AMBIGUOUS or
-    NIL when ``include_nil`` is True) or a ``DroppedSpan`` when a precision
-    gate rejects the span.
+) -> ResolutionContext | DroppedSpan:
+    """Return the context to link *hit* in, or the gate that rejects it.
 
     Args:
         hit: Raw detection from ``PackAutomaton.find()``.
-        backend: Resolver seam implementing ``ParseBackend``.
+        backend: The resolver, as a ``ParseBackend``.
         base_context: Caller-supplied ``context=`` arg; country/as_of/parent_ids
             are preserved alongside the eligible automaton types.
-        confidence_threshold: Minimum calibrated score for RESOLVED.  ``None``
-            uses the pack's built-in threshold (the resolver applies it).
-        ctx_cache: Intern map owned by ``parse_one``; keyed on
-            ``(frozenset(entity_types), country, tuple(parent_ids), as_of)``.
-            Same-typed spans reuse one prepared context within a document.
-        include_nil: When False, below-threshold spans return ``DroppedSpan``
-            with ``reason="below_threshold"``; when True, they return a
-            ``_LinkedSpan`` with ``status=NO_MATCH``. A folded hit is always
-            dropped, also when it is ambiguous and no owner reaches
-            ``confidence_threshold``.
+        ctx_cache: Intern map of the call. Same-typed spans share one context.
         policy: Policy already selected for this hit's pack, if available.
-        failures: Collects lookup failures, including those of a span that is
-            dropped after its lookup.
-
-    Returns:
-        ``_LinkedSpan`` on RESOLVED, AMBIGUOUS, or NIL (when ``include_nil``);
-        ``DroppedSpan`` on sentinel-block, short-input block, a failed
-        lookup, or below-threshold when ``include_nil=False``.
+        entity_types: Types of the hit's entities, if already read.
     """
-    from resolvekit.core.model.result import ResolutionStatus
-    from resolvekit.core.parse.detect import _LinkedSpan
-    from resolvekit.core.parse.result import DroppedSpan
     from resolvekit.core.util.sentinel import DEFAULT_BLOCKLIST
 
     def _dropped(reason: str) -> DroppedSpan:
-        return DroppedSpan(
-            surface=hit.surface,
-            start=hit.start,
-            end=hit.end,
-            pack_id=hit.pack_id,
-            reason=reason,
-        )
+        return dropped_span(hit, reason)
 
     # Sentinel gate: block hard-coded non-entities.
     if DEFAULT_BLOCKLIST.is_blocked(hit.surface):
@@ -169,14 +163,14 @@ def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-
 
     # Case-sensitive code channel: code-shaped patterns (short single-case aliases) are
     # admitted only when the surface is all-uppercase ASCII.  "AND" (Andorra) →
-    # admitted; "and" / "And" → code_case_mismatch.  The deny-list owns function
-    # words; the code channel owns ISO/org acronyms.
+    # admitted; "and" / "And" → code_case_mismatch.  The deny-list handles function
+    # words. The code channel handles ISO/org acronyms.
     if hit.code_shaped and not (
         hit.surface.isascii() and hit.surface == hit.surface.upper()
     ):
         return _dropped("code_case_mismatch")
 
-    # "found" is the ordinary word; "Found" is how the agency's name is stored.
+    # "found" is the ordinary word. "Found" is how the agency's name is stored.
     # The code channel above already decides short codes.
     if hit.ordinary_word and not hit.code_shaped:
         return _dropped("deny_list")
@@ -194,13 +188,38 @@ def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-
     policy = policy if policy is not None else parse_policy_for(backend, hit.pack_id)
     if policy.blocks_short_input and policy.blocks_short_input(hit.surface, ctx):
         return _dropped("short_input")
+    return ctx
 
-    # Resolve via backend (full pipeline; result carries live _explainer weakref).
-    result = (
-        backend._resolve_one(hit.surface, context=ctx)
-        if deadline is None
-        else backend._resolve_one(hit.surface, context=ctx, deadline=deadline)
-    )
+
+def finish_span(
+    hit: _RawHit,
+    result: ResolutionResult,
+    *,
+    backend: ParseBackend,
+    confidence_threshold: float | None,
+    include_nil: bool,
+    failures: list[tuple[str, tuple[ReasonCode, ...]]] | None = None,
+) -> _LinkedSpan | DroppedSpan:
+    """Turn the decision for a mention into a link, a NIL or a dropped span.
+
+    Args:
+        hit: The detected mention.
+        result: Its match.
+        backend: The resolver, as a ``ParseBackend``.
+        confidence_threshold: Minimum calibrated score for RESOLVED.  ``None``
+            uses the pack's built-in threshold (the resolver applies it).
+        include_nil: When False, below-threshold spans return ``DroppedSpan``
+            with ``reason="below_threshold"``; when True, they return a
+            ``_LinkedSpan`` with ``status=NO_MATCH``.
+        failures: Collects lookup failures, including those of a span that is
+            dropped after its lookup.
+    """
+    from resolvekit.core.model.result import ReasonCode, ResolutionStatus
+    from resolvekit.core.parse.detect import _LinkedSpan
+
+    def _dropped(reason: str) -> DroppedSpan:
+        return dropped_span(hit, reason)
+
     # Record lookup failures even when a confidence, display or overlap policy
     # later hides the span.
     if failures is not None:
@@ -209,18 +228,21 @@ def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-
     # A timeout or store error decides nothing about the mention, so it is
     # neither a link nor a NIL.
     if result.status is ResolutionStatus.ERROR:
-        return _dropped("lookup_failed")
+        return _dropped(
+            "matcher_failed"
+            if ReasonCode.MATCHER_FAILED in result.reasons
+            else "lookup_failed"
+        )
 
-    # Apply confidence_threshold override when supplied by caller.  The resolver
-    # applies its built-in threshold; an explicit override enforces a stricter
-    # floor (caller's threshold > pack's built-in).
+    # The resolver has applied the pack's threshold, so the caller's threshold
+    # can only be stricter.
     if (
         confidence_threshold is not None
         and result.confidence is not None
         and result.status == ResolutionStatus.RESOLVED
         and result.confidence < confidence_threshold
     ):
-        from resolvekit.core.model.result import ReasonCode, ResolutionResult
+        from resolvekit.core.model.result import ResolutionResult
 
         previous = result
         result = ResolutionResult(
@@ -233,11 +255,9 @@ def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-
         # Keep pack failures from the normal decision through the demotion.
         result._pack_failures = previous._pack_failures
 
-    # Map result to _LinkedSpan or DroppedSpan.
     if result.status == ResolutionStatus.NO_MATCH:
-        if hit.folded or not include_nil:
+        if not include_nil:
             return _dropped("below_threshold")
-        # NIL span — surfaced only when include_nil=True.
         return _LinkedSpan(
             start=hit.start,
             end=hit.end,
@@ -252,35 +272,18 @@ def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-
         )
 
     # RESOLVED or AMBIGUOUS.
-    if hit.folded:
-        owners = {
-            *hit.entity_ids,
-            *follow_successors(
-                hit.entity_ids, store=backend.store_for(hit.pack_id), as_of=ctx.as_of
-            ),
-        }
-        # A resolved entity has already met the threshold.
-        if result.entity_id:
-            scores = [1.0] if result.entity_id in owners else []
-        else:
-            scores = [
-                candidate.confidence or 0.0
-                for candidate in result.candidates
-                if candidate.entity_id in owners
-            ]
-        if not scores:
-            return _dropped("spelling_unconfirmed")
-        if confidence_threshold is not None and max(scores) < confidence_threshold:
-            return _dropped("below_threshold")
-
     entity_type: str | None = None
-    if result.entity_id and result.candidates:
-        top = result.candidates[0]
-        entity_type = top.entity_type
+    if result.entity_id:
+        # A preferred type can win a tie from behind the first candidate.
+        entity_type = next(
+            (
+                c.entity_type
+                for c in result.candidates
+                if c.entity_id == result.entity_id
+            ),
+            None,
+        )
 
-    # Continent type-scope gate: drop spans resolved to broad geographic
-    # groupings (geo.continent, geo.continental_union) — these rarely represent
-    # intended parse mentions.  NIL spans exit earlier; non-continent types pass.
     if _EXCLUDE_CONTINENTS and entity_type in _CONTINENT_TYPES:
         return _dropped("continent_excluded")
 
@@ -295,7 +298,6 @@ def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-
         confidence=result.confidence,
         entity_id=result.entity_id,
         entity_type=entity_type,
-        is_spelling_correction=hit.folded,
         yields_to_place=result._named_after is not None
         and not any(
             has_user_alias_hit(candidate, backend.store_for(hit.pack_id))
@@ -307,6 +309,18 @@ def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+def dropped_span(hit: _RawHit, reason: str) -> DroppedSpan:
+    from resolvekit.core.parse.result import DroppedSpan
+
+    return DroppedSpan(
+        surface=hit.surface,
+        start=hit.start,
+        end=hit.end,
+        pack_id=hit.pack_id,
+        reason=reason,
+    )
 
 
 def _is_ordinary_word(surface: str) -> bool:
@@ -352,14 +366,13 @@ def _entity_types_from_ids(
 ) -> frozenset[str]:
     """Derive entity types for a set of entity ids.
 
-    Tries the store first (authoritative).  Falls back to prefix extraction
-    from the entity_id scheme (``"geo.country/KEN"`` → ``"geo.country"``;
-    ``"country/KEN"`` → ``"geo.country"`` via prefix heuristic for the geo pack)
-    when the store lookup is unavailable.
+    Reads each type from the store. Without a stored record, takes it from the ID
+    prefix, so ``"geo.country/KEN"`` gives ``"geo.country"``, and so does
+    ``"country/KEN"`` in the geo pack.
 
-    The entity_types set is used to unlock the short-input gate: passing
-    ``entity_types=frozenset({"geo.country"})`` in the context tells the
-    geo sources to allow short ISO codes that they would otherwise suppress.
+    The types let short input pass the short-input gate. With
+    ``entity_types=frozenset({"geo.country"})`` in the context, the geo sources
+    allow short ISO codes that they would otherwise suppress.
     """
     types: set[str] = set()
     try:
@@ -393,7 +406,7 @@ def _intern_context(
     pack_id: str | None = None,
     detected_names: tuple[str, ...] = (),
 ) -> ResolutionContext:
-    """Reuse the validated scope of repeated mentions within one document."""
+    """Reuse the validated scope of repeated mentions within one call."""
     from resolvekit.core.model.query import ResolutionContext, _SpanContext
 
     key = (
@@ -414,7 +427,10 @@ def _intern_context(
 
 
 __all__ = [
+    "MentionMatchers",
     "ParseBackend",
-    "link_span",
+    "dropped_span",
+    "finish_span",
+    "gate_span",
     "names_an_entity",
 ]

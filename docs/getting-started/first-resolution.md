@@ -88,7 +88,7 @@ print(round(r.confidence, 2))
 0.93
 ```
 
-That's about 93%. The score reflects how the match was found: exact code matches score near 1.0; alias hits like "Brasil" score a bit lower. A score below ~0.70 is abstained by default — you won't see it come back as a resolved result.
+That's a score of about 0.93. It reflects how the match was found: exact code matches score near 1.0; alias hits like "Brasil" score a bit lower. A score below ~0.70 is abstained by default — you won't see it come back as a resolved result.
 
 For a full breakdown, call `.explain()`:
 
@@ -192,6 +192,6 @@ dtype: object
 
 [Clean a DataFrame column](../how-to/clean-a-dataframe-column.md) — practical patterns for null handling, sentinel detection, and attaching multiple output columns to a DataFrame.
 
-[Extract entities from text](../how-to/extract-entities-from-text.md) — use `parse()` / `parse_bulk()` to detect and link every entity mention in free text, with character offsets and calibrated confidence. Requires `resolvekit[parsing]`.
+[Extract entities from text](../how-to/extract-entities-from-text.md) — use `parse()` / `parse_bulk()` to detect and link every entity mention in free text, with character offsets and a confidence score. Requires `resolvekit[parsing]`.
 
 [List entities in a region](../how-to/list-entities-in-a-region.md) — use `Resolver.within()` to walk the geographic containment graph and pull every country (or UN M.49 sub-region) inside a continent or sub-region.

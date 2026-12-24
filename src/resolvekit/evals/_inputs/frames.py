@@ -5,7 +5,8 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping, Sequence
 from typing import TYPE_CHECKING, cast
 
-from resolvekit.core.api.query.match_policy import MinTier
+from resolvekit.core.api.output_spec import UNSET
+from resolvekit.core.api.query.match_policy import MinTier, TypePreference
 from resolvekit.evals._inputs.resolution import (
     Ambiguous,
     Blocked,
@@ -121,12 +122,12 @@ def to_polars(records: list[dict[str, object]]) -> pl.DataFrame:
     )
 
 
-def _preferred(value: object) -> str | list[str] | None:
+def _preferred(value: object) -> TypePreference:
     # pandas can hold a list cell as a NumPy array.
     tolist = getattr(value, "tolist", None)
     if callable(tolist):
         value = tolist()
-    return None if is_missing(value) else cast("str | list[str]", value)
+    return UNSET if is_missing(value) else cast("str | list[str]", value)
 
 
 def cases_from_dataframe(
@@ -191,7 +192,7 @@ def cases_from_dataframe(
             raw_status = row[status] if status is not None else "resolved"
             system = row[from_system] if from_system is not None else None
             tier = row[min_tier] if min_tier is not None else None
-            preferred = row[prefer_types] if prefer_types is not None else None
+            preferred = row[prefer_types] if prefer_types is not None else UNSET
             yield Case(
                 raw_input,
                 id=cast(CaseId, case_id),

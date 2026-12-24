@@ -207,3 +207,33 @@ def test_accessor_admits_the_whole_batch_before_close(monkeypatch):
         for later in (series, pd.Series(["Germany"]), series.iloc[:0]):
             with pytest.raises(RuntimeError, match="Resolver has been closed"):
                 later.resolvekit.resolve(to="iso3", on_error="null")
+
+
+@pytest.mark.parametrize(
+    ("rule", "expected"),
+    [({}, "B"), ({"prefer_types": "company"}, "A"), ({"prefer_types": None}, None)],
+)
+def test_resolver_preference_yields_to_the_call(rule, expected):
+    import resolvekit as rk
+    import resolvekit.pandas
+    from resolvekit.capabilities import PreferTypes
+
+    twins = [
+        {"name": "Twin", "ref": "A", "kind": "company"},
+        {"name": "Twin", "ref": "B", "kind": "fund"},
+    ]
+    with (
+        rk.Resolver.from_records(
+            twins,
+            name="name",
+            codes=["ref"],
+            entity_type=rk.specs.Column("kind"),
+            capabilities=[PreferTypes("fund")],
+            cache=False,
+            warm=False,
+        ) as resolver,
+        rk.override(resolver),
+    ):
+        accessor = pd.Series(["Twin"]).resolvekit
+        assert accessor.resolve(to="ref", **rule).tolist() == [expected]
+        assert accessor.bulk(to="ref", **rule).tolist() == [expected]

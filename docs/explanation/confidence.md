@@ -2,11 +2,11 @@
 
 *As of v0.1.*
 
-The `confidence` field on a `ResolutionResult` is a calibrated probability estimate, not a raw similarity score. A value of `0.93` means the model assigns roughly a 93% probability that the matched entity is correct—given the input text, the candidate, and the features the pipeline extracted. It's fit on labeled resolution data, so the scale is meaningful rather than arbitrary.
+The `confidence` field on a `ResolutionResult` is a score on a scale from 0 to 1. It has not been validated as a probability, so a value of `0.93` does not mean that 93% of such matches are correct. The score is computed from features of the input text and the candidate. For geographic data its scale is fitted on labelled resolution data. For organizations and your own records it follows fixed rules. A higher score means stronger evidence for the match.
 
-The score runs from 0 to 1. Each data pack has a built-in decision threshold (around 0.70 with calibration). Results that clear the threshold become `resolved`; those that don't become `no_match`.
+Each data pack has a built-in decision threshold (around 0.70 with calibration). A result below the threshold is `no_match`. A result above it is `resolved`, or `ambiguous` when another candidate scores nearly as high.
 
-The same confidence field appears on entities returned by `parse()` and `parse_bulk()`—each extracted span carries its own score from the same calibrated model. When you use the `as_of` temporal filter, candidates outside their validity window are dropped before scoring runs, so the confidence you see is already conditioned on the entity existing at the queried point in time (see [knowledge graph and temporal data](knowledge-graph.md) for how validity windows work).
+The same confidence field appears on entities returned by `parse()` and `parse_bulk()`. Each extracted span is scored in the same way as a query to `resolve()`. When you use the `as_of` temporal filter, candidates outside their validity window are dropped before scoring runs, so the confidence you see is already conditioned on the entity existing at the queried point in time (see [knowledge graph and temporal data](knowledge-graph.md) for how validity windows work).
 
 ## What the score reflects
 
@@ -25,13 +25,13 @@ print(result_fuzzy.match_tier)  # fuzzy
 print(result_fuzzy.is_spelling_correction)  # True
 ```
 
-Both resolve to `country/DEU`. A canonical-name query like `"Germany"` hits `exact_name`; a code query like `"DEU"` or `"DE"` hits `exact_code` and scores slightly higher (≈ 0.96). `"Germny"` matches only after its spelling is corrected, so its tier is `fuzzy` and `is_spelling_correction` is `True`. A corrected name scores below the same name typed correctly, and the score usually falls with each wrong letter: `"Mozambqeu"`, with two, scores ≈ 0.825.
+Both resolve to `country/DEU`. A canonical-name query like `"Germany"` hits `exact_name`; a code query like `"DEU"` or `"DE"` hits `exact_code` and scores slightly higher (≈ 0.973). `"Germny"` matches only after its spelling is corrected, so its tier is `fuzzy` and `is_spelling_correction` is `True`. A corrected name scores below the same name typed correctly, and the score usually falls with each wrong letter: `"Mozambqeu"`, with two, scores ≈ 0.825.
 
 !!! note
-    Exact confidence values shift slightly when the calibrator is retrained on new labeled data. Treat reported floats as approximate.
+    Exact confidence values shift slightly when the calibrator is retrained on new labelled data. Treat reported floats as approximate.
 
 !!! note
-    `match_tier` tells you *how* the match was made (`exact_code`, `exact_name`, `fuzzy`, `fts`, `acronym`). Confidence tells you *how certain* the model is about that match. The two are related but distinct.
+    `match_tier` tells you *how* the match was made (`exact_code`, `exact_name`, `fuzzy`, `fts`, `acronym`, or `suggested` for a suggestion from [your own function](../how-to/match-with-your-own-function.md)). Confidence scores the evidence for that match.
 
 ## Ambiguous results
 
@@ -46,8 +46,8 @@ print(result.confidence)          # None
 
 for c in result.candidates[:2]:
     print(c.entity_id, round(c.confidence, 3))
-# country/COD ≈ 0.908
-# country/COG ≈ 0.908
+# country/COD ≈ 0.941
+# country/COG ≈ 0.934
 ```
 
 The gap between the two scores is too small to confidently pick one. Democratic Republic of the Congo and Republic of the Congo are both plausible matches.
@@ -152,8 +152,8 @@ Query: "Germany"
 Normalized: "germany"
 Status: RESOLVED
 Entity: country/DEU
-Confidence: 90.8%
-Reasons: hierarchy_preference_tiebreak
+Confidence: 95.2%
+Reasons: exact_name_match
 Pack: geo
 Match Tier: exact_name
 
@@ -185,13 +185,13 @@ Three verbosity levels exist:
 
 ## Accuracy and multilingual coverage
 
-Confidence calibration is strongest for countries and geo places queried in English. The underlying labeled data is primarily English, so the model's probability estimates are well-calibrated there.
+The scale fits countries and geo places queried in English best, because the labelled data is primarily English.
 
-Multilingual coverage is uneven. French, Spanish, and German country names resolve reliably; other languages have thinner name dictionaries. For non-English inputs, treat the confidence score as a relative ordering signal rather than a precise probability—a 0.80 on a French query carries more uncertainty than a 0.80 on an English one.
+Multilingual coverage is uneven. French, Spanish, and German country names resolve reliably; other languages have thinner name dictionaries. For non-English inputs, use the score to order results. A 0.80 on a French query carries more uncertainty than a 0.80 on an English one.
 
-Org entity resolution (companies, lenders, political parties) is less calibrated than geo resolution at this stage. The score ordering is reliable, but the absolute values are less precisely anchored to empirical accuracy.
+Scores for organizations (companies, lenders, political parties) are not fitted on labelled data. Use them to order results too.
 
 ## Next
 
-- [How resolution works](how-resolution-works.md) — the pipeline stages that produce candidates and features before scoring.
-- [API reference](../reference/api.md) — `ResolutionResult`, `confidence_threshold`, `explain()`, and `on_ambiguous` parameter details.
+- [How resolution works](how-resolution-works.md) describes the pipeline stages that produce candidates and features before scoring.
+- [API reference](../reference/api.md) covers `ResolutionResult`, `confidence_threshold`, `explain()`, and `on_ambiguous` parameter details.

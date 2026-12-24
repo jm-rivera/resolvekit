@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import sys
 import time
 from collections import defaultdict
 from collections.abc import Callable
@@ -26,7 +27,9 @@ from resolvekit.core.engine.interfaces import (
     FeatureExtractor,
     PipelineResult,
     Scorer,
+    SourcePhase,
 )
+from resolvekit.core.engine.settle import Owner, StoredText
 from resolvekit.core.engine.tier_utils import (
     DEFAULT_BUDGET,
     EXACT_TIERS,
@@ -355,6 +358,131 @@ class PipelineRunner:
         return [
             (self._pack_id, candidate.entity_id) for candidate in candidates
         ], not candidates
+
+    # ------------------------------------------------------------------
+    # Lookups for custom matchers
+    # ------------------------------------------------------------------
+
+    def _exact_sources(self) -> list[CandidateSource]:
+        """The selected sources that look a text up as a stored code or name.
+
+        A source of unaccented names is left out, since its matches are corrections.
+        """
+        return [
+            source
+            for source in self._sources
+            if source.phase is SourcePhase.RETRIEVE
+            and source.tier in EXACT_TIERS
+            and not source._links_detected_names
+        ]
+
+    @cached_property
+    def _finds_names(self) -> bool:
+        return any(s.tier is MatchTier.EXACT_NAME for s in self._exact_sources())
+
+    def _hard_filters(self, context: ResolutionContext) -> list[Constraint]:
+        """The constraints that can exclude an entity on its own in *context*."""
+        return [
+            constraint
+            for constraint in self._constraints
+            if _stages.retrieval_scope(constraint, context) is not False
+        ]
+
+    def _stored_text(
+        self, query: Query, context: ResolutionContext, *, deadline: float | None
+    ) -> StoredText:
+        """Look *query* up with the selected exact sources, within *context*.
+
+        The number of owners is not limited, so a missing one is no owner.
+        """
+        store = self._require_store()
+        trace = NullTraceSink()
+        filters = self._hard_filters(context)
+        scope = _stages.RetrievalScope(query, context, store, trace, filters, deadline)
+        offered = False
+
+        def retain(entity_ids: list[str]) -> list[str]:
+            nonlocal offered
+            offered |= bool(entity_ids)
+            return scope.retain(entity_ids)
+
+        hidden_code = False
+        found: dict[str, list[CandidateEvidence]] = defaultdict(list)
+        in_use = self._sources_for(context)
+        for source in [s for s in self._exact_sources() if s in in_use]:
+            offered, before = False, len(found)
+            _stages.run_primary_sources(
+                query,
+                context,
+                found,
+                trace,
+                sources=[source],
+                store=store,
+                budget=sys.maxsize,
+                deadline=deadline,
+                retain_eligible=retain,
+            )
+            if len(found) > before:
+                if source.should_stop(found):
+                    break
+            elif source.tier is MatchTier.EXACT_CODE:
+                hidden_code |= offered
+        kept = _stages.apply_constraints(
+            query,
+            context,
+            _stages.merge_candidates(found),
+            trace,
+            constraints=filters,
+            store=store,
+            scope=scope,
+        )
+        pack_id = self._pack_id or ""
+        return StoredText(
+            tuple(
+                Owner(pack_id, c.entity_id, derive_candidate_match_tier(c))
+                for c in kept
+            ),
+            hidden_code,
+        )
+
+    def _retain(
+        self,
+        query: Query,
+        context: ResolutionContext,
+        entity_ids: list[str],
+        *,
+        deadline: float | None,
+    ) -> list[str]:
+        """Keep the IDs that every hard filter accepts for the row's text.
+
+        Raises:
+            TimeoutError: If *deadline* passes before every filter has run.
+        """
+        filters = self._hard_filters(context)
+        if not entity_ids or not filters:
+            return entity_ids
+        evidence = {
+            entity_id: [
+                CandidateEvidence(
+                    entity_id=entity_id,
+                    source_name="matcher",
+                    match_tier=MatchTier.EXACT_CODE,
+                )
+            ]
+            for entity_id in entity_ids
+        }
+        kept = _stages.apply_constraints(
+            query,
+            context,
+            _stages.merge_candidates(evidence),
+            NullTraceSink(),
+            constraints=filters,
+            store=self._require_store(),
+            deadline=deadline,
+        )
+        # A filter that the deadline skipped would let excluded entities through.
+        check_deadline(deadline)
+        return [candidate.entity_id for candidate in kept]
 
     def _require_store(self) -> EntityStore:
         """Return the configured store or raise if missing."""
@@ -767,6 +895,7 @@ class PipelineRunner:
         deadline: float | None = None,
         _ranked: bool = False,
         _allowed: frozenset[str] | None = None,
+        _names_only: bool = False,
     ) -> PipelineResult:
         """Run the resolution pipeline and return full pipeline data including candidates."""
         details = self._run(
@@ -776,6 +905,7 @@ class PipelineRunner:
             deadline=deadline,
             _ranked=_ranked,
             _allowed=_allowed,
+            _names_only=_names_only,
         )
         if self._pack_id is not None and details.candidates:
             for candidate in details.candidates:
@@ -791,6 +921,7 @@ class PipelineRunner:
         deadline: float | None = None,
         _ranked: bool = False,
         _allowed: frozenset[str] | None = None,
+        _names_only: bool = False,
     ) -> PipelineResult:
         """Run the resolution pipeline, returning a PipelineResult with candidates.
 
@@ -891,7 +1022,11 @@ class PipelineRunner:
                 candidates=final_candidates,
             )
 
-        sources = self._sources_for(context)
+        sources = (
+            [s for s in self._exact_sources() if s.tier is MatchTier.EXACT_NAME]
+            if _names_only
+            else self._sources_for(context)
+        )
         budget = self._budget
         constraints = self._constraints
         feature_extractor = self._feature_extractor

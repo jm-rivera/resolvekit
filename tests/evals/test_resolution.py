@@ -6,6 +6,7 @@ from unittest.mock import patch
 import pytest
 
 from resolvekit import Resolver
+from resolvekit.capabilities import PreferTypes
 from resolvekit.core.engine.multi_runner import MultiPackRunner
 from resolvekit.core.model import ReasonCode, ResolutionResult, ResolutionStatus
 from resolvekit.evals import (
@@ -132,6 +133,15 @@ def test_match_rules_reach_the_call_and_the_contract():
         warm=False,
     ) as resolver:
         tied = Dataset(pack_id="custom", cases=[tie]).evaluate(resolver)
+        with resolver.variant(capabilities=[PreferTypes("company")]) as preferring:
+            Dataset(
+                pack_id="custom",
+                cases=[
+                    tie,
+                    Case("Twin", id="default", expected="company/A"),
+                    Case("Twin", id="off", expected=Ambiguous(), prefer_types=None),
+                ],
+            ).evaluate(preferring).assert_passed()
     report.assert_passed()
     tied.assert_passed()
     assert Report.model_validate_json(tied.to_json(full=True)) == tied
@@ -143,6 +153,10 @@ def test_match_rules_reach_the_call_and_the_contract():
     assert unruled.contract.options != ruled.contract.options
     assert Case("x", expected=NoMatch(), prefer_types="fund").id == (
         Case("x", expected=NoMatch(), prefer_types=["fund"]).id
+    )
+    # Turning the preference off is a rule of its own.
+    assert Case("x", expected=NoMatch(), prefer_types=None).id != (
+        Case("x", expected=NoMatch()).id
     )
 
     with pytest.raises(ValueError, match="min_tier"):

@@ -3,13 +3,19 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
 from pydantic import ConfigDict, StrictInt, with_config
 
-from resolvekit.core.api.query.match_policy import MinTier, match_policy_options
+from resolvekit.capabilities._declarations import preferred_types
+from resolvekit.core.api.query.match_policy import (
+    MinTier,
+    TypePreference,
+    match_policy_options,
+)
+from resolvekit.core.config import UNSET, _Unset
 from resolvekit.core.model import ResolutionContext
 from resolvekit.core.model.entity_attributes import validate_pivot_target
 from resolvekit.evals._inputs.values import Scalar, capture, evidence_id, restore
@@ -214,7 +220,7 @@ class Case(_CaseInput):
     from_system: str | None
     to: str | None
     min_tier: MinTier | None
-    prefer_types: tuple[str, ...] | None
+    prefer_types: tuple[str, ...] | None | _Unset
     _projection: str | None
 
     def __init__(
@@ -230,7 +236,7 @@ class Case(_CaseInput):
         to: str | None = None,
         expected_projection: object = OMITTED,
         min_tier: MinTier | None = None,
-        prefer_types: str | Collection[str] | None = None,
+        prefer_types: TypePreference = UNSET,
         tags: Mapping[str, Scalar] | None = None,
     ) -> None:
         if isinstance(expected, str):
@@ -247,19 +253,23 @@ class Case(_CaseInput):
             not isinstance(from_system, str) or not from_system.strip()
         ):
             raise ValueError("from_system must be a non-empty string")
-        options = match_policy_options(min_tier, prefer_types)
+        match_policy_options(min_tier, None)
         # Sorted, so that the order of the types does not change the case ID.
-        preferred = tuple(sorted(options["policy"].preferred)) if options else ()
+        preferred = (
+            prefer_types
+            if prefer_types is None or isinstance(prefer_types, _Unset)
+            else tuple(sorted(preferred_types(prefer_types)))
+        )
         rules: dict[str, object] = {}
         if min_tier is not None:
             rules["min_tier"] = min_tier
-        if preferred:
+        if not isinstance(preferred, _Unset):
             rules["prefer_types"] = preferred
         self._init_input(
             input=input, domain=domain, context=context, timeout=timeout, tags=tags
         )
         object.__setattr__(self, "min_tier", min_tier)
-        object.__setattr__(self, "prefer_types", preferred or None)
+        object.__setattr__(self, "prefer_types", preferred)
         object.__setattr__(self, "from_system", from_system)
         object.__setattr__(self, "to", to)
         object.__setattr__(self, "expected", expected)

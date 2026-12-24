@@ -63,9 +63,12 @@ def _is_certain(row: ResolutionResult, weakest: MatchTier | None) -> bool:
     """Whether a row needs no review: it was already decided or reaches the tier."""
     if not row.is_resolved or row.entity_id is None:
         return False
-    if weakest is None or row._explanation_source == "crosswalk":
+    if row._explanation_source == "crosswalk":
         return True
-    return reaches_tier(winning_match(row), weakest)
+    match = winning_match(row)
+    if match.match_tier is MatchTier.SUGGESTED:
+        return False
+    return weakest is None or reaches_tier(match, weakest)
 
 
 def _review_candidates(row: ResolutionResult) -> tuple[CandidateSummary, ...]:
@@ -467,7 +470,8 @@ class BulkResult:
             Weakest kind of match that needs no review, as in ``resolve``.
             ``"exact"`` (default) accepts codes and names. ``"acronym"`` adds
             acronym matches and ``"fts"`` adds full-text matches. Spelling
-            corrections always need review. ``None`` accepts every resolved row.
+            corrections always need review. ``None`` accepts every resolved row
+            except a custom matcher's suggestion, which always needs review.
 
         Raises
         ------
@@ -558,7 +562,8 @@ class BulkResult:
             ``"exact"`` (default) accepts codes and names. ``"acronym"`` adds
             acronym matches and ``"fts"`` adds full-text matches. Spelling
             corrections are never stored without review. ``None`` stores every
-            resolved row. Pass the same value to ``to_review``.
+            resolved row except a custom matcher's suggestion. Pass the same
+            value to ``to_review``.
 
         Returns
         -------

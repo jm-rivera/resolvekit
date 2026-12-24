@@ -89,12 +89,12 @@ On clean country and organization text most spans are `resolved`. The ones you c
 ```python
 import resolvekit as rk
 
-result = rk.parse("The Gates Foundation partnered with Gavi in Malawi.")
+result = rk.parse("The Gates Foundation partnered with Gavi in Congo.")
 for e in result:
     print(f"{e.surface!r:20} {e.status} {e.entity_id}")
-# 'Gates Foundation'   ambiguous None
+# 'Gates Foundation'   resolved org/oecd:provider:1601
 # 'Gavi'               resolved org/oecd:agency:1311:1
-# 'Malawi'             resolved country/MWI
+# 'Congo'              ambiguous None
 ```
 
 ## Inspect what was dropped
@@ -113,7 +113,7 @@ result.dropped_spans
 # [('and', 'code_case_mismatch'), ('in', 'deny_list')]
 ```
 
-The `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold` (matched but confidence under the abstain floor), `deny_list` (a common word, or an [organization name typed as the ordinary word](#organization-names-that-are-ordinary-words)), `code_case_mismatch` (code-channel candidate rejected for wrong case), `lookup_failed` (a timeout or store error ended the lookup), or `spelling_unconfirmed` (a correction did not lead to the entity it was found for).
+The `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold` (matched but confidence under the abstain floor), `deny_list` (a common word, or an [organization name typed as the ordinary word](#organization-names-that-are-ordinary-words)), `code_case_mismatch` (code-channel candidate rejected for wrong case), `continent_excluded` (a continent or a union such as the European Union), `lookup_failed` (a timeout or store error ended the lookup, or came before it), `matcher_failed` (your own function failed), or `spelling_unconfirmed` (a correction did not lead to the entity it was found for).
 
 ## Organization names that are ordinary words
 
@@ -129,7 +129,7 @@ result = rk.parse("The committee found that aid from the PEACE programme rose.")
 
 The other mentions go to `dropped_spans` with the reason `deny_list`. A sentence that starts with "Found" still links, because those are the stored capitals.
 
-The rule covers one-word names in the bundled organization data. Any capitals still link for other organization names ("usaid"), for places ("germany", "global") and for names from your own data. `resolve()` and `bulk()` ignore capitals.
+The rule covers one-word names in the bundled organization data. Any capitals still link for other organization names ("usaid"), for places ("germany", "global") and for entities from your own data. An alias that you add to a bundled organization with such a name links only in the capitals you gave. `resolve()` and `bulk()` ignore capitals.
 
 ## NIL spans with `include_nil`
 
@@ -214,6 +214,10 @@ A word or phrase is corrected under these rules:
 
 Cities, admin areas and organizations are never corrected, because most words are close to one of their names. The first call with the option builds a small index of country names, and each call takes longer than a plain `parse()`.
 
+## Use your own function
+
+A custom matcher can link abbreviations that `parse()` finds but cannot place, and can settle a name that several entities share. It cannot add mentions. See [Match with your own function](match-with-your-own-function.md#use-it-in-parse).
+
 ## Limit the entity types
 
 Pass `context={"entity_types": [...]}` to keep only mentions of those types. A match inside a longer name of another type is left out, so "Ireland" in "Northern Ireland" does not count as the country. A longer name that lists several matches keeps them:
@@ -231,7 +235,7 @@ The longer name must be one that parsing searches for. A search limited to count
 
 ## Limit the time spent
 
-`timeout=` sets a budget in seconds for one `parse()` call, or for the whole column in `parse_bulk()`. Mentions linked before the deadline are kept. Check `timed_out` before treating a missing mention as absent:
+`timeout=` sets a budget in seconds for one `parse()` call, or for the whole column in `parse_bulk()`. Mentions linked before the deadline are kept. Mentions that were found but not linked in time are in `dropped_spans` with the reason `lookup_failed`. Check `timed_out` before treating a missing mention as absent:
 
 ```python
 import resolvekit as rk

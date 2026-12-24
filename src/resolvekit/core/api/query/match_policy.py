@@ -1,4 +1,4 @@
-"""Per-call rules for the matches a caller accepts, applied after the decision."""
+"""Rules for the matches a caller accepts, applied after the decision."""
 
 from __future__ import annotations
 
@@ -11,8 +11,13 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from resolvekit.core.engine.multi_runner import MAX_RESULT_CANDIDATES
-from resolvekit.core.engine.tier_utils import EXACT_TIERS, match_tier_rank
+from resolvekit.capabilities._declarations import preferred_types
+from resolvekit.core.config import _Unset
+from resolvekit.core.engine.tier_utils import (
+    EXACT_TIERS,
+    MAX_RESULT_CANDIDATES,
+    match_tier_rank,
+)
 from resolvekit.core.model import (
     CandidateSummary,
     EntityRecord,
@@ -29,21 +34,25 @@ from resolvekit.core.model.min_tier import (
 )
 
 type _GetEntity = Callable[[str | None, str], EntityRecord | None]
+# Omitted follows the resolver's PreferTypes, and None leaves ties unbroken.
+type TypePreference = str | Collection[str] | None | _Unset
+
 
 _PACKAGE_DIR = str(Path(__file__).parents[3]) + os.sep
 
 
 @dataclass(frozen=True, slots=True)
 class MatchPolicy:
-    """The caller's ``min_tier`` and ``prefer_types``, validated.
+    """The ``min_tier`` and type preference of one call, validated.
 
     Attributes:
         weakest: The weakest tier that still counts as a match, or None for any.
-        preferred: Entity types that break a tie between exact matches.
+        preferred: Entity types that break a tie between exact matches, each with
+            the pack whose candidates it applies to, or None for every pack.
     """
 
     weakest: MatchTier | None
-    preferred: frozenset[str]
+    preferred: frozenset[tuple[str | None, str]]
 
     def apply(
         self, result: ResolutionResult, *, get_entity: _GetEntity
@@ -90,6 +99,8 @@ class MatchPolicy:
         """Resolve to the only exact match of a preferred type, if there is one."""
         if ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in result.reasons:
             return result  # A second preferred match may not have been found.
+        if ReasonCode.MATCHER_CONFLICT in result.reasons:
+            return result  # An entity type does not show which answer is right.
         exact = result._explicit_candidates or (
             *filter(_is_exact, result.candidates),
             *result._unlisted_exact,
@@ -97,7 +108,7 @@ class MatchPolicy:
         winners = [
             c
             for c in (_described(c, get_entity) for c in exact)
-            if self._is_preferred(c.entity_type)
+            if self._is_preferred(c.pack_id or result.pack_id, c.entity_type)
         ]
         if len(winners) != 1:
             return result
@@ -130,24 +141,31 @@ class MatchPolicy:
     ) -> bool:
         """Whether a preferred type is a reason to answer *other* and not *over*."""
 
-        def preferred(match: ResolutionResult | CandidateSummary) -> bool:
+        def preferred(
+            match: ResolutionResult | CandidateSummary, pack_id: str | None
+        ) -> bool:
             if match.entity_id is None:
                 return False
-            entity = get_entity(match.pack_id, match.entity_id)
-            return entity is not None and self._is_preferred(entity.entity_type)
+            entity = get_entity(pack_id, match.entity_id)
+            return entity is not None and self._is_preferred(
+                pack_id, entity.entity_type
+            )
 
-        if not self.preferred or preferred(over):
+        if not self.preferred or preferred(over, over.pack_id):
             return False
         if other.is_resolved:
-            return preferred(other)
+            return preferred(other, other.pack_id)
         return over.is_resolved and any(
-            map(preferred, filter(_is_exact, other.candidates))
+            preferred(c, c.pack_id or other.pack_id)
+            for c in other.candidates
+            if _is_exact(c)
         )
 
-    def _is_preferred(self, entity_type: str | None) -> bool:
+    def _is_preferred(self, pack_id: str | None, entity_type: str | None) -> bool:
         return entity_type is not None and any(
             entity_type == kind or entity_type.startswith(f"{kind}.")
-            for kind in self.preferred
+            for scope, kind in self.preferred
+            if scope is None or scope == pack_id
         )
 
     # ------------------------------------------------------------------
@@ -161,7 +179,7 @@ class MatchPolicy:
     def _enforce_tier(self, result: ResolutionResult) -> ResolutionResult:
         """Drop every match below the tier, abstaining when the winner is one.
 
-        A dropped winner never hands over to a runner-up: what is left is
+        A runner-up never replaces a dropped winner. The remaining candidates are
         reported as ambiguous.
         """
         if result._explicit_candidates:
@@ -232,32 +250,43 @@ def _described(candidate: CandidateSummary, get_entity: _GetEntity) -> Candidate
 
 
 def match_policy_options(
-    min_tier: MinTier | None, prefer_types: str | Collection[str] | None
+    min_tier: MinTier | None,
+    prefer_types: TypePreference,
+    *,
+    default: Collection[tuple[str, str]] = (),
 ) -> dict[str, Any]:
     """Validate both arguments and return them as internal call options.
 
-    The mapping is empty when neither is set, so that an ordinary call is
+    The mapping is empty when no rule applies, so that an ordinary call is
     unchanged for subclasses that override an internal step.
+
+    Args:
+        min_tier: The weakest kind of match to accept.
+        prefer_types: The preference of this call.
+        default: The resolver's preference, as pairs of a pack and a type. It
+            applies when ``prefer_types`` is omitted.
 
     Raises:
         ValueError: If ``min_tier`` is not a known tier, or ``prefer_types`` is
             empty or holds an empty name.
         TypeError: If ``prefer_types`` is not a string or collection of strings.
     """
-    if min_tier is None and prefer_types is None:
+    preferred: frozenset[tuple[str | None, str]] = frozenset()
+    if isinstance(prefer_types, _Unset):
+        preferred = frozenset(default)
+    elif prefer_types is not None:
+        preferred = frozenset((None, kind) for kind in preferred_types(prefer_types))
+    if min_tier is None and not preferred:
         return {}
-    return {
-        "policy": MatchPolicy(
-            weakest_accepted(min_tier), _preferred_types(prefer_types)
-        )
-    }
+    weakest = weakest_accepted(min_tier)
+    return {"policy": MatchPolicy(weakest, preferred)}
 
 
 def warn_unknown_types(
-    kinds: frozenset[str],
+    kinds: Collection[str],
     *,
     available: frozenset[str],
-    argument: str = "prefer_types",
+    argument: str,
     allow_prefix: bool = True,
     catalogue: Callable[[], Mapping[str, str]] = dict,
 ) -> None:
@@ -293,20 +322,3 @@ def _closest_type(kind: str, available: frozenset[str]) -> str | None:
 def warn_caller(message: str) -> None:
     """Issue a ``UserWarning`` at the first caller outside this package."""
     warnings.warn(message, UserWarning, skip_file_prefixes=(_PACKAGE_DIR,))
-
-
-def _preferred_types(value: str | Collection[str] | None) -> frozenset[str]:
-    if value is None:
-        return frozenset()
-    names = [value] if isinstance(value, str) else value
-    if not isinstance(names, Collection) or not all(isinstance(n, str) for n in names):
-        raise TypeError(
-            "prefer_types must be an entity type or a collection of them, such as "
-            f"['org.development_finance_provider']; got {value!r}"
-        )
-    if not names or not all(name.strip() for name in names):
-        raise ValueError(
-            "prefer_types must name at least one entity type; "
-            "pass None to leave ties unbroken"
-        )
-    return frozenset(names)

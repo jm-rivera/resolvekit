@@ -1,10 +1,12 @@
-"""Parse engine: orchestrates detect → link → arbitrate → assemble.
+"""Parse engine: find mentions, link them, settle overlaps, build entities.
 
-``parse_one`` and ``parse_documents`` are the internal entry points called
-by the public ``Resolver.parse()`` and ``Resolver.parse_bulk()`` methods.
+``parse_documents`` serves ``Resolver.parse()`` and ``Resolver.parse_bulk()``. It
+takes each document through ``detect``, ``link_documents`` and ``_assemble``. An
+evaluation calls the first two for all its cases at once, so that their questions to
+custom matchers share batches.
 
-Cost model (``parse_one``)
---------------------------
+Cost model
+----------
 Per document: ``O(spans x packs x passes x pipeline)``; each span is a
 full ``PipelineRunner._run`` call.
 
@@ -14,137 +16,239 @@ When ``to=`` is set, the pivot hydrates unique resolved identities by pack.
 
 Use one Resolver per worker thread.
 
-No quadratic cost in overlap/arbitration (greedy sweep is ``O(m log m)``).
+Overlap arbitration is a greedy sweep, ``O(m log m)``.
 """
 
 from __future__ import annotations
 
 import math
 import time
+import warnings
 from bisect import bisect_left, bisect_right
-from collections.abc import Callable, Sequence
-from functools import partial
+from collections.abc import Sequence
+from dataclasses import dataclass, field, replace
+from functools import cached_property
+from itertools import repeat
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Collection, Iterable, Iterator
 
+    from resolvekit.core.model.matcher_answers import MentionScope, RowAnswers
     from resolvekit.core.model.query import ResolutionContext
-    from resolvekit.core.model.result import ReasonCode
+    from resolvekit.core.model.result import ReasonCode, ResolutionResult
     from resolvekit.core.parse.automaton import _RawHit
     from resolvekit.core.parse.detect import _LinkedSpan
-    from resolvekit.core.parse.link import ParseBackend
+    from resolvekit.core.parse.link import MentionMatchers, ParseBackend
     from resolvekit.core.parse.result import DroppedSpan, ParsedEntity
     from resolvekit.core.registry import ParsePolicy
 
+_PACKAGE = str(Path(__file__).parents[2])
 
-def parse_one(
-    raw: str,
+
+@dataclass(frozen=True)
+class ParseScope:
+    """What a document may mention. The documents of one call share it.
+
+    Attributes:
+        packs: The packs to detect over, in order.
+        context: The caller's hints and filters.
+        confidence_threshold: The caller's minimum confidence, or None for the
+            threshold of each pack.
+    """
+
+    packs: list[str]
+    context: ResolutionContext | None
+    confidence_threshold: float | None
+
+    @cached_property
+    def for_matchers(self) -> MentionScope:
+        from resolvekit.core.model.matcher_answers import MentionScope
+        from resolvekit.core.model.query import ResolutionContext
+
+        return MentionScope(frozenset(self.packs), self.context or ResolutionContext())
+
+
+@dataclass(frozen=True, slots=True)
+class ParseCall:
+    """What the documents of one call share.
+
+    Attributes:
+        backend: The resolver, as a ``ParseBackend``.
+        matchers: The resolver's custom matchers, if any.
+        include_nil: Whether an unlinked mention is reported as an entity.
+        correct_spelling: Whether misspelt names are linked too.
+        deadline: Monotonic time at which the call runs out of time.
+        failures: Collects the failures of each pack.
+        contexts: Prepared contexts, shared by mentions with the same scope.
+    """
+
+    backend: ParseBackend
+    matchers: MentionMatchers | None = None
+    include_nil: bool = False
+    correct_spelling: bool = False
+    deadline: float | None = None
+    failures: list[tuple[str, tuple[ReasonCode, ...]]] = field(default_factory=list)
+    contexts: dict = field(default_factory=dict)
+
+    def expired(self, pack_id: str = "parse") -> bool:
+        """Check between units of work, keeping completed results intact."""
+        if self.deadline is None or time.monotonic() < self.deadline:
+            return False
+        self.timed_out(pack_id)
+        return True
+
+    def timed_out(self, pack_id: str = "parse") -> None:
+        from resolvekit.core.model.result import ReasonCode
+
+        self.failures.append((pack_id, (ReasonCode.TIMEOUT,)))
+
+
+@dataclass(slots=True)
+class _Mention:
+    """A detected name that passed the gates.
+
+    Attributes:
+        hit: The detected name.
+        context: The filters that detection gave it.
+        scope: The scope of its document.
+        outcome: What the document reports. It is a failed lookup until the
+            mention is matched.
+        corrected_to: The entities that a misspelt or unaccented name stands for,
+            or None for a stored name. A link to any other entity is not reported.
+        answers: The last answers of the custom matchers.
+        result: The decision before the caller's ``confidence_threshold``.
+    """
+
+    hit: _RawHit
+    context: ResolutionContext
+    scope: ParseScope
+    outcome: _LinkedSpan | DroppedSpan
+    corrected_to: Collection[str] | None = None
+    answers: RowAnswers | None = None
+    result: ResolutionResult | None = None
+
+
+@dataclass(slots=True)
+class Document:
+    """One text on its way through the engine.
+
+    Attributes:
+        raw: The text.
+        scope: What it may mention.
+        row_idx: Its position in a column, or None for a single text.
+        spans: What was detected, in detection order.
+        exact_hits: Every stored name found, if misspelt names are wanted too.
+        unaccented: The names typed without their accents that each pack found,
+            with the types of their owners. They may overlap.
+    """
+
+    raw: str
+    scope: ParseScope
+    row_idx: int | None = None
+    spans: list[_Mention | DroppedSpan] = field(default_factory=list)
+    exact_hits: list[_RawHit] = field(default_factory=list)
+    unaccented: dict[str, list[tuple[_RawHit, frozenset[str]]]] = field(
+        default_factory=dict
+    )
+
+    @property
+    def mentions(self) -> list[_Mention]:
+        return [span for span in self.spans if isinstance(span, _Mention)]
+
+    @property
+    def linked(self) -> list[_LinkedSpan]:
+        from resolvekit.core.parse.detect import _LinkedSpan
+
+        return [
+            mention.outcome
+            for mention in self.mentions
+            if isinstance(mention.outcome, _LinkedSpan)
+        ]
+
+
+def parse_documents(
+    values: Sequence[str],
     *,
-    backend: ParseBackend,
-    domain: str | list[str] | None,
-    context: ResolutionContext | None,
-    confidence_threshold: float | None,
-    include_nil: bool,
-    correct_spelling: bool = False,
-    row_idx: int | None = None,
-    deadline: float | None = None,
-    failures: list[tuple[str, tuple[ReasonCode, ...]]] | None = None,
+    scope: ParseScope,
+    call: ParseCall,
+    tag_rows: bool,
 ) -> tuple[list[ParsedEntity], list[DroppedSpan]]:
-    """Detect, link, arbitrate, and assemble entities for one text.
+    """Parse one or more documents, tagging row indices only for a column.
 
-    Flow:
-    1. Route packs (pin via *domain* or default to all available).
-    2. For each routed pack, get or build its ``PackAutomaton`` (cached).
-    3. Call ``automaton.find(raw)`` → ``list[_RawHit]``.
-    4. Create a per-call ``ctx_cache`` for context interning.
-    5. ``link_span`` the hits that do not overlap (see ``_sweep``) →
-       ``_LinkedSpan | DroppedSpan``.
-    6. Split linked vs. dropped spans.
-       With ``correct_spelling``, add misspelt names found between the
-       exact mentions.
-    7. ``arbitrate_cross_pack`` over linked spans.
-    8. Assemble ``ParsedEntity`` objects.
-    9. Sort by ``start`` offset; return ``(entities, dropped)``.
-
-    Cost model: see module docstring.
+    Without matchers each document, and each pack in it, is finished before the next
+    one starts, so that a timeout leaves the earlier ones complete. With matchers
+    every document is read before they are asked, so that a text in many documents
+    is sent once.
 
     Args:
-        raw: Free-text input string.
-        backend: Resolver seam implementing ``ParseBackend``.
-        domain: Pack(s) to route to; ``None`` routes to all available.
-        context: Caller-supplied resolution hints (country, as_of, etc.).
-        confidence_threshold: Override minimum calibrated confidence.
-            ``None`` uses each pack's built-in threshold.
-        include_nil: When True, below-threshold detected spans are included
-            in ``entities`` with ``status=NO_MATCH``; when False they go
-            to ``dropped_spans``.
-        correct_spelling: Also link misspelt names of the types a pack lists in
-            ``ParsePolicy.spelling_types``, where no exact mention stands.
-        row_idx: Row index tag for ``parse_documents``; ``None`` for
-            single-text ``parse()`` calls.
+        values: Sequence of raw text values (one per row).
+        scope: What the documents may mention.
+        call: The resolver and the options of the call.
+        tag_rows: Preserve source positions for column input.
 
     Returns:
-        ``(entities, dropped_spans)`` tuple.  ``entities`` is sorted by
-        ``start`` offset; ``dropped_spans`` is in detection order.
+        ``(entities, dropped_spans)`` with all rows concatenated. The entities of
+        a row are sorted by start offset, and its dropped spans are in detection
+        order. Each entity carries its ``row_idx`` for identification.
+    """
+    documents: list[Document] = []
+    for index, raw in enumerate(values):
+        if call.expired():
+            break
+        document = detect(raw, scope, call, row_idx=index if tag_rows else None)
+        documents.append(document)
+        if call.matchers is None:
+            link_documents([document], call)
+    if call.matchers is not None:
+        link_documents(documents, call)
+
+    parsed = [_assemble(document) for document in documents]
+    _warn_lost(dropped for _, dropped in parsed)
+    return (
+        [entity for entities, _ in parsed for entity in entities],
+        [span for _, dropped in parsed for span in dropped],
+    )
+
+
+# ---------------------------------------------------------------------------
+# Detection
+# ---------------------------------------------------------------------------
+
+
+def detect(
+    raw: str, scope: ParseScope, call: ParseCall, *, row_idx: int | None = None
+) -> Document:
+    """Find the names in a text, and gate the stored ones that do not overlap.
+
+    The longest stored name at each offset comes first. ``_link_unaccented`` settles
+    the names typed without their accents against the stored ones. Without matchers
+    the names of each pack are linked at once.
     """
     from resolvekit.core.model.result import ReasonCode
     from resolvekit.core.parse.automaton import build_or_get_automaton, hide_nested
-    from resolvekit.core.parse.detect import arbitrate_cross_pack
-    from resolvekit.core.parse.link import link_span, names_an_entity
-    from resolvekit.core.parse.result import DroppedSpan, ParsedEntity
+    from resolvekit.core.parse.link import dropped_span
     from resolvekit.core.registry.parsing import parse_policy_for
 
-    if not raw or not raw.strip():
-        return [], []
-
-    # Step 1: route packs.
-    target_packs = _resolve_target_packs(domain, backend)
-
-    # Step 4: context intern cache (scoped to this call, not shared across rows).
-    ctx_cache: dict = {}
-
-    linked_spans: list[_LinkedSpan] = []
-    exact_hits: list[_RawHit] = []
-    dropped_spans: list[DroppedSpan] = []
-    entity_types_hint = context.entity_types if context else None
-
-    def link(
-        pack_id: str, policy: ParsePolicy, types: dict[str, str], hit: _RawHit
-    ) -> _LinkedSpan | DroppedSpan | None:
-        if _expired(deadline, failures, pack_id):
-            return None
-        return link_span(
-            hit,
-            backend=backend,
-            base_context=context,
-            confidence_threshold=confidence_threshold,
-            ctx_cache=ctx_cache,
-            include_nil=include_nil,
-            policy=policy,
-            deadline=deadline,
-            entity_types=frozenset(
-                types[eid] for eid in hit.entity_ids if eid in types
-            ),
-            failures=failures,
-        )
-
-    for pack_id in target_packs:
-        if _expired(deadline, failures, pack_id):
+    document = Document(raw or "", scope, row_idx)
+    if not document.raw.strip():
+        return document
+    backend = call.backend
+    entity_types_hint = scope.context.entity_types if scope.context else None
+    for pack_id in scope.packs:
+        if call.expired(pack_id):
             break
         try:
             store = backend.store_for(pack_id)
         except (ValueError, AttributeError):
-            if failures is not None:
-                failures.append((pack_id, (ReasonCode.STORE_ERROR,)))
+            call.failures.append((pack_id, (ReasonCode.STORE_ERROR,)))
             continue
 
         policy = parse_policy_for(backend, pack_id)
-        version = backend.data_version_summary() or ""
         small_prefixes = (
             policy.index_prefixes(entity_types_hint) if policy.index_prefixes else None
         )
-
         if small_prefixes is not None and not small_prefixes:
             # Stores treat falsey filters as unrestricted.
             continue
@@ -154,30 +258,32 @@ def parse_one(
             pack_id=pack_id,
             small_or_full="small" if small_prefixes is not None else "full",
             small_prefixes=small_prefixes,
-            data_version_summary=version,
+            data_version_summary=backend.data_version_summary() or "",
         )
-        if _expired(deadline, failures, pack_id):
+        if call.expired(pack_id):
             break
         hits = automaton.find(raw, overlapping=True)
         if not hits:
             continue
-        if correct_spelling:
-            exact_hits.extend(hit for hit in hits if not hit.folded)
+        if call.correct_spelling:
+            document.exact_hits.extend(hit for hit in hits if not hit.folded)
         # A document can repeat the same surface thousands of times. Read
         # only the type column, once per distinct ID in this pack.
-        try:
-            types = store.entity_types_by_id(
-                {eid for hit in hits for eid in hit.entity_ids}
-            )
-        except OSError:
-            if failures is not None:
-                failures.append((pack_id, (ReasonCode.STORE_ERROR,)))
+        types = None
+        if not call.expired(pack_id):
+            try:
+                types = store.entity_types_by_id(
+                    {eid for hit in hits for eid in hit.entity_ids}
+                )
+            except OSError:
+                call.failures.append((pack_id, (ReasonCode.STORE_ERROR,)))
+        if types is None:
+            document.spans += [
+                dropped_span(hit, "lookup_failed") for hit in _stored_names(hits)
+            ]
             continue
         if entity_types_hint:
-            allowed = set(entity_types_hint)
-            if policy.compatible_types:
-                for kind in entity_types_hint:
-                    allowed.update(policy.compatible_types(kind))
+            allowed = _with_compatible(entity_types_hint, policy)
             types = {eid: kind for eid, kind in types.items() if kind in allowed}
             eligible = []
             excluded = []
@@ -192,110 +298,291 @@ def parse_one(
                 else:
                     excluded.append(hit)
             hits = hide_nested(eligible, excluded)
-        for outcome in _sweep(hits, partial(link, pack_id, policy, types)):
-            if isinstance(outcome, DroppedSpan):
-                dropped_spans.append(outcome)
-            else:
-                linked_spans.append(outcome)
 
-    if correct_spelling:
-        corrected, unconfirmed = _link_misspelt(
-            raw,
-            taken={(span.start, span.end) for span in linked_spans}
-            | {(hit.start, hit.end) for hit in exact_hits if names_an_entity(hit)},
-            target_packs=target_packs,
-            backend=backend,
-            context=context,
-            confidence_threshold=confidence_threshold,
-            ctx_cache=ctx_cache,
-            deadline=deadline,
-            failures=failures,
-        )
-        linked_spans.extend(corrected)
-        dropped_spans.extend(unconfirmed)
+        def kinds(hit: _RawHit, types: dict[str, str] = types) -> frozenset[str]:
+            return frozenset(types[eid] for eid in hit.entity_ids if eid in types)
 
-    # Step 7: cross-pack arbitration.
-    arbitrated = arbitrate_cross_pack(linked_spans)
-
-    # Step 8: assemble ParsedEntity objects.
-    entities: list[ParsedEntity] = []
-    for span in arbitrated:
-        entities.append(
-            ParsedEntity(
-                surface=span.surface,
-                start=span.start,
-                end=span.end,
-                entity_id=span.entity_id,
-                entity_type=span.entity_type,
-                pack_id=span.pack_id,
-                status=span.status,
-                confidence=span.confidence,
-                resolution=span.result,
-                row_idx=row_idx,
-                output=None,  # output pivot applied by caller if needed
-                is_spelling_correction=span.is_spelling_correction,
-            )
-        )
-
-    # Step 9: sort by start offset.
-    entities.sort(key=lambda e: e.start)
-
-    return entities, dropped_spans
+        for hit in _stored_names(hits):
+            document.spans.append(_gate(document, hit, policy, kinds(hit), call))
+        document.unaccented[pack_id] = [(h, kinds(h)) for h in hits if h.folded]
+        if call.matchers is None:
+            _link_found([document], call)
+    return document
 
 
-def _sweep(
-    hits: list[_RawHit],
-    link: Callable[[_RawHit], _LinkedSpan | DroppedSpan | None],
-) -> list[_LinkedSpan | DroppedSpan]:
-    """Link the hits of one pack that do not overlap, in text order.
-
-    Stored names are settled first, longest first at each offset. A name typed
-    without its accents then replaces the stored names that are only a part of
-    it. If that longer name is not confirmed, the stored names stay.
-
-    Args:
-        hits: Overlapping hits in text order, longest first at each offset.
-        link: Links one hit. Returns None once the deadline has passed.
-    """
-    from resolvekit.core.parse.detect import _LinkedSpan
-
-    settled: list[tuple[_RawHit, _LinkedSpan | DroppedSpan]] = []
+def _stored_names(hits: Iterable[_RawHit]) -> Iterator[_RawHit]:
+    """Yield the stored names that do not overlap, longest first at each offset."""
     end = 0
     for hit in hits:
-        if hit.folded or hit.start < end:
-            continue
-        outcome = link(hit)
-        if outcome is None:
-            return [outcome for _, outcome in settled]
-        settled.append((hit, outcome))
-        end = hit.end
-
-    starts = [hit.start for hit, _ in settled]
-    ends = [hit.end for hit, _ in settled]
-    replaced: set[int] = set()
-    unaccented: list[_LinkedSpan | DroppedSpan] = []
-    end = 0
-    for hit in hits:
-        if not hit.folded or hit.start < end:
-            continue
-        overlaps = range(bisect_right(ends, hit.start), bisect_left(starts, hit.end))
-        if any(_keeps_its_place(*settled[i], hit) for i in overlaps):
-            continue
-        outcome = link(hit)
-        if outcome is None:
-            break
-        unaccented.append(outcome)
-        if isinstance(outcome, _LinkedSpan):
-            replaced.update(overlaps)
+        if not hit.folded and hit.start >= end:
+            yield hit
             end = hit.end
 
-    kept = [outcome for i, (_, outcome) in enumerate(settled) if i not in replaced]
-    return sorted(kept + unaccented, key=lambda outcome: outcome.start)
+
+def _find_misspelt(document: Document, pack_id: str, call: ParseCall) -> list[_Mention]:
+    """Find and gate misspelt names of one pack between the exact mentions.
+
+    ``resolve()`` judges each one again, under the caller's context and
+    threshold. A correction stands only when it leads to the same entity.
+    """
+    from resolvekit.core.model.result import ReasonCode
+    from resolvekit.core.parse.automaton import _RawHit
+    from resolvekit.core.parse.link import names_an_entity
+    from resolvekit.core.parse.spelling import build_or_get_index
+    from resolvekit.core.registry.parsing import parse_policy_for
+
+    backend, context = call.backend, document.scope.context
+    policy = parse_policy_for(backend, pack_id)
+    types = policy.spelling_types
+    if types and context is not None and context.entity_types:
+        types &= _with_compatible(context.entity_types, policy)
+    if not types or not document.raw.strip() or call.expired(pack_id):
+        return []
+    try:
+        index = build_or_get_index(
+            store=backend.store_for(pack_id),
+            profile=policy.profile,
+            pack_id=pack_id,
+            entity_types=types,
+            rival_types=policy.spelling_rivals,
+            data_version_summary=backend.data_version_summary() or "",
+        )
+    except (ValueError, AttributeError, OSError):
+        call.failures.append((pack_id, (ReasonCode.STORE_ERROR,)))
+        return []
+    taken = {(span.start, span.end) for span in document.linked}
+    taken |= {
+        (hit.start, hit.end) for hit in document.exact_hits if names_an_entity(hit)
+    }
+    found = []
+    for item in index.find(document.raw, taken=taken):
+        hit = _RawHit(
+            start=item.start,
+            end=item.end,
+            surface=item.surface,
+            entity_ids=[item.entity_id],
+            pack_id=pack_id,
+        )
+        found.append(
+            _gate(document, hit, policy, types, call, corrected_to=hit.entity_ids)
+        )
+    document.spans += found
+    return [span for span in found if isinstance(span, _Mention)]
 
 
-def _keeps_its_place(
-    stored: _RawHit, outcome: _LinkedSpan | DroppedSpan, unaccented: _RawHit
-) -> bool:
+def _gate(
+    document: Document,
+    hit: _RawHit,
+    policy: ParsePolicy,
+    entity_types: frozenset[str],
+    call: ParseCall,
+    *,
+    corrected_to: Collection[str] | None = None,
+) -> _Mention | DroppedSpan:
+    """Return a hit as a mention of its document, unless a gate rejects it."""
+    from resolvekit.core.parse.link import dropped_span, gate_span
+    from resolvekit.core.parse.result import DroppedSpan
+
+    gated = gate_span(
+        hit,
+        backend=call.backend,
+        base_context=document.scope.context,
+        ctx_cache=call.contexts,
+        policy=policy,
+        entity_types=entity_types,
+    )
+    if isinstance(gated, DroppedSpan):
+        return gated
+    return _Mention(
+        hit,
+        gated,
+        document.scope,
+        dropped_span(hit, "lookup_failed"),
+        corrected_to,
+    )
+
+
+def _with_compatible(
+    entity_types: Collection[str], policy: ParsePolicy
+) -> frozenset[str]:
+    if not policy.compatible_types:
+        return frozenset(entity_types)
+    return frozenset(entity_types).union(*map(policy.compatible_types, entity_types))
+
+
+# ---------------------------------------------------------------------------
+# Linking
+# ---------------------------------------------------------------------------
+
+
+def link_documents(documents: Sequence[Document], call: ParseCall) -> None:
+    """Link the mentions of all documents, one step after the other.
+
+    Inexact matchers come last, so that they are asked once every document has the
+    links it can have without them.
+    """
+    if call.matchers is not None:
+        _link_found(documents, call)
+    if call.correct_spelling:
+        for pack_id in dict.fromkeys(p for doc in documents for p in doc.scope.packs):
+            _link(
+                [
+                    mention
+                    for doc in documents
+                    if pack_id in doc.scope.packs
+                    for mention in _find_misspelt(doc, pack_id, call)
+                ],
+                call,
+            )
+    if call.matchers is not None:
+        _suggest([m for doc in documents for m in _open_mentions(doc)], call)
+
+
+def _link_found(documents: Sequence[Document], call: ParseCall) -> None:
+    """Link the detected names that have not been looked up yet."""
+    _link([m for doc in documents for m in doc.mentions if m.result is None], call)
+    _link_unaccented(documents, call)
+    for document in documents:
+        document.unaccented.clear()
+
+
+def _link(mentions: list[_Mention], call: ParseCall) -> None:
+    """Match each mention, and combine the match with any exact answers."""
+    try:
+        for mention, answers in zip(
+            mentions, _ask(mentions, call, exact=True), strict=True
+        ):
+            if call.expired(mention.hit.pack_id):
+                return
+            text, context = mention.hit.surface, mention.context
+            result = (
+                call.backend._resolve_one(text, context=context, deadline=call.deadline)
+                if call.matchers is None
+                else call.matchers.match(text, context=context)
+            )
+            _decide(mention, result, call)
+            _combine(mention, answers, call)
+    except TimeoutError:
+        call.timed_out()
+
+
+@dataclass(slots=True)
+class _Unaccented:
+    """The names that one pack found without their accents in one document.
+
+    Attributes:
+        document: The document.
+        stored: Its spans for the stored names of the pack, in text order.
+        waiting: The names still to be tried, with the types of their owners, in
+            text order, longest first at each offset.
+        tried: The names tried, as mentions or as gated spans.
+        confirmed: The tried mentions that led to an owner, in text order.
+    """
+
+    document: Document
+    stored: list[_Mention | DroppedSpan]
+    waiting: list[tuple[_RawHit, frozenset[str]]]
+    tried: list[_Mention | DroppedSpan] = field(default_factory=list)
+    confirmed: list[_Mention] = field(default_factory=list)
+
+
+def _link_unaccented(documents: Sequence[Document], call: ParseCall) -> None:
+    """Link the names typed without their accents, once the stored names are settled.
+
+    A confirmed one replaces the stored names that are only a part of it, and rules
+    out every later one that overlaps it. The stored names stay when it is not
+    confirmed. Each round tries the names that no waiting name before them overlaps,
+    so the order of the text decides, and the matchers get every text of a round
+    together.
+    """
+    from resolvekit.core.parse.result import DroppedSpan
+
+    groups = []
+    for document in documents:
+        for pack_id, found in document.unaccented.items():
+            stored = [s for s in document.spans if _place(s).pack_id == pack_id]
+            waiting = [
+                (hit, kinds)
+                for hit, kinds in found
+                if not any(
+                    _keeps_its_place(stored[i], hit) for i in _overlapping(stored, hit)
+                )
+            ]
+            if waiting:
+                groups.append(_Unaccented(document, stored, waiting))
+
+    while any(group.waiting for group in groups) and not call.expired():
+        turns = [(group, _take_turn(group, call)) for group in groups]
+        _link([mention for _, mentions in turns for mention in mentions], call)
+        for group, mentions in turns:
+            group.confirmed += [
+                m for m in mentions if not isinstance(m.outcome, DroppedSpan)
+            ]
+            group.confirmed.sort(key=lambda mention: mention.hit.start)
+            group.waiting = [
+                name
+                for name in group.waiting
+                if not _overlapping(group.confirmed, name[0])
+            ]
+
+    for group in groups:
+        replaced = {
+            id(group.stored[i])
+            for mention in group.confirmed
+            for i in _overlapping(group.stored, mention.hit)
+        }
+        kept = [span for span in group.document.spans if id(span) not in replaced]
+        # Matchers are not asked again about a name that was not confirmed.
+        spans = kept + [
+            span.outcome
+            if isinstance(span, _Mention) and isinstance(span.outcome, DroppedSpan)
+            else span
+            for span in group.tried
+        ]
+        packs = group.document.scope.packs
+        spans.sort(key=lambda s: (packs.index(_place(s).pack_id), _place(s).start))
+        group.document.spans = spans
+
+
+def _take_turn(group: _Unaccented, call: ParseCall) -> list[_Mention]:
+    """Gate the waiting names that no waiting name before them overlaps."""
+    from resolvekit.core.registry.parsing import parse_policy_for
+
+    turn: list[_Mention] = []
+    waiting = []
+    reach = 0
+    for hit, kinds in group.waiting:
+        if hit.start < reach:
+            waiting.append((hit, kinds))
+        else:
+            policy = parse_policy_for(call.backend, hit.pack_id)
+            gated = _gate(
+                group.document, hit, policy, kinds, call, corrected_to=hit.entity_ids
+            )
+            group.tried.append(gated)
+            if isinstance(gated, _Mention):
+                turn.append(gated)
+        reach = max(reach, hit.end)
+    group.waiting = waiting
+    return turn
+
+
+def _place(span: _Mention | DroppedSpan) -> _RawHit | DroppedSpan:
+    return span.hit if isinstance(span, _Mention) else span
+
+
+def _overlapping(spans: Sequence[_Mention | DroppedSpan], hit: _RawHit) -> range:
+    """Return the positions of the spans that overlap *hit*.
+
+    *spans* are in text order and do not overlap each other.
+    """
+    return range(
+        bisect_right(spans, hit.start, key=lambda span: _place(span).end),
+        bisect_left(spans, hit.end, key=lambda span: _place(span).start),
+    )
+
+
+def _keeps_its_place(stored: _Mention | DroppedSpan, unaccented: _RawHit) -> bool:
     """Whether a stored name stands against an unaccented one that overlaps it.
 
     A stored name that was dropped or found no match still claims the words
@@ -304,127 +591,300 @@ def _keeps_its_place(
     from resolvekit.core.model.result import ResolutionStatus
     from resolvekit.core.parse.detect import _LinkedSpan, stored_name_wins
 
-    if stored.start <= unaccented.start and unaccented.end <= stored.end:
+    place = _place(stored)
+    if place.start <= unaccented.start and unaccented.end <= place.end:
         return True
+    outcome = stored.outcome if isinstance(stored, _Mention) else stored
     return (
         isinstance(outcome, _LinkedSpan)
         and outcome.status is not ResolutionStatus.NO_MATCH
-        and stored_name_wins(stored, unaccented)
+        and stored_name_wins(outcome, unaccented)
     )
 
 
-def _link_misspelt(
-    raw: str,
-    *,
-    taken: Iterable[tuple[int, int]],
-    target_packs: list[str],
-    backend: ParseBackend,
-    context: ResolutionContext | None,
-    confidence_threshold: float | None,
-    ctx_cache: dict,
-    deadline: float | None,
-    failures: list[tuple[str, tuple[ReasonCode, ...]]] | None,
-) -> tuple[list[_LinkedSpan], list[DroppedSpan]]:
-    """Find and link misspelt names between the exact mentions in *taken*.
+def _suggest(mentions: list[_Mention], call: ParseCall) -> None:
+    """Combine what the open mentions have with the answers of inexact matchers."""
+    from resolvekit.core.parse.link import dropped_span
 
-    ``resolve()`` judges each one again, under the caller's context and
-    threshold. A correction stands only when it leads to the same entity.
+    done = 0
+    try:
+        for mention, answers in zip(
+            mentions, _ask(mentions, call, exact=False), strict=True
+        ):
+            # An empty reply that came too late is a timeout too.
+            if call.expired(mention.hit.pack_id):
+                break
+            # Ignore suggestions below the caller's threshold.
+            floor = mention.scope.confidence_threshold or 0.0
+            kept = tuple(a for a in answers.answers if (a.match.score or 0.0) >= floor)
+            if kept or answers.failed is not None:
+                _combine(mention, replace(answers, answers=kept), call, keep_link=True)
+            done += 1
+    except TimeoutError:
+        call.timed_out()
+    # Time ran out for the rest. Their links stand, and a mention without one is
+    # undecided.
+    for mention in mentions[done:]:
+        if not _is_settled(mention):
+            mention.outcome = dropped_span(mention.hit, "lookup_failed")
+
+
+def _ask(
+    mentions: list[_Mention], call: ParseCall, *, exact: bool
+) -> Iterator[RowAnswers]:
+    """Yield the matchers' answers for each mention, or no answers without matchers.
+
+    Raises:
+        TimeoutError: If a matcher has to be called after the deadline.
+    """
+    from resolvekit.core.model.matcher_answers import RowAnswers
+
+    if call.matchers is None:
+        yield from repeat(RowAnswers(), len(mentions))
+        return
+    questions = [(m.hit.surface, m.scope.for_matchers) for m in mentions]
+    replies = call.matchers.ask(questions, exact=exact)
+    for mention, answers in zip(mentions, replies, strict=True):
+        mention.answers = answers
+        yield answers
+
+
+def _combine(
+    mention: _Mention,
+    answers: RowAnswers,
+    call: ParseCall,
+    *,
+    keep_link: bool = False,
+) -> None:
+    """Combine the answers for a mention with the match that it already has.
+
+    Raises:
+        TimeoutError: If time runs out and *keep_link* is set. Otherwise the
+            mention becomes a failed lookup.
     """
     from resolvekit.core.model.result import ReasonCode
-    from resolvekit.core.parse.automaton import _RawHit
-    from resolvekit.core.parse.link import link_span
+
+    built = mention.result
+    if (
+        call.matchers is None
+        or answers.decide_nothing
+        or built is None
+        or _failed(built)
+    ):
+        return
+    result = call.matchers.combine(
+        mention.hit.surface, context=mention.context, answers=answers, built=built
+    )
+    failed = _failed(result)
+    if failed and keep_link and ReasonCode.TIMEOUT in result.reasons:
+        raise TimeoutError
+    if (
+        not failed
+        and _is_left_out(mention)
+        and not _names_another(result, answers, built.entity_id)
+    ):
+        return
+    # The failures of the built-in match are recorded already.
+    _decide(mention, result, call, record=failed)
+
+
+def _decide(
+    mention: _Mention, result: ResolutionResult, call: ParseCall, *, record: bool = True
+) -> None:
+    """Set what the document reports for a mention, given its match."""
+    from resolvekit.core.parse.link import dropped_span, finish_span
     from resolvekit.core.parse.result import DroppedSpan
-    from resolvekit.core.parse.spelling import build_or_get_index
-    from resolvekit.core.registry.parsing import parse_policy_for
 
-    occupied = set(taken)
-    linked: list[_LinkedSpan] = []
-    dropped: list[DroppedSpan] = []
-    for pack_id in target_packs:
-        policy = parse_policy_for(backend, pack_id)
-        types = policy.spelling_types
-        if types and context is not None and context.entity_types:
-            wanted = set(context.entity_types)
-            if policy.compatible_types:
-                for kind in context.entity_types:
-                    wanted.update(policy.compatible_types(kind))
-            types &= wanted
-        if not types:
-            continue
-        if _expired(deadline, failures, pack_id):
-            break
-        try:
-            index = build_or_get_index(
-                store=backend.store_for(pack_id),
-                profile=policy.profile,
-                pack_id=pack_id,
-                entity_types=types,
-                rival_types=policy.spelling_rivals,
-                data_version_summary=backend.data_version_summary() or "",
+    outcome = finish_span(
+        mention.hit,
+        result,
+        backend=call.backend,
+        confidence_threshold=mention.scope.confidence_threshold,
+        include_nil=call.include_nil and mention.corrected_to is None,
+        failures=call.failures if record else None,
+    )
+    if mention.corrected_to is not None and not isinstance(outcome, DroppedSpan):
+        reason = _unconfirmed(mention, outcome, call)
+        outcome = (
+            outcome._replace(is_spelling_correction=True)
+            if reason is None
+            else dropped_span(mention.hit, reason)
+        )
+    mention.result, mention.outcome = result, outcome
+
+
+def _unconfirmed(mention: _Mention, link: _LinkedSpan, call: ParseCall) -> str | None:
+    """Return why the link of a corrected name is dropped, or None if it stands.
+
+    It has to lead to an entity that the name was found for. An unaccented name can
+    also be ambiguous, if one of its owners is a candidate that reaches the caller's
+    threshold.
+    """
+    from resolvekit.core.linking.record_links import follow_successors
+
+    owners = set(mention.corrected_to or ())
+    if mention.hit.folded:
+        store = call.backend.store_for(mention.hit.pack_id)
+        owners |= {
+            *follow_successors(
+                mention.hit.entity_ids, store=store, as_of=mention.context.as_of
             )
-        except (ValueError, AttributeError, OSError):
-            if failures is not None:
-                failures.append((pack_id, (ReasonCode.STORE_ERROR,)))
+        }
+    if link.entity_id is not None:
+        return None if link.entity_id in owners else "spelling_unconfirmed"
+    scores = [
+        candidate.confidence or 0.0
+        for candidate in link.result.candidates
+        if mention.hit.folded and candidate.entity_id in owners
+    ]
+    if not scores:
+        return "spelling_unconfirmed"
+    if max(scores) < (mention.scope.confidence_threshold or 0.0):
+        return "below_threshold"
+    return None
+
+
+def _open_mentions(document: Document) -> list[_Mention]:
+    """Return the mentions that a suggestion can still link.
+
+    A mention is closed when it is linked, when it is ambiguous between entities
+    that share its name, when an exact matcher answered, or when its lookup
+    failed. It is also closed when another link or ambiguity overlaps it, since a
+    suggestion loses to both. A corrected spelling stays open after its link,
+    because the text as typed is not a stored name. Every mention is closed when
+    the caller's threshold is above the score of any suggestion.
+    """
+    from resolvekit.core.engine.settle import MAX_SUGGESTION_SCORE
+
+    if (document.scope.confidence_threshold or 0.0) > MAX_SUGGESTION_SCORE:
+        return []
+    mentions = document.mentions
+    settled = [mention for mention in mentions if _is_settled(mention)]
+    starts = sorted(mention.hit.start for mention in settled)
+    ends = sorted(mention.hit.end for mention in settled)
+    still_open = []
+    for mention in mentions:
+        result, exact = mention.result, mention.answers
+        if result is None or _failed(result) or exact is None or exact.answers:
             continue
-        for found in index.find(raw, taken=occupied):
-            if _expired(deadline, failures, pack_id):
-                break
-            outcome = link_span(
-                _RawHit(
-                    start=found.start,
-                    end=found.end,
-                    surface=found.surface,
-                    entity_ids=[found.entity_id],
-                    pack_id=pack_id,
-                ),
-                backend=backend,
-                base_context=context,
-                confidence_threshold=confidence_threshold,
-                ctx_cache=ctx_cache,
-                include_nil=False,
-                policy=policy,
-                deadline=deadline,
-                entity_types=types,
-                failures=failures,
-            )
-            if isinstance(outcome, DroppedSpan):
-                dropped.append(outcome)
-            elif outcome.entity_id == found.entity_id:
-                linked.append(outcome._replace(is_spelling_correction=True))
-                occupied.add((found.start, found.end))
-            else:
-                dropped.append(
-                    DroppedSpan(
-                        surface=found.surface,
-                        start=found.start,
-                        end=found.end,
-                        pack_id=pack_id,
-                        reason="spelling_unconfirmed",
-                    )
-                )
-    return linked, dropped
+        is_settled = _is_settled(mention)
+        if (
+            is_settled
+            and mention.corrected_to is None
+            and not (result.is_ambiguous and not _shares_name(mention.hit, result))
+        ):
+            continue
+        overlapping = bisect_left(starts, mention.hit.end) - bisect_right(
+            ends, mention.hit.start
+        )
+        if overlapping == is_settled:  # Only the mention itself, or none.
+            still_open.append(mention)
+    return still_open
 
 
-def _expired(
-    deadline: float | None,
-    failures: list[tuple[str, tuple[ReasonCode, ...]]] | None,
-    pack: str,
+def _failed(result: ResolutionResult) -> bool:
+    from resolvekit.core.model.result import ResolutionStatus
+
+    return result.status is ResolutionStatus.ERROR
+
+
+def _is_settled(mention: _Mention) -> bool:
+    """Whether a mention is linked or ambiguous, reported or not."""
+    from resolvekit.core.model.result import ResolutionStatus
+    from resolvekit.core.parse.result import DroppedSpan
+
+    if isinstance(mention.outcome, DroppedSpan):
+        return _is_left_out(mention)
+    return mention.outcome.status is not ResolutionStatus.NO_MATCH
+
+
+def _is_left_out(mention: _Mention) -> bool:
+    """Whether a mention is linked to a continent, which is not reported."""
+    from resolvekit.core.parse.result import DroppedSpan
+
+    outcome = mention.outcome
+    return isinstance(outcome, DroppedSpan) and outcome.reason == "continent_excluded"
+
+
+def _names_another(
+    result: ResolutionResult, answers: RowAnswers, entity_id: str | None
 ) -> bool:
-    """Check between units of work, keeping completed results intact."""
-    if deadline is None or time.monotonic() < deadline:
-        return False
-    if failures is not None:
-        from resolvekit.core.model.result import ReasonCode
+    """Whether the matchers add an entity other than *entity_id* to the result."""
+    matchers = {answer.matcher for answer in answers.answers}
+    return any(
+        candidate.entity_id != entity_id
+        for candidate in result.candidates
+        if candidate.top_evidence and candidate.top_evidence[0].source_name in matchers
+    )
 
-        failures.append((pack, (ReasonCode.TIMEOUT,)))
-    return True
+
+def _shares_name(hit: _RawHit, result: ResolutionResult) -> bool:
+    """Whether an ambiguous result lists several owners of the detected name."""
+    listed = {
+        candidate.entity_id
+        for candidate in (*result.candidates, *result._unlisted_exact)
+    }
+    return len(listed.intersection(hit.entity_ids)) > 1
+
+
+# ---------------------------------------------------------------------------
+# Output
+# ---------------------------------------------------------------------------
+
+
+def _assemble(document: Document) -> tuple[list[ParsedEntity], list[DroppedSpan]]:
+    """Settle overlaps between packs, and build what the document reports."""
+    from resolvekit.core.parse.detect import arbitrate_cross_pack
+    from resolvekit.core.parse.result import DroppedSpan, ParsedEntity
+
+    entities = [
+        ParsedEntity(
+            surface=span.surface,
+            start=span.start,
+            end=span.end,
+            entity_id=span.entity_id,
+            entity_type=span.entity_type,
+            pack_id=span.pack_id,
+            status=span.status,
+            confidence=span.confidence,
+            resolution=span.result,
+            row_idx=document.row_idx,
+            output=None,  # output pivot applied by caller if needed
+            is_spelling_correction=span.is_spelling_correction,
+        )
+        for span in arbitrate_cross_pack(document.linked)
+    ]
+    outcomes = [
+        span if isinstance(span, DroppedSpan) else span.outcome
+        for span in document.spans
+    ]
+    return entities, [span for span in outcomes if isinstance(span, DroppedSpan)]
+
+
+def _warn_lost(documents: Iterable[list[DroppedSpan]]) -> None:
+    """Warn once with the number of mentions that a failed matcher took away."""
+    lost = sum(
+        len({(s.start, s.end) for s in dropped if s.reason == "matcher_failed"})
+        for dropped in documents
+    )
+    if lost:
+        warnings.warn(
+            f"{lost} mention(s) dropped because a custom matcher failed; "
+            "see dropped_spans and the log",
+            UserWarning,
+            skip_file_prefixes=(_PACKAGE,),
+        )
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
 
 
 def coerce_to_str_list(values: Any) -> list[str]:
     """Coerce a sequence of values to ``list[str]`` for ``parse_documents``.
 
-    None and NaN-like values become empty strings so the engine skips them
-    (empty/whitespace rows produce zero entities in ``parse_one``).
+    None and NaN-like values become empty strings, which hold no mentions.
 
     Args:
         values: Any iterable whose elements will be coerced to strings.
@@ -441,92 +901,16 @@ def coerce_to_str_list(values: Any) -> list[str]:
     return result
 
 
-def parse_documents(
-    values: Sequence[str],
-    *,
-    tag_rows: bool = True,
-    backend: ParseBackend,
-    domain: str | list[str] | None,
-    context: ResolutionContext | None,
-    confidence_threshold: float | None,
-    include_nil: bool,
-    correct_spelling: bool = False,
-    deadline: float | None = None,
-    failures: list[tuple[str, tuple[ReasonCode, ...]]] | None = None,
-) -> tuple[list[ParsedEntity], list[DroppedSpan]]:
-    """Parse one or more documents, tagging row indices only for a column.
-
-    Each row gets a fresh ``ctx_cache`` (context interning is scoped to one
-    document; it never crosses rows). Use one Resolver per worker thread.
-
-    Cost model: per row, ``O(spans x packs x passes x pipeline)``.  See
-    ``parse_one`` docstring for the full cost model including interning
-    savings and ``to=`` hydration cost.
-
-    Args:
-        values: Sequence of raw text values (one per row).
-        tag_rows: Preserve source positions for column input.
-        backend: Resolver seam implementing ``ParseBackend``.
-        domain: Pack(s) to route to; ``None`` routes to all available.
-        context: Caller-supplied resolution hints shared across all rows.
-        confidence_threshold: Override minimum calibrated confidence.
-        include_nil: Surface detected-but-below-threshold spans as NIL
-            entities (``status=NO_MATCH``) when True.
-        correct_spelling: Also link misspelt names (see ``parse_one``).
-
-    Returns:
-        ``(entities, dropped_spans)`` with all rows concatenated.
-        Each entity carries its ``row_idx`` for identification.
-    """
-    all_entities: list = []
-    all_dropped: list = []
-
-    for i, raw in enumerate(values):
-        if _expired(deadline, failures, "parse"):
-            break
-        entities, dropped = parse_one(
-            raw,
-            backend=backend,
-            domain=domain,
-            context=context,
-            confidence_threshold=confidence_threshold,
-            include_nil=include_nil,
-            correct_spelling=correct_spelling,
-            row_idx=i if tag_rows else None,
-            failures=failures,
-            deadline=deadline,
-        )
-        all_entities.extend(entities)
-        all_dropped.extend(dropped)
-
-    return all_entities, all_dropped
-
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
-def _resolve_target_packs(
-    domain: str | list[str] | None,
-    backend: ParseBackend,
-) -> list[str]:
+def target_packs(domain: str | list[str] | None, backend: ParseBackend) -> list[str]:
     """Return the ordered list of pack IDs to detect over.
 
     When *domain* is None, defaults to all available packs (sorted for
-    determinism).  A single string or list is intersected with available
-    packs so callers can pass unknown domains without errors (silently
-    skipped — e.g. requesting "org" on a geo-only resolver).
+    determinism).  A single string or list is intersected with the available
+    packs, keeping the caller's order and naming each pack once. Unknown domains are skipped without an
+    error, such as ``"org"`` on a geo-only resolver.
     """
     available = backend.available_packs
     if domain is None:
         return sorted(available)
     requested = [domain] if isinstance(domain, str) else list(domain)
-    # Preserve caller-supplied order; skip unknown packs silently.
-    return [p for p in requested if p in available]
-
-
-__all__ = [
-    "parse_documents",
-    "parse_one",
-]
+    return [p for p in dict.fromkeys(requested) if p in available]

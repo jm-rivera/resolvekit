@@ -354,7 +354,7 @@ def test_bundled_and_lowercase_is_not_code_shaped_hit_or_dropped(
     """At automaton level: 'and' hit carries code_shaped=True (it is the AND alias).
 
     This confirms the predicate fires on bundled data.  The case channel in
-    link_span will subsequently drop the span — tested at resolver level in the
+    gate_span will subsequently drop the span — tested at resolver level in the
     synthetic fixtures above.
     """
     from resolvekit.core.parse.automaton import PackAutomaton

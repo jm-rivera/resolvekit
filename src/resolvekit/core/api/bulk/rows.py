@@ -1,4 +1,4 @@
-"""``_bulk_dispatch`` — batch resolution with native-shape dispatch.
+"""Batch resolution with native-shape dispatch (``_bulk_dispatch``).
 
 Returns the user's native shape directly when ``to=`` is a scalar pivot or
 a spec is active with ``output="series"``, or a
@@ -10,10 +10,12 @@ The public surface lives at :func:`resolvekit.bulk` (convenience layer) and
 
 from __future__ import annotations
 
+import math
 import time
 import warnings
 import weakref
-from typing import Any, cast
+from collections.abc import Callable, Hashable
+from typing import TYPE_CHECKING, Any, cast
 
 from resolvekit.core.api.bulk.native import (
     _assemble_native,
@@ -41,6 +43,7 @@ from resolvekit.core.errors import (
     OutputMissingError,
     ResolutionError,
     UnknownCodeSystemError,
+    _matcher_hint,
     _resolution_error,
 )
 from resolvekit.core.linking.exact_code import check_deadline
@@ -55,6 +58,12 @@ from resolvekit.core.model.entity_attributes import (
 )
 from resolvekit.core.model.result import ReasonCode
 from resolvekit.core.util.lookup_input import coerce_lookup_input
+
+if TYPE_CHECKING:
+    from resolvekit.core.model.matcher_answers import RowAnswers
+
+# Resolver._ask_matchers, passed only when the resolver has custom matchers.
+type _AskMatchers = Callable[[list[tuple[str, Any, Any]]], list[RowAnswers | None]]
 
 
 def _validate_row_policies(
@@ -140,9 +149,10 @@ def _apply_not_found(
 ) -> Any:
     """Convert a ResolutionResult to the caller's desired value.
 
-    Returns ``None`` for no-match / ambiguous (per the contracts), the
-    original string for ``on_error="keep"``, or the entity pivot value
-    when resolved.
+    Returns a resolved result as it is, to be pivoted later. An ambiguous result
+    follows *on_ambiguous*, which gives a resolved copy, gives ``None`` or raises.
+    Any other result gives ``None`` or the *not_found* string, or raises when
+    *not_found* is ``"raise"``.
     """
     if result.status == ResolutionStatus.RESOLVED:
         return result  # pivot applied later
@@ -169,6 +179,7 @@ def _apply_not_found(
             status=result.status,
             candidates=(),
             message=f"no match for {original!r}",
+            hint=_matcher_hint(result),
         )
     if not_found == "null":
         return None
@@ -185,13 +196,12 @@ def _pivot_result(
 ) -> Any:
     """Apply pivoting when *result* is RESOLVED; else return as-is.
 
-    On the **spec path** (``spec is not None``), calls ``apply_output`` with
-    ``scalar=False`` — per-entity misses return ``None`` and never raise
-    (batch-safe).  When the spec carries ``on_missing="raise"``, ``apply_output``
-    raises ``OutputMissingError`` on the first wholly-missing entity; the
-    exception propagates out, aborting the batch.
+    With a *spec*, calls ``apply_output`` with ``scalar=False``, so a missing
+    output returns ``None``. If the spec has ``on_missing="raise"``, the first
+    entity with no output at all raises ``OutputMissingError``, which aborts the
+    batch.
 
-    On the **explicit-to path** (``spec is None``), a code system that no pack has
+    Without a spec (an explicit ``to=``), a code system that no pack has
     raises ``UnknownCodeSystemError``. When the entity lacks a valid output,
     ``on_missing="raise"`` raises ``OutputMissingError``, and ``"auto"`` and
     ``"null"`` return None.
@@ -200,8 +210,6 @@ def _pivot_result(
         return None
 
     if spec is not None:
-        # Spec path: apply_output handles the full chain + on_missing policy.
-        # scalar=False → "auto" resolves to null; explicit "raise" still raises.
         return apply_output(result.entity, spec, scalar=False)
 
     try:
@@ -267,6 +275,35 @@ def _crosswalk_results(
     return results
 
 
+def _ask_ahead(
+    ask: _AskMatchers,
+    items: list[Any],
+    *,
+    domains: frozenset[str] | None,
+    reviewed: dict[str, ResolutionResult],
+    row_context: Callable[[int], tuple[Any, Any]] | None,
+    fixed_context: Any,
+) -> dict[Hashable, RowAnswers | None]:
+    """Ask the custom matchers about every distinct row, keyed as in the row loop.
+
+    A row that cannot be prepared is left out. The row loop reports its error.
+    """
+    rows: dict[Hashable, tuple[str, Any, Any]] = {}
+    for index, item in enumerate(items):
+        try:
+            text = coerce_lookup_input(item)
+            if text is None or text in reviewed:
+                continue
+            if row_context is None:
+                rows.setdefault(text, (text, fixed_context, domains))
+            else:
+                context, context_key = row_context(index)
+                rows.setdefault((text, context_key), (text, context, domains))
+        except Exception:
+            continue
+    return dict(zip(rows, ask(list(rows.values())), strict=True))
+
+
 def _resolve_rows(
     *,
     resolver: Any,
@@ -278,6 +315,7 @@ def _resolve_rows(
     include_entity: bool,
     on_error: str,
     crosswalk: Crosswalk | None,
+    ask_matchers: _AskMatchers | None = None,
     policy: MatchPolicy | None = None,
 ) -> tuple[list[ResolutionResult], list[Any], list[int | None], ResolutionResult]:
     ref = weakref.ref(resolver)
@@ -288,15 +326,53 @@ def _resolve_rows(
     fixed_context, country_name = (
         _prepare_context(context) if columns is None else (None, None)
     )
-    if country_name is not None and timeout is None:
+    if country_name is not None and (timeout is None or ask_matchers is not None):
         assert fixed_context is not None
-        fixed_context = _with_resolved_country(fixed_context, country_name, resolver)
+        fixed_context = _with_resolved_country(
+            fixed_context,
+            country_name,
+            resolver,
+            # The matchers need the context before any row has a time budget.
+            None if timeout is None else math.inf,
+        )
         country_name = None
     typed_contexts: dict[Any, tuple[Any, Any]] = {}
     reviewed = (
         _crosswalk_results(items, crosswalk, resolver) if crosswalk is not None else {}
     )
     checked_contexts: set[Any] = set()
+
+    def typed_context(row_index: int, deadline: float | None) -> tuple[Any, Any]:
+        assert columns is not None
+        # The fixed hints and column order apply to all rows in the batch.
+        signature = tuple(_typed_key(values[row_index]) for values in columns.values())
+        if signature not in typed_contexts:
+            raw_context = context | {
+                field: values[row_index] for field, values in columns.items()
+            }
+            validated = coerce_context(
+                raw_context, resolver=resolver, deadline=deadline
+            )
+            check_deadline(deadline)
+            validated_key = validated._cache_key() if validated is not None else ()
+            typed_contexts[signature] = (validated, validated_key)
+        return typed_contexts[signature]
+
+    # Matchers run before the first row, so their time is not charged to any row.
+    asked = (
+        _ask_ahead(
+            ask_matchers,
+            items,
+            domains=domains,
+            reviewed=reviewed,
+            row_context=None
+            if columns is None
+            else lambda index: typed_context(index, math.inf),
+            fixed_context=fixed_context,
+        )
+        if ask_matchers is not None
+        else {}
+    )
     seen: dict[str | tuple[str, Any], int] = {}
     results: list[ResolutionResult] = []
     originals: list[Any] = []
@@ -329,23 +405,7 @@ def _resolve_rows(
             signature = None
             key = text
             if columns is not None:
-                # The fixed hints and column order apply to all rows in the batch.
-                signature = tuple(
-                    _typed_key(values[row_index]) for values in columns.values()
-                )
-                if signature not in typed_contexts:
-                    raw_context = context | {
-                        field: values[row_index] for field, values in columns.items()
-                    }
-                    validated = coerce_context(
-                        raw_context, resolver=resolver, deadline=deadline
-                    )
-                    check_deadline(deadline)
-                    validated_key = (
-                        validated._cache_key() if validated is not None else ()
-                    )
-                    typed_contexts[signature] = (validated, validated_key)
-                row_context, context_key = typed_contexts[signature]
+                row_context, context_key = typed_context(row_index, deadline)
                 key = (text, context_key)
             in_scope = country_name is None
             review_result = reviewed.get(text) if reviewed else None
@@ -392,8 +452,11 @@ def _resolve_rows(
                     _self_ref=ref,
                     records=records,
                     **options,
+                    **({"matcher_answers": asked.get(key)} if asked else {}),
                 )
         except Exception as exc:
+            if ask_matchers is not None and isinstance(exc, UnknownCodeSystemError):
+                raise  # The matcher names a code system that no domain has.
             if (
                 resolving_fixed_country
                 or on_error == "raise"
@@ -456,8 +519,8 @@ def _assemble_output(
 
     When ``spec`` is set, pivoting goes through ``apply_output`` (batch-safe:
     per-entity misses return None unless ``on_missing="raise"`` in the spec).
-    Otherwise uses ``dispatch_pivot`` with selective ``UnknownCodeSystemError``
-    handling: typos still raise; a known system absent from this entity honours
+    Otherwise uses ``dispatch_pivot``. An unknown code system raises
+    ``UnknownCodeSystemError``, and a known system that the entity lacks follows
     ``on_missing``.
     """
     pivoting = spec is not None or to is not None
@@ -526,6 +589,7 @@ def _bulk_dispatch(
     output_spec: OutputSpec | None = None,
     on_missing: str = "auto",
     crosswalk: Crosswalk | None = None,
+    ask_matchers: _AskMatchers | None = None,
     policy: MatchPolicy | None = None,
 ) -> Any:
     """Core implementation shared by ``Resolver.bulk()`` and ``resolvekit.bulk()``.
@@ -535,25 +599,25 @@ def _bulk_dispatch(
         values: Batch of input values (list, tuple, pd.Series, pl.Series, or ndarray).
         to: Explicit pivot target.  ``UNSET`` (default) activates ``output_spec``
             when set.  ``None`` forces raw ``ResolutionResult`` output.
-        output: Return shape — ``"series"``, ``"record"``, or ``"frame"``.
+        output: Return shape, one of ``"series"``, ``"record"``, or ``"frame"``.
         domain: Domain filter forwarded to resolver.
         context: Resolution context forwarded to resolver.
         from_system: Source code system forwarded to resolver.
         not_found: Policy for NO_MATCH rows (``"null"``, ``"raise"``, or a literal).
-        on_error: Policy for ERROR rows (``"null"`` or ``"raise"``).
+        on_error: Policy for ERROR rows (``"null"``, ``"raise"``, or ``"keep"``).
         on_ambiguous: Policy for AMBIGUOUS rows (``"null"``, ``"raise"``, or ``"best"``).
         output_spec: Compiled ``OutputSpec`` for the default-output path.  Ignored
             when ``to`` is not ``UNSET``.
-        on_missing: ``"auto"`` (default) — resolves to null for bulk.  ``"raise"``
-            raises ``OutputMissingError`` on the spec path or re-raises
-            ``UnknownCodeSystemError`` on the explicit-to path when the entity
-            lacks a known code system.  ``"null"`` forces null silently.  On the
-            explicit-to path, governs resolved-entities-lacking-a-code (output
-            misses); genuine typos / unknown systems always raise regardless.
+        on_missing: What to do when a resolved entity lacks the output.
+            ``"auto"`` (default) and ``"null"`` give null, and ``"raise"`` raises
+            ``OutputMissingError``. An unknown code system in ``to`` raises
+            whatever this is set to.
         crosswalk: Optional :class:`~resolvekit.core.model.crosswalk.Crosswalk`
             mapping.  Matched values bypass code-detection and name resolution
             entirely; IGNORE entries map unconditionally to ``None``.
-        policy: The caller's ``min_tier`` and ``prefer_types``.  Applied to every
+        ask_matchers: Asks the resolver's custom matchers about many rows. ``None``
+            when it has none, or when ``from_system`` is set.
+        policy: The call's ``min_tier`` and type preference.  Applied to every
             row the resolver decides, before the ``on_ambiguous`` policy.
     """
     if output not in {"series", "record", "frame"}:
@@ -576,7 +640,7 @@ def _bulk_dispatch(
 
     # Build the effective spec for this call.
     # On the spec path, honour the per-call on_missing override. The chain is
-    # already validated; construct a new frozen OutputSpec directly.
+    # already validated, so construct a new frozen OutputSpec directly.
     effective_spec: OutputSpec | None = None
     if spec_active and output_spec is not None:
         if on_missing != output_spec.on_missing:
@@ -609,6 +673,7 @@ def _bulk_dispatch(
         include_entity=include_entity_for_call,
         on_error=on_error,
         crosswalk=crosswalk,
+        ask_matchers=ask_matchers,
         policy=policy,
     )
     out_values, out_source = _assemble_output(
@@ -627,9 +692,7 @@ def _bulk_dispatch(
         known_systems=resolver.code_systems() if has_pivot else None,
     )
 
-    # After assembling values, check whether every RESOLVED row came back None.
-    # Warn only when the column is wholly empty among resolved rows — a partial
-    # miss (some resolved rows have a value) is not warned.
+    # Warn when every RESOLVED row came back None. A partial miss does not warn.
     if spec_active and effective_spec is not None:
         n_resolved = n_missing = 0
         for r, v in zip(out_source, out_values, strict=True):
@@ -639,8 +702,8 @@ def _bulk_dispatch(
                     n_missing += 1
         if n_resolved > 0 and n_missing == n_resolved:
             chain_repr = [t.raw for t in effective_spec.chain]
-            # stacklevel=4 points at Resolver.bulk for the direct path;
-            # the module-level resolvekit.bulk convenience adds one more frame.
+            # stacklevel=4 points at the caller of Resolver.bulk. The module-level
+            # resolvekit.bulk adds one more frame.
             warnings.warn(
                 f"output {chain_repr!r}: {n_missing} resolved value(s) "
                 f"had no output (column wholly empty among resolved rows)",

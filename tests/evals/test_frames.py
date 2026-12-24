@@ -1,5 +1,6 @@
 import pytest
 
+from resolvekit.core.api.output_spec import UNSET
 from resolvekit.evals import Dataset, InvalidInput, NoMatch, Resolved
 
 
@@ -72,7 +73,7 @@ def test_frame_columns_supply_match_rules(backend):
         prefer_types="types",
     ).cases
     assert (ruled.min_tier, ruled.prefer_types) == ("exact", ("company", "fund"))
-    assert (unruled.min_tier, unruled.prefer_types) == (None, None)
+    assert (unruled.min_tier, unruled.prefer_types) == (None, UNSET)
 
 
 def test_frame_labels_reject_duplicate_keys_and_missing_gold():

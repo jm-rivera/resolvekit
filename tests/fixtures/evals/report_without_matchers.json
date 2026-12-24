@@ -1,0 +1,61 @@
+{
+  "contract": {
+    "cohort": "f34d83eff96d9e0944e875e0c0088b6b4384ad91ad7cc1f211e5e5debac627ca",
+    "labels": "a09e4778572f12e9cc393d5e412f1d8176cffed29d40311e9a193f6e40cc4b12",
+    "tags": "1a3b40d18259cba9c52ee05ab2db6b0b2ccbe945b01258b3e00f04dcd5373b42",
+    "options": "ac50e85f31bd15009add42d24d8e9b87da25f16609290931e8fa054765d1e397",
+    "rules": "a660abfaa9bb064ff9c2d716381067c8bc4867092b8b9e4ede6952392ed60c39"
+  },
+  "resolver_id": "sha256:cee3a24c895ee6eecca39615035311abf5e0ab42f235d5845bb616b93f0101c7",
+  "provenance_issue": null,
+  "rows": [
+    {
+      "case_id": "a",
+      "expected": {
+        "pack_id": "custom",
+        "entity_id": "custom/A17",
+        "kind": "resolved"
+      },
+      "observed": {
+        "status": "resolved",
+        "identity": {
+          "pack_id": "custom",
+          "entity_id": "custom/A17",
+          "kind": "resolved"
+        },
+        "candidates": [
+          {
+            "pack_id": "custom",
+            "entity_id": "custom/A17",
+            "kind": "resolved"
+          }
+        ],
+        "candidate_order": "ranked",
+        "candidates_complete": false,
+        "confidence": 0.9,
+        "verified_probability": null,
+        "spans": [],
+        "suggestions": [],
+        "reasons": [
+          "exact_name_match"
+        ],
+        "effective_context_evidence": "[\"mapping\",{\"as_of\":null,\"attributes\":[\"mapping\",{}],\"country\":null,\"entity_types\":null,\"languages\":null,\"parent_ids\":null}]",
+        "projection_evidence": null,
+        "projection_issue": null,
+        "pack_failures": [],
+        "error_detail": null
+      },
+      "passed": true,
+      "reason": "expectation satisfied",
+      "issues": [],
+      "evaluators": [],
+      "input_evidence": "\"Aster Marine\"",
+      "request_evidence": "[\"tuple\",[\"resolve\",\"\\\"Aster Marine\\\"\",null,\"null\",false,null,null,null]]",
+      "supplied_context_evidence": "null",
+      "tags_evidence": "[\"mapping\",{}]",
+      "expected_projection_evidence": null
+    }
+  ],
+  "evaluator_versions": [],
+  "evidence_id": "f06940f927ad19b6631beb6f54ad7d0cee3007ca7536acfa63329325341fa698"
+}
