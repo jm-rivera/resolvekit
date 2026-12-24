@@ -177,9 +177,10 @@ def parse_documents(
 ) -> tuple[list[ParsedEntity], list[DroppedSpan]]:
     """Parse one or more documents, tagging row indices only for a column.
 
-    Without matchers each document is finished before the next one starts, so that
-    a timeout leaves the earlier ones complete. With matchers every document is read
-    before they are asked, so that a text in many documents is sent once.
+    Without matchers each document, and each pack in it, is finished before the next
+    one starts, so that a timeout leaves the earlier ones complete. With matchers
+    every document is read before they are asked, so that a text in many documents
+    is sent once.
 
     Args:
         values: Sequence of raw text values (one per row).
@@ -222,7 +223,8 @@ def detect(
     """Find the names in a text, and gate the stored ones that do not overlap.
 
     The longest stored name at each offset comes first. ``_link_unaccented`` settles
-    the names typed without their accents against the stored ones.
+    the names typed without their accents against the stored ones. Without matchers
+    the names of each pack are linked at once.
     """
     from resolvekit.core.model.result import ReasonCode
     from resolvekit.core.parse.automaton import build_or_get_automaton, hide_nested
@@ -303,6 +305,8 @@ def detect(
         for hit in _stored_names(hits):
             document.spans.append(_gate(document, hit, policy, kinds(hit), call))
         document.unaccented[pack_id] = [(h, kinds(h)) for h in hits if h.folded]
+        if call.matchers is None:
+            _link_found([document], call)
     return document
 
 
@@ -417,8 +421,8 @@ def link_documents(documents: Sequence[Document], call: ParseCall) -> None:
     Inexact matchers come last, so that they are asked once every document has the
     links it can have without them.
     """
-    _link([mention for doc in documents for mention in doc.mentions], call)
-    _link_unaccented(documents, call)
+    if call.matchers is not None:
+        _link_found(documents, call)
     if call.correct_spelling:
         for pack_id in dict.fromkeys(p for doc in documents for p in doc.scope.packs):
             _link(
@@ -432,6 +436,14 @@ def link_documents(documents: Sequence[Document], call: ParseCall) -> None:
             )
     if call.matchers is not None:
         _suggest([m for doc in documents for m in _open_mentions(doc)], call)
+
+
+def _link_found(documents: Sequence[Document], call: ParseCall) -> None:
+    """Link the detected names that have not been looked up yet."""
+    _link([m for doc in documents for m in doc.mentions if m.result is None], call)
+    _link_unaccented(documents, call)
+    for document in documents:
+        document.unaccented.clear()
 
 
 def _link(mentions: list[_Mention], call: ParseCall) -> None:
@@ -521,12 +533,15 @@ def _link_unaccented(documents: Sequence[Document], call: ParseCall) -> None:
         }
         kept = [span for span in group.document.spans if id(span) not in replaced]
         # Matchers are not asked again about a name that was not confirmed.
-        group.document.spans = kept + [
+        spans = kept + [
             span.outcome
             if isinstance(span, _Mention) and isinstance(span.outcome, DroppedSpan)
             else span
             for span in group.tried
         ]
+        packs = group.document.scope.packs
+        spans.sort(key=lambda s: (packs.index(_place(s).pack_id), _place(s).start))
+        group.document.spans = spans
 
 
 def _take_turn(group: _Unaccented, call: ParseCall) -> list[_Mention]:
@@ -891,11 +906,11 @@ def target_packs(domain: str | list[str] | None, backend: ParseBackend) -> list[
 
     When *domain* is None, defaults to all available packs (sorted for
     determinism).  A single string or list is intersected with the available
-    packs, keeping the caller's order. Unknown domains are skipped without an
+    packs, keeping the caller's order and naming each pack once. Unknown domains are skipped without an
     error, such as ``"org"`` on a geo-only resolver.
     """
     available = backend.available_packs
     if domain is None:
         return sorted(available)
     requested = [domain] if isinstance(domain, str) else list(domain)
-    return [p for p in requested if p in available]
+    return [p for p in dict.fromkeys(requested) if p in available]

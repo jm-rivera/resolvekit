@@ -21,6 +21,7 @@ import resolvekit as rk
 from resolvekit.capabilities import ExactMatching
 from resolvekit.core.model.query import ResolutionContext
 from resolvekit.core.parse import engine, spelling
+from resolvekit.core.parse.automaton import PackAutomaton
 from resolvekit.core.parse.result import ParseResult
 from resolvekit.core.registry.parsing import parse_policy_for
 
@@ -669,6 +670,41 @@ def test_stored_name_wins_unless_part_of_the_unaccented_one(
     result = places.parse("in Kallby Sodra")
     assert links(result) == [("Kallby Sodra", "geo/long", True)]
     assert result.dropped_spans == []
+
+
+def test_timeout_keeps_the_names_of_the_packs_already_read(
+    places_and_orgs: rk.Resolver, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The budget runs out while the names of the second pack are searched."""
+    late = 0.0
+    find = PackAutomaton.find
+    searches = 0
+
+    def slow_find(self: PackAutomaton, *args: Any, **kwargs: Any) -> Any:
+        nonlocal late, searches
+        searches += 1
+        late = 3600.0 if searches == 2 else 0.0
+        return find(self, *args, **kwargs)
+
+    monkeypatch.setattr(PackAutomaton, "find", slow_find)
+    monkeypatch.setattr(
+        engine, "time", SimpleNamespace(monotonic=lambda: time.monotonic() + late)
+    )
+    result = places_and_orgs.parse(
+        "Kallby Sodra, Societe de Banque Generale", timeout=60
+    )
+    assert result.timed_out
+    assert links(result) == [("Kallby Sodra", "geo/long", True)]
+
+
+def test_a_domain_named_twice_is_read_once(places: rk.Resolver) -> None:
+    text = "Kallby Sodra and Kallby"
+    twice, once = (places.parse(text, domain=d) for d in (["geo", "geo"], "geo"))
+    assert links(twice) == links(once)
+    assert links(once) == [
+        ("Kallby Sodra", "geo/long", True),
+        ("Kallby", "geo/plain", False),
+    ]
 
 
 @pytest.mark.parametrize("domain", ["geo", "org", "custom"])
