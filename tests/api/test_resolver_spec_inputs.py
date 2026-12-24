@@ -1,6 +1,7 @@
 """Named record recipe rebuilds, ordered overlays, and legacy column diagnostics."""
 
 import shutil
+import warnings
 from pathlib import Path
 from unittest.mock import patch
 
@@ -203,8 +204,128 @@ def test_named_file_input_and_automatic_id(tmp_path: Path) -> None:
     spec = ResolverSpec(
         records=RecordSource("companies", name=["name"], cache=False), warm=False
     )
-    with Resolver.from_spec(spec, inputs={"companies": csv}) as resolver:
+    with (
+        pytest.warns(UserWarning, match="companies") as caught,
+        Resolver.from_spec(spec, inputs={"companies": csv}) as resolver,
+    ):
         assert resolver.resolve_id("Lunar Supply") == "custom/0"
+    assert [warning.filename for warning in caught] == [__file__]
+
+
+def test_only_row_order_ids_in_a_recipe_warn() -> None:
+    spec = ResolverSpec(
+        records=RecordSource("companies", name="name", cache=False), warm=False
+    )
+    rows = [{"name": "Lunar Supply"}]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        # The keys of a keyed table are its IDs.
+        with Resolver.from_spec(
+            spec, inputs={"companies": {"0017": rows[0]}}
+        ) as resolver:
+            assert resolver.resolve_id("Lunar Supply") == "custom/0017"
+        Resolver.from_records(rows, name="name", cache=False, warm=False).close()
+        with pytest.raises(UserWarning):
+            Resolver.from_spec(spec, inputs={"companies": rows})
+
+
+@pytest.mark.parametrize("cache", [False, True])
+@pytest.mark.parametrize(
+    ("rows", "options", "counts", "warns"),
+    [
+        ([{"reg": "R17"}, {"reg": "R99"}], {}, (1, 0, 1), False),
+        ([{"reg": "R98"}, {"reg": "R99"}], {}, (0, 0, 2), True),
+        (
+            [{"reg": "R98", "nickname": "Bluebird"}],
+            {"add_aliases": ["nickname"], "on_miss": "mint"},
+            (0, 1, 0),
+            False,
+        ),
+    ],
+)
+def test_overlay_that_links_no_row_warns_with_its_counts(
+    tmp_path, monkeypatch, rows, options, counts, warns, cache
+) -> None:
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path))
+    companies = [{"key": "0017", "name": "Lunar Supply", "reg": "R17"}]
+    options = {**options, "link_on": ["reg"], "cache": cache}
+    spec = ResolverSpec(
+        records=_company_source(codes=["reg"]),
+        overlays=[Overlay("updates", **options)],
+        warm=False,
+    )
+
+    def recipe():
+        inputs = {"companies": companies, "updates": rows}
+        return Resolver.from_spec(spec, inputs=inputs, return_report=True)["updates"]
+
+    def augment():
+        return base.augment(rows, return_report=True, **options)
+
+    with Resolver.from_records(
+        companies,
+        name="name",
+        id="key",
+        codes=["reg"],
+        namespace="company",
+        cache=False,
+        warm=False,
+    ) as base:
+        # The second call of each kind reads the cached counts.
+        for build in (recipe, recipe, augment, augment):
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                report = build()
+            with report.resolver as resolver:
+                assert resolver.resolve_id("Lunar Supply") == "company/0017"
+            assert (report.linked, report.minted, report.skipped) == counts
+            assert [w.category for w in caught] == [UserWarning] * warns
+            assert all(w.filename == __file__ for w in caught)
+            if warns:
+                assert f"{counts[0]} of {len(rows)}" in str(caught[0].message)
+
+
+def test_augment_warns_when_the_table_lacks_a_link_column(
+    tmp_path, monkeypatch
+) -> None:
+    import tempfile
+
+    with Resolver.from_records(
+        [{"name": "Lunar Supply", "reg": "R17", "sku": "S17"}],
+        name="name",
+        codes=["reg", "sku"],
+        cache=False,
+        warm=False,
+    ) as base:
+        # One system links the row, so only the absent column is wrong.
+        with pytest.warns(UserWarning, match="sku"):
+            report = base.augment(
+                [{"reg": "R17"}],
+                link_on=["sku", "reg"],
+                return_report=True,
+                cache=False,
+            )
+        report.resolver.close()
+        assert report.linked == 1
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            # A sole alias stands in for the name.
+            base.augment(
+                [{"nickname": "Lunar Supply"}],
+                link_on=["name"],
+                add_aliases="nickname",
+                cache=False,
+            ).close()
+            monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+            with pytest.raises(UserWarning):
+                base.augment([{"other": "x"}], link_on=["reg"], cache=False)
+            assert not list(tmp_path.iterdir())
+
+
+def test_report_needs_an_overlay() -> None:
+    spec = ResolverSpec(records=_company_source())
+    with pytest.raises(ValueError, match="overlays"):
+        Resolver.from_spec(spec, inputs={"companies": []}, return_report=True)
 
 
 def test_unknown_pack_rejected_before_reading_input():
@@ -411,29 +532,6 @@ def test_named_overlay_rejects_artifacts_changed_during_intake(tmp_path):
     )
     with pytest.raises(ValueError, match="artifact changed"):
         Resolver.from_spec(spec, inputs={"updates": Input()})
-
-
-def test_named_overlay_respects_subclass_input_transformation():
-    class LocalResolver(Resolver):
-        @classmethod
-        def from_records(cls, data, **options):
-            return super().from_records(
-                [*data, {"key": "extra", "name": "Additional Company"}], **options
-            )
-
-    spec = ResolverSpec(
-        records=_company_source(),
-        warm=False,
-        overlays=[
-            Overlay("updates", link_on=["name"], add_aliases="alias", cache=False)
-        ],
-    )
-    inputs = {
-        "companies": [{"key": "base", "name": "Base Company"}],
-        "updates": [{"name": "Additional Company", "alias": "Bluebird"}],
-    }
-    with LocalResolver.from_spec(spec, inputs=inputs) as resolver:
-        assert resolver.resolve_id("Bluebird") == "company/extra"
 
 
 def test_empty_overlay_rows_have_no_columns_to_check():

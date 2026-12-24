@@ -226,6 +226,23 @@ def grade_suggest(
     )
 
 
+def describe(value: Resolved | None) -> str:
+    return f"{value.pack_id}:{value.entity_id}" if value else "unqualified entity"
+
+
+def absent_issue(entity: Resolved) -> str:
+    return f"gold entity {describe(entity)} is absent from the catalogue"
+
+
+def is_measurable(expected: Label, issues: tuple[str, ...]) -> bool:
+    """Whether a row's observation counts towards the metrics.
+
+    An absent gold entity is a miss, so it keeps the row. Any other issue
+    means that the observation is incomplete.
+    """
+    return set(issues) <= {absent_issue(item) for item in gold_entities(expected)}
+
+
 def gold_entities(expected: Label) -> tuple[Resolved, ...]:
     if isinstance(expected, Resolved):
         return (expected,)

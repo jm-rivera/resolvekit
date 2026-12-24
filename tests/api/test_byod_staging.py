@@ -10,13 +10,11 @@ from resolvekit.capabilities import (
     ConfidenceThreshold,
     DefaultMatching,
     ExactMatching,
-    SourceCapability,
 )
 from resolvekit.core import overlay_loader
 from resolvekit.core.byod import build
 from resolvekit.core.byod.builder import GenericDataPackBuilder
 from resolvekit.core.errors import UnknownOutputError
-from resolvekit.extensions import CandidateSource
 from resolvekit.specs import Overlay, RecordSource
 
 
@@ -192,29 +190,6 @@ def test_nullable_id_and_scalar_date_agree_between_cached_and_private_builds(
     assert identities.count(identities[0]) == 3
 
 
-class _Registrations(CandidateSource):
-    @property
-    def name(self):
-        return "registrations"
-
-    def supports(self, domain_pack_id):
-        return domain_pack_id == "custom"
-
-    def generate(self, ctx):
-        return []
-
-
-def _source(factory=_Registrations):
-    return SourceCapability(
-        id="registrations",
-        version="1",
-        domain="custom",
-        provides="exact_code",
-        requires_code_system="reg",
-        factory=factory,
-    )
-
-
 @pytest.mark.parametrize("visible", [False, True])
 def test_restricted_overlay_vocabulary_matches_visibility(tmp_path, visible):
     with GenericDataPackBuilder(tmp_path / "overlay") as writer:
@@ -252,7 +227,7 @@ def test_restricted_overlay_vocabulary_matches_visibility(tmp_path, visible):
         if visible:
             with Resolver.from_datapacks(
                 datapack_paths=paths,
-                capabilities=[ExactMatching(), _source()],
+                capabilities=[ExactMatching()],
                 default_to="reg",
                 warm=False,
             ) as resolver:
@@ -262,26 +237,36 @@ def test_restricted_overlay_vocabulary_matches_visibility(tmp_path, visible):
                 Resolver.from_datapacks(
                     datapack_paths=paths, default_to="reg", warm=False
                 )
-            with pytest.raises(ValueError, match="requires code system 'reg'"):
-                Resolver.from_datapacks(
-                    datapack_paths=paths,
-                    capabilities=[ExactMatching(), _source()],
-                    warm=False,
-                )
 
 
-def test_subclass_recipe_binds_final_options_once():
+@pytest.mark.parametrize(
+    ("source", "method"),
+    [
+        ({"records": RecordSource("base", name="name")}, "from_records"),
+        ({"records": RecordSource("base", name="name")}, "augment"),
+        ({"records": RecordSource("base", name="name")}, "store_for_domain"),
+        ({"source": "auto"}, "auto"),
+        ({"module_ids": ["geo.countries"]}, "from_modules"),
+        ({"datapack_paths": ["unused"]}, "from_datapacks"),
+    ],
+)
+def test_recipe_with_overlays_rejects_an_overridden_method(source, method):
+    cls = type("LocalResolver", (Resolver,), {method: lambda *args, **kwargs: None})
+    spec = ResolverSpec(
+        **source, overlays=[Overlay("layer", link_on=["name"], add_aliases="alias")]
+    )
+    # Binding names are not checked first: no layer can be applied to this class.
+    with pytest.raises(ValueError, match=rf"\b{method}\(\)"):
+        cls.from_spec(spec)
+
+
+def test_recipe_overlays_keep_a_subclass_and_its_settings():
     calls = []
 
-    def factory():
-        calls.append("source")
-        return _Registrations()
-
     class LocalResolver(Resolver):
-        @classmethod
-        def from_records(cls, data, **options):
-            calls.append("records")
-            return super().from_records(data, **options)
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.tenant = "x"
 
         def _start_background_warmup(self, *args, **kwargs):
             calls.append("warm")
@@ -291,7 +276,7 @@ def test_subclass_recipe_binds_final_options_once():
         records=RecordSource("base", name="name", cache=False),
         overlays=[Overlay("layer", link_on=["name"], add_codes=["reg"], cache=False)],
         default_to="reg",
-        capabilities=[ExactMatching(), _source(factory)],
+        capabilities=[ExactMatching()],
     )
     with LocalResolver.from_spec(
         spec,
@@ -300,96 +285,29 @@ def test_subclass_recipe_binds_final_options_once():
             "layer": [{"name": "Lunar", "reg": "L17"}],
         },
     ) as resolver:
+        assert isinstance(resolver, LocalResolver)
+        assert resolver.tenant == "x"
         assert resolver.resolve("Lunar") == "L17"
-        assert calls == ["records", "source", "warm"]
+        assert calls == ["warm"]
     assert all(not Path(pack.load_path).exists() for pack in resolver._selection.packs)
 
 
-class _ThresholdResolver(Resolver):
-    @classmethod
-    def from_records(cls, data, **options):
-        options.setdefault("confidence_threshold", 0.42)
-        return super().from_records(data, **options)
+def test_recipe_without_overlays_uses_subclass_overrides():
+    class LocalResolver(Resolver):
+        @classmethod
+        def from_records(cls, data, **options):
+            options.setdefault("confidence_threshold", 0.42)
+            return super().from_records(data, **options)
 
+        def augment(self, *args, **kwargs):
+            return super().augment(*args, **kwargs)
 
-class _ExactResolver(Resolver):
-    @classmethod
-    def from_records(cls, data, **options):
-        options["max_query_length"] = 7
-        options.setdefault("capabilities", [ExactMatching()])
-        return super().from_records(data, **options)
-
-
-class _TenantResolver(Resolver):
-    def augment(self, *args, **kwargs):
-        resolver = super().augment(*args, **kwargs)
-        resolver.tenant = "x"
-        return resolver
-
-
-class _DecliningResolver(Resolver):
-    def augment(self, data, **kwargs):
-        rows = [row for row in data if row.get("reg")]
-        return super().augment(rows, **kwargs) if rows else self
-
-
-def _open_layered(cls, *, layers=None, **settings):
-    layers = layers or [[{"name": "Lunar", "reg": "L17"}]]
-    names = [f"layer{i}" for i in range(len(layers))]
-    spec = ResolverSpec(
-        records=RecordSource("base", name="name", cache=False),
-        overlays=[
-            Overlay(name, link_on=["name"], add_codes=["reg"], cache=False)
-            for name in names
-        ],
-        **{"warm": False, **settings},
-    )
-    inputs = {"base": [{"name": "Lunar"}], **dict(zip(names, layers, strict=True))}
-    return cls.from_spec(spec, inputs=inputs)
-
-
-@pytest.mark.parametrize("default_to", [None, "reg"])
-@pytest.mark.parametrize(
-    ("cls", "threshold", "length", "capabilities", "tenant"),
-    [
-        (
-            _ThresholdResolver,
-            0.42,
-            1000,
-            (DefaultMatching(), ConfidenceThreshold(0.42)),
-            None,
-        ),
-        (_ExactResolver, None, 7, (ExactMatching(),), None),
-        (_TenantResolver, None, 1000, (DefaultMatching(),), "x"),
-    ],
-)
-def test_subclass_settings_survive_overlays(
-    cls, threshold, length, capabilities, tenant, default_to
-):
-    with _open_layered(cls, default_to=default_to) as resolver:
-        assert resolver._open_options().confidence_threshold == threshold
-        assert resolver._max_query_length == length
-        assert resolver.capabilities == capabilities
-        assert getattr(resolver, "tenant", None) == tenant
-        if default_to is not None:
-            assert resolver.resolve("Lunar") == "L17"
-
-
-def test_spec_capabilities_override_a_subclass_default():
-    with _open_layered(
-        _ThresholdResolver, capabilities=[ExactMatching()], default_to="reg"
+    spec = ResolverSpec(records=RecordSource("base", name="name", cache=False))
+    with LocalResolver.from_spec(
+        spec, inputs={"base": [{"name": "Lunar"}]}
     ) as resolver:
-        assert resolver.capabilities == (ExactMatching(),)
-        assert resolver.resolve("Lunar") == "L17"
-
-
-def test_final_options_apply_when_a_subclass_declines_the_last_layer():
-    layers = [[{"name": "Lunar", "reg": "L17"}], [{"name": "Lunar", "reg": None}]]
-    with _open_layered(
-        _DecliningResolver, layers=layers, default_to="reg", trace=True
-    ) as resolver:
-        assert resolver.resolve("Lunar") == "L17"
-        assert resolver._open_options().trace is True
+        assert isinstance(resolver, LocalResolver)
+        assert resolver.capabilities == (DefaultMatching(), ConfidenceThreshold(0.42))
 
 
 @pytest.mark.parametrize("cache", [False, True])
@@ -425,10 +343,7 @@ def test_recipe_validates_each_new_overlay_once(tmp_path, monkeypatch, cache):
         calls.clear()
 
 
-@pytest.mark.parametrize("custom_loader", [False, True])
-def test_recipe_closes_private_layers_after_final_open_failure(
-    monkeypatch, custom_loader
-):
+def test_recipe_closes_private_layers_after_final_open_failure(monkeypatch):
     paths = []
     prepare_build_dir = build.prepare_build_dir
 
@@ -437,13 +352,7 @@ def test_recipe_closes_private_layers_after_final_open_failure(
         paths.append(directory)
         return directory, final
 
-    class LocalResolver(Resolver):
-        @classmethod
-        def from_records(cls, data, **options):
-            return super().from_records(data, **options)
-
     monkeypatch.setattr(build, "prepare_build_dir", track_directory)
-    cls = LocalResolver if custom_loader else Resolver
     spec = ResolverSpec(
         records=RecordSource("base", name="name", cache=False),
         overlays=[Overlay("layer", link_on=["name"], add_codes=["reg"], cache=False)],
@@ -451,7 +360,7 @@ def test_recipe_closes_private_layers_after_final_open_failure(
         warm=False,
     )
     with pytest.raises(UnknownOutputError):
-        cls.from_spec(
+        Resolver.from_spec(
             spec,
             inputs={
                 "base": [{"name": "Lunar"}],

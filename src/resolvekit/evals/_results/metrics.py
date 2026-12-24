@@ -8,7 +8,11 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel, ConfigDict
 
 from resolvekit.calibration.evaluation import evaluate_calibration
-from resolvekit.evals._execution.collections import first_relevant, parse_spans
+from resolvekit.evals._execution.collections import (
+    first_relevant,
+    is_measurable,
+    parse_spans,
+)
 from resolvekit.evals._inputs.collections import ParseExpectation, SuggestExpectation
 from resolvekit.evals._inputs.resolution import Resolved
 from resolvekit.evals._results.report import Status
@@ -132,7 +136,9 @@ def parse_metrics(report: Report) -> ParseMetrics:
         if not isinstance(expected, ParseExpectation):
             continue
         cases += 1
-        if row.issues or row.observed.status is not Status.PARSED:
+        if not is_measurable(expected, row.issues) or (
+            row.observed.status is not Status.PARSED
+        ):
             continue
         observed += 1
         spans = parse_spans(expected, row.observed)
@@ -176,7 +182,9 @@ def suggestion_metrics(report: Report) -> SuggestMetrics:
         if not isinstance(expected, SuggestExpectation):
             continue
         cases += 1
-        if row.issues or row.observed.status is not Status.SUGGESTED:
+        if not is_measurable(expected, row.issues) or (
+            row.observed.status is not Status.SUGGESTED
+        ):
             continue
         observed += 1
         suggestions = row.observed.suggestions
@@ -217,7 +225,7 @@ def calibration_metrics(report: Report) -> ProbabilityMetrics:
             continue
         assignments += 1
         score = row.observed.verified_probability
-        if verified and score is not None and not row.issues:
+        if verified and score is not None and is_measurable(row.expected, row.issues):
             scores.append(score)
             labels.append(
                 int(

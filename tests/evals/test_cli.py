@@ -2,8 +2,10 @@ import json
 
 import pytest
 
+from resolvekit import ResolverSpec
 from resolvekit.evals import Case, Dataset, NoMatch, Report
 from resolvekit.evals._cli import main
+from resolvekit.specs import Overlay, RecordSource
 from tests.evals.conftest import companies
 
 
@@ -107,6 +109,51 @@ def test_bundle_cli_uses_verified_resolver_without_mocks(tmp_path):
     assert expected_identity == report.resolver_id
 
 
+def test_cli_binds_recipe_tables(tmp_path, capsys):
+    spec = tmp_path / "spec.json"
+    labels = tmp_path / "labels.json"
+    companies = tmp_path / "companies.csv"
+    updates = tmp_path / "updates.jsonl"
+    spec.write_text(
+        ResolverSpec(
+            records=RecordSource(
+                "companies", id="key", name="name", codes=["reg"], cache=False
+            ),
+            overlays=[
+                Overlay("updates", link_on=["reg"], add_aliases="alias", cache=False)
+            ],
+        ).model_dump_json()
+    )
+    labels.write_text(
+        json.dumps(
+            {
+                "pack_id": "custom",
+                "cases": [{"input": "Bluebird", "expected": "custom/0017"}],
+            }
+        )
+    )
+    companies.write_text("key,name,reg\n0017,Lunar Supply,R17\n")
+    updates.write_text('{"reg": "R17", "alias": "Bluebird"}\n')
+    command = ["run", str(labels), "--spec", str(spec)]
+    first = ["--input", f"companies={companies}"]
+    second = ["--input", f"updates={updates}"]
+    output = tmp_path / "run.json"
+    assert main([*command, *first, *second, "--output", str(output)]) == 0
+    Report.model_validate_json(output.read_text()).assert_passed()
+    capsys.readouterr()
+    assert main([*command, *first]) == 2
+    assert "updates" in capsys.readouterr().err
+    for misused in (
+        [*command, *first, "--input", f"updates={tmp_path / 'absent.csv'}"],
+        [*command, *first, *first],
+        [*command, "--input", "companies"],
+        ["run", str(labels), "--bundle", str(tmp_path), *first],
+    ):
+        with pytest.raises(SystemExit) as stopped:
+            main(misused)
+        assert stopped.value.code == 2
+
+
 def test_cli_rejects_an_edited_pass_claim(tmp_path):
     dataset = Dataset(cases=[Case("Aster Boats", expected=NoMatch(), id="incorrect")])
     with companies() as resolver:
@@ -141,6 +188,14 @@ def test_json_labels_follow_python_numeric_and_id_validation(tmp_path):
             lambda: Case("Aster Boats", id=1.0, expected="company/A17"),
         ),
         (
+            {**resolve, "min_tier": "fuzzy"},
+            lambda: Case("Aster Boats", min_tier="fuzzy", expected="company/A17"),
+        ),
+        (
+            {**parse, "min_tier": "exact"},
+            None,
+        ),
+        (
             {**resolve, "timeout": True},
             lambda: Case("Aster Boats", timeout=True, expected="company/A17"),
         ),
@@ -168,8 +223,9 @@ def test_json_labels_follow_python_numeric_and_id_validation(tmp_path):
     ]
     command = ["run", str(labels), "--bundle", str(bundle), "--output", str(output)]
     for payload, python_case in rejected:
-        with pytest.raises(ValueError):
-            python_case()
+        if python_case is not None:
+            with pytest.raises(ValueError):
+                python_case()
         labels.write_text(json.dumps({"pack_id": "custom", "cases": [payload]}))
         assert main(command) == 2, payload
         assert not output.exists()
@@ -180,7 +236,7 @@ def test_json_labels_follow_python_numeric_and_id_validation(tmp_path):
                 "pack_id": "custom",
                 "cases": [
                     {**resolve, "id": "0001", "timeout": 1},
-                    {**resolve, "id": 1},
+                    {**resolve, "id": 1, "min_tier": "exact", "prefer_types": ["x"]},
                 ],
             }
         )
@@ -188,6 +244,7 @@ def test_json_labels_follow_python_numeric_and_id_validation(tmp_path):
     assert main(command) == 0
     report = Report.model_validate_json(output.read_text())
     assert [row.case_id for row in report.rows] == ["0001", 1]
+    assert "min_tier" in report.rows[1].request_evidence
 
 
 def test_invalid_nested_labels_cannot_weaken_a_cli_gate():

@@ -11,7 +11,6 @@ from resolvekit.capabilities import (
     FuzzyMatching,
 )
 from resolvekit.capabilities._compiler import DomainAvailability, compile_capabilities
-from resolvekit.capabilities._wire import decode_capabilities, encode_capabilities
 from resolvekit.packs.geo import GeoPack
 from resolvekit.packs.org import OrgPack
 
@@ -150,35 +149,3 @@ def test_custom_fuzzy_size_boundary():
             (FuzzyMatching(),),
             {"custom": DomainAvailability(count_fuzzy_names=lambda: 25_001)},
         )
-
-
-def test_wire_preserves_symbolic_default_scopes_and_zero():
-    selection = (DefaultMatching(), ForDomain("org", [ConfidenceThreshold(0)]))
-    wire = encode_capabilities(selection)
-    assert wire == [
-        {"type": "default_matching", "version": 1},
-        {
-            "type": "for_domain",
-            "version": 1,
-            "domain": "org",
-            "capabilities": [
-                {"type": "confidence_threshold", "version": 1, "value": 0.0}
-            ],
-        },
-    ]
-    assert decode_capabilities(wire) == selection
-
-
-@pytest.mark.parametrize(
-    "declaration",
-    [
-        {"type": "exact_matching", "version": True},
-        {"type": "exact_matching", "version": 2},
-        {"type": "unknown", "version": 1},
-        {"type": "exact_matching", "version": 1, "factory": "os"},
-        {"type": "confidence_threshold", "version": 1, "value": True},
-    ],
-)
-def test_invalid_wire_declarations_are_path_qualified(declaration):
-    with pytest.raises(ValueError, match=r"capabilities\[0\]"):
-        decode_capabilities([declaration])

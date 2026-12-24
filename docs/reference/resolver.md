@@ -110,6 +110,8 @@ resolver.close()
 
 Python recipes can infer `source` from exactly one of `module_ids`, `datapack_paths`, or `records`. Set `source` explicitly for `"auto"` and `"lite"`. Put serializable settings in the spec. Pass a custom `trace` sink, `normalizer`, `sqlite_tuning`, or `sentinel_blocklist` to `Resolver.from_spec()` in Python.
 
+`inputs` binds each named table. `return_report=True` returns a dictionary with an [`AugmentResult`](api.md#augmentresult) for each overlay, and each one holds the opened resolver.
+
 See [Rebuild a resolver from a recipe](../how-to/rebuild-a-resolver.md) for versioned JSON, named records, and ordered overlays.
 
 ---
@@ -123,7 +125,7 @@ See [Rebuild a resolver from a recipe](../how-to/rebuild-a-resolver.md) for vers
 | `resolver.variant(capabilities=...)` | Independently open the same catalogue with a replacement capability selection. |
 | `resolver.fingerprint()` | Verify and identify the effective catalogue and plan. |
 | `resolver.snapshot()` | Retain verified data and options for independent opens or export. |
-| `Resolver.from_bundle(path)` | Open an exported snapshot bundle. |
+| `Resolver.from_bundle(path, *, strict=False)` | Open an exported snapshot bundle. `strict=True` refuses a different runtime. |
 
 See [Configure matching](../how-to/configure-matching.md) and [Deploy a verified resolver](../how-to/deploy-a-resolver.md).
 

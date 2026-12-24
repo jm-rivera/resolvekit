@@ -14,6 +14,7 @@ from resolvekit.core.byod.intake import (
     missing_declared_id,
     read_records,
 )
+from resolvekit.core.byod.prepare import warn_user
 from resolvekit.specs import Column, Overlay, RecordSource
 
 if TYPE_CHECKING:
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
     from resolvekit.core.api.loading.store_builder import _DomainStores
     from resolvekit.core.api.resolver import Resolver
     from resolvekit.core.api.resolver_spec import ResolverSpec
+    from resolvekit.core.byod.build import ByodBuildOutcome
     from resolvekit.core.catalogue.options import OpenOptions, ResolverLoadOptions
     from resolvekit.core.datapack import LoadedDataPack
 
@@ -182,6 +184,17 @@ def freeze_record_inputs(
     }
 
 
+def _warn_unstable_ids(source: RecordSource, rows: list[dict[str, Any]]) -> None:
+    """Warn when row order decides entity IDs. Keyed records carry their own."""
+    if source.id is None and any(
+        is_missing_record_value(row.get("__id__")) for row in rows
+    ):
+        warn_user(
+            f"Input {source.input!r} has no id= column, so entity IDs follow the row "
+            "order. Saved IDs can point to other entities when the table changes"
+        )
+
+
 def _source_paths(cls: type[Resolver], spec: ResolverSpec) -> list[str | Path]:
     """Resolve the existing base without opening a matching runtime."""
     from resolvekit.core.api.loading.module_catalog import (
@@ -201,49 +214,27 @@ def _source_paths(cls: type[Resolver], spec: ResolverSpec) -> list[str | Path]:
     )
 
 
-def _uses_custom_loader(cls: type[Resolver], spec: ResolverSpec) -> bool:
+def _overridden_loader(cls: type[Resolver], spec: ResolverSpec) -> str | None:
+    """Name a public method that an overlay build would bypass on ``cls``."""
     from resolvekit.core.api.resolver import Resolver
 
     if cls is Resolver:
-        return False
+        return None
     source = spec.source if spec.source in {"auto", "lite"} else f"from_{spec.source}"
-    return any(
-        getattr_static(cls, name) is not getattr_static(Resolver, name)
-        for name in (
-            source,
-            "from_modules",
-            "from_datapacks",
-            "augment",
-            "store_for_domain",
-        )
+    return next(
+        (
+            name
+            for name in (
+                source,
+                "from_modules",
+                "from_datapacks",
+                "augment",
+                "store_for_domain",
+            )
+            if getattr_static(cls, name) is not getattr_static(Resolver, name)
+        ),
+        None,
     )
-
-
-def _bind_final_options(resolver: Resolver, options: OpenOptions) -> None:
-    """Hand the settings withheld during staging to the next reopen.
-
-    ``resolver`` keeps running with its staged settings. Only its reopening
-    options change, so whatever a subclass loader configured carries over. A
-    loader that replaced a withheld output, trace or warm-up setting keeps its own.
-    """
-    current = resolver._open_options()
-    current = replace(
-        current,
-        default_to=options.default_to
-        if current.default_to is None
-        else current.default_to,
-        trace=options.trace if current.trace is False else current.trace,
-        warm=current.warm or options.warm,
-    )
-    # A loader cannot tell that the spec's selection was withheld, so it may have
-    # filled in its own default. The explicit selection wins.
-    if options.capabilities is not None or options.confidence_threshold is not None:
-        current = replace(
-            current,
-            capabilities=options.capabilities,
-            confidence_threshold=options.confidence_threshold,
-        )
-    resolver._options = current
 
 
 def open_with_inputs(
@@ -252,8 +243,11 @@ def open_with_inputs(
     inputs: Mapping[str, object] | None,
     options: OpenOptions,
     open_base: Callable[[ResolverLoadOptions], Resolver],
-) -> Resolver:
-    """Bind the final matching and output plan only after all overlays are visible."""
+) -> tuple[Resolver, dict[str, ByodBuildOutcome]]:
+    """Bind the final matching and output plan only after all overlays are visible.
+
+    Returns the resolver and the build outcome of each overlay, by input name.
+    """
     from resolvekit.core.api.loading.paths import _build_resolver_from_paths
     from resolvekit.core.byod.build import _builder_for_domain
     from resolvekit.core.byod.prepare import (
@@ -263,56 +257,17 @@ def open_with_inputs(
     from resolvekit.core.catalogue.opening import finish_open
     from resolvekit.core.catalogue.selection import SharedDirectory
 
+    if spec.overlays and (method := _overridden_loader(cls, spec)):
+        raise ValueError(
+            f"A recipe with overlays cannot call the {method}() override on "
+            f"{cls.__name__}. Open the base and add each layer with augment(), "
+            "for example from_records().augment()."
+        )
     bindings = validate_input_bindings(spec, inputs)
     if not bindings:
-        return open_base(options.factory_kwargs())
+        return open_base(options.factory_kwargs()), {}
 
-    if spec.overlays and _uses_custom_loader(cls, spec):
-        # A subclass may transform inputs in a public constructor or augment.
-        # Only those overrides require materializing intermediate resolvers.
-        tables = freeze_record_inputs(spec, bindings)
-        staging = replace(
-            options,
-            capabilities=None,
-            confidence_threshold=None,
-            default_to=None,
-            warm=False,
-            trace=False,
-        ).factory_kwargs()
-        # Let legacy constructor overrides use their own matching defaults.
-        staging.pop("confidence_threshold", None)
-        current = (
-            cls.from_records(
-                tables[spec.records.input], **spec.records._loader_options(), **staging
-            )
-            if spec.records is not None
-            else open_base(staging)
-        )
-        try:
-            for position, layer in enumerate(spec.overlays, start=1):
-                if len(current.available_packs) != 1:
-                    raise ValueError("Named overlays require a single selected domain")
-                if position == len(spec.overlays):
-                    # Every layer is visible once this augment reopens, and its
-                    # result keeps any state the subclass attaches to it.
-                    _bind_final_options(current, options)
-                previous = current
-                current = current.augment(
-                    tables[layer.input], **layer._loader_options()
-                )
-                if previous is not current:
-                    previous.close()
-            if previous is not current:
-                return current
-            # An override that declined the last layer never reopened.
-            with current._reserve_files():
-                reopened = current._reopen(current._selection, current._open_options())
-            current.close()
-            return reopened
-        except BaseException:
-            current.close()
-            raise
-
+    outcomes: dict[str, ByodBuildOutcome] = {}
     with ExitStack() as pending:
         directories: list[SharedDirectory] = []
 
@@ -325,12 +280,14 @@ def open_with_inputs(
         if spec.records is not None:
             frozen = freeze_record_inputs(spec, bindings)
             source = spec.records
+            _warn_unstable_ids(source, frozen[source.input])
             if not spec.overlays:
-                return cls.from_records(
+                resolver = cls.from_records(
                     frozen[source.input],
                     **source._loader_options(),
                     **options.factory_kwargs(),
                 )
+                return resolver, outcomes
             outcome = prepare_standalone_pack(
                 data=frozen[source.input], **source._loader_options()
             )
@@ -363,9 +320,11 @@ def open_with_inputs(
                     loaded_overlays=list(overlays.values()),
                     store_for_domain=lambda _: stores.merged(normalizer),
                     parents_verified=True,
+                    table=f"Input {layer.input!r}",
                     **layer._loader_options(),
                 )
                 retain(prep.outcome.pack_dir, layer.cache)
+                outcomes[layer.input] = prep.outcome
                 pack = prep.output
                 stores.append_overlay(pack, options.sqlite_tuning)
                 overlays[pack.module_id] = pack
@@ -378,4 +337,4 @@ def open_with_inputs(
             prepare_overlays=prepare_overlays,
             **cold,
         )
-        return finish_open(resolver, directories, warm=options.warm)
+        return finish_open(resolver, directories, warm=options.warm), outcomes

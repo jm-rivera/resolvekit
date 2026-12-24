@@ -14,8 +14,16 @@ from resolvekit.specs import Column, EntityType
 
 if TYPE_CHECKING:
     from resolvekit.core.byod.build import ByodBuildOutcome
+    from resolvekit.core.byod.intake import RecordSchema
     from resolvekit.core.datapack import LoadedDataPack
     from resolvekit.core.store.interface import EntityStore
+
+_PACKAGE = str(Path(__file__).parents[2])
+
+
+def warn_user(message: str) -> None:
+    """Warn at the first caller outside the package."""
+    warnings.warn(message, UserWarning, skip_file_prefixes=(_PACKAGE,))
 
 
 @contextmanager
@@ -216,6 +224,35 @@ def _augment_name_fallback(
     return list(add_codes or ())[:1]
 
 
+def _warn_weak_links(
+    *,
+    table: str,
+    records: list[dict[str, Any]],
+    schema: RecordSchema,
+    link_on: list[str],
+    outcome: ByodBuildOutcome,
+) -> None:
+    """Warn when a table lacks a link column or none of its rows was used."""
+    if not records:
+        return
+    available = set().union(*records)
+    # A sole alias can stand in for an absent name, so alias columns count too.
+    columns = {
+        "name": {schema.names[0], "name", *schema.aliases},
+        **{system: {column} for system, column in (schema.lookup_codes or {}).items()},
+    }
+    missing = [name for name in link_on if columns[name].isdisjoint(available)]
+    if (outcome.linked or outcome.minted) and not missing:
+        return
+    message = (
+        f"{table}: {outcome.linked} of {len(records)} rows linked (new entities: "
+        f"{outcome.minted}, skipped: {outcome.skipped}, ambiguous: {outcome.ambiguous})"
+    )
+    if missing:
+        message += f"; the table has no column for link_on {missing!r}"
+    warn_user(message)
+
+
 def prepare_augment_pack(
     *,
     data: Any,
@@ -231,8 +268,12 @@ def prepare_augment_pack(
     loaded_overlays: list[LoadedDataPack],
     store_for_domain: Callable[[str], EntityStore],
     parents_verified: bool = False,
+    table: str = "augment()",
 ) -> AugmentPrep:
-    """Build a verified overlay against the resolver's visible catalogue."""
+    """Build a verified overlay against the resolver's visible catalogue.
+
+    ``table`` names the input in warnings.
+    """
     from resolvekit.core.byod.build import build_byod_pack
     from resolvekit.core.byod.intake import (
         RecordSchema,
@@ -330,6 +371,14 @@ def prepare_augment_pack(
         borrowed_store=store,
         parents_verified=parents_verified,
     )
+    with cleanup_failed_open(outcome.pack_dir, cache=cache):
+        _warn_weak_links(
+            table=table,
+            records=records,
+            schema=schema,
+            link_on=link_on,
+            outcome=outcome,
+        )
     return AugmentPrep(
         outcome=outcome,
         base_packs=base_packs,

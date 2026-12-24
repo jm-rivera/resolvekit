@@ -1,6 +1,5 @@
 """Country lookup for names given with a phrase that the catalogue does not store."""
 
-import hashlib
 import json
 from collections.abc import Iterable
 from functools import cache
@@ -44,7 +43,6 @@ class _OptionalPhrases(NamedTuple):
 
     phrases: tuple[str, ...]
     exceptions: frozenset[str]
-    digest: str
 
 
 def _fold(text: str) -> str:
@@ -52,18 +50,13 @@ def _fold(text: str) -> str:
     return straighten_punctuation(fold_for_match(text))
 
 
-def _read_phrases() -> bytes:
-    return (
-        files("resolvekit.packs.geo")
-        .joinpath("data/optional_phrases.json")
-        .read_bytes()
-    )
-
-
 @cache
 def _load_phrases() -> _OptionalPhrases:
-    payload = _read_phrases()
-    data = json.loads(payload)
+    data = json.loads(
+        files("resolvekit.packs.geo")
+        .joinpath("data/optional_phrases.json")
+        .read_text(encoding="utf-8")
+    )
     return _OptionalPhrases(
         phrases=tuple(
             # French elides "de" before a vowel: "république d'autriche".
@@ -73,16 +66,7 @@ def _load_phrases() -> _OptionalPhrases:
         exceptions=frozenset(
             _fold(name) for entry in data["exceptions"] for name in entry["names"]
         ),
-        digest=hashlib.sha256(payload).hexdigest(),
     )
-
-
-def optional_phrases_identity() -> str:
-    """Verify the shipped phrases against the bytes in use."""
-    digest = _load_phrases().digest
-    if hashlib.sha256(_read_phrases()).hexdigest() != digest:
-        raise ValueError("Optional geo phrases changed since loading")
-    return digest
 
 
 class GeoOptionalPhraseSource(CandidateSource):

@@ -140,11 +140,13 @@ class Slice(_Evidence):
             lost_support=len(before - after),
             common_support=len(common),
             baseline_common_correct=sum(
-                change.case_id in common and change.baseline.passed is True
+                change.case_id in common
+                and change.baseline.expected == change.baseline.observed.identity
                 for change in changes
             ),
             candidate_common_correct=sum(
-                change.case_id in common and change.candidate.passed is True
+                change.case_id in common
+                and change.candidate.expected == change.candidate.observed.identity
                 for change in changes
             ),
         )

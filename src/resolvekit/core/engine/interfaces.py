@@ -38,10 +38,6 @@ if TYPE_CHECKING:
     from resolvekit.core.engine.suggest_rank import SuggestCandidate
 
 
-class ExactSourceError(RuntimeError):
-    """A declared exact source failed, so exact matches may be missing."""
-
-
 TFeatures = TypeVar("TFeatures", bound=FeatureVector)
 
 

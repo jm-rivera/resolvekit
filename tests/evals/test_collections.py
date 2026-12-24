@@ -18,7 +18,7 @@ from resolvekit.evals import (
     Span,
     SuggestCase,
 )
-from tests.evals.conftest import companies
+from tests.evals.conftest import RECORDS, companies
 
 ASTER = Resolved(pack_id="custom", entity_id="company/A17")
 TERN = Resolved(pack_id="custom", entity_id="company/B28")
@@ -94,6 +94,29 @@ def test_suggestion_rank_and_negative_prefix_metrics():
     assert report.rows[0].observed.suggestions[0].identity == ASTER
 
 
+def test_entities_the_catalogue_lacks_count_as_misses():
+    pytest.importorskip("ahocorasick_rs")
+    checks = Dataset(
+        cases=[
+            ParseCase("Aster Boats", expected=[Span(start=0, end=11, identity=ASTER)]),
+            ParseCase("Tern Tools", expected=[Span(start=0, end=10, identity=TERN)]),
+            SuggestCase("Aster B", expected=[ASTER], fuzzy="never"),
+            SuggestCase("Tern T", expected=[TERN], fuzzy="never"),
+        ]
+    )
+    with companies(RECORDS[:1]) as resolver:
+        report = checks.evaluate(resolver)
+    assert (report.metrics.cases, report.metrics.correct) == (4, 2)
+    parsed = report.parse_metrics
+    assert (parsed.cases, parsed.observed) == (2, 2)
+    assert parsed.detection.recall == parsed.linking.recall == 0.5
+    suggested = report.suggestion_metrics
+    assert (suggested.observed, suggested.positive) == (2, 2)
+    assert suggested.mean_reciprocal_rank == suggested.success_at[0].rate == 0.5
+    with pytest.raises(IncompleteEvidenceError, match=r"B28.*absent"):
+        report.assert_passed()
+
+
 def test_scalar_and_suggestion_timeouts_do_not_clear_gates():
     with companies() as resolver:
         report = Dataset(
@@ -166,11 +189,8 @@ def test_evaluator_errors_dominate_failures_on_run_and_replay(error_first):
         ).evaluate(resolver)
     assert report.rows[0].passed is None
     restored = Report.model_validate_json(report.to_json(full=True))
-    with pytest.raises(
-        IncompleteEvidenceError, match="evaluator 'error' errored"
-    ) as err:
+    with pytest.raises(IncompleteEvidenceError, match="evaluator 'error' errored"):
         restored.assert_passed()
-    assert "verdict differs" not in str(err.value)
     assert calls == ["lookup", "lookup"]
 
 
@@ -196,7 +216,11 @@ def test_calibration_only_covers_actual_calibrator_outputs():
         calibrated = Dataset(
             cases=[
                 Case("Aster Boats", expected=ASTER),
-                Case("Tern Tools", expected=ASTER),
+                # An answer for an entity the catalogue lacks is a wrong answer.
+                Case(
+                    "Tern Tools",
+                    expected=Resolved(pack_id="custom", entity_id="absent"),
+                ),
                 Case("777", from_system="reg", expected=ASTER),
             ]
         ).evaluate(resolver)

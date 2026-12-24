@@ -8,9 +8,9 @@ RECORDS = [
 ]
 
 
-def companies(**kwargs):
+def companies(records=RECORDS, **kwargs):
     return Resolver.from_records(
-        RECORDS,
+        records,
         id="key",
         name="name",
         aliases="alias",

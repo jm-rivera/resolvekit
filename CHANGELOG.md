@@ -92,14 +92,17 @@ With admin or city packs loaded, an unaccented place name can be one typing erro
 
 **Added.** Rebuild records and ordered overlays with named `ResolverSpec` inputs.
 Transfer verified catalogues using `snapshot.export()` and `Resolver.from_bundle()`.
-Invalid bundles raise `resolvekit.errors.BundleError`.
+Opening a bundle always checks its data files and settings, and an invalid bundle raises
+`resolvekit.errors.BundleError`. Bundles, recipes and comparisons that an earlier
+development version saved still open, except those with a `SourceCapability`.
+If Python, SQLite, a dependency or the resolvekit code that the bundle uses differs from the export, a warning lists the differences.
+Pass `strict=True` to raise `BundleError` instead.
 
-**Added.** Compose reusable strategies with `CompositeCapability` and contribute
-Custom exact evidence with `SourceCapability`. Bind serialized extensions
-explicitly when opening a recipe or bundle.
+**Added.** Opening a recipe warns when its record table has no `id=` column, because entity IDs then follow the row order. Recipes and `Resolver.augment()` warn when no row of an overlay table is linked or added, and give the row counts. `augment()` also warns when the table has no column for an entry in `link_on`. `Resolver.from_spec(..., return_report=True)` returns an `AugmentResult` for each overlay, by input name. `python -m resolvekit.evals run --spec` accepts `--input name=path` for each table that the recipe names.
 
 **Added.** Evaluate parsed spans, ranked suggestions and custom checks. Run,
-compare and check saved evidence with `python -m resolvekit.evals`.
+compare and check saved evidence with `python -m resolvekit.evals`. An expected
+entity that the catalogue lacks counts as a miss.
 
 **Changed.** Locally compiled spelling dictionaries are authenticated on reuse.
 Existing unsigned caches rebuild once. Set `RESOLVEKIT_KEY_DIR` where the home

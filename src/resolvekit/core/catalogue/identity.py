@@ -8,7 +8,7 @@ import platform
 import sqlite3
 import sys
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import asdict
 from functools import cache, cached_property
 from importlib.metadata import PackageNotFoundError, version
@@ -16,12 +16,26 @@ from inspect import getattr_static
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from pydantic import BaseModel, ConfigDict
+
 from resolvekit.core.errors_base import FingerprintError
+from resolvekit.core.registry import ParsePolicy
 from resolvekit.core.util.normalization import TextNormalizer
 from resolvekit.core.util.sentinel import SentinelBlocklist
 
 if TYPE_CHECKING:
     from resolvekit.core.api.resolver import Resolver
+
+_SOURCE = Path(__file__).resolve().parents[2]
+
+
+class ImplementationIdentity(BaseModel):
+    """The runtime and the parts of the package that a resolver's answers use."""
+
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    versions: dict[str, str | None]
+    code: dict[str, str]
 
 
 def canonical_json(value: Any) -> bytes:
@@ -44,26 +58,16 @@ def _version(distribution: str) -> str | None:
 
 
 @cache
-def _implementation_identity() -> dict[str, Any]:
-    """Identify the trusted resolver implementation and runtime dependencies."""
-    source = Path(__file__).resolve().parents[2]
-    roots = ("core", "shared", "packs", "capabilities", "calibration")
-    paths = sorted(path for root in roots for path in (source / root).rglob("*.py"))
-    files = [
-        (
-            path.relative_to(source).as_posix(),
-            hashlib.sha256(path.read_bytes()).hexdigest(),
-        )
-        for path in paths
-    ]
+def _versions() -> dict[str, str | None]:
+    """Identify the interpreter, its libraries and the installed packages."""
+    python = ".".join(map(str, sys.version_info[:2]))
     return {
-        "source": hashlib.sha256(canonical_json(files)).hexdigest(),
         # Python patch releases keep the language and bytecode stable but can change
         # SQLite and Unicode, so those two are recorded separately.
-        "python": [platform.python_implementation(), *sys.version_info[:2]],
+        "python": f"{platform.python_implementation()} {python}",
         "sqlite": sqlite3.sqlite_version,
         "unicode": unicodedata.unidata_version,
-        "packages": {
+        **{
             name: _version(name)
             for name in (
                 "resolvekit",
@@ -78,27 +82,71 @@ def _implementation_identity() -> dict[str, Any]:
     }
 
 
-def implementation_identity() -> dict[str, Any]:
-    """Verify shipped auxiliary rules and identify trusted dependencies."""
-    from resolvekit.core.parse.denylist import denylist_identity
-    from resolvekit.core.parse.spelling import spelling_exclusions_identity
-    from resolvekit.packs.geo.sources.optional_phrase import optional_phrases_identity
-
+@cache
+def _code_digests(source: Path) -> dict[str, str]:
+    """Digest each pack directory, and all other matching code as ``shared``."""
+    parts: dict[str, list[tuple[str, str]]] = {"shared": []}
+    for root in ("calibration", "capabilities", "core", "packs", "shared"):
+        for path in sorted((source / root).rglob("*")):
+            name = path.relative_to(source)
+            # Compiled files and placeholders depend on how the package was installed.
+            if (
+                "__pycache__" in name.parts
+                or name.name.startswith(".")
+                or not path.is_file()
+            ):
+                continue
+            in_pack = root == "packs" and len(name.parts) > 2
+            parts.setdefault(name.parts[1] if in_pack else "shared", []).append(
+                (name.as_posix(), hashlib.sha256(path.read_bytes()).hexdigest())
+            )
     return {
-        **_implementation_identity(),
-        "parse_denylist": denylist_identity(),
-        "parse_spelling_exclusions": spelling_exclusions_identity(),
-        "geo_optional_phrases": optional_phrases_identity(),
+        part: hashlib.sha256(canonical_json(files)).hexdigest()
+        for part, files in parts.items()
     }
 
 
-def verify_pack_types(pack_types: dict[str, type]) -> dict[str, str]:
-    """Require concrete built-ins until extension identities can be resolved."""
+def _code_parts(domains: Iterable[str]) -> set[str]:
+    """Name the parts of the package that run for these domains."""
+    pack_types = _builtin_pack_types()
+    parts = {"shared", *domains}
+    # parse() applies the geo policy to a pack that does not declare its own.
+    if any(
+        not isinstance(getattr(pack_types[domain], "parse_policy", None), ParsePolicy)
+        for domain in domains
+    ):
+        parts.add("geo")
+    return parts
+
+
+def implementation_identity(domains: Collection[str]) -> ImplementationIdentity:
+    """Identify the runtime and the code that these built-in domains use."""
+    from resolvekit.core.parse.denylist import denylist_identity
+    from resolvekit.core.parse.spelling import spelling_exclusions_identity
+
+    digests = _code_digests(_SOURCE)
+    return ImplementationIdentity(
+        versions=_versions(),
+        code={
+            **{part: digests[part] for part in sorted(_code_parts(domains))},
+            "parse_denylist": denylist_identity(),
+            "parse_spelling_exclusions": spelling_exclusions_identity(),
+        },
+    )
+
+
+def _builtin_pack_types() -> dict[str, type]:
+    """Map each built-in domain, named after its directory in packs/, to its type."""
     from resolvekit.packs.custom import GenericPack
     from resolvekit.packs.geo import GeoPack
     from resolvekit.packs.org import OrgPack
 
-    known = {"custom": GenericPack, "geo": GeoPack, "org": OrgPack}
+    return {"custom": GenericPack, "geo": GeoPack, "org": OrgPack}
+
+
+def verify_pack_types(pack_types: dict[str, type]) -> dict[str, str]:
+    """Require concrete built-ins until extension identities can be resolved."""
+    known = _builtin_pack_types()
     for domain, pack_type in pack_types.items():
         if pack_type is not known.get(domain):
             raise FingerprintError(
@@ -199,9 +247,6 @@ def fingerprint(resolver: Resolver) -> str:
         raise FingerprintError(
             "Cannot identify a resolver opened from an injected runner"
         )
-    if compiled.opaque_sources:
-        names = ", ".join(compiled.opaque_sources)
-        raise FingerprintError(f"Cannot identify opaque source bindings: {names}")
     try:
         _verify_resolver_type(resolver)
         for pack in selection.packs:
@@ -228,7 +273,9 @@ def fingerprint(resolver: Resolver) -> str:
             "policies": _policy_identity(resolver),
             "stores": _store_identity(resolver),
             "packs": verify_pack_types(resolver._pack_types),
-            "implementation": implementation_identity(),
+            "implementation": implementation_identity(resolver._pack_types).model_dump(
+                mode="json"
+            ),
         }
         return "sha256:" + hashlib.sha256(canonical_json(value)).hexdigest()
     except (OSError, ValueError, TypeError) as exc:

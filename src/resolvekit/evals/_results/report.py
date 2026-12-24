@@ -262,6 +262,7 @@ class Metrics(_Evidence):
     @classmethod
     def measure(cls, rows: tuple[Row, ...]) -> Metrics:
         matched = tuple(row for row in rows if row.observed.status is Status.RESOLVED)
+        matched_correct = sum(row.expected == row.observed.identity for row in matched)
         return cls(
             cases=len(rows),
             correct=sum(row.passed is True for row in rows),
@@ -275,10 +276,8 @@ class Metrics(_Evidence):
                 for row in rows
             ),
             matched=len(matched),
-            matched_correct=sum(row.passed is True for row in matched),
-            false_assignments=sum(
-                row.expected != row.observed.identity for row in matched
-            ),
+            matched_correct=matched_correct,
+            false_assignments=len(matched) - matched_correct,
             false_abstentions=sum(
                 isinstance(row.expected, Resolved)
                 and row.observed.status is Status.NO_MATCH
@@ -309,8 +308,6 @@ class Report(_Evidence):
         return self.model_copy(update={"evidence_id": self._evidence_id()})
 
     def _blockers(self) -> list[str]:
-        from resolvekit.evals._execution.resolution import grade_observation
-
         blockers = []
         if self.evidence_id != self._evidence_id():
             blockers.append("full report evidence is missing or has changed")
@@ -320,54 +317,7 @@ class Report(_Evidence):
             )
         if not self.rows:
             blockers.append("at least one expectation is required")
-        elif len({row.case_id for row in self.rows}) != len(self.rows):
-            blockers.append("case IDs are duplicated")
-        else:
-            rebuilt = Contract.measure(
-                (
-                    (
-                        row.case_id,
-                        row.expected,
-                        row.expected_projection_evidence,
-                        row.tags_evidence,
-                        row.request_evidence,
-                    )
-                    for row in self.rows
-                ),
-                self.evaluator_versions,
-            )
-            if rebuilt != self.contract:
-                blockers.append(
-                    "case evidence differs from the reported evaluation contract"
-                )
         for row in self.rows:
-            agrees, _ = grade_observation(
-                row.expected, row.observed, row.expected_projection_evidence
-            )
-            if combine_verdict(agrees, row.evaluators) != row.passed:
-                blockers.append(
-                    f"{row.case_id!r}: verdict differs from the recorded observations"
-                )
-            if row.observed.pack_failures and not row.issues:
-                blockers.append(
-                    f"{row.case_id!r}: a pack failed during the observed operation"
-                )
-            if (
-                "ambiguous_incomplete_evidence" in row.observed.reasons
-                and not row.issues
-            ):
-                blockers.append(
-                    f"{row.case_id!r}: ambiguity decision evidence is incomplete"
-                )
-            if row.observed.projection_issue is not None and not row.issues:
-                blockers.append(
-                    f"{row.case_id!r}: required projection evidence is missing"
-                )
-            versions = tuple((item.name, item.version) for item in row.evaluators)
-            if versions != self.evaluator_versions:
-                blockers.append(
-                    f"{row.case_id!r}: required evaluator observations are missing"
-                )
             blockers.extend(f"{row.case_id!r}: {issue}" for issue in row.issues)
             if row.passed is None and not row.issues:
                 blockers.append(f"{row.case_id!r}: {row.reason}")

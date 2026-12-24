@@ -3,9 +3,11 @@
 import os
 import shutil
 import sys
+from pathlib import Path
 
 import pytest
 
+import resolvekit
 from resolvekit import Resolver, SentinelBlocklist
 from resolvekit.errors import FingerprintError
 
@@ -113,11 +115,86 @@ def test_only_a_minor_python_update_changes_the_implementation(
 
     from resolvekit.core.catalogue import identity
 
-    before = identity._implementation_identity.__wrapped__()
+    before = identity._versions.__wrapped__()
     updated = (sys.version_info.major, sys.version_info.minor + minor, 99)
     monkeypatch.setattr(identity, "sys", SimpleNamespace(version_info=updated))
     monkeypatch.setattr(
         identity.platform, "python_version", lambda: ".".join(map(str, updated))
     )
-    after = identity._implementation_identity.__wrapped__()
+    after = identity._versions.__wrapped__()
     assert (after == before) is same
+
+
+def _open(domain):
+    if domain == "custom":
+        return Resolver.from_records(
+            [{"name": "Copper Finch"}], name="name", cache=False, warm=False
+        )
+    module = {"geo": "geo.countries", "org": "org.providers"}[domain]
+    return Resolver.from_modules(module_ids=[module], warm=False)
+
+
+@pytest.mark.parametrize(
+    ("domain", "edited", "same"),
+    [
+        ("geo", "packs/org/pack.py", True),
+        ("geo", "packs/org/data/same_as.json", True),
+        ("geo", "packs/custom/pack.py", True),
+        ("geo", "packs/geo/pack.py", False),
+        ("geo", "packs/geo/data/name_redirects.json", False),
+        ("geo", "packs/_artifacts.py", False),
+        ("geo", "shared/scoring_base.py", False),
+        ("geo", "core/engine/runner.py", False),
+        ("custom", "packs/org/pack.py", True),
+        # parse() reads organization and custom records with the geo policy.
+        ("custom", "packs/geo/pack.py", False),
+        ("org", "packs/geo/pack.py", False),
+    ],
+)
+def test_fingerprint_covers_only_the_code_a_domain_uses(
+    tmp_path, monkeypatch, domain, edited, same
+):
+    from resolvekit.core.catalogue import identity
+
+    source = tmp_path / "resolvekit"
+    shutil.copytree(
+        Path(resolvekit.__file__).parent,
+        source,
+        ignore=shutil.ignore_patterns("_data", "__pycache__"),
+    )
+    with (source / edited).open("a", encoding="utf-8") as stream:
+        stream.write("\n")
+    with _open(domain) as resolver:
+        before = resolver.fingerprint()
+        monkeypatch.setattr(identity, "_SOURCE", source)
+        assert (resolver.fingerprint() == before) is same
+
+
+@pytest.mark.parametrize("domain", ["geo", "org", "custom"])
+def test_identity_names_every_pack_whose_code_runs(domain):
+    from resolvekit.core.catalogue.identity import implementation_identity
+
+    packs = Path(resolvekit.__file__).parent / "packs"
+    # Importing a pack runs its module body, so do that before recording calls.
+    known = {name: implementation_identity([name]) for name in ("geo", "org", "custom")}
+    called = set()
+
+    def record(frame, event, _arg):
+        path = Path(frame.f_code.co_filename)
+        if event == "call" and path.is_relative_to(packs):
+            called.add(path.relative_to(packs).parts[0])
+
+    text = "Copper Finch and Frnace met the World Health Organisation"
+    previous = sys.getprofile()
+    sys.setprofile(record)
+    try:
+        with _open(domain) as resolver:
+            for name in ("France", "Frnace", "WHO", "Copper Fnch"):
+                resolver.resolve(name, as_result=True)
+                resolver.suggest(name)
+            resolver.bulk(values=["Germny", "Copper Finch"])
+            resolver.parse(text, correct_spelling=True)
+    finally:
+        sys.setprofile(previous)
+    assert domain in called
+    assert called - {"_artifacts.py"} <= known[domain].code.keys()

@@ -1208,7 +1208,7 @@ The four values, in ranking order (best first):
 
 ### `AugmentResult` { #augmentresult }
 
-Returned by `Resolver.augment(..., return_report=True)`. See the [`Resolver` reference](resolver.md) for the full `augment` signature.
+Returned by `Resolver.augment(..., return_report=True)`, and for each overlay by `Resolver.from_spec(..., return_report=True)`. See the [`Resolver` reference](resolver.md) for the full `augment` signature.
 
 **Fields**
 

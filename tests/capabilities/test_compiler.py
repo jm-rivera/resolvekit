@@ -103,6 +103,17 @@ def test_invalid_thresholds(value):
         ConfidenceThreshold(value)
 
 
+def test_type_cannot_be_set_from_python():
+    assert repr(ConfidenceThreshold(1)) == "ConfidenceThreshold(value=1.0)"
+    for build in (
+        lambda: ExactMatching("fuzzy_matching"),
+        lambda: ExactMatching(type="fuzzy_matching"),
+        lambda: ConfidenceThreshold(1, "fuzzy_matching"),
+    ):
+        with pytest.raises(TypeError):
+            build()
+
+
 @pytest.mark.parametrize(
     "value", [None, "exact", [True], {ExactMatching()}, iter([ExactMatching()])]
 )

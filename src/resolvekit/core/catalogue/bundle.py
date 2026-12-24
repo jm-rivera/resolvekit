@@ -3,25 +3,28 @@
 from __future__ import annotations
 
 import contextlib
-import ctypes
 import errno
 import hashlib
 import os
 import shutil
 import stat
-import sys
 import tempfile
-from collections.abc import Sequence
+import warnings
+from collections.abc import Mapping
 from contextlib import ExitStack
 from dataclasses import asdict
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any, Literal
+from typing import TYPE_CHECKING, Annotated, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic_core import from_json
 
+from resolvekit.capabilities._declarations import Selection
 from resolvekit.core.catalogue.identity import (
+    ImplementationIdentity,
     canonical_json,
     implementation_identity,
+    verify_registered_pack_types,
 )
 from resolvekit.core.catalogue.opening import open_catalogue
 from resolvekit.core.catalogue.options import OpenOptions
@@ -38,7 +41,6 @@ from resolvekit.core.util.normalization import NormalizationProfile, TextNormali
 from resolvekit.core.util.sentinel import SentinelBlocklist
 
 if TYPE_CHECKING:
-    from resolvekit.capabilities import SourceCapability
     from resolvekit.core.api.resolver import Resolver
     from resolvekit.core.catalogue.snapshot import Snapshot
 
@@ -59,7 +61,7 @@ class _BundleOptions(BaseModel):
     default_to: str | list[str] | None
     on_missing: Literal["auto", "raise", "null"]
     confidence_threshold: float | None
-    capabilities: list[dict[str, object]] | None
+    capabilities: Selection | None
     normalizer: NormalizationProfile | None
     sentinels: list[str] | None
     cache_size: int = Field(ge=0)
@@ -69,11 +71,8 @@ class _BundleOptions(BaseModel):
 
     @classmethod
     def from_options(cls, options: OpenOptions) -> _BundleOptions:
-        from resolvekit.capabilities._wire import encode_capabilities
-
         normalizer = options.normalizer
         sentinels = options.sentinel_blocklist
-        capabilities = options.capabilities
         tuning = options.sqlite_tuning
         return cls(
             routing_mode=RoutingMode(options.routing_mode),
@@ -84,9 +83,8 @@ class _BundleOptions(BaseModel):
             else options.default_to,
             on_missing=options.on_missing,
             confidence_threshold=options.confidence_threshold,
-            capabilities=encode_capabilities(tuple(capabilities))
-            if capabilities is not None
-            else None,
+            # Validation rejects declarations that have no JSON form.
+            capabilities=cast("Selection | None", options.capabilities),
             normalizer=normalizer._profile if normalizer is not None else None,
             sentinels=sorted(sentinels._blocked) if sentinels is not None else None,
             cache_size=options.cache_size,
@@ -95,20 +93,11 @@ class _BundleOptions(BaseModel):
             warm=options.warm,
         )
 
-    def open_options(
-        self, extensions: Sequence[SourceCapability] | None
-    ) -> OpenOptions:
-        from resolvekit.capabilities._wire import bind_capabilities, decode_capabilities
+    @property
+    def digest(self) -> str:
+        return hashlib.sha256(canonical_json(self.model_dump(mode="json"))).hexdigest()
 
-        declarations = (
-            decode_capabilities(self.capabilities)
-            if self.capabilities is not None
-            else ()
-        )
-        capabilities = bind_capabilities(
-            declarations, extensions if extensions is not None else ()
-        )
-
+    def open_options(self) -> OpenOptions:
         if self.capabilities is not None and self.confidence_threshold is not None:
             raise BundleError(
                 "Bundle contains conflicting threshold and capability settings"
@@ -133,7 +122,7 @@ class _BundleOptions(BaseModel):
             else None,
             trace=self.trace,
             warm=self.warm,
-            capabilities=capabilities if self.capabilities is not None else None,
+            capabilities=self.capabilities,
             confidence_threshold=self.confidence_threshold,
         )
 
@@ -158,11 +147,67 @@ class _BundleManifest(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
 
     # A numeric Literal accepts True and 1.0 on some Pydantic versions.
+    version: int = Field(strict=True, ge=2, le=2)
+    identity: _Identity
+    implementation: ImplementationIdentity
+    options: _BundleOptions
+    # The identity covers the options too, but only the exporting runtime can check it.
+    options_digest: _Digest
+    packs: list[_BundlePack] = Field(min_length=1)
+
+
+class _FirstImplementation(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    source: _Digest
+    python: list[str | int] = Field(min_length=1)
+    sqlite: str
+    unicode: str
+    packages: dict[str, str | None]
+    parse_denylist: _Digest
+    parse_spelling_exclusions: _Digest
+
+
+class _FirstManifest(BaseModel):
+    """The first format, whose identity only the exporting runtime could check."""
+
+    model_config = ConfigDict(strict=True, extra="forbid")
+
     version: int = Field(strict=True, ge=1, le=1)
     identity: _Identity
-    implementation: dict[str, Any]
+    implementation: _FirstImplementation
     options: _BundleOptions
     packs: list[_BundlePack] = Field(min_length=1)
+
+    def upgrade(self) -> _BundleManifest:
+        old = self.implementation
+        name, *numbers = old.python
+        versions = {
+            "python": f"{name} {'.'.join(map(str, numbers))}",
+            "sqlite": old.sqlite,
+            "unicode": old.unicode,
+            **old.packages,
+        }
+        return _BundleManifest(
+            version=2,
+            identity=self.identity,
+            # The first format had one digest for all code, so no part of the code
+            # equals the current one and the bundle always counts as different.
+            implementation=ImplementationIdentity(versions=versions, code={}),
+            options=self.options,
+            options_digest=self.options.digest,
+            packs=self.packs,
+        )
+
+
+def _read_manifest(path: Path) -> _BundleManifest:
+    content = path.read_bytes()
+    found = from_json(content)
+    version = found.get("version") if isinstance(found, dict) else None
+    # True and 1.0 equal 1, and are not versions.
+    if type(version) is int and version == 1:
+        return _FirstManifest.model_validate_json(content).upgrade()
+    return _BundleManifest.model_validate_json(content)
 
 
 def _regular_file(path: Path) -> None:
@@ -218,26 +263,37 @@ def _copy_pack(
     return metadata
 
 
-def _differences(
-    bundled: dict[str, Any], current: dict[str, Any], prefix: str = ""
+def _changed(old: Mapping[str, str | None], new: Mapping[str, str | None]) -> list[str]:
+    return [
+        name
+        for name in sorted(old.keys() | new.keys())
+        if old.get(name) != new.get(name)
+    ]
+
+
+def _runtime_differences(
+    bundled: ImplementationIdentity, current: ImplementationIdentity
 ) -> list[str]:
-    """Name each runtime input that changed, with both values."""
-    found = []
-    for name in sorted(bundled.keys() | current.keys()):
-        old, new = bundled.get(name), current.get(name)
-        if isinstance(old, dict) and isinstance(new, dict):
-            found += _differences(old, new, f"{prefix}{name}.")
-        elif old != new:
-            found.append(f"{prefix}{name} (bundle {old!r}, runtime {new!r})")
-    return found
+    """Name each version, with both values, and each part of the code that changed."""
+    old, new = bundled.versions, current.versions
+    return [
+        *(
+            f"{name} (bundle {old.get(name)}, runtime {new.get(name)})"
+            for name in _changed(old, new)
+        ),
+        *(f"resolvekit code: {name}" for name in _changed(bundled.code, current.code)),
+    ]
 
 
-def _publish_over_placeholder(source: Path, destination: Path) -> None:
+def _publish(source: Path, destination: Path) -> None:
     """Reserve the name with an empty directory, then rename over it.
 
     POSIX rename replaces a directory only while it is empty, so another
     writer's files are never lost. Readers may briefly see the placeholder.
     """
+    if os.name == "nt":
+        os.rename(source, destination)
+        return
     os.mkdir(destination)
     try:
         os.rename(source, destination)
@@ -245,31 +301,6 @@ def _publish_over_placeholder(source: Path, destination: Path) -> None:
         with contextlib.suppress(OSError):
             os.rmdir(destination)
         raise
-
-
-def _publish(source: Path, destination: Path) -> None:
-    """Publish a complete directory atomically without replacing an existing entry."""
-    if os.name == "nt":
-        os.rename(source, destination)
-        return
-    libc = ctypes.CDLL(None, use_errno=True)
-    raw_source, raw_destination = os.fsencode(source), os.fsencode(destination)
-    if sys.platform == "darwin":
-        result = libc.renamex_np(raw_source, raw_destination, 4)  # RENAME_EXCL
-    elif sys.platform == "linux" and hasattr(libc, "renameat2"):
-        result = libc.renameat2(
-            -100, raw_source, -100, raw_destination, 1
-        )  # RENAME_NOREPLACE
-    else:
-        _publish_over_placeholder(source, destination)
-        return
-    if result != 0:
-        error = ctypes.get_errno()
-        # Old kernels and network filesystems reject the exclusive flag.
-        if error in (errno.ENOTSUP, errno.EOPNOTSUPP, errno.EINVAL, errno.ENOSYS):
-            _publish_over_placeholder(source, destination)
-            return
-        raise OSError(error, os.strerror(error), destination)
 
 
 def export_bundle(snapshot: Snapshot, path: str | Path) -> Path:
@@ -307,10 +338,11 @@ def export_bundle(snapshot: Snapshot, path: str | Path) -> Path:
                 entries.append(entry)
             selection.assert_unchanged()
             manifest = _BundleManifest(
-                version=1,
+                version=2,
                 identity=snapshot.id,
-                implementation=implementation_identity(),
+                implementation=implementation_identity(selection.domains),
                 options=options,
+                options_digest=options.digest,
                 packs=entries,
             )
             (stage / _MANIFEST).write_bytes(
@@ -330,9 +362,9 @@ def open_bundle(
     cls: type[Resolver],
     path: str | Path,
     *,
-    extensions: Sequence[SourceCapability] | None = None,
+    strict: bool = False,
 ) -> Resolver:
-    """Open verified local data with explicitly supplied trusted bindings."""
+    """Open verified local data."""
     from inspect import getattr_static
 
     from resolvekit.core.api.resolver import Resolver
@@ -347,15 +379,10 @@ def open_bundle(
     try:
         _directory(root)
         _regular_file(root / _MANIFEST)
-        manifest = _BundleManifest.model_validate_json((root / _MANIFEST).read_bytes())
-        if differences := _differences(
-            manifest.implementation, implementation_identity()
-        ):
-            raise BundleError(
-                "Bundle implementation or dependencies differ from this runtime: "
-                + "; ".join(differences)
-            )
-        options = manifest.options.open_options(extensions)
+        manifest = _read_manifest(root / _MANIFEST)
+        if manifest.options.digest != manifest.options_digest:
+            raise BundleError("Bundle options differ from those exported")
+        options = manifest.options.open_options()
         module_names = [str(index) for index in range(len(manifest.packs))]
         if {path.name for path in root.iterdir()} != {_MANIFEST, *module_names}:
             raise BundleError("Unexpected files in bundle directory")
@@ -374,6 +401,18 @@ def open_bundle(
                 )
             ]
             domains = list(dict.fromkeys(item.domain_pack_id for item in metadata))
+            verify_registered_pack_types(domains)
+            differences = _runtime_differences(
+                manifest.implementation, implementation_identity(domains)
+            )
+            if differences:
+                message = "The bundle was exported from a different runtime: "
+                message += "; ".join(differences)
+                if strict:
+                    raise BundleError(message)
+                warnings.warn(
+                    f"{message}. Its answers may differ.", UserWarning, stacklevel=4
+                )
             return open_catalogue(
                 cls,
                 options,
@@ -381,7 +420,9 @@ def open_bundle(
                 domains=domains,
                 directories=(private,),
                 cache=private.path / "composed",
-                expected_id=manifest.identity,
+                # The identity includes the runtime, so it can only match on the
+                # same one. The digests are checked on every runtime.
+                expected_id=None if differences else manifest.identity,
             )
     except (OSError, ValueError, TypeError, FingerprintError) as exc:
         raise BundleError(f"Cannot verify the resolver bundle: {exc}") from exc

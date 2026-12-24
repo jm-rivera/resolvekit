@@ -7,12 +7,9 @@ from collections.abc import Iterable, Iterator
 from datetime import date
 from functools import cached_property
 from itertools import islice, zip_longest
-from typing import TYPE_CHECKING, Final, Literal
+from typing import Final, Literal
 
 from resolvekit.core._retrieval_health import record_retrieval_failure
-
-if TYPE_CHECKING:
-    from contextlib import ExitStack
 from resolvekit.core.engine import _stages
 from resolvekit.core.engine.interfaces import (
     _TIMEOUT_RESULT,
@@ -176,7 +173,6 @@ class MultiPackRunner:
         budget_per_pack: int = 20,
         pack_normalizers: dict[str, TextNormalizer] | None = None,
         pack_code_normalizers: dict[str, Normalizer] | None = None,
-        source_cleanup: ExitStack | None = None,
         *,
         use_prepared_normalization: bool = False,
     ) -> None:
@@ -186,7 +182,6 @@ class MultiPackRunner:
             router: Router to determine which packs to query
             packs: Mapping of pack_id to DomainPack instances
             stores: Mapping of pack_id to EntityStore instances
-            source_cleanup: Owned callbacks for application source instances.
             trace_sink: Optional trace sink for event collection
             budget_per_pack: Maximum candidates per pack (default: 20)
             pack_normalizers: Per-pack text normalizers for domain-specific normalization
@@ -264,7 +259,6 @@ class MultiPackRunner:
             all_country_scoped_type_prefixes
         )
         self._view = StoreView(list(self._stores.items()))
-        self._source_cleanup = source_cleanup
 
     def warm(self) -> None:
         """Eagerly build all lazily-constructed source indexes across every pack runner."""
@@ -272,13 +266,9 @@ class MultiPackRunner:
             runner.warm()
 
     def close(self) -> None:
-        """Release application sources while their stores are still available."""
-        try:
-            if self._source_cleanup is not None:
-                self._source_cleanup.close()
-        finally:
-            for store in self._stores.values():
-                store.close()
+        """Close every pack's store."""
+        for store in self._stores.values():
+            store.close()
 
     def _decision_policies(self) -> dict[str, DecisionPolicy]:
         """Describe the same policy instances that make runtime decisions."""
@@ -958,21 +948,6 @@ class MultiPackRunner:
                 ),
                 None,
             )
-
-        if any(r.status is not ResolutionStatus.ERROR for r in results.values()):
-            # A failed exact source counts as incomplete evidence, like one
-            # that reports a truncated answer.
-            results = {
-                pack_id: r.model_copy(
-                    update={
-                        "status": ResolutionStatus.AMBIGUOUS,
-                        "reasons": (ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE,),
-                    }
-                )
-                if r._exact_source_failed
-                else r
-                for pack_id, r in results.items()
-            }
 
         successful_results = self._filter_successful_results(results, trace)
 

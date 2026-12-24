@@ -2,7 +2,9 @@
 
 import json
 import shutil
+from concurrent.futures import ThreadPoolExecutor
 from itertools import product
+from threading import Event
 
 import pytest
 
@@ -14,6 +16,8 @@ from resolvekit.capabilities import (
     FullTextSearch,
     FuzzyMatching,
 )
+from resolvekit.core.model import ReasonCode
+from resolvekit.packs.custom.sources import CustomExactCodeSource
 
 ROWS = [
     {"key": "A17", "name": "Aster Marine", "alias": "Aster Boats", "reg": "777"},
@@ -245,3 +249,122 @@ def test_registered_pack_on_another_domain(monkeypatch, tmp_path, subclassed):
             datapack_paths=[pack], confidence_threshold=0.8, warm=False
         ) as legacy:
             assert legacy.profile.for_domain("products").code_systems is not None
+
+
+def test_truncated_exact_evidence_cannot_be_promoted_or_certify_ambiguity():
+    from resolvekit.errors import AmbiguousResolutionError
+    from resolvekit.evals import Ambiguous, Case, Dataset, IncompleteEvidenceError
+
+    # More owners than the resolver retrieves for one query.
+    rows = [{"name": f"Company {i}", "reg": "007"} for i in range(30)]
+    with Resolver.from_records(
+        rows,
+        name="name",
+        codes=["reg"],
+        capabilities=[ExactMatching()],
+        cache=False,
+        warm=False,
+    ) as resolver:
+        result = resolver.resolve("007")
+        assert result.reasons == (ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE,)
+        assert not result._candidate_preview_complete
+        assert resolver.resolve_id("007", on_ambiguous="null") is None
+        with pytest.raises(AmbiguousResolutionError):
+            resolver.resolve_id("007", on_ambiguous="best")
+        with pytest.raises(AmbiguousResolutionError):
+            resolver.bulk(values=["007"], on_ambiguous="best", to=None)
+        report = Dataset(
+            cases=[Case("007", expected=Ambiguous(), id="incomplete")]
+        ).evaluate(resolver)
+    assert not report.rows[0].observed.candidates_complete
+    assert report.rows[0].passed is None
+    with pytest.raises(IncompleteEvidenceError):
+        report.assert_passed()
+
+
+@pytest.mark.parametrize(
+    "operation", ["parse", "parse_bulk", "bulk", "view", "resolve"]
+)
+def test_close_drains_entire_operation(monkeypatch, operation):
+    if operation.startswith("parse"):
+        pytest.importorskip("ahocorasick_rs")
+    started, resume = Event(), Event()
+    names = ["Aster Marine", "Aster Tools"]
+    calls = []
+    generate = CustomExactCodeSource.generate
+
+    def pending_generate(self, ctx):
+        calls.append(ctx.text_norm)
+        if not started.is_set():
+            started.set()
+            assert resume.wait(10)
+        return generate(self, ctx)
+
+    monkeypatch.setattr(CustomExactCodeSource, "generate", pending_generate)
+
+    def query():
+        if operation == "parse":
+            return [hit.surface for hit in resolver.parse(" and ".join(names)).entities]
+        if operation == "parse_bulk":
+            return [hit.surface for hit in resolver.parse_bulk(values=names).entities]
+        if operation == "view":
+            return resolver.to("reg").bulk(values=names)
+        if operation == "resolve":
+            return resolver.resolve(names[0], to="reg")
+        return resolver.bulk(values=names, to="reg")
+
+    with ThreadPoolExecutor(max_workers=1) as pool, catalogue() as resolver:
+        close_runner = resolver._runner.close
+
+        def record_close():
+            calls.append("closed")
+            close_runner()
+
+        monkeypatch.setattr(resolver._runner, "close", record_close)
+        path = resolver._selection.bases[0].load_path
+        pending = pool.submit(query)
+        try:
+            assert started.wait(10)
+            resolver.close()
+            assert path.is_dir()
+            with pytest.raises(RuntimeError, match="closed"):
+                resolver.resolve(names[1])
+        finally:
+            resume.set()
+        result = pending.result(timeout=10)
+        if operation == "resolve":
+            assert result == "777"
+            assert calls == ["aster marine", "closed"]
+        else:
+            expected = names if operation.startswith("parse") else ["777", "778"]
+            assert result == expected
+            assert calls == ["aster marine", "aster tools", "closed"]
+        assert not path.exists()
+
+
+def test_close_during_a_query_keeps_its_result_when_cleanup_fails(monkeypatch, caplog):
+    generate = CustomExactCodeSource.generate
+    rejected = []
+
+    def closing_generate(self, ctx):
+        resolver.close()
+        try:
+            resolver.resolve("next")
+        except RuntimeError as exc:
+            rejected.append(exc)
+        return generate(self, ctx)
+
+    monkeypatch.setattr(CustomExactCodeSource, "generate", closing_generate)
+    with catalogue() as resolver:
+        path = resolver._selection.bases[0].load_path
+        close_runner = resolver._runner.close
+
+        def failing_close():
+            close_runner()
+            raise ValueError("cleanup failed")
+
+        monkeypatch.setattr(resolver._runner, "close", failing_close)
+        assert resolver.resolve_id("777") == "company/A17"
+    assert len(rejected) == 1
+    assert "Deferred resolver cleanup failed" in caplog.text
+    assert not path.exists()

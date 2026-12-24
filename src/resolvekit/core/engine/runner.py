@@ -24,7 +24,6 @@ from resolvekit.core.engine.interfaces import (
     CandidateSource,
     Constraint,
     DecisionPolicy,
-    ExactSourceError,
     FeatureExtractor,
     PipelineResult,
     Scorer,
@@ -1052,14 +1051,12 @@ class PipelineRunner:
 
         except Exception as e:
             emit_pipeline_error(trace, e)
-            failed = _make_result(
+            return _make_result(
                 ResolutionResult(
                     status=ResolutionStatus.ERROR,
                     reasons=(ReasonCode.INTERNAL_ERROR,),
                 )
             )
-            failed.result._exact_source_failed = isinstance(e, ExactSourceError)
-            return failed
         finally:
             retrieval_failures.reset(token)
 

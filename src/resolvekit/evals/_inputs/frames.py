@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping, Sequence
 from typing import TYPE_CHECKING, cast
 
+from resolvekit.core.api.query.match_policy import MinTier
 from resolvekit.evals._inputs.resolution import (
     Ambiguous,
     Blocked,
@@ -120,6 +121,14 @@ def to_polars(records: list[dict[str, object]]) -> pl.DataFrame:
     )
 
 
+def _preferred(value: object) -> str | list[str] | None:
+    # pandas can hold a list cell as a NumPy array.
+    tolist = getattr(value, "tolist", None)
+    if callable(tolist):
+        value = tolist()
+    return None if is_missing(value) else cast("str | list[str]", value)
+
+
 def cases_from_dataframe(
     frame: pd.DataFrame | pl.DataFrame,
     *,
@@ -131,6 +140,8 @@ def cases_from_dataframe(
     pack_column: str | None = None,
     context: Mapping[str, str] | None = None,
     from_system: str | None = None,
+    min_tier: str | None = None,
+    prefer_types: str | None = None,
     tags: Sequence[str] = (),
 ) -> Iterator[Case]:
     if pack_id is not None:
@@ -146,7 +157,17 @@ def cases_from_dataframe(
                 expected,
                 *context.values(),
                 *tags,
-                *(col for col in (status, pack_column, from_system) if col is not None),
+                *(
+                    col
+                    for col in (
+                        status,
+                        pack_column,
+                        from_system,
+                        min_tier,
+                        prefer_types,
+                    )
+                    if col is not None
+                ),
             ]
         )
     )
@@ -169,6 +190,8 @@ def cases_from_dataframe(
                 raw_input = None
             raw_status = row[status] if status is not None else "resolved"
             system = row[from_system] if from_system is not None else None
+            tier = row[min_tier] if min_tier is not None else None
+            preferred = row[prefer_types] if prefer_types is not None else None
             yield Case(
                 raw_input,
                 id=cast(CaseId, case_id),
@@ -179,6 +202,8 @@ def cases_from_dataframe(
                 ),
                 context=call_context,
                 from_system=None if is_missing(system) else cast(str, system),
+                min_tier=None if is_missing(tier) else cast(MinTier, tier),
+                prefer_types=_preferred(preferred),
                 tags={
                     tag: None if is_missing(row[tag]) else cast(Scalar, row[tag])
                     for tag in tags

@@ -35,7 +35,7 @@ bundle_path = snapshot.export(Path("geo-release"))
 release_id = snapshot.id
 snapshot.close()
 
-deployed = Resolver.from_bundle(bundle_path)
+deployed = Resolver.from_bundle(bundle_path, strict=True)
 if deployed.fingerprint() != release_id:
     deployed.close()
     raise ValueError("Unexpected resolver release")
@@ -43,9 +43,27 @@ print(deployed.resolve("France", to="iso3"))  # FRA
 deployed.close()
 ```
 
-The bundle can move to another path without changing its fingerprint. `Resolver.from_bundle()` verifies the bundle against its recorded data and implementation before returning a resolver. In deployment, compare that resolver's fingerprint against the expected ID from trusted release metadata. Supply trusted extension bindings with `extensions=` if the bundle declares application sources.
+The bundle can move to another path without changing its fingerprint.
 
-Export and open the bundle with the same SQLite, resolvekit, and dependency versions, for example in the same container image. Python must match to the minor version, so a bundle from 3.12.4 opens on 3.12.9 but not on 3.13. `Resolver.from_bundle()` raises `BundleError` for a mismatched runtime and names each version that differs.
+## Open a bundle on a different runtime
+
+`Resolver.from_bundle()` always checks the data files and settings against the digests recorded at export, and raises `BundleError` if they differ.
+
+The bundle also records the runtime that exported it: the Python minor version, the SQLite, Unicode, resolvekit and dependency versions, and the resolvekit code that the bundle uses. If any of these differ, the resolver opens and a `UserWarning` lists them:
+
+```text
+UserWarning: The bundle was exported from a different runtime: python (bundle CPython 3.12, runtime CPython 3.13); sqlite (bundle 3.45.1, runtime 3.53.1); resolvekit code: geo. Its answers may differ.
+```
+
+Pass `strict=True` to raise `BundleError` instead:
+
+```python
+deployed = Resolver.from_bundle(bundle_path, strict=True)
+```
+
+The recorded code is the shared matching code and the packs for the domains in the bundle. A change to organization code does not affect a bundle that holds only countries. Organization and custom bundles also record the geo pack, because `parse()` uses its rules for them.
+
+A fingerprint covers the same runtime and code, so it equals the exported ID only on a matching runtime. Use `strict=True` when you compare fingerprints, and export and open the bundle in the same container image.
 
 ## Fork after opening
 

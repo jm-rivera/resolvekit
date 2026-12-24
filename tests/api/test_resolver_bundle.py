@@ -1,16 +1,22 @@
 """Portable catalogue integrity and replay through the public API."""
 
-import errno
 import hashlib
 import json
 import os
 import shutil
+import warnings
 
 import pytest
 
-from resolvekit import Resolver, SentinelBlocklist
-from resolvekit.capabilities import ConfidenceThreshold, ExactMatching
+from resolvekit import Resolver, ResolverSpec, SentinelBlocklist
+from resolvekit.capabilities import (
+    ConfidenceThreshold,
+    DefaultMatching,
+    ExactMatching,
+    ForDomain,
+)
 from resolvekit.errors import BundleError
+from resolvekit.specs import Overlay, RecordSource
 
 
 def _export(tmp_path):
@@ -41,29 +47,108 @@ def test_relocated_bundle_replays_offline(tmp_path, monkeypatch):
     relocated = tmp_path / "relocated"
     shutil.move(source, relocated)
     monkeypatch.setenv("RESOLVEKIT_OFFLINE", "1")
-    with Resolver.from_bundle(relocated) as replay:
+    with (
+        warnings.catch_warnings(action="error", category=UserWarning),
+        Resolver.from_bundle(relocated, strict=True) as replay,
+    ):
         shutil.rmtree(relocated)
         assert replay.fingerprint() == expected
         assert replay.resolve("Sunbird") == "C17"
         assert replay.resolve("mystery", as_result=True).entity_id is None
 
 
-def test_bundle_rejects_modified_file_and_unknown_implementation(tmp_path):
+def test_saved_recipe_and_its_bundle_replay_the_same_selection(tmp_path):
+    spec = ResolverSpec(
+        records=RecordSource("companies", name="name", id="key", cache=False),
+        overlays=[
+            Overlay("registry", link_on=["name"], add_codes=["reg"], cache=False),
+            Overlay("warehouse", link_on=["reg"], add_aliases="alias", cache=False),
+        ],
+        capabilities=[
+            DefaultMatching(),
+            ForDomain("custom", [ConfidenceThreshold(0.8)]),
+        ],
+        default_to="reg",
+        warm=False,
+    )
+    inputs = {
+        "companies": [{"key": "17", "name": "Copper Finch"}],
+        "registry": [{"name": "Copper Finch", "reg": "007"}],
+        "warehouse": [{"reg": "007", "alias": "Sunbird"}],
+    }
+    restored = ResolverSpec.model_validate_json(spec.model_dump_json())
+    with Resolver.from_spec(restored, inputs=inputs) as resolver:
+        assert resolver.capabilities == spec.capabilities
+        assert resolver.resolve("Sunbird") == "007"
+        with resolver.snapshot() as snapshot:
+            path = snapshot.export(tmp_path / "bundle")
+            expected = snapshot.id
+
+    with Resolver.from_bundle(path) as replay:
+        assert replay.capabilities == spec.capabilities
+        assert replay.fingerprint() == expected
+        assert replay.resolve("Sunbird") == "007"
+        assert replay.resolve_id("007") == "custom/17"
+
+
+def test_bundle_rejects_an_unknown_capability(tmp_path):
     source, _ = _export(tmp_path)
-    database = source / "0" / "entities.sqlite"
-    with database.open("ab") as stream:
+    path = source / "manifest.json"
+    manifest = json.loads(path.read_bytes())
+    manifest["options"]["capabilities"].append({"type": "unknown"})
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(BundleError, match=r"capabilities\.2"):
+        Resolver.from_bundle(source)
+
+
+def _from_other_runtime(source, part="versions", name="sqlite"):
+    """Rewrite the manifest as a different runtime would have recorded it."""
+    path = source / "manifest.json"
+    manifest = json.loads(path.read_bytes())
+    recorded = manifest["implementation"][part]
+    assert name in recorded
+    recorded[name] = "other"
+    # The fingerprint covers the runtime, so it differs too.
+    manifest["identity"] = f"sha256:{'0' * 64}"
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+
+
+@pytest.mark.parametrize("same_runtime", [True, False])
+@pytest.mark.filterwarnings("ignore:The bundle was exported:UserWarning")
+def test_bundle_rejects_modified_contents_on_every_runtime(tmp_path, same_runtime):
+    source, _ = _export(tmp_path)
+    if not same_runtime:
+        _from_other_runtime(source)
+    path = source / "manifest.json"
+    original = path.read_bytes()
+    manifest = json.loads(original)
+    manifest["options"]["max_query_length"] += 1
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(BundleError):
+        Resolver.from_bundle(source)
+    path.write_bytes(original)
+    with (source / "0" / "entities.sqlite").open("ab") as stream:
         stream.write(b"tampered")
     with pytest.raises(BundleError, match="Checksum mismatch for sqlite"):
         Resolver.from_bundle(source)
 
-    manifest_path = source / "manifest.json"
-    manifest = json.loads(manifest_path.read_bytes())
-    manifest["implementation"]["source"] = "0" * 64
-    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
-    with pytest.raises(
-        BundleError, match=r"dependencies differ.*source \(bundle '0000"
+
+@pytest.mark.parametrize(
+    ("part", "name"),
+    [("versions", "python"), ("versions", "rapidfuzz"), ("code", "custom")],
+)
+def test_different_runtime_warns_once_and_strict_refuses(tmp_path, part, name):
+    source, expected = _export(tmp_path)
+    _from_other_runtime(source, part, name)
+    with (
+        pytest.warns(UserWarning, match=name) as caught,
+        Resolver.from_bundle(source) as replay,
     ):
-        Resolver.from_bundle(source)
+        assert replay.resolve("Sunbird") == "C17"
+        assert replay.fingerprint() == expected
+    assert [warning.filename for warning in caught] == [__file__]
+    with pytest.raises(BundleError, match=name):
+        Resolver.from_bundle(source, strict=True)
 
 
 def test_bundle_rejects_outside_file_even_with_updated_metadata_digest(tmp_path):
@@ -105,7 +190,7 @@ def test_export_does_not_replace_destination_created_during_staging(
     assert not list(tmp_path.glob(".resolvekit-bundle-*"))
 
 
-@pytest.mark.parametrize("version", [True, 1.0, "1", 2])
+@pytest.mark.parametrize("version", [True, 1.0, "1", 1, 3])
 def test_manifest_requires_supported_integer_version(tmp_path, version):
     source, _ = _export(tmp_path)
     path = source / "manifest.json"
@@ -113,6 +198,53 @@ def test_manifest_requires_supported_integer_version(tmp_path, version):
     manifest["version"] = version
     path.write_text(json.dumps(manifest), encoding="utf-8")
     with pytest.raises(BundleError, match="version"):
+        Resolver.from_bundle(source)
+
+
+def test_a_deeply_nested_manifest_is_invalid(tmp_path):
+    source, _ = _export(tmp_path)
+    (source / "manifest.json").write_text("[" * 200_000, encoding="utf-8")
+    with pytest.raises(BundleError):
+        Resolver.from_bundle(source)
+
+
+def _as_first_format(manifest):
+    """Rewrite a manifest as version 1, the format before the options digest."""
+    versions = dict(manifest["implementation"]["versions"])
+    name, number = versions.pop("python").split()
+    del manifest["options_digest"]
+    manifest["version"] = 1
+    manifest["implementation"] = {
+        "source": "0" * 64,
+        "python": [name, *map(int, number.split("."))],
+        "sqlite": versions.pop("sqlite"),
+        "unicode": versions.pop("unicode"),
+        "packages": versions,
+        "parse_denylist": "1" * 64,
+        "parse_spelling_exclusions": "2" * 64,
+    }
+    for entry in manifest["options"]["capabilities"]:
+        entry["version"] = 1
+
+
+def test_first_bundle_format_still_opens(tmp_path):
+    source, _ = _export(tmp_path)
+    path = source / "manifest.json"
+    manifest = json.loads(path.read_bytes())
+    _as_first_format(manifest)
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.warns(UserWarning, match="different runtime") as caught:
+        replay = Resolver.from_bundle(source)
+    assert len(caught) == 1
+    with replay:
+        assert replay.resolve("Sunbird") == "C17"
+        assert replay.capabilities == (ExactMatching(), ConfidenceThreshold(0))
+    with pytest.raises(BundleError, match="different runtime"):
+        Resolver.from_bundle(source, strict=True)
+
+    manifest["options"]["capabilities"] = [{"type": "source", "version": 1, "id": "x"}]
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(BundleError, match="SourceCapability"):
         Resolver.from_bundle(source)
 
 
@@ -199,21 +331,9 @@ def test_integer_timeout_survives_a_bundle(tmp_path):
         assert replay.fingerprint() == snapshot.id
 
 
-@pytest.mark.skipif(os.name == "nt", reason="Windows renames exclusively")
-def test_publish_without_an_exclusive_rename(tmp_path, monkeypatch):
-    from types import SimpleNamespace
-
+def test_publish_keeps_an_existing_bundle(tmp_path):
     from resolvekit.core.catalogue import bundle
 
-    def unsupported(*_):
-        bundle.ctypes.set_errno(errno.EINVAL)
-        return -1
-
-    monkeypatch.setattr(
-        bundle.ctypes,
-        "CDLL",
-        lambda *_, **__: SimpleNamespace(renamex_np=unsupported, renameat2=unsupported),
-    )
     first, second, target = (tmp_path / name for name in ("a", "b", "target"))
     for source in (first, second):
         source.mkdir()
@@ -222,3 +342,22 @@ def test_publish_without_an_exclusive_rename(tmp_path, monkeypatch):
     with pytest.raises(FileExistsError):
         bundle._publish(second, target)
     assert (target / "file").read_text() == "a"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows renames exclusively")
+def test_publish_keeps_files_written_after_the_name_is_reserved(tmp_path, monkeypatch):
+    from resolvekit.core.catalogue import bundle
+
+    source, target = tmp_path / "source", tmp_path / "target"
+    source.mkdir()
+    rename = os.rename
+
+    def write_first(old, new):
+        (target / "file").write_text("other")
+        rename(old, new)
+
+    monkeypatch.setattr(bundle.os, "rename", write_first)
+    with pytest.raises(OSError):
+        bundle._publish(source, target)
+    assert (target / "file").read_text() == "other"
+    assert source.is_dir()
