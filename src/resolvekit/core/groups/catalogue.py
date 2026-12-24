@@ -32,11 +32,13 @@ class PublishedList:
         publisher: Name of the publisher. For the user's own data, the module or pack.
         name: Name of the list. Empty for the user's own data.
         names: Other names of the list.
-        edition: The publisher's edition, or the month in which the list was read.
-            None, like the four fields below, for the user's own data.
+        edition: The publisher's edition. None if the publisher states none.
         published: Date the edition came into force, if the publisher states one.
-        read: Date on which the source was read.
+        read: Date on which the source was read. None, like the address and the
+            licence, for the user's own data.
         url: Address of the source.
+        via: The organization whose copy of the list was read, if it was not the
+            publisher's own.
         licence: Licence of the source.
         history_from: First date the list can answer for. None if it answers for
             every date.
@@ -56,6 +58,7 @@ class PublishedList:
     published: date | None = None
     read: date | None = None
     url: str | None = None
+    via: str | None = None
     licence: str | None = None
     history_from: date | None = None
     partition: bool = False
@@ -68,6 +71,13 @@ class PublishedList:
     def label(self) -> str:
         """The publisher and the list, a text that also works as a source."""
         return f"{self.publisher} {self.name}".rstrip()
+
+    @property
+    def edition_label(self) -> str:
+        """The edition, or the month of reading if the publisher states none."""
+        if self.edition or not self.read:
+            return self.edition or ""
+        return f"read {self.read:%B %Y}"
 
     def covers(self, as_of: date | None) -> bool:
         """Whether the list can answer for a date. None means today."""
@@ -186,10 +196,11 @@ def _list(entry: dict[str, Any]) -> PublishedList:
         publisher=entry["publisher"],
         name=entry["name"],
         names=tuple(entry.get("names", ())),
-        edition=entry["edition"],
+        edition=entry.get("edition"),
         published=_date(entry.get("published")),
         read=date.fromisoformat(entry["read"]),
         url=entry["url"],
+        via=entry.get("via"),
         licence=entry["licence"],
         history_from=_date(entry.get("history_from")),
         partition=entry.get("partition", False),

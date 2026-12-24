@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import csv
-import io
 import re
 from collections import defaultdict
 from collections.abc import Sequence
@@ -18,6 +16,8 @@ from scripts.data_maintenance.refresh_groups.packs import Packs
 from scripts.data_maintenance.refresh_groups.source import (
     Download,
     SourceError,
+    read_columns,
+    read_csv,
     year_after,
 )
 
@@ -56,16 +56,14 @@ def parse_development_status(
     if edition is None:
         raise SourceError(f"{page.url} does not name an edition")
     members: defaultdict[str, list[MemberSnapshot]] = defaultdict(list)
-    for row in csv.DictReader(io.StringIO(table.content.decode("utf-8-sig"))):
-        code = row["Child_Code"]
-        if row["Parent_Code"] in _GROUPS and code not in _NOT_IN_PACKS:
-            members[row["Parent_Code"]].append(
-                packs.member(
-                    code,
-                    row["Child_Label"],
-                    system="iso_numeric",
-                    exceptions=_EXCEPTIONS,
-                )
+    for parent, code, label in read_columns(
+        read_csv(table, "utf-8-sig"),
+        ("Parent_Code", "Child_Code", "Child_Label"),
+        table,
+    ):
+        if parent in _GROUPS and code not in _NOT_IN_PACKS:
+            members[parent].append(
+                packs.member(code, label, system="iso_numeric", exceptions=_EXCEPTIONS)
             )
     if members.keys() != _GROUPS.keys():
         raise SourceError(f"{table.url} has the groups {sorted(members)}")

@@ -2,7 +2,6 @@ id: UN.SIDS
 publisher: UN
 name: Small island developing States
 names: [SIDS]
-edition: December 2026
 read: 2026-12-24
 url: https://unstats.un.org/sdgapi/v1/sdg/GeoArea/Tree
 licence: United Nations terms of use

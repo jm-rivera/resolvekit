@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import csv
-import io
 import re
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
@@ -18,6 +16,8 @@ from scripts.data_maintenance.refresh_groups.packs import Packs
 from scripts.data_maintenance.refresh_groups.source import (
     Download,
     SourceError,
+    read_columns,
+    read_csv,
     year_after,
 )
 
@@ -50,13 +50,15 @@ def parse_human_development(
         raise SourceError(f"{file.url} does not name the year of the report")
     tiers: defaultdict[str, list[MemberSnapshot]] = defaultdict(list)
     regions: defaultdict[str, list[MemberSnapshot]] = defaultdict(list)
-    for row in csv.DictReader(io.StringIO(file.content.decode("cp1252"))):
+    for iso3, country, tier, region in read_columns(
+        read_csv(file, "cp1252"), ("iso3", "country", "hdicode", "region"), file
+    ):
         # Rows such as ``ZZE.AS`` are the totals of the groups.
-        if row["iso3"].startswith("ZZ"):
+        if iso3.startswith("ZZ"):
             continue
-        member = packs.member(row["iso3"], row["country"])
-        tiers[row["hdicode"]].append(member)
-        regions[row["region"]].append(member)
+        member = packs.member(iso3, country)
+        tiers[tier].append(member)
+        regions[region].append(member)
 
     def group_list(
         list_id: str,

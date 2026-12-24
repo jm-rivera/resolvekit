@@ -10,7 +10,7 @@ licence: United Nations terms of use
 history_from: 1971-11-18
 check_after: 2027-12-13
 default: true
-note: 'The UN gives the year of inclusion, so membership starts on 1 January of that year, or with the first list on 18 November 1971. Sikkim, on that list until 1975, is left out. Scheduled to graduate: Solomon Islands on 13 December 2027, Bangladesh on 24 November 2029, Nepal on 24 November 2029, Cambodia on 19 December 2029, Senegal on 19 December 2029.'
+note: 'The document is the list as of 24 November 2026, although its address names June 2025. It gives the year of inclusion, so membership starts on 1 January of that year, or with the first list on 18 November 1971. Sikkim, on that list until 1975, is left out. The years of graduation are from https://policy.desa.un.org/sites/default/files/2026-11/ldc-category-nov-2026_0.pdf. The days are from https://en.wikipedia.org/wiki/Least_developed_countries, which cites the UN announcement of each. Scheduled to graduate: Solomon Islands on 13 December 2027, Bangladesh on 24 November 2029, Nepal on 24 November 2029, Cambodia on 19 December 2029, Senegal on 19 December 2029.'
 groups:
 - id: groups/UN.LDC
   code: '199'

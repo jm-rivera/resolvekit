@@ -1,14 +1,15 @@
 id: IHME.Region
 publisher: IHME
 name: GBD regions
-edition: December 2026
+edition: GBD 2023
 read: 2026-12-24
 url: https://raw.githubusercontent.com/owid/etl/master/etl/steps/data/garden/regions/2023-01-01/regions.yml
+via: Our World in Data
 licence: MIT
 history_from: 2026-12-24
 check_after: 2027-12-24
 partition: true
-note: Read through Our World in Data. Of the Global Burden of Disease study. The super-regions North Africa and Middle East and South Asia have no regions within them.
+note: Of the Global Burden of Disease study. The super-regions North Africa and Middle East and South Asia have no regions within them.
 groups:
 - id: groups/IHME.Region.CAS
   name: Central Asia

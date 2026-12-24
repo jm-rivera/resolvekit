@@ -126,7 +126,7 @@ class Group:
             your own data, its module or domain.
         list_name: The published list, such as ``"Income groups"``. None for a group
             in your own data, like ``edition``, ``url`` and ``licence``.
-        edition: The edition of the list.
+        edition: The edition of the list. None if the publisher states none.
         code: The publisher's code for the group, if it has one.
         as_of: The date asked for. None means the day on which the group was opened,
             or a group whose members never change.
@@ -155,6 +155,8 @@ class Group:
         """The group, its source and its size in one sentence for a footnote."""
         published = self._definition.list
         source = published.label
+        if published.via:
+            source += f", as given by {published.via}"
         if self.edition:
             source += f", edition {self.edition}"
         dated = f" on {self.as_of}" if self.as_of else ""
@@ -308,7 +310,8 @@ class Group:
         return column.restore([text in inside for text in column.texts], bool)
 
     def __repr__(self) -> str:
-        parts = [self.name, ", ".join(filter(None, (self._source, self.edition)))]
+        edition = self._definition.list.edition_label
+        parts = [self.name, ", ".join(filter(None, (self._source, edition)))]
         if self.as_of:
             parts.append(f"on {self.as_of}")
         parts.append(self._size)
@@ -476,7 +479,7 @@ class GroupList(Sequence[Group]):
                 [
                     group.name,
                     group._source,
-                    group.edition or "",
+                    group._definition.list.edition_label,
                     str(countries or ""),
                     str(len(group._lines) or ""),
                     group._index.call(group._definition, as_of=group.as_of),
@@ -491,7 +494,8 @@ class GroupList(Sequence[Group]):
     def _overview(self) -> tuple[str, list[list[str]]]:
         by_list: defaultdict[tuple[str, str], list[str]] = defaultdict(list)
         for group in self._groups:
-            by_list[group._source, group.edition or ""].append(group.name)
+            edition = group._definition.list.edition_label
+            by_list[group._source, edition].append(group.name)
         rows = [["Source", "Edition", "Groups", "Names"]]
         rows += [
             [source, edition, str(len(names)), _shorten(", ".join(names), _NAMES_WIDTH)]

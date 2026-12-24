@@ -8,7 +8,8 @@ which ``core/groups/`` reads. ``render_page`` writes the reference page of the l
 from the same snapshots.
 
 Files are written by ``write_list``, so a refresh that finds no change leaves
-every byte as it was. Remarks go in ``note``, because comments would be lost.
+every byte as it was. Remarks go in ``note``, because comments would be lost, so a
+file with a comment is an error.
 """
 
 from __future__ import annotations
@@ -25,7 +26,13 @@ from pathlib import Path
 from typing import Any, Self
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    model_validator,
+)
 
 from resolvekit.core.groups import (
     GroupDefinition,
@@ -66,8 +73,6 @@ rk.groups(source="World Bank Income groups")    # every group of one list
 
 # The packs that group members, regions and equivalent nodes can come from.
 PACK_MODULES = ("continental_unions", "continents", "countries", "regions")
-
-_Loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
 
 class GroupSnapshotError(ValueError):
@@ -154,16 +159,19 @@ class ListSnapshot(_Snapshot):
 
     ``code_system`` is the name in the packs of the system that ``code`` of a member
     belongs to, such as ``oecd:dotstat``. It is unset if the packs have no such system.
+    ``edition`` is unset if the publisher states none. ``via`` is the organization
+    whose copy was read, if ``url`` is not the publisher's own.
     """
 
     id: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
     publisher: str = Field(min_length=1)
     name: str = Field(min_length=1)
     names: tuple[str, ...] = ()
-    edition: str = Field(min_length=1)
+    edition: str | None = Field(default=None, min_length=1)
     published: date | None = None
     read: date
     url: str = Field(pattern=r"^https?://\S+$")
+    via: str | None = Field(default=None, min_length=1)
     licence: str = Field(min_length=1)
     history_from: date | None = None
     check_after: date | None = None
@@ -236,9 +244,83 @@ _Dumper.add_representer(
 )
 
 
+class _Loader(getattr(yaml, "CSafeLoader", yaml.SafeLoader)):
+    """Leaves dates as text, for the models to check, and refuses a repeated key."""
+
+    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> Any:
+        seen = set()
+        for key, _ in node.value:
+            if key.value in seen:
+                raise yaml.constructor.ConstructorError(
+                    problem=f"{key.value!r} is given twice", problem_mark=key.start_mark
+                )
+            seen.add(key.value)
+        return super().construct_mapping(node, deep=deep)
+
+
+_Loader.add_constructor(
+    "tag:yaml.org,2002:timestamp", lambda loader, node: loader.construct_scalar(node)
+)
+
+
 def _read_yaml(path: Path) -> Any:
-    # The loader is a safe one, chosen for speed.
-    return yaml.load(path.read_bytes(), Loader=_Loader)
+    """Read a file with a safe loader.
+
+    Raises:
+        GroupSnapshotError: If the file is not YAML. It names the line.
+    """
+    try:
+        return yaml.load(path.read_bytes(), Loader=_Loader)
+    except yaml.MarkedYAMLError as error:
+        mark = error.problem_mark or error.context_mark
+        line = f"line {mark.line + 1}" if mark else "the file"
+        raise GroupSnapshotError([f"{path.name}: {line}: {error.problem}"]) from error
+
+
+def _first_comment(text: str) -> int | None:
+    """Return the number of the first line with a comment.
+
+    A comment is a ``#`` outside every token, so one within a value is none.
+    """
+    if "#" not in text:
+        return None
+    end = 0
+    for token in yaml.scan(text, Loader=yaml.SafeLoader):
+        between = text.find("#", end, token.start_mark.index)
+        if between >= 0:
+            return text.count("\n", 0, between) + 1
+        end = max(end, token.end_mark.index)
+    return None
+
+
+def _validation_problems(file: str, data: Any, error: ValidationError) -> Iterator[str]:
+    """Write each error on one line, as file, place in the file, and problem."""
+    places = [one["loc"] for one in error.errors()]
+    for one, place in zip(error.errors(), places, strict=True):
+        # A sequence with a bad item also counts as too short.
+        if any(len(p) > len(place) and p[: len(place)] == place for p in places):
+            continue
+        problem = one["msg"].removeprefix("Value error, ")
+        yield f"{file}: {_place(data, place) or 'as a whole'}: {problem}"
+
+
+def _place(data: Any, place: tuple[int | str, ...]) -> str:
+    """Name a place by the ID of its group and the text of its member."""
+    words = []
+    match place:
+        case ("groups", int(n), *rest):
+            group = data["groups"][n]
+            name = group.get("id") if isinstance(group, dict) else None
+            words.append(str(name or f"group {n + 1}"))
+            place = tuple(rest)
+            if len(rest) > 1 and rest[0] == "members":
+                member = group["members"][rest[1]]
+                if isinstance(member, dict):
+                    fields = ", ".join(f"{key}: {member[key]}" for key in member)
+                    member = f"{{{fields}}}"
+                words.append(str(member))
+                place = tuple(rest[2:])
+    return ", ".join([*words, *map(str, place)])
 
 
 def _dump(data: Any) -> str:
@@ -254,24 +336,69 @@ def _dump(data: Any) -> str:
 
 def load_publishers(directory: Path = SNAPSHOTS_DIR) -> tuple[PublisherSnapshot, ...]:
     """Read ``publishers.yaml``."""
-    return tuple(
-        PublisherSnapshot.model_validate(entry)
-        for entry in _read_yaml(directory / PUBLISHERS_FILE)
-    )
+    publishers = []
+    problems: list[str] = []
+    for entry in _read_yaml(directory / PUBLISHERS_FILE):
+        try:
+            publishers.append(PublisherSnapshot.model_validate(entry))
+        except ValidationError as error:
+            name = entry.get("name") if isinstance(entry, dict) else entry
+            where = f"{PUBLISHERS_FILE}: {name}"
+            problems.extend(_validation_problems(where, entry, error))
+    if problems:
+        raise GroupSnapshotError(problems)
+    return tuple(publishers)
 
 
 def load_list(path: Path) -> ListSnapshot:
-    """Read one list, which must be in the file named after its ID."""
-    snapshot = ListSnapshot.model_validate(_read_yaml(path))
+    """Read one list, which must be in the file named after its ID.
+
+    Raises:
+        GroupSnapshotError: If the file breaks a rule. It holds a line per problem.
+    """
+    data = _read_yaml(path)
+    if line := _first_comment(path.read_text(encoding="utf-8")):
+        raise GroupSnapshotError(
+            [f"{path.name}: line {line}: a comment would be lost, so put it in note"]
+        )
+    try:
+        snapshot = ListSnapshot.model_validate(data)
+    except ValidationError as error:
+        raise GroupSnapshotError(
+            [*_validation_problems(path.name, data, error)]
+        ) from error
     if path.stem != snapshot.id:
         raise GroupSnapshotError([f"{path.name}: holds the list {snapshot.id!r}"])
     return snapshot
 
 
 def load_lists(directory: Path = SNAPSHOTS_DIR) -> tuple[ListSnapshot, ...]:
-    """Read every list, in the order of their IDs."""
+    """Read every list, in the order of their IDs.
+
+    Raises:
+        GroupSnapshotError: If files break a rule. It holds the problems of them all.
+    """
     paths = [path for path in directory.glob("*.yaml") if path.name != PUBLISHERS_FILE]
-    return tuple(load_list(path) for path in sorted(paths, key=lambda path: path.stem))
+    lists = []
+    problems: list[str] = []
+    for path in sorted(paths, key=lambda path: path.stem):
+        try:
+            lists.append(load_list(path))
+        except GroupSnapshotError as error:
+            problems.extend(error.problems)
+    if problems:
+        raise GroupSnapshotError(problems)
+    return tuple(lists)
+
+
+def unformatted_lists(directory: Path = SNAPSHOTS_DIR) -> tuple[ListSnapshot, ...]:
+    """Return the lists whose file is not as ``write_list`` writes it."""
+    return tuple(
+        snapshot
+        for snapshot in load_lists(directory)
+        if (directory / f"{snapshot.id}.yaml").read_bytes()
+        != dump_list(snapshot).encode()
+    )
 
 
 def _member_order(member: MemberSnapshot) -> tuple[int, str, date]:
@@ -339,7 +466,7 @@ def read_matchable_names(
 def _member_problems(
     snapshot: ListSnapshot, group: GroupSnapshot, packs: PackIndex
 ) -> Iterator[str]:
-    where = f"{snapshot.id}: {group.id}"
+    where = f"{snapshot.id}.yaml: {group.id}"
     if not group.members:
         yield f"{where}: has no members"
     periods: defaultdict[str, list[MemberSnapshot]] = defaultdict(list)
@@ -363,7 +490,7 @@ def _partition_problems(snapshot: ListSnapshot) -> Iterator[str]:
         for (first_id, first), (second_id, second) in combinations(held, 2):
             if first_id != second_id and first.overlaps(second):
                 yield (
-                    f"{snapshot.id}: {key} is in {first_id} and {second_id} "
+                    f"{snapshot.id}.yaml: {key} is in {first_id} and {second_id} "
                     "on one date, in a list marked partition"
                 )
 
@@ -373,7 +500,7 @@ def _id_problems(lists: Sequence[ListSnapshot], packs: PackIndex) -> Iterator[st
     for snapshot in lists:
         prefix = f"groups/{snapshot.id}"
         for group in snapshot.groups:
-            where = f"{snapshot.id}: {group.id}"
+            where = f"{snapshot.id}.yaml: {group.id}"
             if (
                 group.id not in packs.entity_ids
                 and group.id != prefix
@@ -399,7 +526,7 @@ def _name_problems(
     for publisher in publishers:
         for name in {normalize(name) for name in (publisher.name, *publisher.aliases)}:
             if name in known:
-                yield f"publisher name {name!r} is used by {known[name]} and {publisher.name}"
+                yield f"{PUBLISHERS_FILE}: the name {name!r} is used by {known[name]} and {publisher.name}"
             known.setdefault(name, publisher.name)
 
     publisher_names = {publisher.name for publisher in publishers}
@@ -408,13 +535,13 @@ def _name_problems(
     labels: dict[tuple[str, str], str] = {}
     for snapshot in lists:
         if snapshot.publisher not in publisher_names:
-            yield f"{snapshot.id}: unknown publisher {snapshot.publisher!r}"
+            yield f"{snapshot.id}.yaml: publisher: unknown publisher {snapshot.publisher!r}"
         in_list: dict[str, str] = {}
         for group in snapshot.groups:
             for name in {normalize(name) for name in names[group.id]}:
                 if name in in_list:
                     yield (
-                        f"{snapshot.id}: {in_list[name]} and {group.id} "
+                        f"{snapshot.id}.yaml: {in_list[name]} and {group.id} "
                         f"share the name {name!r}"
                     )
                 in_list[name] = group.id
@@ -424,7 +551,7 @@ def _name_problems(
                 label = (snapshot.publisher, normalize(member.label))
                 if labels.setdefault(label, member.key) != member.key:
                     yield (
-                        f"{snapshot.id}: {group.id}: the label {member.label!r} means "
+                        f"{snapshot.id}.yaml: {group.id}: the label {member.label!r} means "
                         f"{labels[label]} and {member.key}"
                     )
         if not snapshot.default:
@@ -432,14 +559,14 @@ def _name_problems(
                 owner = by_publisher.setdefault((snapshot.publisher, name), group_id)
                 if owner != group_id:
                     yield (
-                        f"{snapshot.id}: {group_id} shares the name {name!r} with "
+                        f"{snapshot.id}.yaml: {group_id} shares the name {name!r} with "
                         f"{owner}, of the same publisher, and neither list is default"
                     )
         else:
             for name, group_id in in_list.items():
                 if name in defaults:
                     yield (
-                        f"{snapshot.id}: {group_id} shares the name {name!r} with "
+                        f"{snapshot.id}.yaml: {group_id} shares the name {name!r} with "
                         f"{defaults[name]}, and both lists are marked default"
                     )
                 defaults.setdefault(name, group_id)
@@ -524,7 +651,6 @@ def compile_lists(
         raise GroupSnapshotError(problems)
 
     catalogue = {
-        "version": 1,
         "publishers": [
             _present(name=publisher.name, aliases=publisher.aliases)
             for publisher in publishers
@@ -539,6 +665,7 @@ def compile_lists(
                 published=snapshot.published,
                 read=snapshot.read,
                 url=snapshot.url,
+                via=snapshot.via,
                 licence=snapshot.licence,
                 history_from=snapshot.coverage_start,
                 partition=snapshot.partition,
@@ -583,8 +710,8 @@ def compile_catalogue(directory: Path = SNAPSHOTS_DIR) -> bytes:
 
 def _sources(
     publishers: Sequence[PublisherSnapshot], lists: Sequence[ListSnapshot]
-) -> dict[str, str]:
-    """Map each list ID to a ``source=`` text that names that list and no other.
+) -> dict[PublishedList, str]:
+    """Map each list, in order, to a ``source=`` text that names it and no other.
 
     The publisher's name is used where it is enough. ``GroupIndex`` decides, as it
     does when ``group()`` reads the text.
@@ -595,6 +722,8 @@ def _sources(
             publisher=snapshot.publisher,
             name=snapshot.name,
             names=snapshot.names,
+            edition=snapshot.edition,
+            read=snapshot.read,
         )
         for snapshot in lists
     ]
@@ -616,7 +745,7 @@ def _sources(
         (Publisher(one.name, one.aliases) for one in publishers),
     )
     return {
-        one.id: one.publisher
+        one: one.publisher
         if index.lists(one.publisher) == (one,)
         else index.source_of(one)
         for one in published
@@ -649,14 +778,17 @@ def render_page(
         _row("`source=`", "List", "Groups", "Edition", "Answers from", "Licence"),
         _row(*["---"] * 6),
     ]
-    for snapshot in sorted(lists, key=lambda one: sources[one.id].casefold()):
+    rows = zip(lists, sources.items(), strict=True)
+    for snapshot, (published, source) in sorted(
+        rows, key=lambda row: row[1][1].casefold()
+    ):
         first = None if snapshot.fixed else snapshot.coverage_start
         lines.append(
             _row(
-                f"`{json.dumps(sources[snapshot.id], ensure_ascii=False)}`",
+                f"`{json.dumps(source, ensure_ascii=False)}`",
                 snapshot.name,
                 _group_cell(snapshot.groups),
-                snapshot.edition,
+                published.edition_label,
                 first.isoformat() if first else "Any date",
                 f"[{snapshot.licence}]({snapshot.url})",
             )
@@ -670,14 +802,20 @@ def compile_page(directory: Path = SNAPSHOTS_DIR) -> bytes:
 
 
 def catalogue_is_current(
-    path: Path = CATALOGUE_PATH, *, page: Path = PAGE_PATH
+    path: Path = CATALOGUE_PATH,
+    *,
+    page: Path = PAGE_PATH,
+    directory: Path = SNAPSHOTS_DIR,
 ) -> bool:
-    """Whether the shipped file and the page equal what the snapshots give."""
-    return (
-        path.is_file()
-        and page.is_file()
-        and path.read_bytes() == compile_catalogue()
-        and page.read_bytes() == compile_page()
+    """Whether the shipped file and the page equal what the snapshots give.
+
+    Raises:
+        GroupSnapshotError: If the snapshots break a rule.
+    """
+    written = {path: compile_catalogue(directory), page: compile_page(directory)}
+    return all(
+        file.is_file() and file.read_bytes() == payload
+        for file, payload in written.items()
     )
 
 

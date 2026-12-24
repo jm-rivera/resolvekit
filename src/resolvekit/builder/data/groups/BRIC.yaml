@@ -4,6 +4,7 @@ name: BRIC
 edition: '2001'
 read: 2026-12-24
 url: https://www.wikidata.org/wiki/Q833202
+via: Wikidata
 licence: CC0 1.0
 fixed: true
 groups:

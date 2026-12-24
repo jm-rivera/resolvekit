@@ -1,14 +1,14 @@
 id: UCDP.Region
 publisher: UCDP
 name: Regions
-edition: December 2026
 read: 2026-12-24
 url: https://raw.githubusercontent.com/owid/etl/master/etl/steps/data/garden/regions/2023-01-01/regions.yml
+via: Our World in Data
 licence: MIT
 history_from: 2026-12-24
 check_after: 2027-12-24
 partition: true
-note: Read through Our World in Data. UCDP calls the region Asia and Oceania 'Asia'.
+note: UCDP calls the region Asia and Oceania 'Asia'.
 groups:
 - id: groups/UCDP.Region.AME
   name: Americas

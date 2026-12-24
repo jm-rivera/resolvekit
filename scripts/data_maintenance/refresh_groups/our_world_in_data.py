@@ -1,7 +1,7 @@
 """Regions that Our World in Data keeps, for publishers without an open file.
 
 Its file ``regions.yml`` names the institution that defines each region. A list from
-it has that institution as its publisher, and a note on where it was read.
+it has that institution as its publisher, and names Our World in Data in ``via``.
 
 Left out are its copies of lists that are read from their publisher (World Bank, UN,
 SDG, EU, OECD), and the IEA regions. Those lack 31 members of the UN, among them North
@@ -28,7 +28,6 @@ from scripts.data_maintenance.refresh_groups.packs import Packs
 from scripts.data_maintenance.refresh_groups.source import (
     Download,
     SourceError,
-    month_edition,
     year_after,
 )
 
@@ -90,14 +89,21 @@ _NOT_IN_PACKS = {
 
 @dataclass(frozen=True, slots=True)
 class _Regions:
-    """One list, and the ``defined_by`` value of its regions in the file."""
+    """One list, and the ``defined_by`` value of its regions in the file.
+
+    ``edition`` matches the edition in a comment of the file, for the publisher whose
+    edition the file gives.
+    """
 
     list_id: str
     publisher: str
     name: str
     defined_by: str
-    note: str = ""
+    note: str | None = None
+    edition: str | None = None
 
+
+_GBD_ROUND = r"ghdx\.healthdata\.org/record/(gbd-\d{4})"
 
 _LISTS = (
     _Regions("EI.Region", "Energy Institute", "Regions", "ei"),
@@ -110,6 +116,7 @@ _LISTS = (
         "GBD super-regions",
         "ihme_gbd_1",
         "Of the Global Burden of Disease study.",
+        _GBD_ROUND,
     ),
     _Regions(
         "IHME.Region",
@@ -118,6 +125,7 @@ _LISTS = (
         "ihme_gbd_2",
         "Of the Global Burden of Disease study. The super-regions North Africa and "
         "Middle East and South Asia have no regions within them.",
+        _GBD_ROUND,
     ),
     _Regions("ILO.Region", "ILO", "Regions", "ilo_1"),
     _Regions(
@@ -167,7 +175,12 @@ def parse_regions(
         by_definition[entry.get("defined_by", "owid")].append(entry)
 
     def region_list(
-        list_id: str, publisher: str, name: str, regions: list[GroupSnapshot], note: str
+        list_id: str,
+        publisher: str,
+        name: str,
+        regions: list[GroupSnapshot],
+        note: str | None,
+        edition: str | None = None,
     ) -> ListSnapshot:
         if not regions:
             raise SourceError(f"{file.url} has no regions for {list_id}")
@@ -175,9 +188,10 @@ def parse_regions(
             id=list_id,
             publisher=publisher,
             name=name,
-            edition=month_edition(today),
+            edition=edition,
             read=today,
             url=file.url,
+            via=_OWN if publisher != _OWN else None,
             licence="MIT",
             history_from=today,
             check_after=year_after(today),
@@ -225,7 +239,8 @@ def parse_regions(
                     )
                     for entry in by_definition[one.defined_by]
                 ],
-                f"Read through Our World in Data. {one.note}".rstrip(),
+                one.note,
+                _edition(file, one.edition) if one.edition else None,
             )
             for one in _LISTS
         ),
@@ -252,6 +267,14 @@ def _members(
         elif key not in _NOT_IN_PACKS:
             raise SourceError(f"no pack has {key!r}, a member of {code}")
     return list(found.items())
+
+
+def _edition(file: Download, pattern: str) -> str:
+    """Return ``GBD 2023`` for a comment with ``gbd-2023``."""
+    found = re.search(pattern, file.content.decode())
+    if found is None:
+        raise SourceError(f"{file.url} has no comment that matches {pattern}")
+    return found[1].upper().replace("-", " ")
 
 
 def _suffix(code: str) -> str:

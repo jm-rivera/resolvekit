@@ -1,13 +1,14 @@
 id: G77
 publisher: G77
 name: Members
-edition: December 2026
+edition: September 2026
 read: 2026-12-24
 url: https://unctadstat.unctad.org/EN/Classifications/Dim_Countries_Hierarchy_UnctadStat_All_Flat.csv
+via: UNCTAD
 licence: CC BY 3.0 IGO
 history_from: 2026-12-20
 check_after: 2027-12-24
-note: UNCTAD publishes the list under code 3919, with former countries that are left out here. Compared with https://www.g77.org/en/all-member-states.
+note: The list has code 3919 at UNCTAD, with former countries that are left out here. Compared with https://www.g77.org/en/all-member-states.
 groups:
 - id: groups/G77
   name: Group of 77

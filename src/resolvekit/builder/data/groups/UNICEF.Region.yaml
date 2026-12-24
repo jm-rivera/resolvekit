@@ -6,9 +6,10 @@ edition: World Population Prospects 2024
 published: 2024-07-11
 read: 2026-12-24
 url: https://population.un.org/wpp/assets/Excel%20Files/4_Metadata/WPP2024_F01_LOCATIONS.xlsx
+via: UN DESA
 licence: CC BY 3.0 IGO
 check_after: 2027-07-01
-note: Read from the locations of World Population Prospects 2024, which repeats it. UNICEF's own list adds Kosovo to Europe and Central Asia and to Eastern Europe and Central Asia.
+note: UNICEF's own list adds Kosovo to Europe and Central Asia and to Eastern Europe and Central Asia.
 groups:
 - id: groups/UNICEF.Region.EAP
   name: East Asia and Pacific

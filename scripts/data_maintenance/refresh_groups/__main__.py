@@ -2,19 +2,20 @@
 
 Reads each source, rewrites the snapshots in ``src/resolvekit/builder/data/groups/``
 that changed, compiles ``groups.json`` and ``docs/reference/country-groups.md``,
-and prints a summary in Markdown. A source
-that fails is reported and does not stop the others.
+and prints a summary in Markdown. A source that fails is reported and does not stop
+the others. The summary also has the lists that are due for a check.
 
 Lists of organizations, such as the EU, are kept by hand. The command compares their
 members with Wikidata or an official file, and prints the ones that differ for a
 person to check. ``--list`` leaves the comparison out.
 
-The exit code is 1 when a list was not refreshed, or when a list kept by hand differs
-or could not be compared.
+The exit code is 1 when a list was not refreshed or is due for a check, and when a
+list kept by hand differs or could not be compared.
 
-A list that would lose a group, more than a tenth of a group's members, or part of
-its history, or go back to an older edition, is refused unless ``--allow-losses`` is
-given.
+A list that would lose a group, more than a tenth of a group's members on any date
+from today on, or part of its history, or go back to an older edition, is refused
+unless ``--allow-losses`` is given. An edition that is not in force yet is refused
+until it is.
 
 Run via::
 
@@ -23,7 +24,7 @@ Run via::
     uv run python -m scripts.data_maintenance.refresh_groups --check
 
 ``--check`` reads no network. It prints the lists whose ``check_after`` has come and
-exits with 1 if there are any.
+exits with 1 if there are any. If there are none, it prints the next date.
 """
 
 from __future__ import annotations
@@ -55,8 +56,17 @@ from scripts.data_maintenance.refresh_groups.hand_kept import (
     describe,
 )
 from scripts.data_maintenance.refresh_groups.packs import Packs, read_packs
-from scripts.data_maintenance.refresh_groups.report import Outcome, summarize
-from scripts.data_maintenance.refresh_groups.source import Fetch, Source, fetch_url
+from scripts.data_maintenance.refresh_groups.report import (
+    Outcome,
+    describe_due,
+    summarize,
+)
+from scripts.data_maintenance.refresh_groups.source import (
+    Fetch,
+    Source,
+    SourceError,
+    fetch_url,
+)
 from scripts.data_maintenance.refresh_groups.sources import SOURCES
 from scripts.data_maintenance.refresh_groups.update import losses, next_snapshot
 
@@ -111,16 +121,25 @@ def refresh(
                 raise ValueError(f"the source gave {sorted(read)}")
         # A source can fail in many ways, and none may stop the others.
         except Exception as error:
-            outcome.failures[label] = f"{type(error).__name__}: {error}"
+            outcome.failures[label] = _reason(error, source)
             continue
 
         for list_id in wanted:
             old, new = lists.get(list_id), read[list_id]
             outcome.checked += 1
+            if new.published and new.published > today:
+                outcome.failures[list_id] = (
+                    f"refused: edition {new.edition} is in force from {new.published}. "
+                    "Run again on or after that date."
+                )
+                continue
             if old is not None:
                 reasons = losses(old, new, today=today)
                 if reasons and not allow_losses:
-                    outcome.failures[list_id] = f"refused: {'; '.join(reasons)}"
+                    outcome.failures[list_id] = (
+                        f"refused: {'; '.join(reasons)}. If the publisher made this "
+                        f"change, run again with `--list {list_id} --allow-losses`."
+                    )
                     continue
                 new = next_snapshot(old, new, today=today)
                 if new is old:
@@ -143,6 +162,32 @@ def refresh(
         if not path.is_file() or path.read_bytes() != payload:
             path.write_bytes(payload)
     return outcome
+
+
+def _reason(error: Exception, source: Source) -> str:
+    """Say why a source failed, with its address."""
+    if isinstance(error, SourceError):
+        return str(error)
+    urls = ", ".join(source.urls)
+    if isinstance(error, KeyError):
+        return f"{urls} does not have {error}, which the parser looks for"
+    return f"{urls}: {type(error).__name__}: {error}"
+
+
+def _print_check(lists: Sequence[ListSnapshot], *, today: date) -> int:
+    """Print the lists that are due, or the next date, and return the exit code."""
+    due = overdue_lists(lists, today=today)
+    for snapshot in due:
+        print(f"{snapshot.id}: due since {snapshot.check_after}, {snapshot.url}")
+    if due:
+        return 1
+    dates = [one.check_after for one in lists if one.check_after]
+    following = min(dates)
+    count = dates.count(following)
+    print(
+        f"No list is due. Next: {following}, {count} {'list' if count == 1 else 'lists'}"
+    )
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -173,10 +218,7 @@ def main(argv: list[str] | None = None) -> int:
     today = date.today()
 
     if args.check:
-        overdue = overdue_lists(load_lists(), today=today)
-        for snapshot in overdue:
-            print(f"{snapshot.id}: due since {snapshot.check_after}, {snapshot.url}")
-        return 1 if overdue else 0
+        return _print_check(load_lists(), today=today)
 
     packs = read_packs()
     outcome = refresh(
@@ -187,13 +229,17 @@ def main(argv: list[str] | None = None) -> int:
         only=args.lists,
         allow_losses=args.allow_losses,
     )
+    lists = load_lists()
     comparison = Comparison()
-    if not args.lists:
-        comparison = compare_hand_kept(load_lists(), fetch_url, today=today)
+    if args.lists:
+        lists = tuple(one for one in lists if one.id in args.lists)
+    else:
+        by_hand = [one for one in lists if one.id not in known]
+        comparison = compare_hand_kept(by_hand, fetch_url, today=today)
+    due = overdue_lists(lists, today=today)
     print(summarize(outcome, packs, today=today), end="")
-    print("\n".join([*describe(comparison, packs), ""]), end="")
-    failed = outcome.failures or comparison.failures or comparison.differences
-    return 1 if failed else 0
+    print("\n".join([*describe_due(due), *describe(comparison, packs), ""]), end="")
+    return 1 if outcome.failures or due or comparison.needs_a_person else 0
 
 
 if __name__ == "__main__":

@@ -123,10 +123,26 @@ class Difference:
 
 @dataclass(slots=True)
 class Comparison:
-    """The lists that differ, and the ones that could not be compared, by list ID."""
+    """What the comparison found, by list ID.
 
+    Attributes:
+        agree: Lists with the same members as the other source.
+        differences: Lists that differ.
+        failures: Why a list could not be compared.
+        settled: Entries of ``KNOWN_DIFFERENCES`` on which both sides now agree.
+        no_source: Lists that no other source holds in full.
+    """
+
+    agree: list[str] = field(default_factory=list)
     differences: dict[str, Difference] = field(default_factory=dict)
     failures: dict[str, str] = field(default_factory=dict)
+    settled: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    no_source: list[str] = field(default_factory=list)
+
+    @property
+    def needs_a_person(self) -> bool:
+        """Whether a list or the table of known differences may need an edit."""
+        return bool(self.differences or self.failures or self.settled)
 
 
 def compare_hand_kept(
@@ -135,12 +151,18 @@ def compare_hand_kept(
     """Compare today's members of the lists kept by hand with another source.
 
     Args:
-        lists: The snapshots. A list that no source covers is passed over.
+        lists: The snapshots of the lists kept by hand.
         fetch: Reads one address.
         today: The date of the comparison.
     """
-    comparison = Comparison()
     snapshots = {snapshot.id: snapshot for snapshot in lists}
+    comparison = Comparison(
+        no_source=[
+            list_id
+            for list_id, snapshot in snapshots.items()
+            if list_id not in {*WIKIDATA_ITEMS, "WTO"} and not snapshot.fixed
+        ]
+    )
     items = {key: item for key, item in WIKIDATA_ITEMS.items() if key in snapshots}
     found: dict[str, tuple[str, set[str]]] = {}
     # Reading can fail in many ways, and none may stop the refresh.
@@ -148,7 +170,7 @@ def compare_hand_kept(
         try:
             members = _wikidata_members(items.values(), fetch, today)
         except Exception as error:
-            why = f"{type(error).__name__}: {error}"
+            why = _reason(error)
             comparison.failures |= dict.fromkeys(items, why)
         else:
             for list_id, item in items.items():
@@ -158,7 +180,7 @@ def compare_hand_kept(
         try:
             found["WTO"] = WTO_FILE, _wto_members(fetch(WTO_FILE))
         except Exception as error:
-            comparison.failures["WTO"] = f"{type(error).__name__}: {error}"
+            comparison.failures["WTO"] = _reason(error)
 
     for list_id, (source, theirs) in found.items():
         if not theirs:
@@ -173,12 +195,38 @@ def compare_hand_kept(
         )
         if difference.only_ours or difference.only_theirs:
             comparison.differences[list_id] = difference
+        else:
+            comparison.agree.append(list_id)
+        if settled := known - (ours ^ theirs):
+            comparison.settled[list_id] = tuple(sorted(settled))
     return comparison
 
 
 def describe(comparison: Comparison, packs: Packs) -> list[str]:
-    """Return the Markdown lines of a comparison, or nothing when all lists agree."""
+    """Return the Markdown lines of a comparison."""
     lines = []
+    if comparison.agree:
+        lines += [
+            "",
+            "## Lists kept by hand",
+            "",
+            f"{len(comparison.agree)} lists agree with Wikidata or the WTO's file, "
+            "apart from the known differences.",
+        ]
+    if comparison.no_source:
+        lines += [
+            "",
+            "No source to compare with, so read the official page when due: "
+            f"{', '.join(comparison.no_source)}.",
+        ]
+    if comparison.settled:
+        lines += ["", "## Known differences to remove", ""]
+        lines += [
+            f"- {list_id}: both sides now agree on "
+            f"{', '.join(_name(key, packs) for key in keys)}. Remove "
+            f"{', '.join(keys)} from `KNOWN_DIFFERENCES` in `hand_kept.py`"
+            for list_id, keys in sorted(comparison.settled.items())
+        ]
     if comparison.differences:
         lines += ["", "## Lists kept by hand that differ", ""]
         for list_id, found in sorted(comparison.differences.items()):
@@ -193,8 +241,16 @@ def describe(comparison: Comparison, packs: Packs) -> list[str]:
             lines.append(f"- {list_id}: {'; '.join(sides)} (<{found.source}>)")
     if comparison.failures:
         lines += ["", "## Lists kept by hand that could not be compared", ""]
-        lines += [f"- {key}: {why}" for key, why in sorted(comparison.failures.items())]
+        lists_by_reason: defaultdict[str, list[str]] = defaultdict(list)
+        for list_id, why in sorted(comparison.failures.items()):
+            lists_by_reason[why].append(list_id)
+        lines += [f"- {', '.join(ids)}: {why}" for why, ids in lists_by_reason.items()]
     return lines
+
+
+def _reason(error: Exception) -> str:
+    named = isinstance(error, SourceError)
+    return str(error) if named else f"{type(error).__name__}: {error}"
 
 
 def _wikidata_members(

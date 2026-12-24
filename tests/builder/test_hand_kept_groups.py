@@ -112,9 +112,29 @@ def iso3(*codes):
 def test_lists_that_agree_are_not_reported(ours, packs):
     result = compare_hand_kept([ours], fetch, today=TODAY)
 
-    assert not result.differences
-    assert not result.failures
-    assert describe(result, packs) == []
+    assert result.agree == [ours.id]
+    assert not result.needs_a_person
+    assert "1 lists agree" in "\n".join(describe(result, packs))
+
+
+def test_a_known_difference_that_is_gone_is_reported(packs):
+    """Venezuela is a member on both sides, so the entry in the table is stale."""
+    ours = snapshot("MERCOSUR", *iso3("ARG", "VEN"))
+    result = compare_hand_kept([ours], fetch, today=TODAY)
+
+    assert result.settled == {"MERCOSUR": ("VEN",)}
+    assert result.needs_a_person
+    assert "Venezuela" in "\n".join(describe(result, packs))
+
+
+def test_lists_without_another_source_are_named(packs):
+    lists = [snapshot("CPTPP", *iso3("ARG")), snapshot("BRIC", *iso3("ARG"))]
+    fixed = lists[1].model_copy(update={"fixed": True})
+    result = compare_hand_kept([lists[0], fixed], fetch, today=TODAY)
+
+    assert result.no_source == ["CPTPP"]
+    assert not result.needs_a_person
+    assert "CPTPP" in "\n".join(describe(result, packs))
 
 
 def test_differences_name_both_sides(packs):

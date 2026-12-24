@@ -254,6 +254,14 @@ def test_printed_forms(geo):
         assert union.edition in text
     assert union.url in union.citation
 
+    # FAO states no edition, and its list was read from another organization's copy.
+    copy = geo.group("Africa", source="FAO Regions")
+    read = f"read {copy._definition.list.read:%B %Y}"
+    assert copy.edition is None
+    assert "(FAO Regions, as given by Our World in Data): " in copy.citation
+    for text in (repr(copy), repr(geo.groups("Africa")), repr(geo.groups())):
+        assert read in text
+
     assert 'groups("Africa")' in repr(geo.group("Africa"))
     table = geo.groups("Africa")
     assert 'group("Africa", source="OECD")' in repr(table)

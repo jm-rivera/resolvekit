@@ -22,7 +22,6 @@ from scripts.data_maintenance.refresh_groups.packs import Packs
 from scripts.data_maintenance.refresh_groups.source import (
     Download,
     SourceError,
-    month_edition,
     year_after,
 )
 
@@ -97,9 +96,10 @@ _LDC_INCLUDED = {
     for iso3 in countries
 }
 
-# Years are from https://policy.desa.un.org/sites/default/files/2026-11/ldc-category-nov-2026_0.pdf
-# and days from https://en.wikipedia.org/wiki/Least_developed_countries, which cites
-# the UN announcement of each.
+_LDC_GRADUATION_YEARS = (
+    "https://policy.desa.un.org/sites/default/files/2026-11/ldc-category-nov-2026_0.pdf"
+)
+_LDC_GRADUATION_DAYS = "https://en.wikipedia.org/wiki/Least_developed_countries"
 _LDC_GRADUATED = {
     "BWA": date(1994, 12, 19),
     "CPV": date(2007, 12, 20),
@@ -136,11 +136,13 @@ def parse_regions(
     files: Sequence[Download], packs: Packs, today: date
 ) -> list[ListSnapshot]:
     """Read M.49, the SDG regions, and the LLDC and SIDS groups."""
-    trees = _read_trees(files[0])
+    trees = _read_trees(files[0], _CONTINENTS, _SDG_REGIONS, _LLDC, _SIDS)
 
     world, *regions = trees[_CONTINENTS]
     m49 = [_Region("001", "World", world.areas), *regions]
     by_code = {region.code: region for region in m49}
+    if missing := {"019", *_NORTH_AMERICA} - by_code.keys():
+        raise SourceError(f"{files[0].url} has no regions {sorted(missing)} in M.49")
     parts = [by_code[code].areas for code in _NORTH_AMERICA]
     americas = m49.index(by_code["019"])
     m49.insert(
@@ -204,7 +206,7 @@ def parse_least_developed(
     files: Sequence[Download], packs: Packs, today: date
 ) -> list[ListSnapshot]:
     """Build the LDC list from the dates above, and check it against the tree."""
-    trees = _read_trees(files[0])
+    trees = _read_trees(files[0], _CONTINENTS, _LDC)
     names = trees[_CONTINENTS][0].areas
     whole, *parts = trees[_LDC]
 
@@ -259,7 +261,7 @@ def parse_least_developed(
             id="UN.LDC",
             publisher=_PUBLISHER,
             name="Least developed countries",
-            edition=month_edition(published),
+            edition=f"{published:%B %Y}",
             published=published,
             read=today,
             url=LDC_LIST,
@@ -267,9 +269,12 @@ def parse_least_developed(
             history_from=_LDC_FIRST_LIST,
             check_after=min(year_after(today), *_LDC_SCHEDULED.values()),
             note=(
-                "The UN gives the year of inclusion, so membership starts on 1 January "
+                "The document is the list as of 24 November 2026, although its address "
+                "names June 2025. It gives the year of inclusion, so membership starts on 1 January "
                 "of that year, or with the first list on 18 November 1971. Sikkim, on "
-                "that list until 1975, is left out. Scheduled to graduate: "
+                "that list until 1975, is left out. The years of graduation are from "
+                f"{_LDC_GRADUATION_YEARS}. The days are from {_LDC_GRADUATION_DAYS}, "
+                "which cites the UN announcement of each. Scheduled to graduate: "
                 + ", ".join(
                     f"{packs.names[packs.codes['iso3'][iso3]]} on {day:%d %B %Y}"
                     for iso3, day in _LDC_SCHEDULED.items()
@@ -286,7 +291,7 @@ def parse_regional_groups(
 ) -> list[ListSnapshot]:
     """Read the regional groups of member States from the page of the DGACM."""
     page, tree = files
-    names = _read_trees(tree)[_CONTINENTS][0].areas
+    names = _read_trees(tree, _CONTINENTS)[_CONTINENTS][0].areas
     areas = {name.casefold(): code for code, name in names.items()} | _OTHER_NAMES
     groups = []
     for table in re.findall(r"<table.*?</table>", page.content.decode(), re.DOTALL):
@@ -307,6 +312,8 @@ def parse_regional_groups(
                 ),
             )
         )
+    if not groups:
+        raise SourceError(f"{page.url} has no tables")
     return [
         _undated_list(
             "UN.RegionalGroup",
@@ -337,7 +344,6 @@ def _undated_list(
         id=list_id,
         publisher=_PUBLISHER,
         name=name,
-        edition=month_edition(today),
         read=today,
         url=url,
         licence=_LICENCE,
@@ -386,14 +392,16 @@ def _identifier(name: str) -> str:
     return "".join(word[0].upper() + word[1:] for word in re.findall(r"\w+", name))
 
 
-def _read_trees(file: Download) -> dict[str, list[_Region]]:
-    """Return the regions of each tree, from the top down, by name of the tree."""
-    return {
+def _read_trees(file: Download, *names: str) -> dict[str, list[_Region]]:
+    """Return the regions of each named tree, from the top down."""
+    trees = {
         root["geoAreaName"].strip(): list(_read_regions(root))
         for root in json.loads(file.content)
-        if root["geoAreaName"].strip()
-        in {_CONTINENTS, _SDG_REGIONS, _LLDC, _SIDS, _LDC}
+        if root["geoAreaName"].strip() in names
     }
+    if missing := [name for name in names if name not in trees]:
+        raise SourceError(f"{file.url} has no tree {', '.join(map(repr, missing))}")
+    return trees
 
 
 def _read_regions(node: dict) -> Iterable[_Region]:

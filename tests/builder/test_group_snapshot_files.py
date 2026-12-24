@@ -29,6 +29,7 @@ from resolvekit.builder.group_snapshots import (
     overdue_lists,
     write_list,
 )
+from scripts.build import compile_groups
 
 PACKS = PackIndex(
     entity_ids=frozenset({"country/COG", "country/FRA", "node/x", "region/1"}),
@@ -117,6 +118,7 @@ def test_file_has_one_line_per_member_in_one_order(tmp_path):
 
     loaded = load_list(write_list(snapshot, tmp_path))
     assert dump_list(loaded) == text
+    # The # in the label above is no comment.
     # A copied file would give the same list twice.
     (tmp_path / "B.yaml").write_text(text)
     with pytest.raises(GroupSnapshotError):
@@ -137,11 +139,15 @@ def test_compiled_group_has_ids_dates_and_names_of_matchable_records():
             ],
         },
     )
-    snapshot = snapshot.model_copy(update={"code_system": "oecd:dotstat"})
+    snapshot = snapshot.model_copy(
+        update={"code_system": "oecd:dotstat", "via": "UN", "edition": None}
+    )
     names = {"groups/A.0": ("GROUP 0", "G0"), "node/x": ("X",)}
     compiled = json.loads(_compile(snapshot, matchable_names=names))
     assert compiled["lists"][0]["history_from"] == "2020-01-01"
     assert compiled["lists"][0]["code_system"] == "oecd:dotstat"
+    assert compiled["lists"][0]["via"] == "UN"
+    assert "edition" not in compiled["lists"][0]
     assert compiled["lists"][0]["groups"] == [
         {
             "id": "groups/A.0",
@@ -163,6 +169,7 @@ def test_compiled_group_has_ids_dates_and_names_of_matchable_records():
     [
         {"url": None},
         {"edition": ""},
+        {"via": ""},
         {"licence": None},
         {"published": None},
         {"check_after": None},
@@ -245,6 +252,87 @@ def test_broken_rule_stops_the_compiler(lists):
     with pytest.raises(GroupSnapshotError) as caught:
         _compile(*lists)
     assert len(caught.value.problems) == 1
+
+
+@pytest.fixture
+def workspace(tmp_path):
+    """A folder with one list, as the compiler writes it."""
+    folder = tmp_path / "groups"
+    folder.mkdir()
+    (folder / PUBLISHERS_FILE).write_text("- name: ASEAN\n")
+    (folder / "README.md").write_text("Not a list.")
+    write_list(load_list(SNAPSHOTS_DIR / "ASEAN.yaml"), folder)
+    return {
+        "directory": folder,
+        "catalogue": tmp_path / "groups.json",
+        "page": tmp_path / "page.md",
+    }
+
+
+_BRUNEI = "  - {iso3: BRN, from: 1984-01-07}\n"
+
+
+@pytest.mark.parametrize(
+    ("line", "place", "problem"),
+    [
+        ("  - {iso3: brn}", "{iso3: brn}, iso3", "[A-Z]"),
+        ("  - {iso3: BRM}", "groups/ASEAN", "BRM"),
+        ("  - {iso3: BRN, form: 1984-01-07}", "{iso3: BRN, form: ", "Extra inputs"),
+        ("  - {iso3: BRN, from: 1984-13-07}", "from: 1984-13-07}, from", "month"),
+        ("  - {iso3: BRN, from: 2001-01-01, until: 2000-01-01}", "until: ", "period"),
+        ("  - {iso3: BRN, from: 1984-01-07, from: 1985-01-07}", "line {here}", "twice"),
+        ("  - {iso3: BRN", "line {below}", "expected"),
+        ("  - {iso3: BRN}  # Joined in 1984.", "line {here}", "comment"),
+        ("licence: MIT", "line", ""),
+    ],
+)
+def test_bad_list_file_is_reported_on_one_line(workspace, capsys, line, place, problem):
+    path = workspace["directory"] / "ASEAN.yaml"
+    before, after = path.read_text().split(_BRUNEI)
+    here = before.count("\n") + 1
+    place = place.replace("{here}", str(here)).replace("{below}", str(here + 1))
+    text = f"{before}{line}\n{after}"
+    path.write_text(text)
+    for argv in ([], ["--check"]):
+        assert compile_groups.main(argv, **workspace) == 1
+        (reported,) = capsys.readouterr().err.splitlines()
+        assert reported.startswith("ASEAN.yaml: ")
+        assert place in reported
+        assert problem in reported
+    assert path.read_text() == text
+    assert not workspace["catalogue"].exists()
+
+
+def test_unknown_publisher_and_missing_field_are_reported_by_file(workspace, capsys):
+    path = workspace["directory"] / "ASEAN.yaml"
+    text = path.read_text()
+    path.write_text(text.replace("publisher: ASEAN", "publisher: Nobody"))
+    assert compile_groups.main([], **workspace) == 1
+    assert capsys.readouterr().err.startswith("ASEAN.yaml: publisher: ")
+    path.write_text(re.sub("licence: .*\n", "", text))
+    assert compile_groups.main([], **workspace) == 1
+    assert capsys.readouterr().err.startswith("ASEAN.yaml: licence: ")
+
+
+def test_compiler_writes_list_files_in_the_standard_form(workspace, capsys):
+    path = workspace["directory"] / "ASEAN.yaml"
+    standard = path.read_bytes()
+    assert compile_groups.main([], **workspace) == 0
+    assert compile_groups.main(["--check"], **workspace) == 0
+
+    moved = (
+        path.read_text().replace(_BRUNEI, "") + '  - {"iso3": BRN, from: 1984-01-07}'
+    )
+    path.write_text(moved)
+    capsys.readouterr()
+    assert compile_groups.main(["--check"], **workspace) == 1
+    message = capsys.readouterr().err
+    assert "ASEAN.yaml" in message
+    assert "scripts.build.compile_groups" in message
+    assert path.read_text() == moved
+    assert compile_groups.main([], **workspace) == 0
+    assert path.read_bytes() == standard
+    assert compile_groups.main(["--check"], **workspace) == 0
 
 
 def test_publisher_names_are_unique():

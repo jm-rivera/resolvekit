@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date
+from http.client import HTTPException
+from typing import Any
 from urllib.request import Request, urlopen
+
+import openpyxl
 
 from resolvekit.builder.group_snapshots import ListSnapshot
 from scripts.data_maintenance.refresh_groups.packs import Packs
@@ -65,14 +71,50 @@ def _find_link(page: bytes, pattern: str, url: str) -> str:
 
 
 def fetch_url(url: str) -> bytes:
-    """Read one address over the network."""
-    with urlopen(Request(url, headers=_HEADERS), timeout=_TIMEOUT_SECONDS) as response:
-        return response.read()
+    """Read one address over the network.
+
+    Raises:
+        SourceError: If it cannot be read. It names the address without its query.
+    """
+    request = Request(url, headers=_HEADERS)
+    try:
+        with urlopen(request, timeout=_TIMEOUT_SECONDS) as response:
+            return response.read()
+    except (OSError, HTTPException) as error:
+        address = url.partition("?")[0]
+        raise SourceError(f"{address} cannot be read: {error}") from error
 
 
-def month_edition(day: date) -> str:
-    """Return the edition of a list that its publisher does not date."""
-    return f"{day:%B %Y}"
+def read_sheet(file: Download, name: str) -> list[tuple[Any, ...]]:
+    """Return the rows of one sheet of a workbook."""
+    workbook = openpyxl.load_workbook(
+        io.BytesIO(file.content), read_only=True, data_only=True
+    )
+    if name not in workbook.sheetnames:
+        raise SourceError(f"{file.url} has no sheet {name!r}")
+    return list(workbook[name].iter_rows(values_only=True))
+
+
+def read_csv(file: Download, encoding: str) -> list[list[str]]:
+    """Return the rows of a CSV file that are not empty."""
+    return [
+        row for row in csv.reader(io.StringIO(file.content.decode(encoding))) if row
+    ]
+
+
+def read_columns(
+    rows: Iterable[Sequence[Any]], columns: Sequence[str], file: Download
+) -> list[tuple[Any, ...]]:
+    """Return the named columns of a table, whose first row holds the names.
+
+    Raises:
+        SourceError: If a column is missing. It names the missing ones.
+    """
+    header, *body = rows or [()]
+    if missing := [column for column in columns if column not in header]:
+        raise SourceError(f"{file.url} has no column {', '.join(map(repr, missing))}")
+    places = [header.index(column) for column in columns]
+    return [tuple(row[place] for place in places) for row in body]
 
 
 def year_after(day: date) -> date:

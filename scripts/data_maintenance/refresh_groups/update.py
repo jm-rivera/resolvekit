@@ -18,7 +18,6 @@ from resolvekit.builder.group_snapshots import (
     MemberSnapshot,
     dump_list,
 )
-from scripts.data_maintenance.refresh_groups.source import month_edition
 
 # A list may lose this share of a group's members without a person's approval.
 _ACCEPTED_LOSS = 0.1
@@ -33,11 +32,7 @@ def next_snapshot(old: ListSnapshot, new: ListSnapshot, *, today: date) -> ListS
     """
     merged = _merge(old, new, today=today)
     unchanged = merged.model_copy(
-        update={
-            "read": old.read,
-            "check_after": old.check_after,
-            **({"edition": old.edition} if _is_undated(new) else {}),
-        }
+        update={"read": old.read, "check_after": old.check_after}
     )
     if dump_list(unchanged) != dump_list(old):
         return merged
@@ -61,6 +56,19 @@ def _ever_held(group: GroupSnapshot) -> dict[str, MemberSnapshot]:
     return {member.key: member for member in group.members}
 
 
+def _later_changes(groups: Iterable[GroupSnapshot], today: date) -> list[date]:
+    """Return the dates after today on which a member of the groups joins or leaves."""
+    return sorted(
+        {
+            day
+            for group in groups
+            for member in group.members
+            for day in (member.valid_from, member.valid_until)
+            if day and day > today
+        }
+    )
+
+
 def match_groups(
     old: ListSnapshot, new: ListSnapshot
 ) -> list[tuple[GroupSnapshot, GroupSnapshot | None]]:
@@ -74,7 +82,10 @@ def match_groups(
 
 
 def losses(old: ListSnapshot, new: ListSnapshot, *, today: date) -> list[str]:
-    """Return the reasons not to replace *old* with *new* without a person's approval."""
+    """Return the reasons not to replace *old* with *new* without a person's approval.
+
+    Members are compared today and on each later date on which either list changes.
+    """
     reasons = []
     if _is_older(new, old):
         reasons.append(f"edition {new.edition} is older than {old.edition}")
@@ -85,15 +96,18 @@ def losses(old: ListSnapshot, new: ListSnapshot, *, today: date) -> list[str]:
             if held_on(group, today) or _has_dates(new):
                 reasons.append(f"the group {group.name} is gone")
             continue
-        views = [(held_on(group, today), held_on(successor, today))]
+        views = [
+            (f" on {day}", held_on(group, day), held_on(successor, day))
+            for day in (today, *_later_changes((group, successor), today))
+        ]
         if _has_dates(new):
             # The history is replaced too, so its former members count as well.
-            views.append((_ever_held(group), _ever_held(successor)))
-        for before, after in views:
+            views.append((" in its history", _ever_held(group), _ever_held(successor)))
+        for when, before, after in views:
             lost = before.keys() - after.keys()
             if len(lost) > _ACCEPTED_LOSS * len(before):
                 reasons.append(
-                    f"{group.name} loses {len(lost)} of {len(before)} members: "
+                    f"{group.name} loses {len(lost)} of {len(before)} members{when}: "
                     + ", ".join(sorted(lost))
                 )
                 break
@@ -211,18 +225,11 @@ def _coverage(snapshot: ListSnapshot) -> date:
     return snapshot.coverage_start or date.min
 
 
-def _is_undated(snapshot: ListSnapshot) -> bool:
-    """Whether the edition is only the month in which the list was read."""
-    return snapshot.published is None and snapshot.edition == month_edition(
-        snapshot.read
-    )
-
-
 def _is_older(new: ListSnapshot, old: ListSnapshot) -> bool:
     if new.published and old.published:
         return new.published < old.published
-    new_text, new_numbers = _version(new.edition)
-    old_text, old_numbers = _version(old.edition)
+    new_text, new_numbers = _version(new.edition or "")
+    old_text, old_numbers = _version(old.edition or "")
     return new_text == old_text and new_numbers < old_numbers
 
 

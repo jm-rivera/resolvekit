@@ -5,6 +5,8 @@ from __future__ import annotations
 import io
 import json
 from datetime import date, timedelta
+from email.message import Message
+from urllib.error import HTTPError
 
 import openpyxl
 import pytest
@@ -32,6 +34,9 @@ from scripts.data_maintenance.refresh_groups import (
     united_nations,
     world_bank,
 )
+from scripts.data_maintenance.refresh_groups import (
+    source as source_module,
+)
 from scripts.data_maintenance.refresh_groups.hand_kept import Comparison, Difference
 from scripts.data_maintenance.refresh_groups.packs import read_packs
 from scripts.data_maintenance.refresh_groups.report import Outcome, summarize
@@ -39,7 +44,6 @@ from scripts.data_maintenance.refresh_groups.source import (
     Download,
     Source,
     SourceError,
-    month_edition,
 )
 from scripts.data_maintenance.refresh_groups.update import (
     held_on,
@@ -108,14 +112,41 @@ def test_income_of_a_fiscal_year_counts_from_july_of_the_year_before(packs):
     ]
 
 
+def _income_workbook(*labels, france, zambia):
+    return _workbook(
+        {
+            "Country Analytical History": [
+                [None, "Bank's fiscal year:", *labels],
+                ["FRA", "France", *france],
+                ["ZMB", "Zambia", *zambia],
+            ]
+        }
+    )
+
+
+def test_a_year_without_values_is_no_edition(packs):
+    def parse(**values):
+        file = _income_workbook("FY26", "FY27", "FY28", **values)
+        return world_bank.parse_income([file], packs, TODAY)[0]
+
+    income = parse(france=["H", "H", None], zambia=["L", "LM", ".."])
+    assert (income.edition, income.check_after) == ("FY27", date(2027, 7, 1))
+    assert _lines(income, "HIC") == [("FRA", None, None)]
+    assert _lines(income, "LMC") == [("ZMB", date(2026, 7, 1), None)]
+    # An empty year before the newest is a fault in the file.
+    with pytest.raises(SourceError):
+        parse(france=["H", None, "H"], zambia=["L", None, "L"])
+
+
 def test_year_of_the_class_history_is_the_one_in_which_the_fiscal_year_starts(packs):
-    rows = [["code", "economy", "year", "fcv", "income", "lending", "region"]]
+    rows = [["country", "country_name", "year", "fcv", "income", "lending", "Notes"]]
     for year, fcv, lending in (
         (1999, "", "IBRD"),
         (2025, "", "IBRD"),
         (2026, "Yes", "IDA"),
     ):
         rows.append(["LBN", "Lebanon", year, fcv, "", lending, ""])
+        rows.append(["HTI", "Haiti", year, "Yes", "", "Blend", ""])
     lending, fragile = world_bank.parse_lending_and_fragility(
         [_workbook({"list": rows})], packs, TODAY
     )
@@ -123,7 +154,7 @@ def test_year_of_the_class_history_is_the_one_in_which_the_fiscal_year_starts(pa
     assert lending.history_from == fragile.history_from == date(2025, 7, 1)
     assert _lines(lending, "IBD") == [("LBN", None, changed)]
     assert _lines(lending, "IDX") == [("LBN", changed, None)]
-    assert _lines(fragile, "WB.FCV") == [("LBN", changed, None)]
+    assert _lines(fragile, "WB.FCV") == [("LBN", changed, None), ("HTI", None, None)]
 
 
 def test_regions_are_split_from_aggregates_and_copies(packs):
@@ -135,7 +166,12 @@ def test_regions_are_split_from_aggregates_and_copies(packs):
                 ["France", "FRA", "Europe & Central Asia"],
             ],
             "composition": [
-                ["GroupCode", "GroupName", "CountryCode", "CountryName"],
+                [
+                    "WB_Group_Code",
+                    "WB_Group_Name",
+                    "WB_Country_Code",
+                    "WB_Country_Name",
+                ],
                 ["ECS", "Europe & Central Asia", *france],
                 ["WLD", "World", *france],
                 ["HIC", "High income", *france],
@@ -387,7 +423,8 @@ def _owid_regions(**members):
         }
         for code, defined_by in codes.items()
     ]
-    return Download(URL, yaml.safe_dump(entries).encode())
+    comment = "# https://ghdx.healthdata.org/record/gbd-2023-hierarchies\n"
+    return Download(URL, (comment + yaml.safe_dump(entries)).encode())
 
 
 def test_regions_of_our_world_in_data_belong_to_who_defines_them(packs):
@@ -402,7 +439,9 @@ def test_regions_of_our_world_in_data_belong_to_who_defines_them(packs):
     europe = next(g for g in lists["OWID.Continent"].groups if g.code == "OWID_EUR")
     assert _keys(europe) == ["FRA", "XKX", "CSK"]
     ilo = lists["ILO.Region"]
-    assert (ilo.publisher, ilo.licence) == ("ILO", "MIT")
+    assert (ilo.publisher, ilo.via, ilo.edition) == ("ILO", "Our World in Data", None)
+    assert lists["OWID.Continent"].via is None
+    assert lists["IHME.Region"].edition == "GBD 2023"
     assert [(g.name, _keys(g)) for g in ilo.groups] == [("Region (X)", ["FRA"])]
     with pytest.raises(SourceError):
         our_world_in_data.parse_regions([_owid_regions(X_pew=["NEW"])], packs, TODAY)
@@ -478,6 +517,57 @@ def test_development_status_has_the_latest_edition_and_only_its_two_groups(packs
     }
 
 
+@pytest.mark.parametrize(
+    ("parse", "file", "missing"),
+    [
+        (
+            world_bank.parse_income,
+            _workbook({"Country Analytical History": [[None, "Fiscal year", "FY27"]]}),
+            "Bank's fiscal year:",
+        ),
+        (
+            world_bank.parse_lending_and_fragility,
+            _workbook(
+                {"list": [["country", "country_name", "year", "fcs", "lending"]]}
+            ),
+            "fcv",
+        ),
+        (
+            world_bank.parse_regions_and_aggregates,
+            _workbook({"List of economies": [["Economy", "Code", "Area"]]}),
+            "Region",
+        ),
+        (
+            population_prospects.parse_locations,
+            _workbook({"Aggregation_Lists": [["ParentID", "ISO3", "LocPrintName"]]}),
+            "ISO3Code",
+        ),
+        (undp.parse_human_development, _composite_indices(), None),
+        (united_nations.parse_regions, Download(URL, b"[]"), united_nations._SIDS),
+    ],
+)
+def test_changed_header_names_what_is_missing(packs, parse, file, missing):
+    if missing is None:
+        file = Download(file.url, file.content.replace(b"hdicode", b"tier"))
+        missing = "hdicode"
+    with pytest.raises(SourceError) as caught:
+        parse([file], packs, TODAY)
+    assert file.url in str(caught.value)
+    assert missing in str(caught.value)
+
+
+def test_failed_request_names_the_address(monkeypatch):
+    def refuse(request, timeout):
+        raise HTTPError(request.full_url, 404, "Not Found", Message(), None)
+
+    monkeypatch.setattr(source_module, "urlopen", refuse)
+    with pytest.raises(SourceError) as caught:
+        source_module.fetch_url(f"{URL}?query=long")
+    assert URL in str(caught.value)
+    assert "404" in str(caught.value)
+    assert "query" not in str(caught.value)
+
+
 def test_link_must_be_the_only_one_on_its_page():
     parse = pytest.fail
     source = Source(("A",), (URL,), parse, link=r'"(\S+?_\d+\.xlsx)"')
@@ -523,7 +613,6 @@ def _snapshot(*groups, **fields):
         "id": "UN.Test",
         "publisher": "UN",
         "name": "Test",
-        "edition": "March 2025",
         "read": date(2025, 3, 1),
         "url": URL,
         "licence": "CC BY 4.0",
@@ -551,7 +640,6 @@ def _line(member):
 
 def _read_again(*groups, day=TODAY, **fields):
     dates = {
-        "edition": month_edition(day),
         "read": day,
         "history_from": day,
         "check_after": day.replace(year=day.year + 1),
@@ -587,7 +675,7 @@ def test_change_is_dated_and_curated_fields_stay():
         ("FRA", None, None),
     ]
     assert merged.history_from == date(2025, 3, 1)
-    assert (merged.edition, merged.read) == ("December 2026", TODAY)
+    assert (merged.edition, merged.read) == (None, TODAY)
 
 
 def test_change_counts_from_the_date_of_the_edition():
@@ -687,6 +775,24 @@ _TEN = ["FRA", "DEU", "ITA", "ESP", "PRT", "GRC", "IRL", "NLD", "BEL", "LUX"]
             True,
             id="former-members",
         ),
+        pytest.param(
+            _snapshot([(one, date(2025, 4, 1)) for one in _TEN]),
+            _read_again(
+                [
+                    *((one, date(2025, 4, 1), date(2027, 7, 1)) for one in _TEN[:2]),
+                    *((one, date(2025, 4, 1)) for one in _TEN[2:]),
+                ],
+                history_from=date(2025, 3, 1),
+            ),
+            True,
+            id="members-that-end-later",
+        ),
+        pytest.param(
+            _snapshot([*_TEN, ("AUT", date(2027, 7, 1))]),
+            _read_again(_TEN),
+            False,
+            id="a-tenth-later",
+        ),
     ],
 )
 def test_guard_refuses_lost_groups_members_history_and_older_editions(
@@ -753,11 +859,67 @@ def test_a_failing_source_does_not_stop_the_others(workspace, packs):
 
     summary = summarize(outcome, packs, today=TODAY)
     assert "UN.Broken" in summary
-    assert "Germany moved from Test group 0 to Test group 1" in summary
+    assert f"Germany moved from Test group 0 to Test group 1, from {TODAY}" in summary
+    assert "--list UN.Test --allow-losses" in refused.failures["UN.Test"]
+    assert URL in refused.failures["UN.Broken"]
 
     # A second run finds nothing to write.
     assert run().changes == []
     assert all(path.read_bytes() == content for path, content in files.items())
+
+
+def test_an_edition_that_is_not_in_force_is_refused(workspace, packs):
+    tomorrow = TODAY + timedelta(days=1)
+    source = _source(_snapshot(edition="2027", published=tomorrow))
+
+    def run(today):
+        return command.refresh(
+            [source],
+            lambda _: b"",
+            packs,
+            today=today,
+            allow_losses=True,
+            **workspace,
+        )
+
+    assert set(run(TODAY).failures) == {"UN.Test"}
+    assert not (workspace["directory"] / "UN.Test.yaml").exists()
+    assert not run(tomorrow).failures
+
+
+def test_summary_gives_every_changed_period_with_its_dates(packs):
+    joined, left, later = date(2001, 1, 1), date(2009, 7, 1), date(2027, 7, 1)
+    old = _snapshot(
+        [
+            ("FRA", joined),
+            ("DEU", joined),
+            ("ITA", joined, left),
+            ("ESP", joined),
+            ("PRT", None, left),
+        ]
+    )
+    new = _read_again(
+        [
+            ("FRA", joined, later),
+            ("DEU", joined, left),
+            ("ITA", joined, date(2010, 7, 1)),
+            ("ESP", date(2002, 1, 1)),
+            ("PRT", None, left),
+            ("GRC", left),
+            ("IRL", later),
+        ]
+    )
+    summary = summarize(Outcome([(old, new)]), packs, today=TODAY).splitlines()
+    assert [line for line in summary if "Test group 0" in line] == [
+        "- Test group 0: added Greece, from 2009-07-01",
+        "- Test group 0: to be added Ireland, from 2027-07-01",
+        "- Test group 0: removed Germany, from 2009-07-01",
+        "- Test group 0: to be removed France, from 2027-07-01",
+        "- Test group 0: periods of Italy were 2001-01-01 to 2009-07-01, and are "
+        "now 2001-01-01 to 2010-07-01",
+        "- Test group 0: periods of Spain were 2001-01-01 to now, and are "
+        "now 2002-01-01 to now",
+    ]
 
 
 def _unknown_groups():
@@ -772,6 +934,19 @@ def test_check_fails_when_a_list_is_due(monkeypatch, capsys):
     current = _snapshot(check_after=date(9999, 1, 1))
     monkeypatch.setattr(command, "load_lists", lambda: (current,))
     assert command.main(["--check"]) == 0
+    assert "9999-01-01, 1 list" in capsys.readouterr().out
+
+
+def test_run_fails_when_a_list_is_due(monkeypatch, capsys):
+    monkeypatch.setattr(command, "refresh", lambda *args, **kwargs: Outcome())
+    monkeypatch.setattr(command, "compare_hand_kept", lambda *a, **k: Comparison())
+    monkeypatch.setattr(command, "load_lists", lambda: (_snapshot(),))
+    assert command.main([]) == 1
+    section = capsys.readouterr().out.split("## Due for a check")[1]
+    for part in ("UN.Test", "2026-03-01", URL):
+        assert part in section
+    # Only the lists asked for count.
+    assert command.main(["--list", "UN.LDC"]) == 0
 
 
 def test_command_fails_when_a_list_kept_by_hand_differs(monkeypatch, capsys):

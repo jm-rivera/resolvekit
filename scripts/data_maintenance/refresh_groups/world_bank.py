@@ -7,14 +7,10 @@ workbook calls it 2026.
 
 from __future__ import annotations
 
-import io
 import re
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import date
-from typing import Any
-
-import openpyxl
 
 from resolvekit.builder.group_snapshots import (
     GroupSnapshot,
@@ -22,7 +18,12 @@ from resolvekit.builder.group_snapshots import (
     MemberSnapshot,
 )
 from scripts.data_maintenance.refresh_groups.packs import Packs
-from scripts.data_maintenance.refresh_groups.source import Download, SourceError
+from scripts.data_maintenance.refresh_groups.source import (
+    Download,
+    SourceError,
+    read_columns,
+    read_sheet,
+)
 
 PAGE = "https://datacatalog.worldbank.org/search/dataset/0037712/world-development-indicators"
 
@@ -34,6 +35,8 @@ CLASS_LINK = r'"contentUrl":"(\S+?/CLASS_\d[\d_]+\.xlsx)"'
 _PUBLISHER = "World Bank"
 _LICENCE = "CC BY 4.0"
 _FIRST_FISCAL_YEAR = 1989
+_HISTORY_SHEET = "Country Analytical History"
+_HISTORY_HEADER = "Bank's fiscal year:"
 
 # Codes that no pack has under ISO3. The income workbook gives Serbia and
 # Montenegro the ISO3 code that Yugoslavia had.
@@ -65,8 +68,12 @@ def parse_income(
 ) -> list[ListSnapshot]:
     """Read the income groups of every fiscal year from ``OGHIST``."""
     (file,) = files
-    rows = _sheet(file, "Country Analytical History")
-    header = next(row for row in rows if row[1] == "Bank's fiscal year:")
+    rows = read_sheet(file, _HISTORY_SHEET)
+    header = next((row for row in rows if _HISTORY_HEADER in row), None)
+    if header is None:
+        raise SourceError(
+            f"{file.url} has no row {_HISTORY_HEADER!r} in the sheet {_HISTORY_SHEET!r}"
+        )
     starts = {
         column: _fiscal_year_start(int(label[2:]))
         for column, label in enumerate(header)
@@ -107,7 +114,10 @@ def parse_lending_and_fragility(
     (file,) = files
     lending: defaultdict[tuple[str, str], dict[date, str]] = defaultdict(dict)
     fragile: defaultdict[tuple[str, str], dict[date, str]] = defaultdict(dict)
-    for code, name, year, fcv, _income, category, *_ in _sheet(file, "list")[1:]:
+    columns = ("country", "country_name", "year", "fcv", "lending")
+    for code, name, year, fcv, category in read_columns(
+        read_sheet(file, "list"), columns, file
+    ):
         start = date(year, 7, 1)
         # The Bank is reviewing the lending categories of the 1990s.
         if start.year >= 2000:
@@ -150,10 +160,14 @@ def parse_regions_and_aggregates(
 ) -> list[ListSnapshot]:
     """Read the regions and the other aggregates from ``CLASS``."""
     (file,) = files
-    region_names = {row[2] for row in _sheet(file, "List of economies")[1:] if row[2]}
+    economies = read_columns(read_sheet(file, "List of economies"), ("Region",), file)
+    region_names = {region for (region,) in economies if region}
     names: dict[str, str] = {}
     members: defaultdict[str, list[MemberSnapshot]] = defaultdict(list)
-    for code, name, country_code, country_name in _sheet(file, "composition")[1:]:
+    columns = ("WB_Group_Code", "WB_Group_Name", "WB_Country_Code", "WB_Country_Name")
+    for code, name, country_code, country_name in read_columns(
+        read_sheet(file, "composition"), columns, file
+    ):
         if code:
             names[code] = name
             members[code].append(
@@ -164,7 +178,7 @@ def parse_regions_and_aggregates(
         raise SourceError(f"{file.url}: a region has no composition")
     aggregates = [c for c in names if c not in {*regions, *_NOT_AGGREGATES}]
 
-    notes = " ".join(str(row[0]) for row in _sheet(file, "notes"))
+    notes = " ".join(str(row[0]) for row in read_sheet(file, "notes"))
     fiscal_year = re.search(r"For FY(\d\d) \(July 1", notes)
     if fiscal_year is None:
         raise SourceError(f"{file.url}: the notes do not name a fiscal year")
@@ -243,7 +257,7 @@ def _history_list(
         note: Remarks on the list.
         partition: Whether an economy has one group at most.
     """
-    starts = sorted({start for values in history.values() for start in values})
+    starts = _classified_years(file, history, groups)
     members: defaultdict[str, list[MemberSnapshot]] = defaultdict(list)
     for (code, label), values in history.items():
         for value, valid_from, valid_until in _periods(values, starts):
@@ -281,6 +295,30 @@ def _history_list(
     )
 
 
+def _classified_years(
+    file: Download,
+    history: Mapping[tuple[str, str], Mapping[date, str]],
+    groups: Collection[str],
+) -> list[date]:
+    """Return the first day of each fiscal year that puts an economy in a group.
+
+    A workbook can have the column of the next year before its values. That year is
+    left out. An empty year before the newest is an error in the file.
+    """
+    years = {start for values in history.values() for start in values}
+    filled = {
+        start
+        for values in history.values()
+        for start, value in values.items()
+        if value in groups
+    }
+    if not filled:
+        raise SourceError(f"{file.url} has no values in any fiscal year")
+    if gaps := [_edition(start) for start in years - filled if start < max(filled)]:
+        raise SourceError(f"{file.url} has no values for {', '.join(sorted(gaps))}")
+    return sorted(filled)
+
+
 def _periods(
     values: Mapping[date, str], starts: Sequence[date]
 ) -> list[tuple[str, date | None, date | None]]:
@@ -297,15 +335,6 @@ def _periods(
             periods.append((value, opened, following))
             opened = following
     return periods
-
-
-def _sheet(file: Download, name: str) -> list[tuple[Any, ...]]:
-    workbook = openpyxl.load_workbook(
-        io.BytesIO(file.content), read_only=True, data_only=True
-    )
-    if name not in workbook.sheetnames:
-        raise SourceError(f"{file.url} has no sheet {name!r}")
-    return list(workbook[name].iter_rows(values_only=True))
 
 
 def _fiscal_year_start(two_digits: int) -> date:
