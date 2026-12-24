@@ -90,13 +90,21 @@ With admin or city packs loaded, an unaccented place name can be one typing erro
 
 **Changed behaviour.** A custom `CandidateSource` must now declare `tier`, such as `tier = MatchTier.FTS`, and every `CandidateEvidence` needs a `match_tier`, usually `self.tier`. ResolveKit no longer works out a tier from the name of a source. Remove `reason_code`, because the reason follows from the tier of the evidence. Remove `supports()` too, which nothing called. Replace `requires_existing_candidates` with `phase = SourcePhase.RERANK`, imported from `resolvekit.extensions`. A class that still sets it, or `reason_code`, raises `TypeError`. Override `should_skip(found)` to leave a source out when earlier evidence is enough, and `should_stop(found)` to leave out the sources after it. A source with the tier `fuzzy` is no longer skipped automatically. `PipelineConfig`, `DEFAULT_PACK_PIPELINE_CONFIG`, `StopCondition` and the `config` property of a domain pack are removed, and `should_stop()` replaces them. Results from the bundled packs do not change.
 
+**Changed behaviour.** `entity()` raises `ResolutionError` when the lookup of a free text fails. It used to return `None`, as it does for a text without a match.
+
 **Added.** `ParseResult.timed_out` reports whether `timeout=` cut `parse()` or `parse_bulk()` short. A mention whose lookup fails goes to `dropped_spans` with the reason `lookup_failed`.
 
-**Changed behaviour.** With `output="frame"`, the `value` column of a pandas result has a numeric dtype only when every value fits it exactly. Integers above 2**53 next to nulls or fractions stay in an `object` column, where they used to be rounded.
+**Changed behaviour.** With `output="frame"`, the `value` column of a pandas result has a numeric dtype only when every value fits it exactly. Integers above `2**53` next to nulls or fractions stay in an `object` column, where they used to be rounded.
 
 **Changed behaviour.** An unusable `default_timeout`, such as `math.inf` or `0`, raises `ValueError` when the resolver is built. When `parse()` is limited by `entity_types`, a match inside a longer name of another type is left out, such as "Ireland" in "Northern Ireland". `suggest()` falls back to the resolver's `default_timeout` when you give no `timeout=`. `timeout=math.inf` raises `ValueError`.
 
 **Faster.** `suggest()` runs fuzzy matching only when literal matches leave room for it. The background warm-up gives way to queries, so building the typo index no longer slows a first call that does not need it. `resolve()` measures edit distance with RapidFuzz, and reopening cached records takes less time. Results are unchanged. With `timeout=`, a misspelled prefix can now time out before fuzzy matching starts.
+
+**Added.** `to=` on `resolve()`, `bulk()` and the pandas and polars accessors accepts a list as a fallback chain. `to=["iso3", "name"]` returns the first value that the entity has. `Resolver.to()` views accept `crosswalk=` in `bulk()`.
+
+**Changed behaviour.** `resolve()` with an output, from `to=`, `default_to` or a `Resolver.to()` view, raises `ResolutionError` when the lookup fails or times out. It used to return `None`. An `on_missing=` value other than `"raise"`, `"null"` or `"auto"` raises `ValueError`, as does an empty output list.
+
+**Changed behaviour.** `bulk(to=..., on_missing="raise")` raises `OutputMissingError` for the first resolved entity without the output. For outputs such as `iso3` and `flag` it used to return `None`, and for other code systems it raised `UnknownCodeSystemError`.
 
 **Added.** Rebuild records and ordered overlays with named `ResolverSpec` inputs.
 Transfer verified catalogues using `snapshot.export()` and `Resolver.from_bundle()`.
@@ -107,6 +115,10 @@ If Python, SQLite, a dependency or the resolvekit code that the bundle uses diff
 Pass `strict=True` to raise `BundleError` instead.
 
 **Added.** Opening a recipe warns when its record table has no `id=` column, because entity IDs then follow the row order. Recipes and `Resolver.augment()` warn when no row of an overlay table is linked or added, and give the row counts. `augment()` also warns when the table has no column for an entry in `link_on`. `Resolver.from_spec(..., return_report=True)` returns an `AugmentResult` for each overlay, by input name. `python -m resolvekit.evals run --spec` accepts `--input name=path` for each table that the recipe names.
+
+**Changed behaviour.** `Crosswalk.to_csv()` writes an `action` column, `map` or `ignore`, and `from_csv()` then reads entity IDs exactly as written. An entity with the ID `IGNORE` used to become an ignored value, and spaces around an ID were lost. Files without the column load as before.
+
+**Changed behaviour.** `BulkResult.to_crosswalk()` stores only rows that matched a code or name as typed, rows decided by an earlier crosswalk and the decisions in the review file. It used to store every resolved row, including spelling corrections, and to drop the `IGNORE` entries of an earlier crosswalk. It also raised `ValueError` for entities whose ID has no slash, such as the European Union. A crosswalk now accepts any entity ID, and `bulk()` raises `CrosswalkError` for an ID that the data does not hold, as before. It warns with the number of distinct values left out. `BulkResult.to_review()` also writes the resolved rows that `to_crosswalk()` does not store. The current match is the first candidate, and the new `match_tier` column gives its tier. Both methods accept `min_tier`, with the same values as `resolve()`. The default is `"exact"`, and `min_tier=None` accepts every resolved row, as before.
 
 **Changed behaviour.** `parse()` and `parse_bulk()` no longer link ordinary words such as "found", "peace" and "orange" to an organization. An organization name that is also an English word links only in its stored capitals, such as "PEACE". "google", "Carrefour" and "Orange" no longer link either, because the data store them as "Google", "CARREFOUR" and "ORANGE". `resolve()` and `bulk()` are unchanged.
 

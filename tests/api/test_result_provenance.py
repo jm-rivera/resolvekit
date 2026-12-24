@@ -156,6 +156,30 @@ def test_best_projection_stays_ambiguous_in_source_and_review(resolver, tmp_path
     assert _decision(result.explain()[0]) == _decision(result.source[0])
 
 
+def test_every_bulk_shape_sends_a_guess_to_review(resolver, tmp_path: Path):
+    values = ["France", "Frnace", "Congo", "Known", "Skipped"]
+    known = Crosswalk.from_dict({"Known": "country/ITA", "Skipped": None})
+    options = {"values": values, "crosswalk": known}
+    results = [
+        resolver.bulk(to=None, **options),
+        resolver.bulk(to=None, on_ambiguous="best", **options),
+        resolver.bulk(to="iso3", output="record", **options),
+        resolver.to("iso3").bulk(output="frame", on_ambiguous="best", **options),
+    ]
+    for number, result in enumerate(results):
+        review = tmp_path / f"{number}.csv"
+        result.to_review(review)
+        with review.open(encoding="utf-8", newline="") as fh:
+            rows = {row["value"]: row for row in csv.DictReader(fh)}
+        assert set(rows) == {"Frnace", "Congo"}
+        assert rows["Frnace"]["cand_1_id"] == "country/FRA"
+        assert rows["Frnace"]["match_tier"] == "fuzzy"
+        with pytest.warns(UserWarning, match="2 distinct"):
+            crosswalk = result.to_crosswalk()
+        stored = {"France", "Known", "Skipped"}
+        assert {value for value in values if value in crosswalk} == stored
+
+
 def test_repeated_text_with_conflicting_contexts_is_not_exported(resolver):
     result = resolver.bulk(
         values=["France", "France"],

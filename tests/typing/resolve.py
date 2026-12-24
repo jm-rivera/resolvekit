@@ -28,6 +28,7 @@ def check_direct(
     assert_type(resolver.resolve("USA", to="oecd:dotstat"), str | None)
     assert_type(resolver.resolve(Fraction(840), to="iso3"), str | None)
     assert_type(resolver.resolve("USA", to="aliases"), list[str] | None)
+    assert_type(resolver.resolve("USA", to=["iso3", "name"]), str | None)
     assert_type(resolver.resolve("USA", to=EntityRecord), EntityRecord | None)
     assert_type(
         resolver.resolve("USA", to=target),
@@ -54,6 +55,7 @@ def check_facade(target: str) -> None:
     assert_type(resolve(text="USA", to="aliases"), list[str] | None)
     assert_type(resolve("USA", to=EntityRecord), EntityRecord | None)
     assert_type(resolve("USA", to="m49"), str | None)
+    assert_type(resolve("USA", to=["iso3", "name"]), str | None)
     assert_type(
         resolve("USA", to=target),
         str | int | float | bool | list[str] | None,

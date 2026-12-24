@@ -165,8 +165,8 @@ When resolution stays `AMBIGUOUS`, the repr tells you which inputs to try next a
 r = rk.resolve("Congo")
 print(repr(r))
 # AMBIGUOUS — candidates:
-#   Congo [DRC], CD (conf=0.92)
-#   Congo [Republic], CG (conf=0.91)
+#   Congo [DRC], CD (conf=0.94)
+#   Congo [Republic], CG (conf=0.93)
 #   try:
 #     resolvekit.resolve(text='Congo [DRC]')
 #   resolvekit.resolve(text='Congo [Republic]')

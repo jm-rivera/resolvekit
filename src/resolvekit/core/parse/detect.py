@@ -49,7 +49,7 @@ class _LinkedSpan(NamedTuple):
         pack_id: Pack that produced the detection.
         result: Full ``ResolutionResult`` (may be NO_MATCH for NIL spans).
         status: Resolution status (mirrors ``result.status``).
-        confidence: Calibrated confidence, or ``None`` for NIL spans
+        confidence: Confidence score, or ``None`` for NIL spans
             where the engine found no candidates at all.
         entity_id: Resolved entity id (``None`` for NIL spans).
         entity_type: Entity type of the resolved entity (``None`` for NIL).

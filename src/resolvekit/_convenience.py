@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from resolvekit._lazy import load_core
-from resolvekit.core.config import _UNSET as _CONFIG_UNSET
+from resolvekit.core.config import UNSET
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterator
@@ -135,10 +135,10 @@ def default() -> Resolver:
 
 def configure(
     *,
-    auto_download: bool | None | object = _CONFIG_UNSET,
-    cache_dir: str | Path | None | object = _CONFIG_UNSET,
-    default_to: str | list[str] | None | object = _CONFIG_UNSET,
-    on_missing: Literal["raise", "null", "auto"] | object = _CONFIG_UNSET,
+    auto_download: bool | None | object = UNSET,
+    cache_dir: str | Path | None | object = UNSET,
+    default_to: str | list[str] | None | object = UNSET,
+    on_missing: Literal["raise", "null", "auto"] | object = UNSET,
 ) -> None:
     """Configure resolvekit runtime behavior and invalidate the singleton.
 
@@ -175,12 +175,20 @@ def configure(
             singleton already exists — when ``default_to`` names an unknown
             code system.  Unknown code systems with no singleton defer to the
             next resolver build (first resolve call).
+        ValueError: When ``on_missing`` is not ``"raise"``, ``"null"`` or
+            ``"auto"``.
     """
     load_core()
-    from resolvekit.core.api.output_spec import _validate_grammar_only
+    from resolvekit.core.api.output_spec import (
+        _validate_grammar_only,
+        check_on_missing,
+    )
     from resolvekit.core.config import configure as _configure_core
 
-    if default_to is not _CONFIG_UNSET:
+    if on_missing is not UNSET:
+        check_on_missing(on_missing)
+
+    if default_to is not UNSET:
         # Type validation: only str, list[str], or None are accepted at configure time.
         if default_to is not None and not isinstance(default_to, (str, list)):
             raise ValueError(
@@ -200,12 +208,8 @@ def configure(
 
     # If a singleton exists and default_to is a non-None value, compile fully
     # against its code_systems to surface typo'd code systems immediately.
-    compile_on_missing = "auto" if on_missing is _CONFIG_UNSET else on_missing
-    if (
-        _default is not None
-        and default_to is not _CONFIG_UNSET
-        and default_to is not None
-    ):
+    compile_on_missing = "auto" if on_missing is UNSET else on_missing
+    if _default is not None and default_to is not UNSET and default_to is not None:
         from resolvekit.core.api.output_spec import compile_output_spec
 
         compile_output_spec(
@@ -266,7 +270,7 @@ def to(
 def resolve(
     text: _LookupText | None,
     *,
-    to: _ResolveTarget = ...,
+    to: _ResolveTarget = UNSET,
     as_result: bool = False,
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict[str, Any] | None = None,
@@ -291,6 +295,8 @@ def resolve(
         to: Target representation pivot (e.g. ``"iso3"``, ``"name"``).
             Omit or pass ``...`` to use the configured ``default_to`` spec.
             When no default is set, both return a :class:`ResolutionResult`.
+            A list of names is a fallback chain that returns the first value the
+            entity has.
             Pass ``None`` to always return a raw :class:`ResolutionResult`.
         as_result: Return the full :class:`ResolutionResult` even when a
             default output is configured — the readable equivalent of
@@ -317,9 +323,6 @@ def resolve(
         or entity record, or ``None`` on a miss. A configured output returns
         a string or ``None``.
     """
-    load_core()
-    from resolvekit.core.api.output_spec import UNSET
-
     effective_to = UNSET if to is ... else to
     return _get_default().resolve(
         text,
@@ -341,7 +344,7 @@ def resolve_id(
     on_ambiguous: Literal["raise", "null", "best"] = "raise",
     from_system: str | None = None,
     domain: str | list[str] | None = None,
-    context: ResolutionContext | dict | None = None,
+    context: ResolutionContext | dict[str, Any] | None = None,
     timeout: float | None = None,
     min_tier: MinTier | None = None,
     prefer_types: str | Collection[str] | None = None,
@@ -396,11 +399,11 @@ def resolve_id(
 def bulk(
     *,
     values: Any,
-    to: Any = ...,  # UNSET sentinel — actual type is str|None|_Unset; deferred import
-    on_missing: Any = ...,  # UNSET sentinel — actual type is Literal[...] | _Unset
-    domain: str | list[str] | None = None,
-    context: ResolutionContext | dict | None = None,
+    to: Any = UNSET,
+    on_missing: Any = UNSET,
     output: Literal["series", "record", "frame"] = "series",
+    domain: str | list[str] | None = None,
+    context: ResolutionContext | dict[str, Any] | None = None,
     from_system: str | None = None,
     not_found: str = "null",
     on_error: Literal["raise", "null", "keep"] = "raise",
@@ -416,7 +419,8 @@ def bulk(
     Args:
         values: Input collection (list, pd.Series, pl.Series, np.ndarray,
             or dict — resolves the values and returns a same-keyed dict).
-        to: Optional pivot target (same semantics as scalar ``resolve()``).
+        to: Optional pivot target (same semantics as scalar ``resolve()``,
+            including a fallback list).
             Omit to use the configured ``default_to`` spec.
         on_missing: Miss policy override for the default output spec.
             Omit to inherit the resolver's configured ``on_missing`` policy.
@@ -453,9 +457,6 @@ def bulk(
         :class:`~resolvekit.core.model.bulk_result.BulkResult` or native
         series/list when a pivot spec is active.
     """
-    load_core()
-    from resolvekit.core.api.output_spec import UNSET
-
     effective_to = UNSET if to is ... else to
     effective_on_missing = UNSET if on_missing is ... else on_missing
     return _get_default().bulk(
@@ -480,9 +481,9 @@ def snap(
     query: str,
     candidates: list[str],
     max_distance: float = 0.5,
-    to: Any = ...,  # UNSET sentinel — actual type is str|None|_Unset; deferred import
+    to: Any = UNSET,
     domain: str | list[str] | None = None,
-    context: ResolutionContext | dict | None = None,
+    context: ResolutionContext | dict[str, Any] | None = None,
 ) -> Any:
     """Return the closest match from an explicit candidate list.
 
@@ -507,9 +508,6 @@ def snap(
         default spec is set, or pivoted via ``to``), or ``None`` when no
         candidate is accepted.
     """
-    load_core()
-    from resolvekit.core.api.output_spec import UNSET
-
     effective_to = UNSET if to is ... else to
     return _get_default().snap(
         query=query,
@@ -616,7 +614,7 @@ def parse(
     text: str,
     *,
     domain: str | list[str] | None = None,
-    context: ResolutionContext | dict | None = None,
+    context: ResolutionContext | dict[str, Any] | None = None,
     to: str | list[str] | None = None,
     confidence_threshold: float | None = None,
     include_nil: bool = False,
@@ -653,7 +651,7 @@ def parse(
             span.
         to: Output pivot applied to each RESOLVED entity (e.g. ``"iso3"``).
             NIL spans get ``output=None``.  Does not collapse the result.
-        confidence_threshold: Minimum calibrated confidence.  ``None`` uses
+        confidence_threshold: Minimum confidence.  ``None`` uses
             each pack's built-in threshold.
         include_nil: Surface detected-but-below-threshold spans when ``True``.
         correct_spelling: Also find misspelt country names, such as
@@ -691,7 +689,7 @@ def suggest(
     top_k: int = 10,
     domain: str | list[str] | None = None,
     entity_type: str | list[str] | None = None,
-    context: ResolutionContext | dict | None = None,
+    context: ResolutionContext | dict[str, Any] | None = None,
     to: str | list[str] | None = None,
     fuzzy: Literal["auto", "always", "never"] = "auto",
     timeout: float | None = None,
@@ -714,8 +712,10 @@ def suggest(
             ``as_of``. An empty dict is treated as no context. Unknown keys raise
             ``UnknownContextKeyError`` listing the valid keys.
             context is validated for shape but does not yet affect suggest ranking.
-        to: Output code system or name variant for ``display`` (e.g. ``"iso3"``).
-            ``None`` (default) uses ``canonical_name`` as the display value.
+        to: Output code system or name variant for ``display`` (e.g. ``"iso3"``),
+            or a fallback list. ``None`` (default) renders ``display`` with the
+            resolver's ``default_to``, or with ``canonical_name`` when it has
+            none.
         fuzzy: Fuzzy-matching policy: ``"auto"`` (default), ``"always"``,
             or ``"never"``.
         timeout: Per-call time budget in seconds. ``0`` returns ``[]``. ``None``
@@ -754,7 +754,7 @@ def parse_bulk(
     *,
     values: Any,
     domain: str | list[str] | None = None,
-    context: ResolutionContext | dict | None = None,
+    context: ResolutionContext | dict[str, Any] | None = None,
     to: str | list[str] | None = None,
     confidence_threshold: float | None = None,
     include_nil: bool = False,
@@ -788,7 +788,7 @@ def parse_bulk(
         domain: Pack(s) to detect over.  ``None`` routes to all available.
         context: Resolution hints broadcast to every span in every row.
         to: Output pivot applied to each RESOLVED entity.
-        confidence_threshold: Minimum calibrated confidence.
+        confidence_threshold: Minimum confidence.
         include_nil: Surface detected-but-below-threshold spans when ``True``.
         correct_spelling: Also find misspelt country names, such as
             "bangladseh". A word of six letters or more may be one edit from the

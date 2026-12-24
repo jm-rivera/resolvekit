@@ -30,7 +30,7 @@ import resolvekit as rk
 rk.resolve(
     text: str,
     *,
-    to: str | None = UNSET,
+    to: str | list[str] | None = UNSET,
     as_result: bool = False,
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict | None = None,
@@ -49,7 +49,7 @@ Resolve a text string or code against all loaded modules.
 | Name | Meaning |
 |---|---|
 | `text` | The string to resolve. Can be a name, spelling variant, or code. |
-| `to` | Pivot the resolved entity to a specific representation. Omit (default) to use the active resolver's `default_to`, or return a raw `ResolutionResult` when no default is set. Pass `None` to always return a `ResolutionResult`. When set to a code system name (`"iso3"`, `"iso2"`, `"name"`, `"flag"`, `"aliases"`, `"dcid"`, etc.), returns the pivot value directly. A per-call `to=` overrides the configured default. |
+| `to` | Pivot the resolved entity to a specific representation. Omit (default) to use the active resolver's `default_to`, or return a raw `ResolutionResult` when no default is set. Pass `None` to always return a `ResolutionResult`. When set to a code system name (`"iso3"`, `"iso2"`, `"name"`, `"flag"`, `"aliases"`, `"dcid"`, etc.), returns the pivot value directly. A list such as `["iso3", "name"]` is a fallback chain that returns the first value the entity has, and raises [`OutputMissingError`](#outputmissingerror) when it has none. A per-call `to=` overrides the configured default. |
 | `as_result` | Return the full `ResolutionResult` even when a `default_to` is configured — equivalent to passing `to=None`. Cannot be combined with an explicit `to=`. |
 | `domain` | Restrict resolution to one or more domains (`"geo"`, `"org"`, or a list). |
 | `context` | Resolution hints as a [`ResolutionContext`](#resolutioncontext) or a plain `dict`. Dict shorthand keys: `country` (ISO alpha-2/alpha-3 or a country name like `"France"`), `entity_types`, `parent_ids`, `languages`, `attributes`, `as_of`. Unknown keys raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
@@ -64,11 +64,13 @@ Resolve a text string or code against all loaded modules.
 - A [`ResolutionResult`](#resolutionresult) when `to=None` or `as_result=True`, or when no `default_to` is configured and `to` is omitted.
 - The pivot value directly (typically `str | None`) when `to` is set or a `default_to` is active.
 
+**Raises** [`ResolutionError`](#resolutionerror) when an output was requested and the lookup failed, for example by exceeding `timeout`.
+
 **Example — full result**
 
 ```python
 >>> rk.resolve("Germany")
-ResolutionResult(status='resolved', entity_id='country/DEU', confidence=≈0.91, pack_id='geo')
+ResolutionResult(status='resolved', entity_id='country/DEU', confidence=≈0.95, pack_id='geo')
 ```
 
 **Example — pivot**
@@ -136,7 +138,7 @@ None
 rk.bulk(
     *,
     values: list | tuple | dict | pd.Series | pl.Series | np.ndarray,
-    to: str | None = UNSET,
+    to: str | list[str] | None = UNSET,
     on_missing: Literal["raise", "null", "auto"] = UNSET,
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict | None = None,
@@ -160,8 +162,8 @@ See [how to clean a DataFrame column](../how-to/clean-a-dataframe-column.md) for
 | Name | Meaning |
 |---|---|
 | `values` | Input collection. Accepts a list, tuple, `dict`, pandas `Series`, polars `Series`, or NumPy array. A `dict` resolves its values and returns a same-keyed dict. `Added in v0.1.` |
-| `to` | Pivot each resolved entity. Omit to use the active resolver's `default_to`. Pass `None` to always return a [`BulkResult`](#bulkresult). When set to a code system name, returns the native input shape (e.g. `pd.Series`) of pivot values; unresolved rows become `None`. |
-| `on_missing` | Miss policy override for the configured output chain. Omit to inherit the resolver's `on_missing` policy. `"auto"` = null per row with `UserWarning` for bulk; `"raise"` = raises [`OutputMissingError`](#outputmissingerror) on the first resolved-but-missing entity; `"null"` = returns `None` per row silently. Only relevant when `to` is omitted and a `default_to` is configured. |
+| `to` | Pivot each resolved entity. Omit to use the active resolver's `default_to`. Pass `None` to always return a [`BulkResult`](#bulkresult). When set to a code system name, returns the native input shape (e.g. `pd.Series`) of pivot values; unresolved rows become `None`. A list such as `["iso3", "name"]` is a fallback chain: each row gets the first value its entity has, in the same shape. |
+| `on_missing` | Miss policy override for the configured output chain. Omit to inherit the resolver's `on_missing` policy. `"auto"` = null per row with `UserWarning` for bulk; `"raise"` = raises [`OutputMissingError`](#outputmissingerror) on the first resolved-but-missing entity; `"null"` = returns `None` per row silently. Applies to the configured output chain and to `to=`. |
 | `domain` | Domain filter, broadcast to every row. |
 | `context` | Resolution hints as a [`ResolutionContext`](#resolutioncontext) or a plain `dict`, broadcast to every row. Dict values may be a `pd.Series` or `pl.Series` for per-row context. Dict shorthand keys: `country`, `entity_types`, `parent_ids`, `languages`, `attributes`, `as_of`. Unknown keys raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
 | `output` | Shape of the returned object when `to=None`: `"series"` (default) — series of values; `"record"` — series of structs; `"frame"` — DataFrame. Ignored when `to` is set. |
@@ -598,7 +600,7 @@ Return a ranked typeahead suggestion list for `prefix`. Delegates to [`Resolver.
 | `domain` | Pack filter by simple domain name (`"geo"`, `"org"`). A dotted name raises `ValueError` — pass it via `entity_type=` instead. |
 | `entity_type` | Entity-type prefix filter (`"geo.country"`, `["geo.country", "geo.region"]`). |
 | `context` | Accepted and key-validated, but does not yet affect ranking. Dict shorthand keys accepted (same as `resolve`). Unknown keys raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
-| `to` | Output code system or name variant for the `display` field (`"iso3"`, `"name:fr"`). `None` renders `display` from `canonical_name`. |
+| `to` | Output code system or name variant for the `display` field (`"iso3"`, `"name:fr"`). `None` renders `display` with the resolver's `default_to`, or from `canonical_name` when it has none. |
 | `fuzzy` | `"auto"` (default), `"always"`, or `"never"`. |
 | `timeout` | Per-call time budget in seconds. Exceeding it returns partial results. `0` returns `[]`. `None` = the resolver's `default_timeout`, if set. |
 
@@ -662,9 +664,9 @@ result = rk.parse("The summit in Nairobi gathered leaders from Kenya, Uganda and
 for e in result:
     if e.entity_id:
         print(f"{e.surface!r} [{e.start}:{e.end}] -> {e.entity_id} ({e.entity_type}) {e.confidence:.2f}")
-# 'Kenya' [44:49] -> country/KEN (geo.country) 0.91
-# 'Uganda' [51:57] -> country/UGA (geo.country) 0.91
-# 'the United States' [62:79] -> country/USA (geo.country) 0.91
+# 'Kenya' [44:49] -> country/KEN (geo.country) 0.94
+# 'Uganda' [51:57] -> country/UGA (geo.country) 0.94
+# 'the United States' [62:79] -> country/USA (geo.country) 0.96
 
 # Nairobi is NOT detected on a fresh install — cities are a remote pack, not bundled.
 [(d.surface, d.reason) for d in result.dropped_spans]   # e.g. [('and', 'code_case_mismatch'), ('in', 'deny_list')]
@@ -781,7 +783,7 @@ Frozen Pydantic model. Returned by `resolve()` (when `to` is not set) and by the
 >>> r.entity_id
 'country/USA'
 >>> r.confidence
-≈0.91
+≈0.96
 >>> r.is_resolved
 True
 >>> r.reasons
@@ -911,7 +913,7 @@ view.bulk(values=["France", "Germany"])  # → ["FRA", "DEU"]
 |---|---|---|
 | `.resolve(text, *, as_result=False, domain=None, context=None, from_system=None, timeout=None, min_tier=None, prefer_types=None)` | `str \| None` or `ResolutionResult` | Applies the bound spec. `as_result=True` returns a raw `ResolutionResult`. |
 | `.resolve_id(text, *, on_ambiguous="raise", from_system=None, domain=None, context=None, timeout=None, min_tier=None, prefer_types=None)` | `str \| None` | Always returns entity ID — the bound output spec has no effect here. |
-| `.bulk(*, values, on_missing=UNSET, output="series", domain=None, context=None, from_system=None, not_found="null", on_error="raise", on_ambiguous="null", min_tier=None, prefer_types=None)` | native shape or `BulkResult` | Applies the bound spec to every row. |
+| `.bulk(*, values, on_missing=UNSET, output="series", domain=None, context=None, from_system=None, not_found="null", on_error="raise", on_ambiguous="null", crosswalk=None, min_tier=None, prefer_types=None)` | native shape or `BulkResult` | Applies the bound spec to every row. |
 | `.snap(*, query, candidates, max_distance=0.5, domain=None, context=None)` | `str \| None` | Returns the closest match pivoted to the bound output. |
 
 `OutputView` is not exported from `resolvekit` directly; it is the return type of `rk.to()` and `Resolver.to()`.
@@ -979,8 +981,8 @@ Frozen dataclass. Returned by `bulk()` when `to=None`.
 | `.to_list()` | `list` | Convert `values` to a plain Python list. |
 | `.to_pandas()` | `pd.Series` | Convert to pandas. Raises `ImportError` if pandas isn't installed. |
 | `.to_polars()` | `pl.Series` | Convert to polars. |
-| `.to_review(path, *, top_n=3)` | `None` | Write the ambiguous and no-match unique values (deduplicated) to a CSV for human review, each with up to `top_n` candidates. Resolved rows are omitted; an all-resolved result writes a header-only file. `Added in v0.1.` |
-| `.to_crosswalk(review=None, *, strict=True)` | [`Crosswalk`](#crosswalk) | Build a complete crosswalk from this result's resolved rows, optionally merged with a filled review file (`review=` path). The filled `chosen` column overrides the auto-resolved entries. `Added in v0.1.` |
+| `.to_review(path, *, top_n=3, min_tier="exact")` | `None` | Write each unique value that needs a decision to a CSV, with up to `top_n` candidates. These are the ambiguous values, the values with no match, and the resolved values whose match is weaker than `min_tier`. A resolved row lists its current match first and gives its tier in `match_tier`. If no value needs a decision, the file holds only the header. `Added in v0.1.` |
+| `.to_crosswalk(review=None, *, strict=True, min_tier="exact")` | [`Crosswalk`](#crosswalk) | Build a crosswalk from the resolved rows that need no review and the decisions in a filled review file (`review=` path). The `chosen` column overrides the resolved rows. Warns with the number of distinct values that have no entry. `Added in v0.1.` |
 | `.explain(verbosity="standard")` | `list[Scorecard | None]` | Scorecards for every row; `None` for detached rows. |
 
 `BulkResult` supports `len()`, iteration, and integer/slice indexing (over `source`).
@@ -989,14 +991,18 @@ Frozen dataclass. Returned by `bulk()` when `to=None`.
 
 ```python
 >>> result = rk.bulk(values=["France", "Congo", "Atlantis"], to=None)
->>> result.to_review("review.csv")          # writes Congo (ambiguous) + Atlantis (no_match)
+>>> result.to_review("review.csv")          # writes Congo (ambiguous) + Atlantis (a fuzzy match)
 >>> # ... a human fills the `chosen` column ...
 >>> crosswalk = result.to_crosswalk(review="review.csv")
 >>> rk.bulk(values=["France", "Congo", "Atlantis"], to="iso3", crosswalk=crosswalk)
 ['FRA', 'COG', None]
 ```
 
-Review CSVs represent one choice per exact text value. Use the original `BulkResult` so resolved occurrences can be checked alongside ambiguous and no-match occurrences. `.to_review()` raises `ValueError` when a value to review has conflicting recorded contexts or outcomes. An ERROR row conflicts only when it failed under a different context; a row whose context could not be built is left out. Blank inputs and blocklisted values such as `N/A` never cause a conflict, because they end before the context is used. `.to_crosswalk()` omits conflicting automatic entries and raises `ValueError` when a filled CSV tries to supply a choice for a conflicted value.
+`min_tier` has the same meaning in both methods as in [`resolve`](#resolve), so pass both the same value. `"exact"` (default) stores rows that matched a code or name as typed. `"acronym"` also stores acronym matches, and `"fts"` also stores full-text matches. Fuzzy matches and spelling corrections always go to review. `None` stores every resolved row. A row decided by a crosswalk is stored at every `min_tier`.
+
+A tie settled by `prefer_types` is stored, because only exact matches take part in it. A tie settled in favour of a group, such as `European Union`, has no tier of its own, so the group's own match is judged: it is stored when the group matched exactly.
+
+Review CSVs represent one choice per exact text value. Use the original `BulkResult` so resolved occurrences can be checked alongside ambiguous and no-match occurrences. `.to_review()` raises `ValueError` when a value to review has conflicting recorded contexts or outcomes. An ERROR row conflicts only when it failed under a different context; a row whose context could not be built is left out. Blank inputs and blocklisted values such as `N/A` never cause a conflict, because they end before the context is used. `.to_crosswalk()` omits conflicting resolved rows and raises `ValueError` when a filled CSV tries to supply a choice for a conflicted value.
 
 See [how to reconcile a column with a review](../how-to/reconcile-a-column-with-review.md) for the full workflow and CSV formats.
 
@@ -1011,8 +1017,8 @@ BulkResult(total=3, resolved=2, no_match=1, ambiguous=0, error=0, kind='pandas')
 ResolutionSummary(total=3, resolved=2, ambiguous=0, no_match=1, error=0)
 >>> br.unnest()[["status", "entity_id", "confidence"]]
      status    entity_id  confidence
-0  resolved  country/DEU       ≈0.91
-1  resolved  country/FRA       ≈0.91
+0  resolved  country/DEU       ≈0.95
+1  resolved  country/FRA       ≈0.96
 2  no_match         None         NaN
 ```
 
@@ -1031,8 +1037,8 @@ from resolvekit import Crosswalk, IGNORE
 
 **Constructors**
 
-- **`Crosswalk.from_dict(mapping, *, strict=True)`** — `mapping` is `dict[str, str | None]` mapping each input value to an entity ID (e.g. `"country/COG"`) or to `IGNORE` (equivalently `None`) to map it to no output. Entity IDs are validated structurally (must be `pack/code`); existence is checked later, at `bulk` time.
-- **`Crosswalk.from_csv(path, *, strict=True)`** — load a crosswalk written by `to_csv`. Columns must be exactly `value,entity_id`; an `IGNORE` token or empty `entity_id` cell is read as ignore.
+- **`Crosswalk.from_dict(mapping, *, strict=True)`** — `mapping` is `dict[str, str | None]` mapping each input value to an entity ID (e.g. `"country/COG"`) or to `IGNORE` (equivalently `None`) to map it to no output. `bulk` checks that each entity ID exists.
+- **`Crosswalk.from_csv(path, *, strict=True)`** — load a crosswalk written by `to_csv`. The `action` is `map` or `ignore`, and the entity ID is read exactly as written. In a file without an `action` column, as earlier versions wrote, `IGNORE` or an empty `entity_id` cell is read as ignore.
 
 **Parameters**
 
@@ -1042,13 +1048,13 @@ from resolvekit import Crosswalk, IGNORE
 
 | Method | Returns | Meaning |
 |---|---|---|
-| `.to_csv(path)` | `None` | Write the table to a `value,entity_id` CSV. `IGNORE` entries are written as the literal token `IGNORE`. |
+| `.to_csv(path)` | `None` | Write the table to a `value,action,entity_id` CSV. `IGNORE` entries have the action `ignore` and no entity ID. |
 | `len(cw)` | `int` | Number of entries. |
 | `value in cw` | `bool` | Whether a value is in the table. |
 
 **Raises**
 
-- **`ValueError`** — at construction, when an entry's value isn't `None`/`IGNORE` or a well-formed `pack/code` entity ID, or (from `from_csv`) when columns are missing or a value is duplicated.
+- **`ValueError`** — from `from_csv`, when columns are missing, a value is duplicated, or an action is unknown or does not fit its entity ID.
 
 **Example**
 
@@ -1063,9 +1069,9 @@ from resolvekit import Crosswalk, IGNORE
 CSV format written by `to_csv`:
 
 ```csv
-value,entity_id
-Congo,country/COG
-Atlantis,IGNORE
+value,action,entity_id
+Congo,map,country/COG
+Atlantis,ignore,
 ```
 
 **See also** — [`BulkResult.to_crosswalk`](#bulkresult), [`bulk`](#bulk), [how to reconcile a column with a review](../how-to/reconcile-a-column-with-review.md).

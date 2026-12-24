@@ -1,6 +1,6 @@
 # How to extract entities from free text
 
-`parse()` and `parse_bulk()` scan free text and link every mention of a pack-known entity to a canonical ID, with character offsets and calibrated confidence — offline, no model download required.
+`parse()` and `parse_bulk()` scan free text and link every mention of a pack-known entity to a canonical ID, with character offsets and a confidence score — offline, no model download required.
 
 ## Before you start
 
@@ -17,9 +17,9 @@ uv add 'resolvekit[parsing]'
 Given the text `"The summit in Nairobi gathered leaders from Kenya, Uganda and the United States."`, `parse()` returns one `ParsedEntity` per linked span. Linked spans have `entity_id` set; ambiguous ones have `entity_id=None` and `confidence=None`:
 
 ```
-'Kenya' [44:49] -> country/KEN (geo.country) 0.91
-'Uganda' [51:57] -> country/UGA (geo.country) 0.91
-'the United States' [62:79] -> country/USA (geo.country) 0.91
+'Kenya' [44:49] -> country/KEN (geo.country) 0.94
+'Uganda' [51:57] -> country/UGA (geo.country) 0.94
+'the United States' [62:79] -> country/USA (geo.country) 0.96
 ```
 
 !!! note
@@ -34,9 +34,9 @@ result = rk.parse("The summit in Nairobi gathered leaders from Kenya, Uganda and
 for e in result:
     if e.entity_id:
         print(f"{e.surface!r} [{e.start}:{e.end}] -> {e.entity_id} ({e.entity_type}) {e.confidence:.2f}")
-# 'Kenya' [44:49] -> country/KEN (geo.country) 0.91
-# 'Uganda' [51:57] -> country/UGA (geo.country) 0.91
-# 'the United States' [62:79] -> country/USA (geo.country) 0.91
+# 'Kenya' [44:49] -> country/KEN (geo.country) 0.94
+# 'Uganda' [51:57] -> country/UGA (geo.country) 0.94
+# 'the United States' [62:79] -> country/USA (geo.country) 0.96
 ```
 
 `ParseResult` is iterable, has `len()`, and exposes `.to_dataframe()`.
@@ -53,7 +53,7 @@ Each item yielded from a `ParseResult` is a `ParsedEntity`:
 | `entity_type` | Pack type, e.g. `"geo.country"`. |
 | `pack_id` | The data pack that matched this span. |
 | `status` | Resolution status (same enum as `resolve()`). |
-| `confidence` | Calibrated confidence (0–1). |
+| `confidence` | Confidence score (0–1). |
 | `resolution` | Full `ResolutionResult`; call `.resolution.explain()` to inspect scoring. |
 | `output` | The `to=` pivot value — `None` unless you passed `to=`. |
 | `is_spelling_correction` | `True` for a name typed [without its accents](#names-typed-without-accents), or a misspelt name found with [`correct_spelling=True`](#find-misspelt-country-names). |

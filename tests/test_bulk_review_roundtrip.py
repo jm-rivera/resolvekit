@@ -3,9 +3,11 @@
 Covers:
 - to_review: documented column headers
 - to_review: dedup by query_text
-- to_review: RESOLVED rows absent from review file
+- to_review: exact matches absent from review file, weaker matches present
 - to_review: zero hard cases → header-only file (no error)
-- to_crosswalk: merges auto (RESOLVED) and manual (review chosen)
+- min_tier: every value is either stored by to_crosswalk or written by to_review
+- to_crosswalk: warns about values without a decision
+- to_crosswalk: merges auto (exact matches) and manual (review chosen)
 - to_crosswalk: IGNORE token in review chosen → IGNORE entry
 - to_crosswalk: no review → auto-only
 - to_crosswalk: missing required columns raises ValueError
@@ -17,6 +19,7 @@ from __future__ import annotations
 
 import csv
 import pathlib
+import warnings
 from typing import Any
 
 import pytest
@@ -26,6 +29,7 @@ from resolvekit.core.model.bulk_result import BulkResult
 from resolvekit.core.model.crosswalk import Crosswalk
 from resolvekit.core.model.result import (
     CandidateSummary,
+    MatchTier,
     ReasonCode,
     ResolutionResult,
     ResolutionStatus,
@@ -41,6 +45,7 @@ def _make_resolved(
     query_text: str,
     entity_id: str = "country/FRA",
     iso3: str = "FRA",
+    **fields: Any,
 ) -> ResolutionResult:
     from resolvekit.core.model.entity import CodeRecord, EntityRecord
 
@@ -57,6 +62,7 @@ def _make_resolved(
         entity=entity,
         query_text=query_text,
         reasons=[ReasonCode.EXACT_NAME_MATCH],
+        **{"match_tier": MatchTier.EXACT_NAME, **fields},
     )
 
 
@@ -117,6 +123,7 @@ def test_to_review_writes_documented_columns(tmp_path: pathlib.Path) -> None:
         expected = [
             "value",
             "status",
+            "match_tier",
             "cand_1_id",
             "cand_1_name",
             "cand_1_conf",
@@ -135,6 +142,7 @@ def test_to_review_writes_documented_columns(tmp_path: pathlib.Path) -> None:
         assert len(rows) == 1
         assert rows[0]["value"] == "Congo"
         assert rows[0]["status"] == "ambiguous"
+        assert rows[0]["match_tier"] == ""
         assert rows[0]["cand_1_id"] == "country/COD"
         assert rows[0]["cand_1_name"] == "Congo"
         assert rows[0]["chosen"] == ""
@@ -199,24 +207,147 @@ def test_to_review_dedups(tmp_path: pathlib.Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_to_review_skips_resolved(tmp_path: pathlib.Path) -> None:
-    """RESOLVED rows are absent from the review file."""
+def _review_rows(result: BulkResult, path: pathlib.Path, **options: Any) -> list[dict]:
+    result.to_review(path, **options)
+    with path.open(newline="", encoding="utf-8") as fh:
+        return list(csv.DictReader(fh))
+
+
+def test_to_review_skips_exact_matches_and_lists_weaker_ones(
+    tmp_path: pathlib.Path,
+) -> None:
+    """A weaker match is written with itself first, then the other candidates."""
+    others = [
+        CandidateSummary(entity_id="country/BMU", confidence=0.67),
+        CandidateSummary(entity_id="country/FRO", confidence=0.74, pack_id="geo"),
+    ]
+    weak = {"pack_id": "geo", "match_tier": MatchTier.FUZZY, "confidence": 0.74}
     br = _make_bulk_result(
         [
             _make_resolved("France"),
             _make_ambiguous("Congo"),
+            _make_resolved("Atlantis", "country/FRO", candidates=others, **weak),
+            _make_resolved("Unlisted", "country/FRO", **weak),
         ]
     )
-    review_path = tmp_path / "review.csv"
-    br.to_review(review_path)
+    rows = _review_rows(br, tmp_path / "review.csv")
 
-    with review_path.open(newline="", encoding="utf-8") as fh:
-        reader = csv.DictReader(fh)
-        rows = list(reader)
+    assert [row["value"] for row in rows] == ["Congo", "Atlantis", "Unlisted"]
+    for row in rows[1:]:
+        assert (row["status"], row["match_tier"]) == ("resolved", "fuzzy")
+        assert (row["cand_1_id"], row["cand_1_name"]) == ("country/FRO", row["value"])
+        assert row["cand_1_conf"] == "0.7400"
+    assert [row["cand_2_id"] for row in rows[1:]] == ["country/BMU", ""]
+    assert rows[1]["cand_3_id"] == ""
 
-    # Only Congo (ambiguous) should appear.
-    assert len(rows) == 1
-    assert rows[0]["value"] == "Congo"
+
+def _group_tie(query_text: str, tier: MatchTier) -> ResolutionResult:
+    """A tie broken in favour of a group, which has no tier of its own."""
+    return _make_resolved(
+        query_text,
+        "groups/X",
+        pack_id="geo",
+        match_tier=None,
+        candidates=[
+            CandidateSummary(
+                entity_id="org/X", pack_id="org", match_tier=MatchTier.EXACT_NAME
+            ),
+            CandidateSummary(entity_id="groups/X", pack_id="geo", match_tier=tier),
+        ],
+    )
+
+
+@pytest.mark.parametrize(
+    ("min_tier", "certain"),
+    [
+        ("exact", {"code", "name", "exact group"}),
+        ("acronym", {"code", "name", "exact group", "acronym"}),
+        ("fts", {"code", "name", "exact group", "acronym", "fts", "fts group"}),
+        (
+            None,
+            {"code", "name", "exact group", "acronym", "fts", "fts group"}
+            | {"fuzzy", "correction", "no tier"},
+        ),
+    ],
+)
+def test_each_value_is_either_stored_or_reviewed(
+    tmp_path: pathlib.Path, min_tier: Any, certain: set[str]
+) -> None:
+    source = [
+        _make_resolved("code", match_tier=MatchTier.EXACT_CODE),
+        _make_resolved("name", match_tier=MatchTier.EXACT_NAME),
+        _make_resolved("acronym", match_tier=MatchTier.ACRONYM),
+        _make_resolved("fts", match_tier=MatchTier.FTS),
+        _make_resolved("fuzzy", match_tier=MatchTier.FUZZY),
+        _make_resolved(
+            "correction", match_tier=MatchTier.EXACT_NAME, is_spelling_correction=True
+        ),
+        _make_resolved("no tier", match_tier=None),
+        _group_tie("exact group", MatchTier.EXACT_NAME),
+        _group_tie("fts group", MatchTier.FTS),
+        _make_ambiguous("ambiguous"),
+        _make_no_match("no match"),
+    ]
+    br = _make_bulk_result(source)
+    options = {} if min_tier == "exact" else {"min_tier": min_tier}
+
+    with pytest.warns(UserWarning, match="to_review"):
+        crosswalk = br.to_crosswalk(**options)
+    reviewed = {
+        row["value"] for row in _review_rows(br, tmp_path / "review.csv", **options)
+    }
+
+    values = {row.query_text for row in source}
+    assert {value for value in values if value in crosswalk} == certain
+    assert reviewed == values - certain
+
+
+def test_unknown_min_tier_is_rejected_before_the_file_is_opened(
+    tmp_path: pathlib.Path,
+) -> None:
+    br = _make_bulk_result([_make_resolved("France")])
+    bad: Any = "exactt"
+    with pytest.raises(ValueError, match="min_tier="):
+        br.to_review(tmp_path / "review.csv", min_tier=bad)
+    with pytest.raises(ValueError, match="min_tier="):
+        br.to_crosswalk(min_tier=bad)
+    assert not (tmp_path / "review.csv").exists()
+
+
+def test_to_crosswalk_warns_until_every_value_has_a_decision(
+    tmp_path: pathlib.Path,
+) -> None:
+    ignored = _make_no_match("Skipped")
+    ignored._explanation_source = "crosswalk_ignore"
+    failed = ResolutionResult(status=ResolutionStatus.ERROR, query_text="Failed")
+    br = _make_bulk_result(
+        [
+            _make_resolved("France"),
+            _make_resolved("Frnace", match_tier=MatchTier.FUZZY),
+            _make_resolved("Frnace", match_tier=MatchTier.FUZZY),
+            _make_ambiguous("Congo"),
+            failed,
+            ignored,
+        ]
+    )
+    review = tmp_path / "review.csv"
+
+    def left_out(decisions: str) -> list[str]:
+        review.write_text(f"value,chosen\n{decisions}", encoding="utf-8")
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            br.to_crosswalk(review)
+        assert all(w.filename == __file__ for w in caught)
+        return [str(w.message) for w in caught]
+
+    [message] = left_out("Congo,\n")
+    assert "3 distinct" in message
+    [message] = left_out("Congo,country/COG\nFrnace,country/FRA\n")
+    assert "1 distinct" in message
+    decided = "Congo,country/COG\nFrnace,country/FRA\nFailed,IGNORE\n"
+    assert left_out(decided) == []
+    # An ignored value stays ignored in the next crosswalk.
+    assert br.to_crosswalk(review)._get("Skipped") is None
 
 
 def test_to_review_refuses_conflict_with_previously_ignored_row(
@@ -266,7 +397,8 @@ def test_to_crosswalk_no_review() -> None:
             _make_no_match("Ruritania"),
         ]
     )
-    cw = br.to_crosswalk()
+    with pytest.warns(UserWarning, match="1 distinct"):
+        cw = br.to_crosswalk()
 
     assert isinstance(cw, Crosswalk)
     assert len(cw) == 2
@@ -489,6 +621,7 @@ def test_pandas_absent_review_path(
         entity_id="country/FRA",
         entity=fra_entity,
         query_text="France",
+        match_tier=MatchTier.EXACT_NAME,
         reasons=[ReasonCode.EXACT_NAME_MATCH],
     )
 

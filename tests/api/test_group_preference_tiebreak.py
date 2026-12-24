@@ -462,7 +462,8 @@ def test_members_of_raises_group_not_found_on_no_match() -> None:
         resolver.members_of("UnknownGroup")
 
 
-def test_members_of_raises_resolution_error_on_error() -> None:
+@pytest.mark.parametrize("method", ["members_of", "entity"])
+def test_a_failed_lookup_raises_resolution_error(method: str) -> None:
     """ERROR result → adapter raises ResolutionError (NOT GroupNotFoundError).
 
     Ensures store outages surface as ResolutionError and are not silently swallowed
@@ -472,7 +473,7 @@ def test_members_of_raises_resolution_error_on_error() -> None:
     resolver = Resolver(runner=backend)  # type: ignore[arg-type]
 
     with pytest.raises(ResolutionError) as exc_info:
-        resolver.members_of("StoreFailing")
+        getattr(resolver, method)("StoreFailing")
 
     # Must be ResolutionError but NOT GroupNotFoundError (GroupNotFoundError subclasses
     # ResolutionError with NO_MATCH status; ERROR status is distinct).

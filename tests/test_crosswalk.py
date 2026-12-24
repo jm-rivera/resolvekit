@@ -1,7 +1,7 @@
 """Tests for Crosswalk value-object and CrosswalkError.
 
 Covers:
-- Construction via from_dict (basic, IGNORE sentinel, None-as-IGNORE, malformed id)
+- Construction via from_dict (basic, IGNORE sentinel, None-as-IGNORE)
 - to_csv / from_csv round-trip (including IGNORE survival and empty-cell handling)
 - Duplicate value detection in from_csv
 - Missing required columns in from_csv
@@ -44,24 +44,6 @@ def test_from_dict_none_is_ignore() -> None:
     cw = Crosswalk.from_dict({"X": None})
     assert "X" in cw
     assert cw._get("X") is None
-
-
-def test_from_dict_malformed_entity_id_raises() -> None:
-    """An entity-id without a '/' (e.g. a bare ISO3) must be rejected at construction."""
-    with pytest.raises(ValueError, match="not a well-formed entity-id"):
-        Crosswalk.from_dict({"Congo": "COD"})
-
-
-def test_from_dict_entity_id_no_left_side_raises() -> None:
-    """Entity-id with nothing before the slash is malformed."""
-    with pytest.raises(ValueError, match="not a well-formed entity-id"):
-        Crosswalk.from_dict({"X": "/COD"})
-
-
-def test_from_dict_entity_id_no_right_side_raises() -> None:
-    """Entity-id with nothing after the slash is malformed."""
-    with pytest.raises(ValueError, match="not a well-formed entity-id"):
-        Crosswalk.from_dict({"X": "country/"})
 
 
 def test_from_dict_deep_copy_prevents_mutation() -> None:
@@ -120,6 +102,29 @@ def test_to_csv_from_csv_roundtrip_identity(tmp_path: pathlib.Path) -> None:
     # Explicitly confirm IGNORE survived
     assert loaded._get("Ruritania") is None
     assert loaded._get("Congo") == "country/COD"
+
+
+def test_csv_keeps_every_decision_exactly(tmp_path: pathlib.Path) -> None:
+    decisions = {"a": "IGNORE", "b": " co/A17 ", "c": IGNORE, " d ": "map", "e": "\n1"}
+    original = Crosswalk.from_dict(decisions)
+    original.to_csv(tmp_path / "cw.csv")
+    assert Crosswalk.from_csv(tmp_path / "cw.csv") == original
+
+
+@pytest.mark.parametrize(
+    "row", ["X,,co/1", "X,map,", "X,ignore,co/1", "X,IGNORE,", "X,map,a,b"]
+)
+def test_from_csv_refuses_an_unclear_action(tmp_path: pathlib.Path, row: str) -> None:
+    path = tmp_path / "cw.csv"
+    path.write_text(f"value,action,entity_id\n{row}\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="'X'"):
+        Crosswalk.from_csv(path)
+
+
+def test_from_csv_reads_files_without_actions(tmp_path: pathlib.Path) -> None:
+    path = tmp_path / "cw.csv"
+    path.write_text("value,entity_id\nX,IGNORE\nY, co/1 \n", encoding="utf-8")
+    assert Crosswalk.from_csv(path) == Crosswalk.from_dict({"X": IGNORE, "Y": "co/1"})
 
 
 def test_from_csv_empty_cell_is_ignore(tmp_path: pathlib.Path) -> None:

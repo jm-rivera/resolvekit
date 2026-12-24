@@ -26,8 +26,17 @@ from resolvekit.core.api.entities.ownership import (
     entity_owners,
 )
 from resolvekit.core.api.query.codes import code_collision_error
-from resolvekit.core.errors import AmbiguousResolutionError, EntityNotFoundError
-from resolvekit.core.model import CandidateSummary, EntityRecord, ResolutionContext
+from resolvekit.core.errors import (
+    AmbiguousResolutionError,
+    EntityNotFoundError,
+    _resolution_error,
+)
+from resolvekit.core.model import (
+    CandidateSummary,
+    EntityRecord,
+    ResolutionContext,
+    ResolutionStatus,
+)
 from resolvekit.core.util.normalization import NormalizationError, TextNormalizer
 
 if TYPE_CHECKING:
@@ -135,6 +144,8 @@ def _entity_dispatch(
     )
     if result.is_ambiguous:
         raise AmbiguousResolutionError(candidates=list(result.candidates))
+    if result.status is ResolutionStatus.ERROR:
+        raise _resolution_error(text_or_id, result)
     return result.entity
 
 

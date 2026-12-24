@@ -266,15 +266,11 @@ European Union.
 
 ## Getting a numeric code
 
-The ISO numeric code is the `iso_numeric` system. Pivot to it like any other code
-— `to="numeric"` returns `None` only because `"numeric"` isn't a code system name:
+The ISO numeric code is the `iso_numeric` system. `"numeric"` is a short form of it:
 
 ```python
-# ✅ Use the system's real name
 rk.resolve("Germany", to="iso_numeric")  # "276"
-
-# ❌ "numeric" is not a code system — returns None
-rk.resolve("Germany", to="numeric")  # None
+rk.resolve("Germany", to="numeric")      # "276"
 ```
 
 !!! note
@@ -362,14 +358,14 @@ value that exists:
 resolver = rk.Resolver.auto(default_to=["iso3", "name"])
 
 resolver.resolve("France")   # "FRA"  (iso3 present — first link wins)
-resolver.resolve("UNICEF")   # "United Nations Children's Fund (UNICEF)"  (no iso3 — falls back to name)
+resolver.resolve("World Bank")   # "World Bank"  (no iso3 — falls back to name)
 ```
 
 Or with `configure()` for module-level use:
 
 ```python
 rk.configure(default_to=["iso3", "name"])
-rk.resolve("UNICEF")   # "United Nations Children's Fund (UNICEF)"
+rk.resolve("World Bank")   # "World Bank"
 ```
 
 Control what happens when the whole chain misses with `on_missing`:
@@ -424,14 +420,16 @@ entity.to("name:fr")                  # "Allemagne"  (entity-level)
 ```
 
 When an entity lacks the requested language variant, these surfaces return
-`None` (a quiet miss). To provide a fallback, use `default_to=` or `rk.to()`
-with a chain — per-call `to=` accepts only a single target:
+`None` (a quiet miss). To provide a fallback, pass a list of names to `to=`,
+`default_to=` or `rk.to()`. `resolve()` and `bulk()` accept the list:
 
 ```python
 # French name if available, canonical English otherwise
 resolver = rk.Resolver.auto(default_to=["name:fr", "name"])
 resolver.resolve("Germany")  # "Allemagne"  (French name present)
 resolver.resolve("ASEAN")    # "Association of Southeast Asian Nations"  (no French name — falls back)
+
+rk.resolve("Germany", to=["name:fr", "name"])  # "Allemagne"  (per-call)
 ```
 
 ## As of v0.1

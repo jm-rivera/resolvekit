@@ -58,8 +58,8 @@ When a result is `AMBIGUOUS`, its repr lists the top candidates with their conta
 r = rk.resolve("Congo")
 print(repr(r))
 # AMBIGUOUS — candidates:
-#   Congo [DRC], CD (conf=0.92)
-#   Congo [Republic], CG (conf=0.91)
+#   Congo [DRC], CD (conf=0.94)
+#   Congo [Republic], CG (conf=0.93)
 #   try:
 #     resolvekit.resolve(text='Congo [DRC]')
 #   resolvekit.resolve(text='Congo [Republic]')
@@ -94,15 +94,15 @@ for c in r.candidates[:2]:
 Output:
 
 ```
-country/COD  (Congo [DRC])  conf=0.91
-country/COG  (Congo [Republic])  conf=0.91
+country/COD  (Congo [DRC])  conf=0.94
+country/COG  (Congo [Republic])  conf=0.93
 ```
 
 `r.best_candidate` returns the first candidate without committing to a resolution:
 
 ```python
 r.best_candidate
-# CandidateSummary('country/COD', conf=0.91 [geo] (3 evidence))
+# CandidateSummary('country/COD', conf=0.94 [geo] (3 evidence))
 ```
 
 ## Exploring candidates before deciding
@@ -118,8 +118,8 @@ Output:
 
 ```
 [
-    CandidateSummary('country/COD', conf=0.91 [geo] (3 evidence)),
-    CandidateSummary('country/COG', conf=0.91 [geo] (3 evidence)),
+    CandidateSummary('country/COD', conf=0.94 [geo] (3 evidence)),
+    CandidateSummary('country/COG', conf=0.93 [geo] (3 evidence)),
 ]
 ```
 

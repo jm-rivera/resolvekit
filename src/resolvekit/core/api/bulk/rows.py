@@ -10,7 +10,6 @@ The public surface lives at :func:`resolvekit.bulk` (convenience layer) and
 
 from __future__ import annotations
 
-import difflib
 import time
 import warnings
 import weakref
@@ -25,8 +24,9 @@ from resolvekit.core.api.bulk.native import (
 from resolvekit.core.api.output_spec import UNSET as _UNSET
 from resolvekit.core.api.output_spec import (
     OutputSpec,
-    _coerce_on_missing,
+    _invalid_policy,
     apply_output,
+    check_on_missing,
 )
 from resolvekit.core.api.query.codes import select_ambiguous_candidate
 from resolvekit.core.api.query.context import (
@@ -38,6 +38,7 @@ from resolvekit.core.api.query.context import (
 from resolvekit.core.api.query.match_policy import MatchPolicy
 from resolvekit.core.errors import (
     CrosswalkError,
+    OutputMissingError,
     ResolutionError,
     UnknownCodeSystemError,
     _resolution_error,
@@ -54,19 +55,6 @@ from resolvekit.core.model.entity_attributes import (
 )
 from resolvekit.core.model.result import ReasonCode
 from resolvekit.core.util.lookup_input import coerce_lookup_input
-
-
-def _invalid_policy(name: str, value: str, choices: tuple[str, ...]) -> ValueError:
-    matches = (
-        difflib.get_close_matches(value, choices, n=1, cutoff=0.6)
-        if isinstance(value, str)
-        else []
-    )
-    hint = f"; did you mean {matches[0]!r}?" if matches else ""
-    expected = ", ".join(map(repr, choices))
-    return ValueError(
-        f"{name}={value!r} is not valid; expected one of {expected}{hint}"
-    )
 
 
 def _validate_row_policies(
@@ -203,12 +191,10 @@ def _pivot_result(
     raises ``OutputMissingError`` on the first wholly-missing entity; the
     exception propagates out, aborting the batch.
 
-    On the **explicit-to path** (``spec is None``), calls ``dispatch_pivot``
-    with selective ``UnknownCodeSystemError`` handling — a typo'd code system
-    still surfaces loudly (every row would silently return None otherwise).
-    When ``to`` is a *known* code system but this entity simply lacks it,
-    ``on_missing`` governs the outcome: ``"auto"`` / ``"null"`` → ``None``;
-    ``"raise"`` re-raises.  Per-entity misses on non-code pivots return None.
+    On the **explicit-to path** (``spec is None``), a code system that no pack has
+    raises ``UnknownCodeSystemError``. When the entity lacks a valid output,
+    ``on_missing="raise"`` raises ``OutputMissingError``, and ``"auto"`` and
+    ``"null"`` return None.
     """
     if result.status != ResolutionStatus.RESOLVED or result.entity is None:
         return None
@@ -219,18 +205,18 @@ def _pivot_result(
         return apply_output(result.entity, spec, scalar=False)
 
     try:
-        return dispatch_pivot(result.entity, to)
+        value = dispatch_pivot(result.entity, to)
     except UnknownCodeSystemError:
-        # Distinguish a resolved-entity-lacking-a-code (output miss, governed by
-        # on_missing) from a genuine typo/unknown system (always raises loudly).
-        if (
-            isinstance(to, str)
-            and known_systems is not None
-            and to in known_systems
-            and on_missing != "raise"
-        ):
-            return None  # known system, this entity just lacks it
-        raise  # genuine typo or unknown system: surface loudly
+        if known_systems is None or to not in known_systems:
+            raise
+        value = None
+    if value is None and on_missing == "raise":
+        raise OutputMissingError(
+            entity_id=result.entity.entity_id,
+            requested=to,
+            available_codes=sorted(result.entity.codes_dict),
+        )
+    return value
 
 
 def _crosswalk_results(
@@ -596,7 +582,7 @@ def _bulk_dispatch(
         if on_missing != output_spec.on_missing:
             effective_spec = OutputSpec(
                 chain=output_spec.chain,
-                on_missing=_coerce_on_missing(on_missing),
+                on_missing=check_on_missing(on_missing),
             )
         else:
             effective_spec = output_spec
@@ -656,7 +642,7 @@ def _bulk_dispatch(
             # stacklevel=4 points at Resolver.bulk for the direct path;
             # the module-level resolvekit.bulk convenience adds one more frame.
             warnings.warn(
-                f"default output {chain_repr!r}: {n_missing} resolved value(s) "
+                f"output {chain_repr!r}: {n_missing} resolved value(s) "
                 f"had no output (column wholly empty among resolved rows)",
                 UserWarning,
                 stacklevel=4,

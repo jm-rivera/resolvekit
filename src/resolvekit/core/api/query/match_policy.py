@@ -9,7 +9,7 @@ from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 from resolvekit.core.engine.multi_runner import MAX_RESULT_CANDIDATES
 from resolvekit.core.engine.tier_utils import EXACT_TIERS, match_tier_rank
@@ -21,17 +21,16 @@ from resolvekit.core.model import (
     ResolutionResult,
     ResolutionStatus,
 )
+from resolvekit.core.model.min_tier import (
+    MinTier,
+    reaches_tier,
+    weakest_accepted,
+    winning_match,
+)
 
 type _GetEntity = Callable[[str | None, str], EntityRecord | None]
-type MinTier = Literal["exact", "acronym", "fts"]
 
 _PACKAGE_DIR = str(Path(__file__).parents[3]) + os.sep
-
-_WEAKEST_ACCEPTED: dict[str, MatchTier] = {
-    "exact": MatchTier.EXACT_NAME,
-    "acronym": MatchTier.ACRONYM,
-    "fts": MatchTier.FTS,
-}
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,7 +65,7 @@ class MatchPolicy:
         )
         place._pack_failures = result._pack_failures
         other = self._decide(place, get_entity)
-        if not self._accepts(_winner(result)) or self._prefers(
+        if not self._accepts(winning_match(result)) or self._prefers(
             other, over=decided, get_entity=get_entity
         ):
             return other
@@ -157,9 +156,7 @@ class MatchPolicy:
 
     def _accepts(self, match: ResolutionResult | CandidateSummary) -> bool:
         """Whether a match reaches the tier without a spelling correction."""
-        return not match.is_spelling_correction and match_tier_rank(
-            match.match_tier
-        ) >= match_tier_rank(self.weakest)
+        return reaches_tier(match, self.weakest)
 
     def _enforce_tier(self, result: ResolutionResult) -> ResolutionResult:
         """Drop every match below the tier, abstaining when the winner is one.
@@ -170,7 +167,7 @@ class MatchPolicy:
         if result._explicit_candidates:
             return result  # Each one owns the code the caller asked for.
         kept = tuple(c for c in result.candidates if self._accepts(c))
-        accepted = result.is_resolved and self._accepts(_winner(result))
+        accepted = result.is_resolved and self._accepts(winning_match(result))
         missed = result.status is ResolutionStatus.NO_MATCH
         # Whether something is left to choose from, seen or not.
         open_ended = bool(kept) or self._could_hide_match(result)
@@ -234,24 +231,6 @@ def _described(candidate: CandidateSummary, get_entity: _GetEntity) -> Candidate
     )
 
 
-def _winner(result: ResolutionResult) -> ResolutionResult | CandidateSummary:
-    """The part of a resolved result that says how its entity was matched.
-
-    A tie broken in favour of a group carries no tier of its own.
-    """
-    if result.match_tier is not None:
-        return result
-    return next(
-        (
-            c
-            for c in result.candidates
-            if c.entity_id == result.entity_id
-            and (c.pack_id is None or c.pack_id == result.pack_id)
-        ),
-        result,
-    )
-
-
 def match_policy_options(
     min_tier: MinTier | None, prefer_types: str | Collection[str] | None
 ) -> dict[str, Any]:
@@ -267,12 +246,11 @@ def match_policy_options(
     """
     if min_tier is None and prefer_types is None:
         return {}
-    weakest = None
-    if min_tier is not None:
-        weakest = _WEAKEST_ACCEPTED.get(min_tier) if isinstance(min_tier, str) else None
-        if weakest is None:
-            raise ValueError(_min_tier_error(min_tier))
-    return {"policy": MatchPolicy(weakest, _preferred_types(prefer_types))}
+    return {
+        "policy": MatchPolicy(
+            weakest_accepted(min_tier), _preferred_types(prefer_types)
+        )
+    }
 
 
 def warn_unknown_types(
@@ -315,20 +293,6 @@ def _closest_type(kind: str, available: frozenset[str]) -> str | None:
 def warn_caller(message: str) -> None:
     """Issue a ``UserWarning`` at the first caller outside this package."""
     warnings.warn(message, UserWarning, skip_file_prefixes=(_PACKAGE_DIR,))
-
-
-def _min_tier_error(value: object) -> str:
-    message = (
-        f"min_tier={value!r} is not valid; "
-        f"expected one of {', '.join(map(repr, _WEAKEST_ACCEPTED))} or None"
-    )
-    if isinstance(value, str):
-        close = difflib.get_close_matches(
-            value.lower(), _WEAKEST_ACCEPTED, n=1, cutoff=0.5
-        )
-        if close:
-            message += f"; did you mean {close[0]!r}?"
-    return message
 
 
 def _preferred_types(value: str | Collection[str] | None) -> frozenset[str]:
