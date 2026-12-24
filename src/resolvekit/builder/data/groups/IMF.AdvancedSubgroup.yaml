@@ -1,0 +1,32 @@
+id: IMF.AdvancedSubgroup
+publisher: IMF
+name: Subgroups of advanced economies
+edition: World Economic Outlook, October 2026
+published: 2026-10-13
+read: 2026-12-24
+url: https://www.imf.org/-/media/files/publications/weo/2026/october/english/statsappendix.pdf
+licence: IMF terms, permission needed for commercial reuse
+check_after: 2027-05-01
+note: From Online Table B. The advanced economies outside the G7 and the euro area. The other two subgroups are the G7 and the euro area. The IMF publishes an edition each April and October, and its site refuses automated requests.
+groups:
+- id: groups/IMF.AdvancedSubgroup.Other
+  name: Other advanced economies
+  members:
+  - {iso3: AND}
+  - {iso3: AUS}
+  - {iso3: CHE}
+  - {iso3: CZE}
+  - {iso3: DNK}
+  - {iso3: HKG}
+  - {iso3: ISL}
+  - {iso3: ISR}
+  - {iso3: KOR}
+  - {iso3: LIE}
+  - {iso3: MAC}
+  - {iso3: NOR}
+  - {iso3: NZL}
+  - {iso3: PRI}
+  - {iso3: SGP}
+  - {iso3: SMR}
+  - {iso3: SWE}
+  - {iso3: TWN}

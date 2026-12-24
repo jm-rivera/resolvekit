@@ -45,6 +45,9 @@ def _keys(group, as_of=None):
         ("EU", None, "EuropeanUnion"),
         ("EuropeanUnion", None, "EuropeanUnion"),
         ("Total DAC", None, "groups/OECD.DAC"),
+        ("EMDEs", None, "groups/IMF.Classification.EMDE"),
+        ("Sub-Saharan Africa", "IMF", "groups/IMF.Region.SSA"),
+        ("AES", None, "groups/AES"),
     ],
 )
 def test_group_by_name_and_source(name, source, group_id):

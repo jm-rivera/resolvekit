@@ -66,6 +66,10 @@ uv run python -m scripts.data_maintenance.refresh_groups --checked ASEAN
 
 For a list that the refresh reads, run the refresh. If the list is still due, the publisher is late or its new edition has a new address.
 
+## A new edition of the IMF lists
+
+The IMF publishes the World Economic Outlook each April and October. Its site refuses automated requests, so open the statistical appendix in a browser and update the five `IMF.*` files from Online Tables B, D and E. The number of members of each group is in Online Table A. Syria is in the regions but not in the income or export groups.
+
 ## A new list
 
 1. Add the file, with every field that applies. A list needs `published` or `history_from`, and `check_after`, unless it is `fixed`.

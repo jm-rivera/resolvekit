@@ -7,7 +7,8 @@ nothing.
 
 Left out are the lists that Wikidata does not hold in full: CPTPP, EEA, G24, G77,
 IGAD, OECS, PIF, RCEP, SAARC and WAEMU. Their ``check_after`` says when to read the
-official page.
+official page. The IMF lists are also left out, because Wikidata does not hold them
+and the IMF site refuses automated requests.
 """
 
 from __future__ import annotations

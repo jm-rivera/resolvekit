@@ -213,6 +213,10 @@ The member states of the GCC and of SAARC, from the European External Action Ser
 
 The member states of EFTA and the contracting parties to the EEA Agreement, from the European Free Trade Association.
 
+### IMF terms, permission needed for commercial reuse
+
+The IMF lists come from the statistical appendix of the World Economic Outlook, October 2026. The [IMF terms](https://www.imf.org/en/about/copyright-and-terms) allow reuse with attribution and require permission for commercial reuse. resolvekit has no such permission, and commercial users need to ask the IMF. Only the names of the groups and their members are used.
+
 ### All rights reserved
 
 The pages of G24, IGAD, OIC, RCEP and SCO reserve all rights. Only the names of the members are used, with the dates of membership.

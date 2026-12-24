@@ -65,6 +65,8 @@
   aliases: [Institute for Health Metrics and Evaluation]
 - name: ILO
   aliases: [International Labour Organization, ILOSTAT]
+- name: IMF
+  aliases: [International Monetary Fund]
 - name: Maddison Project
   aliases: [Maddison, Maddison Project Database]
 - name: MERCOSUR
