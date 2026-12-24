@@ -89,6 +89,9 @@ class GeoFuzzySource(FuzzySource):
                 if nv not in seen:
                     seen.add(nv)
                     all_name_norms.append(nv)
+            # Only an identical name scores 1.0 on both measures.
+            if text_norm in seen and edit_w > 0:
+                all_name_norms = [text_norm]
 
             # Find the best-matching variant
             best_combined = -1.0

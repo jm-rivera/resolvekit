@@ -8,13 +8,17 @@ and offline-safe.
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Callable, Iterator
 from contextlib import closing
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 
 from resolvekit.core.datapack import NORMALIZER_VERSION
 from resolvekit.core.parse.automaton import PackAutomaton
+from resolvekit.core.store.interface import EntityStore
 from resolvekit.core.store.sqlite import SQLiteEntityStore
 from resolvekit.core.util.normalization import NormalizationProfile
 from resolvekit.packs.geo.pack import GEO_NORMALIZATION_PROFILE
@@ -255,6 +259,30 @@ def test_side_table_many_to_one(tmp_path: Path) -> None:
         assert "admin1/GEO-TB" in all_ids, f"admin1/GEO-TB missing: {all_ids}"
     finally:
         store.close()
+
+
+def test_owners_keep_their_order_and_duplicates() -> None:
+    """Rows of one name can be far apart, repeat an entity or be non-ASCII."""
+    rows = [
+        ("georgia", "geo/2", "canonical", "Georgia"),
+        ("kenya", "geo/\u00e9", "canonical", "Kenya"),
+        ("georgia", "geo/1", "alias", "Georgia"),
+        ("georgia", "geo/1", "alias", "GEORGIA"),
+        ("mali", "geo/3", "canonical", "Mali"),
+        ("georgia", "geo/2", "alias", "georgia"),
+    ]
+    automaton = PackAutomaton(
+        store=cast(EntityStore, SimpleNamespace(iter_names=lambda **_: iter(rows))),
+        profile=GEO_NORMALIZATION_PROFILE,
+        pack_id="geo",
+        small_prefixes=None,
+    )
+    assert automaton.pattern_count == 3
+    assert [h.entity_ids for h in automaton.find("Mali, Georgia, Kenya")] == [
+        ["geo/3"],
+        ["geo/2", "geo/1", "geo/1", "geo/2"],
+        ["geo/\u00e9"],
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -772,7 +800,7 @@ def test_automaton_cache_bounds_scoped_entries_per_store(tmp_path: Path) -> None
                 automaton(scope)
                 automaton(scopes[0])  # keep the first scope recently used
 
-            kept = {k[4] for k in _AUTOMATON_CACHE if k[0] == id(store)}
+            kept = {key[3] for key in _AUTOMATON_CACHE[id(store)]}
             assert len(kept - {None}) == _MAX_SCOPED_AUTOMATA
             assert None in kept
             assert automaton(None) is full
@@ -780,6 +808,59 @@ def test_automaton_cache_bounds_scoped_entries_per_store(tmp_path: Path) -> None
             assert scopes[1] not in kept
         finally:
             invalidate(store)
+
+
+class _EqualStore:  # noqa: PLW1641  # it must have no hash
+    """A store that compares equal to every other and so has no hash."""
+
+    __slots__ = ("__weakref__", "name")
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, _EqualStore)
+
+    def iter_names(self, **_: object) -> Iterator[tuple[str, str, str, str]]:
+        yield self.name.lower(), f"geo/{self.name}", "canonical", self.name
+
+
+class _SlottedStore:
+    """A store that allows no weak reference."""
+
+    __slots__ = ("name",)
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+    iter_names = _EqualStore.iter_names
+
+
+@pytest.mark.parametrize("kind", [_EqualStore, _SlottedStore])
+def test_each_custom_store_gets_its_own_automaton(kind: Callable[[str], Any]) -> None:
+    from resolvekit.core.parse.automaton import build_or_get_automaton, invalidate
+
+    def names_found(store: Any) -> list[str]:
+        automaton = build_or_get_automaton(
+            store=store,
+            profile=GEO_NORMALIZATION_PROFILE,
+            pack_id="geo",
+            small_or_full="full",
+            small_prefixes=None,
+            data_version_summary="v",
+        )
+        return [hit.surface for hit in automaton.find("Aster and Birch")]
+
+    kept = kind("Birch")
+    # A new store can get the address, and so the ID, of one that was dropped.
+    for name in ("Aster", "Birch", "Aster"):
+        store = kind(name)
+        assert names_found(store) == names_found(store) == [name]
+        assert names_found(kept) == ["Birch"]
+        invalidate(store)
+        assert names_found(store) == [name]
+        del store
+    invalidate(kept)
 
 
 def test_resolver_close_evicts_automaton_cache(tmp_path: Path) -> None:
@@ -803,9 +884,7 @@ def test_resolver_close_evicts_automaton_cache(tmp_path: Path) -> None:
         data_version_summary="test",
     )
     before_size = len(_AUTOMATON_CACHE)
-    assert any(k[0] == id(store) for k in _AUTOMATON_CACHE), (
-        "Cache should contain an entry for this store"
-    )
+    assert id(store) in _AUTOMATON_CACHE, "Cache should contain an entry for this store"
 
     from resolvekit.core.parse.automaton import invalidate
 
@@ -814,7 +893,7 @@ def test_resolver_close_evicts_automaton_cache(tmp_path: Path) -> None:
     assert after_size < before_size, (
         f"Cache should shrink after invalidate: before={before_size}, after={after_size}"
     )
-    assert not any(k[0] == id(store) for k in _AUTOMATON_CACHE), (
+    assert id(store) not in _AUTOMATON_CACHE, (
         "No cache entries should remain for the evicted store"
     )
 
@@ -884,9 +963,7 @@ def test_resolver_close_evicts_via_resolver(tmp_path: Path) -> None:
     resolver.parse("Kenya")
 
     store = resolver.store_for("geo")
-    assert any(k[0] == id(store) for k in _AUTOMATON_CACHE), (
-        "Cache should have an entry after parse()"
-    )
+    assert id(store) in _AUTOMATON_CACHE, "Cache should have an entry after parse()"
     before_size = len(_AUTOMATON_CACHE)
 
     resolver.close()
@@ -895,7 +972,7 @@ def test_resolver_close_evicts_via_resolver(tmp_path: Path) -> None:
     assert after_size < before_size, (
         f"Cache should shrink after resolver.close(): before={before_size}, after={after_size}"
     )
-    assert not any(k[0] == id(store) for k in _AUTOMATON_CACHE), (
+    assert id(store) not in _AUTOMATON_CACHE, (
         "No cache entries should remain for the closed resolver's store"
     )
 

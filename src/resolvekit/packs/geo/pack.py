@@ -163,8 +163,8 @@ def _build_symspell_pair(
     own copy.
 
     ``use_compiled_cache`` is enabled only for the LARGE tier (admin2-5 / cities,
-    ~706k terms, ~6s text build).  The SMALL tier builds in ~0.15s and does not
-    justify the ~156MB pickle overhead.  The fuzzy-retrieval source shares the
+    ~706k terms, ~1s text build, ~18MB file).  The SMALL tier builds in a few
+    hundredths of a second and does not need it.  The fuzzy-retrieval source shares the
     provider's SymSpell instance and needs no separate flag.
     """
     symspell = GeoSymSpellSource(
@@ -204,7 +204,7 @@ class GeoPack:
         on this index.
 
     LARGE group (admin2, admin3, admin4, admin5, cities):
-        ~720k terms — the memory driver. Also built at full params (7, 2) but
+        ~720k terms. Also built at full params (7, 2) but
         only when a fuzzy query actually needs deep-admin/city matching. Since
         most queries resolve via exact/FTS before fuzzy is reached, and since
         the large tiers are opt-in/not-installed-by-default, this index often
@@ -280,14 +280,14 @@ class GeoPack:
             self._sources.append(GeoOptionalPhraseSource(folded_names))
             fuzzy.extend(small_pair)
             if symspell_dict_paths_large:
-                fuzzy.extend(
-                    _build_symspell_pair(
-                        paths=symspell_dict_paths_large,
-                        symspell_name="geo_symspell_large",
-                        fuzzy_name="geo_fuzzy_retrieval_large",
-                        large_tier=True,
-                    )
+                large_pair = _build_symspell_pair(
+                    paths=symspell_dict_paths_large,
+                    symspell_name="geo_symspell_large",
+                    fuzzy_name="geo_fuzzy_retrieval_large",
+                    large_tier=True,
                 )
+                large_pair[0].share_gap_with(small_pair[0])
+                fuzzy.extend(large_pair)
             fuzzy.append(GeoFuzzySource())
         if plan is None or plan.includes(FullTextSearch):
             self._sources.append(GeoFTSSource())

@@ -27,6 +27,8 @@ from resolvekit.core.datapack import (
 from resolvekit.core.errors import DataPackNotAvailableError
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     # Imported where a download happens, as opening bundled data must not load it.
     import pooch
 
@@ -339,9 +341,14 @@ def remove_abandoned_stages(module_id: str) -> None:
 
     Superseded generations stay, because another process may be reading them.
     """
-    cutoff = time.time() - _ABANDONED_STAGE_SECONDS
     generations = _module_cache_dir(module_id) / "generations"
-    for stage in generations.glob(f"*/{_STAGE_PREFIX}*"):
+    remove_abandoned(generations.glob(f"*/{_STAGE_PREFIX}*"))
+
+
+def remove_abandoned(stages: Iterable[Path]) -> None:
+    """Delete the staging directories among *stages* whose process died."""
+    cutoff = time.time() - _ABANDONED_STAGE_SECONDS
+    for stage in stages:
         try:
             last_write = max(
                 path.lstat().st_mtime for path in (stage, *stage.rglob("*"))

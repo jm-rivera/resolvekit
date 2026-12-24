@@ -123,6 +123,29 @@ existing module and datapack loaders, with Python arguments for runtime objects.
 **Added.** `with rk.override(resolver):` temporarily uses an existing resolver
 for module-level lookups in the current Python context.
 
+**Performance.** With the bundled data and warm indexes, `resolve()`, `bulk()`
+and `suggest()` take about half the time. `import resolvekit` takes about 25 ms
+instead of 200 ms, because most modules now load when first used. The first
+lookup does that loading, so it takes about 60 ms longer. Call
+`resolvekit.warm()` at startup to avoid that delay in a service. Results are
+unchanged.
+
+**Large geographic packs.** With the admin2 to admin5 and cities packs, the first
+lookup that needs them takes about 0.1 seconds in each process instead of about
+6 seconds, and the process uses about 170 MB of memory instead of 1.5 GB. The
+first use after an install takes about 18 seconds instead of 49 seconds. The
+spelling index is rebuilt once after the upgrade.
+
+**Memory and disk space.** After 10,000 lookups in the admin1 to admin5 and cities
+packs, a process uses about 470 MB instead of 1 GB. `SQLiteTuning.cache_size_mb` is 8 by default instead of 64, for
+each connection. The combined database of these packs takes 674 MB on disk instead
+of 807 MB, and building it needs less than half the temporary space. It is rebuilt
+once after the upgrade. The old file stays, because another process may be using it.
+`resolvekit.clear_cache()` deletes it along with all downloaded data.
+
+**Fixed.** A resolver that was dropped without `close()` after `parse()` stayed in
+memory with its database connections. It is now freed.
+
 ## 0.1.13 (2026-10-12)
 
 **Updated.** Data snapshot `2026.10` carries the World Bank FY27 income-group

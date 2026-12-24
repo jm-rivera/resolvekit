@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import gc
 import json
 import shutil
 import sqlite3
 import time
+import weakref
 from collections.abc import Iterator
 from contextlib import closing
 from importlib import resources
@@ -231,6 +233,15 @@ def test_index_is_shared_and_released_on_close() -> None:
         opened.parse("Tanznia", correct_spelling=True)
         assert len(spelling._INDEX_CACHE) == before + 1
     assert len(spelling._INDEX_CACHE) == before
+
+
+def test_a_resolver_dropped_without_close_frees_its_store() -> None:
+    opened = rk.Resolver.from_modules(module_ids=["geo.countries"], warm=False)
+    assert len(opened.parse("Kenya and Germny", correct_spelling=True)) == 2
+    store = weakref.ref(opened.store_for("geo"))
+    del opened
+    gc.collect()
+    assert store() is None
 
 
 def test_timeout_keeps_what_was_found(

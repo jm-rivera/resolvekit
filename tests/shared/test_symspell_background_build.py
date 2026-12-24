@@ -5,7 +5,6 @@ import warnings
 from pathlib import Path
 
 import pytest
-from symspellpy import SymSpell
 
 from resolvekit import Resolver
 from resolvekit.core._warmup import background_warmup, in_background_warmup
@@ -30,7 +29,7 @@ def dictionary(tmp_path: Path) -> str:
 def _start_paused_build(
     source: SymSpellSource, monkeypatch: pytest.MonkeyPatch
 ) -> threading.Thread:
-    """Start a background build that pauses for good unless the index is wanted."""
+    """Start a background build that stays paused until the index is wanted."""
     monkeypatch.setattr(symspell_base, "_PACE_SECONDS", 0.0)
     owner = source.__dict__.get("_symspell_provider") or source
     paused = threading.Event()
@@ -207,18 +206,3 @@ def test_tab_separated_build_skips_malformed_lines(
     assert [str(w.message).split(":")[-2] for w in caught] == warned_lines
     assert source._sym_spell is not None
     assert source._sym_spell.words == {"new york": 7, "paris": 3}
-
-
-def test_build_does_not_need_a_stream_loader(
-    dictionary: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """symspellpy 6.7 only loads dictionaries from a path."""
-    monkeypatch.setattr(
-        SymSpell, "load_dictionary", lambda *args, **kwargs: pytest.fail("called")
-    )
-    source = _Source("s", "geo", dictionary)
-
-    source.warm()
-
-    assert source._sym_spell is not None
-    assert source._sym_spell.word_count == 50

@@ -27,16 +27,19 @@ def _companies(capabilities):
 
 
 def _interrupt_fts(store, monkeypatch):
-    execute = store._execute_fts_query
+    search = store.search_fulltext
 
-    def interrupt(conn, expression, limit):
-        conn.set_progress_handler(lambda: 1, 1)
+    def interrupt(*args, **kwargs):
+        connections = list(store._pool._live)
+        for conn in connections:
+            conn.set_progress_handler(lambda: 1, 1)
         try:
-            return execute(conn, expression, limit)
+            return search(*args, **kwargs)
         finally:
-            conn.set_progress_handler(None, 0)
+            for conn in connections:
+                conn.set_progress_handler(None, 0)
 
-    monkeypatch.setattr(store, "_execute_fts_query", interrupt)
+    monkeypatch.setattr(store, "search_fulltext", interrupt)
 
 
 def test_failed_fuzzy_name_read_is_retried_without_caching_a_no_match(monkeypatch):

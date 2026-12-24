@@ -11,7 +11,7 @@ import time
 import weakref
 from collections import defaultdict
 from collections.abc import Callable, Generator, Iterable, Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -19,13 +19,7 @@ from typing import Any, override
 from urllib.parse import quote
 
 from resolvekit.core._retrieval_health import record_retrieval_failure
-from resolvekit.core.model import (
-    CodeRecord,
-    EntityRecord,
-    NameRecord,
-    ReasonCode,
-    RelationRecord,
-)
+from resolvekit.core.model import EntityRecord, ReasonCode
 from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
 from resolvekit.core.store._sqlite_pool import SQLitePool
 from resolvekit.core.store.interface import (
@@ -42,11 +36,18 @@ from resolvekit.core.util.normalization import fold_for_match
 logger = logging.getLogger(__name__)
 
 _BULK_CHUNK_SIZE = 500
+# Calls this small usually ask for one query's candidates, which later stages
+# read again. Larger ones would only push those out of the cache.
+_BULK_CACHED_MAX = 64
+_READ_CACHE_SIZE = 4096
+# Longer lookup values are rarely repeated and would only hold memory.
+_CACHED_VALUE_MAX_LENGTH = 256
 _MAX_SCOPED_FTS_WINDOW = 256
 # Above this many matching names, reading a suggestion pool's names by entity
 # costs less than walking the matches again.
 _SUGGEST_MATCH_JOIN_MAX = 2000
 _NAME_COLUMNS = "n.value_norm, n.entity_id, n.name_kind, n.is_preferred, n.value"
+_ASCII_ALNUM = re.compile(r"[a-z0-9]", re.IGNORECASE | re.ASCII)
 # CROSS JOIN keeps the index as the outer loop.
 _MATCHING_NAMES = "names_fts f CROSS JOIN names n ON n.rowid = f.rowid"
 
@@ -61,13 +62,14 @@ class SQLiteTuning:
     Attributes:
         pool_size: Number of pooled connections per store. Reduce to 1 for
             single-threaded notebooks; raise for highly concurrent workloads.
-        cache_size_mb: SQLite page cache size in megabytes (``PRAGMA cache_size``).
+        cache_size_mb: SQLite page cache size of each connection in megabytes
+            (``PRAGMA cache_size``).
         mmap_size_mb: Memory-mapped I/O window in megabytes (``PRAGMA mmap_size``).
             Set to 0 to disable mmap entirely (relies on the page cache only).
     """
 
     pool_size: int = 2
-    cache_size_mb: int = 64
+    cache_size_mb: int = 8
     mmap_size_mb: int = 128
 
     def __post_init__(self) -> None:
@@ -83,6 +85,22 @@ def _chunked(lst: list[str], size: int) -> Generator[list[str], None, None]:
     """Yield successive chunks of the given size."""
     for i in range(0, len(lst), size):
         yield lst[i : i + size]
+
+
+# Entity type, canonical name and prominence.
+type _SuggestDetail = tuple[str, str, float]
+
+
+def _empty_suggest_slot(_entity_id: str) -> list[_SuggestDetail | None]:
+    return []
+
+
+def _empty_entity_slot(_entity_id: str) -> list[EntityRecord | None]:
+    return []
+
+
+def _empty_word_slot(_word: str) -> list[bool]:
+    return []
 
 
 def _group_rows_by_entity(
@@ -205,6 +223,9 @@ class SQLiteEntityStore(EntityStore):
         2  # exported for callers; authoritative default lives in SQLiteTuning
     )
 
+    # Sorts the relations of an entity, for a layout without the packs' index.
+    _relation_order = ""
+
     def __init__(
         self,
         db_path: str | Path,
@@ -219,6 +240,7 @@ class SQLiteEntityStore(EntityStore):
         self._tuning = tuning if tuning is not None else SQLiteTuning()
         self._snapshot = snapshot
         self._snapshot_code_systems: frozenset[str] | None = None
+        self._bulk_reads_in_id_order = False
 
         self._pool_size = self._tuning.pool_size
         self._open_read_only = snapshot is not None
@@ -245,14 +267,33 @@ class SQLiteEntityStore(EntityStore):
                 else "NULL"
             )
             if snapshot is not None:
+                with self._connection() as conn:
+                    self._bulk_reads_in_id_order = self._seeks_entities_by_id(conn)
                 snapshot.assert_unchanged()
         except BaseException:
             self._pool.close()
             raise
 
-        # Per-instance LRU cache for get_entity lookups
-        self._get_entity_cached = functools.lru_cache(maxsize=4096)(
-            self._get_entity_uncached
+        # Each entity's slot is empty until a read fills it, which lets one bulk
+        # query fill many. lru_cache holds no lock that a fork could leave locked.
+        self._entity_slot = functools.lru_cache(maxsize=_READ_CACHE_SIZE)(
+            _empty_entity_slot
+        )
+        # The caches below serve only a snapshot, whose rows are known not to change.
+        self._suggest_slot = functools.lru_cache(maxsize=_READ_CACHE_SIZE)(
+            _empty_suggest_slot
+        )
+        self._word_slot = functools.lru_cache(maxsize=_READ_CACHE_SIZE)(
+            _empty_word_slot
+        )
+        self._cached_name_owners = functools.lru_cache(maxsize=_READ_CACHE_SIZE)(
+            self._read_name_owners
+        )
+        self._cached_code_owners = functools.lru_cache(maxsize=_READ_CACHE_SIZE)(
+            self._read_code_owners
+        )
+        self._cached_code_owners_any = functools.lru_cache(maxsize=_READ_CACHE_SIZE)(
+            self._read_code_owners_any
         )
 
         # Where the rows came from: see mark_shipped().
@@ -372,13 +413,8 @@ class SQLiteEntityStore(EntityStore):
             or "attempt to write" in message
         )
 
-    @contextmanager
-    def _connection(self) -> Generator[sqlite3.Connection, None, None]:
-        conn = self._pool.acquire()
-        try:
-            yield conn
-        finally:
-            self._pool.release(conn)
+    def _connection(self) -> AbstractContextManager[sqlite3.Connection]:
+        return self._pool.lease()
 
     def mark_shipped(self, *, user_rows: EntityStore | None = None) -> None:
         """Record that this store was built from resolvekit's shipped modules.
@@ -525,104 +561,62 @@ class SQLiteEntityStore(EntityStore):
                     yield row[0], row[1], row[2], row[3]
 
     def get_entity(self, entity_id: str) -> EntityRecord | None:
-        record = self._get_entity_cached(entity_id)
-        if record is None:
-            return None
-        return record._detached()
+        self._require_open()
+        slot = self._entity_slot(entity_id)
+        if not slot:
+            slot.append(self._read_entities([entity_id]).get(entity_id))
+        record = slot[0]
+        return None if record is None else record._detached()
 
-    def _get_entity_uncached(self, entity_id: str) -> EntityRecord | None:
-        with self._connection() as conn:
-            row = conn.execute(
-                "SELECT * FROM entities WHERE entity_id = ?", (entity_id,)
-            ).fetchone()
+    @property
+    @override
+    def _rows_are_fixed(self) -> bool:
+        return self._snapshot is not None
 
-            if not row:
-                return None
+    def _caches_value(self, value: str) -> bool:
+        """Return whether a lookup of *value* may be answered from a cache.
 
-            name_rows = conn.execute(
-                f"SELECT value, value_norm, name_kind, lang, is_preferred,"
-                f" {self._name_script} AS script FROM names WHERE entity_id = ?",
-                (entity_id,),
-            ).fetchall()
+        Raises:
+            RuntimeError: The store is closed. A cached answer must not hide that.
+        """
+        if self._snapshot is None or len(value) > _CACHED_VALUE_MAX_LENGTH:
+            return False
+        self._require_open()
+        return True
 
-            names = [
-                NameRecord(
-                    value=r["value"],
-                    value_norm=r["value_norm"],
-                    kind=r["name_kind"],
-                    lang=r["lang"],
-                    script=r["script"],
-                    is_preferred=bool(r["is_preferred"]),
-                )
-                for r in name_rows
-            ]
-
-            code_rows = conn.execute(
-                "SELECT * FROM codes WHERE entity_id = ?", (entity_id,)
-            ).fetchall()
-
-            codes = [
-                CodeRecord(
-                    system=r["system"],
-                    value=r["value"],
-                    value_norm=r["value_norm"],
-                )
-                for r in code_rows
-            ]
-
-            select_temporal = f"{self._relation_start} AS valid_from, {self._relation_end} AS valid_until"
-            relation_rows = conn.execute(
-                f"SELECT relation_type, target_id, {select_temporal}"
-                " FROM relations WHERE entity_id = ?",
-                (entity_id,),
-            ).fetchall()
-
-            relations = [
-                RelationRecord(
-                    relation_type=r["relation_type"],
-                    target_id=r["target_id"],
-                    valid_from=r["valid_from"],
-                    valid_until=r["valid_until"],
-                )
-                for r in relation_rows
-            ]
-
-            # Parse attrs_json if present (column absent in older stores).
-            attrs: dict[str, Any] = {}
-            if "attrs_json" in row.keys() and (attrs_json := row["attrs_json"]):  # noqa: SIM118 — sqlite3.Row iterates values, not keys
-                with contextlib.suppress(json.JSONDecodeError):
-                    attrs = json.loads(attrs_json)
-
-            return EntityRecord(
-                entity_id=row["entity_id"],
-                entity_type=row["entity_type"],
-                canonical_name=row["canonical_name"],
-                canonical_name_norm=row["canonical_name_norm"],
-                names=names,
-                codes=codes,
-                relations=relations,
-                valid_from=row["valid_from"],
-                valid_until=row["valid_until"],
-                attributes=attrs,
-            )
+    def _require_open(self) -> None:
+        if self._pool._closed:
+            raise RuntimeError("SQLiteEntityStore has been closed")
 
     def lookup_code(self, system: str, value_norm: str) -> list[str]:
+        cached = self._caches_value(value_norm)
+        read = self._cached_code_owners if cached else self._read_code_owners
+        return list(read(system, value_norm))
+
+    def _read_code_owners(self, system: str, value_norm: str) -> tuple[str, ...]:
+        # Kept apart from lookup_code_any's rows: older databases have no index
+        # on value_norm alone.
         with self._connection() as conn:
             rows = conn.execute(
                 "SELECT entity_id FROM codes WHERE system = ? AND value_norm = ?"
                 " ORDER BY entity_id",
                 (system, value_norm),
             ).fetchall()
-            return [r["entity_id"] for r in rows]
+            return tuple(r["entity_id"] for r in rows)
 
     def lookup_code_any(self, value_norm: str) -> list[tuple[str, str]]:
+        cached = self._caches_value(value_norm)
+        read = self._cached_code_owners_any if cached else self._read_code_owners_any
+        return list(read(value_norm))
+
+    def _read_code_owners_any(self, value_norm: str) -> tuple[tuple[str, str], ...]:
         with self._connection() as conn:
             rows = conn.execute(
                 "SELECT entity_id, system FROM codes WHERE value_norm = ?"
                 " ORDER BY entity_id, system",
                 (value_norm,),
             ).fetchall()
-            return [(r["entity_id"], r["system"]) for r in rows]
+            return tuple((r["entity_id"], r["system"]) for r in rows)
 
     def _iter_code_entity_ids(self, system: str) -> Generator[str, None, None]:
         """Yield owners for a system while the store's read lease is held."""
@@ -701,21 +695,26 @@ class SQLiteEntityStore(EntityStore):
     def lookup_name_exact(
         self, value_norm: str, name_kinds: set[str] | None = None
     ) -> list[str]:
+        cached = self._caches_value(value_norm)
+        read = self._cached_name_owners if cached else self._read_name_owners
+        owners = read(value_norm)
+        return list(
+            dict.fromkeys(
+                entity_id
+                for entity_id, kind in owners
+                if not name_kinds or kind in name_kinds
+            )
+        )
+
+    def _read_name_owners(self, value_norm: str) -> tuple[tuple[str, str], ...]:
+        """Return ``(entity_id, name_kind)`` for each owner, by entity ID."""
         with self._connection() as conn:
-            if name_kinds:
-                placeholders = ",".join("?" * len(name_kinds))
-                rows = conn.execute(
-                    f"SELECT DISTINCT entity_id FROM names WHERE value_norm = ? AND name_kind IN ({placeholders})"
-                    " ORDER BY entity_id",
-                    (value_norm, *name_kinds),
-                ).fetchall()
-            else:
-                rows = conn.execute(
-                    "SELECT DISTINCT entity_id FROM names WHERE value_norm = ?"
-                    " ORDER BY entity_id",
-                    (value_norm,),
-                ).fetchall()
-            return [r["entity_id"] for r in rows]
+            rows = conn.execute(
+                "SELECT DISTINCT entity_id, name_kind FROM names WHERE value_norm = ?"
+                " ORDER BY entity_id",
+                (value_norm,),
+            ).fetchall()
+            return tuple((r["entity_id"], r["name_kind"]) for r in rows)
 
     def _execute_fts_query(
         self,
@@ -758,6 +757,57 @@ class SQLiteEntityStore(EntityStore):
             return []
         return [(r["entity_id"], abs(r["score"]), i + 1) for i, r in enumerate(rows)]
 
+    def _fulltext_may_match(
+        self, conn: sqlite3.Connection, query_norm: str, *, prefix: bool = False
+    ) -> bool:
+        """Return False when no name holds every word of *query_norm*.
+
+        Most searches find nothing, and ranking no rows still has a cost. No name
+        can hold the phrase unless it holds each word, so one check covers both
+        searches. FTS5 finds nothing for a word without a token, such as "&",
+        while the phrase skips it. An ASCII letter or digit always makes a token.
+        *prefix* lets the last word that makes a token be the start of a longer one.
+        """
+        words = query_norm.split()
+        searchable = [word for word in words if _ASCII_ALNUM.search(word)]
+        # Text that FTS5 cannot parse is not printable. Its search must run, and
+        # report the failure.
+        if self._rows_are_fixed and query_norm.isprintable():
+            complete = searchable[:-1] if prefix else searchable
+            if not all(self._holds_word(conn, word) for word in complete):
+                return False
+            if len(words) == len(complete) == 1:
+                return True
+        if len(searchable) < len(words):
+            return True
+        expression = escape_fts5_query_tokens(query_norm) + ("*" if prefix else "")
+        found = self._matches_a_name(conn, expression)
+        return found is None or found
+
+    def _holds_word(self, conn: sqlite3.Connection, word: str) -> bool:
+        """Return whether a name may hold *word*. The rows must be fixed."""
+        if len(word) > _CACHED_VALUE_MAX_LENGTH:
+            return True
+        slot = self._word_slot(word)
+        if not slot:
+            found = self._matches_a_name(conn, escape_fts5_query(word))
+            if found is None:
+                return True
+            slot.append(found)
+        return slot[0]
+
+    @staticmethod
+    def _matches_a_name(conn: sqlite3.Connection, expression: str) -> bool | None:
+        """Return whether a name matches, or None when the search fails."""
+        try:
+            row = conn.execute(
+                "SELECT 1 FROM names_fts WHERE value_norm MATCH ? LIMIT 1",
+                (expression,),
+            ).fetchone()
+        except sqlite3.OperationalError:
+            return None  # The ranked search reports the failure.
+        return row is not None
+
     def search_fulltext(
         self,
         query_norm: str,
@@ -774,6 +824,8 @@ class SQLiteEntityStore(EntityStore):
             return []
         scope = () if _eligible_ids is None else (_eligible_ids,)
         with self._connection() as conn:
+            if not self._fulltext_may_match(conn, query_norm):
+                return []
             if not skip_phrase:
                 # Exact phrase match first — most queries match this way.
                 escaped_phrase = escape_fts5_query(query_norm)
@@ -807,6 +859,10 @@ class SQLiteEntityStore(EntityStore):
             if deadline is not None and time.monotonic() >= deadline:
                 return [], False
             with self._connection() as conn:
+                if expression is expressions[0] and not self._fulltext_may_match(
+                    conn, query_norm
+                ):
+                    return [], True
                 hits = self._execute_fts_query(conn, expression, window + 1)
             # Eligibility may read this same store with a one-connection pool.
             page = hits[:window]
@@ -833,10 +889,44 @@ class SQLiteEntityStore(EntityStore):
     ) -> list[tuple[str, float, int]]:
         return self.search_fulltext(query_norm, limit=limit, _eligible_ids=eligible_ids)
 
+    @staticmethod
+    def _seeks_entities_by_id(conn: sqlite3.Connection) -> bool:
+        """Return whether a small bulk read yields entities in ID order.
+
+        An index seek does. A database without an index on ``entity_id`` is
+        scanned, and yields them in the order they were written.
+        """
+        placeholders = ",".join("?" * _BULK_CACHED_MAX)
+        plan = conn.execute(
+            "EXPLAIN QUERY PLAN"
+            f" SELECT * FROM entities WHERE entity_id IN ({placeholders})",
+            ("",) * _BULK_CACHED_MAX,
+        )
+        return all(
+            row[3].startswith("SEARCH ") and "(entity_id=?)" in row[3] for row in plan
+        )
+
     def bulk_get_entities(self, entity_ids: list[str]) -> dict[str, EntityRecord]:
         if not entity_ids:
             return {}
+        if not self._bulk_reads_in_id_order or len(entity_ids) > _BULK_CACHED_MAX:
+            return self._read_entities(entity_ids)
 
+        self._require_open()
+        # Callers see the order an uncached read returns.
+        slots = {eid: self._entity_slot(eid) for eid in sorted(set(entity_ids))}
+        missing = [eid for eid, slot in slots.items() if not slot]
+        if missing:
+            found = self._read_entities(missing)
+            for eid in missing:
+                slots[eid].append(found.get(eid))
+        return {
+            eid: record._detached()
+            for eid, slot in slots.items()
+            if (record := slot[0]) is not None
+        }
+
+    def _read_entities(self, entity_ids: list[str]) -> dict[str, EntityRecord]:
         result: dict[str, EntityRecord] = {}
 
         with self._connection() as conn:
@@ -847,81 +937,85 @@ class SQLiteEntityStore(EntityStore):
                     f"SELECT * FROM entities WHERE entity_id IN ({placeholders})",
                     chunk,
                 ).fetchall()
+                if not entity_rows:
+                    continue
 
-                name_rows = conn.execute(
+                # Plain dicts, because pydantic builds a whole record faster than
+                # its parts one by one.
+                names: dict[str, list[dict[str, Any]]] = defaultdict(list)
+                for (
+                    eid,
+                    value,
+                    value_norm,
+                    kind,
+                    lang,
+                    preferred,
+                    script,
+                ) in conn.execute(
                     f"SELECT entity_id, value, value_norm, name_kind, lang,"
-                    f" is_preferred, {self._name_script} AS script"
+                    f" is_preferred, {self._name_script}"
                     f" FROM names WHERE entity_id IN ({placeholders})",
                     chunk,
-                ).fetchall()
+                ):
+                    names[eid].append(
+                        {
+                            "value": value,
+                            "value_norm": value_norm,
+                            "kind": kind,
+                            "lang": lang,
+                            "script": script,
+                            "is_preferred": bool(preferred),
+                        }
+                    )
 
-                code_rows = conn.execute(
-                    f"SELECT * FROM codes WHERE entity_id IN ({placeholders})",
+                codes: dict[str, list[dict[str, Any]]] = defaultdict(list)
+                for eid, system, value, value_norm in conn.execute(
+                    f"SELECT entity_id, system, value, value_norm"
+                    f" FROM codes WHERE entity_id IN ({placeholders})",
                     chunk,
-                ).fetchall()
+                ):
+                    codes[eid].append(
+                        {"system": system, "value": value, "value_norm": value_norm}
+                    )
 
-                rel_temporal = f"{self._relation_start} AS valid_from, {self._relation_end} AS valid_until"
-                relation_rows = conn.execute(
-                    f"SELECT entity_id, relation_type, target_id, {rel_temporal}"
-                    f" FROM relations WHERE entity_id IN ({placeholders})",
+                relations: dict[str, list[dict[str, Any]]] = defaultdict(list)
+                for eid, relation_type, target_id, start, end in conn.execute(
+                    f"SELECT entity_id, relation_type, target_id,"
+                    f" {self._relation_start}, {self._relation_end}"
+                    f" FROM relations WHERE entity_id IN ({placeholders})"
+                    f" {self._relation_order}",
                     chunk,
-                ).fetchall()
-
-                names_by_entity = _group_rows_by_entity(name_rows)
-                codes_by_entity = _group_rows_by_entity(code_rows)
-                relations_by_entity = _group_rows_by_entity(relation_rows)
+                ):
+                    relations[eid].append(
+                        {
+                            "relation_type": relation_type,
+                            "target_id": target_id,
+                            "valid_from": start,
+                            "valid_until": end,
+                        }
+                    )
 
                 for row in entity_rows:
                     eid = row["entity_id"]
-
-                    names = [
-                        NameRecord(
-                            value=r["value"],
-                            value_norm=r["value_norm"],
-                            kind=r["name_kind"],
-                            lang=r["lang"],
-                            script=r["script"],
-                            is_preferred=bool(r["is_preferred"]),
-                        )
-                        for r in names_by_entity.get(eid, [])
-                    ]
-
-                    codes = [
-                        CodeRecord(
-                            system=r["system"],
-                            value=r["value"],
-                            value_norm=r["value_norm"],
-                        )
-                        for r in codes_by_entity.get(eid, [])
-                    ]
-
-                    relations = [
-                        RelationRecord(
-                            relation_type=r["relation_type"],
-                            target_id=r["target_id"],
-                            valid_from=r["valid_from"],
-                            valid_until=r["valid_until"],
-                        )
-                        for r in relations_by_entity.get(eid, [])
-                    ]
-
                     # Parse attrs_json if present (column absent in older stores).
                     attrs: dict[str, Any] = {}
                     if "attrs_json" in row.keys() and (attrs_json := row["attrs_json"]):  # noqa: SIM118 — sqlite3.Row iterates values, not keys
                         with contextlib.suppress(json.JSONDecodeError):
                             attrs = json.loads(attrs_json)
 
-                    result[eid] = EntityRecord(
-                        entity_id=eid,
-                        entity_type=row["entity_type"],
-                        canonical_name=row["canonical_name"],
-                        canonical_name_norm=row["canonical_name_norm"],
-                        names=names,
-                        codes=codes,
-                        relations=relations,
-                        valid_from=row["valid_from"],
-                        valid_until=row["valid_until"],
-                        attributes=attrs,
+                    result[eid] = EntityRecord.model_validate(
+                        {
+                            "entity_id": eid,
+                            "entity_type": row["entity_type"],
+                            "canonical_name": row["canonical_name"],
+                            "canonical_name_norm": row["canonical_name_norm"],
+                            "names": names.get(eid, []),
+                            "codes": codes.get(eid, []),
+                            "relations": relations.get(eid, []),
+                            "valid_from": row["valid_from"],
+                            "valid_until": row["valid_until"],
+                            "attributes": attrs,
+                        }
                     )
 
         return result
@@ -1042,8 +1136,12 @@ class SQLiteEntityStore(EntityStore):
         self, query_norm: str, field: str, limit: int = 10
     ) -> list[tuple[str, float, int]]:
         """Find name token prefixes with FTS5 or a names-table fallback."""
-        if field != "name":
+        if field != "name" or not query_norm:
             return []
+        if self._has_fts:
+            with self._connection() as conn:
+                if not self._fulltext_may_match(conn, query_norm, prefix=True):
+                    return []
         return self._search_name_prefix(query_norm, None, limit)
 
     @property
@@ -1119,9 +1217,35 @@ class SQLiteEntityStore(EntityStore):
     def _suggest_entities(
         self, entity_ids: list[str], query_norm: str | None = None
     ) -> dict[str, SuggestEntity]:
-        result: dict[str, SuggestEntity] = {}
         if not entity_ids:
-            return result
+            return {}
+        if self._snapshot is None:
+            details = self._read_suggest_details(entity_ids)
+        else:
+            self._require_open()
+            slots = {eid: self._suggest_slot(eid) for eid in entity_ids}
+            missing = [eid for eid, slot in slots.items() if not slot]
+            found = self._read_suggest_details(missing)
+            for eid in missing:
+                slots[eid].append(found.get(eid))
+            details = {eid: slot[0] for eid, slot in slots.items() if slot[0]}
+        result = {
+            eid: SuggestEntity(entity_type, name, prominence, [])
+            for eid, (entity_type, name, prominence) in details.items()
+        }
+        if query_norm is not None:
+            with self._connection() as conn:
+                for row in self._suggest_name_rows(conn, entity_ids, query_norm):
+                    if (entity := result.get(row[1])) is not None:
+                        entity.names.append(
+                            (row[0], row[1], row[2], bool(row[3]), row[4])
+                        )
+        return result
+
+    def _read_suggest_details(self, entity_ids: list[str]) -> dict[str, _SuggestDetail]:
+        details: dict[str, _SuggestDetail] = {}
+        if not entity_ids:
+            return details
         with self._connection() as conn:
             for chunk in _chunked(entity_ids, _BULK_CHUNK_SIZE):
                 placeholders = ",".join("?" * len(chunk))
@@ -1137,19 +1261,12 @@ class SQLiteEntityStore(EntityStore):
                     if attrs_json and '"prominence"' in attrs_json:
                         with contextlib.suppress(json.JSONDecodeError):
                             attrs = json.loads(attrs_json)
-                    result[row["entity_id"]] = SuggestEntity(
-                        entity_type=row["entity_type"],
-                        canonical_name=row["canonical_name"],
-                        prominence=prominence_of(attrs),
-                        names=[],
+                    details[row["entity_id"]] = (
+                        row["entity_type"],
+                        row["canonical_name"],
+                        prominence_of(attrs),
                     )
-            if query_norm is not None:
-                for row in self._suggest_name_rows(conn, entity_ids, query_norm):
-                    if (entity := result.get(row[1])) is not None:
-                        entity.names.append(
-                            (row[0], row[1], row[2], bool(row[3]), row[4])
-                        )
-        return result
+        return details
 
     @override
     def _suggest_matches(
