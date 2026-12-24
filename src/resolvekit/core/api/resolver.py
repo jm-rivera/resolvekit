@@ -603,7 +603,7 @@ class Resolver:
         """Build all lazily-constructed indexes now, synchronously.
 
         Blocks until every source's internal index (e.g. the SymSpell
-        dictionary) has been built.  Safe to call concurrently with the
+        dictionary and the accented place names) has been built.  Safe to call concurrently with the
         background warm-up thread started by ``__init__``: the built-in
         runners lock each source's build, and calls to any other backend's
         ``warm()`` run one at a time.  Useful for servers and batch
@@ -2662,7 +2662,8 @@ class Resolver:
             correct_spelling: Also find misspelt country names, such as
                 "bangladseh". A word of six letters or more may be one edit from the
                 name, a word of nine or more two edits, and it must point to one country. Exact mentions always win. Corrected entities have
-                ``is_spelling_correction=True``. No other entity type is corrected.
+                ``is_spelling_correction=True``, as do names of any type typed
+                without their accents, which need no option.
             timeout: Soft budget in seconds, checked between packs and spans.
                 Completed spans are kept and ``ParseResult.timed_out`` is set.
                 Individual reads may overrun. ``None`` means no limit, whatever
@@ -2728,7 +2729,6 @@ class Resolver:
                     entities=[],
                     dropped_spans=[],
                     _pack_failures=(("parse", (ReasonCode.TIMEOUT,)),),
-                    _correct_spelling=correct_spelling,
                 ), None
             if bulk:
                 from resolvekit.core.api.bulk.native import _capture_input
@@ -2769,7 +2769,6 @@ class Resolver:
                 entities=entities,
                 dropped_spans=dropped,
                 _pack_failures=tuple(failures),
-                _correct_spelling=correct_spelling,
             )
             return parsed, context
 
@@ -2818,7 +2817,8 @@ class Resolver:
             correct_spelling: Also find misspelt country names, such as
                 "bangladseh". A word of six letters or more may be one edit from the
                 name, a word of nine or more two edits, and it must point to one country. Exact mentions always win. Corrected entities have
-                ``is_spelling_correction=True``. No other entity type is corrected.
+                ``is_spelling_correction=True``, as do names of any type typed
+                without their accents, which need no option.
             timeout: Soft budget in seconds shared across all rows. Completed
                 spans are kept and ``ParseResult.timed_out`` is set, in which
                 case later rows may be missing. Individual reads may overrun.

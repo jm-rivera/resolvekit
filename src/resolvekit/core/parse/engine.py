@@ -21,7 +21,9 @@ from __future__ import annotations
 
 import math
 import time
-from collections.abc import Sequence
+from bisect import bisect_left, bisect_right
+from collections.abc import Callable, Sequence
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -33,6 +35,7 @@ if TYPE_CHECKING:
     from resolvekit.core.parse.detect import _LinkedSpan
     from resolvekit.core.parse.link import ParseBackend
     from resolvekit.core.parse.result import DroppedSpan, ParsedEntity
+    from resolvekit.core.registry import ParsePolicy
 
 
 def parse_one(
@@ -55,7 +58,8 @@ def parse_one(
     2. For each routed pack, get or build its ``PackAutomaton`` (cached).
     3. Call ``automaton.find(raw)`` → ``list[_RawHit]``.
     4. Create a per-call ``ctx_cache`` for context interning.
-    5. ``link_span`` each hit → ``_LinkedSpan | DroppedSpan``.
+    5. ``link_span`` the hits that do not overlap (see ``_sweep``) →
+       ``_LinkedSpan | DroppedSpan``.
     6. Split linked vs. dropped spans.
        With ``correct_spelling``, add misspelt names found between the
        exact mentions.
@@ -85,7 +89,7 @@ def parse_one(
         ``start`` offset; ``dropped_spans`` is in detection order.
     """
     from resolvekit.core.model.result import ReasonCode
-    from resolvekit.core.parse.automaton import build_or_get_automaton, select_in_scope
+    from resolvekit.core.parse.automaton import build_or_get_automaton, hide_nested
     from resolvekit.core.parse.detect import arbitrate_cross_pack
     from resolvekit.core.parse.link import link_span, names_an_entity
     from resolvekit.core.parse.result import DroppedSpan, ParsedEntity
@@ -104,6 +108,27 @@ def parse_one(
     exact_hits: list[_RawHit] = []
     dropped_spans: list[DroppedSpan] = []
     entity_types_hint = context.entity_types if context else None
+
+    def link(
+        pack_id: str, policy: ParsePolicy, types: dict[str, str], hit: _RawHit
+    ) -> _LinkedSpan | DroppedSpan | None:
+        if _expired(deadline, failures, pack_id):
+            return None
+        return link_span(
+            hit,
+            backend=backend,
+            base_context=context,
+            confidence_threshold=confidence_threshold,
+            ctx_cache=ctx_cache,
+            include_nil=include_nil,
+            policy=policy,
+            deadline=deadline,
+            entity_types=frozenset(
+                types[eid] for eid in hit.entity_ids if eid in types
+            ),
+            failures=failures,
+        )
+
     for pack_id in target_packs:
         if _expired(deadline, failures, pack_id):
             break
@@ -133,11 +158,11 @@ def parse_one(
         )
         if _expired(deadline, failures, pack_id):
             break
-        hits = automaton.find(raw, overlapping=bool(entity_types_hint))
+        hits = automaton.find(raw, overlapping=True)
         if not hits:
             continue
         if correct_spelling:
-            exact_hits.extend(hits)
+            exact_hits.extend(hit for hit in hits if not hit.folded)
         # A document can repeat the same surface thousands of times. Read
         # only the type column, once per distinct ID in this pack.
         try:
@@ -166,24 +191,8 @@ def parse_one(
                     eligible.append(hit._replace(entity_ids=owners, code_shaped=code))
                 else:
                     excluded.append(hit)
-            hits = select_in_scope(eligible, excluded)
-        for hit in hits:
-            if _expired(deadline, failures, pack_id):
-                break
-            outcome = link_span(
-                hit,
-                backend=backend,
-                base_context=context,
-                confidence_threshold=confidence_threshold,
-                ctx_cache=ctx_cache,
-                include_nil=include_nil,
-                policy=policy,
-                deadline=deadline,
-                entity_types=frozenset(
-                    types[eid] for eid in hit.entity_ids if eid in types
-                ),
-                failures=failures,
-            )
+            hits = hide_nested(eligible, excluded)
+        for outcome in _sweep(hits, partial(link, pack_id, policy, types)):
             if isinstance(outcome, DroppedSpan):
                 dropped_spans.append(outcome)
             else:
@@ -232,6 +241,76 @@ def parse_one(
     entities.sort(key=lambda e: e.start)
 
     return entities, dropped_spans
+
+
+def _sweep(
+    hits: list[_RawHit],
+    link: Callable[[_RawHit], _LinkedSpan | DroppedSpan | None],
+) -> list[_LinkedSpan | DroppedSpan]:
+    """Link the hits of one pack that do not overlap, in text order.
+
+    Stored names are settled first, longest first at each offset. A name typed
+    without its accents then replaces the stored names that are only a part of
+    it. If that longer name is not confirmed, the stored names stay.
+
+    Args:
+        hits: Overlapping hits in text order, longest first at each offset.
+        link: Links one hit. Returns None once the deadline has passed.
+    """
+    from resolvekit.core.parse.detect import _LinkedSpan
+
+    settled: list[tuple[_RawHit, _LinkedSpan | DroppedSpan]] = []
+    end = 0
+    for hit in hits:
+        if hit.folded or hit.start < end:
+            continue
+        outcome = link(hit)
+        if outcome is None:
+            return [outcome for _, outcome in settled]
+        settled.append((hit, outcome))
+        end = hit.end
+
+    starts = [hit.start for hit, _ in settled]
+    ends = [hit.end for hit, _ in settled]
+    replaced: set[int] = set()
+    unaccented: list[_LinkedSpan | DroppedSpan] = []
+    end = 0
+    for hit in hits:
+        if not hit.folded or hit.start < end:
+            continue
+        overlaps = range(bisect_right(ends, hit.start), bisect_left(starts, hit.end))
+        if any(_keeps_its_place(*settled[i], hit) for i in overlaps):
+            continue
+        outcome = link(hit)
+        if outcome is None:
+            break
+        unaccented.append(outcome)
+        if isinstance(outcome, _LinkedSpan):
+            replaced.update(overlaps)
+            end = hit.end
+
+    kept = [outcome for i, (_, outcome) in enumerate(settled) if i not in replaced]
+    return sorted(kept + unaccented, key=lambda outcome: outcome.start)
+
+
+def _keeps_its_place(
+    stored: _RawHit, outcome: _LinkedSpan | DroppedSpan, unaccented: _RawHit
+) -> bool:
+    """Whether a stored name stands against an unaccented one that overlaps it.
+
+    A stored name that was dropped or found no match still claims the words
+    inside it.
+    """
+    from resolvekit.core.model.result import ResolutionStatus
+    from resolvekit.core.parse.detect import _LinkedSpan, stored_name_wins
+
+    if stored.start <= unaccented.start and unaccented.end <= stored.end:
+        return True
+    return (
+        isinstance(outcome, _LinkedSpan)
+        and outcome.status is not ResolutionStatus.NO_MATCH
+        and stored_name_wins(stored, unaccented)
+    )
 
 
 def _link_misspelt(

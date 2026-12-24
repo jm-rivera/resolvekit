@@ -337,6 +337,9 @@ class CandidateSource(ABC):
     - FuzzySource: Fuzzy/edit-distance matching
     """
 
+    # Whether the source looks up the stored names behind an unaccented mention.
+    _links_detected_names: bool = False
+
     @property
     @abstractmethod
     def name(self) -> str:
@@ -378,6 +381,14 @@ class CandidateSource(ABC):
         (e.g. SymSpell dictionary indexes) override this to build now,
         idempotently and thread-safely.
         """
+
+    def _warm_from(self, store: EntityStore) -> None:
+        """Eagerly build every lazy index, including those read from *store*.
+
+        Runners call this. The default is ``warm()``, for sources whose index
+        does not come from the store.
+        """
+        self.warm()
 
     @abstractmethod
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:

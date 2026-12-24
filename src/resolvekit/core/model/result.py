@@ -196,9 +196,9 @@ class CandidateSummary(BaseModel):
         parent_country: ISO alpha-2 code of the country the entity belongs to.
             Only populated for AMBIGUOUS results and ``diagnostics.search`` hits.
         is_spelling_correction: True when the entity was found only after
-            correcting the query's spelling. ``match_tier`` can still be
-            ``exact_name`` or ``fts``, because the corrected text equals one of
-            its names.
+            correcting the query's spelling or, for places, its missing accents.
+            ``match_tier`` can still be ``exact_name`` or ``fts``, because the
+            corrected text equals one of its names.
     """
 
     model_config = ConfigDict(frozen=True)

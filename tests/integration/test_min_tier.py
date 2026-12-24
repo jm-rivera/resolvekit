@@ -59,13 +59,16 @@ def test_codes_names_and_aliases_meet_every_tier(resolver, text, tier):
 
 
 @pytest.mark.parametrize("tier", ["exact", "acronym", "fts"])
-def test_spelling_correction_is_below_every_tier(resolver, tier):
-    default = resolver.resolve(TYPO, as_result=True)
-    assert default.entity_id == "country/FRA"
+@pytest.mark.parametrize(
+    ("text", "expected"), [(TYPO, "country/FRA"), ("Turkiye", "country/TUR")]
+)
+def test_spelling_correction_is_below_every_tier(resolver, tier, text, expected):
+    default = resolver.resolve(text, as_result=True)
+    assert default.entity_id == expected
     assert default.match_tier is MatchTier.EXACT_NAME
     assert default.is_spelling_correction
 
-    result = resolver.resolve(TYPO, as_result=True, min_tier=tier)
+    result = resolver.resolve(text, as_result=True, min_tier=tier)
     assert result.status is ResolutionStatus.NO_MATCH
     assert result.reasons == (ReasonCode.BELOW_MIN_TIER,)
     assert (result.entity_id, result.entity, result.confidence) == (None, None, None)

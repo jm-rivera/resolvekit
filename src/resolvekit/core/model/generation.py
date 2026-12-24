@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from resolvekit.core.model.query import _SpanContext
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
@@ -78,6 +80,12 @@ class GenerationContext:
         if len(distinct) > self.budget:
             self.mark_incomplete()
         return distinct[: self.budget]
+
+    @property
+    def _detected_names(self) -> tuple[str, ...]:
+        """Stored names that parse() found in the text without their accents."""
+        context = self.context
+        return context.detected_names if isinstance(context, _SpanContext) else ()
 
     @property
     def text_norm(self) -> str:

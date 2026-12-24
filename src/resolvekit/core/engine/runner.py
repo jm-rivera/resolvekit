@@ -32,6 +32,7 @@ from resolvekit.core.engine.interfaces import (
 )
 from resolvekit.core.engine.tier_utils import (
     DEFAULT_BUDGET,
+    EXACT_TIERS,
     build_candidate_summary,
     derive_candidate_match_tier,
     is_literal_exact,
@@ -59,7 +60,7 @@ from resolvekit.core.model import (
     ResolutionResult,
     ResolutionStatus,
 )
-from resolvekit.core.model.query import NormalizedText
+from resolvekit.core.model.query import NormalizedText, _SpanContext
 from resolvekit.core.store import EntityStore
 from resolvekit.core.store.store_view import StoreView
 from resolvekit.core.util.normalization import fold_for_match
@@ -74,6 +75,9 @@ def _has_type(entity_type: str, prefixes: frozenset[str] | None) -> bool:
         for prefix in prefixes
     )
 
+
+# Tiers of the sources that look up the text as typed.
+_LITERAL_TIERS = EXACT_TIERS | {MatchTier.ACRONYM}
 
 # Bound the number of per-runner fuzzy pools retained across filters and modes.
 _SUGGEST_NAMES_CACHE_MAX = 8
@@ -161,14 +165,17 @@ class PipelineRunner:
     def warm(self) -> None:
         """Eagerly build all lazily-constructed source indexes.
 
-        Calls ``warm()`` on every candidate source. A source that raises during
+        Calls ``_warm_from()`` on every candidate source. A source that raises during
         warm-up is silently skipped (debug-logged); it degrades to its normal
         lazy-build path. Safe to call concurrently — per-source build locks
         make the operation idempotent.
         """
         for source in self._sources:
             try:
-                source.warm()
+                if self._store is None:
+                    source.warm()
+                else:
+                    source._warm_from(self._store)
             except Exception:
                 logger.debug(
                     "warm() failed for source %r; source will build lazily",
@@ -850,7 +857,7 @@ class PipelineRunner:
                 candidates=final_candidates,
             )
 
-        sources = self._sources
+        sources = self._sources_for(context)
         budget = self._budget
         config = self._config
         constraints = self._constraints
@@ -1022,6 +1029,28 @@ class PipelineRunner:
             return failed
         finally:
             retrieval_failures.reset(token)
+
+    def _sources_for(self, context: ResolutionContext) -> list[CandidateSource]:
+        """Return the sources to run, in order.
+
+        An unaccented mention already has its owners, which one source links.
+        Another entity's code, name or acronym that equals the text as typed is
+        then no rival, so the other literal sources are left out. Text search
+        still runs, since it can show that a generic name is ambiguous. A pack
+        without a linking source resolves the text as typed.
+        """
+        if (
+            isinstance(context, _SpanContext)
+            and context.detected_names
+            and any(source._links_detected_names for source in self._sources)
+        ):
+            return [
+                source
+                for source in self._sources
+                if source._links_detected_names
+                or _stages.declared_tier(source) not in _LITERAL_TIERS
+            ]
+        return self._sources
 
     def _finalize_result(
         self,

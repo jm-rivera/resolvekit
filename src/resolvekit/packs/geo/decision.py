@@ -15,6 +15,7 @@ from resolvekit.core.model import (
     ResolutionStatus,
 )
 from resolvekit.packs.geo.extractor import GEO_HIERARCHY_RANK
+from resolvekit.packs.geo.sources.folded_name import FOLDED_NAME_SOURCE
 
 
 def _canonical_hit(c: Candidate) -> bool:
@@ -104,26 +105,25 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
         candidates: list[Candidate],
         trace: TraceSink,
     ) -> ResolutionResult:
-        """Return AMBIGUOUS for an exact local name collision, else decide as usual.
+        """Return AMBIGUOUS for a name collision, else decide as usual.
 
-        A collision is a shared exact admin5 name, a scoped canonical name
+        A place whose name equals the query without its accents collides with a
+        country whose name is one typing error away. Either may be meant.
+
+        A local collision is a shared exact admin5 name, a scoped canonical name
         shared by an equal-rank rival, or an unrated alias that would displace
         a canonical name (see ``_local_name_collision``). The candidates are
         listed with canonical-name hits first.
         """
+        if len(candidates) > 1 and self._accent_or_typo(candidates):
+            return self._ambiguous(candidates, trace)
         if len(candidates) > 1 and self._local_name_collision(candidates, context):
             ranked = sorted(
                 candidates,
                 key=lambda c: (_canonical_hit(c), c.scores.calibrated_score),
                 reverse=True,
             )
-            result = ResolutionResult(
-                status=ResolutionStatus.AMBIGUOUS,
-                candidates=self._make_summaries(ranked),
-                reasons=(ReasonCode.AMBIGUOUS_LOW_GAP,),
-            )
-            emit_decision(trace, result.status)
-            return result
+            return self._ambiguous(ranked, trace)
         return super().decide(query, context, candidates, trace)
 
     @override
@@ -132,6 +132,26 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
         if self._all_city_admin(candidates):
             return self._city_admin_min_gap
         return super()._effective_gap(query, candidates)
+
+    def _ambiguous(self, ranked: list[Candidate], trace: TraceSink) -> ResolutionResult:
+        result = ResolutionResult(
+            status=ResolutionStatus.AMBIGUOUS,
+            candidates=self._make_summaries(ranked),
+            reasons=(ReasonCode.AMBIGUOUS_LOW_GAP,),
+        )
+        emit_decision(trace, result.status)
+        return result
+
+    def _accent_or_typo(self, candidates: list[Candidate]) -> bool:
+        likely = [
+            c
+            for c in candidates
+            if c.scores.calibrated_score >= self._confidence_threshold
+        ]
+        unaccented = [
+            any(e.source_name == FOLDED_NAME_SOURCE for e in c.sources) for c in likely
+        ]
+        return any(unaccented) and not all(unaccented)
 
     def _local_name_collision(
         self, candidates: list[Candidate], context: ResolutionContext

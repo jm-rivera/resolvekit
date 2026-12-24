@@ -26,6 +26,7 @@ from resolvekit.core.model import (
     MatchTier,
     ReasonCode,
 )
+from resolvekit.core.store import EntityStore
 
 _ROLES = {
     "exact_code": (MatchTier.EXACT_CODE, ReasonCode.EXACT_CODE_MATCH),
@@ -156,6 +157,9 @@ class CompleteExactSource(CandidateSource):
 
     def warm(self) -> None:
         self._source.warm()
+
+    def _warm_from(self, store: EntityStore) -> None:
+        self._source._warm_from(store)
 
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         probe = replace(ctx, budget=ctx.budget + 1, trace=_SOURCE_TRACE)

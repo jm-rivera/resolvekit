@@ -35,6 +35,7 @@ from resolvekit.packs.org.sources import (
     OrgAcronymSource,
     OrgExactCodeSource,
     OrgExactNameSource,
+    OrgFoldedNameSource,
     OrgFTSSource,
     OrgFuzzySource,
     OrgSymSpellSource,
@@ -81,6 +82,7 @@ class OrgPack:
             )
         use_fuzzy = plan is None or plan.includes(FuzzyMatching)
         if use_fuzzy:
+            self._sources.append(OrgFoldedNameSource())
             paths = symspell_dict_paths
             if paths is None:
                 paths = [symspell_dict_path] if symspell_dict_path else []

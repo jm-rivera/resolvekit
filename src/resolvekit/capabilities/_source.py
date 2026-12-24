@@ -23,6 +23,7 @@ CUSTOM_BUILTIN_IDS = frozenset(
     {
         "custom_exact_code",
         "custom_exact_name",
+        "custom_folded_exact_name",
         "custom_fts",
         "custom_fuzzy_retrieval",
         "custom_fuzzy",
