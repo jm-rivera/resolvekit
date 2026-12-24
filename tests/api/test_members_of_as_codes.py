@@ -102,6 +102,9 @@ class _StubBackend:
                 return entity
         return None
 
+    def store_for_domain(self, domain: str) -> _StubStore:
+        return self._stores[domain]
+
     def lookup_code(
         self,
         system: str,

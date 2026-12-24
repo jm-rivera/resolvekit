@@ -242,3 +242,24 @@ def test_augment_france_alias_preserves_eu_membership(geo_resolver) -> None:
 
 def test_membership_coerces_numeric_codes_like_scalar_lookup(geo_resolver):
     assert geo_resolver.is_member(840, "European Union") is False
+
+
+@pytest.mark.integration
+def test_members_of_and_is_member_accept_every_group_id(geo_resolver) -> None:  # type: ignore[no-untyped-def]
+    """A group's entity ID returns what its name returns."""
+    groups = {
+        geo_resolver.resolve_id(name): name for name in geo_resolver.known_groups()
+    }
+    assert "groups/NATO" in groups
+
+    for group_id, name in groups.items():
+        members = geo_resolver.members_of(name)
+        assert geo_resolver.members_of(group_id) == members, group_id
+        if members:
+            assert geo_resolver.is_member(members[0], group_id), group_id
+
+
+@pytest.mark.integration
+def test_members_of_unknown_id_raises_group_not_found(geo_resolver) -> None:  # type: ignore[no-untyped-def]
+    with pytest.raises(GroupNotFoundError):
+        geo_resolver.members_of("groups/NoSuchGroup")
