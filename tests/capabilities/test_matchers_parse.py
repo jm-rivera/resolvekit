@@ -36,6 +36,7 @@ TEXTS = [
     "In São Tomé, Côte d'Ivoire and Cyprus met the World Bank and MIN.",
     "Ministry of Foreign Affairs of Congo; Africa, IFAD, FK and AG found us.",
     "Trade between Bangladseh and Kenya, FK included.",
+    "Federation de Russie, Turkiye and Reunion",
     "nothing to see here",
     "",
 ]
@@ -410,6 +411,7 @@ def test_a_matcher_in_one_domain_answers_only_there(base):
 # ---------------------------------------------------------------------------
 
 BANGLADESH = "country/BGD"
+RUSSIA = "country/RUS"
 MISSPELT = "Trade with Bangladseh today"
 
 
@@ -436,6 +438,30 @@ def test_a_matcher_confirms_or_blocks_a_correction(base, make, answer):
 def test_a_correction_that_nobody_answers_stands(base):
     parsed = parse(base, MISSPELT, exact(), inexact(), correct_spelling=True)
     assert links(parsed) == {"Bangladseh": BANGLADESH}
+
+
+@pytest.mark.parametrize("answer", [RUSSIA, KENYA, WORLD_BANK])
+def test_a_matcher_confirms_or_blocks_an_unaccented_name(base, answer):
+    texts = ["Federation de Russie", "with Federation de Russie today"]
+    matcher = exact({texts[0]: [Match(id=answer)]})
+    with base.variant(capabilities=[*base.capabilities, matcher]) as resolver:
+        parsed = resolver.parse_bulk(values=texts, domain="geo")
+    assert matcher.function.calls == [["Russie"], [texts[0]]]
+    # The stored name inside the longer one stands when that one is blocked.
+    surface = texts[0] if answer == RUSSIA else "Russie"
+    assert [(m.surface, m.entity_id) for m in parsed] == [(surface, RUSSIA)] * 2
+    assert all(m.is_spelling_correction == (answer == RUSSIA) for m in parsed)
+    assert bool(dropped(parsed, texts[0])) == (answer != RUSSIA)
+
+
+@pytest.mark.parametrize("answer", [RUSSIA, KENYA])
+def test_a_suggestion_can_contest_an_unaccented_name(base, answer):
+    matcher = inexact({"Federation de Russie": suggest(answer)})
+    [mention] = parse(base, "Federation de Russie", matcher, domain="geo")
+    assert matcher.function.asked == ["Federation de Russie"]
+    assert mention.status is (RESOLVED if answer == RUSSIA else AMBIGUOUS)
+    assert mention.is_spelling_correction
+    assert RUSSIA in {c.entity_id for c in mention.resolution.candidates}
 
 
 # ---------------------------------------------------------------------------
