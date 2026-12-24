@@ -12,19 +12,24 @@ person to check. ``--list`` leaves the comparison out.
 The exit code is 1 when a list was not refreshed or is due for a check, and when a
 list kept by hand differs or could not be compared.
 
-A list that would lose a group, more than a tenth of a group's members on any date
-from today on, or part of its history, or go back to an older edition, is refused
-unless ``--allow-losses`` is given. An edition that is not in force yet is refused
-until it is.
+A list is refused unless ``--allow-losses`` is given, if it would lose a group, more
+than a tenth of a group's members on any date, or part of its history, or go back to
+an older edition. In a list that puts each country in one group, a country that is no
+longer in any group is a loss. An edition that is not in force yet is refused until it
+is.
 
 Run via::
 
     uv run python -m scripts.data_maintenance.refresh_groups
     uv run python -m scripts.data_maintenance.refresh_groups --list UN.LDC
     uv run python -m scripts.data_maintenance.refresh_groups --check
+    uv run python -m scripts.data_maintenance.refresh_groups --checked ASEAN
 
 ``--check`` reads no network. It prints the lists whose ``check_after`` has come and
 exits with 1 if there are any. If there are none, it prints the next date.
+
+``--checked`` records that a person compared a list kept by hand with its publisher
+today and found no change. The next check is then due in a year.
 """
 
 from __future__ import annotations
@@ -32,7 +37,7 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Collection, Mapping, Sequence
-from datetime import date
+from datetime import date, timedelta
 from functools import cache
 from pathlib import Path
 
@@ -50,6 +55,7 @@ from resolvekit.builder.group_snapshots import (
     render_page,
     write_list,
 )
+from scripts.build import compile_groups
 from scripts.data_maintenance.refresh_groups.hand_kept import (
     Comparison,
     compare_hand_kept,
@@ -183,11 +189,27 @@ def _print_check(lists: Sequence[ListSnapshot], *, today: date) -> int:
         return 1
     dates = [one.check_after for one in lists if one.check_after]
     following = min(dates)
-    count = dates.count(following)
-    print(
-        f"No list is due. Next: {following}, {count} {'list' if count == 1 else 'lists'}"
-    )
+    first = ", ".join(one.id for one in lists if one.check_after == following)
+    print(f"No list is due. Next: {following}, {first}")
     return 0
+
+
+def mark_checked(
+    list_ids: Collection[str],
+    *,
+    today: date,
+    directory: Path = SNAPSHOTS_DIR,
+    catalogue: Path = CATALOGUE_PATH,
+    page: Path = PAGE_PATH,
+) -> int:
+    """Record that a person read the sources of lists today and found no change."""
+    following = today + timedelta(days=365)
+    for snapshot in load_lists(directory):
+        if snapshot.id in list_ids:
+            dates = {"read": today, "check_after": following}
+            write_list(snapshot.model_copy(update=dates), directory)
+            print(f"{snapshot.id}: next check on {following}")
+    return compile_groups.main([], directory=directory, catalogue=catalogue, page=page)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -214,8 +236,21 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="print the lists that are due for a check, without reading the network",
     )
+    parser.add_argument(
+        "--checked",
+        action="append",
+        metavar="ID",
+        default=[],
+        help="record that a list kept by hand has not changed, may be repeated",
+    )
     args = parser.parse_args(argv)
     today = date.today()
+
+    if args.checked:
+        by_hand = {one.id for one in load_lists()} - set(known)
+        if unknown := set(args.checked) - by_hand:
+            parser.error(f"no list kept by hand: {', '.join(sorted(unknown))}")
+        return mark_checked(args.checked, today=today)
 
     if args.check:
         return _print_check(load_lists(), today=today)

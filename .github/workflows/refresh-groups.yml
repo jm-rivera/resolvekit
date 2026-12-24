@@ -102,7 +102,15 @@ jobs:
       - name: Compile the merged lists
         if: env.PR != ''
         run: |
-          uv run python -m scripts.build.compile_groups
+          if ! uv run python -m scripts.build.compile_groups 2> "$RUNNER_TEMP/compile.txt"; then
+            cat "$RUNNER_TEMP/compile.txt" >&2
+            {
+              echo "Pull request #$PR does not compile with \`main\`, and nothing was refreshed. Correct the list on \`$BRANCH\`:"
+              echo
+              tail -n 20 "$RUNNER_TEMP/compile.txt" | sed 's/^/    /'
+            } >> "$RUNNER_TEMP/reasons.md"
+            exit 1
+          fi
           git add -- "$LIST_FILES" "$CATALOGUE" "$PAGE"
           if git rev-parse --verify --quiet MERGE_HEAD || ! git diff --cached --quiet; then
             git commit -m "chore(data): merge main and compile the country groups"
@@ -161,23 +169,30 @@ jobs:
           CHANGED: ${{ steps.refresh.outputs.changed }}
           CHECKS_FAILED: ${{ steps.checks.outputs.failed }}
         run: |
-          if [ "$(git rev-parse HEAD)" = "$START" ]; then
-            exit 0
+          moved=false
+          if [ "$(git rev-parse HEAD)" != "$START" ]; then
+            moved=true
+            gh auth setup-git
+            git push origin "$BRANCH"
           fi
-          gh auth setup-git
-          git push origin "$BRANCH"
           {
             cat "$RUNNER_TEMP/checks.md"
             echo "Written by [this run]($RUN_URL). Later runs add commits to this branch. Other workflows do not start for these commits; close and reopen the pull request to run them."
             echo
+            echo "A refresh replaces the members of the lists that it reads from a source, so it undoes an edit to them on this branch. Correct those in \`scripts/data_maintenance/refresh_groups/\`."
+            echo
             cat "$RUNNER_TEMP/short.md"
           } > "$RUNNER_TEMP/body.md"
           if [ -z "$PR" ]; then
-            gh pr create --head "$BRANCH" --base main \
-              --title "feat(data): refresh country groups" \
-              --body-file "$RUNNER_TEMP/body.md"
+            if [ "$moved" = true ]; then
+              gh pr create --head "$BRANCH" --base main \
+                --title "feat(data): refresh country groups" \
+                --body-file "$RUNNER_TEMP/body.md"
+            fi
           elif [ "$CHANGED" = true ] || [ "$CHECKS_FAILED" = true ]; then
             gh pr comment "$PR" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr comment "$PR" --body "Still open, so \`main\` does not have these changes. [This run]($RUN_URL) found nothing new."
           fi
 
       - name: Open, update or close the issue

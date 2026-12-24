@@ -20,6 +20,8 @@ from resolvekit.builder.group_snapshots import (
     MemberSnapshot,
     dump_list,
     load_list,
+    load_lists,
+    overdue_lists,
     write_list,
 )
 from scripts.data_maintenance.refresh_groups import (
@@ -793,6 +795,31 @@ _TEN = ["FRA", "DEU", "ITA", "ESP", "PRT", "GRC", "IRL", "NLD", "BEL", "LUX"]
             False,
             id="a-tenth-later",
         ),
+        pytest.param(
+            _snapshot([(one, date(2025, 4, 1)) for one in _TEN]),
+            _read_again(
+                [
+                    *((one, date(2025, 4, 1), date(2025, 5, 1)) for one in _TEN[:2]),
+                    *((one, date(2025, 6, 1)) for one in _TEN[:2]),
+                    *((one, date(2025, 4, 1)) for one in _TEN[2:]),
+                ],
+                history_from=date(2025, 3, 1),
+            ),
+            True,
+            id="members-missing-for-a-month",
+        ),
+        pytest.param(
+            _snapshot(_TEN, partition=True),
+            _read_again(_TEN[1:], partition=True),
+            True,
+            id="in-no-group-any-more",
+        ),
+        pytest.param(
+            _snapshot(_TEN, ["AUT"], partition=True),
+            _read_again(_TEN[1:], ["AUT", _TEN[0]], partition=True),
+            False,
+            id="in-another-group",
+        ),
     ],
 )
 def test_guard_refuses_lost_groups_members_history_and_older_editions(
@@ -934,7 +961,22 @@ def test_check_fails_when_a_list_is_due(monkeypatch, capsys):
     current = _snapshot(check_after=date(9999, 1, 1))
     monkeypatch.setattr(command, "load_lists", lambda: (current,))
     assert command.main(["--check"]) == 0
-    assert "9999-01-01, 1 list" in capsys.readouterr().out
+    assert "9999-01-01, UN.Test" in capsys.readouterr().out
+
+
+def test_a_check_by_a_person_moves_the_next_one(workspace, capsys):
+    folder = workspace["directory"]
+    write_list(_snapshot(), folder)
+    other = GroupSnapshot(id="groups/UN.Other", name="Other", members=(_line("FRA"),))
+    write_list(_snapshot(id="UN.Other", name="Other", groups=(other,)), folder)
+    assert command.mark_checked(["UN.Test"], today=TODAY, **workspace) == 0
+    lists = {snapshot.id: snapshot for snapshot in load_lists(folder)}
+    assert lists["UN.Test"].read == TODAY
+    assert not overdue_lists([lists["UN.Test"]], today=TODAY)
+    assert lists["UN.Other"].read == date(2025, 3, 1)
+    # The refresh reads this list itself.
+    with pytest.raises(SystemExit):
+        command.main(["--checked", "UN.LDC"])
 
 
 def test_run_fails_when_a_list_is_due(monkeypatch, capsys):

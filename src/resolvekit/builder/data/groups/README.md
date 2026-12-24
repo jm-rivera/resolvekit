@@ -2,7 +2,21 @@
 
 Each file holds one published list and is named after its `id`. `publishers.yaml` holds the names of the publishers. The compiler turns the files into `_data/groups/groups.json` and `docs/reference/country-groups.md`.
 
-A refresh reads the lists in `scripts/data_maintenance/refresh_groups/sources.py` from their publishers. The other lists are kept by hand. After an edit, run:
+A refresh reads the lists in `scripts/data_maintenance/refresh_groups/sources.py` from their publishers, compares most of the others with Wikidata or an official file, and prints what changed and what needs a person:
+
+```bash
+uv run python -m scripts.data_maintenance.refresh_groups
+```
+
+- `--check` prints the lists that are due for a check, without reading the network.
+- `--list ID` reads one list.
+- `--allow-losses` accepts a list that loses groups, members or history. Use it with `--list`, after checking that the publisher made the change.
+
+A refresh replaces the members of the lists that it reads. If such a list is wrong, correct its parser.
+
+`.github/workflows/refresh-groups.yml` runs the refresh once a month. It puts changes in a pull request, and opens the issue "Country groups need attention" for everything that needs a person. Review the pull request against the summary in it, and merge it.
+
+The other lists are kept by hand. After an edit, run:
 
 ```bash
 uv run python -m scripts.build.compile_groups
@@ -44,7 +58,13 @@ A member is `{iso3: KEN}`, or `{entity: EuropeanUnion}` for a record without an 
 
 ## A check that finds no change
 
-Set `read` to today, move `check_after`, and compile. For a list that the refresh reads, run the refresh. If the list is still due, the publisher is late or its new edition has a new address.
+For a list kept by hand, record the check. This sets `read` to today and `check_after` to a year from now:
+
+```bash
+uv run python -m scripts.data_maintenance.refresh_groups --checked ASEAN
+```
+
+For a list that the refresh reads, run the refresh. If the list is still due, the publisher is late or its new edition has a new address.
 
 ## A new list
 

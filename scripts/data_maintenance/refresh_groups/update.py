@@ -56,17 +56,15 @@ def _ever_held(group: GroupSnapshot) -> dict[str, MemberSnapshot]:
     return {member.key: member for member in group.members}
 
 
-def _later_changes(groups: Iterable[GroupSnapshot], today: date) -> list[date]:
-    """Return the dates after today on which a member of the groups joins or leaves."""
-    return sorted(
-        {
-            day
-            for group in groups
-            for member in group.members
-            for day in (member.valid_from, member.valid_until)
-            if day and day > today
-        }
-    )
+def _changes(groups: Iterable[GroupSnapshot]) -> set[date]:
+    """Return the dates on which a member of the groups joins or leaves."""
+    return {
+        day
+        for group in groups
+        for member in group.members
+        for day in (member.valid_from, member.valid_until)
+        if day
+    }
 
 
 def match_groups(
@@ -85,7 +83,9 @@ def losses(old: ListSnapshot, new: ListSnapshot, *, today: date) -> list[str]:
     """Return the reasons not to replace *old* with *new* without a person's approval.
 
     Members are compared today and on each later date on which either list changes.
+    If the source gives dates, they are compared on the earlier ones as well.
     """
+    dated = _has_dates(new)
     reasons = []
     if _is_older(new, old):
         reasons.append(f"edition {new.edition} is older than {old.edition}")
@@ -96,11 +96,13 @@ def losses(old: ListSnapshot, new: ListSnapshot, *, today: date) -> list[str]:
             if held_on(group, today) or _has_dates(new):
                 reasons.append(f"the group {group.name} is gone")
             continue
+        changes = _changes((group, successor))
         views = [
             (f" on {day}", held_on(group, day), held_on(successor, day))
-            for day in (today, *_later_changes((group, successor), today))
+            for day in (today, *sorted(changes, reverse=True))
+            if dated or day >= today
         ]
-        if _has_dates(new):
+        if dated:
             # The history is replaced too, so its former members count as well.
             views.append((" in its history", _ever_held(group), _ever_held(successor)))
         for when, before, after in views:
@@ -111,7 +113,19 @@ def losses(old: ListSnapshot, new: ListSnapshot, *, today: date) -> list[str]:
                     + ", ".join(sorted(lost))
                 )
                 break
+    if old.partition:
+        gone = _placed(old, today).keys() - _placed(new, today).keys()
+        if gone:
+            reasons.append(f"in no group any more: {', '.join(sorted(gone))}")
     return reasons
+
+
+def _placed(snapshot: ListSnapshot, day: date) -> dict[str, MemberSnapshot]:
+    return {
+        key: member
+        for group in snapshot.groups
+        for key, member in held_on(group, day).items()
+    }
 
 
 def _merge(old: ListSnapshot, new: ListSnapshot, *, today: date) -> ListSnapshot:

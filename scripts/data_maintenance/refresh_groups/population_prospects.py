@@ -23,7 +23,7 @@ from scripts.data_maintenance.refresh_groups.source import (
     read_sheet,
 )
 
-# A new edition has a new address. These three lines change together.
+# A new edition has a new address. These four lines change together.
 WORKBOOK = "https://population.un.org/wpp/assets/Excel%20Files/4_Metadata/WPP2024_F01_LOCATIONS.xlsx"
 _EDITION = "World Population Prospects 2024"
 _PUBLISHED = date(2024, 7, 11)

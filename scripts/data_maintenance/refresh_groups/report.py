@@ -37,7 +37,7 @@ def summarize(outcome: Outcome, packs: Packs, *, today: date) -> str:
     lines = [
         "# Group lists",
         "",
-        f"Read {outcome.checked} lists. {len(outcome.changes)} changed.",
+        f"Lists read: {outcome.checked}. Changed: {len(outcome.changes)}.",
     ]
     if outcome.failures:
         lines += ["", "## Not refreshed", ""]
