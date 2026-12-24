@@ -66,7 +66,7 @@ def parse_observation(
         confidence_threshold=case.confidence_threshold,
         include_nil=True,
         timeout=case.timeout,
-        matcher_call=asked.call,
+        matcher_call=asked.call(case),
     )
     over_budget = _over_budget(started, case.timeout, parsed._pack_failures)
     spans = []

@@ -34,6 +34,7 @@ from resolvekit.core.explain import NullTraceSink, TraceSink
 from resolvekit.core.explain.events import EventType, TraceEvent
 from resolvekit.core.explain.helpers import emit_pipeline_error, trace_enabled
 from resolvekit.core.linking import BaseNormalizer, Normalizer
+from resolvekit.core.linking.exact_code import check_deadline
 from resolvekit.core.model import (
     Candidate,
     CandidateSummary,
@@ -728,13 +729,22 @@ class MultiPackRunner:
             any(stored.hidden_code for stored in found),
         )
 
-    def find_id(self, entity_id: str, packs: frozenset[str]) -> list[tuple[str, str]]:
-        """Return each of *packs* that holds the entity, paired with its ID."""
-        return [
-            (pack_id, entity_id)
-            for pack_id, store in self._stores.items()
-            if pack_id in packs and store.get_entity(entity_id) is not None
-        ]
+    def find_id(
+        self, entity_id: str, packs: frozenset[str], *, deadline: float | None = None
+    ) -> list[tuple[str, str]]:
+        """Return each of *packs* that holds the entity, paired with its ID.
+
+        Raises:
+            TimeoutError: If a lookup has to start after *deadline*.
+        """
+        found = []
+        for pack_id, store in self._stores.items():
+            if pack_id not in packs:
+                continue
+            check_deadline(deadline)
+            if store.get_entity(entity_id) is not None:
+                found.append((pack_id, entity_id))
+        return found
 
     def find_name(
         self,
@@ -743,6 +753,7 @@ class MultiPackRunner:
         packs: frozenset[str],
         *,
         break_tie: Callable[[ResolutionResult], ResolutionResult],
+        deadline: float | None = None,
     ) -> list[tuple[str, str]]:
         """Return the entities that *query* names, by the built-in name rules.
 
@@ -752,6 +763,7 @@ class MultiPackRunner:
 
         Raises:
             RuntimeError: If a pack fails.
+            TimeoutError: If *deadline* passes.
         """
         ruled = frozenset(p for p in packs if self._runners[p]._finds_names)
         found: list[tuple[str, str]] = []
@@ -760,13 +772,19 @@ class MultiPackRunner:
                 key = self._query_for_pack(pack_id, query).normalized.normalized
             except NormalizationError:
                 continue
+            check_deadline(deadline)
             owners = self._stores[pack_id].lookup_name_exact(key)
             found += [(pack_id, entity_id) for entity_id in owners]
         if not ruled:
             return found
         result = self._run(
-            query, context, trace_sink=NullTraceSink(), _names_in=ruled
+            query,
+            context,
+            trace_sink=NullTraceSink(),
+            deadline=deadline,
+            _names_in=ruled,
         ).result
+        check_deadline(deadline)
         if result.status is ResolutionStatus.ERROR or result._pack_failures:
             raise RuntimeError("A domain failed to look up a name from a matcher")
         result = break_tie(result)
@@ -783,8 +801,14 @@ class MultiPackRunner:
         query: Query,
         context: ResolutionContext,
         found: Iterable[tuple[str, str]],
+        *,
+        deadline: float | None = None,
     ) -> list[tuple[str, str]]:
-        """Keep the entities that pass the row's hard filters, one pack for each."""
+        """Keep the entities that pass the row's hard filters, one pack for each.
+
+        Raises:
+            TimeoutError: If a filter has to start after *deadline*.
+        """
         by_pack: dict[str, list[str]] = {}
         for pack_id, entity_id in found:
             by_pack.setdefault(pack_id, []).append(entity_id)
@@ -795,7 +819,7 @@ class MultiPackRunner:
             except NormalizationError:
                 pack_query = query
             for entity_id in self._runners[pack_id]._retain(
-                pack_query, context, entity_ids
+                pack_query, context, entity_ids, deadline=deadline
             ):
                 kept.setdefault(entity_id, pack_id)
         return [(pack_id, entity_id) for entity_id, pack_id in kept.items()]

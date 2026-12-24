@@ -62,7 +62,8 @@ def _observe(resolver: Resolver, case: Case, asked: AskedMatchers) -> Observatio
             include_entity=projection,
             timeout=case.timeout,
             on_context=effective_context.append,
-            matcher_answers=asked.answers.get(case.id),
+            matcher_answers=asked.unreadable.get(case.id),
+            matcher_call=asked.call(case),
             **resolver._match_rules(case.min_tier, case.prefer_types),
         )
     except TypeError:

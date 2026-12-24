@@ -2041,6 +2041,7 @@ class Resolver:
         trace_sink: TraceSink | None = None,
         policy: MatchPolicy | None = None,
         matcher_answers: "RowAnswers | None" = None,
+        matcher_call: "MatcherCall | None" = None,
     ) -> ResolutionResult:
         with Operation(self):
             domains = self._validate_lookup_options(domain, from_system)
@@ -2096,6 +2097,8 @@ class Resolver:
                 options["policy"] = policy
             if matcher_answers is not None:
                 options["matcher_answers"] = matcher_answers
+            if matcher_call is not None:
+                options["matcher_call"] = matcher_call
             return self._resolve_inner(
                 value,
                 normalized_domain=domains,
@@ -2123,6 +2126,7 @@ class Resolver:
         policy: MatchPolicy | None = None,
         use_matchers: bool = True,
         matcher_answers: "RowAnswers | None" = None,
+        matcher_call: "MatcherCall | None" = None,
         built: ResolutionResult | None = None,
     ) -> ResolutionResult:
         """Execute one validated row and bind provenance to the returned decision."""
@@ -2175,6 +2179,7 @@ class Resolver:
             id_only=id_only,
             use_matchers=use_matchers,
             matcher_answers=matcher_answers,
+            matcher_call=matcher_call,
             built=built,
             policy=policy,
         )

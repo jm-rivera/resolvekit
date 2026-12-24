@@ -421,9 +421,18 @@ class PipelineRunner:
         )
 
     def _retain(
-        self, query: Query, context: ResolutionContext, entity_ids: list[str]
+        self,
+        query: Query,
+        context: ResolutionContext,
+        entity_ids: list[str],
+        *,
+        deadline: float | None,
     ) -> list[str]:
-        """Keep the IDs that every hard filter accepts for the row's text."""
+        """Keep the IDs that every hard filter accepts for the row's text.
+
+        Raises:
+            TimeoutError: If *deadline* passes before every filter has run.
+        """
         filters = self._hard_filters(context)
         if not entity_ids or not filters:
             return entity_ids
@@ -444,7 +453,10 @@ class PipelineRunner:
             NullTraceSink(),
             constraints=filters,
             store=self._require_store(),
+            deadline=deadline,
         )
+        # A filter that the deadline skipped would let excluded entities through.
+        check_deadline(deadline)
         return [candidate.entity_id for candidate in kept]
 
     def _require_store(self) -> EntityStore:

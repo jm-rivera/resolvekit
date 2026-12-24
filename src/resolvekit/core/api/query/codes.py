@@ -81,11 +81,11 @@ class CodeLookup:
             system, value, context, domains=domains, deadline=deadline
         )
         if len(matches) > 1:
-            entities = {
-                entity_id: entity
-                for pack_id, entity_id in matches
-                if (entity := self.get_entity(pack_id, entity_id)) is not None
-            }
+            entities = {}
+            for pack_id, entity_id in matches:
+                check_deadline(deadline)
+                if (entity := self.get_entity(pack_id, entity_id)) is not None:
+                    entities[entity_id] = entity
             kept = set(drop_shared_codes(system, (eid for _, eid in matches), entities))
             matches = [match for match in matches if match[1] in kept]
         return matches, filtered

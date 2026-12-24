@@ -97,10 +97,14 @@ class QueryPreparer:
         text: str,
         context: ResolutionContext | None,
         domains: frozenset[str] | None,
+        *,
+        cut: bool = True,
     ) -> tuple[Query, ResolutionContext]:
         """Validate and prepare query for resolution.
 
         Performs routing validation, query-length truncation, and normalization.
+        The length limit applies to what a user typed. Without *cut*, the text is
+        used in full, as a stored name must be.
 
         Raises:
             ValueError: When domains are specified with AUTO routing mode.
@@ -108,7 +112,8 @@ class QueryPreparer:
         """
         self.validate_domains(domains)
         effective_context = self.effective_context(context)
-        text = text[: self._max_query_length]
+        if cut:
+            text = text[: self._max_query_length]
         normalized = self.normalize(text)
         if normalized.original != text:
             normalized = normalized.model_copy(update={"original": text})

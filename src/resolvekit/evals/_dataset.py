@@ -158,8 +158,9 @@ class Dataset:
     def evaluate(self, resolver: Resolver | _Snapshot) -> Report:
         """Borrow a resolver or open and close a retained snapshot.
 
-        Custom matchers are asked about all lookup and parse cases first, in
-        batches. A case's ``timeout`` does not include that time.
+        Custom matchers are asked about the lookup and parse cases without a
+        ``timeout`` first, in batches. A case with a ``timeout`` asks on its own,
+        and its budget includes the time of the functions.
         ``Report.matchers`` has the calls and the time of each matcher.
         """
         return self._report(resolver, SharedReplies())
@@ -221,8 +222,9 @@ class Dataset:
     ) -> Comparison:
         """Evaluate both arms with identical cases and pair results by ID.
 
-        An answer of a custom matcher serves both arms when both resolvers hold
-        the same ``Matcher`` object. Texts whose call failed are asked again.
+        A reply of a custom matcher serves both arms when both resolvers hold the
+        same ``Matcher`` object and send it the same batch of texts. A batch whose
+        call failed is sent again, and so are the texts of a case with a timeout.
         """
         replies = SharedReplies()
         return Comparison.from_reports(

@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from resolvekit.core.api.cache import _QueryCache
     from resolvekit.core.api.query.codes import CodeLookup
     from resolvekit.core.api.query.match_policy import MatchPolicy
-    from resolvekit.core.api.query.matchers import MatcherStep
+    from resolvekit.core.api.query.matchers import MatcherCall, MatcherStep
     from resolvekit.core.api.query.prepare import QueryPreparer
     from resolvekit.core.engine.interfaces import ResolverBackend
     from resolvekit.core.explain import TraceSink
@@ -79,6 +79,7 @@ class ResolveFlow:
         id_only: bool = False,
         use_matchers: bool = True,
         matcher_answers: RowAnswers | None = None,
+        matcher_call: MatcherCall | None = None,
         built: ResolutionResult | None = None,
         policy: MatchPolicy | None = None,
     ) -> ResolutionResult:
@@ -86,8 +87,10 @@ class ResolveFlow:
 
         *matcher_answers* gives the answers of a batch, or replays earlier ones,
         instead of asking again. *built* is an earlier decision to combine them
-        with, instead of matching again. The caller applies *policy* to the
-        decision. Here it only says what to ask and how to read the answers.
+        with, instead of matching again. *matcher_call* holds earlier replies, so
+        that this row asks its questions without calling the functions again. The
+        caller applies *policy* to the decision. Here it only says what to ask and
+        how to read the answers.
         """
         if (
             matcher_answers is not None
@@ -131,6 +134,7 @@ class ResolveFlow:
                     on_detailed=on_detailed,
                     trace_sink=trace_sink,
                     answers=matcher_answers,
+                    call=matcher_call,
                     built=built,
                     suggestions=suggestions,
                     preferred=preferred,
@@ -149,6 +153,7 @@ class ResolveFlow:
             self._cache is not None
             and on_detailed is None
             and matcher_answers is None
+            and matcher_call is None
             and len(text) <= self._max_query_length
         ):
             return self._cache.get_or_call(
@@ -176,6 +181,7 @@ class ResolveFlow:
         on_detailed: Callable[[Query, PipelineResult], None] | None,
         trace_sink: TraceSink | None,
         answers: RowAnswers | None,
+        call: MatcherCall | None,
         built: ResolutionResult | None,
         suggestions: bool,
         preferred: frozenset[tuple[str | None, str]] | None,
@@ -195,7 +201,11 @@ class ResolveFlow:
         try:
             if answers is None:
                 (answers,) = matchers.ask(
-                    [row], suggestions=suggestions, deadline=deadline, trace=trace
+                    [row],
+                    suggestions=suggestions,
+                    deadline=deadline,
+                    trace=trace,
+                    call=call,
                 )
             if preferred is not None:
                 answers = replace(answers, preferred=preferred)
@@ -211,7 +221,9 @@ class ResolveFlow:
                         query, ctx, deadline=deadline, trace_sink=trace_sink
                     )
                     details.result = self._prefer_group(details.result)
-                details = matchers.settle(row, answers, details, trace=trace)
+                details = matchers.settle(
+                    row, answers, details, trace=trace, deadline=deadline
+                )
                 check_deadline(deadline)
                 if on_detailed is not None:
                     on_detailed(query, details)

@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 from resolvekit.capabilities import Match, Matcher
 from resolvekit.core.api.query.match_policy import MatchPolicy
 from resolvekit.core.engine.settle import (
+    GetEntity,
     MatcherEvidence,
     MatcherHit,
     StoredText,
@@ -24,7 +25,12 @@ from resolvekit.core.engine.settle import (
 from resolvekit.core.explain.events import EventType, TraceEvent
 from resolvekit.core.explain.helpers import emit_pipeline_error, trace_enabled
 from resolvekit.core.linking.exact_code import check_deadline
-from resolvekit.core.model import Query, ResolutionContext, ResolutionResult
+from resolvekit.core.model import (
+    EntityRecord,
+    Query,
+    ResolutionContext,
+    ResolutionResult,
+)
 from resolvekit.core.model.matcher_answers import Answer, RowAnswers
 from resolvekit.core.util.normalization import NormalizationError
 
@@ -58,6 +64,15 @@ class MatcherCall:
         self._exact = exact
         self._inexact = inexact
         self._replies: dict[str, dict[str, tuple[Match, ...] | None]] = {}
+
+    @property
+    def answered_by(self) -> tuple[str, ...]:
+        """The matchers that returned a match or failed, in the order of asking."""
+        return tuple(
+            name
+            for name, replies in self._replies.items()
+            if any(reply is None or reply for reply in replies.values())
+        )
 
     def ask(
         self,
@@ -242,17 +257,20 @@ class MatcherStep:
         built: PipelineResult,
         *,
         trace: TraceSink,
+        deadline: float | None = None,
     ) -> PipelineResult:
         """Combine the answers for one row with its merged built-in result.
 
         Raises:
+            TimeoutError: If a lookup has to start after *deadline*.
             UnknownCodeSystemError: If an answer uses a code system that no loaded
                 domain has.
         """
         if not answers.answers:
             return built
         query, context = row
-        prefer = partial(self._prefer, preferred=answers.preferred)
+        read = partial(self._get_entity, deadline=deadline)
+        prefer = partial(self._prefer, preferred=answers.preferred, get_entity=read)
         # A preference belongs to the built-in result. It must not settle a conflict
         # between that result and a matcher.
         built.result = prefer(built.result)
@@ -267,12 +285,19 @@ class MatcherStep:
         unknown = filtered = False
         for answer in answers.answers:
             found = self._find(
-                answer.match, wide & answer.domains, filters, prefer=prefer
+                answer.match,
+                wide & answer.domains,
+                filters,
+                prefer=prefer,
+                deadline=deadline,
             )
             located = [
                 _hit(answer, pack_id, entity_id)
                 for pack_id, entity_id in self._runner.retain_in_scope(
-                    query, context, [hit for hit in found if hit[0] in scope]
+                    query,
+                    context,
+                    [hit for hit in found if hit[0] in scope],
+                    deadline=deadline,
                 )
             ]
             if mention is not None:
@@ -280,7 +305,7 @@ class MatcherStep:
                 located += [
                     _hit(answer, pack_id, entity_id, outside=True)
                     for pack_id, entity_id in self._runner.retain_in_scope(
-                        query, filters, found
+                        query, filters, found, deadline=deadline
                     )
                     if entity_id not in inside
                 ]
@@ -290,7 +315,11 @@ class MatcherStep:
                 # An entity that the row's filters exclude is still known.
                 known = bool(found) or bool(
                     self._find(
-                        answer.match, answer.domains, ResolutionContext(), prefer=prefer
+                        answer.match,
+                        answer.domains,
+                        ResolutionContext(),
+                        prefer=prefer,
+                        deadline=deadline,
                     )
                 )
                 filtered |= known
@@ -299,14 +328,14 @@ class MatcherStep:
             built,
             MatcherEvidence(
                 exact=answers.exact,
-                stored=self._runner.stored_text(query, context)
+                stored=self._runner.stored_text(query, context, deadline=deadline)
                 if answers.exact
                 else StoredText(),
                 hits=tuple(hits),
                 unknown=unknown,
                 filtered=filtered,
             ),
-            get_entity=self._code_lookup.get_entity,
+            get_entity=read,
         )
         if trace_enabled(trace):
             trace.emit(_trace_event(answers, settled.result))
@@ -317,12 +346,17 @@ class MatcherStep:
         result: ResolutionResult,
         *,
         preferred: frozenset[tuple[str | None, str]],
+        get_entity: GetEntity,
     ) -> ResolutionResult:
         """Settle a tie between the owners of one name, as built-in matching does."""
         policy = MatchPolicy(weakest=None, preferred=preferred)
-        return policy.apply(
-            self._prefer_group(result), get_entity=self._code_lookup.get_entity
-        )
+        return policy.apply(self._prefer_group(result), get_entity=get_entity)
+
+    def _get_entity(
+        self, pack_id: str | None, entity_id: str, *, deadline: float | None
+    ) -> EntityRecord | None:
+        check_deadline(deadline)
+        return self._code_lookup.get_entity(pack_id, entity_id)
 
     def _find(
         self,
@@ -331,25 +365,31 @@ class MatcherStep:
         context: ResolutionContext,
         *,
         prefer: Callable[[ResolutionResult], ResolutionResult],
+        deadline: float | None,
     ) -> list[tuple[str, str]]:
         """Look one match up in *packs*, by the built-in exact rules."""
+        check_deadline(deadline)
         if match.code is not None:
             system, value = match.code
             self._code_lookup.validate_system(system)
             found, _ = self._code_lookup._matches(
-                system, value, context, domains=packs, deadline=None
+                system, value, context, domains=packs, deadline=deadline
             )
             return [(pack_id, eid) for pack_id, eid in found if pack_id is not None]
         if not packs:
             return []
         if match.id is not None:
-            return self._runner.find_id(match.id, packs)
+            return self._runner.find_id(match.id, packs, deadline=deadline)
         assert match.name is not None
         try:
-            query, _ = self._query_preparer.prepare_query(match.name, context, None)
+            query, _ = self._query_preparer.prepare_query(
+                match.name, context, None, cut=False
+            )
         except NormalizationError:
             return []
-        return self._runner.find_name(query, context, packs, break_tie=prefer)
+        return self._runner.find_name(
+            query, context, packs, break_tie=prefer, deadline=deadline
+        )
 
 
 def _hit(

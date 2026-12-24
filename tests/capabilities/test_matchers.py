@@ -132,6 +132,10 @@ def world(request):
 UNKNOWN = "zzqx unknown"
 
 
+# A name whose first 11 letters are a name too.
+LONG = "Long Prefix Shipping"
+
+
 def fixed(*matches: Match, calls: list[list[str]] | None = None) -> Callable:
     """A function that gives every text the same matches."""
 
@@ -504,6 +508,31 @@ def test_text_is_cut_before_it_is_sent():
     assert calls == [["x" * limit]]
 
 
+def test_a_name_from_a_matcher_is_not_cut():
+    # The first 11 letters of the longer name are the name of another entity.
+    rows = [
+        {"key": "short", "name": LONG[:11]},
+        {"key": "long", "name": LONG},
+    ]
+    matcher = Matcher(
+        "register",
+        lambda texts: {t: [Match(name=LONG)] for t in texts},
+        evidence="exact",
+    )
+    with Resolver.from_records(
+        rows,
+        id="key",
+        name="name",
+        cache=False,
+        warm=False,
+        max_query_length=11,
+        capabilities=[DefaultMatching(), matcher],
+    ) as resolver:
+        assert resolver.resolve_id("zzqx") == "custom/long"
+        crosswalk = resolver.bulk(values=["zzqx"]).to_crosswalk()
+        assert crosswalk._get("zzqx") == "custom/long"
+
+
 def test_without_exact_matching_no_text_is_stored():
     calls = []
     matcher = inexact(Match(name="Beetle Tools", score=0.9), calls=calls)
@@ -845,6 +874,62 @@ def test_matcher_time_counts_towards_the_timeout(world):
         result = resolver.resolve(UNKNOWN, timeout=0.2)
         assert (result.status, result.reasons) == (ERROR, (ReasonCode.TIMEOUT,))
         assert resolver.resolve_id(UNKNOWN) == world.other
+
+
+@pytest.mark.parametrize(
+    "reference",
+    [
+        {"id": "co/{}"},
+        {"name": "Quilpen {}"},
+        {"code": ("reg", "9{}")},
+        {"code": ("group", "all")},
+    ],
+)
+def test_no_lookup_of_an_answer_starts_after_the_deadline(reference, monkeypatch):
+    def matches(text):
+        for n in range(20):
+            ((kind, form),) = reference.items()
+            value = (form[0], form[1].format(n)) if kind == "code" else form.format(n)
+            yield Match(**{kind: value})
+
+    matcher = Matcher(
+        "register", lambda texts: {t: [*matches(t)] for t in texts}, evidence="exact"
+    )
+    rows = [
+        {"key": f"{n}", "name": f"Quilpen {n}", "reg": f"9{n}", "group": "all"}
+        for n in range(20)
+    ]
+    with Resolver.from_records(
+        rows,
+        id="key",
+        name="name",
+        codes=["reg", "group"],
+        namespace="co",
+        cache=False,
+        warm=False,
+        capabilities=[DefaultMatching(), matcher],
+    ) as resolver:
+        assert len(ids(resolver.resolve("zzqx"))) > 1
+        store = resolver.store_for_domain("custom")
+        late = []
+        deadline = None
+
+        def slowly(method):
+            def read(*args, **kwargs):
+                if deadline is not None and time.monotonic() >= deadline:
+                    late.append(method.__name__)
+                time.sleep(0.02)
+                return method(*args, **kwargs)
+
+            return read
+
+        for name in ("get_entity", "lookup_name_exact", "lookup_code"):
+            monkeypatch.setattr(store, name, slowly(getattr(store, name)))
+        deadline = time.monotonic() + 0.15
+        result = resolver.resolve("wwqx", timeout=0.15)
+    assert (result.status, result.reasons) == (ERROR, (ReasonCode.TIMEOUT,))
+    # A lookup of several steps may finish the one that it has begun.
+    assert len(late) <= 1
 
 
 def test_cache_keeps_decisions_apart(world):

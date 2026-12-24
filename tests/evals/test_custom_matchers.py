@@ -15,6 +15,7 @@ from resolvekit.capabilities import (
     Matcher,
 )
 from resolvekit.core.engine.multi_runner import MultiPackRunner
+from resolvekit.core.model import ReasonCode
 from resolvekit.evals import (
     Blocked,
     Case,
@@ -124,10 +125,12 @@ def test_comparison_shares_the_answers_of_one_matcher_object(register, matcher):
         assert len(register.calls) == 2
 
 
-def test_an_inexact_matcher_is_asked_only_what_the_other_arm_did_not_answer(register):
+def test_an_arm_with_another_batch_sends_all_of_it(register):
     def similar(texts):
         register.calls.append(texts)
-        return {text: [Match(id=A17.entity_id, score=0.8)] for text in texts}
+        # The answer to a text depends on what else is asked.
+        score = 0.8 if len(texts) == 1 else 0.6
+        return {text: [Match(id=A17.entity_id, score=score)] for text in texts}
 
     matcher = Matcher("model", similar, evidence="inexact", accept_from=0.7)
     records = [
@@ -139,14 +142,20 @@ def test_an_inexact_matcher_is_asked_only_what_the_other_arm_did_not_answer(regi
         companies(records, capabilities=selection) as small,
     ):
         # Only the small catalogue lacks "Tern Tools".
-        Dataset(
+        dataset = Dataset(
             cases=[
                 Case("zzqx", expected=A17, id=1),
                 Case("Tern Tools", expected=B28, id=2),
                 Case("qqvx", expected=NoMatch(), id=3, min_tier="fts"),
             ]
-        ).compare(baseline=full, candidate=small)
-    assert register.calls == [["zzqx"], ["Tern Tools"]]
+        )
+        compared = dataset.compare(baseline=full, candidate=small)
+        assert register.calls == [["zzqx"], ["zzqx", "Tern Tools"]]
+        alone = [dataset.evaluate(resolver) for resolver in (full, small)]
+    for arm, report in zip((compared.baseline, compared.candidate), alone, strict=True):
+        assert [row.observed for row in arm.rows] == [
+            row.observed for row in report.rows
+        ]
 
 
 def test_a_failed_matcher_leaves_the_evidence_incomplete(register, matcher):
@@ -197,7 +206,7 @@ def test_a_store_failure_is_reported_by_each_row(register, monkeypatch):
     assert register.calls == []
 
 
-def test_matcher_time_is_reported_and_not_charged_to_a_row(register):
+def test_a_timed_case_pays_for_its_matchers(register):
     def slow(texts):
         time.sleep(0.6)
         return register(texts)
@@ -208,12 +217,47 @@ def test_matcher_time_is_reported_and_not_charged_to_a_row(register):
         resolver.resolve("Aster Marine")
         report = Dataset(
             cases=[
-                Case("KX-1", expected=A17, timeout=0.5),
-                mention("Paid by Tern Tools", "Tern Tools", B28, timeout=0.5),
+                Case("KX-1", expected=A17, id="in time", timeout=5),
+                Case("KX-1", expected=A17, id="late", timeout=0.5),
+                mention("At Tern Tools", "Tern Tools", B28, id="parse", timeout=0.5),
+                Case("KX-1", expected=A17, id="untimed"),
             ]
         ).evaluate(resolver)
-    assert [row.passed for row in report.rows] == [True, True]
-    assert report.matchers[0].seconds >= 0.5
+    assert [row.passed for row in report.rows] == [True, None, None, True]
+    # The register has no answer for "Tern Tools".
+    named = [row.observed.matchers for row in report.rows]
+    assert named == [("register",), ("register",), (), ("register",)]
+    # Each timed case calls the function, as the public call does.
+    assert report.matchers[0].calls == 4
+    assert report.matchers[0].seconds >= 4 * 0.6
+
+
+@pytest.mark.parametrize("method", ["stored_text", "_run"])
+def test_built_in_lookups_are_charged_to_the_case(method, monkeypatch):
+    """A case runs out of time when the public call does."""
+    matcher = Matcher(
+        "model", lambda texts: {}, evidence="inexact", accept_from=0.7, version="1"
+    )
+    if method == "stored_text":
+        case = Case("weather balloon", expected=NoMatch(), timeout=0.5)
+    else:
+        case = mention("Paid by Tern Tools", "Tern Tools", B28, timeout=0.5)
+    built_in = getattr(MultiPackRunner, method)
+    cold = [0.7]
+
+    def slowly(*args, **kwargs):
+        # Only the first call is slow, as when it fills a cache.
+        time.sleep(cold.pop() if cold else 0)
+        return built_in(*args, **kwargs)
+
+    with companies(capabilities=[DefaultMatching(), matcher]) as resolver:
+        Dataset(cases=[case]).evaluate(resolver).assert_passed()
+        resolver.diagnostics.cache.clear()
+        monkeypatch.setattr(MultiPackRunner, method, slowly)
+        (row,) = Dataset(cases=[case]).evaluate(resolver).rows
+        assert row.passed is None
+        if method == "stored_text":
+            assert row.observed.reasons == (ReasonCode.TIMEOUT,)
 
 
 def mention(text: str, surface: str, identity: Resolved | None, **options):

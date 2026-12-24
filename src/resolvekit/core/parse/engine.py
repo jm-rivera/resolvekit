@@ -437,13 +437,14 @@ def _suggest(mentions: list[_Mention], call: ParseCall) -> None:
         for mention, answers in zip(
             mentions, _ask(mentions, call, exact=False), strict=True
         ):
+            # An empty reply that came too late is a timeout too.
+            if call.expired(mention.hit.pack_id):
+                break
             # Ignore suggestions below the caller's threshold.
             floor = mention.scope.confidence_threshold or 0.0
             kept = tuple(a for a in answers.answers if (a.match.score or 0.0) >= floor)
             if kept or answers.failed is not None:
-                if call.expired(mention.hit.pack_id):
-                    break
-                _combine(mention, replace(answers, answers=kept), call)
+                _combine(mention, replace(answers, answers=kept), call, keep_link=True)
             done += 1
     except TimeoutError:
         call.timed_out()
@@ -474,8 +475,21 @@ def _ask(
         yield answers
 
 
-def _combine(mention: _Mention, answers: RowAnswers, call: ParseCall) -> None:
-    """Combine the answers for a mention with the match that it already has."""
+def _combine(
+    mention: _Mention,
+    answers: RowAnswers,
+    call: ParseCall,
+    *,
+    keep_link: bool = False,
+) -> None:
+    """Combine the answers for a mention with the match that it already has.
+
+    Raises:
+        TimeoutError: If time runs out and *keep_link* is set. Otherwise the
+            mention becomes a failed lookup.
+    """
+    from resolvekit.core.model.result import ReasonCode
+
     built = mention.result
     if (
         call.matchers is None
@@ -488,6 +502,8 @@ def _combine(mention: _Mention, answers: RowAnswers, call: ParseCall) -> None:
         mention.hit.surface, context=mention.context, answers=answers, built=built
     )
     failed = _failed(result)
+    if failed and keep_link and ReasonCode.TIMEOUT in result.reasons:
+        raise TimeoutError
     if (
         not failed
         and _is_left_out(mention)

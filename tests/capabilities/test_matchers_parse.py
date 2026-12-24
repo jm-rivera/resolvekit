@@ -535,6 +535,10 @@ def test_matcher_time_counts_towards_the_timeout(base):
     base.parse(MISSPELT, correct_spelling=True)
     parsed = parse(base, MISSPELT, late, correct_spelling=True, timeout=1)
     assert (links(parsed), parsed.timed_out) == ({"Bangladseh": BANGLADESH}, True)
+    # A late reply without a suggestion is late too.
+    parsed = parse(base, text, inexact(delay=1.2), domain="org", timeout=1)
+    assert (links(parsed), parsed.timed_out) == ({"World Bank": WORLD_BANK}, True)
+    assert dropped(parsed, "FK") == {"lookup_failed"}
     parsed = parse(base, text, inexact(known, delay=0.1), domain="org")
     assert (links(parsed).get("FK"), parsed.timed_out) == (USAID, False)
 
