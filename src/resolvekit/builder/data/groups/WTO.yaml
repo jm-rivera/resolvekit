@@ -1,0 +1,183 @@
+id: WTO
+publisher: WTO
+name: Members
+edition: August 2024
+published: 2024-08-30
+read: 2026-12-24
+url: https://www.wto.org/library/groupings/country_data.js
+licence: No terms of reuse stated
+history_from: 1995-01-01
+check_after: 2027-12-24
+note: The file holds the dates shown at https://www.wto.org/english/thewto_e/whatis_e/tif_e/org6_e.htm. The European Union is a member beside its member states. Observers are not listed.
+groups:
+- id: groups/WTO
+  name: World Trade Organization
+  names: [WTO, WTO members]
+  entities: [undata-geo/G00600700]
+  members:
+  - {iso3: AFG, from: 2016-07-29}
+  - {iso3: AGO, from: 1996-11-23}
+  - {iso3: ALB, from: 2000-09-08}
+  - {iso3: ARE, from: 1996-04-10}
+  - {iso3: ARG, from: 1995-01-01}
+  - {iso3: ARM, from: 2003-02-05}
+  - {iso3: ATG, from: 1995-01-01}
+  - {iso3: AUS, from: 1995-01-01}
+  - {iso3: AUT, from: 1995-01-01}
+  - {iso3: BDI, from: 1995-07-23}
+  - {iso3: BEL, from: 1995-01-01}
+  - {iso3: BEN, from: 1996-02-22}
+  - {iso3: BFA, from: 1995-06-03}
+  - {iso3: BGD, from: 1995-01-01}
+  - {iso3: BGR, from: 1996-12-01}
+  - {iso3: BHR, from: 1995-01-01}
+  - {iso3: BLZ, from: 1995-01-01}
+  - {iso3: BOL, from: 1995-09-12}
+  - {iso3: BRA, from: 1995-01-01}
+  - {iso3: BRB, from: 1995-01-01}
+  - {iso3: BRN, from: 1995-01-01}
+  - {iso3: BWA, from: 1995-05-31}
+  - {iso3: CAF, from: 1995-05-31}
+  - {iso3: CAN, from: 1995-01-01}
+  - {iso3: CHE, from: 1995-07-01}
+  - {iso3: CHL, from: 1995-01-01}
+  - {iso3: CHN, from: 2001-12-11}
+  - {iso3: CIV, from: 1995-01-01}
+  - {iso3: CMR, from: 1995-12-13}
+  - {iso3: COD, from: 1997-01-01}
+  - {iso3: COG, from: 1997-03-27}
+  - {iso3: COL, from: 1995-04-30}
+  - {iso3: COM, from: 2024-08-21}
+  - {iso3: CPV, from: 2008-07-23}
+  - {iso3: CRI, from: 1995-01-01}
+  - {iso3: CUB, from: 1995-04-20}
+  - {iso3: CYP, from: 1995-07-30}
+  - {iso3: CZE, from: 1995-01-01}
+  - {iso3: DEU, from: 1995-01-01}
+  - {iso3: DJI, from: 1995-05-31}
+  - {iso3: DMA, from: 1995-01-01}
+  - {iso3: DNK, from: 1995-01-01}
+  - {iso3: DOM, from: 1995-03-09}
+  - {iso3: ECU, from: 1996-01-21}
+  - {iso3: EGY, from: 1995-06-30}
+  - {iso3: ESP, from: 1995-01-01}
+  - {iso3: EST, from: 1999-11-13}
+  - {iso3: FIN, from: 1995-01-01}
+  - {iso3: FJI, from: 1996-01-14}
+  - {iso3: FRA, from: 1995-01-01}
+  - {iso3: GAB, from: 1995-01-01}
+  - {iso3: GBR, from: 1995-01-01}
+  - {iso3: GEO, from: 2000-06-14}
+  - {iso3: GHA, from: 1995-01-01}
+  - {iso3: GIN, from: 1995-10-25}
+  - {iso3: GMB, from: 1996-10-23}
+  - {iso3: GNB, from: 1995-05-31}
+  - {iso3: GRC, from: 1995-01-01}
+  - {iso3: GRD, from: 1996-02-22}
+  - {iso3: GTM, from: 1995-07-21}
+  - {iso3: GUY, from: 1995-01-01}
+  - {iso3: HKG, from: 1995-01-01}
+  - {iso3: HND, from: 1995-01-01}
+  - {iso3: HRV, from: 2000-11-30}
+  - {iso3: HTI, from: 1996-01-30}
+  - {iso3: HUN, from: 1995-01-01}
+  - {iso3: IDN, from: 1995-01-01}
+  - {iso3: IND, from: 1995-01-01}
+  - {iso3: IRL, from: 1995-01-01}
+  - {iso3: ISL, from: 1995-01-01}
+  - {iso3: ISR, from: 1995-04-21}
+  - {iso3: ITA, from: 1995-01-01}
+  - {iso3: JAM, from: 1995-03-09}
+  - {iso3: JOR, from: 2000-04-11}
+  - {iso3: JPN, from: 1995-01-01}
+  - {iso3: KAZ, from: 2015-11-30}
+  - {iso3: KEN, from: 1995-01-01}
+  - {iso3: KGZ, from: 1998-12-20}
+  - {iso3: KHM, from: 2004-10-13}
+  - {iso3: KNA, from: 1996-02-21}
+  - {iso3: KOR, from: 1995-01-01}
+  - {iso3: KWT, from: 1995-01-01}
+  - {iso3: LAO, from: 2013-02-02}
+  - {iso3: LBR, from: 2016-07-14}
+  - {iso3: LCA, from: 1995-01-01}
+  - {iso3: LIE, from: 1995-09-01}
+  - {iso3: LKA, from: 1995-01-01}
+  - {iso3: LSO, from: 1995-05-31}
+  - {iso3: LTU, from: 2001-05-31}
+  - {iso3: LUX, from: 1995-01-01}
+  - {iso3: LVA, from: 1999-02-10}
+  - {iso3: MAC, from: 1995-01-01}
+  - {iso3: MAR, from: 1995-01-01}
+  - {iso3: MDA, from: 2001-07-26}
+  - {iso3: MDG, from: 1995-11-17}
+  - {iso3: MDV, from: 1995-05-31}
+  - {iso3: MEX, from: 1995-01-01}
+  - {iso3: MKD, from: 2003-04-04}
+  - {iso3: MLI, from: 1995-05-31}
+  - {iso3: MLT, from: 1995-01-01}
+  - {iso3: MMR, from: 1995-01-01}
+  - {iso3: MNE, from: 2012-04-29}
+  - {iso3: MNG, from: 1997-01-29}
+  - {iso3: MOZ, from: 1995-08-26}
+  - {iso3: MRT, from: 1995-05-31}
+  - {iso3: MUS, from: 1995-01-01}
+  - {iso3: MWI, from: 1995-05-31}
+  - {iso3: MYS, from: 1995-01-01}
+  - {iso3: NAM, from: 1995-01-01}
+  - {iso3: NER, from: 1996-12-13}
+  - {iso3: NGA, from: 1995-01-01}
+  - {iso3: NIC, from: 1995-09-03}
+  - {iso3: NLD, from: 1995-01-01}
+  - {iso3: NOR, from: 1995-01-01}
+  - {iso3: NPL, from: 2004-04-23}
+  - {iso3: NZL, from: 1995-01-01}
+  - {iso3: OMN, from: 2000-11-09}
+  - {iso3: PAK, from: 1995-01-01}
+  - {iso3: PAN, from: 1997-09-06}
+  - {iso3: PER, from: 1995-01-01}
+  - {iso3: PHL, from: 1995-01-01}
+  - {iso3: PNG, from: 1996-06-09}
+  - {iso3: POL, from: 1995-07-01}
+  - {iso3: PRT, from: 1995-01-01}
+  - {iso3: PRY, from: 1995-01-01}
+  - {iso3: QAT, from: 1996-01-13}
+  - {iso3: ROU, from: 1995-01-01}
+  - {iso3: RUS, from: 2012-08-22}
+  - {iso3: RWA, from: 1996-05-22}
+  - {iso3: SAU, from: 2005-12-11}
+  - {iso3: SEN, from: 1995-01-01}
+  - {iso3: SGP, from: 1995-01-01}
+  - {iso3: SLB, from: 1996-07-26}
+  - {iso3: SLE, from: 1995-07-23}
+  - {iso3: SLV, from: 1995-05-07}
+  - {iso3: SUR, from: 1995-01-01}
+  - {iso3: SVK, from: 1995-01-01}
+  - {iso3: SVN, from: 1995-07-30}
+  - {iso3: SWE, from: 1995-01-01}
+  - {iso3: SWZ, from: 1995-01-01}
+  - {iso3: SYC, from: 2015-04-26}
+  - {iso3: TCD, from: 1996-10-19}
+  - {iso3: TGO, from: 1995-05-31}
+  - {iso3: THA, from: 1995-01-01}
+  - {iso3: TJK, from: 2013-03-02}
+  - {iso3: TLS, from: 2024-08-30}
+  - {iso3: TON, from: 2007-07-27}
+  - {iso3: TTO, from: 1995-03-01}
+  - {iso3: TUN, from: 1995-03-29}
+  - {iso3: TUR, from: 1995-03-26}
+  - {iso3: TWN, label: Chinese Taipei, from: 2002-01-01}
+  - {iso3: TZA, from: 1995-01-01}
+  - {iso3: UGA, from: 1995-01-01}
+  - {iso3: UKR, from: 2008-05-16}
+  - {iso3: URY, from: 1995-01-01}
+  - {iso3: USA, from: 1995-01-01}
+  - {iso3: VCT, from: 1995-01-01}
+  - {iso3: VEN, from: 1995-01-01}
+  - {iso3: VNM, from: 2007-01-11}
+  - {iso3: VUT, from: 2012-08-24}
+  - {iso3: WSM, from: 2012-05-10}
+  - {iso3: YEM, from: 2014-06-26}
+  - {iso3: ZAF, from: 1995-01-01}
+  - {iso3: ZMB, from: 1995-01-01}
+  - {iso3: ZWE, from: 1995-03-05}
+  - {entity: EuropeanUnion, from: 1995-01-01}

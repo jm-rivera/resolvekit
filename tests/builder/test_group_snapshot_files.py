@@ -119,9 +119,11 @@ def test_compiled_group_has_ids_dates_and_names_of_matchable_records():
             ],
         },
     )
+    snapshot = snapshot.model_copy(update={"code_system": "oecd:dotstat"})
     names = {"groups/A.0": ("GROUP 0", "G0"), "node/x": ("X",)}
     compiled = json.loads(_compile(snapshot, matchable_names=names))
     assert compiled["lists"][0]["history_from"] == "2020-01-01"
+    assert compiled["lists"][0]["code_system"] == "oecd:dotstat"
     assert compiled["lists"][0]["groups"] == [
         {
             "id": "groups/A.0",

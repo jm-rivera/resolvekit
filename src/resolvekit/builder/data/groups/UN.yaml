@@ -91,7 +91,8 @@ groups:
   - {iso3: HRV, from: 1992-05-22}
   - {iso3: HTI, from: 1945-10-24}
   - {iso3: HUN, from: 1955-12-14}
-  - {iso3: IDN, from: 1950-09-28}
+  - {iso3: IDN, from: 1950-09-28, until: 1965-01-20}
+  - {iso3: IDN, from: 1966-09-28}
   - {iso3: IND, from: 1945-10-30}
   - {iso3: IRL, from: 1955-12-14}
   - {iso3: IRN, from: 1945-10-24}

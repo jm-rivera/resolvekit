@@ -8,6 +8,7 @@ from datetime import date, timedelta
 
 import openpyxl
 import pytest
+import yaml
 
 from resolvekit.builder.group_snapshots import (
     PUBLISHERS_FILE,
@@ -24,12 +25,16 @@ from scripts.data_maintenance.refresh_groups import (
 )
 from scripts.data_maintenance.refresh_groups import (
     oecd,
+    our_world_in_data,
     population_prospects,
+    unctad,
+    undp,
     united_nations,
     world_bank,
 )
+from scripts.data_maintenance.refresh_groups.hand_kept import Comparison, Difference
 from scripts.data_maintenance.refresh_groups.packs import read_packs
-from scripts.data_maintenance.refresh_groups.report import summarize
+from scripts.data_maintenance.refresh_groups.report import Outcome, summarize
 from scripts.data_maintenance.refresh_groups.source import (
     Download,
     Source,
@@ -67,14 +72,11 @@ def _workbook(sheets):
 
 def _lines(snapshot, suffix):
     group = next(g for g in snapshot.groups if g.id.endswith(suffix))
-    return [
-        (m.iso3 or m.entity or m.code, m.valid_from, m.valid_until)
-        for m in group.members
-    ]
+    return [(m.key, m.valid_from, m.valid_until) for m in group.members]
 
 
 def _keys(group):
-    return [m.iso3 or m.entity or m.code for m in group.members]
+    return [m.key for m in group.members]
 
 
 def test_income_of_a_fiscal_year_counts_from_july_of_the_year_before(packs):
@@ -97,7 +99,7 @@ def test_income_of_a_fiscal_year_counts_from_july_of_the_year_before(packs):
     )
     assert _lines(income, "HIC") == [
         ("FRA", None, None),
-        ("CHI", date(2026, 7, 1), None),
+        ("code CHI", date(2026, 7, 1), None),
     ]
     assert _lines(income, "LMC") == [("ZMB", date(1999, 7, 1), date(2026, 7, 1))]
     assert _lines(income, "LIC") == [
@@ -328,11 +330,11 @@ def test_recipient_hierarchy_gives_regions_income_groups_and_recipients(packs):
     regions, income, recipients, fragile = oecd.parse_recipients(
         [tree, names], packs, TODAY
     )
-    assert regions.edition == "HCL_DACRECIPIENTS 1.7"
+    assert regions.edition == "Code list version 1.7"
     assert {group.code: _keys(group) for group in regions.groups} == {
-        "A": ["BMU", "HTI", "INDUS"],
+        "A": ["BMU", "HTI", "code INDUS"],
         "A2": ["BMU"],
-        "A5": ["BMU", "HTI", "INDUS"],
+        "A5": ["BMU", "HTI", "code INDUS"],
     }
     assert [_keys(group) for group in income.groups] == [
         ["HTI"],
@@ -361,7 +363,119 @@ def test_dac_has_the_european_union_and_a_group_without_it(packs):
         ["DAC/EUInstitutions", "FRA"],
         ["FRA"],
     ]
-    assert _keys(others.groups[0]) == ["W_O"]
+    assert _keys(others.groups[0]) == ["code W_O"]
+    # The packs hold the EU institutions without this code, so the line keeps it.
+    union = next(m for m in dac.groups[0].members if m.entity)
+    assert (union.code, dac.code_system) == ("4EU001", "oecd:dotstat")
+
+
+def _owid_regions(**members):
+    """The file with one country in each region that is read, unless given."""
+    codes = {
+        **dict.fromkeys(our_world_in_data._CONTINENTS, "owid"),
+        **{f"X_{one.defined_by}": one.defined_by for one in our_world_in_data._LISTS},
+        "WHO_AMR": "who",
+    }
+    countries = {"FRA", "VCT", "OWID_KOS", "OWID_CZS", "OWID_USS", "NEW"}
+    entries = [{"code": code, "name": code} for code in countries]
+    entries += [
+        {
+            "code": code,
+            "name": f"Region (X) ({defined_by})",
+            "defined_by": defined_by,
+            "members": members.get(code, ["FRA"]),
+        }
+        for code, defined_by in codes.items()
+    ]
+    return Download(URL, yaml.safe_dump(entries).encode())
+
+
+def test_regions_of_our_world_in_data_belong_to_who_defines_them(packs):
+    file = _owid_regions(
+        OWID_EUR=["FRA", "OWID_KOS", "OWID_CZS", "OWID_USS"], X_ilo_1=["X_ilo_2"]
+    )
+    lists = {
+        one.id: one for one in our_world_in_data.parse_regions([file], packs, TODAY)
+    }
+    assert set(lists) == set(our_world_in_data.LISTS)
+    # The USSR is in no pack.
+    europe = next(g for g in lists["OWID.Continent"].groups if g.code == "OWID_EUR")
+    assert _keys(europe) == ["FRA", "XKX", "CSK"]
+    ilo = lists["ILO.Region"]
+    assert (ilo.publisher, ilo.licence) == ("ILO", "MIT")
+    assert [(g.name, _keys(g)) for g in ilo.groups] == [("Region (X)", ["FRA"])]
+    with pytest.raises(SourceError):
+        our_world_in_data.parse_regions([_owid_regions(X_pew=["NEW"])], packs, TODAY)
+
+
+def test_correction_of_the_who_regions_fails_once_the_file_has_it(packs):
+    """The parser adds a country that the file lacks, and only while it lacks it."""
+
+    def americas(*members):
+        file = _owid_regions(WHO_AMR=list(members))
+        lists = our_world_in_data.parse_regions([file], packs, TODAY)
+        (regions,) = (one for one in lists if one.id == "WHO.Region")
+        return next(_keys(g) for g in regions.groups if g.id.endswith(".AMR"))
+
+    assert americas("FRA") == ["FRA", "VCT"]
+    with pytest.raises(SourceError):
+        americas("FRA", "VCT")
+
+
+def _composite_indices(*rows):
+    text = "\n".join(("iso3,country,hdicode,region", *rows))
+    return Download("https://example.org/HDR26_Composite.csv", text.encode("cp1252"))
+
+
+def test_human_development_groups_leave_out_totals_and_empty_cells(packs):
+    rows = [
+        "FRA,France,Very High,",
+        "CIV,Côte d'Ivoire,High,SSA",
+        "HTI,Haiti,Medium,LAC",
+        "AFG,Afghanistan,Low,SA",
+        "PRK,North Korea,,EAP",
+        "EGY,Egypt,High,AS",
+        "ALB,Albania,Very High,ECA",
+        "ZZE.AS,Arab States,,",
+    ]
+    tiers, regions = undp.parse_human_development(
+        [_composite_indices(*rows)], packs, TODAY
+    )
+    assert tiers.edition == "Human Development Report 2026"
+    assert [_keys(group) for group in tiers.groups] == [
+        ["FRA", "ALB"],
+        ["CIV", "EGY"],
+        ["HTI"],
+        ["AFG"],
+    ]
+    assert {key for group in regions.groups for key in _keys(group)} == {
+        *("CIV", "HTI", "AFG", "PRK", "EGY", "ALB")
+    }
+    with pytest.raises(SourceError):
+        undp.parse_human_development(
+            [_composite_indices(*rows, "KEN,Kenya,Highest,SSA")], packs, TODAY
+        )
+
+
+def test_development_status_has_the_latest_edition_and_only_its_two_groups(packs):
+    page = Download(
+        URL, b"Classification update - May 2026 Classification update - June 2025"
+    )
+    table = Download(
+        URL,
+        "\ufeffParent_Code,Parent_Label,Child_Code,Child_Label\n"
+        "0000,World,250,France\n"
+        "1400,Developing economies,404,Kenya\n"
+        "1400,Developing economies,736,Sudan (...2011)\n"
+        "1500,Developed economies,250,France\n"
+        "1500,Developed economies,412,Kosovo\n".encode(),
+    )
+    (status,) = unctad.parse_development_status([page, table], packs, TODAY)
+    assert status.edition == "May 2026"
+    assert {group.code: _keys(group) for group in status.groups} == {
+        "1400": ["KEN"],
+        "1500": ["FRA", "XKX"],
+    }
 
 
 def test_link_must_be_the_only_one_on_its_page():
@@ -651,3 +765,15 @@ def test_check_fails_when_a_list_is_due(monkeypatch, capsys):
     current = _snapshot(check_after=date(9999, 1, 1))
     monkeypatch.setattr(command, "load_lists", lambda: (current,))
     assert command.main(["--check"]) == 0
+
+
+def test_command_fails_when_a_list_kept_by_hand_differs(monkeypatch, capsys):
+    def compare(lists, fetch, *, today):
+        difference = Difference("https://example.org", (), ("country/FRA",))
+        return Comparison(differences={"NATO": difference})
+
+    monkeypatch.setattr(command, "refresh", lambda *args, **kwargs: Outcome())
+    monkeypatch.setattr(command, "compare_hand_kept", compare)
+    assert command.main([]) == 1
+    assert "NATO: only in the source France" in capsys.readouterr().out
+    assert command.main(["--list", "UN.LDC"]) == 0

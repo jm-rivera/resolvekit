@@ -134,7 +134,7 @@ def parse_locations(
         published_list(
             "UNICEF.Region",
             "UNICEF",
-            "Regions (from World Population Prospects)",
+            "Regions",
             _UNICEF_REGIONS,
             (
                 f"{_READ_FROM} UNICEF's own list adds Kosovo to Europe and Central Asia "

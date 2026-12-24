@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from scripts.data_maintenance.refresh_groups import (
     oecd,
+    our_world_in_data,
     population_prospects,
+    unctad,
+    undp,
     united_nations,
     world_bank,
 )
@@ -63,5 +66,21 @@ SOURCES: tuple[Source, ...] = (
         lists=("OECD.DAC", "OECD.NonDAC"),
         urls=(oecd.DONORS, oecd.NAMES),
         parse=oecd.parse_donors,
+    ),
+    Source(
+        lists=our_world_in_data.LISTS,
+        urls=(our_world_in_data.REGIONS,),
+        parse=our_world_in_data.parse_regions,
+    ),
+    Source(
+        lists=("UNDP.HumanDevelopment", "UNDP.Region"),
+        urls=(undp.PAGE,),
+        link=undp.TABLE_LINK,
+        parse=undp.parse_human_development,
+    ),
+    Source(
+        lists=("UNCTAD.DevelopmentStatus",),
+        urls=(unctad.CLASSIFICATIONS, unctad.GROUPS),
+        parse=unctad.parse_development_status,
     ),
 )

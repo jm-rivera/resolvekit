@@ -1,0 +1,187 @@
+id: UNDP.Region
+publisher: UNDP
+name: Developing regions
+edition: Human Development Report 2026
+read: 2026-12-24
+url: https://hdr.undp.org/sites/default/files/2026_HDR/HDR26_Composite_indices_complete_time_series.csv
+licence: CC BY 3.0 IGO
+history_from: 2026-12-24
+check_after: 2027-12-24
+partition: true
+note: Most developed countries are in no region.
+groups:
+- id: groups/UNDP.Region.AS
+  code: AS
+  name: Arab States
+  members:
+  - {iso3: ARE}
+  - {iso3: BHR}
+  - {iso3: DJI}
+  - {iso3: DZA}
+  - {iso3: EGY}
+  - {iso3: IRQ}
+  - {iso3: JOR}
+  - {iso3: KWT}
+  - {iso3: LBN}
+  - {iso3: LBY}
+  - {iso3: MAR}
+  - {iso3: OMN}
+  - {iso3: PSE, label: 'Palestine, State of'}
+  - {iso3: QAT}
+  - {iso3: SAU}
+  - {iso3: SDN}
+  - {iso3: SOM}
+  - {iso3: SYR, label: Syrian Arab Republic}
+  - {iso3: TUN}
+  - {iso3: YEM}
+- id: groups/UNDP.Region.EAP
+  code: EAP
+  name: East Asia and the Pacific
+  members:
+  - {iso3: BRN, label: Brunei Darussalam}
+  - {iso3: CHN}
+  - {iso3: FJI}
+  - {iso3: FSM, label: Micronesia (Federated States of)}
+  - {iso3: IDN}
+  - {iso3: KHM}
+  - {iso3: KIR}
+  - {iso3: LAO, label: Lao People's Democratic Republic}
+  - {iso3: MHL}
+  - {iso3: MMR}
+  - {iso3: MNG}
+  - {iso3: MYS}
+  - {iso3: NRU, label: Naoero}
+  - {iso3: PHL}
+  - {iso3: PLW}
+  - {iso3: PNG}
+  - {iso3: PRK, label: Korea (Democratic People's Rep. of)}
+  - {iso3: SGP}
+  - {iso3: SLB}
+  - {iso3: THA}
+  - {iso3: TLS, label: Timor-Leste}
+  - {iso3: TON}
+  - {iso3: TUV}
+  - {iso3: VNM, label: Viet Nam}
+  - {iso3: VUT}
+  - {iso3: WSM}
+- id: groups/UNDP.Region.ECA
+  code: ECA
+  name: Europe and Central Asia
+  members:
+  - {iso3: ALB}
+  - {iso3: ARM}
+  - {iso3: AZE}
+  - {iso3: BIH}
+  - {iso3: BLR}
+  - {iso3: GEO}
+  - {iso3: KAZ}
+  - {iso3: KGZ}
+  - {iso3: MDA, label: Moldova (Republic of)}
+  - {iso3: MKD, label: North Macedonia}
+  - {iso3: MNE}
+  - {iso3: SRB}
+  - {iso3: TJK}
+  - {iso3: TKM}
+  - {iso3: TUR, label: Türkiye}
+  - {iso3: UKR}
+  - {iso3: UZB}
+- id: groups/UNDP.Region.LAC
+  code: LAC
+  name: Latin America and the Caribbean
+  members:
+  - {iso3: ARG}
+  - {iso3: ATG}
+  - {iso3: BHS}
+  - {iso3: BLZ}
+  - {iso3: BOL, label: Bolivia (Plurinational State of)}
+  - {iso3: BRA}
+  - {iso3: BRB}
+  - {iso3: CHL}
+  - {iso3: COL}
+  - {iso3: CRI}
+  - {iso3: CUB}
+  - {iso3: DMA}
+  - {iso3: DOM}
+  - {iso3: ECU}
+  - {iso3: GRD}
+  - {iso3: GTM}
+  - {iso3: GUY}
+  - {iso3: HND}
+  - {iso3: HTI}
+  - {iso3: JAM}
+  - {iso3: KNA}
+  - {iso3: LCA}
+  - {iso3: MEX}
+  - {iso3: NIC}
+  - {iso3: PAN}
+  - {iso3: PER}
+  - {iso3: PRY}
+  - {iso3: SLV}
+  - {iso3: SUR}
+  - {iso3: TTO}
+  - {iso3: URY}
+  - {iso3: VCT}
+  - {iso3: VEN, label: Venezuela (Bolivarian Republic of)}
+- id: groups/UNDP.Region.SA
+  code: SA
+  name: South Asia
+  members:
+  - {iso3: AFG}
+  - {iso3: BGD}
+  - {iso3: BTN}
+  - {iso3: IND}
+  - {iso3: IRN, label: Iran (Islamic Republic of)}
+  - {iso3: LKA}
+  - {iso3: MDV}
+  - {iso3: NPL}
+  - {iso3: PAK}
+- id: groups/UNDP.Region.SSA
+  code: SSA
+  name: Sub-Saharan Africa
+  members:
+  - {iso3: AGO}
+  - {iso3: BDI}
+  - {iso3: BEN}
+  - {iso3: BFA}
+  - {iso3: BWA}
+  - {iso3: CAF}
+  - {iso3: CIV}
+  - {iso3: CMR}
+  - {iso3: COD, label: Congo (Democratic Republic of the)}
+  - {iso3: COG, label: Congo}
+  - {iso3: COM}
+  - {iso3: CPV, label: Cabo Verde}
+  - {iso3: ERI}
+  - {iso3: ETH}
+  - {iso3: GAB}
+  - {iso3: GHA}
+  - {iso3: GIN}
+  - {iso3: GMB}
+  - {iso3: GNB}
+  - {iso3: GNQ}
+  - {iso3: KEN}
+  - {iso3: LBR}
+  - {iso3: LSO}
+  - {iso3: MDG}
+  - {iso3: MLI}
+  - {iso3: MOZ}
+  - {iso3: MRT}
+  - {iso3: MUS}
+  - {iso3: MWI}
+  - {iso3: NAM}
+  - {iso3: NER}
+  - {iso3: NGA}
+  - {iso3: RWA}
+  - {iso3: SEN}
+  - {iso3: SLE}
+  - {iso3: SSD}
+  - {iso3: STP, label: Sao Tome and Principe}
+  - {iso3: SWZ, label: Eswatini (Kingdom of)}
+  - {iso3: SYC}
+  - {iso3: TCD}
+  - {iso3: TGO}
+  - {iso3: TZA, label: Tanzania (United Republic of)}
+  - {iso3: UGA}
+  - {iso3: ZAF}
+  - {iso3: ZMB}
+  - {iso3: ZWE}

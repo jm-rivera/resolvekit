@@ -1,0 +1,64 @@
+id: CoE
+publisher: Council of Europe
+name: Member states
+edition: March 2022
+published: 2022-03-16
+read: 2026-12-24
+url: https://www.wikidata.org/wiki/Q8908
+licence: CC0 1.0
+history_from: 1974-11-28
+check_after: 2027-12-24
+note: The list answers from the day Greece rejoined. Serbia includes the period of Serbia and Montenegro.
+groups:
+- id: groups/CoE
+  name: Council of Europe
+  names: [Council of Europe member states]
+  members:
+  - {iso3: ALB, from: 1995-07-13}
+  - {iso3: AND, from: 1994-11-10}
+  - {iso3: ARM, from: 2001-01-25}
+  - {iso3: AUT}
+  - {iso3: AZE, from: 2001-01-25}
+  - {iso3: BEL}
+  - {iso3: BGR, from: 1992-05-07}
+  - {iso3: BIH, from: 2002-04-24}
+  - {iso3: CHE}
+  - {iso3: CSK, from: 1991-01-21, until: 1993-01-01}
+  - {iso3: CYP}
+  - {iso3: CZE, from: 1993-06-30}
+  - {iso3: DEU}
+  - {iso3: DNK}
+  - {iso3: ESP, from: 1977-11-24}
+  - {iso3: EST, from: 1993-05-14}
+  - {iso3: FIN, from: 1989-05-05}
+  - {iso3: FRA}
+  - {iso3: GBR}
+  - {iso3: GEO, from: 1999-04-27}
+  - {iso3: GRC}
+  - {iso3: HRV, from: 1996-11-06}
+  - {iso3: HUN, from: 1990-11-06}
+  - {iso3: IRL}
+  - {iso3: ISL}
+  - {iso3: ITA}
+  - {iso3: LIE, from: 1978-11-23}
+  - {iso3: LTU, from: 1993-05-14}
+  - {iso3: LUX}
+  - {iso3: LVA, from: 1995-02-10}
+  - {iso3: MCO, from: 2004-10-05}
+  - {iso3: MDA, from: 1995-07-13}
+  - {iso3: MKD, from: 1995-11-09}
+  - {iso3: MLT}
+  - {iso3: MNE, from: 2007-05-11}
+  - {iso3: NLD}
+  - {iso3: NOR}
+  - {iso3: POL, from: 1991-11-26}
+  - {iso3: PRT, from: 1976-09-22}
+  - {iso3: ROU, from: 1993-10-07}
+  - {iso3: RUS, from: 1996-02-28, until: 2022-03-16}
+  - {iso3: SMR, from: 1988-11-16}
+  - {iso3: SRB, from: 2003-04-03}
+  - {iso3: SVK, from: 1993-06-30}
+  - {iso3: SVN, from: 1993-05-14}
+  - {iso3: SWE}
+  - {iso3: TUR}
+  - {iso3: UKR, from: 1995-11-09}

@@ -1,0 +1,25 @@
+id: EAC
+publisher: EAC
+name: Partner states
+edition: March 2024
+published: 2024-03-04
+read: 2026-12-24
+url: https://www.wikidata.org/wiki/Q337456
+licence: CC0 1.0
+history_from: 2000-07-07
+check_after: 2027-12-24
+note: Countries count from full membership. Membership and dates compared with https://www.eac.int/eac-partner-states and https://www.eac.int/eac-history.
+groups:
+- id: groups/EAC
+  name: East African Community
+  names: [EAC]
+  entities: [EastAfricanCommunity, undata-geo/G00500210]
+  members:
+  - {iso3: BDI, from: 2007-07-01}
+  - {iso3: COD, from: 2022-07-11}
+  - {iso3: KEN, from: 2000-07-07}
+  - {iso3: RWA, from: 2007-07-01}
+  - {iso3: SOM, from: 2024-03-04}
+  - {iso3: SSD, from: 2016-09-05}
+  - {iso3: TZA, from: 2000-07-07}
+  - {iso3: UGA, from: 2000-07-07}

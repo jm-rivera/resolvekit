@@ -1,0 +1,31 @@
+id: SADC
+publisher: SADC
+name: Member states
+edition: December 2026
+read: 2026-12-24
+url: https://www.wikidata.org/wiki/Q816706
+licence: CC0 1.0
+history_from: 2018-09-01
+check_after: 2027-12-24
+note: The Comoros became a full member in August 2018, so the list answers from the next month. Compared with https://www.sadc.int/member-states.
+groups:
+- id: groups/SADC
+  name: Southern African Development Community
+  names: [SADC]
+  members:
+  - {iso3: AGO}
+  - {iso3: BWA}
+  - {iso3: COD}
+  - {iso3: COM}
+  - {iso3: LSO}
+  - {iso3: MDG}
+  - {iso3: MOZ}
+  - {iso3: MUS}
+  - {iso3: MWI}
+  - {iso3: NAM}
+  - {iso3: SWZ}
+  - {iso3: SYC}
+  - {iso3: TZA}
+  - {iso3: ZAF}
+  - {iso3: ZMB}
+  - {iso3: ZWE}

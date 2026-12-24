@@ -3,14 +3,16 @@ publisher: EU
 name: Euro area
 edition: January 2026
 published: 2026-01-01
-read: 2026-12-20
-url: https://ec.europa.eu/info/business-economy-euro/euro-area/what-euro-area_en
+read: 2026-12-24
+url: https://economy-finance.ec.europa.eu/euro/eu-countries-and-euro_en
 licence: CC BY 4.0
 history_from: 1999-01-01
-check_after: 2027-12-20
+check_after: 2027-12-24
 groups:
 - id: groups/Eurozone
   name: Euro area
+  names: [Euro zone, Euro area countries, Eurozone countries]
+  entities: [undata-geo/G00500270]
   members:
   - {iso3: AUT, from: 1999-01-01}
   - {iso3: BEL, from: 1999-01-01}

@@ -1,0 +1,33 @@
+id: ECOWAS
+publisher: ECOWAS
+name: Member states
+edition: January 2025
+published: 2025-01-29
+read: 2026-12-24
+url: https://www.wikidata.org/wiki/Q193272
+licence: CC0 1.0
+history_from: 1978-01-01
+check_after: 2027-12-24
+note: Cabo Verde joined in 1977, so the list answers from the next year. Members that were suspended still count. The day Mauritania left is from worldstatesmen.org.
+groups:
+- id: groups/ECOWAS
+  name: Economic Community of West African States
+  names: [ECOWAS, CEDEAO]
+  entities: [undata-geo/G00500250]
+  members:
+  - {iso3: BEN}
+  - {iso3: BFA, until: 2025-01-29}
+  - {iso3: CIV}
+  - {iso3: CPV}
+  - {iso3: GHA}
+  - {iso3: GIN}
+  - {iso3: GMB}
+  - {iso3: GNB}
+  - {iso3: LBR}
+  - {iso3: MLI, until: 2025-01-29}
+  - {iso3: MRT, until: 2000-12-31}
+  - {iso3: NER, until: 2025-01-29}
+  - {iso3: NGA}
+  - {iso3: SEN}
+  - {iso3: SLE}
+  - {iso3: TGO}

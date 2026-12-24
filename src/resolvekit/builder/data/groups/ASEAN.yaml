@@ -3,14 +3,16 @@ publisher: ASEAN
 name: Member states
 edition: October 2025
 published: 2025-10-26
-read: 2026-12-20
-url: https://asean.org/about-asean/member-states/
-licence: None stated
+read: 2026-12-24
+url: https://www.wikidata.org/wiki/Q7768
+licence: CC0 1.0
 history_from: 1967-08-08
-check_after: 2027-12-20
+check_after: 2027-12-24
+note: Membership and dates compared with https://asean.org/member-states/.
 groups:
 - id: groups/ASEAN
   name: Association of Southeast Asian Nations
+  entities: [undata-geo/G00500090]
   members:
   - {iso3: BRN, from: 1984-01-07}
   - {iso3: IDN, from: 1967-08-08}

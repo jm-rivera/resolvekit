@@ -16,7 +16,7 @@ groups:
     snapshot: false
     sources:
       - https://www.wikidata.org/wiki/Q458
-      - https://european-union.europa.eu/principles-countries-history/country-profiles_en
+      - https://european-union.europa.eu/principles-countries-history/eu-countries_en
 
   - id: groups/NATO
     type: geo.organization
@@ -26,7 +26,7 @@ groups:
     snapshot: false
     sources:
       - https://www.wikidata.org/wiki/Q7184
-      - https://www.nato.int/cps/en/natohq/nato_countries.htm
+      - https://www.nato.int/en/about-us/organization/nato-member-countries
 
   - id: groups/G7
     type: geo.organization
@@ -35,8 +35,8 @@ groups:
     valid_from: "1975-01-01"
     snapshot: false
     sources:
-      - https://www.wikidata.org/wiki/Q192350
-      - https://www.g7italy.it/en/
+      - https://www.wikidata.org/wiki/Q1764511
+      - https://www.g7germany.de/g7-en/g7-summit/g7-members
 
   - id: groups/G20
     type: geo.organization
@@ -55,8 +55,8 @@ groups:
     valid_from: "1964-06-15"
     snapshot: false
     sources:
-      - https://www.wikidata.org/wiki/Q190523
-      - https://www.g77.org/doc/members.html
+      - https://www.wikidata.org/wiki/Q477328
+      - https://www.g77.org/en/all-member-states
 
   - id: groups/OECD
     type: geo.organization
@@ -66,7 +66,7 @@ groups:
     valid_from: "1961-09-30"
     snapshot: false
     sources:
-      - https://www.wikidata.org/wiki/Q8908
+      - https://www.wikidata.org/wiki/Q41550
       - https://www.oecd.org/en/about/members-partners.html
 
   - id: groups/ASEAN
@@ -76,8 +76,8 @@ groups:
     valid_from: "1967-08-08"
     snapshot: false
     sources:
-      - https://www.wikidata.org/wiki/Q7785
-      - https://asean.org/about-asean/member-states/
+      - https://www.wikidata.org/wiki/Q7768
+      - https://asean.org/member-states/
 
   - id: groups/BRICS
     type: geo.organization
@@ -86,8 +86,8 @@ groups:
     valid_from: "2009-06-16"
     snapshot: false
     sources:
-      - https://www.wikidata.org/wiki/Q1054197
-      - https://brics-russia2024.ru/en/
+      - https://www.wikidata.org/wiki/Q243630
+      - https://www.brics2026.gov.in/
 
   - id: groups/MERCOSUR
     type: geo.organization
@@ -96,7 +96,7 @@ groups:
     valid_from: "1991-03-26"
     snapshot: false
     sources:
-      - https://www.wikidata.org/wiki/Q190551
+      - https://www.wikidata.org/wiki/Q4264
       - https://www.mercosur.int/
 
   - id: groups/OPEC
@@ -108,7 +108,7 @@ groups:
     snapshot: false
     sources:
       - https://www.wikidata.org/wiki/Q7795
-      - https://www.opec.org/opec_web/en/about_us/25.htm
+      - https://www.opec.org/member-countries.html
 
   - id: groups/AU
     type: geo.organization
@@ -127,7 +127,7 @@ groups:
     valid_from: "1931-12-11"
     snapshot: false
     sources:
-      - https://www.wikidata.org/wiki/Q161885
+      - https://www.wikidata.org/wiki/Q7785
       - https://thecommonwealth.org/our-member-countries
 
   - id: groups/UN
@@ -148,7 +148,7 @@ groups:
     snapshot: false
     sources:
       - https://www.wikidata.org/wiki/Q8932
-      - https://www.efta.int/eea/eea-agreement/eea-agreement-contracting-parties
+      - https://www.efta.int/eea-relations-eu/qa-about-eea-agreement
 
   - id: groups/Schengen
     type: geo.organization
@@ -157,8 +157,8 @@ groups:
     valid_from: "1995-03-26"
     snapshot: false
     sources:
-      - https://www.wikidata.org/wiki/Q457
-      - https://ec.europa.eu/home-affairs/schengen-cooperation/schengen-area_en
+      - https://www.wikidata.org/wiki/Q1969730
+      - https://home-affairs.ec.europa.eu/policies/schengen/schengen-area_en
 
   - id: groups/Eurozone
     type: geo.organization
@@ -167,8 +167,8 @@ groups:
     valid_from: "1999-01-01"
     snapshot: false
     sources:
-      - https://www.wikidata.org/wiki/Q8104
-      - https://ec.europa.eu/info/business-economy-euro/euro-area/what-euro-area_en
+      - https://www.wikidata.org/wiki/Q8268
+      - https://economy-finance.ec.europa.eu/euro/eu-countries-and-euro_en
 
   # ── Snapshot entities ─────────────────────────────────────────────────────
 
@@ -226,7 +226,7 @@ groups:
     aliases: [G8, "G-8", "Group of Eight"]
     snapshot: true
     sources:
-      - https://www.wikidata.org/wiki/Q16469
+      - https://www.wikidata.org/wiki/Q37143
 
   - id: groups/BRIC
     type: geo.organization
@@ -234,7 +234,7 @@ groups:
     aliases: [BRIC]
     snapshot: true
     sources:
-      - https://www.wikidata.org/wiki/Q1050963
+      - https://www.wikidata.org/wiki/Q833202
 
   # ── Development-economic classifications ────────────────────────────────
 
@@ -247,7 +247,6 @@ groups:
     attributes:
       snapshot_year: 2026
     sources:
-      - https://www.wikidata.org/wiki/Q10656060
       - https://datahelpdesk.worldbank.org/knowledgebase/articles/906519-world-bank-country-and-lending-groups
 
   - id: groups/WB.IncomeGroup.UpperMiddle
@@ -259,7 +258,6 @@ groups:
     attributes:
       snapshot_year: 2026
     sources:
-      - https://www.wikidata.org/wiki/Q10656060
       - https://datahelpdesk.worldbank.org/knowledgebase/articles/906519-world-bank-country-and-lending-groups
 
   - id: groups/WB.IncomeGroup.LowerMiddle
@@ -271,7 +269,6 @@ groups:
     attributes:
       snapshot_year: 2026
     sources:
-      - https://www.wikidata.org/wiki/Q10656060
       - https://datahelpdesk.worldbank.org/knowledgebase/articles/906519-world-bank-country-and-lending-groups
 
   - id: groups/WB.IncomeGroup.Low
@@ -283,7 +280,6 @@ groups:
     attributes:
       snapshot_year: 2026
     sources:
-      - https://www.wikidata.org/wiki/Q10656060
       - https://datahelpdesk.worldbank.org/knowledgebase/articles/906519-world-bank-country-and-lending-groups
 
   - id: groups/OECD.DAC
@@ -292,7 +288,7 @@ groups:
     aliases: ["DAC", "OECD DAC", "OECD Development Assistance Committee"]
     snapshot: true
     sources:
-      - https://www.wikidata.org/wiki/Q682791
+      - https://www.wikidata.org/wiki/Q1206712
       - https://www.oecd.org/en/about/committees/development-assistance-committee.html
 
   - id: groups/UN.LDC
@@ -301,7 +297,7 @@ groups:
     aliases: [LDC, LDCs, "Least Developed Countries"]
     snapshot: true
     sources:
-      - https://www.wikidata.org/wiki/Q128406
+      - https://www.wikidata.org/wiki/Q752401
       - https://unctad.org/topic/least-developed-countries/list
       - https://laopdr.un.org/en/327553-post-ldc-graduation-support-lao-pdr-unct-and-development-partners%E2%80%99-dialogue-un-committee
 
@@ -311,7 +307,7 @@ groups:
     aliases: [LLDC, LLDCs, "Landlocked Developing Countries"]
     snapshot: true
     sources:
-      - https://www.wikidata.org/wiki/Q17107
+      - https://www.wikidata.org/wiki/Q355497
       - https://www.un.org/ohrlls/content/list-landlocked-developing-countries
 
   - id: groups/UN.SIDS
@@ -320,7 +316,7 @@ groups:
     aliases: [SIDS, "Small Island Developing States"]
     snapshot: true
     sources:
-      - https://www.wikidata.org/wiki/Q1967988
+      - https://www.wikidata.org/wiki/Q1434887
       - https://www.un.org/ohrlls/content/list-sids
   - id: DAC/DacMembers
     type: geo.region

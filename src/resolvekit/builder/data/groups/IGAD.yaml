@@ -1,0 +1,24 @@
+id: IGAD
+publisher: IGAD
+name: Member states
+edition: December 2025
+published: 2025-12-12
+read: 2026-12-24
+url: https://igad.int/the-igad-region/
+licence: All rights reserved
+history_from: 2023-06-12
+check_after: 2027-12-24
+note: The list answers from the day Eritrea rejoined. The page still names Eritrea, and https://igad.int/wp-content/uploads/2025/12/IGAD-Regrets-Eritreas-Decision-to-Withdraw-from-the-Organisation.pdf announces that it left. Sudan suspended its part from January 2024 to February 2026 and still counts.
+groups:
+- id: groups/IGAD
+  name: Intergovernmental Authority on Development
+  names: [IGAD]
+  members:
+  - {iso3: DJI}
+  - {iso3: ERI, until: 2025-12-12}
+  - {iso3: ETH}
+  - {iso3: KEN}
+  - {iso3: SDN}
+  - {iso3: SOM}
+  - {iso3: SSD}
+  - {iso3: UGA}

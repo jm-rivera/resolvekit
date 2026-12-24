@@ -1,0 +1,237 @@
+id: IHME.SuperRegion
+publisher: IHME
+name: GBD super-regions
+edition: December 2026
+read: 2026-12-24
+url: https://raw.githubusercontent.com/owid/etl/master/etl/steps/data/garden/regions/2023-01-01/regions.yml
+licence: MIT
+history_from: 2026-12-24
+check_after: 2027-12-24
+partition: true
+note: Read through Our World in Data. Of the Global Burden of Disease study.
+groups:
+- id: groups/IHME.SuperRegion.CEECA
+  name: Central Europe, Eastern Europe, and Central Asia
+  members:
+  - {iso3: ALB}
+  - {iso3: ARM}
+  - {iso3: AZE}
+  - {iso3: BGR}
+  - {iso3: BIH}
+  - {iso3: BLR}
+  - {iso3: CZE}
+  - {iso3: EST}
+  - {iso3: GEO}
+  - {iso3: HRV}
+  - {iso3: HUN}
+  - {iso3: KAZ}
+  - {iso3: KGZ}
+  - {iso3: LTU}
+  - {iso3: LVA}
+  - {iso3: MDA}
+  - {iso3: MKD}
+  - {iso3: MNE}
+  - {iso3: MNG}
+  - {iso3: POL}
+  - {iso3: ROU}
+  - {iso3: RUS}
+  - {iso3: SRB}
+  - {iso3: SVK}
+  - {iso3: SVN}
+  - {iso3: TJK}
+  - {iso3: TKM}
+  - {iso3: UKR}
+  - {iso3: UZB}
+- id: groups/IHME.SuperRegion.HI
+  name: High-income
+  members:
+  - {iso3: AND}
+  - {iso3: ARG}
+  - {iso3: AUS}
+  - {iso3: AUT}
+  - {iso3: BEL}
+  - {iso3: BRN}
+  - {iso3: CAN}
+  - {iso3: CHE}
+  - {iso3: CHL}
+  - {iso3: CYP}
+  - {iso3: DEU}
+  - {iso3: DNK}
+  - {iso3: ESP}
+  - {iso3: FIN}
+  - {iso3: FRA}
+  - {iso3: GBR}
+  - {iso3: GRC}
+  - {iso3: GRL}
+  - {iso3: IRL}
+  - {iso3: ISL}
+  - {iso3: ISR}
+  - {iso3: ITA}
+  - {iso3: JPN}
+  - {iso3: KOR}
+  - {iso3: LUX}
+  - {iso3: MCO}
+  - {iso3: MLT}
+  - {iso3: NLD}
+  - {iso3: NOR}
+  - {iso3: NZL}
+  - {iso3: PRT}
+  - {iso3: SGP}
+  - {iso3: SMR}
+  - {iso3: SWE}
+  - {iso3: URY}
+  - {iso3: USA}
+- id: groups/IHME.SuperRegion.LAC
+  name: Latin America and Caribbean
+  members:
+  - {iso3: ATG}
+  - {iso3: BHS}
+  - {iso3: BLZ}
+  - {iso3: BMU}
+  - {iso3: BOL}
+  - {iso3: BRA}
+  - {iso3: BRB}
+  - {iso3: COL}
+  - {iso3: CRI}
+  - {iso3: CUB}
+  - {iso3: DMA}
+  - {iso3: DOM}
+  - {iso3: ECU}
+  - {iso3: GRD}
+  - {iso3: GTM}
+  - {iso3: GUY}
+  - {iso3: HND}
+  - {iso3: HTI}
+  - {iso3: JAM}
+  - {iso3: KNA}
+  - {iso3: LCA}
+  - {iso3: MEX}
+  - {iso3: NIC}
+  - {iso3: PAN}
+  - {iso3: PER}
+  - {iso3: PRI}
+  - {iso3: PRY}
+  - {iso3: SLV}
+  - {iso3: SUR}
+  - {iso3: TTO}
+  - {iso3: VCT}
+  - {iso3: VEN}
+  - {iso3: VIR}
+- id: groups/IHME.SuperRegion.NAFME
+  name: North Africa and Middle East
+  members:
+  - {iso3: AFG}
+  - {iso3: ARE}
+  - {iso3: BHR}
+  - {iso3: DZA}
+  - {iso3: EGY}
+  - {iso3: IRN}
+  - {iso3: IRQ}
+  - {iso3: JOR}
+  - {iso3: KWT}
+  - {iso3: LBN}
+  - {iso3: LBY}
+  - {iso3: MAR}
+  - {iso3: OMN}
+  - {iso3: PSE}
+  - {iso3: QAT}
+  - {iso3: SAU}
+  - {iso3: SDN}
+  - {iso3: SYR}
+  - {iso3: TUN}
+  - {iso3: TUR}
+  - {iso3: YEM}
+- id: groups/IHME.SuperRegion.SAS
+  name: South Asia
+  members:
+  - {iso3: BGD}
+  - {iso3: BTN}
+  - {iso3: IND}
+  - {iso3: NPL}
+  - {iso3: PAK}
+- id: groups/IHME.SuperRegion.SEAEAO
+  name: Southeast Asia, East Asia, and Oceania
+  members:
+  - {iso3: ASM}
+  - {iso3: CHN}
+  - {iso3: COK}
+  - {iso3: FJI}
+  - {iso3: FSM}
+  - {iso3: GUM}
+  - {iso3: IDN}
+  - {iso3: KHM}
+  - {iso3: KIR}
+  - {iso3: LAO}
+  - {iso3: LKA}
+  - {iso3: MDV}
+  - {iso3: MHL}
+  - {iso3: MMR}
+  - {iso3: MNP}
+  - {iso3: MUS}
+  - {iso3: MYS}
+  - {iso3: NIU}
+  - {iso3: NRU}
+  - {iso3: PHL}
+  - {iso3: PLW}
+  - {iso3: PNG}
+  - {iso3: PRK}
+  - {iso3: SLB}
+  - {iso3: SYC}
+  - {iso3: THA}
+  - {iso3: TKL}
+  - {iso3: TLS}
+  - {iso3: TON}
+  - {iso3: TUV}
+  - {iso3: TWN}
+  - {iso3: VNM}
+  - {iso3: VUT}
+  - {iso3: WSM}
+- id: groups/IHME.SuperRegion.SSA
+  name: Sub-Saharan Africa
+  members:
+  - {iso3: AGO}
+  - {iso3: BDI}
+  - {iso3: BEN}
+  - {iso3: BFA}
+  - {iso3: BWA}
+  - {iso3: CAF}
+  - {iso3: CIV}
+  - {iso3: CMR}
+  - {iso3: COD}
+  - {iso3: COG}
+  - {iso3: COM}
+  - {iso3: CPV}
+  - {iso3: DJI}
+  - {iso3: ERI}
+  - {iso3: ETH}
+  - {iso3: GAB}
+  - {iso3: GHA}
+  - {iso3: GIN}
+  - {iso3: GMB}
+  - {iso3: GNB}
+  - {iso3: GNQ}
+  - {iso3: KEN}
+  - {iso3: LBR}
+  - {iso3: LSO}
+  - {iso3: MDG}
+  - {iso3: MLI}
+  - {iso3: MOZ}
+  - {iso3: MRT}
+  - {iso3: MWI}
+  - {iso3: NAM}
+  - {iso3: NER}
+  - {iso3: NGA}
+  - {iso3: RWA}
+  - {iso3: SEN}
+  - {iso3: SLE}
+  - {iso3: SOM}
+  - {iso3: SSD}
+  - {iso3: STP}
+  - {iso3: SWZ}
+  - {iso3: TCD}
+  - {iso3: TGO}
+  - {iso3: TZA}
+  - {iso3: UGA}
+  - {iso3: ZAF}
+  - {iso3: ZMB}
+  - {iso3: ZWE}

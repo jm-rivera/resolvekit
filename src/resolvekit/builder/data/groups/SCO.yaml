@@ -1,0 +1,26 @@
+id: SCO
+publisher: SCO
+name: Member states
+edition: July 2024
+published: 2024-07-04
+read: 2026-12-24
+url: https://eng.sectsco.org/20170109/192193.html
+licence: All rights reserved
+history_from: 2001-06-15
+check_after: 2027-12-24
+note: Observers and dialogue partners are not listed. The site gives years for India, Pakistan and Belarus. Days are from Wikipedia.
+groups:
+- id: groups/SCO
+  name: Shanghai Cooperation Organisation
+  names: [SCO, Shanghai Cooperation Organization]
+  members:
+  - {iso3: BLR, from: 2024-07-04}
+  - {iso3: CHN}
+  - {iso3: IND, from: 2017-06-09}
+  - {iso3: IRN, from: 2023-07-04}
+  - {iso3: KAZ}
+  - {iso3: KGZ}
+  - {iso3: PAK, from: 2017-06-09}
+  - {iso3: RUS}
+  - {iso3: TJK}
+  - {iso3: UZB}

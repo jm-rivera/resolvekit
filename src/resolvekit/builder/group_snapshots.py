@@ -71,7 +71,7 @@ class MemberSnapshot(_Snapshot):
 
     ``label`` is the publisher's name where it differs from the canonical name, or
     could be read as another country. ``code`` is the publisher's code where the
-    packs do not hold it.
+    packs do not hold it. ``code_system`` of the list is the system it is in.
     """
 
     iso3: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
@@ -120,7 +120,11 @@ class GroupSnapshot(_Snapshot):
 
 
 class ListSnapshot(_Snapshot):
-    """One published list: where it comes from, what it covers, and its groups."""
+    """One published list: where it comes from, what it covers, and its groups.
+
+    ``code_system`` is the name in the packs of the system that ``code`` of a member
+    belongs to, such as ``oecd:dotstat``. It is unset if the packs have no such system.
+    """
 
     id: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
     publisher: str = Field(min_length=1)
@@ -136,6 +140,7 @@ class ListSnapshot(_Snapshot):
     partition: bool = False
     default: bool = False
     fixed: bool = False
+    code_system: str | None = Field(default=None, min_length=1)
     note: str | None = None
     groups: tuple[GroupSnapshot, ...] = Field(min_length=1)
 
@@ -509,6 +514,7 @@ def compile_lists(
                 partition=snapshot.partition,
                 default=snapshot.default,
                 fixed=snapshot.fixed,
+                code_system=snapshot.code_system,
                 groups=[
                     _present(
                         id=group.id,

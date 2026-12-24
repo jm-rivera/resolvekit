@@ -1,15 +1,18 @@
 id: AU
 publisher: African Union
 name: Member states
-edition: December 2026
-read: 2026-12-20
-url: https://au.int/en/member_states/countryprofiles2
-licence: None stated
-history_from: 2026-12-20
-check_after: 2027-12-20
+edition: January 2017
+published: 2017-01-31
+read: 2026-12-24
+url: https://www.wikidata.org/wiki/Q7159
+licence: CC0 1.0
+history_from: 2002-07-09
+check_after: 2027-12-24
+note: The African Union replaced the Organisation of African Unity on 9 July 2002, and the list answers from that date. Members that were suspended still count. Membership and the dates of Morocco and South Sudan compared with https://au.int/en/member_states/countryprofiles2.
 groups:
 - id: groups/AU
   name: African Union
+  names: [Union africaine]
   members:
   - {iso3: AGO}
   - {iso3: BDI}
@@ -39,7 +42,7 @@ groups:
   - {iso3: LBR}
   - {iso3: LBY}
   - {iso3: LSO}
-  - {iso3: MAR}
+  - {iso3: MAR, from: 2017-01-31}
   - {iso3: MDG}
   - {iso3: MLI}
   - {iso3: MOZ}
@@ -54,7 +57,7 @@ groups:
   - {iso3: SEN}
   - {iso3: SLE}
   - {iso3: SOM}
-  - {iso3: SSD}
+  - {iso3: SSD, from: 2011-07-27}
   - {iso3: STP}
   - {iso3: SWZ}
   - {iso3: SYC}

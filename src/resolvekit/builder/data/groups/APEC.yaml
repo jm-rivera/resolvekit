@@ -1,0 +1,38 @@
+id: APEC
+publisher: APEC
+name: Member economies
+edition: November 1998
+published: 1998-11-14
+read: 2026-12-24
+url: https://www.apec.org/who-we-are/member-economies
+licence: APEC terms of use, reuse with credit
+history_from: 1989-11-06
+check_after: 2027-12-24
+note: The page gives no dates of joining. Days are from Wikidata and worldstatesmen.org.
+groups:
+- id: groups/APEC
+  name: Asia-Pacific Economic Cooperation
+  names: [APEC, APEC economies]
+  entities: [undata-geo/G00500080]
+  members:
+  - {iso3: AUS, from: 1989-11-06}
+  - {iso3: BRN, from: 1989-11-06}
+  - {iso3: CAN, from: 1989-11-06}
+  - {iso3: CHL, from: 1994-11-11}
+  - {iso3: CHN, from: 1991-11-12}
+  - {iso3: HKG, label: 'Hong Kong, China', from: 1991-11-12}
+  - {iso3: IDN, from: 1989-11-06}
+  - {iso3: JPN, from: 1989-11-06}
+  - {iso3: KOR, from: 1989-11-06}
+  - {iso3: MEX, from: 1993-11-17}
+  - {iso3: MYS, from: 1989-11-06}
+  - {iso3: NZL, from: 1989-11-06}
+  - {iso3: PER, from: 1998-11-14}
+  - {iso3: PHL, from: 1989-11-06}
+  - {iso3: PNG, from: 1993-11-17}
+  - {iso3: RUS, from: 1998-11-14}
+  - {iso3: SGP, from: 1989-11-06}
+  - {iso3: THA, from: 1989-11-06}
+  - {iso3: TWN, label: Chinese Taipei, from: 1991-11-12}
+  - {iso3: USA, from: 1989-11-06}
+  - {iso3: VNM, from: 1998-11-14}

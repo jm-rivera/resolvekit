@@ -2,12 +2,13 @@ id: OECD.Fragility
 publisher: OECD
 name: States of Fragility
 names: [Fragile contexts]
-edition: HCL_DACRECIPIENTS 1.7
+edition: Code list version 1.7
 read: 2026-12-24
 url: https://sdmx.oecd.org/public/rest/hierarchicalcodelist/OECD.DCD.FSD/HCL_DACRECIPIENTS/1.7
 licence: CC BY 4.0
 history_from: 2026-12-24
 check_after: 2027-12-24
+code_system: oecd:dotstat
 note: The code list does not say which edition of the report it follows.
 groups:
 - id: groups/OECD.Fragility

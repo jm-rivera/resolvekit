@@ -1,0 +1,73 @@
+id: OSCE
+publisher: OSCE
+name: Participating states
+edition: November 2012
+published: 2012-11-21
+read: 2026-12-24
+url: https://www.wikidata.org/wiki/Q81299
+licence: CC0 1.0
+history_from: 2006-06-22
+check_after: 2027-12-24
+note: The list answers from the day Montenegro joined. The Holy See is missing in Wikidata and is taken from Wikipedia.
+groups:
+- id: groups/OSCE
+  name: Organization for Security and Co-operation in Europe
+  names: [OSCE]
+  members:
+  - {iso3: ALB}
+  - {iso3: AND}
+  - {iso3: ARM}
+  - {iso3: AUT}
+  - {iso3: AZE}
+  - {iso3: BEL}
+  - {iso3: BGR}
+  - {iso3: BIH}
+  - {iso3: BLR}
+  - {iso3: CAN}
+  - {iso3: CHE}
+  - {iso3: CYP}
+  - {iso3: CZE}
+  - {iso3: DEU}
+  - {iso3: DNK}
+  - {iso3: ESP}
+  - {iso3: EST}
+  - {iso3: FIN}
+  - {iso3: FRA}
+  - {iso3: GBR}
+  - {iso3: GEO}
+  - {iso3: GRC}
+  - {iso3: HRV}
+  - {iso3: HUN}
+  - {iso3: IRL}
+  - {iso3: ISL}
+  - {iso3: ITA}
+  - {iso3: KAZ}
+  - {iso3: KGZ}
+  - {iso3: LIE}
+  - {iso3: LTU}
+  - {iso3: LUX}
+  - {iso3: LVA}
+  - {iso3: MCO}
+  - {iso3: MDA}
+  - {iso3: MKD}
+  - {iso3: MLT}
+  - {iso3: MNE}
+  - {iso3: MNG, from: 2012-11-21}
+  - {iso3: NLD}
+  - {iso3: NOR}
+  - {iso3: POL}
+  - {iso3: PRT}
+  - {iso3: ROU}
+  - {iso3: RUS}
+  - {iso3: SMR}
+  - {iso3: SRB}
+  - {iso3: SVK}
+  - {iso3: SVN}
+  - {iso3: SWE}
+  - {iso3: TJK}
+  - {iso3: TKM}
+  - {iso3: TUR}
+  - {iso3: UKR}
+  - {iso3: USA}
+  - {iso3: UZB}
+  - {iso3: VAT}

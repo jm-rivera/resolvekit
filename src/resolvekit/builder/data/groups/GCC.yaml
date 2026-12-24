@@ -1,0 +1,23 @@
+id: GCC
+publisher: GCC
+name: Member states
+edition: May 1981
+published: 1981-05-25
+read: 2026-12-24
+url: https://www.eeas.europa.eu/eeas/gulf-cooperation-council-gcc-and-eu_en
+licence: EEAS legal notice, reuse with acknowledgement
+history_from: 1981-05-25
+check_after: 2027-12-24
+note: The six members founded the council.
+groups:
+- id: groups/GCC
+  name: Gulf Cooperation Council
+  names: [GCC, Cooperation Council for the Arab States of the Gulf]
+  entities: [undata-geo/G00500180]
+  members:
+  - {iso3: ARE}
+  - {iso3: BHR}
+  - {iso3: KWT}
+  - {iso3: OMN}
+  - {iso3: QAT}
+  - {iso3: SAU}

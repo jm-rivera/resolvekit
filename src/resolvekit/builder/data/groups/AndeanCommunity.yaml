@@ -1,0 +1,22 @@
+id: AndeanCommunity
+publisher: Andean Community
+name: Member states
+edition: April 2006
+published: 2006-04-22
+read: 2026-12-24
+url: https://www.wikidata.org/wiki/Q471690
+licence: CC0 1.0
+history_from: 1969-05-26
+check_after: 2027-12-24
+note: Associate members are not listed. Days compared with worldstatesmen.org.
+groups:
+- id: groups/AndeanCommunity
+  name: Andean Community
+  names: [Andean Community of Nations, Comunidad Andina, Andean Pact]
+  members:
+  - {iso3: BOL}
+  - {iso3: CHL, until: 1976-10-30}
+  - {iso3: COL}
+  - {iso3: ECU}
+  - {iso3: PER}
+  - {iso3: VEN, from: 1973-02-13, until: 2006-04-22}

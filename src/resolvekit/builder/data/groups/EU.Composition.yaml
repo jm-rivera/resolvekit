@@ -10,6 +10,7 @@ groups:
 - id: groups/EU27_2020
   code: EU27_2020
   name: European Union (27 members, post-Brexit)
+  names: [EU-27, EU 27]
   members:
   - {iso3: AUT}
   - {iso3: BEL}
@@ -41,6 +42,8 @@ groups:
 - id: groups/EU28
   code: EU28
   name: European Union (28 members, 2013–2020)
+  names: [EU-28, EU 28]
+  entities: [undata-geo/G00500330]
   members:
   - {iso3: AUT}
   - {iso3: BEL}
@@ -104,6 +107,7 @@ groups:
 - id: groups/EU25
   code: EU25
   name: European Union (25 members, 2004–2007)
+  names: [EU-25, EU 25]
   members:
   - {iso3: AUT}
   - {iso3: BEL}
@@ -133,6 +137,7 @@ groups:
 - id: groups/EU15
   code: EU15
   name: European Union (15 members, 1995–2004)
+  names: [EU-15, EU 15]
   members:
   - {iso3: AUT}
   - {iso3: BEL}
@@ -152,6 +157,7 @@ groups:
 - id: groups/EU12
   code: EU12
   name: European Union (12 members, 1986–1995)
+  names: [EU-12, EU 12]
   members:
   - {iso3: BEL}
   - {iso3: DEU}

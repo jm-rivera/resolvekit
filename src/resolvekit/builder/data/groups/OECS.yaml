@@ -1,0 +1,24 @@
+id: OECS
+publisher: OECS
+name: Protocol members
+edition: June 1981
+published: 1981-06-18
+read: 2026-12-24
+url: https://oecs.int/en/who-we-are/member-states
+licence: No terms of reuse stated
+history_from: 1981-06-18
+check_after: 2027-12-24
+note: 'The seven protocol members founded the organization. Associate members are not listed: Anguilla, British Virgin Islands, Guadeloupe, Martinique and Saint Martin.'
+groups:
+- id: groups/OECS
+  name: Organisation of Eastern Caribbean States
+  names: [OECS]
+  entities: [undata-geo/G00500450]
+  members:
+  - {iso3: ATG}
+  - {iso3: DMA}
+  - {iso3: GRD}
+  - {iso3: KNA}
+  - {iso3: LCA}
+  - {iso3: MSR}
+  - {iso3: VCT}

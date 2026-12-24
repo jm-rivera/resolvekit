@@ -1,69 +1,77 @@
 id: Commonwealth
 publisher: Commonwealth
 name: Member countries
-edition: December 2026
-read: 2026-12-20
-url: https://thecommonwealth.org/our-member-countries
-licence: None stated
-history_from: 2026-12-20
-check_after: 2027-12-20
+edition: June 2022
+published: 2022-06-25
+read: 2026-12-24
+url: https://www.wikidata.org/wiki/Q7785
+licence: CC0 1.0
+history_from: 1972-01-30
+check_after: 2027-12-24
+note: The list answers from the day Pakistan left. Members that were suspended still count. Current members compared with https://thecommonwealth.org/our-member-countries. Days of joining and leaving compared with worldstatesmen.org.
 groups:
 - id: groups/Commonwealth
   name: Commonwealth of Nations
+  names: [Commonwealth countries, Commonwealth member countries]
+  entities: [undata-geo/G00500170]
   members:
-  - {iso3: ATG}
+  - {iso3: ATG, from: 1981-11-01}
   - {iso3: AUS}
-  - {iso3: BGD}
-  - {iso3: BHS}
-  - {iso3: BLZ}
+  - {iso3: BGD, from: 1972-04-18}
+  - {iso3: BHS, from: 1973-07-10}
+  - {iso3: BLZ, from: 1981-09-21}
   - {iso3: BRB}
-  - {iso3: BRN}
+  - {iso3: BRN, from: 1984-01-01}
   - {iso3: BWA}
   - {iso3: CAN}
-  - {iso3: CMR}
+  - {iso3: CMR, from: 1995-11-01}
   - {iso3: CYP}
-  - {iso3: DMA}
-  - {iso3: FJI}
-  - {iso3: GAB}
+  - {iso3: DMA, from: 1978-11-03}
+  - {iso3: FJI, until: 1987-10-15}
+  - {iso3: FJI, from: 1997-09-30}
+  - {iso3: GAB, from: 2022-06-25}
   - {iso3: GBR}
   - {iso3: GHA}
-  - {iso3: GMB}
-  - {iso3: GRD}
+  - {iso3: GMB, until: 2013-10-03}
+  - {iso3: GMB, from: 2018-02-08}
+  - {iso3: GRD, from: 1974-02-07}
   - {iso3: GUY}
   - {iso3: IND}
   - {iso3: JAM}
   - {iso3: KEN}
-  - {iso3: KIR}
-  - {iso3: KNA}
-  - {iso3: LCA}
+  - {iso3: KIR, from: 1979-07-12}
+  - {iso3: KNA, from: 1983-09-19}
+  - {iso3: LCA, from: 1979-02-22}
   - {iso3: LKA}
   - {iso3: LSO}
-  - {iso3: MDV}
+  - {iso3: MDV, from: 1982-07-09, until: 2016-10-13}
+  - {iso3: MDV, from: 2020-02-01}
   - {iso3: MLT}
-  - {iso3: MOZ}
+  - {iso3: MOZ, from: 1995-11-12}
   - {iso3: MUS}
   - {iso3: MWI}
   - {iso3: MYS}
-  - {iso3: NAM}
+  - {iso3: NAM, from: 1990-03-21}
   - {iso3: NGA}
   - {iso3: NRU}
   - {iso3: NZL}
-  - {iso3: PAK}
-  - {iso3: PNG}
-  - {iso3: RWA}
+  - {iso3: PAK, from: 1989-10-01}
+  - {iso3: PNG, from: 1975-09-16}
+  - {iso3: RWA, from: 2009-11-29}
   - {iso3: SGP}
-  - {iso3: SLB}
+  - {iso3: SLB, from: 1978-07-07}
   - {iso3: SLE}
   - {iso3: SWZ}
-  - {iso3: SYC}
-  - {iso3: TGO}
+  - {iso3: SYC, from: 1976-06-28}
+  - {iso3: TGO, from: 2022-06-25}
   - {iso3: TON}
   - {iso3: TTO}
-  - {iso3: TUV}
+  - {iso3: TUV, from: 1978-10-01}
   - {iso3: TZA}
   - {iso3: UGA}
-  - {iso3: VCT}
-  - {iso3: VUT}
+  - {iso3: VCT, from: 1979-10-27}
+  - {iso3: VUT, from: 1980-07-30}
   - {iso3: WSM}
-  - {iso3: ZAF}
+  - {iso3: ZAF, from: 1994-06-01}
   - {iso3: ZMB}
+  - {iso3: ZWE, from: 1980-04-18, until: 2003-12-07}

@@ -1,0 +1,221 @@
+id: UNDP.HumanDevelopment
+publisher: UNDP
+name: Human development groups
+edition: Human Development Report 2026
+read: 2026-12-24
+url: https://hdr.undp.org/sites/default/files/2026_HDR/HDR26_Composite_indices_complete_time_series.csv
+licence: CC BY 3.0 IGO
+history_from: 2026-12-24
+check_after: 2027-12-24
+partition: true
+note: By the Human Development Index of the latest year in the report. Countries without an index are in no group.
+groups:
+- id: groups/UNDP.HumanDevelopment.VeryHigh
+  code: Very High
+  name: Very high human development
+  members:
+  - {iso3: ALB}
+  - {iso3: AND}
+  - {iso3: ARE}
+  - {iso3: ARG}
+  - {iso3: ARM}
+  - {iso3: ATG}
+  - {iso3: AUS}
+  - {iso3: AUT}
+  - {iso3: BEL}
+  - {iso3: BGR}
+  - {iso3: BHR}
+  - {iso3: BHS}
+  - {iso3: BIH}
+  - {iso3: BLR}
+  - {iso3: BRN, label: Brunei Darussalam}
+  - {iso3: CAN}
+  - {iso3: CHE}
+  - {iso3: CHL}
+  - {iso3: CHN}
+  - {iso3: CRI}
+  - {iso3: CYP}
+  - {iso3: CZE, label: Czechia}
+  - {iso3: DEU}
+  - {iso3: DNK}
+  - {iso3: ESP}
+  - {iso3: EST}
+  - {iso3: FIN}
+  - {iso3: FRA}
+  - {iso3: GBR}
+  - {iso3: GEO}
+  - {iso3: GRC}
+  - {iso3: GRD}
+  - {iso3: HKG, label: 'Hong Kong, China (SAR)'}
+  - {iso3: HRV}
+  - {iso3: HUN}
+  - {iso3: IRL}
+  - {iso3: IRN, label: Iran (Islamic Republic of)}
+  - {iso3: ISL}
+  - {iso3: ISR}
+  - {iso3: ITA}
+  - {iso3: JPN}
+  - {iso3: KAZ}
+  - {iso3: KNA}
+  - {iso3: KOR, label: Korea (Republic of)}
+  - {iso3: KWT}
+  - {iso3: LIE}
+  - {iso3: LTU}
+  - {iso3: LUX}
+  - {iso3: LVA}
+  - {iso3: MDA, label: Moldova (Republic of)}
+  - {iso3: MEX}
+  - {iso3: MKD, label: North Macedonia}
+  - {iso3: MLT}
+  - {iso3: MNE}
+  - {iso3: MUS}
+  - {iso3: MYS}
+  - {iso3: NLD}
+  - {iso3: NOR}
+  - {iso3: NZL}
+  - {iso3: OMN}
+  - {iso3: PAN}
+  - {iso3: PER}
+  - {iso3: PLW}
+  - {iso3: POL}
+  - {iso3: PRT}
+  - {iso3: QAT}
+  - {iso3: ROU}
+  - {iso3: RUS, label: Russian Federation}
+  - {iso3: SAU}
+  - {iso3: SGP}
+  - {iso3: SMR}
+  - {iso3: SRB}
+  - {iso3: SVK}
+  - {iso3: SVN}
+  - {iso3: SWE}
+  - {iso3: SYC}
+  - {iso3: TTO}
+  - {iso3: TUR, label: Türkiye}
+  - {iso3: UKR}
+  - {iso3: URY}
+  - {iso3: USA}
+  - {iso3: VCT}
+- id: groups/UNDP.HumanDevelopment.High
+  code: High
+  name: High human development
+  members:
+  - {iso3: AZE}
+  - {iso3: BLZ}
+  - {iso3: BOL, label: Bolivia (Plurinational State of)}
+  - {iso3: BRA}
+  - {iso3: BRB}
+  - {iso3: BTN}
+  - {iso3: BWA}
+  - {iso3: COL}
+  - {iso3: CPV, label: Cabo Verde}
+  - {iso3: CUB}
+  - {iso3: DMA}
+  - {iso3: DOM}
+  - {iso3: DZA}
+  - {iso3: ECU}
+  - {iso3: EGY}
+  - {iso3: FJI}
+  - {iso3: GAB}
+  - {iso3: GUY}
+  - {iso3: IDN}
+  - {iso3: IND}
+  - {iso3: JAM}
+  - {iso3: JOR}
+  - {iso3: KGZ}
+  - {iso3: LBN}
+  - {iso3: LBY}
+  - {iso3: LCA}
+  - {iso3: LKA}
+  - {iso3: MAR}
+  - {iso3: MDV}
+  - {iso3: MHL}
+  - {iso3: MNG}
+  - {iso3: NAM}
+  - {iso3: PHL}
+  - {iso3: PRY}
+  - {iso3: SUR}
+  - {iso3: THA}
+  - {iso3: TJK}
+  - {iso3: TKM}
+  - {iso3: TON}
+  - {iso3: TUN}
+  - {iso3: UZB}
+  - {iso3: VEN, label: Venezuela (Bolivarian Republic of)}
+  - {iso3: VNM, label: Viet Nam}
+  - {iso3: WSM}
+  - {iso3: ZAF}
+- id: groups/UNDP.HumanDevelopment.Medium
+  code: Medium
+  name: Medium human development
+  members:
+  - {iso3: AGO}
+  - {iso3: BGD}
+  - {iso3: CIV}
+  - {iso3: CMR}
+  - {iso3: COG, label: Congo}
+  - {iso3: COM}
+  - {iso3: FSM, label: Micronesia (Federated States of)}
+  - {iso3: GHA}
+  - {iso3: GNQ}
+  - {iso3: GTM}
+  - {iso3: HND}
+  - {iso3: HTI}
+  - {iso3: IRQ}
+  - {iso3: KEN}
+  - {iso3: KHM}
+  - {iso3: KIR}
+  - {iso3: LAO, label: Lao People's Democratic Republic}
+  - {iso3: LSO}
+  - {iso3: MMR}
+  - {iso3: MRT}
+  - {iso3: NGA}
+  - {iso3: NIC}
+  - {iso3: NPL}
+  - {iso3: NRU, label: Naoero}
+  - {iso3: PAK}
+  - {iso3: PNG}
+  - {iso3: PSE, label: 'Palestine, State of'}
+  - {iso3: RWA}
+  - {iso3: SLB}
+  - {iso3: SLV}
+  - {iso3: STP, label: Sao Tome and Principe}
+  - {iso3: SWZ, label: Eswatini (Kingdom of)}
+  - {iso3: SYR, label: Syrian Arab Republic}
+  - {iso3: TGO}
+  - {iso3: TLS, label: Timor-Leste}
+  - {iso3: TUV}
+  - {iso3: TZA, label: Tanzania (United Republic of)}
+  - {iso3: UGA}
+  - {iso3: VUT}
+  - {iso3: ZMB}
+  - {iso3: ZWE}
+- id: groups/UNDP.HumanDevelopment.Low
+  code: Low
+  name: Low human development
+  members:
+  - {iso3: AFG}
+  - {iso3: BDI}
+  - {iso3: BEN}
+  - {iso3: BFA}
+  - {iso3: CAF}
+  - {iso3: COD, label: Congo (Democratic Republic of the)}
+  - {iso3: DJI}
+  - {iso3: ERI}
+  - {iso3: ETH}
+  - {iso3: GIN}
+  - {iso3: GMB}
+  - {iso3: GNB}
+  - {iso3: LBR}
+  - {iso3: MDG}
+  - {iso3: MLI}
+  - {iso3: MOZ}
+  - {iso3: MWI}
+  - {iso3: NER}
+  - {iso3: SDN}
+  - {iso3: SEN}
+  - {iso3: SLE}
+  - {iso3: SOM}
+  - {iso3: SSD}
+  - {iso3: TCD}
+  - {iso3: YEM}

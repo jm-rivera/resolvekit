@@ -2,12 +2,13 @@ id: OECD.DAC.Region
 publisher: OECD
 name: DAC regions
 names: [DAC, DAC recipients, aid recipients by region]
-edition: HCL_DACRECIPIENTS 1.7
+edition: Code list version 1.7
 read: 2026-12-24
 url: https://sdmx.oecd.org/public/rest/hierarchicalcodelist/OECD.DCD.FSD/HCL_DACRECIPIENTS/1.7
 licence: CC BY 4.0
 history_from: 1960-01-01
 check_after: 2027-12-24
+code_system: oecd:dotstat
 note: Members are every recipient the DAC has assigned to a region, including ones that have since left the DAC List, and the lines for aid that is not split by country. Each region in the DAC2A table equals the sum of its members in every year from 1960 to 2024. Bermuda is in Northern America and in Central America and the Caribbean, as in the DAC2A totals, though the code list has it only in Northern America. Names are from the code list CL_AREA_ORG.
 groups:
 - id: groups/OECD.DAC.Region.Europe

@@ -1,0 +1,22 @@
+id: SACU
+publisher: SACU
+name: Member states
+edition: July 2004
+published: 2004-07-15
+read: 2026-12-24
+url: https://www.wikidata.org/wiki/Q1344350
+licence: CC0 1.0
+history_from: 2004-07-15
+check_after: 2027-12-24
+note: The list answers from the entry into force of the 2002 agreement. Compared with https://www.sacu.int/member-states.
+groups:
+- id: groups/SACU
+  name: Southern African Customs Union
+  names: [SACU]
+  entities: [undata-geo/G00500530]
+  members:
+  - {iso3: BWA}
+  - {iso3: LSO}
+  - {iso3: NAM}
+  - {iso3: SWZ}
+  - {iso3: ZAF}

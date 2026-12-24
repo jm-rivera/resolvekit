@@ -1,7 +1,7 @@
 id: UNICEF.Region
 publisher: UNICEF
-name: Regions (from World Population Prospects)
-names: [Regions, Reporting regions]
+name: Regions
+names: [Reporting regions]
 edition: World Population Prospects 2024
 published: 2024-07-11
 read: 2026-12-24

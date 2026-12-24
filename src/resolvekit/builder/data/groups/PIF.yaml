@@ -1,0 +1,35 @@
+id: PIF
+publisher: Pacific Islands Forum
+name: Members
+edition: February 2023
+published: 2023-02-24
+read: 2026-12-24
+url: https://forumsec.org/pacific-islands-forum
+licence: No terms of reuse stated
+history_from: 2017-01-01
+check_after: 2027-12-24
+note: French Polynesia and New Caledonia joined in September 2016, so the list answers from the next year. The days Kiribati left and returned are from Wikipedia. Associate members are not listed.
+groups:
+- id: groups/PIF
+  name: Pacific Islands Forum
+  names: [PIF]
+  members:
+  - {iso3: AUS}
+  - {iso3: COK}
+  - {iso3: FJI}
+  - {iso3: FSM}
+  - {iso3: KIR, until: 2022-07-09}
+  - {iso3: KIR, from: 2023-02-24}
+  - {iso3: MHL}
+  - {iso3: NCL}
+  - {iso3: NIU}
+  - {iso3: NRU}
+  - {iso3: NZL}
+  - {iso3: PLW}
+  - {iso3: PNG}
+  - {iso3: PYF}
+  - {iso3: SLB}
+  - {iso3: TON}
+  - {iso3: TUV}
+  - {iso3: VUT}
+  - {iso3: WSM}

@@ -1,0 +1,22 @@
+id: CEMAC
+publisher: CEMAC
+name: Member states
+edition: June 1999
+published: 1999-06-25
+read: 2026-12-24
+url: https://www.wikidata.org/wiki/Q1940250
+licence: CC0 1.0
+history_from: 1999-06-25
+check_after: 2027-12-24
+groups:
+- id: groups/CEMAC
+  name: Economic and Monetary Community of Central Africa
+  names: [CEMAC, Communauté économique et monétaire de l'Afrique centrale, Central African Economic and Monetary Community]
+  entities: [undata-geo/G00500220]
+  members:
+  - {iso3: CAF}
+  - {iso3: CMR}
+  - {iso3: COG}
+  - {iso3: GAB}
+  - {iso3: GNQ}
+  - {iso3: TCD}

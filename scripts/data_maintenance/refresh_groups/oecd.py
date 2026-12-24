@@ -41,6 +41,9 @@ _EXCEPTIONS = {
     "W_O": None,
 }
 
+# The system in the packs that holds the codes of the OECD.
+_SYSTEM = "oecd:dotstat"
+
 _ALL_REGIONS = "DPGC"
 _INCOME_GROUPS = ("LDC", "OLIC", "LMIC", "UMIC")
 _FRAGILE = "FSCAC"
@@ -56,7 +59,7 @@ class _Hierarchy:
 
     @property
     def edition(self) -> str:
-        return f"{self.id} {self.version}"
+        return f"Code list version {self.version}"
 
     @property
     def url(self) -> str:
@@ -229,6 +232,7 @@ def _list(
         history_from=today,
         check_after=year_after(today),
         partition=partition,
+        code_system=_SYSTEM,
         note=note,
         groups=tuple(groups),
     )
@@ -238,7 +242,7 @@ def _members(
     codes: Iterable[str], names: dict[str, str], packs: Packs
 ) -> tuple[MemberSnapshot, ...]:
     return tuple(
-        packs.member(code, names[code], system="oecd:dotstat", exceptions=_EXCEPTIONS)
+        packs.member(code, names[code], system=_SYSTEM, exceptions=_EXCEPTIONS)
         for code in sorted(codes)
     )
 

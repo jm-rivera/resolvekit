@@ -1,0 +1,28 @@
+id: CPTPP
+publisher: CPTPP
+name: Parties in force
+edition: December 2024
+published: 2024-12-15
+read: 2026-12-24
+url: https://www.mfat.govt.nz/en/trade/free-trade-agreements/free-trade-agreements-in-force/cptpp/cptpp-overview
+licence: CC BY 4.0
+history_from: 2018-12-30
+check_after: 2027-12-24
+note: Countries count from the entry into force of the agreement for them. New Zealand is the depositary. The page gives the first date, and the others are from Wikipedia.
+groups:
+- id: groups/CPTPP
+  name: Comprehensive and Progressive Agreement for Trans-Pacific Partnership
+  names: [CPTPP, TPP-11]
+  members:
+  - {iso3: AUS, from: 2018-12-30}
+  - {iso3: BRN, from: 2023-07-12}
+  - {iso3: CAN, from: 2018-12-30}
+  - {iso3: CHL, from: 2023-02-21}
+  - {iso3: GBR, from: 2024-12-15}
+  - {iso3: JPN, from: 2018-12-30}
+  - {iso3: MEX, from: 2018-12-30}
+  - {iso3: MYS, from: 2022-11-29}
+  - {iso3: NZL, from: 2018-12-30}
+  - {iso3: PER, from: 2021-09-19}
+  - {iso3: SGP, from: 2018-12-30}
+  - {iso3: VNM, from: 2019-01-14}

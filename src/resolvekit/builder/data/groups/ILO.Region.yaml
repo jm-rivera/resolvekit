@@ -1,0 +1,260 @@
+id: ILO.Region
+publisher: ILO
+name: Regions
+edition: December 2026
+read: 2026-12-24
+url: https://raw.githubusercontent.com/owid/etl/master/etl/steps/data/garden/regions/2023-01-01/regions.yml
+licence: MIT
+history_from: 2026-12-24
+check_after: 2027-12-24
+partition: true
+note: Read through Our World in Data.
+groups:
+- id: groups/ILO.Region.AFR
+  name: Africa
+  members:
+  - {iso3: AGO}
+  - {iso3: BDI}
+  - {iso3: BEN}
+  - {iso3: BFA}
+  - {iso3: BWA}
+  - {iso3: CAF}
+  - {iso3: CIV}
+  - {iso3: CMR}
+  - {iso3: COD}
+  - {iso3: COG}
+  - {iso3: COM}
+  - {iso3: CPV}
+  - {iso3: DJI}
+  - {iso3: DZA}
+  - {iso3: EGY}
+  - {iso3: ERI}
+  - {iso3: ESH}
+  - {iso3: ETH}
+  - {iso3: GAB}
+  - {iso3: GHA}
+  - {iso3: GIN}
+  - {iso3: GMB}
+  - {iso3: GNB}
+  - {iso3: GNQ}
+  - {iso3: KEN}
+  - {iso3: LBR}
+  - {iso3: LBY}
+  - {iso3: LSO}
+  - {iso3: MAR}
+  - {iso3: MDG}
+  - {iso3: MLI}
+  - {iso3: MOZ}
+  - {iso3: MRT}
+  - {iso3: MUS}
+  - {iso3: MWI}
+  - {iso3: NAM}
+  - {iso3: NER}
+  - {iso3: NGA}
+  - {iso3: REU}
+  - {iso3: RWA}
+  - {iso3: SDN}
+  - {iso3: SEN}
+  - {iso3: SHN}
+  - {iso3: SLE}
+  - {iso3: SOM}
+  - {iso3: SSD}
+  - {iso3: STP}
+  - {iso3: SWZ}
+  - {iso3: SYC}
+  - {iso3: TCD}
+  - {iso3: TGO}
+  - {iso3: TUN}
+  - {iso3: TZA}
+  - {iso3: UGA}
+  - {iso3: ZAF}
+  - {iso3: ZMB}
+  - {iso3: ZWE}
+- id: groups/ILO.Region.AMR
+  name: Americas
+  members:
+  - {iso3: ABW}
+  - {iso3: AIA}
+  - {iso3: ANT}
+  - {iso3: ARG}
+  - {iso3: ATG}
+  - {iso3: BHS}
+  - {iso3: BLZ}
+  - {iso3: BMU}
+  - {iso3: BOL}
+  - {iso3: BRA}
+  - {iso3: BRB}
+  - {iso3: CAN}
+  - {iso3: CHL}
+  - {iso3: COL}
+  - {iso3: CRI}
+  - {iso3: CUB}
+  - {iso3: CUW}
+  - {iso3: CYM}
+  - {iso3: DMA}
+  - {iso3: DOM}
+  - {iso3: ECU}
+  - {iso3: FLK}
+  - {iso3: GLP}
+  - {iso3: GRD}
+  - {iso3: GRL}
+  - {iso3: GTM}
+  - {iso3: GUF}
+  - {iso3: GUY}
+  - {iso3: HND}
+  - {iso3: HTI}
+  - {iso3: JAM}
+  - {iso3: KNA}
+  - {iso3: LCA}
+  - {iso3: MEX}
+  - {iso3: MSR}
+  - {iso3: MTQ}
+  - {iso3: NIC}
+  - {iso3: PAN}
+  - {iso3: PER}
+  - {iso3: PRI}
+  - {iso3: PRY}
+  - {iso3: SLV}
+  - {iso3: SPM}
+  - {iso3: SUR}
+  - {iso3: TCA}
+  - {iso3: TTO}
+  - {iso3: URY}
+  - {iso3: USA}
+  - {iso3: VCT}
+  - {iso3: VEN}
+  - {iso3: VGB}
+  - {iso3: VIR}
+- id: groups/ILO.Region.ARB
+  name: Arab States
+  members:
+  - {iso3: ARE}
+  - {iso3: BHR}
+  - {iso3: IRQ}
+  - {iso3: JOR}
+  - {iso3: KWT}
+  - {iso3: LBN}
+  - {iso3: OMN}
+  - {iso3: PSE}
+  - {iso3: QAT}
+  - {iso3: SAU}
+  - {iso3: SYR}
+  - {iso3: YEM}
+- id: groups/ILO.Region.ASP
+  name: Asia and the Pacific
+  members:
+  - {iso3: AFG}
+  - {iso3: ASM}
+  - {iso3: AUS}
+  - {iso3: BGD}
+  - {iso3: BRN}
+  - {iso3: BTN}
+  - {iso3: CHN}
+  - {iso3: COK}
+  - {iso3: FJI}
+  - {iso3: FSM}
+  - {iso3: GUM}
+  - {iso3: HKG}
+  - {iso3: IDN}
+  - {iso3: IND}
+  - {iso3: IRN}
+  - {iso3: JPN}
+  - {iso3: KHM}
+  - {iso3: KIR}
+  - {iso3: KOR}
+  - {iso3: LAO}
+  - {iso3: LKA}
+  - {iso3: MAC}
+  - {iso3: MDV}
+  - {iso3: MHL}
+  - {iso3: MMR}
+  - {iso3: MNG}
+  - {iso3: MNP}
+  - {iso3: MYS}
+  - {iso3: NCL}
+  - {iso3: NFK}
+  - {iso3: NIU}
+  - {iso3: NPL}
+  - {iso3: NRU}
+  - {iso3: NZL}
+  - {iso3: PAK}
+  - {iso3: PHL}
+  - {iso3: PLW}
+  - {iso3: PNG}
+  - {iso3: PRK}
+  - {iso3: PYF}
+  - {iso3: SGP}
+  - {iso3: SLB}
+  - {iso3: THA}
+  - {iso3: TKL}
+  - {iso3: TLS}
+  - {iso3: TON}
+  - {iso3: TUV}
+  - {iso3: TWN}
+  - {iso3: VNM}
+  - {iso3: VUT}
+  - {iso3: WLF}
+  - {iso3: WSM}
+- id: groups/ILO.Region.ECA
+  name: Europe and Central Asia
+  members:
+  - {iso3: ALB}
+  - {iso3: AND}
+  - {iso3: ARM}
+  - {iso3: AUT}
+  - {iso3: AZE}
+  - {iso3: BEL}
+  - {iso3: BGR}
+  - {iso3: BIH}
+  - {iso3: BLR}
+  - {iso3: CHE}
+  - {iso3: CYP}
+  - {iso3: CZE}
+  - {iso3: DEU}
+  - {iso3: DNK}
+  - {iso3: ESP}
+  - {iso3: EST}
+  - {iso3: FIN}
+  - {iso3: FRA}
+  - {iso3: FRO}
+  - {iso3: GBR}
+  - {iso3: GEO}
+  - {iso3: GGY}
+  - {iso3: GIB}
+  - {iso3: GRC}
+  - {iso3: HRV}
+  - {iso3: HUN}
+  - {iso3: IMN}
+  - {iso3: IRL}
+  - {iso3: ISL}
+  - {iso3: ISR}
+  - {iso3: ITA}
+  - {iso3: JEY}
+  - {iso3: KAZ}
+  - {iso3: KGZ}
+  - {iso3: LIE}
+  - {iso3: LTU}
+  - {iso3: LUX}
+  - {iso3: LVA}
+  - {iso3: MCO}
+  - {iso3: MDA}
+  - {iso3: MKD}
+  - {iso3: MLT}
+  - {iso3: MNE}
+  - {iso3: NLD}
+  - {iso3: NOR}
+  - {iso3: POL}
+  - {iso3: PRT}
+  - {iso3: ROU}
+  - {iso3: RUS}
+  - {iso3: SMR}
+  - {iso3: SRB}
+  - {iso3: SVK}
+  - {iso3: SVN}
+  - {iso3: SWE}
+  - {iso3: TJK}
+  - {iso3: TKM}
+  - {iso3: TUR}
+  - {iso3: UKR}
+  - {iso3: UZB}
+  - {iso3: XKX}

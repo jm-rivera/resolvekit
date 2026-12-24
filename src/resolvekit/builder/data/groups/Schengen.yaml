@@ -3,14 +3,16 @@ publisher: EU
 name: Schengen Area
 edition: January 2025
 published: 2025-01-01
-read: 2026-12-20
-url: https://ec.europa.eu/home-affairs/schengen-cooperation/schengen-area_en
+read: 2026-12-24
+url: https://home-affairs.ec.europa.eu/policies/schengen/schengen-area_en
 licence: CC BY 4.0
 history_from: 1995-03-26
-check_after: 2027-12-20
+check_after: 2027-07-01
+note: Countries count from the end of checks at internal borders. Bulgaria and Romania are dated from the end of checks at land borders. Checks at air and sea borders ended on 31 March 2024.
 groups:
 - id: groups/Schengen
   name: Schengen Area
+  names: [Schengen zone, Schengen countries]
   members:
   - {iso3: AUT, from: 1997-12-01}
   - {iso3: BEL, from: 1995-03-26}

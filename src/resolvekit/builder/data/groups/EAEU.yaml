@@ -1,0 +1,21 @@
+id: EAEU
+publisher: EAEU
+name: Member states
+edition: August 2015
+published: 2015-08-12
+read: 2026-12-24
+url: https://www.wikidata.org/wiki/Q4173083
+licence: CC0 1.0
+history_from: 2015-01-01
+check_after: 2027-12-24
+note: Wikidata gives the dates of signature. The dates here are of membership, from worldstatesmen.org. Members compared with https://eec.eaeunion.org/en/comission/about/.
+groups:
+- id: groups/EAEU
+  name: Eurasian Economic Union
+  names: [EAEU, EEU]
+  members:
+  - {iso3: ARM, from: 2015-01-02}
+  - {iso3: BLR, from: 2015-01-01}
+  - {iso3: KAZ, from: 2015-01-01}
+  - {iso3: KGZ, from: 2015-08-12}
+  - {iso3: RUS, from: 2015-01-01}

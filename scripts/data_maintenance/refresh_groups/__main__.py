@@ -2,8 +2,14 @@
 
 Reads each source, rewrites the snapshots in ``src/resolvekit/builder/data/groups/``
 that changed, compiles ``groups.json``, and prints a summary in Markdown. A source
-that fails is reported and does not stop the others. The exit code is 1 when a list
-was not refreshed.
+that fails is reported and does not stop the others.
+
+Lists of organizations, such as the EU, are kept by hand. The command compares their
+members with Wikidata or an official file, and prints the ones that differ for a
+person to check. ``--list`` leaves the comparison out.
+
+The exit code is 1 when a list was not refreshed, or when a list kept by hand differs
+or could not be compared.
 
 A list that would lose a group, more than a tenth of a group's members, or part of
 its history, or go back to an older edition, is refused unless ``--allow-losses`` is
@@ -39,6 +45,11 @@ from resolvekit.builder.group_snapshots import (
     read_matchable_names,
     read_pack_index,
     write_list,
+)
+from scripts.data_maintenance.refresh_groups.hand_kept import (
+    Comparison,
+    compare_hand_kept,
+    describe,
 )
 from scripts.data_maintenance.refresh_groups.packs import Packs, read_packs
 from scripts.data_maintenance.refresh_groups.report import Outcome, summarize
@@ -167,8 +178,13 @@ def main(argv: list[str] | None = None) -> int:
         only=args.lists,
         allow_losses=args.allow_losses,
     )
+    comparison = Comparison()
+    if not args.lists:
+        comparison = compare_hand_kept(load_lists(), fetch_url, today=today)
     print(summarize(outcome, packs, today=today), end="")
-    return 1 if outcome.failures else 0
+    print("\n".join([*describe(comparison, packs), ""]), end="")
+    failed = outcome.failures or comparison.failures or comparison.differences
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

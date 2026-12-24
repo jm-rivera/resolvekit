@@ -3,18 +3,21 @@ publisher: MERCOSUR
 name: Member states
 edition: July 2024
 published: 2024-07-08
-read: 2026-12-20
-url: https://www.mercosur.int/
-licence: None stated
-history_from: 2017-08-05
-check_after: 2027-12-20
-note: Venezuela is absent. It joined in 2012 and has been suspended since 5 August 2017, so the list answers from that date.
+read: 2026-12-24
+url: https://www.wikidata.org/wiki/Q4264
+licence: CC0 1.0
+history_from: 1991-03-26
+check_after: 2027-12-24
+note: Venezuela joined in 2012. Its period ends on 5 August 2017, when the other members suspended it indefinitely. It has not left, and Wikidata lists it as a member.
 groups:
 - id: groups/MERCOSUR
   name: Southern Common Market
+  names: [Mercosur countries, Mercado Común del Sur]
+  entities: [undata-geo/G00500540]
   members:
   - {iso3: ARG, from: 1991-03-26}
   - {iso3: BOL, from: 2024-07-08}
   - {iso3: BRA, from: 1991-03-26}
   - {iso3: PRY, from: 1991-03-26}
   - {iso3: URY, from: 1991-03-26}
+  - {iso3: VEN, from: 2012-07-31, until: 2017-08-05}

@@ -3,15 +3,16 @@ publisher: EU
 name: Member states
 edition: February 2020
 published: 2020-02-01
-read: 2026-12-20
-url: https://european-union.europa.eu/principles-countries-history/country-profiles_en
+read: 2026-12-24
+url: https://european-union.europa.eu/principles-countries-history/eu-countries_en
 licence: CC BY 4.0
 history_from: 1958-01-01
-check_after: 2027-12-20
+check_after: 2027-12-24
 note: Dates before 1 November 1993 are membership of the European Communities. The United Kingdom was a member through 31 January 2020.
 groups:
 - id: EuropeanUnion
   name: European Union
+  names: [EU Member States, EU countries, Europäische Union, Union européenne, Unión Europea]
   members:
   - {iso3: AUT, from: 1995-01-01}
   - {iso3: BEL, from: 1958-01-01}
