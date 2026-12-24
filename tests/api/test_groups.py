@@ -10,6 +10,7 @@ from contextlib import closing
 from datetime import date
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 import resolvekit as rk
@@ -100,13 +101,30 @@ def test_members_follow_the_date(geo, as_of):
     assert "country/HRV" not in geo.group("EU", as_of="2010-01-01").countries()
 
 
+def test_history_has_every_period_whatever_the_date(geo):
+    history = geo.group("EU").history(to="iso3")
+    assert ("GBR", date(1973, 1, 1), date(2020, 2, 1)) in history
+    assert ("HRV", date(2013, 7, 1), None) in history
+    assert history == geo.group("EU", as_of="1960-01-01").history(to="iso3")
+    table = pd.DataFrame(history)
+    assert list(table.columns) == ["member", "valid_from", "valid_until"]
+
+    # Aruba left the high-income group and came back.
+    income = geo.group("High income", source="World Bank").history()
+    aruba = [(start, end) for member, start, end in income if member == "country/ABW"]
+    assert aruba == [(None, date(1992, 7, 1)), (date(1995, 7, 1), None)]
+    assert sorted(set(income)) == income
+    first_days = [start or date.min for _, start, _ in income]
+    assert first_days == sorted(first_days)
+
+
 def test_codes_and_names(geo):
     group = geo.group("G7")
     assert group.countries(to="iso3") == G7
     assert group.members(to="iso3") == G7
     assert group.countries() == [f"country/{code}" for code in G7]
     assert group.countries(to="name")[:2] == ["Canada", "Germany"]
-    for read in (group.countries, group.members):
+    for read in (group.countries, group.members, group.history):
         with pytest.raises(UnknownCodeSystemError) as caught:
             read(to="fips")
         assert caught.value.system == "fips"
@@ -347,6 +365,11 @@ def test_links_in_your_own_data_make_a_group(tmp_path):
         assert "Northern Alliance" in group.citation
         old = resolver.group("Northern Alliance", as_of="2009-12-31")
         assert old.members() == ["country/CAN", "teams/red"]
+        assert old.history() == [
+            ("country/CAN", None, None),
+            ("teams/red", None, date(2020, 1, 1)),
+            ("teams/blue", date(2010, 1, 1), None),
+        ]
         assert [e.entity_id for e in resolver.within(old)] == old.members()
         # The ID of your own group is a container for contained_in links alone.
         assert resolver.within("teams/alliance") == []
@@ -390,6 +413,9 @@ def test_links_to_a_shipped_group_add_members(tmp_path):
     shipped = rk.group("NATO").members()
     with _open(path) as resolver:
         assert resolver.group("NATO").members() == [*shipped, "teams/red"]
+        history = resolver.group("NATO").history()
+        assert ("teams/red", None, None) in history
+        assert ("teams/blue", None, date(2020, 1, 1)) in history
         within = [record.entity_id for record in resolver.within("groups/NATO")]
         assert within == [*shipped, "teams/red"]
         assert len(resolver.groups()) == len(rk.groups())

@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
 from functools import cached_property
-from typing import TYPE_CHECKING, Any, overload, override
+from typing import TYPE_CHECKING, Any, NamedTuple, overload, override
 
 from resolvekit.core.api._pivot import validate_scalar_pivot
 from resolvekit.core.api.bulk.native import _is_per_row_value
@@ -73,6 +73,44 @@ _TABLE_ROWS = 60
 # in a table of groups, because it is code to copy.
 _CELL_WIDTH = 36
 _NAMES_WIDTH = 60
+
+
+class Membership(NamedTuple):
+    """One period in which a group had a member, from ``Group.history()``.
+
+    Periods sort by first date, then member. One without a first date comes first.
+
+    Attributes:
+        member: The member, as ``Group.members()`` returns it.
+        valid_from: First day of membership. None if the source does not say.
+        valid_until: First day after membership. None for a current member.
+    """
+
+    member: str
+    valid_from: date | None
+    valid_until: date | None
+
+    # A tuple compares None with a date, which fails.
+    @override
+    def __lt__(self, other: tuple[Any, ...]) -> bool:
+        return _period_order(self) < _period_order(other)
+
+    @override
+    def __le__(self, other: tuple[Any, ...]) -> bool:
+        return _period_order(self) <= _period_order(other)
+
+    @override
+    def __gt__(self, other: tuple[Any, ...]) -> bool:
+        return _period_order(self) > _period_order(other)
+
+    @override
+    def __ge__(self, other: tuple[Any, ...]) -> bool:
+        return _period_order(self) >= _period_order(other)
+
+
+def _period_order(period: tuple[Any, ...]) -> tuple[date, str, date]:
+    member, valid_from, valid_until = period
+    return valid_from or date.min, member, valid_until or date.max
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -148,7 +186,7 @@ class Group:
         values, missing = self._read(self._countries, to)
         if missing:
             warn_caller(
-                f"{self._without(missing, to, 'countries')}. "
+                f"{self._without(missing, to, 'countries', count=len(self._countries))}. "
                 f"{'It is' if len(missing) == 1 else 'They are'} left out."
             )
         return values
@@ -167,19 +205,44 @@ class Group:
             OutputMissingError: If a member does not have the code.
             UnknownCodeSystemError: If no loaded pack has the code system.
         """
-        members = (*(self._countries or ()), *self._lines)
-        if to is None:
-            return [member.key for member in members]
-        values, missing = self._read(members, to)
-        if missing:
-            raise OutputMissingError(
-                entity_id=missing[0].key,
-                requested=to,
-                available_codes=[],
-                message=self._without(missing, to, "members"),
-                hint=f'countries(to="{to}") leaves out what has no code',
-            )
-        return values
+        return self._outputs(
+            (*(self._countries or ()), *self._lines),
+            to,
+            hint=f'countries(to="{to}") leaves out what has no code',
+        )
+
+    def history(self, *, to: str | None = None) -> list[Membership]:
+        """Return every period of membership that the list records.
+
+        The date of the group does not matter. A member that left and came back has
+        one row for each period. ``pd.DataFrame(group.history())`` gives a table with
+        the columns ``member``, ``valid_from`` and ``valid_until``.
+
+        Args:
+            to: Code system or name of the members, as in ``members()``.
+
+        Returns:
+            The periods by first date, then member. Those without one come first.
+
+        Raises:
+            OutputMissingError: If a member does not have the code.
+            UnknownCodeSystemError: If no loaded pack has the code system.
+        """
+        periods = self._definition.members
+        members = {member.key: member for member in periods}
+        values = self._outputs(
+            tuple(members.values()),
+            to,
+            hint='history(to="name") or history() works for a member without a code',
+        )
+        names = dict(zip(members, values, strict=True))
+        # Your own data can repeat a period that the published list has.
+        return sorted(
+            {
+                Membership(names[one.key], one.valid_from, one.valid_until)
+                for one in periods
+            }
+        )
 
     @overload
     def contains(
@@ -275,6 +338,23 @@ class Group:
             text += f", {lines} other {'line' if lines == 1 else 'lines'}"
         return text
 
+    def _outputs(
+        self, members: tuple[Member, ...], to: str | None, *, hint: str
+    ) -> list[str]:
+        """Return the key or the value of each member. Each one must have a value."""
+        if to is None:
+            return [member.key for member in members]
+        values, missing = self._read(members, to)
+        if missing:
+            raise OutputMissingError(
+                entity_id=missing[0].key,
+                requested=to,
+                available_codes=[],
+                message=self._without(missing, to, "members", count=len(members)),
+                hint=hint,
+            )
+        return values
+
     def _read(
         self, members: tuple[Member, ...], to: str
     ) -> tuple[list[str], list[Member]]:
@@ -307,9 +387,8 @@ class Group:
                 values.append(value)
         return values, missing
 
-    def _without(self, missing: list[Member], to: str, noun: str) -> str:
+    def _without(self, missing: list[Member], to: str, noun: str, *, count: int) -> str:
         """Say how many members have no such code, and name the first ones."""
-        members = self.countries() if noun == "countries" else self.members()
         with Operation(resolver := self._resolver()):
             names = resolver._runner.canonical_names_by_id(
                 {member.key for member in missing if member.label is None}
@@ -319,7 +398,7 @@ class Group:
         )
         verb = "has" if len(missing) == 1 else "have"
         return (
-            f"{len(missing)} of the {len(members)} {noun} of {self.name} "
+            f"{len(missing)} of the {count} {noun} of {self.name} "
             f"({self._source}) {verb} no {to!r} code: {names_shown}"
         )
 

@@ -69,7 +69,7 @@ if TYPE_CHECKING:
     from resolvekit import catalogues as catalogues
     from resolvekit._version import __version__ as __version__
     from resolvekit.core.api import Resolver, ResolverSpec
-    from resolvekit.core.api.groups import Group, GroupList
+    from resolvekit.core.api.groups import Group, GroupList, Membership
     from resolvekit.core.byod.result import AugmentResult
     from resolvekit.core.catalogue import Snapshot
     from resolvekit.core.errors import (
@@ -113,7 +113,7 @@ else:
         __name__,
         {
             "resolvekit._version": ["__version__"],
-            "resolvekit.core.api.groups": ["Group", "GroupList"],
+            "resolvekit.core.api.groups": ["Group", "GroupList", "Membership"],
             "resolvekit.core.api.resolver": ["Resolver"],
             "resolvekit.core.api.resolver_spec": ["ResolverSpec"],
             "resolvekit.core.byod.result": ["AugmentResult"],
@@ -177,6 +177,7 @@ __all__ = [
     "GroupCoverageError",
     "GroupList",
     "GroupNotFoundError",
+    "Membership",
     "NoModulesInstalledError",
     "OutputMissingError",
     "ParseResult",

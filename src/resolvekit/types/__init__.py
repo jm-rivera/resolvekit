@@ -9,7 +9,7 @@ Example::
 """
 
 from resolvekit.core.api.cache import CacheInfo
-from resolvekit.core.api.groups import Group, GroupList
+from resolvekit.core.api.groups import Group, GroupList, Membership
 from resolvekit.core.api.info import ResolverInfo
 from resolvekit.core.api.modules import ModuleInfo
 from resolvekit.core.engine.router import RoutingMode
@@ -38,6 +38,7 @@ __all__ = [
     "InspectionReport",
     "LoggingTraceSink",
     "MatchTier",
+    "Membership",
     "ModuleInfo",
     "ReasonCode",
     "RefinementHint",

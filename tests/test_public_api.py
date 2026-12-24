@@ -54,6 +54,7 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "GroupList",
         "GroupNotFoundError",
         "IGNORE",
+        "Membership",
         "NoModulesInstalledError",
         "OutputMissingError",
         "ParseResult",
@@ -101,6 +102,7 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "InspectionReport",
         "LoggingTraceSink",
         "MatchTier",
+        "Membership",
         "ModuleInfo",
         "ReasonCode",
         "RefinementHint",
@@ -295,7 +297,7 @@ def test_resolvekit_all() -> None:
 
 
 def test_resolvekit_all_count() -> None:
-    assert len(resolvekit.__all__) == 51
+    assert len(resolvekit.__all__) == 52
 
 
 def test_resolvekit_all_excludes_removed_names() -> None:

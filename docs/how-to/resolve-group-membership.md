@@ -174,6 +174,23 @@ len(rk.group("EU28").countries())    # 28
 len(rk.group("G8").countries())      # 8
 ```
 
+## When did a country join?
+
+`history()` returns every period of membership that the list records:
+
+```python
+eu = pd.DataFrame(rk.group("EU").history(to="iso3"))
+eu[eu["member"].isin(["GBR", "HRV"])]
+```
+
+```
+   member  valid_from valid_until
+7     GBR  1973-01-01  2020-02-01
+27    HRV  2013-07-01        None
+```
+
+`valid_until` is the first day after membership. It is empty for a current member, and `valid_from` is empty where the source gives no date. A list that is known only in its current edition has no dates.
+
 ## Cite the group you used
 
 `citation` gives the publisher, list, edition and address:
