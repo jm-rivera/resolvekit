@@ -17,16 +17,15 @@ import pytest
 
 from resolvekit.core.api.output_spec import (
     KNOWN_KINDS,
-    UNSET,
     OutputSpec,
     OutputTarget,
-    _Unset,
     _validate_grammar_only,
     apply_name,
     apply_output,
     compile_output_spec,
     parse_name_grammar,
 )
+from resolvekit.core.config import UNSET, _Unset
 from resolvekit.core.errors import OutputMissingError, UnknownOutputError
 from resolvekit.core.model import ResolutionResult
 from resolvekit.core.model.entity import EntityRecord, NameRecord

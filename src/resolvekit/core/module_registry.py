@@ -358,6 +358,13 @@ def _load_module_path_from_entry_point(entry_point: Any) -> Path:
 
 
 def _iter_module_entry_points() -> list[Any]:
+    # Parsing every distribution's entry points takes longer than looking for the
+    # group's name in the files, and most environments have no such provider.
+    if not any(
+        _MODULE_ENTRYPOINT_GROUP in (distribution.read_text("entry_points.txt") or "")
+        for distribution in importlib_metadata.distributions()
+    ):
+        return []
     entry_points = importlib_metadata.entry_points()
     if hasattr(entry_points, "select"):
         return list(entry_points.select(group=_MODULE_ENTRYPOINT_GROUP))

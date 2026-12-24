@@ -952,10 +952,7 @@ class TestAfterForkReset:
 
     def test_inflight_build_state_reset(self):
         """A source forked mid-build gets a fresh lock and rebuilds from scratch."""
-        from resolvekit.shared.sources.symspell_base import (
-            SymSpellSource,
-            _reset_sources_after_fork,
-        )
+        from resolvekit.shared.sources.symspell_base import SymSpellSource
 
         source = SymSpellSource(name="fork_test", domain="x")
         # Simulate the state a child inherits from a parent forked mid-build:
@@ -965,7 +962,7 @@ class TestAfterForkReset:
         source._sym_spell = object()  # half-built sentinel
         wanted = source._wanted
 
-        _reset_sources_after_fork()
+        source._reset_after_fork()
 
         assert source._wanted is not wanted, "The event's lock may be held too"
 
@@ -981,10 +978,7 @@ class TestAfterForkReset:
         pytest = __import__("pytest")
         pytest.importorskip("symspellpy")
 
-        from resolvekit.shared.sources.symspell_base import (
-            SymSpellSource,
-            _reset_sources_after_fork,
-        )
+        from resolvekit.shared.sources.symspell_base import SymSpellSource
 
         with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False) as f:
             f.write("france\t100\n")
@@ -998,7 +992,7 @@ class TestAfterForkReset:
             assert source._built is True
             built_instance = source._sym_spell
 
-            _reset_sources_after_fork()
+            source._reset_after_fork()
 
             assert source._built is True
             assert source._sym_spell is built_instance, (

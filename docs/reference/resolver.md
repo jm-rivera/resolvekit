@@ -145,7 +145,7 @@ The four data-loading constructors accept these keyword arguments. With `from_sp
 | `sentinel_blocklist` | `SentinelBlocklist | None` | `DEFAULT_BLOCKLIST` | Junk-input blocklist. `None` disables it. |
 | `default_to` | `str | list[str] | None` | `None` | Default output code system or name variant applied to every `resolve()`, `bulk()`, and `snap()` call. A string (`"iso3"`) or a list for a fallback chain (`["iso3", "name"]`). `None` = return raw `ResolutionResult` (default behavior). |
 | `on_missing` | `Literal["raise", "null", "auto"]` | `"auto"` | Miss policy when the default output chain has no value for a resolved entity. `"auto"` = raise for scalar `resolve()`/`snap()`, null + `UserWarning` for `bulk()`; `"raise"` = always raise `OutputMissingError`; `"null"` = always return `None`. |
-| `warm` | `bool` | `True` | Start a background daemon thread during construction that pre-builds all lazily-constructed indexes (the SymSpell typo index). `False` keeps construction fully lazy; the index builds on the first query that reaches the fuzzy tier. See [`Resolver.warm()`](#resolverwarm). |
+| `warm` | `bool` | `True` | Start a background daemon thread during construction that pre-builds all lazily-constructed indexes (the SymSpell typo index and the list of accented place names). `False` keeps construction fully lazy; the index builds on the first query that reaches the fuzzy tier. See [`Resolver.warm()`](#resolverwarm). |
 
 !!! warning "Heads up"
     Use one `Resolver` per worker thread for concurrent workloads. The query cache preserves case, whitespace, context, domain and any explicit input system. Raw and projected outputs reuse a decision. A request for an entity attaches a record after that lookup. A timed call can reuse a stored decision, and stores its own only if it finishes in time. Detailed diagnostics and queries longer than `max_query_length` bypass the decision cache. Errors and unranked exact-code collisions are never stored.
@@ -201,7 +201,7 @@ Resolves a single string.
 - **`to`** (`str | list[str] | type[EntityRecord] | None`, default: `UNSET`) — Controls the return type. `UNSET` (omitted) activates the resolver's configured `default_to` spec when set, or returns a raw `ResolutionResult` when no default is configured. `None` (explicit) always returns a `ResolutionResult`. A code system name (`"iso3"`, `"dcid"`) returns that code string. An attribute name (`"flag"`, `"name"`) returns that attribute. `EntityRecord` returns the full entity object. A list such as `["iso3", "name"]` is a fallback chain: the first value the entity has is returned, and the chain takes the same names as [`to()`](#resolver-to). A per-call `to=` overrides any configured `default_to`.
 - **`as_result`** (`bool`, default: `False`) — Return the full `ResolutionResult` even when a `default_to` is configured — equivalent to `to=None`. Raises `ValueError` when combined with an explicit non-`None` `to=`.
 - **`domain`** (`str | list[str] | None`, default: `None`) — Route to a specific domain (`"geo"`) or list of domains. Requires `routing_mode=RoutingMode.EXPLICIT`; with the default `AUTO` mode, passing `domain=` raises `ValueError`. To scope resolution without EXPLICIT routing, load fewer modules instead (`from_modules` / `auto(domains=...)`).
-- **`context`** (`ResolutionContext | dict | None`, default: `None`) — Resolution hints. Accepts a [`ResolutionContext`](api.md#resolutioncontext) or a plain `dict` with shorthand keys (`country`, `entity_types`, `parent_ids`, `languages`, `attributes`, `as_of`). Unknown dict keys raise `UnknownContextKeyError`. When `as_of` is set, acts as a hard point-in-time filter: entities outside their `[valid_from, valid_until)` window are dropped, and a closed organization found by exact name or explicit code is replaced by its recorded successor.
+- **`context`** (`ResolutionContext | dict | None`, default: `None`) — Resolution hints. Accepts a [`ResolutionContext`](api.md#resolutioncontext) or a plain `dict` with shorthand keys (`country`, `entity_types`, `parent_ids`, `languages`, `attributes`, `as_of`). Unknown dict keys raise `UnknownContextKeyError`. An entity type or parent ID that nothing loaded can match raises a `UserWarning`. When `as_of` is set, acts as a hard point-in-time filter: entities outside their `[valid_from, valid_until)` window are dropped, and a closed organization found by exact name or explicit code is replaced by its recorded successor.
 - **`from_system`** (`str | None`, default: `None`) — Treat the input as a code in this system. Accepts any system known to the loaded packs (`code_systems()` lists them); common ones are `"iso2"`, `"iso3"`, `"iso_numeric"`, `"dcid"`, `"wikidata"`. An unknown system raises `UnknownCodeSystemError`. Skips name resolution.
 - **`include_entity`** (`bool`, default: `False`) — Populate `result.entity` with the full `EntityRecord`. When `to=` is set or a default spec is active, this is forced `True` internally. Note: the module-level `rk.resolve()` defaults this to `True` for notebook ergonomics; `Resolver.resolve()` defaults to `False`.
 - **`timeout`** (`float | None`, default: `None`) — Per-call limit in seconds. Overrides `default_timeout`. Must be positive if set. The deadline is cooperative. A blocking store operation, including a wait for a SQLite connection, can delay the timeout response.
@@ -390,7 +390,7 @@ r.warm() -> None
 
 Build all lazily-constructed indexes now and block until they are ready. Idempotent — calling it again when indexes are already built returns immediately. Thread-safe.
 
-By default, `Resolver` construction starts a background daemon thread that pre-builds the SymSpell typo index (see the `warm=` [shared option](#shared-options)). Call `warm()` when you need the resolver to be fully ready before processing begins — for example, in server startup or before a batch pipeline runs.
+By default, `Resolver` construction starts a background daemon thread that pre-builds the SymSpell typo index and the list of accented place names (see the `warm=` [shared option](#shared-options)). Call `warm()` when you need the resolver to be fully ready before processing begins — for example, in server startup or before a batch pipeline runs.
 
 ```python
 from resolvekit import Resolver
@@ -468,7 +468,7 @@ See [How to build typeahead autocomplete](../how-to/build-typeahead-autocomplete
 
 Looks up a fully hydrated `EntityRecord` by text, entity ID, or code.
 
-Resolution order: (1) code kwarg if provided, (2) entity ID if `text_or_id` looks like `"domain/Value"`, (3) free-text resolution.
+Resolution order: (1) code kwarg if provided, (2) entity ID if `text_or_id` looks like `"domain/Value"`, (3) free-text resolution. When two domains hold the same entity ID, pass `domain=` to select one.
 
 **Returns** — `EntityRecord | None`.
 
@@ -495,7 +495,7 @@ Returns the members of a named group.
 
 **Parameters**
 
-- **`group`** (`str`) — Group name, abbreviation, or entity ID. Accepts the same forms as `resolve()`: `"EU"`, `"European Union"`, `"NATO"`, `"G20"`, `"EU-27"`.
+- **`group`** (`str`) — Group name, abbreviation, or entity ID. Names accept the same forms as `resolve()`: `"EU"`, `"European Union"`, `"NATO"`, `"G20"`, `"EU-27"`. An exact entity ID, such as `"groups/NATO"` or `"EuropeanUnion"`, wins over a name with the same text.
 - **`as_of`** (`date | None`, default: today) — Reference date for membership lookup. Has no effect on snapshot groups (e.g. `"BRIC"`, `"BRICS"`, `"European Union (28 members, 2013–2020)"`) and emits a `UserWarning` when passed for one.
 - **`as_codes`** (`str | None`, default: `None`) — Return code values instead of entity IDs. Pass a code system name: `"iso3"`, `"iso2"`. The result may be shorter than the entity-ID form when entities lack that code.
 
@@ -504,7 +504,8 @@ Returns the members of a named group.
 **Raises**
 
 - **`GroupNotFoundError`** — Group does not resolve to any entity.
-- **`AmbiguousResolutionError`** — Group resolves ambiguously.
+- **`AmbiguousResolutionError`** — Group resolves ambiguously, or two domains hold the same entity ID.
+- **`ResolutionError`** — The group was not found and a data file could not be read.
 - **`UnknownCodeSystemError`** — `as_codes` names an unrecognized code system.
 - **`RuntimeError`** — When the resolver has been closed.
 
@@ -522,7 +523,7 @@ r.members_of("EU", as_codes="iso3")
 
 ### `is_member(country, group, *, as_of=None)`
 
-Checks whether `country` is a member of `group` on the reference date.
+Checks whether `country` is a member of `group` on the reference date. Both arguments accept a name or an entity ID, as in `members_of()`.
 
 **Returns** — `bool`.
 
@@ -551,7 +552,7 @@ Follow an entity's relation edges and return the resolved target entities, dedup
 
 **Parameters**
 
-- **`entity_or_id`** (`str | EntityRecord`) — The entity whose relations to traverse. An `EntityRecord` is used directly. A string is matched by exact entity ID (e.g. `"country/DEU"`) then by exact name or alias — deterministic, never fuzzy.
+- **`entity_or_id`** (`str | EntityRecord`) — The entity whose relations to traverse. An `EntityRecord` is used directly. A string is matched by exact entity ID (e.g. `"country/DEU"` or `"AfricanDevelopmentBank"`) then by exact name or alias — deterministic, never fuzzy. Names ignore case and follow each pack's normalization, so any stored name is accepted. A name or ID that several entities own raises `AmbiguousResolutionError`. Pass an `EntityRecord` to select one.
 - **`relation`** (`str | None`, default: `None`) — Filter to a specific edge type (`"contained_in"`, `"member_of"`, `"subsidiary_of"`, `"succeeded_by"`, `"shares_code:<system>"`). `None` follows all edge types.
 - **`as_of`** (`date | None`, default: `None`) — Hard point-in-time filter: only include edges whose validity window `[valid_from, valid_until)` contains this date. `None` returns all edges regardless of time.
 - **`to`** (`str | None`, default: `None`) — Pivot each resolved entity to a code or attribute (e.g. `"iso3"`, `"name"`). Must be a scalar pivot; passing a list-valued system like `"aliases"` raises `UnknownCodeSystemError`. When set the return type changes to `list[str | None]`.
@@ -600,7 +601,7 @@ except EntityNotFoundError:
 
 ### `within(container, *, entity_type=None, recursive=True, max_depth=None, as_of=None, to=None)`
 
-Walk the containment graph and return entities geographically contained in `container`. Continent and M.49 subregion walks exclude administrative links between countries, so Guam appears under Micronesia and a direct walk from the United States still includes Guam. Returns descendants — not the container node itself.
+Walk the containment graph and return entities geographically contained in `container`. A territory is within its sovereign's country, but it does not inherit that country's regions, unions or statistical groups. Guam is within the United States and Micronesia. It is not within Northern America. `within("EU", entity_type="geo.country")` returns the 27 member states. Returns descendants — not the container node itself.
 
 **Parameters**
 
@@ -608,7 +609,7 @@ Walk the containment graph and return entities geographically contained in `cont
 - **`entity_type`** (`str | list[str] | None`, default: `None`) — Filter the **output** to this entity type only. Intermediate nodes are still traversed regardless of their type. Pass `"geo.country"` to collect countries, `"geo.subregion"` for UN M.49 sub-regions. `None` returns all descendant types.
 - **`recursive`** (`bool`, default: `True`) — When `True`, traverses the full containment subtree. When `False`, returns only direct children.
 - **`max_depth`** (`int | None`, default: `None`) — Cap traversal depth. `None` means no limit.
-- **`as_of`** (`date | str | None`, default: `None`) — Hard point-in-time filter on containment edges. `None` means today, as in `members_of()`, so dissolved states such as Czechoslovakia appear only when you pass an earlier date.
+- **`as_of`** (`date | str | None`, default: `None`) — Hard point-in-time filter on containment edges. `None` means today, as in `members_of()`, so dissolved states such as Czechoslovakia appear only when you pass an earlier date. Containment links to the EU have no dates, so a past date still returns today's 27 members. Use `members_of("EU", as_of=...)` for membership on a past date.
 - **`to`** (`str | None`, default: `None`) — Pivot each result to a scalar code or attribute (e.g. `"iso3"`, `"name"`). When set, the return type changes to `list[str | None]`.
 
 **Returns** — `list[EntityRecord]` when `to=None`; `list[str | None]` when `to=` is set.

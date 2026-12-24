@@ -1,12 +1,12 @@
 """Span detection and cross-pack arbitration.
 
-Per-pack detection calls ``PackAutomaton.find()`` which applies
-leftmost-longest resolution within a pack.  Cross-pack positional overlap
+The engine settles overlaps within a pack.  Cross-pack positional overlap
 is then resolved here by ``arbitrate_cross_pack``.
 
 The two selection layers are distinct:
-- Intra-pack (automaton): leftmost-longest AC; resolves "South Sudan" vs
-  "Sudan" when both are geo.  Runs before linking.
+- Intra-pack (``engine._sweep``): leftmost-longest; resolves "South Sudan" vs
+  "Sudan" when both are geo.  ``stored_name_wins`` settles a stored name
+  against one typed without its accents, here and across packs.
 - Cross-pack (arbitrate_cross_pack): after linking; each span already has
   a confidence score, so the winner is the better-linked span, not just the
   longer surface form.  This is NOT the same as ``MultiPackRunner._run``'s
@@ -17,10 +17,12 @@ The two selection layers are distinct:
 
 from __future__ import annotations
 
+from bisect import bisect_left, bisect_right
 from typing import TYPE_CHECKING, NamedTuple
 
 if TYPE_CHECKING:
     from resolvekit.core.model.result import ResolutionResult, ResolutionStatus
+    from resolvekit.core.parse.automaton import _RawHit
 
 
 # Lower value = higher priority when two spans have equal confidence.
@@ -51,7 +53,8 @@ class _LinkedSpan(NamedTuple):
             where the engine found no candidates at all.
         entity_id: Resolved entity id (``None`` for NIL spans).
         entity_type: Entity type of the resolved entity (``None`` for NIL).
-        is_spelling_correction: True when the surface is a misspelt name.
+        is_spelling_correction: True when the surface is a misspelt name or one
+            typed without its accents.
     """
 
     start: int
@@ -65,6 +68,13 @@ class _LinkedSpan(NamedTuple):
     entity_id: str | None
     entity_type: str | None
     is_spelling_correction: bool = False
+    # An aid agency that data lists under the name of the place it belongs to.
+    yields_to_place: bool = False
+
+
+# Places whose governments give aid, so that data lists an agency under their name.
+# A town that shares an agency's acronym, such as Seco, is a coincidence.
+_GOVERNED_TYPES = frozenset({"geo.country", "geo.admin1"})
 
 
 def arbitrate_cross_pack(
@@ -84,16 +94,22 @@ def arbitrate_cross_pack(
     Algorithm: greedy sweep, ``O(m log m)`` in the number of spans.
     Sort spans by start offset, then scan forward keeping a "current
     winner" per overlapping cluster.  When a new span overlaps the winner,
-    replace the winner only if the new span is strictly better (higher
-    confidence, or equal confidence with higher domain priority).
+    replace the winner only if the new span is strictly better.
 
     Selection rule (in preference order):
     1. RESOLVED beats NIL (NO_MATCH).  A span with ``status != NO_MATCH``
        always wins over a span with ``status == NO_MATCH``, regardless of
        confidence.
-    2. Higher confidence wins.
-    3. Tie-break by domain priority: ``_DOMAIN_PRIORITY["geo"] == 0``
+    2. A stored name beats a spelling correction, unless it is only part of
+       the corrected name.
+    3. An aid agency gives way to the country or admin1 area whose name is the
+       same text, unless the caller gave the agency that name.
+    4. Higher confidence wins.
+    5. Tie-break by domain priority: ``_DOMAIN_PRIORITY["geo"] == 0``
        (lower = preferred), so geo wins when both have identical confidence.
+
+    A correction must win every overlap with a stored name. One that loses any
+    of them is left out first, so it displaces none of the others.
 
     Non-overlapping spans pass through untouched.
 
@@ -108,7 +124,7 @@ def arbitrate_cross_pack(
         return list(linked_spans)
 
     # Sort by start; stable within same start (keep insertion order).
-    spans = sorted(linked_spans, key=lambda s: s.start)
+    spans = _without_beaten_corrections(sorted(linked_spans, key=lambda s: s.start))
 
     result: list[_LinkedSpan] = []
     # winner: the span currently occupying the latest [start, end) range.
@@ -142,10 +158,53 @@ def arbitrate_cross_pack(
     return result
 
 
+def _without_beaten_corrections(spans: list[_LinkedSpan]) -> list[_LinkedSpan]:
+    """Drop each correction that loses to a stored name of another pack.
+
+    *spans* are ordered by start offset. The stored names of one pack do not
+    overlap each other, so their end offsets are in order too.
+    """
+    stored: dict[str, list[_LinkedSpan]] = {}
+    for span in spans:
+        if not span.is_spelling_correction:
+            stored.setdefault(span.pack_id, []).append(span)
+    offsets = {
+        pack: ([span.start for span in names], [span.end for span in names])
+        for pack, names in stored.items()
+    }
+
+    def stands(span: _LinkedSpan) -> bool:
+        return all(
+            _pick_winner(name, span) is span
+            for pack, (starts, ends) in offsets.items()
+            if pack != span.pack_id
+            for name in stored[pack][
+                bisect_right(ends, span.start) : bisect_left(starts, span.end)
+            ]
+        )
+
+    return [span for span in spans if not span.is_spelling_correction or stands(span)]
+
+
+def stored_name_wins(
+    stored: _LinkedSpan | _RawHit, corrected: _LinkedSpan | _RawHit
+) -> bool:
+    """Whether a stored name beats a spelling correction that overlaps it.
+
+    It loses only when it is a part of the corrected name, as "Russie" is of
+    "Federation de Russie".
+    """
+    part = corrected.start <= stored.start and stored.end <= corrected.end
+    same = (corrected.start, corrected.end) == (stored.start, stored.end)
+    return same or not part
+
+
 def _pick_winner(a: _LinkedSpan, b: _LinkedSpan) -> _LinkedSpan:
     """Return the better of two overlapping, differently-packed spans.
 
-    Priority (desc): RESOLVED > NIL; higher confidence; lower domain rank.
+    Priority (desc): RESOLVED > NIL; stored name > spelling correction that
+    does not extend past it; country or region > agency listed under its name; higher
+    confidence; lower domain rank.
     """
     from resolvekit.core.model.result import ResolutionStatus
 
@@ -158,24 +217,30 @@ def _pick_winner(a: _LinkedSpan, b: _LinkedSpan) -> _LinkedSpan:
     if b_nil and not a_nil:
         return a
 
-    # Rule 2: higher confidence wins (None = 0.0 for comparison purposes).
-    a_conf = a.confidence if a.confidence is not None else 0.0
-    b_conf = b.confidence if b.confidence is not None else 0.0
+    # Rule 2: a stored name beats a correction.
+    if a.is_spelling_correction != b.is_spelling_correction:
+        corrected, stored = (a, b) if a.is_spelling_correction else (b, a)
+        if stored_name_wins(stored, corrected):
+            return stored
 
-    if a_conf > b_conf:
-        return a
-    if b_conf > a_conf:
-        return b
+    # Rule 3: a country or region beats the agency listed under its name.
+    if (a.start, a.end) == (b.start, b.end) and a.yields_to_place != b.yields_to_place:
+        other = b if a.yields_to_place else a
+        if other.entity_type in _GOVERNED_TYPES:
+            return other
 
-    # Rule 3: domain priority (lower value = preferred).
-    a_pri = _DOMAIN_PRIORITY.get(a.pack_id, _DOMAIN_PRIORITY_DEFAULT)
-    b_pri = _DOMAIN_PRIORITY.get(b.pack_id, _DOMAIN_PRIORITY_DEFAULT)
+    # Rules 4 and 5: higher confidence (None = 0.0), then domain priority, where
+    # the lower value is preferred.
+    def rank(span: _LinkedSpan) -> tuple[float, int]:
+        priority = _DOMAIN_PRIORITY.get(span.pack_id, _DOMAIN_PRIORITY_DEFAULT)
+        return span.confidence or 0.0, -priority
 
-    return a if a_pri <= b_pri else b
+    return max(a, b, key=rank)
 
 
 __all__ = [
     "_DOMAIN_PRIORITY",
     "_LinkedSpan",
     "arbitrate_cross_pack",
+    "stored_name_wins",
 ]

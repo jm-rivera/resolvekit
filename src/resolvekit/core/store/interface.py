@@ -308,6 +308,11 @@ class EntityStore(ABC):
         return []
 
     @property
+    def _rows_are_fixed(self) -> bool:
+        """Whether the rows cannot change while the store is open."""
+        return False
+
+    @property
     def _suggest_prefix_covers_infix(self) -> bool:
         """Whether prefix retrieval includes whole tokens throughout a name."""
         return False

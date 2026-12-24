@@ -1,6 +1,19 @@
 """Shared build utilities for DataPacks."""
 
-from resolvekit.shared.build.base_builder import BaseDataPackBuilder
+from typing import TYPE_CHECKING
+
+from resolvekit._lazy import lazy_exports
+
+if TYPE_CHECKING:
+    from resolvekit.shared.build.base_builder import BaseDataPackBuilder
+else:
+    __getattr__, __dir__ = lazy_exports(
+        __name__,
+        {
+            "resolvekit.shared.build.base_builder": ["BaseDataPackBuilder"],
+        },
+        submodules=["base_builder", "schema"],
+    )
 
 __all__ = [
     "BaseDataPackBuilder",

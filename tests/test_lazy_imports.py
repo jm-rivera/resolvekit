@@ -1,0 +1,165 @@
+"""Modules load only when used, and lazy exports behave like imported names."""
+
+import importlib
+import os
+import pickle
+import subprocess
+import sys
+
+import pytest
+
+import resolvekit
+
+LAZY_PACKAGES = [
+    "resolvekit",
+    "resolvekit.calibration",
+    "resolvekit.core",
+    "resolvekit.core.api",
+    "resolvekit.core.byod",
+    "resolvekit.core.catalogue",
+    "resolvekit.core.explain",
+    "resolvekit.core.parse",
+    "resolvekit.shared",
+    "resolvekit.shared.build",
+]
+
+
+def _run(code: str) -> str:
+    """Run *code* in a fresh process and return what it prints."""
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
+    )
+    assert result.returncode == 0, result.stderr
+    return result.stdout.strip()
+
+
+def test_import_loads_neither_pydantic_nor_the_engine() -> None:
+    loaded = _run(
+        "import sys, resolvekit;"
+        "print(*sorted(m for m in sys.modules if m.startswith('resolvekit')));"
+        "print({'pydantic', 'importlib.metadata', 'sqlite3'} & sys.modules.keys())"
+    )
+    assert loaded.splitlines() == [
+        "resolvekit resolvekit._convenience resolvekit._lazy resolvekit.core"
+        " resolvekit.core.config",
+        "set()",
+    ]
+
+
+def test_first_resolve_skips_modules_it_does_not_use() -> None:
+    loaded = _run(
+        "import sys, resolvekit;"
+        "assert resolvekit.resolve_id('France') == 'country/FRA';"
+        "resolvekit.reset();"
+        "print(*sys.modules)"
+    ).split()
+    unused = (
+        "resolvekit.calibration.dataset",
+        "resolvekit.calibration.evaluation",
+        "resolvekit.catalogues",
+        "resolvekit.core.api.bulk",
+        "resolvekit.core.byod",
+        "resolvekit.core.catalogue.snapshot",
+        "resolvekit.core.explain.renderers",
+        "resolvekit.core.parse",
+        "resolvekit.shared.build.base_builder",
+    )
+    assert not [module for module in loaded if module.startswith(unused)]
+
+
+def test_submodules_need_no_import_statement() -> None:
+    assert (
+        _run(
+            "import resolvekit as rk;"
+            "print(rk.core.api.resolver.Resolver is rk.Resolver,"
+            " rk.catalogues.__name__, rk.specs.Column.__name__,"
+            " rk.core.model.EntityRecord is rk.EntityRecord)"
+        )
+        == "True resolvekit.catalogues Column True"
+    )
+
+
+@pytest.mark.parametrize("package", LAZY_PACKAGES)
+def test_every_lazy_name_resolves(package: str) -> None:
+    module = importlib.import_module(package)
+    assert module.__all__
+    names = [name for name in dir(module) if not name.startswith("__")]
+    assert set(module.__all__) <= set(dir(module))
+    for name in names:
+        assert getattr(module, name) is not None
+    with pytest.raises(AttributeError, match="has no attribute 'missing'"):
+        module.missing  # noqa: B018 - the access is what raises
+
+
+def test_threads_can_use_different_names_first() -> None:
+    # A pause before each import lets the threads meet inside the import cycles.
+    assert (
+        _run(
+            """
+import sys, threading, time
+import resolvekit as rk
+
+class Pause:
+    def find_spec(self, name, path=None, target=None):
+        if name.startswith("resolvekit"):
+            time.sleep(0.002)
+
+sys.meta_path.insert(0, Pause())
+uses = [
+    lambda: rk.Crosswalk,
+    lambda: rk.ParseResult,
+    lambda: rk.ResolutionContext,
+    lambda: rk.AmbiguousResolutionError,
+    lambda: rk.Snapshot,
+    lambda: rk.catalogues,
+    lambda: rk.configure(default_to=["iso3"]),
+    lambda: rk.resolve_id("France"),
+    lambda: rk.modules(),
+]
+start = threading.Barrier(len(uses))
+errors = []
+
+def run(use):
+    start.wait()
+    try:
+        use()
+    except Exception as error:
+        errors.append(repr(error))
+
+threads = [threading.Thread(target=run, args=[use]) for use in uses]
+for thread in threads:
+    thread.start()
+for thread in threads:
+    thread.join()
+print(errors)
+"""
+        )
+        == "[]"
+    )
+
+
+def test_lazy_exports_are_the_defining_objects() -> None:
+    from resolvekit.core.errors import ResolutionError
+    from resolvekit.core.model.result import ResolutionResult
+
+    assert resolvekit.ResolutionError is ResolutionError
+    assert resolvekit.ResolutionResult is ResolutionResult
+    assert pickle.loads(pickle.dumps(resolvekit.EntityRecord)) is (
+        resolvekit.EntityRecord
+    )
+    assert "__version__" in dir(resolvekit)
+    assert isinstance(resolvekit.__version__, str)
+
+
+def test_star_import_binds_the_public_names() -> None:
+    assert (
+        _run(
+            "from resolvekit import *; import resolvekit;"
+            "print(all(n in globals() for n in resolvekit.__all__))"
+        )
+        == "True"
+    )

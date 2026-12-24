@@ -1,5 +1,34 @@
 """Tests for text normalization utilities."""
 
+import pytest
+
+from resolvekit.core.util.normalization import fold_to_ascii
+
+
+@pytest.mark.parametrize(
+    ("text", "folded"),
+    [
+        ("São Tomé", "sao tome"),
+        ("Se\u0301ne\u0301gal", "senegal"),
+        ("Đắk Đoa", "dak doa"),
+        ("Tromsø", "tromso"),
+        ("Łódź", "lodz"),
+        ("K\N{LATIN SMALL LETTER DOTLESS I}rkağaç", "kirkagac"),
+        ("İzmir", "izmir"),
+        ("Gießen", "giessen"),
+        ("Zürich", "zurich"),
+        ("Côte d\N{RIGHT SINGLE QUOTATION MARK}Ivoire", "cote d'ivoire"),
+        ("Côte d\N{MODIFIER LETTER APOSTROPHE}Ivoire", "cote d'ivoire"),
+        ("Côte d`Ivoire", "cote d'ivoire"),
+        ("Guinée\N{EN DASH}Bissau", "guinee-bissau"),
+        ("Guinée\N{NON-BREAKING HYPHEN}Bissau", "guinee-bissau"),
+        ("Ελλάδα", None),
+        ("Hawai\N{MODIFIER LETTER TURNED COMMA}i", None),
+    ],
+)
+def test_fold_to_ascii(text: str, folded: str | None) -> None:
+    assert fold_to_ascii(text) == folded
+
 
 class TestTextNormalizer:
     """Tests for core text normalization."""

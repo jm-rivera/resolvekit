@@ -17,8 +17,14 @@ and :meth:`Resolver.entity`; both delegate here.
 
 from __future__ import annotations
 
+from contextlib import suppress
 from typing import TYPE_CHECKING
 
+from resolvekit.core.api.entities.ownership import (
+    OwnedEntity,
+    ambiguous_owners_error,
+    entity_owners,
+)
 from resolvekit.core.api.query.codes import code_collision_error
 from resolvekit.core.errors import (
     AmbiguousResolutionError,
@@ -31,6 +37,7 @@ from resolvekit.core.model import (
     ResolutionContext,
     ResolutionStatus,
 )
+from resolvekit.core.util.normalization import NormalizationError, TextNormalizer
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -116,7 +123,14 @@ def _entity_dispatch(
 
     # Entity-ID direct lookup: contains "/" like "country/USA"
     if "/" in text_or_id:
-        return resolver._runner.get_entity(text_or_id)
+        owners, failure = entity_owners(text_or_id, runner=resolver._runner)
+        if not owners and failure is not None:
+            raise failure
+        if len(owners) > 1 and pack_filter is not None:
+            owners = [owner for owner in owners if owner.pack_id in pack_filter]
+        if len(owners) > 1:
+            raise ambiguous_owners_error(owners)
+        return owners[0].record if owners else None
 
     # Full free-text resolution.  Raise on AMBIGUOUS for parity with the
     # code-system path — both should signal "we cannot return one entity"
@@ -139,47 +153,72 @@ def resolve_exact_reference(
     reference: str | EntityRecord,
     *,
     runner: ResolverBackend,
-    select_ambiguous_id: Callable[[list[str]], str | None] | None = None,
+    normalize: Callable[[str, str], str],
+    select_owner: Callable[[list[OwnedEntity]], OwnedEntity | None] | None = None,
 ) -> EntityRecord:
-    """Resolve an exact ID, canonical name or alias, preserving match order."""
+    """Resolve an exact ID, canonical name or alias.
+
+    An entity ID wins over a name with the same text. *normalize* returns the
+    key a pack stores for a name. *select_owner* may choose among several exact
+    owners. Without a choice they are ambiguous.
+    """
     if isinstance(reference, EntityRecord):
         return reference
 
-    if "/" in reference:
-        entity = runner.get_entity(reference)
-        if entity is None:
+    owners, failure = entity_owners(reference, runner=runner)
+    if not owners:
+        if failure is not None:
+            raise failure
+        owners = _name_owners(reference, runner=runner, normalize=normalize)
+    if not owners:
+        if "/" in reference:
             raise EntityNotFoundError(
                 f"no entity found for id {reference!r}",
                 hint="check that the entity ID is correct and the pack is loaded",
             )
-        return entity
-
-    matches = runner.lookup_name_exact(value=reference.lower())
-    distinct_ids = list(dict.fromkeys(entity_id for _, entity_id in matches))
-    if not distinct_ids:
         raise EntityNotFoundError(
             f"no entity found for name {reference!r}",
             hint="use resolver.entity() for fuzzy / code-based lookup",
         )
+    if len(owners) == 1:
+        return owners[0].record
+    selected = select_owner(owners) if select_owner is not None else None
+    if selected is None:
+        raise ambiguous_owners_error(owners)
+    return selected.record
 
-    if len(distinct_ids) == 1:
-        selected_id = distinct_ids[0]
-    else:
-        selected_id = (
-            select_ambiguous_id(distinct_ids)
-            if select_ambiguous_id is not None
-            else None
-        )
-        if selected_id is None:
-            raise AmbiguousResolutionError(
-                candidates=[
-                    CandidateSummary(entity_id=entity_id, confidence=None)
-                    for entity_id in distinct_ids
-                ],
-                hint=f"matched entities: {distinct_ids}",
+
+def _name_owners(
+    name: str,
+    *,
+    runner: ResolverBackend,
+    normalize: Callable[[str, str], str],
+) -> list[OwnedEntity]:
+    """Return every entity that stores *name*.
+
+    A pack may store the casefolded name with its punctuation, the pack's own
+    key, or both, so each pack is asked for both.
+    """
+    try:
+        folded = TextNormalizer().normalize(name)
+    except NormalizationError:
+        return []
+    owners: list[OwnedEntity] = []
+    for pack_id in sorted(runner.available_packs):
+        keys = [folded]
+        with suppress(NormalizationError):
+            keys.append(normalize(name, pack_id))
+        entity_ids = dict.fromkeys(
+            entity_id
+            for key in dict.fromkeys(keys)
+            for _, entity_id in runner.lookup_name_exact(
+                value=key, pack_filter=frozenset({pack_id})
             )
-
-    entity = runner.get_entity(selected_id)
-    if entity is None:
-        raise EntityNotFoundError(f"no entity found for name {reference!r}")
-    return entity
+        )
+        store = runner.store_for_domain(pack_id)
+        owners += [
+            OwnedEntity(pack_id, record)
+            for entity_id in entity_ids
+            if (record := store.get_entity(entity_id)) is not None
+        ]
+    return owners

@@ -3,25 +3,27 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from datetime import date
 from functools import cached_property
 from itertools import islice, zip_longest
 from typing import Final, Literal
 
 from resolvekit.core._retrieval_health import record_retrieval_failure
+from resolvekit.core.engine import _stages
 from resolvekit.core.engine.interfaces import (
     _TIMEOUT_RESULT,
     ConfidenceBand,
     DecisionPolicy,
     PipelineResult,
 )
-from resolvekit.core.engine.name_lookup import holds_exact_name
+from resolvekit.core.engine.name_lookup import has_user_alias_hit, holds_exact_name
 from resolvekit.core.engine.router import AutoRouter, Router, RoutingDecision
 from resolvekit.core.engine.runner import PipelineRunner
 from resolvekit.core.engine.suggest_rank import SuggestCandidate
 from resolvekit.core.engine.tier_utils import (
     EXACT_TIERS,
+    build_candidate_summary,
     candidate_reported_tier,
     is_spelling_correction,
     match_strength,
@@ -82,6 +84,19 @@ def _matched_id(result: ResolutionResult) -> str | None:
     return result.candidates[0].entity_id if _is_rejected(result) else result.entity_id
 
 
+def _is_literal(match: ResolutionResult | CandidateSummary) -> bool:
+    """Whether the query as typed is a code, name or acronym of the match."""
+    return match.match_tier in _LITERAL_TIERS and not match.is_spelling_correction
+
+
+# A place in capitals ranks behind a name, code or acronym in another pack and
+# ahead of a spelling correction.
+_YIELDING_STRENGTH: Final = (
+    match_strength(MatchTier.ACRONYM, corrected=False)
+    + match_strength(MatchTier.ACRONYM, corrected=True)
+) / 2
+
+
 def _may_reuse_code(result: ResolutionResult) -> bool:
     """Whether a result can stand for a code another pack placed out of scope.
 
@@ -91,7 +106,25 @@ def _may_reuse_code(result: ResolutionResult) -> bool:
         tier = result._incomplete_tier or MatchTier.EXACT_CODE
         if tier in _LITERAL_TIERS:
             return True
-    return result.match_tier in _LITERAL_TIERS and not result.is_spelling_correction
+    return _is_literal(result)
+
+
+def _literal_matches(details: PipelineResult, *, ranked: bool) -> PipelineResult | None:
+    """Return what a skipped pack may add beside a place in capitals.
+
+    That is a match on the text as typed, or an error. Anything weaker would not
+    have been found for the same name in title case.
+    """
+    if details.result.status is ResolutionStatus.ERROR:
+        return details
+    if not ranked:
+        return details if _may_reuse_code(details.result) else None
+    literal = [
+        candidate
+        for candidate in details.candidates or ()
+        if _is_literal(build_candidate_summary(candidate))
+    ]
+    return PipelineResult(result=details.result, candidates=literal)
 
 
 class MultiPackRunner:
@@ -235,6 +268,14 @@ class MultiPackRunner:
 
     def _pack_definition(self, pack_id: str) -> DomainPack | None:
         return self._packs.get(pack_id)
+
+    def _accepts_parent(self, parent_id: str) -> bool:
+        """Whether a constraint of a loaded pack can use *parent_id* without a record."""
+        return any(
+            _stages.accepts_parent(constraint, parent_id)
+            for runner in self._runners.values()
+            for constraint in runner._constraints
+        )
 
     def get_entity(self, entity_id: str) -> EntityRecord | None:
         """Fetch a fully hydrated entity record from any backing store."""
@@ -475,7 +516,9 @@ class MultiPackRunner:
             failures: list[tuple[str, tuple[ReasonCode, ...]]] = []
             pack_normalizations: list[tuple[str, str]] = []
 
-            for pack_id in target_packs:
+            for pack_id in self._packs_to_run(
+                target_packs, candidates_by_pack, query, context
+            ):
                 if deadline is not None and time.monotonic() >= deadline:
                     return PipelineResult(result=_TIMEOUT_RESULT, candidates=None)
 
@@ -538,6 +581,10 @@ class MultiPackRunner:
                         trace_sink=trace,
                         deadline=deadline,
                     )
+                if pack_id not in target_packs:
+                    run_result = _literal_matches(run_result, ranked=_ranked)
+                    if run_result is None:
+                        continue
                 results[pack_id] = run_result.result
                 if run_result.result.status is ResolutionStatus.ERROR:
                     failures.append((pack_id, run_result.result.reasons))
@@ -552,7 +599,17 @@ class MultiPackRunner:
                     for pack_id, hits in candidates_by_pack.items()
                     for candidate in hits
                 ]
-                ranked.sort(key=self._candidate_sort_key)
+                yielding = {
+                    pack_id
+                    for pack_id, hits in candidates_by_pack.items()
+                    if hits[0]._place_in_capitals
+                    and self._may_yield(pack_id, map(build_candidate_summary, hits))
+                }
+                ranked.sort(
+                    key=lambda item: self._candidate_sort_key(
+                        item, yields=item[0] in yielding
+                    )
+                )
                 candidates = [candidate for _, candidate in ranked]
                 result = ResolutionResult(status=ResolutionStatus.NO_MATCH)
                 result._pack_failures = tuple(failures)
@@ -610,21 +667,47 @@ class MultiPackRunner:
             normalized = normalized.model_copy(update={"original": query.raw_text})
         return query.model_copy(update={"normalized": normalized})
 
+    def _router_guessed(self, query: Query, context: ResolutionContext) -> bool:
+        """Whether the packs were chosen by the shape of the text alone.
+
+        A custom router, a requested domain or type and a detected mention are
+        choices the caller made, and stay as they are.
+        """
+        return not (
+            type(self._router) is not AutoRouter
+            or query.domains
+            or context.entity_types
+            or isinstance(context, _SpanContext)
+        )
+
+    def _packs_to_run(
+        self,
+        target_packs: list[str],
+        found: dict[str, list[Candidate]],
+        query: Query,
+        context: ResolutionContext,
+    ) -> Iterator[str]:
+        """Yield the routed packs, then the skipped ones that a place asks for.
+
+        A place in capitals gives way to a code, name or acronym in any other
+        pack, so every pack has to be asked. *found* fills up while the routed
+        packs run.
+        """
+        yield from target_packs
+        if self._router_guessed(query, context) and any(
+            hits[0]._place_in_capitals for hits in found.values()
+        ):
+            yield from sorted(self._runners.keys() - set(target_packs))
+
     def _packs_naming(
         self, query: Query, context: ResolutionContext, routed: list[str]
     ) -> list[str]:
         """Return packs the heuristic router skipped that hold *query* as a name.
 
         ``AutoRouter`` judges the shape of the text, so it can skip the pack that
-        owns the name. A custom router, a requested domain or type and a detected
-        mention are choices the caller made, and stay as they are.
+        owns the name.
         """
-        if (
-            type(self._router) is not AutoRouter
-            or query.domains
-            or context.entity_types
-            or isinstance(context, _SpanContext)
-        ):
+        if not self._router_guessed(query, context):
             return []
         named = []
         for pack_id, store in self._stores.items():
@@ -930,6 +1013,21 @@ class MultiPackRunner:
             for item in contenders
             if any(self._yields_to(item, winner) for _, winner in contenders)
         ]
+        merged, winner = self._settle(contenders, yielding, context)
+        places = [item for item in yielding if item[1]._place_in_capitals]
+        if places:
+            others = [item for item in yielding if item not in places]
+            merged = merged.model_copy()
+            merged._before_yield, _ = self._settle(contenders, others, context)
+        return merged, winner
+
+    def _settle(
+        self,
+        contenders: list[tuple[str, ResolutionResult]],
+        yielding: list[tuple[str, ResolutionResult]],
+        context: ResolutionContext,
+    ) -> tuple[ResolutionResult, str | None]:
+        """Merge the contenders that do not yield, and keep the others in view."""
         merged, winner = self._merge_contenders(
             [item for item in contenders if item not in yielding], context
         )
@@ -955,7 +1053,10 @@ class MultiPackRunner:
     def _yields_to(
         self, item: tuple[str, ResolutionResult], other: ResolutionResult
     ) -> bool:
-        """Whether a match gives way to *other*, the entity it is named after.
+        """Whether a match gives way to *other*, which owns the name before it.
+
+        A place named by text in capitals gives way to an organization with that
+        name or acronym: "IRENA" is the agency before it is a town.
 
         "Russia" names the country before the agency reported as "Russia". When
         the text is no exact name of the other entity, the text that found it must
@@ -963,6 +1064,13 @@ class MultiPackRunner:
         not.
         """
         pack_id, result = item
+        if (
+            result._place_in_capitals
+            and other is not result
+            and result.match_tier is MatchTier.EXACT_NAME
+        ):
+            matches = (*result.candidates, *result._unlisted_exact)
+            return _is_literal(other) and self._may_yield(pack_id, matches)
         other_id = _matched_id(other)
         if result._named_after is None or other_id != result._named_after:
             return False
@@ -981,6 +1089,13 @@ class MultiPackRunner:
             if summary.entity_id == other_id
             for evidence in summary.top_evidence
             if evidence.matched_value is not None
+        )
+
+    def _may_yield(self, pack_id: str, matches: Iterable[CandidateSummary]) -> bool:
+        """Whether no exact match rests on an alias the caller added on purpose."""
+        return not any(
+            _is_exact(match) and self._has_user_alias_hit(pack_id, match)
+            for match in matches
         )
 
     def _merge_contenders(
@@ -1057,13 +1172,7 @@ class MultiPackRunner:
 
     def _has_user_alias_hit(self, pack_id: str, candidate: CandidateSummary) -> bool:
         """Return whether *candidate* matched on an alias that is user data."""
-        store = self._stores[pack_id]
-        return any(
-            e.matched_field == "name.alias"
-            and e.matched_value is not None
-            and candidate.entity_id in store.lookup_user_name_exact(e.matched_value)
-            for e in candidate.top_evidence
-        )
+        return has_user_alias_hit(candidate, self._stores[pack_id])
 
     def _normalize_confidence(self, pack_id: str, raw_confidence: float) -> float:
         """Normalize pack-specific confidence to a comparable scale using declared bands."""
@@ -1127,15 +1236,19 @@ class MultiPackRunner:
         return (neg_confidence, generic, not result.candidates, strength, pack_id)
 
     def _candidate_sort_key(
-        self, item: tuple[str, Candidate]
+        self, item: tuple[str, Candidate], *, yields: bool
     ) -> tuple[float, float, str]:
-        """Order pooled candidates the way ``_result_sort_key`` orders verdicts."""
+        """Order pooled candidates the way ``_result_sort_key`` orders verdicts.
+
+        *yields* says that names in this pack give way, as in ``_yields_to``.
+        """
         pack_id, candidate = item
+        tier = candidate_reported_tier(candidate)
+        strength = match_strength(tier, corrected=is_spelling_correction(candidate))
+        if yields and tier is MatchTier.EXACT_NAME:
+            strength = min(strength, _YIELDING_STRENGTH)
         return (
-            -match_strength(
-                candidate_reported_tier(candidate),
-                corrected=is_spelling_correction(candidate),
-            ),
+            -strength,
             -self._normalize_confidence(pack_id, candidate.scores.calibrated_score),
             pack_id,
         )

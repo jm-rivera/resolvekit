@@ -159,7 +159,7 @@ class Scorecard(BaseModel):
         entity_id: Resolved entity (if any)
         confidence: Confidence score (if resolved)
         reasons: Reason codes explaining the result
-        primary_source: Best source for the match
+        primary_source: Source of the evidence that decided the match
         winner: Detailed scorecard for winning candidate
         alternatives: Scorecards for alternative candidates
         trace_events: Raw trace events (FULL verbosity only)
@@ -433,9 +433,12 @@ class ScorecardBuilder:
         full_candidate: Candidate | None,
         winner: CandidateScorecard | None,
     ) -> str | None:
-        """Derive primary source from best retrieval or winner's first source."""
-        if full_candidate and full_candidate.retrieval:
-            return full_candidate.retrieval.best_source
+        """Return the source of the evidence that decided the match."""
+        # Imported here because core.engine imports this package.
+        from resolvekit.core.engine.tier_utils import deciding_evidence
+
+        if full_candidate and (evidence := deciding_evidence(full_candidate)):
+            return evidence.source_name
         if winner and winner.sources:
             return winner.sources[0].name
         return None
@@ -534,15 +537,23 @@ class ScorecardBuilder:
             )
             key_features = self._extract_key_features(features_dict)
             evidence_text = describe_features(features_dict)
-            correction = next(
-                (
-                    ev.matched_value
-                    for ev in full_candidate.sources
-                    if ev.signals.get("symspell_edit_distance", 0) > 0
-                    and ev.matched_value
-                ),
-                None,
+            # Imported here because core.engine imports this package.
+            from resolvekit.core.engine.tier_utils import (
+                SPELLING_EDITS_SIGNAL,
+                is_spelling_correction,
             )
+
+            correction = None
+            if is_spelling_correction(full_candidate):
+                correction = next(
+                    (
+                        ev.matched_value
+                        for ev in full_candidate.sources
+                        if ev.signals.get(SPELLING_EDITS_SIGNAL, 0) > 0
+                        and ev.matched_value
+                    ),
+                    None,
+                )
             if correction is not None:
                 evidence_text = [
                     detail

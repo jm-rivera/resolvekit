@@ -37,6 +37,8 @@ _GEO_CODE_CONTEXT_TYPES = frozenset(
 
 _SHORT_ALPHA_MAX_LEN = 3
 
+_PUNCTUATION = frozenset("#/\\-_.,;:!?*|()[]{}'\"`")
+
 # Common spreadsheet/dataframe missing-value markers. These should never resolve
 # to a geo entity even when the casing/length looks code-like (e.g. "NA" reads
 # as ISO2 for Namibia, but in real-world tabular data it almost always means
@@ -161,7 +163,7 @@ def is_punctuation_noise(normalized_text: str) -> bool:
     if is_dotted_initialism(normalized_text):
         return False
     stripped = normalized_text
-    for ch in "#/\\-_.,;:!?*|()[]{}'\"`":
+    for ch in _PUNCTUATION.intersection(normalized_text):
         stripped = stripped.replace(ch, "")
     stripped = stripped.strip()
     if not stripped:

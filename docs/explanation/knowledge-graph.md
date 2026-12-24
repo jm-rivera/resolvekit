@@ -154,6 +154,8 @@ len(r.within("Africa", entity_type="geo.country", to="iso3"))   # 57
 
 The container is resolved deterministically (exact ID, then exact name/alias — never fuzzy). When a name matches both a geographic hierarchy node and a same-named statistical aggregate, `within()` prefers the geographic node.
 
+A territory is contained in its sovereign's country, but does not inherit that country's regions, unions or statistical groups. `r.within("EU", entity_type="geo.country")` returns the 27 member states, without French Polynesia. Places inside the EU's outermost regions, such as Guadeloupe, have their own link to the EU. The EU's containment links have no dates, so use `members_of()` for its membership on a past date.
+
 !!! warning "Heads up"
     `within()` returns descendants, not the container node itself. `r.within("Western Europe", entity_type="geo.subregion")` returns `[]` because Western Europe has no sub-region children. To inspect the node, use `r.entity("Western Europe")` — which returns an `EntityRecord` with `entity_id='m49/155'` and `entity_type='geo.subregion'`. To list its countries, use `r.within("Western Europe", entity_type="geo.country")`.
 

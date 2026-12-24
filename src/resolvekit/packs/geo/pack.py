@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -34,9 +35,11 @@ from resolvekit.packs.geo.scoring import GeoScorer
 from resolvekit.packs.geo.sources import (
     GeoExactCodeSource,
     GeoExactNameSource,
+    GeoFoldedNameSource,
     GeoFTSSource,
     GeoFuzzyRetrievalSource,
     GeoFuzzySource,
+    GeoOptionalPhraseSource,
     GeoSymSpellSource,
 )
 from resolvekit.packs.geo.sources._short_input import short_input_blocked
@@ -110,8 +113,8 @@ def _build_symspell_pair(
     own copy.
 
     ``use_compiled_cache`` is enabled only for the LARGE tier (admin2-5 / cities,
-    ~706k terms, ~6s text build).  The SMALL tier builds in ~0.15s and does not
-    justify the ~156MB pickle overhead.  The fuzzy-retrieval source shares the
+    ~706k terms, ~1s text build, ~18MB file).  The SMALL tier builds in a few
+    hundredths of a second and does not need it.  The fuzzy-retrieval source shares the
     provider's SymSpell instance and needs no separate flag.
     """
     symspell = GeoSymSpellSource(
@@ -135,25 +138,19 @@ def _build_symspell_pair(
 
 
 def _fuzzy_sources(
-    small_paths: list[str], large_paths: list[str] | None
+    small_pair: tuple[GeoSymSpellSource, GeoFuzzyRetrievalSource],
+    large_paths: list[str] | None,
 ) -> list[CandidateSource]:
-    sources: list[CandidateSource] = [
-        *_build_symspell_pair(
-            paths=small_paths,
-            symspell_name="geo_symspell",
-            fuzzy_name="geo_fuzzy_retrieval",
-            large_tier=False,
-        )
-    ]
+    sources: list[CandidateSource] = [*small_pair]
     if large_paths:
-        sources.extend(
-            _build_symspell_pair(
-                paths=large_paths,
-                symspell_name="geo_symspell_large",
-                fuzzy_name="geo_fuzzy_retrieval_large",
-                large_tier=True,
-            )
+        large_pair = _build_symspell_pair(
+            paths=large_paths,
+            symspell_name="geo_symspell_large",
+            fuzzy_name="geo_fuzzy_retrieval_large",
+            large_tier=True,
         )
+        large_pair[0].share_gap_with(small_pair[0])
+        sources.extend(large_pair)
     return [*sources, GeoFuzzySource()]
 
 
@@ -174,7 +171,7 @@ class GeoPack:
         on this index.
 
     LARGE group (admin2, admin3, admin4, admin5, cities):
-        ~720k terms — the memory driver. Also built at full params (7, 2) but
+        ~720k terms. Also built at full params (7, 2) but
         only when a fuzzy query actually needs deep-admin/city matching. Since
         most queries resolve via exact/FTS before fuzzy is reached, and since
         the large tiers are opt-in/not-installed-by-default, this index often
@@ -235,13 +232,27 @@ class GeoPack:
         if small_paths is None:
             small_paths = [symspell_dict_path] if symspell_dict_path else []
 
+        @cache
+        def small_pair() -> tuple[GeoSymSpellSource, GeoFuzzyRetrievalSource]:
+            return _build_symspell_pair(
+                paths=small_paths,
+                symspell_name="geo_symspell",
+                fuzzy_name="geo_fuzzy_retrieval",
+                large_tier=False,
+            )
+
+        def names_in_other_forms() -> tuple[CandidateSource, ...]:
+            folded_names = GeoFoldedNameSource(typos=small_pair()[0])
+            return folded_names, GeoOptionalPhraseSource(folded_names)
+
         self._sources = select_sources(
             [
                 (ExactMatching, lambda: (GeoExactCodeSource(), GeoExactNameSource())),
+                (FuzzyMatching, names_in_other_forms),
                 (FullTextSearch, lambda: (GeoFTSSource(),)),
                 (
                     FuzzyMatching,
-                    lambda: _fuzzy_sources(small_paths, symspell_dict_paths_large),
+                    lambda: _fuzzy_sources(small_pair(), symspell_dict_paths_large),
                 ),
             ],
             plan,

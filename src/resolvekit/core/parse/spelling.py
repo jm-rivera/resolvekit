@@ -20,7 +20,9 @@ A correction needs all of the following:
   words that happen to be close to a country name ("malaria", "nigerian").
 
 The index is built on first use, so a caller that never sets the option does not
-pay for it. The word file also holds the name words that ``PackAutomaton`` reads.
+pay for it. The word file also holds two lists that ``PackAutomaton`` reads: the
+ordinary words that equal a name without its accents, and the organization names
+that are ordinary words.
 """
 
 from __future__ import annotations
@@ -37,6 +39,7 @@ from typing import TYPE_CHECKING, NamedTuple, cast
 
 from rapidfuzz.distance import OSA
 
+from resolvekit.core.parse._store_cache import StoreCache, drop_entries, entries_for
 from resolvekit.core.parse.offsets import normalize_aligned
 from resolvekit.core.util.normalization import NormalizationProfile
 
@@ -80,18 +83,28 @@ def _read_exclusions() -> bytes:
     )
 
 
-class _WordLists(NamedTuple):
-    exclusions: frozenset[str]
+class WordLists(NamedTuple):
+    """Reviewed ordinary words, normalized, that parse() must not link.
+
+    ``terms`` are close to a country name. ``unaccented`` equal a stored name
+    without its accents. ``name_words`` are names of bundled organizations, each
+    with the entities holding it, that link only in their stored capitals.
+    """
+
+    terms: frozenset[str]
+    unaccented: frozenset[str]
     name_words: dict[str, frozenset[str]]
     digest: str
 
 
 @cache
-def _load_word_lists() -> _WordLists:
+def load_word_lists() -> WordLists:
+    """Read the shipped word lists once."""
     payload = _read_exclusions()
     lists = json.loads(payload)
-    return _WordLists(
-        exclusions=frozenset(lists["terms"]),
+    return WordLists(
+        terms=frozenset(lists["terms"]),
+        unaccented=frozenset(lists["unaccented"]),
         name_words={
             word: frozenset(entity_ids)
             for word, entity_ids in lists["name_words"]["words"].items()
@@ -100,14 +113,9 @@ def _load_word_lists() -> _WordLists:
     )
 
 
-def name_words() -> dict[str, frozenset[str]]:
-    """Map each ordinary word that is a bundled name to the entities holding it."""
-    return _load_word_lists().name_words
-
-
 def spelling_exclusions_identity() -> str:
     """Verify the shipped exclusions against the bytes in use."""
-    digest = _load_word_lists().digest
+    digest = load_word_lists().digest
     if hashlib.sha256(_read_exclusions()).hexdigest() != digest:
         raise ValueError("Parse spelling exclusions changed since loading")
     return digest
@@ -154,8 +162,6 @@ class SpellingIndex:
         exclusions: Collection[str],
         rival_types: frozenset[str] = frozenset(),
     ) -> None:
-        # Held so that id(store), part of the cache key, is not reused.
-        self._store = store
         self._profile = profile
         self._exclusions = exclusions
 
@@ -317,8 +323,8 @@ class SpellingIndex:
         return True
 
 
-# (id(store), data version, pack, types, rival types, profile flags) -> index
-_INDEX_CACHE: dict[tuple, SpellingIndex] = {}
+# Per store: (data version, pack, types, rival types, profile flags) -> index
+_INDEX_CACHE: StoreCache[SpellingIndex] = {}
 
 
 def build_or_get_index(
@@ -333,16 +339,17 @@ def build_or_get_index(
     """Return the cached index of this store and pack, building it if needed."""
     # A pack may subclass the profile with unhashable fields, as for the automaton.
     flags = tuple(getattr(profile, name) for name in NormalizationProfile.model_fields)
-    key = (id(store), data_version_summary, pack_id, entity_types, rival_types, flags)
-    index = _INDEX_CACHE.get(key)
+    key = (data_version_summary, pack_id, entity_types, rival_types, flags)
+    cache = entries_for(_INDEX_CACHE, store)
+    index = cache.get(key)
     if index is None:
-        index = _INDEX_CACHE.setdefault(
+        index = cache.setdefault(
             key,
             SpellingIndex(
                 store=store,
                 profile=profile,
                 entity_types=entity_types,
-                exclusions=_load_word_lists().exclusions,
+                exclusions=load_word_lists().terms,
                 rival_types=rival_types,
             ),
         )
@@ -351,9 +358,7 @@ def build_or_get_index(
 
 def invalidate(store: EntityStore) -> None:
     """Evict the indexes built from *store*."""
-    for key in tuple(_INDEX_CACHE):
-        if key[0] == id(store):
-            _INDEX_CACHE.pop(key, None)
+    drop_entries(_INDEX_CACHE, store)
 
 
 # ---------------------------------------------------------------------------
@@ -462,6 +467,6 @@ __all__ = [
     "SpellingIndex",
     "build_or_get_index",
     "invalidate",
-    "name_words",
+    "load_word_lists",
     "spelling_exclusions_identity",
 ]

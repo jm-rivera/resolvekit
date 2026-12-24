@@ -590,6 +590,14 @@ class DataPackLoader:
     def __init__(self, validate_checksums: bool = True):
         self._validate_checksums = validate_checksums
 
+    @cached_property
+    def _installed_version(self) -> str:
+        """The running resolvekit's version, looked up once for all packs."""
+        try:
+            return importlib.metadata.version("resolvekit")
+        except importlib.metadata.PackageNotFoundError:
+            return "0.0.0"
+
     def load(self, path: Path | str) -> LoadedDataPack:
         """Load a DataPack from a directory.
 
@@ -628,10 +636,7 @@ class DataPackLoader:
 
         # Version gate: raise early if pack requires a newer runtime
         if metadata.min_resolvekit_version is not None:
-            try:
-                installed = importlib.metadata.version("resolvekit")
-            except importlib.metadata.PackageNotFoundError:
-                installed = "0.0.0"
+            installed = self._installed_version
             if _is_version_below(installed, metadata.min_resolvekit_version):
                 raise DataPackRuntimeVersionError(
                     required_version=metadata.min_resolvekit_version,
@@ -833,7 +838,7 @@ def _overlay_manifest_if_canonical(
     if canonical is None:
         return metadata
     try:
-        same_location = canonical.resolve() == path.resolve()
+        same_location = canonical == path or canonical.resolve() == path.resolve()
     except (OSError, RuntimeError):
         return metadata
     if not same_location:

@@ -25,13 +25,13 @@ from resolvekit.specs import Column
 
 def _count_fuzzy_calls(monkeypatch):
     calls = []
-    original = suggest_rank.fuzzy_candidates
+    original = suggest_rank.fuzzy_matches
 
     def counted(*args, **kwargs):
         calls.append(args)
         return original(*args, **kwargs)
 
-    monkeypatch.setattr(suggest_rank, "fuzzy_candidates", counted)
+    monkeypatch.setattr(suggest_rank, "fuzzy_matches", counted)
     return calls
 
 

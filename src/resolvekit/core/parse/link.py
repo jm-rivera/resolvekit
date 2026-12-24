@@ -10,6 +10,10 @@
    (RESOLVED/AMBIGUOUS); below threshold → NIL ``_LinkedSpan``
    (NO_MATCH) when ``include_nil`` is True; otherwise drop.
 5. Sentinel or short-input gate rejects, and failed lookups → ``DroppedSpan``.
+6. A name typed without its accents carries the stored names it stands for. The
+   pack links their owners under the caller's scope, whatever else the text as
+   typed would match. The link is marked as a spelling correction. It is dropped
+   when no owner passes, and then displaces no stored name.
 
 Contexts are interned within one document. The resolver cache keys by value.
 """
@@ -18,6 +22,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
+from resolvekit.core.engine.name_lookup import has_user_alias_hit
+from resolvekit.core.linking.record_links import follow_successors
 from resolvekit.core.parse.automaton import _SHORT_ALPHA_MAX_LEN
 from resolvekit.core.registry.parsing import parse_policy_for
 
@@ -125,7 +131,9 @@ def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-
             Same-typed spans reuse one prepared context within a document.
         include_nil: When False, below-threshold spans return ``DroppedSpan``
             with ``reason="below_threshold"``; when True, they return a
-            ``_LinkedSpan`` with ``status=NO_MATCH``.
+            ``_LinkedSpan`` with ``status=NO_MATCH``. A folded hit is always
+            dropped, also when it is ambiguous and no owner reaches
+            ``confidence_threshold``.
         policy: Policy already selected for this hit's pack, if available.
         failures: Collects lookup failures, including those of a span that is
             dropped after its lookup.
@@ -180,6 +188,7 @@ def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-
         entity_types=entity_types,
         ctx_cache=ctx_cache,
         pack_id=hit.pack_id,
+        detected_names=hit.stored_names,
     )
 
     policy = policy if policy is not None else parse_policy_for(backend, hit.pack_id)
@@ -226,7 +235,7 @@ def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-
 
     # Map result to _LinkedSpan or DroppedSpan.
     if result.status == ResolutionStatus.NO_MATCH:
-        if not include_nil:
+        if hit.folded or not include_nil:
             return _dropped("below_threshold")
         # NIL span — surfaced only when include_nil=True.
         return _LinkedSpan(
@@ -243,6 +252,27 @@ def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-
         )
 
     # RESOLVED or AMBIGUOUS.
+    if hit.folded:
+        owners = {
+            *hit.entity_ids,
+            *follow_successors(
+                hit.entity_ids, store=backend.store_for(hit.pack_id), as_of=ctx.as_of
+            ),
+        }
+        # A resolved entity has already met the threshold.
+        if result.entity_id:
+            scores = [1.0] if result.entity_id in owners else []
+        else:
+            scores = [
+                candidate.confidence or 0.0
+                for candidate in result.candidates
+                if candidate.entity_id in owners
+            ]
+        if not scores:
+            return _dropped("spelling_unconfirmed")
+        if confidence_threshold is not None and max(scores) < confidence_threshold:
+            return _dropped("below_threshold")
+
     entity_type: str | None = None
     if result.entity_id and result.candidates:
         top = result.candidates[0]
@@ -265,6 +295,12 @@ def link_span(  # noqa: PLR0911 (per-gate precision dispatch is naturally multi-
         confidence=result.confidence,
         entity_id=result.entity_id,
         entity_type=entity_type,
+        is_spelling_correction=hit.folded,
+        yields_to_place=result._named_after is not None
+        and not any(
+            has_user_alias_hit(candidate, backend.store_for(hit.pack_id))
+            for candidate in result.candidates
+        ),
     )
 
 
@@ -355,16 +391,22 @@ def _intern_context(
     entity_types: frozenset[str],
     ctx_cache: dict,
     pack_id: str | None = None,
+    detected_names: tuple[str, ...] = (),
 ) -> ResolutionContext:
     """Reuse the validated scope of repeated mentions within one document."""
     from resolvekit.core.model.query import ResolutionContext, _SpanContext
 
-    key = (pack_id, entity_types, base_context._cache_key() if base_context else None)
+    key = (
+        pack_id,
+        detected_names,
+        entity_types,
+        base_context._cache_key() if base_context else None,
+    )
     if key not in ctx_cache:
         values = base_context.model_dump() if base_context else {}
         values["entity_types"] = entity_types
         ctx_cache[key] = (
-            _SpanContext(detected_pack=pack_id, **values)
+            _SpanContext(detected_pack=pack_id, detected_names=detected_names, **values)
             if pack_id is not None
             else ResolutionContext(**values)
         )

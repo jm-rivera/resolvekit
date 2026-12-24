@@ -39,7 +39,6 @@ from resolvekit.core.engine.suggest_rank import (
 from resolvekit.core.engine.tier_utils import (
     SPELLING_EDITS_SIGNAL,
     one_entity_named,
-    without_accents,
 )
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
@@ -47,6 +46,7 @@ from resolvekit.core.model import (
     GenerationContext,
     MatchTier,
 )
+from resolvekit.core.util.normalization import without_accents
 
 logger = logging.getLogger(__name__)
 
@@ -143,9 +143,15 @@ def _wrong_letters(text: str, name: str) -> int:
 
     *text* may be the whole name, some of its words, or the name among other
     words. The count is for the reading that needs the fewest changes, and is zero
-    when every word is spelt as in the name. Accents do not count.
+    when every word is spelt as in the name. A missing or extra accent does not
+    add to the count, but it is one when nothing else is wrong, so that the match
+    is still marked as a correction.
     """
-    text, name = without_accents(text), without_accents(name)
+    edits = _fewest_edits(without_accents(text), without_accents(name))
+    return edits or min(_fewest_edits(text, name), 1)
+
+
+def _fewest_edits(text: str, name: str) -> int:
     typed, named = text.split(), name.split()
     return min(
         OSA.distance(text, name),
