@@ -8,6 +8,8 @@ with containment data.  They are skipped automatically if missing.
 from __future__ import annotations
 
 from collections import Counter
+from datetime import date
+from random import Random
 from typing import cast
 
 import pytest
@@ -21,9 +23,16 @@ from resolvekit.core.errors import (
     UnknownCodeSystemError,
 )
 from resolvekit.core.explain import NullTraceSink
-from resolvekit.core.model import EntityRecord, RelationRecord
+from resolvekit.core.model import (
+    Candidate,
+    EntityRecord,
+    RelationRecord,
+    ResolutionContext,
+)
 from resolvekit.core.model.entity import CodeRecord
-from tests.conftest import MockEntityStore
+from resolvekit.core.store import EntityStore
+from resolvekit.packs.geo.constraints import GeoContainmentConstraint
+from tests.conftest import MockEntityStore, make_query
 
 _DEFAULT_POLICY = ThresholdDecisionPolicy(
     confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
@@ -1069,7 +1078,7 @@ class TestWithinHydration:
     @pytest.mark.parametrize(
         ("entity_type", "expected", "max_calls"),
         [
-            # exclude_nested_countries: one batch per level plus none at the end.
+            # One batch per level plus none at the end.
             (
                 None,
                 [
@@ -1082,8 +1091,8 @@ class TestWithinHydration:
                 ],
                 4,
             ),
-            # stop_at="geo.country": the walk stops at countries.
-            ("geo.country", ["country/AUS", "country/GUM", "country/USA"], 3),
+            # The filter applies to the output, so the levels are the same.
+            ("geo.country", ["country/AUS", "country/GUM", "country/USA"], 4),
         ],
     )
     def test_each_node_hydrated_once(
@@ -1102,6 +1111,140 @@ class TestWithinHydration:
 
 
 # ---------------------------------------------------------------------------
+# One edge rule for within(), its entity_type filter and parent_ids
+# ---------------------------------------------------------------------------
+
+
+class _GraphStore(MockEntityStore):
+    """Store with links in both directions that records the nodes walked down."""
+
+    def __init__(
+        self, nodes: dict[str, tuple[str, list[str]]], *, lists_types: bool
+    ) -> None:
+        super().__init__(
+            entities={
+                node: EntityRecord(
+                    entity_id=node,
+                    entity_type=entity_type,
+                    canonical_name=node,
+                    canonical_name_norm=node,
+                    relations=_contained_in(*parents),
+                )
+                for node, (entity_type, parents) in nodes.items()
+            }
+        )
+        self._lists_types = lists_types
+        self.walked: set[str] = set()
+
+    def get_relations(
+        self, entity_id: str, relation_type: str | None = None
+    ) -> list[str]:
+        return [r.target_id for r in self._entities[entity_id].relations]
+
+    def get_reverse_relations(
+        self, target_id: str, relation_type: str, *, as_of: date | None = None
+    ) -> list[str]:
+        self.walked.add(target_id)
+        return super().get_reverse_relations(target_id, relation_type, as_of=as_of)
+
+    def list_entities_by_type(self, entity_type: str) -> list[EntityRecord]:
+        if not self._lists_types:
+            return []
+        return [e for e in self._entities.values() if e.entity_type == entity_type]
+
+
+def _within_parent(
+    store: EntityStore, container: str, *, max_depth: int | None = None
+) -> list[str]:
+    """Return the entities that ``parent_ids=[container]`` keeps."""
+    kept = GeoContainmentConstraint(max_depth=max_depth).apply(
+        make_query("no such name"),
+        ResolutionContext(parent_ids=[container]),
+        [
+            Candidate.model_construct(entity_id=eid, constraint_outcomes=[])
+            for eid in sorted(store.all_entity_ids())
+        ],
+        store,
+        NullTraceSink(),
+    )
+    return [candidate.entity_id for candidate in kept]
+
+
+@pytest.mark.parametrize("lists_types", [True, False])
+def test_country_below_an_administrative_area_is_found(lists_types: bool) -> None:
+    store = _GraphStore(
+        {
+            "region": ("geo.region", []),
+            "sovereign": ("geo.country", ["region"]),
+            "overseas": ("geo.admin1", ["sovereign"]),
+            "territory": ("geo.country", ["overseas"]),
+            "direct": ("geo.country", ["sovereign"]),
+            "province": ("geo.admin1", ["sovereign"]),
+            "village": ("geo.admin2", ["province"]),
+            # A place in an EU outermost region has its own link to the union.
+            "commune": ("geo.admin2", ["direct", "region"]),
+            "outside": ("geo.admin2", ["direct"]),
+        },
+        lists_types=lists_types,
+    )
+    resolver = _resolver_for_store(store)
+
+    assert _ids(resolver.within("region", entity_type="geo.country")) == [
+        "sovereign",
+        "territory",
+    ]
+    # Areas with no country below them are not walked when that is known.
+    assert ("province" in store.walked) is not lists_types
+    everything = [
+        "commune",
+        "overseas",
+        "province",
+        "sovereign",
+        "territory",
+        "village",
+    ]
+    assert _ids(resolver.within("region")) == everything
+    assert _within_parent(store, "region") == everything
+    assert _ids(resolver.within("sovereign", entity_type="geo.country")) == [
+        "direct",
+        "territory",
+    ]
+
+
+@pytest.mark.parametrize("lists_types", [True, False])
+def test_within_its_filter_and_parent_ids_agree_on_any_graph(lists_types: bool) -> None:
+    """Random graphs with cycles, territories and areas between countries."""
+    types = ["geo.country", "geo.country", "geo.admin1", "geo.region", "geo.subregion"]
+    random = Random(116)
+    for _ in range(60):
+        names = [f"n{i}" for i in range(9)]
+        nodes = {
+            name: (random.choice(types), random.sample(names, random.randint(0, 3)))
+            for name in names
+        }
+        store = _GraphStore(nodes, lists_types=lists_types)
+        resolver = _resolver_for_store(store)
+        for container in names:
+            for max_depth in (None, 1, 2, 3):
+                found = _ids(resolver.within(container, max_depth=max_depth))
+                case = (nodes, container, max_depth)
+                assert found == _within_parent(store, container, max_depth=max_depth), (
+                    case
+                )
+                for entity_type in (
+                    ["geo.country"],
+                    ["geo.admin1"],
+                    ["geo.country", "geo.region"],
+                ):
+                    filtered = resolver.within(
+                        container, entity_type=entity_type, max_depth=max_depth
+                    )
+                    assert _ids(filtered) == [
+                        eid for eid in found if nodes[eid][0] in entity_type
+                    ], (*case, entity_type)
+
+
+# ---------------------------------------------------------------------------
 # Integration tests (gated — skip if containment data not available)
 # ---------------------------------------------------------------------------
 
@@ -1111,7 +1254,12 @@ def geo_containment_resolver():  # type: ignore[no-untyped-def]
     from resolvekit import Resolver as PublicResolver
 
     r = PublicResolver.from_modules(
-        module_ids=["geo.countries", "geo.regions", "geo.continents"]
+        module_ids=[
+            "geo.countries",
+            "geo.regions",
+            "geo.continents",
+            "geo.continental_unions",
+        ]
     )
     yield r
     r.close()
@@ -1306,3 +1454,99 @@ def test_within_dissolved_states_only_with_past_as_of(  # type: ignore[no-untype
     assert not dissolved & default
     assert dissolved <= historic
     assert "country/CZE" in default
+
+
+@pytest.mark.skipif(
+    not _GEO_PACK_HAS_CONTAINMENT,
+    reason="geo pack does not include containment data",
+)
+@pytest.mark.integration
+def test_within_eu_returns_member_states(geo_containment_resolver) -> None:  # type: ignore[no-untyped-def]
+    """Territories stay out, and a past as_of still follows the undated links."""
+    members = set(geo_containment_resolver.members_of("EU"))
+    assert len(members) == 27
+    for as_of in (None, "2018-01-01"):
+        for entity_type in (None, "geo.country"):
+            result = geo_containment_resolver.within(
+                "EU", entity_type=entity_type, as_of=as_of
+            )
+            assert set(_ids(result)) == members
+    assert len(geo_containment_resolver.members_of("EU", as_of="2018-01-01")) == 28
+    assert "country/PYF" in _ids(geo_containment_resolver.within("France"))
+
+
+@pytest.mark.skipif(
+    not _GEO_PACK_HAS_CONTAINMENT,
+    reason="geo pack does not include containment data",
+)
+@pytest.mark.integration
+def test_within_and_parent_ids_agree_on_every_bundled_container(  # type: ignore[no-untyped-def]
+    geo_containment_resolver, monkeypatch
+) -> None:
+    from functools import cache
+    from types import SimpleNamespace
+
+    # The constraint ignores validity dates, so it also accepts states that
+    # within() leaves out because their link has ended.
+    dissolved = {
+        "m49/029": {"country/ANT"},
+        "m49/039": {"country/YUG"},
+        "m49/151": {"country/CSK", "country/DDR"},
+        "m49/419": {"country/ANT"},
+        "wikidataId/Q46": {"country/CSK", "country/DDR", "country/YUG"},
+        "wikidataId/Q828": {"country/ANT"},
+    }
+
+    store = geo_containment_resolver.store_for("geo")
+    monkeypatch.setattr(store, "get_relations", cache(store.get_relations))
+    entity_ids = {entity_id for _, entity_id in store.iter_names()}
+    containers = {
+        parent
+        for entity_id in entity_ids
+        for parent in store.get_relations(entity_id, "contained_in")
+        if store.get_entity(parent) is not None
+    }
+    assert len(containers) > 200
+    countries = {
+        entity_id
+        for entity_id in entity_ids
+        if (record := store.get_entity(entity_id)) is not None
+        and record.entity_type == "geo.country"
+    }
+
+    query = SimpleNamespace(normalized=SimpleNamespace(normalized=""))
+    differences = {}
+    for container in containers:
+        kept = GeoContainmentConstraint().apply(
+            query,  # type: ignore[arg-type]  # only the normalized text is read
+            ResolutionContext(parent_ids=[container]),
+            [
+                Candidate.model_construct(entity_id=eid, constraint_outcomes=[])
+                for eid in countries
+            ],
+            store,
+            NullTraceSink(),
+        )
+        within = _ids(geo_containment_resolver.within(store.get_entity(container)))
+        difference = {c.entity_id for c in kept} ^ (countries & set(within))
+        if difference:
+            differences[container] = difference
+    assert differences == dissolved
+
+
+@pytest.mark.skipif(
+    not _GEO_PACK_HAS_CONTAINMENT,
+    reason="geo pack does not include containment data",
+)
+@pytest.mark.integration
+def test_resolve_scoped_to_a_union_leaves_out_territories(  # type: ignore[no-untyped-def]
+    geo_containment_resolver,
+) -> None:
+    def scoped(name: str, parent: str) -> str | None:
+        return geo_containment_resolver.resolve(
+            name, context={"parent_ids": [parent]}
+        ).entity_id
+
+    assert scoped("French Polynesia", "EuropeanUnion") is None
+    assert scoped("French Polynesia", "country/FRA") == "country/PYF"
+    assert scoped("Germany", "EuropeanUnion") == "country/DEU"
