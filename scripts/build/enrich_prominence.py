@@ -59,6 +59,7 @@ from resolvekit.builder.sources.datacommons.geo.prominence import (
 )
 from resolvekit.builder.sources.wikidata import sitelinks as wd_sitelinks
 from resolvekit.builder.sqlite.context import connect_sqlite, transaction
+from resolvekit.core.groups import members_on, shipped_groups
 
 logger = logging.getLogger(__name__)
 
@@ -284,9 +285,9 @@ def _load_region_members(
 ) -> dict[str, list[str]]:
     """Return a mapping from region entity-id to its transitive country members.
 
-    Uses the ``contained_in`` relation for subregions/regions (where countries
-    appear as direct or nested members) and the ``member_of`` relation for
-    continental unions (where countries register via ``member_of``).
+    The countries of a published group are its members today, from the group
+    catalogue. The countries of other regions are the ones below them by
+    ``contained_in``.
 
     For subregions whose direct members are other subregions rather than
     countries (e.g. ``m49/202`` Sub-Saharan Africa → leaf subregions →
@@ -301,10 +302,6 @@ def _load_region_members(
     containment = conn.execute(
         "SELECT entity_id, target_id FROM relations WHERE relation_type = 'contained_in'"
     ).fetchall()
-    # All member_of edges: country → group.
-    membership = conn.execute(
-        "SELECT entity_id, target_id FROM relations WHERE relation_type = 'member_of'"
-    ).fetchall()
     # Entity types for all entities.
     entity_type_map: dict[str, str] = dict(
         conn.execute("SELECT entity_id, entity_type FROM entities").fetchall()
@@ -314,10 +311,16 @@ def _load_region_members(
     children_of: dict[str, list[str]] = {}
     for child_id, parent_id in containment:
         children_of.setdefault(str(parent_id), []).append(str(child_id))
-    # Continental unions use member_of (countries → union).
-    for child_id, parent_id in membership:
-        if entity_type_map.get(str(parent_id)) == "geo.continental_union":
-            children_of.setdefault(str(parent_id), []).append(str(child_id))
+    groups = shipped_groups()
+    for region_id in region_types:
+        for group in groups.for_entity(region_id):
+            # A union can be a member too, and its countries are not.
+            children_of.setdefault(region_id, []).extend(
+                member.entity_id
+                for member in members_on(group)
+                if member.entity_id is not None
+                and entity_type_map.get(member.entity_id) == "geo.country"
+            )
 
     def _collect_countries(region_id: str, depth: int = 0) -> list[str]:
         """Recursively collect geo.country descendants, up to depth 4."""

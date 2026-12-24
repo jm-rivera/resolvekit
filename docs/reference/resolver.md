@@ -550,7 +550,7 @@ These methods also raise `RuntimeError` when the resolver has been closed. Publi
 
 ### `related(entity_or_id, *, relation=None, as_of=None, to=None)`
 
-Follow an entity's relation edges and return the resolved target entities, deduped, in edge order.
+Follow an entity's relation edges and return the resolved target entities, deduped, in edge order. The published groups of a country are not edges. List them with `groups(member="Germany")`.
 
 **Parameters**
 
@@ -579,18 +579,14 @@ germany = r.entity("Germany")
 # EntityRecord input
 parents = r.related(germany, relation="contained_in")
 [p.canonical_name for p in parents]
-# ['Development Assistance Committee Countries',
-#  'Development Assistance Committee  Members',
-#  'European Union',
-#  'Organisation for Economic Co-operation and Development (OECD)',
-#  'Western Europe']
+# ['Western Europe']
 
 # String input — same result
 parents = r.related("Germany", relation="contained_in")
 
 # Pivot to ISO-3 codes
 codes = r.related("Germany", relation="contained_in", to="iso3")
-# [None, None, None, None, None]  (group entities don't carry iso3)
+# [None]  (Western Europe has no iso3 code)
 
 # Unknown entity raises, not silent empty
 try:

@@ -969,9 +969,11 @@ Frozen Pydantic model. Domain-neutral entity representation.
 
 ```python
 >>> e = rk.entity("Germany")
->>> [(r.relation_type, r.target_id) for r in e.relations if r.relation_type == "member_of"][:3]
-[('member_of', 'EuropeanUnion'), ('member_of', 'groups/NATO'), ('member_of', 'groups/G7')]
+>>> [(r.relation_type, r.target_id) for r in e.relations]
+[('contained_in', 'm49/155')]
 ```
+
+The published groups of a country, such as NATO, are not relations. List them with [`groups(member="Germany")`](#groups).
 
 Each edge exposes `.relation_type`, `.target_id`, `.valid_from`, and `.valid_until` (all duck-typed; `RelationRecord` is not a public import).
 
@@ -1016,6 +1018,8 @@ One group on one date, from [`group()`](#group) or [`groups()`](#groups).
 **`countries(*, to=None)`** returns the countries and territories as entity IDs, or as the code or name in `to=`. A country without the code is left out with a `UserWarning`.
 
 **`members(*, to=None)`** also returns the lines that are not countries, after the countries. A line that no loaded pack has is given by the publisher's code. With `to=`, a member without the code raises [`OutputMissingError`](#outputmissingerror).
+
+**`history(*, to=None)`** returns every period of membership that the list records, whatever the date of the group. Each one is a `Membership`, a named tuple with `member`, `valid_from` and `valid_until`. `member` is what `members(to=)` returns, with the same error for a missing code. `valid_from` is `None` where the source does not say. `valid_until` is the first day after membership, and `None` for a current member. The order is by `valid_from`, then `member`, with undated periods first.
 
 **`contains(values, *, from_system=None)`** returns whether each value is a member. One value gives a `bool`. A column, in any shape that [`bulk`](#bulk) takes, gives the same shape, with the index and name kept and booleans inside. A missing value is `False`.
 

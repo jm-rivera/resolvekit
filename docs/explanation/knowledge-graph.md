@@ -13,28 +13,23 @@ You read edges by iterating `entity.relations`:
 ```python
 import resolvekit as rk
 
-for rel in rk.entity("Germany").relations:
+for rel in rk.entity("French Polynesia").relations:
     print(rel.relation_type, rel.target_id, rel.valid_from, rel.valid_until)
 ```
 
 ```
-contained_in  DAC/DacCountries           None        None
-contained_in  DAC/DacMembers             None        None
-contained_in  EuropeanUnion              None        None
-contained_in  undata-geo/G00406000       None        None
-contained_in  m49/155                    None        None
-member_of     EuropeanUnion              1958-01-01  None
-member_of     groups/NATO                1955-05-06  None
-member_of     groups/G7                  1975-01-01  None
-member_of     groups/G20                 1999-09-26  None
-...
+contained_in country/FRA None None
+contained_in undata-geo/G00145000 None None
+contained_in m49/061 None None
 ```
 
-Germany has 23 edges total. Each edge exposes `.relation_type`, `.target_id`, `.valid_from`, and `.valid_until` — no separate import needed.
+French Polynesia is a territory of France, and its UN M.49 subregion is Polynesia. Each edge exposes `.relation_type`, `.target_id`, `.valid_from`, and `.valid_until` — no separate import needed.
+
+The edges of a country lead to regions and to other countries. The published groups it belongs to, such as NATO, are not edges. `rk.groups(member="Germany")` lists them.
 
 ## Relation types
 
-- **`member_of`** — a country (or territory) belongs to a group or union. Points from member to group.
+- **`member_of`**: an entity in your own data belongs to a group. Points from member to group. The bundled packs have none, because the members of published groups are in a catalogue.
 - **`contained_in`** — geographic or organizational containment. France is contained in Europe; Europe is contained in the world region hierarchy.
 - **`part_of`**: an OECD channel of delivery points to its parent channel (`org.channels` module).
 - **`subsidiary_of`** — organizational hierarchy: a subsidiary points to its parent.
@@ -43,15 +38,15 @@ Germany has 23 edges total. Each edge exposes `.relation_type`, `.target_id`, `.
 
 ## Edges have direction
 
-`member_of` edges point *from* the member *to* the group. The group node itself holds no outgoing member edges:
+`contained_in` edges point *from* the part *to* the whole. Western Europe has an edge to Europe, and none to its countries:
 
 ```python
 import resolvekit as rk
 
-rk.entity("European Union").relations  # []
+[rel.target_id for rel in rk.entity("Western Europe").relations]  # ['wikidataId/Q46']
 ```
 
-The list is empty because links are stored on the member. To get the members of a group, call `group()`:
+Links are stored on the part. To get what a region contains, call `within()`. To get the members of a group, call `group()`:
 
 ```python
 rk.group("EU").countries()             # ['country/AUT', 'country/BEL', ...]  (27 entries)
@@ -188,10 +183,6 @@ for parent in parents:
 ```
 
 ```
-Development Assistance Committee Countries
-Development Assistance Committee  Members
-European Union
-Organisation for Economic Co-operation and Development (OECD)
 Western Europe
 ```
 
@@ -201,10 +192,17 @@ Filter by relation type and date:
 from datetime import date
 
 r = rk.default()
-# Only member_of edges active on a given date
-groups = r.related("country/DEU", relation="member_of", as_of=date(2018, 1, 1))
-for group in groups:
-    print(group.canonical_name)
+# Only contained_in edges active on a given date
+r.related("Netherlands Antilles", relation="contained_in", as_of=date(2005, 1, 1), to="name")
+# ['Caribbean']
+r.related("Netherlands Antilles", relation="contained_in", as_of=date(2018, 1, 1), to="name")
+# []
+```
+
+For the groups of a country on a date, call `groups()`:
+
+```python
+rk.groups(member="Germany", as_of="2018-01-01")
 ```
 
 Pivot each resolved entity to a code value with `to=`:
@@ -212,7 +210,7 @@ Pivot each resolved entity to a code value with `to=`:
 ```python
 # ISO-3 codes of Germany's containing regions
 r.related("country/DEU", relation="contained_in", to="iso3")
-# [None, None, ...]  (regional group entities don't carry iso3)
+# [None]  (Western Europe has no iso3 code)
 ```
 
 Unknown strings raise `EntityNotFoundError` immediately — no silent empty list:
@@ -240,7 +238,7 @@ Each dict has keys `"relation_type"`, `"target_id"`, `"valid_from"`, `"valid_unt
 
 ### Why some targets are dangling
 
-The `contained_in` edge target is the raw Data Commons parent ID written at build time: `"geoId/06"` (US admin1), `"geoId/06037"` (US admin2), `"zip/90210"` (postal areas). These IDs exist in DC's graph but only appear in the remote admin and cities packs, not the bundled ones. In `rk.default()` (bundled packs only), country `contained_in` edges resolve fully — the regions pack ships all M.49 sub-region and continent targets. `member_of` edges written by the groups enricher are always canonical — 0% dangling regardless of which packs are loaded. Dangling edges appear when you load an admin pack on its own without loading all the packs its parent edges point to.
+The `contained_in` edge target is the raw Data Commons parent ID written at build time: `"geoId/06"` (US admin1), `"geoId/06037"` (US admin2), `"zip/90210"` (postal areas). These IDs exist in DC's graph but only appear in the remote admin and cities packs, not the bundled ones. In `rk.default()` (bundled packs only), country `contained_in` edges resolve fully — the regions pack ships all M.49 sub-region and continent targets. Dangling edges appear when you load an admin pack on its own without loading all the packs its parent edges point to.
 
 resolvekit is not a general graph database and has no query language. The graph is small, purposeful, and covers the relations that come up most in data work.
 

@@ -225,7 +225,7 @@ one. For recipes, see
 
 ## What the entity graph powers
 
-The same graph that backs group membership also drives three other features:
+The graph drives three features:
 
 - **Containment queries** — `Resolver.within()` walks `contained_in` edges to
   return every entity inside a region, continent, or UN M.49 sub-region; see

@@ -1103,9 +1103,8 @@ def test_geo_preset_builds_disjoint_module_outputs(monkeypatch, tmp_path: Path) 
     admin1_meta = json.loads((outputs["geo.admin1"] / "metadata.json").read_text())
     cities_meta = json.loads((outputs["geo.cities"] / "metadata.json").read_text())
     assert regions_meta["module_dependencies"] == []
-    assert sorted(countries_meta["module_dependencies"]) == sorted(
-        ["geo.regions", "geo.continental_unions"]
-    )
+    # The members of the union are in the group catalogue, so no country links to it.
+    assert countries_meta["module_dependencies"] == ["geo.regions"]
     assert admin1_meta["module_dependencies"] == ["geo.countries"]
     assert cities_meta["module_dependencies"] == ["geo.admin1"]
 
@@ -1198,9 +1197,8 @@ def test_geo_build_packages_from_shared_store_when_coverage_is_already_ready(
     metadata = json.loads(
         (second.releases[0].output_path / "metadata.json").read_text()
     )
-    assert sorted(metadata["module_dependencies"]) == sorted(
-        ["geo.regions", "geo.continental_unions"]
-    )
+    # The members of the union are in the group catalogue, so no country links to it.
+    assert metadata["module_dependencies"] == ["geo.regions"]
 
 
 def test_geo_partial_refresh_packages_from_shared_store_for_dependencies(
