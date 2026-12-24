@@ -12,7 +12,7 @@ from itertools import batched, islice
 from typing import TYPE_CHECKING, TypeVar
 
 from resolvekit.core.merge import EntityMerger
-from resolvekit.core.model import EntityRecord
+from resolvekit.core.model import EntityRecord, RelationRecord
 from resolvekit.core.store.interface import EntityStore, SuggestEntity
 from resolvekit.core.store.sqlite import SQLiteEntityStore
 
@@ -304,6 +304,28 @@ class MergingCompositeStore(EntityStore):
             )
             for i, store in enumerate(self._stores)
         )
+
+    def user_relations(self, relation_type: str) -> list[tuple[str, RelationRecord]]:
+        """Return the relations of overlays and of the user rows of base stores.
+
+        As in ``get_relations``, a later layer replaces an earlier link between the
+        same two entities, and an overlay links only the entities it may see.
+        """
+        links: dict[tuple[str, str], RelationRecord] = {}
+        for i, store in enumerate(self._stores):
+            rows = store.user_relations(relation_type)
+            targets = {relation.target_id for _, relation in rows}
+            if self._is_restricted(i):
+                targets = self._visible_relation_endpoints(
+                    targets, allow_external=False
+                )
+            links |= {
+                (entity_id, relation.target_id): relation
+                for entity_id, relation in rows
+                if relation.target_id in targets
+                and not self._is_overlay_blocked(i, entity_id)
+            }
+        return [(entity_id, relation) for (entity_id, _), relation in links.items()]
 
     def search_fulltext(
         self,

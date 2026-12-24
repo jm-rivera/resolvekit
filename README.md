@@ -92,14 +92,11 @@ r.is_ambiguous                          # True
 Entities carry typed, time-aware relations. Ask who belongs to a group, what a region contains, and what either looked like on a given date:
 
 ```python
-from datetime import date
-
-r = rk.default()
-
-r.members_of("EU", as_codes="iso3")                          # 27 codes
-r.is_member("United Kingdom", "EU")                          # False — left in 2020
-r.is_member("United Kingdom", "EU", as_of=date(2018, 1, 1))  # True
-r.within("Eastern Africa", entity_type="geo.country", to="iso3")
+rk.group("EU").countries(to="iso3")                      # 27 codes
+len(rk.group("EU", as_of="2018-01-01").countries())      # 28, with the United Kingdom
+rk.group("EU").contains(["France", "Norway"])            # [True, False]
+rk.groups("Africa")                                      # each publisher's definition
+rk.default().within("Eastern Africa", entity_type="geo.country", to="iso3")
 # ['ATF', 'BDI', 'COM', 'DJI', 'ERI', 'ETH', 'IOT', 'KEN', 'MDG', 'MOZ',
 #  'MUS', 'MWI', 'MYT', 'REU', 'RWA', 'SOM', 'SSD', 'SYC', 'TZA', 'UGA',
 #  'ZMB', 'ZWE']

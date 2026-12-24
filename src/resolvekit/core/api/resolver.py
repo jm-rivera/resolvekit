@@ -11,7 +11,7 @@ import weakref
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import ExitStack, nullcontext, suppress
 from dataclasses import replace
-from datetime import date, datetime
+from datetime import date
 from functools import cached_property, partial
 from inspect import getattr_static
 from pathlib import Path
@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any, Literal, cast, overload
 
 if TYPE_CHECKING:
     from resolvekit.core.api.diagnostics import _DiagnosticsNamespace
+    from resolvekit.core.api.groups import Group, GroupFinder, GroupList
     from resolvekit.core.api.info import ResolverInfo
     from resolvekit.core.api.output_view import OutputView
     from resolvekit.core.api.query.matchers import MatcherCall
@@ -81,6 +82,7 @@ from resolvekit.core.api.query.codes import (
 )
 from resolvekit.core.api.query.context import (
     _normalize_domain,
+    coerce_as_of,
     coerce_context,
 )
 from resolvekit.core.api.query.flow import ResolveFlow
@@ -213,33 +215,14 @@ def _validate_confidence_threshold(value: object) -> None:
         )
 
 
-def _coerce_as_of(value: "date | str | None") -> "date | None":
-    """Coerce an ``as_of`` argument to ``datetime.date``.
-
-    Mirrors ``ResolutionContext(as_of=...)``: ISO date strings
-    (``"2020-01-01"``) are accepted and coerced, ``datetime``/``date`` pass
-    through, and anything else raises a clear ``ValueError`` / ``TypeError``
-    at the call boundary rather than crashing deep in the store layer.
-    """
-    if isinstance(value, datetime):
-        return value.date()
-    if value is None or isinstance(value, date):
-        return value
-    if isinstance(value, str):
-        try:
-            return date.fromisoformat(value)
-        except ValueError as e:
-            raise ValueError(
-                f"as_of={value!r} is not a valid ISO date; "
-                "expected a datetime.date or an ISO-8601 string like '2020-01-01'"
-            ) from e
-    raise TypeError(
-        f"as_of must be a datetime.date or ISO-8601 string, got {type(value).__name__}"
-    )
-
-
 # Shared default used when callers pass context=None.
 _DEFAULT_CONTEXT = ResolutionContext()
+
+_REMOVED_METHODS = {
+    "members_of": 'group("EU").members(), or members(to="iso3") for codes',
+    "is_member": 'group("EU").contains("France")',
+    "known_groups": "groups()",
+}
 
 # Relations whose target ``parent_ids`` can name.
 _PARENT_RELATIONS = ("contained_in", "member_of", "part_of", "subsidiary_of")
@@ -296,7 +279,7 @@ class Resolver:
         entity — code or ID → EntityRecord
         related — forward relation walk (``contained_in``, etc.)
         within — reverse geographic containment walk (``contained_in``)
-        members_of / is_member / known_groups — group membership
+        group / groups — country groups by publisher, and their members
         parse / parse_bulk — extract entity mentions from free text
         from_records / augment — bring-your-own-data
 
@@ -1118,112 +1101,169 @@ class Resolver:
             raise UnknownDomainError(unknown, sorted(available))
 
     # ------------------------------------------------------------------
-    # Group / membership surface — thin delegations to GroupAPI
+    # Groups — thin delegations to core.api.groups
     # ------------------------------------------------------------------
 
-    def members_of(
+    @cached_property
+    def _group_finder(self) -> "GroupFinder":
+        from resolvekit.core.api.groups import GroupFinder
+
+        return GroupFinder(self)
+
+    def group(
         self,
-        group: str,
+        name: str,
         *,
+        source: str | None = None,
         as_of: date | str | None = None,
-        as_codes: str | None = None,
-    ) -> list[str]:
-        """Return entity IDs (or codes) of all members of the given group.
+    ) -> "Group":
+        """Return one publisher's definition of a group, with its members.
+
+        A name must match exactly, apart from case, spaces and accents. Any name that
+        the loaded packs store for the group works too.
 
         Args:
-            group: Group name, abbreviation, or entity ID. Names take the same
-                forms as resolve(). An exact entity ID wins over a name with the
-                same text. Examples: "EU", "European Union", "EuropeanUnion",
-                "groups/NATO", "EU27", "G8".
-            as_of: Reference date for membership lookup. Defaults to today.
-                Accepts a ``datetime.date`` or an ISO-8601 string
-                (``"2020-01-01"``); an invalid string raises ``ValueError``.
-                **Warning:** For snapshot entities (frozen membership, e.g.
-                "EU27", "EU28", "G8", "BRIC"), as_of has no effect — passing one
-                emits a UserWarning so callers iterating future-state scenarios
-                see the mismatch. Snapshot membership is by definition fixed.
-            as_codes: When None (default), returns sorted entity_ids. Pass a
-                code system name (e.g. ``"iso3"``, ``"iso2"``) to return code
-                values instead. Must be a system known to the loaded packs;
-                raises ``UnknownCodeSystemError`` for unrecognized systems.
-
-        Returns:
-            Sorted list of member entity_ids, or sorted code strings when
-            as_codes is set. The code-form list may be shorter than the
-            entity_id form when entities lack the requested code (e.g. some
-            "iso2" codes are missing for special territories).
+            name: Name, abbreviation or ID, such as "Africa", "EU" or "groups/NATO".
+            source: Who defines the group, such as "World Bank", "UN M.49" or "World
+                Bank income groups". Needed only when several publishers have the name
+                and none is the default. The UN's M.49 list is the default for
+                regions.
+            as_of: Date for the members. None means today. Takes a ``datetime.date``
+                or an ISO-8601 string. A group whose members never change, such as
+                "EU28", ignores it with a ``UserWarning``.
 
         Raises:
-            GroupNotFoundError: If group does not resolve to any entity
-                (the entity does not exist).
-            AmbiguousResolutionError: If group resolves ambiguously.
-            ResolutionError: If the resolution pipeline errored (e.g. store
-                outage) — distinct from GroupNotFoundError ("we couldn't
-                tell" vs. "it does not exist").
-            UnknownCodeSystemError: If as_codes is not a recognized code system.
+            GroupNotFoundError: If no group has the name, or none in the source.
+            AmbiguousGroupError: If several groups have the name. The message has the
+                call for each.
+            UnknownGroupSourceError: If no publisher or list has the source's name.
+            GroupCoverageError: If the list does not go back to ``as_of``.
+            ValueError: If ``as_of`` is not a valid date.
             RuntimeError: If the resolver has been closed.
         """
         with Operation(self):
-            return self._group_api.members_of(
-                group,
-                as_of=_coerce_as_of(as_of),
-                as_codes=as_codes,
-                resolve_fn=self._resolve_label,
+            return self._group_finder.group(
+                name, source=source, as_of=coerce_as_of(as_of)
             )
 
-    def is_member(
+    def groups(
         self,
-        country: str,
-        group: str,
+        name: str | None = None,
         *,
+        source: str | None = None,
+        member: str | None = None,
         as_of: date | str | None = None,
-    ) -> bool:
-        """Check whether a country is a member of a group on the given date.
+    ) -> "GroupList":
+        """Return the groups that match every argument, or all of them.
 
         Args:
-            country: Country name, code, or entity ID. Names and codes take the
-                same forms as resolve().
-            group: Group name, abbreviation, or entity ID.
-            as_of: Reference date. Defaults to today.  Accepts a
-                ``datetime.date`` or an ISO-8601 string (``"2020-01-01"``).
-                **Warning:** For snapshot groups, as_of has no effect; passing
-                one emits a UserWarning.
+            name: Name of the group. Gives each publisher's definition of it.
+            source: Publisher or list, as in ``group()``.
+            member: A country or other member, by any text that ``resolve()`` takes or
+                by entity ID. Gives the groups that it belongs to.
+            as_of: Date for the members. None means today. Lists that do not go back
+                to the date are left out, with a ``UserWarning``.
 
         Returns:
-            True if the country is a member of the group on the reference date.
+            A sequence of groups that prints as a table.
 
         Raises:
-            GroupNotFoundError: If country or group does not resolve to any
-                entity (the entity does not exist).
-            AmbiguousResolutionError: If country or group resolves ambiguously.
-            ResolutionError: If the resolution pipeline errored (e.g. store
-                outage) — distinct from GroupNotFoundError ("we couldn't
-                tell" vs. "it does not exist").
+            GroupNotFoundError: If no group has the name, or none in the source.
+            UnknownGroupSourceError: If no publisher or list has the source's name.
+            GroupCoverageError: If no list with the name goes back to ``as_of``.
+            EntityNotFoundError: If ``member`` matches no entity.
+            AmbiguousResolutionError: If ``member`` matches several entities.
+            ValueError: If ``as_of`` is not a valid date.
             RuntimeError: If the resolver has been closed.
         """
         with Operation(self):
-            return self._group_api.is_member(
-                country,
-                group,
-                as_of=_coerce_as_of(as_of),
-                resolve_fn=self._resolve_label,
+            return self._group_finder.groups(
+                name, source=source, member=member, as_of=coerce_as_of(as_of)
             )
 
-    def known_groups(self) -> list[str]:
-        """Return canonical names of all queryable group entities, sorted.
+    @overload
+    def group_of(
+        self,
+        values: str | float | None,
+        *,
+        source: str,
+        as_of: date | str | None = None,
+        from_system: str | None = None,
+    ) -> str | None: ...
+    @overload
+    def group_of(
+        self,
+        values: list[Any],
+        *,
+        source: str,
+        as_of: Any = None,
+        from_system: str | None = None,
+    ) -> list[str | None]: ...
+    @overload
+    def group_of(
+        self,
+        values: Any,
+        *,
+        source: str,
+        as_of: Any = None,
+        from_system: str | None = None,
+    ) -> Any: ...
+    def group_of(
+        self,
+        values: Any,
+        *,
+        source: str,
+        as_of: Any = None,
+        from_system: str | None = None,
+    ) -> Any:
+        """Return the name of the group that holds each value, in one published list.
 
-        Enumerates types declared by each loaded pack's
-        group_entity_types property — there is no hardcoded type set.
+        ``group_of(df["country"], source="World Bank income groups")`` labels each row
+        with its income group.
+
+        Values are read as in ``Group.contains``. One ``UserWarning`` counts the rows
+        that have no group because the value was not recognized, could mean several
+        places or is a line for no single country, or because of the date. A country
+        that the publisher leaves out of the list gives None without a warning.
+
+        Args:
+            values: One value, or a column of them in any shape that ``bulk()`` takes.
+            source: The list, such as "World Bank income groups". It has to place each
+                country in one group at most.
+            as_of: One date, or a column with a date for each value, by position. Takes
+                dates, datetimes and ISO-8601 strings. None means today. A year is an
+                error, because groups change during a year.
+            from_system: Code system of the values, such as ``"iso3"`` or ``"iso_numeric"``.
+                Needed for codes that are numbers.
 
         Returns:
-            Sorted list of canonical names (e.g. ["African Union", "ASEAN",
-            "BRICS", "European Union", ...]).
+            A name or None for one value. For a column, the same shape, with the index
+            and name kept.
 
         Raises:
+            UnknownGroupSourceError: If no publisher or list has the source's name.
+            GroupCoverageError: If one date is given and the list starts after it. In
+                a column, such rows are None, with a warning.
+            ValueError: If the source has several lists, or a list that can place a
+                country twice. If a value is a number and ``from_system`` is not
+                given. If ``as_of`` is a year, no date, or a column of another length.
+            UnknownCodeSystemError: If no loaded pack has the code system.
             RuntimeError: If the resolver has been closed.
         """
         with Operation(self):
-            return self._group_api.known_groups()
+            return self._group_finder.group_of(
+                values, source=source, as_of=as_of, from_system=from_system
+            )
+
+    if not TYPE_CHECKING:
+        # Hidden from type checkers, which would accept every name because of it.
+        def __getattr__(self, name: str) -> object:
+            if name in _REMOVED_METHODS:
+                raise AttributeError(
+                    f"Resolver.{name}() is removed; use {_REMOVED_METHODS[name]}"
+                )
+            # Raises the usual error, or the one that a property raised.
+            return object.__getattribute__(self, name)
 
     def __repr__(self) -> str:
         domains = self.domains
@@ -1910,7 +1950,7 @@ class Resolver:
         values instead.
 
         Unlike ``entity()``, this method is deterministic-only and never falls
-        back to fuzzy resolution. Unlike ``members_of()``, ``as_of=None``
+        back to fuzzy resolution. Unlike ``group()``, ``as_of=None``
         returns all edges regardless of date (not today's default).
 
         Args:
@@ -1970,7 +2010,7 @@ class Resolver:
 
             entity = self._resolve_entity_arg(entity_or_id)
 
-            as_of_date = _coerce_as_of(as_of)
+            as_of_date = coerce_as_of(as_of)
             records = related_entities(
                 entity, runner=self._runner, relation=relation, as_of=as_of_date
             )
@@ -2011,13 +2051,13 @@ class Resolver:
         Results are deduped and sorted by ``entity_id`` (so minted regions sort in
         numeric ``m49/*`` order, NOT geographic order).
 
-        As in ``members_of``, ``as_of=None`` means today: dissolved states such
+        As in ``group()``, ``as_of=None`` means today: dissolved states such
         as Czechoslovakia (CSK) are left out unless a past ``as_of`` is given.
         ``entity_type`` filters the OUTPUT only. Intermediate
         regions are still traversed to reach their descendants. ``recursive=False``
         is equivalent to ``max_depth=1`` (direct children only). With ``to`` set,
         each result is pivoted via ``EntityRecord.to(to)`` to a scalar code — the
-        same pivot ``related()`` uses (``members_of`` spells this ``as_codes``);
+        same pivot ``related()`` uses;
         entities lacking the code yield ``None`` holes, so pair it with
         ``entity_type`` to keep the rows aligned.
 
@@ -2058,7 +2098,7 @@ class Resolver:
             as_of: Half-open [valid_from, valid_until) filter. Defaults to
                 today. Accepts a ``datetime.date`` or an ISO-8601 string
                 (``"2020-01-01"``). Links to the EU carry no dates, so a past
-                date still returns today's members. Use ``members_of`` for
+                date still returns today's members. Use ``group()`` for
                 dated membership.
             to: Scalar pivot (e.g. "iso3"); returns code strings (None where
                 absent) instead of EntityRecords.
@@ -2087,7 +2127,7 @@ class Resolver:
                     to, available_code_systems=self._runner.available_code_systems
                 )
 
-            as_of = _coerce_as_of(as_of)
+            as_of = coerce_as_of(as_of)
             container_entity = self._resolve_container(container)
 
             # Normalize entity_type to frozenset for the collaborator.

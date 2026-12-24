@@ -43,6 +43,9 @@ from resolvekit._convenience import (
     configure,
     download,
     entity,
+    group,
+    group_of,
+    groups,
     modules,
     override,
     parse,
@@ -66,13 +69,16 @@ if TYPE_CHECKING:
     from resolvekit import catalogues as catalogues
     from resolvekit._version import __version__ as __version__
     from resolvekit.core.api import Resolver, ResolverSpec
+    from resolvekit.core.api.groups import Group, GroupList
     from resolvekit.core.byod.result import AugmentResult
     from resolvekit.core.catalogue import Snapshot
     from resolvekit.core.errors import (
+        AmbiguousGroupError,
         AmbiguousResolutionError,
         CrosswalkError,
         DataPackNotAvailableError,
         EntityNotFoundError,
+        GroupCoverageError,
         GroupNotFoundError,
         NoModulesInstalledError,
         OutputMissingError,
@@ -80,6 +86,7 @@ if TYPE_CHECKING:
         UnknownCodeSystemError,
         UnknownContextKeyError,
         UnknownDomainError,
+        UnknownGroupSourceError,
         UnknownOutputError,
     )
     from resolvekit.core.errors_base import ExplainNotAvailableError, ResolverError
@@ -106,15 +113,18 @@ else:
         __name__,
         {
             "resolvekit._version": ["__version__"],
+            "resolvekit.core.api.groups": ["Group", "GroupList"],
             "resolvekit.core.api.resolver": ["Resolver"],
             "resolvekit.core.api.resolver_spec": ["ResolverSpec"],
             "resolvekit.core.byod.result": ["AugmentResult"],
             "resolvekit.core.catalogue.snapshot": ["Snapshot"],
             "resolvekit.core.errors": [
+                "AmbiguousGroupError",
                 "AmbiguousResolutionError",
                 "CrosswalkError",
                 "DataPackNotAvailableError",
                 "EntityNotFoundError",
+                "GroupCoverageError",
                 "GroupNotFoundError",
                 "NoModulesInstalledError",
                 "OutputMissingError",
@@ -122,6 +132,7 @@ else:
                 "UnknownCodeSystemError",
                 "UnknownContextKeyError",
                 "UnknownDomainError",
+                "UnknownGroupSourceError",
                 "UnknownOutputError",
             ],
             "resolvekit.core.errors_base": [
@@ -151,6 +162,7 @@ else:
 # but excluded from star-imports.
 __all__ = [
     "IGNORE",
+    "AmbiguousGroupError",
     "AmbiguousResolutionError",
     "AugmentResult",
     "BulkResult",
@@ -161,6 +173,9 @@ __all__ = [
     "EntityNotFoundError",
     "EntityRecord",
     "ExplainNotAvailableError",
+    "Group",
+    "GroupCoverageError",
+    "GroupList",
     "GroupNotFoundError",
     "NoModulesInstalledError",
     "OutputMissingError",
@@ -177,12 +192,16 @@ __all__ = [
     "UnknownCodeSystemError",
     "UnknownContextKeyError",
     "UnknownDomainError",
+    "UnknownGroupSourceError",
     "UnknownOutputError",
     "bulk",
     "catalogues",
     "configure",
     "download",
     "entity",
+    "group",
+    "group_of",
+    "groups",
     "modules",
     "override",
     "parse",

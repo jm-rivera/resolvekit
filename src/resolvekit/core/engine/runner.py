@@ -519,11 +519,6 @@ class PipelineRunner:
         """Return all code systems available in this pack's store."""
         return self._view.available_code_systems()
 
-    @property
-    def available_group_types(self) -> frozenset[str]:
-        """Return the group entity types declared by this pack."""
-        return self._group_entity_types
-
     def get_reverse_relations(
         self,
         *,
@@ -584,14 +579,6 @@ class PipelineRunner:
         if self._pack_id is None or pack_id != self._pack_id:
             return frozenset()
         return self._group_entity_types
-
-    def is_snapshot_entity(
-        self,
-        *,
-        entity_id: str,
-    ) -> bool:
-        """Return True if the entity carries attributes['snapshot'] = True."""
-        return self._view.is_snapshot_entity(entity_id=entity_id)
 
     def lookup_pack_id(self) -> str | None:
         """Return this runner's pack ID (single-pack semantics)."""

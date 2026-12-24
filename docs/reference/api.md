@@ -18,7 +18,7 @@ import resolvekit as rk
     [`Resolver` reference](resolver.md).
 
 !!! note
-    **`within()`, `members_of()`, `is_member()`, `related()`, and `known_groups()`** are not module-level functions. Call them on a `Resolver` instance: `rk.default().within(...)`, or build one with `Resolver.auto()`. See the [`Resolver` reference](resolver.md).
+    **`within()` and `related()`** are not module-level functions. Call them on a `Resolver` instance: `rk.default().within(...)`, or build one with `Resolver.auto()`. See the [`Resolver` reference](resolver.md).
 
 ---
 
@@ -314,6 +314,109 @@ Pass exactly one lookup — `text_or_id` or one code kwarg. Passing two code kwa
 >>> rk.entity(wikidata="Q30").entity_id
 'country/USA'
 ```
+
+---
+
+### `group` { #group }
+
+```python
+rk.group(name: str, *, source: str | None = None, as_of: date | str | None = None) -> Group
+```
+
+Return one group, such as the EU or the UN's "Africa".
+
+| Name | Meaning |
+|---|---|
+| `name` | A name, abbreviation or entity ID, in any case. Spelling is not corrected. |
+| `source` | A publisher (`"OECD"`), a published list (`"World Bank income groups"`) or a list ID. |
+| `as_of` | The date to read the members on, as a `date` or an ISO string. Default: today. A group with fixed members ignores it with a `UserWarning`. |
+
+**Returns** a [`Group`](#group-class).
+
+**Raises** [`GroupNotFoundError`](#groupnotfounderror), [`AmbiguousGroupError`](#ambiguousgrouperror), [`UnknownGroupSourceError`](#unknowngroupsourceerror) or [`GroupCoverageError`](#groupcoverageerror).
+
+```python
+rk.group("EU").countries(to="iso3")           # ['AUT', 'BEL', 'BGR', ...]
+rk.group("Africa", source="OECD")
+# <Group Africa | OECD DAC regions, Code list version 1.7 | 56 countries and territories, 8 other lines | 4 other definitions, see groups("Africa")>
+```
+
+See [Work with country groups](../how-to/resolve-group-membership.md).
+
+---
+
+### `groups` { #groups }
+
+```python
+rk.groups(
+    name: str | None = None,
+    *,
+    source: str | None = None,
+    member: str | None = None,
+    as_of: date | str | None = None,
+) -> GroupList
+```
+
+List the groups that match every argument given. With no argument, list them all.
+
+| Name | Meaning |
+|---|---|
+| `name` | As in [`group`](#group). |
+| `source` | As in [`group`](#group). |
+| `member` | A country or other entity, by name, code or entity ID. Keeps the groups it is in on the date. |
+| `as_of` | As in [`group`](#group). Lists that start later are left out with a `UserWarning`. |
+
+**Returns** a [`GroupList`](#grouplist).
+
+**Raises** the errors of [`group`](#group) except `AmbiguousGroupError`, and [`EntityNotFoundError`](#entitynotfounderror) or [`AmbiguousResolutionError`](#ambiguousresolutionerror) for `member`.
+
+```python
+rk.groups("Africa")
+rk.groups(member="Kenya", source="World Bank")
+```
+
+---
+
+### `group_of` { #group-of }
+
+```python
+rk.group_of(
+    values,
+    *,
+    source: str,
+    as_of: date | str | None = None,    # or a column of dates
+    from_system: str | None = None,
+)
+```
+
+Return the name of the group that holds each value, in one published list.
+
+| Name | Meaning |
+|---|---|
+| `values` | One value, or a column in any shape that [`bulk`](#bulk) takes. Read as in [`Group.contains`](#group-class). |
+| `source` | A list that places each country in one group at most, such as `"World Bank income groups"`. |
+| `as_of` | One date, or a column with one date for each value, matched by position. Takes dates, datetimes and ISO strings. Default: today. |
+| `from_system` | Code system of the values. Needed for codes that are numbers. |
+
+**Returns** a name or `None` for one value. A column gives the same shape, with the index and name kept.
+
+One `UserWarning` counts the rows that have no group because of their value or their date. A country that the publisher leaves out of the list gives `None` without a warning.
+
+**Raises**
+
+- [`UnknownGroupSourceError`](#unknowngroupsourceerror) when nothing has the name in `source`.
+- [`GroupCoverageError`](#groupcoverageerror) when one date is given and the list starts later. In a column, such rows are `None`, with a warning.
+- `ValueError` when `source` has several lists or one that can place a country twice, when a value is a number without `from_system`, or when `as_of` is a year, no date, or a column of another length.
+- [`UnknownCodeSystemError`](#unknowncodesystemerror) when nothing loaded has `from_system`.
+
+```python
+rk.group_of(["Kenya", "France"], source="World Bank income groups")
+# ['Lower middle income', 'High income']
+rk.group_of("Kenya", source="World Bank income groups", as_of="2010-12-31")
+# 'Low income'
+```
+
+See [Label a table with the group of each country](../how-to/resolve-group-membership.md#label-a-table-with-the-group-of-each-country).
 
 ---
 
@@ -894,6 +997,38 @@ See [The entity graph](../explanation/knowledge-graph.md) for the full edge-type
 
 ---
 
+### `Group` { #group-class }
+
+One group on one date, from [`group()`](#group) or [`groups()`](#groups).
+
+| Attribute | Type | Meaning |
+|---|---|---|
+| `.id` | `str` | Entity ID, such as `"EuropeanUnion"`. |
+| `.name` | `str` | The publisher's name for the group. |
+| `.publisher` | `str` | Who publishes it. For a group in your own data, the module ID. |
+| `.list_name` | `str \| None` | The published list it is in. |
+| `.edition` | `str \| None` | The edition of the list. |
+| `.code` | `str \| None` | The publisher's code for the group. |
+| `.as_of` | `date \| None` | The date asked for. |
+| `.url`, `.licence` | `str \| None` | Where the list is published, and its licence. |
+| `.citation` | `str` | A sentence with the publisher, list, edition, size and address. |
+
+**`countries(*, to=None)`** returns the countries and territories as entity IDs, or as the code or name in `to=`. A country without the code is left out with a `UserWarning`.
+
+**`members(*, to=None)`** also returns the lines that are not countries, after the countries. A line that no loaded pack has is given by the publisher's code. With `to=`, a member without the code raises [`OutputMissingError`](#outputmissingerror).
+
+**`contains(values, *, from_system=None)`** returns whether each value is a member. One value gives a `bool`. A column, in any shape that [`bulk`](#bulk) takes, gives the same shape, with the index and name kept and booleans inside. A missing value is `False`.
+
+A value is read as an entity ID, then as the publisher's own name or code, then as [`bulk`](#bulk) reads it. When a country and another kind of place share a name, the country is used. With `from_system=`, values are read only as codes of that system. A number without it raises `ValueError`.
+
+One `UserWarning` counts the rows that are `False` for a reason other than being in another country: the value was not recognized, could mean several places, is something other than a country, or is a line for no single country. For such a line, the warning gives the call that opens another definition of the same region that counts it.
+
+A code system that nothing loaded has raises [`UnknownCodeSystemError`](#unknowncodesystemerror).
+
+### `GroupList` { #grouplist }
+
+A read-only sequence of [`Group`](#group-class) objects. It prints as a table with the call that opens each group. A long list prints one row for each published list.
+
 ### `OutputView` { #outputview }
 
 Frozen dataclass. Returned by [`rk.to()`](#to) and [`Resolver.to()`](resolver.md#resolver-to). Binds a fixed output spec to a resolver so every call through it returns the configured representation without repeating `to=`.
@@ -1427,7 +1562,23 @@ except AmbiguousResolutionError as e:
 
 ### `GroupNotFoundError(ResolutionError)` { #groupnotfounderror }
 
-Raised by `Resolver.members_of()` and `Resolver.is_member()` when the group string resolves to no entity.
+Raised by [`group()`](#group) and [`groups()`](#groups) when no group has the name or ID. `.suggestions` holds the nearest names. When another publisher has the name, `.sources` lists the publishers that have it.
+
+### `AmbiguousGroupError(ValueError, ResolverError)` { #ambiguousgrouperror }
+
+Raised by [`group()`](#group) when several groups have the name and none is the default.
+
+| Attribute | Type | Meaning |
+|---|---|---|
+| `.calls` | `tuple[str, ...]` | The call that opens each group. |
+
+### `GroupCoverageError(ValueError, ResolverError)` { #groupcoverageerror }
+
+Raised by [`group()`](#group) and [`groups()`](#groups) when `as_of` is before the first date of every matching list. `.history_from` is the first date that works.
+
+### `UnknownGroupSourceError(ValueError, ResolverError)` { #unknowngroupsourceerror }
+
+Raised by [`group()`](#group) and [`groups()`](#groups) when `source=` matches no publisher or list. `.available` lists the publishers to choose from.
 
 ### `EntityNotFoundError(ResolutionError)` { #entitynotfounderror }
 
@@ -1460,7 +1611,7 @@ Carries `.hint` with difflib did-you-mean suggestions.
 
 ### `UnknownCodeSystemError(ValueError, ResolverError)` { #unknowncodesystemerror }
 
-Raised when a per-call `to=` (or `EntityRecord.to(system)`) names a code system that no loaded pack carries, and by `Resolver.members_of` when the requested `as_codes` is not loaded.
+Raised when a per-call `to=` (or `EntityRecord.to(system)`) names a code system that no loaded pack carries, including the `to=` of [`Group`](#group-class) methods.
 
 ```python
 from resolvekit import UnknownCodeSystemError  # or: from resolvekit.errors import UnknownCodeSystemError
@@ -1538,6 +1689,6 @@ Carries `.hint` pointing to `strict=False` as the way to downgrade unknown IDs t
 
 ## Next { #next }
 
-**[Resolver class reference](resolver.md)** — constructors (`auto`, `lite`, `from_modules`), concurrency notes, and the full method list including `members_of`, `diagnostics`, and context-manager protocol.
+**[Resolver class reference](resolver.md)** — constructors (`auto`, `lite`, `from_modules`), concurrency notes, and the full method list including `within`, `diagnostics`, and context-manager protocol.
 
 **[Convert between code systems](../how-to/convert-between-code-systems.md)** — end-to-end patterns for `from_system` / `to` pivots and bulk column normalization.

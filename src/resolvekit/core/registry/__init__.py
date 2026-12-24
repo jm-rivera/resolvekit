@@ -145,8 +145,7 @@ class DomainPack(Protocol):
 
         Used by Resolver.resolve() and Resolver.resolve_explained() to
         disambiguate AMBIGUOUS results where exactly one of the top-2
-        candidates is a group entity. Also enumerated by
-        Resolver.known_groups(). Return an empty frozenset to opt out.
+        candidates is a group entity. Return an empty frozenset to opt out.
 
         Populate this when your domain has entities that *aggregate* other
         entities (e.g. a country group like G7, an alliance like NATO) —

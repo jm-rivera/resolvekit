@@ -53,9 +53,9 @@ def test_group_resolves_to_expected_entity(
 
 
 @pytest.mark.integration
-def test_g7_via_members_of(group_resolver) -> None:  # type: ignore[no-untyped-def]
+def test_g7_members(group_resolver) -> None:  # type: ignore[no-untyped-def]
     """The G7 group has seven members."""
-    members = group_resolver.members_of("G7", as_codes="iso3")
+    members = group_resolver.group("G7").countries(to="iso3")
     assert sorted(members) == ["CAN", "DEU", "FRA", "GBR", "ITA", "JPN", "USA"]
 
 

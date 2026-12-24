@@ -7,11 +7,11 @@ corrected, and an error lists the nearest ones.
 from __future__ import annotations
 
 import difflib
-from collections import defaultdict
-from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+import json
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Iterator, Mapping
 from datetime import date
-from functools import cache
+from functools import cache, cached_property
 from types import MappingProxyType
 
 from resolvekit.core.errors import (
@@ -23,73 +23,236 @@ from resolvekit.core.errors import (
 from resolvekit.core.groups.catalogue import (
     GroupDefinition,
     Member,
+    PublishedList,
+    Publisher,
     load_catalogue,
 )
-from resolvekit.core.util.normalization import TextNormalizer
+from resolvekit.core.util.normalization import NormalizationError, TextNormalizer
 
 _SUGGESTIONS = 3
+# A longer name gives way to a shorter one in the call that opens a group.
+_LONG_NAME = 30
 
-_normalize = TextNormalizer().normalize
-
-
-@dataclass(frozen=True, slots=True)
-class _Index:
-    """Lookup tables over the catalogue. Text keys are normalized."""
-
-    by_name: Mapping[str, tuple[GroupDefinition, ...]]
-    by_entity: Mapping[str, GroupDefinition]
-    list_ids_by_source: Mapping[str, frozenset[str]]
+_normalizer = TextNormalizer()
 
 
-@cache
-def _index() -> _Index:
-    catalogue = load_catalogue()
-    by_name: defaultdict[str, list[GroupDefinition]] = defaultdict(list)
-    by_entity: dict[str, GroupDefinition] = {}
-    for group in catalogue.groups:
-        for name in {_normalize(name) for name in (group.name, *group.names)}:
-            by_name[name].append(group)
-        for entity_id in (group.id, *group.entities):
-            by_entity[entity_id] = group
-
-    publisher_names = {
-        publisher.name: (publisher.name, *publisher.aliases)
-        for publisher in catalogue.publishers
-    }
-    sources: defaultdict[str, set[str]] = defaultdict(set)
-    for published in catalogue.lists:
-        publishers = publisher_names[published.publisher]
-        titles = (published.id, published.name, *published.names)
-        both = (f"{publisher} {title}" for publisher in publishers for title in titles)
-        for name in (*publishers, *titles, *both):
-            sources[_normalize(name)].add(published.id)
-
-    return _Index(
-        by_name={name: tuple(groups) for name, groups in by_name.items()},
-        by_entity=by_entity,
-        list_ids_by_source={name: frozenset(ids) for name, ids in sources.items()},
-    )
+def _key(text: str) -> str:
+    """Return the key of a name, or an empty string that no name has."""
+    try:
+        return _normalizer.normalize(text)
+    except NormalizationError:
+        return ""
 
 
-@cache
-def _groups_by_member() -> Mapping[str, tuple[GroupDefinition, ...]]:
-    by_member: defaultdict[str, list[GroupDefinition]] = defaultdict(list)
-    for group in load_catalogue().groups:
-        for key in {member.key for member in group.members}:
-            by_member[key].append(group)
-    return {key: tuple(groups) for key, groups in by_member.items()}
+class GroupIndex:
+    """Lookup tables over a set of groups, which must not change."""
+
+    def __init__(
+        self, groups: Iterable[GroupDefinition], publishers: Iterable[Publisher]
+    ) -> None:
+        self.groups = tuple(groups)
+        self._names_of_publisher = {
+            publisher.name: (publisher.name, *publisher.aliases)
+            for publisher in publishers
+        }
+        by_name: defaultdict[str, list[GroupDefinition]] = defaultdict(list)
+        by_entity: defaultdict[str, list[GroupDefinition]] = defaultdict(list)
+        for group in self.groups:
+            for name in {_key(name) for name in (group.name, *group.names)}:
+                by_name[name].append(group)
+            for entity_id in (group.id, *group.entities):
+                by_entity[entity_id].append(group)
+        self._by_name = {name: tuple(found) for name, found in by_name.items()}
+        self._by_entity = {key: tuple(found) for key, found in by_entity.items()}
+
+    @cached_property
+    def _list_ids_by_source(self) -> Mapping[str, set[str]]:
+        sources: defaultdict[str, set[str]] = defaultdict(set)
+        for published in {group.list.id: group.list for group in self.groups}.values():
+            publishers = self._names_of_publisher[published.publisher]
+            titles = (published.id, published.name, *published.names)
+            both = (f"{one} {title}" for one in publishers for title in titles)
+            for name in (*publishers, *titles, *both):
+                sources[_key(name)].add(published.id)
+        return sources
+
+    @cached_property
+    def _by_member(self) -> Mapping[str, tuple[GroupDefinition, ...]]:
+        by_member: defaultdict[str, list[GroupDefinition]] = defaultdict(list)
+        for group in self.groups:
+            for key in {member.key for member in group.members}:
+                by_member[key].append(group)
+        return {key: tuple(groups) for key, groups in by_member.items()}
+
+    @cached_property
+    def _groups_by_publisher(self) -> Counter[str]:
+        return Counter(group.list.publisher for group in self.groups)
+
+    def for_entity(self, entity_id: str) -> tuple[GroupDefinition, ...]:
+        """Return the group that a record in the packs stands for.
+
+        A region that a group only gives a definition of does not count. There can be
+        several groups only when several packs of the user hold the ID.
+        """
+        return self._by_entity.get(entity_id, ())
+
+    def named(self, name: str) -> tuple[GroupDefinition, ...]:
+        """Return the groups with this ID, or else with this name."""
+        return self.for_entity(name) or self._by_name.get(_key(name), ())
+
+    def holding(self, key: str) -> tuple[GroupDefinition, ...]:
+        """Return the groups that have a member with this key on any date."""
+        return self._by_member.get(key, ())
+
+    @property
+    def member_keys(self) -> set[str]:
+        """The keys of every member of every group."""
+        return set(self._by_member)
+
+    def lists(self, source: str) -> tuple[PublishedList, ...]:
+        """Return the lists that a source names. See ``find``.
+
+        Raises:
+            UnknownGroupSourceError: If no publisher or list has the source's name.
+        """
+        list_ids = self._source_ids(source, available=self.groups)
+        lists = {group.list.id: group.list for group in self.groups}
+        return tuple(one for list_id, one in lists.items() if list_id in list_ids)
+
+    def source_of(self, published: PublishedList) -> str:
+        """Return a source that names this list and no other."""
+        alone = self._list_ids_by_source[_key(published.label)] == {published.id}
+        return published.label if alone else published.id
+
+    def _source_ids(
+        self,
+        source: str,
+        *,
+        available: Iterable[GroupDefinition],
+        name: str | None = None,
+    ) -> set[str]:
+        list_ids = self._list_ids_by_source.get(_key(source))
+        if not list_ids:
+            raise UnknownGroupSourceError(
+                source, available=_publishers(available), name=name
+            )
+        return list_ids
+
+    def find(
+        self,
+        name: str | None = None,
+        *,
+        source: str | None = None,
+        member: str | None = None,
+    ) -> tuple[GroupDefinition, ...]:
+        """Return the groups with a name, from a source and with a member.
+
+        Lists marked ``default`` come first, then the publishers with most groups.
+
+        Args:
+            name: Name or ID of the group. None means any.
+            source: Publisher or list, by any of its names, or both together, such as
+                ``"World Bank income groups"``. None means any.
+            member: Entity ID that belongs to the group on any date, or the
+                publisher's code for a line that no pack has. None means any.
+
+        Raises:
+            UnknownGroupSourceError: If no publisher or list has the source's name.
+            GroupNotFoundError: If no group has the name, or none in the source.
+        """
+        named = self.groups if name is None else self.named(name)
+        pool, found = self.groups, named
+        if source is not None:
+            list_ids = self._source_ids(
+                source,
+                available=named or self.groups,
+                name=name if named else None,
+            )
+            pool = tuple(group for group in self.groups if group.list.id in list_ids)
+            found = tuple(group for group in named if group.list.id in list_ids)
+        if name is not None and not found:
+            raise GroupNotFoundError(
+                f"no group is named {name!r}" + (f" in {source!r}" if source else ""),
+                name=name,
+                source=source,
+                suggestions=_nearest(name, pool),
+                sources=_publishers(named),
+            )
+        if member is not None:
+            holding = set(map(id, self._by_member.get(member, ())))
+            found = tuple(group for group in found if id(group) in holding)
+        return tuple(sorted(found, key=self._order))
+
+    def get(self, name: str, *, source: str | None = None) -> GroupDefinition:
+        """Return the one group with a name.
+
+        When several shipped lists have the name, the one marked ``default`` is
+        returned. A group of the user never gives way to a shipped one, or the other
+        way round.
+
+        Args:
+            name: Name or ID of the group.
+            source: Publisher or list, as in ``find``.
+
+        Raises:
+            UnknownGroupSourceError: If no publisher or list has the source's name.
+            GroupNotFoundError: If no group has the name, or none in the source.
+            AmbiguousGroupError: If several groups remain.
+        """
+        found = self.find(name, source=source)
+        chosen = _single(found)
+        if chosen is None:
+            raise AmbiguousGroupError(
+                name,
+                source=source,
+                choices=[
+                    (group.id, group.list.publisher, group.list.name) for group in found
+                ],
+                calls=[self.call(group) for group in found],
+            )
+        return chosen
+
+    def call(self, group: GroupDefinition, *, as_of: date | None = None) -> str:
+        """Return the shortest call of ``group()`` that opens a group."""
+        published = group.list
+        name = group.name
+        if len(name) > _LONG_NAME:
+            name = min((name, *group.names), key=len)
+        attempts = (
+            (name, None),
+            (name, published.publisher),
+            (name, published.label),
+            (group.id, None),
+            (group.id, published.id),
+        )
+        name, source = next(
+            (one for one in attempts if self._opens(*one, group)), attempts[-1]
+        )
+        arguments = [json.dumps(name, ensure_ascii=False)]
+        if source is not None:
+            arguments.append(f"source={json.dumps(source, ensure_ascii=False)}")
+        if as_of is not None:
+            arguments.append(f'as_of="{as_of}"')
+        return f"group({', '.join(arguments)})"
+
+    def _opens(self, name: str, source: str | None, group: GroupDefinition) -> bool:
+        found = self.named(name)
+        if source is not None:
+            list_ids = self._list_ids_by_source.get(_key(source), ())
+            found = tuple(one for one in found if one.list.id in list_ids)
+        return _single(found) is group
+
+    def _order(self, group: GroupDefinition) -> tuple[bool, int, str]:
+        published = group.list
+        size = self._groups_by_publisher[published.publisher]
+        return not published.default, -size, published.publisher
 
 
-def _list_ids(source: str) -> frozenset[str]:
-    """Return the IDs of the lists that a source names, or none if it is unknown."""
-    return _index().list_ids_by_source.get(_normalize(source), frozenset())
-
-
-def _named(name: str) -> tuple[GroupDefinition, ...]:
-    """Return the groups with this ID or name."""
-    index = _index()
-    group = index.by_entity.get(name)
-    return (group,) if group else index.by_name.get(_normalize(name), ())
+def _single(found: tuple[GroupDefinition, ...]) -> GroupDefinition | None:
+    """Return the only group, or the default one among shipped groups."""
+    if len(found) > 1 and all(group.list.shipped for group in found):
+        found = tuple(group for group in found if group.list.default)
+    return found[0] if len(found) == 1 else None
 
 
 def _publishers(groups: Iterable[GroupDefinition]) -> tuple[str, ...]:
@@ -99,88 +262,19 @@ def _publishers(groups: Iterable[GroupDefinition]) -> tuple[str, ...]:
 def _nearest(name: str, groups: Iterable[GroupDefinition]) -> tuple[str, ...]:
     """Return the names of the groups closest to a name that none of them has."""
     names = {
-        _normalize(text): group.name
+        _key(text): group.name
         for group in groups
         for text in (*group.names, group.name)
     }
-    close = difflib.get_close_matches(_normalize(name), names, n=_SUGGESTIONS)
+    close = difflib.get_close_matches(_key(name), names, n=_SUGGESTIONS)
     return tuple(dict.fromkeys(names[text] for text in close))
 
 
-def find_groups(
-    name: str | None = None, *, source: str | None = None
-) -> tuple[GroupDefinition, ...]:
-    """Return every group with a name, from a source, or both.
-
-    Args:
-        name: Name or ID of the group. None means any.
-        source: Publisher or list, by any of its names, or both together, such as
-            ``"World Bank income groups"``. None means any.
-
-    Raises:
-        UnknownGroupSourceError: If no publisher or list has the source's name.
-        GroupNotFoundError: If no group has the name, or none in the source.
-    """
+@cache
+def shipped_groups() -> GroupIndex:
+    """Return the index of the groups that come with resolvekit."""
     catalogue = load_catalogue()
-    named = catalogue.groups if name is None else _named(name)
-    if source is None:
-        pool = catalogue.groups
-        found = named
-    else:
-        list_ids = _list_ids(source)
-        if not list_ids:
-            raise UnknownGroupSourceError(
-                source,
-                available=_publishers(named or catalogue.groups),
-                name=name if named else None,
-            )
-        pool = tuple(group for group in catalogue.groups if group.list.id in list_ids)
-        found = tuple(group for group in named if group.list.id in list_ids)
-    if name is not None and not found:
-        raise GroupNotFoundError(
-            f"no group is named {name!r}" + (f" in {source!r}" if source else ""),
-            name=name,
-            source=source,
-            suggestions=_nearest(name, pool),
-            sources=_publishers(named),
-        )
-    return found
-
-
-def get_group(name: str, *, source: str | None = None) -> GroupDefinition:
-    """Return the one group with a name.
-
-    When several groups have the name, the one in a list marked ``default`` is
-    returned.
-
-    Args:
-        name: Name or ID of the group.
-        source: Publisher or list, as in ``find_groups``.
-
-    Raises:
-        UnknownGroupSourceError: If no publisher or list has the source's name.
-        GroupNotFoundError: If no group has the name, or none in the source.
-        AmbiguousGroupError: If several groups remain.
-    """
-    found = find_groups(name, source=source)
-    if len(found) == 1:
-        return found[0]
-    defaults = [group for group in found if group.list.default]
-    if len(defaults) == 1:
-        return defaults[0]
-    raise AmbiguousGroupError(
-        name,
-        source=source,
-        choices=[(group.id, group.list.publisher, group.list.name) for group in found],
-    )
-
-
-def group_for_entity(entity_id: str) -> GroupDefinition | None:
-    """Return the group that a record in the packs stands for.
-
-    A region that a group only gives a definition of does not count.
-    """
-    return _index().by_entity.get(entity_id)
+    return GroupIndex(catalogue.groups, catalogue.publishers)
 
 
 def members_on(group: GroupDefinition, as_of: date | None = None) -> tuple[Member, ...]:
@@ -200,7 +294,7 @@ def members_on(group: GroupDefinition, as_of: date | None = None) -> tuple[Membe
     if (
         as_of is not None
         and published.history_from is not None
-        and as_of < published.history_from
+        and not published.covers(as_of)
     ):
         raise GroupCoverageError(
             group.name,
@@ -212,37 +306,12 @@ def members_on(group: GroupDefinition, as_of: date | None = None) -> tuple[Membe
     return tuple(member for member in group.members if member.holds_on(day))
 
 
-def groups_of(
-    member: str, *, source: str | None = None, as_of: date | None = None
-) -> tuple[GroupDefinition, ...]:
-    """Return the groups that hold a member on a date.
-
-    Lists that do not go back to the date are left out.
-
-    Args:
-        member: Entity ID, or the publisher's code for a line that no pack has.
-        source: Publisher or list, as in ``find_groups``.
-        as_of: The date. None means today.
-
-    Raises:
-        UnknownGroupSourceError: If no publisher or list has the source's name.
-    """
-    list_ids = _list_ids(source) if source is not None else None
-    if source is not None and not list_ids:
-        raise UnknownGroupSourceError(
-            source, available=_publishers(load_catalogue().groups)
-        )
-    held = []
-    for group in _groups_by_member().get(member, ()):
-        published = group.list
-        if list_ids is not None and published.id not in list_ids:
-            continue
-        start = published.history_from
-        if not published.fixed and as_of and start and as_of < start:
-            continue
-        if any(line.key == member for line in members_on(group, as_of)):
-            held.append(group)
-    return tuple(held)
+def same_region(one: GroupDefinition, other: GroupDefinition) -> bool:
+    """Whether two groups share a name, or are definitions of the same region."""
+    if one.defines is not None and one.defines == other.defines:
+        return True
+    names, others = ({_key(n) for n in (g.name, *g.names)} for g in (one, other))
+    return not names.isdisjoint(others)
 
 
 @cache
@@ -254,10 +323,54 @@ def publisher_labels(publisher: str) -> Mapping[str, str]:
     """
     return MappingProxyType(
         {
-            _normalize(member.label): member.key
-            for group in load_catalogue().groups
-            if group.list.publisher == publisher
-            for member in group.members
+            _key(member.label): member.key
+            for _, member in _published_by(publisher)
             if member.label is not None
         }
     )
+
+
+@cache
+def publisher_codes(publisher: str) -> Mapping[tuple[str | None, str], str]:
+    """Map a publisher's own codes for members to their keys.
+
+    Holds only the codes that the packs lack. Each one is there under its system, if
+    that has a name, and under None.
+    """
+    return MappingProxyType(
+        {
+            (system, member.code): member.key
+            for published, member in _published_by(publisher)
+            if member.code is not None
+            for system in (None, published.code_system)
+        }
+    )
+
+
+@cache
+def _agreed_labels() -> Mapping[str, str]:
+    """Map the names on which every publisher that uses them agrees to their keys."""
+    keys: defaultdict[str, set[str]] = defaultdict(set)
+    for publisher in load_catalogue().publishers:
+        for label, key in publisher_labels(publisher.name).items():
+            keys[label].add(key)
+    return {label: found.pop() for label, found in keys.items() if len(found) == 1}
+
+
+def read_label(text: str, publisher: str | None = None) -> str | None:
+    """Return the key of the member that a published list calls by this name.
+
+    Args:
+        text: The name, in any case.
+        publisher: Reads the lists of this publisher only. None reads every list, and
+            ignores a name that means different members to different publishers.
+    """
+    labels = _agreed_labels() if publisher is None else publisher_labels(publisher)
+    return labels.get(_key(text))
+
+
+def _published_by(publisher: str) -> Iterator[tuple[PublishedList, Member]]:
+    for group in load_catalogue().groups:
+        if group.list.publisher == publisher:
+            for member in group.members:
+                yield group.list, member

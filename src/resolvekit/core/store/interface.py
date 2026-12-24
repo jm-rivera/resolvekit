@@ -14,7 +14,7 @@ from collections.abc import Callable, Collection, Iterator, Mapping
 from datetime import date
 from typing import NamedTuple, Self
 
-from resolvekit.core.model import EntityRecord
+from resolvekit.core.model import EntityRecord, RelationRecord
 
 
 class SuggestEntity(NamedTuple):
@@ -199,6 +199,16 @@ class EntityStore(ABC):
     ) -> list[str]:
         """Like ``lookup_name_exact``, keeping only hits whose name row is user data."""
         return self.lookup_name_exact(value_norm, name_kinds)
+
+    def user_relations(self, relation_type: str) -> list[tuple[str, RelationRecord]]:
+        """Return every relation of a type that is user data, with its entity ID."""
+        records = self.bulk_get_entities(sorted(self.all_entity_ids()))
+        return [
+            (entity_id, relation)
+            for entity_id, record in records.items()
+            for relation in record.relations
+            if relation.relation_type == relation_type
+        ]
 
     def get_relations(
         self, entity_id: str, relation_type: str | None = None

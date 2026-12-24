@@ -13,25 +13,27 @@ from resolvekit.core.groups.catalogue import (
     load_catalogue,
 )
 from resolvekit.core.groups.lookup import (
-    find_groups,
-    get_group,
-    group_for_entity,
-    groups_of,
+    GroupIndex,
     members_on,
+    publisher_codes,
     publisher_labels,
+    read_label,
+    same_region,
+    shipped_groups,
 )
 
 __all__ = [
     "GroupDefinition",
+    "GroupIndex",
     "Member",
     "PublishedList",
     "Publisher",
     "catalogue_identity",
-    "find_groups",
-    "get_group",
-    "group_for_entity",
-    "groups_of",
     "load_catalogue",
     "members_on",
+    "publisher_codes",
     "publisher_labels",
+    "read_label",
+    "same_region",
+    "shipped_groups",
 ]

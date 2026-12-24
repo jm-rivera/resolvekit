@@ -201,11 +201,6 @@ class ResolverBackend(Protocol):
         """Return all code systems available across loaded stores."""
         ...
 
-    @property
-    def available_group_types(self) -> frozenset[str]:
-        """Return all group entity types declared across loaded packs."""
-        ...
-
     def get_reverse_relations(
         self,
         *,
@@ -253,14 +248,6 @@ class ResolverBackend(Protocol):
         pack_id: str,
     ) -> frozenset[str]:
         """Return the group entity types declared by the given pack."""
-        ...
-
-    def is_snapshot_entity(
-        self,
-        *,
-        entity_id: str,
-    ) -> bool:
-        """Return True if the entity is a snapshot (time-bounded membership) entity."""
         ...
 
     def lookup_pack_id(self) -> str | None:

@@ -10,6 +10,7 @@ import importlib
 import importlib.util
 import inspect
 from collections.abc import Collection
+from datetime import date
 from typing import Any, Literal, get_type_hints
 
 import pytest
@@ -17,6 +18,7 @@ import pytest
 import resolvekit
 from resolvekit import _convenience
 from resolvekit.core.api import resolver as resolver_module
+from resolvekit.core.api.groups import Group, GroupList
 from resolvekit.core.api.output_view import OutputView
 from resolvekit.core.api.query.match_policy import MinTier, TypePreference
 from resolvekit.core.model import EntityRecord, ResolutionContext
@@ -36,6 +38,7 @@ def _all(module_name: str) -> tuple[str, ...]:
 
 _EXPECTED: dict[str, tuple[str, ...]] = {
     "resolvekit": (
+        "AmbiguousGroupError",
         "AmbiguousResolutionError",
         "AugmentResult",
         "BulkResult",
@@ -46,6 +49,9 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "EntityNotFoundError",
         "EntityRecord",
         "ExplainNotAvailableError",
+        "Group",
+        "GroupCoverageError",
+        "GroupList",
         "GroupNotFoundError",
         "IGNORE",
         "NoModulesInstalledError",
@@ -63,12 +69,16 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "UnknownCodeSystemError",
         "UnknownContextKeyError",
         "UnknownDomainError",
+        "UnknownGroupSourceError",
         "UnknownOutputError",
         "bulk",
         "catalogues",
         "configure",
         "download",
         "entity",
+        "group",
+        "group_of",
+        "groups",
         "modules",
         "override",
         "parse",
@@ -85,6 +95,8 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "CacheInfo",
         "CandidateSummary",
         "EntityRecord",
+        "Group",
+        "GroupList",
         "InspectMatch",
         "InspectionReport",
         "LoggingTraceSink",
@@ -102,6 +114,7 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "Verbosity",
     ),
     "resolvekit.errors": (
+        "AmbiguousGroupError",
         "AmbiguousLinkError",
         "AmbiguousResolutionError",
         "BundleError",
@@ -114,6 +127,7 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "EntityNotFoundError",
         "ExplainNotAvailableError",
         "FingerprintError",
+        "GroupCoverageError",
         "GroupNotFoundError",
         "IncompatibleFeatureSchemaError",
         "IncompatibleVersionError",
@@ -131,6 +145,7 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "UnknownCodeSystemError",
         "UnknownContextKeyError",
         "UnknownDomainError",
+        "UnknownGroupSourceError",
         "UnknownOutputError",
         "UnsupportedStoreError",
     ),
@@ -280,7 +295,7 @@ def test_resolvekit_all() -> None:
 
 
 def test_resolvekit_all_count() -> None:
-    assert len(resolvekit.__all__) == 43
+    assert len(resolvekit.__all__) == 51
 
 
 def test_resolvekit_all_excludes_removed_names() -> None:
@@ -333,6 +348,9 @@ def test_resolvekit_builder_sqlite_all() -> None:
 _WRAPPERS = (
     "bulk",
     "entity",
+    "group",
+    "group_of",
+    "groups",
     "parse",
     "parse_bulk",
     "resolve",
@@ -360,6 +378,8 @@ _ANNOTATION_NAMES = {
     "Collection": Collection,
     "Crosswalk": Crosswalk,
     "EntityRecord": EntityRecord,
+    "Group": Group,
+    "GroupList": GroupList,
     "Literal": Literal,
     "MinTier": MinTier,
     "OutputView": OutputView,
@@ -370,6 +390,7 @@ _ANNOTATION_NAMES = {
     "TypePreference": TypePreference,
     "_ResolveTarget": resolver_module._ResolveTarget,
     "_ResolveValue": resolver_module._ResolveValue,
+    "date": date,
 }
 
 

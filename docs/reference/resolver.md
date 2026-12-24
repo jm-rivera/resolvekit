@@ -517,60 +517,34 @@ with Resolver.from_records(
 
 ---
 
-### `members_of(group, *, as_of=None, as_codes=None)`
+### `group(name, *, source=None, as_of=None)` { #resolvergroup }
 
-Returns the members of a named group.
-
-**Parameters**
-
-- **`group`** (`str`) — Group name, abbreviation, or entity ID. Names accept the same forms as `resolve()`: `"EU"`, `"European Union"`, `"NATO"`, `"G20"`, `"EU-27"`. An exact entity ID, such as `"groups/NATO"` or `"EuropeanUnion"`, wins over a name with the same text.
-- **`as_of`** (`date | None`, default: today) — Reference date for membership lookup. Has no effect on snapshot groups (e.g. `"BRIC"`, `"BRICS"`, `"European Union (28 members, 2013–2020)"`) and emits a `UserWarning` when passed for one.
-- **`as_codes`** (`str | None`, default: `None`) — Return code values instead of entity IDs. Pass a code system name: `"iso3"`, `"iso2"`. The result may be shorter than the entity-ID form when entities lack that code.
-
-**Returns** — Sorted list of member entity IDs, or code strings when `as_codes=` is set.
-
-**Raises**
-
-- **`GroupNotFoundError`** — Group does not resolve to any entity.
-- **`AmbiguousResolutionError`** — Group resolves ambiguously, or two domains hold the same entity ID.
-- **`ResolutionError`** — The group was not found and a data file could not be read.
-- **`UnknownCodeSystemError`** — `as_codes` names an unrecognized code system.
-- **`RuntimeError`** — When the resolver has been closed.
-
-**Example**
+Opens one group. See [`group`](api.md#group) in the module-level reference for the parameters, the returned [`Group`](api.md#group-class) and the errors.
 
 ```python
-# 27 entity IDs: ['country/AUT', 'country/BEL', ...]
-r.members_of("EU")
-
-# 27 ISO-3 codes: ['AUT', 'BEL', ...]
-r.members_of("EU", as_codes="iso3")
+r.group("EU").countries(to="iso3")    # 27 ISO-3 codes: ['AUT', 'BEL', ...]
 ```
 
 ---
 
-### `is_member(country, group, *, as_of=None)`
+### `groups(name=None, *, source=None, member=None, as_of=None)` { #resolvergroups }
 
-Checks whether `country` is a member of `group` on the reference date. Both arguments accept a name or an entity ID, as in `members_of()`.
-
-**Returns** — `bool`.
-
-**Raises** — `GroupNotFoundError`, `AmbiguousResolutionError`, `RuntimeError`.
+Lists the groups that match every argument given. See [`groups`](api.md#groups).
 
 ```python
-r.is_member("Germany", "EU")   # True
-r.is_member("Norway", "EU")    # False
+r.groups(member="Kenya", source="World Bank")
 ```
 
----
+### `group_of(values, *, source, as_of=None, from_system=None)` { #resolvergroup-of }
 
-### `known_groups()`
+Returns the name of the group that holds each value. See [`group_of`](api.md#group-of).
 
-Returns canonical names of all queryable group entities, sorted.
+```python
+r.group_of(["Kenya", "France"], source="World Bank income groups")
+# ['Lower middle income', 'High income']
+```
 
-**Returns** — `list[str]` of canonical names (e.g. `["African Union", "Association of Southeast Asian Nations", "BRIC", "BRICS", "European Union", ...]`). Acronyms like `"ASEAN"` or `"NATO"` are accepted as input to other methods but are not what `known_groups()` returns.
-
-The list is built from entity types declared by each loaded pack; there's no hardcoded type set. The count depends on which modules are loaded.
+These methods also raise `RuntimeError` when the resolver has been closed. Published groups are available in every resolver. `Group.countries()`, and names in `contains()` and `group_of()`, need a module that has countries, such as `geo.countries`.
 
 ---
 
@@ -637,7 +611,7 @@ Walk the containment graph and return entities geographically contained in `cont
 - **`entity_type`** (`str | list[str] | None`, default: `None`) — Filter the **output** to this entity type only. Intermediate nodes are still traversed regardless of their type. Pass `"geo.country"` to collect countries, `"geo.subregion"` for UN M.49 sub-regions. `None` returns all descendant types.
 - **`recursive`** (`bool`, default: `True`) — When `True`, traverses the full containment subtree. When `False`, returns only direct children.
 - **`max_depth`** (`int | None`, default: `None`) — Cap traversal depth. `None` means no limit.
-- **`as_of`** (`date | str | None`, default: `None`) — Hard point-in-time filter on containment edges. `None` means today, as in `members_of()`, so dissolved states such as Czechoslovakia appear only when you pass an earlier date. Containment links to the EU have no dates, so a past date still returns today's 27 members. Use `members_of("EU", as_of=...)` for membership on a past date.
+- **`as_of`** (`date | str | None`, default: `None`) — Hard point-in-time filter on containment edges. `None` means today, as in `group()`, so dissolved states such as Czechoslovakia appear only when you pass an earlier date. Containment links to the EU have no dates, so a past date still returns today's 27 members. Use `group("EU", as_of=...)` for membership on a past date.
 - **`to`** (`str | None`, default: `None`) — Pivot each result to a scalar code or attribute (e.g. `"iso3"`, `"name"`). When set, the return type changes to `list[str | None]`.
 
 **Returns** — `list[EntityRecord]` when `to=None`; `list[str | None]` when `to=` is set.

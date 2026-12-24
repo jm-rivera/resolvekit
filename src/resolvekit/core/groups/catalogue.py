@@ -5,10 +5,14 @@ from __future__ import annotations
 import hashlib
 import importlib.resources
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
-from functools import cache
+from functools import cache, cached_property
 from typing import Any
+
+# An undated member as its ID, or the fields of ``Member`` with dates as text.
+type MemberRow = str | Sequence[str | None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,33 +29,54 @@ class PublishedList:
 
     Attributes:
         id: Stable ID, such as ``WB.IncomeGroup``.
-        publisher: Name of the publisher.
-        name: Name of the list.
+        publisher: Name of the publisher. For the user's own data, the module or pack.
+        name: Name of the list. Empty for the user's own data.
         names: Other names of the list.
         edition: The publisher's edition, or the month in which the list was read.
+            None, like the four fields below, for the user's own data.
         published: Date the edition came into force, if the publisher states one.
         read: Date on which the source was read.
         url: Address of the source.
         licence: Licence of the source.
-        history_from: First date the list can answer for. None only when fixed.
+        history_from: First date the list can answer for. None if it answers for
+            every date.
         partition: Each member is in one group at most on any date.
         default: The list answers for a name that several lists have.
         fixed: The groups never change, so dates do not apply.
+        shipped: The list comes with resolvekit. False for the user's own data.
+        code_system: Code system that the ``code`` of the members is in, if the packs
+            know it by a name, such as ``oecd:dotstat``.
     """
 
     id: str
     publisher: str
     name: str
     names: tuple[str, ...]
-    edition: str
-    published: date | None
-    read: date
-    url: str
-    licence: str
-    history_from: date | None
-    partition: bool
-    default: bool
-    fixed: bool
+    edition: str | None = None
+    published: date | None = None
+    read: date | None = None
+    url: str | None = None
+    licence: str | None = None
+    history_from: date | None = None
+    partition: bool = False
+    default: bool = False
+    fixed: bool = False
+    shipped: bool = True
+    code_system: str | None = None
+
+    @property
+    def label(self) -> str:
+        """The publisher and the list, a text that also works as a source."""
+        return f"{self.publisher} {self.name}".rstrip()
+
+    def covers(self, as_of: date | None) -> bool:
+        """Whether the list can answer for a date. None means today."""
+        return (
+            self.fixed
+            or as_of is None
+            or self.history_from is None
+            or self.history_from <= as_of
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,7 +109,7 @@ class Member:
         )
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class GroupDefinition:
     """One group of a published list.
 
@@ -96,7 +121,7 @@ class GroupDefinition:
         names: Other names of the group.
         defines: ID of the region that the group gives a definition of.
         entities: IDs of records in the packs that are the same thing as the group.
-        members: Every member and period. Use ``members_on`` for one date.
+        rows: The members as the file holds them. Read ``members`` instead.
     """
 
     id: str
@@ -106,7 +131,16 @@ class GroupDefinition:
     names: tuple[str, ...]
     defines: str | None
     entities: tuple[str, ...]
-    members: tuple[Member, ...] = field(repr=False)
+    rows: tuple[MemberRow, ...] = field(repr=False, compare=False)
+
+    @cached_property
+    def members(self) -> tuple[Member, ...]:
+        """Every member and period. Use ``members_on`` for one date.
+
+        Built on first use, because most calls read few of the groups. Two threads
+        that meet here build equal tuples, and either one is kept.
+        """
+        return tuple(map(_member, self.rows))
 
 
 @dataclass(frozen=True, slots=True)
@@ -138,7 +172,7 @@ def _date(text: str | None) -> date | None:
     return date.fromisoformat(text) if text else None
 
 
-def _member(row: str | list[str | None]) -> Member:
+def _member(row: MemberRow) -> Member:
     """Read an undated member, stored as its ID, or a row in field order."""
     if isinstance(row, str):
         return Member(row)
@@ -161,6 +195,7 @@ def _list(entry: dict[str, Any]) -> PublishedList:
         partition=entry.get("partition", False),
         default=entry.get("default", False),
         fixed=entry.get("fixed", False),
+        code_system=entry.get("code_system"),
     )
 
 
@@ -173,7 +208,7 @@ def _group(entry: dict[str, Any], published_list: PublishedList) -> GroupDefinit
         names=tuple(entry.get("names", ())),
         defines=entry.get("defines"),
         entities=tuple(entry.get("entities", ())),
-        members=tuple(map(_member, entry["members"])),
+        rows=tuple(entry["members"]),
     )
 
 

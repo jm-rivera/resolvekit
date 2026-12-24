@@ -1584,14 +1584,6 @@ class MultiPackRunner:
             *(runner.available_code_systems for runner in self._runners.values())
         )
 
-    @property
-    def available_group_types(self) -> frozenset[str]:
-        """Return all group entity types declared across loaded packs."""
-        types: set[str] = set()
-        for pack in self._packs.values():
-            types.update(getattr(pack, "group_entity_types", frozenset()))
-        return frozenset(types)
-
     def get_reverse_relations(
         self,
         *,
@@ -1678,18 +1670,6 @@ class MultiPackRunner:
         if pack is None:
             return frozenset()
         return getattr(pack, "group_entity_types", frozenset())
-
-    def is_snapshot_entity(
-        self,
-        *,
-        entity_id: str,
-    ) -> bool:
-        """Return True when any store reports attributes['snapshot'] = True.
-
-        Args:
-            entity_id: Entity ID to check.
-        """
-        return self._view.is_snapshot_entity(entity_id=entity_id)
 
     def lookup_pack_id(self) -> str | None:
         """Return None — multi-pack runners do not resolve to a single pack ID."""

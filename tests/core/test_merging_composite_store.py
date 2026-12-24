@@ -534,6 +534,18 @@ def test_overlay_relation_precedence_and_visible_endpoints(tmp_path: Path) -> No
         assert store.get_relations("blocked") == []
         assert store.get_reverse_relations("missing", "member_of") == ["member"]
         assert store.relation_types() == frozenset({"member_of"})
+
+        def user_links() -> list[tuple[str, str, str | None]]:
+            return [
+                (entity_id, link.target_id, link.valid_until)
+                for entity_id, link in store.user_relations("member_of")
+            ]
+
+        overlaid = ("member", "group", "2025-01-01")
+        assert user_links() == [overlaid, ("member", "missing", None)]
+        base.mark_shipped()
+        assert user_links() == [overlaid]
+        assert store.user_relations("part_of") == []
     finally:
         store.close()
 

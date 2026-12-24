@@ -965,7 +965,7 @@ class TestWithinContainerNotSurfaced:
 
 class TestWithinAsOf:
     def test_as_of_none_means_today(self) -> None:
-        """``as_of=None`` filters edges to today, as ``members_of`` does.
+        """``as_of=None`` filters edges to today, as ``group()`` does.
 
         Inverts the earlier "None returns all edges" contract on purpose: an
         expired edge drops out by default and returns with a past ``as_of``.
@@ -1518,7 +1518,7 @@ def test_within_dissolved_states_only_with_past_as_of(  # type: ignore[no-untype
 @pytest.mark.integration
 def test_within_eu_returns_member_states(geo_containment_resolver) -> None:  # type: ignore[no-untyped-def]
     """Territories stay out, and a past as_of still follows the undated links."""
-    members = set(geo_containment_resolver.members_of("EU"))
+    members = set(geo_containment_resolver.group("EU").countries())
     assert len(members) == 27
     for as_of in (None, "2018-01-01"):
         for entity_type in (None, "geo.country"):
@@ -1526,7 +1526,7 @@ def test_within_eu_returns_member_states(geo_containment_resolver) -> None:  # t
                 "EU", entity_type=entity_type, as_of=as_of
             )
             assert set(_ids(result)) == members
-    assert len(geo_containment_resolver.members_of("EU", as_of="2018-01-01")) == 28
+    assert len(geo_containment_resolver.group("EU", as_of="2018-01-01").members()) == 28
     assert "country/PYF" in _ids(geo_containment_resolver.within("France"))
 
 

@@ -129,9 +129,6 @@ class TestEmptyView:
     def test_available_code_systems_returns_empty(self) -> None:
         assert self.view.available_code_systems() == frozenset()
 
-    def test_is_snapshot_entity_returns_false(self) -> None:
-        assert self.view.is_snapshot_entity(entity_id="x") is False
-
 
 # ---------------------------------------------------------------------------
 # Single-pair view
@@ -304,38 +301,6 @@ class TestPackFilter:
         )
         assert len(result) == 1
         assert result[0] == ("geo", "country/USA")
-
-
-# ---------------------------------------------------------------------------
-# is_snapshot_entity — True when any store reports the flag
-# ---------------------------------------------------------------------------
-
-
-class TestIsSnapshotEntity:
-    """is_snapshot_entity returns True when any store has attributes['snapshot']=True."""
-
-    def test_true_when_any_store_reports_snapshot(self) -> None:
-        snap = EntityRecord(
-            entity_id="group/SNAP",
-            entity_type="org.group",
-            canonical_name="Snap",
-            canonical_name_norm="snap",
-            attributes={"snapshot": True},
-        )
-        store_a = MockEntityStore()  # no snapshot
-        store_b = MockEntityStore(entities={"group/SNAP": snap})
-        view = StoreView([("a", store_a), ("b", store_b)])
-        assert view.is_snapshot_entity(entity_id="group/SNAP") is True
-
-    def test_false_when_no_store_reports_snapshot(self) -> None:
-        normal = _make_entity("country/USA")
-        store = MockEntityStore(entities={"country/USA": normal})
-        view = StoreView([("geo", store)])
-        assert view.is_snapshot_entity(entity_id="country/USA") is False
-
-    def test_false_for_unknown_entity(self) -> None:
-        view = StoreView([("geo", MockEntityStore())])
-        assert view.is_snapshot_entity(entity_id="no/such") is False
 
 
 # ---------------------------------------------------------------------------

@@ -515,7 +515,7 @@ class GroupNotFoundError(ResolutionError):
                 parts.append(f"did you mean: {list(self.suggestions)}")
             if self.sources:
                 parts.append(f"sources that have it: {list(self.sources)}")
-            hint = "; ".join(parts) or None
+            hint = "; ".join(parts) or "groups() lists every group"
         super().__init__(
             status=ResolutionStatus.NO_MATCH,
             message=message,
@@ -553,6 +553,7 @@ class AmbiguousGroupError(ValueError, ResolverError):
         name: The group name.
         source: The source that was searched, or None for all of them.
         choices: Group ID, publisher and list name of each group.
+        calls: The call that opens each group, as Python text.
     """
 
     def __init__(
@@ -560,19 +561,17 @@ class AmbiguousGroupError(ValueError, ResolverError):
         name: str,
         *,
         choices: Sequence[tuple[str, str, str]],
+        calls: Sequence[str],
         source: str | None = None,
     ) -> None:
         self.name = name
         self.source = source
         self.choices = tuple(choices)
+        self.calls = tuple(calls)
         ResolverError.__init__(
             self,
-            f"{len(self.choices)} groups are named {name!r}",
-            hint="pass a source: "
-            + ", ".join(
-                f"{publisher} {list_name} ({group_id})"
-                for group_id, publisher, list_name in self.choices
-            ),
+            f"{len(self.choices)} groups are named {name!r}. Use one of:"
+            + "".join(f"\n  {call}" for call in self.calls),
         )
 
 
@@ -597,6 +596,7 @@ class GroupCoverageError(ValueError, ResolverError):
             self,
             f"the {publisher} list with {name!r} starts on {history_from}, "
             f"after {as_of}",
+            hint=f'the first date it can answer for is as_of="{history_from}"',
         )
 
 
@@ -677,8 +677,7 @@ class UnknownCodeSystemError(ValueError, ResolverError):
     """The requested code system is not available.
 
     Raised when an entity is found but lacks a code in the requested
-    ``to`` target, and by ``Resolver.members_of`` when the requested
-    ``as_codes`` is not loaded by any pack.
+    ``to`` target, and by the ``to`` of a group when no pack has the system.
 
     Attributes:
         system: The requested code system name.
@@ -740,13 +739,14 @@ class UnknownOutputError(ValueError, ResolverError):
 
 
 class OutputMissingError(ResolverError):
-    """A resolved entity (and the whole fallback chain) lacks the requested output.
+    """An entity (and the whole fallback chain) lacks the requested output.
 
     Raised at runtime when a scalar resolve() or snap() call exhausts the
-    fallback chain with on_missing='raise'.
+    fallback chain with on_missing='raise', and by ``Group.members`` when a member
+    has no such code.
 
     Attributes:
-        entity_id: The entity that was resolved but lacked the output.
+        entity_id: The entity that lacked the output. For a group, the first one.
         requested: The output token that was requested (last in chain).
         available_codes: Code systems the entity does carry.
     """
@@ -758,6 +758,7 @@ class OutputMissingError(ResolverError):
         requested: str,
         available_codes: list[str],
         hint: str | None = None,
+        message: str | None = None,
     ) -> None:
         self.entity_id = entity_id
         self.requested = requested
@@ -766,7 +767,7 @@ class OutputMissingError(ResolverError):
             hint = f"entity has: {available_codes}"
         ResolverError.__init__(
             self,
-            f"entity {entity_id!r} has no output for {requested!r}",
+            message or f"entity {entity_id!r} has no output for {requested!r}",
             hint=hint,
         )
 

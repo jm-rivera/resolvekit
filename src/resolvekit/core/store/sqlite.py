@@ -19,7 +19,7 @@ from typing import Any, override
 from urllib.parse import quote
 
 from resolvekit.core._retrieval_health import record_retrieval_failure
-from resolvekit.core.model import EntityRecord, ReasonCode
+from resolvekit.core.model import EntityRecord, ReasonCode, RelationRecord
 from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
 from resolvekit.core.store._sqlite_pool import SQLitePool
 from resolvekit.core.store.interface import (
@@ -447,6 +447,30 @@ class SQLiteEntityStore(EntityStore):
     ) -> list[str]:
         user = self._user_store()
         return [] if user is None else user.lookup_name_exact(value_norm, name_kinds)
+
+    @override
+    def user_relations(self, relation_type: str) -> list[tuple[str, RelationRecord]]:
+        user = self._user_store()
+        if user is not self:
+            return [] if user is None else user.user_relations(relation_type)
+        with self._connection() as conn:
+            return [
+                (
+                    entity_id,
+                    RelationRecord(
+                        relation_type=relation_type,
+                        target_id=target_id,
+                        valid_from=start,
+                        valid_until=end,
+                    ),
+                )
+                for entity_id, target_id, start, end in conn.execute(
+                    "SELECT entity_id, target_id,"
+                    f" {self._relation_start}, {self._relation_end}"
+                    " FROM relations WHERE relation_type = ? ORDER BY entity_id",
+                    (relation_type,),
+                )
+            ]
 
     def stop_waiting(self) -> None:
         """Wake callers blocked behind a borrowed connection during shutdown."""

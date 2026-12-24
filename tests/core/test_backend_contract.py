@@ -23,17 +23,6 @@ _DEFAULT_POLICY = ThresholdDecisionPolicy(
 
 
 @pytest.fixture()
-def snapshot_entity() -> EntityRecord:
-    return EntityRecord(
-        entity_id="group/SNAPSHOT",
-        entity_type="org.group",
-        canonical_name="Snapshot Group",
-        canonical_name_norm="snapshot group",
-        attributes={"snapshot": True},
-    )
-
-
-@pytest.fixture()
 def normal_entity() -> EntityRecord:
     return EntityRecord(
         entity_id="country/USA",
@@ -44,13 +33,10 @@ def normal_entity() -> EntityRecord:
 
 
 @pytest.fixture()
-def runner(
-    snapshot_entity: EntityRecord, normal_entity: EntityRecord
-) -> PipelineRunner:
-    """Single-pack PipelineRunner with two entities and declared type/group frozensets."""
+def runner(normal_entity: EntityRecord) -> PipelineRunner:
+    """Single-pack PipelineRunner with one entity and declared type/group frozensets."""
     store = MockEntityStore(
         entities={
-            snapshot_entity.entity_id: snapshot_entity,
             normal_entity.entity_id: normal_entity,
         },
         names={"united states": [normal_entity.entity_id]},
@@ -101,23 +87,6 @@ class TestAvailableCodeSystems:
     def test_empty_on_no_store(self) -> None:
         r = PipelineRunner(decision_policy=_DEFAULT_POLICY)
         assert r.available_code_systems == frozenset()
-
-
-class TestAvailableGroupTypes:
-    """available_group_types returns the stored group_entity_types frozenset."""
-
-    def test_returns_frozenset(self, runner: PipelineRunner) -> None:
-        assert isinstance(runner.available_group_types, frozenset)
-
-    def test_contains_declared_types(self, runner: PipelineRunner) -> None:
-        assert "org.group" in runner.available_group_types
-        assert "geo.region" in runner.available_group_types
-
-    def test_empty_when_not_declared(self) -> None:
-        r = PipelineRunner(
-            store=MockEntityStore(), pack_id="geo", decision_policy=_DEFAULT_POLICY
-        )
-        assert r.available_group_types == frozenset()
 
 
 class TestGetReverseRelations:
@@ -194,23 +163,6 @@ class TestGetPackGroupTypes:
         )
         result = r.get_pack_group_types(pack_id="geo")
         assert result == frozenset()
-
-
-class TestIsSnapshotEntity:
-    """is_snapshot_entity is kwargs-only; reads attributes['snapshot']."""
-
-    def test_true_for_snapshot(self, runner: PipelineRunner) -> None:
-        assert runner.is_snapshot_entity(entity_id="group/SNAPSHOT") is True
-
-    def test_false_for_non_snapshot(self, runner: PipelineRunner) -> None:
-        assert runner.is_snapshot_entity(entity_id="country/USA") is False
-
-    def test_false_for_missing_entity(self, runner: PipelineRunner) -> None:
-        assert runner.is_snapshot_entity(entity_id="no/such") is False
-
-    def test_false_on_no_store(self) -> None:
-        r = PipelineRunner(decision_policy=_DEFAULT_POLICY)
-        assert r.is_snapshot_entity(entity_id="x") is False
 
 
 class TestLookupPackId:
@@ -436,13 +388,6 @@ class TestMultiPackRunnerBackendContract:
         assert "iso2" in systems
         assert "lei" in systems
 
-    def test_available_group_types_unions_packs(
-        self, two_pack_runner: MultiPackRunner
-    ) -> None:
-        group_types = two_pack_runner.available_group_types
-        assert isinstance(group_types, frozenset)
-        assert len(group_types) > 0
-
     def test_get_reverse_relations_returns_sorted_ids(
         self, two_pack_runner: MultiPackRunner
     ) -> None:
@@ -508,21 +453,6 @@ class TestMultiPackRunnerBackendContract:
     ) -> None:
         unknown = two_pack_runner.get_pack_group_types(pack_id="nonexistent")
         assert unknown == frozenset()
-
-    def test_is_snapshot_entity_true_for_snapshot(
-        self, two_pack_runner: MultiPackRunner
-    ) -> None:
-        assert two_pack_runner.is_snapshot_entity(entity_id="geo.group/G7") is True
-
-    def test_is_snapshot_entity_false_for_regular(
-        self, two_pack_runner: MultiPackRunner
-    ) -> None:
-        assert two_pack_runner.is_snapshot_entity(entity_id="country/USA") is False
-
-    def test_is_snapshot_entity_false_for_unknown(
-        self, two_pack_runner: MultiPackRunner
-    ) -> None:
-        assert two_pack_runner.is_snapshot_entity(entity_id="country/UNKNOWN") is False
 
     def test_lookup_pack_id_returns_none(
         self, two_pack_runner: MultiPackRunner

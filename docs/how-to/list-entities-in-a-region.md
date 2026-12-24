@@ -106,7 +106,7 @@ keep the list aligned.
 ## Query as of a point in time
 
 `within()` accepts `as_of` as a `datetime.date` or an ISO date string. As with
-`members_of`, `as_of=None` (the default) means today, so the result lists current
+`group()`, `as_of=None` (the default) means today, so the result lists current
 members only.
 
 ```python
@@ -158,11 +158,11 @@ part of the EU but are not member states, so they are not among the 27. With
 admin or city packs loaded, the places inside them are within the EU.
 
 Containment links to the EU have no dates. `within("EU", as_of=date(2018, 1, 1))`
-still returns today's 27 members. Use `members_of()` for membership on a past date:
+still returns today's 27 members. Use `group()` for membership on a past date:
 
 ```python
 len(r.within("EU", entity_type="geo.country", as_of=date(2018, 1, 1)))   # 27
-len(r.members_of("EU", as_of=date(2018, 1, 1)))                          # 28
+len(r.group("EU", as_of=date(2018, 1, 1)).countries())                   # 28
 ```
 
 ## Use within() at module level
@@ -192,5 +192,5 @@ r.within("Africa", entity_type="geo.subregion")
 - [Resolver reference](../reference/resolver.md) — full parameter listing for `within()`.
 - [Explanation: knowledge graph](../explanation/knowledge-graph.md) — how geographic
   containment and M.49 hierarchies are modelled.
-- [How to resolve group membership](../how-to/resolve-group-membership.md) — `members_of()`,
-  `is_member()`, and snapshot groups like EU28 and G8.
+- [Work with country groups](../how-to/resolve-group-membership.md): `group()`, `groups()`, and
+  fixed groups like EU28 and G8.

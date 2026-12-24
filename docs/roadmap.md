@@ -32,7 +32,7 @@ Codes and output:
 
 Graph and groups:
 
-- `members_of()` / `is_member()` / `known_groups()` — group membership with as-of date support.
+- `group()`, `groups()` and `group_of()`: the members of published groups, by publisher and date, and the group of each row of a table.
 - `related()` — forward relation walk (e.g. contained_in) with relation-type and as-of filters.
 - `within()` — reverse containment traversal filtered by entity type and as-of.
 

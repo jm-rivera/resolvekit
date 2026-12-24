@@ -257,11 +257,3 @@ class StoreView:
         for _, store in self._stores:
             systems.update(store.code_systems())
         return frozenset(systems)
-
-    def is_snapshot_entity(self, *, entity_id: str) -> bool:
-        """Return True when any store reports ``attributes['snapshot'] = True``."""
-        for _, store in self._stores:
-            entity = store.get_entity(entity_id)
-            if entity is not None and entity.attributes.get("snapshot", False):
-                return True
-        return False

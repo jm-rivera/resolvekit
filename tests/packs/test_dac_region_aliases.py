@@ -130,5 +130,5 @@ def test_qualified_dac_region_aliases_resolve_with_canonical_membership(
     assert result.is_resolved, f"{query!r}: got {result.status.value!r}"
     assert result.entity_id == expected_id
     assert (
-        set(dac_regions_resolver.members_of(query, as_codes="iso3")) == expected_members
+        set(dac_regions_resolver.group(query).countries(to="iso3")) == expected_members
     )

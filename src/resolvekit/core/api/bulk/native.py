@@ -62,7 +62,7 @@ def _detect_input_kind(values: Any) -> tuple[_InputKind, Any]:
     # Generators and other iterables: refuse with a hint.
     if hasattr(values, "__iter__") and not hasattr(values, "__len__"):
         err = TypeError(
-            f"bulk() does not accept generators or arbitrary iterables "
+            f"generators and arbitrary iterables are not accepted "
             f"(got {type(values).__name__!r}); "
             f"materialize first: list(values)"
         )
@@ -91,7 +91,7 @@ def _detect_input_kind(values: Any) -> tuple[_InputKind, Any]:
             pass
 
     _base_msg = (
-        f"bulk() values must be a list, tuple, dict, numpy ndarray, "
+        f"values must be a list, tuple, dict, numpy ndarray, "
         f"pd.Series, or pl.Series; got {type(values).__name__!r}"
     )
     raise TypeError(_base_msg + (f"; {_df_hint}" if _df_hint else ""))
@@ -403,20 +403,33 @@ def _polars_needs_object(values: Iterable[object]) -> bool:
     return False
 
 
-def _build_native(values: list[Any], batch: _BulkInput) -> Any:
-    """Assemble per-row values into the input container type."""
+def _build_native(
+    values: list[Any], batch: _BulkInput, *, item: type[bool] | type[str] | None = None
+) -> Any:
+    """Assemble per-row values into the input container type.
+
+    Args:
+        values: One value for each row.
+        batch: The input.
+        item: Type of every value, for a column with that dtype. A text column can
+            also hold None, so pandas and NumPy keep it as objects. None makes a
+            column of objects.
+    """
     if batch.kind == "pandas":
         import pandas as pd
 
-        return pd.Series(values, index=batch.index, name=batch.name, dtype=object)
+        dtype = bool if item is bool else object
+        return pd.Series(values, index=batch.index, name=batch.name, dtype=dtype)
     if batch.kind == "polars":
         import polars as pl
 
-        return pl.Series(name=batch.name or "", values=values, dtype=pl.Object)
+        typed = pl.Boolean if item is bool else pl.String
+        dtype = pl.Object if item is None else typed
+        return pl.Series(name=batch.name or "", values=values, dtype=dtype)
     if batch.kind == "numpy":
         import numpy as np
 
-        result = np.empty(len(values), dtype=object)
+        result = np.empty(len(values), dtype=bool if item is bool else object)
         result[:] = values
         return result
     if batch.kind == "tuple":

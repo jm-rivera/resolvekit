@@ -9,6 +9,7 @@ itself stays a strict ISO-typed value object.
 from __future__ import annotations
 
 import time
+from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 
 from resolvekit.core.linking.exact_code import check_deadline
@@ -28,6 +29,31 @@ _VALID_CONTEXT_KEYS_SORTED: list[str] = sorted(_VALID_CONTEXT_KEYS)
 # A 2- or 3-letter uppercase alphabetic string is treated as an ISO code and
 # passed directly through the ResolutionContext validator without name lookup.
 _ISO_CODE_LENGTHS = frozenset({2, 3})
+
+
+def coerce_as_of(value: date | str | None) -> date | None:
+    """Coerce an ``as_of`` argument to ``datetime.date``.
+
+    Mirrors ``ResolutionContext(as_of=...)``: ISO date strings
+    (``"2020-01-01"``) are accepted and coerced, ``datetime``/``date`` pass
+    through, and anything else raises a clear ``ValueError`` / ``TypeError``
+    at the call boundary rather than crashing deep in the store layer.
+    """
+    if isinstance(value, datetime):
+        return value.date()
+    if value is None or isinstance(value, date):
+        return value
+    if isinstance(value, str):
+        try:
+            return date.fromisoformat(value)
+        except ValueError as e:
+            raise ValueError(
+                f"as_of={value!r} is not a valid ISO date; "
+                "expected a datetime.date or an ISO-8601 string like '2020-01-01'"
+            ) from e
+    raise TypeError(
+        f"as_of must be a datetime.date or ISO-8601 string, got {type(value).__name__}"
+    )
 
 
 def _validate_context_keys(value: dict[str, Any]) -> None:
