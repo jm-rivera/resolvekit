@@ -307,6 +307,14 @@ class ResolutionResult(BaseModel):
     # reports for. The match yields when another pack resolves the query to it.
     _named_after: str | None = PrivateAttr(default=None)
 
+    # True when the query is in capitals and this pack read it as the name of a
+    # place. The match yields when another pack has the text as a name or acronym.
+    _place_in_capitals: bool = PrivateAttr(default=False)
+
+    # The merged answer had that place not yielded, for a caller whose rules do
+    # not accept the match it yielded to.
+    _before_yield: ResolutionResult | None = PrivateAttr(default=None)
+
     # Call-owned provenance, attached after decision caching.
     _resolve_domain: tuple[str, ...] | None = PrivateAttr(default=None)
     _resolve_context: ResolutionContext | None = PrivateAttr(default=None)

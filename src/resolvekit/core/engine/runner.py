@@ -816,6 +816,9 @@ class PipelineRunner:
                 retain_eligible=retain_eligible,
             )
             enriched_result._code_out_of_scope = code_out_of_scope
+            enriched_result._place_in_capitals = any(
+                candidate._place_in_capitals for candidate in final_candidates or ()
+            )
             if ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in enriched_result.reasons:
                 enriched_result._incomplete_tier = truncated
             if (

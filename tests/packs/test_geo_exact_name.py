@@ -17,6 +17,7 @@ from resolvekit.core.model import (
     NormalizedText,
     Query,
     ResolutionContext,
+    ResolutionStatus,
 )
 from resolvekit.core.store import EntityStore
 from resolvekit.packs.geo.sources.exact_name import GeoExactNameSource
@@ -608,6 +609,13 @@ def test_country_one_typo_away_competes_with_an_unaccented_place(near_countries)
     assert all(c.is_spelling_correction for c in result.candidates)
     [row] = near_countries.bulk(values=["Cermany"], to=None, output="record").source
     assert row.is_ambiguous
+
+    # Capitals refuse the village as an acronym, which does not favour the country.
+    capitals = near_countries.resolve("CERMANY", as_result=True)
+    assert capitals.status is ResolutionStatus.NO_MATCH
+    assert [c.entity_id for c in capitals.candidates] == ["geo/cermany", "country/DEU"]
+    assert near_countries.resolve_id("TURKIYE") == "country/TUR"
+    assert near_countries.resolve_id("GERMANI") == "country/DEU"
 
     scope = {"entity_types": {"geo.admin3"}}
     assert near_countries.resolve_id("Cermany", context=scope) == "geo/cermany"
