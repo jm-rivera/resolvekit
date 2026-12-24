@@ -30,7 +30,8 @@ _THRESHOLD = {"type": "confidence_threshold"}
         (_SCOPE | {"capabilities": [{"type": "unknown"}]}, False),
         ({"type": "unknown"}, False),
         ({"value": 0.5}, False),
-        (_EXACT | {"version": 1}, False),
+        (_EXACT | {"version": 2}, False),
+        (_EXACT | {"version": True}, False),
         (_EXACT | {"factory": "os"}, False),
         (_THRESHOLD | {"value": False}, False),
         (_THRESHOLD | {"value": True}, False),
@@ -57,6 +58,14 @@ def test_capability_schema_matches_validation(declaration, valid):
             validator(ResolverSpec.model_json_schema(mode=mode)).is_valid(payload)
             == valid
         )
+
+
+def test_a_recipe_with_a_version_in_each_declaration_loads():
+    nested = _SCOPE | {"version": 1, "capabilities": [_EXACT | {"version": 1}]}
+    payload = {"version": 1, "source": "auto", "capabilities": [nested]}
+    spec = ResolverSpec.model_validate_json(json.dumps(payload))
+    saved = spec.model_dump(mode="json")["capabilities"]
+    assert saved == [_SCOPE | {"capabilities": [_EXACT]}]
 
 
 def test_json_preserves_symbolic_default_scopes_and_zero():

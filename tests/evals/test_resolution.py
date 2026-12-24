@@ -74,6 +74,13 @@ def test_same_accuracy_still_contains_a_regression():
     with pytest.raises(QualityError, match="typo"):
         loaded.assert_no_regressions()
 
+    # Older comparisons hold all the rows again in their changes.
+    paired["changes"] = [c.model_dump(mode="json") for c in comparison.changes]
+    assert Comparison.model_validate_json(json.dumps(paired)) == comparison
+    paired["changes"][1]["kind"] = "unchanged"
+    with pytest.raises(ValueError, match="paired changes differ"):
+        Comparison.model_validate_json(json.dumps(paired))
+
 
 def test_projected_default_and_raw_status_from_one_execution():
     checks = Dataset(

@@ -190,7 +190,7 @@ def test_export_does_not_replace_destination_created_during_staging(
     assert not list(tmp_path.glob(".resolvekit-bundle-*"))
 
 
-@pytest.mark.parametrize("version", [True, 1.0, "1", 2])
+@pytest.mark.parametrize("version", [True, 1.0, "1", 1, 3])
 def test_manifest_requires_supported_integer_version(tmp_path, version):
     source, _ = _export(tmp_path)
     path = source / "manifest.json"
@@ -198,6 +198,53 @@ def test_manifest_requires_supported_integer_version(tmp_path, version):
     manifest["version"] = version
     path.write_text(json.dumps(manifest), encoding="utf-8")
     with pytest.raises(BundleError, match="version"):
+        Resolver.from_bundle(source)
+
+
+def test_a_deeply_nested_manifest_is_invalid(tmp_path):
+    source, _ = _export(tmp_path)
+    (source / "manifest.json").write_text("[" * 200_000, encoding="utf-8")
+    with pytest.raises(BundleError):
+        Resolver.from_bundle(source)
+
+
+def _as_first_format(manifest):
+    """Rewrite a manifest as version 1, the format before the options digest."""
+    versions = dict(manifest["implementation"]["versions"])
+    name, number = versions.pop("python").split()
+    del manifest["options_digest"]
+    manifest["version"] = 1
+    manifest["implementation"] = {
+        "source": "0" * 64,
+        "python": [name, *map(int, number.split("."))],
+        "sqlite": versions.pop("sqlite"),
+        "unicode": versions.pop("unicode"),
+        "packages": versions,
+        "parse_denylist": "1" * 64,
+        "parse_spelling_exclusions": "2" * 64,
+    }
+    for entry in manifest["options"]["capabilities"]:
+        entry["version"] = 1
+
+
+def test_first_bundle_format_still_opens(tmp_path):
+    source, _ = _export(tmp_path)
+    path = source / "manifest.json"
+    manifest = json.loads(path.read_bytes())
+    _as_first_format(manifest)
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.warns(UserWarning, match="different runtime") as caught:
+        replay = Resolver.from_bundle(source)
+    assert len(caught) == 1
+    with replay:
+        assert replay.resolve("Sunbird") == "C17"
+        assert replay.capabilities == (ExactMatching(), ConfidenceThreshold(0))
+    with pytest.raises(BundleError, match="different runtime"):
+        Resolver.from_bundle(source, strict=True)
+
+    manifest["options"]["capabilities"] = [{"type": "source", "version": 1, "id": "x"}]
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(BundleError, match="SourceCapability"):
         Resolver.from_bundle(source)
 
 

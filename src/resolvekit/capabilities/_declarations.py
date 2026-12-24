@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from numbers import Real
 from typing import Annotated, Any, ClassVar, Literal
@@ -113,7 +113,27 @@ def _reject_subclass(value: object, handler: ValidatorFunctionWrapHandler) -> ob
     return declaration
 
 
-_BY_TYPE = (Field(discriminator="type"), WrapValidator(_reject_subclass))
+def _without_version(value: object) -> object:
+    """Read a declaration of the first saved form, which had a version in each."""
+    if not isinstance(value, Mapping):
+        return value
+    if value.get("type") == "source":
+        raise ValueError(
+            "this selection was saved with a SourceCapability, which no longer "
+            "exists. Use a CandidateSource in a domain pack"
+        )
+    version = value.get("version")
+    # True equals 1, and is not a version.
+    if type(version) is not int or version != 1:
+        return value
+    return {key: item for key, item in value.items() if key != "version"}
+
+
+_BY_TYPE = (
+    Field(discriminator="type"),
+    WrapValidator(_reject_subclass),
+    BeforeValidator(_without_version),
+)
 # Strict tuples reject sets and iterators.
 _NONEMPTY = (Field(strict=True, min_length=1), BeforeValidator(_ordered))
 
