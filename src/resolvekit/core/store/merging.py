@@ -193,6 +193,10 @@ class MergingCompositeStore(EntityStore):
             tuple[frozenset[str], int] | None,
         ] = {}
 
+    @property
+    def _rows_are_fixed(self) -> bool:
+        return all(store._rows_are_fixed for store in self._stores)
+
     def _is_restricted(self, store_index: int) -> bool:
         policy = self._overlay_policies[store_index]
         return policy is not None and not policy.allow_new_entities

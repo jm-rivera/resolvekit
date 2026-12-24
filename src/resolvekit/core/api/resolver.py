@@ -4,6 +4,7 @@ import logging
 import math
 import os
 import sqlite3
+import sys
 import threading
 import time
 import weakref
@@ -152,6 +153,9 @@ type _StringTargetResult = str | int | float | bool | list[str] | None
 type _ResolveValue = ResolutionResult | EntityRecord | _StringTargetResult
 
 logger = logging.getLogger(__name__)
+
+# A query often follows at once, so the background warm-up lets it go first.
+_WARMUP_DELAY_SECONDS = 0.05
 
 # Accepted on_ambiguous policy values for resolve_id().
 _ON_AMBIGUOUS_VALUES = ("raise", "null", "best")
@@ -339,7 +343,7 @@ class Resolver:
             sqlite_tuning: SQLite connection tuning parameters. Forwarded by
                 ``from_*``/``auto`` constructors at store-construction time;
                 when ``None`` they use ``SQLiteTuning()`` defaults
-                (pool_size=2, cache_size_mb=64, mmap_size_mb=128).
+                (pool_size=2, cache_size_mb=8, mmap_size_mb=128).
                 Pass-through here is for symmetry; the runtime path of
                 ``__init__`` does not consume it (the runner already holds
                 pre-built stores).
@@ -517,6 +521,7 @@ class Resolver:
             return
 
         def _warm_runner() -> None:
+            time.sleep(_WARMUP_DELAY_SECONDS)
             try:
                 with background_warmup():
                     self._warm_runner(runner_warm)
@@ -583,15 +588,18 @@ class Resolver:
         # so the module-level cache does not strong-ref stores indefinitely.
         import contextlib
 
-        from resolvekit.core.parse.automaton import invalidate as _invalidate_automaton
-        from resolvekit.core.parse.spelling import invalidate as _invalidate_spelling
-
+        # Only parse() loads these modules, and they have no entries before that.
+        caches = [
+            module
+            for name in ("automaton", "spelling")
+            if (module := sys.modules.get(f"resolvekit.core.parse.{name}"))
+        ]
         try:
             for pack_id in self._runner.available_packs:
                 with contextlib.suppress(ValueError, AttributeError):
                     store = self._runner.store_for_domain(pack_id)
-                    _invalidate_automaton(store)
-                    _invalidate_spelling(store)
+                    for module in caches:
+                        module.invalidate(store)
         finally:
             with self._leases:
                 self._runner.close()

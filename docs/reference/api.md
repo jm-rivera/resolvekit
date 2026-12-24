@@ -545,7 +545,7 @@ r = Resolver.auto(warm=False)
 r = Resolver.from_modules(module_ids=["geo.countries", "geo.admin1"], warm=False)
 ```
 
-The compiled index cache reduces the SymSpell build cost from ~6 s to ~1.4 s on installs with remote data tiers (admin2–admin5, cities). The cache file is stored under `<cache-dir>/compiled/` (the same directory as the remote data tiers; see [`configure(cache_dir=...)`](#configure)), keyed by the dictionary files and symspellpy version. It is generated locally and never downloaded. If the cache directory is read-only, the library silently skips writing it.
+The compiled index cache reduces the first typo lookup in a process from ~1.5 s to ~0.1 s on installs with remote data tiers (admin2–admin5, cities). The cache file is stored under `<cache-dir>/compiled/` (the same directory as the remote data tiers; see [`configure(cache_dir=...)`](#configure)), keyed by the dictionary files and symspellpy version. It is generated locally and never downloaded. If the cache directory is read-only, the library silently skips writing it.
 
 ---
 

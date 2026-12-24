@@ -328,3 +328,52 @@ class TestGeoFuzzySource:
 
         # Overall score should be very high (near 1.0)
         assert ev.raw_score > 0.9
+
+    def test_identical_name_wins_over_names_with_the_same_words(self):
+        from unittest.mock import Mock
+
+        from resolvekit.core.explain import NullTraceSink
+        from resolvekit.core.model import (
+            EntityRecord,
+            GenerationContext,
+            NameRecord,
+            NormalizedText,
+            Query,
+            ResolutionContext,
+        )
+        from resolvekit.packs.geo.sources.fuzzy import GeoFuzzySource
+
+        entity = EntityRecord(
+            entity_id="country/COD",
+            entity_type="geo.country",
+            canonical_name="Congo Republic",
+            canonical_name_norm="congo republic",
+            names=[
+                NameRecord(value=name, value_norm=name, kind="alias")
+                for name in ("republic congo", "congo", "republic of congo")
+            ],
+        )
+        store = Mock()
+        store.get_entity.return_value = entity
+
+        def score(text):
+            context = GenerationContext(
+                query=Query(
+                    raw_text=text,
+                    normalized=NormalizedText(original=text, normalized=text),
+                ),
+                context=ResolutionContext(),
+                store=store,
+                budget=50,
+                trace=NullTraceSink(),
+                existing_candidates=[Mock(entity_id="country/COD")],
+            )
+            (evidence,) = GeoFuzzySource().generate(context)
+            return evidence.raw_score, evidence.matched_value, evidence.signals
+
+        exact = {"fuzzy_edit_sim": 1.0, "fuzzy_token_sim": 1.0}
+        assert score("republic congo") == (1.0, "republic congo", exact)
+        assert score("congo") == (1.0, "congo", exact)
+        near, name, _ = score("republc of congo")
+        assert near < 1.0
+        assert name == "republic of congo"

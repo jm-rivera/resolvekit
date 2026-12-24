@@ -1,65 +1,163 @@
 """ResolveKit core module."""
 
-from resolvekit.core.api.resolver import ExplainedResolution
-from resolvekit.core.datapack import (
-    DataPackLoader,
-    DataPackMetadata,
-    LoadedDataPack,
-)
-from resolvekit.core.errors import (
-    AmbiguousLinkError,
-    AmbiguousResolutionError,
-    DataModuleNotFoundError,
-    DataPackError,
-    DataPackNormalizerVersionError,
-    DataPackRuntimeVersionError,
-    IncompatibleFeatureSchemaError,
-    IncompatibleVersionError,
-    InvalidKeyError,
-    LinkError,
-    MissingModuleDependencyError,
-    ModuleConflictError,
-    ModuleRegistryError,
-    NoModulesInstalledError,
-    RegistryError,
-    ResolutionError,
-    UnknownDomainError,
-    UnsupportedStoreError,
-)
-from resolvekit.core.model import (
-    Candidate,
-    CandidateEvidence,
-    CandidateSummary,
-    ConstraintOutcome,
-    EntityRecord,
-    GenerationContext,
-    MatchTier,
-    NormalizedText,
-    Query,
-    ReasonCode,
-    RefinementHint,
-    ResolutionContext,
-    ResolutionResult,
-    ResolutionStatus,
-    RetrievalSummary,
-    ScoreSummary,
-    Severity,
-)
-from resolvekit.core.module_registry import (
-    get_module_path,
-    list_available_modules,
-    register_module,
-    unregister_module,
-)
-from resolvekit.core.registry import (
-    DomainPack,
-    DomainRegistry,
-    default_registry,
-    get_pack_factory,
-    register_pack_factory,
-)
-from resolvekit.core.store import EntityStore, SQLiteEntityStore
-from resolvekit.core.util.normalization import NormalizationProfile, TextNormalizer
+from typing import TYPE_CHECKING
+
+from resolvekit._lazy import lazy_exports
+
+if TYPE_CHECKING:
+    from resolvekit.core.api.resolver import ExplainedResolution
+    from resolvekit.core.datapack import (
+        DataPackLoader,
+        DataPackMetadata,
+        LoadedDataPack,
+    )
+    from resolvekit.core.errors import (
+        AmbiguousLinkError,
+        AmbiguousResolutionError,
+        DataModuleNotFoundError,
+        DataPackError,
+        DataPackNormalizerVersionError,
+        DataPackRuntimeVersionError,
+        IncompatibleFeatureSchemaError,
+        IncompatibleVersionError,
+        InvalidKeyError,
+        LinkError,
+        MissingModuleDependencyError,
+        ModuleConflictError,
+        ModuleRegistryError,
+        NoModulesInstalledError,
+        RegistryError,
+        ResolutionError,
+        UnknownDomainError,
+        UnsupportedStoreError,
+    )
+    from resolvekit.core.model import (
+        Candidate,
+        CandidateEvidence,
+        CandidateSummary,
+        ConstraintOutcome,
+        EntityRecord,
+        GenerationContext,
+        MatchTier,
+        NormalizedText,
+        Query,
+        ReasonCode,
+        RefinementHint,
+        ResolutionContext,
+        ResolutionResult,
+        ResolutionStatus,
+        RetrievalSummary,
+        ScoreSummary,
+        Severity,
+    )
+    from resolvekit.core.module_registry import (
+        get_module_path,
+        list_available_modules,
+        register_module,
+        unregister_module,
+    )
+    from resolvekit.core.registry import (
+        DomainPack,
+        DomainRegistry,
+        default_registry,
+        get_pack_factory,
+        register_pack_factory,
+    )
+    from resolvekit.core.store import EntityStore, SQLiteEntityStore
+    from resolvekit.core.util.normalization import NormalizationProfile, TextNormalizer
+else:
+    __getattr__, __dir__ = lazy_exports(
+        __name__,
+        {
+            "resolvekit.core.api.resolver": ["ExplainedResolution"],
+            "resolvekit.core.datapack": [
+                "DataPackLoader",
+                "DataPackMetadata",
+                "LoadedDataPack",
+            ],
+            "resolvekit.core.errors": [
+                "AmbiguousLinkError",
+                "AmbiguousResolutionError",
+                "DataModuleNotFoundError",
+                "DataPackError",
+                "DataPackNormalizerVersionError",
+                "DataPackRuntimeVersionError",
+                "IncompatibleFeatureSchemaError",
+                "IncompatibleVersionError",
+                "InvalidKeyError",
+                "LinkError",
+                "MissingModuleDependencyError",
+                "ModuleConflictError",
+                "ModuleRegistryError",
+                "NoModulesInstalledError",
+                "RegistryError",
+                "ResolutionError",
+                "UnknownDomainError",
+                "UnsupportedStoreError",
+            ],
+            "resolvekit.core.model": [
+                "Candidate",
+                "CandidateEvidence",
+                "CandidateSummary",
+                "ConstraintOutcome",
+                "EntityRecord",
+                "GenerationContext",
+                "MatchTier",
+                "NormalizedText",
+                "Query",
+                "ReasonCode",
+                "RefinementHint",
+                "ResolutionContext",
+                "ResolutionResult",
+                "ResolutionStatus",
+                "RetrievalSummary",
+                "ScoreSummary",
+                "Severity",
+            ],
+            "resolvekit.core.module_registry": [
+                "get_module_path",
+                "list_available_modules",
+                "register_module",
+                "unregister_module",
+            ],
+            "resolvekit.core.registry": [
+                "DomainPack",
+                "DomainRegistry",
+                "default_registry",
+                "get_pack_factory",
+                "register_pack_factory",
+            ],
+            "resolvekit.core.store": ["EntityStore", "SQLiteEntityStore"],
+            "resolvekit.core.util.normalization": [
+                "NormalizationProfile",
+                "TextNormalizer",
+            ],
+        },
+        submodules=[
+            "_retrieval_health",
+            "_warmup",
+            "api",
+            "byod",
+            "catalogue",
+            "config",
+            "datapack",
+            "engine",
+            "errors",
+            "errors_base",
+            "explain",
+            "linking",
+            "merge",
+            "model",
+            "module_registry",
+            "overlay_loader",
+            "parse",
+            "registry",
+            "sqlite_snapshot",
+            "store",
+            "util",
+            "version",
+        ],
+    )
 
 __all__ = [
     "AmbiguousLinkError",
