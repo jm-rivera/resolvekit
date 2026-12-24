@@ -1,14 +1,23 @@
 {
   "geo": {
     "wrong_missing": 3,
-    "correct_known": 762
+    "wrong_known": 14,
+    "correct_known": 762,
+    "correct_typo1": 151,
+    "correct_typo2": 90
   },
   "org": {
     "wrong_missing": 2,
-    "correct_known": 506
+    "wrong_known": 34,
+    "correct_known": 506,
+    "correct_typo1": 94,
+    "correct_typo2": 79
   },
   "both": {
     "wrong_missing": 5,
-    "correct_known": 1246
+    "wrong_known": 10,
+    "correct_known": 1246,
+    "correct_typo1": 236,
+    "correct_typo2": 163
   }
 }
