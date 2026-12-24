@@ -659,7 +659,8 @@ def parse(
         correct_spelling: Also find misspelt country names, such as
             "bangladseh". A word of six letters or more may be one edit from the
             name, a word of nine or more two edits, and it must point to one country. Exact mentions always win. Corrected entities have
-            ``is_spelling_correction=True``. No other entity type is corrected.
+            ``is_spelling_correction=True``, as do names of any type typed
+            without their accents, which need no option.
         timeout: Soft budget in seconds checked between packs and spans.
             ``ParseResult.timed_out`` reports a parse it cut short. ``None``
             means no limit.
@@ -792,7 +793,8 @@ def parse_bulk(
         correct_spelling: Also find misspelt country names, such as
             "bangladseh". A word of six letters or more may be one edit from the
             name, a word of nine or more two edits, and it must point to one country. Exact mentions always win. Corrected entities have
-            ``is_spelling_correction=True``. No other entity type is corrected.
+            ``is_spelling_correction=True``, as do names of any type typed
+            without their accents, which need no option.
         timeout: Soft budget in seconds shared across all rows. When
             ``ParseResult.timed_out`` is true, later rows may be missing.
             ``None`` means no limit.

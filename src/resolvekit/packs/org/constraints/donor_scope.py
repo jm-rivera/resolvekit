@@ -1,9 +1,12 @@
 """Keep national agencies to the donor countries the caller names."""
 
+from typing import override
+
 from resolvekit.core.engine import Constraint
 from resolvekit.core.explain import TraceSink, emit_constraint_applied
 from resolvekit.core.model import Candidate, Query, ResolutionContext
 from resolvekit.core.store import EntityStore
+from resolvekit.core.util.iso_codes import ISO3_TO_ISO2
 from resolvekit.packs.org._donor import agency_donor
 
 _COUNTRY_PREFIX = "country/"
@@ -35,6 +38,12 @@ class DonorScopeConstraint(Constraint):
 
     def retrieval_scope(self, context: ResolutionContext) -> bool:
         return bool(_donor_countries(context))
+
+    @override
+    def _accepts_parent(self, parent_id: str) -> bool:
+        # The donor is read from the code, so the country needs no record.
+        donors = _donor_countries(ResolutionContext(parent_ids=[parent_id]))
+        return not donors.isdisjoint(ISO3_TO_ISO2)
 
     def apply(
         self,

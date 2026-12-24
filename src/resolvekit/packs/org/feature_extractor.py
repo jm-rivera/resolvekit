@@ -8,6 +8,7 @@ from resolvekit.core.model import Candidate, ConstraintRole, Query, ResolutionCo
 from resolvekit.core.store import EntityStore
 from resolvekit.packs.org._acronym import is_acronym_like
 from resolvekit.packs.org.features import OrgFeaturesV1
+from resolvekit.packs.org.sources.folded_name import FOLDED_NAME_SOURCE
 
 
 class OrgFeatureExtractor(FeatureExtractor):
@@ -50,7 +51,7 @@ class OrgFeatureExtractor(FeatureExtractor):
                 acronym_exact = ev.matched_field == "name.acronym" and (
                     ev.raw_score is not None and ev.raw_score >= 0.99
                 )
-            elif ev.source_name == "org_exact_name":
+            elif ev.source_name in ("org_exact_name", FOLDED_NAME_SOURCE):
                 exact_name_hit = True
             elif ev.source_name == "org_fts":
                 fts_bm25_norm = ev.raw_score

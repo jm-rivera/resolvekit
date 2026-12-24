@@ -15,7 +15,6 @@ import threading
 import time
 import uuid
 import warnings
-import weakref
 from collections.abc import Callable, Iterable, Iterator
 from functools import cache
 from importlib import import_module
@@ -32,12 +31,14 @@ from resolvekit.core.catalogue.inputs import observed_artifact
 from resolvekit.core.config import get_cache_dir
 from resolvekit.core.datapack import ArtifactFile
 from resolvekit.core.engine import CandidateSource
+from resolvekit.core.engine.name_lookup import without_replaced_names
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
 )
 from resolvekit.core.store import EntityStore
+from resolvekit.core.util.fork import reset_in_forked_child
 from resolvekit.shared.sources._name_gap import NameGap
 from resolvekit.shared.sources._symspell_cache import (
     read_authenticated_cache,
@@ -78,31 +79,6 @@ _STALE_TMP_AGE_SECONDS = 3600.0
 # lasts. Pauses shorter than the work between them would leave other threads waiting
 # most of the time.
 _PACE_SECONDS = 0.001
-
-# Live sources needing their build lock re-initialized in a forked child.
-_LIVE_SOURCES: "weakref.WeakSet[SymSpellSource]" = weakref.WeakSet()
-
-
-def _reset_sources_after_fork() -> None:
-    """Re-initialize build locks (and in-flight build state) in a forked child.
-
-    A fork can happen while another thread — typically the resolver's
-    background warm-up — holds a source's build lock.  The child would inherit
-    a permanently-held lock and deadlock on its first query that reaches the
-    source.  Fresh locks fix that.  Sources whose build was in flight at fork
-    time are reset to unbuilt so the child rebuilds from scratch instead of
-    reading a half-built index; fully built indexes are immutable and kept.
-    """
-    for source in list(_LIVE_SOURCES):
-        source._build_lock = threading.Lock()
-        source._wanted = threading.Event()
-        if not source._built:
-            source._build_attempted = False
-            source._sym_spell = None
-
-
-if hasattr(os, "register_at_fork"):
-    os.register_at_fork(after_in_child=_reset_sources_after_fork)
 
 
 def _load_symspell_class() -> Any | None:
@@ -298,8 +274,19 @@ class SymSpellSource(CandidateSource):
         self._built = False
         # Tells when a compound lookup cannot find a stored name.
         self._gap = NameGap(self)
-        # Registered for the after-fork lock reset (see _reset_sources_after_fork).
-        _LIVE_SOURCES.add(self)
+        reset_in_forked_child(self)
+
+    def _reset_after_fork(self) -> None:
+        """Free the build lock and drop a build that was in flight.
+
+        A half-built index is discarded, so the child builds it again. A finished
+        index is immutable and kept.
+        """
+        self._build_lock = threading.Lock()
+        self._wanted = threading.Event()
+        if not self._built:
+            self._build_attempted = False
+            self._sym_spell = None
 
     # ------------------------------------------------------------------
     # Lazy build
@@ -823,11 +810,17 @@ class SymSpellSource(CandidateSource):
     ) -> list[str]:
         """Return the entities that correcting *text_norm* to *corrected* may find.
 
+        A correction may not replace the name of another entity.
         An abbreviation finds an entity only when the query is the start of one of
         its names, as "swed" is for Sweden. With *scoped*, the caller has given the
         entity types or the candidates, and one edit is accepted too.
         """
-        entity_ids = store.lookup_name_exact(corrected, name_kinds=self._name_kinds)
+        entity_ids = without_replaced_names(
+            text_norm,
+            corrected,
+            store.lookup_name_exact(corrected, name_kinds=self._name_kinds),
+            store,
+        )
         if not entity_ids or not corrects_to_abbreviation(text_norm, corrected):
             return entity_ids
         if scoped and OSA.distance(text_norm, corrected) <= 1:
@@ -868,6 +861,7 @@ class SymSpellSource(CandidateSource):
                 rank=rank,
                 matched_field=self._matched_field,
                 matched_value=corrected,
+                signals={"symspell_edit_distance": float(edit_distance)},
             )
         ]
 

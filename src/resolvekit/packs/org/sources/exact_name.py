@@ -1,13 +1,17 @@
 """Exact name source for org entities."""
 
+from collections.abc import Sequence
+
+from rapidfuzz.distance import OSA
+
 from resolvekit.core.engine import CandidateSource
 from resolvekit.core.engine.name_lookup import legacy_name_key
-from resolvekit.core.engine.tier_utils import REASON_TO_MATCH_TIER
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.linking.record_links import follow_successors
 from resolvekit.core.model import (
     CandidateEvidence,
     GenerationContext,
+    MatchTier,
     ReasonCode,
     ResolutionContext,
 )
@@ -55,70 +59,103 @@ class OrgExactNameSource(CandidateSource):
         return domain_pack_id == "org"
 
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
-        text_norm = ctx.text_norm
-        _tier = REASON_TO_MATCH_TIER.get(self.reason_code)
-        key = text_norm
-        matches, aliases = self._owners(ctx, key)
+        key = ctx.text_norm
+        owners = _owners(ctx, key)
         # Some packs keep punctuation in the stored key ("walmart inc.").
         # Only fall back on a miss so current matches retain precedence.
-        if not aliases and not matches:
+        if owners is None:
             legacy = legacy_name_key(ctx.query)
             if legacy is not None:
                 key = legacy
-                matches, aliases = self._owners(ctx, key)
-        user_aliases: set[str] | None = None
-        for eid in aliases:
-            if not _agency_alias_in_scope(eid, key, ctx.context):
-                # The caller's own data may still use the short form.
-                if user_aliases is None:
-                    user_aliases = set(ctx.store.lookup_user_name_exact(key, {"alias"}))
-                if eid not in user_aliases:
-                    continue
-            matches.setdefault(eid, ("alias", 0.95))
+                owners = _owners(ctx, key)
+        return _evidence(
+            ctx,
+            {eid: (*match, key) for eid, match in (owners or {}).items()},
+            source_name=self.name,
+        )
 
-        evidence = [
+
+def evidence_for_unaccented(
+    ctx: GenerationContext, names: Sequence[str], *, source_name: str
+) -> list[CandidateEvidence]:
+    """Return evidence for the owners of stored *names* typed without accents.
+
+    The edit distance on each record marks the match as a spelling correction.
+    """
+    owners: dict[str, tuple[str, float, str]] = {}
+    for name in names:
+        for eid, (kind, score) in (_owners(ctx, name) or {}).items():
+            if eid not in owners or score > owners[eid][1]:
+                owners[eid] = (kind, score, name)
+    # Stable, so the best kind of name comes before the source's budget.
+    ranked = sorted(owners.items(), key=lambda item: -item[1][1])
+    return _evidence(ctx, dict(ranked), source_name=source_name, corrected=True)
+
+
+def _evidence(
+    ctx: GenerationContext,
+    owners: dict[str, tuple[str, float, str]],
+    *,
+    source_name: str,
+    corrected: bool = False,
+) -> list[CandidateEvidence]:
+    evidence: list[CandidateEvidence] = []
+    for rank, eid in enumerate(ctx.limit_exact(list(owners)), start=1):
+        kind, score, name = owners[eid]
+        signals: dict[str, float] = {}
+        if corrected:
+            distance = OSA.distance(ctx.text_norm, name)
+            signals["symspell_edit_distance"] = float(distance)
+        evidence.append(
             CandidateEvidence(
                 entity_id=eid,
-                source_name=self.name,
-                raw_score=matches[eid][1],
+                source_name=source_name,
+                raw_score=score,
                 rank=rank,
-                matched_field=f"name.{matches[eid][0]}",
-                matched_value=key,
-                match_tier=_tier,
+                matched_field=f"name.{kind}",
+                matched_value=name,
+                signals=signals,
+                match_tier=MatchTier.EXACT_NAME,
             )
-            for rank, eid in enumerate(ctx.limit_exact(list(matches)), start=1)
-        ]
-
-        emit_candidate_evidence(
-            ctx.trace,
-            self.name,
-            evidence,
-            query=text_norm,
         )
+    emit_candidate_evidence(ctx.trace, source_name, evidence, query=ctx.text_norm)
+    return evidence
 
-        return evidence
 
-    @staticmethod
-    def _owners(
-        ctx: GenerationContext, key: str
-    ) -> tuple[dict[str, tuple[str, float]], list[str]]:
-        """Return the owners of *key* by its best name kind, and its alias owners."""
-        matches: dict[str, tuple[str, float]] = {}
-        for name_kind, score in [
-            ("canonical", 1.0),
-            ("legal", 0.98),
-            ("short", 0.95),
-        ]:
-            for eid in OrgExactNameSource._named(ctx, key, name_kind):
-                matches[eid] = (name_kind, score)
-            if matches:
-                break
-        return matches, OrgExactNameSource._named(ctx, key, "alias")
+def _owners(ctx: GenerationContext, key: str) -> dict[str, tuple[str, float]] | None:
+    """Return the name kind and score of each owner of *key*, best kind first.
 
-    @staticmethod
-    def _named(ctx: GenerationContext, key: str, name_kind: str) -> list[str]:
-        """Return the eligible records with this name, on the caller's date."""
-        entity_ids = ctx.store.lookup_name_exact(key, name_kinds={name_kind})
-        return ctx.retain_eligible(
-            follow_successors(entity_ids, store=ctx.store, as_of=ctx.context.as_of)
-        )
+    None when no eligible record has the name. The result is empty when the only
+    owners are agencies whose short alias is out of scope.
+    """
+    matches: dict[str, tuple[str, float]] = {}
+    for name_kind, score in [
+        ("canonical", 1.0),
+        ("legal", 0.98),
+        ("short", 0.95),
+    ]:
+        for eid in _named(ctx, key, name_kind):
+            matches[eid] = (name_kind, score)
+        if matches:
+            break
+    aliases = _named(ctx, key, "alias")
+    if not matches and not aliases:
+        return None
+    user_aliases: set[str] | None = None
+    for eid in aliases:
+        if not _agency_alias_in_scope(eid, key, ctx.context):
+            # The caller's own data may still use the short form.
+            if user_aliases is None:
+                user_aliases = set(ctx.store.lookup_user_name_exact(key, {"alias"}))
+            if eid not in user_aliases:
+                continue
+        matches.setdefault(eid, ("alias", 0.95))
+    return matches
+
+
+def _named(ctx: GenerationContext, key: str, name_kind: str) -> list[str]:
+    """Return the eligible records with this name, on the caller's date."""
+    entity_ids = ctx.store.lookup_name_exact(key, name_kinds={name_kind})
+    return ctx.retain_eligible(
+        follow_successors(entity_ids, store=ctx.store, as_of=ctx.context.as_of)
+    )

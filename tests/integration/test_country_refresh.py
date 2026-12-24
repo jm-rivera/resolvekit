@@ -1,5 +1,6 @@
 """Regression checks against the distributed country and UN snapshots."""
 
+import json
 import sqlite3
 from collections.abc import Iterable, Iterator
 from contextlib import closing
@@ -10,6 +11,7 @@ import pytest
 from resolvekit import Resolver
 from resolvekit.core.model import ResolutionContext
 from resolvekit.core.model.entity import EntityRecord
+from scripts.data_maintenance.build_optional_phrases import BuildConfig, build
 
 
 @pytest.fixture(scope="module")
@@ -301,3 +303,11 @@ def test_scoped_code_is_not_reassigned_to_another_country(geo: Resolver) -> None
                     reassigned.add((code, name, result.entity_id))
     # ANT, the former Netherlands Antilles, is also an exact alias of Antigua.
     assert reassigned == {("ANT", "americas", "country/ATG")}
+
+
+def test_optional_phrases_match_the_country_names(geo: Resolver) -> None:
+    config = BuildConfig()
+    shipped = json.loads(config.output.read_text(encoding="utf-8"))
+    assert build(store=geo.store_for("geo"), config=config) == shipped, (
+        "rerun scripts/data_maintenance/build_optional_phrases.py"
+    )

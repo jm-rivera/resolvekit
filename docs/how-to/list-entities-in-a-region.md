@@ -136,6 +136,35 @@ Former countries appear in the region where UN statistics placed them.
     Europe, following the UN's World Population Prospects 2024. The edge has no
     validity dates.
 
+## Know how territories are placed
+
+A territory is within its sovereign's country and within its own geographic
+region. It does not inherit the sovereign's regions, unions or statistical
+groups.
+
+```python
+"PYF" in r.within("France", entity_type="geo.country", to="iso3")      # True
+"PYF" in r.within("Polynesia", entity_type="geo.country", to="iso3")   # True
+"PYF" in r.within("EU", entity_type="geo.country", to="iso3")          # False
+
+len(r.within("EU", entity_type="geo.country"))   # 27
+```
+
+`parent_ids` and `country` in a resolution context follow the same rule, so
+"French Polynesia" does not match when `parent_ids` holds only the EU.
+
+Guadeloupe, Martinique, French Guiana, Réunion, Mayotte and Saint Martin are
+part of the EU but are not member states, so they are not among the 27. With
+admin or city packs loaded, the places inside them are within the EU.
+
+Containment links to the EU have no dates. `within("EU", as_of=date(2018, 1, 1))`
+still returns today's 27 members. Use `members_of()` for membership on a past date:
+
+```python
+len(r.within("EU", entity_type="geo.country", as_of=date(2018, 1, 1)))   # 27
+len(r.members_of("EU", as_of=date(2018, 1, 1)))                          # 28
+```
+
 ## Use within() at module level
 
 `within()` is a `Resolver` method — there is no module-level `rk.within()`.

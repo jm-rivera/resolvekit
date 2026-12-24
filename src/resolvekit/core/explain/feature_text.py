@@ -30,6 +30,9 @@ def describe_features(features: dict[str, Any]) -> list[str]:
     if features.get("exact_name_hit"):
         results.append("matched canonical name exactly")
 
+    if features.get("optional_phrase_hit"):
+        results.append('matched country name after a phrase such as "republic of"')
+
     fuzzy_sim = features.get("fuzzy_edit_sim")
     if isinstance(fuzzy_sim, int | float):
         if fuzzy_sim >= 0.85:

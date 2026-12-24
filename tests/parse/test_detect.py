@@ -180,6 +180,36 @@ def test_arbitration_equal_conf_geo_priority_wins() -> None:
     assert result[0].pack_id == "geo", "geo must win tie-break by domain priority"
 
 
+def test_arbitration_stored_name_beats_a_more_confident_correction() -> None:
+    corrected = _make_linked(
+        start=0,
+        end=5,
+        pack_id="geo",
+        status=ResolutionStatus.RESOLVED,
+        confidence=0.95,
+        entity_id="country/KEN",
+    )._replace(is_spelling_correction=True)
+    stored = _make_linked(
+        start=0,
+        end=9,
+        pack_id="org",
+        status=ResolutionStatus.RESOLVED,
+        confidence=0.75,
+        entity_id="org/KEN",
+    )
+    assert arbitrate_cross_pack([corrected, stored]) == [stored]
+    assert arbitrate_cross_pack([stored, corrected]) == [stored]
+
+    # "Russie" in "Federation de Russie" is only part of the corrected name.
+    part = stored._replace(start=2, end=5)
+    assert arbitrate_cross_pack([corrected, part]) == [corrected]
+
+    # A correction that loses one overlap displaces no other stored name.
+    first = stored._replace(start=0, end=2)
+    better = stored._replace(start=3, end=5, confidence=0.99)
+    assert arbitrate_cross_pack([corrected, first, better]) == [first, better]
+
+
 def test_arbitration_nil_vs_resolved_resolved_wins() -> None:
     """A RESOLVED span beats a NIL (NO_MATCH) span regardless of confidence."""
     nil_span = _make_linked(

@@ -27,8 +27,9 @@ from typing import Any, NamedTuple, cast
 
 from resolvekit.core.parse._store_cache import StoreCache, drop_entries, entries_for
 from resolvekit.core.parse.offsets import normalize_aligned
+from resolvekit.core.parse.spelling import load_exclusions
 from resolvekit.core.store.interface import EntityStore
-from resolvekit.core.util.normalization import NormalizationProfile
+from resolvekit.core.util.normalization import NormalizationProfile, fold_to_ascii
 
 # The shared case-sensitive alias channel applies to short codes and acronyms.
 _SHORT_ALPHA_MAX_LEN = 3
@@ -66,6 +67,8 @@ class _RawHit(NamedTuple):
             is a code-shaped alias — a single-case ASCII ``alias`` ("AND",
             "per") whose length is ≤ ``_SHORT_ALPHA_MAX_LEN``.  Used by
             ``link_span`` to gate the case-sensitive code channel.
+        stored_names: The normalized names that the surface spells without
+            their accents. Empty when the surface is a stored name itself.
     """
 
     start: int
@@ -76,6 +79,12 @@ class _RawHit(NamedTuple):
     code_shaped: bool = False
     # Only mixed-case patterns need extra ownership information when scoped.
     noncode_owners: frozenset[str] | None = None
+    stored_names: tuple[str, ...] = ()
+
+    @property
+    def folded(self) -> bool:
+        """Whether the surface is a stored name typed without its accents."""
+        return bool(self.stored_names)
 
 
 # ---------------------------------------------------------------------------
@@ -213,6 +222,13 @@ class _OwnerTable:
         self._row_ids = grouped
         self._row_patterns = array("I")
 
+    def append_union(self, patterns: list[int]) -> None:
+        """Add a pattern that has all the rows of *patterns*. Call after ``group``."""
+        for pattern in patterns:
+            first, last = self._pattern_starts[pattern : pattern + 2]
+            self._row_ids += self._row_ids[first:last]
+        self._pattern_starts.append(len(self._row_ids))
+
     def __len__(self) -> int:
         return len(self._pattern_starts) - 1
 
@@ -223,6 +239,17 @@ class _OwnerTable:
             self._ids[starts[i] : starts[i + 1]].decode()
             for i in self._row_ids[first:last]
         ]
+
+
+def unaccented_spelling(name: str) -> str | None:
+    """Return the normalized *name* as typed without its accents.
+
+    None when the name has no accents, cannot be written in ASCII, or is so short
+    that its unaccented form would read as a code.
+    """
+    if len(name) <= _SHORT_ALPHA_MAX_LEN or name.isascii():
+        return None
+    return fold_to_ascii(name)
 
 
 class PackAutomaton:
@@ -301,11 +328,28 @@ class PackAutomaton:
             else:
                 self._code_shaped.add(index)
 
+        # Text often drops the accents of a name. A spelling that is itself a
+        # stored name keeps its own owners, and an ordinary word is left alone.
+        ordinary = load_exclusions().unaccented
+        accented: dict[str, list[str]] = {}
+        for name in pattern_index:
+            spelling = unaccented_spelling(name)
+            if (
+                spelling is not None
+                and spelling not in pattern_index
+                and spelling not in ordinary
+            ):
+                accented.setdefault(spelling, []).append(name)
+        self._first_folded = len(pattern_index)
+        self._accented = [tuple(names) for names in accented.values()]
+        for names in self._accented:
+            self._owners.append_union([pattern_index[name] for name in names])
+
         if not pattern_index:
             return
-        patterns = list(pattern_index)
+        patterns = [*pattern_index, *accented]
         # The matcher's own build is the peak of memory use, so free this first.
-        del pattern_index
+        del pattern_index, accented
 
         self._ac = ac_mod.AhoCorasick(
             patterns,
@@ -314,7 +358,7 @@ class PackAutomaton:
 
     @property
     def pattern_count(self) -> int:
-        """Number of unique normalized surface patterns in this automaton."""
+        """Number of unique surface patterns, unaccented spellings included."""
         return len(self._owners)
 
     def find(self, raw: str, *, overlapping: bool = False) -> list[_RawHit]:
@@ -373,6 +417,11 @@ class PackAutomaton:
                     pack_id=self._pack_id,
                     code_shaped=pat_idx in self._code_shaped,
                     noncode_owners=self._mixed.get(pat_idx),
+                    stored_names=(
+                        self._accented[pat_idx - self._first_folded]
+                        if pat_idx >= self._first_folded
+                        else ()
+                    ),
                 )
             )
 
@@ -389,12 +438,15 @@ def leftmost_longest(hits: list[_RawHit]) -> list[_RawHit]:
     return selected
 
 
-def select_in_scope(eligible: list[_RawHit], excluded: list[_RawHit]) -> list[_RawHit]:
-    """Select mentions of the requested types, given the hits of other types.
+def hide_nested(eligible: list[_RawHit], excluded: list[_RawHit]) -> list[_RawHit]:
+    """Drop mentions of the requested types that are part of another name.
 
     "Ireland" inside "Northern Ireland" is part of another name, so it is left
     out. A longer name that lists several eligible names, such as "Australia
     and New Zealand", keeps them. Both lists are ordered by start offset.
+
+    An unaccented spelling of the wrong type is never linked, so it cannot hide
+    a stored name. It still hides the unaccented spellings inside it.
     """
     starts = [hit.start for hit in eligible]
     hidden: set[tuple[int, int]] = set()
@@ -403,18 +455,20 @@ def select_in_scope(eligible: list[_RawHit], excluded: list[_RawHit]) -> list[_R
         last = bisect_left(starts, outer.end)
         inner = [hit for hit in eligible[first:last] if hit.end <= outer.end]
         # "and" is also the code of Andorra, so codes do not count as names.
-        listed = leftmost_longest([hit for hit in inner if not hit.code_shaped])
-        if len(listed) < 2:
-            hidden.update((hit.start, hit.end) for hit in inner)
-    return leftmost_longest(
-        [hit for hit in eligible if (hit.start, hit.end) not in hidden]
-    )
+        names = [hit for hit in inner if not hit.code_shaped]
+        stored = [hit for hit in names if not hit.folded]
+        if max(len(leftmost_longest(names)), len(leftmost_longest(stored))) < 2:
+            hidden.update(
+                (hit.start, hit.end) for hit in inner if hit.folded or not outer.folded
+            )
+    return [hit for hit in eligible if (hit.start, hit.end) not in hidden]
 
 
 __all__ = [
     "PackAutomaton",
     "_RawHit",
     "build_or_get_automaton",
+    "hide_nested",
     "invalidate",
-    "select_in_scope",
+    "unaccented_spelling",
 ]

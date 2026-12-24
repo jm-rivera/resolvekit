@@ -30,6 +30,7 @@ class GeoFeaturesV1(BaseModel):
     # Query features
     query_len: int = Field(default=0)
     query_has_digits: bool = Field(default=False)
+    # Capitals that may be an acronym: unset for dotted forms and place names.
     query_is_upper: bool = Field(default=False)
 
     # Constraint features
@@ -41,6 +42,9 @@ class GeoFeaturesV1(BaseModel):
     # Candidate features
     hierarchy_rank: float | None = Field(default=None)
     candidate_prominence: float | None = Field(default=None)
+
+    # Last, so that candidate summaries keep showing the same key features
+    optional_phrase_hit: bool = Field(default=False)
 
     @property
     def schema_version(self) -> str:

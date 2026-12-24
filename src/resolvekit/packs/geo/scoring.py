@@ -33,6 +33,10 @@ FUZZY_SYMSPELL_QUALITY_ANCHOR = 0.75
 FTS_BASE = 0.4
 FTS_BONUS = 0.4
 FALLBACK_SCORE = 0.3
+# A country's exact name behind a phrase such as "republic of". Below
+# EXACT_NAME_SCORE, and high enough that every present-day country clears the
+# 0.7 threshold after calibration and the prominence adjustment.
+OPTIONAL_PHRASE_SCORE = 0.82
 CONSTRAINT_FAIL_PENALTY = 0.05
 HIERARCHY_TIEBREAK_FACTOR = 0.009  # must be < min inter-tier gap (0.01)
 # Raised from 0.05 to let a dominant city/admin2 (prominence≈1.0) separate from
@@ -42,24 +46,28 @@ HIERARCHY_TIEBREAK_FACTOR = 0.009  # must be < min inter-tier gap (0.01)
 # still produce zero net gap and stay AMBIGUOUS.
 PROMINENCE_TIEBREAK_FACTOR = 0.12
 
-# Acronym inputs (4-10 all-uppercase chars) route to geo so that group entities
-# like NATO/ASEAN/OPEC can resolve via the geo pack.  The routing boost is
-# intentional, but it must not allow geo admin/city or region candidates to win
-# on the same inputs (e.g. "NASA" → geo admin4 "Nasa", "EMEA" → admin4 "Emea",
-# "FIFA" fuzzy → geo.region IFAD are all misroutings).
+# Text of 4 to 10 characters in capitals may be an acronym. Routing sends it to
+# geo so that groups such as NATO, ASEAN and OPEC can resolve, but a place that
+# only resembles it must not win ("NASA" -> geo.admin4 "Nasa", "FIFA" -> fuzzy
+# geo.region IFAD). Regions on an inexact match, and cities and admin areas on
+# any match except a code, are clamped to FALLBACK_SCORE, below the confidence
+# threshold.
 #
-# Group-class hierarchy ranks (org=0.80, continental_union=0.90, country=0.85,
-# continent=1.0) are all >= 0.80.  Region (0.75) and below (admin1-5, city)
-# are suppressed on bare uppercase-acronym inputs by clamping to FALLBACK_SCORE,
-# keeping them below the 0.7 confidence threshold.
-#
-# The block applies to fuzzy AND exact-name tiers — exact-name hits on e.g.
-# geo.admin4 "Nasa" or geo.city "Swift" are equally spurious.  Exact-code
-# matches are always exempt (those are unambiguous ISO-code hits).
+# Text that is the name of a city, admin1 or admin2 is read as that name instead:
+# the extractor leaves ``query_is_upper`` unset for it (see ``names_place``).
 ACRONYM_GROUP_MIN_RANK = 0.80  # rank >= this is a group/union/country/continent
 ACRONYM_REGION_RANK = 0.75  # rank in [0.75, 0.80) is a region/world_region
 ACRONYM_QUERY_MIN_LEN = 4
 ACRONYM_QUERY_MAX_LEN = 10
+
+
+def is_acronym_shaped(text: str) -> bool:
+    """Whether *text* is 4 to 10 characters in capitals, with no full stop."""
+    return (
+        ACRONYM_QUERY_MIN_LEN <= len(text) <= ACRONYM_QUERY_MAX_LEN
+        and text.isupper()
+        and "." not in text
+    )
 
 
 class GeoScorer(PackScorer):
@@ -82,9 +90,9 @@ class GeoScorer(PackScorer):
             score = EXACT_CODE_SCORE
         elif features.exact_name_hit:
             score = EXACT_NAME_SCORE
-            # Block non-group geo entities on bare uppercase-acronym inputs even
-            # when matched by name (e.g. "NASA" → exact_name geo.admin4 "Nasa",
-            # "SWIFT" → exact_name geo.city "Swift").  Exact-code is exempt.
+            # An acronym that is also the name of a small place is still an
+            # acronym ("NASA" → exact_name geo.admin4 "Nasa").  Exact-code is
+            # exempt.
             if self._is_acronym_admin_mismatch(features):
                 score = FALLBACK_SCORE
         # Tier 2: Fuzzy matches (with query-length penalty)
@@ -119,6 +127,9 @@ class GeoScorer(PackScorer):
             # Fallback
             score = FALLBACK_SCORE
 
+        if features.optional_phrase_hit:
+            score = max(score, OPTIONAL_PHRASE_SCORE)
+
         # Hierarchy tie-breaking: prefer more prominent entity types
         if features.hierarchy_rank is not None:
             score += features.hierarchy_rank * HIERARCHY_TIEBREAK_FACTOR
@@ -129,14 +140,15 @@ class GeoScorer(PackScorer):
         return score
 
     def _is_acronym_admin_mismatch(self, features: GeoFeaturesV1) -> bool:
-        """True when an all-uppercase acronym query matched a non-group geo entity.
+        """True when an acronym query matched a geo entity below group rank.
 
         Group entities (continent=1.0, continental_union=0.9, country=0.85,
         organization=0.80) always pass.  City (0.70) and admin1-5 (0.65-0.25)
-        are always suppressed (e.g. "NASA" -> exact_name geo.admin4 "Nasa",
-        "SWIFT" -> geo.city "Swift").  Region/world_region (0.75) is allowed on
-        an exact name/code hit (a world-region acronym like MENA is a real
-        target) but suppressed on a fuzzy match ("FIFA" -> fuzzy geo.region IFAD).
+        never do ("NASA" -> exact_name geo.admin4 "Nasa").  Region/world_region
+        (0.75) is allowed on an exact name/code hit (a world-region acronym like
+        MENA is a real target) but suppressed on a fuzzy match ("FIFA" -> fuzzy
+        geo.region IFAD).  ``query_is_upper`` is unset when the query is the name
+        of a place ("DENVER"), so every candidate passes.
         """
         if not features.query_is_upper:
             return False
@@ -146,7 +158,7 @@ class GeoScorer(PackScorer):
         if rank is None or rank >= ACRONYM_GROUP_MIN_RANK:
             return False
         if rank < ACRONYM_REGION_RANK:
-            return True  # city/admin tier: always spurious on an acronym
+            return True
         # region tier: legitimate only when matched exactly, not fuzzily.
         return not (features.exact_name_hit or features.exact_code_hit)
 
