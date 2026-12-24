@@ -298,6 +298,9 @@ class SQLiteEntityStore(EntityStore):
         self._cached_code_owners_any = functools.lru_cache(maxsize=_READ_CACHE_SIZE)(
             self._read_code_owners_any
         )
+        self._cached_relations = functools.lru_cache(maxsize=_READ_CACHE_SIZE)(
+            self._read_relations
+        )
 
         # Where the rows came from: see mark_shipped().
         self._shipped = False
@@ -1080,6 +1083,13 @@ class SQLiteEntityStore(EntityStore):
     def get_relations(
         self, entity_id: str, relation_type: str | None = None
     ) -> list[str]:
+        cached = self._caches_value(entity_id)
+        read = self._cached_relations if cached else self._read_relations
+        return list(read(entity_id, relation_type))
+
+    def _read_relations(
+        self, entity_id: str, relation_type: str | None
+    ) -> tuple[str, ...]:
         with self._connection() as conn:
             if relation_type:
                 rows = conn.execute(
@@ -1093,7 +1103,7 @@ class SQLiteEntityStore(EntityStore):
                     " ORDER BY target_id",
                     (entity_id,),
                 ).fetchall()
-            return [r["target_id"] for r in rows]
+            return tuple(r["target_id"] for r in rows)
 
     def get_relations_as_of(
         self, entity_id: str, relation_type: str, as_of: date

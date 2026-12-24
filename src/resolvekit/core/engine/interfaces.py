@@ -15,6 +15,7 @@ from typing import (
     TYPE_CHECKING,
     Literal,
     Protocol,
+    Self,
     TypeVar,
     runtime_checkable,
 )
@@ -37,6 +38,7 @@ from resolvekit.core.model import (
 from resolvekit.core.store import EntityStore
 
 if TYPE_CHECKING:
+    from resolvekit.core.engine.loaded_groups import LoadedGroups
     from resolvekit.core.engine.suggest_rank import SuggestCandidate
 
 
@@ -493,6 +495,19 @@ class Constraint(ABC):
         Returns:
             Filtered/updated candidates
         """
+        ...
+
+
+class GroupConstraint(Constraint):
+    """A constraint that reads country groups.
+
+    A pack can serve several resolvers, so its constraints hold no groups. Each
+    runner asks for a copy that reads its own.
+    """
+
+    @abstractmethod
+    def with_groups(self, groups: LoadedGroups) -> Self:
+        """Return a copy of this constraint that reads *groups*."""
         ...
 
 

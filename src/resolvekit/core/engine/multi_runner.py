@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Collection, Iterable, Iterator
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from datetime import date
 from functools import cached_property
 from itertools import islice, zip_longest
@@ -17,6 +17,7 @@ from resolvekit.core.engine.interfaces import (
     DecisionPolicy,
     PipelineResult,
 )
+from resolvekit.core.engine.loaded_groups import LoadedGroups
 from resolvekit.core.engine.name_lookup import has_user_alias_hit, holds_exact_name
 from resolvekit.core.engine.router import AutoRouter, Router, RoutingDecision
 from resolvekit.core.engine.runner import PipelineRunner
@@ -147,6 +148,7 @@ class MultiPackRunner:
         pack_code_normalizers: dict[str, Normalizer] | None = None,
         *,
         use_prepared_normalization: bool = False,
+        group_publishers: Mapping[str, str] | None = None,
     ) -> None:
         """Initialize MultiPackRunner.
 
@@ -160,6 +162,8 @@ class MultiPackRunner:
             pack_code_normalizers: Per-pack code normalizers (``merge_normalizer`` from
                 each pack) used by ``normalize_code_value`` to match the builder's
                 normalization at query time.
+            group_publishers: Name to give as the publisher of the groups in each
+                pack's user data. None gives the pack IDs.
 
         Raises:
             ValueError: If a pack has no corresponding store configured
@@ -173,6 +177,8 @@ class MultiPackRunner:
         self._use_prepared_normalization = use_prepared_normalization
         self._pack_code_normalizers: dict[str, Normalizer] = pack_code_normalizers or {}
         self._confidence_bands: dict[str, ConfidenceBand] = {}
+
+        self.groups = LoadedGroups(stores, publishers=group_publishers)
 
         # Pre-build runners for each pack
         self._runners: dict[str, PipelineRunner] = {}
@@ -213,6 +219,7 @@ class MultiPackRunner:
                 type_prefixes=type_prefixes,
                 country_relation_prefixes=country_relation_prefixes,
                 country_scoped_type_prefixes=country_scoped_type_prefixes,
+                groups=self.groups,
             )
             scorer = pack.scorer
             if scorer is not None and scorer.confidence_band is not None:

@@ -8,12 +8,14 @@ from resolvekit.core.engine.interfaces import (
     DecisionPolicy,
     DecisionThresholds,
     FeatureExtractor,
+    GroupConstraint,
     PipelineResult,
     ResolverBackend,
     Scorer,
     ScoringModel,
     SourcePhase,
 )
+from resolvekit.core.engine.loaded_groups import LoadedGroups
 from resolvekit.core.engine.multi_runner import MultiPackRunner
 from resolvekit.core.engine.router import (
     AutoRouter,
@@ -34,7 +36,9 @@ __all__ = [
     "DecisionThresholds",
     "ExplicitRouter",
     "FeatureExtractor",
+    "GroupConstraint",
     "HybridRouter",
+    "LoadedGroups",
     "MultiPackRunner",
     "PipelineResult",
     "PipelineRunner",

@@ -165,7 +165,7 @@ See [how to clean a DataFrame column](../how-to/clean-a-dataframe-column.md) for
 | `to` | Pivot each resolved entity. Omit to use the active resolver's `default_to`. Pass `None` to always return a [`BulkResult`](#bulkresult). When set to a code system name, returns the native input shape (e.g. `pd.Series`) of pivot values; unresolved rows become `None`. A list such as `["iso3", "name"]` is a fallback chain: each row gets the first value its entity has, in the same shape. |
 | `on_missing` | Miss policy override for the configured output chain. Omit to inherit the resolver's `on_missing` policy. `"auto"` = null per row with `UserWarning` for bulk; `"raise"` = raises [`OutputMissingError`](#outputmissingerror) on the first resolved-but-missing entity; `"null"` = returns `None` per row silently. Applies to the configured output chain and to `to=`. |
 | `domain` | Domain filter, broadcast to every row. |
-| `context` | Resolution hints as a [`ResolutionContext`](#resolutioncontext) or a plain `dict`, broadcast to every row. Dict values may be a `pd.Series` or `pl.Series` for per-row context. Dict shorthand keys: `country`, `entity_types`, `parent_ids`, `languages`, `attributes`, `as_of`. Unknown keys raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
+| `context` | Resolution hints as a [`ResolutionContext`](#resolutioncontext) or a plain `dict`, broadcast to every row. Dict values may be a `pd.Series` or `pl.Series` for per-row context. When `as_of` is such a column, a row before the first date of a group in `parent_ids` gives no match, with one `UserWarning` for the column. One `as_of` for the call raises [`GroupCoverageError`](#groupcoverageerror). Dict shorthand keys: `country`, `entity_types`, `parent_ids`, `languages`, `attributes`, `as_of`. Unknown keys raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
 | `output` | Shape of the returned object when `to=None`: `"series"` (default) — series of values; `"record"` — series of structs; `"frame"` — DataFrame. Ignored when `to` is set. |
 | `from_system` | Treat every value as a code in this system. |
 | `not_found` | What fills unresolved rows in the output. `"null"` (default) → `None`; `"raise"` → raises; any other string → used as a literal sentinel value. |
@@ -329,7 +329,7 @@ Return one group, such as the EU or the UN's "Africa".
 |---|---|
 | `name` | A name, abbreviation or entity ID, in any case. Spelling is not corrected. |
 | `source` | A publisher (`"OECD"`), a published list (`"World Bank income groups"`) or a list ID. |
-| `as_of` | The date to read the members on, as a `date` or an ISO string. Default: today. A group with fixed members ignores it with a `UserWarning`. |
+| `as_of` | The date to read the members on, as a `date` or an ISO string. Default: today. A year raises `ValueError`. A group with fixed members ignores it with a `UserWarning`. |
 
 **Returns** a [`Group`](#group-class).
 
@@ -338,7 +338,7 @@ Return one group, such as the EU or the UN's "Africa".
 ```python
 rk.group("EU").countries(to="iso3")           # ['AUT', 'BEL', 'BGR', ...]
 rk.group("Africa", source="OECD")
-# <Group Africa | OECD DAC regions, Code list version 1.7 | 56 countries and territories, 8 other lines | 4 other definitions, see groups("Africa")>
+# <Group Africa | OECD DAC regions, Code list version 1.7 | 56 countries and territories, 8 other lines | 8 other definitions, see groups("Africa")>
 ```
 
 See [Work with country groups](../how-to/resolve-group-membership.md).
@@ -394,8 +394,8 @@ Return the name of the group that holds each value, in one published list.
 | Name | Meaning |
 |---|---|
 | `values` | One value, or a column in any shape that [`bulk`](#bulk) takes. Read as in [`Group.contains`](#group-class). |
-| `source` | A list that places each country in one group at most, such as `"World Bank income groups"`. |
-| `as_of` | One date, or a column with one date for each value, matched by position. Takes dates, datetimes and ISO strings. Default: today. |
+| `source` | A list that has each country in one group at most, such as `"World Bank income groups"`. A list with one group, such as `"EU Member states"`, tells who was a member. |
+| `as_of` | One date, or a column with one date for each value, matched by position. Takes dates, datetimes and ISO strings. Default: today. World Bank income groups are the ones in force on the date, see [data years](../how-to/resolve-group-membership.md#world-bank-income-groups-by-data-year). |
 | `from_system` | Code system of the values. Needed for codes that are numbers. |
 
 **Returns** a name or `None` for one value. A column gives the same shape, with the index and name kept.
@@ -406,7 +406,8 @@ One `UserWarning` counts the rows that have no group because of their value or t
 
 - [`UnknownGroupSourceError`](#unknowngroupsourceerror) when nothing has the name in `source`.
 - [`GroupCoverageError`](#groupcoverageerror) when one date is given and the list starts later. In a column, such rows are `None`, with a warning.
-- `ValueError` when `source` has several lists or one that can place a country twice, when a value is a number without `from_system`, or when `as_of` is a year, no date, or a column of another length.
+- `ValueError` when `source` has several lists or one that has a country in two groups, when a value is a number without `from_system`, or when `as_of` is a year, no date, or a column of another length.
+- `TypeError` when `as_of` holds something that is no date, such as a pandas `Period`. A missing date is `None`, NaN, NaT or `pandas.NA`, and its row is `None`, with a warning.
 - [`UnknownCodeSystemError`](#unknowncodesystemerror) when nothing loaded has `from_system`.
 
 ```python
@@ -414,6 +415,8 @@ rk.group_of(["Kenya", "France"], source="World Bank income groups")
 # ['Lower middle income', 'High income']
 rk.group_of("Kenya", source="World Bank income groups", as_of="2010-12-31")
 # 'Low income'
+rk.group_of(["France", "United Kingdom"], source="EU Member states", as_of=["2018-01-01", "2024-01-01"])
+# ['European Union', None]
 ```
 
 See [Label a table with the group of each country](../how-to/resolve-group-membership.md#label-a-table-with-the-group-of-each-country).
@@ -1013,7 +1016,7 @@ One group on one date, from [`group()`](#group) or [`groups()`](#groups).
 | `.code` | `str \| None` | The publisher's code for the group. |
 | `.as_of` | `date \| None` | The date asked for. |
 | `.url`, `.licence` | `str \| None` | Where the list is published, and its licence. |
-| `.citation` | `str` | A sentence with the publisher, list, edition, size and address. |
+| `.citation` | `str` | The publisher, list, edition, size and address. A second sentence counts the members that your own data adds. |
 
 **`countries(*, to=None)`** returns the countries and territories as entity IDs, or as the code or name in `to=`. A country without the code is left out with a `UserWarning`.
 
@@ -1023,11 +1026,13 @@ One group on one date, from [`group()`](#group) or [`groups()`](#groups).
 
 **`contains(values, *, from_system=None)`** returns whether each value is a member. One value gives a `bool`. A column, in any shape that [`bulk`](#bulk) takes, gives the same shape, with the index and name kept and booleans inside. A missing value is `False`.
 
-A value is read as an entity ID, then as the publisher's own name or code, then as [`bulk`](#bulk) reads it. When a country and another kind of place share a name, the country is used. With `from_system=`, values are read only as codes of that system. A number without it raises `ValueError`.
+A value is read as an entity ID, then as the publisher's own name or code, then as a name that `members(to="name")` returns for a group of the list, then as [`bulk`](#bulk) reads it. A value that is still unknown is tried in the code system of the list, so the OECD's groups recognize the OECD's codes. When a country and another kind of place share a name, the country is used. With `from_system=`, values are read only as codes of that system. A number without it raises `ValueError`.
 
 One `UserWarning` counts the rows that are `False` for a reason other than being in another country: the value was not recognized, could mean several places, is something other than a country, or is a line for no single country. For such a line, the warning gives the call that opens another definition of the same region that counts it.
 
 A code system that nothing loaded has raises [`UnknownCodeSystemError`](#unknowncodesystemerror).
+
+All rows are compared with the members on the date of the group. For a date in each row, use [`group_of`](#group-of) with a list that has one group.
 
 ### `GroupList` { #grouplist }
 

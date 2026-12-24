@@ -603,7 +603,7 @@ Walk the containment graph and return entities geographically contained in `cont
 
 **Parameters**
 
-- **`container`** (`str | EntityRecord | Group`) — The region or group to walk. A string is matched by exact entity ID, then by exact name or alias — deterministic, never fuzzy. When a name matches both a geographic hierarchy node and a same-named statistical aggregate, `within()` prefers the geographic node. A published group, given by its ID, by the record that stands for it or as a [`Group`](api.md#group), contains its members, the entities with a `contained_in` link to it, and the places inside both. The name of a region that publishers define, such as "Africa", means its geography.
+- **`container`** (`str | EntityRecord | Group`) — The region or group to walk. A string is matched by exact entity ID, then by exact name or alias — deterministic, never fuzzy. When a name matches both a geographic hierarchy node and a same-named statistical aggregate, `within()` prefers the geographic node. A group, published or from your own data, contains its members, the entities with a `contained_in` link to it, and the places inside both. Give its ID, its name or a [`Group`](api.md#group). The name of a region that publishers define, such as "Africa", means its geography. An area that a `contained_in` link puts a group in does not contain the group's members: add a link for each country instead.
 - **`entity_type`** (`str | list[str] | None`, default: `None`) — Filter the **output** to this entity type only. Intermediate nodes are still traversed regardless of their type. Pass `"geo.country"` to collect countries, `"geo.subregion"` for UN M.49 sub-regions. `None` returns all descendant types.
 - **`recursive`** (`bool`, default: `True`) — When `True`, traverses the full containment subtree. When `False`, returns only direct children.
 - **`max_depth`** (`int | None`, default: `None`) — Cap traversal depth. `None` means no limit.
@@ -616,6 +616,7 @@ Walk the containment graph and return entities geographically contained in `cont
 
 - **`EntityNotFoundError`** — `container` matches no entity.
 - **`AmbiguousResolutionError`** — `container` matches more than one entity by exact name.
+- **`AmbiguousGroupError`** — `container` is a name that several groups have, and no entity.
 - **`GroupCoverageError`** — `container` is a group whose published list does not go back to `as_of`.
 - **`UnknownCodeSystemError`** — `to=` names an unknown or non-scalar system.
 - **`RuntimeError`** — When the resolver has been closed.
@@ -637,11 +638,11 @@ r = Resolver.auto()  # or Resolver.lite() for country-level geo only
 
 # Countries in a sub-region, as ISO 3166-1 alpha-3 codes:
 r.within("Eastern Africa", entity_type="geo.country", to="iso3")
-# ['BDI', 'COM', 'DJI', 'ERI', 'ETH', 'KEN', 'MDG', 'MOZ', 'MUS',
-#  'MWI', 'MYT', 'RWA', 'SOM', 'SSD', 'SYC', 'TZA', 'UGA', 'ZMB', 'ZWE']
+# ['ATF', 'BDI', 'COM', 'DJI', 'ERI', 'ETH', 'IOT', 'KEN', 'MDG', 'MOZ', 'MUS',
+#  'MWI', 'MYT', 'REU', 'RWA', 'SOM', 'SSD', 'SYC', 'TZA', 'UGA', 'ZMB', 'ZWE']
 
 # Every country on a continent:
-len(r.within("Africa", entity_type="geo.country", to="iso3"))   # 57
+len(r.within("Africa", entity_type="geo.country", to="iso3"))   # 60
 
 # Get the sub-region node itself — within() returns descendants, not the node:
 e = r.entity("Western Europe")   # EntityRecord, entity_id 'm49/155', type 'geo.subregion'

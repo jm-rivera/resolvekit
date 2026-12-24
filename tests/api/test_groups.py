@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import gc
 import shutil
 import sqlite3
 import warnings
+import weakref
 from collections.abc import Iterator
 from contextlib import closing
 from datetime import date
@@ -27,7 +29,11 @@ from resolvekit import (
     UnknownCodeSystemError,
     UnknownGroupSourceError,
 )
+from resolvekit.core.engine import HybridRouter, MultiPackRunner
 from resolvekit.core.module_registry import get_module_path
+from resolvekit.core.store import EntityStore
+from resolvekit.packs.geo import GeoPack
+from tests.conftest import MockEntityStore
 
 GEO = ["geo.countries", "geo.regions", "geo.continental_unions"]
 G7 = ["CAN", "DEU", "FRA", "GBR", "ITA", "JPN", "USA"]
@@ -113,7 +119,7 @@ def test_history_has_every_period_whatever_the_date(geo):
     income = geo.group("High income", source="World Bank").history()
     aruba = [(start, end) for member, start, end in income if member == "country/ABW"]
     assert aruba == [(None, date(1992, 7, 1)), (date(1995, 7, 1), None)]
-    assert sorted(set(income)) == income
+    assert len(set(income)) == len(income)
     first_days = [start or date.min for _, start, _ in income]
     assert first_days == sorted(first_days)
 
@@ -299,8 +305,9 @@ def test_module_functions_outlive_the_default_resolver():
 @pytest.mark.parametrize(
     ("name", "replacement"),
     [
-        ("members_of", "group("),
-        ("is_member", "contains("),
+        # The European Union is a member of the G20 and has no ISO code.
+        ("members_of", 'group("G20").countries(to="iso3")'),
+        ("is_member", 'group("G20").contains("France")'),
         ("known_groups", "groups()"),
     ],
 )
@@ -308,6 +315,7 @@ def test_removed_methods_name_their_replacement(geo, name, replacement):
     with pytest.raises(AttributeError) as caught:
         getattr(geo, name)
     assert replacement in str(caught.value)
+    assert eval(replacement, {"group": geo.group, "groups": geo.groups})
     assert not hasattr(geo, name)
     assert not hasattr(geo, "never_a_method")
 
@@ -379,8 +387,6 @@ def test_links_in_your_own_data_make_a_group(tmp_path):
             ("teams/blue", date(2010, 1, 1), None),
         ]
         assert [e.entity_id for e in resolver.within(old)] == old.members()
-        # The ID of your own group is a container for contained_in links alone.
-        assert resolver.within("teams/alliance") == []
 
         assert group in resolver.groups()
         assert [g.id for g in resolver.groups(member="Blue Team")] == ["teams/alliance"]
@@ -389,6 +395,161 @@ def test_links_in_your_own_data_make_a_group(tmp_path):
         with pytest.raises(GroupNotFoundError):
             resolver.group("Red Team")
         assert resolver.group("EU").countries() == rk.group("EU").countries()
+
+
+CANADA_IN_ALLIANCE = ("country/CAN", "teams/alliance", "2010-01-01", None)
+
+
+@pytest.mark.filterwarnings("error::UserWarning")
+@pytest.mark.parametrize(
+    ("links", "containers", "inside", "outside"),
+    [
+        pytest.param(
+            [CANADA_IN_ALLIANCE],
+            ["teams/alliance", "Northern Alliance"],
+            "Canada",
+            "France",
+            id="own group",
+        ),
+        pytest.param(
+            [("country/CAN", "clubs/unnamed", None, None)],
+            ["clubs/unnamed"],
+            "Canada",
+            "France",
+            id="own group without a record",
+        ),
+        pytest.param(
+            [("country/CAN", "groups/AU", None, None)],
+            ["groups/AU", "African Union", "Union africaine"],
+            "Canada",
+            "Germany",
+            id="published group",
+        ),
+        pytest.param(
+            [("country/CAN", "country/FRA", None, None)],
+            ["country/FRA"],
+            "French Polynesia",
+            "Germany",
+            id="place that is also a group",
+        ),
+    ],
+)
+def test_group_within_and_parent_ids_agree(
+    tmp_path, links, containers, inside, outside
+):
+    """The links sit in a pack that is not the one of the countries."""
+    with _open(_pack(tmp_path, links)) as resolver:
+        for container in containers:
+            members = resolver.group(container).members()
+            assert "country/CAN" in members
+            within = {record.entity_id for record in resolver.within(container)}
+            assert within.issuperset(members)
+            scope = {"parent_ids": [container]}
+            for name, found in (("Canada", True), (inside, True), (outside, False)):
+                result = resolver.resolve(name, context=scope)
+                assert (result.entity_id is not None) is found
+                assert resolver.resolve(name).entity_id in within or not found
+
+
+def test_your_own_group_contains_its_members_on_the_date(tmp_path):
+    with _open(_pack(tmp_path, [CANADA_IN_ALLIANCE])) as resolver:
+        for day, members in (("2009-12-31", []), ("2010-01-01", ["country/CAN"])):
+            within = resolver.within("teams/alliance", as_of=day)
+            assert [record.entity_id for record in within] == members
+            result = resolver.resolve(
+                "Canada", context={"parent_ids": ["teams/alliance"], "as_of": day}
+            )
+            assert [result.entity_id] == (members or [None])
+
+
+def test_an_area_does_not_contain_the_members_of_a_group_in_it(tmp_path):
+    path = _pack(tmp_path, [CANADA_IN_ALLIANCE])
+    with closing(sqlite3.connect(path / "entities.sqlite")) as db, db:
+        db.executemany(
+            "INSERT INTO relations (entity_id, relation_type, target_id)"
+            " VALUES (?, 'contained_in', 'teams/red')",
+            [("teams/alliance",), ("country/FRA",)],
+        )
+    with _open(path) as resolver:
+        within = {record.entity_id for record in resolver.within("teams/red")}
+        assert {"teams/alliance", "country/FRA"} <= within
+        assert "country/CAN" not in within
+
+
+def test_the_name_of_a_region_is_its_geography(geo):
+    """Several publishers define "Sub-Saharan Africa", which has a record."""
+    by_name = geo.within("Sub-Saharan Africa", to="iso3")
+    assert by_name == geo.within("m49/202", to="iso3")
+    # A group that no record stands for.
+    assert set(geo.group("COMESA").countries()) <= {
+        record.entity_id for record in geo.within("COMESA")
+    }
+    # The packs have two records of the G7.
+    assert geo.within("G7") == geo.within("groups/G7")
+    # No record has this name, and it is a region.
+    with pytest.raises(EntityNotFoundError):
+        geo.within("Latin America & Caribbean")
+
+
+def test_resolvers_do_not_share_groups(tmp_path, geo):
+    """Packs can serve several resolvers, so nothing of one stays in them."""
+    scope = {"parent_ids": ["groups/AU"]}
+    path = _pack(tmp_path, [("country/FRA", "groups/AU", None, None)])
+    resolver = _open(path)
+    with resolver:
+        assert resolver.resolve("France", context=scope).entity_id == "country/FRA"
+        pack = resolver._runner._pack_definition("geo")
+        other = MultiPackRunner(
+            router=HybridRouter(packs=["geo"]),
+            packs={"geo": pack},
+            stores={"geo": geo.store_for("geo")},
+        )
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            shared = Resolver(runner=other, warm=False)
+            assert shared.resolve("France", context=scope).entity_id != "country/FRA"
+        assert resolver.resolve("France", context=scope).entity_id == "country/FRA"
+    groups = weakref.ref(resolver._runner.groups)
+    del resolver
+    gc.collect()
+    assert groups() is None
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda r: r.groups(),
+        lambda r: r.group("EU"),
+        lambda r: r.within("groups/AU"),
+        lambda r: r.resolve("France", context={"parent_ids": ["groups/AU"]}),
+    ],
+    ids=["groups", "group", "within", "resolve"],
+)
+@pytest.mark.parametrize("period", [("2010", None), (None, "31/12/2010")])
+def test_a_link_with_a_bad_date_is_named(tmp_path, call, period):
+    path = _pack(tmp_path, [("country/FRA", "groups/AU", *period)])
+    with _open(path) as resolver:
+        with pytest.raises(ValueError) as caught:
+            call(resolver)
+        for text in ("country/FRA", "groups/AU", period[0] or period[1]):
+            assert text in str(caught.value)
+
+
+def test_a_store_that_cannot_list_its_entities_has_no_groups_of_its_own(geo):
+    class Unlisted(MockEntityStore):
+        def all_entity_ids(self):
+            return EntityStore.all_entity_ids(self)
+
+    with Resolver(
+        runner=MultiPackRunner(
+            router=HybridRouter(packs=["geo"]),
+            packs={"geo": GeoPack()},
+            stores={"geo": Unlisted(entities={})},
+        ),
+        warm=False,
+    ) as resolver:
+        assert resolver.group("EU").members() == geo.group("EU").members()
+        assert len(resolver.groups()) == len(geo.groups())
 
 
 def test_a_name_of_yours_and_of_a_publisher_is_ambiguous(tmp_path):
@@ -416,10 +577,22 @@ def test_links_to_a_shipped_group_add_members(tmp_path):
             ("teams/red", "groups/NATO", None, None),
             ("teams/blue", "groups/NATO", None, "2020-01-01"),
             ("country/FRA", "groups/NATO", None, None),
+            ("country/KEN", "groups/G20", None, None),
         ],
     )
     shipped = rk.group("NATO").members()
     with _open(path) as resolver:
+        # The publisher lists France, so that link adds nothing.
+        for name, added in (("NATO", 1), ("G20", 1), ("EU", 0)):
+            published, group = rk.group(name), resolver.group(name)
+            assert len(group.members()) == len(published.members()) + added
+            rest = group.citation.removeprefix(published.citation)
+            assert ("adds 1 member" in rest) is bool(added)
+            assert rest != group.citation
+            size = repr(published).strip("<>").split(" | ")[2]
+            assert size in repr(group)
+            assert ("1 added by your data" in repr(group)) is bool(added)
+            assert ("+ 1 yours" in repr(resolver.groups(name))) is bool(added)
         assert resolver.group("NATO").members() == [*shipped, "teams/red"]
         history = resolver.group("NATO").history()
         assert ("teams/red", None, None) in history
@@ -455,3 +628,40 @@ def test_members_come_from_every_pack(tmp_path):
         assert group.members(to="iso3") == ["DEU", "USA"]
         assert group.members(to="iso2") == ["DE", "US"]
         assert group.members(to="name") == ["Germany", "United States"]
+
+
+# --- A group as a parent -----------------------------------------------------
+
+
+@pytest.mark.parametrize("on_error", ["raise", "null", "keep"])
+@pytest.mark.parametrize("order", [(0, 1, 2, 3), (3, 2, 1, 0), (1, 3, 0, 2)])
+def test_parent_groups_and_a_column_of_dates(geo, order, on_error):
+    """A row before the first date of the list gives None, wherever it stands."""
+    rows = [
+        ("France", "2010-01-01", "FRA"),
+        ("France", "1950-01-01", None),
+        ("Italy", "1950-01-01", None),
+        ("United Kingdom", "2010-01-01", "GBR"),
+    ]
+    values, days, expected = zip(*(rows[place] for place in order), strict=True)
+    parents = [["EuropeanUnion"]] * len(rows)
+    with pytest.warns(UserWarning) as caught:
+        found = geo.bulk(
+            values=list(values),
+            to="iso3",
+            on_error=on_error,
+            context={"parent_ids": parents, "as_of": list(days)},
+        )
+    assert found == list(expected)
+    [warning] = caught
+    assert warning.filename == __file__
+    assert "2 rows" in str(warning.message)
+    assert "1958-01-01" in str(warning.message)
+
+    # One date for the call is an error of the call, whatever the rows hold.
+    for context in (
+        rk.ResolutionContext(parent_ids=["EuropeanUnion"], as_of="1950-01-01"),
+        {"parent_ids": parents, "as_of": "1950-01-01"},
+    ):
+        with pytest.raises(GroupCoverageError):
+            geo.bulk(values=list(values), context=context, on_error=on_error)

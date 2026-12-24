@@ -1,9 +1,9 @@
 """Membership constraint for geo entities."""
 
-from collections.abc import Callable
-from typing import TYPE_CHECKING
+from copy import copy
+from typing import Self
 
-from resolvekit.core.engine import Constraint
+from resolvekit.core.engine import GroupConstraint, LoadedGroups
 from resolvekit.core.explain import TraceSink, emit_constraint_applied
 from resolvekit.core.model import (
     Candidate,
@@ -14,30 +14,25 @@ from resolvekit.core.model import (
     Severity,
 )
 from resolvekit.core.store import EntityStore
-from resolvekit.packs.geo.constraints._groups import group_scope
-
-if TYPE_CHECKING:
-    from resolvekit.core.groups import GroupIndex
 
 
-class GeoMembershipConstraint(Constraint):
+class GeoMembershipConstraint(GroupConstraint):
     """Check membership relations for geo entities.
 
     Soft constraint: marks candidates with membership info.
     Useful for entities like EU member states.
 
-    A shipped group has its members on ``context.as_of``, or today. Another
-    organization has the entities linked to it by ``member_of``.
+    A group has its members on ``context.as_of``, or today. An organization that is
+    no published group also has the entities linked to it by ``member_of``.
     """
 
-    def __init__(self, *, groups: "Callable[[], GroupIndex] | None" = None) -> None:
-        """Create the constraint.
+    def __init__(self) -> None:
+        self._groups: LoadedGroups | None = None
 
-        Args:
-            groups: Returns the shipped groups. Called only for a context that names
-                an organization. None reads links alone.
-        """
-        self._groups = groups
+    def with_groups(self, groups: LoadedGroups) -> Self:
+        bound = copy(self)
+        bound._groups = groups
+        return bound
 
     @property
     def name(self) -> str:
@@ -60,16 +55,17 @@ class GeoMembershipConstraint(Constraint):
 
         membership_org = context.attributes["membership_org"]
 
-        members: frozenset[str] | None = None
-        for group in (
-            self._groups().for_entity(str(membership_org)) if self._groups else ()
-        ):
-            if not group.list.covers(context.as_of):
-                return candidates  # Unknown, so there is nothing to mark.
-            members = group_scope(group, as_of=context.as_of, store=store).members
+        members: set[str] = set()
+        published = False
+        if self._groups is not None:
+            for group in self._groups.index.for_entity(str(membership_org)):
+                if not group.list.covers(context.as_of):
+                    return candidates  # Unknown, so there is nothing to mark.
+                members |= self._groups.member_ids(group, context.as_of)
+                published = group.list.shipped
 
         for candidate in candidates:
-            if members is not None:
+            if published or candidate.entity_id in members:
                 is_member = candidate.entity_id in members
             elif context.as_of is not None:
                 is_member = membership_org in store.get_relations_as_of(

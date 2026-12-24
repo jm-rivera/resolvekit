@@ -1,10 +1,11 @@
 """Containment constraint for geo entities."""
 
 from collections import deque
-from collections.abc import Callable, Set
-from typing import TYPE_CHECKING
+from collections.abc import Set
+from copy import copy
+from typing import Self
 
-from resolvekit.core.engine import Constraint
+from resolvekit.core.engine import GroupConstraint, LoadedGroups
 from resolvekit.core.explain import TraceSink, emit_constraint_applied
 from resolvekit.core.linking.containment import (
     counts_country_links,
@@ -19,13 +20,9 @@ from resolvekit.core.model import (
     Severity,
 )
 from resolvekit.core.store import EntityStore
-from resolvekit.packs.geo.constraints._groups import group_scope
-
-if TYPE_CHECKING:
-    from resolvekit.core.groups import GroupIndex
 
 
-class GeoContainmentConstraint(Constraint):
+class GeoContainmentConstraint(GroupConstraint):
     """Check if candidates are contained within a parent entity.
 
     Follow the full ancestor chain by default. Local units can be more than
@@ -35,30 +32,29 @@ class GeoContainmentConstraint(Constraint):
     A link from a territory to its sovereign counts only when the parent is
     itself a country, as ``core.linking.containment`` defines.
 
-    A parent that is a shipped group contains its members on ``context.as_of``, or
-    today, and what is below them. It also contains what a ``contained_in`` link
-    places in it.
+    A parent that is a group, by ID or by name, contains its members on
+    ``context.as_of``, or today, and what is below them. It also contains what a
+    ``contained_in`` link places in it. Before ``with_groups`` every parent is a
+    place.
 
     Text that is a parent's own name asks for the parent, which is outside its
     own scope. Only descendants sharing that exact name remain, so "France"
     within France cannot become French Guiana on a weaker match.
     """
 
-    def __init__(
-        self,
-        max_depth: int | None = None,
-        *,
-        groups: "Callable[[], GroupIndex] | None" = None,
-    ) -> None:
+    def __init__(self, max_depth: int | None = None) -> None:
         """Create the constraint.
 
         Args:
             max_depth: Number of links to follow. None means all.
-            groups: Returns the shipped groups. Called only for a context with a
-                parent. None treats every parent as a place.
         """
         self._max_depth = max_depth
-        self._groups = groups
+        self._groups: LoadedGroups | None = None
+
+    def with_groups(self, groups: LoadedGroups) -> Self:
+        bound = copy(self)
+        bound._groups = groups
+        return bound
 
     @property
     def name(self) -> str:
@@ -69,7 +65,7 @@ class GeoContainmentConstraint(Constraint):
 
     def _accepts_parent(self, parent_id: str) -> bool:
         # Most groups have no record in the packs.
-        return self._groups is not None and bool(self._groups().for_entity(parent_id))
+        return self._groups is not None and bool(self._groups.containers(parent_id))
 
     def apply(
         self,
@@ -87,13 +83,15 @@ class GeoContainmentConstraint(Constraint):
         groupings: set[str] = set()
         members: set[str] = set()
         for parent_id in parent_ids:
-            groups = self._groups().for_entity(parent_id) if self._groups else ()
-            for group in groups:
-                scope = group_scope(group, as_of=context.as_of, store=store)
-                groupings.update(scope.ids)
-                members |= scope.members
-            if groups:
+            published = False
+            if self._groups is not None:
+                for group in self._groups.containers(parent_id):
+                    groupings.update((group.id, *group.entities))
+                    members |= self._groups.member_ids(group, context.as_of)
+                    published = group.list.shipped
+            if published:
                 continue
+            # The user's own data can link members to a place, which stays a place.
             if counts_country_links(self._type_of(parent_id, store)):
                 countries.add(parent_id)
             else:

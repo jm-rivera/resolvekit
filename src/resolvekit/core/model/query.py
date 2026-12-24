@@ -54,7 +54,7 @@ class ResolutionContext(BaseModel):
     Attributes:
         as_of: Point-in-time for temporal validity checks
         entity_types: Entity type hints (e.g., {"geo.country", "geo.admin1"})
-        parent_ids: Parent/container entity hints
+        parent_ids: IDs of containers. A group can also be given by its name
         country: ISO 3166-1 country code hint — alpha-2 or alpha-3 (useful for geo + org)
         languages: Preferred languages for name matching
         attributes: Escape hatch for domain-specific attributes (use sparingly)

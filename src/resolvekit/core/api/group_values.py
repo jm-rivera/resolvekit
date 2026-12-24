@@ -28,6 +28,7 @@ from resolvekit.core.groups import (
     read_label,
     same_region,
 )
+from resolvekit.core.groups.lookup import name_key
 from resolvekit.core.linking.containment import COUNTRY_TYPE
 from resolvekit.core.util.lookup_input import coerce_lookup_input
 
@@ -36,9 +37,9 @@ if TYPE_CHECKING:
 
 # How many names a message lists before it counts the rest.
 _LISTED = 3
-# How many values are tried in every code system to find the one they are from.
-_SAMPLED = 5
-_YEAR_DIGITS = 4
+# How many values are tried in every code system to find the one they are from. Each
+# one takes about half a millisecond.
+_SAMPLED = 100
 
 
 def listed(names: Sequence[str]) -> str:
@@ -90,14 +91,12 @@ class Reading:
         keys: Key of the entity or line that a text stands for. A text that is not
             there could not be read.
         ambiguous: Entity IDs that a text could mean, for a text with several.
-        types: Entity type of each key that the packs hold.
         from_system: The code system that was given.
     """
 
     counts: Counter[str]
     keys: Mapping[str, str]
     ambiguous: Mapping[str, tuple[str, ...]]
-    types: Mapping[str, str]
     from_system: str | None
 
 
@@ -107,23 +106,23 @@ def read_column(
     resolver: Resolver,
     index: GroupIndex,
     published: PublishedList,
-    members: Collection[str],
     from_system: str | None,
     call: str,
 ) -> Reading:
     """Find what each distinct text of a column stands for.
 
     Without a code system, a text is read as an exact key, then as the publisher's
-    own name or code, then as ``bulk()`` reads it. A country wins a tie with another
-    kind of place, because lists hold countries. A name that nothing else reads can
-    be one that another publisher uses.
+    own name or code, then as the canonical name of a member of the list, then as
+    ``bulk()`` reads it. A country wins a tie with another kind of place, because
+    lists hold countries. What is left can be a name that another publisher uses, or
+    a code in the system of the list.
 
     Args:
         column: The values.
         resolver: Reads the names and codes that the publisher does not define.
         index: The groups of the resolver.
-        published: The list whose publisher's names and codes come first.
-        members: Keys of the members in question.
+        published: The list whose publisher's names and codes come first. Every group
+            of the list reads a text in the same way.
         from_system: Code system of the values. None means names, codes or IDs.
         call: The call to show in an error, with ``{}`` for the code system.
 
@@ -135,19 +134,21 @@ def read_column(
     publisher = published.publisher if published.shipped else None
     codes = {} if publisher is None else publisher_codes(publisher)
     keys: dict[str, str] = {}
-    types: dict[str, str] = {}
     if from_system is None:
         digits = [text for text in counts if text.strip().isdecimal()]
         if digits:
             raise _digits_error(digits, resolver, index, call)
-        types = runner.entity_types_by_id(set(counts))
+        ids = runner.entity_types_by_id(set(counts)).keys()
+        members = index.placements(published.id).keys()
+        names = resolver._group_finder.member_names(published.id)
     for text in counts:
         key = codes.get((from_system, text.strip()))
         if from_system is None:
-            if text in types or text in members:
+            if text in ids or text in members:
                 key = text
-            elif key is None and publisher is not None:
-                key = read_label(text, publisher)
+            elif key is None:
+                key = read_label(text, publisher) if publisher else None
+                key = key or names.get(name_key(text))
         if key is not None:
             keys[text] = key
 
@@ -172,8 +173,11 @@ def read_column(
                 ambiguous[text] = tuple(c.entity_id for c in result.candidates)
             elif from_system is None and (key := read_label(text)) is not None:
                 keys[text] = key
-    types |= runner.entity_types_by_id(set(keys.values()) - types.keys())
-    return Reading(counts, keys, ambiguous, types, from_system)
+            elif from_system is None and published.code_system is not None:
+                found = _with_code(text, published.code_system, resolver)
+                if len(found) == 1:
+                    keys[text] = found[0]
+    return Reading(counts, keys, ambiguous, from_system)
 
 
 def report_unread(
@@ -210,10 +214,13 @@ def report_unread(
     if unknown:
         note = f"{count(unknown)} not recognized: {listed([*map(repr, unknown)])}."
         if reading.from_system is None:
-            sample = unknown[:_SAMPLED]
-            systems = _systems_of(sample, resolver, index, every=True)
+            systems = _systems_of(unknown[:_SAMPLED], resolver, index)
             if systems:
-                note += f' from_system="{systems[0]}" recognizes these codes.'
+                system, codes = systems[0]
+                those = "these codes"
+                if len(codes) < len(unknown):
+                    those = listed([*map(repr, codes)])
+                note += f' from_system="{system}" recognizes {those}.'
         notes.append(note)
     if reading.ambiguous:
         meanings = [
@@ -222,12 +229,22 @@ def report_unread(
         ]
         notes.append(f"{count(reading.ambiguous)} ambiguous: {listed(meanings)}.")
 
+    outside = {text: key for text, key in reading.keys.items() if key not in members}
+    if not outside:
+        return notes
+    types = resolver._runner.entity_types_by_id(set(outside.values()))
+    # False is the whole answer for another country, and for a member on another date.
+    outside = {
+        text: key for text, key in outside.items() if types.get(key) != COUNTRY_TYPE
+    }
+    if not outside:
+        return notes
+    former = {member.key for member in group.members} if group else members
+    outside = {text: key for text, key in outside.items() if key not in former}
     others = {
         text: key
-        for text, key in reading.keys.items()
-        if reading.types.get(key, COUNTRY_TYPE) != COUNTRY_TYPE
-        and key not in members
-        and not index.holding(key)
+        for text, key in outside.items()
+        if key in types and not index.holding(key)
     }
     if others:
         named = [f"{text!r} ({key})" for text, key in others.items()]
@@ -235,11 +252,7 @@ def report_unread(
             f"{count(others)} for something other than a country: {listed(named)}."
         )
 
-    lines = {
-        text: key
-        for text, key in reading.keys.items()
-        if key not in members and _is_line(key, reading.types, index)
-    }
+    lines = {text: key for text, key in outside.items() if _is_line(key, types, index)}
     if lines:
         note = (
             f"{count(lines)} for no single country: {listed([*map(repr, lines)])}."
@@ -279,7 +292,7 @@ def _is_line(key: str, types: Mapping[str, str], index: GroupIndex) -> bool:
 def _digits_error(
     texts: list[str], resolver: Resolver, index: GroupIndex, call: str
 ) -> ValueError:
-    systems = _systems_of(texts[:_SAMPLED], resolver, index, every=False)
+    systems = [system for system, _ in _systems_of(texts[:_SAMPLED], resolver, index)]
     message = (
         f"{texts[0]!r} is a number, and several code systems use numbers. Name the "
         f"system: {call.format(systems[0] if systems else 'iso_numeric')}"
@@ -290,36 +303,36 @@ def _digits_error(
 
 
 def _systems_of(
-    texts: list[str], resolver: Resolver, index: GroupIndex, *, every: bool
-) -> list[str]:
+    texts: list[str], resolver: Resolver, index: GroupIndex
+) -> list[tuple[str, list[str]]]:
     """Return the code systems that have most of these codes for members of groups.
 
-    The systems that cover most members come first.
-
-    Args:
-        texts: The codes.
-        resolver: Looks up the codes.
-        index: The groups.
-        every: Return only systems that have all of the codes.
+    Returns:
+        Each system with the codes that it has. The systems that cover most members
+        come first.
     """
     runner = resolver._runner
-    places = Counter(
-        system
+    codes = {
+        system: [
+            text
+            for text in texts
+            if any(map(index.holding, _with_code(text, system, resolver)))
+        ]
         for system in sorted(runner.available_code_systems)
-        for text in texts
-        if any(
-            map(
-                index.holding,
-                runner.lookup_code(system, runner.normalize_code_value(system, text)),
-            )
-        )
-    )
-    most = len(texts) if every else max(places.values(), default=0)
-    systems = [system for system, count in places.items() if count == most]
+    }
+    most = max(map(len, codes.values()), default=0)
+    systems = [(system, found) for system, found in codes.items() if found]
+    systems = [(system, found) for system, found in systems if len(found) == most]
     if len(systems) > 1:
         keys = index.member_keys
-        systems.sort(key=lambda system: -len(runner.codes_by_id(keys, system)))
+        systems.sort(key=lambda one: -len(runner.codes_by_id(keys, one[0])))
     return systems
+
+
+def _with_code(text: str, system: str, resolver: Resolver) -> list[str]:
+    """Return the IDs of the entities that have a code."""
+    runner = resolver._runner
+    return runner.lookup_code(system, runner.normalize_code_value(system, text))
 
 
 def _text(value: Any) -> str | None:
@@ -333,6 +346,7 @@ def read_dates(as_of: Any, rows: int) -> list[date | None]:
     """Read a column of dates, one for each row.
 
     Raises:
+        TypeError: If a value is no date, text or missing value.
         ValueError: If the length differs, or a value is a year or no date.
     """
     if len(as_of) != rows:
@@ -352,22 +366,15 @@ def read_dates(as_of: Any, rows: int) -> list[date | None]:
 
 
 def read_date(value: Any) -> date | None:
-    """Read one date. A missing one gives None.
+    """Read one date. None, NaN, NaT and ``pandas.NA`` give None.
 
     Raises:
-        ValueError: If the value is a year. Groups change during a year, so the
-            caller has to choose the day.
+        TypeError: If the value is something else, such as a pandas ``Period``.
+        ValueError: If the text is no date, or the value is a year.
     """
+    [value] = _to_plain_list([value])  # Converts a NumPy datetime.
     try:
-        year = _text(value)
-    except TypeError:  # A date.
-        year = None
-    if year is not None and len(year) == _YEAR_DIGITS and year.isdecimal():
-        raise ValueError(
-            f"as_of={value!r} is a year, and groups change during a year. Choose a "
-            f'day, such as "{year}-12-31". For a column of years, pass '
-            'as_of=[f"{year}-12-31" for year in years]'
-        )
-    if year is None and not isinstance(value, date):
-        return None
-    return coerce_as_of(value)
+        missing = _text(value) is None
+    except TypeError:  # Neither text nor a number.
+        missing = False
+    return None if missing else coerce_as_of(value)

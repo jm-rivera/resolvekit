@@ -201,8 +201,15 @@ class EntityStore(ABC):
         return self.lookup_name_exact(value_norm, name_kinds)
 
     def user_relations(self, relation_type: str) -> list[tuple[str, RelationRecord]]:
-        """Return every relation of a type that is user data, with its entity ID."""
-        records = self.bulk_get_entities(sorted(self.all_entity_ids()))
+        """Return every relation of a type that is user data, with its entity ID.
+
+        A store that cannot list its entities has none to give.
+        """
+        try:
+            entity_ids = sorted(self.all_entity_ids())
+        except NotImplementedError:
+            return []
+        records = self.bulk_get_entities(entity_ids)
         return [
             (entity_id, relation)
             for entity_id, record in records.items()

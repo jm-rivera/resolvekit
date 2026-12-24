@@ -132,6 +132,8 @@ class GroupDefinition:
         defines: ID of the region that the group gives a definition of.
         entities: IDs of records in the packs that are the same thing as the group.
         rows: The members as the file holds them. Read ``members`` instead.
+        added: The members that links in the user's own data give. For the user's own
+            group, these are all of its members.
     """
 
     id: str
@@ -142,6 +144,7 @@ class GroupDefinition:
     defines: str | None
     entities: tuple[str, ...]
     rows: tuple[MemberRow, ...] = field(repr=False, compare=False)
+    added: tuple[Member, ...] = field(default=(), repr=False, compare=False)
 
     @cached_property
     def members(self) -> tuple[Member, ...]:
@@ -150,7 +153,7 @@ class GroupDefinition:
         Built on first use, because most calls read few of the groups. Two threads
         that meet here build equal tuples, and either one is kept.
         """
-        return tuple(map(_member, self.rows))
+        return (*map(_member, self.rows), *self.added)
 
 
 @dataclass(frozen=True, slots=True)

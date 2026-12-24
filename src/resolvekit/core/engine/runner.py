@@ -25,10 +25,12 @@ from resolvekit.core.engine.interfaces import (
     Constraint,
     DecisionPolicy,
     FeatureExtractor,
+    GroupConstraint,
     PipelineResult,
     Scorer,
     SourcePhase,
 )
+from resolvekit.core.engine.loaded_groups import LoadedGroups
 from resolvekit.core.engine.settle import Owner, StoredText
 from resolvekit.core.engine.tier_utils import (
     DEFAULT_BUDGET,
@@ -134,11 +136,20 @@ class PipelineRunner:
         type_prefixes: frozenset[str] = frozenset(),
         country_relation_prefixes: frozenset[str] = frozenset(),
         country_scoped_type_prefixes: frozenset[str] = frozenset(),
+        groups: LoadedGroups | None = None,
     ) -> None:
         self._trace = trace_sink if trace_sink is not None else NullTraceSink()
         self._store = store
         self._sources = sources or []
-        self._constraints = constraints or []
+        self.groups = groups or LoadedGroups(
+            {pack_id or "": store} if store is not None else {}
+        )
+        self._constraints = [
+            constraint.with_groups(self.groups)
+            if isinstance(constraint, GroupConstraint)
+            else constraint
+            for constraint in constraints or ()
+        ]
         empty_context = ResolutionContext()
         self._has_unchecked_scope = any(
             _stages.retrieval_scope(constraint, empty_context) is None

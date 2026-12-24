@@ -1059,6 +1059,14 @@ class _CountingStore(MockEntityStore):
             for eid in entity_ids & self._entities.keys()
         }
 
+    def user_relations(self, relation_type: str) -> list[tuple[str, RelationRecord]]:
+        return [
+            (eid, link)
+            for eid, record in self._entities.items()
+            for link in record.relations
+            if link.relation_type == relation_type
+        ]
+
     def codes_by_id(self, entity_ids: set[str], system: str) -> dict[str, str]:
         return {
             eid: code
@@ -1589,6 +1597,13 @@ def test_every_call_reads_the_members_of_a_parent_group(  # type: ignore[no-unty
     assert entity("United Kingdom", **eu, as_of=date(2018, 1, 1)) is not None
     with pytest.raises(GroupCoverageError):
         entity("Germany", **eu, as_of=date(1950, 1, 1))
+    # An organization in the packs has this name too.
+    named = {"parent_ids": ["European Union"]}
+    assert entity("Germany", **named) is not None
+    assert entity("United Kingdom", **named) is None
+    assert geo_containment_resolver.within("European Union") == (
+        geo_containment_resolver.within("EuropeanUnion")
+    )
     # No record in the packs stands for this group.
     group = {"parent_ids": ["groups/UN.M49.Africa"]}
     assert entity("Kenya", **group) is not None
@@ -1646,7 +1661,9 @@ def test_within_and_parent_ids_agree_on_every_bundled_container(  # type: ignore
 
     query = SimpleNamespace(normalized=SimpleNamespace(normalized=""))
     differences = {}
-    constraint = GeoContainmentConstraint(groups=shipped_groups)
+    constraint = GeoContainmentConstraint().with_groups(
+        geo_containment_resolver._runner.groups
+    )
     for container in containers:
         kept = constraint.apply(
             query,  # type: ignore[arg-type]  # only the normalized text is read

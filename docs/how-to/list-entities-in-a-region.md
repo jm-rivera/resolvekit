@@ -7,8 +7,8 @@ in the knowledge graph.
 ## List countries in a continent
 
 ```
-['BDI', 'COM', 'DJI', 'ERI', 'ETH', 'KEN', 'MDG', 'MOZ', 'MUS', 'MWI',
- 'MYT', 'RWA', 'SOM', 'SSD', 'SYC', 'TZA', 'UGA', 'ZMB', 'ZWE']
+['ATF', 'BDI', 'COM', 'DJI', 'ERI', 'ETH', 'IOT', 'KEN', 'MDG', 'MOZ', 'MUS',
+ 'MWI', 'MYT', 'REU', 'RWA', 'SOM', 'SSD', 'SYC', 'TZA', 'UGA', 'ZMB', 'ZWE']
 ```
 
 ```python
@@ -24,10 +24,10 @@ Pass `to="iso3"` to get a flat list of ISO 3166-1 alpha-3 codes instead of
 `geo.country` entities (including territories and dependencies, not just UN member states);
 intermediate sub-regions are still traversed to reach them.
 
-For a full continent, Africa yields 57 countries:
+For a full continent, Africa yields 60 countries:
 
 ```python
-len(r.within("Africa", entity_type="geo.country", to="iso3"))   # 57
+len(r.within("Africa", entity_type="geo.country", to="iso3"))   # 60
 ```
 
 ## Distinguish geo.region from geo.subregion
@@ -94,8 +94,8 @@ Omit `to=` to get `EntityRecord` objects. You can then inspect any attribute:
 records = r.within("Eastern Africa", entity_type="geo.country")
 for e in records:
     print(e.entity_id, e.canonical_name)
+# country/ATF French Southern Territories
 # country/BDI Burundi
-# country/COM Comoros
 # ...
 ```
 

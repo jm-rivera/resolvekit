@@ -218,8 +218,11 @@ def _validate_confidence_threshold(value: object) -> None:
 _DEFAULT_CONTEXT = ResolutionContext()
 
 _REMOVED_METHODS = {
-    "members_of": 'group("EU").members(), or members(to="iso3") for codes',
-    "is_member": 'group("EU").contains("France")',
+    "members_of": (
+        'group("G20").countries(), or group("G20").countries(to="iso3") for codes. '
+        "members() also returns the members that are no country"
+    ),
+    "is_member": 'group("G20").contains("France")',
     "known_groups": "groups()",
 }
 
@@ -919,7 +922,10 @@ class Resolver:
 
         Raises:
             GroupCoverageError: If a parent is a group whose list does not go back to
-                ``as_of``. The pipeline would report an internal error.
+                ``as_of``. The pipeline would report an internal error, as for the
+                other two.
+            AmbiguousGroupError: If a parent is a name that several groups have.
+            ValueError: If a ``member_of`` link in the user's data has a bad date.
         """
         if context is None or not (context.entity_types or context.parent_ids):
             return True
@@ -939,18 +945,20 @@ class Resolver:
         if not self._loaded_modules:
             return True
         if context.parent_ids and context.as_of is not None:
-            self._group_finder.check_coverage(context.parent_ids, context.as_of)
+            # The pipeline reports a failing store.
+            with suppress(sqlite3.Error):
+                self._group_finder.check_coverage(context.parent_ids, context.as_of)
         for parent in context.parent_ids or ():
             if parent in self._found_parents:
-                continue
-            if isinstance(
-                self._runner, MultiPackRunner
-            ) and self._runner._accepts_parent(parent):
-                self._found_parents.add(parent)
                 continue
             if deadline is not None and time.monotonic() >= deadline:
                 break
             try:
+                if isinstance(
+                    self._runner, MultiPackRunner
+                ) and self._runner._accepts_parent(parent):
+                    self._found_parents.add(parent)
+                    continue
                 # A parent can be a link target that only another module describes.
                 found = self._runner.get_entity(parent) is not None or any(
                     self._runner.get_reverse_relations(
@@ -1136,8 +1144,9 @@ class Resolver:
                 and none is the default. The UN's M.49 list is the default for
                 regions.
             as_of: Date for the members. None means today. Takes a ``datetime.date``
-                or an ISO-8601 string. A group whose members never change, such as
-                "EU28", ignores it with a ``UserWarning``.
+                or an ISO-8601 string. A year is an error, because members change
+                during a year. A group whose members never change, such as "EU28",
+                ignores the date with a ``UserWarning``.
 
         Raises:
             GroupNotFoundError: If no group has the name, or none in the source.
@@ -1145,7 +1154,7 @@ class Resolver:
                 call for each.
             UnknownGroupSourceError: If no publisher or list has the source's name.
             GroupCoverageError: If the list does not go back to ``as_of``.
-            ValueError: If ``as_of`` is not a valid date.
+            ValueError: If ``as_of`` is a year or not a valid date.
             RuntimeError: If the resolver has been closed.
         """
         with Operation(self):
@@ -1180,7 +1189,7 @@ class Resolver:
             GroupCoverageError: If no list with the name goes back to ``as_of``.
             EntityNotFoundError: If ``member`` matches no entity.
             AmbiguousResolutionError: If ``member`` matches several entities.
-            ValueError: If ``as_of`` is not a valid date.
+            ValueError: If ``as_of`` is a year or not a valid date.
             RuntimeError: If the resolver has been closed.
         """
         with Operation(self):
@@ -1226,7 +1235,13 @@ class Resolver:
         """Return the name of the group that holds each value, in one published list.
 
         ``group_of(df["country"], source="World Bank income groups")`` labels each row
-        with its income group.
+        with its income group. A list with one group tells who was a member on the date
+        of each row: ``group_of(countries, source="EU Member states", as_of=dates)``.
+
+        The World Bank's income groups are the ones in force on ``as_of``, and a new
+        classification starts on 1 July. The Bank's own table by data year gives for
+        2010 the groups that came into force on 1 July 2011. For that reading pass
+        ``as_of=[f"{year + 1}-07-01" for year in years]``.
 
         Values are read as in ``Group.contains``. One ``UserWarning`` counts the rows
         that have no group because the value was not recognized, could mean several
@@ -1235,8 +1250,8 @@ class Resolver:
 
         Args:
             values: One value, or a column of them in any shape that ``bulk()`` takes.
-            source: The list, such as "World Bank income groups". It has to place each
-                country in one group at most.
+            source: The list, such as "World Bank income groups". It has to have each
+                country in one group at most on any date.
             as_of: One date, or a column with a date for each value, by position. Takes
                 dates, datetimes and ISO-8601 strings. None means today. A year is an
                 error, because groups change during a year.
@@ -1251,9 +1266,10 @@ class Resolver:
             UnknownGroupSourceError: If no publisher or list has the source's name.
             GroupCoverageError: If one date is given and the list starts after it. In
                 a column, such rows are None, with a warning.
-            ValueError: If the source has several lists, or a list that can place a
-                country twice. If a value is a number and ``from_system`` is not
+            ValueError: If the source has several lists, or a list that has a country
+                in two groups. If a value is a number and ``from_system`` is not
                 given. If ``as_of`` is a year, no date, or a column of another length.
+            TypeError: If ``as_of`` holds something else, such as a pandas ``Period``.
             UnknownCodeSystemError: If no loaded pack has the code system.
             RuntimeError: If the resolver has been closed.
         """
@@ -2090,12 +2106,13 @@ class Resolver:
         Args:
             container: Region name, alias, or entity ID (e.g. "Africa",
                 "Eastern Africa", "wikidataId/Q15"). Resolved deterministically
-                (exact ID then exact name/alias — never fuzzy). A published
-                group, given by its ID, by a record that stands for it or as a
-                ``Group``, contains its members, the entities with a
-                ``contained_in`` link to it, and the places inside both. The
-                name of a region that publishers define, such as "Africa",
-                means its geography.
+                (exact ID then exact name/alias — never fuzzy). A group,
+                published or from your own data, contains its members, the
+                entities with a ``contained_in`` link to it, and the places
+                inside both. Give its ID, its name or a ``Group``. The name of
+                a region that publishers define, such as "Africa", means its
+                geography. An area that a ``contained_in`` link puts a group
+                in does not contain the group's members.
             entity_type: Restrict OUTPUT to these types (e.g. ``"geo.country"``,
                 ``"geo.subregion"`` for UN M.49 sub-regions, ``"geo.region"`` for
                 statistical aggregates). Intermediate regions are traversed
@@ -2122,6 +2139,8 @@ class Resolver:
             EntityNotFoundError: *container* matches no entity.
             AmbiguousResolutionError: *container* matches multiple non-geographic
                 entities, or multiple canonical geographic nodes.
+            AmbiguousGroupError: *container* is a name that several groups have,
+                and no entity.
             GroupCoverageError: *container* is a group whose list does not go
                 back to *as_of*.
             UnknownCodeSystemError: *to* is unknown or non-scalar.

@@ -133,11 +133,11 @@ r = Resolver.auto()  # or Resolver.lite() for country-level geo only
 
 # Countries in a specific sub-region, as ISO 3166-1 alpha-3 codes:
 r.within("Eastern Africa", entity_type="geo.country", to="iso3")
-# ['BDI', 'COM', 'DJI', 'ERI', 'ETH', 'KEN', 'MDG', 'MOZ', 'MUS', 'MWI',
-#  'MYT', 'RWA', 'SOM', 'SSD', 'SYC', 'TZA', 'UGA', 'ZMB', 'ZWE']
+# ['ATF', 'BDI', 'COM', 'DJI', 'ERI', 'ETH', 'IOT', 'KEN', 'MDG', 'MOZ', 'MUS',
+#  'MWI', 'MYT', 'REU', 'RWA', 'SOM', 'SSD', 'SYC', 'TZA', 'UGA', 'ZMB', 'ZWE']
 
-# All countries on a continent (currently about 57 for Africa):
-len(r.within("Africa", entity_type="geo.country", to="iso3"))   # 57
+# All countries on a continent:
+len(r.within("Africa", entity_type="geo.country", to="iso3"))   # 60
 ```
 
 `entity_type` filters the output only — intermediate hierarchy nodes are still traversed to reach their descendants. `to=` pivots each result to a scalar code (same mechanism as `related()`).
@@ -199,7 +199,7 @@ r.related("Netherlands Antilles", relation="contained_in", as_of=date(2018, 1, 1
 # []
 ```
 
-For the groups of a country on a date, call `groups()`:
+For the groups of a country on a date, call `groups()`. A `UserWarning` names the lists that start after the date:
 
 ```python
 rk.groups(member="Germany", as_of="2018-01-01")

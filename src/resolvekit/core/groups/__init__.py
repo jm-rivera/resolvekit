@@ -21,6 +21,7 @@ from resolvekit.core.groups.lookup import (
     same_region,
     shipped_groups,
 )
+from resolvekit.core.groups.user_links import index_with_user_links
 
 __all__ = [
     "GroupDefinition",
@@ -29,6 +30,7 @@ __all__ = [
     "PublishedList",
     "Publisher",
     "catalogue_identity",
+    "index_with_user_links",
     "load_catalogue",
     "members_on",
     "publisher_codes",

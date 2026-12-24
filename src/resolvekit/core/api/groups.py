@@ -12,6 +12,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
 from functools import cached_property
+from itertools import combinations
 from typing import TYPE_CHECKING, Any, NamedTuple, overload, override
 
 from resolvekit.core.api._pivot import validate_scalar_pivot
@@ -34,9 +35,9 @@ from resolvekit.core.api.group_values import (
     read_dates,
     report_unread,
 )
-from resolvekit.core.api.loading.store_builder import is_shipped
 from resolvekit.core.api.query.match_policy import warn_caller
 from resolvekit.core.api.query.operation import Operation
+from resolvekit.core.engine import LoadedGroups, MultiPackRunner, PipelineRunner
 from resolvekit.core.errors import (
     AmbiguousResolutionError,
     EntityNotFoundError,
@@ -51,11 +52,9 @@ from resolvekit.core.groups import (
     GroupIndex,
     Member,
     PublishedList,
-    Publisher,
-    load_catalogue,
     members_on,
-    shipped_groups,
 )
+from resolvekit.core.groups.lookup import name_key
 from resolvekit.core.linking.containment import COUNTRY_TYPE
 from resolvekit.core.model import ResolutionStatus
 from resolvekit.core.model._repr import escape, scoped_table
@@ -64,9 +63,8 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from resolvekit.core.api.resolver import Resolver
-    from resolvekit.core.model import EntityRecord, RelationRecord
+    from resolvekit.core.model import EntityRecord
 
-_RELATION = "member_of"
 # A longer list of groups prints one line for each published list.
 _TABLE_ROWS = 60
 # Width at which a cell of the printed table is cut. The last column is never cut
@@ -78,8 +76,6 @@ _NAMES_WIDTH = 60
 class Membership(NamedTuple):
     """One period in which a group had a member, from ``Group.history()``.
 
-    Periods sort by first date, then member. One without a first date comes first.
-
     Attributes:
         member: The member, as ``Group.members()`` returns it.
         valid_from: First day of membership. None if the source does not say.
@@ -90,27 +86,13 @@ class Membership(NamedTuple):
     valid_from: date | None
     valid_until: date | None
 
-    # A tuple compares None with a date, which fails.
-    @override
-    def __lt__(self, other: tuple[Any, ...]) -> bool:
-        return _period_order(self) < _period_order(other)
 
-    @override
-    def __le__(self, other: tuple[Any, ...]) -> bool:
-        return _period_order(self) <= _period_order(other)
-
-    @override
-    def __gt__(self, other: tuple[Any, ...]) -> bool:
-        return _period_order(self) > _period_order(other)
-
-    @override
-    def __ge__(self, other: tuple[Any, ...]) -> bool:
-        return _period_order(self) >= _period_order(other)
-
-
-def _period_order(period: tuple[Any, ...]) -> tuple[date, str, date]:
-    member, valid_from, valid_until = period
-    return valid_from or date.min, member, valid_until or date.max
+def _period_order(period: Membership) -> tuple[date, str, date]:
+    return (
+        period.valid_from or date.min,
+        period.member,
+        period.valid_until or date.max,
+    )
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -146,6 +128,8 @@ class Group:
     # None when the resolver holds no countries, so nothing tells them apart.
     _countries: tuple[Member, ...] | None
     _lines: tuple[Member, ...]
+    # Keys of the members that the user's data adds to a published group.
+    _added: frozenset[str]
     _definition: GroupDefinition = field(compare=False)
     _index: GroupIndex = field(compare=False)
     _resolver: Callable[[], Resolver] = field(compare=False)
@@ -164,6 +148,12 @@ class Group:
         if self.url:
             text += f" {self.url}"
             text += f" (read {published.read})." if published.read else "."
+        if self._added:
+            noun = "member" if len(self._added) == 1 else "members"
+            text += (
+                f" Your own data adds {len(self._added)} {noun} that the publisher "
+                "does not list."
+            )
         return text
 
     def countries(self, *, to: str | None = None) -> list[str]:
@@ -243,7 +233,8 @@ class Group:
             {
                 Membership(names[one.key], one.valid_from, one.valid_until)
                 for one in periods
-            }
+            },
+            key=_period_order,
         )
 
     @overload
@@ -262,8 +253,13 @@ class Group:
         ``df[group("EU").contains(df["country"])]`` keeps the rows of EU countries.
 
         A value can be a name, a code or an entity ID. The publisher's own names come
-        first, so "Congo" is the Republic of the Congo for the OECD. Other names are
-        read as ``bulk()`` reads them.
+        first, so "Congo" is the Republic of the Congo for the OECD. The names that
+        ``members(to="name")`` returns for the groups of the list come next. Other
+        names are read as ``bulk()`` reads them.
+
+        Every row is compared with the members on the date of the group. For a date in
+        each row, use ``group_of(countries, source="EU Member states", as_of=dates)``,
+        which gives None where a country was no member.
 
         One ``UserWarning`` counts the rows that are False because the value was not
         recognized, could mean several places, or is a line for no single country,
@@ -291,7 +287,6 @@ class Group:
                 resolver=resolver,
                 index=self._index,
                 published=self._definition.list,
-                members=members,
                 from_system=from_system,
                 call='contains(values, from_system="{}")',
             )
@@ -315,6 +310,8 @@ class Group:
         if self.as_of:
             parts.append(f"on {self.as_of}")
         parts.append(self._size)
+        if self._added:
+            parts.append(f"{len(self._added)} added by your data")
         others = len(self._index.named(self.name)) - 1
         if others > 0:
             noun = "definition" if others == 1 else "definitions"
@@ -331,15 +328,25 @@ class Group:
 
     @property
     def _size(self) -> str:
-        lines = len(self._lines)
+        """The number of members without those that the user's data adds."""
+        lines = len(self._published(self._lines))
         if not self._countries:
             return f"{lines} {'member' if lines == 1 else 'members'}"
-        count = len(self._countries)
+        count = len(self._published(self._countries))
         noun = "country or territory" if count == 1 else "countries and territories"
         text = f"{count} {noun}"
         if lines:
             text += f", {lines} other {'line' if lines == 1 else 'lines'}"
         return text
+
+    def _published(self, members: tuple[Member, ...]) -> list[Member]:
+        return [member for member in members if member.key not in self._added]
+
+    def _cell(self, members: tuple[Member, ...]) -> str:
+        """Count members for a table, with those from the user's data apart."""
+        published = len(self._published(members))
+        added = len(members) - published
+        return f"{published} + {added} yours" if added else str(published or "")
 
     def _outputs(
         self, members: tuple[Member, ...], to: str | None, *, hint: str
@@ -474,14 +481,13 @@ class GroupList(Sequence[Group]):
         lines = any(group._countries and group._lines for group in self._groups)
         rows = [["Name", "Source", "Edition", "Countries", "Other lines", "Open with"]]
         for group in self._groups:
-            countries = len(group._countries or ())
             rows.append(
                 [
                     group.name,
                     group._source,
                     group._definition.list.edition_label,
-                    str(countries or ""),
-                    str(len(group._lines) or ""),
+                    group._cell(group._countries or ()),
+                    group._cell(group._lines),
                     group._index.call(group._definition, as_of=group.as_of),
                 ]
             )
@@ -520,6 +526,22 @@ class GroupFinder:
     def __init__(self, resolver: Resolver) -> None:
         self._resolver = resolver
         self._runner = resolver._runner
+        self._names_by_list: dict[str, Mapping[str, str]] = {}
+
+    def member_names(self, list_id: str) -> Mapping[str, str]:
+        """Map the canonical names of the members of a list to their keys.
+
+        The names are normalized. One that two members have is left out.
+        """
+        names = self._names_by_list.get(list_id)
+        if names is None:
+            found: defaultdict[str, list[str]] = defaultdict(list)
+            keys = set(self._index.placements(list_id))
+            for key, name in self._runner.canonical_names_by_id(keys).items():
+                found[name_key(name)].append(key)
+            names = {name: same[0] for name, same in found.items() if len(same) == 1}
+            self._names_by_list[list_id] = names
+        return names
 
     def group(self, name: str, *, source: str | None, as_of: date | None) -> Group:
         """Return one group. See ``Resolver.group``."""
@@ -531,33 +553,39 @@ class GroupFinder:
         return self._open([definition], as_of)[0]
 
     def check_coverage(self, entity_ids: Iterable[str], as_of: date) -> None:
-        """Raise ``GroupCoverageError`` for a shipped group that has no such date."""
+        """Raise ``GroupCoverageError`` for a parent group that has no such date."""
         for entity_id in entity_ids:
-            for definition in shipped_groups().for_entity(entity_id):
-                members_on(definition, as_of)
+            for definition in self._groups.containers(entity_id):
+                if not definition.list.covers(as_of):
+                    members_on(definition, as_of)  # Raises the error.
 
     def containment_start(
         self, container: str | EntityRecord | Group, as_of: date | None
     ) -> ContainmentStart:
         """Return where ``Resolver.within`` starts: at a place, or at a group's members.
 
-        A group is a container by its own ID or by a record that stands for it. The
-        region that a group only gives a definition of stays a place.
+        A group is a container by its ID, by its name or by a record that stands for
+        it. The region that a group only gives a definition of stays a place.
         """
         nodes: dict[str, StartNode] = {}
         if isinstance(container, Group):
-            definition = container._definition
+            definitions = (container._definition,)
             as_of = as_of or container.as_of
         else:
             try:
                 record = self._resolver._resolve_container(container)
             except EntityNotFoundError:
                 # Most groups have no record in the packs.
-                definition = self._shipped(str(container))
-                if definition is None:
+                definitions = self._containers(str(container))
+                if not definitions:
+                    raise
+            except AmbiguousResolutionError:
+                # The packs can hold several records of one published group.
+                definitions = self._containers(str(container))
+                if not (definitions and definitions[0].list.shipped):
                     raise
             else:
-                definition = self._shipped(record.entity_id)
+                definitions = self._containers(record.entity_id)
                 # Links to an ID that one pack holds can only mean its entity.
                 owners, _ = entity_owners(record.entity_id, runner=self._runner)
                 pack_id = (
@@ -565,28 +593,30 @@ class GroupFinder:
                     if len(owners) > 1
                     else None
                 )
+                if pack_id is not None:
+                    definitions = tuple(
+                        one
+                        for one in definitions
+                        if one.list.shipped or one.list.id == pack_id
+                    )
                 nodes[record.entity_id] = StartNode(
                     record.entity_id, record.entity_type, pack_id
                 )
-        if definition is None:
-            return ContainmentStart(list(nodes.values()), [], as_of)
-        # The list of a group in the user's own data has the ID of its pack.
-        published = definition.list
-        pack_id = None if published.shipped else published.id
-        for entity_id in (definition.id, *definition.entities):
-            nodes.setdefault(entity_id, StartNode(entity_id, None, pack_id))
-        members = [
-            member.entity_id
-            for member in members_on(definition, as_of)
-            if member.entity_id is not None
-        ]
-        return ContainmentStart(list(nodes.values()), members, as_of)
+        members: set[str] = set()
+        for definition in definitions:
+            # The list of a group in the user's own data has the ID of its pack.
+            published = definition.list
+            pack_id = None if published.shipped else published.id
+            for entity_id in (definition.id, *definition.entities):
+                nodes.setdefault(entity_id, StartNode(entity_id, None, pack_id))
+            members |= self._groups.member_ids(definition, as_of)
+        return ContainmentStart(list(nodes.values()), sorted(members), as_of)
 
-    def _shipped(self, entity_id: str) -> GroupDefinition | None:
-        """Return the shipped group that an ID stands for, with the user's members."""
-        if not shipped_groups().for_entity(entity_id):
-            return None
-        return self._index.for_entity(entity_id)[0]
+    def _containers(self, reference: str) -> tuple[GroupDefinition, ...]:
+        try:
+            return self._groups.containers(reference)
+        except sqlite3.Error as error:
+            raise _unread("the groups in your data") from error
 
     def groups(
         self,
@@ -643,18 +673,13 @@ class GroupFinder:
             )
         days = read_dates(as_of, len(column.texts)) if dated else None
 
-        definitions = [g for g in self._index.groups if g.list.id == published.id]
-        placed: defaultdict[str, list[tuple[Member, str]]] = defaultdict(list)
-        for definition in definitions:
-            for member in definition.members:
-                placed[member.key].append((member, definition.name))
+        placed = self._index.placements(published.id)
         source = self._index.source_of(published)
         reading = read_column(
             column,
             resolver=self._resolver,
             index=self._index,
             published=published,
-            members=placed.keys(),
             from_system=from_system,
             call=f'group_of(values, source="{source}", from_system="{{}}")',
         )
@@ -669,9 +694,9 @@ class GroupFinder:
 
         def group_on(text: str, day: date | None) -> str | None:
             """Return the group that holds a value on a day. None means today."""
-            for member, name in placed.get(reading.keys.get(text, ""), ()):
+            for member, group in placed.get(reading.keys.get(text, ""), ()):
                 if published.fixed or member.holds_on(day or today):
-                    return name
+                    return group.name
             return None
 
         if days is None:
@@ -707,28 +732,42 @@ class GroupFinder:
     def _partition(self, source: str) -> PublishedList:
         """Return the one list that a source names, if it places a member once."""
         lists = self._index.lists(source)
-        if len(lists) == 1 and lists[0].partition:
+        if len(lists) > 1:
+            message = f"{source!r} has {len(lists)} lists"
+        elif (overlap := self._overlap(lists[0])) is None:
             return lists[0]
+        else:
+            key, first, second = overlap
+            name = self._runner.canonical_names_by_id({key}).get(key, key)
+            message = (
+                f"{lists[0].label} has {name} in {first.name!r} and in "
+                f"{second.name!r}, and group_of() returns one group. Ask about one "
+                f"group at a time:\n  {self._index.call(first)}.contains(values)"
+            )
         publishers = {published.publisher for published in lists}
         usable = [
             f'  group_of(values, source="{self._index.source_of(published)}")'
             for publisher in sorted(publishers)
             for published in self._index.lists(publisher)
-            if published.partition and published.publisher == publisher
+            if published.publisher == publisher
+            and (published.partition or len(lists) > 1)
+            and self._overlap(published) is None
         ]
-        if len(lists) > 1:
-            message = f"{source!r} has {len(lists)} lists"
-        else:
-            message = f"{lists[0].label} can place a country in several groups"
         if usable:
-            message += ". These lists place each country once:\n" + "\n".join(usable)
-        else:
-            example = self._index.source_of(lists[0])
-            message += (
-                f', and group_of() needs one. See groups(source="{example}", '
-                'member="Kenya") for the groups of a country'
-            )
+            message += "\nThese lists have each country once:\n" + "\n".join(usable)
         raise ValueError(message)
+
+    def _overlap(
+        self, published: PublishedList
+    ) -> tuple[str, GroupDefinition, GroupDefinition] | None:
+        """Return a member that a list has in two groups on one date, and the groups."""
+        if published.partition:
+            return None
+        for key, periods in self._index.placements(published.id).items():
+            for (one, first), (other, second) in combinations(periods, 2):
+                if first is not second and _share_a_day(one, other):
+                    return key, first, second
+        return None
 
     def _open(
         self, definitions: list[GroupDefinition], as_of: date | None
@@ -758,6 +797,11 @@ class GroupFinder:
                 line.entity_id and line.entity_id not in types for line in lines
             )
             published = definition.list
+            added: frozenset[str] = frozenset()
+            if published.shipped and definition.added:
+                # A link can also repeat a member that the publisher lists.
+                as_published = members_on(replace(definition, added=()), as_of)
+                added = frozenset(found.keys() - {one.key for one in as_published})
             opened.append(
                 Group(
                     id=definition.id,
@@ -771,6 +815,7 @@ class GroupFinder:
                     licence=published.licence,
                     _countries=None if unknown else tuple(countries),
                     _lines=tuple(lines),
+                    _added=added,
                     _definition=definition,
                     _index=self._index,
                     _resolver=lambda: resolver,
@@ -819,101 +864,29 @@ class GroupFinder:
         raise EntityNotFoundError(f"no entity found for {text!r}")
 
     @cached_property
-    def _index(self) -> GroupIndex:
-        """The shipped groups, together with the groups in the user's own data."""
-        shipped = shipped_groups()
-        links = self._user_links()
-        if not any(links.values()):
-            return shipped
-        held = {
-            pack_id: self._runner.store_for_domain(pack_id).entity_types_by_id(
-                {link.target_id for rows in links.values() for _, link in rows}
-            )
-            for pack_id in links
-        }
-        added: defaultdict[str, list[Sequence[str | None]]] = defaultdict(list)
-        own: defaultdict[tuple[str, str], list[Sequence[str | None]]]
-        own = defaultdict(list)
-        for pack_id, rows in links.items():
-            for entity_id, link in rows:
-                row = (entity_id, link.valid_from, link.valid_until)
-                target = link.target_id
-                if known := shipped.for_entity(target):
-                    added[known[0].id].append(row)
-                    continue
-                # A link means the entity in its own pack before one in another.
-                owners = [pack_id] if target in held[pack_id] else []
-                owners = owners or [other for other in links if target in held[other]]
-                for owner in owners or [pack_id]:
-                    own[owner, target].append(row)
-        publishers = {pack_id: self._publisher(pack_id) for pack_id in links}
-        return GroupIndex(
-            (
-                *(
-                    replace(group, rows=(*group.rows, *added[group.id]))
-                    if group.id in added
-                    else group
-                    for group in shipped.groups
-                ),
-                *(
-                    self._own_group(target, tuple(rows), pack_id, publishers[pack_id])
-                    for (pack_id, target), rows in sorted(own.items())
-                ),
-            ),
-            (
-                *load_catalogue().publishers,
-                *(Publisher(name, ()) for name in set(publishers.values())),
-            ),
+    def _groups(self) -> LoadedGroups:
+        """The reader that the constraints of the runner share."""
+        runner = self._runner
+        if isinstance(runner, (MultiPackRunner, PipelineRunner)):
+            return runner.groups
+        return LoadedGroups(
+            {pack: runner.store_for_domain(pack) for pack in runner.available_packs}
         )
 
-    def _user_links(self) -> Mapping[str, list[tuple[str, RelationRecord]]]:
-        """Return the ``member_of`` links that do not come with resolvekit, by pack."""
+    @property
+    def _index(self) -> GroupIndex:
+        """The shipped groups, together with the groups in the user's own data."""
         try:
-            return {
-                pack_id: self._runner.store_for_domain(pack_id).user_relations(
-                    _RELATION
-                )
-                for pack_id in sorted(self._runner.available_packs)
-            }
+            return self._groups.index
         except sqlite3.Error as error:
             raise _unread("the groups in your data") from error
 
-    def _publisher(self, pack_id: str) -> str:
-        """Name the module that holds the user's data in a pack, if there is one."""
-        packs = (
-            *self._resolver._loaded_modules.get(pack_id, ()),
-            *(o for o in self._resolver._loaded_overlays if o.pack_id == pack_id),
-        )
-        modules = {pack.module_id for pack in packs if not is_shipped(pack)}
-        return modules.pop() if len(modules) == 1 else pack_id
 
-    def _own_group(
-        self,
-        entity_id: str,
-        rows: tuple[Sequence[str | None], ...],
-        pack_id: str,
-        publisher: str,
-    ) -> GroupDefinition:
-        record: EntityRecord | None = self._runner.store_for_domain(pack_id).get_entity(
-            entity_id
-        )
-        return GroupDefinition(
-            id=entity_id,
-            list=PublishedList(
-                id=pack_id,
-                publisher=publisher,
-                name="",
-                names=(),
-                fixed=record is not None and bool(record.attributes.get("snapshot")),
-                shipped=False,
-            ),
-            code=None,
-            name=record.canonical_name if record else entity_id,
-            names=tuple(name.value for name in record.names) if record else (),
-            defines=None,
-            entities=(),
-            rows=rows,
-        )
+def _share_a_day(one: Member, other: Member) -> bool:
+    """Whether two periods of membership overlap."""
+    start = max(one.valid_from or date.min, other.valid_from or date.min)
+    end = min(one.valid_until or date.max, other.valid_until or date.max)
+    return start < end
 
 
 def _unread(text: str) -> ResolutionError:

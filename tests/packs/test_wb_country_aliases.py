@@ -399,6 +399,9 @@ def test_nondac_aliases_resolve_to_oecd_nondac(lite_resolver, text: str) -> None
 
 def test_nondac_group_holds_donors_outside_the_committee(lite_resolver) -> None:
     """The Non-DAC group and the DAC group have no country in common."""
-    members = set(lite_resolver.group("Non-DAC countries").countries())
+    others = lite_resolver.group("Non-DAC countries", as_of="2026-12-24")
+    members = set(others.countries())
+    # The 23rd member is the line "Other countries".
+    assert (len(others.members()), len(members)) == (23, 22)
     assert {"country/ARE", "country/SAU", "country/TUR"} <= members
     assert members.isdisjoint(lite_resolver.group("DAC").countries())

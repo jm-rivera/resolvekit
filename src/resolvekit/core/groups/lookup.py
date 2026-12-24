@@ -36,8 +36,8 @@ _LONG_NAME = 30
 _normalizer = TextNormalizer()
 
 
-def _key(text: str) -> str:
-    """Return the key of a name, or an empty string that no name has."""
+def name_key(text: str) -> str:
+    """Return the key that a name is compared by. Empty if it has none."""
     try:
         return _normalizer.normalize(text)
     except NormalizationError:
@@ -58,12 +58,15 @@ class GroupIndex:
         by_name: defaultdict[str, list[GroupDefinition]] = defaultdict(list)
         by_entity: defaultdict[str, list[GroupDefinition]] = defaultdict(list)
         for group in self.groups:
-            for name in {_key(name) for name in (group.name, *group.names)}:
+            for name in {name_key(name) for name in (group.name, *group.names)}:
                 by_name[name].append(group)
             for entity_id in (group.id, *group.entities):
                 by_entity[entity_id].append(group)
         self._by_name = {name: tuple(found) for name, found in by_name.items()}
         self._by_entity = {key: tuple(found) for key, found in by_entity.items()}
+        self._placements: dict[
+            str, Mapping[str, tuple[tuple[Member, GroupDefinition], ...]]
+        ] = {}
 
     @cached_property
     def _list_ids_by_source(self) -> Mapping[str, set[str]]:
@@ -73,7 +76,7 @@ class GroupIndex:
             titles = (published.id, published.name, *published.names)
             both = (f"{one} {title}" for one in publishers for title in titles)
             for name in (*publishers, *titles, *both):
-                sources[_key(name)].add(published.id)
+                sources[name_key(name)].add(published.id)
         return sources
 
     @cached_property
@@ -98,11 +101,27 @@ class GroupIndex:
 
     def named(self, name: str) -> tuple[GroupDefinition, ...]:
         """Return the groups with this ID, or else with this name."""
-        return self.for_entity(name) or self._by_name.get(_key(name), ())
+        return self.for_entity(name) or self._by_name.get(name_key(name), ())
 
     def holding(self, key: str) -> tuple[GroupDefinition, ...]:
         """Return the groups that have a member with this key on any date."""
         return self._by_member.get(key, ())
+
+    def placements(
+        self, list_id: str
+    ) -> Mapping[str, tuple[tuple[Member, GroupDefinition], ...]]:
+        """Map the key of each member of a list to its periods and their groups."""
+        placed = self._placements.get(list_id)
+        if placed is None:
+            by_key: defaultdict[str, list[tuple[Member, GroupDefinition]]]
+            by_key = defaultdict(list)
+            for group in self.groups:
+                if group.list.id == list_id:
+                    for member in group.members:
+                        by_key[member.key].append((member, group))
+            placed = {key: tuple(found) for key, found in by_key.items()}
+            self._placements[list_id] = placed
+        return placed
 
     @property
     def member_keys(self) -> set[str]:
@@ -121,7 +140,7 @@ class GroupIndex:
 
     def source_of(self, published: PublishedList) -> str:
         """Return a source that names this list and no other."""
-        alone = self._list_ids_by_source[_key(published.label)] == {published.id}
+        alone = self._list_ids_by_source[name_key(published.label)] == {published.id}
         return published.label if alone else published.id
 
     def _source_ids(
@@ -131,7 +150,7 @@ class GroupIndex:
         available: Iterable[GroupDefinition],
         name: str | None = None,
     ) -> set[str]:
-        list_ids = self._list_ids_by_source.get(_key(source))
+        list_ids = self._list_ids_by_source.get(name_key(source))
         if not list_ids:
             raise UnknownGroupSourceError(
                 source, available=_publishers(available), name=name
@@ -212,6 +231,19 @@ class GroupIndex:
             )
         return chosen
 
+    def container_named(self, name: str) -> GroupDefinition | None:
+        """Return the one group with a name, or None if the name is of a region.
+
+        A region that publishers define, such as "Africa", stands for its geography.
+
+        Raises:
+            AmbiguousGroupError: If several groups have the name.
+        """
+        found = self.named(name)
+        if not found or any(group.defines is not None for group in found):
+            return None
+        return self.get(name)
+
     def call(self, group: GroupDefinition, *, as_of: date | None = None) -> str:
         """Return the shortest call of ``group()`` that opens a group."""
         published = group.list
@@ -238,7 +270,7 @@ class GroupIndex:
     def _opens(self, name: str, source: str | None, group: GroupDefinition) -> bool:
         found = self.named(name)
         if source is not None:
-            list_ids = self._list_ids_by_source.get(_key(source), ())
+            list_ids = self._list_ids_by_source.get(name_key(source), ())
             found = tuple(one for one in found if one.list.id in list_ids)
         return _single(found) is group
 
@@ -262,11 +294,11 @@ def _publishers(groups: Iterable[GroupDefinition]) -> tuple[str, ...]:
 def _nearest(name: str, groups: Iterable[GroupDefinition]) -> tuple[str, ...]:
     """Return the names of the groups closest to a name that none of them has."""
     names = {
-        _key(text): group.name
+        name_key(text): group.name
         for group in groups
         for text in (*group.names, group.name)
     }
-    close = difflib.get_close_matches(_key(name), names, n=_SUGGESTIONS)
+    close = difflib.get_close_matches(name_key(name), names, n=_SUGGESTIONS)
     return tuple(dict.fromkeys(names[text] for text in close))
 
 
@@ -310,7 +342,7 @@ def same_region(one: GroupDefinition, other: GroupDefinition) -> bool:
     """Whether two groups share a name, or are definitions of the same region."""
     if one.defines is not None and one.defines == other.defines:
         return True
-    names, others = ({_key(n) for n in (g.name, *g.names)} for g in (one, other))
+    names, others = ({name_key(n) for n in (g.name, *g.names)} for g in (one, other))
     return not names.isdisjoint(others)
 
 
@@ -323,7 +355,7 @@ def publisher_labels(publisher: str) -> Mapping[str, str]:
     """
     return MappingProxyType(
         {
-            _key(member.label): member.key
+            name_key(member.label): member.key
             for _, member in _published_by(publisher)
             if member.label is not None
         }
@@ -366,7 +398,7 @@ def read_label(text: str, publisher: str | None = None) -> str | None:
             ignores a name that means different members to different publishers.
     """
     labels = _agreed_labels() if publisher is None else publisher_labels(publisher)
-    return labels.get(_key(text))
+    return labels.get(name_key(text))
 
 
 def _published_by(publisher: str) -> Iterator[tuple[PublishedList, Member]]:

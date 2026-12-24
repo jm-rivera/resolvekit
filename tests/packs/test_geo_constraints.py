@@ -1334,6 +1334,7 @@ def test_parent_name_keeps_only_descendants_that_share_it():
 
 def test_constraints_read_a_shipped_group_from_the_catalogue():
     """The store has no link to the EU except those a user adds."""
+    from resolvekit.core.engine import PipelineRunner
     from resolvekit.core.explain import NullTraceSink
     from resolvekit.core.model import EntityRecord, RelationRecord, ResolutionContext
     from resolvekit.packs.geo import GeoPack
@@ -1375,7 +1376,12 @@ def test_constraints_read_a_shipped_group_from_the_catalogue():
             )
         }
     )
-    constraints = {one.name: one for one in GeoPack().constraints}
+    runner = PipelineRunner(
+        store=store,
+        constraints=GeoPack().constraints,
+        decision_policy=GeoPack().decision_policy,
+    )
+    constraints = {one.name: one for one in runner._constraints}
 
     def passed(name, context):
         candidates = [_scoped(entity_id) for entity_id in store.all_entity_ids()]
