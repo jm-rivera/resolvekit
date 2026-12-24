@@ -228,7 +228,7 @@ def test_module_level_functions_pass_the_option_on(resolver: rk.Resolver) -> Non
 
 def test_index_is_shared_and_released_on_close() -> None:
     before = len(spelling._INDEX_CACHE)
-    with rk.Resolver.from_modules(module_ids=["geo.countries"]) as opened:
+    with rk.Resolver.from_modules(module_ids=["geo.countries"], warm=False) as opened:
         opened.parse("Germny", correct_spelling=True)
         opened.parse("Tanznia", correct_spelling=True)
         assert len(spelling._INDEX_CACHE) == before + 1
