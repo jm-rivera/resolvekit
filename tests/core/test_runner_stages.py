@@ -187,6 +187,13 @@ class _RecordingSource(CandidateSource):
         return list(self._evidence)
 
 
+@pytest.mark.parametrize("name", ["requires_existing_candidates", "reason_code"])
+def test_a_source_with_a_removed_attribute_is_refused(name):
+    mixin = type("Mixin", (), {name: True})
+    with pytest.raises(TypeError):
+        type("Old", (mixin, _StaticSource), {})
+
+
 @pytest.fixture(params=[GeoFuzzyRetrievalSource, CustomFuzzyRetrievalSource])
 def recording_fuzzy(request, monkeypatch):
     """Build a bundled fuzzy source that records its runs as "fuzzy_src"."""
