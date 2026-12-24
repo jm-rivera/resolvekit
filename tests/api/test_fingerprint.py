@@ -170,6 +170,24 @@ def test_fingerprint_covers_only_the_code_a_domain_uses(
         assert (resolver.fingerprint() == before) is same
 
 
+def test_identity_covers_the_group_catalogue(monkeypatch):
+    from resolvekit.core.catalogue.identity import implementation_identity
+    from resolvekit.core.groups import catalogue
+
+    before = implementation_identity(["geo"]).code["groups"]
+    edited = catalogue._read_catalogue() + b" "
+    monkeypatch.setattr(catalogue, "_read_catalogue", lambda: edited)
+    catalogue.load_catalogue.cache_clear()
+    assert implementation_identity(["geo"]).code["groups"] != before
+    monkeypatch.undo()
+
+    # Groups already in use must be the ones on disk.
+    catalogue.load_catalogue()
+    monkeypatch.setattr(catalogue, "_read_catalogue", lambda: edited)
+    with pytest.raises(ValueError, match="changed"):
+        implementation_identity(["geo"])
+
+
 @pytest.mark.parametrize("domain", ["geo", "org", "custom"])
 def test_identity_names_every_pack_whose_code_runs(domain):
     from resolvekit.core.catalogue.identity import implementation_identity

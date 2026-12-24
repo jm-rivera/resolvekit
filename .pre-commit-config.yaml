@@ -97,6 +97,7 @@ repos:
         args: [--autofix, --indent=2, --no-sort-keys]
         exclude: |
           (?x)^(
+              src/resolvekit/_data/groups/groups\.json|
               \.vscode/.*|
               \.claude/.*
           )$

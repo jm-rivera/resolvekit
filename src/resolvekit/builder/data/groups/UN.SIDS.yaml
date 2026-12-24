@@ -1,0 +1,52 @@
+id: UN.SIDS
+publisher: UN
+name: Small island developing States
+names: [SIDS]
+edition: December 2026
+read: 2026-12-20
+url: https://www.un.org/ohrlls/content/list-sids
+licence: United Nations terms of use
+history_from: 2026-12-20
+check_after: 2027-12-20
+groups:
+- id: groups/UN.SIDS
+  name: Small island developing States
+  entities: [undata-geo/G00405000]
+  members:
+  - {iso3: ATG}
+  - {iso3: BHS}
+  - {iso3: BLZ}
+  - {iso3: BRB}
+  - {iso3: COM}
+  - {iso3: CPV}
+  - {iso3: CUB}
+  - {iso3: DMA}
+  - {iso3: DOM}
+  - {iso3: FJI}
+  - {iso3: FSM}
+  - {iso3: GNB}
+  - {iso3: GRD}
+  - {iso3: GUY}
+  - {iso3: HTI}
+  - {iso3: JAM}
+  - {iso3: KIR}
+  - {iso3: KNA}
+  - {iso3: LCA}
+  - {iso3: MDV}
+  - {iso3: MHL}
+  - {iso3: MUS}
+  - {iso3: NRU}
+  - {iso3: PLW}
+  - {iso3: PNG}
+  - {iso3: SGP}
+  - {iso3: SLB}
+  - {iso3: STP}
+  - {iso3: SUR}
+  - {iso3: SYC}
+  - {iso3: TLS}
+  - {iso3: TON}
+  - {iso3: TTO}
+  - {iso3: TUV}
+  - {iso3: VCT}
+  - {iso3: VUT}
+  - {iso3: WSM}

@@ -1,7 +1,8 @@
 """Groups enricher: inject curated group entities, aliases, and member_of relations.
 
-Reads src/resolvekit/builder/data/groups.yaml and writes into the geo staging
-SQLite DB. Idempotent on PKs: re-running produces zero net changes.
+Entities and aliases come from ``builder/data/groups.yaml``, and members from the
+published lists in ``builder/data/groups/``. Writes into the geo staging SQLite DB.
+Idempotent on PKs: re-running produces zero net changes.
 
 Registered as an enricher under COUNTRY_ENTITY_TYPE in pipeline/enrich.py
 (countries are always present in geo DBs; group entities are created here).
@@ -11,9 +12,10 @@ from __future__ import annotations
 
 import importlib
 import logging
+from datetime import date
 from pathlib import Path
 from types import ModuleType
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from resolvekit.builder.pipeline.contribution import (
     GraphContribution,
@@ -21,6 +23,9 @@ from resolvekit.builder.pipeline.contribution import (
 )
 from resolvekit.builder.sqlite.context import connect_sqlite
 from resolvekit.core.util.normalization import TextNormalizer
+
+if TYPE_CHECKING:
+    from resolvekit.builder.group_snapshots import MemberSnapshot
 
 _yaml: ModuleType | None
 try:
@@ -32,6 +37,7 @@ logger = logging.getLogger(__name__)
 
 GEO_ORGANIZATION_ENTITY_TYPE = "geo.organization"
 _GROUPS_YAML_PATH = Path(__file__).parent / "data" / "groups.yaml"
+_SNAPSHOTS_DIR = Path(__file__).parent / "data" / "groups"
 
 
 def _load_yaml(path: Path) -> dict[str, Any]:
@@ -42,6 +48,18 @@ def _load_yaml(path: Path) -> dict[str, Any]:
         )
     with path.open("r", encoding="utf-8") as fh:
         return _yaml.safe_load(fh)
+
+
+def _load_members(directory: Path) -> dict[str, tuple[MemberSnapshot, ...]]:
+    """Read the members of every published group, by group ID."""
+    # Importing the enrichers must not need pyyaml, which is an optional dependency.
+    from resolvekit.builder.group_snapshots import load_lists
+
+    return {
+        group.id: group.members
+        for snapshot in load_lists(directory)
+        for group in snapshot.groups
+    }
 
 
 def build_group_contribution(db_path: Path) -> GraphContribution:
@@ -55,6 +73,7 @@ def build_group_contribution(db_path: Path) -> GraphContribution:
     if not groups:
         return GraphContribution()
 
+    members = _load_members(_SNAPSHOTS_DIR)
     normalizer = TextNormalizer()
 
     # Read the iso3 map in a separate read connection before building rows.
@@ -70,7 +89,9 @@ def build_group_contribution(db_path: Path) -> GraphContribution:
 
     contribution = GraphContribution()
     for group in groups:
-        group_contribution = _collect_group(group, normalizer, iso3_map)
+        group_contribution = _collect_group(
+            group, members.get(group["id"]), normalizer, iso3_map
+        )
         contribution.entities.extend(group_contribution.entities)
         contribution.names.extend(group_contribution.names)
         contribution.relations.extend(group_contribution.relations)
@@ -82,10 +103,19 @@ def build_group_contribution(db_path: Path) -> GraphContribution:
 
 def _collect_group(
     group: dict[str, Any],
+    members: tuple[MemberSnapshot, ...] | None,
     normalizer: TextNormalizer,
     iso3_map: dict[str, str],
 ) -> GraphContribution:
-    """Build one group's entity, alias, and relation rows as a contribution."""
+    """Build one group's entity, alias, and relation rows as a contribution.
+
+    ``members`` is None for a group that no list publishes, whose existing
+    memberships stay as they are.
+    """
+    if "members" in group:
+        raise ValueError(
+            f"groups.yaml: {group['id']} has members, which belong in builder/data/groups/"
+        )
     contribution = GraphContribution()
     entity_id: str = group["id"]
     entity_type: str = group.get("type", GEO_ORGANIZATION_ENTITY_TYPE)
@@ -130,15 +160,21 @@ def _collect_group(
             }
         )
 
-    if "members" in group:
+    if members is not None:
         contribution.relation_scopes_to_replace.append(
             RelationReplacementScope(
                 target_id=entity_id,
                 relation_type="member_of",
             )
         )
-        for member in group["members"]:
-            iso3 = str(member["iso3"]).upper()
+        # A pack holds one period per country and group, so the last one counts.
+        # Members that are not countries are only in the catalogue.
+        latest = {
+            member.iso3: member
+            for member in sorted(members, key=lambda m: m.valid_from or date.min)
+            if member.iso3
+        }
+        for iso3, member in sorted(latest.items()):
             member_entity_id = iso3_map.get(iso3)
             if member_entity_id is None:
                 logger.warning(
@@ -147,16 +183,18 @@ def _collect_group(
                     entity_id,
                 )
                 continue
-            vf = member.get("valid_from")
-            vu = member.get("valid_until")
             contribution.relations.append(
                 {
                     "entity_id": member_entity_id,
                     "relation_type": "member_of",
                     "target_id": entity_id,
-                    "valid_from": vf,
-                    "valid_until": vu,
+                    "valid_from": _iso(member.valid_from),
+                    "valid_until": _iso(member.valid_until),
                 }
             )
 
     return contribution
+
+
+def _iso(day: date | None) -> str | None:
+    return day.isoformat() if day else None

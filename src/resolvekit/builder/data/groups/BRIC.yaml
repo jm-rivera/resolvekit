@@ -1,0 +1,16 @@
+id: BRIC
+publisher: Goldman Sachs
+name: BRIC
+edition: '2001'
+read: 2026-12-20
+url: https://www.wikidata.org/wiki/Q1050963
+licence: CC0 1.0
+fixed: true
+groups:
+- id: groups/BRIC
+  name: BRIC
+  members:
+  - {iso3: BRA}
+  - {iso3: CHN}
+  - {iso3: IND}
+  - {iso3: RUS}

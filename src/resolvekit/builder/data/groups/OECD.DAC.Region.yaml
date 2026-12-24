@@ -1,0 +1,601 @@
+id: OECD.DAC.Region
+publisher: OECD
+name: DAC regions
+names: [DAC, DAC recipients, aid recipients by region]
+edition: HCL_DACRECIPIENTS 1.7
+read: 2026-12-24
+url: https://sdmx.oecd.org/public/rest/hierarchicalcodelist/OECD.DCD.FSD/HCL_DACRECIPIENTS/1.7
+licence: CC BY 4.0
+history_from: 1960-01-01
+check_after: 2027-12-20
+note: Members are every recipient the DAC has assigned to a region, including ones that have since left the DAC List, and the lines for aid that is not split by country. Each region in the DAC2A table equals the sum of its members in every year from 1960 to 2024. Bermuda is in Northern America and in Central America and the Caribbean, as in the DAC2A totals, though the code list has it only in Northern America. Names are from the code list CL_AREA_ORG 1.6.
+groups:
+- id: groups/OECD.DAC.Region.Africa
+  code: F
+  name: Africa
+  defines: wikidataId/Q15
+  members:
+  - {iso3: AGO}
+  - {iso3: BDI}
+  - {iso3: BEN}
+  - {iso3: BFA}
+  - {iso3: BWA}
+  - {iso3: CAF}
+  - {iso3: CIV, label: Côte d’Ivoire}
+  - {iso3: CMR}
+  - {iso3: COD, label: Democratic Republic of the Congo}
+  - {iso3: COG, label: Congo}
+  - {iso3: COM}
+  - {iso3: CPV, label: Cabo Verde}
+  - {iso3: DJI}
+  - {iso3: DZA}
+  - {iso3: EGY}
+  - {iso3: ERI}
+  - {iso3: ETH}
+  - {iso3: GAB}
+  - {iso3: GHA}
+  - {iso3: GIN}
+  - {iso3: GMB}
+  - {iso3: GNB}
+  - {iso3: GNQ}
+  - {iso3: KEN}
+  - {iso3: LBR}
+  - {iso3: LBY}
+  - {iso3: LSO}
+  - {iso3: MAR}
+  - {iso3: MDG}
+  - {iso3: MLI}
+  - {iso3: MOZ}
+  - {iso3: MRT}
+  - {iso3: MUS}
+  - {iso3: MWI}
+  - {iso3: MYT}
+  - {iso3: NAM}
+  - {iso3: NER}
+  - {iso3: NGA}
+  - {iso3: RWA}
+  - {iso3: SDN}
+  - {iso3: SEN}
+  - {iso3: SHN}
+  - {iso3: SLE}
+  - {iso3: SOM}
+  - {iso3: SSD}
+  - {iso3: STP, label: Sao Tome and Principe}
+  - {iso3: SWZ}
+  - {iso3: SYC}
+  - {iso3: TCD}
+  - {iso3: TGO}
+  - {iso3: TUN}
+  - {iso3: TZA}
+  - {iso3: UGA}
+  - {iso3: ZAF}
+  - {iso3: ZMB}
+  - {iso3: ZWE}
+  - {entity: EastAfricanCommunity, code: EAC}
+  - {entity: 'geo.region/oecd:1027', label: Eastern Africa unspecified}
+  - {entity: 'geo.region/oecd:1028', label: Middle Africa unspecified}
+  - {entity: 'geo.region/oecd:1029', label: Southern Africa unspecified}
+  - {entity: 'geo.region/oecd:1030', label: Western Africa unspecified}
+  - {entity: 'geo.region/oecd:189', label: Northern Africa unspecified}
+  - {entity: 'geo.region/oecd:289', label: Sub-Saharan Africa unspecified}
+  - {entity: 'geo.region/oecd:298', label: Africa unspecified}
+- id: groups/OECD.DAC.Region.NorthOfSahara
+  code: F4
+  name: Northern Africa
+  names: [North of Sahara]
+  defines: m49/015
+  members:
+  - {iso3: DZA}
+  - {iso3: EGY}
+  - {iso3: LBY}
+  - {iso3: MAR}
+  - {iso3: TUN}
+  - {entity: 'geo.region/oecd:189', label: Northern Africa unspecified}
+- id: groups/OECD.DAC.Region.SouthOfSahara
+  code: F6
+  name: Sub-Saharan Africa
+  names: [South of Sahara]
+  defines: m49/202
+  members:
+  - {iso3: AGO}
+  - {iso3: BDI}
+  - {iso3: BEN}
+  - {iso3: BFA}
+  - {iso3: BWA}
+  - {iso3: CAF}
+  - {iso3: CIV, label: Côte d’Ivoire}
+  - {iso3: CMR}
+  - {iso3: COD, label: Democratic Republic of the Congo}
+  - {iso3: COG, label: Congo}
+  - {iso3: COM}
+  - {iso3: CPV, label: Cabo Verde}
+  - {iso3: DJI}
+  - {iso3: ERI}
+  - {iso3: ETH}
+  - {iso3: GAB}
+  - {iso3: GHA}
+  - {iso3: GIN}
+  - {iso3: GMB}
+  - {iso3: GNB}
+  - {iso3: GNQ}
+  - {iso3: KEN}
+  - {iso3: LBR}
+  - {iso3: LSO}
+  - {iso3: MDG}
+  - {iso3: MLI}
+  - {iso3: MOZ}
+  - {iso3: MRT}
+  - {iso3: MUS}
+  - {iso3: MWI}
+  - {iso3: MYT}
+  - {iso3: NAM}
+  - {iso3: NER}
+  - {iso3: NGA}
+  - {iso3: RWA}
+  - {iso3: SDN}
+  - {iso3: SEN}
+  - {iso3: SHN}
+  - {iso3: SLE}
+  - {iso3: SOM}
+  - {iso3: SSD}
+  - {iso3: STP, label: Sao Tome and Principe}
+  - {iso3: SWZ}
+  - {iso3: SYC}
+  - {iso3: TCD}
+  - {iso3: TGO}
+  - {iso3: TZA}
+  - {iso3: UGA}
+  - {iso3: ZAF}
+  - {iso3: ZMB}
+  - {iso3: ZWE}
+  - {entity: EastAfricanCommunity, code: EAC}
+  - {entity: 'geo.region/oecd:1027', label: Eastern Africa unspecified}
+  - {entity: 'geo.region/oecd:1028', label: Middle Africa unspecified}
+  - {entity: 'geo.region/oecd:1029', label: Southern Africa unspecified}
+  - {entity: 'geo.region/oecd:1030', label: Western Africa unspecified}
+  - {entity: 'geo.region/oecd:289', label: Sub-Saharan Africa unspecified}
+- id: groups/OECD.DAC.Region.EasternAfrica
+  code: F3
+  name: Eastern Africa
+  defines: m49/014
+  members:
+  - {iso3: BDI}
+  - {iso3: COM}
+  - {iso3: DJI}
+  - {iso3: ERI}
+  - {iso3: ETH}
+  - {iso3: KEN}
+  - {iso3: MDG}
+  - {iso3: MOZ}
+  - {iso3: MUS}
+  - {iso3: MWI}
+  - {iso3: MYT}
+  - {iso3: RWA}
+  - {iso3: SDN}
+  - {iso3: SOM}
+  - {iso3: SSD}
+  - {iso3: SYC}
+  - {iso3: TZA}
+  - {iso3: UGA}
+  - {iso3: ZMB}
+  - {iso3: ZWE}
+  - {entity: EastAfricanCommunity, code: EAC}
+  - {entity: 'geo.region/oecd:1027', label: Eastern Africa unspecified}
+- id: groups/OECD.DAC.Region.MiddleAfrica
+  code: F5
+  name: Middle Africa
+  defines: m49/017
+  members:
+  - {iso3: AGO}
+  - {iso3: CAF}
+  - {iso3: CMR}
+  - {iso3: COD, label: Democratic Republic of the Congo}
+  - {iso3: COG, label: Congo}
+  - {iso3: GAB}
+  - {iso3: GNQ}
+  - {iso3: STP, label: Sao Tome and Principe}
+  - {iso3: TCD}
+  - {entity: 'geo.region/oecd:1028', label: Middle Africa unspecified}
+- id: groups/OECD.DAC.Region.SouthernAfrica
+  code: F7
+  name: Southern Africa
+  defines: m49/018
+  members:
+  - {iso3: BWA}
+  - {iso3: LSO}
+  - {iso3: NAM}
+  - {iso3: SWZ}
+  - {iso3: ZAF}
+  - {entity: 'geo.region/oecd:1029', label: Southern Africa unspecified}
+- id: groups/OECD.DAC.Region.WesternAfrica
+  code: F8
+  name: Western Africa
+  defines: m49/011
+  members:
+  - {iso3: BEN}
+  - {iso3: BFA}
+  - {iso3: CIV, label: Côte d’Ivoire}
+  - {iso3: CPV, label: Cabo Verde}
+  - {iso3: GHA}
+  - {iso3: GIN}
+  - {iso3: GMB}
+  - {iso3: GNB}
+  - {iso3: LBR}
+  - {iso3: MLI}
+  - {iso3: MRT}
+  - {iso3: NER}
+  - {iso3: NGA}
+  - {iso3: SEN}
+  - {iso3: SHN}
+  - {iso3: SLE}
+  - {iso3: TGO}
+  - {entity: 'geo.region/oecd:1030', label: Western Africa unspecified}
+- id: groups/OECD.DAC.Region.America
+  code: A
+  name: America
+  defines: wikidataId/Q828
+  members:
+  - {iso3: ABW}
+  - {iso3: AIA}
+  - {iso3: ARG}
+  - {iso3: ATG}
+  - {iso3: BHS}
+  - {iso3: BLZ}
+  - {iso3: BMU}
+  - {iso3: BOL}
+  - {iso3: BRA}
+  - {iso3: BRB}
+  - {iso3: CHL}
+  - {iso3: COL}
+  - {iso3: CRI}
+  - {iso3: CUB}
+  - {iso3: CYM}
+  - {iso3: DMA}
+  - {iso3: DOM}
+  - {iso3: ECU}
+  - {iso3: GRD}
+  - {iso3: GTM}
+  - {iso3: GUY}
+  - {iso3: HND}
+  - {iso3: HTI}
+  - {iso3: JAM}
+  - {iso3: KNA}
+  - {iso3: LCA}
+  - {iso3: MEX}
+  - {iso3: MSR}
+  - {iso3: NIC}
+  - {iso3: PAN}
+  - {iso3: PER}
+  - {iso3: PRY}
+  - {iso3: SLV}
+  - {iso3: SUR}
+  - {iso3: SXM}
+  - {iso3: TCA}
+  - {iso3: TTO}
+  - {iso3: URY}
+  - {iso3: VCT}
+  - {iso3: VEN}
+  - {iso3: VGB}
+  - {entity: 'geo.region/oecd:1031', label: Caribbean unspecified}
+  - {entity: 'geo.region/oecd:1032', label: Central America unspecified}
+  - {entity: 'geo.region/oecd:389', label: Central America and the Caribbean unspecified}
+  - {entity: 'geo.region/oecd:489', label: South America unspecified}
+  - {entity: 'geo.region/oecd:498', label: America unspecified}
+- id: groups/OECD.DAC.Region.NorthernAmerica
+  code: A2
+  name: Northern America
+  defines: wikidataId/Q49
+  members:
+  - {iso3: BMU}
+- id: groups/OECD.DAC.Region.CaribbeanAndCentralAmerica
+  code: A5
+  name: Central America and the Caribbean
+  names: [Caribbean and Central America]
+  members:
+  - {iso3: ABW}
+  - {iso3: AIA}
+  - {iso3: ATG}
+  - {iso3: BHS}
+  - {iso3: BLZ}
+  - {iso3: BMU}
+  - {iso3: BRB}
+  - {iso3: CRI}
+  - {iso3: CUB}
+  - {iso3: CYM}
+  - {iso3: DMA}
+  - {iso3: DOM}
+  - {iso3: GRD}
+  - {iso3: GTM}
+  - {iso3: HND}
+  - {iso3: HTI}
+  - {iso3: JAM}
+  - {iso3: KNA}
+  - {iso3: LCA}
+  - {iso3: MEX}
+  - {iso3: MSR}
+  - {iso3: NIC}
+  - {iso3: PAN}
+  - {iso3: SLV}
+  - {iso3: SXM}
+  - {iso3: TCA}
+  - {iso3: TTO}
+  - {iso3: VCT}
+  - {iso3: VGB}
+  - {entity: 'geo.region/oecd:1031', label: Caribbean unspecified}
+  - {entity: 'geo.region/oecd:1032', label: Central America unspecified}
+  - {entity: 'geo.region/oecd:389', label: Central America and the Caribbean unspecified}
+- id: groups/OECD.DAC.Region.CentralAmerica
+  code: A3
+  name: Central America
+  defines: m49/013
+  members:
+  - {iso3: BLZ}
+  - {iso3: CRI}
+  - {iso3: GTM}
+  - {iso3: HND}
+  - {iso3: MEX}
+  - {iso3: NIC}
+  - {iso3: PAN}
+  - {iso3: SLV}
+  - {entity: 'geo.region/oecd:1032', label: Central America unspecified}
+- id: groups/OECD.DAC.Region.Caribbean
+  code: A4
+  name: Caribbean
+  defines: m49/029
+  members:
+  - {iso3: ABW}
+  - {iso3: AIA}
+  - {iso3: ATG}
+  - {iso3: BHS}
+  - {iso3: BRB}
+  - {iso3: CUB}
+  - {iso3: CYM}
+  - {iso3: DMA}
+  - {iso3: DOM}
+  - {iso3: GRD}
+  - {iso3: HTI}
+  - {iso3: JAM}
+  - {iso3: KNA}
+  - {iso3: LCA}
+  - {iso3: MSR}
+  - {iso3: SXM}
+  - {iso3: TCA}
+  - {iso3: TTO}
+  - {iso3: VCT}
+  - {iso3: VGB}
+  - {entity: 'geo.region/oecd:1031', label: Caribbean unspecified}
+- id: groups/OECD.DAC.Region.SouthAmerica
+  code: A7
+  name: South America
+  defines: wikidataId/Q18
+  members:
+  - {iso3: ARG}
+  - {iso3: BOL}
+  - {iso3: BRA}
+  - {iso3: CHL}
+  - {iso3: COL}
+  - {iso3: ECU}
+  - {iso3: GUY}
+  - {iso3: PER}
+  - {iso3: PRY}
+  - {iso3: SUR}
+  - {iso3: URY}
+  - {iso3: VEN}
+  - {entity: 'geo.region/oecd:489', label: South America unspecified}
+- id: groups/OECD.DAC.Region.Asia
+  code: S
+  name: Asia
+  defines: wikidataId/Q48
+  members:
+  - {iso3: AFG}
+  - {iso3: ARE}
+  - {iso3: ARM}
+  - {iso3: AZE}
+  - {iso3: BGD}
+  - {iso3: BHR}
+  - {iso3: BRN, label: Brunei Darussalam}
+  - {iso3: BTN}
+  - {iso3: CHN, label: China (People’s Republic of)}
+  - {iso3: GEO}
+  - {iso3: HKG, label: Hong Kong (China)}
+  - {iso3: IDN}
+  - {iso3: IND}
+  - {iso3: IRN}
+  - {iso3: IRQ}
+  - {iso3: ISR}
+  - {iso3: JOR}
+  - {iso3: KAZ}
+  - {iso3: KGZ}
+  - {iso3: KHM}
+  - {iso3: KOR, label: Korea}
+  - {iso3: KWT}
+  - {iso3: LAO, label: Lao People’s Democratic Republic}
+  - {iso3: LBN}
+  - {iso3: LKA}
+  - {iso3: MAC, label: Macau (China)}
+  - {iso3: MDV}
+  - {iso3: MMR}
+  - {iso3: MNG}
+  - {iso3: MYS}
+  - {iso3: NPL}
+  - {iso3: OMN}
+  - {iso3: PAK}
+  - {iso3: PHL}
+  - {iso3: PRK, label: Democratic People’s Republic of Korea}
+  - {iso3: PSE, label: Palestinian Authority or West Bank and Gaza Strip}
+  - {iso3: QAT}
+  - {iso3: SAU}
+  - {iso3: SGP}
+  - {iso3: SYR, label: Syrian Arab Republic}
+  - {iso3: THA}
+  - {iso3: TJK}
+  - {iso3: TKM}
+  - {iso3: TLS, label: Timor-Leste}
+  - {iso3: TWN, label: Chinese Taipei}
+  - {iso3: UZB}
+  - {iso3: VNM, label: Viet Nam}
+  - {iso3: YEM}
+  - {entity: 'geo.region/oecd:589', label: Middle East unspecified}
+  - {entity: 'geo.region/oecd:619', label: Central Asia unspecified}
+  - {entity: 'geo.region/oecd:679', label: Southern Asia unspecified}
+  - {entity: 'geo.region/oecd:689', label: Southern and Central Asia unspecified}
+  - {entity: 'geo.region/oecd:789', label: Far East Asia unspecified}
+  - {entity: 'geo.region/oecd:798', label: Asia unspecified}
+  - {code: INDUS, label: Indus Basin}
+  - {code: MKNG, label: Mekong Delta}
+- id: groups/OECD.DAC.Region.FarEastAsia
+  code: S97
+  name: Far East Asia
+  members:
+  - {iso3: BRN, label: Brunei Darussalam}
+  - {iso3: CHN, label: China (People’s Republic of)}
+  - {iso3: HKG, label: Hong Kong (China)}
+  - {iso3: IDN}
+  - {iso3: KHM}
+  - {iso3: KOR, label: Korea}
+  - {iso3: LAO, label: Lao People’s Democratic Republic}
+  - {iso3: MAC, label: Macau (China)}
+  - {iso3: MNG}
+  - {iso3: MYS}
+  - {iso3: PHL}
+  - {iso3: PRK, label: Democratic People’s Republic of Korea}
+  - {iso3: SGP}
+  - {iso3: THA}
+  - {iso3: TLS, label: Timor-Leste}
+  - {iso3: TWN, label: Chinese Taipei}
+  - {iso3: VNM, label: Viet Nam}
+  - {entity: 'geo.region/oecd:789', label: Far East Asia unspecified}
+  - {code: MKNG, label: Mekong Delta}
+- id: groups/OECD.DAC.Region.SouthAndCentralAsia
+  code: S4_S7
+  name: Southern and Central Asia
+  names: [South and Central Asia]
+  members:
+  - {iso3: AFG}
+  - {iso3: ARM}
+  - {iso3: AZE}
+  - {iso3: BGD}
+  - {iso3: BTN}
+  - {iso3: GEO}
+  - {iso3: IND}
+  - {iso3: KAZ}
+  - {iso3: KGZ}
+  - {iso3: LKA}
+  - {iso3: MDV}
+  - {iso3: MMR}
+  - {iso3: NPL}
+  - {iso3: PAK}
+  - {iso3: TJK}
+  - {iso3: TKM}
+  - {iso3: UZB}
+  - {entity: 'geo.region/oecd:619', label: Central Asia unspecified}
+  - {entity: 'geo.region/oecd:679', label: Southern Asia unspecified}
+  - {entity: 'geo.region/oecd:689', label: Southern and Central Asia unspecified}
+  - {code: INDUS, label: Indus Basin}
+- id: groups/OECD.DAC.Region.MiddleEast
+  code: F97
+  name: Middle East
+  defines: m49/145
+  members:
+  - {iso3: ARE}
+  - {iso3: BHR}
+  - {iso3: IRN}
+  - {iso3: IRQ}
+  - {iso3: ISR}
+  - {iso3: JOR}
+  - {iso3: KWT}
+  - {iso3: LBN}
+  - {iso3: OMN}
+  - {iso3: PSE, label: Palestinian Authority or West Bank and Gaza Strip}
+  - {iso3: QAT}
+  - {iso3: SAU}
+  - {iso3: SYR, label: Syrian Arab Republic}
+  - {iso3: YEM}
+  - {entity: 'geo.region/oecd:589', label: Middle East unspecified}
+- id: groups/OECD.DAC.Region.Europe
+  code: E
+  name: Europe
+  defines: wikidataId/Q46
+  members:
+  - {iso3: ALB}
+  - {iso3: BIH}
+  - {iso3: BLR}
+  - {iso3: CYP}
+  - {iso3: GIB}
+  - {iso3: HRV}
+  - {iso3: MDA}
+  - {iso3: MKD, label: North Macedonia}
+  - {iso3: MLT}
+  - {iso3: MNE}
+  - {iso3: SRB}
+  - {iso3: SVN}
+  - {iso3: TUR, label: Türkiye}
+  - {iso3: UKR}
+  - {iso3: XKX}
+  - {entity: 'geo.region/oecd:88', label: States ex-Yugoslavia unspecified}
+  - {entity: 'geo.region/oecd:89', label: Europe unspecified}
+- id: groups/OECD.DAC.Region.Oceania
+  code: O
+  name: Oceania
+  defines: wikidataId/Q55643
+  members:
+  - {iso3: COK}
+  - {iso3: FJI}
+  - {iso3: FSM, label: Micronesia}
+  - {iso3: KIR}
+  - {iso3: MHL}
+  - {iso3: MNP}
+  - {iso3: NCL}
+  - {iso3: NIU}
+  - {iso3: NRU}
+  - {iso3: PLW}
+  - {iso3: PNG}
+  - {iso3: PYF}
+  - {iso3: SLB}
+  - {iso3: TKL}
+  - {iso3: TON}
+  - {iso3: TUV}
+  - {iso3: VUT}
+  - {iso3: WLF}
+  - {iso3: WSM}
+  - {entity: 'geo.region/oecd:1033', label: Melanesia unspecified}
+  - {entity: 'geo.region/oecd:1034', label: Micronesia unspecified}
+  - {entity: 'geo.region/oecd:1035', label: Polynesia unspecified}
+  - {entity: 'geo.region/oecd:889', label: Oceania unspecified}
+- id: groups/OECD.DAC.Region.Melanesia
+  code: O7
+  name: Melanesia
+  defines: m49/054
+  members:
+  - {iso3: FJI}
+  - {iso3: NCL}
+  - {iso3: PNG}
+  - {iso3: SLB}
+  - {iso3: VUT}
+  - {entity: 'geo.region/oecd:1033', label: Melanesia unspecified}
+- id: groups/OECD.DAC.Region.Micronesia
+  code: O8
+  name: Micronesia
+  defines: m49/057
+  members:
+  - {iso3: FSM, label: Micronesia}
+  - {iso3: KIR}
+  - {iso3: MHL}
+  - {iso3: MNP}
+  - {iso3: NRU}
+  - {iso3: PLW}
+  - {entity: 'geo.region/oecd:1034', label: Micronesia unspecified}
+- id: groups/OECD.DAC.Region.Polynesia
+  code: O9
+  name: Polynesia
+  defines: m49/061
+  members:
+  - {iso3: COK}
+  - {iso3: NIU}
+  - {iso3: PYF}
+  - {iso3: TKL}
+  - {iso3: TON}
+  - {iso3: TUV}
+  - {iso3: WLF}
+  - {iso3: WSM}
+  - {entity: 'geo.region/oecd:1035', label: Polynesia unspecified}

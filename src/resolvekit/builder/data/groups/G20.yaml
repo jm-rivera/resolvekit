@@ -1,0 +1,36 @@
+id: G20
+publisher: G20
+name: Members
+edition: September 2023
+published: 2023-09-09
+read: 2026-12-20
+url: https://www.g20.org/
+licence: None stated
+history_from: 1999-09-26
+check_after: 2027-12-20
+note: The European Union and the African Union are members as blocs. Their own member states are not listed.
+groups:
+- id: groups/G20
+  name: Group of Twenty
+  members:
+  - {iso3: ARG, from: 1999-09-26}
+  - {iso3: AUS, from: 1999-09-26}
+  - {iso3: BRA, from: 1999-09-26}
+  - {iso3: CAN, from: 1999-09-26}
+  - {iso3: CHN, from: 1999-09-26}
+  - {iso3: DEU, from: 1999-09-26}
+  - {iso3: FRA, from: 1999-09-26}
+  - {iso3: GBR, from: 1999-09-26}
+  - {iso3: IDN, from: 1999-09-26}
+  - {iso3: IND, from: 1999-09-26}
+  - {iso3: ITA, from: 1999-09-26}
+  - {iso3: JPN, from: 1999-09-26}
+  - {iso3: KOR, from: 1999-09-26}
+  - {iso3: MEX, from: 1999-09-26}
+  - {iso3: RUS, from: 1999-09-26}
+  - {iso3: SAU, from: 1999-09-26}
+  - {iso3: TUR, from: 1999-09-26}
+  - {iso3: USA, from: 1999-09-26}
+  - {iso3: ZAF, from: 1999-09-26}
+  - {entity: EuropeanUnion, from: 1999-09-26}
+  - {entity: groups/AU, from: 2023-09-09}

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import difflib
 from collections.abc import Sequence
+from datetime import date
 from typing import TYPE_CHECKING, Any
 
 from resolvekit.core.errors_base import ExplainNotAvailableError, ResolverError
@@ -485,13 +486,117 @@ class AmbiguousResolutionError(ResolutionError):
 
 
 class GroupNotFoundError(ResolutionError):
-    """Raised when a group string in members_of/is_member resolves to no entity."""
+    """No group has the given name, or none in the given source.
 
-    def __init__(self, message: str, *, hint: str | None = None) -> None:
+    Attributes:
+        name: The group name that was not found, if known.
+        source: The source that was searched, or None for all of them.
+        suggestions: Nearest names of groups in the source.
+        sources: Publishers in other sources that have a group with the name.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        hint: str | None = None,
+        name: str | None = None,
+        source: str | None = None,
+        suggestions: Sequence[str] = (),
+        sources: Sequence[str] = (),
+    ) -> None:
+        self.name = name
+        self.source = source
+        self.suggestions = tuple(suggestions)
+        self.sources = tuple(sources)
+        if hint is None:
+            parts = []
+            if self.suggestions:
+                parts.append(f"did you mean: {list(self.suggestions)}")
+            if self.sources:
+                parts.append(f"sources that have it: {list(self.sources)}")
+            hint = "; ".join(parts) or None
         super().__init__(
             status=ResolutionStatus.NO_MATCH,
             message=message,
             hint=hint,
+        )
+
+
+class UnknownGroupSourceError(ValueError, ResolverError):
+    """No publisher or list of groups has the given name.
+
+    Attributes:
+        source: The unknown source.
+        name: The group asked for, if at least one source has it.
+        available: Publishers that have the group, or all of them without one.
+    """
+
+    def __init__(
+        self, source: str, *, available: Sequence[str], name: str | None = None
+    ) -> None:
+        self.source = source
+        self.name = name
+        self.available = tuple(available)
+        scope = f"sources that have {name!r}" if name else "available"
+        ResolverError.__init__(
+            self,
+            f"unknown group source {source!r}",
+            hint=f"{scope}: {list(self.available)}",
+        )
+
+
+class AmbiguousGroupError(ValueError, ResolverError):
+    """Several published lists have a group with the given name.
+
+    Attributes:
+        name: The group name.
+        source: The source that was searched, or None for all of them.
+        choices: Group ID, publisher and list name of each group.
+    """
+
+    def __init__(
+        self,
+        name: str,
+        *,
+        choices: Sequence[tuple[str, str, str]],
+        source: str | None = None,
+    ) -> None:
+        self.name = name
+        self.source = source
+        self.choices = tuple(choices)
+        ResolverError.__init__(
+            self,
+            f"{len(self.choices)} groups are named {name!r}",
+            hint="pass a source: "
+            + ", ".join(
+                f"{publisher} {list_name} ({group_id})"
+                for group_id, publisher, list_name in self.choices
+            ),
+        )
+
+
+class GroupCoverageError(ValueError, ResolverError):
+    """A list of groups does not go back to the given date.
+
+    Attributes:
+        name: The group name.
+        publisher: The publisher of the list.
+        as_of: The date asked for.
+        history_from: First date the list can answer for.
+    """
+
+    def __init__(
+        self, name: str, *, publisher: str, as_of: date, history_from: date
+    ) -> None:
+        self.name = name
+        self.publisher = publisher
+        self.as_of = as_of
+        self.history_from = history_from
+        ResolverError.__init__(
+            self,
+            f"the {publisher} list with {name!r} starts on {history_from}, "
+            f"after {as_of}",
         )
 
 

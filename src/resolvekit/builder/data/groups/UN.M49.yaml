@@ -1,0 +1,1070 @@
+id: UN.M49
+publisher: UN
+name: M.49
+names: [M49, Standard country or area codes, Geographic regions]
+edition: December 2026
+read: 2026-12-24
+url: https://unstats.un.org/unsd/methodology/m49/overview/
+licence: United Nations terms of use
+history_from: 2026-12-24
+check_after: 2027-12-20
+default: true
+note: M.49 has no entry for Kosovo or Taiwan. Antarctica is in the world and in no region. North America (003) is Northern America, the Caribbean and Central America, as stated in a footnote to the list.
+groups:
+- id: groups/UN.M49.World
+  code: '001'
+  name: World
+  defines: m49/001
+  members:
+  - {iso3: ABW}
+  - {iso3: AFG}
+  - {iso3: AGO}
+  - {iso3: AIA}
+  - {iso3: ALA}
+  - {iso3: ALB}
+  - {iso3: AND}
+  - {iso3: ARE}
+  - {iso3: ARG}
+  - {iso3: ARM}
+  - {iso3: ASM}
+  - {iso3: ATA}
+  - {iso3: ATF}
+  - {iso3: ATG}
+  - {iso3: AUS}
+  - {iso3: AUT}
+  - {iso3: AZE}
+  - {iso3: BDI}
+  - {iso3: BEL}
+  - {iso3: BEN}
+  - {iso3: BES}
+  - {iso3: BFA}
+  - {iso3: BGD}
+  - {iso3: BGR}
+  - {iso3: BHR}
+  - {iso3: BHS}
+  - {iso3: BIH}
+  - {iso3: BLM}
+  - {iso3: BLR}
+  - {iso3: BLZ}
+  - {iso3: BMU}
+  - {iso3: BOL, label: Bolivia (Plurinational State of)}
+  - {iso3: BRA}
+  - {iso3: BRB}
+  - {iso3: BRN, label: Brunei Darussalam}
+  - {iso3: BTN}
+  - {iso3: BVT}
+  - {iso3: BWA}
+  - {iso3: CAF}
+  - {iso3: CAN}
+  - {iso3: CCK}
+  - {iso3: CHE}
+  - {iso3: CHL}
+  - {iso3: CHN}
+  - {iso3: CIV, label: Côte d’Ivoire}
+  - {iso3: CMR}
+  - {iso3: COD, label: Democratic Republic of the Congo}
+  - {iso3: COG, label: Congo}
+  - {iso3: COK}
+  - {iso3: COL}
+  - {iso3: COM}
+  - {iso3: CPV, label: Cabo Verde}
+  - {iso3: CRI}
+  - {iso3: CUB}
+  - {iso3: CUW}
+  - {iso3: CXR}
+  - {iso3: CYM}
+  - {iso3: CYP}
+  - {iso3: CZE, label: Czechia}
+  - {iso3: DEU}
+  - {iso3: DJI}
+  - {iso3: DMA}
+  - {iso3: DNK}
+  - {iso3: DOM}
+  - {iso3: DZA}
+  - {iso3: ECU}
+  - {iso3: EGY}
+  - {iso3: ERI}
+  - {iso3: ESH}
+  - {iso3: ESP}
+  - {iso3: EST}
+  - {iso3: ETH}
+  - {iso3: FIN}
+  - {iso3: FJI}
+  - {iso3: FLK, label: Falkland Islands (Malvinas)}
+  - {iso3: FRA}
+  - {iso3: FRO}
+  - {iso3: FSM, label: Micronesia (Federated States of)}
+  - {iso3: GAB}
+  - {iso3: GBR, label: United Kingdom of Great Britain and Northern Ireland}
+  - {iso3: GEO}
+  - {iso3: GGY}
+  - {iso3: GHA}
+  - {iso3: GIB}
+  - {iso3: GIN}
+  - {iso3: GLP}
+  - {iso3: GMB}
+  - {iso3: GNB}
+  - {iso3: GNQ}
+  - {iso3: GRC}
+  - {iso3: GRD}
+  - {iso3: GRL}
+  - {iso3: GTM}
+  - {iso3: GUF}
+  - {iso3: GUM}
+  - {iso3: GUY}
+  - {iso3: HKG, label: 'China, Hong Kong Special Administrative Region'}
+  - {iso3: HMD}
+  - {iso3: HND}
+  - {iso3: HRV}
+  - {iso3: HTI}
+  - {iso3: HUN}
+  - {iso3: IDN}
+  - {iso3: IMN}
+  - {iso3: IND}
+  - {iso3: IOT}
+  - {iso3: IRL}
+  - {iso3: IRN, label: Iran (Islamic Republic of)}
+  - {iso3: IRQ}
+  - {iso3: ISL}
+  - {iso3: ISR}
+  - {iso3: ITA}
+  - {iso3: JAM}
+  - {iso3: JEY}
+  - {iso3: JOR}
+  - {iso3: JPN}
+  - {iso3: KAZ}
+  - {iso3: KEN}
+  - {iso3: KGZ}
+  - {iso3: KHM}
+  - {iso3: KIR}
+  - {iso3: KNA}
+  - {iso3: KOR, label: Republic of Korea}
+  - {iso3: KWT}
+  - {iso3: LAO, label: Lao People's Democratic Republic}
+  - {iso3: LBN}
+  - {iso3: LBR}
+  - {iso3: LBY}
+  - {iso3: LCA}
+  - {iso3: LIE}
+  - {iso3: LKA}
+  - {iso3: LSO}
+  - {iso3: LTU}
+  - {iso3: LUX}
+  - {iso3: LVA}
+  - {iso3: MAC, label: 'China, Macao Special Administrative Region'}
+  - {iso3: MAF, label: Saint Martin (French Part)}
+  - {iso3: MAR}
+  - {iso3: MCO}
+  - {iso3: MDA, label: Republic of Moldova}
+  - {iso3: MDG}
+  - {iso3: MDV}
+  - {iso3: MEX}
+  - {iso3: MHL}
+  - {iso3: MKD, label: North Macedonia}
+  - {iso3: MLI}
+  - {iso3: MLT}
+  - {iso3: MMR}
+  - {iso3: MNE}
+  - {iso3: MNG}
+  - {iso3: MNP}
+  - {iso3: MOZ}
+  - {iso3: MRT}
+  - {iso3: MSR}
+  - {iso3: MTQ}
+  - {iso3: MUS}
+  - {iso3: MWI}
+  - {iso3: MYS}
+  - {iso3: MYT}
+  - {iso3: NAM}
+  - {iso3: NCL}
+  - {iso3: NER}
+  - {iso3: NFK}
+  - {iso3: NGA}
+  - {iso3: NIC}
+  - {iso3: NIU}
+  - {iso3: NLD, label: Netherlands (Kingdom of the)}
+  - {iso3: NOR}
+  - {iso3: NPL}
+  - {iso3: NRU, label: Naoero}
+  - {iso3: NZL}
+  - {iso3: OMN}
+  - {iso3: PAK}
+  - {iso3: PAN}
+  - {iso3: PCN, label: Pitcairn}
+  - {iso3: PER}
+  - {iso3: PHL}
+  - {iso3: PLW}
+  - {iso3: PNG}
+  - {iso3: POL}
+  - {iso3: PRI}
+  - {iso3: PRK, label: Democratic People's Republic of Korea}
+  - {iso3: PRT}
+  - {iso3: PRY}
+  - {iso3: PSE, label: State of Palestine}
+  - {iso3: PYF}
+  - {iso3: QAT}
+  - {iso3: REU}
+  - {iso3: ROU}
+  - {iso3: RUS, label: Russian Federation}
+  - {iso3: RWA}
+  - {iso3: SAU}
+  - {iso3: SDN}
+  - {iso3: SEN}
+  - {iso3: SGP}
+  - {iso3: SGS}
+  - {iso3: SHN}
+  - {iso3: SJM, label: Svalbard and Jan Mayen Islands}
+  - {iso3: SLB}
+  - {iso3: SLE}
+  - {iso3: SLV}
+  - {iso3: SMR}
+  - {iso3: SOM}
+  - {iso3: SPM}
+  - {iso3: SRB}
+  - {iso3: SSD}
+  - {iso3: STP, label: Sao Tome and Principe}
+  - {iso3: SUR}
+  - {iso3: SVK}
+  - {iso3: SVN}
+  - {iso3: SWE}
+  - {iso3: SWZ}
+  - {iso3: SXM, label: Sint Maarten (Dutch part)}
+  - {iso3: SYC}
+  - {iso3: SYR, label: Syrian Arab Republic}
+  - {iso3: TCA}
+  - {iso3: TCD}
+  - {iso3: TGO}
+  - {iso3: THA}
+  - {iso3: TJK}
+  - {iso3: TKL}
+  - {iso3: TKM}
+  - {iso3: TLS, label: Timor-Leste}
+  - {iso3: TON}
+  - {iso3: TTO}
+  - {iso3: TUN}
+  - {iso3: TUR, label: Türkiye}
+  - {iso3: TUV}
+  - {iso3: TZA, label: United Republic of Tanzania}
+  - {iso3: UGA}
+  - {iso3: UKR}
+  - {iso3: UMI, label: United States Minor Outlying Islands}
+  - {iso3: URY}
+  - {iso3: USA, label: United States of America}
+  - {iso3: UZB}
+  - {iso3: VAT, label: Holy See}
+  - {iso3: VCT}
+  - {iso3: VEN, label: Venezuela (Bolivarian Republic of)}
+  - {iso3: VGB}
+  - {iso3: VIR, label: United States Virgin Islands}
+  - {iso3: VNM, label: Viet Nam}
+  - {iso3: VUT}
+  - {iso3: WLF, label: Wallis and Futuna Islands}
+  - {iso3: WSM}
+  - {iso3: YEM}
+  - {iso3: ZAF}
+  - {iso3: ZMB}
+  - {iso3: ZWE}
+- id: groups/UN.M49.Africa
+  code: '002'
+  name: Africa
+  defines: wikidataId/Q15
+  members:
+  - {iso3: AGO}
+  - {iso3: ATF}
+  - {iso3: BDI}
+  - {iso3: BEN}
+  - {iso3: BFA}
+  - {iso3: BWA}
+  - {iso3: CAF}
+  - {iso3: CIV, label: Côte d’Ivoire}
+  - {iso3: CMR}
+  - {iso3: COD, label: Democratic Republic of the Congo}
+  - {iso3: COG, label: Congo}
+  - {iso3: COM}
+  - {iso3: CPV, label: Cabo Verde}
+  - {iso3: DJI}
+  - {iso3: DZA}
+  - {iso3: EGY}
+  - {iso3: ERI}
+  - {iso3: ESH}
+  - {iso3: ETH}
+  - {iso3: GAB}
+  - {iso3: GHA}
+  - {iso3: GIN}
+  - {iso3: GMB}
+  - {iso3: GNB}
+  - {iso3: GNQ}
+  - {iso3: IOT}
+  - {iso3: KEN}
+  - {iso3: LBR}
+  - {iso3: LBY}
+  - {iso3: LSO}
+  - {iso3: MAR}
+  - {iso3: MDG}
+  - {iso3: MLI}
+  - {iso3: MOZ}
+  - {iso3: MRT}
+  - {iso3: MUS}
+  - {iso3: MWI}
+  - {iso3: MYT}
+  - {iso3: NAM}
+  - {iso3: NER}
+  - {iso3: NGA}
+  - {iso3: REU}
+  - {iso3: RWA}
+  - {iso3: SDN}
+  - {iso3: SEN}
+  - {iso3: SHN}
+  - {iso3: SLE}
+  - {iso3: SOM}
+  - {iso3: SSD}
+  - {iso3: STP, label: Sao Tome and Principe}
+  - {iso3: SWZ}
+  - {iso3: SYC}
+  - {iso3: TCD}
+  - {iso3: TGO}
+  - {iso3: TUN}
+  - {iso3: TZA, label: United Republic of Tanzania}
+  - {iso3: UGA}
+  - {iso3: ZAF}
+  - {iso3: ZMB}
+  - {iso3: ZWE}
+- id: groups/UN.M49.NorthernAfrica
+  code: '015'
+  name: Northern Africa
+  names: [North Africa]
+  defines: m49/015
+  members:
+  - {iso3: DZA}
+  - {iso3: EGY}
+  - {iso3: ESH}
+  - {iso3: LBY}
+  - {iso3: MAR}
+  - {iso3: SDN}
+  - {iso3: TUN}
+- id: groups/UN.M49.SubSaharanAfrica
+  code: '202'
+  name: Sub-Saharan Africa
+  defines: m49/202
+  members:
+  - {iso3: AGO}
+  - {iso3: ATF}
+  - {iso3: BDI}
+  - {iso3: BEN}
+  - {iso3: BFA}
+  - {iso3: BWA}
+  - {iso3: CAF}
+  - {iso3: CIV, label: Côte d’Ivoire}
+  - {iso3: CMR}
+  - {iso3: COD, label: Democratic Republic of the Congo}
+  - {iso3: COG, label: Congo}
+  - {iso3: COM}
+  - {iso3: CPV, label: Cabo Verde}
+  - {iso3: DJI}
+  - {iso3: ERI}
+  - {iso3: ETH}
+  - {iso3: GAB}
+  - {iso3: GHA}
+  - {iso3: GIN}
+  - {iso3: GMB}
+  - {iso3: GNB}
+  - {iso3: GNQ}
+  - {iso3: IOT}
+  - {iso3: KEN}
+  - {iso3: LBR}
+  - {iso3: LSO}
+  - {iso3: MDG}
+  - {iso3: MLI}
+  - {iso3: MOZ}
+  - {iso3: MRT}
+  - {iso3: MUS}
+  - {iso3: MWI}
+  - {iso3: MYT}
+  - {iso3: NAM}
+  - {iso3: NER}
+  - {iso3: NGA}
+  - {iso3: REU}
+  - {iso3: RWA}
+  - {iso3: SEN}
+  - {iso3: SHN}
+  - {iso3: SLE}
+  - {iso3: SOM}
+  - {iso3: SSD}
+  - {iso3: STP, label: Sao Tome and Principe}
+  - {iso3: SWZ}
+  - {iso3: SYC}
+  - {iso3: TCD}
+  - {iso3: TGO}
+  - {iso3: TZA, label: United Republic of Tanzania}
+  - {iso3: UGA}
+  - {iso3: ZAF}
+  - {iso3: ZMB}
+  - {iso3: ZWE}
+- id: groups/UN.M49.EasternAfrica
+  code: '014'
+  name: Eastern Africa
+  names: [East Africa]
+  defines: m49/014
+  members:
+  - {iso3: ATF}
+  - {iso3: BDI}
+  - {iso3: COM}
+  - {iso3: DJI}
+  - {iso3: ERI}
+  - {iso3: ETH}
+  - {iso3: IOT}
+  - {iso3: KEN}
+  - {iso3: MDG}
+  - {iso3: MOZ}
+  - {iso3: MUS}
+  - {iso3: MWI}
+  - {iso3: MYT}
+  - {iso3: REU}
+  - {iso3: RWA}
+  - {iso3: SOM}
+  - {iso3: SSD}
+  - {iso3: SYC}
+  - {iso3: TZA, label: United Republic of Tanzania}
+  - {iso3: UGA}
+  - {iso3: ZMB}
+  - {iso3: ZWE}
+- id: groups/UN.M49.MiddleAfrica
+  code: '017'
+  name: Middle Africa
+  names: [Central Africa]
+  defines: m49/017
+  members:
+  - {iso3: AGO}
+  - {iso3: CAF}
+  - {iso3: CMR}
+  - {iso3: COD, label: Democratic Republic of the Congo}
+  - {iso3: COG, label: Congo}
+  - {iso3: GAB}
+  - {iso3: GNQ}
+  - {iso3: STP, label: Sao Tome and Principe}
+  - {iso3: TCD}
+- id: groups/UN.M49.SouthernAfrica
+  code: '018'
+  name: Southern Africa
+  defines: m49/018
+  members:
+  - {iso3: BWA}
+  - {iso3: LSO}
+  - {iso3: NAM}
+  - {iso3: SWZ}
+  - {iso3: ZAF}
+- id: groups/UN.M49.WesternAfrica
+  code: '011'
+  name: Western Africa
+  names: [West Africa]
+  defines: m49/011
+  members:
+  - {iso3: BEN}
+  - {iso3: BFA}
+  - {iso3: CIV, label: Côte d’Ivoire}
+  - {iso3: CPV, label: Cabo Verde}
+  - {iso3: GHA}
+  - {iso3: GIN}
+  - {iso3: GMB}
+  - {iso3: GNB}
+  - {iso3: LBR}
+  - {iso3: MLI}
+  - {iso3: MRT}
+  - {iso3: NER}
+  - {iso3: NGA}
+  - {iso3: SEN}
+  - {iso3: SHN}
+  - {iso3: SLE}
+  - {iso3: TGO}
+- id: groups/UN.M49.Americas
+  code: '019'
+  name: Americas
+  defines: wikidataId/Q828
+  members:
+  - {iso3: ABW}
+  - {iso3: AIA}
+  - {iso3: ARG}
+  - {iso3: ATG}
+  - {iso3: BES}
+  - {iso3: BHS}
+  - {iso3: BLM}
+  - {iso3: BLZ}
+  - {iso3: BMU}
+  - {iso3: BOL, label: Bolivia (Plurinational State of)}
+  - {iso3: BRA}
+  - {iso3: BRB}
+  - {iso3: BVT}
+  - {iso3: CAN}
+  - {iso3: CHL}
+  - {iso3: COL}
+  - {iso3: CRI}
+  - {iso3: CUB}
+  - {iso3: CUW}
+  - {iso3: CYM}
+  - {iso3: DMA}
+  - {iso3: DOM}
+  - {iso3: ECU}
+  - {iso3: FLK, label: Falkland Islands (Malvinas)}
+  - {iso3: GLP}
+  - {iso3: GRD}
+  - {iso3: GRL}
+  - {iso3: GTM}
+  - {iso3: GUF}
+  - {iso3: GUY}
+  - {iso3: HND}
+  - {iso3: HTI}
+  - {iso3: JAM}
+  - {iso3: KNA}
+  - {iso3: LCA}
+  - {iso3: MAF, label: Saint Martin (French Part)}
+  - {iso3: MEX}
+  - {iso3: MSR}
+  - {iso3: MTQ}
+  - {iso3: NIC}
+  - {iso3: PAN}
+  - {iso3: PER}
+  - {iso3: PRI}
+  - {iso3: PRY}
+  - {iso3: SGS}
+  - {iso3: SLV}
+  - {iso3: SPM}
+  - {iso3: SUR}
+  - {iso3: SXM, label: Sint Maarten (Dutch part)}
+  - {iso3: TCA}
+  - {iso3: TTO}
+  - {iso3: URY}
+  - {iso3: USA, label: United States of America}
+  - {iso3: VCT}
+  - {iso3: VEN, label: Venezuela (Bolivarian Republic of)}
+  - {iso3: VGB}
+  - {iso3: VIR, label: United States Virgin Islands}
+- id: groups/UN.M49.NorthAmerica
+  code: '003'
+  name: North America
+  defines: wikidataId/Q49
+  members:
+  - {iso3: ABW}
+  - {iso3: AIA}
+  - {iso3: ATG}
+  - {iso3: BES}
+  - {iso3: BHS}
+  - {iso3: BLM}
+  - {iso3: BLZ}
+  - {iso3: BMU}
+  - {iso3: BRB}
+  - {iso3: CAN}
+  - {iso3: CRI}
+  - {iso3: CUB}
+  - {iso3: CUW}
+  - {iso3: CYM}
+  - {iso3: DMA}
+  - {iso3: DOM}
+  - {iso3: GLP}
+  - {iso3: GRD}
+  - {iso3: GRL}
+  - {iso3: GTM}
+  - {iso3: HND}
+  - {iso3: HTI}
+  - {iso3: JAM}
+  - {iso3: KNA}
+  - {iso3: LCA}
+  - {iso3: MAF, label: Saint Martin (French Part)}
+  - {iso3: MEX}
+  - {iso3: MSR}
+  - {iso3: MTQ}
+  - {iso3: NIC}
+  - {iso3: PAN}
+  - {iso3: PRI}
+  - {iso3: SLV}
+  - {iso3: SPM}
+  - {iso3: SXM, label: Sint Maarten (Dutch part)}
+  - {iso3: TCA}
+  - {iso3: TTO}
+  - {iso3: USA, label: United States of America}
+  - {iso3: VCT}
+  - {iso3: VGB}
+  - {iso3: VIR, label: United States Virgin Islands}
+- id: groups/UN.M49.NorthernAmerica
+  code: '021'
+  name: Northern America
+  defines: wikidataId/Q49
+  members:
+  - {iso3: BMU}
+  - {iso3: CAN}
+  - {iso3: GRL}
+  - {iso3: SPM}
+  - {iso3: USA, label: United States of America}
+- id: groups/UN.M49.LatinAmericaAndCaribbean
+  code: '419'
+  name: Latin America and the Caribbean
+  names: [Latin America & the Caribbean, LAC]
+  defines: m49/419
+  members:
+  - {iso3: ABW}
+  - {iso3: AIA}
+  - {iso3: ARG}
+  - {iso3: ATG}
+  - {iso3: BES}
+  - {iso3: BHS}
+  - {iso3: BLM}
+  - {iso3: BLZ}
+  - {iso3: BOL, label: Bolivia (Plurinational State of)}
+  - {iso3: BRA}
+  - {iso3: BRB}
+  - {iso3: BVT}
+  - {iso3: CHL}
+  - {iso3: COL}
+  - {iso3: CRI}
+  - {iso3: CUB}
+  - {iso3: CUW}
+  - {iso3: CYM}
+  - {iso3: DMA}
+  - {iso3: DOM}
+  - {iso3: ECU}
+  - {iso3: FLK, label: Falkland Islands (Malvinas)}
+  - {iso3: GLP}
+  - {iso3: GRD}
+  - {iso3: GTM}
+  - {iso3: GUF}
+  - {iso3: GUY}
+  - {iso3: HND}
+  - {iso3: HTI}
+  - {iso3: JAM}
+  - {iso3: KNA}
+  - {iso3: LCA}
+  - {iso3: MAF, label: Saint Martin (French Part)}
+  - {iso3: MEX}
+  - {iso3: MSR}
+  - {iso3: MTQ}
+  - {iso3: NIC}
+  - {iso3: PAN}
+  - {iso3: PER}
+  - {iso3: PRI}
+  - {iso3: PRY}
+  - {iso3: SGS}
+  - {iso3: SLV}
+  - {iso3: SUR}
+  - {iso3: SXM, label: Sint Maarten (Dutch part)}
+  - {iso3: TCA}
+  - {iso3: TTO}
+  - {iso3: URY}
+  - {iso3: VCT}
+  - {iso3: VEN, label: Venezuela (Bolivarian Republic of)}
+  - {iso3: VGB}
+  - {iso3: VIR, label: United States Virgin Islands}
+- id: groups/UN.M49.Caribbean
+  code: '029'
+  name: Caribbean
+  names: [the Caribbean]
+  defines: m49/029
+  members:
+  - {iso3: ABW}
+  - {iso3: AIA}
+  - {iso3: ATG}
+  - {iso3: BES}
+  - {iso3: BHS}
+  - {iso3: BLM}
+  - {iso3: BRB}
+  - {iso3: CUB}
+  - {iso3: CUW}
+  - {iso3: CYM}
+  - {iso3: DMA}
+  - {iso3: DOM}
+  - {iso3: GLP}
+  - {iso3: GRD}
+  - {iso3: HTI}
+  - {iso3: JAM}
+  - {iso3: KNA}
+  - {iso3: LCA}
+  - {iso3: MAF, label: Saint Martin (French Part)}
+  - {iso3: MSR}
+  - {iso3: MTQ}
+  - {iso3: PRI}
+  - {iso3: SXM, label: Sint Maarten (Dutch part)}
+  - {iso3: TCA}
+  - {iso3: TTO}
+  - {iso3: VCT}
+  - {iso3: VGB}
+  - {iso3: VIR, label: United States Virgin Islands}
+- id: groups/UN.M49.CentralAmerica
+  code: '013'
+  name: Central America
+  defines: m49/013
+  members:
+  - {iso3: BLZ}
+  - {iso3: CRI}
+  - {iso3: GTM}
+  - {iso3: HND}
+  - {iso3: MEX}
+  - {iso3: NIC}
+  - {iso3: PAN}
+  - {iso3: SLV}
+- id: groups/UN.M49.SouthAmerica
+  code: '005'
+  name: South America
+  defines: wikidataId/Q18
+  members:
+  - {iso3: ARG}
+  - {iso3: BOL, label: Bolivia (Plurinational State of)}
+  - {iso3: BRA}
+  - {iso3: BVT}
+  - {iso3: CHL}
+  - {iso3: COL}
+  - {iso3: ECU}
+  - {iso3: FLK, label: Falkland Islands (Malvinas)}
+  - {iso3: GUF}
+  - {iso3: GUY}
+  - {iso3: PER}
+  - {iso3: PRY}
+  - {iso3: SGS}
+  - {iso3: SUR}
+  - {iso3: URY}
+  - {iso3: VEN, label: Venezuela (Bolivarian Republic of)}
+- id: groups/UN.M49.Asia
+  code: '142'
+  name: Asia
+  defines: wikidataId/Q48
+  members:
+  - {iso3: AFG}
+  - {iso3: ARE}
+  - {iso3: ARM}
+  - {iso3: AZE}
+  - {iso3: BGD}
+  - {iso3: BHR}
+  - {iso3: BRN, label: Brunei Darussalam}
+  - {iso3: BTN}
+  - {iso3: CHN}
+  - {iso3: CYP}
+  - {iso3: GEO}
+  - {iso3: HKG, label: 'China, Hong Kong Special Administrative Region'}
+  - {iso3: IDN}
+  - {iso3: IND}
+  - {iso3: IRN, label: Iran (Islamic Republic of)}
+  - {iso3: IRQ}
+  - {iso3: ISR}
+  - {iso3: JOR}
+  - {iso3: JPN}
+  - {iso3: KAZ}
+  - {iso3: KGZ}
+  - {iso3: KHM}
+  - {iso3: KOR, label: Republic of Korea}
+  - {iso3: KWT}
+  - {iso3: LAO, label: Lao People's Democratic Republic}
+  - {iso3: LBN}
+  - {iso3: LKA}
+  - {iso3: MAC, label: 'China, Macao Special Administrative Region'}
+  - {iso3: MDV}
+  - {iso3: MMR}
+  - {iso3: MNG}
+  - {iso3: MYS}
+  - {iso3: NPL}
+  - {iso3: OMN}
+  - {iso3: PAK}
+  - {iso3: PHL}
+  - {iso3: PRK, label: Democratic People's Republic of Korea}
+  - {iso3: PSE, label: State of Palestine}
+  - {iso3: QAT}
+  - {iso3: SAU}
+  - {iso3: SGP}
+  - {iso3: SYR, label: Syrian Arab Republic}
+  - {iso3: THA}
+  - {iso3: TJK}
+  - {iso3: TKM}
+  - {iso3: TLS, label: Timor-Leste}
+  - {iso3: TUR, label: Türkiye}
+  - {iso3: UZB}
+  - {iso3: VNM, label: Viet Nam}
+  - {iso3: YEM}
+- id: groups/UN.M49.CentralAsia
+  code: '143'
+  name: Central Asia
+  defines: m49/143
+  members:
+  - {iso3: KAZ}
+  - {iso3: KGZ}
+  - {iso3: TJK}
+  - {iso3: TKM}
+  - {iso3: UZB}
+- id: groups/UN.M49.EasternAsia
+  code: '030'
+  name: Eastern Asia
+  names: [East Asia]
+  defines: m49/030
+  members:
+  - {iso3: CHN}
+  - {iso3: HKG, label: 'China, Hong Kong Special Administrative Region'}
+  - {iso3: JPN}
+  - {iso3: KOR, label: Republic of Korea}
+  - {iso3: MAC, label: 'China, Macao Special Administrative Region'}
+  - {iso3: MNG}
+  - {iso3: PRK, label: Democratic People's Republic of Korea}
+- id: groups/UN.M49.SouthEasternAsia
+  code: '035'
+  name: South-eastern Asia
+  names: [Southeast Asia, South-East Asia]
+  defines: m49/035
+  members:
+  - {iso3: BRN, label: Brunei Darussalam}
+  - {iso3: IDN}
+  - {iso3: KHM}
+  - {iso3: LAO, label: Lao People's Democratic Republic}
+  - {iso3: MMR}
+  - {iso3: MYS}
+  - {iso3: PHL}
+  - {iso3: SGP}
+  - {iso3: THA}
+  - {iso3: TLS, label: Timor-Leste}
+  - {iso3: VNM, label: Viet Nam}
+- id: groups/UN.M49.SouthernAsia
+  code: '034'
+  name: Southern Asia
+  names: [South Asia]
+  defines: m49/034
+  members:
+  - {iso3: AFG}
+  - {iso3: BGD}
+  - {iso3: BTN}
+  - {iso3: IND}
+  - {iso3: IRN, label: Iran (Islamic Republic of)}
+  - {iso3: LKA}
+  - {iso3: MDV}
+  - {iso3: NPL}
+  - {iso3: PAK}
+- id: groups/UN.M49.WesternAsia
+  code: '145'
+  name: Western Asia
+  names: [West Asia]
+  defines: m49/145
+  members:
+  - {iso3: ARE}
+  - {iso3: ARM}
+  - {iso3: AZE}
+  - {iso3: BHR}
+  - {iso3: CYP}
+  - {iso3: GEO}
+  - {iso3: IRQ}
+  - {iso3: ISR}
+  - {iso3: JOR}
+  - {iso3: KWT}
+  - {iso3: LBN}
+  - {iso3: OMN}
+  - {iso3: PSE, label: State of Palestine}
+  - {iso3: QAT}
+  - {iso3: SAU}
+  - {iso3: SYR, label: Syrian Arab Republic}
+  - {iso3: TUR, label: Türkiye}
+  - {iso3: YEM}
+- id: groups/UN.M49.Europe
+  code: '150'
+  name: Europe
+  defines: wikidataId/Q46
+  members:
+  - {iso3: ALA}
+  - {iso3: ALB}
+  - {iso3: AND}
+  - {iso3: AUT}
+  - {iso3: BEL}
+  - {iso3: BGR}
+  - {iso3: BIH}
+  - {iso3: BLR}
+  - {iso3: CHE}
+  - {iso3: CZE, label: Czechia}
+  - {iso3: DEU}
+  - {iso3: DNK}
+  - {iso3: ESP}
+  - {iso3: EST}
+  - {iso3: FIN}
+  - {iso3: FRA}
+  - {iso3: FRO}
+  - {iso3: GBR, label: United Kingdom of Great Britain and Northern Ireland}
+  - {iso3: GGY}
+  - {iso3: GIB}
+  - {iso3: GRC}
+  - {iso3: HRV}
+  - {iso3: HUN}
+  - {iso3: IMN}
+  - {iso3: IRL}
+  - {iso3: ISL}
+  - {iso3: ITA}
+  - {iso3: JEY}
+  - {iso3: LIE}
+  - {iso3: LTU}
+  - {iso3: LUX}
+  - {iso3: LVA}
+  - {iso3: MCO}
+  - {iso3: MDA, label: Republic of Moldova}
+  - {iso3: MKD, label: North Macedonia}
+  - {iso3: MLT}
+  - {iso3: MNE}
+  - {iso3: NLD, label: Netherlands (Kingdom of the)}
+  - {iso3: NOR}
+  - {iso3: POL}
+  - {iso3: PRT}
+  - {iso3: ROU}
+  - {iso3: RUS, label: Russian Federation}
+  - {iso3: SJM, label: Svalbard and Jan Mayen Islands}
+  - {iso3: SMR}
+  - {iso3: SRB}
+  - {iso3: SVK}
+  - {iso3: SVN}
+  - {iso3: SWE}
+  - {iso3: UKR}
+  - {iso3: VAT, label: Holy See}
+- id: groups/UN.M49.EasternEurope
+  code: '151'
+  name: Eastern Europe
+  names: [East Europe]
+  defines: m49/151
+  members:
+  - {iso3: BGR}
+  - {iso3: BLR}
+  - {iso3: CZE, label: Czechia}
+  - {iso3: HUN}
+  - {iso3: MDA, label: Republic of Moldova}
+  - {iso3: POL}
+  - {iso3: ROU}
+  - {iso3: RUS, label: Russian Federation}
+  - {iso3: SVK}
+  - {iso3: UKR}
+- id: groups/UN.M49.NorthernEurope
+  code: '154'
+  name: Northern Europe
+  names: [North Europe]
+  defines: m49/154
+  members:
+  - {iso3: ALA}
+  - {iso3: DNK}
+  - {iso3: EST}
+  - {iso3: FIN}
+  - {iso3: FRO}
+  - {iso3: GBR, label: United Kingdom of Great Britain and Northern Ireland}
+  - {iso3: GGY}
+  - {iso3: IMN}
+  - {iso3: IRL}
+  - {iso3: ISL}
+  - {iso3: JEY}
+  - {iso3: LTU}
+  - {iso3: LVA}
+  - {iso3: NOR}
+  - {iso3: SJM, label: Svalbard and Jan Mayen Islands}
+  - {iso3: SWE}
+- id: groups/UN.M49.SouthernEurope
+  code: '039'
+  name: Southern Europe
+  names: [South Europe]
+  defines: m49/039
+  members:
+  - {iso3: ALB}
+  - {iso3: AND}
+  - {iso3: BIH}
+  - {iso3: ESP}
+  - {iso3: GIB}
+  - {iso3: GRC}
+  - {iso3: HRV}
+  - {iso3: ITA}
+  - {iso3: MKD, label: North Macedonia}
+  - {iso3: MLT}
+  - {iso3: MNE}
+  - {iso3: PRT}
+  - {iso3: SMR}
+  - {iso3: SRB}
+  - {iso3: SVN}
+  - {iso3: VAT, label: Holy See}
+- id: groups/UN.M49.WesternEurope
+  code: '155'
+  name: Western Europe
+  names: [West Europe]
+  defines: m49/155
+  members:
+  - {iso3: AUT}
+  - {iso3: BEL}
+  - {iso3: CHE}
+  - {iso3: DEU}
+  - {iso3: FRA}
+  - {iso3: LIE}
+  - {iso3: LUX}
+  - {iso3: MCO}
+  - {iso3: NLD, label: Netherlands (Kingdom of the)}
+- id: groups/UN.M49.Oceania
+  code: '009'
+  name: Oceania
+  defines: wikidataId/Q55643
+  members:
+  - {iso3: ASM}
+  - {iso3: AUS}
+  - {iso3: CCK}
+  - {iso3: COK}
+  - {iso3: CXR}
+  - {iso3: FJI}
+  - {iso3: FSM, label: Micronesia (Federated States of)}
+  - {iso3: GUM}
+  - {iso3: HMD}
+  - {iso3: KIR}
+  - {iso3: MHL}
+  - {iso3: MNP}
+  - {iso3: NCL}
+  - {iso3: NFK}
+  - {iso3: NIU}
+  - {iso3: NRU, label: Naoero}
+  - {iso3: NZL}
+  - {iso3: PCN, label: Pitcairn}
+  - {iso3: PLW}
+  - {iso3: PNG}
+  - {iso3: PYF}
+  - {iso3: SLB}
+  - {iso3: TKL}
+  - {iso3: TON}
+  - {iso3: TUV}
+  - {iso3: UMI, label: United States Minor Outlying Islands}
+  - {iso3: VUT}
+  - {iso3: WLF, label: Wallis and Futuna Islands}
+  - {iso3: WSM}
+- id: groups/UN.M49.AustraliaAndNewZealand
+  code: '053'
+  name: Australia and New Zealand
+  defines: m49/053
+  members:
+  - {iso3: AUS}
+  - {iso3: CCK}
+  - {iso3: CXR}
+  - {iso3: HMD}
+  - {iso3: NFK}
+  - {iso3: NZL}
+- id: groups/UN.M49.Melanesia
+  code: '054'
+  name: Melanesia
+  defines: m49/054
+  members:
+  - {iso3: FJI}
+  - {iso3: NCL}
+  - {iso3: PNG}
+  - {iso3: SLB}
+  - {iso3: VUT}
+- id: groups/UN.M49.Micronesia
+  code: '057'
+  name: Micronesia
+  defines: m49/057
+  members:
+  - {iso3: FSM, label: Micronesia (Federated States of)}
+  - {iso3: GUM}
+  - {iso3: KIR}
+  - {iso3: MHL}
+  - {iso3: MNP}
+  - {iso3: NRU, label: Naoero}
+  - {iso3: PLW}
+  - {iso3: UMI, label: United States Minor Outlying Islands}
+- id: groups/UN.M49.Polynesia
+  code: '061'
+  name: Polynesia
+  defines: m49/061
+  members:
+  - {iso3: ASM}
+  - {iso3: COK}
+  - {iso3: NIU}
+  - {iso3: PCN, label: Pitcairn}
+  - {iso3: PYF}
+  - {iso3: TKL}
+  - {iso3: TON}
+  - {iso3: TUV}
+  - {iso3: WLF, label: Wallis and Futuna Islands}
+  - {iso3: WSM}

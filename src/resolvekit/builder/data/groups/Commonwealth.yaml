@@ -1,0 +1,69 @@
+id: Commonwealth
+publisher: Commonwealth
+name: Member countries
+edition: December 2026
+read: 2026-12-20
+url: https://thecommonwealth.org/our-member-countries
+licence: None stated
+history_from: 2026-12-20
+check_after: 2027-12-20
+groups:
+- id: groups/Commonwealth
+  name: Commonwealth of Nations
+  members:
+  - {iso3: ATG}
+  - {iso3: AUS}
+  - {iso3: BGD}
+  - {iso3: BHS}
+  - {iso3: BLZ}
+  - {iso3: BRB}
+  - {iso3: BRN}
+  - {iso3: BWA}
+  - {iso3: CAN}
+  - {iso3: CMR}
+  - {iso3: CYP}
+  - {iso3: DMA}
+  - {iso3: FJI}
+  - {iso3: GAB}
+  - {iso3: GBR}
+  - {iso3: GHA}
+  - {iso3: GMB}
+  - {iso3: GRD}
+  - {iso3: GUY}
+  - {iso3: IND}
+  - {iso3: JAM}
+  - {iso3: KEN}
+  - {iso3: KIR}
+  - {iso3: KNA}
+  - {iso3: LCA}
+  - {iso3: LKA}
+  - {iso3: LSO}
+  - {iso3: MDV}
+  - {iso3: MLT}
+  - {iso3: MOZ}
+  - {iso3: MUS}
+  - {iso3: MWI}
+  - {iso3: MYS}
+  - {iso3: NAM}
+  - {iso3: NGA}
+  - {iso3: NRU}
+  - {iso3: NZL}
+  - {iso3: PAK}
+  - {iso3: PNG}
+  - {iso3: RWA}
+  - {iso3: SGP}
+  - {iso3: SLB}
+  - {iso3: SLE}
+  - {iso3: SWZ}
+  - {iso3: SYC}
+  - {iso3: TGO}
+  - {iso3: TON}
+  - {iso3: TTO}
+  - {iso3: TUV}
+  - {iso3: TZA}
+  - {iso3: UGA}
+  - {iso3: VCT}
+  - {iso3: VUT}
+  - {iso3: WSM}
+  - {iso3: ZAF}
+  - {iso3: ZMB}

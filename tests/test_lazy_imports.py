@@ -65,6 +65,7 @@ def test_first_resolve_skips_modules_it_does_not_use() -> None:
         "resolvekit.core.byod",
         "resolvekit.core.catalogue.snapshot",
         "resolvekit.core.explain.renderers",
+        "resolvekit.core.groups",
         "resolvekit.core.parse",
         "resolvekit.shared.build.base_builder",
     )

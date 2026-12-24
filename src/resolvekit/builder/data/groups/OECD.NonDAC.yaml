@@ -1,0 +1,36 @@
+id: OECD.NonDAC
+publisher: OECD
+name: Non-DAC providers
+edition: December 2026
+read: 2026-12-20
+url: https://www.oecd.org/dac/financing-sustainable-development/development-finance-standards/daclist.htm
+licence: CC BY 4.0
+history_from: 2026-12-20
+check_after: 2027-12-20
+note: The providers of the type 'Non-DAC member' in oecd_dac.yaml.
+groups:
+- id: groups/OECD.NonDAC
+  name: Non-DAC countries
+  members:
+  - {iso3: ARE}
+  - {iso3: AZE}
+  - {iso3: BGR}
+  - {iso3: CYP}
+  - {iso3: DZA}
+  - {iso3: HRV}
+  - {iso3: IRQ}
+  - {iso3: ISR}
+  - {iso3: KAZ}
+  - {iso3: KWT}
+  - {iso3: LBY}
+  - {iso3: LIE}
+  - {iso3: MCO}
+  - {iso3: MEX}
+  - {iso3: MLT}
+  - {iso3: QAT}
+  - {iso3: RUS}
+  - {iso3: SAU}
+  - {iso3: THA}
+  - {iso3: TLS}
+  - {iso3: TUR}
+  - {iso3: TWN}

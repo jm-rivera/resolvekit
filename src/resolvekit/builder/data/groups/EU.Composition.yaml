@@ -1,0 +1,167 @@
+id: EU.Composition
+publisher: EU
+name: Past and present compositions
+edition: 1986 to 2020
+read: 2026-12-20
+url: https://www.wikidata.org/wiki/Q458
+licence: CC0 1.0
+fixed: true
+groups:
+- id: groups/EU27_2020
+  code: EU27_2020
+  name: European Union (27 members, post-Brexit)
+  members:
+  - {iso3: AUT}
+  - {iso3: BEL}
+  - {iso3: BGR}
+  - {iso3: CYP}
+  - {iso3: CZE}
+  - {iso3: DEU}
+  - {iso3: DNK}
+  - {iso3: ESP}
+  - {iso3: EST}
+  - {iso3: FIN}
+  - {iso3: FRA}
+  - {iso3: GRC}
+  - {iso3: HRV}
+  - {iso3: HUN}
+  - {iso3: IRL}
+  - {iso3: ITA}
+  - {iso3: LTU}
+  - {iso3: LUX}
+  - {iso3: LVA}
+  - {iso3: MLT}
+  - {iso3: NLD}
+  - {iso3: POL}
+  - {iso3: PRT}
+  - {iso3: ROU}
+  - {iso3: SVK}
+  - {iso3: SVN}
+  - {iso3: SWE}
+- id: groups/EU28
+  code: EU28
+  name: European Union (28 members, 2013–2020)
+  members:
+  - {iso3: AUT}
+  - {iso3: BEL}
+  - {iso3: BGR}
+  - {iso3: CYP}
+  - {iso3: CZE}
+  - {iso3: DEU}
+  - {iso3: DNK}
+  - {iso3: ESP}
+  - {iso3: EST}
+  - {iso3: FIN}
+  - {iso3: FRA}
+  - {iso3: GBR}
+  - {iso3: GRC}
+  - {iso3: HRV}
+  - {iso3: HUN}
+  - {iso3: IRL}
+  - {iso3: ITA}
+  - {iso3: LTU}
+  - {iso3: LUX}
+  - {iso3: LVA}
+  - {iso3: MLT}
+  - {iso3: NLD}
+  - {iso3: POL}
+  - {iso3: PRT}
+  - {iso3: ROU}
+  - {iso3: SVK}
+  - {iso3: SVN}
+  - {iso3: SWE}
+- id: groups/EU27_2007
+  code: EU27_2007
+  name: European Union (27 members, 2007–2013)
+  members:
+  - {iso3: AUT}
+  - {iso3: BEL}
+  - {iso3: BGR}
+  - {iso3: CYP}
+  - {iso3: CZE}
+  - {iso3: DEU}
+  - {iso3: DNK}
+  - {iso3: ESP}
+  - {iso3: EST}
+  - {iso3: FIN}
+  - {iso3: FRA}
+  - {iso3: GBR}
+  - {iso3: GRC}
+  - {iso3: HUN}
+  - {iso3: IRL}
+  - {iso3: ITA}
+  - {iso3: LTU}
+  - {iso3: LUX}
+  - {iso3: LVA}
+  - {iso3: MLT}
+  - {iso3: NLD}
+  - {iso3: POL}
+  - {iso3: PRT}
+  - {iso3: ROU}
+  - {iso3: SVK}
+  - {iso3: SVN}
+  - {iso3: SWE}
+- id: groups/EU25
+  code: EU25
+  name: European Union (25 members, 2004–2007)
+  members:
+  - {iso3: AUT}
+  - {iso3: BEL}
+  - {iso3: CYP}
+  - {iso3: CZE}
+  - {iso3: DEU}
+  - {iso3: DNK}
+  - {iso3: ESP}
+  - {iso3: EST}
+  - {iso3: FIN}
+  - {iso3: FRA}
+  - {iso3: GBR}
+  - {iso3: GRC}
+  - {iso3: HUN}
+  - {iso3: IRL}
+  - {iso3: ITA}
+  - {iso3: LTU}
+  - {iso3: LUX}
+  - {iso3: LVA}
+  - {iso3: MLT}
+  - {iso3: NLD}
+  - {iso3: POL}
+  - {iso3: PRT}
+  - {iso3: SVK}
+  - {iso3: SVN}
+  - {iso3: SWE}
+- id: groups/EU15
+  code: EU15
+  name: European Union (15 members, 1995–2004)
+  members:
+  - {iso3: AUT}
+  - {iso3: BEL}
+  - {iso3: DEU}
+  - {iso3: DNK}
+  - {iso3: ESP}
+  - {iso3: FIN}
+  - {iso3: FRA}
+  - {iso3: GBR}
+  - {iso3: GRC}
+  - {iso3: IRL}
+  - {iso3: ITA}
+  - {iso3: LUX}
+  - {iso3: NLD}
+  - {iso3: PRT}
+  - {iso3: SWE}
+- id: groups/EU12
+  code: EU12
+  name: European Union (12 members, 1986–1995)
+  members:
+  - {iso3: BEL}
+  - {iso3: DEU}
+  - {iso3: DNK}
+  - {iso3: ESP}
+  - {iso3: FRA}
+  - {iso3: GBR}
+  - {iso3: GRC}
+  - {iso3: IRL}
+  - {iso3: ITA}
+  - {iso3: LUX}
+  - {iso3: NLD}
+  - {iso3: PRT}

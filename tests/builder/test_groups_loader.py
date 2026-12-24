@@ -7,11 +7,19 @@ bounds for snapshot entries.
 
 import logging
 import sqlite3
+from datetime import date
 from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
+
+from resolvekit.builder.group_snapshots import (
+    GroupSnapshot,
+    ListSnapshot,
+    MemberSnapshot,
+    write_list,
+)
 
 # ---------------------------------------------------------------------------
 # Helpers: minimal staging DB
@@ -83,8 +91,43 @@ def _build_staging_db(tmp_path: Path) -> Path:
 
 
 def _minimal_groups_yaml(tmp_path: Path, groups_data: list[dict[str, Any]]) -> Path:
-    """Write a minimal groups.yaml and return its path."""
-    data = {"version": 1, "groups": groups_data}
+    """Write a minimal groups.yaml, and a list with the members beside it.
+
+    Returns the path of groups.yaml. A group without a ``members`` key is in no list.
+    """
+    published = [
+        GroupSnapshot(
+            id=group["id"],
+            name=group["canonical_name"],
+            members=tuple(map(MemberSnapshot.model_validate, group["members"])),
+        )
+        for group in groups_data
+        if "members" in group
+    ]
+    lists_dir = tmp_path / "groups"
+    lists_dir.mkdir()
+    if published:
+        write_list(
+            ListSnapshot(
+                id="Test",
+                publisher="Test",
+                name="Test",
+                edition="1",
+                read=date(2026, 1, 1),
+                url="https://example.org",
+                licence="None stated",
+                fixed=True,
+                groups=tuple(published),
+            ),
+            lists_dir,
+        )
+    data = {
+        "version": 1,
+        "groups": [
+            {key: value for key, value in group.items() if key != "members"}
+            for group in groups_data
+        ],
+    }
     path = tmp_path / "groups.yaml"
     path.write_text(yaml.dump(data, allow_unicode=True))
     return path
@@ -96,19 +139,20 @@ def _minimal_groups_yaml(tmp_path: Path, groups_data: list[dict[str, Any]]) -> P
 
 
 def _run_enrich_groups(db_path: Path, groups_yaml_path: Path) -> None:
-    """Run build_group_contribution + apply_contribution with a patched YAML path."""
+    """Run build_group_contribution + apply_contribution with patched YAML paths."""
     from resolvekit.builder import groups as groups_module
     from resolvekit.builder.pipeline.contribution import apply_contribution
     from resolvekit.builder.sqlite.context import connect_sqlite, transaction
 
-    original = groups_module._GROUPS_YAML_PATH
+    originals = groups_module._GROUPS_YAML_PATH, groups_module._SNAPSHOTS_DIR
     groups_module._GROUPS_YAML_PATH = groups_yaml_path
+    groups_module._SNAPSHOTS_DIR = groups_yaml_path.parent / "groups"
     try:
         contrib = groups_module.build_group_contribution(db_path)
         with connect_sqlite(db_path, busy_timeout_ms=30000) as conn, transaction(conn):
             apply_contribution(conn=conn, contribution=contrib)
     finally:
-        groups_module._GROUPS_YAML_PATH = original
+        groups_module._GROUPS_YAML_PATH, groups_module._SNAPSHOTS_DIR = originals
 
 
 # ---------------------------------------------------------------------------
@@ -192,11 +236,11 @@ def test_enrich_groups_inserts_member_of_relations(tmp_path: Path) -> None:
                 "aliases": ["TEST"],
                 "snapshot": False,
                 "members": [
-                    {"iso3": "DEU", "valid_from": "2000-01-01"},
+                    {"iso3": "DEU", "from": "2000-01-01"},
                     {
                         "iso3": "FRA",
-                        "valid_from": "1999-01-01",
-                        "valid_until": "2010-01-01",
+                        "from": "1999-01-01",
+                        "until": "2010-01-01",
                     },
                     {"iso3": "GBR"},
                 ],

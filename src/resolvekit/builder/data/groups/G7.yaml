@@ -1,0 +1,22 @@
+id: G7
+publisher: G7
+name: Members
+edition: '1976'
+published: 1976-01-01
+read: 2026-12-20
+url: https://www.g7italy.it/en/
+licence: None stated
+history_from: 1975-01-01
+check_after: 2027-12-20
+groups:
+- id: groups/G7
+  name: Group of Seven
+  entities: [GroupOf7]
+  members:
+  - {iso3: CAN, from: 1976-01-01}
+  - {iso3: DEU, from: 1975-01-01}
+  - {iso3: FRA, from: 1975-01-01}
+  - {iso3: GBR, from: 1975-01-01}
+  - {iso3: ITA, from: 1975-01-01}
+  - {iso3: JPN, from: 1975-01-01}
+  - {iso3: USA, from: 1975-01-01}

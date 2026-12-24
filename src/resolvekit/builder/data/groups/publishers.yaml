@@ -1,0 +1,32 @@
+- name: African Union
+  aliases: [AU]
+- name: ASEAN
+  aliases: [Association of Southeast Asian Nations]
+- name: BRICS
+- name: Commonwealth
+  aliases: [Commonwealth of Nations, Commonwealth Secretariat]
+- name: EFTA
+  aliases: [European Free Trade Association]
+- name: EU
+  aliases: [European Union, European Commission, Eurostat]
+- name: G20
+  aliases: [Group of Twenty]
+- name: G7
+  aliases: [Group of Seven]
+- name: G77
+  aliases: [Group of 77]
+- name: G8
+  aliases: [Group of Eight]
+- name: Goldman Sachs
+- name: MERCOSUR
+  aliases: [Southern Common Market]
+- name: NATO
+  aliases: [North Atlantic Treaty Organization]
+- name: OECD
+  aliases: [Organisation for Economic Co-operation and Development, Organization for Economic Cooperation and Development]
+- name: OPEC
+  aliases: [Organization of the Petroleum Exporting Countries]
+- name: UN
+  aliases: [United Nations, U.N., UNSD]
+- name: World Bank
+  aliases: [WB, World Bank Group]

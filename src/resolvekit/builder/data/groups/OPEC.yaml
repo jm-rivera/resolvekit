@@ -1,0 +1,28 @@
+id: OPEC
+publisher: OPEC
+name: Member countries
+edition: May 2026
+published: 2026-05-01
+read: 2026-12-20
+url: https://www.opec.org/opec_web/en/about_us/25.htm
+licence: None stated
+history_from: 2020-01-01
+check_after: 2027-12-20
+note: The memberships of Ecuador, Indonesia and Qatar are absent, so the list answers from 1 January 2020, when Ecuador left.
+groups:
+- id: groups/OPEC
+  name: Organization of the Petroleum Exporting Countries
+  members:
+  - {iso3: AGO, from: 2007-01-01, until: 2024-01-01}
+  - {iso3: ARE, from: 1967-11-01, until: 2026-05-01}
+  - {iso3: COG, from: 2018-06-22}
+  - {iso3: DZA, from: 1969-07-01}
+  - {iso3: GAB, from: 2016-07-01}
+  - {iso3: GNQ, from: 2017-05-25}
+  - {iso3: IRN, from: 1960-09-14}
+  - {iso3: IRQ, from: 1960-09-14}
+  - {iso3: KWT, from: 1960-09-14}
+  - {iso3: LBY, from: 1962-07-01}
+  - {iso3: NGA, from: 1971-07-01}
+  - {iso3: SAU, from: 1960-09-14}
+  - {iso3: VEN, from: 1960-09-14}

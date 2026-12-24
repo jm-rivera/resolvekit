@@ -1,0 +1,24 @@
+id: BRICS
+publisher: BRICS
+name: Members
+edition: January 2025
+published: 2025-01-01
+read: 2026-12-20
+url: https://brics-russia2024.ru/en/
+licence: None stated
+history_from: 2009-06-16
+check_after: 2027-12-20
+groups:
+- id: groups/BRICS
+  name: BRICS
+  members:
+  - {iso3: ARE, from: 2024-01-01}
+  - {iso3: BRA, from: 2009-06-16}
+  - {iso3: CHN, from: 2009-06-16}
+  - {iso3: EGY, from: 2024-01-01}
+  - {iso3: ETH, from: 2024-01-01}
+  - {iso3: IDN, from: 2025-01-01}
+  - {iso3: IND, from: 2009-06-16}
+  - {iso3: IRN, from: 2024-01-01}
+  - {iso3: RUS, from: 2009-06-16}
+  - {iso3: ZAF, from: 2010-12-24}

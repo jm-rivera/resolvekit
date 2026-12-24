@@ -1,0 +1,47 @@
+id: UN.LLDC
+publisher: UN
+name: Landlocked developing countries
+names: [LLDC]
+edition: December 2026
+read: 2026-12-20
+url: https://www.un.org/ohrlls/content/list-landlocked-developing-countries
+licence: United Nations terms of use
+history_from: 2026-12-20
+check_after: 2027-12-20
+groups:
+- id: groups/UN.LLDC
+  name: Landlocked developing countries
+  entities: [undata-geo/G00403000]
+  members:
+  - {iso3: AFG}
+  - {iso3: ARM}
+  - {iso3: AZE}
+  - {iso3: BDI}
+  - {iso3: BFA}
+  - {iso3: BOL}
+  - {iso3: BTN}
+  - {iso3: BWA}
+  - {iso3: CAF}
+  - {iso3: ETH}
+  - {iso3: KAZ}
+  - {iso3: KGZ}
+  - {iso3: LAO}
+  - {iso3: LSO}
+  - {iso3: MDA}
+  - {iso3: MKD}
+  - {iso3: MLI}
+  - {iso3: MNG}
+  - {iso3: MWI}
+  - {iso3: NER}
+  - {iso3: NPL}
+  - {iso3: PRY}
+  - {iso3: RWA}
+  - {iso3: SSD}
+  - {iso3: SWZ}
+  - {iso3: TCD}
+  - {iso3: TJK}
+  - {iso3: TKM}
+  - {iso3: UGA}
+  - {iso3: UZB}
+  - {iso3: ZMB}
+  - {iso3: ZWE}

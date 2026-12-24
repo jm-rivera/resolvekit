@@ -1,0 +1,35 @@
+id: Eurozone
+publisher: EU
+name: Euro area
+edition: January 2026
+published: 2026-01-01
+read: 2026-12-20
+url: https://ec.europa.eu/info/business-economy-euro/euro-area/what-euro-area_en
+licence: CC BY 4.0
+history_from: 1999-01-01
+check_after: 2027-12-20
+groups:
+- id: groups/Eurozone
+  name: Euro area
+  members:
+  - {iso3: AUT, from: 1999-01-01}
+  - {iso3: BEL, from: 1999-01-01}
+  - {iso3: BGR, from: 2026-01-01}
+  - {iso3: CYP, from: 2008-01-01}
+  - {iso3: DEU, from: 1999-01-01}
+  - {iso3: ESP, from: 1999-01-01}
+  - {iso3: EST, from: 2011-01-01}
+  - {iso3: FIN, from: 1999-01-01}
+  - {iso3: FRA, from: 1999-01-01}
+  - {iso3: GRC, from: 2001-01-01}
+  - {iso3: HRV, from: 2023-01-01}
+  - {iso3: IRL, from: 1999-01-01}
+  - {iso3: ITA, from: 1999-01-01}
+  - {iso3: LTU, from: 2015-01-01}
+  - {iso3: LUX, from: 1999-01-01}
+  - {iso3: LVA, from: 2014-01-01}
+  - {iso3: MLT, from: 2008-01-01}
+  - {iso3: NLD, from: 1999-01-01}
+  - {iso3: PRT, from: 1999-01-01}
+  - {iso3: SVK, from: 2009-01-01}
+  - {iso3: SVN, from: 2007-01-01}

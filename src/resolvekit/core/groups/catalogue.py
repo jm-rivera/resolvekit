@@ -1,0 +1,209 @@
+"""The group catalogue: its records, and the reader of the shipped file."""
+
+from __future__ import annotations
+
+import hashlib
+import importlib.resources
+import json
+from dataclasses import dataclass, field
+from datetime import date
+from functools import cache
+from typing import Any
+
+
+@dataclass(frozen=True, slots=True)
+class Publisher:
+    """Who publishes a list, and the other names a user may type for it."""
+
+    name: str
+    aliases: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class PublishedList:
+    """One published list of groups, in one edition.
+
+    Attributes:
+        id: Stable ID, such as ``WB.IncomeGroup``.
+        publisher: Name of the publisher.
+        name: Name of the list.
+        names: Other names of the list.
+        edition: The publisher's edition, or the month in which the list was read.
+        published: Date the edition came into force, if the publisher states one.
+        read: Date on which the source was read.
+        url: Address of the source.
+        licence: Licence of the source.
+        history_from: First date the list can answer for. None only when fixed.
+        partition: Each member is in one group at most on any date.
+        default: The list answers for a name that several lists have.
+        fixed: The groups never change, so dates do not apply.
+    """
+
+    id: str
+    publisher: str
+    name: str
+    names: tuple[str, ...]
+    edition: str
+    published: date | None
+    read: date
+    url: str
+    licence: str
+    history_from: date | None
+    partition: bool
+    default: bool
+    fixed: bool
+
+
+@dataclass(frozen=True, slots=True)
+class Member:
+    """One member of a group for the period ``[valid_from, valid_until)``.
+
+    Attributes:
+        entity_id: ID in the packs. None for a line that no pack has.
+        valid_from: First day of membership. None if it began before the list.
+        valid_until: First day after membership. None if it has not ended.
+        label: The publisher's name, where it differs from the canonical name.
+        code: The publisher's code, where the packs do not hold it.
+    """
+
+    entity_id: str | None
+    valid_from: date | None = None
+    valid_until: date | None = None
+    label: str | None = None
+    code: str | None = None
+
+    @property
+    def key(self) -> str:
+        """The entity ID, or the publisher's code for a line that no pack has."""
+        return self.entity_id or self.code or ""
+
+    def holds_on(self, day: date) -> bool:
+        """Whether *day* falls in the period of membership."""
+        return (self.valid_from is None or self.valid_from <= day) and (
+            self.valid_until is None or day < self.valid_until
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class GroupDefinition:
+    """One group of a published list.
+
+    Attributes:
+        id: Stable ID, such as ``groups/UN.M49.Africa``.
+        list: The list that defines the group.
+        code: The publisher's code for the group.
+        name: Name of the group.
+        names: Other names of the group.
+        defines: ID of the region that the group gives a definition of.
+        entities: IDs of records in the packs that are the same thing as the group.
+        members: Every member and period. Use ``members_on`` for one date.
+    """
+
+    id: str
+    list: PublishedList
+    code: str | None
+    name: str
+    names: tuple[str, ...]
+    defines: str | None
+    entities: tuple[str, ...]
+    members: tuple[Member, ...] = field(repr=False)
+
+
+@dataclass(frozen=True, slots=True)
+class Catalogue:
+    """Everything in the shipped file.
+
+    Attributes:
+        publishers: Every publisher.
+        lists: Every list.
+        groups: Every group, in the order of the lists.
+        digest: SHA-256 of the file.
+    """
+
+    publishers: tuple[Publisher, ...]
+    lists: tuple[PublishedList, ...]
+    groups: tuple[GroupDefinition, ...] = field(repr=False)
+    digest: str
+
+
+def _read_catalogue() -> bytes:
+    return (
+        importlib.resources.files("resolvekit")
+        .joinpath("_data/groups/groups.json")
+        .read_bytes()
+    )
+
+
+def _date(text: str | None) -> date | None:
+    return date.fromisoformat(text) if text else None
+
+
+def _member(row: str | list[str | None]) -> Member:
+    """Read an undated member, stored as its ID, or a row in field order."""
+    if isinstance(row, str):
+        return Member(row)
+    entity_id, start, end, label, code = [*row, None, None, None, None][:5]
+    return Member(entity_id, _date(start), _date(end), label, code)
+
+
+def _list(entry: dict[str, Any]) -> PublishedList:
+    return PublishedList(
+        id=entry["id"],
+        publisher=entry["publisher"],
+        name=entry["name"],
+        names=tuple(entry.get("names", ())),
+        edition=entry["edition"],
+        published=_date(entry.get("published")),
+        read=date.fromisoformat(entry["read"]),
+        url=entry["url"],
+        licence=entry["licence"],
+        history_from=_date(entry.get("history_from")),
+        partition=entry.get("partition", False),
+        default=entry.get("default", False),
+        fixed=entry.get("fixed", False),
+    )
+
+
+def _group(entry: dict[str, Any], published_list: PublishedList) -> GroupDefinition:
+    return GroupDefinition(
+        id=entry["id"],
+        list=published_list,
+        code=entry.get("code"),
+        name=entry["name"],
+        names=tuple(entry.get("names", ())),
+        defines=entry.get("defines"),
+        entities=tuple(entry.get("entities", ())),
+        members=tuple(map(_member, entry["members"])),
+    )
+
+
+@cache
+def load_catalogue() -> Catalogue:
+    """Read the shipped groups once."""
+    payload = _read_catalogue()
+    data = json.loads(payload)
+    lists = []
+    groups = []
+    for entry in data["lists"]:
+        published_list = _list(entry)
+        lists.append(published_list)
+        groups.extend(_group(group, published_list) for group in entry["groups"])
+    return Catalogue(
+        publishers=tuple(
+            Publisher(entry["name"], tuple(entry.get("aliases", ())))
+            for entry in data["publishers"]
+        ),
+        lists=tuple(lists),
+        groups=tuple(groups),
+        digest=hashlib.sha256(payload).hexdigest(),
+    )
+
+
+def catalogue_identity() -> str:
+    """Return the digest of the shipped file, and check that it is the one in use."""
+    digest = hashlib.sha256(_read_catalogue()).hexdigest()
+    # Reading the groups only to identify them would slow every fingerprint.
+    loaded = load_catalogue.cache_info().currsize > 0
+    if loaded and load_catalogue().digest != digest:
+        raise ValueError("Group catalogue changed since loading")
+    return digest

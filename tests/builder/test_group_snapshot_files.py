@@ -1,0 +1,252 @@
+"""Group snapshots: the files, the rules, and the compiled catalogue."""
+
+from __future__ import annotations
+
+import json
+from datetime import date
+
+import pytest
+from pydantic import ValidationError
+
+from resolvekit.builder.group_snapshots import (
+    CATALOGUE_PATH,
+    PUBLISHERS_FILE,
+    SNAPSHOTS_DIR,
+    GroupSnapshot,
+    GroupSnapshotError,
+    ListSnapshot,
+    MemberSnapshot,
+    PackIndex,
+    PublisherSnapshot,
+    catalogue_is_current,
+    compile_lists,
+    dump_list,
+    load_list,
+    overdue_lists,
+    write_list,
+)
+
+PACKS = PackIndex(
+    entity_ids=frozenset({"country/COG", "country/FRA", "node/x", "region/1"}),
+    iso3={"COG": "country/COG", "FRA": "country/FRA"},
+)
+PUBLISHERS = (PublisherSnapshot(name="OECD"), PublisherSnapshot(name="UN"))
+FRANCE = {"iso3": "FRA"}
+
+
+def _list(list_id="A", *groups, **fields):
+    """A valid list. Each group is a dict that overrides a valid group."""
+    defaults = {
+        "id": list_id,
+        "publisher": "OECD",
+        "name": "Test list",
+        "edition": "1",
+        "published": "2020-01-01",
+        "read": "2020-01-02",
+        "check_after": "2021-01-01",
+        "url": "https://example.org",
+        "licence": "CC BY 4.0",
+        "groups": [
+            {"id": f"groups/{list_id}.{n}", "name": f"Group {n}", "members": [FRANCE]}
+            | group
+            for n, group in enumerate(groups or ({},))
+        ],
+    }
+    return ListSnapshot.model_validate(defaults | fields)
+
+
+def _compile(*lists, publishers=PUBLISHERS, matchable_names=None):
+    return compile_lists(
+        publishers, lists, packs=PACKS, matchable_names=matchable_names or {}
+    )
+
+
+def test_shipped_file_is_what_the_snapshots_compile_to():
+    assert catalogue_is_current(), "run scripts.build.compile_groups"
+    assert not catalogue_is_current(CATALOGUE_PATH.with_name("missing.json"))
+
+
+@pytest.mark.parametrize(
+    "path",
+    sorted(p for p in SNAPSHOTS_DIR.glob("*.yaml") if p.name != PUBLISHERS_FILE),
+    ids=lambda path: path.stem,
+)
+def test_writing_a_loaded_list_changes_no_byte(path, tmp_path):
+    written = write_list(load_list(path), tmp_path)
+    assert (written.name, written.read_bytes()) == (path.name, path.read_bytes())
+
+
+def test_file_has_one_line_per_member_in_one_order(tmp_path):
+    members = [
+        {"code": "011", "label": "No, really: a #line"},
+        {"entity": "region/1"},
+        {"iso3": "FRA", "from": "2010-01-01"},
+        {"iso3": "FRA", "from": "2000-01-01", "until": "2005-01-01"},
+        {"iso3": "COG", "label": "Congo"},
+    ]
+    snapshot = _list("A", {"code": "002", "members": members})
+    text = dump_list(snapshot)
+    assert [line.strip() for line in text.splitlines() if "- {" in line] == [
+        "- {iso3: COG, label: Congo}",
+        "- {iso3: FRA, from: 2000-01-01, until: 2005-01-01}",
+        "- {iso3: FRA, from: 2010-01-01}",
+        "- {entity: region/1}",
+        "- {code: '011', label: 'No, really: a #line'}",
+    ]
+    reversed_members = _list("A", {"code": "002", "members": members[::-1]})
+    assert dump_list(reversed_members) == text
+    assert _compile(reversed_members) == _compile(snapshot)
+
+    loaded = load_list(write_list(snapshot, tmp_path))
+    assert dump_list(loaded) == text
+    # A copied file would give the same list twice.
+    (tmp_path / "B.yaml").write_text(text)
+    with pytest.raises(GroupSnapshotError):
+        load_list(tmp_path / "B.yaml")
+
+
+def test_compiled_group_has_ids_dates_and_names_of_matchable_records():
+    snapshot = _list(
+        "A",
+        {
+            "names": ["The Group"],
+            "entities": ["node/x"],
+            "defines": "region/1",
+            "members": [
+                FRANCE,
+                {"iso3": "COG", "label": "Congo", "until": "2001-01-01"},
+                {"code": "IND", "label": "Indus Basin"},
+            ],
+        },
+    )
+    names = {"groups/A.0": ("GROUP 0", "G0"), "node/x": ("X",)}
+    compiled = json.loads(_compile(snapshot, matchable_names=names))
+    assert compiled["lists"][0]["history_from"] == "2020-01-01"
+    assert compiled["lists"][0]["groups"] == [
+        {
+            "id": "groups/A.0",
+            "name": "Group 0",
+            "names": ["The Group", "G0", "X"],
+            "defines": "region/1",
+            "entities": ["node/x"],
+            "members": [
+                ["country/COG", None, "2001-01-01", "Congo"],
+                "country/FRA",
+                [None, None, None, "Indus Basin", "IND"],
+            ],
+        }
+    ]
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"url": None},
+        {"edition": ""},
+        {"licence": None},
+        {"published": None},
+        {"check_after": None},
+        {"surprise": 1},
+    ],
+)
+def test_list_needs_its_source_and_dates(fields):
+    with pytest.raises(ValidationError):
+        _list(**fields)
+
+
+@pytest.mark.parametrize(
+    "member",
+    [
+        {},
+        {"code": "IND"},
+        {"iso3": "FRA", "entity": "region/1"},
+        {"iso3": "FRA", "from": "2001-01-01", "until": "2001-01-01"},
+        {"iso3": "FRA", "since": "2001-01-01"},
+    ],
+)
+def test_member_is_one_thing_for_one_period(member):
+    with pytest.raises(ValidationError):
+        MemberSnapshot.model_validate(member)
+
+
+def _periods(*periods):
+    return {
+        "members": [
+            FRANCE | dict(zip(("from", "until"), period, strict=False))
+            for period in periods
+        ]
+    }
+
+
+@pytest.mark.parametrize(
+    "lists",
+    [
+        pytest.param([_list("A", {"members": [{"iso3": "ZZZ"}]})], id="iso3"),
+        pytest.param([_list("A", {"members": [{"entity": "no"}]})], id="entity"),
+        pytest.param([_list("A", {"defines": "no"})], id="defines"),
+        pytest.param([_list("A", {"entities": ["no"]})], id="entities"),
+        pytest.param([_list("A", {"members": []})], id="empty"),
+        pytest.param([_list("A", {"members": [FRANCE, FRANCE]})], id="duplicate"),
+        pytest.param(
+            [_list("A", _periods(("2000-01-01", "2010-01-01"), ("2009-12-31",)))],
+            id="overlap",
+        ),
+        pytest.param([_list("A", {}, {}, partition=True)], id="partition"),
+        pytest.param(
+            [_list("A", {"id": "node/x"}), _list("B", {"id": "node/x"})], id="group-id"
+        ),
+        pytest.param([_list("A", {"id": "groups/B.0"})], id="foreign-id"),
+        pytest.param(
+            [_list("A", {"entities": ["node/x"]}, {"entities": ["node/x"]})],
+            id="shared-entity",
+        ),
+        pytest.param([_list("A", {}, {"name": "GROUP 0"})], id="name-in-list"),
+        pytest.param(
+            [_list("A", default=True), _list("B", default=True)], id="two-defaults"
+        ),
+        pytest.param([_list("A", publisher="WHO")], id="publisher"),
+        pytest.param(
+            [
+                _list("A", {"members": [{"iso3": "COG", "label": "Congo"}]}),
+                _list("B", {"members": [{"iso3": "FRA", "label": "Congo"}]}),
+            ],
+            id="label",
+        ),
+    ],
+)
+def test_broken_rule_stops_the_compiler(lists):
+    with pytest.raises(GroupSnapshotError) as caught:
+        _compile(*lists)
+    assert len(caught.value.problems) == 1
+
+
+def test_publisher_names_are_unique():
+    publishers = (*PUBLISHERS, PublisherSnapshot(name="Club", aliases=("oecd",)))
+    with pytest.raises(GroupSnapshotError):
+        _compile(_list(), publishers=publishers)
+
+
+def test_periods_and_partitions_are_half_open():
+    history = _list(
+        "A",
+        _periods(("2000-01-01", "2010-01-01"), ("2015-01-01",)),
+        _periods(("2010-01-01", "2015-01-01")),
+        partition=True,
+    )
+    # One name in two lists is allowed unless both lists are the default.
+    _compile(history, _list("B", publisher="UN", default=True))
+
+
+def test_overdue_lists_are_those_past_their_check_date():
+    current = _list("A", check_after="2021-01-02")
+    due = _list("B", check_after="2021-01-01")
+    fixed = _list("C", fixed=True, check_after=None, published=None)
+    assert overdue_lists([current, due, fixed], today=date(2021, 1, 1)) == (due,)
+
+
+def test_groups_can_be_built_from_field_names():
+    member = MemberSnapshot(iso3="FRA", valid_from=date(2001, 1, 1))
+    group = GroupSnapshot(id="groups/A", name="A", members=(member,))
+    assert "from: 2001-01-01" in dump_list(
+        _list("A").model_copy(update={"groups": (group,)})
+    )

@@ -122,6 +122,7 @@ def _code_parts(domains: Iterable[str]) -> set[str]:
 
 def implementation_identity(domains: Collection[str]) -> ImplementationIdentity:
     """Identify the runtime and the code that these built-in domains use."""
+    from resolvekit.core.groups.catalogue import catalogue_identity
     from resolvekit.core.parse.denylist import denylist_identity
     from resolvekit.core.parse.spelling import spelling_exclusions_identity
 
@@ -130,6 +131,7 @@ def implementation_identity(domains: Collection[str]) -> ImplementationIdentity:
         versions=_versions(),
         code={
             **{part: digests[part] for part in sorted(_code_parts(domains))},
+            "groups": catalogue_identity(),
             "parse_denylist": denylist_identity(),
             "parse_spelling_exclusions": spelling_exclusions_identity(),
         },

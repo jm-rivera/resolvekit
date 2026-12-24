@@ -1,0 +1,59 @@
+id: UN.LDC
+publisher: UN
+name: Least developed countries
+names: [LDC]
+edition: November 2026
+published: 2026-11-24
+read: 2026-12-20
+url: https://unctad.org/topic/least-developed-countries/list
+licence: United Nations terms of use
+check_after: 2027-12-20
+note: 'Without Lao PDR, which graduated on 24 November 2026: https://laopdr.un.org/en/327553-post-ldc-graduation-support-lao-pdr-unct-and-development-partners%E2%80%99-dialogue-un-committee'
+groups:
+- id: groups/UN.LDC
+  name: Least developed countries
+  entities: [undata-geo/G00404000]
+  members:
+  - {iso3: AFG}
+  - {iso3: AGO}
+  - {iso3: BDI}
+  - {iso3: BEN}
+  - {iso3: BFA}
+  - {iso3: BGD}
+  - {iso3: CAF}
+  - {iso3: COD}
+  - {iso3: COM}
+  - {iso3: DJI}
+  - {iso3: ERI}
+  - {iso3: ETH}
+  - {iso3: GIN}
+  - {iso3: GMB}
+  - {iso3: GNB}
+  - {iso3: HTI}
+  - {iso3: KHM}
+  - {iso3: KIR}
+  - {iso3: LBR}
+  - {iso3: LSO}
+  - {iso3: MDG}
+  - {iso3: MLI}
+  - {iso3: MMR}
+  - {iso3: MOZ}
+  - {iso3: MRT}
+  - {iso3: MWI}
+  - {iso3: NER}
+  - {iso3: NPL}
+  - {iso3: RWA}
+  - {iso3: SDN}
+  - {iso3: SEN}
+  - {iso3: SLB}
+  - {iso3: SLE}
+  - {iso3: SOM}
+  - {iso3: SSD}
+  - {iso3: TCD}
+  - {iso3: TGO}
+  - {iso3: TLS}
+  - {iso3: TUV}
+  - {iso3: TZA}
+  - {iso3: UGA}
+  - {iso3: YEM}
+  - {iso3: ZMB}
