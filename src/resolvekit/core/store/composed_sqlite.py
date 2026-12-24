@@ -20,7 +20,7 @@ import shutil
 import sqlite3
 import tempfile
 import time
-from contextlib import closing
+from contextlib import closing, suppress
 from pathlib import Path
 from uuid import uuid4
 
@@ -45,6 +45,10 @@ _COMPOSED_SUBDIR = "composed"
 _STAGE_INFIX = ".tmp."
 
 
+# The order that the omitted idx_relations_entity gives.
+_RELATION_ORDER = "ORDER BY entity_id, relation_type, rowid"
+
+
 # ---------------------------------------------------------------------------
 # Persistent store (cache hits) — does NOT delete the file on close
 # ---------------------------------------------------------------------------
@@ -56,6 +60,8 @@ class PersistentSQLiteEntityStore(SQLiteEntityStore):
     Used for composed-DB cache hits so the cached file persists for the next
     process.
     """
+
+    _relation_order = _RELATION_ORDER
 
     def __init__(
         self,
@@ -76,8 +82,55 @@ class PersistentSQLiteEntityStore(SQLiteEntityStore):
 # ---------------------------------------------------------------------------
 
 
+class _StageLock:
+    """Marks a staging directory as in use until ``release`` or process death.
+
+    SQLite holds the lock on an empty file beside the directory, so that the
+    directory can still be renamed on Windows.
+    """
+
+    def __init__(self, stage: Path) -> None:
+        self._path = self.path_for(stage)
+        self._path.touch()
+        # The last reader of a store may release it, on any thread.
+        self._conn = sqlite3.connect(self._path, timeout=5, check_same_thread=False)
+        # A file system without locks refuses. Clean-up cannot lock there either,
+        # and leaves the directory alone.
+        with suppress(sqlite3.OperationalError):
+            self._conn.execute("BEGIN IMMEDIATE")
+
+    @staticmethod
+    def path_for(stage: Path) -> Path:
+        return stage.with_name(f"{stage.name}.lock")
+
+    @classmethod
+    def is_held(cls, stage: Path) -> bool:
+        path = cls.path_for(stage)
+        if not path.exists():
+            return False
+        try:
+            with closing(sqlite3.connect(path, timeout=0)) as conn:
+                conn.execute("BEGIN IMMEDIATE")
+        except sqlite3.OperationalError:
+            return True
+        return False
+
+    def release(self) -> None:
+        self._conn.close()
+        with suppress(OSError):
+            self._path.unlink()
+
+
+def _discard(directory: Path, lock: _StageLock | None) -> None:
+    shutil.rmtree(directory, ignore_errors=True)
+    if lock is not None:
+        lock.release()
+
+
 class TemporarySQLiteEntityStore(SQLiteEntityStore):
     """SQLite store that owns and removes a temporary backing directory."""
+
+    _relation_order = _RELATION_ORDER
 
     def __init__(
         self,
@@ -85,14 +138,15 @@ class TemporarySQLiteEntityStore(SQLiteEntityStore):
         *,
         temp_dir: str | Path,
         tuning: SQLiteTuning | None = None,
+        lock: _StageLock | None = None,
     ) -> None:
         super().__init__(
             db_path, tuning=tuning, snapshot=SQLiteSnapshot.capture(Path(db_path))
         )
         # On Windows the last SQLite handle must close before removing files.
-        # Capture only the path, so the pool finalizer cannot retain the store.
+        # Do not capture the store, which the pool finalizer would then retain.
         directory = Path(temp_dir)
-        self.on_drained(lambda: shutil.rmtree(directory, ignore_errors=True))
+        self.on_drained(lambda: _discard(directory, lock))
 
 
 # ---------------------------------------------------------------------------
@@ -209,83 +263,70 @@ _CODES_INDEX_SQL = "CREATE INDEX idx_codes_value ON codes(value_norm, system)"
 
 
 def _build_composed_db(
+    directory: Path,
     *,
     domain: str,
     loaded_packs: list[LoadedDataPack],
-    parent: Path | None = None,
-    prefix: str,
 ) -> tuple[Path, list[str]]:
-    """Build the composed SQLite DB in a new directory of its own.
+    """Build the composed SQLite DB in *directory*, which is empty.
 
     Args:
+        directory: Absolute path. The caller removes it, also after an error.
         domain: Domain of the packs, for error messages.
         loaded_packs: Packs to copy.
-        parent: Where to create the directory, or None for the system temporary
-            directory.
-        prefix: Start of the directory's name.
 
     Returns:
-        The database and its code systems. The caller removes the directory, or
-        serves from it as a ``TemporarySQLiteEntityStore``.
+        The database and its code systems.
 
     Raises:
         ModuleConflictError: Two packs share an entity ID.
     """
-    directory = Path(tempfile.mkdtemp(dir=parent, prefix=prefix)).absolute()
     db_path = directory / "entities.sqlite"
-    try:
-        # Match the cache key's module ordering so cold builds are equivalent
-        # even when input order differs. Insertion order affects FTS ties.
-        ordered = sorted(loaded_packs, key=lambda pack: pack.module_id)
-        # Only this connection uses the file. Without locks it can also be built on
-        # a network file system that has none.
-        with connect_sqlite(
-            f"{db_path.as_uri()}?nolock=1",
-            busy_timeout_ms=30000,
-            pragmas=_BUILD_PRAGMAS,
-            uri=True,
-        ) as conn:
-            indexes = _create_tables(conn)
-            # An empty name opens a temporary database, deleted when detached.
-            with attached_db(conn, alias="staging", db_path=""):
-                conn.execute(
-                    "CREATE TABLE staging.codes AS SELECT * FROM main.codes LIMIT 0"
-                )
-                for i, loaded in enumerate(ordered):
-                    loaded.assert_unchanged()
-                    with attached_db(
-                        conn, alias="src", db_path=loaded.sqlite_snapshot.uri
-                    ):
-                        # DETACH cannot release a source while a transaction uses it.
-                        conn.execute("BEGIN")
-                        try:
-                            _copy_table(conn, table="entities")
-                        except sqlite3.IntegrityError as exc:
-                            raise _conflict(domain, ordered[:i], loaded) from exc
-                        _copy_table(conn, table="names", conflict_clause="OR IGNORE")
-                        _copy_table(conn, table="codes", target="staging")
-                        _copy_table(
-                            conn, table="relations", conflict_clause="OR IGNORE"
-                        )
-                        conn.commit()
-                # Rows added in key order leave fuller pages. The last of two codes
-                # with the same key wins.
-                conn.execute("BEGIN")
-                conn.execute(
-                    "INSERT OR REPLACE INTO main.codes SELECT * FROM staging.codes"
-                    " ORDER BY entity_id, system, rowid"
-                )
-                conn.commit()
+    # Match the cache key's module ordering so cold builds are equivalent
+    # even when input order differs. Insertion order affects FTS ties.
+    ordered = sorted(loaded_packs, key=lambda pack: pack.module_id)
+    # Only this connection uses the file. Without locks it can also be built on
+    # a network file system that has none.
+    with connect_sqlite(
+        f"{db_path.as_uri()}?nolock=1",
+        busy_timeout_ms=30000,
+        pragmas=_BUILD_PRAGMAS,
+        uri=True,
+    ) as conn:
+        indexes = _create_tables(conn)
+        # An empty name opens a temporary database, deleted when detached.
+        with attached_db(conn, alias="staging", db_path=""):
+            conn.execute(
+                "CREATE TABLE staging.codes AS SELECT * FROM main.codes LIMIT 0"
+            )
+            for i, loaded in enumerate(ordered):
+                loaded.assert_unchanged()
+                with attached_db(conn, alias="src", db_path=loaded.sqlite_snapshot.uri):
+                    # DETACH cannot release a source while a transaction uses it.
+                    conn.execute("BEGIN")
+                    try:
+                        _copy_table(conn, table="entities")
+                    except sqlite3.IntegrityError as exc:
+                        raise _conflict(domain, ordered[:i], loaded) from exc
+                    _copy_table(conn, table="names", conflict_clause="OR IGNORE")
+                    _copy_table(conn, table="codes", target="staging")
+                    _copy_table(conn, table="relations", conflict_clause="OR IGNORE")
+                    conn.commit()
+            # Rows added in key order leave fuller pages. The last of two codes
+            # with the same key wins.
             conn.execute("BEGIN")
-            for sql in indexes:
-                conn.execute(sql)
-            conn.execute("INSERT INTO names_fts(names_fts) VALUES('rebuild')")
+            conn.execute(
+                "INSERT OR REPLACE INTO main.codes SELECT * FROM staging.codes"
+                " ORDER BY entity_id, system, rowid"
+            )
             conn.commit()
-            systems = conn.execute("SELECT DISTINCT system FROM codes ORDER BY system")
-            return db_path, [system for (system,) in systems]
-    except BaseException:
-        shutil.rmtree(directory, ignore_errors=True)
-        raise
+        conn.execute("BEGIN")
+        for sql in indexes:
+            conn.execute(sql)
+        conn.execute("INSERT INTO names_fts(names_fts) VALUES('rebuild')")
+        conn.commit()
+        systems = conn.execute("SELECT DISTINCT system FROM codes ORDER BY system")
+        return db_path, [system for (system,) in systems]
 
 
 # Windows refuses to rename a directory while any file in it is open. A peer
@@ -370,17 +411,14 @@ def _open_temporary(
     loaded_packs: list[LoadedDataPack],
     *,
     tuning: SQLiteTuning | None,
+    lock: _StageLock | None = None,
 ) -> TemporarySQLiteEntityStore:
     """Serve *db_path* from its directory, which the store removes when it closes."""
-    try:
-        for pack in loaded_packs:
-            pack.assert_unchanged()
-        return TemporarySQLiteEntityStore(
-            db_path, temp_dir=db_path.parent, tuning=tuning
-        )
-    except BaseException:
-        shutil.rmtree(db_path.parent, ignore_errors=True)
-        raise
+    for pack in loaded_packs:
+        pack.assert_unchanged()
+    return TemporarySQLiteEntityStore(
+        db_path, temp_dir=db_path.parent, tuning=tuning, lock=lock
+    )
 
 
 def _compose_in_cache(
@@ -393,22 +431,30 @@ def _compose_in_cache(
     """Build in the cache directory and publish the result.
 
     Returns:
-        The published store, or a temporary one when the build cannot take its
-        place in the cache. ``None`` when the cache cannot hold the build.
+        The published store. When the build cannot take its place in the cache, a
+        temporary store that serves it from the staging directory. ``None`` when
+        the cache cannot hold the build.
     """
     root = cache_path.parent.parent
+    prefix = f"{cache_path.parent.name}{_STAGE_INFIX}"
     try:
         root.mkdir(parents=True, exist_ok=True)
-        staged_db, code_systems = _build_composed_db(
-            domain=domain,
-            loaded_packs=loaded_packs,
-            parent=root,
-            prefix=f"{cache_path.parent.name}{_STAGE_INFIX}",
-        )
-    except (OSError, sqlite3.OperationalError) as exc:
+        stage = Path(tempfile.mkdtemp(dir=root, prefix=prefix)).absolute()
+    except OSError as exc:
         logger.debug("Cannot build a composition in %s: %s", root, exc)
         return None
+    lock: _StageLock | None = None
+    temporary: TemporarySQLiteEntityStore | None = None
     try:
+        try:
+            # Taken first, because a full disk may leave no room for the file later.
+            lock = _StageLock(stage)
+            staged_db, code_systems = _build_composed_db(
+                stage, domain=domain, loaded_packs=loaded_packs
+            )
+        except (OSError, sqlite3.OperationalError) as exc:
+            logger.debug("Cannot build a composition in %s: %s", root, exc)
+            return None
         try:
             _publish(staged_db, code_systems, cache_path, loaded_packs)
         except OSError as exc:
@@ -416,18 +462,41 @@ def _compose_in_cache(
         cached = _open_cached(cache_path, loaded_packs, tuning=tuning)
         if cached is not None or not staged_db.exists():
             return cached
-        # Another process may remove an old staging directory. It leaves the system
-        # temporary directory alone.
-        directory = Path(tempfile.mkdtemp(prefix=_temporary_prefix(domain)))
-        try:
-            # Reading it works even while a virus scanner on Windows blocks a move.
-            shutil.copyfile(staged_db, directory / staged_db.name)
-        except BaseException:
-            shutil.rmtree(directory, ignore_errors=True)
-            raise
-        return _open_temporary(directory / staged_db.name, loaded_packs, tuning=tuning)
+        temporary = _open_temporary(staged_db, loaded_packs, tuning=tuning, lock=lock)
+        return temporary
     finally:
-        shutil.rmtree(staged_db.parent, ignore_errors=True)
+        if temporary is None:
+            _discard(stage, lock)
+
+
+def _compose_in_temporary_directory(
+    *,
+    domain: str,
+    loaded_packs: list[LoadedDataPack],
+    tuning: SQLiteTuning | None,
+) -> TemporarySQLiteEntityStore:
+    directory = Path(tempfile.mkdtemp(prefix=f"resolvekit-{domain}-")).absolute()
+    try:
+        db_path, _ = _build_composed_db(
+            directory, domain=domain, loaded_packs=loaded_packs
+        )
+        return _open_temporary(db_path, loaded_packs, tuning=tuning)
+    except BaseException:
+        _discard(directory, None)
+        raise
+
+
+def _remove_abandoned_builds(root: Path) -> None:
+    """Delete staging directories that killed processes left behind."""
+    remove_abandoned(
+        path
+        for path in root.glob(f"*{_STAGE_INFIX}*")
+        if path.is_dir() and not _StageLock.is_held(path)
+    )
+    for lock in root.glob(f"*{_STAGE_INFIX}*.lock"):
+        if not lock.with_suffix("").exists():
+            with suppress(OSError):
+                lock.unlink()
 
 
 def _open_cached(
@@ -447,10 +516,6 @@ def _open_cached(
         cached.close()
         raise
     return cached
-
-
-def _temporary_prefix(domain: str) -> str:
-    return f"resolvekit-{domain}-"
 
 
 # ---------------------------------------------------------------------------
@@ -496,7 +561,7 @@ def compose_base_module_store(
     cache_path = _cache_path_for_key(cache_key)
 
     # Also on a hit. The build that follows a killed one is often the last.
-    remove_abandoned(cache_path.parent.parent.glob(f"*{_STAGE_INFIX}*"))
+    _remove_abandoned_builds(cache_path.parent.parent)
     cached = _open_cached(cache_path, loaded_packs, tuning=sqlite_tuning)
     if cached is not None:
         return cached
@@ -515,10 +580,9 @@ def compose_base_module_store(
     # A source that changed would fail again, so report that instead.
     for pack in loaded_packs:
         pack.assert_unchanged()
-    db_path, _ = _build_composed_db(
-        domain=domain, loaded_packs=loaded_packs, prefix=_temporary_prefix(domain)
+    return _compose_in_temporary_directory(
+        domain=domain, loaded_packs=loaded_packs, tuning=sqlite_tuning
     )
-    return _open_temporary(db_path, loaded_packs, tuning=sqlite_tuning)
 
 
 # ---------------------------------------------------------------------------

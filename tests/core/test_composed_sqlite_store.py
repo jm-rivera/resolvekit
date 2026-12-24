@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import shutil
 import sqlite3
+import subprocess
 import sys
 import threading
 import time
@@ -537,8 +539,8 @@ def test_composition_does_not_publish_if_a_source_changes_during_build(
     ]
     compose = composed_sqlite._build_composed_db
 
-    def change_after_copy(**kwargs):
-        result = compose(**kwargs)
+    def change_after_copy(*args, **kwargs):
+        result = compose(*args, **kwargs)
         with closing(sqlite3.connect(packs[0].db_path)) as writer, writer:
             writer.execute("UPDATE names SET value = 'gamma'")
         return result
@@ -738,8 +740,6 @@ def test_corrupt_composition_is_repaired_once(tmp_path, monkeypatch, damage):
     journal.write_bytes(b"active")
     with closing(open_store()) as busy:
         assert isinstance(busy, TemporarySQLiteEntityStore)
-        # Clean-up of the cache must not reach a store in use.
-        assert not busy._db_path.is_relative_to(tmp_path / "cache")
         assert busy.lookup_name_exact("beta") == ["e/beta"]
     assert not busy._db_path.parent.exists()
     assert not list(path.parent.parent.glob("*.tmp.*"))
@@ -860,10 +860,13 @@ def test_related_rows_keep_their_order_and_the_last_code_wins(
 ) -> None:
     monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))
     packs = _load_pair(tmp_path)
-    stored = [("contained_in", "e/c"), ("contained_in", "e/b"), ("part_of", "e/z")]
+    # These packs have no relation indexes, so one opened alone keeps its row order.
+    # A composed database sorts by type first.
+    contained = [("contained_in", "e/c"), ("contained_in", "e/b")]
+    part = ("part_of", "e/z")
     for selected, relations, code in (
-        (packs[:1], stored, "Old"),
-        (packs, [*stored[:2], ("contained_in", "e/a"), stored[2]], "New"),
+        (packs[:1], [part, *contained], "Old"),
+        (packs, [*contained, ("contained_in", "e/a"), part], "New"),
     ):
         with closing(
             compose_base_module_store(domain="geo", loaded_packs=selected)
@@ -973,46 +976,93 @@ def test_only_abandoned_builds_are_removed(
         return database
 
     abandoned = entry("another-key.tmp.killed")
+    abandoned.parent.with_name(f"{abandoned.parent.name}.lock").touch()
+    (root / "another-key.tmp.gone.lock").touch()
     active = entry("another-key.tmp.active")
     os.utime(active)
     older_format = entry("another-key")
 
     compose_base_module_store(domain="geo", loaded_packs=packs).close()
     assert not abandoned.parent.exists()
+    assert not list(root.glob("*.lock"))
     assert active.is_file()
     assert older_format.is_file()
 
 
-def test_a_build_that_another_program_holds_is_still_served(
+def test_a_build_that_cannot_be_published_is_served_where_it_is(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """On Windows, a virus scanner can block moving and deleting a new file."""
-    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))
+    """No copy is made, because the disk may be full by then."""
+    cache_dir = tmp_path / "cache"
+    monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(cache_dir))
     packs = _load_pair(tmp_path)
 
     def blocked(source: str | Path, *_: object, **__: object) -> None:
         raise PermissionError(source)
 
+    def full(*_: object, **__: object) -> None:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
     with monkeypatch.context() as patch:
+        # On Windows, a virus scanner can block moving and deleting a new file.
         for name in ("replace", "rename", "unlink"):
             patch.setattr(os, name, blocked)
+        for name in ("copyfile", "copyfileobj", "move"):
+            patch.setattr(shutil, name, full)
         store = compose_base_module_store(domain="geo", loaded_packs=packs)
+
     with closing(store):
         assert isinstance(store, TemporarySQLiteEntityStore)
+        stage = store._db_path.parent
+        assert stage.is_relative_to(cache_dir)
+        old = time.time() - 2 * 24 * 60 * 60
+        for path in (*stage.iterdir(), stage):
+            os.utime(path, (old, old))
+        # Another process opening the same packs publishes its own build.
+        opened = subprocess.run(
+            [sys.executable, "-c", _OPEN_PACKS, *(str(p.db_path) for p in packs)],
+            capture_output=True,
+            text=True,
+            check=False,
+            env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
+        )
+        assert opened.stdout.split() == ["PersistentSQLiteEntityStore"], opened.stderr
         assert store.lookup_name_exact("beta") == ["e/beta"]
+        with sqlite3.connect(store._db_path) as conn:
+            assert conn.execute("SELECT COUNT(*) FROM entities").fetchone() == (2,)
+        conn.close()
+    assert [path.suffix for path in (cache_dir / "composed").iterdir()] == [""]
 
 
-def test_relations_without_row_ids_are_read(tmp_path: Path) -> None:
+_OPEN_PACKS = """
+import sys
+from pathlib import Path
+from resolvekit.core.datapack import DataPackLoader
+from resolvekit.core.store.composed_sqlite import compose_base_module_store
+packs = [DataPackLoader().load(Path(path).parent) for path in sys.argv[1:]]
+store = compose_base_module_store(domain="geo", loaded_packs=packs)
+print(type(store).__name__)
+store.close()
+"""
+
+
+@pytest.mark.parametrize(
+    ("options", "targets"),
+    [("", ["e/z", "e/c", "e/b"]), (" WITHOUT ROWID", ["e/b", "e/c", "e/z"])],
+)
+def test_a_pack_without_relation_indexes_keeps_its_order(
+    tmp_path: Path, options: str, targets: list[str]
+) -> None:
     [pack, _] = _load_pair(tmp_path)
+    key = ", PRIMARY KEY (entity_id, relation_type, target_id)" if options else ""
     with closing(sqlite3.connect(pack.db_path)) as conn, conn:
         conn.executescript(
-            "CREATE TABLE copy (entity_id, relation_type, target_id,"
-            " PRIMARY KEY (entity_id, relation_type, target_id)) WITHOUT ROWID;"
+            f"CREATE TABLE copy (entity_id, relation_type, target_id{key}){options};"
             "INSERT INTO copy"
-            " SELECT entity_id, relation_type, target_id FROM relations;"
+            " SELECT entity_id, relation_type, target_id FROM relations ORDER BY rowid;"
             "DROP TABLE relations; ALTER TABLE copy RENAME TO relations;"
         )
     with closing(SQLiteEntityStore(pack.db_path)) as store:
         entity = store.get_entity("e/alpha")
     assert entity is not None
-    assert [row.target_id for row in entity.relations] == ["e/b", "e/c", "e/z"]
+    assert [row.target_id for row in entity.relations] == targets
