@@ -1613,6 +1613,34 @@ def test_every_call_reads_the_members_of_a_parent_group(  # type: ignore[no-unty
     assert geo_containment_resolver.suggest("Germany", context=early)
 
 
+@pytest.mark.integration
+def test_a_record_that_contains_nothing_gives_way_to_the_group_with_its_name() -> None:
+    from resolvekit import Resolver as PublicResolver
+
+    # The organization packs have records with these names. "OSCE" is also an ID.
+    modules = [
+        "geo.countries",
+        "geo.regions",
+        "geo.continents",
+        "geo.continental_unions",
+        "org.channels",
+        "org.lenders",
+        "org.providers",
+    ]
+    with PublicResolver.from_modules(module_ids=modules) as resolver:
+        for name in ("WTO", "OSCE", "Council of Europe", "Arab League"):
+            countries = resolver.group(name).countries()
+            assert set(countries) <= set(_ids(resolver.within(name)))
+        georgia = resolver.resolve(
+            "Georgia", context={"parent_ids": ["Council of Europe"]}
+        )
+        assert georgia.entity_id == "country/GEO"
+        # A record of an ILO group has the name of this region too.
+        for name in ("Africa", "Western Europe"):
+            assert resolver._runner.groups.containers(name) == ()
+        assert "country/ITA" not in _ids(resolver.within("Western Europe"))
+
+
 @pytest.mark.skipif(
     not _GEO_PACK_HAS_CONTAINMENT,
     reason="geo pack does not include containment data",

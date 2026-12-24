@@ -586,6 +586,13 @@ class GroupFinder:
                     raise
             else:
                 definitions = self._containers(record.entity_id)
+                if (
+                    not definitions
+                    and isinstance(container, str)
+                    and (definitions := self._containers(container))
+                ):
+                    # Nothing is contained in the record that has the group's name.
+                    return self._start(definitions, {}, as_of)
                 # Links to an ID that one pack holds can only mean its entity.
                 owners, _ = entity_owners(record.entity_id, runner=self._runner)
                 pack_id = (
@@ -602,6 +609,15 @@ class GroupFinder:
                 nodes[record.entity_id] = StartNode(
                     record.entity_id, record.entity_type, pack_id
                 )
+        return self._start(definitions, nodes, as_of)
+
+    def _start(
+        self,
+        definitions: tuple[GroupDefinition, ...],
+        nodes: dict[str, StartNode],
+        as_of: date | None,
+    ) -> ContainmentStart:
+        """Add the groups and their members to the nodes that the walk starts from."""
         members: set[str] = set()
         for definition in definitions:
             # The list of a group in the user's own data has the ID of its pack.
@@ -691,6 +707,7 @@ class GroupFinder:
             members=placed.keys(),
         )
         today = date.today()
+        unplaced: Counter[str] = Counter()
 
         def group_on(text: str, day: date | None) -> str | None:
             """Return the group that holds a value on a day. None means today."""
@@ -702,6 +719,9 @@ class GroupFinder:
         if days is None:
             by_text = {text: group_on(text, day) for text in reading.counts}
             answers = [None if text is None else by_text[text] for text in column.texts]
+            for text, count in reading.counts.items():
+                if by_text[text] is None:
+                    unplaced[text] = count
         else:
             rows = list(zip(column.texts, days, strict=True))
             by_row: dict[tuple[str | None, date | None], str | None] = {}
@@ -717,6 +737,8 @@ class GroupFinder:
                     early += count
                 else:
                     by_row[row] = group_on(text, on)
+                    if by_row[row] is None:
+                        unplaced[text] += count
             answers = [by_row[row] for row in rows]
             if early:
                 notes.append(
@@ -725,6 +747,18 @@ class GroupFinder:
                 )
             if undated:
                 notes.append(f"{column.rows(undated)} without a date.")
+        # A list with one group, such as the EU, leaves out most countries by design.
+        if unplaced and sum(g.list.id == published.id for g in self._index.groups) > 1:
+            keys = {t: reading.keys[t] for t in unplaced if t in reading.keys}
+            types = self._runner.entity_types_by_id(set(keys.values()))
+            outside = [t for t, key in keys.items() if types.get(key) == COUNTRY_TYPE]
+            if outside:
+                rows = column.rows(sum(unplaced[text] for text in outside))
+                notes.append(
+                    f"{rows} for countries that are in none of its groups"
+                    f"{' on that date' if as_of is not None else ''}: "
+                    f"{listed([*map(repr, outside)])}."
+                )
         if notes:
             _warn_rows(f"{published.label} has no group for these", notes)
         return column.restore(answers, str)

@@ -1116,7 +1116,7 @@ class Resolver:
             raise UnknownDomainError(unknown, sorted(available))
 
     # ------------------------------------------------------------------
-    # Groups — thin delegations to core.api.groups
+    # Groups, delegated to core.api.groups
     # ------------------------------------------------------------------
 
     @cached_property
@@ -1134,7 +1134,7 @@ class Resolver:
     ) -> "Group":
         """Return one publisher's definition of a group, with its members.
 
-        A name must match exactly, apart from case, spaces and accents. Any name that
+        A name must match exactly, apart from case and spaces. Any name that
         the loaded packs store for the group works too.
 
         Args:
@@ -1245,8 +1245,9 @@ class Resolver:
 
         Values are read as in ``Group.contains``. One ``UserWarning`` counts the rows
         that have no group because the value was not recognized, could mean several
-        places or is a line for no single country, or because of the date. A country
-        that the publisher leaves out of the list gives None without a warning.
+        places or is a line for no single country, because of the date, or because the
+        publisher puts the country in none of its groups. A list with one group gives
+        None for other countries without a warning.
 
         Args:
             values: One value, or a column of them in any shape that ``bulk()`` takes.
@@ -2079,34 +2080,34 @@ class Resolver:
         ``entity_type`` filters the OUTPUT only. Intermediate
         regions are still traversed to reach their descendants. ``recursive=False``
         is equivalent to ``max_depth=1`` (direct children only). With ``to`` set,
-        each result is pivoted via ``EntityRecord.to(to)`` to a scalar code — the
-        same pivot ``related()`` uses;
-        entities lacking the code yield ``None`` holes, so pair it with
+        each result is pivoted via ``EntityRecord.to(to)`` to a scalar code, the
+        same pivot ``related()`` uses.
+        Entities lacking the code yield ``None`` holes, so pair it with
         ``entity_type`` to keep the rows aligned.
 
         When a name matches both a canonical geographic hierarchy node and another
         entity (e.g. a same-named statistical aggregate), within() prefers the
-        geographic hierarchy node — one whose ``entity_type`` is ``"geo.subregion"``
+        geographic hierarchy node, whose ``entity_type`` is ``"geo.subregion"``
         (UN M.49 sub-regions such as Western Europe or Sub-Saharan Africa) or
-        ``"geo.continent"``.  Genuinely-ambiguous non-geographic cases still raise
+        ``"geo.continent"``.  Ambiguous non-geographic cases raise
         ``AmbiguousResolutionError``.  The same preference applies to an entity ID
         that several domains hold.
 
-        **entity_type filter vs. statistical aggregates (breaking change in 0.1):**
+        **entity_type filter and statistical aggregates:**
         ``entity_type="geo.region"`` returns *statistical* aggregates (LDCs, SIDS,
-        development groups), **NOT** geographic sub-regions.  To retrieve UN M.49
-        geographic sub-regions use ``entity_type="geo.subregion"``.  Example:
+        development groups).  For UN M.49 geographic sub-regions use
+        ``entity_type="geo.subregion"``.  Example:
         ``within("Africa", entity_type="geo.subregion")`` returns the six African
         M.49 sub-regions (Western/Eastern/Northern/Middle/Southern Africa,
         Sub-Saharan Africa); ``entity_type="geo.region"`` would return any same-named
         statistical aggregates instead.  To fetch a specific sub-region node (e.g.
-        Western Europe / ``m49/155``) use ``entity("Western Europe")`` — ``within``
-        returns descendants, not the container node itself.
+        Western Europe / ``m49/155``) use ``entity("Western Europe")``, because
+        ``within`` returns only the descendants of the container.
 
         Args:
             container: Region name, alias, or entity ID (e.g. "Africa",
-                "Eastern Africa", "wikidataId/Q15"). Resolved deterministically
-                (exact ID then exact name/alias — never fuzzy). A group,
+                "Eastern Africa", "wikidataId/Q15"). Matched by exact ID, then
+                by exact name or alias, without fuzzy matching. A group,
                 published or from your own data, contains its members, the
                 entities with a ``contained_in`` link to it, and the places
                 inside both. Give its ID, its name or a ``Group``. The name of
@@ -2183,6 +2184,12 @@ class Resolver:
                     counts_country_links(node.entity_type) for node in start.nodes
                 ),
             )
+            if (
+                start.members
+                and not entity_ids
+                and not self._runner.entity_types_by_id(set(start.members))
+            ):
+                warn_caller("within: no loaded module has a member of this group")
             if to is not None:
                 return output_values(entity_ids, to, runner=self._runner)
             records = self._runner.bulk_get_entities(entity_ids)

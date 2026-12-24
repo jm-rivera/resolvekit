@@ -94,8 +94,12 @@ def index_with_user_links(
 
 def _member(entity_id: str, link: RelationRecord) -> Member:
     def read(text: str | None) -> date | None:
+        if not text:
+            return None
+        # The stores compare dates as text, so "2010" is the start of the year there.
+        start = {4: f"{text}-01-01", 7: f"{text}-01"}.get(len(text), text)
         try:
-            return date.fromisoformat(text) if text else None
+            return date.fromisoformat(start)
         except ValueError:
             raise ValueError(
                 f"the {_RELATION!r} link from {entity_id!r} to {link.target_id!r} has "

@@ -400,7 +400,7 @@ Return the name of the group that holds each value, in one published list.
 
 **Returns** a name or `None` for one value. A column gives the same shape, with the index and name kept.
 
-One `UserWarning` counts the rows that have no group because of their value or their date. A country that the publisher leaves out of the list gives `None` without a warning.
+One `UserWarning` counts the rows that have no group because of their value or their date, or because the publisher puts the country in no group. A list with one group gives `None` for other countries without a warning.
 
 **Raises**
 

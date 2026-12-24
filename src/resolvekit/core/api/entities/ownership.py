@@ -127,28 +127,3 @@ def incoming_by_target(
             if source_ids:
                 incoming.setdefault(target_id, set()).update(source_ids)
     return incoming
-
-
-def incoming_relations(
-    entity_id: str,
-    *,
-    pack_id: str | None,
-    relation_type: str,
-    as_of: date,
-    runner: ResolverBackend,
-) -> list[str]:
-    """Return the IDs of entities related to the one *pack_id* holds."""
-    packs = linking_packs(entity_id, pack_id=pack_id, runner=runner)
-    if packs is None:
-        return runner.get_reverse_relations(
-            entity_id=entity_id, relation_type=relation_type, as_of=as_of
-        )
-    return sorted(
-        {
-            source_id
-            for pack in packs
-            for source_id in runner.store_for_domain(pack).get_reverse_relations(
-                entity_id, relation_type, as_of=as_of
-            )
-        }
-    )

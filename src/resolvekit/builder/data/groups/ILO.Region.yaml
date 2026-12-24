@@ -141,6 +141,7 @@ groups:
   - {iso3: YEM}
 - id: groups/ILO.Region.ASP
   name: Asia and the Pacific
+  entities: [undata-geo/G00154000]
   members:
   - {iso3: AFG}
   - {iso3: ASM}

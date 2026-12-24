@@ -84,7 +84,8 @@ class GeoContainmentConstraint(GroupConstraint):
         members: set[str] = set()
         for parent_id in parent_ids:
             published = False
-            if self._groups is not None:
+            # The country hint names a country, which is no group.
+            if self._groups is not None and parent_id in (context.parent_ids or ()):
                 for group in self._groups.containers(parent_id):
                     groupings.update((group.id, *group.entities))
                     members |= self._groups.member_ids(group, context.as_of)
@@ -103,7 +104,6 @@ class GeoContainmentConstraint(GroupConstraint):
         names_parent = not namesakes.isdisjoint(countries | groupings)
 
         for candidate in candidates:
-            # Check if candidate is contained in any parent
             contained = (
                 not names_parent or candidate.entity_id in namesakes
             ) and self._is_contained(

@@ -23,7 +23,7 @@ contained_in undata-geo/G00145000 None None
 contained_in m49/061 None None
 ```
 
-French Polynesia is a territory of France, and its UN M.49 subregion is Polynesia. Each edge exposes `.relation_type`, `.target_id`, `.valid_from`, and `.valid_until` — no separate import needed.
+French Polynesia is a territory of France, and its UN M.49 subregion is Polynesia. Each edge exposes `.relation_type`, `.target_id`, `.valid_from`, and `.valid_until`.
 
 The edges of a country lead to regions and to other countries. The published groups it belongs to, such as NATO, are not edges. `rk.groups(member="Germany")` lists them.
 
@@ -171,7 +171,7 @@ e.entity_type  # 'geo.subregion'
 ### Traversal: `related`
 
 `related` follows an entity's edges and returns the resolved target entities.
-Edges whose `target_id` cannot be looked up in the loaded packs are **silently omitted** — you never get a `None` entry in the list. It reads stored links only. For the groups of a country, use `groups(member="Germany")`, which covers every publisher.
+Edges whose `target_id` cannot be looked up in the loaded packs are omitted without a warning, so the list has no `None` entries. It reads stored links only. For the groups of a country, use `groups(member="Germany")`, which covers every publisher.
 
 ```python
 import resolvekit as rk
@@ -238,7 +238,7 @@ Each dict has keys `"relation_type"`, `"target_id"`, `"valid_from"`, `"valid_unt
 
 ### Why some targets are dangling
 
-The `contained_in` edge target is the raw Data Commons parent ID written at build time: `"geoId/06"` (US admin1), `"geoId/06037"` (US admin2), `"zip/90210"` (postal areas). These IDs exist in DC's graph but only appear in the remote admin and cities packs, not the bundled ones. In `rk.default()` (bundled packs only), country `contained_in` edges resolve fully — the regions pack ships all M.49 sub-region and continent targets. Dangling edges appear when you load an admin pack on its own without loading all the packs its parent edges point to.
+The `contained_in` edge target is the raw Data Commons parent ID written at build time: `"geoId/06"` (US admin1), `"geoId/06037"` (US admin2), `"zip/90210"` (postal areas). These IDs exist in DC's graph but only appear in the remote admin and cities packs, not the bundled ones. In `rk.default()` (bundled packs only), country `contained_in` edges resolve fully, because the regions pack ships all M.49 sub-region and continent targets. Dangling edges appear when you load an admin pack on its own without loading all the packs its parent edges point to.
 
 resolvekit is not a general graph database and has no query language. The graph is small, purposeful, and covers the relations that come up most in data work.
 
@@ -247,7 +247,7 @@ resolvekit is not a general graph database and has no query language. The graph 
 
 ## Next
 
-[Reference: `Resolver`](../reference/resolver.md) — complete signatures for `group`, `groups`, `group_of`, and `within`, with parameter details.
+[Reference: `Resolver`](../reference/resolver.md) has the signatures and parameters of `group`, `groups`, `group_of`, and `within`.
 
 [How-to: Work with country groups](../how-to/resolve-group-membership.md): choosing a publisher, looking up a past date, and getting codes.
 

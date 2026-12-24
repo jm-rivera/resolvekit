@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator
+from datetime import date
 
 from resolvekit.core.model import EntityRecord, RelationRecord
 from resolvekit.core.store.interface import EntityStore
@@ -69,6 +70,14 @@ class CompositeStore(EntityStore):
         return [
             row for store in self._stores for row in store.user_relations(relation_type)
         ]
+
+    def get_reverse_relations(
+        self, target_id: str, relation_type: str, *, as_of: date | None = None
+    ) -> list[str]:
+        return self._merge_ids(
+            store.get_reverse_relations(target_id, relation_type, as_of=as_of)
+            for store in self._stores
+        )
 
     def search_fulltext(
         self,

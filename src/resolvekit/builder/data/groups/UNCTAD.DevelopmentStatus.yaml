@@ -13,6 +13,7 @@ groups:
 - id: groups/UNCTAD.DevelopmentStatus.Developing
   code: '1400'
   name: Developing economies
+  entities: [undata-geo/G00402000]
   members:
   - {iso3: ABW}
   - {iso3: AFG}
@@ -199,6 +200,7 @@ groups:
 - id: groups/UNCTAD.DevelopmentStatus.Developed
   code: '1500'
   name: Developed economies
+  entities: [undata-geo/G00401000]
   members:
   - {iso3: ALA}
   - {iso3: ALB}

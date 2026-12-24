@@ -29,7 +29,9 @@ from resolvekit import (
     UnknownCodeSystemError,
     UnknownGroupSourceError,
 )
-from resolvekit.core.engine import HybridRouter, MultiPackRunner
+from resolvekit.core.api import cache
+from resolvekit.core.engine import HybridRouter, MultiPackRunner, loaded_groups
+from resolvekit.core.groups import lookup as group_lookup
 from resolvekit.core.module_registry import get_module_path
 from resolvekit.core.store import EntityStore
 from resolvekit.packs.geo import GeoPack
@@ -486,9 +488,11 @@ def test_the_name_of_a_region_is_its_geography(geo):
     }
     # The packs have two records of the G7.
     assert geo.within("G7") == geo.within("groups/G7")
-    # No record has this name, and it is a region.
-    with pytest.raises(EntityNotFoundError):
-        geo.within("Latin America & Caribbean")
+    # No record has this name, so it is the group that group() opens.
+    name = "Latin America & Caribbean"
+    assert set(geo.group(name).countries()) <= {
+        record.entity_id for record in geo.within(name)
+    }
 
 
 def test_resolvers_do_not_share_groups(tmp_path, geo):
@@ -525,7 +529,7 @@ def test_resolvers_do_not_share_groups(tmp_path, geo):
     ],
     ids=["groups", "group", "within", "resolve"],
 )
-@pytest.mark.parametrize("period", [("2010", None), (None, "31/12/2010")])
+@pytest.mark.parametrize("period", [("2010-13", None), (None, "31/12/2010")])
 def test_a_link_with_a_bad_date_is_named(tmp_path, call, period):
     path = _pack(tmp_path, [("country/FRA", "groups/AU", *period)])
     with _open(path) as resolver:
@@ -533,6 +537,67 @@ def test_a_link_with_a_bad_date_is_named(tmp_path, call, period):
             call(resolver)
         for text in ("country/FRA", "groups/AU", period[0] or period[1]):
             assert text in str(caught.value)
+
+
+def test_a_link_with_a_bad_date_leaves_ordinary_places_alone(tmp_path):
+    path = _pack(tmp_path, [("country/ITA", "teams/red", "2010-13", None)])
+    with _open(path) as resolver:
+        for context in ({"country": "FR"}, {"parent_ids": ["country/FRA"]}):
+            result = resolver.resolve("French Polynesia", context=context)
+            assert result.entity_id == "country/PYF"
+        for name in ("France", "country/FRA"):
+            assert resolver.within(name)
+
+
+def test_a_link_can_start_with_a_year_or_a_month(tmp_path):
+    links = [
+        ("country/FRA", "teams/red", "2010", "2015-07"),
+        ("country/ITA", "teams/red", "2010-02", None),
+    ]
+    with _open(_pack(tmp_path, links)) as resolver:
+        for day, count in {
+            "2009-12-31": 0,
+            "2010-01-01": 1,
+            "2010-02-01": 2,
+            "2015-07-01": 1,
+        }.items():
+            assert len(resolver.group("Red Team", as_of=day).members()) == count
+            assert len(resolver.within("teams/red", as_of=day)) == count
+
+
+def test_a_group_of_another_resolver_stays_its_own(tmp_path, geo):
+    path = _pack(tmp_path, [("country/KEN", "groups/NATO", None, None)])
+    with _open(path) as resolver, Resolver.from_modules(module_ids=GEO) as other:
+        theirs = [record.entity_id for record in other.within(resolver.group("NATO"))]
+        assert "country/KEN" in theirs
+        shipped = other.group("NATO").members()
+        assert [e.entity_id for e in other.within("groups/NATO")] == shipped
+        scope = {"parent_ids": ["groups/NATO"]}
+        assert other.resolve("Kenya", context=scope).entity_id is None
+
+
+def test_members_of_a_parent_group_are_those_of_the_day_of_the_call(monkeypatch):
+    class Clock(date):
+        day = date(2020, 1, 31)
+
+        @classmethod
+        def today(cls):
+            return cls.day
+
+    for module in (cache, loaded_groups, group_lookup):
+        monkeypatch.setattr(module, "date", Clock)
+    scope = {"parent_ids": ["EU"]}
+    with Resolver.from_modules(module_ids=GEO) as resolver:
+        found = resolver.resolve("United Kingdom", context=scope)
+        assert found.entity_id == "country/GBR"
+        Clock.day = date(2020, 2, 1)
+        assert resolver.resolve("United Kingdom", context=scope).entity_id is None
+
+
+def test_within_a_group_without_its_countries_warns():
+    providers = Resolver.from_modules(module_ids=["org.providers"])
+    with providers as resolver, pytest.warns(UserWarning):
+        assert resolver.within("groups/NATO") == []
 
 
 def test_a_store_that_cannot_list_its_entities_has_no_groups_of_its_own(geo):

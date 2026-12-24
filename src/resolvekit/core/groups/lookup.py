@@ -231,19 +231,6 @@ class GroupIndex:
             )
         return chosen
 
-    def container_named(self, name: str) -> GroupDefinition | None:
-        """Return the one group with a name, or None if the name is of a region.
-
-        A region that publishers define, such as "Africa", stands for its geography.
-
-        Raises:
-            AmbiguousGroupError: If several groups have the name.
-        """
-        found = self.named(name)
-        if not found or any(group.defines is not None for group in found):
-            return None
-        return self.get(name)
-
     def call(self, group: GroupDefinition, *, as_of: date | None = None) -> str:
         """Return the shortest call of ``group()`` that opens a group."""
         published = group.list

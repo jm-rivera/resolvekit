@@ -26,7 +26,7 @@ The valid context keys are:
 |-----|------|-------------|
 | `country` | `str` | ISO alpha-2 (`"FR"`) or alpha-3 (`"FRA"`) or country name (`"France"`) — restricts to entities in that country |
 | `entity_types` | `set[str]` or `list[str]` | Restrict to these entity types, e.g. `{"geo.country"}`, `["org.lending_entity"]`                               |
-| `parent_ids` | `list[str]` | Restrict to entities within one of these entity IDs, at any depth. The ID or the name of a country group, such as `"groups/NATO"` or `"NATO"`, stands for its members on `as_of`, or today |
+| `parent_ids` | `list[str]` | Restrict to entities within one of these entity IDs, at any depth. The ID or the name of a country group, such as `"groups/NATO"` or `"NATO"`, stands for its members on `as_of`, or today. A region, such as Africa, needs its ID. Entities of a custom data pack are not filtered |
 | `languages` | `list[str]` | Preferred BCP 47 language codes for name matching |
 | `attributes` | `dict` | Pack-specific escape hatch for domain attributes |
 | `as_of` | `date` or ISO date `str` | Resolve against entities valid at this date |

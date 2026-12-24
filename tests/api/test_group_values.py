@@ -370,6 +370,21 @@ def test_a_column_of_dates(geo, as_of):
     assert column.tolist() == expected
 
 
+def test_countries_in_none_of_the_groups_are_counted(geo):
+    values = ["Kenya", "Venezuela", "Venezuela", "Ethiopia"]
+    source = "World Bank income groups"
+    expected = ["Lower middle income", None, None, None]
+    for as_of in ("2025-07-01", ["2025-07-01"] * 4):
+        with pytest.warns(UserWarning) as caught:
+            assert geo.group_of(values, source=source, as_of=as_of) == expected
+        assert "3 rows" in _message(caught)
+        assert "Venezuela" in _message(caught)
+    # A list with one group leaves out most countries by design.
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert geo.group_of(["Kenya"], source="EU Member states") == [None]
+
+
 def test_rows_without_an_answer_for_their_date(geo):
     days = pd.Series(pd.to_datetime(["1980-01-01", "1985-01-01", None, "2010-01-01"]))
     with pytest.warns(UserWarning) as caught:

@@ -144,6 +144,7 @@ groups:
   - {iso3: TWN}
 - id: groups/ILO.Subregion.SEAP
   name: South-Eastern Asia and the Pacific
+  entities: [undata-geo/G00156000]
   members:
   - {iso3: ASM}
   - {iso3: AUS}
@@ -194,6 +195,7 @@ groups:
   - {iso3: PAK}
 - id: groups/ILO.Subregion.NSWE
   name: Northern, Southern and Western Europe
+  entities: [undata-geo/G00130000]
   members:
   - {iso3: ALB}
   - {iso3: AND}
@@ -249,6 +251,7 @@ groups:
   - {iso3: UKR}
 - id: groups/ILO.Subregion.CWA
   name: Central and Western Asia
+  entities: [undata-geo/G00115000]
   members:
   - {iso3: ARM}
   - {iso3: AZE}

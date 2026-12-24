@@ -110,5 +110,4 @@ def test_many_targets_match_one_at_a_time(store: EntityStore) -> None:
             )
         }
         assert found == one_by_one
-        # CompositeStore does not read relations backwards.
-        assert bool(found) is not isinstance(store, CompositeStore)
+        assert found

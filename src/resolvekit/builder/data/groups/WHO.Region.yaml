@@ -117,6 +117,7 @@ groups:
 - id: groups/WHO.Region.EMR
   code: EMR
   name: Eastern Mediterranean
+  entities: [undata-geo/G00121000]
   members:
   - {iso3: AFG}
   - {iso3: ARE}
@@ -214,6 +215,7 @@ groups:
 - id: groups/WHO.Region.WPAC
   code: WPR
   name: Western Pacific
+  entities: [undata-geo/G00160000]
   members:
   - {iso3: ASM}
   - {iso3: AUS}

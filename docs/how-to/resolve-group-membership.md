@@ -85,7 +85,7 @@ panel
 2   Kenya  2020  Lower middle income
 ```
 
-A year on its own raises `ValueError`, because groups change during a year. A country that the publisher leaves out of its list gives None.
+A year on its own raises `ValueError`, because groups change during a year. A country that the publisher puts in no group gives None, and a warning counts these rows.
 
 ### World Bank income groups by data year
 
@@ -252,7 +252,7 @@ The parts are also attributes: `publisher`, `list_name`, `edition`, `url` and `l
 
 ## Use groups from your own data
 
-An entity in your own data pack is a group when other entities have a `member_of` link to it. `group()` and `groups()` find it by any stored name or by its ID, with your module's ID as the publisher. Links to a published group, such as `groups/NATO`, add members to that group in the resolver that loads your pack. The printed group and its `citation` count these members apart from those that the publisher lists.
+An entity in your own data pack is a group when other entities have a `member_of` link to it. `group()` and `groups()` find it by any stored name or by its ID, with your module's ID as the publisher, or `custom` if you load several modules. Links to a published group, such as `groups/NATO`, add members to that group in the resolver that loads your pack. The printed group and its `citation` count these members apart from those that the publisher lists.
 
 A group of yours that shares a name with a published group makes the name ambiguous. The error lists one call for each.
 

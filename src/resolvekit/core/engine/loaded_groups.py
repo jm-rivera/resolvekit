@@ -40,7 +40,9 @@ class LoadedGroups:
         self._stores = stores
         self._publishers = publishers or {}
         self._containers: dict[str, tuple[GroupDefinition, ...]] = {}
-        self._members: dict[tuple[str, str, date | None, date], frozenset[str]] = {}
+        self._members: dict[
+            tuple[int, date | None, date], tuple[GroupDefinition, frozenset[str]]
+        ] = {}
 
     @cached_property
     def index(self) -> GroupIndex:
@@ -52,11 +54,11 @@ class LoadedGroups:
     def containers(self, reference: str) -> tuple[GroupDefinition, ...]:
         """Return the group that a container's ID or name stands for.
 
-        A name that records in the packs have stands for a group only if one of them
-        is the group. The name of a region that publishers define, such as "Africa",
-        stands for no group. There
-        can be several groups only when several packs of the user hold the ID, and
-        the container is then all of them.
+        The name of a region that publishers define, such as "Africa", stands for the
+        region. Any other name stands for a group if one of the records that have it is
+        the group, or if nothing is contained in any of them. "WTO" is therefore the
+        group, although the packs hold an organization with that name. There can be several groups only when several packs of the
+        user hold the ID, and the container is then all of them.
 
         Raises:
             AmbiguousGroupError: If several groups have the name.
@@ -70,22 +72,45 @@ class LoadedGroups:
         return found
 
     def _find_containers(self, reference: str) -> tuple[GroupDefinition, ...]:
-        from resolvekit.core.groups.lookup import name_key
+        from resolvekit.core.groups.lookup import name_key, shipped_groups
 
+        stores = self._stores.values()
+        records = {reference}
+        held = any(store.get_entity(reference) is not None for store in stores)
+        if not held:
+            key = name_key(reference)
+            records = {
+                entity_id
+                for store in stores
+                for entity_id in (store.lookup_name_exact(key) if key else ())
+            }
+        shipped = shipped_groups()
+        if (
+            records
+            and not any(map(shipped.named, (reference, *records)))
+            and not any(
+                store.bulk_get_reverse_relations(records, "member_of")
+                for store in stores
+            )
+        ):
+            # An ordinary place, which needs none of the links in the user's data.
+            return ()
         if found := self.index.for_entity(reference):
             return found
-        stores = self._stores.values()
-        if any(store.get_entity(reference) is not None for store in stores):
+        if any(group.defines in records for group in self.index.named(reference)):
             return ()
-        if key := name_key(reference):
-            records = {eid for store in stores for eid in store.lookup_name_exact(key)}
-            if records:
-                # The packs can hold several records of one group, and an organization
-                # with its name, such as the institutions of the European Union.
-                groups = {self.index.for_entity(record) for record in records} - {()}
+        if not held:
+            # The packs can hold several records of one group, and an organization
+            # with its name, such as the institutions of the European Union.
+            groups = {self.index.for_entity(record) for record in records} - {()}
+            if groups:
                 return groups.pop() if len(groups) == 1 else ()
-        group = self.index.container_named(reference)
-        return () if group is None else (group,)
+        if not self.index.named(reference) or any(
+            store.bulk_get_reverse_relations(records, "contained_in")
+            for store in stores
+        ):
+            return ()
+        return (self.index.get(reference),)
 
     def member_ids(self, group: GroupDefinition, as_of: date | None) -> frozenset[str]:
         """Return the entity IDs of a group's members on a date. None means today.
@@ -93,10 +118,12 @@ class LoadedGroups:
         Raises:
             GroupCoverageError: If the list does not go back to the date.
         """
-        # A new day changes who is a member today.
-        key = (group.list.id, group.id, as_of, date.today())
-        members = self._members.get(key)
-        if members is None:
+        # A group from another resolver can have other members and the same ID, so the
+        # key is the object, which the entry keeps alive. A new day changes who is a
+        # member today.
+        key = (id(group), as_of, date.today())
+        cached = self._members.get(key)
+        if cached is None:
             from resolvekit.core.groups import members_on
 
             members = frozenset(
@@ -106,5 +133,5 @@ class LoadedGroups:
             )
             if len(self._members) >= _MAX_CACHED:
                 self._members.clear()
-            self._members[key] = members
-        return members
+            cached = self._members[key] = (group, members)
+        return cached[1]
