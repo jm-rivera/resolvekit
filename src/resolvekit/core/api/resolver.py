@@ -3,11 +3,12 @@
 import logging
 import math
 import os
+import sqlite3
 import threading
 import time
 import weakref
 from collections.abc import Callable, Collection, Mapping, Sequence
-from contextlib import ExitStack, nullcontext
+from contextlib import ExitStack, nullcontext, suppress
 from dataclasses import replace
 from datetime import date, datetime
 from functools import cached_property
@@ -49,6 +50,7 @@ from resolvekit.core.api.entities.containment import (
 )
 from resolvekit.core.api.entities.groups import GroupAPI
 from resolvekit.core.api.entities.lookup import resolve_exact_reference
+from resolvekit.core.api.entities.ownership import owner_pack
 from resolvekit.core.api.entities.relations import related_entities
 from resolvekit.core.api.loading import (
     _build_resolver_from_paths,
@@ -75,6 +77,7 @@ from resolvekit.core.api.query.match_policy import (
     MatchPolicy,
     MinTier,
     match_policy_options,
+    warn_caller,
     warn_unknown_types,
 )
 from resolvekit.core.api.query.operation import Operation
@@ -115,6 +118,7 @@ from resolvekit.core.explain import (
     Verbosity,
 )
 from resolvekit.core.explain.result_types import ExplainedResolution
+from resolvekit.core.linking.containment import counts_country_links
 from resolvekit.core.linking.exact_code import check_deadline
 from resolvekit.core.model import (
     CandidateSummary,
@@ -135,6 +139,7 @@ from resolvekit.core.model.name_grammar import parse_name_grammar
 from resolvekit.core.store.sqlite import SQLiteEntityStore, SQLiteTuning
 from resolvekit.core.util.lookup_input import _LookupText, coerce_lookup_input
 from resolvekit.core.util.normalization import (
+    NormalizationError,
     NormalizationProfile,
     TextNormalizer,
 )
@@ -217,6 +222,9 @@ def _coerce_as_of(value: "date | str | None") -> "date | None":
 
 # Shared default used when callers pass context=None.
 _DEFAULT_CONTEXT = ResolutionContext()
+
+# Relations whose target ``parent_ids`` can name.
+_PARENT_RELATIONS = ("contained_in", "member_of", "part_of", "subsidiary_of")
 assert ResolutionContext.model_config.get("frozen", False), (
     "ResolutionContext must remain frozen — _DEFAULT_CONTEXT singleton "
     "depends on it for cache key stability."
@@ -601,7 +609,7 @@ class Resolver:
         """Build all lazily-constructed indexes now, synchronously.
 
         Blocks until every source's internal index (e.g. the SymSpell
-        dictionary) has been built.  Safe to call concurrently with the
+        dictionary and the accented place names) has been built.  Safe to call concurrently with the
         background warm-up thread started by ``__init__``: the built-in
         runners lock each source's build, and calls to any other backend's
         ``warm()`` run one at a time.  Useful for servers and batch
@@ -807,6 +815,104 @@ class Resolver:
             warn_unknown_types(options["policy"].preferred, available=known)
         return options
 
+    def _warn_unmatchable_context(
+        self,
+        context: ResolutionContext | None,
+        text: str,
+        *,
+        deadline: float | None = None,
+    ) -> bool:
+        """Warn about entity types and parents that nothing loaded can match.
+
+        Does nothing when *text* is answered without a lookup, because the check
+        reads the store.
+
+        Returns:
+            Whether the check is done, so that a column needs it only once.
+        """
+        if context is None or not (context.entity_types or context.parent_ids):
+            return True
+        if self._answers_without_data(text, deadline):
+            return False
+        if context.entity_types and (known := self._full_entity_types) is not None:
+            if self._loaded_overlays:
+                # augment() gives a new entity its domain as the type.
+                known |= self._loaded_modules.keys()
+            warn_unknown_types(
+                self._unmatchable_types(context.entity_types, known),
+                available=known,
+                argument="entity_types",
+                allow_prefix=False,
+                catalogue=lambda: self._catalogue_modules_by_type,
+            )
+        if not self._loaded_modules:
+            return True
+        for parent in context.parent_ids or ():
+            if parent in self._found_parents or (
+                isinstance(self._runner, MultiPackRunner)
+                and self._runner._accepts_parent(parent)
+            ):
+                continue
+            if deadline is not None and time.monotonic() >= deadline:
+                break
+            try:
+                # A parent can be a link target that only another module describes.
+                found = self._runner.get_entity(parent) is not None or any(
+                    self._runner.get_reverse_relations(
+                        entity_id=parent, relation_type=relation
+                    )
+                    for relation in _PARENT_RELATIONS
+                )
+            except sqlite3.Error:
+                # Unknown. The pipeline reports the failing store.
+                continue
+            if found:
+                self._found_parents.add(parent)
+            else:
+                warn_caller(f"parent_ids: no loaded module has the entity {parent!r}")
+        return True
+
+    def _answers_without_data(self, text: str, deadline: float | None) -> bool:
+        """Whether the budget is spent, or no pack has anything left to look up."""
+        if not text.strip() or (deadline is not None and time.monotonic() >= deadline):
+            return True
+        text = text[: self._max_query_length]
+        for pack_id in self._runner.available_packs:
+            with suppress(NormalizationError):
+                if self._query_preparer.normalize(text, pack_id).normalized:
+                    return False
+        return True
+
+    def _unmatchable_types(
+        self, requested: frozenset[str], known: frozenset[str]
+    ) -> frozenset[str]:
+        """Return the requested types that no loaded type satisfies."""
+        unknown = requested - known
+        if not unknown:
+            return unknown
+        widenings = [
+            widen
+            for pack_id in self._loaded_modules
+            if (widen := self._parse_policy_for(pack_id).compatible_types)
+        ]
+        return frozenset(
+            kind
+            for kind in unknown
+            if not any(widen(kind) & known for widen in widenings)
+        )
+
+    @cached_property
+    def _catalogue_modules_by_type(self) -> dict[str, str]:
+        """Map each entity type in the catalogue to the module that holds it."""
+        from resolvekit.core.api.modules import modules as _list_modules
+
+        return {kind: m.module_id for m in _list_modules() for kind in m.entity_types}
+
+    @cached_property
+    def _found_parents(self) -> set[str]:
+        """Parent IDs already found, so that repeated calls do not read the store."""
+        return set()
+
     @cached_property
     def _full_entity_types(self) -> frozenset[str] | None:
         """Map every loaded module to its manifest entity types.
@@ -871,9 +977,10 @@ class Resolver:
         """Return entity IDs (or codes) of all members of the given group.
 
         Args:
-            group: Group name, abbreviation, or entity ID. Same forms as resolve().
-                Examples: "EU", "European Union", "country/EuropeanUnion", "NATO",
-                "EU27", "G8".
+            group: Group name, abbreviation, or entity ID. Names take the same
+                forms as resolve(). An exact entity ID wins over a name with the
+                same text. Examples: "EU", "European Union", "EuropeanUnion",
+                "groups/NATO", "EU27", "G8".
             as_of: Reference date for membership lookup. Defaults to today.
                 Accepts a ``datetime.date`` or an ISO-8601 string
                 (``"2020-01-01"``); an invalid string raises ``ValueError``.
@@ -920,7 +1027,8 @@ class Resolver:
         """Check whether a country is a member of a group on the given date.
 
         Args:
-            country: Country name, code, or entity ID (same forms as resolve()).
+            country: Country name, code, or entity ID. Names and codes take the
+                same forms as resolve().
             group: Group name, abbreviation, or entity ID.
             as_of: Reference date. Defaults to today.  Accepts a
                 ``datetime.date`` or an ISO-8601 string (``"2020-01-01"``).
@@ -1549,7 +1657,7 @@ class Resolver:
         1. If any code-system kwarg is set (``alpha_2``, ``iso2``, etc.),
            look up via that code system.
         2. Else if ``text_or_id`` looks like an entity ID
-           (e.g. ``"country/USA"``), call ``_runner.get_entity()`` directly.
+           (e.g. ``"country/USA"``), look up that exact ID.
         3. Else resolve ``text_or_id`` as free text and return the entity.
 
         Ambiguous matches raise :class:`AmbiguousResolutionError` from every
@@ -1567,7 +1675,8 @@ class Resolver:
             iso2: ISO 3166-1 alpha-2 code (alias for ``alpha_2``).
             iso3: ISO 3166-1 alpha-3 code (alias for ``alpha_3``).
             dcid: Data Commons ID.
-            domain: Optional domain filter.
+            domain: Optional domain filter. For an entity ID, it selects one
+                record when several domains hold the ID.
             **code_kwargs: Any other code system by name (e.g.
                 ``wikidata="Q30"``).
 
@@ -1601,7 +1710,13 @@ class Resolver:
 
     def _resolve_entity_arg(self, entity_or_id: "str | EntityRecord") -> EntityRecord:
         """Resolve the source of a relation by exact ID or name."""
-        return resolve_exact_reference(entity_or_id, runner=self._runner)
+        return resolve_exact_reference(
+            entity_or_id, runner=self._runner, normalize=self._name_key
+        )
+
+    def _name_key(self, text: str, pack_id: str) -> str:
+        """Return the key *pack_id* stores for the name *text*."""
+        return self._normalize(text, pack_id).normalized
 
     def related(
         self,
@@ -1615,9 +1730,10 @@ class Resolver:
 
         Resolves the input deterministically (EntityRecord used directly; a
         string is matched by exact entity ID then exact name/alias — never
-        fuzzy). For each relation edge (optionally filtered by *relation* and
-        *as_of*), looks up the target via exact entity-ID lookup; unresolvable
-        targets are omitted. With *to* set, each resolved entity is pivoted via
+        fuzzy). Names ignore case and follow each pack's normalization. For each
+        relation edge (optionally filtered by *relation* and *as_of*), looks up
+        the target via exact entity-ID lookup; unresolvable targets are
+        omitted. With *to* set, each resolved entity is pivoted via
         ``EntityRecord.to(to)`` and the method returns those code/attribute
         values instead.
 
@@ -1627,8 +1743,8 @@ class Resolver:
 
         Args:
             entity_or_id: An EntityRecord, an entity ID string (e.g.
-                ``"country/FRA"``), or an exact canonical name/alias string
-                (e.g. ``"France"``).
+                ``"country/FRA"`` or ``"AfricanDevelopmentBank"``), or an exact
+                canonical name/alias string (e.g. ``"France"``).
             relation: When given, only follow edges of this type (e.g.
                 ``"contained_in"``).  ``None`` follows all edge types.
             as_of: When given, only edges whose validity window includes this
@@ -1700,8 +1816,9 @@ class Resolver:
         return resolve_exact_reference(
             container,
             runner=self._runner,
-            select_ambiguous_id=lambda ids: select_geographic_container(
-                ids, runner=self._runner, hierarchy_types=self._GEO_HIERARCHY_TYPES
+            normalize=self._name_key,
+            select_owner=lambda owners: select_geographic_container(
+                owners, hierarchy_types=self._GEO_HIERARCHY_TYPES
             ),
         )
 
@@ -1737,7 +1854,8 @@ class Resolver:
         geographic hierarchy node — one whose ``entity_type`` is ``"geo.subregion"``
         (UN M.49 sub-regions such as Western Europe or Sub-Saharan Africa) or
         ``"geo.continent"``.  Genuinely-ambiguous non-geographic cases still raise
-        ``AmbiguousResolutionError``.
+        ``AmbiguousResolutionError``.  The same preference applies to an entity ID
+        that several domains hold.
 
         **entity_type filter vs. statistical aggregates (breaking change in 0.1):**
         ``entity_type="geo.region"`` returns *statistical* aggregates (LDCs, SIDS,
@@ -1757,15 +1875,19 @@ class Resolver:
             entity_type: Restrict OUTPUT to these types (e.g. ``"geo.country"``,
                 ``"geo.subregion"`` for UN M.49 sub-regions, ``"geo.region"`` for
                 statistical aggregates). Intermediate regions are traversed
-                regardless. Queries under continents or M.49 subregions
-                exclude administrative country-to-country ties.
+                regardless. A territory is within its sovereign's country but
+                does not inherit that country's regions, unions or statistical
+                groups. ``within("EU", entity_type="geo.country")`` returns the
+                27 member states.
                 Accepts a single string or a list of strings.
             recursive: Walk transitively (default). False ⇒ direct children only.
             max_depth: Bound the descent in hops (1 = direct children). None =
                 unbounded.
             as_of: Half-open [valid_from, valid_until) filter. Defaults to
                 today. Accepts a ``datetime.date`` or an ISO-8601 string
-                (``"2020-01-01"``).
+                (``"2020-01-01"``). Links to the EU carry no dates, so a past
+                date still returns today's members. Use ``members_of`` for
+                dated membership.
             to: Scalar pivot (e.g. "iso3"); returns code strings (None where
                 absent) instead of EntityRecords.
 
@@ -1804,17 +1926,12 @@ class Resolver:
                 else:
                     entity_type_set = frozenset(entity_type)
 
-            geographic = container_entity.entity_type in {
-                "geo.continent",
-                "geo.subregion",
-            }
-            countries_only = entity_type_set == {"geo.country"}
             records = self._containment_api.within(
                 container_id=container_entity.entity_id,
-                # M.49 countries are geographic leaves. Administrative links
-                # (e.g. Guam -> USA) would put territories in two subregions.
-                stop_at="geo.country" if geographic and countries_only else None,
-                exclude_nested_countries=geographic and not countries_only,
+                exclude_nested_countries=not counts_country_links(
+                    container_entity.entity_type
+                ),
+                container_pack=owner_pack(container_entity, runner=self._runner),
                 entity_type=entity_type_set,
                 recursive=recursive,
                 max_depth=max_depth,
@@ -1918,6 +2035,8 @@ class Resolver:
                 return result._bind_explanation(weakref.ref(self), source="timeout")
             if on_context is not None:
                 on_context(self._query_preparer.effective_context(typed_context))
+            if from_system is not None or self._sentinel_result(value) is None:
+                self._warn_unmatchable_context(typed_context, value, deadline=deadline)
             options: dict[str, Any] = {}
             if from_system is not None:
                 options["from_system"] = from_system
@@ -2560,6 +2679,8 @@ class Resolver:
                     prepared = coerce_context(context, resolver=self, deadline=deadline)
                 except TimeoutError:
                     return [], None, (ReasonCode.TIMEOUT,)
+                if isinstance(prefix, str):
+                    self._warn_unmatchable_context(prepared, prefix, deadline=deadline)
                 hits = self._suggest_flow.suggest(
                     prefix,
                     top_k=top_k,
@@ -2706,7 +2827,8 @@ class Resolver:
             correct_spelling: Also find misspelt country names, such as
                 "bangladseh". A word of six letters or more may be one edit from the
                 name, a word of nine or more two edits, and it must point to one country. Exact mentions always win. Corrected entities have
-                ``is_spelling_correction=True``. No other entity type is corrected.
+                ``is_spelling_correction=True``, as do names of any type typed
+                without their accents, which need no option.
             timeout: Soft budget in seconds, checked between packs and spans.
                 Completed spans are kept and ``ParseResult.timed_out`` is set.
                 Individual reads may overrun. ``None`` means no limit, whatever
@@ -2772,7 +2894,6 @@ class Resolver:
                     entities=[],
                     dropped_spans=[],
                     _pack_failures=(("parse", (ReasonCode.TIMEOUT,)),),
-                    _correct_spelling=correct_spelling,
                 ), None
             if bulk:
                 from resolvekit.core.api.bulk.native import _capture_input
@@ -2793,6 +2914,11 @@ class Resolver:
                 )
             else:
                 rows = [text]
+            for row in rows:
+                if isinstance(row, str) and self._warn_unmatchable_context(
+                    context, row, deadline=deadline
+                ):
+                    break
             failures: list[tuple[str, tuple[ReasonCode, ...]]] = []
             entities, dropped = parse_documents(
                 rows,
@@ -2813,7 +2939,6 @@ class Resolver:
                 entities=entities,
                 dropped_spans=dropped,
                 _pack_failures=tuple(failures),
-                _correct_spelling=correct_spelling,
             )
             return parsed, context
 
@@ -2862,7 +2987,8 @@ class Resolver:
             correct_spelling: Also find misspelt country names, such as
                 "bangladseh". A word of six letters or more may be one edit from the
                 name, a word of nine or more two edits, and it must point to one country. Exact mentions always win. Corrected entities have
-                ``is_spelling_correction=True``. No other entity type is corrected.
+                ``is_spelling_correction=True``, as do names of any type typed
+                without their accents, which need no option.
             timeout: Soft budget in seconds shared across all rows. Completed
                 spans are kept and ``ParseResult.timed_out`` is set, in which
                 case later rows may be missing. Individual reads may overrun.
@@ -3059,6 +3185,11 @@ class Resolver:
         from resolvekit.core.api.search.snap import _snap_dispatch
 
         context = coerce_context(context, resolver=self)
+        candidates = list(candidates)
+        if candidates and isinstance(query, str):
+            self._warn_unmatchable_context(
+                context, query, deadline=self._deadline(None)
+            )
 
         return _snap_dispatch(
             resolver=self,

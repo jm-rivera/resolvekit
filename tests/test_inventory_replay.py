@@ -56,6 +56,21 @@ def test_inventory_coverage():
     assert counts["add"] == 5158
     assert counts["ancestor"] == 2190
     assert counts["drop_self"] == 4
+    assert {
+        (r["parent"], *r["retained"]) for r in rows if r["op"] == "drop_parent"
+    } == {("country/FRA", "country/NCL")}
+    assert counts["drop_parent"] == 3
+    added = [r for r in rows if r["op"] == "add_parent"]
+    outermost = {f"country/{code}" for code in ("GLP", "GUF", "MAF", "MTQ", "REU")}
+    in_union = [r for r in added if r["parent"] == "EuropeanUnion"]
+    assert len(in_union) == 63
+    assert all(outermost & set(r["parents"]) for r in in_union)
+    assert {
+        (r["id"], r["parent"], *r["parents"]) for r in added if r not in in_union
+    } == {
+        (f"nuts/{code}", "country/FRA", "country/FXX")
+        for code in ("FR24", "FR51", "FR82", "FR83")
+    }
     assert counts["org"] == 6
     assert counts["coordinates"] == 4431
     assert len({r["id"] for r in rows if r["op"] in {"add", "org"}}) == 5164
@@ -111,7 +126,11 @@ def test_higher_ancestor_requires_a_valid_path_and_country():
             validate_plan({"geo.admin4": [row | bad]}, owners)
 
 
-def test_self_link_repair_preserves_other_edges():
+@pytest.mark.parametrize(
+    ("operation", "dropped"),
+    [({"op": "drop_self"}, "child"), ({"op": "drop_parent", "parent": "far"}, "far")],
+)
+def test_dropped_link_preserves_other_edges(operation, dropped):
     import sqlite3
     from contextlib import closing
 
@@ -120,21 +139,80 @@ def test_self_link_repair_preserves_other_edges():
     from scripts.data_maintenance.reconcile_inventory import change
 
     norm = TextNormalizer(GEO_NORMALIZATION_PROFILE)
-    row = {"op": "drop_self", "id": "child", "retained": ["area"]}
+    row = {
+        **operation,
+        "id": "child",
+        "retained": ["area"],
+        "source": "register",
+        "reference": "ref",
+    }
+    owners = dict.fromkeys(["child", "area", "far"], "geo.admin2")
+    validate_plan({"geo.admin2": [row]}, owners)
+    with pytest.raises(ValueError, match="Missing retained parent"):
+        validate_plan({"geo.admin2": [row | {"retained": [dropped]}]}, owners)
     with closing(sqlite3.connect(":memory:")) as db:
         db.execute(
             "CREATE TABLE relations(entity_id, relation_type, target_id, valid_from, valid_until)"
         )
         db.executemany(
             "INSERT INTO relations VALUES('child','contained_in',?,NULL,NULL)",
-            [("area",), ("child",)],
+            [("area",), (dropped,)],
         )
         db.commit()
-        with pytest.raises(ValueError, match="Unexpected self-containment"), db:
+        with pytest.raises(ValueError, match="Unexpected parents to drop"), db:
             change(db, "geo.admin2", row | {"retained": ["wrong"]}, norm)
         with db:
             change(db, "geo.admin2", row, norm)
         assert db.execute("SELECT target_id FROM relations").fetchall() == [("area",)]
+
+
+def test_additional_parent_requires_the_reviewed_parents():
+    import sqlite3
+    from contextlib import closing
+
+    from resolvekit.core.util.normalization import TextNormalizer
+    from resolvekit.packs.geo.pack import GEO_NORMALIZATION_PROFILE
+    from scripts.data_maintenance.reconcile_inventory import change
+
+    owners = {
+        "area": "geo.admin1",
+        "part": "geo.countries",
+        "country": "geo.countries",
+        "region": "geo.regions",
+        "union": "geo.continental_unions",
+        "town": "geo.cities",
+    }
+    row = {
+        "op": "add_parent",
+        "id": "area",
+        "parents": ["part"],
+        "parent": "country",
+        "source": "register",
+        "reference": "ref",
+    }
+    validate_plan({"geo.admin1": [row]}, owners)
+    validate_plan({"geo.cities": [row | {"id": "town", "parent": "union"}]}, owners)
+    for bad in [{"parents": []}, {"parent": "part"}, {"parent": "region"}]:
+        with pytest.raises(ValueError, match="Invalid additional parent"):
+            validate_plan({"geo.admin1": [row | bad]}, owners)
+
+    norm = TextNormalizer(GEO_NORMALIZATION_PROFILE)
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.execute(
+            "CREATE TABLE relations(entity_id, relation_type, target_id, valid_from, valid_until)"
+        )
+        db.execute(
+            "INSERT INTO relations VALUES('area','contained_in','part',NULL,NULL)"
+        )
+        with pytest.raises(ValueError, match="Unexpected parents"):
+            change(db, "geo.admin1", row | {"parents": ["other"]}, norm)
+        change(db, "geo.admin1", row, norm)
+        assert db.execute("SELECT target_id FROM relations").fetchall() == [
+            ("part",),
+            ("country",),
+        ]
+        with pytest.raises(ValueError, match="Unexpected parents"):
+            change(db, "geo.admin1", row, norm)
 
 
 def test_replay_schema_matches_the_published_search_index(tmp_path):

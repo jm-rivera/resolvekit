@@ -333,6 +333,9 @@ class CandidateSource(ABC):
     - FuzzySource: Fuzzy/edit-distance matching
     """
 
+    # Whether the source looks up the stored names behind an unaccented mention.
+    _links_detected_names: bool = False
+
     @property
     @abstractmethod
     def name(self) -> str:
@@ -375,6 +378,14 @@ class CandidateSource(ABC):
         idempotently and thread-safely.
         """
 
+    def _warm_from(self, store: EntityStore) -> None:
+        """Eagerly build every lazy index, including those read from *store*.
+
+        Runners call this. The default is ``warm()``, for sources whose index
+        does not come from the store.
+        """
+        self.warm()
+
     @abstractmethod
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         """Generate candidate evidence.
@@ -412,6 +423,10 @@ class Constraint(ABC):
         is inactive, soft, or drops only duplicates of a kept candidate. The default leaves extension constraints in scoring.
         """
         return None
+
+    def _accepts_parent(self, parent_id: str) -> bool:
+        """Whether this constraint can use a parent that no loaded module describes."""
+        return False
 
     @abstractmethod
     def apply(
@@ -451,6 +466,18 @@ class FeatureExtractor(ABC):
     def schema_version(self) -> str:
         """Feature schema version this extractor produces."""
         ...
+
+    def _read_query(  # noqa: B027 — intentional no-op default for extractors that judge each candidate alone
+        self,
+        query: Query,
+        context: ResolutionContext,
+        candidates: list[Candidate],
+        store: EntityStore,
+    ) -> None:
+        """Mark the candidates with what only the whole eligible list shows.
+
+        Runs once per query, after the constraints and before ``extract()``.
+        """
 
     @abstractmethod
     def extract(

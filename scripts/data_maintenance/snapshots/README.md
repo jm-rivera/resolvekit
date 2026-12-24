@@ -101,6 +101,7 @@ export RESOLVEKIT_CACHE_DIR="$PWD/../december-cache"
 export RESOLVEKIT_OFFLINE=1
 uv run --no-sync python -m benchmarks
 uv run --no-sync python -m scripts.benchmark.check_eval_gate
+uv run --no-sync python -m scripts.benchmark.check_capitals_eval_gate
 ```
 
 For offline input add `--inputs DIRECTORY` to the replay command. Supply
@@ -213,15 +214,48 @@ geographic containment and does not imply immediate legal parentage.
   17 with missing or competing countries, 16 with a dissolution or successor,
   and one school whose place type needs review.
 
-All paths were checked on 20 December 2026. Data Commons records can be
+The audit also adds `country/FRA` as a second parent of four mainland regions
+that Data Commons places only in Metropolitan France (`country/FXX`):
+Centre-Val de Loire (`nuts/FR24`), Pays de la Loire (`nuts/FR51`),
+Provence-Alpes-Côte d'Azur (`nuts/FR82`) and Corsica (`nuts/FR83`). The other
+mainland regions already had that link. Eurostat's
+[GEO code list](https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/codelist/ESTAT/GEO?format=TSV)
+has the four codes under the country code FR. The `add_parent` operation checks
+the existing parents before it adds the link. These four rows were checked on
+23 December 2026.
+
+The same operation adds the European Union as a parent of the 63 places that
+Data Commons puts directly in Guadeloupe, Martinique, French Guiana, Réunion or
+Saint Martin. The European Commission
+[lists these territories and Mayotte](https://oceans-and-fisheries.ec.europa.eu/coastal-communities/europes-outermost-regions_en)
+as outermost regions and "an integral part of the EU". The packs hold no place
+directly in Mayotte. The territories themselves get no such link, because
+`within("EU", entity_type="geo.country")` lists member states. Places in French
+Polynesia, New Caledonia and the other French territories get none either. These
+rows were checked on 24 December 2026.
+
+Bélep, Koné and Poya are communes of New Caledonia that Data Commons also places
+directly in France, which would put them in the EU. The `drop_parent` operation
+removes that link. They keep `country/NCL`, which is itself in `country/FRA`.
+
+All other paths were checked on 20 December 2026. Data Commons records can be
 inspected at https://datacommons.org/browser/ followed by the DCID. Wikidata
 statements are CC0. See the package notice for Data Commons attribution.
+
+## Optional phrases
+
+`optional_phrases_review.json` accepts or rejects the phrases that
+`build_optional_phrases.py` finds before country names in `geo.countries`, such
+as "republic of", with a reason for each rejection. Claude decided them on
+23 December 2026 and no person has checked them yet. The script writes
+`src/resolvekit/packs/geo/data/optional_phrases.json`.
 
 ## Spelling exclusions
 
 `spelling_exclusions_review.json` lists texts close to a country name that mean
-something else, such as "Columbia" and "the status". Claude chose them on
-22 December 2026 and no person has checked them yet. They come from the
+something else, such as "Columbia" and "the status", and words that equal a
+stored name without its accents, such as "suede" (Suède). Claude chose them on
+22 and 23 December 2026 and no person has checked them yet. They come from the
 candidates that `build_spelling_exclusions.py` found in Tatoeba (CC BY 2.0 FR)
 and among the proper nouns of Wikidata's lexemes (CC0). The script adds the
 common words from Wikidata by itself and writes

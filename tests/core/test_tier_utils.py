@@ -1,5 +1,7 @@
 """Tests for core/engine/tier_utils.py — symbols importable and behaviors correct."""
 
+import pytest
+
 from resolvekit.core.engine.tier_utils import (
     DEFAULT_BUDGET,
     DEFAULT_FALLBACK_SCORE,
@@ -211,6 +213,24 @@ def test_spelling_correction_ranks_between_acronym_and_fulltext():
     assert match_strength(MatchTier.FTS, corrected=False) < corrected
     assert corrected < match_strength(MatchTier.ACRONYM, corrected=False)
     assert match_strength(MatchTier.FUZZY, corrected=True) < corrected
+
+
+@pytest.mark.parametrize(
+    ("literal", "corrected"),
+    [
+        (MatchTier.EXACT_NAME, False),
+        (MatchTier.FTS, False),
+        (MatchTier.FUZZY, True),
+    ],
+)
+def test_literal_match_as_strong_as_a_correction_clears_the_mark(literal, corrected):
+    correction = _ev(source_name="typo", match_tier=MatchTier.FTS).model_copy(
+        update={"signals": {"symspell_edit_distance": 2.0}}
+    )
+    candidate = _make_candidate(
+        sources=[correction, _ev(source_name="typed", match_tier=literal)]
+    )
+    assert build_candidate_summary(candidate).is_spelling_correction is corrected
 
 
 def test_unseen_acronym_evidence_blocks_a_spelling_correction():
