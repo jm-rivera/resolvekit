@@ -150,6 +150,7 @@ class TestToDataframe:
             "start",
             "end",
             "to",
+            "is_spelling_correction",
         ]
         assert list(df.columns) == expected
 
@@ -170,6 +171,7 @@ class TestToDataframe:
             "start",
             "end",
             "to",
+            "is_spelling_correction",
         ]
         assert list(df.columns) == expected
 
@@ -217,6 +219,7 @@ class TestToDataframe:
             "start",
             "end",
             "to",
+            "is_spelling_correction",
         ]
         assert list(df.columns) == expected
         assert len(df) == 0

@@ -20,7 +20,7 @@ from resolvekit.core.model import (
     MatchTier,
     ReasonCode,
 )
-from resolvekit.core.util.normalization import fold_for_match
+from resolvekit.core.util.normalization import fold_for_match, without_accents
 
 MATCH_TIER_PRIORITY: dict[MatchTier, int] = {
     MatchTier.EXACT_CODE: 5,
@@ -189,18 +189,6 @@ def only_lacks_letters(text: str, name: str) -> bool:
     return all(char in rest for char in text)
 
 
-# Combining class of the lowest accent. Vowel signs and other marks that are part
-# of the spelling, as in Hindi and Arabic, are in lower classes.
-_LOWEST_ACCENT_CLASS = 200
-
-
-def without_accents(text: str) -> str:
-    """Return *text* casefolded and without accents, for counting wrong letters."""
-    decomposed = unicodedata.normalize("NFD", text.casefold())
-    kept = (c for c in decomposed if unicodedata.combining(c) < _LOWEST_ACCENT_CLASS)
-    return unicodedata.normalize("NFC", "".join(kept))
-
-
 # Fewest letters of typed text in which one and two wrong letters are accepted.
 _ONE_EDIT_LETTERS = 5
 _TWO_EDIT_LETTERS = 9
@@ -211,7 +199,7 @@ def is_weak_correction(typed: str, candidate: Candidate) -> bool:
 
     One wrong letter is accepted in a text of five letters or more, and two in a
     text of nine or more. Swapping two neighbouring letters counts as one, and a
-    missing or extra accent as none. The length is the number of letters and
+    missing or extra accent as none, also in letters such as "ł". The length is the number of letters and
     combining marks in the whole of *typed*, the normalized query. Spaces, digits
     and punctuation do not count.
 
@@ -239,6 +227,26 @@ def candidate_reported_tier(candidate: Candidate) -> MatchTier:
     """Return the tier shown to callers for *candidate*."""
     corrected = is_spelling_correction(candidate)
     return MatchTier.FUZZY if corrected else derive_candidate_match_tier(candidate)
+
+
+def deciding_evidence(candidate: Candidate) -> CandidateEvidence | None:
+    """Return the evidence that the candidate's match rests on.
+
+    That is the best score in the strongest tier, among the corrections when the
+    match rests on a spelling correction and among the other evidence when it does
+    not. A fuzzy score decides only when nothing else found the candidate.
+    """
+    corrected = is_spelling_correction(candidate)
+
+    def strength(evidence: CandidateEvidence) -> tuple[bool, bool, int, float]:
+        return (
+            bool(_wrong_letters(evidence)) == corrected,
+            evidence.match_tier is not MatchTier.FUZZY,
+            match_tier_rank(evidence.match_tier),
+            evidence.raw_score or 0.0,
+        )
+
+    return max(candidate.sources, key=strength, default=None)
 
 
 def is_literal_exact(candidate: Candidate) -> bool:
@@ -311,6 +319,7 @@ __all__ = [
     "SpellingCorrection",
     "build_candidate_summary",
     "candidate_reported_tier",
+    "deciding_evidence",
     "derive_candidate_match_tier",
     "is_literal_exact",
     "is_spelling_correction",
@@ -323,5 +332,4 @@ __all__ = [
     "reported_tier",
     "spelling_correction",
     "truncation_blocks_decision",
-    "without_accents",
 ]

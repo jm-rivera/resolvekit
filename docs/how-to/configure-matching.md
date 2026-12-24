@@ -42,7 +42,7 @@ finally:
 | --- | --- |
 | `ExactMatching()` | Look up stored codes, names, and aliases after normalizing the input. |
 | `FullTextSearch()` | Retrieve candidates through the pack's full-text index. Explicit selection requires that index. |
-| `FuzzyMatching()` | Enable the pack's approximate candidate retrieval and fuzzy reranking. Retrieval depends on the loaded data and indexes, and reranking requires candidates. |
+| `FuzzyMatching()` | Enable the pack's approximate candidate retrieval and fuzzy reranking. For places, this includes names typed without their accents and countries behind a phrase such as "republic of". Retrieval depends on the loaded data and indexes, and reranking requires candidates. |
 | `DefaultMatching()` | Use each domain pack's standard matching selection. |
 | `ConfidenceThreshold(value)` | Set a finite threshold from 0 to 1 for the ordinary decision after any pack early-accept rules. |
 | `PreferTypes(types)` | Break ties between exact matches in favour of one or more entity types. |

@@ -25,7 +25,10 @@ from resolvekit.packs.custom import GenericPack
 _FAMILIES = (
     (ExactMatching(), ("custom_exact_code", "custom_exact_name")),
     (FullTextSearch(), ("custom_fts",)),
-    (FuzzyMatching(), ("custom_fuzzy_retrieval", "custom_fuzzy")),
+    (
+        FuzzyMatching(),
+        ("custom_folded_exact_name", "custom_fuzzy_retrieval", "custom_fuzzy"),
+    ),
 )
 _FAMILY_SUBSETS = [
     subset

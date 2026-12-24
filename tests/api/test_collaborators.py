@@ -78,6 +78,9 @@ class _StubRunner:
     def get_entity(self, entity_id: str) -> EntityRecord | None:
         return None
 
+    def store_for_domain(self, _domain: str) -> _StubRunner:
+        return self
+
     def lookup_code(
         self,
         system: str,

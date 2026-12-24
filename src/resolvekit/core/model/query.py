@@ -53,7 +53,7 @@ class ResolutionContext(BaseModel):
 
     Attributes:
         as_of: Point-in-time for temporal validity checks
-        entity_types: Entity type hints (e.g., {"geo.country", "geo.state"})
+        entity_types: Entity type hints (e.g., {"geo.country", "geo.admin1"})
         parent_ids: Parent/container entity hints
         country: ISO 3166-1 country code hint — alpha-2 or alpha-3 (useful for geo + org)
         languages: Preferred languages for name matching
@@ -153,6 +153,8 @@ class _SpanContext(ResolutionContext):
     """
 
     detected_pack: str = Field(exclude=True)
+    # The stored names, normalized, that the text spells without their accents.
+    detected_names: tuple[str, ...] = Field(default=(), exclude=True)
 
     def _cache_key(self) -> tuple:
-        return (*super()._cache_key(), self.detected_pack)
+        return (*super()._cache_key(), self.detected_pack, self.detected_names)

@@ -17,8 +17,8 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
-from resolvekit.core.api.output_spec import UNSET, check_on_missing
-from resolvekit.core.config import _UNSET as _CONFIG_UNSET
+from resolvekit._lazy import load_core
+from resolvekit.core.config import UNSET
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -135,10 +135,10 @@ def default() -> Resolver:
 
 def configure(
     *,
-    auto_download: bool | None | object = _CONFIG_UNSET,
-    cache_dir: str | Path | None | object = _CONFIG_UNSET,
-    default_to: str | list[str] | None | object = _CONFIG_UNSET,
-    on_missing: Literal["raise", "null", "auto"] | object = _CONFIG_UNSET,
+    auto_download: bool | None | object = UNSET,
+    cache_dir: str | Path | None | object = UNSET,
+    default_to: str | list[str] | None | object = UNSET,
+    on_missing: Literal["raise", "null", "auto"] | object = UNSET,
 ) -> None:
     """Configure resolvekit runtime behavior and invalidate the singleton.
 
@@ -178,13 +178,17 @@ def configure(
         ValueError: When ``on_missing`` is not ``"raise"``, ``"null"`` or
             ``"auto"``.
     """
-    from resolvekit.core.api.output_spec import _validate_grammar_only
+    load_core()
+    from resolvekit.core.api.output_spec import (
+        _validate_grammar_only,
+        check_on_missing,
+    )
     from resolvekit.core.config import configure as _configure_core
 
-    if on_missing is not _CONFIG_UNSET:
+    if on_missing is not UNSET:
         check_on_missing(on_missing)
 
-    if default_to is not _CONFIG_UNSET:
+    if default_to is not UNSET:
         # Type validation: only str, list[str], or None are accepted at configure time.
         if default_to is not None and not isinstance(default_to, (str, list)):
             raise ValueError(
@@ -204,12 +208,8 @@ def configure(
 
     # If a singleton exists and default_to is a non-None value, compile fully
     # against its code_systems to surface typo'd code systems immediately.
-    compile_on_missing = "auto" if on_missing is _CONFIG_UNSET else on_missing
-    if (
-        _default is not None
-        and default_to is not _CONFIG_UNSET
-        and default_to is not None
-    ):
+    compile_on_missing = "auto" if on_missing is UNSET else on_missing
+    if _default is not None and default_to is not UNSET and default_to is not None:
         from resolvekit.core.api.output_spec import compile_output_spec
 
         compile_output_spec(
@@ -567,6 +567,7 @@ def modules() -> list[ModuleInfo]:
         List of :class:`~resolvekit.core.api.modules.ModuleInfo`, sorted by
         ``module_id``.
     """
+    load_core()
     from resolvekit.core.api.modules import modules as _modules
 
     return _modules()
@@ -582,6 +583,7 @@ def download(target: str, *, force: bool = False) -> dict[str, Path]:
     Returns:
         Dict of module_id -> cache_path for downloaded modules
     """
+    load_core()
     from resolvekit.core.download_api import download as _download
 
     return _download(target, force=force)
@@ -596,6 +598,7 @@ def download_all(*, force: bool = False) -> dict[str, Path]:
     Returns:
         Dict of module_id -> cache_path for downloaded modules
     """
+    load_core()
     from resolvekit.core.download_api import download_all as _download_all
 
     return _download_all(force=force)
@@ -607,6 +610,7 @@ def clear_cache(target: str | None = None) -> None:
     Args:
         target: Module ID to clear, or None to clear all.
     """
+    load_core()
     from resolvekit.core.download_api import clear_cache as _clear_cache
 
     _clear_cache(target)
@@ -659,7 +663,8 @@ def parse(
         correct_spelling: Also find misspelt country names, such as
             "bangladseh". A word of six letters or more may be one edit from the
             name, a word of nine or more two edits, and it must point to one country. Exact mentions always win. Corrected entities have
-            ``is_spelling_correction=True``. No other entity type is corrected.
+            ``is_spelling_correction=True``, as do names of any type typed
+            without their accents, which need no option.
         timeout: Soft budget in seconds checked between packs and spans.
             ``ParseResult.timed_out`` reports a parse it cut short. ``None``
             means no limit.
@@ -794,7 +799,8 @@ def parse_bulk(
         correct_spelling: Also find misspelt country names, such as
             "bangladseh". A word of six letters or more may be one edit from the
             name, a word of nine or more two edits, and it must point to one country. Exact mentions always win. Corrected entities have
-            ``is_spelling_correction=True``. No other entity type is corrected.
+            ``is_spelling_correction=True``, as do names of any type typed
+            without their accents, which need no option.
         timeout: Soft budget in seconds shared across all rows. When
             ``ParseResult.timed_out`` is true, later rows may be missing.
             ``None`` means no limit.

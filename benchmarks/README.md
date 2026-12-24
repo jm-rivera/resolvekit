@@ -98,6 +98,21 @@ Committed Parquet files live under `data/`. Row counts come from `data/provenanc
 
 - **`eval_org`** — Hand-curated org eval set, 25 rows, re-scoped in the 2026-06-10 gold-liveness cleanup to IGOs and development organizations that actually ship in the org pack (e.g. African Development Bank, Asian Development Bank, ILO, WFP, UNDP, FAO, Global Partnership for Education). resolvekit **0.720** (22 December 2026). Seven rows also accept the ID of the OECD provider record, because the Data Commons record they name is folded into it. Without that second answer the score is 0.480. The earlier 54-row set was dominated by international NGOs (MSF, Oxfam, Human Rights Watch, Amnesty, Red Cross, Save the Children) that the org pack does not cover; those rows were dropped — honest re-scope, not a fix to the resolver. The org pack remains underdeveloped relative to geo. This dataset is not gated. Restricted to resolvekit variants.
 
+## Text in capitals
+
+`scripts/benchmark/check_capitals_eval_gate.py` checks names in capitals against the limits in `benchmarks/capitals_eval_gate.json`. It is separate from `python -m benchmarks`, and `.github/workflows/benchmark.yml` runs it. It resolves two lists without context, once with every geo pack and once with the organization packs as well:
+
+- 2,585 place names: the names and aliases in `geo_cities` and `geo_admin`, in capitals. Rows with a synthetic typo are left out. An answer is right when it is the entity the name was taken from, so a namesake counts as wrong.
+- 1,221 organization names in capitals from Wikidata, in `data/organization_acronyms.csv`. The packs hold few of them, and none should resolve to a place. Regions and groups do not count as places.
+
+The check fails when right answers fall, or when wrong answers or matched acronyms rise. It also fails when a list has a different length, or a pack or file is missing. The limits are the measured counts, because a run is deterministic. When a change to matching or data moves them on purpose, copy the printed counts to the gate file, and state the names gained and lost in the pull request.
+
+It needs the optional geo packs:
+
+```bash
+uv run python -m scripts.benchmark.check_capitals_eval_gate
+```
+
 ## Competitors
 
 Eight adapters are in the active comparative set. The `name` column matches the argument accepted by `run_benchmark(tools=[...])`; `offline` indicates whether the adapter hits the network at query time; `supports` lists the entity types the adapter answers for. Pinned versions live in `versions.lock` — treat that file as the source of truth, not the table below.

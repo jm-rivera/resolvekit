@@ -17,6 +17,12 @@ from collections.abc import Callable
 from datetime import date
 from typing import TYPE_CHECKING
 
+from resolvekit.core.api.entities.ownership import (
+    ambiguous_owners_error,
+    entity_owners,
+    incoming_relations,
+    linking_packs,
+)
 from resolvekit.core.engine.tier_utils import reported_tier
 from resolvekit.core.errors import (
     AmbiguousResolutionError,
@@ -76,11 +82,11 @@ class GroupAPI:
                 raise UnknownCodeSystemError(system=as_codes, available=sorted(known))
 
         effective_as_of = as_of if as_of is not None else date.today()
-        group_entity_id = self.resolve_group_id(group, resolve_fn=resolve_fn)
+        group_pack, group_id = self._resolve_reference(group, resolve_fn=resolve_fn)
 
-        if as_of is not None and self.is_snapshot_entity(group_entity_id):
+        if as_of is not None and self._is_snapshot(group_pack, group_id):
             warnings.warn(
-                f"as_of is ignored for snapshot entity {group_entity_id!r}; "
+                f"as_of is ignored for snapshot entity {group_id!r}; "
                 "the snapshot is frozen by construction.",
                 UserWarning,
                 stacklevel=3,
@@ -88,10 +94,12 @@ class GroupAPI:
 
         member_ids = sorted(
             set(
-                self._runner.get_reverse_relations(
-                    entity_id=group_entity_id,
+                incoming_relations(
+                    group_id,
+                    pack_id=group_pack,
                     relation_type="member_of",
                     as_of=effective_as_of,
+                    runner=self._runner,
                 )
             )
         )
@@ -129,21 +137,31 @@ class GroupAPI:
             True if the country is a member of the group on the reference date.
         """
         effective_as_of = as_of if as_of is not None else date.today()
-        group_entity_id = self.resolve_group_id(group, resolve_fn=resolve_fn)
-        country_entity_id = self.resolve_group_id(country, resolve_fn=resolve_fn)
+        group_pack, group_id = self._resolve_reference(group, resolve_fn=resolve_fn)
+        country_pack, country_id = self._resolve_reference(
+            country, resolve_fn=resolve_fn
+        )
 
-        if as_of is not None and self.is_snapshot_entity(group_entity_id):
+        if as_of is not None and self._is_snapshot(group_pack, group_id):
             warnings.warn(
-                f"as_of is ignored for snapshot entity {group_entity_id!r}; "
+                f"as_of is ignored for snapshot entity {group_id!r}; "
                 "the snapshot is frozen by construction.",
                 UserWarning,
                 stacklevel=3,
             )
 
-        return group_entity_id in self._runner.get_relations_as_of(
-            entity_id=country_entity_id,
-            relation_type="member_of",
-            as_of=effective_as_of,
+        if country_pack is None:
+            return group_id in self._runner.get_relations_as_of(
+                entity_id=country_id,
+                relation_type="member_of",
+                as_of=effective_as_of,
+            )
+        packs = linking_packs(group_id, pack_id=group_pack, runner=self._runner)
+        if packs is not None and country_pack not in packs:
+            return False
+        store = self._runner.store_for_domain(country_pack)
+        return group_id in store.get_relations_as_of(
+            country_id, "member_of", effective_as_of
         )
 
     def known_groups(self) -> list[str]:
@@ -163,19 +181,36 @@ class GroupAPI:
     # Private helpers
     # ------------------------------------------------------------------
 
-    def resolve_group_id(
+    def _resolve_reference(
         self, text: str, *, resolve_fn: Callable[[str], ResolutionResult]
-    ) -> str:
-        """Resolve a group/country string to a single entity_id."""
+    ) -> tuple[str | None, str]:
+        """Resolve a group or country to its ``(pack_id, entity_id)``.
+
+        An entity ID wins over a name with the same text. When a store fails, a
+        match from another pack still counts, as in ``resolve()``. Without a
+        match the error is raised, because the failing store may hold the entity.
+        """
         from resolvekit.core.errors import _resolution_error
 
+        failure: Exception | None = None
+        if isinstance(text, str):
+            owners, failure = entity_owners(text, runner=self._runner)
+            if len(owners) > 1:
+                raise ambiguous_owners_error(owners)
+            if owners:
+                return owners[0].pack_id, owners[0].record.entity_id
         result = resolve_fn(text)
         if result.is_resolved and result.entity_id is not None:
-            return result.entity_id
+            return result.pack_id, result.entity_id
         if result.is_ambiguous:
             raise AmbiguousResolutionError(candidates=list(result.candidates))
         if result.status == ResolutionStatus.ERROR:
             raise _resolution_error(text, result)
+        if failure is not None:
+            unread = ResolutionResult(
+                status=ResolutionStatus.ERROR, reasons=(ReasonCode.STORE_ERROR,)
+            )
+            raise _resolution_error(text, unread) from failure
         raise GroupNotFoundError(f"No entity found for {text!r}")
 
     def apply_group_preference_tiebreak(
@@ -224,6 +259,9 @@ class GroupAPI:
             }
         )
 
-    def is_snapshot_entity(self, entity_id: str) -> bool:
-        """Return True when any store reports attributes['snapshot'] = True."""
-        return self._runner.is_snapshot_entity(entity_id=entity_id)
+    def _is_snapshot(self, pack_id: str | None, entity_id: str) -> bool:
+        """Return True when the entity has ``attributes['snapshot'] = True``."""
+        if pack_id is None:
+            return self._runner.is_snapshot_entity(entity_id=entity_id)
+        record = self._runner.store_for_domain(pack_id).get_entity(entity_id)
+        return record is not None and bool(record.attributes.get("snapshot", False))

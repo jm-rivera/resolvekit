@@ -11,8 +11,12 @@ across all calls.
 
 from __future__ import annotations
 
+import sqlite3
 from datetime import date
 from typing import TYPE_CHECKING
+
+from resolvekit.core.api.entities.ownership import OwnedEntity, incoming_relations
+from resolvekit.core.linking.containment import COUNTRY_TYPE, is_country_link
 
 if TYPE_CHECKING:
     from resolvekit.core.engine.interfaces import ResolverBackend
@@ -20,15 +24,11 @@ if TYPE_CHECKING:
 
 
 def select_geographic_container(
-    entity_ids: list[str], *, runner: ResolverBackend, hierarchy_types: frozenset[str]
-) -> str | None:
+    owners: list[OwnedEntity], *, hierarchy_types: frozenset[str]
+) -> OwnedEntity | None:
     """Choose the sole geographic hierarchy node among exact matches."""
-    canonical_ids: list[str] = []
-    for entity_id in entity_ids:
-        record = runner.get_entity(entity_id)
-        if record is not None and record.entity_type in hierarchy_types:
-            canonical_ids.append(entity_id)
-    return canonical_ids[0] if len(canonical_ids) == 1 else None
+    nodes = [owner for owner in owners if owner.record.entity_type in hierarchy_types]
+    return nodes[0] if len(nodes) == 1 else None
 
 
 class ContainmentAPI:
@@ -40,17 +40,18 @@ class ContainmentAPI:
 
     def __init__(self, *, runner: ResolverBackend) -> None:
         self._runner = runner
+        self._country_paths: dict[str, frozenset[str]] = {}
 
     def within(
         self,
         *,
         container_id: str,
+        container_pack: str | None = None,
         relation: str = "contained_in",
         entity_type: frozenset[str] | None,
         recursive: bool,
         max_depth: int | None,
         as_of: date | None,
-        stop_at: str | None = None,
         exclude_nested_countries: bool = False,
     ) -> list[EntityRecord]:
         """Reverse BFS from *container_id* over *relation* edges.
@@ -62,23 +63,25 @@ class ContainmentAPI:
         ``container_id`` is seeded into the visited set so a back-edge cannot
         surface it in results.
 
-        Each node is hydrated at most once.  When ``stop_at`` or
-        ``exclude_nested_countries`` needs entity types during the walk, each
-        level's new children are hydrated in one ``bulk_get_entities`` call and
-        kept for the final output; otherwise one call hydrates the result.
+        Each node is hydrated at most once.  When ``exclude_nested_countries``
+        needs entity types during the walk, each level's new children are
+        hydrated in one ``bulk_get_entities`` call and kept for the final output;
+        otherwise one call hydrates the result.  A search for countries alone
+        skips nodes that are no country and have none anywhere below them.
 
         Args:
             container_id: Entity ID of the geographic container.
+            container_pack: Pack that holds the container.  When another pack
+                holds the same ID, relations to that entity are left out.
             relation: Relation type to walk (default ``"contained_in"``).
                 Kept as an internal arg for testability; not exposed publicly.
             entity_type: If given, keep only descendants whose
                 ``EntityRecord.entity_type`` is in this set.  ``None`` keeps all.
             recursive: Walk transitively when ``True``.  ``False`` ⇒ one hop.
             max_depth: Bound the descent in hops.  ``None`` means unbounded.
-            stop_at: Include nodes of this type without traversing their children.
-            exclude_nested_countries: Ignore political country-to-country edges
-                below the container.  The container itself is never loaded;
-                callers set this for continent and subregion containers only.
+            exclude_nested_countries: Ignore links between two countries.  The
+                container itself is never loaded; callers set this from
+                ``counts_country_links``.
             as_of: Edge validity filter (half-open ``[valid_from, valid_until)``).
                 ``None`` means today, as in ``GroupAPI.members_of``.
 
@@ -86,13 +89,17 @@ class ContainmentAPI:
             Sorted list of hydrated ``EntityRecord``s (sorted by ``entity_id``).
         """
         effective_as_of = as_of if as_of is not None else date.today()
-        needs_types = exclude_nested_countries or stop_at is not None
+        relevant = (
+            self._countries_and_above(relation)
+            if entity_type == {COUNTRY_TYPE}
+            else None
+        )
         # Records hydrated so far, kept across levels and reused for the output.
         records_by_id: dict[str, EntityRecord] = {}
 
-        def is_country(eid: str) -> bool:
+        def type_of(eid: str) -> str | None:
             record = records_by_id.get(eid)
-            return record is not None and record.entity_type == "geo.country"
+            return record.entity_type if record is not None else None
 
         # Seed the visited set with the container itself so a back-edge can't
         # surface it in results.
@@ -108,15 +115,22 @@ class ContainmentAPI:
             children_by_node = [
                 (
                     node,
-                    self._runner.get_reverse_relations(
-                        entity_id=node,
+                    incoming_relations(
+                        node,
+                        pack_id=container_pack if node == container_id else None,
                         relation_type=relation,
                         as_of=effective_as_of,
+                        runner=self._runner,
                     ),
                 )
                 for node in frontier
             ]
-            if needs_types:
+            if relevant is not None:
+                children_by_node = [
+                    (node, [child for child in children if child in relevant])
+                    for node, children in children_by_node
+                ]
+            if exclude_nested_countries:
                 unseen = list(
                     dict.fromkeys(
                         child
@@ -132,9 +146,11 @@ class ContainmentAPI:
                 # A territory may have both a geographic parent and an
                 # administrative country parent. Skip the latter edge before
                 # marking it visited so a geographic path can still reach it.
-                skip_countries = exclude_nested_countries and is_country(node)
                 for child in children:
-                    if child in visited or (skip_countries and is_country(child)):
+                    if child in visited or (
+                        exclude_nested_countries
+                        and is_country_link(type_of(child), type_of(node))
+                    ):
                         continue
                     visited.add(child)
                     result_ids.append(child)
@@ -143,13 +159,6 @@ class ContainmentAPI:
             if not recursive:
                 # recursive=False ≡ max_depth=1 — stop after the first hop.
                 break
-            if stop_at:
-                next_frontier = [
-                    eid
-                    for eid in next_frontier
-                    if eid not in records_by_id
-                    or records_by_id[eid].entity_type != stop_at
-                ]
             frontier = next_frontier
 
         # Hydrate what the walk did not already load, in one batch.  Bulk bypasses
@@ -169,3 +178,44 @@ class ContainmentAPI:
 
         records.sort(key=lambda e: e.entity_id)
         return records
+
+    def _countries_and_above(self, relation: str) -> frozenset[str] | None:
+        """Return the IDs of the countries and of all nodes above one.
+
+        None means unknown, because the stores cannot list entities by type or one
+        of them fails. Dates are ignored, so the set can hold more IDs than one walk
+        needs. The stores do not change while open, so the answer is kept.
+        """
+        if relation in self._country_paths:
+            return self._country_paths[relation]
+        # Packs can hold different links for one ID, so each is read in turn.
+        stores = [
+            self._runner.store_for_domain(pack) for pack in self._runner.available_packs
+        ]
+        try:
+            level = [
+                record
+                for store in stores
+                for record in store.list_entities_by_type(COUNTRY_TYPE)
+            ]
+            if not level:
+                return None
+            found = {record.entity_id for record in level}
+            while level:
+                parents = {
+                    link.target_id
+                    for record in level
+                    for link in record.relations
+                    if link.relation_type == relation
+                } - found
+                found |= parents
+                level = [
+                    record
+                    for store in stores
+                    for record in store.bulk_get_entities(sorted(parents)).values()
+                ]
+        except sqlite3.Error:
+            # The walk itself reads every node, and reports a store it needs.
+            return None
+        self._country_paths[relation] = frozenset(found)
+        return self._country_paths[relation]

@@ -54,6 +54,7 @@ def test_parse_bulk_to_dataframe_exact_columns(parse_geo_resolver: Resolver) -> 
         "start",
         "end",
         "to",
+        "is_spelling_correction",
     ]
     assert df.columns.tolist() == expected, (
         f"column mismatch:\n  expected: {expected}\n  got:      {df.columns.tolist()}"

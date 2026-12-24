@@ -60,6 +60,21 @@ class _RelationStore(MockEntityStore):
         return [e for e in self._entities.values() if e.entity_type == entity_type]
 
 
+class _BackendView(StoreView):
+    """StoreView with the access to single stores that a resolver backend gives."""
+
+    def __init__(self, stores: list[tuple[str, _RelationStore]]) -> None:
+        super().__init__(stores)
+        self._by_pack = dict(stores)
+
+    @property
+    def available_packs(self) -> frozenset[str]:
+        return frozenset(self._by_pack)
+
+    def store_for_domain(self, domain: str) -> _RelationStore:
+        return self._by_pack[domain]
+
+
 class _EmptyRelTypeStore(_RelationStore):
     """Reports frozenset() for relation_types() — characterized as holding no relations."""
 
@@ -488,7 +503,7 @@ class TestWithinMultiPackFirstWins:
             relations={},
         )
 
-        self.view = StoreView([("geo", self.store_a), ("org", self.store_b)])
+        self.view = _BackendView([("geo", self.store_a), ("org", self.store_b)])
         self.api = ContainmentAPI(runner=self.view)
 
     def test_same_id_in_two_packs_first_store_record_wins(self) -> None:

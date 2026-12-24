@@ -115,8 +115,8 @@ class _Mention:
         scope: The scope of its document.
         outcome: What the document reports. It is a failed lookup until the
             mention is matched.
-        corrected_to: The entity a misspelt name leads to, or None for an exact
-            mention. A link to any other entity is not reported.
+        corrected_to: The entities that a misspelt or unaccented name stands for,
+            or None for a stored name. A link to any other entity is not reported.
         answers: The last answers of the custom matchers.
         result: The decision before the caller's ``confidence_threshold``.
     """
@@ -125,7 +125,7 @@ class _Mention:
     context: ResolutionContext
     scope: ParseScope
     outcome: _LinkedSpan | DroppedSpan
-    corrected_to: str | None = None
+    corrected_to: Collection[str] | None = None
     answers: RowAnswers | None = None
     result: ResolutionResult | None = None
 
@@ -140,6 +140,8 @@ class Document:
         row_idx: Its position in a column, or None for a single text.
         spans: What was detected, in detection order.
         exact_hits: Every stored name found, if misspelt names are wanted too.
+        unaccented: The names typed without their accents that each pack found,
+            with the types of their owners. They may overlap.
     """
 
     raw: str
@@ -147,6 +149,9 @@ class Document:
     row_idx: int | None = None
     spans: list[_Mention | DroppedSpan] = field(default_factory=list)
     exact_hits: list[_RawHit] = field(default_factory=list)
+    unaccented: dict[str, list[tuple[_RawHit, frozenset[str]]]] = field(
+        default_factory=dict
+    )
 
     @property
     def mentions(self) -> list[_Mention]:
@@ -214,9 +219,13 @@ def parse_documents(
 def detect(
     raw: str, scope: ParseScope, call: ParseCall, *, row_idx: int | None = None
 ) -> Document:
-    """Find the stored names in a text, and gate each of them."""
+    """Find the names in a text, and gate the stored ones that do not overlap.
+
+    The longest stored name at each offset comes first. ``_link_unaccented`` settles
+    the names typed without their accents against the stored ones.
+    """
     from resolvekit.core.model.result import ReasonCode
-    from resolvekit.core.parse.automaton import build_or_get_automaton, select_in_scope
+    from resolvekit.core.parse.automaton import build_or_get_automaton, hide_nested
     from resolvekit.core.parse.link import dropped_span
     from resolvekit.core.registry.parsing import parse_policy_for
 
@@ -251,11 +260,11 @@ def detect(
         )
         if call.expired(pack_id):
             break
-        hits = automaton.find(raw, overlapping=bool(entity_types_hint))
+        hits = automaton.find(raw, overlapping=True)
         if not hits:
             continue
         if call.correct_spelling:
-            document.exact_hits.extend(hits)
+            document.exact_hits.extend(hit for hit in hits if not hit.folded)
         # A document can repeat the same surface thousands of times. Read
         # only the type column, once per distinct ID in this pack.
         types = None
@@ -267,7 +276,9 @@ def detect(
             except OSError:
                 call.failures.append((pack_id, (ReasonCode.STORE_ERROR,)))
         if types is None:
-            document.spans += [dropped_span(hit, "lookup_failed") for hit in hits]
+            document.spans += [
+                dropped_span(hit, "lookup_failed") for hit in _stored_names(hits)
+            ]
             continue
         if entity_types_hint:
             allowed = _with_compatible(entity_types_hint, policy)
@@ -284,11 +295,24 @@ def detect(
                     eligible.append(hit._replace(entity_ids=owners, code_shaped=code))
                 else:
                     excluded.append(hit)
-            hits = select_in_scope(eligible, excluded)
-        for hit in hits:
-            kinds = frozenset(types[eid] for eid in hit.entity_ids if eid in types)
-            _gate(document, hit, policy, kinds, call)
+            hits = hide_nested(eligible, excluded)
+
+        def kinds(hit: _RawHit, types: dict[str, str] = types) -> frozenset[str]:
+            return frozenset(types[eid] for eid in hit.entity_ids if eid in types)
+
+        for hit in _stored_names(hits):
+            document.spans.append(_gate(document, hit, policy, kinds(hit), call))
+        document.unaccented[pack_id] = [(h, kinds(h)) for h in hits if h.folded]
     return document
+
+
+def _stored_names(hits: Iterable[_RawHit]) -> Iterator[_RawHit]:
+    """Yield the stored names that do not overlap, longest first at each offset."""
+    end = 0
+    for hit in hits:
+        if not hit.folded and hit.start >= end:
+            yield hit
+            end = hit.end
 
 
 def _find_misspelt(document: Document, pack_id: str, call: ParseCall) -> list[_Mention]:
@@ -326,7 +350,7 @@ def _find_misspelt(document: Document, pack_id: str, call: ParseCall) -> list[_M
     taken |= {
         (hit.start, hit.end) for hit in document.exact_hits if names_an_entity(hit)
     }
-    known = len(document.spans)
+    found = []
     for item in index.find(document.raw, taken=taken):
         hit = _RawHit(
             start=item.start,
@@ -335,8 +359,11 @@ def _find_misspelt(document: Document, pack_id: str, call: ParseCall) -> list[_M
             entity_ids=[item.entity_id],
             pack_id=pack_id,
         )
-        _gate(document, hit, policy, types, call, corrected_to=item.entity_id)
-    return [span for span in document.spans[known:] if isinstance(span, _Mention)]
+        found.append(
+            _gate(document, hit, policy, types, call, corrected_to=hit.entity_ids)
+        )
+    document.spans += found
+    return [span for span in found if isinstance(span, _Mention)]
 
 
 def _gate(
@@ -346,9 +373,9 @@ def _gate(
     entity_types: frozenset[str],
     call: ParseCall,
     *,
-    corrected_to: str | None = None,
-) -> None:
-    """Add a hit to its document, as a mention unless a gate rejects it."""
+    corrected_to: Collection[str] | None = None,
+) -> _Mention | DroppedSpan:
+    """Return a hit as a mention of its document, unless a gate rejects it."""
     from resolvekit.core.parse.link import dropped_span, gate_span
     from resolvekit.core.parse.result import DroppedSpan
 
@@ -360,16 +387,14 @@ def _gate(
         policy=policy,
         entity_types=entity_types,
     )
-    document.spans.append(
-        gated
-        if isinstance(gated, DroppedSpan)
-        else _Mention(
-            hit,
-            gated,
-            document.scope,
-            dropped_span(hit, "lookup_failed"),
-            corrected_to,
-        )
+    if isinstance(gated, DroppedSpan):
+        return gated
+    return _Mention(
+        hit,
+        gated,
+        document.scope,
+        dropped_span(hit, "lookup_failed"),
+        corrected_to,
     )
 
 
@@ -393,6 +418,7 @@ def link_documents(documents: Sequence[Document], call: ParseCall) -> None:
     links it can have without them.
     """
     _link([mention for doc in documents for mention in doc.mentions], call)
+    _link_unaccented(documents, call)
     if call.correct_spelling:
         for pack_id in dict.fromkeys(p for doc in documents for p in doc.scope.packs):
             _link(
@@ -426,6 +452,139 @@ def _link(mentions: list[_Mention], call: ParseCall) -> None:
             _combine(mention, answers, call)
     except TimeoutError:
         call.timed_out()
+
+
+@dataclass(slots=True)
+class _Unaccented:
+    """The names that one pack found without their accents in one document.
+
+    Attributes:
+        document: The document.
+        stored: Its spans for the stored names of the pack, in text order.
+        waiting: The names still to be tried, with the types of their owners, in
+            text order, longest first at each offset.
+        tried: The names tried, as mentions or as gated spans.
+        confirmed: The tried mentions that led to an owner, in text order.
+    """
+
+    document: Document
+    stored: list[_Mention | DroppedSpan]
+    waiting: list[tuple[_RawHit, frozenset[str]]]
+    tried: list[_Mention | DroppedSpan] = field(default_factory=list)
+    confirmed: list[_Mention] = field(default_factory=list)
+
+
+def _link_unaccented(documents: Sequence[Document], call: ParseCall) -> None:
+    """Link the names typed without their accents, once the stored names are settled.
+
+    A confirmed one replaces the stored names that are only a part of it, and rules
+    out every later one that overlaps it. The stored names stay when it is not
+    confirmed. Each round tries the names that no waiting name before them overlaps,
+    so the order of the text decides, and the matchers get every text of a round
+    together.
+    """
+    from resolvekit.core.parse.result import DroppedSpan
+
+    groups = []
+    for document in documents:
+        for pack_id, found in document.unaccented.items():
+            stored = [s for s in document.spans if _place(s).pack_id == pack_id]
+            waiting = [
+                (hit, kinds)
+                for hit, kinds in found
+                if not any(
+                    _keeps_its_place(stored[i], hit) for i in _overlapping(stored, hit)
+                )
+            ]
+            if waiting:
+                groups.append(_Unaccented(document, stored, waiting))
+
+    while any(group.waiting for group in groups) and not call.expired():
+        turns = [(group, _take_turn(group, call)) for group in groups]
+        _link([mention for _, mentions in turns for mention in mentions], call)
+        for group, mentions in turns:
+            group.confirmed += [
+                m for m in mentions if not isinstance(m.outcome, DroppedSpan)
+            ]
+            group.confirmed.sort(key=lambda mention: mention.hit.start)
+            group.waiting = [
+                name
+                for name in group.waiting
+                if not _overlapping(group.confirmed, name[0])
+            ]
+
+    for group in groups:
+        replaced = {
+            id(group.stored[i])
+            for mention in group.confirmed
+            for i in _overlapping(group.stored, mention.hit)
+        }
+        kept = [span for span in group.document.spans if id(span) not in replaced]
+        # Matchers are not asked again about a name that was not confirmed.
+        group.document.spans = kept + [
+            span.outcome
+            if isinstance(span, _Mention) and isinstance(span.outcome, DroppedSpan)
+            else span
+            for span in group.tried
+        ]
+
+
+def _take_turn(group: _Unaccented, call: ParseCall) -> list[_Mention]:
+    """Gate the waiting names that no waiting name before them overlaps."""
+    from resolvekit.core.registry.parsing import parse_policy_for
+
+    turn: list[_Mention] = []
+    waiting = []
+    reach = 0
+    for hit, kinds in group.waiting:
+        if hit.start < reach:
+            waiting.append((hit, kinds))
+        else:
+            policy = parse_policy_for(call.backend, hit.pack_id)
+            gated = _gate(
+                group.document, hit, policy, kinds, call, corrected_to=hit.entity_ids
+            )
+            group.tried.append(gated)
+            if isinstance(gated, _Mention):
+                turn.append(gated)
+        reach = max(reach, hit.end)
+    group.waiting = waiting
+    return turn
+
+
+def _place(span: _Mention | DroppedSpan) -> _RawHit | DroppedSpan:
+    return span.hit if isinstance(span, _Mention) else span
+
+
+def _overlapping(spans: Sequence[_Mention | DroppedSpan], hit: _RawHit) -> range:
+    """Return the positions of the spans that overlap *hit*.
+
+    *spans* are in text order and do not overlap each other.
+    """
+    return range(
+        bisect_right(spans, hit.start, key=lambda span: _place(span).end),
+        bisect_left(spans, hit.end, key=lambda span: _place(span).start),
+    )
+
+
+def _keeps_its_place(stored: _Mention | DroppedSpan, unaccented: _RawHit) -> bool:
+    """Whether a stored name stands against an unaccented one that overlaps it.
+
+    A stored name that was dropped or found no match still claims the words
+    inside it.
+    """
+    from resolvekit.core.model.result import ResolutionStatus
+    from resolvekit.core.parse.detect import _LinkedSpan, stored_name_wins
+
+    place = _place(stored)
+    if place.start <= unaccented.start and unaccented.end <= place.end:
+        return True
+    outcome = stored.outcome if isinstance(stored, _Mention) else stored
+    return (
+        isinstance(outcome, _LinkedSpan)
+        and outcome.status is not ResolutionStatus.NO_MATCH
+        and stored_name_wins(outcome, unaccented)
+    )
 
 
 def _suggest(mentions: list[_Mention], call: ParseCall) -> None:
@@ -524,18 +683,50 @@ def _decide(
     outcome = finish_span(
         mention.hit,
         result,
+        backend=call.backend,
         confidence_threshold=mention.scope.confidence_threshold,
         include_nil=call.include_nil and mention.corrected_to is None,
         failures=call.failures if record else None,
     )
     if mention.corrected_to is not None and not isinstance(outcome, DroppedSpan):
-        # Only a link to the same entity confirms a corrected spelling.
+        reason = _unconfirmed(mention, outcome, call)
         outcome = (
             outcome._replace(is_spelling_correction=True)
-            if outcome.entity_id == mention.corrected_to
-            else dropped_span(mention.hit, "spelling_unconfirmed")
+            if reason is None
+            else dropped_span(mention.hit, reason)
         )
     mention.result, mention.outcome = result, outcome
+
+
+def _unconfirmed(mention: _Mention, link: _LinkedSpan, call: ParseCall) -> str | None:
+    """Return why the link of a corrected name is dropped, or None if it stands.
+
+    It has to lead to an entity that the name was found for. An unaccented name can
+    also be ambiguous, if one of its owners is a candidate that reaches the caller's
+    threshold.
+    """
+    from resolvekit.core.linking.record_links import follow_successors
+
+    owners = set(mention.corrected_to or ())
+    if mention.hit.folded:
+        store = call.backend.store_for(mention.hit.pack_id)
+        owners |= {
+            *follow_successors(
+                mention.hit.entity_ids, store=store, as_of=mention.context.as_of
+            )
+        }
+    if link.entity_id is not None:
+        return None if link.entity_id in owners else "spelling_unconfirmed"
+    scores = [
+        candidate.confidence or 0.0
+        for candidate in link.result.candidates
+        if mention.hit.folded and candidate.entity_id in owners
+    ]
+    if not scores:
+        return "spelling_unconfirmed"
+    if max(scores) < (mention.scope.confidence_threshold or 0.0):
+        return "below_threshold"
+    return None
 
 
 def _open_mentions(document: Document) -> list[_Mention]:

@@ -1,6 +1,11 @@
 """Exact name source for custom entities."""
 
+from collections.abc import Sequence
+
+from rapidfuzz.distance import OSA
+
 from resolvekit.core.engine import CandidateSource
+from resolvekit.core.engine.tier_utils import SPELLING_EDITS_SIGNAL
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
     CandidateEvidence,
@@ -24,54 +29,52 @@ class CustomExactNameSource(CandidateSource):
         return "custom_exact_name"
 
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
-        text_norm = ctx.text_norm
+        return evidence_for_names(ctx, [ctx.text_norm], source_name=self.name)
 
-        # Merge canonical + alias by entity_id; canonical wins on collision.
-        merged: dict[str, tuple[float, str]] = {}
 
-        for eid in ctx.store.lookup_name_exact(text_norm, name_kinds={"canonical"}):
-            merged[eid] = (1.0, "name.canonical")
+def evidence_for_names(
+    ctx: GenerationContext, names: Sequence[str], *, source_name: str
+) -> list[CandidateEvidence]:
+    """Return exact-name evidence for the eligible owners of stored *names*.
 
+    A name that differs from the query carries its edit distance, which marks
+    the match as a spelling correction.
+    """
+    # Merge canonical + alias by entity_id; canonical wins on collision.
+    merged: dict[str, tuple[float, str, str]] = {}
+    for name in names:
+        for eid in ctx.store.lookup_name_exact(name, name_kinds={"canonical"}):
+            merged.setdefault(eid, (1.0, "name.canonical", name))
+    for name in names:
         for eid in ctx.store.lookup_name_exact(
-            text_norm, name_kinds={"alias", "endonym", "exonym"}
+            name, name_kinds={"alias", "endonym", "exonym"}
         ):
-            if eid not in merged:  # canonical wins collision
-                merged[eid] = (0.95, "name.alias")
+            merged.setdefault(eid, (0.95, "name.alias", name))
 
-        eligible = ctx.retain_eligible(merged)
-        if not eligible:
-            emit_candidate_evidence(ctx.trace, self.name, (), query=text_norm)
-            return []
+    # Sort by (name_kind_priority, entity_id) for a deterministic budget cap.
+    # No type-specificity ordering, since custom packs have no entity hierarchy.
+    def _sort_key(eid: str) -> tuple[int, str]:
+        _score, field, _name = merged[eid]
+        return (0 if field == "name.canonical" else 1, eid)
 
-        # Sort by (name_kind_priority, entity_id) for a deterministic budget cap.
-        # No type-specificity ordering — custom packs have no entity hierarchy.
-        def _sort_key(eid: str) -> tuple[int, str]:
-            _score, field = merged[eid]
-            name_kind_rank = 0 if field == "name.canonical" else 1
-            return (name_kind_rank, eid)
+    ordered = sorted(ctx.retain_eligible(merged), key=_sort_key)
 
-        ordered = sorted(eligible, key=_sort_key)
-
-        evidence: list[CandidateEvidence] = []
-        for i, eid in enumerate(ctx.limit_exact(ordered)):
-            raw_score, matched_field = merged[eid]
-            evidence.append(
-                CandidateEvidence(
-                    entity_id=eid,
-                    source_name=self.name,
-                    raw_score=raw_score,
-                    rank=i + 1,
-                    matched_field=matched_field,
-                    matched_value=text_norm,
-                    match_tier=self.tier,
-                )
+    evidence: list[CandidateEvidence] = []
+    for rank, eid in enumerate(ctx.limit_exact(ordered), start=1):
+        raw_score, matched_field, name = merged[eid]
+        distance = OSA.distance(ctx.text_norm, name)
+        evidence.append(
+            CandidateEvidence(
+                entity_id=eid,
+                source_name=source_name,
+                raw_score=raw_score,
+                rank=rank,
+                matched_field=matched_field,
+                matched_value=name,
+                signals={SPELLING_EDITS_SIGNAL: float(distance)} if distance else {},
+                match_tier=MatchTier.EXACT_NAME,
             )
-
-        emit_candidate_evidence(
-            ctx.trace,
-            self.name,
-            evidence,
-            query=text_norm,
         )
 
-        return evidence
+    emit_candidate_evidence(ctx.trace, source_name, evidence, query=ctx.text_norm)
+    return evidence

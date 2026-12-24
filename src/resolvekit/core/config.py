@@ -9,13 +9,23 @@ from typing import Literal
 
 
 class _Unset:
-    """Sentinel type distinguishing "parameter not passed" from a valid value."""
+    """The one value that stands for an argument the caller did not pass.
+
+    Identity checks (``x is UNSET``) distinguish "omitted" from explicit None.
+    """
+
+    _instance: _Unset | None = None
+
+    def __new__(cls) -> _Unset:
+        if cls._instance is None:
+            cls._instance = super().__new__(cls)
+        return cls._instance
 
     def __repr__(self) -> str:
-        return "<unset>"
+        return "UNSET"
 
 
-_UNSET = _Unset()
+UNSET: _Unset = _Unset()
 
 
 @dataclass
@@ -31,10 +41,10 @@ _config = _Config()
 
 def configure(
     *,
-    auto_download: bool | None | _Unset = _UNSET,
-    cache_dir: str | Path | None | _Unset = _UNSET,
-    default_to: str | list[str] | None | _Unset = _UNSET,
-    on_missing: Literal["raise", "null", "auto"] | object = _UNSET,
+    auto_download: bool | None | _Unset = UNSET,
+    cache_dir: str | Path | None | _Unset = UNSET,
+    default_to: str | list[str] | None | _Unset = UNSET,
+    on_missing: Literal["raise", "null", "auto"] | object = UNSET,
 ) -> None:
     """Configure resolvekit runtime behavior.
 
@@ -59,12 +69,12 @@ def configure(
             Omitting this argument leaves any previously configured policy
             unchanged.
     """
-    if auto_download is not _UNSET:
+    if auto_download is not UNSET:
         # None resets to the dataclass default (disabled).
         _config.auto_download = (
             bool(auto_download) if auto_download is not None else False
         )
-    if cache_dir is not _UNSET:
+    if cache_dir is not UNSET:
         # None resets to platform default (removes any custom path).
         _config.cache_dir = (
             Path(cache_dir) if cache_dir is not None else None  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
@@ -73,7 +83,7 @@ def configure(
         _config.default_to = (
             tuple(default_to) if isinstance(default_to, list) else default_to
         )
-    if on_missing is not _UNSET:
+    if on_missing is not UNSET:
         _config.on_missing = on_missing  # type: ignore[assignment]  # ty: ignore[invalid-assignment]
 
 

@@ -12,6 +12,10 @@
    A NO_MATCH result becomes a NIL ``_LinkedSpan`` when ``include_nil`` is True
    and a ``DroppedSpan`` otherwise. Failed lookups and continents are dropped.
 
+A name typed without its accents carries the stored names it stands for. The pack
+links their owners under the caller's scope, whatever else the text as typed would
+match. The engine reports the link as a spelling correction.
+
 Contexts are interned within one call. The resolver cache keys by value.
 """
 
@@ -19,6 +23,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
+from resolvekit.core.engine.name_lookup import has_user_alias_hit
 from resolvekit.core.parse.automaton import _SHORT_ALPHA_MAX_LEN
 from resolvekit.core.registry.parsing import parse_policy_for
 
@@ -177,6 +182,7 @@ def gate_span(
         entity_types=entity_types,
         ctx_cache=ctx_cache,
         pack_id=hit.pack_id,
+        detected_names=hit.stored_names,
     )
 
     policy = policy if policy is not None else parse_policy_for(backend, hit.pack_id)
@@ -189,6 +195,7 @@ def finish_span(
     hit: _RawHit,
     result: ResolutionResult,
     *,
+    backend: ParseBackend,
     confidence_threshold: float | None,
     include_nil: bool,
     failures: list[tuple[str, tuple[ReasonCode, ...]]] | None = None,
@@ -198,6 +205,7 @@ def finish_span(
     Args:
         hit: The detected mention.
         result: Its match.
+        backend: The resolver, as a ``ParseBackend``.
         confidence_threshold: Minimum calibrated score for RESOLVED.  ``None``
             uses the pack's built-in threshold (the resolver applies it).
         include_nil: When False, below-threshold spans return ``DroppedSpan``
@@ -290,6 +298,11 @@ def finish_span(
         confidence=result.confidence,
         entity_id=result.entity_id,
         entity_type=entity_type,
+        yields_to_place=result._named_after is not None
+        and not any(
+            has_user_alias_hit(candidate, backend.store_for(hit.pack_id))
+            for candidate in result.candidates
+        ),
     )
 
 
@@ -391,16 +404,22 @@ def _intern_context(
     entity_types: frozenset[str],
     ctx_cache: dict,
     pack_id: str | None = None,
+    detected_names: tuple[str, ...] = (),
 ) -> ResolutionContext:
     """Reuse the validated scope of repeated mentions within one call."""
     from resolvekit.core.model.query import ResolutionContext, _SpanContext
 
-    key = (pack_id, entity_types, base_context._cache_key() if base_context else None)
+    key = (
+        pack_id,
+        detected_names,
+        entity_types,
+        base_context._cache_key() if base_context else None,
+    )
     if key not in ctx_cache:
         values = base_context.model_dump() if base_context else {}
         values["entity_types"] = entity_types
         ctx_cache[key] = (
-            _SpanContext(detected_pack=pack_id, **values)
+            _SpanContext(detected_pack=pack_id, detected_names=detected_names, **values)
             if pack_id is not None
             else ResolutionContext(**values)
         )

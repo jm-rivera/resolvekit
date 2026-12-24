@@ -56,7 +56,7 @@ Each item yielded from a `ParseResult` is a `ParsedEntity`:
 | `confidence` | Confidence score (0–1). |
 | `resolution` | Full `ResolutionResult`; call `.resolution.explain()` to inspect scoring. |
 | `output` | The `to=` pivot value — `None` unless you passed `to=`. |
-| `is_spelling_correction` | `True` for a misspelt name found with [`correct_spelling=True`](#find-misspelt-country-names). |
+| `is_spelling_correction` | `True` for a name typed [without its accents](#names-typed-without-accents), or a misspelt name found with [`correct_spelling=True`](#find-misspelt-country-names). |
 
 `row_idx` is also present when the entity comes from `parse_bulk()`, tagging which input row it belongs to.
 
@@ -113,7 +113,7 @@ result.dropped_spans
 # [('and', 'code_case_mismatch'), ('in', 'deny_list')]
 ```
 
-The `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold` (matched but confidence under the abstain floor), `deny_list` (a common word, or an [organization name typed as the ordinary word](#organization-names-that-are-ordinary-words)), `code_case_mismatch` (code-channel candidate rejected for wrong case), `continent_excluded` (a continent or a union such as the European Union), `lookup_failed` (a timeout or store error ended the lookup, or came before it), `matcher_failed` (your own function failed), or `spelling_unconfirmed` (with `correct_spelling=True`, `resolve()` did not lead to the corrected country).
+The `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold` (matched but confidence under the abstain floor), `deny_list` (a common word, or an [organization name typed as the ordinary word](#organization-names-that-are-ordinary-words)), `code_case_mismatch` (code-channel candidate rejected for wrong case), `continent_excluded` (a continent or a union such as the European Union), `lookup_failed` (a timeout or store error ended the lookup, or came before it), `matcher_failed` (your own function failed), or `spelling_unconfirmed` (a correction did not lead to the entity it was found for).
 
 ## Organization names that are ordinary words
 
@@ -158,14 +158,33 @@ import resolvekit as rk
 
 df = rk.parse_bulk(values=["Visited Kenya and Peru", "Meeting in Japan"]).to_dataframe()
 list(df.columns)
-# ['row_idx', 'surface', 'entity_id', 'entity_type', 'pack_id', 'status', 'confidence', 'start', 'end', 'to']
+# ['row_idx', 'surface', 'entity_id', 'entity_type', 'pack_id', 'status', 'confidence', 'start', 'end', 'to', 'is_spelling_correction']
 ```
 
 `row_idx` is the zero-based index into `values`, so you can join the entity DataFrame back onto the original table.
 
+## Names typed without accents
+
+`parse()` also finds a name whose accents are missing from the text, and marks it with `is_spelling_correction`:
+
+```python
+import resolvekit as rk
+
+for e in rk.parse("trade between Türkiye and Turkiye"):
+    print(e.surface, e.entity_id, e.is_spelling_correction)
+# Türkiye country/TUR False
+# Turkiye country/TUR True
+```
+
+This covers names of four or more letters in every loaded pack, including letters such as "ø", "ł" and "đ". Umlauts lose their dots, so "Zurich" is found and "Zuerich" is not. When the text also equals a stored name, that name wins. A stored name that overlaps the unaccented one wins too, unless the stored name is only a part of it.
+
+An unaccented name links to the entities that carry the accented one, within your `context`. When several do, the mention is ambiguous. With `entity_types`, an unaccented name of another type hides nothing: if "Viêt Table" is a province, "Viet Table" still gives a country called "Table". Without `FuzzyMatching()`, an unaccented name is found only through full-text search.
+
+Ordinary words that equal an unaccented name are left alone, such as "suede" (Suède, French for Sweden) and, with city packs loaded, "place" (Placé) and "very" (Véry). resolvekit ships a list of these, built from the same sources as the one for [misspelt country names](#find-misspelt-country-names). The list also holds a few spellings of real names: "franca" and "servia" are ordinary words in other languages, so França and Sérvia need their accents. The list covers single words that Tatoeba's sentences use, so a rare word, a surname or two words side by side can still link, above all with city packs loaded. Filter on `is_spelling_correction` to leave these matches out.
+
 ## Find misspelt country names
 
-`parse()` finds names as they are stored, so it skips "bangladseh". Pass `correct_spelling=True` to `parse()` or `parse_bulk()` to find misspelt country names too:
+`parse()` skips other misspellings, such as "bangladseh". Pass `correct_spelling=True` to `parse()` or `parse_bulk()` to find misspelt country names too:
 
 ```python
 import resolvekit as rk
@@ -177,7 +196,7 @@ for e in result:
 # Kenya country/KEN False
 ```
 
-`surface`, `start` and `end` describe the text as written. `to_dataframe()` gains an `is_spelling_correction` column, so you can review corrections apart from exact matches.
+`surface`, `start` and `end` describe the text as written. The `is_spelling_correction` column of `to_dataframe()` lets you review corrections apart from exact matches.
 
 A word or phrase is corrected under these rules:
 

@@ -10,12 +10,12 @@ from typing import Literal
 from pydantic import ConfigDict, StrictInt, with_config
 
 from resolvekit.capabilities._declarations import preferred_types
-from resolvekit.core.api.output_spec import UNSET, _Unset
 from resolvekit.core.api.query.match_policy import (
     MinTier,
     TypePreference,
     match_policy_options,
 )
+from resolvekit.core.config import UNSET, _Unset
 from resolvekit.core.model import ResolutionContext
 from resolvekit.core.model.entity_attributes import validate_pivot_target
 from resolvekit.evals._inputs.values import Scalar, capture, evidence_id, restore

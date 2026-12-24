@@ -16,7 +16,7 @@ def test_sqlite_tuning_default_values() -> None:
     """SQLiteTuning() must expose the expected default field values."""
     t = SQLiteTuning()
     assert t.pool_size == 2
-    assert t.cache_size_mb == 64
+    assert t.cache_size_mb == 8
     assert t.mmap_size_mb == 128
 
 

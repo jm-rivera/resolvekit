@@ -6,6 +6,8 @@ Integration tests marked @pytest.mark.integration require the bundled geo pack.
 
 from __future__ import annotations
 
+import sqlite3
+from collections.abc import Iterator
 from datetime import date
 from typing import cast
 
@@ -13,11 +15,13 @@ import pytest
 
 import resolvekit
 from resolvekit.core.api import Resolver
-from resolvekit.core.engine import PipelineRunner
+from resolvekit.core.engine import HybridRouter, MultiPackRunner, PipelineRunner
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
 from resolvekit.core.errors import (
     AmbiguousResolutionError,
     EntityNotFoundError,
+    GroupNotFoundError,
+    ResolutionError,
     UnknownCodeSystemError,
     UnknownOutputError,
 )
@@ -27,6 +31,8 @@ from resolvekit.core.model import (
     RelationRecord,
 )
 from resolvekit.core.model.entity import CodeRecord, NameRecord
+from resolvekit.packs.geo import GeoPack
+from resolvekit.packs.org import OrgPack
 from tests.conftest import MockEntityStore
 
 _DEFAULT_POLICY = ThresholdDecisionPolicy(
@@ -93,7 +99,7 @@ def test_reference_and_date_error_order(monkeypatch: pytest.MonkeyPatch) -> None
     def get_entity(entity_id: str) -> None:
         reads.append(entity_id)
 
-    monkeypatch.setattr(resolver._runner, "get_entity", get_entity)
+    monkeypatch.setattr(resolver.store_for_domain("geo"), "get_entity", get_entity)
 
     with pytest.raises(EntityNotFoundError, match="no entity found for id"):
         resolver.related("missing/id", as_of="invalid")
@@ -155,7 +161,6 @@ def test_reference_entry_points_use_subclass_overrides() -> None:
     ],
 )
 def test_exact_alias_ambiguity_and_container_preference(
-    monkeypatch: pytest.MonkeyPatch,
     hierarchy_types: frozenset[str],
     selected: str | None,
 ) -> None:
@@ -164,71 +169,47 @@ def test_exact_alias_ambiguity_and_container_preference(
 
     country = _country("country/parent", "Country")
     region = _region("region/parent", "Region")
-    records = {country.entity_id: country, region.entity_id: region}
-    resolver = _make_resolver({}, resolver_type=CustomResolver)
-    matches = [
-        ("other", country.entity_id),
-        ("geo", country.entity_id),
-        ("geo", region.entity_id),
-    ]
-    reads: list[str] = []
-
-    def lookup_name_exact(*, value: str) -> list[tuple[str, str]]:
-        assert value == "alias"
-        return matches
-
-    def get_entity(entity_id: str) -> EntityRecord | None:
-        reads.append(entity_id)
-        return records.get(entity_id)
-
-    monkeypatch.setattr(resolver._runner, "lookup_name_exact", lookup_name_exact)
-    monkeypatch.setattr(resolver._runner, "get_entity", get_entity)
+    children = {
+        parent.entity_id: _country(
+            f"{parent.entity_id}/child",
+            "Child",
+            relations=[
+                RelationRecord(relation_type="contained_in", target_id=parent.entity_id)
+            ],
+        )
+        for parent in (country, region)
+    }
+    owners = [country.entity_id, region.entity_id]
+    names = {"alias": owners, "gone": ["country/gone"]}
+    resolver = _make_resolver(
+        {record.entity_id: record for record in (country, region, *children.values())},
+        names=names,
+        resolver_type=CustomResolver,
+    )
 
     for lookup in (resolver.related, resolver.diagnostics.unresolved_relations):
         with pytest.raises(AmbiguousResolutionError) as exc_info:
             lookup("ALIAS")
-        assert [(c.entity_id, c.confidence) for c in exc_info.value.candidates] == [
-            (country.entity_id, None),
-            (region.entity_id, None),
-        ]
-        assert (
-            exc_info.value.hint
-            == "matched entities: ['country/parent', 'region/parent']"
-        )
-        assert not reads
+        assert [
+            (c.pack_id, c.entity_id, c.confidence) for c in exc_info.value.candidates
+        ] == [("geo", entity_id, None) for entity_id in owners]
+        assert exc_info.value.hint is not None
+        assert all(entity_id in exc_info.value.hint for entity_id in owners)
 
     if selected is None:
         with pytest.raises(AmbiguousResolutionError):
             resolver.within("ALIAS")
-        assert reads == list(records)
     else:
-        assert resolver.within("ALIAS") == []
-        assert reads == [*records, selected]
+        assert resolver.within("ALIAS") == [children[selected]]
 
-        def get_disappearing_entity(entity_id: str) -> EntityRecord | None:
-            record = get_entity(entity_id)
-            if entity_id == selected and record is not None:
-                del records[entity_id]
-            return record
-
-        monkeypatch.setattr(resolver._runner, "get_entity", get_disappearing_entity)
-        with pytest.raises(
-            EntityNotFoundError, match="no entity found for name 'ALIAS'"
-        ) as missing:
-            resolver.within("ALIAS")
-        assert missing.value.hint is None
-        monkeypatch.setattr(resolver._runner, "get_entity", get_entity)
-        records.update({country.entity_id: country, region.entity_id: region})
-
-    matches.pop()
-    for lookup in (
-        resolver.related,
-        resolver.diagnostics.unresolved_relations,
-        resolver.within,
-    ):
-        reads.clear()
+    names["alias"] = [country.entity_id]
+    for lookup in (resolver.related, resolver.diagnostics.unresolved_relations):
         assert lookup("ALIAS") == []
-        assert reads == [country.entity_id]
+    assert resolver.within("ALIAS") == [children[country.entity_id]]
+
+    for lookup in (resolver.related, resolver.within):
+        with pytest.raises(EntityNotFoundError):
+            lookup("GONE")
 
 
 def test_relation_pivot_validation_preserves_discovery_order(
@@ -810,3 +791,325 @@ def test_relation_record_not_in_public_all() -> None:
         "RelationRecord must not appear in resolvekit.__all__ — "
         "it is an internal type not part of the stable public API"
     )
+
+
+# ---------------------------------------------------------------------------
+# Accepted references: entity IDs and stored names
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def bundled() -> Iterator[Resolver]:
+    with Resolver.auto() as resolver:
+        yield resolver
+
+
+@pytest.mark.integration
+def test_every_id_without_a_slash_is_accepted(bundled: Resolver) -> None:
+    ids = {
+        entity_id
+        for domain in bundled.domains
+        for _, entity_id in bundled.store_for_domain(domain).iter_names()
+        if "/" not in entity_id
+    }
+    assert {"AfricanDevelopmentBank", "EuropeanUnion"} <= ids
+
+    for entity_id in ids:
+        bundled.related(entity_id, relation="none")
+        bundled.within(entity_id, recursive=False)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("name", "entity_id"),
+    [
+        ("Weißrussland", "country/BLR"),
+        ("  Weißrussland ", "country/BLR"),
+        ("🇩🇰", "wikidataId/Q756617"),
+    ],
+)
+def test_stored_names_are_accepted(
+    bundled: Resolver, name: str, entity_id: str
+) -> None:
+    assert bundled.related(name) == bundled.related(entity_id)
+    assert bundled.within(name) == bundled.within(entity_id)
+
+
+@pytest.mark.parametrize("name", ["", "   ", "...", "🇿🇿"])
+def test_unfindable_name_raises_not_found(bundled: Resolver, name: str) -> None:
+    for lookup in (bundled.related, bundled.within):
+        with pytest.raises(EntityNotFoundError):
+            lookup(name)
+
+
+@pytest.mark.parametrize("name", ["AT&T Inc.", "R/GA"])
+def test_name_is_found_by_the_pack_key(name: str) -> None:
+    with Resolver.from_records(
+        [{"id": "1", "name": name}], name="name", id="id", domain="org"
+    ) as resolver:
+        assert resolver.related(name) == []
+        assert resolver.within(name) == []
+
+
+def test_entity_id_wins_over_a_name_with_the_same_text() -> None:
+    by_id = _region("Union", "By ID")
+    by_name = _region("region/other", "Union")
+    child = _country(
+        "country/NEW",
+        "Child",
+        relations=[RelationRecord(relation_type="contained_in", target_id="Union")],
+    )
+    resolver = _make_resolver(
+        {r.entity_id: r for r in (by_id, by_name, child)},
+        names={"union": [by_name.entity_id]},
+    )
+
+    assert resolver.within("Union") == [child]
+    assert resolver.within("union") == []
+
+
+@pytest.mark.integration
+def test_every_exact_owner_of_a_name_is_ambiguous() -> None:
+    """The two records store this name under different keys."""
+    name = "Joint United Nations Programme on HIV/AIDS"
+    with Resolver.from_modules(
+        module_ids=["org.channels", "org.providers"]
+    ) as resolver:
+        for lookup in (
+            resolver.related,
+            resolver.within,
+            resolver.diagnostics.unresolved_relations,
+        ):
+            with pytest.raises(AmbiguousResolutionError) as exc_info:
+                lookup(name)
+            owners = {c.entity_id for c in exc_info.value.candidates}
+            assert {"UNAIDS", "org/oecd:provider:971"} <= owners
+
+
+# ---------------------------------------------------------------------------
+# Several packs: one ID in two packs, and a store that fails
+# ---------------------------------------------------------------------------
+
+
+class _Store(MockEntityStore):
+    """A store that indexes names as the packs do and can start to fail."""
+
+    broken = False
+    listing_broken = False
+
+    def __init__(self, *records: EntityRecord) -> None:
+        names: dict[str, list[str]] = {}
+        for record in records:
+            for key in {
+                record.canonical_name.casefold(),
+                record.canonical_name.casefold().replace("&", "and"),
+            }:
+                names.setdefault(key, []).append(record.entity_id)
+        super().__init__(entities={r.entity_id: r for r in records}, names=names)
+
+    def _check(self) -> None:
+        if self.broken:
+            raise sqlite3.OperationalError("disk I/O error")
+
+    def get_entity(self, entity_id: str) -> EntityRecord | None:
+        self._check()
+        return super().get_entity(entity_id)
+
+    def lookup_name_exact(
+        self, value_norm: str, name_kinds: set[str] | None = None
+    ) -> list[str]:
+        self._check()
+        return super().lookup_name_exact(value_norm, name_kinds)
+
+    def list_entities_by_type(self, entity_type: str) -> list[EntityRecord]:
+        if self.listing_broken:
+            raise sqlite3.OperationalError("disk I/O error")
+        return [e for e in self._entities.values() if e.entity_type == entity_type]
+
+    def get_relations_as_of(
+        self, entity_id: str, relation_type: str, as_of: date
+    ) -> list[str]:
+        record = self.get_entity(entity_id)
+        relations = record.relations if record is not None else []
+        return [r.target_id for r in relations if r.relation_type == relation_type]
+
+
+def _record(
+    entity_id: str, name: str, *targets: str, entity_type: str = "geo.region"
+) -> EntityRecord:
+    return EntityRecord(
+        entity_id=entity_id,
+        entity_type=entity_type,
+        canonical_name=name,
+        canonical_name_norm=name.casefold(),
+        relations=[
+            RelationRecord(relation_type=relation, target_id=target)
+            for target in targets
+            for relation in ("contained_in", "member_of")
+        ],
+    )
+
+
+def _two_packs(geo: _Store, org: _Store) -> Resolver:
+    return Resolver(
+        runner=MultiPackRunner(
+            router=HybridRouter(packs=["geo", "org"]),
+            packs={"geo": GeoPack(), "org": OrgPack()},
+            stores={"geo": geo, "org": org},
+        ),
+        warm=False,
+    )
+
+
+@pytest.fixture
+def shared_id() -> Resolver:
+    """Both packs hold ``shared/one``, and each has its own links to and from it."""
+    return _two_packs(
+        _Store(
+            _record("shared/one", "Rockies", "shared/two"),
+            _record("shared/two", "Geo target"),
+            _record("geo/child", "Geo child", "shared/one"),
+        ),
+        _Store(
+            _record("shared/one", "North & South", "shared/two", entity_type="org.igo"),
+            _record("shared/two", "Org target", entity_type="org.igo"),
+            _record("org/child", "Org child", "shared/one", entity_type="org.igo"),
+        ),
+    )
+
+
+def _records(result: list[EntityRecord] | list[str | None]) -> list[EntityRecord]:
+    return cast(list[EntityRecord], result)
+
+
+def test_name_keeps_its_pack(shared_id: Resolver) -> None:
+    for name, target, child, other_child in (
+        ("Rockies", "Geo target", "geo/child", "org/child"),
+        ("North & South", "Org target", "org/child", "geo/child"),
+    ):
+        assert shared_id.related(name, to="name") == [target]
+        assert [e.entity_id for e in _records(shared_id.within(name))] == [child]
+        assert shared_id.members_of(name) == [child]
+        assert shared_id.is_member(child, name)
+        assert not shared_id.is_member(other_child, name)
+        assert shared_id.is_member(name, "Geo target") == (name == "Rockies")
+
+
+def test_record_keeps_its_pack(shared_id: Resolver) -> None:
+    for domain, target, child in (
+        ("geo", "Geo target", "geo/child"),
+        ("org", "Org target", "org/child"),
+    ):
+        record = shared_id.entity("shared/one", domain=domain)
+        assert record is not None
+        assert shared_id.related(record, to="name") == [target]
+        assert [e.entity_id for e in _records(shared_id.within(record))] == [child]
+
+
+def test_id_in_two_packs_is_ambiguous(shared_id: Resolver) -> None:
+    for lookup in (
+        shared_id.entity,
+        shared_id.related,
+        shared_id.within,
+        shared_id.diagnostics.unresolved_relations,
+        shared_id.members_of,
+        lambda text: shared_id.is_member("geo/child", text),
+        lambda text: shared_id.is_member(text, "geo/child"),
+    ):
+        with pytest.raises(AmbiguousResolutionError) as exc_info:
+            lookup("shared/one")
+        assert [(c.pack_id, c.entity_id) for c in exc_info.value.candidates] == [
+            ("geo", "shared/one"),
+            ("org", "shared/one"),
+        ]
+
+
+def test_name_shared_by_one_id_in_two_packs_is_ambiguous() -> None:
+    resolver = _two_packs(
+        _Store(_record("shared/one", "Union")),
+        _Store(_record("shared/one", "Union", entity_type="org.igo")),
+    )
+    for lookup in (resolver.related, resolver.within):
+        with pytest.raises(AmbiguousResolutionError):
+            lookup("Union")
+
+
+def test_container_id_in_two_packs_prefers_the_geographic_node() -> None:
+    child = _record("geo/child", "Child", "shared/one")
+    resolver = _two_packs(
+        _Store(_record("shared/one", "Asia", entity_type="geo.continent"), child),
+        _Store(_record("shared/one", "Registry", entity_type="org.igo")),
+    )
+    assert resolver.within("shared/one") == [child]
+    with pytest.raises(AmbiguousResolutionError):
+        resolver.related("shared/one")
+
+
+def test_country_filter_reads_the_links_of_every_pack() -> None:
+    """Only the second pack links the country to an area of its own."""
+
+    resolver = _two_packs(
+        _Store(_record("country/FRA", "France", entity_type="geo.country")),
+        _Store(
+            _record("my/outer", "Outer"),
+            _record("my/inner", "Inner", "my/outer"),
+            _record("country/FRA", "France", "my/inner", entity_type="geo.country"),
+        ),
+    )
+
+    def ids(**options: str) -> list[str]:
+        return [e.entity_id for e in _records(resolver.within("my/outer", **options))]
+
+    assert ids() == ["country/FRA", "my/inner"]
+    assert ids(entity_type="geo.country") == ["country/FRA"]
+
+
+def test_country_filter_survives_an_unrelated_failing_store() -> None:
+    other = _Store(_record("org/one", "One", entity_type="org.igo"))
+    resolver = _two_packs(
+        _Store(
+            _record("region", "Region"),
+            _record("country/FRA", "France", "region", entity_type="geo.country"),
+        ),
+        other,
+    )
+    region = resolver.entity("region")
+    assert region is not None
+    other.listing_broken = True
+    found = resolver.within(region, entity_type="geo.country")
+    assert [e.entity_id for e in _records(found)] == ["country/FRA"]
+
+
+@pytest.mark.parametrize("broken", ["geo", "org"])
+def test_failing_store(broken: str) -> None:
+    """A failing store matters only when it may hold what was asked for."""
+    stores = {
+        pack: _Store(
+            _record(f"{pack}/group", f"{pack} union"),
+            _record(f"{pack}/member", f"{pack} member", f"{pack}/group"),
+        )
+        for pack in ("geo", "org")
+    }
+    resolver = _two_packs(stores["geo"], stores["org"])
+    stores[broken].broken = True
+    healthy = "org" if broken == "geo" else "geo"
+
+    group = stores[healthy].get_entity(f"{healthy}/group")
+    for text in (f"{healthy}/group", f"{healthy} union"):
+        assert resolver.members_of(text, as_of="2020-01-01") == [f"{healthy}/member"]
+        assert resolver.is_member(f"{healthy} member", text)
+    assert resolver.entity(f"{healthy}/group") == group
+    assert resolver.related(f"{healthy}/member") == [group]
+
+    for text in (f"{broken}/group", f"{broken} union"):
+        with pytest.raises(ResolutionError) as exc_info:
+            resolver.members_of(text)
+        assert not isinstance(exc_info.value, GroupNotFoundError)
+        for lookup in (resolver.related, resolver.within):
+            with pytest.raises(sqlite3.OperationalError):
+                lookup(text)
+    with pytest.raises(sqlite3.OperationalError):
+        resolver.entity(f"{broken}/group")
+    # A name may have another exact owner in the failing store.
+    with pytest.raises(sqlite3.OperationalError):
+        resolver.related(f"{healthy} member")

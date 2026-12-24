@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from resolvekit.core.model import ResolutionContext, ResolutionStatus
 
 if TYPE_CHECKING:
-    from resolvekit.core.model import ResolutionResult
+    from resolvekit.core.model import CandidateSummary, ResolutionResult
 
 
 _DEFAULT_KEY = ResolutionContext()._cache_key()
@@ -52,17 +52,35 @@ class CacheInfo(NamedTuple):
     currsize: int
 
 
+def _detach_candidates(
+    candidates: tuple[CandidateSummary, ...],
+) -> tuple[CandidateSummary, ...]:
+    return tuple(
+        candidate.model_copy(update={"key_features": candidate.key_features.copy()})
+        for candidate in candidates
+    )
+
+
 def _detach_mutables(result: ResolutionResult) -> ResolutionResult:
-    """Detach caller-owned candidate features and optional trace data."""
+    """Copy everything mutable that a caller can reach from *result*.
+
+    The caller's ``min_tier`` and ``prefer_types`` can promote a candidate that
+    is not listed, or replace the result with the one from before a place yielded.
+    """
     updates = {}
     if result.candidates:
-        updates["candidates"] = tuple(
-            candidate.model_copy(update={"key_features": candidate.key_features.copy()})
-            for candidate in result.candidates
-        )
+        updates["candidates"] = _detach_candidates(result.candidates)
     if result.trace is not None:
         updates["trace"] = result.trace.model_copy(deep=True)
-    return result.model_copy(update=updates)
+    detached = result.model_copy(update=updates)
+    # Read as one mapping, because Pydantic looks up each private attribute slowly
+    # and this runs on every cached call.
+    private = result.__pydantic_private__ or {}
+    if unlisted := private.get("_unlisted_exact"):
+        detached._unlisted_exact = _detach_candidates(unlisted)
+    if place := private.get("_before_yield"):
+        detached._before_yield = _detach_mutables(place)
+    return detached
 
 
 class _QueryCache:
@@ -144,7 +162,7 @@ class _QueryCache:
                         if len(self._entries) > self._maxsize:
                             self._entries.popitem(last=False)
 
-        if id_only and result.is_resolved:
+        if id_only and result.is_resolved and result._before_yield is None:
             # Even internal projections get their own shell. A successful ID
             # never needs mutable feature maps, trace data or candidate details.
             return result.model_copy(update={"candidates": (), "trace": None})

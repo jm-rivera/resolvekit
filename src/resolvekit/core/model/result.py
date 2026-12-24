@@ -211,7 +211,8 @@ class CandidateSummary(BaseModel):
         parent_country: ISO alpha-2 code of the country the entity belongs to.
             Only populated for AMBIGUOUS results and ``diagnostics.search`` hits.
         is_spelling_correction: True when the entity was found only after
-            correcting the query's spelling. ``match_tier`` is then ``fuzzy``.
+            correcting the query's spelling or adding its missing accents.
+            ``match_tier`` is then ``fuzzy``.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -322,6 +323,14 @@ class ResolutionResult(BaseModel):
 
     # What the custom matchers answered, so that explain() does not ask again.
     _matcher_answers: RowAnswers | None = PrivateAttr(default=None)
+
+    # True when the query is in capitals and this pack read it as the name of a
+    # place. The match yields when another pack has the text as a name or acronym.
+    _place_in_capitals: bool = PrivateAttr(default=False)
+
+    # The merged answer had that place not yielded, for a caller whose rules do
+    # not accept the match it yielded to.
+    _before_yield: ResolutionResult | None = PrivateAttr(default=None)
 
     # Call-owned provenance, attached after decision caching.
     _resolve_domain: tuple[str, ...] | None = PrivateAttr(default=None)

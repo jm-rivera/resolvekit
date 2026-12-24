@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import difflib
+import os
 import warnings
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 from resolvekit.capabilities._declarations import preferred_types
-from resolvekit.core.api.output_spec import _Unset
+from resolvekit.core.config import _Unset
 from resolvekit.core.engine.tier_utils import (
     EXACT_TIERS,
     MAX_RESULT_CANDIDATES,
@@ -35,7 +37,8 @@ type _GetEntity = Callable[[str | None, str], EntityRecord | None]
 # Omitted follows the resolver's PreferTypes, and None leaves ties unbroken.
 type TypePreference = str | Collection[str] | None | _Unset
 
-_PACKAGE = str(Path(__file__).parents[3])
+
+_PACKAGE_DIR = str(Path(__file__).parents[3]) + os.sep
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,6 +64,25 @@ class MatchPolicy:
             get_entity: Reads a record by pack and entity ID, for candidates that
                 do not carry their type.
         """
+        decided = self._decide(result, get_entity)
+        if result._before_yield is None:
+            return decided
+        # A place in capitals yielded to a match in another domain. It does so
+        # only for a match these rules accept.
+        place = result._before_yield.model_copy(
+            update={"query_text": result.query_text}
+        )
+        place._pack_failures = result._pack_failures
+        other = self._decide(place, get_entity)
+        if not self._accepts(winning_match(result)) or self._prefers(
+            other, over=decided, get_entity=get_entity
+        ):
+            return other
+        return decided
+
+    def _decide(
+        self, result: ResolutionResult, get_entity: _GetEntity
+    ) -> ResolutionResult:
         if self.preferred and result.is_ambiguous:
             result = self._break_tie(result, get_entity)
         if self.weakest is not None and result.status is not ResolutionStatus.ERROR:
@@ -80,11 +102,7 @@ class MatchPolicy:
         if ReasonCode.MATCHER_CONFLICT in result.reasons:
             return result  # An entity type does not show which answer is right.
         exact = result._explicit_candidates or (
-            *(
-                c
-                for c in result.candidates
-                if c.match_tier in EXACT_TIERS and not c.is_spelling_correction
-            ),
+            *filter(_is_exact, result.candidates),
             *result._unlisted_exact,
         )
         winners = [
@@ -117,6 +135,31 @@ class MatchPolicy:
         resolved._explicit_candidates = ()
         resolved._unlisted_exact = ()
         return resolved
+
+    def _prefers(
+        self, other: ResolutionResult, *, over: ResolutionResult, get_entity: _GetEntity
+    ) -> bool:
+        """Whether a preferred type is a reason to answer *other* and not *over*."""
+
+        def preferred(
+            match: ResolutionResult | CandidateSummary, pack_id: str | None
+        ) -> bool:
+            if match.entity_id is None:
+                return False
+            entity = get_entity(pack_id, match.entity_id)
+            return entity is not None and self._is_preferred(
+                pack_id, entity.entity_type
+            )
+
+        if not self.preferred or preferred(over, over.pack_id):
+            return False
+        if other.is_resolved:
+            return preferred(other, other.pack_id)
+        return over.is_resolved and any(
+            preferred(c, c.pack_id or other.pack_id)
+            for c in other.candidates
+            if _is_exact(c)
+        )
 
     def _is_preferred(self, pack_id: str | None, entity_type: str | None) -> bool:
         return entity_type is not None and any(
@@ -187,6 +230,10 @@ class MatchPolicy:
         )
 
 
+def _is_exact(candidate: CandidateSummary) -> bool:
+    return candidate.match_tier in EXACT_TIERS and not candidate.is_spelling_correction
+
+
 def _described(candidate: CandidateSummary, get_entity: _GetEntity) -> CandidateSummary:
     """Fill in the name and type of a candidate that does not carry them."""
     if candidate.entity_type is not None:
@@ -236,13 +283,42 @@ def match_policy_options(
 
 
 def warn_unknown_types(
-    preferred: Collection[str], *, available: frozenset[str], name: str
+    kinds: Collection[str],
+    *,
+    available: frozenset[str],
+    argument: str,
+    allow_prefix: bool = True,
+    catalogue: Callable[[], Mapping[str, str]] = dict,
 ) -> None:
-    """Warn about preferred types that no loaded module has, since they do nothing."""
-    for kind in sorted(preferred):
-        if any(known == kind or known.startswith(f"{kind}.") for known in available):
+    """Warn about types that no loaded module has.
+
+    Args:
+        kinds: The entity types the caller passed.
+        available: The entity types of the loaded modules.
+        argument: The argument to name in the warning.
+        allow_prefix: Whether a type such as ``"org"`` covers its subtypes.
+        catalogue: Returns a module ID for each type in the catalogue. Called
+            only for an unknown type.
+    """
+    for kind in sorted(kinds):
+        if kind in available or (
+            allow_prefix and any(known.startswith(f"{kind}.") for known in available)
+        ):
             continue
-        message = f"{name}: no loaded module has the type {kind!r}"
-        if close := difflib.get_close_matches(kind, sorted(available), n=1):
-            message += f"; did you mean {close[0]!r}?"
-        warnings.warn(message, UserWarning, skip_file_prefixes=(_PACKAGE,))
+        message = f"{argument}: no loaded module has the type {kind!r}"
+        if module := catalogue().get(kind):
+            message += f"; it is in the module {module!r}"
+        elif close := _closest_type(kind, available):
+            message += f"; did you mean {close!r}?"
+        warn_caller(message)
+
+
+@lru_cache(maxsize=128)  # difflib costs more than a lookup, and calls repeat
+def _closest_type(kind: str, available: frozenset[str]) -> str | None:
+    """Return the available type spelled most like *kind*, or None."""
+    return next(iter(difflib.get_close_matches(kind, sorted(available), n=1)), None)
+
+
+def warn_caller(message: str) -> None:
+    """Issue a ``UserWarning`` at the first caller outside this package."""
+    warnings.warn(message, UserWarning, skip_file_prefixes=(_PACKAGE_DIR,))

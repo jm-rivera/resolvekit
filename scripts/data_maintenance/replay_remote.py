@@ -53,6 +53,7 @@ def replay(destination: Path, inputs: Path | None = None) -> None:
     with gzip.open(SNAPSHOT, "rt", encoding="utf-8") as file:
         plan = json.load(file)
     country_hash = verified_country_hash(DATA / "geo" / "countries" / "entities.sqlite")
+    unions = plan["base"]["geo.continental_unions"]
     for field in ("base", "modules"):
         plan[field] = {key: plan[field][key] for key in assets}
     with gzip.open(
@@ -108,10 +109,14 @@ def replay(destination: Path, inputs: Path | None = None) -> None:
                         db, [r for r in labels if "admin" + r["level"] == name]
                     )
                 rebuild_fts(target)
-        # Country and territory ancestors are bundled. The inventory needs them
-        # as owners. They are not exported to the remote cache.
-        plan["base"]["geo.countries"] = country_hash
-        shutil.copytree(DATA / "geo" / "countries", stage / "geo" / "countries")
+        # Country, territory and union ancestors are bundled. The inventory needs
+        # them as owners. They are not exported to the remote cache.
+        plan["base"] |= {
+            "geo.countries": country_hash,
+            "geo.continental_unions": unions,
+        }
+        for name in ("countries", "continental_unions"):
+            shutil.copytree(DATA / "geo" / name, stage / "geo" / name)
         subset = stage / "remote.json.gz"
         with gzip.open(subset, "wt", encoding="utf-8") as stream:
             json.dump(plan, stream)

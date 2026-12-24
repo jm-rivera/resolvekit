@@ -17,6 +17,7 @@ def link_span(
     return finish_span(
         hit,
         backend._resolve_one(hit.surface, context=context),
+        backend=backend,
         confidence_threshold=confidence_threshold,
         include_nil=include_nil,
     )

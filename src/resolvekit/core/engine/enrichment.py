@@ -10,6 +10,7 @@ import logging
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+from resolvekit.core.engine.name_lookup import without_replaced_names
 from resolvekit.core.engine.tier_utils import (
     DEFAULT_TOP_K_RESULTS,
     build_candidate_summary,
@@ -450,9 +451,10 @@ class ResultEnricher:
 
         Walks each source's spelling_suggestions(), looks up entity IDs for each
         corrected term, deduplicates by entity_id, and caps at 3 candidates.
-        Skips zero-edit suggestions (term == query_text) and terms with no
-        entity match.
+        Skips zero-edit suggestions (term == query_text), terms with no entity
+        match, and corrections that replace the name of another entity.
         """
+        store = self._require_store()
         seen: set[str] = set()
         candidates: list[CandidateSummary] = []
         for source in self._sources:
@@ -467,9 +469,14 @@ class ResultEnricher:
             for suggestion in suggestions:
                 if suggestion.term == query_text:
                     continue  # zero-edit suggestion — useless
-                entity_ids = self._require_store().lookup_name_exact(
+                entity_ids = without_replaced_names(
+                    query_text,
                     suggestion.term,
-                    name_kinds=getattr(source, "_name_kinds", None),
+                    store.lookup_name_exact(
+                        suggestion.term,
+                        name_kinds=getattr(source, "_name_kinds", None),
+                    ),
+                    store,
                 )
                 if retain_eligible is not None:
                     entity_ids = retain_eligible(entity_ids)

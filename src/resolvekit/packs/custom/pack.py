@@ -21,6 +21,7 @@ from resolvekit.packs.custom.scoring import CustomScorer
 from resolvekit.packs.custom.sources import (
     CustomExactCodeSource,
     CustomExactNameSource,
+    CustomFoldedNameSource,
     CustomFTSSource,
     CustomFuzzyRetrievalSource,
     CustomFuzzySource,
@@ -51,7 +52,9 @@ class GenericPack:
     1. CustomExactCodeSource        — catch-all ``lookup_code_any``; raw 1.0
     2. CustomExactNameSource        — canonical raw 1.0, alias raw 0.95
     3. CustomFTSSource              — BM25 ranked FTS
-    4. CustomFuzzyRetrievalSource   — generating brute-force RapidFuzz over the
+    4. CustomFoldedNameSource       — the owners of a name that ``parse()`` found
+                                      without its accents; idle elsewhere
+    5. CustomFuzzyRetrievalSource   — generating brute-force RapidFuzz over the
                                       store's materialized name list; emits
                                       FUZZY-tier evidence so typo'd queries that
                                       FTS cannot tokenize-match still produce
@@ -61,7 +64,7 @@ class GenericPack:
                                       Callers needing stricter precision can raise
                                       ``confidence_threshold`` above the 0.89 FUZZY
                                       cap to suppress fuzzy-tier results.
-    5. CustomFuzzySource            — reranks existing candidates with
+    6. CustomFuzzySource            — reranks existing candidates with
                                       ``fuzzy_edit_sim`` / ``fuzzy_token_sim``
                                       signals (rerank phase)
 
@@ -85,8 +88,12 @@ class GenericPack:
         def fuzzy() -> list[CandidateSource]:
             # Retrieval is off when the catalogue has too many names to compare.
             if plan is None or plan.fuzzy_retrieval:
-                return [CustomFuzzyRetrievalSource(), CustomFuzzySource()]
-            return [CustomFuzzySource()]
+                return [
+                    CustomFoldedNameSource(),
+                    CustomFuzzyRetrievalSource(),
+                    CustomFuzzySource(),
+                ]
+            return [CustomFoldedNameSource(), CustomFuzzySource()]
 
         self._sources = select_sources(
             [

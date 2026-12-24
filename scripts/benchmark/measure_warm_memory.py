@@ -130,7 +130,7 @@ def _run_scenario_child(scenario: Scenario) -> dict[str, object]:
     return {
         "scenario": scenario.name,
         "terms": term_count,
-        "from_pickle": _pickle_present(paths, scenario.large_tier),
+        "from_cache": _cache_present(paths, scenario.large_tier),
         "build_s": round(build_s, 2),
         "rss_before_mb": round(_mb(rss_before), 1),
         "rss_peak_mb": round(_mb(rss_peak), 1),
@@ -140,8 +140,8 @@ def _run_scenario_child(scenario: Scenario) -> dict[str, object]:
     }
 
 
-def _pickle_present(paths: list[str], large_tier: bool) -> bool:
-    """Whether a compiled pickle already exists for this build (load-path vs text-build)."""
+def _cache_present(paths: list[str], large_tier: bool) -> bool:
+    """Whether a compiled index already exists for this build (load-path vs text-build)."""
     if not large_tier:
         return False
     from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
@@ -154,8 +154,8 @@ def _pickle_present(paths: list[str], large_tier: bool) -> bool:
     )
     for extra in paths[1:]:
         probe.load_additional_dictionary(extra)
-    cache_path = probe._compiled_cache_path(probe._dictionary_inputs(paths))
-    return cache_path is not None and cache_path.is_file()
+    digest = probe._compiled_cache_key(probe._dictionary_inputs(paths))
+    return digest is not None and probe._cache_path(digest).is_file()
 
 
 def _spawn_scenario(
@@ -219,29 +219,29 @@ def main() -> None:
     rows.append(small)
 
     # Build LARGE twice in a shared cache dir: first run text-builds and writes
-    # the compiled pickle; second run loads from that pickle (the steady-state
+    # the compiled index; second run loads that index (the steady-state
     # production path after the first construction).
     shared = tempfile.mkdtemp(prefix="rk-mem-large-shared-")
     large_text = _spawn_scenario(large_s, cache_dir=shared)
     large_text["label"] = "large (text build)"
     rows.append(large_text)
-    large_pickle = _spawn_scenario(large_s, cache_dir=shared)
-    large_pickle["label"] = "large (pickle load)"
-    rows.append(large_pickle)
+    large_cached = _spawn_scenario(large_s, cache_dir=shared)
+    large_cached["label"] = "large (cache load)"
+    rows.append(large_cached)
 
     print()
     _print_table(rows)
     print()
     rss_text = _num(large_text, "rss_delta_mb") - _num(small, "rss_delta_mb")
-    rss_pickle = _num(large_pickle, "rss_delta_mb") - _num(small, "rss_delta_mb")
-    sustained = _num(large_pickle, "py_heap_current_mb") - _num(
+    rss_cached = _num(large_cached, "rss_delta_mb") - _num(small, "rss_delta_mb")
+    sustained = _num(large_cached, "py_heap_current_mb") - _num(
         small, "py_heap_current_mb"
     )
     print(
         "LARGE-tier eager warm cost vs SMALL baseline:\n"
         f"  cold text build  : +{rss_text:.0f} MB peak RSS  "
         f"(first ever construction, ~{_num(large_text, 'build_s'):.0f}s)\n"
-        f"  pickle load      : +{rss_pickle:.0f} MB peak RSS  "
+        f"  cache load       : +{rss_cached:.0f} MB peak RSS  "
         f"(every construction after the first)\n"
         f"  sustained heap   : +{sustained:.0f} MB resident after warm completes\n\n"
         "A workload that loads a city/admin datapack but only queries countries "

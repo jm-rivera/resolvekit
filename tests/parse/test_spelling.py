@@ -1,10 +1,15 @@
-"""parse(correct_spelling=True): misspelt country names in free text."""
+"""Names in free text that are misspelt or typed without their accents."""
 
 from __future__ import annotations
 
+import gc
 import json
+import shutil
+import sqlite3
 import time
+import weakref
 from collections.abc import Iterator
+from contextlib import closing
 from importlib import resources
 from pathlib import Path
 from types import SimpleNamespace
@@ -13,9 +18,10 @@ from typing import Any
 import pytest
 
 import resolvekit as rk
+from resolvekit.capabilities import ExactMatching
 from resolvekit.core.model.query import ResolutionContext
 from resolvekit.core.parse import engine, spelling
-from resolvekit.core.parse.result import ParsedEntity, ParseResult
+from resolvekit.core.parse.result import ParseResult
 from resolvekit.core.registry.parsing import parse_policy_for
 
 pytest.importorskip("ahocorasick_rs")
@@ -170,12 +176,16 @@ def test_context_and_threshold_apply_to_corrections(resolver: rk.Resolver) -> No
     assert [d.reason for d in strict.dropped_spans] == ["below_threshold"]
 
 
+@pytest.mark.parametrize(
+    ("text", "options"),
+    [("Bangladseh", {"correct_spelling": True}), ("Turkiye", {"include_nil": True})],
+)
 def test_unconfirmed_corrections_are_reported(
-    resolver: rk.Resolver, monkeypatch: pytest.MonkeyPatch
+    resolver: rk.Resolver, monkeypatch: pytest.MonkeyPatch, text: str, options: Any
 ) -> None:
     kenya = resolver.resolve("Kenya", as_result=True)
     monkeypatch.setattr(resolver, "_resolve_one", lambda *_, **__: kenya)
-    result = resolver.parse("Bangladseh", correct_spelling=True)
+    result = resolver.parse(text, **options)
     assert links(result) == []
     assert [d.reason for d in result.dropped_spans] == ["spelling_unconfirmed"]
 
@@ -191,21 +201,23 @@ def test_pivot_and_bulk_rows(resolver: rk.Resolver) -> None:
     ]
 
 
-def test_frame_marks_corrections_only_when_asked(resolver: rk.Resolver) -> None:
+def test_frame_always_marks_corrections(resolver: rk.Resolver) -> None:
     pytest.importorskip("pandas")
     column = "is_spelling_correction"
-    assert column not in resolver.parse("Kenya").to_dataframe().columns
+    frame = resolver.parse("Kenya, Turkiye").to_dataframe()
+    assert frame[column].tolist() == [False, True]
     frame = resolver.parse("Kenya, Germny", correct_spelling=True).to_dataframe()
     assert frame[column].tolist() == [False, True]
-    empty = resolver.parse("nothing", correct_spelling=True).to_dataframe()
-    assert empty.columns[-1] == column
+    assert resolver.parse("nothing").to_dataframe().columns[-1] == column
 
 
-def test_repr_is_the_same_with_and_without_the_option(resolver: rk.Resolver) -> None:
+def test_repr_shows_whether_the_surface_is_a_correction(resolver: rk.Resolver) -> None:
     [plain] = resolver.parse("Kenya")
     [asked] = resolver.parse("Kenya", correct_spelling=True)
+    [unaccented] = resolver.parse("Turkiye")
     assert repr(plain) == repr(asked)
-    assert ParsedEntity.__dataclass_fields__["is_spelling_correction"].default is False
+    assert "is_spelling_correction=False" in repr(plain)
+    assert "is_spelling_correction=True" in repr(unaccented)
 
 
 def test_module_level_functions_pass_the_option_on(resolver: rk.Resolver) -> None:
@@ -221,6 +233,15 @@ def test_index_is_shared_and_released_on_close() -> None:
         opened.parse("Tanznia", correct_spelling=True)
         assert len(spelling._INDEX_CACHE) == before + 1
     assert len(spelling._INDEX_CACHE) == before
+
+
+def test_a_resolver_dropped_without_close_frees_its_store() -> None:
+    opened = rk.Resolver.from_modules(module_ids=["geo.countries"], warm=False)
+    assert len(opened.parse("Kenya and Germny", correct_spelling=True)) == 2
+    store = weakref.ref(opened.store_for("geo"))
+    del opened
+    gc.collect()
+    assert store() is None
 
 
 def test_timeout_keeps_what_was_found(
@@ -310,12 +331,14 @@ def test_every_reviewed_text_is_shipped() -> None:
             root / "scripts/data_maintenance/snapshots/spelling_exclusions_review.json"
         ).read_text(encoding="utf-8")
     )
-    terms = json.loads(
+    shipped = json.loads(
         (root / "src/resolvekit/_data/parse/spelling_exclusions.json").read_text(
             encoding="utf-8"
         )
-    )["terms"]
-    assert set(review["other_meanings"]) <= set(terms)
+    )
+    assert set(review["other_meanings"]) <= set(shipped["terms"])
+    assert set(review["unaccented"]) <= set(shipped["unaccented"])
+    assert shipped["unaccented"] == sorted(set(shipped["unaccented"]))
 
 
 def test_name_words_list_the_current_holders_of_each_name() -> None:
@@ -323,7 +346,335 @@ def test_name_words_list_the_current_holders_of_each_name() -> None:
     from scripts.data_maintenance.build_spelling_exclusions import organization_names
 
     stored = organization_names()
-    words = {word: sorted(ids) for word, ids in spelling.name_words().items()}
+    words = {
+        word: sorted(ids) for word, ids in spelling.load_word_lists().name_words.items()
+    }
     assert words == {word: stored.get(word) for word in words}, (
         "rerun scripts/data_maintenance/build_spelling_exclusions.py"
     )
+
+
+# ----------------------------------------------------------------------
+# Names typed without their accents, found without correct_spelling
+# ----------------------------------------------------------------------
+
+_PLACES = {
+    "lodz": "Łódź",
+    "tromso": "Tromsø",
+    "accented": "Källby",
+    "plain": "Kallby",
+    "long": "Kallby Södra",
+    "cad": "Çad",
+    "mont": "Mont Bélier",
+    "noir": "Belier Noir",
+    "word": "Placé",
+}
+_ORGS = {
+    "bank": "Société de Banque Générale",
+    "fund": "Lodz Fund",
+    "namesake": "Tromso",
+    "polish": "Łęć Żółć",
+}
+
+
+def _open(domain: str, names: dict[str, str], **options: Any) -> rk.Resolver:
+    return rk.Resolver.from_records(
+        [{"id": id_, "name": name} for id_, name in names.items()],
+        domain=domain,
+        id="id",
+        name="name",
+        cache=False,
+        warm=False,
+        **options,
+    )
+
+
+@pytest.fixture(scope="module")
+def places() -> Iterator[rk.Resolver]:
+    with _open("geo", _PLACES) as opened:
+        yield opened
+
+
+@pytest.fixture(scope="module")
+def places_and_orgs(places: rk.Resolver) -> Iterator[rk.Resolver]:
+    with (
+        _open("org", _ORGS) as orgs,
+        rk.Resolver.from_datapacks(
+            datapack_paths=[r._selection.bases[0].load_path for r in (places, orgs)],
+            warm=False,
+        ) as opened,
+    ):
+        yield opened
+
+
+def test_region_beats_the_agency_listed_under_its_name() -> None:
+    governments = Path(str(resources.files("resolvekit"))) / "_data/org/governments"
+    regions = [
+        {"id": "hessen", "name": "Hessen", "kind": "geo.admin1"},
+        {"id": "th", "name": "Thüringen", "kind": "geo.admin1"},
+        {"id": "own", "name": "Ownland", "kind": "geo.admin1"},
+    ]
+    with (
+        rk.Resolver.from_records(
+            regions,
+            domain="geo",
+            id="id",
+            name="name",
+            entity_type="kind",
+            cache=False,
+            warm=False,
+        ) as places,
+        rk.Resolver.from_datapacks(datapack_paths=[governments], warm=False) as base,
+        base.augment(
+            [{"oecd:agency": "DEU:85", "alias": "Ownland"}],
+            link_on=["oecd:agency"],
+            add_aliases="alias",
+            cache=False,
+        ) as named,
+    ):
+        selection = named._selection
+        packs = [
+            places._selection.bases[0],
+            *selection.bases,
+            *selection.overlays,
+        ]
+        with rk.Resolver.from_datapacks(
+            datapack_paths=[pack.load_path for pack in packs], warm=False
+        ) as opened:
+            assert links(opened.parse("Hessen, Thüringen and Thuringen")) == [
+                ("Hessen", "geo/hessen", False),
+                ("Thüringen", "geo/th", False),
+                ("Thuringen", "geo/th", True),
+            ]
+            # The caller gave the agency this name on purpose.
+            agency = "org/oecd:agency:DEU:85"
+            assert links(opened.parse("Ownland")) == [("Ownland", agency, False)]
+            assert links(opened.parse("Hessen", domain="org")) == [
+                ("Hessen", agency, False)
+            ]
+
+
+def test_unaccented_country_is_marked(resolver: rk.Resolver) -> None:
+    text = "From Türkiye and TURKIYE to Republik Osterreich"
+    result = resolver.parse(text)
+    assert links(result) == [
+        ("Türkiye", "country/TUR", False),
+        ("TURKIYE", "country/TUR", True),
+        ("Republik Osterreich", "country/AUT", True),
+    ]
+    assert all(text[e.start : e.end] == e.surface for e in result)
+    assert links(resolver.parse(text, correct_spelling=True)) == links(result)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "She wore a suede jacket.",
+        "English was the lingua franca of the meeting.",
+        "V. Naipal wrote it",
+    ],
+)
+def test_ordinary_words_are_not_unaccented_names(
+    resolver: rk.Resolver, text: str
+) -> None:
+    assert links(resolver.parse(text)) == []
+
+
+def test_ordinary_word_needs_its_accents_to_be_a_place(places: rk.Resolver) -> None:
+    text = "the place and Placé"
+    assert links(places.parse(text)) == [("Placé", "geo/word", False)]
+    assert places.resolve_id("Place") == "geo/word"
+
+
+@pytest.mark.parametrize(
+    ("surface", "expected"),
+    [
+        ("Turkiye", "country/TUR"),
+        ("Bresil", "country/BRA"),
+        ("Perou", "country/PER"),
+        ("Belgica", "country/BEL"),
+        ("Guinee", "country/GIN"),
+    ],
+)
+def test_country_spellings_are_not_excluded(
+    resolver: rk.Resolver, surface: str, expected: str
+) -> None:
+    assert links(resolver.parse(f"in {surface}")) == [(surface, expected, True)]
+
+
+def test_unaccented_place_names(places: rk.Resolver) -> None:
+    assert links(places.parse("Lodz, Łódź, Källby, Kallby, Kallby Sodra, Lods")) == [
+        ("Lodz", "geo/lodz", True),
+        ("Łódź", "geo/lodz", False),
+        ("Källby", "geo/accented", False),
+        ("Kallby", "geo/plain", False),
+        ("Kallby Sodra", "geo/long", True),
+    ]
+    # Short texts read as codes.
+    assert links(places.parse("paid in CAD")) == []
+
+
+_SCOPED = [
+    ("table", "Table", "a", None),
+    ("viet", "Viêt Table", "b", None),
+    ("aust", "Aust", "a", None),
+    ("zeal", "Zeal", "a", None),
+    ("both", "Áust and Zeal", "b", None),
+    ("lodz", "Łódź", "a", None),
+    ("coded", "Other Record", "b", "LODZ"),
+    ("twin1", "Émile Works", "a", None),
+    ("twin2", "Emilé Works", "a", None),
+]
+_KINDS = {
+    "geo": {"a": "geo.country", "b": "geo.admin1"},
+    "org": {"a": "org.company", "b": "org.donor"},
+    "custom": {"a": "custom.a", "b": "custom.b"},
+}
+
+
+@pytest.fixture(scope="module", params=sorted(_KINDS))
+def scoped(request: pytest.FixtureRequest) -> Iterator[tuple[str, rk.Resolver]]:
+    domain = request.param
+    records = [
+        {"id": id_, "name": name, "kind": _KINDS[domain][kind], "own_code": code}
+        for id_, name, kind, code in _SCOPED
+    ]
+    with rk.Resolver.from_records(
+        records,
+        domain=domain,
+        id="id",
+        name="name",
+        entity_type="kind",
+        codes=["own_code"],
+        cache=False,
+        warm=False,
+    ) as opened:
+        yield domain, opened
+
+
+@pytest.mark.parametrize(
+    ("text", "unscoped", "within_a"),
+    [
+        ("in Viet Table", ["viet"], ["table"]),
+        ("in Aust and Zeal", ["both"], ["aust", "zeal"]),
+    ],
+)
+def test_unaccented_name_of_another_type_hides_no_stored_name(
+    scoped: tuple[str, rk.Resolver], text: str, unscoped: list[str], within_a: list[str]
+) -> None:
+    """An unaccented spelling out of scope is never linked, so it hides nothing."""
+    domain, resolver = scoped
+    accented = text.replace("Viet", "Viêt").replace("Aust", "Áust")
+    scope: Any = {"entity_types": [_KINDS[domain]["a"]]}
+
+    def ids(value: str, **options: Any) -> list[str]:
+        found = [e.entity_id for e in resolver.parse(value, **options)]
+        rows = resolver.parse_bulk(values=[value], **options)
+        assert [e.entity_id for e in rows] == found
+        return [str(id_).removeprefix(f"{domain}/") for id_ in found]
+
+    assert ids(text) == unscoped
+    for options in ({}, {"include_nil": True}, {"correct_spelling": True}):
+        assert ids(text, context=scope, **options) == within_a
+    assert ids(text.upper(), context=scope) == within_a
+    if "Viêt" in accented:
+        assert ids(accented, context=scope) == []
+
+
+def test_unaccented_mention_links_to_the_owner_of_the_name(
+    scoped: tuple[str, rk.Resolver],
+) -> None:
+    domain, resolver = scoped
+    if domain != "geo":
+        # The text as typed is the code of another record.
+        assert resolver.resolve_id("LODZ") == f"{domain}/coded"
+    for text in ("LODZ", "Lodz"):
+        for options in ({}, {"correct_spelling": True}):
+            result = resolver.parse(f"from {text}.", **options)
+            assert links(result) == [(text, f"{domain}/lodz", True)]
+        resolution = result[0].resolution
+        assert resolution is not None
+        assert resolution.is_spelling_correction
+        assert resolution.explain().entity_id == f"{domain}/lodz"
+    other: Any = {"entity_types": [_KINDS[domain]["b"]]}
+    assert links(resolver.parse("from Lodz.", context=other)) == []
+
+
+def test_unaccented_name_of_two_records_is_ambiguous(
+    scoped: tuple[str, rk.Resolver],
+) -> None:
+    domain, resolver = scoped
+    owners = {f"{domain}/twin1", f"{domain}/twin2"}
+    [entity] = resolver.parse("by Emile Works")
+    assert (entity.entity_id, entity.status) == (None, "ambiguous")
+    assert entity.resolution is not None
+    assert {c.entity_id for c in entity.resolution.candidates} == owners
+
+    strict = resolver.parse("by Emile Works", confidence_threshold=0.999)
+    assert links(strict) == []
+    assert [d.reason for d in strict.dropped_spans] == ["below_threshold"]
+
+
+def test_unaccented_name_of_a_closed_organization_finds_its_successor(
+    tmp_path: Path,
+) -> None:
+    pack = tmp_path / "pack"
+    with _open("org", {"old": "Agencé Élan", "new": "Horizon"}) as built:
+        shutil.copytree(built._selection.bases[0].load_path, pack)
+    with closing(sqlite3.connect(pack / "entities.sqlite")) as db, db:
+        db.execute(
+            "UPDATE entities SET valid_until = '2020-01-01' WHERE entity_id = 'org/old'"
+        )
+        db.execute(
+            "INSERT INTO relations (entity_id, relation_type, target_id)"
+            " VALUES ('org/old', 'succeeded_by', 'org/new')"
+        )
+    with rk.Resolver.from_datapacks(datapack_paths=[pack], warm=False) as resolver:
+        for year, expected in (("2019", "org/old"), ("2021", "org/new")):
+            result = resolver.parse("Agence Elan", context={"as_of": f"{year}-01-01"})
+            assert links(result) == [("Agence Elan", expected, True)]
+
+
+def test_organization_names_are_found_without_accents(
+    places_and_orgs: rk.Resolver,
+) -> None:
+    text = "loans from Societe de Banque Generale and LEC ZOLC to Lodz"
+    assert links(places_and_orgs.parse(text)) == [
+        ("Societe de Banque Generale", "org/bank", True),
+        ("LEC ZOLC", "org/polish", True),
+        ("Lodz", "geo/lodz", True),
+    ]
+    assert links(places_and_orgs.parse(text, domain="geo")) == [
+        ("Lodz", "geo/lodz", True)
+    ]
+
+
+def test_stored_name_wins_over_an_unaccented_one(places_and_orgs: rk.Resolver) -> None:
+    text = "the Lodz Fund visited Tromso and Lodz"
+    assert links(places_and_orgs.parse(text)) == [
+        ("Lodz Fund", "org/fund", False),
+        ("Tromso", "org/namesake", False),
+        ("Lodz", "geo/lodz", True),
+    ]
+
+
+def test_stored_name_wins_unless_part_of_the_unaccented_one(
+    places: rk.Resolver,
+) -> None:
+    assert links(places.parse("at Mont Belier Noir and Mont Belier")) == [
+        ("Belier Noir", "geo/noir", False),
+        ("Mont Belier", "geo/mont", True),
+    ]
+    # "Kallby" is a stored name too.
+    result = places.parse("in Kallby Sodra")
+    assert links(result) == [("Kallby Sodra", "geo/long", True)]
+    assert result.dropped_spans == []
+
+
+@pytest.mark.parametrize("domain", ["geo", "org", "custom"])
+def test_unconfirmed_spelling_leaves_the_stored_name(domain: str) -> None:
+    """Without inexact matching, the longer name cannot be confirmed."""
+    with _open(domain, _PLACES, capabilities=[ExactMatching()]) as strict:
+        result = strict.parse("in Kallby Sodra")
+        assert links(result) == [("Kallby", f"{domain}/plain", False)]
+        assert [d.surface for d in result.dropped_spans] == ["Kallby Sodra"]

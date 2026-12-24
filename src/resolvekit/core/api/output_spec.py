@@ -21,6 +21,7 @@ import difflib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
+from resolvekit.core.config import UNSET
 from resolvekit.core.errors import (
     OutputMissingError,
     UnknownOutputError,
@@ -39,33 +40,6 @@ from resolvekit.core.model.result import ResolutionStatus
 if TYPE_CHECKING:
     from resolvekit.core.model.entity import EntityRecord
     from resolvekit.core.model.result import ResolutionResult
-
-# ---------------------------------------------------------------------------
-# UNSET sentinel
-# ---------------------------------------------------------------------------
-
-
-class _Unset:
-    """Singleton sentinel for omitted ``to=`` / ``default_to=`` arguments.
-
-    Identity checks (``x is UNSET``) distinguish "omitted" from explicit None.
-    """
-
-    _instance: _Unset | None = None
-
-    def __new__(cls) -> _Unset:
-        if cls._instance is None:
-            cls._instance = super().__new__(cls)
-        return cls._instance
-
-    def __repr__(self) -> str:
-        return "UNSET"
-
-
-UNSET: _Unset = _Unset()
-
-# Type alias for the ``to=`` / ``output=`` argument family.
-_ToArg = "str | list[str] | type[EntityRecord] | None | _Unset"
 
 # Miss-policy literal shared by OutputSpec and the compile/coerce helpers.
 OnMissing = Literal["raise", "null", "auto"]

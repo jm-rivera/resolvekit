@@ -18,6 +18,7 @@
   },
   "build_timestamp": "2026-12-20T20:00:00+00:00",
   "source_datasets": [
+    "European Commission",
     "bangladesh_geocode",
     "datacommons",
     "elstat_2026",
@@ -34,8 +35,8 @@
   "remote_artifacts": {
     "sqlite": {
       "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin4-entities.sqlite.gz",
-      "sha256": "5c19d380424f085d784f100067508e25a4e2d8512ad823e97b7e8c08ae09c6b4",
-      "gz_sha256": "f082f7c7ec16a4263c8941acbcb605353a907c2a6b840a38e3351c39d949c612",
+      "sha256": "b0a4fa754b1da531a72366864f6cea796d7de8cd1e59da74ad03982d3d259b08",
+      "gz_sha256": "198d0b66287091d8c35bb93904c8a972b8750f00e8492eb65b689c2905e1d185",
       "size_mb": 377.18
     },
     "symspell": {
@@ -58,9 +59,9 @@
     "names_count": 355057,
     "canonical_placeholder_count": 0,
     "codes_count": 742031,
-    "relations_count": 343229,
+    "relations_count": 343238,
     "names_coverage": 1.0,
     "codes_coverage": 1.0,
-    "relations_density": 1.170207905736671
+    "relations_density": 1.1702385904141068
   }
 }
