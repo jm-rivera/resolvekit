@@ -36,6 +36,15 @@ def resolver() -> Iterator[Resolver]:
         yield shared
 
 
+@pytest.fixture(scope="module", params=["one domain", "several domains"])
+def by_domains(request, resolver) -> Iterator[Resolver]:
+    if request.param == "several domains":
+        yield resolver
+        return
+    with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as countries:
+        yield countries
+
+
 # ----------------------------------------------------------------------
 # min_tier: what each tier accepts
 # ----------------------------------------------------------------------
@@ -62,6 +71,67 @@ def test_spelling_correction_is_below_every_tier(resolver, tier):
     assert (result.entity_id, result.entity, result.confidence) == (None, None, None)
     assert result.candidates == ()
     assert result.match_tier is None
+
+
+@pytest.mark.parametrize(
+    ("text", "entity_id", "tier"),
+    [
+        ("Central Africa Republic", "country/CAF", MatchTier.EXACT_NAME),
+        ("Untied Kingdm", "country/GBR", MatchTier.FTS),
+        ("Grmany Fedral", "country/DEU", MatchTier.FUZZY),
+    ],
+)
+def test_correction_is_marked_at_every_tier(by_domains, text, entity_id, tier):
+    result = by_domains.resolve(text, as_result=True)
+    assert (result.entity_id, result.match_tier) == (entity_id, tier)
+    assert result.is_spelling_correction
+    assert result.candidates[0].is_spelling_correction
+    [row] = by_domains.bulk(values=[text], to=None).source
+    assert (row.entity_id, row.is_spelling_correction) == (entity_id, True)
+
+    strict = by_domains.resolve(text, as_result=True, min_tier="fts")
+    assert strict.status is ResolutionStatus.NO_MATCH
+    assert strict.reasons == (ReasonCode.BELOW_MIN_TIER,)
+    [row] = by_domains.bulk(values=[text], to=None, min_tier="fts").source
+    assert row.entity_id is None
+
+
+def test_corrected_organization_name_is_marked(resolver):
+    result = resolver.resolve("Norfnd", as_result=True)
+    assert result.entity_id == "org/oecd:agency:NOR:8"
+    assert result.is_spelling_correction
+
+
+@pytest.mark.parametrize(
+    ("text", "replaced_by"),
+    [
+        ("Republic of Slovakia", "country/SVN"),
+        ("República de Chipre", "country/CHL"),
+        # Punctuation does not hide the name, nor does a name of several words.
+        ("Republic of Niue.", "country/NER"),
+        ("Republic of Niue/", "country/NER"),
+        ("Republic of Palpa,", "country/PLW"),
+        ("Republic of North Sudan", "country/SSD"),
+    ],
+)
+def test_correction_does_not_replace_another_name(by_domains, text, replaced_by):
+    result = by_domains.resolve(text, as_result=True)
+    assert result.entity_id != replaced_by
+    # The candidates of a miss are its "did you mean" list.
+    assert replaced_by not in {c.entity_id for c in result.candidates}
+    [row] = by_domains.bulk(values=[text], to=None).source
+    assert row.entity_id != replaced_by
+    assert by_domains.snap(query=text, candidates=[replaced_by]) is None
+
+
+def test_name_inside_a_longer_one_does_not_stop_a_correction(by_domains):
+    # "Guiné" alone is a name of Guinea.
+    assert by_domains.resolve_id("Republic of Guiné-Bissau") == "country/GNB"
+
+
+def test_word_cut_off_to_another_name_is_still_corrected(by_domains):
+    # "Gre" is a name of Greece, and the text is two edits from "greek cypriot state".
+    assert by_domains.resolve_id("Gre Cypriot State") == "country/CYP"
 
 
 def test_full_text_match_needs_the_fts_tier(resolver):

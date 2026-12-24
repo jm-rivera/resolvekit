@@ -197,7 +197,8 @@ class CandidateSummary(BaseModel):
             Only populated for AMBIGUOUS results and ``diagnostics.search`` hits.
         is_spelling_correction: True when the entity was found only after
             correcting the query's spelling. ``match_tier`` can still be
-            ``exact_name``, because the corrected text equals one of its names.
+            ``exact_name`` or ``fts``, because the corrected text equals one of
+            its names.
     """
 
     model_config = ConfigDict(frozen=True)
