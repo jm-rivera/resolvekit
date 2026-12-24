@@ -6,11 +6,12 @@ from typing import TYPE_CHECKING
 
 from resolvekit.core.api.entities.relations import unresolved_relations
 from resolvekit.core.api.query.operation import Operation
+from resolvekit.core.model import ResolutionContext
 
 if TYPE_CHECKING:
     from resolvekit.core.api.cache import CacheInfo
     from resolvekit.core.api.resolver import Resolver
-    from resolvekit.core.model import CandidateSummary, EntityRecord, ResolutionContext
+    from resolvekit.core.model import CandidateSummary, EntityRecord
     from resolvekit.core.model.inspection import InspectionReport
 
 
@@ -124,6 +125,9 @@ class _DiagnosticsNamespace:
             RuntimeError: If the resolver has been closed.
         """
         with Operation(self._resolver):
+            # A dict is outside this signature and is not checked.
+            if isinstance(context, ResolutionContext) and isinstance(text, str):
+                self._resolver._warn_unmatchable_context(context, text)
             return self._resolver._search_internal(
                 text, top_k=top_k, domain=domain, context=context
             )

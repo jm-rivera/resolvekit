@@ -1,6 +1,13 @@
-"""``min_tier`` and ``prefer_types`` hold on every call that returns a match."""
+"""``min_tier`` and ``prefer_types`` hold on every call that returns a match.
 
+A type that no loaded module has, in ``prefer_types`` or ``context``, warns.
+"""
+
+import re
+import sqlite3
+import warnings
 from collections.abc import Iterator
+from pathlib import Path
 
 import pandas as pd
 import polars as pl
@@ -14,8 +21,10 @@ from resolvekit import (
     AmbiguousResolutionError,
     Crosswalk,
     ExplainNotAvailableError,
+    ResolutionContext,
     Resolver,
 )
+from resolvekit.core.api import modules as modules_catalogue
 from resolvekit.core.api.query.match_policy import match_policy_options
 from resolvekit.core.model import (
     CandidateSummary,
@@ -24,6 +33,7 @@ from resolvekit.core.model import (
     ResolutionResult,
     ResolutionStatus,
 )
+from tests.core.test_context_input import _build_country_datapack
 
 TYPO = "Frnace"
 FULL_TEXT = "Mali Republic"
@@ -573,3 +583,243 @@ def test_known_preferred_types_do_not_warn(resolver):
     resolver.resolve("France", prefer_types=[PROVIDER, "org"])
     with Resolver.from_records([{"name": "Alpha"}], name="name", cache=False) as own:
         assert own.resolve_id("Alpha", prefer_types="depot") is not None
+
+
+# ---------------------------------------------------------------------------
+# context: types and parents that no loaded module has
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def countries() -> Iterator[Resolver]:
+    """Only ``geo.countries``, whatever data packs are cached."""
+    with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as shared:
+        yield shared
+
+
+_SURFACES = {
+    "resolve": lambda r, c: r.resolve("France", context=c),
+    "resolve_id": lambda r, c: r.resolve_id("France", context=c),
+    "bulk": lambda r, c: r.bulk(values=["France", "France", "Spain"], context=c),
+    "bulk_per_row": lambda r, c: r.bulk(
+        values=["France", "France"], context=dict(c) | {"country": ["FR", "FR"]}
+    ),
+    "suggest": lambda r, c: r.suggest("Fra", context=c),
+    "parse": lambda r, c: r.parse("France and Spain", context=c),
+    "snap": lambda r, c: r.snap(query="Frnace", candidates=["France"], context=c),
+    "search": lambda r, c: r.diagnostics.search(
+        "France", context=ResolutionContext(**c)
+    ),
+}
+
+
+# Calls that end before a lookup, for empty text or a spent budget.
+_EMPTY = {
+    "resolve": lambda r, c: r.resolve("  ", context=c),
+    "resolve_sentinel": lambda r, c: r.resolve("N/A", context=c),
+    "resolve_id": lambda r, c: r.resolve_id("", context=c),
+    "bulk": lambda r, c: r.bulk(values=["", None, "N/A"], context=c),
+    "bulk_no_rows": lambda r, c: r.bulk(values=[], context=c),
+    "parse": lambda r, c: r.parse("", context=c),
+    "parse_bulk": lambda r, c: r.parse_bulk(values=["", None], context=c),
+    "suggest": lambda r, c: r.suggest(" ", context=c),
+    "snap": lambda r, c: r.snap(query="", candidates=["country/FRA"], context=c),
+    "snap_no_candidates": lambda r, c: r.snap(query="Fr", candidates=[], context=c),
+    "search": lambda r, c: r.diagnostics.search("", context=c),
+}
+_SPENT = {
+    "resolve_spent": lambda r, c: r.resolve("France", context=c),
+    "bulk_spent": lambda r, c: r.bulk(values=["Fr"], context=c, on_error="null"),
+    "suggest_spent": lambda r, c: r.suggest("Fra", context=c, timeout=0),
+    "parse_spent": lambda r, c: r.parse("France", context=c, timeout=1e-12),
+}
+
+
+def _context_warnings(call) -> list[str]:
+    """Run *call* and return the ``UserWarning`` messages raised at this file."""
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        call()
+    found = [w for w in caught if issubclass(w.category, UserWarning)]
+    assert all(w.filename == __file__ for w in found)
+    return [str(w.message) for w in found]
+
+
+class TestUnmatchableContext:
+    @pytest.mark.parametrize("surface", _SURFACES)
+    def test_every_surface_warns_once(self, countries, surface) -> None:
+        context = {"entity_types": {"geo.city"}}
+        (message,) = _context_warnings(lambda: _SURFACES[surface](countries, context))
+        assert "geo.cities" in message
+
+    @pytest.mark.parametrize(
+        ("context", "named"),
+        [
+            ({"entity_types": {"geo"}}, "'geo'"),
+            ({"entity_types": {"geo.countyr"}}, "'geo.country'"),
+            ({"entity_types": {"geo.country", "org.lending_entity"}}, "org.lenders"),
+            (ResolutionContext(entity_types=frozenset({"geo.city"})), "geo.cities"),
+            ({"parent_ids": ["country/XXX"]}, "'country/XXX'"),
+            (ResolutionContext(parent_ids=["country/XXX"]), "'country/XXX'"),
+        ],
+    )
+    def test_warning_names_the_value(self, countries, context, named) -> None:
+        (message,) = _context_warnings(
+            lambda: countries.resolve("France", context=context)
+        )
+        assert named in message
+
+    @pytest.mark.parametrize(
+        "context",
+        [
+            {"entity_types": {"geo.country"}},
+            {"country": "France"},
+            {"parent_ids": ["country/FRA"]},
+            # Countries link to this group, and no loaded module describes it.
+            {"parent_ids": ["groups/OECD"]},
+        ],
+    )
+    def test_matchable_context_is_silent(self, countries, context) -> None:
+        call = lambda: countries.resolve("France", context=context)  # noqa: E731 - one call, twice
+        assert _context_warnings(call) == []
+        assert _context_warnings(call) == []
+
+    def test_store_failure_is_left_to_the_pipeline(self) -> None:
+        context = ResolutionContext(parent_ids=["country/XXX"])
+
+        def fail() -> None:
+            raise sqlite3.OperationalError("disk I/O error")
+
+        with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as broken:
+            store = broken.store_for_domain("geo")
+            with pytest.MonkeyPatch.context() as patch:
+                patch.setattr(store, "_connection", fail)
+
+                def query() -> None:
+                    result = broken.resolve("France", context=context)
+                    assert result.status == ResolutionStatus.ERROR
+                    for surface in ("bulk", "snap"):
+                        with pytest.raises(rk.ResolutionError):
+                            _SURFACES[surface](broken, context)
+
+                assert _context_warnings(query) == []
+            # The failed check did not record the parent as found.
+            (message,) = _context_warnings(
+                lambda: broken.resolve("France", context=context)
+            )
+            assert "'country/XXX'" in message
+
+    def test_catalogue_is_read_once(self, monkeypatch) -> None:
+        reads = []
+        listing = modules_catalogue.modules
+
+        def counted():
+            reads.append(1)
+            return listing()
+
+        monkeypatch.setattr(modules_catalogue, "modules", counted)
+        context = {"entity_types": {"geo.city"}}
+        with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as fresh:
+            _context_warnings(lambda: fresh.resolve("France", context=context))
+            first = len(reads)
+            _context_warnings(lambda: fresh.resolve("France", context=context))
+        assert len(reads) == first
+
+    def test_documented_entity_types_exist(self) -> None:
+        catalogue = rk.modules()
+        known = {kind for module in catalogue for kind in module.entity_types}
+        known |= {module.module_id for module in catalogue}
+        root = Path(__file__).parents[2]
+        named = {
+            name
+            for page in [root / "README.md", *(root / "docs").rglob("*.md")]
+            for name in re.findall(
+                r"""["']((?:geo|org)\.[a-z0-9_]+)["']""",
+                page.read_text(encoding="utf-8"),
+            )
+        }
+        assert named - known == set()
+
+    def test_type_with_a_loaded_compatible_type_is_silent(self, tmp_path) -> None:
+        # The filter accepts admin areas for "geo.city".
+        pack = _build_country_datapack(tmp_path)
+        metadata = pack / "metadata.json"
+        metadata.write_text(
+            metadata.read_text().replace('"geo.countries"', '"geo.admin1"')
+        )
+        context = {"entity_types": {"geo.city"}}
+        with Resolver.from_datapacks(datapack_paths=[pack], warm=False) as admin1:
+            assert admin1.available_entity_types() == {"geo.admin1"}
+            assert (
+                _context_warnings(lambda: admin1.resolve("France", context=context))
+                == []
+            )
+
+    @pytest.mark.parametrize(
+        "module_ids",
+        [
+            ["org.providers"],
+            ["org.governments", "geo.regions"],
+            ["org.governments", "geo.countries"],
+        ],
+    )
+    def test_donor_scope_needs_no_country_data(self, module_ids) -> None:
+        with Resolver.from_modules(module_ids=module_ids, warm=False) as orgs:
+            for parent, count in (("country/KEN", 0), ("country/XXX", 1), ("KEN", 1)):
+                context = {"parent_ids": [parent]}
+                caught = _context_warnings(
+                    lambda c=context: orgs.resolve("x", context=c)
+                )
+                assert len(caught) == count, parent
+
+    @pytest.mark.parametrize("surface", [*_EMPTY, *_SPENT])
+    def test_no_warning_or_read_without_a_lookup(self, surface, monkeypatch) -> None:
+        call = (_EMPTY | _SPENT)[surface]
+        with Resolver.from_modules(
+            module_ids=["geo.countries"],
+            warm=False,
+            default_timeout=1e-12 if surface in _SPENT else None,
+        ) as fresh:
+            reads = []
+            store = fresh.store_for_domain("geo")
+            for method in ("get_entity", "get_reverse_relations"):
+                monkeypatch.setattr(store, method, lambda *_, **__: reads.append(1))
+            context = ResolutionContext(
+                parent_ids=["country/XXX", "country/YYY"],
+                entity_types=frozenset({"geo.city"}),
+            )
+            assert _context_warnings(lambda: call(fresh, context)) == []
+        assert reads == []
+
+    def test_bulk_checks_the_context_once_a_row_needs_it(self, countries) -> None:
+        context = ResolutionContext(parent_ids=["country/XXX"])
+        values = ["", None, "France", "Spain"]
+        query = lambda: countries.bulk(values=values, context=context)  # noqa: E731 - one call, twice
+        assert len(_context_warnings(query)) == 1
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            with pytest.raises(UserWarning):
+                countries.bulk(values=values, context=context, on_error="null")
+
+    def test_added_rows_have_their_domain_as_type(self) -> None:
+        rows = [{"name": "Zubrowka Highlands"}]
+        with (
+            Resolver.lite(warm=False) as base,
+            base.augment(rows, link_on=["name"], on_miss="mint", cache=False) as added,
+        ):
+            context = {"entity_types": {"geo"}}
+
+            def query() -> None:
+                assert added.resolve(rows[0]["name"], context=context).is_resolved
+
+            assert _context_warnings(query) == []
+
+    def test_types_are_unchecked_outside_the_catalogue(self) -> None:
+        with Resolver.from_records(
+            [{"name": "Alpha"}], name="name", cache=False
+        ) as records:
+            context = {"entity_types": {"depot"}}
+            assert (
+                _context_warnings(lambda: records.resolve("Alpha", context=context))
+                == []
+            )

@@ -252,6 +252,18 @@ def retrieval_scope(constraint: Constraint, context: ResolutionContext) -> bool 
     return scope_check(context) if scope_check is not None else None
 
 
+def accepts_parent(constraint: Constraint, parent_id: str) -> bool:
+    """Whether *constraint* may use a parent that no loaded module describes.
+
+    An extension that declares no scope may use any parent.
+    """
+    context = ResolutionContext(parent_ids=[parent_id])
+    if retrieval_scope(constraint, context) is None:
+        return True
+    check = getattr(constraint, "_accepts_parent", None)
+    return check is not None and check(parent_id)
+
+
 class RetrievalScope:
     """Evaluate built-in hard rules once per queried owner, including recovery."""
 

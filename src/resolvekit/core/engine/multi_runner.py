@@ -13,6 +13,7 @@ from resolvekit.core._retrieval_health import record_retrieval_failure
 
 if TYPE_CHECKING:
     from contextlib import ExitStack
+from resolvekit.core.engine import _stages
 from resolvekit.core.engine.interfaces import (
     _TIMEOUT_RESULT,
     ConfidenceBand,
@@ -274,6 +275,14 @@ class MultiPackRunner:
 
     def _pack_definition(self, pack_id: str) -> DomainPack | None:
         return self._packs.get(pack_id)
+
+    def _accepts_parent(self, parent_id: str) -> bool:
+        """Whether a constraint of a loaded pack can use *parent_id* without a record."""
+        return any(
+            _stages.accepts_parent(constraint, parent_id)
+            for runner in self._runners.values()
+            for constraint in runner._constraints
+        )
 
     def get_entity(self, entity_id: str) -> EntityRecord | None:
         """Fetch a fully hydrated entity record from any backing store."""
