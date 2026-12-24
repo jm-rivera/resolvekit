@@ -6,7 +6,6 @@ import logging
 import time
 from collections import defaultdict
 from collections.abc import Callable
-from dataclasses import replace
 from datetime import date
 from functools import cached_property, lru_cache
 from typing import TYPE_CHECKING, Literal
@@ -30,6 +29,7 @@ from resolvekit.core.engine.interfaces import (
 )
 from resolvekit.core.engine.tier_utils import (
     DEFAULT_BUDGET,
+    EXACT_TIERS,
     build_candidate_summary,
     derive_candidate_match_tier,
     is_literal_exact,
@@ -58,7 +58,7 @@ from resolvekit.core.model import (
     ResolutionResult,
     ResolutionStatus,
 )
-from resolvekit.core.model.query import NormalizedText
+from resolvekit.core.model.query import NormalizedText, _SpanContext
 from resolvekit.core.store import EntityStore
 from resolvekit.core.store.store_view import StoreView
 from resolvekit.core.util.normalization import fold_for_match
@@ -74,13 +74,30 @@ def _has_type(entity_type: str, prefixes: frozenset[str] | None) -> bool:
     )
 
 
+# Tiers of the sources that look up the text as typed.
+_LITERAL_TIERS = EXACT_TIERS | {MatchTier.ACRONYM}
+
 # Bound the number of per-runner fuzzy pools retained across filters and modes.
 _SUGGEST_NAMES_CACHE_MAX = 8
+
+# Fuzzy suggestions that score every name before one of them builds an index.
+# The index takes about as long to build as these scans.
+_SUGGEST_SCANS_MAX = 8
 
 
 _INCOMPLETE_EVIDENCE_RESULT = ResolutionResult(
     status=ResolutionStatus.AMBIGUOUS,
     reasons=(ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE,),
+)
+
+_NO_CANDIDATES_RESULT = ResolutionResult(
+    status=ResolutionStatus.NO_MATCH,
+    reasons=(ReasonCode.NO_CANDIDATES,),
+)
+
+_FILTERED_RESULT = ResolutionResult(
+    status=ResolutionStatus.NO_MATCH,
+    reasons=(ReasonCode.FILTERED_BY_CONSTRAINT,),
 )
 
 
@@ -154,14 +171,17 @@ class PipelineRunner:
     def warm(self) -> None:
         """Eagerly build all lazily-constructed source indexes.
 
-        Calls ``warm()`` on every candidate source. A source that raises during
+        Calls ``_warm_from()`` on every candidate source. A source that raises during
         warm-up is silently skipped (debug-logged); it degrades to its normal
         lazy-build path. Safe to call concurrently — per-source build locks
         make the operation idempotent.
         """
         for source in self._sources:
             try:
-                source.warm()
+                if self._store is None:
+                    source.warm()
+                else:
+                    source._warm_from(self._store)
             except Exception:
                 logger.debug(
                     "warm() failed for source %r; source will build lazily",
@@ -464,6 +484,7 @@ class PipelineRunner:
         from resolvekit.core.engine.suggest_rank import (
             FUZZY_AUTO_MAX_NAMES,
             FUZZY_DENYLIST_PREFIXES,
+            FuzzyNameIndex,
             NameRow,
             collect_fuzzy_names,
         )
@@ -496,18 +517,34 @@ class PipelineRunner:
             # None means we haven't checked, so skipping the work is a timeout.
             names: list[NameRow] | None = None
             choices: list[str] = []
+            index: FuzzyNameIndex | None = None
+            reads = 0
 
-            def get(deadline: float | None) -> tuple[list[NameRow], list[str]]:
-                nonlocal names, choices
+            def get(
+                deadline: float | None,
+            ) -> tuple[list[NameRow], list[str], FuzzyNameIndex | None]:
+                nonlocal names, choices, index, reads
                 if deadline is not None and time.monotonic() >= deadline:
                     if names is None or names:
                         record_retrieval_failure(ReasonCode.TIMEOUT)
-                    return [], []
+                    return [], [], None
                 if names is None:
                     loaded = load(prefixes, auto) or []
                     choices = [row[0] for row in loaded]
                     names = loaded
-                return names, choices
+                reads += 1
+                # The index is still partly built while queries use it, and a scan is
+                # the safer way to meet a deadline.
+                if deadline is not None:
+                    return names, choices, None
+                # A larger pool takes seconds to index, which one query would wait for.
+                if (
+                    index is None
+                    and reads > _SUGGEST_SCANS_MAX
+                    and 0 < len(names) <= FUZZY_AUTO_MAX_NAMES
+                ):
+                    index = FuzzyNameIndex(choices)
+                return names, choices, index
 
             return get
 
@@ -664,35 +701,43 @@ class PipelineRunner:
             and len(literals) < top_k
             and (fuzzy == "always" or (fuzzy == "auto" and not auto_denied))
         ):
-            names, choices = self._suggest_names_cache(
+            names, choices, index = self._suggest_names_cache(
                 entity_type_prefixes, fuzzy == "auto"
             )(deadline)
             if names and deadline is not None and time.monotonic() >= deadline:
                 record_retrieval_failure(ReasonCode.TIMEOUT)
                 names = []
-            fuzzy_matches = suggest_rank.fuzzy_candidates(
-                query_norm, names, top_k=top_k, choices=choices
-            )
-            # A literal match always outranks a fuzzy one for the same entity.
-            best_fuzzy: dict[str, SuggestCandidate] = {}
-            for item in fuzzy_matches:
-                if item.entity_id in candidates:
+            best: dict[str, suggest_rank.FuzzyMatch] = {}
+            for match in suggest_rank.fuzzy_matches(
+                query_norm, names, top_k=top_k, choices=choices, index=index
+            ):
+                entity_id = match.row[1]
+                # A literal match always outranks a fuzzy one for the same entity.
+                if entity_id in literals:
                     continue
-                current = best_fuzzy.get(item.entity_id)
-                if current is None or sort_key(item) < sort_key(current):
-                    best_fuzzy[item.entity_id] = item
-            for entity_id, entity in store._suggest_entities(
-                sorted(best_fuzzy)
-            ).items():
-                if _has_type(entity.entity_type, entity_type_prefixes):
-                    candidates[entity_id] = replace(
-                        best_fuzzy[entity_id],
-                        prominence=entity.prominence,
-                        pack_id=self._pack_id,
-                        entity_type=entity.entity_type,
-                        canonical_name=entity.canonical_name,
-                        _store=store,
-                    )
+                current = best.get(entity_id)
+                if current is None or match.rank() < current.rank():
+                    best[entity_id] = match
+            # Typos rank ahead of prominence, so read entities in typo order and
+            # stop once the ones read fill the free places.
+            ranked = sorted(best.values(), key=lambda match: match.typo_count)
+            start = 0
+            while start < len(ranked) and len(candidates) < top_k:
+                end = min(start + top_k - len(candidates), len(ranked))
+                last_typo_count = ranked[end - 1].typo_count
+                while end < len(ranked) and ranked[end].typo_count == last_typo_count:
+                    end += 1
+                batch = sorted(match.row[1] for match in ranked[start:end])
+                for entity_id, entity in store._suggest_entities(batch).items():
+                    if _has_type(entity.entity_type, entity_type_prefixes):
+                        candidates[entity_id] = best[entity_id].candidate(
+                            prominence=entity.prominence,
+                            pack_id=self._pack_id,
+                            entity_type=entity.entity_type,
+                            canonical_name=entity.canonical_name,
+                            store=store,
+                        )
+                start = end
 
         return sorted(candidates.values(), key=sort_key)[:top_k]
 
@@ -802,6 +847,9 @@ class PipelineRunner:
                 retain_eligible=retain_eligible,
             )
             enriched_result._code_out_of_scope = code_out_of_scope
+            enriched_result._place_in_capitals = any(
+                candidate._place_in_capitals for candidate in final_candidates or ()
+            )
             if ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in enriched_result.reasons:
                 enriched_result._incomplete_tier = truncated
             if (
@@ -843,7 +891,7 @@ class PipelineRunner:
                 candidates=final_candidates,
             )
 
-        sources = self._sources
+        sources = self._sources_for(context)
         budget = self._budget
         constraints = self._constraints
         feature_extractor = self._feature_extractor
@@ -884,14 +932,9 @@ class PipelineRunner:
                 return _make_result(
                     _INCOMPLETE_EVIDENCE_RESULT
                     if truncated is not None
-                    else ResolutionResult(
-                        status=ResolutionStatus.NO_MATCH,
-                        reasons=(
-                            ReasonCode.FILTERED_BY_CONSTRAINT
-                            if scope is not None and scope.filtered
-                            else ReasonCode.NO_CANDIDATES,
-                        ),
-                    )
+                    else _FILTERED_RESULT
+                    if scope is not None and scope.filtered
+                    else _NO_CANDIDATES_RESULT
                 )
 
             # Sort by initial retrieval score so rerankers process strongest first
@@ -929,10 +972,7 @@ class PipelineRunner:
                 return _make_result(
                     _INCOMPLETE_EVIDENCE_RESULT
                     if truncated is not None
-                    else ResolutionResult(
-                        status=ResolutionStatus.NO_MATCH,
-                        reasons=(ReasonCode.FILTERED_BY_CONSTRAINT,),
-                    )
+                    else _FILTERED_RESULT
                 )
 
             if deadline is not None and time.monotonic() >= deadline:
@@ -981,6 +1021,27 @@ class PipelineRunner:
             )
         finally:
             retrieval_failures.reset(token)
+
+    def _sources_for(self, context: ResolutionContext) -> list[CandidateSource]:
+        """Return the sources to run, in order.
+
+        An unaccented mention already has its owners, which one source links.
+        Another entity's code, name or acronym that equals the text as typed is
+        then no rival, so the other literal sources are left out. Text search
+        still runs, since it can show that a generic name is ambiguous. A pack
+        without a linking source resolves the text as typed.
+        """
+        if (
+            isinstance(context, _SpanContext)
+            and context.detected_names
+            and any(source._links_detected_names for source in self._sources)
+        ):
+            return [
+                source
+                for source in self._sources
+                if source._links_detected_names or source.tier not in _LITERAL_TIERS
+            ]
+        return self._sources
 
     def _decide(
         self,

@@ -6,10 +6,12 @@ import json
 import multiprocessing
 import sqlite3
 import sys
+import threading
 from pathlib import Path
 
 import pytest
 
+from resolvekit import Resolver
 from resolvekit.core.datapack import NORMALIZER_VERSION
 
 
@@ -112,3 +114,46 @@ def test_resolver_works_post_fork(tmp_path: Path) -> None:
     assert not q.empty(), "Child did not put a result in the queue"
     exit_code = q.get_nowait()
     assert exit_code == 0, f"Child resolve returned error code {exit_code}"
+
+
+def _child_resolve_id(resolver: Resolver, text: str, queue) -> None:
+    queue.put(resolver.resolve_id(text))
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="fork not available on Windows")
+def test_child_forked_while_accented_names_are_read(monkeypatch) -> None:
+    """The child must not wait for a read that only its parent can finish."""
+    with Resolver.from_records(
+        [{"id": "lodz", "name": "Łódź"}],
+        domain="geo",
+        id="id",
+        name="name",
+        cache=False,
+        warm=False,
+    ) as resolver:
+        store = resolver.store_for("geo")
+        read = store.iter_names
+        reading, forked = threading.Event(), threading.Event()
+
+        def iter_names(**options):
+            reading.set()
+            assert forked.wait(timeout=30)
+            return read(**options)
+
+        monkeypatch.setattr(store, "iter_names", iter_names)
+        reader = threading.Thread(target=resolver.resolve_id, args=("Lodz",))
+        reader.start()
+        assert reading.wait(timeout=30)
+        monkeypatch.setattr(store, "iter_names", read)
+
+        ctx = multiprocessing.get_context("fork")
+        answers = ctx.Queue()
+        child = ctx.Process(target=_child_resolve_id, args=(resolver, "Lodz", answers))
+        child.start()
+        try:
+            assert answers.get(timeout=15) == "geo/lodz"
+        finally:
+            child.kill()
+            child.join()
+            forked.set()
+            reader.join()

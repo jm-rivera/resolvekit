@@ -18,15 +18,18 @@ Verified against ahocorasick_rs 1.0.3:
 from __future__ import annotations
 
 import unicodedata
+from array import array
 from bisect import bisect_left
-from collections import OrderedDict
 from collections.abc import Iterator
 from contextlib import suppress
+from itertools import accumulate
 from typing import Any, NamedTuple, cast
 
+from resolvekit.core.parse._store_cache import StoreCache, drop_entries, entries_for
 from resolvekit.core.parse.offsets import normalize_aligned
+from resolvekit.core.parse.spelling import load_word_lists
 from resolvekit.core.store.interface import EntityStore
-from resolvekit.core.util.normalization import NormalizationProfile
+from resolvekit.core.util.normalization import NormalizationProfile, fold_to_ascii
 
 # The shared case-sensitive alias channel applies to short codes and acronyms.
 _SHORT_ALPHA_MAX_LEN = 3
@@ -67,6 +70,8 @@ class _RawHit(NamedTuple):
         ordinary_word: True when the pattern is also an ordinary word and the
             surface has other capitals than every stored spelling of the name:
             "found" where "Found" is stored.
+        stored_names: The normalized names that the surface spells without
+            their accents. Empty when the surface is a stored name itself.
     """
 
     start: int
@@ -78,18 +83,22 @@ class _RawHit(NamedTuple):
     # Only mixed-case patterns need extra ownership information when scoped.
     noncode_owners: frozenset[str] | None = None
     ordinary_word: bool = False
+    stored_names: tuple[str, ...] = ()
+
+    @property
+    def folded(self) -> bool:
+        """Whether the surface is a stored name typed without its accents."""
+        return bool(self.stored_names)
 
 
 # ---------------------------------------------------------------------------
 # Module-level automaton cache
 # ---------------------------------------------------------------------------
 
-# cache_key → PackAutomaton. invalidate(store) clears entries for a given
-# store so a remote-tier fetch triggers a rebuild.
 # Scoped automata kept per store, data version, pack and profile. A pack's
 # index_prefixes callback picks the scopes, so the data does not bound them.
 _MAX_SCOPED_AUTOMATA = 4
-_AUTOMATON_CACHE: OrderedDict[tuple, PackAutomaton] = OrderedDict()
+_AUTOMATON_CACHE: StoreCache[PackAutomaton] = {}
 
 
 def build_or_get_automaton(
@@ -103,11 +112,11 @@ def build_or_get_automaton(
 ) -> PackAutomaton:
     """Return a cached ``PackAutomaton`` or build and cache a new one.
 
-    The cache key includes the store, data version, pack, and index settings
-    so equivalent policies reuse the automaton across ``parse()`` calls.
-    A store swap (remote-tier fetch) creates a new store object → new
-    ``id(store)`` → automatic rebuild.  Call ``invalidate(store)`` to force
-    eviction when the store object is reused after a data change.
+    Each store has its own entries, keyed by data version, pack and index
+    settings, so equivalent policies reuse the automaton across ``parse()``
+    calls. The entries go when the store is garbage collected. Call
+    ``invalidate(store)`` to force eviction when the store object is reused
+    after a data change.
     Each store, pack and profile keeps its full automaton and up to
     ``_MAX_SCOPED_AUTOMATA`` scoped ones, dropping the least recently used.
 
@@ -130,20 +139,20 @@ def build_or_get_automaton(
         getattr(profile, name) for name in NormalizationProfile.model_fields
     )
     key = (
-        id(store),
         data_version_summary,
         pack_id,
         small_or_full,
         small_prefixes,
         profile_flags,
     )
-    cached = _AUTOMATON_CACHE.get(key)
+    cache = entries_for(_AUTOMATON_CACHE, store)
+    cached = cache.get(key)
     if cached is not None:
         # Another thread may have evicted the key since the lookup.
         with suppress(KeyError):
-            _AUTOMATON_CACHE.move_to_end(key)
+            cache.move_to_end(key)
         return cached
-    automaton = _AUTOMATON_CACHE.setdefault(
+    automaton = cache.setdefault(
         key,
         PackAutomaton(
             store=store,
@@ -153,14 +162,12 @@ def build_or_get_automaton(
         ),
     )
     if small_prefixes is not None:
-        group = (key[0], key[1], key[2], key[5])
+        group = (key[0], key[1], key[4])
         scoped = [
-            k
-            for k in list(_AUTOMATON_CACHE)
-            if k[4] is not None and (k[0], k[1], k[2], k[5]) == group
+            k for k in list(cache) if k[3] is not None and (k[0], k[1], k[4]) == group
         ]
         for k in scoped[:-_MAX_SCOPED_AUTOMATA]:
-            _AUTOMATON_CACHE.pop(k, None)
+            cache.pop(k, None)
     return automaton
 
 
@@ -170,10 +177,7 @@ def invalidate(store: EntityStore) -> None:
     Useful when a remote-tier fetch replaces data within the same store
     object without creating a new one.
     """
-    # Other resolvers can populate or evict entries while this one closes.
-    for key in tuple(_AUTOMATON_CACHE):
-        if key[0] == id(store):
-            _AUTOMATON_CACHE.pop(key, None)
+    drop_entries(_AUTOMATON_CACHE, store)
 
 
 # ---------------------------------------------------------------------------
@@ -181,11 +185,82 @@ def invalidate(store: EntityStore) -> None:
 # ---------------------------------------------------------------------------
 
 
+class _OwnerTable:
+    """The entity IDs of each pattern, in the order they were added.
+
+    Flat arrays take about a fifth of the memory of one list of strings per
+    pattern. Call ``group`` after the last ``add`` and before the first read.
+    """
+
+    def __init__(self) -> None:
+        # The IDs in UTF-8, one after another, and where each one starts.
+        self._ids = bytearray()
+        self._id_starts = array("I", [0])
+        self._last_id: str | None = None
+        # One item per row. Once grouped, the rows of pattern i start at
+        # _pattern_starts[i] in _row_ids, and _row_patterns is empty.
+        self._row_patterns = array("I")
+        self._row_ids = array("I")
+        self._pattern_starts = array("I", [0])
+
+    def add(self, pattern: int, entity_id: str) -> None:
+        # Stores list the names of an entity together, so this drops most repeats.
+        if entity_id != self._last_id:
+            self._last_id = entity_id
+            self._ids += entity_id.encode()
+            self._id_starts.append(len(self._ids))
+        self._row_patterns.append(pattern)
+        self._row_ids.append(len(self._id_starts) - 2)
+
+    def group(self, pattern_count: int) -> None:
+        """Sort the rows by pattern. The rows of one pattern keep their order."""
+        counts = array("I", [0]) * pattern_count
+        for pattern in self._row_patterns:
+            counts[pattern] += 1
+        self._pattern_starts = array("I", accumulate(counts, initial=0))
+        free = self._pattern_starts[:]
+        grouped = array("I", [0]) * len(self._row_ids)
+        for pattern, row_id in zip(self._row_patterns, self._row_ids, strict=True):
+            grouped[free[pattern]] = row_id
+            free[pattern] += 1
+        self._row_ids = grouped
+        self._row_patterns = array("I")
+
+    def append_union(self, patterns: list[int]) -> None:
+        """Add a pattern that has all the rows of *patterns*. Call after ``group``."""
+        for pattern in patterns:
+            first, last = self._pattern_starts[pattern : pattern + 2]
+            self._row_ids += self._row_ids[first:last]
+        self._pattern_starts.append(len(self._row_ids))
+
+    def __len__(self) -> int:
+        return len(self._pattern_starts) - 1
+
+    def __getitem__(self, pattern: int) -> list[str]:
+        first, last = self._pattern_starts[pattern : pattern + 2]
+        starts = self._id_starts
+        return [
+            self._ids[starts[i] : starts[i + 1]].decode()
+            for i in self._row_ids[first:last]
+        ]
+
+
+def unaccented_spelling(name: str) -> str | None:
+    """Return the normalized *name* as typed without its accents.
+
+    None when the name has no accents, cannot be written in ASCII, or is so short
+    that its unaccented form would read as a code.
+    """
+    if len(name) <= _SHORT_ALPHA_MAX_LEN or name.isascii():
+        return None
+    return fold_to_ascii(name)
+
+
 class PackAutomaton:
     """Lazily-built Aho-Corasick matcher + side-table for one pack (per tier group).
 
     AC carries no native payload, so a parallel side-table maps
-    pattern_index -> list[entity_id]. Built from store.iter_names(); the build is
+    pattern_index -> entity IDs. Built from store.iter_names(); the build is
     cached and reused across parse() calls. SMALL/LARGE gating mirrors SymSpell:
     a country-only request never forces the city (LARGE) automaton resident.
 
@@ -207,45 +282,43 @@ class PackAutomaton:
         pack_id: str,
         small_prefixes: frozenset[str] | None,
     ) -> None:
-        self._store = store
         self._profile = profile
         self._pack_id = pack_id
-        self._small_prefixes = small_prefixes
         self._ac: Any | None = None
-        self._side_table: list[list[str]] = []  # pattern_index → [entity_id, ...]
-        self._code_shaped: list[bool] = []
+        self._owners = _OwnerTable()
+        # Indexes of the code-shaped patterns.
+        self._code_shaped: set[int] = set()
         self._mixed: dict[int, frozenset[str]] = {}
         # Same normalization, but capitals still differ.
         self._cased_profile = profile.model_copy(update={"casefold": False})
         # pattern_index → stored spellings of a name that is an ordinary word
         self._spellings: dict[int, set[str]] = {}
-        self._build()
+        self._build(store, small_prefixes)
 
-    def _build(self) -> None:
+    def _build(self, store: EntityStore, small_prefixes: frozenset[str] | None) -> None:
         """Enumerate names, build side-table, construct the AC automaton."""
-        from resolvekit.core.parse.spelling import name_words
-
         ac_mod = _load_ac()
-        words = name_words()
+        words = load_word_lists()
         spellings: dict[str, set[str]] = {}
 
-        # Most names have just one owner. Track alias casing only for the
-        # short keys on which a code and a name could collide.
+        # Track alias casing only for the short keys on which a code and a name
+        # could collide.
         # Bundled data stores some ISO codes in lower case ("per" for Peru), so
         # either single case marks a code; mixed case ("KfW") is a name.
-        pattern_to_ids: dict[str, list[str]] = {}
+        pattern_index: dict[str, int] = {}
         code_keys: set[str] = set()
         noncode: dict[str, set[str]] = {}
 
         for value_norm, entity_id, name_kind, value in cast(
             Iterator[tuple[str, str, str, str]],
-            self._store.iter_names(
-                entity_type_prefixes=self._small_prefixes,
+            store.iter_names(
+                entity_type_prefixes=small_prefixes,
                 with_name_meta=True,
             ),
         ):
-            pattern_to_ids.setdefault(value_norm, []).append(entity_id)
-            if value_norm in words:
+            index = pattern_index.setdefault(value_norm, len(pattern_index))
+            self._owners.add(index, entity_id)
+            if value_norm in words.name_words:
                 spellings.setdefault(value_norm, set()).add(self._cased(value))
             row_is_code_shaped = (
                 name_kind == "alias"
@@ -259,22 +332,41 @@ class PackAutomaton:
             elif len(value_norm) <= _SHORT_ALPHA_MAX_LEN:
                 noncode.setdefault(value_norm, set()).add(entity_id)
 
-        patterns = list(pattern_to_ids)
-        self._side_table = list(pattern_to_ids.values())
-        for i, pattern in enumerate(patterns):
-            self._code_shaped.append(pattern in code_keys and pattern not in noncode)
-            if pattern in code_keys and pattern in noncode:
-                self._mixed[i] = frozenset(noncode[pattern])
+        self._owners.group(len(pattern_index))
+        for pattern in code_keys:
+            index = pattern_index[pattern]
+            if pattern in noncode:
+                self._mixed[index] = frozenset(noncode[pattern])
+            else:
+                self._code_shaped.add(index)
+        for pattern, stored in spellings.items():
+            index = pattern_index[pattern]
             # An owner outside the list brought the name from other data, where
             # any capitals link.
-            if pattern in spellings and words[pattern].issuperset(
-                pattern_to_ids[pattern]
-            ):
-                self._spellings[i] = spellings[pattern]
+            if words.name_words[pattern].issuperset(self._owners[index]):
+                self._spellings[index] = stored
 
-        if not patterns:
-            self._ac = None
+        # Text often drops the accents of a name. A spelling that is itself a
+        # stored name keeps its own owners, and an ordinary word is left alone.
+        accented: dict[str, list[str]] = {}
+        for name in pattern_index:
+            spelling = unaccented_spelling(name)
+            if (
+                spelling is not None
+                and spelling not in pattern_index
+                and spelling not in words.unaccented
+            ):
+                accented.setdefault(spelling, []).append(name)
+        self._first_folded = len(pattern_index)
+        self._accented = [tuple(names) for names in accented.values()]
+        for names in self._accented:
+            self._owners.append_union([pattern_index[name] for name in names])
+
+        if not pattern_index:
             return
+        patterns = [*pattern_index, *accented]
+        # The matcher's own build is the peak of memory use, so free this first.
+        del pattern_index, accented
 
         self._ac = ac_mod.AhoCorasick(
             patterns,
@@ -286,8 +378,8 @@ class PackAutomaton:
 
     @property
     def pattern_count(self) -> int:
-        """Number of unique normalized surface patterns in this automaton."""
-        return len(self._side_table)
+        """Number of unique surface patterns, unaccented spellings included."""
+        return len(self._owners)
 
     def find(self, raw: str, *, overlapping: bool = False) -> list[_RawHit]:
         """Detect surface forms in raw text, returning raw-offset hits.
@@ -334,7 +426,7 @@ class PackAutomaton:
             if end < len(raw) and _is_word_char(raw[end]):
                 continue
 
-            entity_ids = self._side_table[pat_idx]
+            entity_ids = self._owners[pat_idx]
             surface = raw[start:end]
             spellings = self._spellings.get(pat_idx)
             hits.append(
@@ -344,10 +436,15 @@ class PackAutomaton:
                     surface=surface,
                     entity_ids=entity_ids,
                     pack_id=self._pack_id,
-                    code_shaped=self._code_shaped[pat_idx],
+                    code_shaped=pat_idx in self._code_shaped,
                     noncode_owners=self._mixed.get(pat_idx),
                     ordinary_word=spellings is not None
                     and self._cased(surface) not in spellings,
+                    stored_names=(
+                        self._accented[pat_idx - self._first_folded]
+                        if pat_idx >= self._first_folded
+                        else ()
+                    ),
                 )
             )
 
@@ -364,12 +461,15 @@ def leftmost_longest(hits: list[_RawHit]) -> list[_RawHit]:
     return selected
 
 
-def select_in_scope(eligible: list[_RawHit], excluded: list[_RawHit]) -> list[_RawHit]:
-    """Select mentions of the requested types, given the hits of other types.
+def hide_nested(eligible: list[_RawHit], excluded: list[_RawHit]) -> list[_RawHit]:
+    """Drop mentions of the requested types that are part of another name.
 
     "Ireland" inside "Northern Ireland" is part of another name, so it is left
     out. A longer name that lists several eligible names, such as "Australia
     and New Zealand", keeps them. Both lists are ordered by start offset.
+
+    An unaccented spelling of the wrong type is never linked, so it cannot hide
+    a stored name. It still hides the unaccented spellings inside it.
     """
     starts = [hit.start for hit in eligible]
     hidden: set[tuple[int, int]] = set()
@@ -378,18 +478,20 @@ def select_in_scope(eligible: list[_RawHit], excluded: list[_RawHit]) -> list[_R
         last = bisect_left(starts, outer.end)
         inner = [hit for hit in eligible[first:last] if hit.end <= outer.end]
         # "and" is also the code of Andorra, so codes do not count as names.
-        listed = leftmost_longest([hit for hit in inner if not hit.code_shaped])
-        if len(listed) < 2:
-            hidden.update((hit.start, hit.end) for hit in inner)
-    return leftmost_longest(
-        [hit for hit in eligible if (hit.start, hit.end) not in hidden]
-    )
+        names = [hit for hit in inner if not hit.code_shaped]
+        stored = [hit for hit in names if not hit.folded]
+        if max(len(leftmost_longest(names)), len(leftmost_longest(stored))) < 2:
+            hidden.update(
+                (hit.start, hit.end) for hit in inner if hit.folded or not outer.folded
+            )
+    return [hit for hit in eligible if (hit.start, hit.end) not in hidden]
 
 
 __all__ = [
     "PackAutomaton",
     "_RawHit",
     "build_or_get_automaton",
+    "hide_nested",
     "invalidate",
-    "select_in_scope",
+    "unaccented_spelling",
 ]

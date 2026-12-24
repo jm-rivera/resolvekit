@@ -517,7 +517,7 @@ rk.warm() -> None
 
 Build all lazily-constructed indexes in the active resolver now and block until they are ready. Idempotent — calling it again when indexes are already built returns immediately. Thread-safe.
 
-By default, `Resolver` construction starts a background daemon thread that pre-builds the SymSpell typo index so the cost does not land on the first query. `warm()` is for servers and batch jobs that need the resolver to be fully ready before processing begins, rather than relying on background preparation.
+By default, `Resolver` construction starts a background daemon thread that pre-builds the SymSpell typo index and the list of accented place names, so the cost does not land on the first query. `warm()` is for servers and batch jobs that need the resolver to be fully ready before processing begins, rather than relying on background preparation.
 
 `Resolver.warm()` is the same operation on an explicit resolver instance:
 
@@ -545,7 +545,7 @@ r = Resolver.auto(warm=False)
 r = Resolver.from_modules(module_ids=["geo.countries", "geo.admin1"], warm=False)
 ```
 
-The compiled index cache reduces the SymSpell build cost from ~6 s to ~1.4 s on installs with remote data tiers (admin2–admin5, cities). The cache file is stored under `<cache-dir>/compiled/` (the same directory as the remote data tiers; see [`configure(cache_dir=...)`](#configure)), keyed by the dictionary files and symspellpy version. It is generated locally and never downloaded. If the cache directory is read-only, the library silently skips writing it.
+The compiled index cache reduces the first typo lookup in a process from ~1.5 s to ~0.1 s on installs with remote data tiers (admin2–admin5, cities). The cache file is stored under `<cache-dir>/compiled/` (the same directory as the remote data tiers; see [`configure(cache_dir=...)`](#configure)), keyed by the dictionary files and symspellpy version. It is generated locally and never downloaded. If the cache directory is read-only, the library silently skips writing it.
 
 ---
 
@@ -745,7 +745,7 @@ Frozen Pydantic model. Returned by `resolve()` (when `to` is not set) and by the
 | `entity` | [`EntityRecord`](#entityrecord) `| None` | Populated when `include_entity=True`. |
 | `pack_id` | `str | None` | Domain pack that produced the result (e.g. `"geo"`). |
 | `match_tier` | `str | None` | How the match was found: `"exact_code"`, `"exact_name"`, `"acronym"`, `"fts"`, `"fuzzy"`, or `"fallback"`. |
-| `is_spelling_correction` | `bool` | `True` when the match was reached only after correcting the query's spelling. `match_tier` is then `"fuzzy"`. Each `CandidateSummary` has the same field. |
+| `is_spelling_correction` | `bool` | `True` when the match was reached only after correcting the query's spelling or, for places, adding its missing accents. `match_tier` is then `"fuzzy"`. Each `CandidateSummary` has the same field. |
 | `candidates` | `tuple[CandidateSummary, ...]` | Top candidates (up to 10), including the winner on a resolved result. |
 | `reasons` | `tuple[str, ...]` | Reason codes explaining the outcome (e.g. `("exact_code_match",)`). Currently always a single-element tuple. |
 | `refinement_hints` | `tuple[str, ...]` | Suggestions for a retry that would likely succeed (e.g. `("entity_types",)`). |
@@ -932,10 +932,12 @@ from resolvekit import ResolutionContext
 |---|---|---|
 | `as_of` | `date | None` | Resolve against entities valid at this date. |
 | `entity_types` | `frozenset[str] | None` | Restrict to specific entity types (e.g. `{"geo.country"}`). Must be a collection — a bare string raises `ValueError`. |
-| `parent_ids` | `list[str] | None` | Restrict to entities contained within these parent IDs. A country ID such as `"country/KEN"` also excludes the national aid agencies of other donors. Multilateral agencies and other organizations are still matched. |
+| `parent_ids` | `list[str] | None` | Restrict to entities contained within these parent IDs, by the same rule as [`within()`](resolver.md): a territory is within its sovereign's country, but not within that country's regions, unions or statistical groups. Validity dates of containment links are ignored. A country ID such as `"country/KEN"` also excludes the national aid agencies of other donors. Multilateral agencies and other organizations are still matched. |
 | `country` | `str | None` | ISO 3166-1 country code hint — alpha-2 (`"US"`) or alpha-3 (`"USA"`). |
 | `languages` | `list[str] | None` | Preferred language codes for name matching. |
 | `attributes` | `dict` | Escape hatch for domain-specific hints. |
+
+An entity type or parent ID that nothing loaded can match raises a `UserWarning` when a resolver looks up text with the context. See [Refine resolution with context hints](../how-to/refine-resolution-with-context.md).
 
 **Methods**
 
@@ -948,9 +950,9 @@ from resolvekit import ResolutionContext
 ```python
 >>> from datetime import date
 >>> from resolvekit import ResolutionContext
->>> ctx = ResolutionContext(country="US", entity_types={"geo.state"})
+>>> ctx = ResolutionContext(country="US", entity_types={"geo.admin1"})
 >>> ctx.replace(as_of=date(2020, 1, 1))
-ResolutionContext(as_of=datetime.date(2020, 1, 1), entity_types=frozenset({'geo.state'}), parent_ids=None, country='US', languages=None, attributes={})
+ResolutionContext(as_of=datetime.date(2020, 1, 1), entity_types=frozenset({'geo.admin1'}), parent_ids=None, country='US', languages=None, attributes={})
 ```
 
 ---
@@ -1092,7 +1094,7 @@ Returned by [`parse()`](#parse) and [`parse_bulk()`](#parse-bulk). Iterable over
 
 | Attribute | Type | Meaning |
 |---|---|---|
-| `dropped_spans` | `list[DroppedSpan]` | Spans detected but not emitted as entities. `DroppedSpan` is a `NamedTuple` with fields `surface`, `start`, `end`, `pack_id`, `reason` — where `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold`, `deny_list`, `code_case_mismatch`, `lookup_failed`, or `spelling_unconfirmed` with `correct_spelling=True`. |
+| `dropped_spans` | `list[DroppedSpan]` | Spans detected but not emitted as entities. `DroppedSpan` is a `NamedTuple` with fields `surface`, `start`, `end`, `pack_id`, `reason` — where `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold`, `deny_list`, `code_case_mismatch`, `lookup_failed`, or `spelling_unconfirmed` for a correction that does not lead to the entity it was found for. |
 | `timed_out` | `bool` | `True` when `timeout=` cut the parse short. Mentions may be missing. After `parse_bulk()` later rows may be missing too, and a skipped row looks the same as one without mentions. |
 
 **Methods**
@@ -1101,7 +1103,7 @@ Returned by [`parse()`](#parse) and [`parse_bulk()`](#parse-bulk). Iterable over
 |---|---|---|
 | `__iter__` | `Iterator[ParsedEntity]` | Iterate over linked entities. |
 | `__len__` | `int` | Number of linked entities. |
-| `.to_dataframe()` | `pd.DataFrame` | Columns: `row_idx`, `surface`, `entity_id`, `entity_type`, `pack_id`, `status`, `confidence`, `start`, `end`, `to`, and `is_spelling_correction` when the parse used `correct_spelling=True`. Requires `pandas`. |
+| `.to_dataframe()` | `pd.DataFrame` | Columns: `row_idx`, `surface`, `entity_id`, `entity_type`, `pack_id`, `status`, `confidence`, `start`, `end`, `to` and `is_spelling_correction`. `row_idx` is left out for `parse()`. Requires `pandas`. |
 
 ---
 
@@ -1124,7 +1126,7 @@ Represents a single entity mention extracted by [`parse()`](#parse) or [`parse_b
 | `resolution` | `ResolutionResult | None` | Full resolution result — call `.resolution.explain()` for a detailed scorecard. |
 | `output` | `Any` | The `to=` pivot value, or `None` when `to` was not set. |
 | `row_idx` | `int | None` | Source-row index when produced by `parse_bulk()`; `None` for single-text `parse()`. |
-| `is_spelling_correction` | `bool` | `True` when `surface` is a misspelt name found by `correct_spelling=True`. `False` for exact matches. |
+| `is_spelling_correction` | `bool` | `True` when `surface` is a name typed without its accents, or a misspelt name found by `correct_spelling=True`. `False` for stored names and codes. |
 
 ---
 

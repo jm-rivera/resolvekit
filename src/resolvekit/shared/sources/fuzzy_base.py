@@ -101,6 +101,9 @@ class FuzzySource(CandidateSource):
                 if name_norm not in seen:
                     seen.add(name_norm)
                     all_name_norms.append(name_norm)
+            # Only an identical name scores 1.0 on both measures.
+            if text_norm in seen and self._edit_weight > 0:
+                all_name_norms = [text_norm]
 
             # Find the best-matching variant
             best_combined = -1.0

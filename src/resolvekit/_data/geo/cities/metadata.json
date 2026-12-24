@@ -28,6 +28,7 @@
     "DC name",
     "DC nameWithLanguage",
     "DC wikidataId",
+    "European Commission",
     "US Census 2010 Gazetteer",
     "WD P1448",
     "WD P1705",
@@ -48,8 +49,8 @@
   "remote_artifacts": {
     "sqlite": {
       "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-cities-entities.sqlite.gz",
-      "sha256": "21859e48782e833af66fa2c248ddf449f465974deeb3f5aa0bb90b51e9f84fde",
-      "gz_sha256": "7340f5eddb1273009c449b30618d437afad3d471a82dfdf82f49298dc3f6c5d4",
+      "sha256": "60c342ce5c7adf991aa541996d577ce3de1cfd60fa005328258c6a031942a123",
+      "gz_sha256": "a599d3431d404c1615f4466164a0c3a61206af838d9681db91cc90ab49430b0d",
       "size_mb": 153.57
     },
     "symspell": {
@@ -72,9 +73,9 @@
     "names_count": 161428,
     "canonical_placeholder_count": 0,
     "codes_count": 356336,
-    "relations_count": 146298,
+    "relations_count": 146300,
     "names_coverage": 1.0,
     "codes_coverage": 1.0,
-    "relations_density": 1.3865926129524495
+    "relations_density": 1.3866115686813447
   }
 }

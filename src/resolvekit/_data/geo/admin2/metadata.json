@@ -18,6 +18,7 @@
   },
   "build_timestamp": "2026-12-20T20:00:00+00:00",
   "source_datasets": [
+    "European Commission",
     "datacommons",
     "elstat_2026",
     "eurostat_geo",
@@ -33,9 +34,9 @@
   "remote_artifacts": {
     "sqlite": {
       "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin2-entities.sqlite.gz",
-      "sha256": "b520f04edeb3f0a5e16016fe5995e98aa5c3cca5b481c4208bd18e34035a4886",
-      "gz_sha256": "aec58177d76e518ee4d6d88c2f1524a0f544123506239b7fbdcd063f9c58dc30",
-      "size_mb": 97.65
+      "sha256": "08b4319bd25bdf76a58164e86806add94b91e31982767ffc1f5dc68e61b61e8e",
+      "gz_sha256": "882550b2271effdeb11ce8bb244a7d4e886b33a6f176190a54a44b295ed8be36",
+      "size_mb": 97.67
     },
     "symspell": {
       "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin2-symspell.dict.gz",
@@ -57,9 +58,9 @@
     "names_count": 118939,
     "canonical_placeholder_count": 0,
     "codes_count": 236580,
-    "relations_count": 65061,
+    "relations_count": 65107,
     "names_coverage": 1.0,
     "codes_coverage": 1.0,
-    "relations_density": 1.1061221714071983
+    "relations_density": 1.1069042316258353
   }
 }

@@ -1245,6 +1245,58 @@ def test_deep_containment_obeys_explicit_limit_and_terminates_on_cycles():
     assert short._check_containment("village", {"district"}, store) == (True, 3)
 
 
+def test_territory_does_not_inherit_the_regions_of_its_sovereign():
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from resolvekit.core.explain import NullTraceSink
+    from resolvekit.core.model import Candidate, ResolutionContext
+    from resolvekit.core.store import EntityStore
+    from resolvekit.packs.geo.constraints.containment import GeoContainmentConstraint
+
+    edges = {
+        "hagatna": ["guam"],
+        "guam": ["micronesia", "usa"],
+        "ohio": ["usa"],
+        "usa": ["north_america"],
+    }
+    types = dict.fromkeys(["guam", "usa"], "geo.country") | {
+        "north_america": "geo.region",
+        "micronesia": "geo.subregion",
+    }
+    store = Mock(spec=EntityStore)
+    store.lookup_name_exact.return_value = []
+    store.get_relations.side_effect = lambda key, relation: edges.get(key, [])
+    store.get_entity.side_effect = lambda key: SimpleNamespace(
+        entity_type=types.get(key, "geo.admin1")
+    )
+
+    def kept(*parent_ids):
+        store.get_entity.reset_mock()
+        return {
+            candidate.entity_id
+            for candidate in GeoContainmentConstraint().apply(
+                SimpleNamespace(normalized=SimpleNamespace(normalized="x")),
+                ResolutionContext(parent_ids=list(parent_ids)),
+                [
+                    Candidate.model_construct(entity_id=eid, constraint_outcomes=[])
+                    for eid in edges
+                ],
+                store,
+                NullTraceSink(),
+            )
+        }
+
+    assert kept("north_america") == {"usa", "ohio"}
+    assert kept("micronesia") == {"guam", "hagatna"}
+    # Each parent is judged alone, so a country beside a region keeps its territory.
+    assert kept("north_america", "usa") == {"usa", "ohio", "guam", "hagatna"}
+
+    # Scoping to a country loads only that country.
+    assert kept("usa") == {"ohio", "guam", "hagatna"}
+    assert [call.args for call in store.get_entity.call_args_list] == [("usa",)]
+
+
 def test_parent_name_keeps_only_descendants_that_share_it():
     from types import SimpleNamespace
     from unittest.mock import Mock

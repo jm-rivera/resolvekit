@@ -286,6 +286,76 @@ def fold_for_match(text: str) -> str:
     return "".join(c for c in decomposed if unicodedata.category(c) != "Mn")
 
 
+# Latin letters that Unicode does not split into a base letter and a mark.
+_UNDECOMPOSED_LATIN: Final = str.maketrans(
+    {
+        "æ": "ae",
+        "đ": "d",
+        "ð": "d",
+        "ə": "e",
+        "ħ": "h",
+        "\N{LATIN SMALL LETTER DOTLESS I}": "i",
+        "ł": "l",
+        "ø": "o",
+        "œ": "oe",
+        "ŧ": "t",
+        "þ": "th",
+    }
+)
+
+
+# Apostrophes and dashes that a keyboard gives as "'" and "-". The Hawaiian okina
+# (U+02BB) is a letter and is left alone.
+_TYPED_PUNCTUATION: Final = str.maketrans(
+    dict.fromkeys("`\u00b4\u2018\u2019\u201b\u02bc\u2032\uff07", "'")
+    | dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2015\u2212\ufe58\ufe63\uff0d", "-")
+)
+
+
+def straighten_punctuation(text: str) -> str:
+    """Return ``text`` with every apostrophe as ``'`` and every dash as ``-``."""
+    return text.translate(_TYPED_PUNCTUATION)
+
+
+def fold_to_ascii(text: str) -> str | None:
+    """Return ``text`` as typed on a keyboard without accents.
+
+    Extends :func:`fold_for_match` with letters such as ``"ø"`` and ``"ł"``, and
+    with the apostrophes and dashes of :func:`straighten_punctuation`.
+
+    Example::
+
+        fold_to_ascii("Łódź") == "lodz"
+        fold_to_ascii("Weißensee") == "weissensee"
+        fold_to_ascii("Ελλάδα") is None
+
+    Args:
+        text: Input string.
+
+    Returns:
+        Folded ASCII string, or None when another script or symbol remains.
+    """
+    folded = straighten_punctuation(fold_for_match(text)).translate(_UNDECOMPOSED_LATIN)
+    return folded if folded.isascii() else None
+
+
+# Combining class of the lowest accent. Vowel signs and other marks that are part
+# of the spelling, as in Hindi and Arabic, are in lower classes.
+_LOWEST_ACCENT_CLASS: Final = 200
+
+
+def without_accents(text: str) -> str:
+    """Return ``text`` casefolded and without accents, for counting wrong letters.
+
+    Treats letters, apostrophes and dashes as :func:`fold_to_ascii` does, and
+    keeps the vowel signs of other scripts.
+    """
+    decomposed = unicodedata.normalize("NFD", text.casefold())
+    kept = (c for c in decomposed if unicodedata.combining(c) < _LOWEST_ACCENT_CLASS)
+    composed = unicodedata.normalize("NFC", "".join(kept))
+    return straighten_punctuation(composed).translate(_UNDECOMPOSED_LATIN)
+
+
 def fold_with_offsets(text: str) -> tuple[str, list[int]]:
     """Fold ``text`` and return a code-point offset map.
 

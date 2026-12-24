@@ -117,7 +117,10 @@ def _is_shipped(loaded: LoadedDataPack) -> bool:
     if loaded.metadata.distribution == "remote":
         return True
     try:
-        return canonical.resolve() == loaded.base_path.resolve()
+        return (
+            canonical == loaded.base_path
+            or canonical.resolve() == loaded.base_path.resolve()
+        )
     except (OSError, RuntimeError):
         return False
 

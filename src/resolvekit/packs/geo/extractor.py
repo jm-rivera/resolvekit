@@ -1,6 +1,7 @@
 """Feature extractor for geo domain pack."""
 
 import math
+from typing import override
 
 from rapidfuzz import fuzz
 
@@ -20,8 +21,14 @@ from resolvekit.core.model import (
     Query,
     ResolutionContext,
 )
+from resolvekit.core.model.query import _SpanContext
 from resolvekit.core.store import EntityStore
 from resolvekit.packs.geo.features import GeoFeaturesV1
+from resolvekit.packs.geo.scoring import (
+    ACRONYM_REGION_RANK,
+    is_acronym_shaped,
+)
+from resolvekit.packs.geo.sources.folded_name import FOLDED_NAME_SOURCE
 from resolvekit.shared.sources.symspell_base import SYMSPELL_SHORT_QUERY_MAX_LENGTH
 
 # continent 1.0 > continental_union 0.9 > country 0.85 > organization 0.80
@@ -45,6 +52,44 @@ GEO_HIERARCHY_RANK: dict[str, float] = {
 }
 
 
+def names_place(
+    query: Query,
+    context: ResolutionContext,
+    candidates: list[Candidate],
+    store: EntityStore,
+) -> bool:
+    """Whether text shaped like an acronym is the name of a place below region rank.
+
+    The name must be stored as typed, apart from its case, and its owner must be
+    among the candidates, which hold only what the caller's context allows.
+    A name that a country, region or group shares does not count. Neither does
+    one of admin3 to admin5, because many acronyms are the name of a village.
+    When the caller asks only for places, those count, and so does a name found
+    without its accents. A mention found by ``parse()`` is read as an acronym.
+    """
+    if isinstance(context, _SpanContext):
+        return False
+    wanted = context.entity_types
+    only_places = query.domains == frozenset({"geo"}) or (
+        bool(wanted) and all(t.startswith("geo.") for t in wanted)
+    )
+    typed = query.normalized.normalized
+    owners = {
+        candidate.entity_id
+        for candidate in candidates
+        for ev in candidate.sources
+        if (ev.match_tier is MatchTier.EXACT_NAME and ev.matched_value == typed)
+        or (only_places and ev.source_name == FOLDED_NAME_SOURCE)
+    }
+    if not owners:
+        return False
+    types = store.entity_types_by_id(owners).values()
+    ranks = [GEO_HIERARCHY_RANK.get(t, 0.0) for t in types]
+    if max(ranks) >= ACRONYM_REGION_RANK:
+        return False
+    return only_places or max(ranks) >= GEO_HIERARCHY_RANK["geo.admin2"]
+
+
 class GeoFeatureExtractor(FeatureExtractor):
     """Extracts typed GeoFeaturesV1 from candidates.
 
@@ -55,6 +100,20 @@ class GeoFeatureExtractor(FeatureExtractor):
     @property
     def schema_version(self) -> str:
         return "geo.features.v1"
+
+    @override
+    def _read_query(
+        self,
+        query: Query,
+        context: ResolutionContext,
+        candidates: list[Candidate],
+        store: EntityStore,
+    ) -> None:
+        if is_acronym_shaped(query.normalized.original) and names_place(
+            query, context, candidates, store
+        ):
+            for candidate in candidates:
+                candidate._set_place_in_capitals()
 
     def extract(
         self,
@@ -72,8 +131,13 @@ class GeoFeatureExtractor(FeatureExtractor):
         # ``query_is_upper`` gates the acronym/admin mismatch suppression in the
         # scorer (NASA -> admin "Nasa").  Period-delimited abbreviations
         # (U.S.A., D.C.) are not bare acronyms and legitimately alias geo
-        # entities, so they must not trip that gate.
-        query_is_upper = query_text.isupper() and "." not in query_text
+        # entities, so they must not trip that gate.  Neither must the name of a
+        # place (DENVER), which then scores as it does in title case.
+        query_is_upper = (
+            query_text.isupper()
+            and "." not in query_text
+            and not candidate._place_in_capitals
+        )
 
         # Retrieval features from sources
         exact_code_hit = False
@@ -82,12 +146,17 @@ class GeoFeatureExtractor(FeatureExtractor):
         fts_bm25_raw = None
         symspell_edit_norm = None
         corrected_name_hit = False
+        optional_phrase_hit = False
 
         for ev in candidate.sources:
             if ev.match_tier == MatchTier.EXACT_CODE:
                 exact_code_hit = True
             elif ev.match_tier == MatchTier.EXACT_NAME:
-                if SPELLING_EDITS_SIGNAL in ev.signals:
+                # A name that only lacks its accents has no wrong letter.
+                if (
+                    SPELLING_EDITS_SIGNAL in ev.signals
+                    and ev.source_name != FOLDED_NAME_SOURCE
+                ):
                     corrected_name_hit = True
                 else:
                     exact_name_hit = True
@@ -101,6 +170,8 @@ class GeoFeatureExtractor(FeatureExtractor):
                     )
             elif ev.source_name == "geo_symspell":
                 symspell_edit_norm = ev.raw_score
+            elif ev.source_name.endswith("optional_phrase"):
+                optional_phrase_hit = True
 
         # Fuzzy signals are populated on retrieval, not as separate sources.
         fuzzy_edit_sim = candidate.retrieval.signals.get("fuzzy_edit_sim")
@@ -202,6 +273,7 @@ class GeoFeatureExtractor(FeatureExtractor):
             # Candidate
             hierarchy_rank=hierarchy_rank,
             candidate_prominence=candidate_prominence,
+            optional_phrase_hit=optional_phrase_hit,
         )
 
         if trace_enabled(trace):

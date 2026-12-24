@@ -19,6 +19,7 @@
   },
   "build_timestamp": "2026-12-20T20:00:00+00:00",
   "source_datasets": [
+    "European Commission",
     "Eurostat GEO",
     "Wikidata",
     "datacommons",
@@ -34,8 +35,8 @@
   "remote_artifacts": {
     "sqlite": {
       "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin1-entities.sqlite.gz",
-      "sha256": "fff726a722157c4e7ebb6b1d94d9ba42e50f3100c856449fe8e8554b7a8222e2",
-      "gz_sha256": "b24360a8fda516fd070b1acea6dd36e9a78a027c613c059703fafdeb634a9dac",
+      "sha256": "b72618fe81c86dfce632b0b759cef0370aac7ba9bb35b2341abd2e7f2a4955f5",
+      "gz_sha256": "41b2a546262876879dfa4898d6f0f70b859720b27632ec605aea649bed45a606",
       "size_mb": 11.55
     },
     "symspell": {
@@ -58,9 +59,9 @@
     "names_count": 15262,
     "canonical_placeholder_count": 0,
     "codes_count": 37471,
-    "relations_count": 5017,
+    "relations_count": 5023,
     "names_coverage": 1.0,
     "codes_coverage": 1.0,
-    "relations_density": 1.0489232699142796
+    "relations_density": 1.0501777127325946
   }
 }

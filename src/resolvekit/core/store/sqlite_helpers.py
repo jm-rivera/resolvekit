@@ -22,7 +22,7 @@ SQLITE_IDENTIFIER_RE = re.compile(SQLITE_IDENTIFIER_PATTERN)
 
 @contextmanager
 def connect_sqlite(
-    db_path: Path,
+    db_path: Path | str,
     *,
     timeout: float = 30.0,
     row_factory: Any | None = None,

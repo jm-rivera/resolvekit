@@ -19,6 +19,7 @@
   },
   "build_timestamp": "2026-12-20T20:00:00+00:00",
   "source_datasets": [
+    "European Commission",
     "datacommons",
     "eurostat_geo",
     "ocha_cod_alb",
@@ -35,8 +36,8 @@
   "remote_artifacts": {
     "sqlite": {
       "url": "https://github.com/jm-rivera/resolvekit/releases/download/data-v2026.12/geo-admin3-entities.sqlite.gz",
-      "sha256": "6c90f8251f17b6ba830d73dc2e866039abe41bd2f803465875922a766ef942ef",
-      "gz_sha256": "aec6f36a5e35126186fddd85dd213e0b70aaa98994bb740a376152a71f92eaff",
+      "sha256": "bc835443f2e65f54de80d13161c2966270bfb9463447f14456cb93811691e425",
+      "gz_sha256": "e271d0c4c405a765106dbe0b4a071958cb96db9a1d08d73b794506d06f4c819c",
       "size_mb": 159.44
     },
     "symspell": {
@@ -59,9 +60,9 @@
     "names_count": 169692,
     "canonical_placeholder_count": 0,
     "codes_count": 335671,
-    "relations_count": 125389,
+    "relations_count": 125390,
     "names_coverage": 1.0,
     "codes_coverage": 1.0,
-    "relations_density": 1.0744006306445255
+    "relations_density": 1.074409199184275
   }
 }

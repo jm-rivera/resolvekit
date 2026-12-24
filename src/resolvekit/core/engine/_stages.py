@@ -92,13 +92,13 @@ def run_primary_sources(
     if eligible_ids is not None and not eligible_ids:
         return None, False
     truncated: MatchTier | None = None
-    code_out_of_scope = False
+    code_out_of_scope = skip_approximate = False
     for source in sources:
         if deadline is not None and time.monotonic() >= deadline:
             break
         if source.phase is not SourcePhase.RETRIEVE:
             continue
-        if code_out_of_scope and source.tier not in EXACT_TIERS:
+        if skip_approximate and source.tier not in EXACT_TIERS:
             continue
         if not defer_stops and source.should_skip(all_evidence):
             continue
@@ -115,6 +115,7 @@ def run_primary_sources(
         generated = evidence_list = source.generate(ctx)
 
         code_out_of_scope |= ctx._code_out_of_scope
+        skip_approximate |= ctx._skip_approximate
         incomplete = ctx.incomplete
         if eligible_ids is not None:
             evidence_list = [ev for ev in evidence_list if ev.entity_id in eligible_ids]
@@ -196,6 +197,18 @@ def _scope_candidate(entity_id: str) -> Candidate:
 def retrieval_scope(constraint: Constraint, context: ResolutionContext) -> bool | None:
     scope_check = getattr(constraint, "retrieval_scope", None)
     return scope_check(context) if scope_check is not None else None
+
+
+def accepts_parent(constraint: Constraint, parent_id: str) -> bool:
+    """Whether *constraint* may use a parent that no loaded module describes.
+
+    An extension that declares no scope may use any parent.
+    """
+    context = ResolutionContext(parent_ids=[parent_id])
+    if retrieval_scope(constraint, context) is None:
+        return True
+    check = getattr(constraint, "_accepts_parent", None)
+    return check is not None and check(parent_id)
 
 
 class RetrievalScope:
@@ -357,6 +370,8 @@ def score_candidates(
         {} if scorer is not None and scorer._scores_are_probabilities else None
     )
     tracing = trace_enabled(trace)
+    if feature_extractor:
+        feature_extractor._read_query(query, context, candidates, store)
     for i, candidate in enumerate(candidates):
         if i % 8 == 0 and deadline is not None and time.monotonic() >= deadline:
             break

@@ -7,7 +7,7 @@ import pytest
 
 from resolvekit import Crosswalk, ResolutionContext, Resolver
 from resolvekit.core.errors_base import ExplainNotAvailableError
-from resolvekit.core.model import ReasonCode, ResolutionStatus
+from resolvekit.core.model import MatchTier, ReasonCode, ResolutionStatus
 from resolvekit.core.util.sentinel import SentinelBlocklist
 
 
@@ -107,6 +107,40 @@ def test_typo_explanation_reports_the_correction_even_after_promotion(resolver):
     evidence = " ".join(explained.scorecard.winner.evidence_text).lower()
     assert "correct" in evidence
     assert "france" in evidence
+
+
+def test_exact_name_is_not_explained_as_a_correction(resolver):
+    # Spelling correction also finds this name, from the text without punctuation.
+    explained = resolver.resolve_explained("Delta Air Lines, Inc.")
+    assert not explained.result.is_spelling_correction
+    assert explained.scorecard.winner is not None
+    evidence = explained.scorecard.winner.evidence_text
+    assert "matched canonical name exactly" in evidence
+    assert not any("correct" in detail for detail in evidence)
+
+
+@pytest.mark.parametrize(
+    ("text", "tier", "source"),
+    [
+        ("FRA", MatchTier.EXACT_CODE, "geo_exact_code"),
+        ("Cote d'Ivoire", MatchTier.EXACT_NAME, "geo_exact_name"),
+        ("Gates Foundation", MatchTier.EXACT_NAME, "org_exact_name"),
+        ("Republica de Mocambique", MatchTier.FUZZY, "geo_folded_exact_name"),
+        ("Frnace", MatchTier.FUZZY, "geo_symspell_exact_name"),
+        ("Bolivia Plurinational", MatchTier.FTS, "geo_fts"),
+        ("Volkswagen", MatchTier.FTS, "org_fts"),
+        ("Untied Kingdm", MatchTier.FUZZY, "geo_symspell"),
+        ("Grmany Fedral", MatchTier.FUZZY, "geo_fuzzy_retrieval"),
+        ("Norfnd", MatchTier.FUZZY, "org_symspell"),
+    ],
+)
+def test_primary_source_is_the_one_that_decided_the_match(resolver, text, tier, source):
+    # Every candidate also has a fuzzy score, often the highest of its scores.
+    result = resolver.resolve(text, as_result=True)
+    assert result.match_tier == tier
+    assert result.explain().primary_source == source
+    [row] = resolver.bulk(values=[text], to=None).explain()
+    assert row.primary_source == source
 
 
 def test_best_projection_stays_ambiguous_in_source_and_review(resolver, tmp_path: Path):

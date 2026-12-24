@@ -4,6 +4,10 @@ from collections import deque
 
 from resolvekit.core.engine import Constraint
 from resolvekit.core.explain import TraceSink, emit_constraint_applied
+from resolvekit.core.linking.containment import (
+    counts_country_links,
+    is_country_link,
+)
 from resolvekit.core.model import (
     Candidate,
     ConstraintOutcome,
@@ -21,6 +25,9 @@ class GeoContainmentConstraint(Constraint):
     Follow the full ancestor chain by default. Local units can be more than
     five links below their country when statistical areas intervene. An explicit
     max_depth limits the number of edges traversed along each path.
+
+    A link from a territory to its sovereign counts only when the parent is
+    itself a country, as ``core.linking.containment`` defines.
 
     Text that is a parent's own name asks for the parent, which is outside its
     own scope. Only descendants sharing that exact name remain, so "France"
@@ -49,6 +56,11 @@ class GeoContainmentConstraint(Constraint):
         if not parent_ids:
             return candidates
 
+        countries = {
+            p for p in parent_ids if counts_country_links(self._type_of(p, store))
+        }
+        groupings = parent_ids - countries
+
         result = []
         filtered_count = 0
         namesakes = set(store.lookup_name_exact(query.normalized.normalized))
@@ -58,7 +70,12 @@ class GeoContainmentConstraint(Constraint):
             # Check if candidate is contained in any parent
             contained = (
                 not names_parent or candidate.entity_id in namesakes
-            ) and self._check_containment(candidate.entity_id, parent_ids, store)[0]
+            ) and self._is_contained(
+                candidate.entity_id,
+                countries=countries,
+                groupings=groupings,
+                store=store,
+            )
 
             candidate.constraint_outcomes.append(
                 ConstraintOutcome(
@@ -97,8 +114,38 @@ class GeoContainmentConstraint(Constraint):
 
         return parent_ids
 
+    @staticmethod
+    def _type_of(entity_id: str, store: EntityStore) -> str | None:
+        entity = store.get_entity(entity_id)
+        return entity.entity_type if entity is not None else None
+
+    def _is_contained(
+        self,
+        entity_id: str,
+        *,
+        countries: set[str],
+        groupings: set[str],
+        store: EntityStore,
+    ) -> bool:
+        if countries and self._check_containment(entity_id, countries, store)[0]:
+            return True
+        # Telling countries apart loads entities, so do it only for a candidate
+        # that some path links to a grouping.
+        return (
+            bool(groupings)
+            and self._check_containment(entity_id, groupings, store)[0]
+            and self._check_containment(
+                entity_id, groupings, store, skip_sovereign_links=True
+            )[0]
+        )
+
     def _check_containment(
-        self, entity_id: str, parent_ids: set[str], store: EntityStore
+        self,
+        entity_id: str,
+        parent_ids: set[str],
+        store: EntityStore,
+        *,
+        skip_sovereign_links: bool = False,
     ) -> tuple[bool, int]:
         """Check if entity is contained in any parent, using BFS."""
         visited = {entity_id}
@@ -118,6 +165,10 @@ class GeoContainmentConstraint(Constraint):
                     continue
                 if parent in parent_ids:
                     return True, depth + 1
+                if skip_sovereign_links and is_country_link(
+                    self._type_of(current, store), self._type_of(parent, store)
+                ):
+                    continue
                 if parent not in visited:
                     visited.add(parent)
                     queue.append((parent, depth + 1))

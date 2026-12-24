@@ -29,6 +29,8 @@ def test_mixed_default_preserves_pack_order_and_policy():
     assert [source.name for source in geo.sources] == [
         "geo_exact_code",
         "geo_exact_name",
+        "geo_folded_exact_name",
+        "geo_optional_phrase",
         "geo_fts",
         "geo_symspell",
         "geo_fuzzy_retrieval",
@@ -40,6 +42,7 @@ def test_mixed_default_preserves_pack_order_and_policy():
         "org_exact_code",
         "org_exact_name",
         "org_acronym",
+        "org_folded_exact_name",
         "org_symspell",
         "org_fts",
         "org_fuzzy",
@@ -67,6 +70,7 @@ def test_scopes_are_additive_and_preserve_scope_path():
         "org_exact_code",
         "org_exact_name",
         "org_acronym",
+        "org_folded_exact_name",
         "org_symspell",
         "org_fuzzy",
     ]

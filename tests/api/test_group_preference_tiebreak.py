@@ -109,6 +109,9 @@ class _StubBackend:
     def get_entity(self, _entity_id: str) -> EntityRecord | None:
         return None
 
+    def store_for_domain(self, _domain: str) -> "_StubBackend":
+        return self
+
     def lookup_code(
         self,
         _system: str,

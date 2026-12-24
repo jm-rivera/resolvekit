@@ -14,6 +14,7 @@ from rapidfuzz import fuzz
 from rapidfuzz.distance import OSA
 
 from resolvekit.core._retrieval_health import record_retrieval_failure
+from resolvekit.core.engine.name_lookup import without_replaced_names
 from resolvekit.core.engine.tier_utils import (
     SPELLING_EDITS_SIGNAL,
     one_entity_named,
@@ -193,7 +194,10 @@ class FuzzyRetrievalSource(SymSpellSource):
         # Fall back to full-text search if no exact match
         if not entity_ids and not corrects_to_abbreviation(text_norm, corrected_phrase):
             fts_results = retrieve_fulltext(ctx, corrected_phrase)
-            for entity_id, *_ in fts_results:
+            found = [entity_id for entity_id, *_ in fts_results]
+            for entity_id in without_replaced_names(
+                text_norm, corrected_phrase, found, ctx.store
+            ):
                 if entity_id not in seen_ids and len(evidence) < ctx.budget:
                     seen_ids.add(entity_id)
                     score = fuzz.ratio(text_norm, corrected_phrase) / 100.0
