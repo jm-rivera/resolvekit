@@ -33,6 +33,10 @@ FUZZY_SYMSPELL_QUALITY_ANCHOR = 0.75
 FTS_BASE = 0.4
 FTS_BONUS = 0.4
 FALLBACK_SCORE = 0.3
+# A country's exact name behind a phrase such as "republic of". Below
+# EXACT_NAME_SCORE, and high enough that every present-day country clears the
+# 0.7 threshold after calibration and the prominence adjustment.
+OPTIONAL_PHRASE_SCORE = 0.82
 CONSTRAINT_FAIL_PENALTY = 0.05
 HIERARCHY_TIEBREAK_FACTOR = 0.009  # must be < min inter-tier gap (0.01)
 # Raised from 0.05 to let a dominant city/admin2 (prominence≈1.0) separate from
@@ -122,6 +126,9 @@ class GeoScorer(PackScorer):
         else:
             # Fallback
             score = FALLBACK_SCORE
+
+        if features.optional_phrase_hit:
+            score = max(score, OPTIONAL_PHRASE_SCORE)
 
         # Hierarchy tie-breaking: prefer more prominent entity types
         if features.hierarchy_rank is not None:

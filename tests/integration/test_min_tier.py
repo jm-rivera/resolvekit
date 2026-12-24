@@ -125,6 +125,9 @@ def test_corrected_organization_name_is_marked(resolver):
         ("Republic of Niue/", "country/NER"),
         ("Republic of Palpa,", "country/PLW"),
         ("Republic of North Sudan", "country/SSD"),
+        # Not optional phrases, so nothing answers before the correction.
+        ("Kingdom of Togo", "country/TON"),
+        ("Commonwealth of Austria", "country/AUS"),
     ],
 )
 def test_correction_does_not_replace_another_name(by_domains, text, replaced_by):
@@ -135,6 +138,91 @@ def test_correction_does_not_replace_another_name(by_domains, text, replaced_by)
     [row] = by_domains.bulk(values=[text], to=None).source
     assert row.entity_id != replaced_by
     assert by_domains.snap(query=text, candidates=[replaced_by]) is None
+
+
+@pytest.mark.parametrize(
+    ("text", "entity_id", "corrected"),
+    [
+        ("Republic of Slovakia", "country/SVK", False),
+        ("THE REPUBLIC OF SLOVAKIA", "country/SVK", False),
+        ("República de Chipre", "country/CYP", False),
+        ("Republik Togo", "country/TGO", False),
+        ("République d'Autriche", "country/AUT", False),
+        ("République d\N{RIGHT SINGLE QUOTATION MARK}Autriche", "country/AUT", False),
+        ("Republique de Slovaquie", "country/SVK", True),
+        # A fuzzy score above that of the phrase does not decide the match.
+        ("Republic of South Korea", "country/KOR", False),
+        # Accents that the stored form of the whole name lacks are no misspelling.
+        ("The republic of Yémen", "country/YEM", False),
+        # A similar or longer name does not compete with a complete one.
+        ("Republic of Iran", "country/IRN", False),
+        ("República de Islanda", "country/ISL", False),
+        ("Republic of Guyane", "country/GUF", False),
+        ("República de Guinea", "country/GIN", False),
+        ("República de Sudán", "country/SDN", False),
+        ("Republic of USA", "country/USA", False),
+        # Spelling is not corrected behind a phrase.
+        ("Republic of Slovakai", None, False),
+        ("Republic of Irn", None, False),
+        # Not in capitals, a short text may be a word or a cut-off name.
+        ("Republic of Chi", None, False),
+        ("REPUBLIC OF CHI", None, False),
+        ("**Republic of chi**", None, False),
+        # These name another state, a state of the past or something else.
+        ("Republik China", None, False),
+        ("Republik Vietnam", None, False),
+        ("Kingdom of Benin", None, False),
+        ("State of Georgia", None, False),
+        ("Republic of Texas", None, False),
+        ("Republic of NATO", None, False),
+    ],
+)
+def test_country_behind_a_phrase_that_is_not_stored(
+    by_domains, text, entity_id, corrected
+):
+    result = by_domains.resolve(text, as_result=True)
+    assert (result.entity_id, result.is_spelling_correction) == (entity_id, corrected)
+    [row] = by_domains.bulk(values=[text], to=None).source
+    assert (row.entity_id, row.is_spelling_correction) == (entity_id, corrected)
+    if entity_id is None:
+        return
+
+    assert (result.match_tier, result.reasons) == (
+        MatchTier.FTS,
+        (ReasonCode.FTS_MATCH,),
+    )
+    assert any("republic of" in line for line in result.explain().winner.evidence_text)
+    assert result.explain().primary_source == "geo_optional_phrase"
+    exact = by_domains.resolve(entity_id.removeprefix("country/"), as_result=True)
+    assert 0.7 < result.confidence < exact.confidence
+    sources = {e.source_name for e in result.candidates[0].top_evidence}
+    assert "geo_optional_phrase" in sources
+    strict = by_domains.resolve_id(text, min_tier="fts")
+    assert strict == (None if corrected else entity_id)
+    assert by_domains.snap(query=text, candidates=[entity_id]) == entity_id
+
+
+def test_country_behind_a_phrase_is_not_corrected_to_a_candidate(by_domains):
+    text = "Republic of Iran"
+    assert by_domains.snap(query=text, candidates=["country/IRQ"]) is None
+    both = ["country/IRQ", "country/IRN"]
+    assert by_domains.snap(query=text, candidates=both) == "country/IRN"
+
+
+@pytest.mark.parametrize(
+    ("text", "entity_id"),
+    [
+        ("Republic of Korea", "country/KOR"),
+        ("Democratic People's Republic of Korea", "country/PRK"),
+        ("Republic of Ireland", "country/IRL"),
+        ("Republic of China", "country/TWN"),
+        ("Republic of Congo", "country/COG"),
+    ],
+)
+def test_stored_name_that_holds_a_phrase_stays_exact(by_domains, text, entity_id):
+    result = by_domains.resolve(text, as_result=True)
+    assert (result.entity_id, result.match_tier) == (entity_id, MatchTier.EXACT_NAME)
+    assert not result.is_spelling_correction
 
 
 def test_name_inside_a_longer_one_does_not_stop_a_correction(by_domains):

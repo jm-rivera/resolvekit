@@ -7,7 +7,7 @@ import pytest
 
 from resolvekit import Crosswalk, ResolutionContext, Resolver
 from resolvekit.core.errors_base import ExplainNotAvailableError
-from resolvekit.core.model import ReasonCode, ResolutionStatus
+from resolvekit.core.model import MatchTier, ReasonCode, ResolutionStatus
 from resolvekit.core.util.sentinel import SentinelBlocklist
 
 
@@ -117,6 +117,30 @@ def test_exact_name_is_not_explained_as_a_correction(resolver):
     evidence = explained.scorecard.winner.evidence_text
     assert "matched canonical name exactly" in evidence
     assert not any("correct" in detail for detail in evidence)
+
+
+@pytest.mark.parametrize(
+    ("text", "tier", "source"),
+    [
+        ("FRA", MatchTier.EXACT_CODE, "geo_exact_code"),
+        ("Cote d'Ivoire", MatchTier.EXACT_NAME, "geo_exact_name"),
+        ("Gates Foundation", MatchTier.EXACT_NAME, "org_exact_name"),
+        ("Republica de Mocambique", MatchTier.EXACT_NAME, "geo_folded_exact_name"),
+        ("Frnace", MatchTier.EXACT_NAME, "geo_symspell_exact_name"),
+        ("Bolivia Plurinational", MatchTier.FTS, "geo_fts"),
+        ("Volkswagen", MatchTier.FTS, "org_fts"),
+        ("Untied Kingdm", MatchTier.FTS, "geo_symspell"),
+        ("Grmany Fedral", MatchTier.FUZZY, "geo_fuzzy_retrieval"),
+        ("Norfnd", MatchTier.FUZZY, "org_symspell"),
+    ],
+)
+def test_primary_source_is_the_one_that_decided_the_match(resolver, text, tier, source):
+    # Every candidate also has a fuzzy score, often the highest of its scores.
+    result = resolver.resolve(text, as_result=True)
+    assert result.match_tier == tier
+    assert result.explain().primary_source == source
+    [row] = resolver.bulk(values=[text], to=None).explain()
+    assert row.primary_source == source
 
 
 def test_best_projection_stays_ambiguous_in_source_and_review(resolver, tmp_path: Path):

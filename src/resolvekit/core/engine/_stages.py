@@ -116,7 +116,7 @@ def run_primary_sources(
     if eligible_ids is not None and not eligible_ids:
         return None, False
     truncated: MatchTier | None = None
-    code_out_of_scope = False
+    code_out_of_scope = skip_approximate = False
     for source in sources:
         if deadline is not None and time.monotonic() >= deadline:
             break
@@ -124,7 +124,7 @@ def run_primary_sources(
             continue
         # As in _truncated_tier, an unknown tier counts as exact.
         tier = declared_tier(source) or MatchTier.EXACT_CODE
-        if code_out_of_scope and tier not in EXACT_TIERS:
+        if skip_approximate and tier not in EXACT_TIERS:
             continue
         if not defer_stops and should_skip_source(source, all_evidence):
             continue
@@ -141,6 +141,7 @@ def run_primary_sources(
         generated = evidence_list = source.generate(ctx)
 
         code_out_of_scope |= ctx._code_out_of_scope
+        skip_approximate |= ctx._skip_approximate
         incomplete = ctx.incomplete
         if eligible_ids is not None:
             evidence_list = [ev for ev in evidence_list if ev.entity_id in eligible_ids]

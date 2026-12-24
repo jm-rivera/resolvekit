@@ -17,6 +17,7 @@ from resolvekit.core.model import (
 from resolvekit.packs.geo.extractor import GEO_HIERARCHY_RANK
 from resolvekit.packs.geo.scoring import is_acronym_shaped
 from resolvekit.packs.geo.sources.folded_name import FOLDED_NAME_SOURCE
+from resolvekit.packs.geo.sources.optional_phrase import OPTIONAL_PHRASE_SOURCE
 
 
 def _canonical_hit(c: Candidate) -> bool:
@@ -260,6 +261,16 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
         if has_exact_code and top_score >= self._exact_code_min_score:
             return ReasonCode.EXACT_CODE_MATCH
         return None
+
+    @override
+    def _resolved_reason(self, top: Candidate) -> ReasonCode:
+        """Report a country behind a phrase as a text match, as its tier does.
+
+        The fuzzy score that every candidate gets is not why it matched.
+        """
+        if any(e.source_name == OPTIONAL_PHRASE_SOURCE for e in top.sources):
+            return ReasonCode.FTS_MATCH
+        return super()._resolved_reason(top)
 
     @override
     def _tiebreak(

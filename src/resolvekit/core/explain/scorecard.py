@@ -159,7 +159,7 @@ class Scorecard(BaseModel):
         entity_id: Resolved entity (if any)
         confidence: Confidence score (if resolved)
         reasons: Reason codes explaining the result
-        primary_source: Best source for the match
+        primary_source: Source of the evidence that decided the match
         winner: Detailed scorecard for winning candidate
         alternatives: Scorecards for alternative candidates
         trace_events: Raw trace events (FULL verbosity only)
@@ -433,9 +433,12 @@ class ScorecardBuilder:
         full_candidate: Candidate | None,
         winner: CandidateScorecard | None,
     ) -> str | None:
-        """Derive primary source from best retrieval or winner's first source."""
-        if full_candidate and full_candidate.retrieval:
-            return full_candidate.retrieval.best_source
+        """Return the source of the evidence that decided the match."""
+        # Imported here because core.engine imports this package.
+        from resolvekit.core.engine.tier_utils import deciding_evidence
+
+        if full_candidate and (evidence := deciding_evidence(full_candidate)):
+            return evidence.source_name
         if winner and winner.sources:
             return winner.sources[0].name
         return None

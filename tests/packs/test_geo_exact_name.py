@@ -1,4 +1,4 @@
-"""Tests for GeoExactNameSource and GeoFoldedNameSource."""
+"""Tests for the geo sources that look up a complete name."""
 
 import threading
 import time
@@ -22,6 +22,7 @@ from resolvekit.core.model import (
 from resolvekit.core.store import EntityStore
 from resolvekit.packs.geo.sources.exact_name import GeoExactNameSource
 from resolvekit.packs.geo.sources.folded_name import GeoFoldedNameSource
+from resolvekit.packs.geo.sources.optional_phrase import GeoOptionalPhraseSource
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -471,17 +472,23 @@ def test_absent_and_short_names_do_not_match(places, typed):
     assert places.resolve_id(typed, on_ambiguous="null") is None
 
 
-def test_exact_matching_alone_keeps_accents_significant():
+def test_exact_matching_alone_accepts_only_stored_names():
     with Resolver.from_records(
-        [{"id": "lodz", "name": "Łódź"}],
+        [
+            {"id": "lodz", "name": "Łódź", "type": "geo.city"},
+            {"id": "togo", "name": "Togo", "type": "geo.country"},
+        ],
         domain="geo",
         id="id",
         name="name",
+        entity_type="type",
         cache=False,
         capabilities=[ExactMatching()],
     ) as strict:
         assert strict.resolve_id("Łódź") == "geo/lodz"
         assert strict.resolve_id("Lodz") is None
+        assert strict.resolve_id("Togo") == "geo/togo"
+        assert strict.resolve_id("Republic of Togo") is None
 
 
 def test_alias_added_by_augment_is_found_without_accents(places):
@@ -621,3 +628,210 @@ def test_country_one_typo_away_competes_with_an_unaccented_place(near_countries)
     assert near_countries.resolve_id("Cermany", context=scope) == "geo/cermany"
     assert near_countries.resolve_id("Čermany") == "geo/cermany"
     assert near_countries.resolve_id("Lodz") == "geo/lodz"
+
+
+# ---------------------------------------------------------------------------
+# Countries behind a phrase such as "republic of"
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def republics() -> Iterator[Resolver]:
+    rows = [
+        ("slovakia", "Slovakia", "geo.country"),
+        ("panama", "Panamá", "geo.country"),
+        ("panama-city", "Panama", "geo.city"),
+        ("mexico", "Mexico", "geo.country"),
+        ("mexico-town", "Mexico", "geo.city"),
+        ("cog", "Congo", "geo.country"),
+        ("cod", "Congo", "geo.country"),
+        ("georgia", "Georgia", "geo.country"),
+        ("us-georgia", "Georgia", "geo.admin1"),
+        ("texas", "Texas", "geo.admin1"),
+        ("cuba", "Cuba", "geo.country"),
+        ("town", "Republic of Cuba", "geo.city"),
+        ("peru", "Peru", "geo.country"),
+        ("quarter", "República de Peru", "geo.city"),
+        ("chad", "Çad", "geo.country"),
+    ]
+    with Resolver.from_records(
+        [{"id": id_, "name": name, "type": kind} for id_, name, kind in rows],
+        domain="geo",
+        id="id",
+        name="name",
+        entity_type="type",
+        cache=False,
+        warm=False,
+    ) as resolver:
+        yield resolver
+
+
+@pytest.mark.parametrize(
+    ("text", "types", "expected"),
+    [
+        ("Republic of Slovakia", (), ["geo/slovakia"]),
+        ("Republica de Panama", (), ["geo/panama"]),
+        # A state or city of the same name does not compete, and is never returned.
+        ("Republic of Georgia", (), ["geo/georgia"]),
+        ("Republic of Georgia", ("geo.country",), ["geo/georgia"]),
+        ("Republic of Georgia", ("geo.admin1",), []),
+        ("Republic of Mexico", (), ["geo/mexico"]),
+        ("Republic of Mexico", ("geo.city",), []),
+        ("Republic of Texas", (), []),
+        # Two countries have the name.
+        ("Republic of Congo", (), []),
+        # The whole text is a stored name, even out of scope or without accents.
+        ("Republic of Cuba", ("geo.country",), []),
+        ("Republica de Peru", (), []),
+        ("Republic of Peru", (), ["geo/peru"]),
+        # Three letters read as a code.
+        ("Republic of Cad", (), []),
+    ],
+)
+def test_phrase_leads_only_to_the_sole_country(republics, text, types, expected):
+    context = ResolutionContext(entity_types=frozenset(types) or None)
+    result = republics.resolve(text, context=context, as_result=True)
+    by_phrase = [
+        candidate.entity_id
+        for candidate in result.candidates
+        for evidence in candidate.top_evidence
+        if evidence.source_name == "geo_optional_phrase"
+    ]
+    assert by_phrase == expected
+
+
+@pytest.mark.parametrize("warm", [False, True])
+def test_unaccented_stored_name_wins_whether_warm_or_not(warm):
+    with Resolver.from_records(
+        [
+            {"id": "country", "name": "Peru", "type": "geo.country"},
+            {"id": "city", "name": "República de Peru", "type": "geo.city"},
+        ],
+        domain="geo",
+        id="id",
+        name="name",
+        entity_type="type",
+        cache=False,
+        warm=False,
+    ) as resolver:
+        if warm:
+            resolver.warm()
+        countries = {"entity_types": {"geo.country"}}
+        text = "Republica de Peru"
+        assert resolver.resolve_id(text, context=countries) is None
+        assert resolver.resolve_id(text) == "geo/city"
+
+
+@pytest.mark.parametrize("in_capitals", [False, True])
+@pytest.mark.parametrize(
+    ("country", "city"),
+    [("Irak", "République d'Irak"), ("Guinée-Bissau", "République de Guinée-Bissau")],
+)
+def test_every_spelling_of_a_stored_full_name_stops_the_phrase(
+    country, city, in_capitals
+):
+    def spellings(name: str) -> set[str]:
+        plain = name.replace("é", "e")
+        return {
+            form.replace("'", apostrophe).replace("-", dash)
+            for form in (name, plain)
+            for apostrophe in "'\u2018\u2019\u02bc\u00b4`"
+            for dash in "-\u2010\u2011\u2013\u2014"
+        }
+
+    typed = {text.upper() if in_capitals else text for text in spellings(city)}
+    curly = city.replace("'", "\u2019").replace("-", "\u2013")
+    for stored in (city, curly, city.replace("é", "e"), curly.replace("é", "e")):
+        with Resolver.from_records(
+            [
+                {"id": "country", "name": country, "type": "geo.country"},
+                {"id": "city", "name": stored, "type": "geo.city"},
+            ],
+            domain="geo",
+            id="id",
+            name="name",
+            entity_type="type",
+            cache=False,
+            warm=False,
+        ) as resolver:
+            for text in typed:
+                # Accents that the stored name lacks are not ignored.
+                accent_missing = "É" in text.upper() and "é" not in stored
+                expected = None if accent_missing else "geo/city"
+                assert (stored, text, resolver.resolve_id(text)) == (
+                    stored,
+                    text,
+                    expected,
+                )
+                assert resolver.snap(query=text, candidates=["geo/country"]) is None
+            rows = resolver.bulk(values=sorted(typed), to=None).source
+            assert "geo/country" not in {row.entity_id for row in rows}
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Republic of China", None),
+        ("República de China", None),
+        ("République de Chine", None),
+        ("Republic of Viet Nam", None),
+        ("Republic of Slovakia", "geo/sk"),
+    ],
+)
+def test_exceptions_apply_to_a_list_with_its_own_ids(text, expected):
+    names = {
+        "cn": "China",
+        "zh": "Chine",
+        "tw": "Taiwan",
+        "vn": "Việt Nam",
+        "sk": "Slovakia",
+    }
+    with Resolver.from_records(
+        [{"id": id_, "name": n, "type": "geo.country"} for id_, n in names.items()],
+        domain="geo",
+        id="id",
+        name="name",
+        entity_type="type",
+        cache=False,
+        warm=False,
+    ) as resolver:
+        assert resolver.resolve_id(text) == expected
+
+
+def test_country_wins_over_a_city_of_the_same_name():
+    with Resolver.from_records(
+        [
+            {"id": "country", "name": "Mexico", "type": "geo.country"},
+            {"id": "city", "name": "Mexico", "type": "geo.city"},
+        ],
+        domain="geo",
+        id="id",
+        name="name",
+        entity_type="type",
+        cache=False,
+        warm=False,
+    ) as resolver:
+        text = "Republic of Mexico"
+        assert resolver.resolve_id(text) == "geo/country"
+        [row] = resolver.bulk(values=[text], to=None).source
+        assert row.entity_id == "geo/country"
+        assert resolver.snap(query=text, candidates=["geo/country"]) == "geo/country"
+        in_cities = {"entity_types": {"geo.city"}}
+        assert resolver.resolve_id(text, context=in_cities) is None
+
+
+@pytest.mark.parametrize(
+    ("text", "allowed", "expected"),
+    [
+        ("Republic of Mexico", "geo/mexico", ["geo/mexico"]),
+        ("Republic of Mexico", "geo/mexico-town", []),
+        # A scope that holds one of two countries does not decide between them.
+        ("Republic of Congo", "geo/cog", []),
+    ],
+)
+def test_scope_can_only_refuse_the_country(republics, text, allowed, expected):
+    source = GeoOptionalPhraseSource(GeoFoldedNameSource())
+    ctx = _fold(
+        republics.store_for("geo"), text, allowed_entity_ids=frozenset({allowed})
+    )
+    assert [e.entity_id for e in source.generate(ctx)] == expected

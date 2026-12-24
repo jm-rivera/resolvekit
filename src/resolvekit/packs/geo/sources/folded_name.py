@@ -48,7 +48,8 @@ class GeoFoldedNameSource(CandidateSource):
     For a mention that ``parse()`` found, the detector supplies the accented names.
     Otherwise the names are read from the store by ``_warm_from()``, or on the first query
     that needs them. A query limited to countries, admin1 and the other small
-    types then reads only those.
+    types then reads only those, unless it names a country behind a phrase such as
+    "republic of", which needs them all (see ``GeoOptionalPhraseSource``).
 
     Args:
         typos: Typo correction over an index that holds the country names.
@@ -122,23 +123,50 @@ class GeoFoldedNameSource(CandidateSource):
             return ()
         if ctx.retain_eligible(ctx.store.lookup_name_exact(ctx.text_norm)):
             return ()
+        return self.accented_names(ctx, ctx.text_norm)
+
+    def accented_names(
+        self, ctx: GenerationContext, text_norm: str, *, all_types: bool = False
+    ) -> tuple[str, ...]:
+        """Return the stored accented names that *text_norm* spells without accents.
+
+        A stored name that differs only in the form of an apostrophe or dash is
+        returned too, whether it has accents or not.
+
+        *ctx* supplies the store, the entity types that need listing and the
+        deadline. Owners outside the caller's scope are not removed. A query
+        limited to the small types may miss the names of other types, unless
+        *all_types* is set.
+        """
+        straight = straighten_punctuation(text_norm)
+        return tuple(
+            name
+            for name in self.names_alike(ctx, text_norm, all_types=all_types)
+            if straighten_punctuation(name) == straight
+            or not straighten_punctuation(name).isascii()
+        )
+
+    def names_alike(
+        self, ctx: GenerationContext, text_norm: str, *, all_types: bool = False
+    ) -> tuple[str, ...]:
+        """Return the stored names that equal *text_norm* once both are folded.
+
+        Unlike ``accented_names()``, this includes names stored without accents
+        that *text_norm* has. The arguments are the same.
+        """
+        folded = fold_to_ascii(text_norm)
+        if folded is None:
+            return ()
         prefixes = (
             _SMALL_ENTITY_TYPE_PREFIXES
-            if _is_small_only_entity_types(ctx.context.entity_types)
+            if not all_types and _is_small_only_entity_types(ctx.context.entity_types)
             else None
         )
         names = self._folded_names(ctx.store, prefixes, ctx.deadline).get(folded, ())
         # The folded names leave out those that are ASCII as stored.
-        if folded != ctx.text_norm and ctx.store.lookup_name_exact(folded):
-            names = (folded, *names)
-        # A name that lacks the accents of the query is not returned.
-        straight = straighten_punctuation(ctx.text_norm)
-        return tuple(
-            name
-            for name in names
-            if straighten_punctuation(name) == straight
-            or not straighten_punctuation(name).isascii()
-        )
+        if folded != text_norm and ctx.store.lookup_name_exact(folded):
+            return (folded, *names)
+        return names
 
     def _folded_names(
         self,

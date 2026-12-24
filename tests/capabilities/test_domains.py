@@ -31,6 +31,7 @@ def test_mixed_default_preserves_pack_order_and_policy():
         "geo_exact_code",
         "geo_exact_name",
         "geo_folded_exact_name",
+        "geo_optional_phrase",
         "geo_fts",
         "geo_symspell",
         "geo_fuzzy_retrieval",

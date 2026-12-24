@@ -242,6 +242,14 @@ All other paths were checked on 20 December 2026. Data Commons records can be
 inspected at https://datacommons.org/browser/ followed by the DCID. Wikidata
 statements are CC0. See the package notice for Data Commons attribution.
 
+## Optional phrases
+
+`optional_phrases_review.json` accepts or rejects the phrases that
+`build_optional_phrases.py` finds before country names in `geo.countries`, such
+as "republic of", with a reason for each rejection. Claude decided them on
+23 December 2026 and no person has checked them yet. The script writes
+`src/resolvekit/packs/geo/data/optional_phrases.json`.
+
 ## Spelling exclusions
 
 `spelling_exclusions_review.json` lists texts close to a country name that mean
