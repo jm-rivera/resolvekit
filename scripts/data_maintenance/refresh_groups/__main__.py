@@ -1,7 +1,8 @@
 """Refresh the country group lists from the official sources.
 
 Reads each source, rewrites the snapshots in ``src/resolvekit/builder/data/groups/``
-that changed, compiles ``groups.json``, and prints a summary in Markdown. A source
+that changed, compiles ``groups.json`` and ``docs/reference/country-groups.md``,
+and prints a summary in Markdown. A source
 that fails is reported and does not stop the others.
 
 Lists of organizations, such as the EU, are kept by hand. The command compares their
@@ -36,6 +37,7 @@ from pathlib import Path
 
 from resolvekit.builder.group_snapshots import (
     CATALOGUE_PATH,
+    PAGE_PATH,
     SNAPSHOTS_DIR,
     ListSnapshot,
     compile_lists,
@@ -44,6 +46,7 @@ from resolvekit.builder.group_snapshots import (
     overdue_lists,
     read_matchable_names,
     read_pack_index,
+    render_page,
     write_list,
 )
 from scripts.data_maintenance.refresh_groups.hand_kept import (
@@ -68,8 +71,9 @@ def refresh(
     allow_losses: bool = False,
     directory: Path = SNAPSHOTS_DIR,
     catalogue: Path = CATALOGUE_PATH,
+    page: Path = PAGE_PATH,
 ) -> Outcome:
-    """Read the sources, and write the snapshots and the catalogue that changed.
+    """Read the sources, and write the snapshots, catalogue and page that changed.
 
     Args:
         sources: The sources to read.
@@ -80,6 +84,7 @@ def refresh(
         allow_losses: Accept lists that lose groups, members or history.
         directory: Folder of the snapshots.
         catalogue: The compiled file.
+        page: The reference page.
     """
     fetch = cache(fetch)
     publishers = load_publishers(directory)
@@ -130,9 +135,13 @@ def refresh(
 
     for _, new in outcome.changes:
         write_list(new, directory)
-    payload = compiled(lists)
-    if not catalogue.is_file() or catalogue.read_bytes() != payload:
-        catalogue.write_bytes(payload)
+    written = {
+        catalogue: compiled(lists),
+        page: render_page(publishers, [lists[list_id] for list_id in sorted(lists)]),
+    }
+    for path, payload in written.items():
+        if not path.is_file() or path.read_bytes() != payload:
+            path.write_bytes(payload)
     return outcome
 
 

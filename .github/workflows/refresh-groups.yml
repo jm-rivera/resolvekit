@@ -1,0 +1,163 @@
+# Reads the official sources of the country group lists once a month, and opens or
+# updates a pull request with what changed. Needs the repository setting "Allow
+# GitHub Actions to create and approve pull requests".
+name: Refresh country groups
+
+on:
+  schedule:
+    - cron: "17 6 3 * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: refresh-groups
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  BRANCH: automation/refresh-groups
+  BOT_EMAIL: "41898282+github-actions[bot]@users.noreply.github.com"
+  # The files a refresh writes.
+  GROUP_PATHS: >-
+    src/resolvekit/builder/data/groups
+    src/resolvekit/_data/groups
+    docs/reference/country-groups.md
+
+jobs:
+  refresh:
+    name: Refresh and open a pull request
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 0
+          # The token is set up in the step that pushes, and nowhere else.
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v8.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: uv sync --group data --group test
+
+      - name: Refresh the lists
+        id: refresh
+        run: |
+          status=0
+          uv run python -m scripts.data_maintenance.refresh_groups \
+            > "$RUNNER_TEMP/summary.md" || status=$?
+          # The summary is printed last, so an empty one means the command crashed.
+          if [ ! -s "$RUNNER_TEMP/summary.md" ]; then
+            echo "::error::The refresh stopped before it wrote a summary (exit $status)."
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          # shellcheck disable=SC2086  # one word for each path
+          changes=$(git status --porcelain -- $GROUP_PATHS)
+          if [ -n "$changes" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Committed before the checks, so that nothing they write is included.
+      - name: Commit the changes
+        if: steps.refresh.outputs.changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "$BOT_EMAIL"
+          git switch --force-create "$BRANCH"
+          # shellcheck disable=SC2086  # one word for each path
+          git add -- $GROUP_PATHS
+          git commit -m "feat(data): refresh country groups"
+
+      # A pull request opened with the default token starts no other workflow.
+      - name: Check the changes
+        id: checks
+        if: steps.refresh.outputs.changed == 'true'
+        run: |
+          : > "$RUNNER_TEMP/failed.md"
+          check() {
+            if ! "$@"; then
+              echo "- \`$*\`" >> "$RUNNER_TEMP/failed.md"
+            fi
+          }
+          check uv run python -m scripts.build.compile_groups --check
+          check uv run python -m scripts.release.verify_bundled_data
+          check uv run pytest -n auto --benchmark-disable tests/builder tests/api/test_groups.py
+          if [ -s "$RUNNER_TEMP/failed.md" ]; then
+            echo "failed=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "## Failed checks"
+              echo
+              cat "$RUNNER_TEMP/failed.md"
+              echo
+            } > "$RUNNER_TEMP/checks.md"
+          else
+            printf 'All checks passed.\n\n' > "$RUNNER_TEMP/checks.md"
+          fi
+          cat "$RUNNER_TEMP/checks.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Open or update the pull request
+        if: steps.refresh.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh auth setup-git
+          number=$(gh pr list --head "$BRANCH" --base main --state open \
+            --json number --jq '.[0].number // empty')
+
+          # The push replaces the branch, so stop if a person has committed to it.
+          if [ -n "$number" ]; then
+            git fetch origin "$BRANCH"
+            authors=$(git log --format=%ae origin/main..FETCH_HEAD)
+            if [ -n "$authors" ] && grep -qvxF -e "$BOT_EMAIL" <<< "$authors"; then
+              echo "::error::Pull request #$number has commits by a person. Merge or close it, then run this workflow again."
+              exit 1
+            fi
+          fi
+          git push --force origin "$BRANCH"
+
+          {
+            cat "$RUNNER_TEMP/checks.md"
+            echo "Written by [this run]($RUN_URL). The next run replaces the branch and this text. Other workflows do not start for this pull request; close and reopen it to run them."
+            echo
+            # GitHub refuses a body over 65,536 characters.
+            head -c 60000 "$RUNNER_TEMP/summary.md" | iconv -c -f utf-8 -t utf-8 || true
+            if [ "$(wc -c < "$RUNNER_TEMP/summary.md")" -gt 60000 ]; then
+              printf '\n\nCut short. The run has the whole summary.\n'
+            fi
+          } > "$RUNNER_TEMP/body.md"
+
+          if [ -n "$number" ]; then
+            gh pr edit "$number" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr create --head "$BRANCH" --base main \
+              --title "feat(data): refresh country groups" \
+              --body-file "$RUNNER_TEMP/body.md"
+          fi
+
+      - name: Fail if a person needs to look
+        env:
+          STATUS: ${{ steps.refresh.outputs.status }}
+          CHECKS_FAILED: ${{ steps.checks.outputs.failed }}
+        run: |
+          if [ "$STATUS" != "0" ]; then
+            echo "::error::A source failed or a list kept by hand differs. See the job summary."
+          fi
+          if [ "$CHECKS_FAILED" = "true" ]; then
+            echo "::error::A check failed. See the job summary."
+          fi
+          [ "$STATUS" = "0" ] && [ "$CHECKS_FAILED" != "true" ]

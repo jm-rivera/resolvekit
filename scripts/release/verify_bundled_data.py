@@ -37,6 +37,7 @@ import yaml
 
 from resolvekit.builder.group_snapshots import (
     CATALOGUE_PATH,
+    PAGE_PATH,
     GroupSnapshotError,
     catalogue_is_current,
     load_lists,
@@ -183,14 +184,14 @@ def _verify_remote(module_id: str, entry: dict) -> list[str]:
 
 
 def _verify_groups() -> list[str]:
-    """Return an error when the group file differs from its snapshots."""
+    """Return an error when the group file or page differs from the snapshots."""
     try:
         if catalogue_is_current():
             return []
     except GroupSnapshotError as exc:
         return [f"group snapshots: {problem}" for problem in exc.problems]
     return [
-        f"{CATALOGUE_PATH.name} differs from the group snapshots — "
+        f"{CATALOGUE_PATH.name} or {PAGE_PATH.name} differs from the group snapshots — "
         "run scripts.build.compile_groups"
     ]
 

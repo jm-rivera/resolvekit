@@ -705,7 +705,11 @@ def workspace(tmp_path):
     (folder / PUBLISHERS_FILE).write_bytes(
         (SNAPSHOTS_DIR / PUBLISHERS_FILE).read_bytes()
     )
-    return {"directory": folder, "catalogue": tmp_path / "groups.json"}
+    return {
+        "directory": folder,
+        "catalogue": tmp_path / "groups.json",
+        "page": tmp_path / "country-groups.md",
+    }
 
 
 def _source(*lists):
@@ -743,6 +747,9 @@ def test_a_failing_source_does_not_stop_the_others(workspace, packs):
     files = {p: p.read_bytes() for p in workspace["directory"].iterdir()}
     files[workspace["catalogue"]] = workspace["catalogue"].read_bytes()
     assert len(json.loads(files[workspace["catalogue"]])["lists"]) == 1
+    # The page is written with the catalogue, from the same lists.
+    files[workspace["page"]] = workspace["page"].read_bytes()
+    assert old.name in files[workspace["page"]].decode()
 
     summary = summarize(outcome, packs, today=TODAY)
     assert "UN.Broken" in summary

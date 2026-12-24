@@ -43,6 +43,7 @@ nav = [
     { "Reference" = [
         { "Module-level API" = "reference/api.md" },
         { "Resolver" = "reference/resolver.md" },
+        { "Country group lists" = "reference/country-groups.md" },
         { "Advanced (builder, calibration)" = "reference/advanced.md" },
     ] },
     { "Explanation" = [

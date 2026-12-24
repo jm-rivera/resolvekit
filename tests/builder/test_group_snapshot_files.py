@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import date
 
 import pytest
 from pydantic import ValidationError
 
+import resolvekit as rk
 from resolvekit.builder.group_snapshots import (
     CATALOGUE_PATH,
+    PAGE_PATH,
     PUBLISHERS_FILE,
     SNAPSHOTS_DIR,
     GroupSnapshot,
@@ -22,6 +25,7 @@ from resolvekit.builder.group_snapshots import (
     compile_lists,
     dump_list,
     load_list,
+    load_lists,
     overdue_lists,
     write_list,
 )
@@ -61,9 +65,23 @@ def _compile(*lists, publishers=PUBLISHERS, matchable_names=None):
     )
 
 
-def test_shipped_file_is_what_the_snapshots_compile_to():
+def test_shipped_files_are_what_the_snapshots_compile_to(tmp_path):
     assert catalogue_is_current(), "run scripts.build.compile_groups"
     assert not catalogue_is_current(CATALOGUE_PATH.with_name("missing.json"))
+    edited = tmp_path / PAGE_PATH.name
+    edited.write_bytes(PAGE_PATH.read_bytes() + b"\n")
+    assert not catalogue_is_current(page=edited)
+
+
+def test_every_source_on_the_reference_page_opens_its_list():
+    listed = []
+    page = PAGE_PATH.read_text(encoding="utf-8")
+    for source, name in re.findall(r'^\| `(".+?")` \| (.+?) \|', page, re.M):
+        opened = rk.groups(source=json.loads(source))
+        ((publisher, list_name),) = {(one.publisher, one.list_name) for one in opened}
+        assert list_name == name, source
+        listed.append((publisher, name))
+    assert sorted(listed) == sorted((one.publisher, one.name) for one in load_lists())
 
 
 @pytest.mark.parametrize(
