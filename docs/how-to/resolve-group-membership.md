@@ -1,6 +1,6 @@
 # How to work with country groups
 
-Filter or label a table by a group such as the EU, "Africa" or the World Bank's income groups, choose whose definition to use, and look up a past date.
+Filter or label a table by a group such as the EU, "Africa" or the World Bank's income groups, choose whose definition to use and on what terms, and look up a past date.
 
 ## Filter a table to a group
 
@@ -26,7 +26,7 @@ aid[africa.contains(aid["recipient"])]
 4               Ghana   1400
 ```
 
-`source="OECD"` selects the OECD's definition. The OECD counts money for the region as a whole, and by "Congo" it means the Republic of the Congo. The UN's definition has only countries, so the same table gives a warning:
+`source="OECD"` selects the OECD's definition. The OECD's list includes a line for spending on the region as a whole, and by "Congo" the OECD means the Republic of the Congo. The UN's definition has only countries, so the same table gives a warning:
 
 ```python
 rk.group("Africa").contains(aid["recipient"])
@@ -36,7 +36,7 @@ rk.group("Africa").contains(aid["recipient"])
 
 One warning covers the whole column. It counts the rows whose value was not recognized, could mean several places, or is not a country. Read it before you sum the column. A missing value is False without a warning.
 
-Lists, tuples, NumPy arrays, and pandas and Polars columns give the same shape back. One value gives one answer:
+Lists, tuples, NumPy arrays, and pandas and Polars columns give the same shape back. A single value gives a single True or False:
 
 ```python
 rk.group("EU").contains("France")    # True
@@ -52,6 +52,8 @@ rk.group("Africa").contains([404, 840], from_system="iso_numeric")    # [True, F
 ```
 
 A number without `from_system=` raises `ValueError`, because several systems use the same numbers. The message names the systems that have your codes.
+
+Each distinct name in a column is matched once for each resolver, so the time grows with the number of distinct names. Codes read with `from_system=` skip name matching.
 
 ## Label a table with the group of each country
 
@@ -144,7 +146,7 @@ eu.countries(to="name")     # ['Austria', 'Belgium', 'Bulgaria', ...]
 
 ## List the groups of a country
 
-Pass `member=` with a name, a code or an entity ID:
+Pass `member=` with a name, a code or an entity ID. A publisher's own name or code for a line that is not a country also works, such as `"Indus Basin"`:
 
 ```python
 rk.groups(member="Kenya")
@@ -162,19 +164,21 @@ rk.groups("Africa")
 ```
 9 groups
 
-Name    Source                        Edition                Countries  Other lines  Open with
-Africa  UN M.49                       read December 2026     60                      group("Africa")
-Africa  OECD DAC regions              Code list version 1.7  56         8            group("Africa", source="OECD")
-Africa  FAO Regions                   read December 2026     60                      group("Africa", source="FAO")
-Africa  ILO Regions                   read December 2026     57                      group("Africa", source="ILO")
-Africa  Ember Regions                 read December 2026     57                      group("Africa", source="Ember")
-Africa  Energy Institute Regions      read December 2026     58                      group("Africa", source="Energy Institute")
-Africa  Our World in Data Continents  read December 2026     58                      group("Africa", source="Our World in Data")
-Africa  WHO Regions                   read December 2026     47                      group("Africa", source="WHO")
-Africa  UCDP Regions                  read December 2026     53                      group("Africa", source="UCDP")
+Name    Source                        Edition                Reuse       Countries  Other lines  Open with
+Africa  UN M.49                       read December 2026     open        60                      group("Africa")
+Africa  OECD DAC regions              Code list version 1.7  open        56         8            group("Africa", source="OECD")
+Africa  FAO Regions                   read December 2026     open        60                      group("Africa", source="FAO")
+Africa  ILO Regions                   read December 2026     open        57                      group("Africa", source="ILO")
+Africa  Ember Regions                 read December 2026     open        57                      group("Africa", source="Ember")
+Africa  Energy Institute Regions      read December 2026     unstated    58                      group("Africa", source="Energy Institute")
+Africa  Our World in Data Continents  read December 2026     open        58                      group("Africa", source="Our World in Data")
+Africa  WHO Regions                   read December 2026     restricted  47                      group("Africa", source="WHO")
+Africa  UCDP Regions                  read December 2026     open        53                      group("Africa", source="UCDP")
 ```
 
 `group("Africa")` returns the UN M.49 group, which is the default for this name. The last column shows the call that opens each of the others. When a name has several definitions and no default, `group()` raises `AmbiguousGroupError` and lists the calls to choose from.
+
+Some names have no default because publishers use them for different countries. `group("South Asia")` and `group("Latin America")` raise `AmbiguousGroupError` with one call for each publisher. `group()` and `groups()` also take the ID of a region, such as the one that `resolve_id("Africa")` returns.
 
 `source=` takes a publisher (`"OECD"`), a published list (`"World Bank income groups"`) or a list ID (`"WB.IncomeGroup"`).
 
@@ -237,18 +241,81 @@ eu[eu["member"].isin(["GBR", "HRV"])]
 27    HRV  2013-07-01        None
 ```
 
-`valid_until` is the first day after membership. It is empty for a current member, and `valid_from` is empty where the source gives no date. A list that is known only in its current edition has no dates.
+`valid_until` is the first day after membership. It is empty for a current member, and `valid_from` is empty where the source gives no date. For a list whose source gives no dates, a later change is dated the day on which it was first read, unless the official day is known.
 
-## Cite the group you used
+## Choose a group by the terms of its source
 
-`citation` gives the publisher, list, edition and address:
+Each published list states in `reuse` what the terms of its source allow:
+
+- `"open"`: any use, including commercial use, with credit at most.
+- `"restricted"`: the source asks for permission for some use.
+- `"unstated"`: the source gives no terms of reuse.
+
+`reuse` reports the terms of the source. Who belongs to a group is often a publicly known fact, and terms on a web page or a file may not reach it. resolvekit does not judge whether the terms apply to your use. [NOTICE.md](https://github.com/jm-rivera/resolvekit/blob/main/src/resolvekit/NOTICE.md) has the terms of each source.
+
+### Data for commercial use
+
+Pass `reuse="open"` to `groups()`. With a name or a `source=`, a `UserWarning` names the lists that are left out:
+
+```python
+rk.groups("South-East Asia", reuse="open")
+# UserWarning: reuse='open' leaves out 1 list: WHO Regions (restricted: WHO terms, no commercial use without permission)
+```
+
+```
+1 group
+
+Name                Source   Edition             Reuse  Countries  Open with
+South-Eastern Asia  UN M.49  read December 2026  open   11         group("South-Eastern Asia")
+```
+
+`group()`, `group_of()` and `within()` have no `reuse=` argument. Pick a list with `groups()`, then name it with `source=`.
+
+### When the publisher you need is restricted
+
+`group()` returns the group and gives a `GroupTermsWarning`:
+
+```python
+africa = rk.group("Africa", source="WHO")
+# GroupTermsWarning: WHO Regions: WHO terms, no commercial use without permission. resolvekit reports
+# the terms of the source and does not judge whether they apply to your use. See NOTICE.md, "Country groups".
+africa.reuse     # 'restricted'
+africa.licence   # 'WHO terms, no commercial use without permission'
+```
+
+You can use an open list from the same `groups()` table, or ask the publisher for permission. If you have decided that the terms do not stop your use, silence the warning:
+
+```python
+import warnings
+
+warnings.simplefilter("ignore", rk.GroupTermsWarning)
+```
+
+To stop a pipeline that uses such a list, raise it as an error with `warnings.simplefilter("error", rk.GroupTermsWarning)`.
+
+`group()`, `group_of()` and `within()` give the warning, and so do `resolve`, `bulk`, `parse` and `snap` with such a group in `parent_ids`. Each call gives it once. `groups()` does not give it, and neither do the methods of the groups that it returns.
+
+### Cite the list
+
+`citation` gives the publisher, list, edition, address and licence:
 
 ```python
 print(rk.group("EU").citation)
-# European Union (EU Member states, edition February 2020): 27 countries and territories. https://european-union.europa.eu/principles-countries-history/eu-countries_en (read 2026-12-24).
+# European Union (EU Member states, edition February 2020): 27 countries and territories. https://european-union.europa.eu/principles-countries-history/eu-countries_en (read 2026-12-24). Licence: CC BY 4.0.
 ```
 
-The parts are also attributes: `publisher`, `list_name`, `edition`, `url` and `licence`.
+A `GroupList` has one line for each list:
+
+```python
+print(rk.groups("South-East Asia").citation)
+```
+
+```
+UN M.49, as given by UNCTAD. https://unctadstat.unctad.org/EN/Classifications/Dim_Countries_Hierarchy_UnctadStat_All_Flat.csv (read 2026-12-25). Licence: CC BY 3.0 IGO.
+WHO Regions, as given by Our World in Data. https://raw.githubusercontent.com/owid/etl/master/etl/steps/data/garden/regions/2023-01-01/regions.yml (read 2026-12-24). Licence: WHO terms, no commercial use without permission.
+```
+
+The parts are also attributes: `publisher`, `list_name`, `edition`, `url`, `licence`, `reuse` and `read_on`, the day on which the source was read.
 
 ## Use groups from your own data
 

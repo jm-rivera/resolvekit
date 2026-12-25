@@ -15,6 +15,7 @@ LAZY_PACKAGES = [
     "resolvekit.calibration",
     "resolvekit.core",
     "resolvekit.core.api",
+    "resolvekit.core.api.groups",
     "resolvekit.core.byod",
     "resolvekit.core.catalogue",
     "resolvekit.core.explain",
@@ -70,6 +71,26 @@ def test_first_resolve_skips_modules_it_does_not_use() -> None:
         "resolvekit.shared.build.base_builder",
     )
     assert not [module for module in loaded if module.startswith(unused)]
+
+
+def test_a_place_as_parent_skips_what_only_groups_need() -> None:
+    loaded = _run(
+        "import sys, resolvekit;"
+        "resolver = resolvekit.Resolver.auto(domains=['geo'], warm=False);"
+        "assert resolver.within('country/FRA', to='iso3');"
+        "assert resolver.within('Austria') == [];"
+        "scope = {'parent_ids': ['country/FRA']};"
+        "assert resolver.resolve_id('Guadeloupe', context=scope) == 'country/GLP';"
+        "print(*sys.modules)"
+    ).split()
+    unused = (
+        "resolvekit.core.api.bulk",
+        "resolvekit.core.api.group_columns",
+        "resolvekit.core.api.group_values",
+        "resolvekit.core.groups",
+    )
+    assert not [module for module in loaded if module.startswith(unused)]
+    assert "resolvekit.core.api.group" not in loaded
 
 
 def test_submodules_need_no_import_statement() -> None:

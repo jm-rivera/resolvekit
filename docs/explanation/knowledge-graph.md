@@ -142,11 +142,11 @@ len(r.within("Africa", entity_type="geo.country", to="iso3"))   # 60
 
 `entity_type` filters the output only — intermediate hierarchy nodes are still traversed to reach their descendants. `to=` pivots each result to a scalar code (same mechanism as `related()`).
 
-The container is resolved deterministically (exact ID, then exact name/alias — never fuzzy). When a name matches both a geographic hierarchy node and a same-named statistical aggregate, `within()` prefers the geographic node.
+The container is resolved deterministically: an exact ID, then an exact name or alias, with no fuzzy matching.
 
 A territory is contained in its sovereign's country, but does not inherit that country's regions, unions or statistical groups. `r.within("EU", entity_type="geo.country")` returns the 27 member states, without French Polynesia. Places inside the EU's outermost regions, such as Guadeloupe, have their own link to the EU.
 
-The members of a published group come from the catalogue that `group()` reads, on `as_of` or today. `within()` starts from them and then walks the graph, so `r.within("EU", entity_type="geo.country", as_of="2018-01-01")` returns 28 countries. `parent_ids` in a resolution context uses the same members. The name of a region that publishers define, such as "Africa", still means its UN M.49 geography.
+The members of a published group come from the catalogue that `group()` reads, on `as_of` or today. `within()` starts from them and then walks the graph, so `r.within("EU", entity_type="geo.country", as_of="2018-01-01")` returns 28 countries. `parent_ids` in a resolution context uses the same members. The name of a region means the group that `group()` opens, by [the rule of `within()`](../reference/resolver.md#what-the-name-of-a-region-means).
 
 !!! warning "Heads up"
     `within()` returns descendants, not the container node itself. `r.within("Western Europe", entity_type="geo.subregion")` returns `[]` because Western Europe has no sub-region children. To inspect the node, use `r.entity("Western Europe")` — which returns an `EntityRecord` with `entity_id='m49/155'` and `entity_type='geo.subregion'`. To list its countries, use `r.within("Western Europe", entity_type="geo.country")`.

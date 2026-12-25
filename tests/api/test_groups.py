@@ -9,9 +9,10 @@ import warnings
 import weakref
 from collections.abc import Iterator
 from contextlib import closing
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -23,7 +24,10 @@ from resolvekit import (
     GroupCoverageError,
     GroupList,
     GroupNotFoundError,
+    GroupTermsWarning,
     OutputMissingError,
+    ResolutionContext,
+    ResolutionError,
     Resolver,
     ResolverError,
     UnknownCodeSystemError,
@@ -32,8 +36,10 @@ from resolvekit import (
 from resolvekit.core.api import cache
 from resolvekit.core.engine import HybridRouter, MultiPackRunner, loaded_groups
 from resolvekit.core.groups import lookup as group_lookup
+from resolvekit.core.model import ResolutionStatus
 from resolvekit.core.module_registry import get_module_path
 from resolvekit.core.store import EntityStore
+from resolvekit.core.store.sqlite import SQLiteEntityStore
 from resolvekit.packs.geo import GeoPack
 from tests.conftest import MockEntityStore
 
@@ -82,6 +88,7 @@ def test_what_is_no_group_is_not_found(geo, name):
             lookup(name)
 
 
+@pytest.mark.filterwarnings("ignore::resolvekit.GroupTermsWarning")
 def test_every_printed_call_opens_its_group(geo):
     everything = [*geo.groups(), *geo.groups("EU", as_of="2019-01-01")]
     assert {"EuropeanUnion", "groups/NATO", "groups/OECD", "groups/G7"} <= {
@@ -96,7 +103,9 @@ def test_every_printed_call_opens_its_group(geo):
 # --- Members -----------------------------------------------------------------
 
 
-@pytest.mark.parametrize("as_of", [date(2020, 1, 31), "2020-01-31"])
+@pytest.mark.parametrize(
+    "as_of", [date(2020, 1, 31), "2020-01-31", np.datetime64("2020-01-31")]
+)
 def test_members_follow_the_date(geo, as_of):
     before = geo.group("EU", as_of=as_of)
     assert "country/GBR" in before.members()
@@ -240,6 +249,153 @@ def test_groups_by_name_source_and_member(geo):
         geo.groups(member="Congo")
 
 
+@pytest.mark.filterwarnings("error::UserWarning")
+def test_groups_by_the_terms_of_their_source(geo):
+    everything = geo.groups()
+    by_terms = {
+        reuse: geo.groups(reuse=reuse) for reuse in ("open", "restricted", "unstated")
+    }
+    for reuse, found in by_terms.items():
+        assert [one.id for one in found] == [
+            one.id for one in everything if one.reuse == reuse
+        ]
+        assert reuse in repr(found)
+        assert f">{reuse}<" in found._repr_html_()
+    assert sum(map(len, by_terms.values())) == len(everything)
+    assert geo.groups("NATO", reuse="open")[0] == geo.group("NATO")
+    assert rk.groups(member="Kenya", reuse="open")
+
+    # What was asked for by name or source is named when it is left out.
+    for name, source in (("Sub-Saharan Africa", None), (None, "IMF")):
+        with pytest.warns(UserWarning, match="IMF .*terms") as caught:
+            found = geo.groups(name, source=source, reuse="open")
+        assert len(caught) == 1
+        assert {one.reuse for one in found} <= {"open"}
+        assert bool(found) is (source is None)
+    # Kenya is in no IMF group of that name, so nothing is left out.
+    assert (
+        len(geo.groups("Emerging and Developing Asia", member="Kenya", reuse="open"))
+        == 0
+    )
+    with pytest.raises(ValueError, match="'unstated'"):
+        geo.groups(reuse="free")
+
+    # One line for each list, whatever the number of its groups.
+    found = geo.groups(source="World Bank", reuse="open")
+    lines = found.citation.splitlines()
+    assert 1 < len(lines) == len({one.list_name for one in found}) < len(found)
+    assert all(line.endswith("Licence: CC BY 4.0.") for line in lines)
+
+
+# The terms of the IMF and the WHO restrict use. The G24 states none.
+IMF, G24, WHO = "groups/IMF.Region.SSA", "groups/G24", "groups/WHO.Region.AFR"
+
+
+def _asked(parent: str | list[str]) -> ResolutionContext:
+    parents = [parent] if isinstance(parent, str) else parent
+    return ResolutionContext(parent_ids=parents)
+
+
+# Each call takes a resolver, or the package itself, and an ID or a name of a group.
+PARENT_CALLS = {
+    "resolve": lambda r, name: r.resolve("Kenya", context=_asked(name)),
+    "resolve_id": lambda r, name: r.resolve_id("Kenya", context=_asked(name)),
+    "to": lambda r, name: r.to("iso3").resolve("Kenya", context=_asked(name)),
+    "bulk": lambda r, name: r.bulk(
+        values=["Kenya", "Ghana", "Kenya", None], to="iso3", context=_asked(name)
+    ),
+    "bulk with a column": lambda r, name: r.bulk(
+        values=["Kenya", "Ghana"],
+        to="iso3",
+        context={"parent_ids": [[name], [name, "groups/NATO"]]},
+    ),
+    "parse": lambda r, name: r.parse("From Kenya to Ghana", context=_asked(name)),
+    "parse_bulk": lambda r, name: r.parse_bulk(
+        values=["Kenya", "Ghana"], context=_asked(name)
+    ),
+    "snap": lambda r, name: r.snap(
+        query="Kenya", candidates=["Kenya", "Ghana"], context=_asked(name)
+    ),
+}
+TERMS_CALLS = {
+    "group": lambda r, name: r.group(name).contains("Kenya"),
+    **PARENT_CALLS,
+}
+
+
+@pytest.mark.parametrize("call", TERMS_CALLS.values(), ids=TERMS_CALLS)
+def test_each_call_that_uses_a_list_with_terms_warns_once(geo, call):
+    terms = geo.groups(IMF)[0].licence
+    with rk.override(geo):
+        # The second round is answered from the caches of the resolver.
+        for used in (geo, rk, geo, rk):
+            with pytest.warns(GroupTermsWarning) as caught:
+                call(used, IMF)
+            [warning] = caught
+            assert warning.filename == __file__
+            assert str(warning.message).startswith(f"IMF Regions: {terms}. ")
+    with pytest.warns(GroupTermsWarning, match="G24 Members: the source states no"):
+        call(geo, G24)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", GroupTermsWarning)
+        for _ in range(2):
+            with pytest.raises(GroupTermsWarning):
+                call(geo, IMF)
+        # A list that is open. The packs hold a place with the second name.
+        call(geo, "groups/UN.M49.Africa")
+        call(geo, "Africa")
+        warnings.simplefilter("ignore", GroupTermsWarning)
+        warnings.simplefilter("error", UserWarning, append=True)
+        call(geo, IMF)
+
+
+def test_group_of_and_within_warn_about_the_terms(geo):
+    with rk.override(geo):
+        for call in (
+            lambda: geo.group_of(["Kenya", "Ghana"], source="IMF Regions"),
+            lambda: rk.group_of("Kenya", source="IMF Regions"),
+            lambda: geo.within(IMF),
+            lambda: geo.within(IMF, to="iso3"),
+            # The group itself was opened without a warning.
+            lambda: geo.within(geo.groups(IMF)[0]),
+            lambda: geo.diagnostics.search("Kenya", context=_asked(IMF)),
+        ):
+            for _ in range(2):
+                with pytest.warns(GroupTermsWarning, match=r"^IMF Regions: ") as caught:
+                    call()
+                assert [warning.filename for warning in caught] == [__file__]
+
+
+def test_one_warning_names_every_list_of_a_call(geo):
+    both = [IMF, WHO, "groups/IMF.Region.Europe", "groups/NATO"]
+    column = {"parent_ids": [[one] for one in both]}
+    for call in (
+        lambda: geo.resolve("Kenya", context=_asked(both)),
+        lambda: geo.bulk(values=["Kenya"] * 4, context=column),
+    ):
+        with pytest.warns(GroupTermsWarning) as caught:
+            call()
+        [warning] = caught
+        text = str(warning.message)
+        assert text.count("IMF Regions: ") == text.count("WHO Regions: ") == 1
+        assert "NATO" not in text
+
+
+@pytest.mark.filterwarnings("error::UserWarning")
+def test_what_uses_no_list_with_terms_is_silent(geo, tmp_path):
+    [group] = geo.groups(IMF)
+    assert group.contains(["Kenya", "France"]) == [True, False]
+    assert group.countries(to="iso3")
+    assert geo.suggest("Ken", context=_asked(IMF))
+    # Nothing is looked up for these.
+    assert geo.bulk(values=[None, " "], to="iso3", context=_asked(IMF)) == [None, None]
+    assert geo.snap(query="Kenya", candidates=[], context=_asked(IMF)) is None
+    with _open(_pack(tmp_path, [CANADA_IN_ALLIANCE])) as resolver:
+        resolver.group("Northern Alliance")
+        resolver.group_of("Canada", source="teams")
+
+
 def test_the_groups_of_a_member_depend_on_the_date(geo):
     now = {group.id for group in geo.groups(member="United Kingdom")}
     with pytest.warns(UserWarning):  # Lists that do not go back to 2019.
@@ -253,6 +409,7 @@ def test_the_groups_of_a_member_depend_on_the_date(geo):
     assert "groups/UN.M49.Europe" in now - then
 
 
+@pytest.mark.filterwarnings("ignore::resolvekit.GroupTermsWarning")
 def test_printed_forms(geo):
     union = geo.group("EU", as_of="2018-01-01")
     assert "28 countries" in repr(union)
@@ -274,6 +431,15 @@ def test_printed_forms(geo):
     table = geo.groups("Africa")
     assert 'group("Africa", source="OECD")' in repr(table)
     assert "source=&quot;OECD&quot;)" in table._repr_html_()
+
+    # The terms are shown where a source does not allow any use.
+    assert (union.reuse, union.read_on) == ("open", union._definition.list.read)
+    assert union.licence not in repr(union)
+    limited = geo.group("Sub-Saharan Africa", source="IMF")
+    assert f"restricted: {limited.licence}" in repr(limited)
+    assert "unstated" in repr(geo.group("G24"))
+    for group in (union, limited):
+        assert group.citation.endswith(f"Licence: {group.licence}.")
 
     # The whole list prints a line for each published list.
     everything = geo.groups()
@@ -453,6 +619,157 @@ def test_group_within_and_parent_ids_agree(
                 assert resolver.resolve(name).entity_id in within or not found
 
 
+@pytest.mark.parametrize("on_error", ["raise", "null", "keep"])
+def test_a_column_of_parents_is_checked_once_for_each_name(geo, tmp_path, on_error):
+    links = [("country/FRA", "teams/alliance", "soon", None)]
+    with _open(_pack(tmp_path, links)) as resolver:
+
+        def ask(*parents, **context):
+            values = ["Kenya", "Germany", "France", "Spain", "Italy", "Chad"]
+            repeated = [[one] for one in (*parents, *[parents[-1]] * 6)][:6]
+            return resolver.bulk(
+                values=values,
+                to="iso3",
+                on_error=on_error,
+                context={"parent_ids": repeated, **context},
+            )
+
+        # A later row raises the same error as the first row.
+        for as_of in ({}, {"as_of": ["2020-01-01"] * 6}):
+            for bad, error in (
+                ("MENA", AmbiguousGroupError),
+                ("Northern Alliance", ValueError),
+            ):
+                for parents in ((bad,), ("Africa", bad), ("Africa", "EU", bad)):
+                    with pytest.raises(error) as caught:
+                        ask(*parents, **as_of)
+                    assert not isinstance(caught.value, ResolutionError)
+
+        for _ in range(2):  # Each call warns.
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                found = ask("Africa", "x/one", "EU", "x/two", "x/one")
+            assert list(found) == ["KEN", None, "FRA", None, None, None]
+            assert sorted(str(one.message)[-7:-1] for one in caught) == [
+                "'x/one",
+                "'x/two",
+            ]
+
+    types = [{"geo.country"}, {"geo.countri"}, {"geo.planet"}, {"geo.countri"}]
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        geo.bulk(
+            values=["Kenya", "Germany", "France", "Spain"],
+            on_error=on_error,
+            context={"entity_types": np.array(types, dtype=object)},
+        )
+    assert len(caught) == 2
+
+
+def test_a_column_of_many_parents_leaves_little_behind():
+    parents = [[f"x/{number}"] for number in range(2000)]
+    with Resolver.from_modules(module_ids=GEO, warm=False) as resolver:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            resolver.bulk(
+                values=["Kenya"] * len(parents), context={"parent_ids": parents}
+            )
+        kept = [*vars(resolver).values(), *vars(resolver._runner.groups).values()]
+        assert max(len(one) for one in kept if isinstance(one, dict)) < len(parents)
+
+
+# The day of each exit that was entered ahead of time.
+@pytest.mark.parametrize(
+    ("group", "country", "left"),
+    [
+        ("groups/CIS", "MDA", date(2027, 4, 8)),
+        ("groups/OECD.DAC.Recipients", "NRU", date(2027, 1, 1)),
+        ("groups/OECD.DAC.IncomeGroup.UMIC", "NRU", date(2027, 1, 1)),
+        ("groups/UN.LDC", "LAO", date(2026, 11, 24)),
+        ("groups/UN.LDC", "SLB", date(2027, 12, 13)),
+        ("groups/UN.LDC", "BGD", date(2029, 11, 24)),
+        ("groups/UN.LDC", "NPL", date(2029, 11, 24)),
+        ("groups/UN.LDC", "KHM", date(2029, 12, 19)),
+        ("groups/UN.LDC", "SEN", date(2029, 12, 19)),
+    ],
+)
+def test_scheduled_exits(geo, group, country, left):
+    before = geo.group(group, as_of=left - timedelta(days=1)).countries(to="iso3")
+    after = geo.group(group, as_of=left).countries(to="iso3")
+    assert country in before
+    assert country not in after
+
+
+def test_a_country_hint_means_the_place_and_no_group(tmp_path):
+    links = [("country/CAN", "country/FRA", None, None)]
+    with _open(_pack(tmp_path, links)) as resolver:
+        assert resolver.resolve("Canada", context={"country": "FR"}).entity_id is None
+
+
+def test_your_own_frozen_group_ignores_the_date(tmp_path):
+    link = ("country/CAN", "teams/alliance", None, "2020-01-01")
+    path = _pack(tmp_path, [link])
+    with closing(sqlite3.connect(path / "entities.sqlite")) as db, db:
+        db.execute(
+            """UPDATE entities SET attrs_json = '{"snapshot": true}'"""
+            " WHERE entity_id = 'teams/alliance'"
+        )
+    with _open(path) as resolver:
+        with pytest.warns(UserWarning):
+            group = resolver.group("Northern Alliance", as_of="2025-01-01")
+        assert group.members() == ["country/CAN"]
+        assert group.as_of is None
+
+
+def test_a_stored_name_of_two_groups_is_ambiguous(tmp_path):
+    """Records of yours give two published groups a name that neither has."""
+    path = _pack(tmp_path, [])
+    with closing(sqlite3.connect(path / "entities.sqlite")) as db, db:
+        tables = [
+            table
+            for (table,) in db.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )
+            if "entity_id" in [c[1] for c in db.execute(f"PRAGMA table_info({table})")]
+        ]
+        for table in tables:
+            for old, new in (("teams/red", "groups/NATO"), ("teams/blue", "groups/AU")):
+                db.execute(
+                    f"UPDATE {table} SET entity_id = ? WHERE entity_id = ?", (new, old)
+                )
+        db.execute(
+            "UPDATE names SET value = 'Zed Club', value_norm = 'zed club'"
+            " WHERE entity_id IN ('groups/NATO', 'groups/AU')"
+        )
+    with _open(path) as resolver:
+        for lookup in (resolver.group, resolver.groups):
+            with pytest.raises(AmbiguousResolutionError) as caught:
+                lookup("Zed Club")
+            assert {one.entity_id for one in caught.value.candidates} == {
+                "groups/NATO",
+                "groups/AU",
+            }
+
+
+def test_a_member_that_cannot_be_looked_up_is_not_reported_as_unknown(geo, monkeypatch):
+    def fail(*args, **kwargs):
+        raise sqlite3.OperationalError("disk I/O error")
+
+    assert geo.groups(member="Kenya")  # The groups are read before the store fails.
+    monkeypatch.setattr(SQLiteEntityStore, "search_fulltext", fail)
+    with pytest.raises(ResolutionError) as caught:
+        geo.groups(member="Zzzz Qqq")
+    assert caught.value.status == ResolutionStatus.ERROR
+
+
+def test_a_membership_hint_before_the_list_does_not_fail(geo):
+    """Nothing is known about members then, so the hint marks no candidate."""
+    context = ResolutionContext(
+        as_of=date(1950, 1, 1), attributes={"membership_org": "EuropeanUnion"}
+    )
+    assert geo.resolve("France", context=context).entity_id == "country/FRA"
+
+
 def test_your_own_group_contains_its_members_on_the_date(tmp_path):
     with _open(_pack(tmp_path, [CANADA_IN_ALLIANCE])) as resolver:
         for day, members in (("2009-12-31", []), ("2010-01-01", ["country/CAN"])):
@@ -523,7 +840,7 @@ def test_resolvers_do_not_share_groups(tmp_path, geo):
     "call",
     [
         lambda r: r.groups(),
-        lambda r: r.group("EU"),
+        lambda r: r.group("AU"),
         lambda r: r.within("groups/AU"),
         lambda r: r.resolve("France", context={"parent_ids": ["groups/AU"]}),
     ],
@@ -547,6 +864,36 @@ def test_a_link_with_a_bad_date_leaves_ordinary_places_alone(tmp_path):
             assert result.entity_id == "country/PYF"
         for name in ("France", "country/FRA"):
             assert resolver.within(name)
+
+
+def test_a_link_with_a_bad_date_leaves_other_groups_alone(tmp_path):
+    path = _pack(tmp_path, [("country/ITA", "teams/red", "31/01/2010", None)])
+    with _open(path) as resolver:
+        for name in ("EU", "Europe", "World"):
+            assert resolver.group(name).contains(["France", "nowhere"])[0]
+            assert "country/FRA" in {one.entity_id for one in resolver.within(name)}
+            scope = {"parent_ids": [name]}
+            result = resolver.resolve("France", context=scope)
+            assert result.entity_id == "country/FRA"
+        # suggest() does not filter by the parent.
+        scope = {"parent_ids": ["Red Team"]}
+        assert resolver.suggest("Fran", context=scope)
+        with pytest.raises(ValueError):
+            resolver.within("Red Team")
+
+
+def test_a_link_can_have_a_time(tmp_path):
+    period = ("2010-01-31T00:00:00", "2012-01-31T12:00:00Z")
+    path = _pack(tmp_path, [("country/ITA", "teams/red", *period)])
+    with _open(path) as resolver:
+        for day, held in (
+            ("2010-01-30", False),
+            ("2010-01-31", True),
+            ("2012-01-30", True),
+            ("2012-01-31", False),
+        ):
+            members = resolver.group("Red Team", as_of=day).members()
+            assert members == ["country/ITA"] * held
 
 
 def test_a_link_can_start_with_a_year_or_a_month(tmp_path):
@@ -659,12 +1006,17 @@ def test_links_to_a_shipped_group_add_members(tmp_path):
             assert ("1 added by your data" in repr(group)) is bool(added)
             assert ("+ 1 yours" in repr(resolver.groups(name))) is bool(added)
         assert resolver.group("NATO").members() == [*shipped, "teams/red"]
+        assert resolver.group("NATO").reuse == "open"
         history = resolver.group("NATO").history()
         assert ("teams/red", None, None) in history
         assert ("teams/blue", None, date(2020, 1, 1)) in history
         within = [record.entity_id for record in resolver.within("groups/NATO")]
         assert within == [*shipped, "teams/red"]
         assert len(resolver.groups()) == len(rk.groups())
+        nato = resolver.group("NATO")
+    with _open(path) as again:
+        assert again.group("NATO") == nato != rk.group("NATO")
+        assert hash(again.group("NATO")) == hash(nato)
 
 
 def test_augmenting_a_member_keeps_the_groups(geo):
@@ -696,6 +1048,20 @@ def test_members_come_from_every_pack(tmp_path):
 
 
 # --- A group as a parent -----------------------------------------------------
+
+
+def test_a_link_that_puts_a_country_in_two_groups_of_a_list_is_named(tmp_path):
+    income = "World Bank income groups"
+    link = ("country/KEN", "groups/WB.IncomeGroup.High", None, None)
+    with _open(_pack(tmp_path, [link])) as resolver:
+        assert len(resolver.groups(member="Kenya", source=income)) == 2
+        with pytest.raises(ValueError, match="Kenya"):
+            resolver.group_of("Kenya", source=income)
+    # A link that puts it in the same group again changes nothing.
+    again = ("country/KEN", "groups/WB.IncomeGroup.LowerMiddle", "2020-01-01", None)
+    (tmp_path / "again").mkdir()
+    with _open(_pack(tmp_path / "again", [again])) as resolver:
+        assert resolver.group_of("Kenya", source=income) == "Lower middle income"
 
 
 @pytest.mark.parametrize("on_error", ["raise", "null", "keep"])

@@ -9,6 +9,7 @@ from resolvekit.core.groups.catalogue import (
     Member,
     PublishedList,
     Publisher,
+    Reuse,
     catalogue_identity,
     load_catalogue,
 )
@@ -18,7 +19,6 @@ from resolvekit.core.groups.lookup import (
     publisher_codes,
     publisher_labels,
     read_label,
-    same_region,
     shipped_groups,
 )
 from resolvekit.core.groups.user_links import index_with_user_links
@@ -29,6 +29,7 @@ __all__ = [
     "Member",
     "PublishedList",
     "Publisher",
+    "Reuse",
     "catalogue_identity",
     "index_with_user_links",
     "load_catalogue",
@@ -36,6 +37,5 @@ __all__ = [
     "publisher_codes",
     "publisher_labels",
     "read_label",
-    "same_region",
     "shipped_groups",
 ]

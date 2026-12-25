@@ -2,11 +2,13 @@ id: UN.LLDC
 publisher: UN
 name: Landlocked developing countries
 names: [LLDC]
-read: 2026-12-24
-url: https://unstats.un.org/sdgapi/v1/sdg/GeoArea/Tree
-licence: United Nations terms of use
+read: 2026-12-25
+url: https://unctadstat.unctad.org/EN/Classifications/Dim_Countries_Hierarchy_UnctadStat_All_Flat.csv
+via: UNCTAD
+licence: CC BY 3.0 IGO
+reuse: open
 history_from: 2026-12-24
-check_after: 2027-12-24
+check_after: 2027-12-25
 default: true
 groups:
 - id: groups/UN.LLDC

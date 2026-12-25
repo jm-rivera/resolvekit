@@ -3,12 +3,14 @@ publisher: G20
 name: Members
 edition: September 2023
 published: 2023-09-09
-read: 2026-12-24
-url: https://www.gov.br/g20/en/about-the-g20
-licence: No terms of reuse stated
+read: 2026-12-25
+url: https://www.wikidata.org/wiki/Q19771
+via: Wikidata
+licence: CC0 1.0
+reuse: open
 history_from: 1999-09-26
-check_after: 2027-12-24
-note: The European Union and the African Union are members as blocs. Their own member states are not listed.
+check_after: 2027-12-25
+note: The European Union and the African Union are members as blocs. Their own member states are not listed. Every country counts from 26 September 1999, the day after the G7 finance ministers announced the group in https://g7.utoronto.ca/finance/fm992509state.htm. Compared with https://www.gov.br/g20/en/about-the-g20.
 groups:
 - id: groups/G20
   name: Group of Twenty

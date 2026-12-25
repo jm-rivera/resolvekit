@@ -56,7 +56,7 @@ Country-code-system parity with country-converter. resolvekit already covers ISO
 
 - Statistical-agency code systems: FAOcode (FAOSTAT), GBDcode (IHME Global Burden of Disease), IEA (v2021 and v2025), DACcode (numeric OECD DAC), ccTLD, GWcode (Gleditsch & Ward), FIFA, GEOnumeric (Eurostat Prodcom), BACI (CEPII), UNIDO — all 1:1 country-to-code maps.
 - MRIO/IAM classification systems: EXIOBASE 1/2/3 (plus 3-letter and hybrid variants), WIOD, Eora, MESSAGE, IMAGE, REMIND, CC41, Cecilia2050 — region-aggregation strings widely used in sustainability/LCA work.
-- Membership groups: APEC, CIS, and EFTA membership edges (the region entities already exist) plus BASIC and CoE. Also surface the UN-membership join year as a typed attribute; resolvekit already tracks UN membership via date-stamped membership edges, but the join-year scalar is not exposed.
+- Membership groups: BASIC. Also surface the year a country joined the UN as a typed attribute. `group("UN").history()` has the dates, and no attribute holds the year.
 - Continent_7 — surface the 7-continent split as a named output; the North/South America entities already exist, only the labelled pivot is missing.
 
 Multilingual country names:

@@ -7,6 +7,7 @@ published: 2026-07-01
 read: 2026-12-24
 url: https://datacatalogfiles.worldbank.org/ddh-published/0037712/DR0095334/OGHIST_2026_10_08.xlsx
 licence: CC BY 4.0
+reuse: open
 history_from: 1988-07-01
 check_after: 2027-07-01
 partition: true
@@ -316,6 +317,7 @@ groups:
   code: LMC
   name: Lower middle income
   names: [Lower middle-income countries, Lower middle income countries, Lower middle income economies]
+  shared_names: [LMIC, LMICs]
   members:
   - {iso3: AGO, from: 1989-07-01, until: 1996-07-01}
   - {iso3: AGO, from: 2005-07-01, until: 2012-07-01}

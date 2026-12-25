@@ -12,11 +12,15 @@ person to check. ``--list`` leaves the comparison out.
 The exit code is 1 when a list was not refreshed or is due for a check, and when a
 list kept by hand differs or could not be compared.
 
-A list is refused unless ``--allow-losses`` is given, if it would lose a group, more
-than a tenth of a group's members on any date, or part of its history, or go back to
-an older edition. In a list that puts each country in one group, a country that is no
-longer in any group is a loss. An edition that is not in force yet is refused until it
-is.
+Without ``--allow-losses``, a list is refused if it would lose a group, more than a
+tenth of a group's members on any date, or part of its history, or if it would go back
+to an older edition. A country that is no longer in any group of the list is also a loss.
+An edition that is not in force yet is refused until it is.
+
+``--baseline`` names a folder with the lists as they were before earlier refreshes.
+Losses are then counted, and the summary is written, against those lists. The monthly
+workflow gives the lists on ``main``, because it can start from the branch of an open
+pull request.
 
 Run via::
 
@@ -45,8 +49,11 @@ from resolvekit.builder.group_snapshots import (
     CATALOGUE_PATH,
     PAGE_PATH,
     SNAPSHOTS_DIR,
+    GroupSnapshot,
     ListSnapshot,
+    MemberSnapshot,
     compile_lists,
+    dump_list,
     load_lists,
     load_publishers,
     overdue_lists,
@@ -85,6 +92,7 @@ def refresh(
     today: date,
     only: Collection[str] = (),
     allow_losses: bool = False,
+    baseline: Path | None = None,
     directory: Path = SNAPSHOTS_DIR,
     catalogue: Path = CATALOGUE_PATH,
     page: Path = PAGE_PATH,
@@ -98,6 +106,8 @@ def refresh(
         today: Date of reading.
         only: IDs of the lists to refresh. Empty means all.
         allow_losses: Accept lists that lose groups, members or history.
+        baseline: Folder of the lists that losses and changes are measured from.
+            The default is the lists in ``directory`` before the run.
         directory: Folder of the snapshots.
         catalogue: The compiled file.
         page: The reference page.
@@ -107,6 +117,8 @@ def refresh(
     index = read_pack_index()
     names = read_matchable_names()
     lists = {snapshot.id: snapshot for snapshot in load_lists(directory)}
+    starting = {one.id: one for one in load_lists(baseline)} if baseline else {**lists}
+    refreshed: dict[str, ListSnapshot] = {}
 
     def compiled(current: Mapping[str, ListSnapshot]) -> bytes:
         ordered = [current[list_id] for list_id in sorted(current)]
@@ -139,27 +151,36 @@ def refresh(
                     "Run again on or after that date."
                 )
                 continue
-            if old is not None:
-                reasons = losses(old, new, today=today)
-                if reasons and not allow_losses:
-                    outcome.failures[list_id] = (
-                        f"refused: {'; '.join(reasons)}. If the publisher made this "
-                        f"change, run again with `--list {list_id} --allow-losses`."
-                    )
-                    continue
-                new = next_snapshot(old, new, today=today)
-                if new is old:
-                    continue
+            merged = new if old is None else next_snapshot(old, new, today=today)
+            if merged is old:
+                outcome.scheduled += _scheduled(merged)
+                continue
+            before = starting.get(list_id, old)
+            # The list on the branch of an open pull request can have losses that a
+            # person accepted there.
+            reasons = losses(before, new, today=today, accepted=old) if before else []
+            if reasons and not allow_losses:
+                outcome.failures[list_id] = (
+                    f"refused: {'; '.join(reasons)}. If the publisher made this "
+                    f"change, run again with --list {list_id} --allow-losses."
+                )
+                continue
             try:
-                compiled({**lists, list_id: new})
+                compiled({**lists, list_id: merged})
             except ValueError as error:
                 outcome.failures[list_id] = str(error)
                 continue
-            lists[list_id] = new
-            outcome.changes.append((old, new))
+            lists[list_id] = refreshed[list_id] = merged
+            outcome.scheduled += _scheduled(merged)
 
-    for _, new in outcome.changes:
+    for new in refreshed.values():
         write_list(new, directory)
+    for list_id in (list_id for source in sources for list_id in source.lists):
+        before, after = starting.get(list_id), lists.get(list_id)
+        if after is None or after is before or (only and list_id not in only):
+            continue
+        if before is None or dump_list(before) != dump_list(after):
+            outcome.changes.append((before, after))
     written = {
         catalogue: compiled(lists),
         page: render_page(publishers, [lists[list_id] for list_id in sorted(lists)]),
@@ -168,6 +189,18 @@ def refresh(
         if not path.is_file() or path.read_bytes() != payload:
             path.write_bytes(payload)
     return outcome
+
+
+def _scheduled(
+    snapshot: ListSnapshot,
+) -> list[tuple[ListSnapshot, GroupSnapshot, MemberSnapshot]]:
+    """Return the members with an end that the source, just read, does not have yet."""
+    return [
+        (snapshot, group, member)
+        for group in snapshot.groups
+        for member in group.members
+        if member.scheduled
+    ]
 
 
 def _reason(error: Exception, source: Source) -> str:
@@ -232,6 +265,12 @@ def main(argv: list[str] | None = None) -> int:
         help="accept lists that lose groups, members or history",
     )
     parser.add_argument(
+        "--baseline",
+        type=Path,
+        metavar="DIR",
+        help="count losses and changes from the lists in this folder",
+    )
+    parser.add_argument(
         "--check",
         action="store_true",
         help="print the lists that are due for a check, without reading the network",
@@ -263,6 +302,7 @@ def main(argv: list[str] | None = None) -> int:
         today=today,
         only=args.lists,
         allow_losses=args.allow_losses,
+        baseline=args.baseline,
     )
     lists = load_lists()
     comparison = Comparison()

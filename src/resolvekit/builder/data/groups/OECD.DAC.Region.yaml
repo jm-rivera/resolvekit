@@ -6,6 +6,7 @@ edition: Code list version 1.7
 read: 2026-12-24
 url: https://sdmx.oecd.org/public/rest/hierarchicalcodelist/OECD.DCD.FSD/HCL_DACRECIPIENTS/1.7
 licence: CC BY 4.0
+reuse: open
 history_from: 1960-01-01
 check_after: 2027-12-24
 code_system: oecd:dotstat
@@ -117,7 +118,7 @@ groups:
 - id: groups/OECD.DAC.Region.SouthOfSahara
   code: F6
   name: Sub-Saharan Africa
-  names: [South of Sahara]
+  names: [South of Sahara, SSA]
   defines: m49/202
   members:
   - {iso3: AGO}

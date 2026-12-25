@@ -7,6 +7,7 @@ published: 2024-07-11
 read: 2026-12-24
 url: https://population.un.org/wpp/assets/Excel%20Files/4_Metadata/WPP2024_F01_LOCATIONS.xlsx
 licence: CC BY 3.0 IGO
+reuse: open
 check_after: 2027-07-01
 note: Read from the locations of World Population Prospects 2024, which repeats it. The countries and areas that each commission covers. Member States from outside the region of ECLAC and of ESCAP, such as Spain and France, are not in it. ESCWA is left out, because the workbook only has the Arab countries, and not all are its members.
 groups:

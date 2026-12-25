@@ -29,6 +29,8 @@ _EDITION = "World Population Prospects 2024"
 _PUBLISHED = date(2024, 7, 11)
 _NEXT_EDITION = date(2027, 7, 1)
 
+_SHEET = "Aggregation_Lists"
+
 _DEVELOPMENT = {
     "MoreDeveloped": (901, "More developed regions"),
     "LessDeveloped": (902, "Less developed regions"),
@@ -58,13 +60,24 @@ _UNICEF_REGIONS = {
 }
 
 
+def read_locations(file: Download) -> dict[int, set[str]]:
+    """Return the M.49 codes of the areas in each location of the workbook."""
+    areas: defaultdict[int, set[str]] = defaultdict(set)
+    for parent, area in read_columns(
+        read_sheet(file, _SHEET), ("ParentID", "LocID"), file
+    ):
+        if parent is not None and area is not None:
+            areas[parent].add(f"{area:03}")
+    return dict(areas)
+
+
 def parse_locations(
     files: Sequence[Download], packs: Packs, today: date
 ) -> list[ListSnapshot]:
     """Read the development groups, the regional commissions and UNICEF's regions."""
     (file,) = files
     rows = read_columns(
-        read_sheet(file, "Aggregation_Lists"),
+        read_sheet(file, _SHEET),
         ("ParentID", "ISO3Code", "LocPrintName"),
         file,
     )
@@ -98,6 +111,7 @@ def parse_locations(
             url=file.url,
             via=via,
             licence="CC BY 3.0 IGO",
+            reuse="open",
             check_after=_NEXT_EDITION,
             note=note,
             groups=tuple(

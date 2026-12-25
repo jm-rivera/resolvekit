@@ -30,6 +30,7 @@ from resolvekit.builder.group_snapshots import (
     write_list,
 )
 from scripts.build import compile_groups
+from scripts.data_maintenance.refresh_groups.update import next_snapshot
 
 PACKS = PackIndex(
     entity_ids=frozenset({"country/COG", "country/FRA", "node/x", "region/1"}),
@@ -51,6 +52,7 @@ def _list(list_id="A", *groups, **fields):
         "check_after": "2021-01-01",
         "url": "https://example.org",
         "licence": "CC BY 4.0",
+        "reuse": "open",
         "groups": [
             {"id": f"groups/{list_id}.{n}", "name": f"Group {n}", "members": [FRANCE]}
             | group
@@ -81,8 +83,11 @@ def test_every_source_on_the_reference_page_opens_its_list():
         opened = rk.groups(source=json.loads(source))
         ((publisher, list_name),) = {(one.publisher, one.list_name) for one in opened}
         assert list_name == name, source
-        listed.append((publisher, name))
-    assert sorted(listed) == sorted((one.publisher, one.name) for one in load_lists())
+        (row,) = re.findall(rf"^\| `{re.escape(source)}` \|.*$", page, re.M)
+        listed.append((publisher, name, row.split(" | ")[-2]))
+    assert sorted(listed) == sorted(
+        (one.publisher, one.name, one.reuse) for one in load_lists()
+    )
 
 
 @pytest.mark.parametrize(
@@ -115,6 +120,10 @@ def test_file_has_one_line_per_member_in_one_order(tmp_path):
     reversed_members = _list("A", {"code": "002", "members": members[::-1]})
     assert dump_list(reversed_members) == text
     assert _compile(reversed_members) == _compile(snapshot)
+    members[3]["scheduled"] = True
+    scheduled = _list("A", {"code": "002", "members": members})
+    assert "until: 2005-01-01, scheduled: true}" in dump_list(scheduled)
+    assert _compile(scheduled) == _compile(snapshot)
 
     loaded = load_list(write_list(snapshot, tmp_path))
     assert dump_list(loaded) == text
@@ -130,6 +139,7 @@ def test_compiled_group_has_ids_dates_and_names_of_matchable_records():
         "A",
         {
             "names": ["The Group"],
+            "shared_names": ["Asia"],
             "entities": ["node/x"],
             "defines": "region/1",
             "members": [
@@ -142,7 +152,7 @@ def test_compiled_group_has_ids_dates_and_names_of_matchable_records():
     snapshot = snapshot.model_copy(
         update={"code_system": "oecd:dotstat", "via": "UN", "edition": None}
     )
-    names = {"groups/A.0": ("GROUP 0", "G0"), "node/x": ("X",)}
+    names = {"groups/A.0": ("GROUP 0", "G0", "ASIA"), "node/x": ("X",)}
     compiled = json.loads(_compile(snapshot, matchable_names=names))
     assert compiled["lists"][0]["history_from"] == "2020-01-01"
     assert compiled["lists"][0]["code_system"] == "oecd:dotstat"
@@ -153,14 +163,19 @@ def test_compiled_group_has_ids_dates_and_names_of_matchable_records():
             "id": "groups/A.0",
             "name": "Group 0",
             "names": ["The Group", "G0", "X"],
+            "shared_names": ["Asia"],
             "defines": "region/1",
             "entities": ["node/x"],
-            "members": [
-                ["country/COG", None, "2001-01-01", "Congo"],
-                "country/FRA",
-                [None, None, None, "Indus Basin", "IND"],
-            ],
+            "members": "0 1 2",
         }
+    ]
+    assert compiled["names"] == dict.fromkeys(
+        ["group 0", "the group", "g0", "x", "asia"], "0"
+    )
+    assert compiled["members"] == [
+        "country/COG||2001-01-01|Congo",
+        "country/FRA",
+        "|||Indus Basin|IND",
     ]
 
 
@@ -171,6 +186,8 @@ def test_compiled_group_has_ids_dates_and_names_of_matchable_records():
         {"edition": ""},
         {"via": ""},
         {"licence": None},
+        {"reuse": None},
+        {"reuse": "free"},
         {"published": None},
         {"check_after": None},
         {"surprise": 1},
@@ -189,6 +206,9 @@ def test_list_needs_its_source_and_dates(fields):
         {"iso3": "FRA", "entity": "region/1"},
         {"iso3": "FRA", "from": "2001-01-01", "until": "2001-01-01"},
         {"iso3": "FRA", "since": "2001-01-01"},
+        # The compiled file joins the fields of a member with this character.
+        {"iso3": "FRA", "label": "France | Monaco"},
+        {"code": "FR|MC", "label": "France and Monaco"},
     ],
 )
 def test_member_is_one_thing_for_one_period(member):
@@ -230,6 +250,17 @@ def _periods(*periods):
         pytest.param([_list("A", {}, {"name": "GROUP 0"})], id="name-in-list"),
         pytest.param(
             [_list("A", default=True), _list("B", default=True)], id="two-defaults"
+        ),
+        pytest.param(
+            [_list("A", {"names": ["Asia"], "shared_names": ["ASIA"]})],
+            id="name-and-shared-name",
+        ),
+        pytest.param(
+            [
+                _list("A", {"shared_names": ["Asia"]}, default=True),
+                _list("B", {"name": "Asia"}),
+            ],
+            id="shared-name-in-publisher",
         ),
         pytest.param([_list("A", publisher="WHO")], id="publisher"),
         pytest.param(
@@ -280,6 +311,7 @@ _BRUNEI = "  - {iso3: BRN, from: 1984-01-07}\n"
         ("  - {iso3: BRN, form: 1984-01-07}", "{iso3: BRN, form: ", "Extra inputs"),
         ("  - {iso3: BRN, from: 1984-13-07}", "from: 1984-13-07}, from", "month"),
         ("  - {iso3: BRN, from: 2001-01-01, until: 2000-01-01}", "until: ", "period"),
+        ("  - {iso3: BRN, scheduled: true}", "scheduled: True}", "until"),
         ("  - {iso3: BRN, from: 1984-01-07, from: 1985-01-07}", "line {here}", "twice"),
         ("  - {iso3: BRN", "line {below}", "expected"),
         ("  - {iso3: BRN}  # Joined in 1984.", "line {here}", "comment"),
@@ -309,9 +341,10 @@ def test_unknown_publisher_and_missing_field_are_reported_by_file(workspace, cap
     path.write_text(text.replace("publisher: ASEAN", "publisher: Nobody"))
     assert compile_groups.main([], **workspace) == 1
     assert capsys.readouterr().err.startswith("ASEAN.yaml: publisher: ")
-    path.write_text(re.sub("licence: .*\n", "", text))
-    assert compile_groups.main([], **workspace) == 1
-    assert capsys.readouterr().err.startswith("ASEAN.yaml: licence: ")
+    for field in ("licence", "reuse"):
+        path.write_text(re.sub(f"{field}: .*\n", "", text))
+        assert compile_groups.main([], **workspace) == 1
+        assert capsys.readouterr().err.startswith(f"ASEAN.yaml: {field}: ")
 
 
 def test_compiler_writes_list_files_in_the_standard_form(workspace, capsys):
@@ -350,6 +383,43 @@ def test_periods_and_partitions_are_half_open():
     )
     # One name in two lists is allowed unless both lists are the default.
     _compile(history, _list("B", publisher="UN", default=True))
+
+
+def test_a_default_list_can_share_a_name_with_another_default_list():
+    shared = _list("A", {"shared_names": ["Asia"]}, default=True)
+    _compile(shared, _list("B", {"name": "Asia"}, publisher="UN", default=True))
+
+
+def test_lists_of_a_publisher_can_share_a_name_that_is_shared_in_both():
+    # A record of one of them has the name too.
+    one, other = ({"name": n, "shared_names": ["Asia"]} for n in ("One", "Other"))
+    names = {"groups/A.0": ("ASIA",)}
+    _compile(_list("A", one), _list("B", other), matchable_names=names)
+
+
+def test_a_refresh_keeps_shared_names(tmp_path):
+    old = _list("A", {"code": "1", "shared_names": ["Asia"]})
+    fresh = _list("A", {"code": "1", "members": [FRANCE, {"iso3": "COG"}]})
+    merged = next_snapshot(old, fresh, today=date(2020, 6, 1))
+    assert len(merged.groups[0].members) == 2
+    loaded = load_list(write_list(merged, tmp_path))
+    assert loaded.groups[0].shared_names == ("Asia",)
+
+
+@pytest.mark.parametrize(
+    ("periods", "single"),
+    [
+        ([()], True),
+        ([("2020-01-01",)], True),
+        # The member leaves after the list was read.
+        ([("2019-01-01", "2030-01-01")], True),
+        ([("2020-01-02",)], False),
+        ([(None, "2020-01-02")], False),
+    ],
+)
+def test_a_list_without_a_past_change_has_a_single_edition(periods, single):
+    (compiled,) = json.loads(_compile(_list("A", _periods(*periods))))["lists"]
+    assert compiled.get("single_edition", False) is single
 
 
 def test_overdue_lists_are_those_past_their_check_date():

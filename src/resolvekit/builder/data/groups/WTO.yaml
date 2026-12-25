@@ -3,12 +3,14 @@ publisher: WTO
 name: Members
 edition: August 2024
 published: 2024-08-30
-read: 2026-12-24
-url: https://www.wto.org/library/groupings/country_data.js
-licence: No terms of reuse stated
+read: 2026-12-25
+url: https://ustr.gov/sites/default/files/files/reports/2025/2025%20Trade%20Policy%20Agenda%20WTO%20at%2030%20and%202024%20Annual%20Report%2002282025%20--%20FINAL.pdf
+via: USTR
+licence: US government work, public domain
+reuse: open
 history_from: 1995-01-01
-check_after: 2027-12-24
-note: The file holds the dates shown at https://www.wto.org/english/thewto_e/whatis_e/tif_e/org6_e.htm. The European Union is a member beside its member states. Observers are not listed.
+check_after: 2027-12-25
+note: From the list of members with their dates in Annex III of the 2024 Annual Report. The European Union is a member beside its member states. Observers are not listed. Cambodia counts from 13 October 2004, 30 days after it accepted its Protocol of Accession, WT/MIN(03)/18. The report has 12 October.
 groups:
 - id: groups/WTO
   name: World Trade Organization

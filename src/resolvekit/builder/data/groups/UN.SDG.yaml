@@ -2,17 +2,20 @@ id: UN.SDG
 publisher: UN
 name: SDG regions
 names: [SDG, Sustainable Development Goals]
-read: 2026-12-24
-url: https://unstats.un.org/sdgapi/v1/sdg/GeoArea/Tree
-licence: United Nations terms of use
+read: 2026-12-25
+url: https://unctadstat.unctad.org/EN/Classifications/Dim_Countries_Hierarchy_UnctadStat_All_Flat.csv
+via: UNCTAD
+licence: CC BY 3.0 IGO
+reuse: open
 history_from: 2026-12-24
-check_after: 2027-12-24
+check_after: 2027-12-25
 partition: true
-note: The regions of the Sustainable Development Goals reports, with the areas of M.49. Antarctica is in none.
+note: The regions of the Sustainable Development Goals reports, with the areas of M.49. Antarctica is in none. The copy that was read has Cyprus in Europe and Northern America. It is in Northern Africa and Western Asia here, because M.49 has it in Western Asia.
 groups:
 - id: groups/UN.SDG.SubSaharanAfrica
   code: '202'
   name: Sub-Saharan Africa
+  names: [SSA]
   defines: m49/202
   members:
   - {iso3: AGO}

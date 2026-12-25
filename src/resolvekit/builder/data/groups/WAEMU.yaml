@@ -3,12 +3,14 @@ publisher: WAEMU
 name: Member states
 edition: May 1997
 published: 1997-05-02
-read: 2026-12-24
-url: https://www.bceao.int/en/content/presentation-wamu
-licence: No terms of reuse stated
+read: 2026-12-25
+url: https://population.un.org/wpp/assets/Excel%20Files/4_Metadata/WPP2024_F01_LOCATIONS.xlsx
+via: UN DESA
+licence: CC BY 3.0 IGO
+reuse: open
 history_from: 1997-05-02
-check_after: 2027-12-24
-note: The page is of the central bank of the union. The list answers from the day Guinea-Bissau joined, which is from Wikipedia.
+check_after: 2027-12-25
+note: From location 1543 of World Population Prospects 2024. The list answers from the day Guinea-Bissau joined, which is from Wikipedia. Compared with https://www.bceao.int/en/content/presentation-wamu.
 groups:
 - id: groups/WAEMU
   name: West African Economic and Monetary Union

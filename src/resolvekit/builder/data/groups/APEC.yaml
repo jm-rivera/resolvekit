@@ -3,12 +3,14 @@ publisher: APEC
 name: Member economies
 edition: November 1998
 published: 1998-11-14
-read: 2026-12-24
-url: https://www.apec.org/who-we-are/member-economies
-licence: APEC terms of use, reuse with credit
+read: 2026-12-25
+url: https://www.wikidata.org/wiki/Q170481
+via: Wikidata
+licence: CC0 1.0
+reuse: open
 history_from: 1989-11-06
-check_after: 2027-12-24
-note: The page gives no dates of joining. Days are from Wikidata and worldstatesmen.org.
+check_after: 2027-12-25
+note: Compared with https://www.apec.org/who-we-are/member-economies. China, Hong Kong and Chinese Taipei count from the ministerial meeting of 12 November 1991 (https://www.apec.org/meeting-papers/annual-ministerial-meetings/1991/1991_amm), and Peru, Russia and Vietnam from that of 14 November 1998 (https://www.apec.org/meeting-papers/annual-ministerial-meetings/1998/1998_amm).
 groups:
 - id: groups/APEC
   name: Asia-Pacific Economic Cooperation

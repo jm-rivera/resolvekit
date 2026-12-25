@@ -4,14 +4,19 @@ from __future__ import annotations
 
 import json
 import shutil
+import sqlite3
+import sys
 import warnings
 from collections.abc import Iterator
-from datetime import date, datetime
+from contextlib import closing
+from datetime import date, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pandas as pd
 import polars as pl
+import pyarrow as pa
 import pytest
 
 import resolvekit as rk
@@ -21,8 +26,11 @@ from resolvekit import (
     UnknownCodeSystemError,
     UnknownGroupSourceError,
 )
+from resolvekit.capabilities import DefaultMatching, Match, Matcher
+from resolvekit.core.api import group_columns, group_values, groups
 from resolvekit.core.groups import catalogue, lookup
 from resolvekit.core.module_registry import get_module_path
+from resolvekit.core.store import sqlite as sqlite_store
 
 GEO = ["geo.countries", "geo.regions", "geo.continents", "geo.continental_unions"]
 INCOME = "World Bank income groups"
@@ -68,9 +76,9 @@ def test_the_publishers_own_names_come_first(geo):
         assert own.contains(names[:3]) == [True] * 3
         assert geo.group("Asia", source="OECD").contains(names[3])
 
-    # The African Union does not say which one it means.
+    # NATO does not say which one it means.
     with pytest.warns(UserWarning) as caught:
-        assert geo.group("African Union").contains("Congo") is False
+        assert geo.group("NATO").contains("Congo") is False
     message = _message(caught)
     assert "country/COD" in message
     assert "country/COG" in message
@@ -88,7 +96,7 @@ def test_every_group_recognizes_the_names_that_it_returns(geo):
             ]
     assert unread == {}
 
-    # Not only as spelt there, and not in a list without the place.
+    # Other spellings are read too. For the EU, the name is ambiguous.
     world = geo.group("World", source="UN M.49")
     assert world.contains(["ANTARCTICA", " saint martin "]) == [True, True]
     assert geo.group_of("Saint Martin", source=INCOME) == HIGH
@@ -97,11 +105,76 @@ def test_every_group_recognizes_the_names_that_it_returns(geo):
     assert "ambiguous" in _message(caught)
 
 
-def test_a_name_that_several_places_share_stays_ambiguous(geo):
-    """Both countries are members, and "Congo" is the canonical name of neither."""
-    for name, source in (("Africa", "WHO"), ("Africa", "FAO"), ("Africa", "ILO")):
+def test_a_shared_name_counts_if_every_place_that_has_it_is_a_member(geo):
+    """ "Congo" is a name of two countries, and the canonical name of neither."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for name, source in (("AU", None), ("Africa", "WHO"), ("Africa", "ILO")):
+            # group() warns about the terms of the WHO.
+            [group] = geo.groups(name, source=source)
+            assert group.contains("Congo") is True
+        region = geo.group_of("Congo", source="World Bank regions")
+    assert region == "Sub-Saharan Africa"
+
+    # Only one of them is in the group, or they are in two.
+    with pytest.warns(UserWarning) as caught:
+        assert geo.group("OPEC").contains("Congo") is False
+    assert "ambiguous" in _message(caught)
+    with pytest.warns(UserWarning) as caught:
+        days = ["1990-07-01", "2026-12-01"]
+        found = geo.group_of(["Guiana", "Congo"], source=INCOME, as_of=days)
+    assert found == [None, None]
+    assert "2 rows ambiguous" in _message(caught)
+
+
+def _with_links(
+    tmp_path: Path, links: list[tuple[str, str, str | None, str | None]]
+) -> Resolver:
+    """Open the countries with a pack that links some of them to an alliance."""
+    path = tmp_path / "teams"
+    with Resolver.from_records(
+        [{"id": "alliance", "name": "Alliance"}],
+        namespace="teams",
+        id="id",
+        name="name",
+        cache=False,
+        warm=False,
+    ) as built:
+        shutil.copytree(built._selection.bases[0].load_path, path)
+    with closing(sqlite3.connect(path / "entities.sqlite")) as db, db:
+        db.executemany(
+            "INSERT INTO relations"
+            " (entity_id, relation_type, target_id, valid_from, valid_until)"
+            " VALUES (?, 'member_of', ?, ?, ?)",
+            links,
+        )
+    return Resolver.from_datapacks(
+        datapack_paths=[get_module_path("geo.countries"), path], warm=False
+    )
+
+
+def test_a_name_is_not_in_a_group_if_not_every_place_with_it_was_read(tmp_path):
+    """The thirty teams are members, but matching stops before it has read them all."""
+    records = [{"id": f"t{number}", "name": "Town Team"} for number in range(30)]
+    with Resolver.from_records(
+        [*records, {"id": "club", "name": "Club"}],
+        namespace="teams",
+        id="id",
+        name="name",
+        cache=False,
+        warm=False,
+    ) as built:
+        path = tmp_path / "teams"
+        shutil.copytree(built._selection.bases[0].load_path, path)
+    with closing(sqlite3.connect(path / "entities.sqlite")) as db, db:
+        db.executemany(
+            "INSERT INTO relations (entity_id, relation_type, target_id)"
+            " VALUES (?, 'member_of', 'teams/club')",
+            [(f"teams/t{number}",) for number in range(30)],
+        )
+    with Resolver.from_datapacks(datapack_paths=[path], warm=False) as resolver:
         with pytest.warns(UserWarning) as caught:
-            assert geo.group(name, source=source).contains("Congo") is False
+            assert resolver.group("Club").contains("Town Team") is False
         assert "ambiguous" in _message(caught)
 
 
@@ -233,6 +306,40 @@ def test_columns_keep_their_type_index_and_name(geo):
     assert array.tolist() == INSIDE
 
 
+def test_polars_columns_need_no_numpy(geo, monkeypatch):
+    names = ["Kenya", None, "France", "Zzyzx", "France"]
+    dates = [
+        date(2020, 1, 1),
+        date(2020, 1, 1),
+        None,
+        date(2020, 1, 1),
+        date(1995, 1, 1),
+    ]
+    monkeypatch.setitem(sys.modules, "numpy", None)
+    for kind in (pl.String, pl.Categorical):
+        column = pl.Series(names, dtype=kind)
+        with pytest.warns(UserWarning, match="1 row not recognized: 'Zzyzx'"):
+            answers = geo.group("EU").contains(column)
+        assert answers.to_list() == [False, False, True, False, True]
+        with pytest.warns(UserWarning, match="1 row without a date"):
+            groups = geo.group_of(column, source=INCOME, as_of=pl.Series(dates))
+        assert groups.to_list() == [
+            "Lower middle income",
+            None,
+            None,
+            None,
+            "High income",
+        ]
+
+
+def test_an_empty_column_keeps_its_type(geo):
+    empty = pl.Series("place", [], dtype=pl.String)
+    assert geo.group("EU").contains(empty).dtype == pl.Boolean
+    assert geo.group_of(empty, source=INCOME, as_of=empty).dtype == pl.String
+    column = pd.Series([], dtype="category")
+    assert geo.group("EU").contains(column).dtype == bool
+
+
 def test_a_resolver_without_countries_reads_what_it_can():
     with (
         Resolver.from_modules(module_ids=GEO[-1:], warm=False) as resolver,
@@ -255,7 +362,7 @@ def test_what_is_no_column_is_refused(geo):
 def test_one_warning_counts_rows_by_reason(geo):
     values = [
         *["Zzyzx"] * 3,
-        *["Congo"] * 2,
+        *["Saint Martin"] * 2,
         "Africa unspecified",
         "Eastern Africa, regional",
         "Kenya",
@@ -265,7 +372,7 @@ def test_one_warning_counts_rows_by_reason(geo):
     _, *notes = _message(caught).splitlines()
     assert [" ".join(n.split()[:2]) for n in notes] == ["3 rows", "2 rows", "2 rows"]
     assert "Zzyzx" in notes[0]
-    assert "Congo" in notes[1]
+    assert "Saint Martin" in notes[1]
     assert "Eastern Africa, regional" in notes[2]
 
 
@@ -302,12 +409,241 @@ def test_unknown_codes_name_the_system_that_has_them(geo):
         assert 'from_system="oecd:dotstat"' in _message(caught)
 
 
+def test_a_spelling_correction_is_named(geo):
+    guesses = ["Frnace", "Atlantis", "France", "Atlantis"]
+    names = dict(zip(guesses, geo.bulk(values=guesses, to="name"), strict=True))
+    for ask, answer in (
+        (geo.group("High income").contains, True),
+        (lambda one: geo.group_of(one, source=INCOME), HIGH),
+    ):
+        with pytest.warns(UserWarning) as caught:
+            assert ask(guesses) == [answer] * 4
+        note = _message(caught).splitlines()[-1]
+        assert "3 rows" in note
+        for text in ("Frnace", "Atlantis"):
+            assert f"{text!r} read as {names[text]}" in note
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            assert ask("France") == answer
+
+    # The rows that are False are counted apart, in the same warning.
+    with pytest.warns(UserWarning) as caught:
+        assert geo.group("EU").contains(["Frnace", "Zzyzx"]) == [True, False]
+    false, read = _message(caught).split("Check")
+    assert "Zzyzx" in false
+    assert "Frnace" not in false
+    assert "Frnace" in read
+
+
+@pytest.mark.parametrize(
+    ("name", "source", "country", "elsewhere"),
+    [
+        ("Europe", None, "Kosovo", True),
+        ("Asia", None, "Taiwan", True),
+        ("World", None, "Kosovo", True),
+        # No other list defines this region, and the packs have Kosovo in it.
+        ("Southern Europe", None, "Kosovo", False),
+    ],
+)
+def test_a_country_that_the_list_leaves_out_is_named(
+    geo, name, source, country, elsewhere
+):
+    group = geo.group(name, source=source)
+    with pytest.warns(UserWarning) as caught:
+        assert group.contains([country, "Zzyzx", country]) == [False] * 3
+    note = _message(caught).splitlines()[-1]
+    assert "2 rows" in note
+    assert country in note
+    calls = [word for word in note.split(". ") if word.startswith("group(")]
+    assert bool(calls) == elsewhere
+    for call in calls:
+        other = eval(call.partition(" counts")[0], {"group": geo.group})
+        assert other.contains(country)
+
+
+@pytest.mark.parametrize(
+    ("name", "source", "values"),
+    [
+        # In another group of the list, or in no definition of the group.
+        ("Europe", None, ["Kenya", "Cyprus", "Taiwan"]),
+        ("Africa", None, ["Kosovo", "Taiwan"]),
+        ("NATO", None, ["Kenya", "Kosovo", "Austria"]),
+        ("LDCs", None, ["Germany", "Kenya"]),
+        ("EU28", None, ["Kenya"]),
+        ("Africa", "OECD", ["France", "United States"]),
+        # Members on another date.
+        ("EU", None, ["United Kingdom"]),
+    ],
+)
+def test_a_country_that_is_simply_elsewhere_gives_no_warning(geo, name, source, values):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        found = geo.group(name, source=source).contains(values)
+    assert found == [False] * len(values)
+
+
+def test_a_code_that_the_world_bank_reused(geo):
+    """The Bank has YUG for Serbia and Montenegro, after Yugoslavia had it."""
+    days = ["1990-07-01", "2000-07-01"]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for day, group in zip(days, (UPPER, LOWER), strict=True):
+            assert geo.group_of("YUG", source=INCOME, as_of=day) == group
+            opened = geo.group(group, source=INCOME, as_of=day)
+            assert opened.contains(["YUG"]) == [True]
+        found = geo.group_of(["YUG"] * 2, source=INCOME, as_of=days)
+        assert found == [UPPER, LOWER]
+
+    # Neither the line nor the country is in a group on these dates.
+    with pytest.warns(UserWarning) as caught:
+        found = geo.group_of(
+            ["YUG", "YUG", "SUN"],
+            source=INCOME,
+            as_of=["1990-07-01", "2010-07-01", "2010-07-01"],
+        )
+    assert found == [UPPER, None, None]
+    message = _message(caught)
+    assert "2 rows" in message
+    assert "'YUG'; 'SUN'" in message
+
+
+def test_a_code_of_the_world_bank_that_chile_has_too(geo):
+    """The Bank's CHI is the Channel Islands. The Olympic code is Chile's."""
+    assert geo.resolve_id("CHI") == "country/CHL"
+    source = "World Bank regions"
+    with pytest.warns(UserWarning) as caught:
+        found = geo.group_of(["CHI", "CHL", "CHI"], source=source)
+    assert found == [
+        "Europe & Central Asia",
+        "Latin America & Caribbean",
+        "Europe & Central Asia",
+    ]
+    message = _message(caught)
+    assert "2 rows" in message
+    assert "Channel Islands" in message
+    assert "Chile" in message
+
+    old = geo.group("High income", source=INCOME, as_of="2005-07-01")
+    with pytest.warns(UserWarning) as caught:
+        assert old.contains(["CHI", "CHL"]) == [True, False]
+    assert "Chile" in _message(caught)
+
+
 def test_a_former_member_is_no_line_of_another_list(small):
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         old = small.group("Bloc", as_of="2000-01-01")
         assert old.contains("East African Community") is True
         assert small.group("Bloc").contains("East African Community") is False
+
+
+# --- Reading the same column again --------------------------------------------
+
+
+@pytest.fixture
+def matched(monkeypatch) -> list[list[str]]:
+    """The texts of each call that matches names."""
+    calls: list[list[str]] = []
+    bulk = Resolver._bulk_with_spec
+
+    def spy(self, *, values, **options):
+        calls.append(list(values))
+        return bulk(self, values=values, **options)
+
+    monkeypatch.setattr(Resolver, "_bulk_with_spec", spy)
+    return calls
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+def test_a_column_is_matched_once_for_all_groups(monkeypatch, matched):
+    values = ["Frankreich", "Zzyzx", "Frnace", "Congo"]
+    with Resolver.from_modules(module_ids=GEO, warm=False, cache_size=1) as resolver:
+
+        def ask() -> list[Any]:
+            groups = [resolver.group(name).contains(values) for name in ("EU", "AU")]
+            return [*groups, resolver.group_of(values, source=INCOME)]
+
+        first = ask()
+        assert first[0] == [True, False, True, False]
+        assert matched == [values]
+        assert ask() == first
+        assert matched == [values]
+        # A code system reads the same text in another way.
+        assert not resolver.group("EU").contains("Frankreich", from_system="iso3")
+        assert matched.pop() == ["Frankreich"]
+
+        resolver.diagnostics.cache.clear()
+        assert ask() == first
+        assert matched == [values] * 2
+
+        with Resolver.from_modules(module_ids=GEO, warm=False) as other:
+            other.group("EU").contains(values)
+        assert matched == [values] * 3
+
+        monkeypatch.setattr(group_values, "_REMEMBERED", 2)
+        resolver.diagnostics.cache.clear()
+        assert ask() == ask() == first
+        known = resolver._group_finder.texts._known
+        assert 0 < sum(map(len, known.values())) <= 2
+        # New texts replace old ones when there is no more room.
+        matched.clear()
+        for name in ("Allemagne", "Italie", "Espagne", "Espagne"):
+            assert resolver.group("EU").contains(name)
+        assert matched == [["Allemagne"], ["Italie"], ["Espagne"]]
+    assert not known  # Closing the resolver empties it.
+
+
+def test_few_entity_types_are_remembered(monkeypatch):
+    values = ["country/FRA", "country/KEN", "no/id", "France"]
+    with Resolver.from_modules(module_ids=GEO, warm=False) as resolver:
+        for limit in (3, 40):
+            monkeypatch.setattr(groups, "_TYPES_KEPT", limit)
+            # The members of the EU and three of the values have room together.
+            for _ in range(2):
+                eu = resolver.group("EU")
+                assert len(eu.countries()) == 27
+                assert eu.contains(values) == [True, False, False, True]
+                assert [eu.contains(one) for one in values] == eu.contains(values)
+                assert resolver.group("AU").contains("country/KEN")
+                # Some of these are remembered, and there is no room for the rest.
+                more = [*eu.countries()[:20], *(f"no/id{n}" for n in range(15))]
+                assert eu.contains(more) == [True] * 20 + [False] * 15
+                assert len(resolver._group_finder._types) <= limit
+
+
+def test_what_can_change_is_matched_again(matched):
+    """A custom matcher may answer differently, and a time limit cuts matching short."""
+
+    def answer(texts: list[str]) -> dict[str, list[Match]]:
+        return {text: [Match(id="country/FRA")] for text in texts}
+
+    matcher = Matcher("teams", answer, evidence="exact")
+    options: list[dict[str, Any]] = [
+        {"cache_size": 0},
+        {"default_timeout": 60},
+        {"capabilities": [DefaultMatching(), matcher]},
+    ]
+    for option in options:
+        matched.clear()
+        with Resolver.from_modules(module_ids=GEO, warm=False, **option) as resolver:
+            for _ in range(2):
+                assert resolver.group("EU").contains("Frankreich")
+        assert matched == [["Frankreich"]] * 2, option
+
+
+def test_a_text_is_matched_again_after_a_search_failed(monkeypatch, matched):
+    with Resolver.from_modules(module_ids=GEO, warm=False) as resolver:
+        union = resolver.group("EU")
+        with monkeypatch.context() as broken:
+            # SQLite refuses the expression, as it would for a damaged index.
+            for name in ("escape_fts5_query", "escape_fts5_query_tokens"):
+                broken.setattr(sqlite_store, name, lambda *a, **k: '"')
+            with pytest.warns(UserWarning):
+                union.contains("Zzyzx")
+        for _ in range(2):
+            with pytest.warns(UserWarning):
+                union.contains("Zzyzx")
+    assert matched == [["Zzyzx"]] * 2
 
 
 # --- group_of ----------------------------------------------------------------
@@ -340,12 +676,107 @@ def test_one_date(geo):
             group(wrong)
 
 
+@pytest.mark.parametrize("unit", ["Y", "M", "W", "7D"])
+@pytest.mark.parametrize(
+    "shape",
+    [lambda c: c[0], lambda c: c, list, lambda c: pd.Series([*c], dtype=object)],
+)
+def test_a_numpy_unit_longer_than_a_day_is_refused(geo, unit, shape):
+    """NumPy would read the year 2010 as 1 January."""
+    days = np.array(["2010-07-01", "NaT"], f"datetime64[{unit}]")
+    values = ["Kenya"] * 2
+    with pytest.raises(ValueError):
+        geo.group_of(values, source=INCOME, as_of=shape(days))
+    if unit == "Y":
+        with pytest.raises(ValueError, match="2010-12-31"):
+            geo.bulk(values=values, to="iso3", context={"as_of": days})
+    # NaT is a missing date in every unit.
+    with pytest.warns(UserWarning):
+        assert geo.group_of(values, source=INCOME, as_of=days[[1, 1]]) == [None] * 2
+
+
+# Local time is on the day before in UTC, or on the day after.
+_ZONES = ("Pacific/Auckland", "America/Los_Angeles")
+
+
+@pytest.mark.parametrize("day", ["1960-07-01", "2011-07-01"])
+def test_dates_of_every_type_mean_their_day(tmp_path, day):
+    """The date before a change, the date of it, and a missing one."""
+    before = str(date.fromisoformat(day) - timedelta(days=1))
+    text = [f"{before}T23:59:59", f"{day}T00:00:00", None]
+    local = pd.Series(pd.to_datetime(text))
+    whole = [date.fromisoformat(before), date.fromisoformat(day), None]
+    zoned = [local.dt.tz_localize(zone) for zone in _ZONES]
+    units = ("s", "ms", "us", "ns")
+
+    def arrow(values, dtype) -> pd.Series:
+        return pd.Series(pa.array(values, dtype), dtype=pd.ArrowDtype(dtype))
+
+    columns: list[Any] = [
+        whole,
+        [before, day, None],
+        local.astype("category"),
+        arrow([before, day, None], pa.string()),
+        arrow([before, day, None], pa.string()).astype("category"),
+        arrow([before, day, None], pa.dictionary(pa.int32(), pa.string())),
+        *(arrow(whole, kind) for kind in (pa.date32(), pa.date64())),
+        *(arrow([*local[:2], None], pa.timestamp(unit)) for unit in units),
+        *(
+            arrow([*times[:2], None], pa.timestamp(unit, zone))
+            for times, zone in zip(zoned, _ZONES, strict=True)
+            for unit in units
+        ),
+        *zoned,
+        *(
+            times.astype(f"datetime64[{u}, {z}]")
+            for times, z in zip(zoned, _ZONES, strict=True)
+            for u in units
+        ),
+        *(local.astype(f"datetime64[{unit}]") for unit in units),
+        *(local.to_numpy().astype(f"datetime64[{u}]") for u in ("D", "h", "m", *units)),
+        pl.Series(whole),
+        *(pl.Series(local).dt.cast_time_unit(unit) for unit in ("ms", "us", "ns")),
+        *(pl.Series(local).dt.replace_time_zone(zone) for zone in _ZONES),
+        pd.Series(whole),
+    ]
+    links = [("country/KEN", "teams/alliance", day, None)]
+    with _with_links(tmp_path, links) as resolver:
+        for as_of in columns:
+            found = _quiet(
+                resolver.group_of, ["Kenya"] * 3, source="teams", as_of=as_of
+            )
+            kind = f"{type(as_of).__module__} {getattr(as_of, 'dtype', '')}"
+            assert list(found) == [None, "Alliance", None], kind
+
+
+@pytest.mark.parametrize(
+    "unit", ["datetime64[ns]", "datetime64[us]", "datetime64[s]", "datetime64[D]"]
+)
+def test_a_link_can_end_on_a_day_that_nanoseconds_cannot_hold(tmp_path, unit):
+    """They go from 1677 to 2262, and 9999-12-31 often stands for no end."""
+    links = [
+        ("country/CAN", "teams/alliance", "2010-01-01", "9999-12-31"),
+        ("country/FRA", "teams/alliance", "1600-01-01", "2015-06-01"),
+        ("country/ITA", "teams/alliance", "0001-01-01", "2262-04-11"),
+    ]
+    values = ["Canada", "France", "Italy", "Canada", "France", "Italy"]
+    text = ["2012-01-01"] * 3 + ["2005-01-01", "2015-06-01", "2262-04-11"]
+    days = np.array(text, unit)
+    member = "Alliance"
+    expected = [member, member, member, None, None, None]
+    with _with_links(tmp_path, links) as resolver:
+        for as_of in (text, days, pd.Series(days)):
+            found = _quiet(resolver.group_of, values, source="teams", as_of=as_of)
+            assert found == expected
+
+
 def test_income_groups_by_data_year(geo):
     """The World Bank's table has China as upper middle income for 2010."""
-    found = geo.group_of(
-        ["China"] * 2, source=INCOME, as_of=["2010-12-31", f"{2010 + 1}-07-01"]
-    )
-    assert found == [LOWER, UPPER]
+    days = ["2010-12-31", "2011-06-30", "2011-07-01"]
+    midnights = pd.Series(pd.to_datetime(days))
+    for as_of in (days, midnights, midnights.to_numpy(), pl.Series(days).str.to_date()):
+        found = geo.group_of(["China"] * 3, source=INCOME, as_of=as_of)
+        assert list(found) == [LOWER, LOWER, UPPER]
 
 
 DAYS = ["2010-01-01", "2020-01-01", "2010-01-01"]
@@ -358,6 +789,9 @@ DAYS = ["2010-01-01", "2020-01-01", "2010-01-01"]
         [date.fromisoformat(day) for day in DAYS],
         pd.Series(DAYS, index=[5, 6, 7]),
         pd.Series(pd.to_datetime(DAYS)),
+        # The day is that of the local time, which is not the day in UTC.
+        pd.Series(pd.to_datetime(DAYS).tz_localize("Asia/Tokyo")),
+        tuple(DAYS),
         pl.Series(DAYS).str.to_date(),
         np.array(DAYS, dtype="datetime64[ns]"),
     ],
@@ -368,6 +802,127 @@ def test_a_column_of_dates(geo, as_of):
     assert geo.group_of(values, source=INCOME, as_of=as_of) == expected
     column = geo.group_of(pd.Series(values), source=INCOME, as_of=as_of)
     assert column.tolist() == expected
+
+
+def _in_shapes(values: list[Any]) -> list[Any]:
+    return [
+        values,
+        tuple(values),
+        pd.Series(values, dtype=object),
+        pd.Series(values, dtype="str"),
+        pd.Series(values, dtype="string[pyarrow]"),
+        pd.Series(values, dtype=pd.ArrowDtype(pa.large_string())),
+        pd.Series(
+            pa.array(values).dictionary_encode(),
+            dtype=pd.ArrowDtype(pa.dictionary(pa.int32(), pa.string())),
+        ),
+        # The categories are in another order than the rows, and one has no row.
+        pd.Series(pd.Categorical(values, ["Nowhere", *sorted({*values} - {None})])),
+        np.array(values, dtype=object),
+        pl.Series(values),
+        pl.Series(values, dtype=pl.Categorical),
+    ]
+
+
+@pytest.mark.parametrize("chunk", [3, 32_768])
+def test_every_shape_gives_the_same_answers_and_warning(geo, monkeypatch, chunk):
+    monkeypatch.setattr(group_columns, "_CHUNK", chunk)
+    texts = ["Kenya", "Zzyzx", None, "France", "Congo", "YUG", "Venezuela", "Frnace"]
+    more = ["Kenya", "SUN", "Aruba", "Zzyzx", "Atlantis", "Yugoslavia", "Taiwan", ""]
+    values = [*texts, *more, *texts[::-1], "Qwxzy", "Vvbnk"]
+    days = [f"{year}-07-01" for year in range(1984, 2010)]
+    # The day before a change, the day of it, and rows without a date.
+    days[3:9] = ["1990-06-30", "1993-07-01", "1993-06-30", None, "2010-01-01", None]
+    stamps = pd.Series(pd.to_datetime(days)) + pd.Timedelta("23:59:59")
+    dates = [
+        days,
+        [None if day is None else date.fromisoformat(day) for day in days],
+        pd.Series(days),
+        pd.Series(days, dtype=object),
+        pd.Series(days, dtype="category"),
+        stamps,
+        stamps.astype("datetime64[ns]"),
+        stamps.dt.tz_localize("America/New_York"),
+        stamps.dt.date,
+        stamps.to_numpy(),
+        pd.Series(days, dtype=pd.ArrowDtype(pa.string())),
+        pd.Series(stamps.dt.date, dtype=pd.ArrowDtype(pa.date32())),
+        pl.Series(days).str.to_date(),
+        pl.Series(stamps.to_numpy()).dt.replace_time_zone("Asia/Tokyo"),
+    ]
+
+    def ask(call) -> tuple[list[Any], str]:
+        with pytest.warns(UserWarning) as caught:
+            answers = call()
+        return list(answers), str(caught.pop(UserWarning).message)
+
+    for group in map(geo.group, ("EU", "Europe", "Upper middle income")):
+        [first, *others] = [
+            ask(lambda c=column, g=group: g.contains(c))
+            for column in _in_shapes(values)
+        ]
+        assert others == [first] * len(others)
+    [first, *others] = [
+        ask(lambda c=column, d=day: geo.group_of(c, source=INCOME, as_of=d))
+        for column in _in_shapes(values)
+        for day in dates
+    ]
+    assert others == [first] * len(others)
+    assert first[0] == [
+        None
+        if day is None or value is None or day < "1988-07-01"
+        else _quiet(geo.group_of, value, source=INCOME, as_of=day)
+        for value, day in zip(values, days, strict=True)
+    ]
+
+
+def _quiet(call, *args, **options) -> Any:
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return call(*args, **options)
+
+
+@pytest.mark.parametrize(
+    "values", [[250, 250.0, 840], [True, 1], [1, True], [250, "250", None]]
+)
+def test_numbers_of_several_types(geo, values):
+    """True is equal to 1 and is no code, so the shape must not hide it."""
+    shapes = [values, pd.Series(values, dtype=object), np.array(values, dtype=object)]
+    for column in shapes:
+        if any(one is True for one in values):
+            with pytest.raises(TypeError):
+                geo.group("EU").contains(column, from_system="iso_numeric")
+        else:
+            inside = geo.group("EU").contains(column, from_system="iso_numeric")
+            assert list(inside) == [str(one)[:3] == "250" for one in values]
+
+
+def test_a_number_and_its_text_are_one_country(geo):
+    column = pd.Series(pd.Categorical([862, "862", "404"], [862, "862", "404"]))
+    with pytest.warns(UserWarning, match="2 rows for countries .*: '862'"):
+        found = geo.group_of(
+            column, source=INCOME, as_of=["2024-01-01"] * 3, from_system="iso_numeric"
+        )
+    assert found.tolist() == [None, None, LOWER]
+
+
+def test_a_category_without_rows_is_not_read(geo, matched):
+    column = pd.Series(["Kenya", None], dtype=pd.CategoricalDtype(["Zzyzx", "Kenya"]))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert geo.group("Africa").contains(column).tolist() == [True, False]
+    assert not any("Zzyzx" in texts for texts in matched)
+
+
+def test_timestamps_are_not_read_one_by_one(geo, monkeypatch):
+    def refuse(value):
+        raise AssertionError(value)
+
+    monkeypatch.setattr(group_columns, "read_date", refuse)
+    times = pd.Series(pd.date_range("2010-01-01", periods=1000, freq="s"))
+    for as_of in (times, times.to_numpy(), pl.Series(times)):
+        found = geo.group_of(["Kenya"] * 1000, source=INCOME, as_of=as_of)
+        assert set(found) == {"Low income"}
 
 
 def test_countries_in_none_of_the_groups_are_counted(geo):
@@ -393,6 +948,16 @@ def test_rows_without_an_answer_for_their_date(geo):
     _, early, undated = _message(caught).splitlines()
     assert "2 rows" in early
     assert "1 row " in undated
+
+    # A list with one edition says nothing about earlier dates.
+    source = "World Bank regions"
+    with pytest.warns(UserWarning) as caught:
+        found = geo.group_of(["Kenya"] * 2, source=source, as_of=["2015-01-01", None])
+    assert found == [None, None]
+    assert "Leave out as_of" in _message(caught)
+    with pytest.raises(GroupCoverageError) as error:
+        geo.group_of("Kenya", source=source, as_of="2015-01-01")
+    assert "leave out as_of" in str(error.value.hint)
 
     # A missing value has no group, whatever its date.
     with warnings.catch_warnings():
@@ -511,6 +1076,7 @@ def small(monkeypatch) -> Iterator[Resolver]:
         "read": "2024-01-01",
         "url": "https://example.org",
         "licence": "CC0",
+        "reuse": "open",
         "partition": True,
         "fixed": True,
         "code_system": "oecd:dotstat",
@@ -518,26 +1084,33 @@ def small(monkeypatch) -> Iterator[Resolver]:
             {
                 "id": "groups/Club.East",
                 "name": "East",
-                "members": [
-                    "country/KEN",
-                    ["EastAfricanCommunity", None, None, None, "EAC"],
-                    [None, None, None, "Lake", "LAKE"],
-                ],
+                "members": "0 1 2",
             },
-            {"id": "groups/Club.West", "name": "West", "members": ["country/GHA"]},
+            {"id": "groups/Club.West", "name": "West", "members": "3"},
         ],
     }
-    left = ["EastAfricanCommunity", None, "2010-01-01"]
+    members = [
+        "country/KEN",
+        "EastAfricanCommunity||||EAC",
+        "|||Lake|LAKE",
+        "country/GHA",
+        "EastAfricanCommunity||2010-01-01",
+    ]
     dated: dict[str, Any] = {
-        **{k: published[k] for k in ("publisher", "read", "url", "licence")},
+        **{k: published[k] for k in ("publisher", "read", "url", "licence", "reuse")},
         "id": "Club.Bloc",
         "name": "Blocs",
         "groups": [
-            {"id": "groups/Club.Bloc", "name": "Bloc", "members": [left]},
+            {"id": "groups/Club.Bloc", "name": "Bloc", "members": "4"},
         ],
     }
     payload = json.dumps(
-        {"publishers": [{"name": "Club"}], "lists": [published, dated]}
+        {
+            "publishers": [{"name": "Club"}],
+            "lists": [published, dated],
+            "names": {"east": "0", "west": "1", "bloc": "2"},
+            "members": members,
+        }
     )
     caches = (
         catalogue.load_catalogue,

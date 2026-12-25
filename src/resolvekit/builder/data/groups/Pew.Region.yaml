@@ -4,7 +4,8 @@ name: Regions
 read: 2026-12-24
 url: https://raw.githubusercontent.com/owid/etl/master/etl/steps/data/garden/regions/2023-01-01/regions.yml
 via: Our World in Data
-licence: MIT
+licence: Pew terms, reuse with credit
+reuse: open
 history_from: 2026-12-24
 check_after: 2027-12-24
 partition: true
@@ -177,6 +178,7 @@ groups:
   - {iso3: VIR}
 - id: groups/Pew.Region.MENA
   name: Middle East-North Africa
+  names: [MENA]
   members:
   - {iso3: ARE}
   - {iso3: BHR}
@@ -208,6 +210,7 @@ groups:
   - {iso3: USA}
 - id: groups/Pew.Region.SSA
   name: Sub-Saharan Africa
+  names: [SSA]
   members:
   - {iso3: AGO}
   - {iso3: BDI}

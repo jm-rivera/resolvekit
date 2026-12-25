@@ -569,7 +569,9 @@ def group(
 
     ``group("EU").countries(to="iso3")`` gives the member states. Without *source*, a
     name such as "Africa" that several publishers define means the UN's M.49 region.
-    See :meth:`Resolver.group` for the arguments and errors.
+    The entity ID of a region opens the group that defines it. A list whose source does
+    not allow every use gives a ``GroupTermsWarning``. See :meth:`Resolver.group` for the
+    arguments and errors.
 
     The group keeps working after :func:`reset`, because it looks up the active
     resolver when it needs one.
@@ -584,14 +586,20 @@ def groups(
     source: str | None = None,
     member: str | None = None,
     as_of: date | str | None = None,
+    reuse: Literal["open", "restricted", "unstated"] | None = None,
 ) -> GroupList:
     """Return the groups that match every argument, or all of them.
 
     ``groups("Africa")`` compares the definitions of a name, and
-    ``groups(member="Kenya")`` lists the groups of a country. The result is a sequence
-    that prints as a table. See :meth:`Resolver.groups` for the arguments and errors.
+    ``groups(member="Kenya")`` lists the groups of a country. *member* also takes a
+    publisher's own name or code for a line that is no country. The result is a sequence
+    that prints as a table. ``groups(reuse="open")`` lists the groups whose source allows
+    any use, with credit at most. This call gives no ``GroupTermsWarning``.
+    See :meth:`Resolver.groups` for the arguments and errors.
     """
-    found = _get_default().groups(name, source=source, member=member, as_of=as_of)
+    found = _get_default().groups(
+        name, source=source, member=member, as_of=as_of, reuse=reuse
+    )
     return found._bound(_get_default)
 
 
@@ -629,8 +637,12 @@ def group_of(
     """Return the name of the group that holds each value, in one published list.
 
     ``group_of(df["country"], source="World Bank income groups")`` labels each row with
-    its income group. *as_of* takes one date or a column of them. See
-    :meth:`Resolver.group_of` for the arguments and errors.
+    its income group. *as_of* takes one date or a column of them. A list whose source
+    does not allow every use gives a ``GroupTermsWarning``. A warning names the values
+    read by correcting their spelling, and a publisher's code that another member of
+    the list has too. In the World Bank's lists, "YUG" and "SUN" mean the country that
+    the list had on the date. See :meth:`Resolver.group_of` for the arguments and
+    errors.
     """
     return _get_default().group_of(
         values, source=source, as_of=as_of, from_system=from_system

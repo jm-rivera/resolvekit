@@ -7,6 +7,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from resolvekit.core.api.query.context import check_day_unit
 from resolvekit.core.model import EntityRecord, ResolutionResult, ResolutionStatus
 from resolvekit.core.model.bulk_result import BulkResult
 
@@ -138,7 +139,8 @@ def _is_per_row_value(v: Any) -> bool:
 def _to_plain_list(v: Any) -> list[Any]:
     """Materialize a per-row context value (list, Series, or ndarray) to a list.
 
-    NumPy datetimes become ``date`` or ``datetime`` objects. Arrays may have
+    NumPy datetimes become ``date`` or ``datetime`` objects. A year, a month or a week
+    raises ``ValueError``. Arrays may have
     several dimensions, so that each row can hold a list-valued hint.
     """
     if isinstance(v, list):
@@ -188,9 +190,14 @@ def _convert_numpy_datetimes(values: list[Any]) -> list[Any]:
 
 
 def _numpy_datetimes_to_python(value: Any) -> Any:
-    """Convert a ``datetime64`` scalar or array with ``tolist()``."""
+    """Convert a ``datetime64`` scalar or array with ``tolist()``.
+
+    Raises:
+        ValueError: If a value is a year, a month or a week.
+    """
     import numpy as np
 
+    check_day_unit(value)
     # Units finer than microseconds would otherwise come back as integers.
     if np.datetime_data(value.dtype)[0] in {"ns", "ps", "fs", "as"}:
         value = value.astype("datetime64[us]")

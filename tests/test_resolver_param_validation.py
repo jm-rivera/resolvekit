@@ -65,6 +65,19 @@ class TestCoerceAsOf:
     def test_iso_string_coerced(self) -> None:
         assert coerce_as_of("2020-01-01") == date(2020, 1, 1)
 
+    @pytest.mark.parametrize("unit", ["D", "s", "ns"])
+    def test_numpy_datetime_coerced(self, unit: str) -> None:
+        np = pytest.importorskip("numpy")
+        assert coerce_as_of(np.datetime64("2020-01-01", unit)) == date(2020, 1, 1)
+        with pytest.raises(ValueError, match="is not a date"):
+            coerce_as_of(np.datetime64("NaT", unit))
+
+    @pytest.mark.parametrize("unit", ["Y", "M", "W", "7D"])
+    def test_numpy_unit_longer_than_a_day_raises(self, unit: str) -> None:
+        np = pytest.importorskip("numpy")
+        with pytest.raises(ValueError):
+            coerce_as_of(np.datetime64("2020-01-01", unit))
+
     def test_bad_string_raises_value_error(self) -> None:
         with pytest.raises(ValueError, match="not a valid ISO date"):
             coerce_as_of("not-a-date")

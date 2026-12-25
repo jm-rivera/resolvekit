@@ -4,6 +4,9 @@ What a parser sets belongs to the publisher, and replaces the snapshot. What it
 leaves out, such as other names, ``defines``, ``entities`` and ``default``, stays as
 written in the file. A parser that leaves out the dates of members gets them from
 the difference between editions. One that gives dates replaces every line.
+
+A line that is ``scheduled`` has an end that a person entered ahead of the source. It
+stays as it is until the source drops the member.
 """
 
 from __future__ import annotations
@@ -43,8 +46,10 @@ def next_snapshot(old: ListSnapshot, new: ListSnapshot, *, today: date) -> ListS
     return old
 
 
-def held_on(group: GroupSnapshot, day: date) -> dict[str, MemberSnapshot]:
-    """Return the members of a group on a date, by key."""
+def held_on(group: GroupSnapshot | None, day: date) -> dict[str, MemberSnapshot]:
+    """Return the members of a group on a date, by key. None is a group that is gone."""
+    if group is None:
+        return {}
     return {
         member.key: member
         for member in group.members
@@ -52,8 +57,8 @@ def held_on(group: GroupSnapshot, day: date) -> dict[str, MemberSnapshot]:
     }
 
 
-def _ever_held(group: GroupSnapshot) -> dict[str, MemberSnapshot]:
-    return {member.key: member for member in group.members}
+def _ever_held(group: GroupSnapshot | None) -> dict[str, MemberSnapshot]:
+    return {member.key: member for member in group.members} if group else {}
 
 
 def _changes(groups: Iterable[GroupSnapshot]) -> set[date]:
@@ -79,44 +84,68 @@ def match_groups(
     ]
 
 
-def losses(old: ListSnapshot, new: ListSnapshot, *, today: date) -> list[str]:
+def losses(
+    old: ListSnapshot,
+    new: ListSnapshot,
+    *,
+    today: date,
+    accepted: ListSnapshot | None = None,
+) -> list[str]:
     """Return the reasons not to replace *old* with *new* without a person's approval.
 
-    Members are compared today and on each later date on which either list changes.
-    If the source gives dates, they are compared on the earlier ones as well.
+    A country that is in no group any more is always a reason. Each group may lose a
+    small share of its members, today and on each later date on which either list
+    changes. If the source gives dates, the earlier ones are compared as well.
+
+    Args:
+        old: The list that losses are counted from.
+        new: The list as it was read.
+        today: Date of reading.
+        accepted: The list that a person last approved, if that is not *old*. A reason
+            that already holds for it is left out, unless *new* loses something more.
     """
+    accepted = accepted or old
     dated = _has_dates(new)
     reasons = []
-    if _is_older(new, old):
+    if _is_older(new, old) and _is_older(new, accepted):
         reasons.append(f"edition {new.edition} is older than {old.edition}")
-    if _has_dates(new) and _coverage(new) > _coverage(old):
+    if dated and _coverage(new) > max(_coverage(old), _coverage(accepted)):
         reasons.append(f"history starts at {_coverage(new)}, not {_coverage(old)}")
+    approved = {group.id: found for group, found in match_groups(old, accepted)}
     for group, successor in match_groups(old, new):
+        kept = approved[group.id]
         if successor is None:
-            if held_on(group, today) or _has_dates(new):
+            before = _ever_held(group) if dated else held_on(group, today)
+            after = _ever_held(kept) if dated else held_on(kept, today)
+            if before.keys() & after.keys():
                 reasons.append(f"the group {group.name} is gone")
             continue
         changes = _changes((group, successor))
         views = [
-            (f" on {day}", held_on(group, day), held_on(successor, day))
+            (
+                f" on {day}",
+                held_on(group, day),
+                held_on(successor, day),
+                held_on(kept, day),
+            )
             for day in (today, *sorted(changes, reverse=True))
             if dated or day >= today
         ]
         if dated:
             # The history is replaced too, so its former members count as well.
-            views.append((" in its history", _ever_held(group), _ever_held(successor)))
-        for when, before, after in views:
+            history = (_ever_held(group), _ever_held(successor), _ever_held(kept))
+            views.append((" in its history", *history))
+        for when, before, after, held in views:
             lost = before.keys() - after.keys()
-            if len(lost) > _ACCEPTED_LOSS * len(before):
+            if lost & held.keys() and len(lost) > _ACCEPTED_LOSS * len(before):
                 reasons.append(
                     f"{group.name} loses {len(lost)} of {len(before)} members{when}: "
                     + ", ".join(sorted(lost))
                 )
                 break
-    if old.partition:
-        gone = _placed(old, today).keys() - _placed(new, today).keys()
-        if gone:
-            reasons.append(f"in no group any more: {', '.join(sorted(gone))}")
+    gone = _placed(old, today).keys() - _placed(new, today).keys()
+    if gone & _placed(accepted, today).keys():
+        reasons.append(f"in no group any more: {', '.join(sorted(gone))}")
     return reasons
 
 
@@ -195,6 +224,9 @@ def _date_changes(
 ) -> tuple[MemberSnapshot, ...]:
     """Carry the periods of a group over to an edition that gives none.
 
+    A line stays ``scheduled`` as long as the edition has the member. After that, a
+    member that returns gets a new line.
+
     Args:
         lines: The periods so far.
         members: The members in the new edition.
@@ -204,7 +236,12 @@ def _date_changes(
     present = {member.key: member for member in members}
     result = []
     # The latest period of a member comes first, so that it takes the new line.
-    for line in sorted(lines, key=lambda m: m.valid_from or date.min, reverse=True):
+    for old in sorted(lines, key=lambda m: m.valid_from or date.min, reverse=True):
+        if old.scheduled and (member := present.pop(old.key, None)):
+            names = {"label": member.label, "code": member.code}
+            result.append(old.model_copy(update=names))
+            continue
+        line = old.model_copy(update={"scheduled": False})
         if line.valid_until and line.valid_until < changed_on:
             result.append(line)
         elif member := present.pop(line.key, None):

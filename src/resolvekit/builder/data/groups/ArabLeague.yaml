@@ -7,13 +7,14 @@ read: 2026-12-24
 url: https://www.wikidata.org/wiki/Q7172
 via: Wikidata
 licence: CC0 1.0
+reuse: open
 history_from: 1990-05-22
 check_after: 2027-12-24
 note: The list answers from the union of the two Yemens. Members that were suspended still count, such as Syria from November 2011 to May 2023.
 groups:
 - id: groups/ArabLeague
   name: League of Arab States
-  names: [Arab League]
+  names: [Arab League, LAS]
   entities: [undata-geo/G00500050]
   members:
   - {iso3: ARE}

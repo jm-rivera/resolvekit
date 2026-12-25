@@ -8,6 +8,7 @@ read: 2026-12-24
 url: https://population.un.org/wpp/assets/Excel%20Files/4_Metadata/WPP2024_F01_LOCATIONS.xlsx
 via: UN DESA
 licence: CC BY 3.0 IGO
+reuse: open
 check_after: 2027-07-01
 note: UNICEF's own list adds Kosovo to Europe and Central Asia and to Eastern Europe and Central Asia.
 groups:
@@ -209,6 +210,7 @@ groups:
   - {iso3: VGB}
 - id: groups/UNICEF.Region.MENA
   name: Middle East and North Africa
+  names: [MENA]
   defines: undata-geo/G00152000
   members:
   - {iso3: ARE}
@@ -250,6 +252,7 @@ groups:
   - {iso3: PAK}
 - id: groups/UNICEF.Region.SSA
   name: Sub-Saharan Africa
+  names: [SSA]
   defines: m49/202
   members:
   - {iso3: AGO}

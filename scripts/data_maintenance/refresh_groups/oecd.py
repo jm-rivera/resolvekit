@@ -41,6 +41,14 @@ _EXCEPTIONS = {
     "W_O": None,
 }
 
+# In the notes of both lists that have Nauru until that day.
+_NAURU = (
+    "Nauru is on the list until 1 January 2027, when its graduation takes effect. See "
+    "footnote 4 of the list for reporting on 2026: https://www.oecd.org/content/dam/"
+    "oecd/en/topics/policy-sub-issues/oda-eligibility-and-conditions/"
+    "DAC-List-of-ODA-Recipients-for-reporting-2026-flows.pdf."
+)
+
 # The system in the packs that holds the codes of the OECD.
 _SYSTEM = "oecd:dotstat"
 
@@ -138,7 +146,8 @@ def parse_recipients(
             partition=True,
             note=(
                 "The columns of the DAC List of ODA Recipients. The DAC revises them "
-                "every three years, so they lag the lists of the UN and the World Bank."
+                "every three years, so they lag the lists of the UN and the World Bank. "
+                f"{_NAURU}"
             ),
         ),
         _list(
@@ -153,7 +162,7 @@ def parse_recipients(
                 )
             ],
             today=today,
-            note="Every country and territory in a column of the list.",
+            note=f"Every country and territory in a column of the list. {_NAURU}",
         ),
         _list(
             "OECD.Fragility",
@@ -198,7 +207,15 @@ def parse_donors(
                 group("groups/OECD.DAC.Countries", "DAC"),
             ],
             today=today,
-            note="The European Union is a member, and its line in the data is EU Institutions.",
+            note=(
+                "The European Union is a member, and its line in the data is EU "
+                "Institutions. Romania is the committee's first Associate since 19 "
+                "December 2025, and the OECD's code list counts it under the DAC, so "
+                "this list does too: "
+                "https://www.oecd.org/en/about/news/press-releases/2025/12/"
+                "romania-joins-the-oecd-development-assistance-committee-as-its-"
+                "first-associate.html."
+            ),
         ),
         _list(
             "OECD.NonDAC",
@@ -229,6 +246,7 @@ def _list(
         read=today,
         url=tree.url,
         licence="CC BY 4.0",
+        reuse="open",
         history_from=today,
         check_after=year_after(today),
         partition=partition,

@@ -4,9 +4,8 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Mapping
-from dataclasses import replace
-from datetime import date
-from typing import TYPE_CHECKING
+from datetime import date, datetime
+from typing import TYPE_CHECKING, Never
 
 from resolvekit.core.groups.catalogue import (
     GroupDefinition,
@@ -15,7 +14,11 @@ from resolvekit.core.groups.catalogue import (
     Publisher,
     load_catalogue,
 )
-from resolvekit.core.groups.lookup import GroupIndex, shipped_groups
+from resolvekit.core.groups.lookup import (
+    GroupIndex,
+    positions_by_name,
+    shipped_groups,
+)
 
 if TYPE_CHECKING:
     from resolvekit.core.model import RelationRecord
@@ -30,15 +33,13 @@ def index_with_user_links(
     """Return the shipped groups together with the groups in the user's own data.
 
     A link to a shipped group adds a member to it. The entity that any other link
-    points to is a group of its own.
+    points to is a group of its own. If a link has a date that cannot be read,
+    reading the date of that member raises ``ValueError``.
 
     Args:
         stores: The store of each pack.
         publishers: Name to give as the publisher of each pack's groups. A pack that
             is left out gives its ID.
-
-    Raises:
-        ValueError: If a link has a date that is no ISO day.
     """
     shipped = shipped_groups()
     links = {
@@ -65,48 +66,79 @@ def index_with_user_links(
             owners = owners or [other for other in links if target in held[other]]
             for owner in owners or [pack_id]:
                 own[owner, target].append(member)
-    names = {pack_id: publishers.get(pack_id, pack_id) for pack_id in links}
+    publisher_of = {pack_id: publishers.get(pack_id, pack_id) for pack_id in links}
+    published = [
+        group._replace(added=tuple(added[group.id])) if group.id in added else group
+        for group in shipped.groups
+    ]
+    own_groups = [
+        _own_group(
+            target,
+            tuple(members),
+            pack_id=pack_id,
+            publisher=publisher_of[pack_id],
+            store=stores[pack_id],
+        )
+        for (pack_id, target), members in sorted(own.items())
+    ]
+    catalogue = load_catalogue()
+    names = dict(catalogue.names)
+    own_names = positions_by_name(
+        (group.all_names for group in own_groups), start=len(published)
+    )
+    for name, positions in own_names.items():
+        names[name] = f"{names.get(name, '')} {positions}"
     return GroupIndex(
+        (*published, *own_groups),
         (
-            *(
-                replace(group, added=tuple(added[group.id]))
-                if group.id in added
-                else group
-                for group in shipped.groups
-            ),
-            *(
-                _own_group(
-                    target,
-                    tuple(members),
-                    pack_id=pack_id,
-                    publisher=names[pack_id],
-                    store=stores[pack_id],
-                )
-                for (pack_id, target), members in sorted(own.items())
-            ),
+            *catalogue.publishers,
+            *(Publisher(name, ()) for name in set(publisher_of.values())),
         ),
-        (
-            *load_catalogue().publishers,
-            *(Publisher(name, ()) for name in set(names.values())),
-        ),
+        names=names,
     )
 
 
-def _member(entity_id: str, link: RelationRecord) -> Member:
-    def read(text: str | None) -> date | None:
-        if not text:
-            return None
-        # The stores compare dates as text, so "2010" is the start of the year there.
-        start = {4: f"{text}-01-01", 7: f"{text}-01"}.get(len(text), text)
-        try:
-            return date.fromisoformat(start)
-        except ValueError:
-            raise ValueError(
-                f"the {_RELATION!r} link from {entity_id!r} to {link.target_id!r} has "
-                f"the date {text!r}, which is no ISO day such as '2010-01-31'"
-            ) from None
+class _UnreadableMember(Member):
+    """A member by a link whose dates cannot be read. Reading one raises an error.
 
-    return Member(entity_id, read(link.valid_from), read(link.valid_until))
+    The calls that need no date of this link still work.
+    """
+
+    __slots__ = ("_link",)
+
+    def __init__(self, entity_id: str, link: RelationRecord) -> None:
+        self.entity_id = entity_id
+        self.label = self.code = None
+        self._link = link
+
+    def _raise(self) -> Never:
+        link = self._link
+        dates = " and ".join(
+            repr(text) for text in (link.valid_from, link.valid_until) if text
+        )
+        raise ValueError(
+            f"the {_RELATION!r} link from {self.entity_id!r} to {link.target_id!r} has "
+            f"the date {dates}, which is no ISO date such as '2010-01-31'"
+        )
+
+    valid_from = property(_raise)
+    valid_until = property(_raise)
+
+
+def _member(entity_id: str, link: RelationRecord) -> Member:
+    try:
+        return Member(entity_id, _day(link.valid_from), _day(link.valid_until))
+    except ValueError:
+        return _UnreadableMember(entity_id, link)
+
+
+def _day(text: str | None) -> date | None:
+    """Return the day of an ISO date or datetime."""
+    if not text:
+        return None
+    # The stores compare dates as text, so "2010" is the start of the year there.
+    start = {4: f"{text}-01-01", 7: f"{text}-01"}.get(len(text), text)
+    return datetime.fromisoformat(start).date()
 
 
 def _own_group(
@@ -133,6 +165,5 @@ def _own_group(
         names=tuple(name.value for name in record.names) if record else (),
         defines=None,
         entities=(),
-        rows=(),
         added=members,
     )

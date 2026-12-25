@@ -3,12 +3,14 @@ publisher: BRICS
 name: Members
 edition: January 2025
 published: 2025-01-06
-read: 2026-12-24
-url: https://www.brics2026.gov.in/
-licence: No terms of reuse stated
+read: 2026-12-25
+url: https://www.wikidata.org/wiki/Q243630
+via: Wikidata
+licence: CC0 1.0
+reuse: open
 history_from: 2009-06-16
-check_after: 2027-12-24
-note: The site of the Indian presidency lists eleven members, including Saudi Arabia. Riyadh was invited to join from 1 January 2024 and has not formally accepted. The site gives years. Days are from Wikidata and Wikipedia.
+check_after: 2027-12-25
+note: Compared with https://www.brics2026.gov.in/, the site of the Indian presidency, which lists the same eleven members. Saudi Arabia is one of them. Riyadh was invited to join from 1 January 2024 and has not formally accepted.
 groups:
 - id: groups/BRICS
   name: BRICS

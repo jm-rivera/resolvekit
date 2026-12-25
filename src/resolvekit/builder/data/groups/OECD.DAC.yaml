@@ -6,10 +6,11 @@ edition: Code list version 1.6
 read: 2026-12-24
 url: https://sdmx.oecd.org/public/rest/hierarchicalcodelist/OECD.DCD.FSD/HCL_DACDONORS/1.6
 licence: CC BY 4.0
+reuse: open
 history_from: 2026-12-24
 check_after: 2027-12-24
 code_system: oecd:dotstat
-note: The European Union is a member, and its line in the data is EU Institutions.
+note: 'The European Union is a member, and its line in the data is EU Institutions. Romania is the committee''s first Associate since 19 December 2025, and the OECD''s code list counts it under the DAC, so this list does too: https://www.oecd.org/en/about/news/press-releases/2025/12/romania-joins-the-oecd-development-assistance-committee-as-its-first-associate.html.'
 groups:
 - id: groups/OECD.DAC
   code: DAC_EC

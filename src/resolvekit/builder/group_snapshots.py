@@ -39,7 +39,10 @@ from resolvekit.core.groups import (
     GroupIndex,
     PublishedList,
     Publisher,
+    Reuse,
 )
+from resolvekit.core.groups.catalogue import FIELD_SEPARATOR
+from resolvekit.core.groups.lookup import positions_by_name
 from resolvekit.core.util.normalization import TextNormalizer
 
 SNAPSHOTS_DIR = Path(__file__).parent / "data" / "groups"
@@ -68,11 +71,19 @@ rk.group("Africa", source="OECD")
 rk.groups(source="World Bank Income groups")    # every group of one list
 ```
 
-"Answers from" is the first date that `as_of=` accepts. The licence links to the source of the list. The guide [How to work with country groups](../how-to/resolve-group-membership.md) shows how to filter and label a table with a group.
+"Answers from" is the first date that `as_of=` accepts. The licence links to the source of the list.
+
+"Reuse" reports the terms of the source. `open` allows any use, including commercial use, with credit at most. `restricted` asks for permission for some use. `unstated` means that the source gives no terms of reuse. `rk.groups(reuse="open")` returns the groups of the open lists. [NOTICE.md](https://github.com/jm-rivera/resolvekit/blob/main/src/resolvekit/NOTICE.md) has the terms of each source.
+
+The guide [How to work with country groups](../how-to/resolve-group-membership.md) shows how to filter and label a table with a group.
 """
 
 # The packs that group members, regions and equivalent nodes can come from.
 PACK_MODULES = ("continental_unions", "continents", "countries", "regions")
+
+
+# Text that the compiled file can hold as one field of a member.
+_ONE_FIELD = rf"^[^{FIELD_SEPARATOR}]+$"
 
 
 class GroupSnapshotError(ValueError):
@@ -107,14 +118,18 @@ class MemberSnapshot(_Snapshot):
     ``label`` is the publisher's name where it differs from the canonical name, or
     could be read as another country. ``code`` is the publisher's code where the
     packs do not hold it. ``code_system`` of the list is the system it is in.
+
+    ``scheduled`` says that a person entered ``valid_until`` before the source had it.
+    A refresh reads it, and it is not compiled.
     """
 
     iso3: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
     entity: str | None = Field(default=None, min_length=1)
-    code: str | None = Field(default=None, min_length=1)
-    label: str | None = Field(default=None, min_length=1)
+    code: str | None = Field(default=None, pattern=_ONE_FIELD)
+    label: str | None = Field(default=None, pattern=_ONE_FIELD)
     valid_from: date | None = Field(default=None, alias="from")
     valid_until: date | None = Field(default=None, alias="until")
+    scheduled: bool = False
 
     @model_validator(mode="after")
     def _check(self) -> Self:
@@ -124,6 +139,8 @@ class MemberSnapshot(_Snapshot):
             raise ValueError("a member without iso3 or entity needs code and label")
         if self.valid_from and self.valid_until and self.valid_from >= self.valid_until:
             raise ValueError("a period ends after it starts")
+        if self.scheduled and not self.valid_until:
+            raise ValueError("a scheduled end needs until")
         return self
 
     @property
@@ -141,6 +158,8 @@ class MemberSnapshot(_Snapshot):
 class GroupSnapshot(_Snapshot):
     """One group of a list.
 
+    ``shared_names`` find the group too, but other lists use them for other countries,
+    so the list is not the default for them.
     ``defines`` is the region in the packs that the group gives a definition of.
     ``entities`` are records in the packs that are the same thing as the group.
     """
@@ -149,6 +168,7 @@ class GroupSnapshot(_Snapshot):
     code: str | None = Field(default=None, min_length=1)
     name: str = Field(min_length=1)
     names: tuple[str, ...] = ()
+    shared_names: tuple[str, ...] = ()
     defines: str | None = Field(default=None, min_length=1)
     entities: tuple[str, ...] = ()
     members: tuple[MemberSnapshot, ...]
@@ -160,7 +180,8 @@ class ListSnapshot(_Snapshot):
     ``code_system`` is the name in the packs of the system that ``code`` of a member
     belongs to, such as ``oecd:dotstat``. It is unset if the packs have no such system.
     ``edition`` is unset if the publisher states none. ``via`` is the organization
-    whose copy was read, if ``url`` is not the publisher's own.
+    whose copy was read, if ``url`` is not the publisher's own. ``reuse`` is what the
+    terms of the source that was read allow, as a person judged them.
     """
 
     id: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -173,6 +194,7 @@ class ListSnapshot(_Snapshot):
     url: str = Field(pattern=r"^https?://\S+$")
     via: str | None = Field(default=None, min_length=1)
     licence: str = Field(min_length=1)
+    reuse: Reuse
     history_from: date | None = None
     check_after: date | None = None
     partition: bool = False
@@ -196,6 +218,18 @@ class ListSnapshot(_Snapshot):
     def coverage_start(self) -> date | None:
         """First date the list can answer for."""
         return self.history_from or self.published
+
+    @property
+    def single_edition(self) -> bool:
+        """Whether no member joined or left between the first date and the reading."""
+        start = self.coverage_start
+        return start is not None and not any(
+            start < day <= self.read
+            for group in self.groups
+            for member in group.members
+            for day in (member.valid_from, member.valid_until)
+            if day
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -415,7 +449,7 @@ def dump_list(snapshot: ListSnapshot) -> str:
     data["groups"] = []
     for group in snapshot.groups:
         entry = group.model_dump(exclude_defaults=True, exclude={"members"})
-        for key in ("names", "entities"):
+        for key in ("names", "shared_names", "entities"):
             if key in entry:
                 entry[key] = _Row(entry[key])
         entry["members"] = [
@@ -531,14 +565,23 @@ def _name_problems(
 
     publisher_names = {publisher.name for publisher in publishers}
     defaults: dict[str, str] = {}
-    by_publisher: dict[tuple[str, str], str] = {}
+    by_publisher: dict[tuple[str, str], tuple[str, bool]] = {}
     labels: dict[tuple[str, str], str] = {}
     for snapshot in lists:
         if snapshot.publisher not in publisher_names:
             yield f"{snapshot.id}.yaml: publisher: unknown publisher {snapshot.publisher!r}"
         in_list: dict[str, str] = {}
+        shared: set[str] = set()
         for group in snapshot.groups:
-            for name in {normalize(name) for name in names[group.id]}:
+            own = {normalize(name) for name in names[group.id]}
+            others = {normalize(name) for name in group.shared_names}
+            shared |= others
+            for name in own & others:
+                yield (
+                    f"{snapshot.id}.yaml: {group.id}: {name!r} is in shared_names, "
+                    "and is also a name for which the list can be the default"
+                )
+            for name in own | others:
                 if name in in_list:
                     yield (
                         f"{snapshot.id}.yaml: {in_list[name]} and {group.id} "
@@ -554,22 +597,24 @@ def _name_problems(
                         f"{snapshot.id}.yaml: {group.id}: the label {member.label!r} means "
                         f"{labels[label]} and {member.key}"
                     )
-        if not snapshot.default:
-            for name, group_id in in_list.items():
-                owner = by_publisher.setdefault((snapshot.publisher, name), group_id)
-                if owner != group_id:
+        for name, group_id in in_list.items():
+            if not snapshot.default or name in shared:
+                owner, owner_shares = by_publisher.setdefault(
+                    (snapshot.publisher, name), (group_id, name in shared)
+                )
+                if owner != group_id and not (owner_shares and name in shared):
                     yield (
                         f"{snapshot.id}.yaml: {group_id} shares the name {name!r} with "
-                        f"{owner}, of the same publisher, and neither list is default"
+                        f"{owner}, of the same publisher, and neither list is the "
+                        "default for it"
                     )
-        else:
-            for name, group_id in in_list.items():
-                if name in defaults:
-                    yield (
-                        f"{snapshot.id}.yaml: {group_id} shares the name {name!r} with "
-                        f"{defaults[name]}, and both lists are marked default"
-                    )
-                defaults.setdefault(name, group_id)
+            elif name in defaults:
+                yield (
+                    f"{snapshot.id}.yaml: {group_id} shares the name {name!r} with "
+                    f"{defaults[name]}, and both lists are marked default"
+                )
+            else:
+                defaults[name] = group_id
 
 
 # -- Compiler --------------------------------------------------------------
@@ -586,9 +631,11 @@ def _group_names(
             names = {normalize(group.name): group.name}
             for name in group.names:
                 names.setdefault(normalize(name), name)
+            shared = {normalize(name) for name in group.shared_names}
             for entity_id in (group.id, *group.entities):
                 for name in matchable.get(entity_id, ()):
-                    names.setdefault(normalize(name), name)
+                    if normalize(name) not in shared:
+                        names.setdefault(normalize(name), name)
             collected[group.id] = tuple(names.values())
     return collected
 
@@ -602,18 +649,17 @@ def _present(**values: Any) -> dict[str, Any]:
     }
 
 
-def _compile_member(member: MemberSnapshot, packs: PackIndex) -> str | list[str | None]:
-    """Write an undated member as its ID, and others as a list without trailing nulls."""
-    row = [
+def _compile_member(member: MemberSnapshot, packs: PackIndex) -> str:
+    """Write the fields of ``Member``, without the empty ones at the end."""
+    fields = (
         packs.iso3[member.iso3] if member.iso3 else member.entity,
-        member.valid_from.isoformat() if member.valid_from else None,
-        member.valid_until.isoformat() if member.valid_until else None,
+        member.valid_from,
+        member.valid_until,
         member.label,
         member.code,
-    ]
-    while row[-1] is None:
-        row.pop()
-    return row[0] if len(row) == 1 and row[0] else row
+    )
+    text = FIELD_SEPARATOR.join("" if one is None else str(one) for one in fields)
+    return text.rstrip(FIELD_SEPARATOR)
 
 
 def compile_lists(
@@ -625,7 +671,9 @@ def compile_lists(
 ) -> bytes:
     """Check the snapshots and return the bytes of the catalogue.
 
-    Equal snapshots give equal bytes.
+    Equal snapshots give equal bytes. ``members`` has each member with its period
+    once, and a group has the positions of its members there. ``names`` has the
+    positions of the groups that each normalized name finds.
 
     Args:
         publishers: Every publisher that a list names.
@@ -650,6 +698,15 @@ def compile_lists(
     if problems:
         raise GroupSnapshotError(problems)
 
+    positions: dict[str, int] = {}
+
+    def compile_members(group: GroupSnapshot) -> str:
+        rows = (
+            _compile_member(member, packs)
+            for member in sorted(group.members, key=_member_order)
+        )
+        return " ".join(str(positions.setdefault(row, len(positions))) for row in rows)
+
     catalogue = {
         "publishers": [
             _present(name=publisher.name, aliases=publisher.aliases)
@@ -667,10 +724,12 @@ def compile_lists(
                 url=snapshot.url,
                 via=snapshot.via,
                 licence=snapshot.licence,
+                reuse=snapshot.reuse,
                 history_from=snapshot.coverage_start,
                 partition=snapshot.partition,
                 default=snapshot.default,
                 fixed=snapshot.fixed,
+                single_edition=snapshot.single_edition,
                 code_system=snapshot.code_system,
                 groups=[
                     _present(
@@ -678,20 +737,25 @@ def compile_lists(
                         code=group.code,
                         name=group.name,
                         names=names[group.id][1:],
+                        shared_names=group.shared_names,
                         defines=group.defines,
                         entities=group.entities,
-                        members=[
-                            _compile_member(member, packs)
-                            for member in sorted(group.members, key=_member_order)
-                        ],
+                        members=compile_members(group),
                     )
                     for group in snapshot.groups
                 ],
             )
             for snapshot in lists
         ],
+        "names": positions_by_name(
+            (*names[group.id], *group.shared_names)
+            for snapshot in lists
+            for group in snapshot.groups
+        ),
+        "members": [*positions],
     }
-    text = json.dumps(catalogue, ensure_ascii=False, separators=(",", ":"))
+    # Python reads JSON faster when all of it is ASCII.
+    text = json.dumps(catalogue, separators=(",", ":"))
     return f"{text}\n".encode()
 
 
@@ -737,7 +801,7 @@ def _sources(
                 names=group.names,
                 defines=group.defines,
                 entities=group.entities,
-                rows=(),
+                shared_names=group.shared_names,
             )
             for one, snapshot in zip(published, lists, strict=True)
             for group in snapshot.groups
@@ -775,8 +839,10 @@ def render_page(
     sources = _sources(publishers, lists)
     lines = [
         _PAGE_HEADER,
-        _row("`source=`", "List", "Groups", "Edition", "Answers from", "Licence"),
-        _row(*["---"] * 6),
+        _row(
+            "`source=`", "List", "Groups", "Edition", "Answers from", "Reuse", "Licence"
+        ),
+        _row(*["---"] * 7),
     ]
     rows = zip(lists, sources.items(), strict=True)
     for snapshot, (published, source) in sorted(
@@ -790,6 +856,7 @@ def render_page(
                 _group_cell(snapshot.groups),
                 published.edition_label,
                 first.isoformat() if first else "Any date",
+                snapshot.reuse,
                 f"[{snapshot.licence}]({snapshot.url})",
             )
         )

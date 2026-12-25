@@ -6,6 +6,7 @@ read: 2026-12-24
 url: https://unctadstat.unctad.org/EN/Classifications/Dim_Countries_Hierarchy_UnctadStat_All_Flat.csv
 via: UNCTAD
 licence: CC BY 3.0 IGO
+reuse: open
 history_from: 2026-12-20
 check_after: 2027-12-24
 note: The list has code 3919 at UNCTAD, with former countries that are left out here. Compared with https://www.g77.org/en/all-member-states.

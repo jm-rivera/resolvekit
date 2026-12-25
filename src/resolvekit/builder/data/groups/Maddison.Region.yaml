@@ -4,7 +4,8 @@ name: Regions
 read: 2026-12-24
 url: https://raw.githubusercontent.com/owid/etl/master/etl/steps/data/garden/regions/2023-01-01/regions.yml
 via: Our World in Data
-licence: MIT
+licence: CC BY 4.0
+reuse: open
 history_from: 2026-12-24
 check_after: 2027-12-24
 partition: true
@@ -84,6 +85,7 @@ groups:
   - {iso3: VEN}
 - id: groups/Maddison.Region.MENA
   name: Middle East and North Africa
+  names: [MENA]
   members:
   - {iso3: ARE}
   - {iso3: BHR}
@@ -126,6 +128,7 @@ groups:
   - {iso3: VNM}
 - id: groups/Maddison.Region.SSA
   name: Sub Saharan Africa
+  names: [SSA]
   members:
   - {iso3: AGO}
   - {iso3: BDI}

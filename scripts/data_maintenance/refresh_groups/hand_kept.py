@@ -23,6 +23,7 @@ from urllib.parse import urlencode
 
 from resolvekit.builder.group_snapshots import ListSnapshot
 from scripts.data_maintenance.refresh_groups.packs import Packs
+from scripts.data_maintenance.refresh_groups.report import code_span, link
 from scripts.data_maintenance.refresh_groups.source import Fetch, SourceError
 from scripts.data_maintenance.refresh_groups.update import held_on
 
@@ -239,13 +240,16 @@ def describe(comparison: Comparison, packs: Packs) -> list[str]:
                 )
                 if keys
             ]
-            lines.append(f"- {list_id}: {'; '.join(sides)} (<{found.source}>)")
+            lines.append(f"- {list_id}: {'; '.join(sides)} ({link(found.source)})")
     if comparison.failures:
         lines += ["", "## Lists kept by hand that could not be compared", ""]
         lists_by_reason: defaultdict[str, list[str]] = defaultdict(list)
         for list_id, why in sorted(comparison.failures.items()):
             lists_by_reason[why].append(list_id)
-        lines += [f"- {', '.join(ids)}: {why}" for why, ids in lists_by_reason.items()]
+        lines += [
+            f"- {', '.join(ids)}: {code_span(why)}"
+            for why, ids in lists_by_reason.items()
+        ]
     return lines
 
 
@@ -267,7 +271,9 @@ def _wikidata_members(
             item = cell["member"].rsplit("/", 1)[-1]
             iso3 = cell.get("iso3") or _ITEMS_WITHOUT_ISO3.get(item)
             ended = cell.get("end", "9999")[:10] <= today.isoformat()
-            if iso3 and not ended and not cell["rank"].endswith("DeprecatedRank"):
+            # Anyone can edit Wikidata, so the value may be any text.
+            valid = iso3 and re.fullmatch("[A-Z]{3}", iso3)
+            if valid and not ended and not cell["rank"].endswith("DeprecatedRank"):
                 members[cell["group"].rsplit("/", 1)[-1]].add(iso3)
     return members
 
@@ -294,4 +300,6 @@ def _members(snapshot: ListSnapshot, today: date) -> set[str]:
 
 
 def _name(key: str, packs: Packs) -> str:
-    return packs.names.get(packs.codes["iso3"].get(key, key), key)
+    """Return our name for a member, or a code of the source that no pack has."""
+    name = packs.names.get(packs.codes["iso3"].get(key, key))
+    return code_span(key) if name is None else name

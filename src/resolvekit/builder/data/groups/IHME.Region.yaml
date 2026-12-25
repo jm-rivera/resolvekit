@@ -5,7 +5,8 @@ edition: GBD 2023
 read: 2026-12-24
 url: https://raw.githubusercontent.com/owid/etl/master/etl/steps/data/garden/regions/2023-01-01/regions.yml
 via: Our World in Data
-licence: MIT
+licence: IHME terms, no commercial use without permission
+reuse: restricted
 history_from: 2026-12-24
 check_after: 2027-12-24
 partition: true

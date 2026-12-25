@@ -3,12 +3,14 @@ publisher: SCO
 name: Member states
 edition: July 2024
 published: 2024-07-04
-read: 2026-12-24
-url: https://eng.sectsco.org/20170109/192193.html
-licence: All rights reserved
+read: 2026-12-25
+url: https://www.wikidata.org/wiki/Q485207
+via: Wikidata
+licence: CC0 1.0
+reuse: open
 history_from: 2001-06-15
-check_after: 2027-12-24
-note: Observers and dialogue partners are not listed. The site gives years for India, Pakistan and Belarus. Days are from Wikipedia.
+check_after: 2027-12-25
+note: Observers and dialogue partners are not listed. India and Pakistan count from the Astana summit of 9 June 2017, and Iran from the New Delhi Declaration of 4 July 2023. Compared with https://eng.sectsco.org/20170109/192193.html.
 groups:
 - id: groups/SCO
   name: Shanghai Cooperation Organisation

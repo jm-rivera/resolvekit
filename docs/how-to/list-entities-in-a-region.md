@@ -169,18 +169,41 @@ len(r.within("EU", entity_type="geo.country", as_of=date(2018, 1, 1)))   # 28
 
 A date before the published list starts raises `GroupCoverageError`, as in `group()`.
 
-Pass a `Group` to choose the publisher. The name of a region, such as "Africa", always
-means its UN M.49 geography:
+Pass a `Group` to choose the publisher:
 
 ```python
 r.within(r.group("Africa", source="OECD"), entity_type="geo.country")   # the OECD's list
-r.within("Africa", entity_type="geo.country")                           # UN M.49 geography
+r.within("Africa", entity_type="geo.country")                           # UN M.49
 ```
 
 `within()` keeps the date of the `Group` unless you pass another `as_of`. A group ID such
 as `"groups/NATO"` works as text too.
 
-In a resolution context, `parent_ids` takes the ID of a group and `as_of` its date:
+## Know what the name of a region means
+
+The name of a region means the group that [`group()`](resolve-group-membership.md) opens. The ID of a region means the entity with that ID and the places linked to it. The two can differ:
+
+```python
+len(r.within("North America", entity_type="geo.country"))    # 41, with Central America and the Caribbean
+len(r.within("wikidataId/Q49", entity_type="geo.country"))   # 5, Northern America
+len(r.within("World", entity_type="geo.country"))            # 248
+```
+
+If the region in the data has every member of the group, `within()` uses the region. The region also has the places that the publisher leaves out, and it takes dates before the published list:
+
+```python
+"XKX" in r.within("Europe", entity_type="geo.country", to="iso3")   # True, and not in group("Europe")
+r.within("Europe", as_of="1980-01-01")                              # links of the region
+r.within("North America", as_of="1980-01-01")                       # GroupCoverageError
+```
+
+If several publishers use a name for different countries, `group()` raises `AmbiguousGroupError`. `within()` uses the region with that name, such as the UN's Southern Asia for "South Asia". It raises the same error if no region has any of the countries, as for "Middle East and North Africa" and "MENA". Choose one with a `Group`, such as `r.within(r.group("MENA", source="World Bank"))`.
+
+A name in your own data means your record if a `contained_in` or `member_of` link in your data points to it. If your data has a sales area called "North America", `within("North America")` lists what you linked to that area. A record with nothing linked to it leaves its name to the region or the group.
+
+The name of a country means the country. "America" is also a name of the United States, so `within("America")` lists the places in the United States.
+
+In a resolution context, `parent_ids` takes the ID or the name of a group, a region or a container in your own data, by the same rules. `as_of` sets the date. For a country, `parent_ids` needs the ID, such as `country/USA`. The names "United States" and "America" match nothing there.
 
 ```python
 r.resolve("United Kingdom", context={"parent_ids": ["EuropeanUnion"], "as_of": "2018-01-01"})

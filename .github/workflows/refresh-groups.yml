@@ -1,9 +1,10 @@
 # Reads the official sources of the country group lists once a month. Changes go to
 # a pull request. While that pull request is open, later runs add commits to its
-# branch. A failed source, a differing or due list, a failed check or a merge
-# conflict opens the issue "Country groups need attention", which the next clean run
-# closes. Needs the repository setting "Allow GitHub Actions to create and approve
-# pull requests".
+# branch and rewrite its description, which gives the whole difference from main.
+# Losses are counted from main too. A failed source, a differing or due list, a
+# failed check or a merge conflict opens the issue "Country groups need attention",
+# which the next clean run closes. Needs the repository setting "Allow GitHub Actions
+# to create and approve pull requests".
 name: Refresh country groups
 
 on:
@@ -34,6 +35,8 @@ jobs:
     name: Refresh the country group lists
     runs-on: ubuntu-latest
     permissions:
+      # To start test.yml.
+      actions: write
       contents: write
       issues: write
       pull-requests: write
@@ -119,8 +122,13 @@ jobs:
       - name: Refresh the lists
         id: refresh
         run: |
+          # The branch can hold changes that nobody has reviewed yet, so losses and the
+          # summary are measured from the lists on main.
+          mkdir "$RUNNER_TEMP/main"
+          git archive origin/main -- "$LIST_FILES" | tar -x -C "$RUNNER_TEMP/main"
           status=0
           uv run python -m scripts.data_maintenance.refresh_groups \
+            --baseline "$RUNNER_TEMP/main/$LIST_FILES" \
             > "$RUNNER_TEMP/summary.md" || status=$?
           # The summary is printed last, so an empty one means the command crashed.
           if [ ! -s "$RUNNER_TEMP/summary.md" ]; then
@@ -129,7 +137,16 @@ jobs:
           fi
           cat "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"
           # GitHub refuses a body over 65,536 characters.
-          head -c 60000 "$RUNNER_TEMP/summary.md" | iconv -c -f utf-8 -t utf-8 > "$RUNNER_TEMP/short.md" || true
+          if [ "$(wc -c < "$RUNNER_TEMP/summary.md")" -gt 60000 ]; then
+            {
+              # Whole lines only, so that no code span is left open.
+              head -c 60000 "$RUNNER_TEMP/summary.md" | sed '$d'
+              echo
+              echo "The summary is cut here. [This run]($RUN_URL) has all of it."
+            } > "$RUNNER_TEMP/short.md"
+          else
+            cp "$RUNNER_TEMP/summary.md" "$RUNNER_TEMP/short.md"
+          fi
           if [ "$status" != 0 ]; then
             echo "A source failed, a list kept by hand differs, or a list is due. See the summary below." >> "$RUNNER_TEMP/reasons.md"
           fi
@@ -141,15 +158,16 @@ jobs:
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
-      # A pull request opened with the default token starts no other workflow.
+      # The checks that most often find a wrong list. test.yml runs everything.
       - name: Check the lists
         id: checks
         run: |
           : > "$RUNNER_TEMP/failed.md"
+          : > "$RUNNER_TEMP/passed.md"
           check() {
-            if ! "$@"; then
-              echo "- \`$*\`" >> "$RUNNER_TEMP/failed.md"
-            fi
+            local result=passed
+            "$@" || result=failed
+            echo "- \`$*\`" >> "$RUNNER_TEMP/$result.md"
           }
           check uv run python -m scripts.build.compile_groups --check
           check uv run python -m scripts.release.verify_bundled_data
@@ -159,11 +177,11 @@ jobs:
             { echo "Failed checks:"; echo; cat "$RUNNER_TEMP/failed.md"; echo; } > "$RUNNER_TEMP/checks.md"
             cat "$RUNNER_TEMP/checks.md" >> "$RUNNER_TEMP/reasons.md"
           else
-            printf 'All checks passed.\n\n' > "$RUNNER_TEMP/checks.md"
+            { echo "Passed in this run:"; echo; cat "$RUNNER_TEMP/passed.md"; echo; } > "$RUNNER_TEMP/checks.md"
           fi
           cat "$RUNNER_TEMP/checks.md" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Push, and open or comment on the pull request
+      - name: Push, and open or update the pull request
         env:
           GH_TOKEN: ${{ github.token }}
           CHANGED: ${{ steps.refresh.outputs.changed }}
@@ -177,9 +195,11 @@ jobs:
           fi
           {
             cat "$RUNNER_TEMP/checks.md"
-            echo "Written by [this run]($RUN_URL). Later runs add commits to this branch. Other workflows do not start for these commits; close and reopen the pull request to run them."
+            echo "The whole test suite is in the [Tests workflow of this branch](${RUN_URL%/runs/*}/workflows/test.yml?query=branch%3A$BRANCH), which each run starts when it adds commits. Wait for it before merging."
             echo
-            echo "A refresh replaces the members of the lists that it reads from a source, so it undoes an edit to them on this branch. Correct those in \`scripts/data_maintenance/refresh_groups/\`."
+            echo "Written by [this run]($RUN_URL). Later runs add commits to this branch and rewrite this description. The summary gives the whole difference from \`main\` in the lists that a refresh reads."
+            echo
+            echo "Where the summary says \"Dates to replace\", put the real day in the list file on this branch. Later runs keep a day that is earlier than the one they wrote. They replace the members, so correct those in \`scripts/data_maintenance/refresh_groups/\`."
             echo
             cat "$RUNNER_TEMP/short.md"
           } > "$RUNNER_TEMP/body.md"
@@ -189,10 +209,20 @@ jobs:
                 --title "feat(data): refresh country groups" \
                 --body-file "$RUNNER_TEMP/body.md"
             fi
-          elif [ "$CHANGED" = true ] || [ "$CHECKS_FAILED" = true ]; then
-            gh pr comment "$PR" --body-file "$RUNNER_TEMP/body.md"
           else
-            gh pr comment "$PR" --body "Still open, so \`main\` does not have these changes. [This run]($RUN_URL) found nothing new."
+            gh pr edit "$PR" --body-file "$RUNNER_TEMP/body.md"
+            note="Still open, so \`main\` does not have these changes. [This run]($RUN_URL) found nothing new."
+            if [ "$CHANGED" = true ]; then
+              note="[This run]($RUN_URL) changed the lists. The description has the new summary."
+            fi
+            if [ "$CHECKS_FAILED" = true ]; then
+              note+=" Checks failed, and the description names them."
+            fi
+            gh pr comment "$PR" --body "$note"
+          fi
+          # A push with this token starts no workflow, but the token may start one.
+          if [ "$moved" = true ]; then
+            gh workflow run test.yml --ref "$BRANCH"
           fi
 
       - name: Open, update or close the issue

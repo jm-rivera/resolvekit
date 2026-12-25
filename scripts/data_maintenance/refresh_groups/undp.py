@@ -78,6 +78,7 @@ def parse_human_development(
             read=today,
             url=file.url,
             licence="CC BY 3.0 IGO",
+            reuse="open",
             history_from=today,
             check_after=year_after(today),
             partition=True,

@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import io
 import json
+import os
+import subprocess
+import sys
 from datetime import date, timedelta
 from email.message import Message
+from pathlib import Path
 from urllib.error import HTTPError
 
 import openpyxl
@@ -203,60 +207,137 @@ def _tree():
     europe = _node(150, "Europe", kosovo, _node(250, "France"))
     trees = [
         _node(1, united_nations._CONTINENTS, africa, americas, europe),
-        _node(1, united_nations._SDG_REGIONS, _node(202, "Sub-Saharan Africa", kenya)),
-        _node(432, united_nations._LLDC, _node(1, "LLDC Africa", kenya)),
         _node(722, united_nations._SIDS, _node(2, "SIDS Americas", haiti)),
     ]
     return Download(URL, json.dumps(trees).encode())
 
 
-def test_area_tree_gives_m49_and_its_groups(packs):
-    m49, sdg, lldc, sids = united_nations.parse_regions([_tree()], packs, TODAY)
-    by_code = {group.code: set(_keys(group)) for group in m49.groups}
-    assert by_code["001"] == {"KEN", "HTI", "CAN", "GTM", "FRA"}
-    assert by_code["003"] == {"HTI", "CAN", "GTM"}
-    assert by_code["150"] == {"FRA"}, "Kosovo is not in M.49"
-    assert [group.code for group in sdg.groups] == ["202"]
-    assert [group.id for group in lldc.groups] == [
-        "groups/UN.LLDC",
-        "groups/UN.LLDC.Africa",
+def test_area_tree_gives_the_small_islands(packs):
+    (sids,) = united_nations.parse_small_islands([_tree()], packs, TODAY)
+    assert [group.id for group in sids.groups] == [
+        "groups/UN.SIDS",
+        "groups/UN.SIDS.Americas",
     ]
     assert _keys(sids.groups[0]) == ["HTI"]
+    assert (sids.via, sids.reuse) == (None, "restricted")
 
 
-def _least_developed_tree(packs, current):
-    """A tree with every country that was ever on the list, and those on it now."""
+_UNCTAD_COPY = {
+    # M.49 has no Kosovo, no Taiwan and no former economies.
+    "0000": (
+        *("404", "332", "124", "320", "250", "196", "036", "162", "242", "316"),
+        *("581", "612", "010", "004", "412", "158", "810"),
+    ),
+    **dict.fromkeys(("5100", "5120", "5121"), ("404",)),
+    "5200": ("332", "124", "320"),
+    "5210": ("124",),
+    "5220": ("332", "320"),
+    "5221": ("332",),
+    "5222": ("320",),
+    **dict.fromkeys(("5300", "5320", "5703", "1620"), ("004",)),
+    "5330": ("158",),
+    "5400": ("250", "196"),
+    "5430": ("196", "412"),
+    "5440": ("250",),
+    "5702": ("250", "196", "124"),
+    "5500": ("036", "162", "242", "316", "581", "612"),
+    "5520": ("036",),
+}
+_OTHER_GROUPS_OF_UNCTAD = (
+    *("5110", "5122", "5123", "5124", "5223", "5310", "5340", "5350", "5410", "5420"),
+    *("5704", "5705", "1610"),
+)
+
+
+def _unctad_copy(**changed):
+    """UNCTAD's classification with a few countries, named by their codes."""
+    groups = dict.fromkeys(_OTHER_GROUPS_OF_UNCTAD, ("710",)) | _UNCTAD_COPY
+    groups |= {key.removeprefix("_"): value for key, value in changed.items()}
+    rows = [
+        f"{group},{area},{area}" for group, areas in groups.items() for area in areas
+    ]
+    text = "\n".join(("Parent_Code,Child_Code,Child_Label", *rows))
+    return Download(URL, text.encode("utf-8-sig"))
+
+
+def _locations(*rows):
+    return _workbook({"Aggregation_Lists": [["ParentID", "LocID"], *rows]})
+
+
+_PARTS = ((928, 242), (954, 316), (957, 882))
+
+
+def test_open_copies_give_m49_and_its_groups(packs):
+    world = (*_UNCTAD_COPY["0000"], "710", "882")
+    oceania = (*_UNCTAD_COPY["5500"], "882")
+    copy = _unctad_copy(_0000=world, _5500=oceania)
+    m49, sdg, lldc = united_nations.parse_regions(
+        [copy, _locations(*_PARTS)], packs, TODAY
+    )
+    for one in (m49, sdg, lldc):
+        assert (one.publisher, one.via, one.reuse) == ("UN", "UNCTAD", "open")
+    by_code = {group.code: set(_keys(group)) for group in m49.groups}
+    assert not by_code["001"] & {"XKX", "TWN"}
+    assert {"ATA", "CYP"} <= by_code["001"]
+    assert by_code["003"] == {"HTI", "CAN", "GTM"}
+    assert by_code["150"] == by_code["155"] == {"FRA"}
+    assert {"CYP", "AFG"} <= by_code["142"]
+    # The workbook leaves out the Minor Outlying Islands and Pitcairn.
+    assert by_code["054"] == {"FJI"}
+    assert by_code["057"] == {"GUM", "UMI"}
+    assert by_code["061"] == {"WSM", "PCN"}
+    # Christmas Island is not among the two countries of UNCTAD's region.
+    assert by_code["053"] == {"AUS", "CXR"}
+    regions = {group.code: set(_keys(group)) for group in sdg.groups}
+    assert "CYP" in regions["747"]
+    assert "CYP" not in regions["513"]
+    assert [(group.id, group.code) for group in lldc.groups] == [
+        ("groups/UN.LLDC", "432"),
+        ("groups/UN.LLDC.Asia", "925"),
+    ]
+
+    # A correction that a copy no longer needs is an error.
+    without_cyprus = _unctad_copy(_0000=world, _5500=oceania, _5430=("710",))
+    for files in (
+        [without_cyprus, _locations(*_PARTS)],
+        [copy, _locations(*_PARTS, (957, 612))],
+        [copy, _locations(*_PARTS, (957, 36))],
+        [copy, _locations(*_PARTS, (957, 250))],
+    ):
+        with pytest.raises(SourceError):
+            united_nations.parse_regions(files, packs, TODAY)
+
+
+def test_least_developed_countries_must_match_the_copy(packs):
     numeric = {
         packs.iso3.get(entity_id): code
         for code, entity_id in packs.codes["iso_numeric"].items()
     }
-    ever = [_node(int(numeric[i]), i) for i in united_nations._LDC_INCLUDED]
-    now = [_node(int(numeric[i]), i) for i in sorted(current)]
-    trees = [
-        _node(1, united_nations._CONTINENTS, _node(2, "Africa", *ever)),
-        _node(199, united_nations._LDC, _node(927, "LDC Africa", *now)),
-    ]
-    return Download(URL, json.dumps(trees).encode())
 
+    def copy(countries):
+        world = {"196", "710", *(numeric[i] for i in united_nations._LDC_INCLUDED)}
+        return _unctad_copy(_0000=world, _1610=[numeric[i] for i in sorted(countries)])
 
-def test_least_developed_countries_must_match_the_area_tree(packs):
     current = united_nations._LDC_INCLUDED.keys() - united_nations._LDC_GRADUATED.keys()
-    file = _least_developed_tree(packs, current)
-    (snapshot,) = united_nations.parse_least_developed([file], packs, TODAY)
-    lines = set(_lines(snapshot, "UN.LDC"))
-    assert ("LAO", date(1971, 11, 18), date(2026, 11, 24)) in lines
-    assert ("SEN", date(2000, 1, 1), None) in lines
-    assert held_on(snapshot.groups[0], TODAY).keys() == current
-    assert snapshot.check_after == TODAY.replace(year=2027, month=12, day=13)
+    # UNCTAD keeps Laos for some time after its graduation.
+    for countries in (current, current | {"LAO"}):
+        (snapshot,) = united_nations.parse_least_developed(
+            [copy(countries)], packs, TODAY
+        )
+        lines = set(_lines(snapshot, "UN.LDC"))
+        assert ("LAO", date(1971, 11, 18), date(2026, 11, 24)) in lines
+        # A graduation still to come ends the line already.
+        assert ("SEN", date(2000, 1, 1), date(2029, 12, 19)) in lines
+        assert held_on(snapshot.groups[0], TODAY).keys() == current
+        assert snapshot.check_after == TODAY.replace(year=2027, month=12, day=13)
+        assert (snapshot.via, snapshot.reuse) == ("UNCTAD", "open")
 
-    for wrong in (current - {"SEN"}, current | {"LAO"}):
+    for wrong in (current - {"SEN"}, current | {"ZAF"}):
         with pytest.raises(SourceError):
-            united_nations.parse_least_developed(
-                [_least_developed_tree(packs, wrong)], packs, TODAY
-            )
+            united_nations.parse_least_developed([copy(wrong)], packs, TODAY)
     # A country that should have graduated by now is a reason to look.
     with pytest.raises(SourceError):
-        united_nations.parse_least_developed([file], packs, date(2027, 12, 13))
+        united_nations.parse_least_developed([copy(current)], packs, date(2027, 12, 13))
 
 
 def _regional_groups_page(*states):
@@ -382,6 +463,11 @@ def test_recipient_hierarchy_gives_regions_income_groups_and_recipients(packs):
     ]
     assert _keys(recipients.groups[0]) == ["BRA", "HTI", "KEN", "SYR"]
     assert _keys(fragile.groups[0]) == ["HTI"]
+    # A refresh keeps the sources that the notes name.
+    for read in (regions, income, recipients, fragile):
+        assert read.note == load_list(SNAPSHOTS_DIR / f"{read.id}.yaml").note
+    for read in (income, recipients):
+        assert "footnote 4" in read.note
 
 
 def test_dac_has_the_european_union_and_a_group_without_it(packs):
@@ -444,6 +530,12 @@ def test_regions_of_our_world_in_data_belong_to_who_defines_them(packs):
     assert (ilo.publisher, ilo.via, ilo.edition) == ("ILO", "Our World in Data", None)
     assert lists["OWID.Continent"].via is None
     assert lists["IHME.Region"].edition == "GBD 2023"
+    # The licence of the file covers the regions of its own only.
+    mit = [one.id for one in lists.values() if one.licence == "MIT"]
+    assert mit == ["OWID.Continent"]
+    terms = {"IHME.Region": "restricted", "WHO.Region": "restricted"}
+    terms |= {"EI.Region": "unstated", "ILO.Region": "open"}
+    assert {key: lists[key].reuse for key in terms} == terms
     assert [(g.name, _keys(g)) for g in ilo.groups] == [("Region (X)", ["FRA"])]
     with pytest.raises(SourceError):
         our_world_in_data.parse_regions([_owid_regions(X_pew=["NEW"])], packs, TODAY)
@@ -545,7 +637,11 @@ def test_development_status_has_the_latest_edition_and_only_its_two_groups(packs
             "ISO3Code",
         ),
         (undp.parse_human_development, _composite_indices(), None),
-        (united_nations.parse_regions, Download(URL, b"[]"), united_nations._SIDS),
+        (
+            united_nations.parse_small_islands,
+            Download(URL, b"[]"),
+            united_nations._SIDS,
+        ),
     ],
 )
 def test_changed_header_names_what_is_missing(packs, parse, file, missing):
@@ -618,6 +714,7 @@ def _snapshot(*groups, **fields):
         "read": date(2025, 3, 1),
         "url": URL,
         "licence": "CC BY 4.0",
+        "reuse": "open",
         "history_from": date(2025, 3, 1),
         "check_after": date(2026, 3, 1),
         "groups": tuple(
@@ -636,7 +733,8 @@ def _snapshot(*groups, **fields):
 def _line(member):
     iso3, *period = (member,) if isinstance(member, str) else member
     return MemberSnapshot(
-        iso3=iso3, **dict(zip(("valid_from", "valid_until"), period, strict=False))
+        iso3=iso3,
+        **dict(zip(("valid_from", "valid_until", "scheduled"), period, strict=False)),
     )
 
 
@@ -693,7 +791,7 @@ def test_change_counts_from_the_date_of_the_edition():
 
 def test_member_that_returns_gets_a_new_line_or_the_old_one_on_the_same_day():
     left = date(2025, 6, 1)
-    old = _snapshot([("FRA", None, left), "DEU"])
+    old = _snapshot([("FRA", None, left), "DEU"], read=left)
     later = next_snapshot(old, _read_again(["FRA", "DEU"]), today=TODAY)
     assert set(_lines(later, ".0")) == {
         ("DEU", None, None),
@@ -748,8 +846,12 @@ _TEN = ["FRA", "DEU", "ITA", "ESP", "PRT", "GRC", "IRL", "NLD", "BEL", "LUX"]
 @pytest.mark.parametrize(
     ("old", "new", "refused"),
     [
-        pytest.param(_snapshot(_TEN), _read_again(_TEN[1:]), False, id="a-tenth"),
-        pytest.param(_snapshot(_TEN), _read_again(_TEN[2:]), True, id="two-tenths"),
+        pytest.param(
+            _snapshot(_TEN, _TEN), _read_again(_TEN[1:], _TEN), False, id="a-tenth"
+        ),
+        pytest.param(
+            _snapshot(_TEN, _TEN), _read_again(_TEN[2:], _TEN), True, id="two-tenths"
+        ),
         pytest.param(
             _snapshot(["FRA"], ["DEU"]), _read_again(["FRA"]), True, id="group"
         ),
@@ -809,8 +911,8 @@ _TEN = ["FRA", "DEU", "ITA", "ESP", "PRT", "GRC", "IRL", "NLD", "BEL", "LUX"]
             id="members-missing-for-a-month",
         ),
         pytest.param(
-            _snapshot(_TEN, partition=True),
-            _read_again(_TEN[1:], partition=True),
+            _snapshot(_TEN),
+            _read_again(_TEN[1:]),
             True,
             id="in-no-group-any-more",
         ),
@@ -886,13 +988,75 @@ def test_a_failing_source_does_not_stop_the_others(workspace, packs):
 
     summary = summarize(outcome, packs, today=TODAY)
     assert "UN.Broken" in summary
-    assert f"Germany moved from Test group 0 to Test group 1, from {TODAY}" in summary
+    moved = "`Germany` moved from `Test group 0` to `Test group 1`"
+    assert f"{moved}, from {TODAY}" in summary
     assert "--list UN.Test --allow-losses" in refused.failures["UN.Test"]
     assert URL in refused.failures["UN.Broken"]
 
     # A second run finds nothing to write.
     assert run().changes == []
     assert all(path.read_bytes() == content for path, content in files.items())
+
+
+def test_losses_add_up_from_the_baseline(workspace, packs, tmp_path):
+    """Each run starts from the lists that the run before it wrote."""
+    main = tmp_path / "main"
+    main.mkdir()
+    write_list(_snapshot(_TEN, _TEN), main)
+    write_list(_snapshot(_TEN, _TEN), workspace["directory"])
+
+    def run(members, **options):
+        return command.refresh(
+            [_source(_read_again(members, _TEN))],
+            lambda _: b"",
+            packs,
+            today=TODAY,
+            baseline=main,
+            **workspace,
+            **options,
+        )
+
+    assert not run(_TEN[1:]).failures
+    assert set(run(_TEN[2:]).failures) == {"UN.Test"}
+    # The first change is still reported, because main does not have it.
+    ((before, after),) = run(_TEN[1:]).changes
+    assert len(held_on(before.groups[0], TODAY)) == 10
+    assert len(held_on(after.groups[0], TODAY)) == 9
+    # A loss that a person accepted is not refused again, even if the list changes
+    # in another way or the source takes part of the loss back.
+    assert not run(_TEN[2:], allow_losses=True).failures
+    assert not run(_TEN[2:]).failures
+    assert not run([*_TEN[2:], "AUT"]).failures
+    assert not run([*_TEN[3:], "AUT"], allow_losses=True).failures
+    assert not run([*_TEN[2:], "SWE"]).failures
+    # A further loss is refused.
+    assert set(run([*_TEN[4:], "SWE"]).failures) == {"UN.Test"}
+
+
+def test_an_accepted_loss_of_a_group_or_of_history_is_not_refused_again():
+    main = _snapshot(_TEN, ["ITA", "AUT"], edition="LIST 1.7")
+    # Undated lists keep a group that is gone, with an end for each member.
+    accepted = next_snapshot(main, _read_again(_TEN, edition="LIST 1.7"), today=TODAY)
+    new = _read_again([*_TEN, "SWE"], edition="LIST 1.7")
+    assert len(losses(main, new, today=TODAY)) == 2
+    assert losses(main, new, today=TODAY, accepted=accepted) == []
+
+    def dated(year, *groups, edition="LIST 1.7"):
+        joined = date(year, 1, 1)
+        members = [[(iso3, joined) for iso3 in group] for group in groups]
+        return _snapshot(*members, history_from=joined, edition=edition)
+
+    main = dated(1970, _TEN, ["ITA", "AUT"])
+    accepted = dated(1980, _TEN, edition="LIST 1.6")
+    new = dated(1980, [*_TEN, "SWE"], edition="LIST 1.6")
+    assert losses(main, new, today=TODAY)
+    assert losses(main, new, today=TODAY, accepted=accepted) == []
+    for worse in (
+        dated(1990, _TEN, edition="LIST 1.6"),
+        dated(1980, _TEN, edition="LIST 1.5"),
+        dated(1980, _TEN[2:], edition="LIST 1.6"),
+    ):
+        assert losses(main, worse, today=TODAY, accepted=accepted)
 
 
 def test_an_edition_that_is_not_in_force_is_refused(workspace, packs):
@@ -938,15 +1102,132 @@ def test_summary_gives_every_changed_period_with_its_dates(packs):
     )
     summary = summarize(Outcome([(old, new)]), packs, today=TODAY).splitlines()
     assert [line for line in summary if "Test group 0" in line] == [
-        "- Test group 0: added Greece, from 2009-07-01",
-        "- Test group 0: to be added Ireland, from 2027-07-01",
-        "- Test group 0: removed Germany, from 2009-07-01",
-        "- Test group 0: to be removed France, from 2027-07-01",
-        "- Test group 0: periods of Italy were 2001-01-01 to 2009-07-01, and are "
+        "- `Test group 0`: added `Greece`, from 2009-07-01",
+        "- `Test group 0`: to be added `Ireland`, from 2027-07-01",
+        "- `Test group 0`: removed `Germany`, from 2009-07-01",
+        "- `Test group 0`: to be removed `France`, from 2027-07-01",
+        "- `Test group 0`: periods of `Italy` were 2001-01-01 to 2009-07-01, and are "
         "now 2001-01-01 to 2010-07-01",
-        "- Test group 0: periods of Spain were 2001-01-01 to now, and are "
+        "- `Test group 0`: periods of `Spain` were 2001-01-01 to now, and are "
         "now 2002-01-01 to now",
     ]
+
+
+def test_dates_that_are_the_day_of_reading_are_reported(packs):
+    """Without a date from the publisher, a person has to find the real one."""
+
+    def reported(**fields):
+        old = _snapshot(["FRA", "DEU"], **fields)
+        new = next_snapshot(old, _read_again(["FRA", "ITA"], **fields), today=TODAY)
+        summary = summarize(Outcome([(old, new)]), packs, today=TODAY)
+        assert "`Italy`" in summary
+        return "Dates to replace" in summary
+
+    assert reported()
+    assert not reported(published=date(2026, 7, 1))
+    # No date is new here.
+    old = _snapshot(["FRA"])
+    renamed = old.model_copy(update={"edition": "2026"})
+    summary = summarize(Outcome([(old, renamed)]), packs, today=TODAY)
+    assert "Dates to replace" not in summary
+
+
+def test_a_corrected_day_is_kept_by_the_next_refresh():
+    joined, left = date(2026, 5, 6), date(2026, 4, 1)
+    corrected = _snapshot(["FRA", ("DEU", None, left), ("ITA", joined)])
+    merged = next_snapshot(corrected, _read_again(["FRA", "ITA"]), today=TODAY)
+    assert _sorted_lines(merged) == _sorted_lines(corrected)
+
+
+def test_a_scheduled_end_holds_until_the_source_has_it():
+    """A source can keep a member for some time after the day it was known to leave."""
+    left = date(2025, 5, 1)
+    old = _snapshot(["FRA", ("DEU", None, left, True)])
+    lines = _sorted_lines(old)
+    # A list that changes otherwise is written, and read again a month later.
+    editions = [
+        (date(2025, 4, 1), ["FRA", "DEU", "ITA"]),
+        (left, ["FRA", "DEU"]),
+        (date(2025, 5, 4), ["FRA", "DEU", "ITA"]),
+        (date(2025, 6, 4), ["FRA", "DEU"]),
+        (date(2025, 7, 4), ["FRA", "DEU", "ITA"]),
+    ]
+    for day, members in editions:
+        old = next_snapshot(old, _read_again(members, day=day), today=day)
+        assert old.read == day
+        assert [one for one in _sorted_lines(old) if one[0] != "ITA"] == lines
+    assert [m.key for m in old.groups[0].members if m.scheduled] == ["DEU"]
+
+    # The source has caught up. A member that returns after that gets a new line.
+    day = date(2025, 8, 4)
+    old = next_snapshot(old, _read_again(["FRA"], day=day), today=day)
+    assert ("DEU", None, left) in _lines(old, ".0")
+    assert not any(member.scheduled for member in old.groups[0].members)
+    back = next_snapshot(old, _read_again(["FRA", "DEU"]), today=TODAY)
+    assert ("DEU", TODAY, None) in _lines(back, ".0")
+
+
+def test_a_source_with_dates_replaces_a_scheduled_end():
+    joined, left = date(1970, 1, 1), date(2025, 5, 1)
+    old = _snapshot([("FRA", joined), ("DEU", joined, left, True)])
+    new = _read_again([("FRA", joined), ("DEU", joined)])
+    merged = next_snapshot(old, new, today=TODAY)
+    assert merged.groups == new.groups
+
+
+def test_a_scheduled_end_that_the_source_lacks_is_in_the_summary(workspace, packs):
+    old = _snapshot(["FRA", ("DEU", None, date(2025, 5, 1), True)])
+    write_list(old, workspace["directory"])
+
+    def summary(members) -> str:
+        outcome = command.refresh(
+            [_source(_read_again(members))],
+            lambda _: b"",
+            packs,
+            today=TODAY,
+            allow_losses=True,
+            **workspace,
+        )
+        return summarize(outcome, packs, today=TODAY)
+
+    line = "- `Germany` in `Test group 0` (`UN.Test`), until 2025-05-01"
+    # The first run finds no other change, and the second one does.
+    for members in (["FRA", "DEU"], ["FRA", "DEU", "ITA"]):
+        assert line in summary(members).splitlines()
+    assert line not in summary(["FRA", "ITA"])
+
+
+HOSTILE = "@octocat closes #125 ``![x](https://evil.example/p.png)"
+
+
+def test_text_of_a_source_is_written_as_code(packs):
+    """GitHub reads no mention, keyword or image inside a code span."""
+
+    def group(n, *members, name=HOSTILE):
+        labelled = [MemberSnapshot(iso3=iso3, label=HOSTILE) for iso3 in members]
+        return GroupSnapshot(
+            id=f"groups/UN.Test.{n}", name=name, members=tuple(labelled)
+        )
+
+    def read(*groups, **fields):
+        return _snapshot(groups=groups, edition=HOSTILE, **fields)
+
+    before, after = (group(0), group(1, "FRA")), (group(0, "FRA"), group(1))
+    outcome = Outcome(
+        changes=[
+            (None, read(group(0), url="https://example.org/>@octocat")),
+            (read(*before), read(*after)),
+            (read(*before, partition=True), read(*after, partition=True)),
+            (read(group(0), group(1)), read(group(0, name="Renamed"), group(2))),
+            (_snapshot(), read(group(0))),
+        ],
+        failures={"UN.Broken": f"no code\n\n{HOSTILE}"},
+    )
+    summary = summarize(outcome, packs, today=TODAY)
+    for words in ("moved from", "added", "now called", "New group", " removed\n"):
+        assert words in summary
+    assert "<https://example.org/%3E@octocat>" in summary
+    assert summary.count(HOSTILE) == summary.count(f"{HOSTILE} ```")
 
 
 def _unknown_groups():
@@ -1001,3 +1282,118 @@ def test_command_fails_when_a_list_kept_by_hand_differs(monkeypatch, capsys):
     assert command.main([]) == 1
     assert "NATO: only in the source France" in capsys.readouterr().out
     assert command.main(["--list", "UN.LDC"]) == 0
+
+
+# The workflow
+
+WORKFLOWS = Path(__file__).parents[2] / ".github" / "workflows"
+
+
+def _workflow(name):
+    # YAML reads the key "on" as true.
+    return yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
+
+
+@pytest.fixture
+def run_step(tmp_path):
+    """Run one step of the refresh workflow, with stand-ins for gh, git and uv."""
+    commands, temp = tmp_path / "bin", tmp_path / "temp"
+    commands.mkdir()
+    temp.mkdir()
+    log = tmp_path / "log.txt"
+    workflow = _workflow("refresh-groups.yml")
+    steps = {step["name"]: step for step in workflow["jobs"]["refresh"]["steps"]}
+
+    def run(name, stand_ins, **variables):
+        for command_name, script in stand_ins.items():
+            path = commands / command_name
+            path.write_text(f"#!/bin/bash\n{script}\n", encoding="utf-8")
+            path.chmod(0o755)
+        environment = {
+            **workflow["env"],
+            "PATH": f"{commands}{os.pathsep}{os.environ['PATH']}",
+            "LOG": str(log),
+            "RUNNER_TEMP": str(temp),
+            "GITHUB_OUTPUT": str(tmp_path / "output.txt"),
+            "GITHUB_STEP_SUMMARY": str(tmp_path / "step.md"),
+            "RUN_URL": "https://github.com/o/r/actions/runs/1",
+            **variables,
+        }
+        subprocess.run(
+            ["bash", "-eo", "pipefail", "-c", steps[name]["run"]],
+            env=environment,
+            cwd=tmp_path,
+            check=True,
+        )
+        return log.read_text(encoding="utf-8").splitlines()
+
+    return run
+
+
+linux_only = pytest.mark.skipif(
+    sys.platform != "linux", reason="the workflow runs on Linux"
+)
+
+
+@linux_only
+@pytest.mark.parametrize(
+    ("number", "head", "expected"),
+    [
+        ("", "new", ["pr create", "workflow run test.yml --ref branch"]),
+        ("7", "new", ["pr edit 7", "pr comment 7", "workflow run test.yml"]),
+        ("7", "start", ["pr edit 7", "pr comment 7"]),
+        ("", "start", []),
+    ],
+)
+def test_each_run_rewrites_the_description_and_starts_the_tests(
+    run_step, tmp_path, number, head, expected
+):
+    (tmp_path / "temp" / "checks.md").write_text("Checks\n")
+    (tmp_path / "temp" / "short.md").write_text("Summary\n")
+    (tmp_path / "log.txt").touch()
+    calls = run_step(
+        "Push, and open or update the pull request",
+        {
+            "gh": '[[ "$1" == auth ]] || echo "$@" >> "$LOG"',
+            "git": f'[[ "$1" != rev-parse ]] || echo {head}',
+        },
+        PR=number,
+        BRANCH="branch",
+        START="start",
+        CHANGED="true",
+        CHECKS_FAILED="",
+    )
+    assert len(calls) == len(expected)
+    for call, start in zip(calls, expected, strict=True):
+        assert call.startswith(start)
+        assert ("--body-file" in call) is start.startswith(("pr create", "pr edit"))
+
+
+def test_the_refresh_may_start_the_tests():
+    job = _workflow("refresh-groups.yml")["jobs"]["refresh"]
+    assert job["permissions"]["actions"] == "write"
+    assert "workflow_dispatch" in _workflow("test.yml")[True]
+
+
+@linux_only
+def test_the_workflow_measures_from_main_and_cuts_the_summary_at_a_line(
+    run_step, tmp_path
+):
+    line = "- `Test group 0`: added `Greece`"
+    # git archive gives the lists on main, here one file.
+    git = """case "$1" in
+      archive) echo "$@" >> "$LOG"; mkdir -p "$LIST_FILES"
+               touch "$LIST_FILES/UN.Test.yaml"; tar -c "$LIST_FILES" ;;
+    esac"""
+    uv = f"""while (( $# )) && [[ "$1" != --baseline ]]; do shift; done
+    ls "$2" >> "$LOG"
+    for _ in {{1..3000}}; do echo '{line}'; done"""
+    archive, listed = run_step("Refresh the lists", {"git": git, "uv": uv})
+    assert archive.split()[1] == "origin/main"
+    assert listed == "UN.Test.yaml"
+    short = (tmp_path / "temp" / "short.md").read_text()
+    *lines, empty, note = short.splitlines()
+    assert set(lines) == {line}
+    assert not empty
+    assert "actions/runs/1" in note
+    assert len(short.encode()) < 65536

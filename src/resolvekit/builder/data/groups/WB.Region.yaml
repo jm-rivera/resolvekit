@@ -6,6 +6,7 @@ published: 2026-07-01
 read: 2026-12-24
 url: https://datacatalogfiles.worldbank.org/ddh-published/0037712/DR0095333/CLASS_2026_10_08.xlsx
 licence: CC BY 4.0
+reuse: open
 check_after: 2027-07-01
 partition: true
 note: Regions of every income level.
@@ -120,6 +121,7 @@ groups:
   code: LCN
   name: Latin America & Caribbean
   names: [Latin America and Caribbean, Latin America and the Caribbean]
+  shared_names: [Latin America]
   defines: m49/419
   members:
   - {iso3: ABW}
@@ -168,6 +170,7 @@ groups:
   code: MEA
   name: Middle East, North Africa, Afghanistan & Pakistan
   names: ['Middle East, North Africa, Afghanistan and Pakistan', MENAAP]
+  shared_names: [MENA]
   members:
   - {iso3: AFG}
   - {iso3: ARE}
@@ -214,6 +217,7 @@ groups:
 - id: groups/WB.Region.SSF
   code: SSF
   name: Sub-Saharan Africa
+  names: [SSA]
   defines: m49/202
   members:
   - {iso3: AGO}

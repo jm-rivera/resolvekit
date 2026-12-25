@@ -5,6 +5,7 @@ edition: Code list version 1.6
 read: 2026-12-24
 url: https://sdmx.oecd.org/public/rest/hierarchicalcodelist/OECD.DCD.FSD/HCL_DACDONORS/1.6
 licence: CC BY 4.0
+reuse: open
 history_from: 2026-12-24
 check_after: 2027-12-24
 code_system: oecd:dotstat

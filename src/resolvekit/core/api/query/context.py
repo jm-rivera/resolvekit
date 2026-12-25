@@ -8,6 +8,7 @@ itself stays a strict ISO-typed value object.
 
 from __future__ import annotations
 
+import sys
 import time
 from datetime import date, datetime
 from numbers import Real
@@ -32,16 +33,18 @@ _VALID_CONTEXT_KEYS_SORTED: list[str] = sorted(_VALID_CONTEXT_KEYS)
 # passed directly through the ResolutionContext validator without name lookup.
 _ISO_CODE_LENGTHS = frozenset({2, 3})
 _YEAR_DIGITS = 4
+# How many of each NumPy unit fit in a day. A finer unit always does.
+_UNITS_IN_A_DAY = {"Y": 0, "M": 0, "W": 0, "D": 1, "h": 24, "m": 1440, "s": 86_400}
 
 
 def coerce_as_of(value: date | str | None) -> date | None:
     """Coerce an ``as_of`` argument to ``datetime.date``.
 
     Mirrors ``ResolutionContext(as_of=...)``: ISO date strings
-    (``"2020-01-01"``) are accepted and coerced, ``datetime``/``date`` pass
-    through, and anything else raises a clear ``ValueError`` / ``TypeError``
-    at the call boundary rather than crashing deep in the store layer. A year
-    raises ``ValueError``, because the caller has to choose the day.
+    (``"2020-01-01"``), ``datetime`` and ``numpy.datetime64`` are coerced, ``date``
+    passes through, and anything else raises a clear ``ValueError`` / ``TypeError``
+    at the call boundary rather than crashing deep in the store layer. A year, a
+    month or a week raises ``ValueError``, because the caller has to choose the day.
     """
     if isinstance(value, datetime):
         if value != value:  # noqa: PLR0124 - pandas.NaT is a datetime
@@ -66,8 +69,40 @@ def coerce_as_of(value: date | str | None) -> date | None:
                 f"as_of={value!r} is not a valid ISO date; "
                 "expected a datetime.date or an ISO-8601 string like '2020-01-01'"
             ) from e
+    numpy = sys.modules.get("numpy")
+    if numpy is not None and isinstance(value, numpy.datetime64):
+        check_day_unit(value)
+        day = value.astype("datetime64[D]").tolist()
+        if not isinstance(day, date):  # NaT, or a year that Python has no date for.
+            raise ValueError(f"as_of={value!r} is not a date")
+        return day
     raise TypeError(
         f"as_of must be a datetime.date or ISO-8601 string, got {type(value).__name__}"
+    )
+
+
+def check_day_unit(values: Any) -> None:
+    """Refuse a NumPy ``datetime64`` scalar or array whose unit is longer than a day.
+
+    NumPy would turn a year into 1 January. NaT stands for no date in any unit.
+
+    Raises:
+        ValueError: If a value is not NaT and its unit is longer than a day.
+    """
+    import numpy as np
+
+    unit, count = np.datetime_data(values.dtype)
+    if count <= _UNITS_IN_A_DAY.get(unit, count):
+        return
+    values = np.atleast_1d(values)
+    held = values[~np.isnat(values)]
+    if not held.size:
+        return
+    if unit == "Y":
+        coerce_as_of(str(held[0]))  # Raises the error of a year in text.
+    raise ValueError(
+        f"as_of={held[0]!r} is longer than a day, and members change during it. "
+        "Choose a day, such as '2020-01-31'"
     )
 
 

@@ -8,7 +8,7 @@ import sys
 import threading
 import time
 import weakref
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import ExitStack, nullcontext, suppress
 from dataclasses import replace
 from datetime import date
@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from resolvekit.core.catalogue import Snapshot
     from resolvekit.core.catalogue.inputs import ArtifactUse
     from resolvekit.core.explain.protocol import Explainer
+    from resolvekit.core.groups import PublishedList
     from resolvekit.core.model.crosswalk import Crosswalk
     from resolvekit.core.model.matcher_answers import RowAnswers
     from resolvekit.core.model.result import SuggestionResult
@@ -58,7 +59,7 @@ from resolvekit.core.api.cache import _QueryCache
 from resolvekit.core.api.entities.containment import (
     ContainmentAPI,
     output_values,
-    select_geographic_container,
+    select_container,
 )
 from resolvekit.core.api.entities.groups import GroupAPI
 from resolvekit.core.api.entities.lookup import resolve_exact_reference
@@ -119,7 +120,6 @@ from resolvekit.core.engine import (
 )
 from resolvekit.core.engine.interfaces import _TIMEOUT_RESULT, ResolverBackend
 from resolvekit.core.errors import (
-    GroupCoverageError,
     UnknownCodeSystemError,
     UnknownDomainError,
     _ambiguous_error,
@@ -132,7 +132,7 @@ from resolvekit.core.explain import (
     Verbosity,
 )
 from resolvekit.core.explain.result_types import ExplainedResolution
-from resolvekit.core.linking.containment import counts_country_links
+from resolvekit.core.linking.containment import HIERARCHY_TYPES, counts_country_links
 from resolvekit.core.linking.exact_code import check_deadline
 from resolvekit.core.model import (
     CandidateSummary,
@@ -226,6 +226,8 @@ _REMOVED_METHODS = {
     "known_groups": "groups()",
 }
 
+# A column can hold a different parent in each row.
+_MAX_LIMITED_LISTS = 256
 # Relations whose target ``parent_ids`` can name.
 _PARENT_RELATIONS = ("contained_in", "member_of", "part_of", "subsidiary_of")
 assert ResolutionContext.model_config.get("frozen", False), (
@@ -911,19 +913,27 @@ class Resolver:
         text: str,
         *,
         deadline: float | None = None,
+        checked: set[tuple[str, str]] | None = None,
     ) -> bool:
         """Warn about entity types and parents that nothing loaded can match.
 
         Does nothing when *text* is answered without a lookup, because the check
         reads the store.
 
+        Args:
+            context: The context of a row.
+            text: The text of the row.
+            deadline: When to stop.
+            checked: The types and parents that the call has checked. The check leaves
+                them out, and adds the new ones.
+
         Returns:
-            Whether the check is done, so that a column needs it only once.
+            Whether the check is done, so that a context needs it only once.
 
         Raises:
             GroupCoverageError: If a parent is a group whose list does not go back to
-                ``as_of``. The pipeline would report an internal error, as for the
-                other two.
+                ``as_of``. The pipeline would report this error, and the two below, as
+                an internal error.
             AmbiguousGroupError: If a parent is a name that several groups have.
             ValueError: If a ``member_of`` link in the user's data has a bad date.
         """
@@ -931,25 +941,32 @@ class Resolver:
             return True
         if self._answers_without_data(text, deadline):
             return False
-        if context.entity_types and (known := self._full_entity_types) is not None:
+        checked = set() if checked is None else checked
+        kinds = context.entity_types and {
+            kind
+            for kind in context.entity_types
+            if ("entity_types", kind) not in checked
+        }
+        if kinds and (known := self._full_entity_types) is not None:
             if self._loaded_overlays:
                 # augment() gives a new entity its domain as the type.
                 known |= self._loaded_modules.keys()
             warn_unknown_types(
-                self._unmatchable_types(context.entity_types, known),
+                self._unmatchable_types(frozenset(kinds), known),
                 available=known,
                 argument="entity_types",
                 allow_prefix=False,
                 catalogue=lambda: self._catalogue_modules_by_type,
             )
+            checked.update(("entity_types", kind) for kind in kinds)
         if not self._loaded_modules:
             return True
         if context.parent_ids and context.as_of is not None:
             # The pipeline reports a failing store.
             with suppress(sqlite3.Error):
-                self._group_finder.check_coverage(context.parent_ids, context.as_of)
+                self._group_finder.check_parents(context.parent_ids, context.as_of)
         for parent in context.parent_ids or ():
-            if parent in self._found_parents:
+            if parent in self._found_parents or ("parent_ids", parent) in checked:
                 continue
             if deadline is not None and time.monotonic() >= deadline:
                 break
@@ -957,6 +974,8 @@ class Resolver:
                 if isinstance(
                     self._runner, MultiPackRunner
                 ) and self._runner._accepts_parent(parent):
+                    if context.as_of is None:
+                        self._group_finder.check_parents((parent,), None)
                     self._found_parents.add(parent)
                     continue
                 # A parent can be a link target that only another module describes.
@@ -973,7 +992,39 @@ class Resolver:
                 self._found_parents.add(parent)
             else:
                 warn_caller(f"parent_ids: no loaded module has the entity {parent!r}")
+                checked.add(("parent_ids", parent))
         return True
+
+    def _warn_parent_terms(self, parents: Iterable[str]) -> None:
+        """Warn once about the lists of the parents of one call that are not open."""
+        lists = [
+            published
+            for parent in parents
+            for published in self._limited_lists_of(parent)
+        ]
+        if lists:
+            from resolvekit.core.api.groups import warn_terms
+
+            warn_terms(lists)
+
+    def _limited_lists_of(self, parent: str) -> "tuple[PublishedList, ...]":
+        """Return the lists that a parent stands for and that are not open."""
+        lists = self._limited_lists.get(parent)
+        if lists is None:
+            lists = ()
+            try:
+                if isinstance(
+                    self._runner, MultiPackRunner
+                ) and self._runner._accepts_parent(parent):
+                    lists = self._group_finder.limited_lists(parent)
+            except sqlite3.Error:
+                return ()  # Unknown. The pipeline reports the failing store.
+            except ValueError:
+                pass  # A name of several groups, which stands for none of them.
+            if len(self._limited_lists) >= _MAX_LIMITED_LISTS:
+                self._limited_lists.clear()
+            self._limited_lists[parent] = lists
+        return lists
 
     def _answers_without_data(self, text: str, deadline: float | None) -> bool:
         """Whether the budget is spent, or no pack has anything left to look up."""
@@ -1015,6 +1066,11 @@ class Resolver:
     def _found_parents(self) -> set[str]:
         """Parent IDs already found, so that repeated calls do not read the store."""
         return set()
+
+    @cached_property
+    def _limited_lists(self) -> dict[str, "tuple[PublishedList, ...]"]:
+        """What ``_limited_lists_of`` found for the last parents."""
+        return {}
 
     @cached_property
     def _preferred_types(self) -> frozenset[tuple[str, str]]:
@@ -1135,18 +1191,24 @@ class Resolver:
         """Return one publisher's definition of a group, with its members.
 
         A name must match exactly, apart from case and spaces. Any name that
-        the loaded packs store for the group works too.
+        the loaded packs store for the group works too, and the entity ID of a region
+        opens the group that defines it.
+
+        A list whose source does not allow every use gives a ``GroupTermsWarning``
+        that names its terms, once for each call. ``Group.reuse`` has them too, and
+        ``groups(reuse="open")`` lists the groups without such terms.
 
         Args:
-            name: Name, abbreviation or ID, such as "Africa", "EU" or "groups/NATO".
+            name: Name, abbreviation or ID, such as "Africa", "EU", "groups/NATO" or
+                the ID that ``resolve_id("Africa")`` returns.
             source: Who defines the group, such as "World Bank", "UN M.49" or "World
                 Bank income groups". Needed only when several publishers have the name
                 and none is the default. The UN's M.49 list is the default for
                 regions.
-            as_of: Date for the members. None means today. Takes a ``datetime.date``
-                or an ISO-8601 string. A year is an error, because members change
-                during a year. A group whose members never change, such as "EU28",
-                ignores the date with a ``UserWarning``.
+            as_of: Date for the members. None means today. Takes a ``datetime.date``,
+                a ``numpy.datetime64`` or an ISO-8601 string. A year is an error, because
+                members change during a year. A group whose members never change, such
+                as "EU28", ignores the date with a ``UserWarning``.
 
         Raises:
             GroupNotFoundError: If no group has the name, or none in the source.
@@ -1154,7 +1216,7 @@ class Resolver:
                 call for each.
             UnknownGroupSourceError: If no publisher or list has the source's name.
             GroupCoverageError: If the list does not go back to ``as_of``.
-            ValueError: If ``as_of`` is a year or not a valid date.
+            ValueError: If ``as_of`` is a year, a month or no valid date.
             RuntimeError: If the resolver has been closed.
         """
         with Operation(self):
@@ -1169,16 +1231,28 @@ class Resolver:
         source: str | None = None,
         member: str | None = None,
         as_of: date | str | None = None,
+        reuse: Literal["open", "restricted", "unstated"] | None = None,
     ) -> "GroupList":
         """Return the groups that match every argument, or all of them.
+
+        The table has a column with the terms of each source. The groups give no
+        ``GroupTermsWarning``, here or when they are used, except in ``within()``.
 
         Args:
             name: Name of the group. Gives each publisher's definition of it.
             source: Publisher or list, as in ``group()``.
             member: A country or other member, by any text that ``resolve()`` takes or
-                by entity ID. Gives the groups that it belongs to.
+                by entity ID. A publisher's own name or code for a line that is no
+                country works too, such as "Indus Basin". Gives the groups that it
+                belongs to.
             as_of: Date for the members. None means today. Lists that do not go back
                 to the date are left out, with a ``UserWarning``.
+            reuse: What the terms of the source must allow. ``"open"`` is any use,
+                including commercial use, with credit at most. ``"restricted"`` asks
+                for permission for some use. ``"unstated"`` means that the source gives
+                no terms. Groups in your own data have no terms, so they are left out.
+                With ``name`` or ``source``, a ``UserWarning`` names each list that is
+                left out and its terms.
 
         Returns:
             A sequence of groups that prints as a table.
@@ -1189,12 +1263,17 @@ class Resolver:
             GroupCoverageError: If no list with the name goes back to ``as_of``.
             EntityNotFoundError: If ``member`` matches no entity.
             AmbiguousResolutionError: If ``member`` matches several entities.
-            ValueError: If ``as_of`` is a year or not a valid date.
+            ValueError: If ``as_of`` is a year, a month or no valid date, or ``reuse`` is
+                none of its values.
             RuntimeError: If the resolver has been closed.
         """
         with Operation(self):
             return self._group_finder.groups(
-                name, source=source, member=member, as_of=coerce_as_of(as_of)
+                name,
+                source=source,
+                member=member,
+                as_of=coerce_as_of(as_of),
+                reuse=reuse,
             )
 
     @overload
@@ -1243,11 +1322,18 @@ class Resolver:
         2010 the groups that came into force on 1 July 2011. For that reading pass
         ``as_of=[f"{year + 1}-07-01" for year in years]``.
 
-        Values are read as in ``Group.contains``. One ``UserWarning`` counts the rows
-        that have no group because the value was not recognized, could mean several
-        places or is a line for no single country, because of the date, or because the
-        publisher puts the country in none of its groups. A list with one group gives
-        None for other countries without a warning.
+        Values are read as in ``Group.contains``, and a warning names those read by
+        correcting their spelling. It also names a publisher's code that another
+        member of the list has too, such as the World Bank's "CHI". In the World Bank's
+        lists, "YUG" and "SUN" mean the country that the list had on the date.
+
+        One ``UserWarning`` counts the rows that have no group because the value was
+        not recognized, could mean several places or is a line for no single country,
+        because of the date, or because the publisher puts the country in none of its
+        groups. A list with one group gives None for other countries without a warning.
+
+        A list whose source does not allow every use gives a ``GroupTermsWarning``
+        that names its terms, once for each call.
 
         Args:
             values: One value, or a column of them in any shape that ``bulk()`` takes.
@@ -1269,7 +1355,8 @@ class Resolver:
                 a column, such rows are None, with a warning.
             ValueError: If the source has several lists, or a list that has a country
                 in two groups. If a value is a number and ``from_system`` is not
-                given. If ``as_of`` is a year, no date, or a column of another length.
+                given. If ``as_of`` is a year, a month, a week, no date, or a column of
+                another length.
             TypeError: If ``as_of`` holds something else, such as a pandas ``Period``.
             UnknownCodeSystemError: If no loaded pack has the code system.
             RuntimeError: If the resolver has been closed.
@@ -2043,18 +2130,20 @@ class Resolver:
 
             return pivot_entities(records, to)
 
-    # Entity types that identify canonical geographic hierarchy nodes.
-    # ``geo.subregion`` covers UN M.49 sub-regions; ``geo.continent`` covers continents.
-    _GEO_HIERARCHY_TYPES: frozenset[str] = frozenset({"geo.continent", "geo.subregion"})
+    _GEO_HIERARCHY_TYPES: frozenset[str] = HIERARCHY_TYPES
 
     def _resolve_container(self, container: "str | EntityRecord") -> EntityRecord:
-        """Resolve a container by exact reference, preferring geographic hierarchy nodes."""
+        """Resolve a container by exact reference. See ``select_container``."""
+        if isinstance(container, EntityRecord):
+            return container
         return resolve_exact_reference(
             container,
             runner=self._runner,
             normalize=self._name_key,
-            select_owner=lambda owners: select_geographic_container(
-                owners, hierarchy_types=self._GEO_HIERARCHY_TYPES
+            select_owner=lambda owners: select_container(
+                owners,
+                hierarchy_types=self._GEO_HIERARCHY_TYPES,
+                own=self._group_finder.own_records(container),
             ),
         )
 
@@ -2093,6 +2182,10 @@ class Resolver:
         ``AmbiguousResolutionError``.  The same preference applies to an entity ID
         that several domains hold.
 
+        A group whose list does not allow every use gives a ``GroupTermsWarning`` that
+        names the terms, once for each call, also for a ``Group`` that is already open.
+        A name that stands for a place in the packs uses no list and gives none.
+
         **entity_type filter and statistical aggregates:**
         ``entity_type="geo.region"`` returns *statistical* aggregates (LDCs, SIDS,
         development groups).  For UN M.49 geographic sub-regions use
@@ -2111,9 +2204,17 @@ class Resolver:
                 published or from your own data, contains its members, the
                 entities with a ``contained_in`` link to it, and the places
                 inside both. Give its ID, its name or a ``Group``. The name of
-                a region that publishers define, such as "Africa", means its
-                geography. An area that a ``contained_in`` link puts a group
-                in does not contain the group's members.
+                a region that publishers define means the group that
+                ``group()`` opens: "North America" has 41 countries, and its
+                record ``wikidataId/Q49`` has the 5 of Northern America. If the
+                record has all members of the group, as for "Africa", the
+                record is used. It goes back further than the list, and can
+                have places that the list leaves out, such as Kosovo in
+                Europe. A name in your own data means your record, before any
+                of these, if a ``contained_in`` or ``member_of`` link in your
+                data points to it. The name of a country means the country. An
+                area that a ``contained_in`` link puts a group in does not
+                contain the group's members.
             entity_type: Restrict OUTPUT to these types (e.g. ``"geo.country"``,
                 ``"geo.subregion"`` for UN M.49 sub-regions, ``"geo.region"`` for
                 statistical aggregates). Intermediate regions are traversed
@@ -2141,7 +2242,7 @@ class Resolver:
             AmbiguousResolutionError: *container* matches multiple non-geographic
                 entities, or multiple canonical geographic nodes.
             AmbiguousGroupError: *container* is a name that several groups have,
-                and no entity.
+                and no place with this name has any of their members.
             GroupCoverageError: *container* is a group whose list does not go
                 back to *as_of*.
             UnknownCodeSystemError: *to* is unknown or non-scalar.
@@ -2184,16 +2285,19 @@ class Resolver:
                     counts_country_links(node.entity_type) for node in start.nodes
                 ),
             )
+            values: list[EntityRecord] | list[str | None]
+            if to is not None:
+                values = output_values(entity_ids, to, runner=self._runner)
+            else:
+                records = self._runner.bulk_get_entities(entity_ids)
+                values = [records[eid] for eid in entity_ids if eid in records]
             if (
                 start.members
-                and not entity_ids
+                and not values
                 and not self._runner.entity_types_by_id(set(start.members))
             ):
                 warn_caller("within: no loaded module has a member of this group")
-            if to is not None:
-                return output_values(entity_ids, to, runner=self._runner)
-            records = self._runner.bulk_get_entities(entity_ids)
-            return [records[eid] for eid in entity_ids]
+            return values
 
     def _validate_lookup_options(
         self, domain: str | list[str] | None, from_system: str | None
@@ -2290,7 +2394,11 @@ class Resolver:
             if on_context is not None:
                 on_context(self._query_preparer.effective_context(typed_context))
             if from_system is not None or self._sentinel_result(value) is None:
-                self._warn_unmatchable_context(typed_context, value, deadline=deadline)
+                checked = self._warn_unmatchable_context(
+                    typed_context, value, deadline=deadline
+                )
+                if checked and typed_context and typed_context.parent_ids:
+                    self._warn_parent_terms(typed_context.parent_ids)
             options: dict[str, Any] = {}
             if from_system is not None:
                 options["from_system"] = from_system
@@ -2919,7 +3027,9 @@ class Resolver:
                 ``languages``, ``attributes`` (pack-specific escape hatch), and
                 ``as_of``. An empty dict is treated as no context. Unknown keys raise
                 ``UnknownContextKeyError`` listing the valid keys.
-                context is validated for shape but does not yet affect suggest ranking.
+                context is validated for shape but does not yet affect suggest ranking,
+                so a parent that ``resolve()`` refuses, such as a name of several
+                groups, raises no error here.
             to: Output code system or name variant for ``display`` (e.g.
                 ``"iso3"``, ``"name"``), or a fallback list.  Overrides
                 ``default_to`` for this call.  ``None`` (default) renders
@@ -2984,8 +3094,10 @@ class Resolver:
                 except TimeoutError:
                     return [], None, (ReasonCode.TIMEOUT,)
                 if isinstance(prefix, str):
-                    # Suggestions are not filtered by context, so any date will do.
-                    with suppress(GroupCoverageError):
+                    # Suggestions are not filtered by context, so a parent that the
+                    # other calls refuse will do: a date before its list, a name of
+                    # several groups, or a group with a date that cannot be read.
+                    with suppress(ValueError):
                         self._warn_unmatchable_context(
                             prepared, prefix, deadline=deadline
                         )
@@ -3052,7 +3164,9 @@ class Resolver:
             output: ``"series"`` (default), ``"record"``, or ``"frame"``.
                 Ignored when ``to`` is a scalar.
             domain: Optional domain filter.
-            context: Optional resolution context broadcast to every row.
+            context: Optional resolution context broadcast to every row. A value can
+                be a column with one entry for each row. A parent name that several
+                groups share raises ``AmbiguousGroupError``, whatever ``on_error`` is.
             from_system: Force code-system for lookup.
             not_found: ``"null"`` (default), ``"raise"``, or a sentinel string.
             on_error: ``"raise"`` (default), ``"null"``, or ``"keep"``.
@@ -3245,6 +3359,8 @@ class Resolver:
                 if isinstance(row, str) and self._warn_unmatchable_context(
                     context, row, deadline=deadline
                 ):
+                    if context and context.parent_ids:
+                        self._warn_parent_terms(context.parent_ids)
                     break
             call = ParseCall(
                 backend=self,
@@ -3542,10 +3658,16 @@ class Resolver:
 
         context = coerce_context(context, resolver=self)
         candidates = list(candidates)
-        if candidates and isinstance(query, str):
-            self._warn_unmatchable_context(
+        if (
+            candidates
+            and isinstance(query, str)
+            and self._warn_unmatchable_context(
                 context, query, deadline=self._deadline(None)
             )
+            and context
+            and context.parent_ids
+        ):
+            self._warn_parent_terms(context.parent_ids)
 
         return _snap_dispatch(
             resolver=self,

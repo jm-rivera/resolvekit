@@ -322,7 +322,7 @@ def _coverage_error(context: Any, resolver: Any) -> GroupCoverageError | None:
     ):
         return None
     try:
-        resolver._group_finder.check_coverage(context.parent_ids, context.as_of)
+        resolver._group_finder.check_parents(context.parent_ids, context.as_of)
     except GroupCoverageError as error:
         return error
     except (sqlite3.Error, ResolverError, ValueError):
@@ -381,6 +381,8 @@ def _resolve_rows(
         _crosswalk_results(items, crosswalk, resolver) if crosswalk is not None else {}
     )
     checked_contexts: set[Any] = set()
+    checked_names: set[tuple[str, str]] = set()
+    used_parents: dict[str, None] = {}  # In the order of the rows.
 
     def typed_context(row_index: int, deadline: float | None) -> _RowContext:
         assert columns is not None
@@ -437,6 +439,7 @@ def _resolve_rows(
         text = None
         key = None
         resolving_fixed_country = False
+        checking_context = False
         in_scope = False
         uncovered = None
         try:
@@ -447,7 +450,7 @@ def _resolve_rows(
                 indexer.append(None)
                 continue
             row_context = fixed_context
-            signature = None
+            context_key = None
             key = text
             if columns is not None:
                 row_context, context_key, uncovered = typed_context(row_index, deadline)
@@ -484,17 +487,18 @@ def _resolve_rows(
                     country_name = None
                     row_context = fixed_context
                     in_scope = True
-                if (
-                    signature not in checked_contexts
-                    and (
-                        from_system is not None
-                        or resolver._sentinel_result(text) is None
-                    )
-                    and resolver._warn_unmatchable_context(
-                        row_context, text, deadline=deadline
-                    )
+                if context_key not in checked_contexts and (
+                    from_system is not None or resolver._sentinel_result(text) is None
                 ):
-                    checked_contexts.add(signature)
+                    checking_context = True
+                    checked = resolver._warn_unmatchable_context(
+                        row_context, text, deadline=deadline, checked=checked_names
+                    )
+                    checking_context = False
+                    if checked:
+                        checked_contexts.add(context_key)
+                        if row_context is not None and row_context.parent_ids:
+                            used_parents.update(dict.fromkeys(row_context.parent_ids))
                 result = resolver._resolve_inner(
                     text,
                     normalized_domain=domains,
@@ -515,6 +519,8 @@ def _resolve_rows(
                 raise  # The matcher names a code system that no domain has.
             if (
                 resolving_fixed_country
+                # A parent that cannot be read is an error of the call.
+                or (checking_context and isinstance(exc, ValueError))
                 or on_error == "raise"
                 or isinstance(exc, Warning)  # The caller turned warnings into errors.
             ) and not isinstance(exc, TimeoutError):
@@ -551,6 +557,8 @@ def _resolve_rows(
 
     if uncovered_at:
         _warn_uncovered([uncovered_at[i] for i in indexer if i in uncovered_at])
+    if used_parents:
+        resolver._warn_parent_terms(used_parents)
     return results, originals, indexer, missing
 
 

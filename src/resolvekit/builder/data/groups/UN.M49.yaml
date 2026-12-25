@@ -2,13 +2,15 @@ id: UN.M49
 publisher: UN
 name: M.49
 names: [M49, Standard country or area codes, Geographic regions]
-read: 2026-12-24
-url: https://unstats.un.org/sdgapi/v1/sdg/GeoArea/Tree
-licence: United Nations terms of use
+read: 2026-12-25
+url: https://unctadstat.unctad.org/EN/Classifications/Dim_Countries_Hierarchy_UnctadStat_All_Flat.csv
+via: UNCTAD
+licence: CC BY 3.0 IGO
+reuse: open
 history_from: 2026-12-24
-check_after: 2027-12-24
+check_after: 2027-12-25
 default: true
-note: Read from the area tree of the SDG API without the areas that M.49 does not list, such as Kosovo and parts of countries. M.49 has no entry for Taiwan. Antarctica is in the world and in no region. North America (003) is Northern America, the Caribbean and Central America, as stated in a footnote to the list.
+note: 'Read from the classification of UNCTAD without what M.49 does not list: former economies, Kosovo and Taiwan. Two regions differ there and follow M.49. Cyprus is in Western Asia, as in https://population.un.org/wpp/assets/Excel%20Files/4_Metadata/WPP2024_F01_LOCATIONS.xlsx. The external territories of Australia are with Australia and New Zealand. Melanesia, Micronesia and Polynesia are from that workbook, and the places of the United States Minor Outlying Islands and Pitcairn from https://www.unicode.org/cldr/charts/latest/supplemental/territory_containment_un_m_49.html. Antarctica is in the world and in no region. North America (003) is Northern America, the Caribbean and Central America, as stated in a footnote to the list.'
 groups:
 - id: groups/UN.M49.World
   code: '001'
@@ -331,6 +333,7 @@ groups:
 - id: groups/UN.M49.SubSaharanAfrica
   code: '202'
   name: Sub-Saharan Africa
+  names: [SSA]
   defines: m49/202
   members:
   - {iso3: AGO}
@@ -587,6 +590,7 @@ groups:
   code: '419'
   name: Latin America and the Caribbean
   names: [Latin America & the Caribbean, LAC]
+  shared_names: [Latin America]
   defines: m49/419
   members:
   - {iso3: ABW}
@@ -811,7 +815,7 @@ groups:
 - id: groups/UN.M49.SouthernAsia
   code: '034'
   name: Southern Asia
-  names: [South Asia]
+  shared_names: [South Asia]
   defines: m49/034
   members:
   - {iso3: AFG}

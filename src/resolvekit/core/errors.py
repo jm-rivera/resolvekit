@@ -570,7 +570,7 @@ class AmbiguousGroupError(ValueError, ResolverError):
         self.calls = tuple(calls)
         ResolverError.__init__(
             self,
-            f"{len(self.choices)} groups are named {name!r}. Use one of:"
+            f"{len(self.choices)} groups match {name!r}. Use one of:"
             + "".join(f"\n  {call}" for call in self.calls),
         )
 
@@ -586,18 +586,40 @@ class GroupCoverageError(ValueError, ResolverError):
     """
 
     def __init__(
-        self, name: str, *, publisher: str, as_of: date, history_from: date
+        self,
+        name: str,
+        *,
+        publisher: str,
+        as_of: date,
+        history_from: date,
+        single_edition: bool = False,
     ) -> None:
         self.name = name
         self.publisher = publisher
         self.as_of = as_of
         self.history_from = history_from
-        ResolverError.__init__(
-            self,
-            f"the {publisher} list with {name!r} starts on {history_from}, "
-            f"after {as_of}",
-            hint=f'the first date it can answer for is as_of="{history_from}"',
-        )
+        if single_edition:
+            # The first date can be the day on which the list was read, which says
+            # nothing about the publisher.
+            message = (
+                f"resolvekit has only the current edition of the {publisher} list "
+                f"with {name!r}, and no members for {as_of}"
+            )
+            hint = f"leave out as_of to use it; it answers from {history_from} on"
+        else:
+            message = (
+                f"the {publisher} list with {name!r} starts on {history_from}, "
+                f"after {as_of}"
+            )
+            hint = f'the first date it can answer for is as_of="{history_from}"'
+        ResolverError.__init__(self, message, hint=hint)
+
+
+class GroupTermsWarning(UserWarning):
+    """A call used a group list whose source does not allow every use.
+
+    The message names each list and its terms. ``Group.reuse`` has them too.
+    """
 
 
 class EntityNotFoundError(ResolutionError):

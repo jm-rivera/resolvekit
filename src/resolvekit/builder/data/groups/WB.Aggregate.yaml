@@ -7,6 +7,7 @@ published: 2026-07-01
 read: 2026-12-24
 url: https://datacatalogfiles.worldbank.org/ddh-published/0037712/DR0095333/CLASS_2026_10_08.xlsx
 licence: CC BY 4.0
+reuse: open
 check_after: 2027-07-01
 note: The groups of World Development Indicators that no other World Bank list holds. The Bank's copies of the EU, the euro area, the OECD and the least developed countries are left out.
 groups:
@@ -700,6 +701,7 @@ groups:
   code: LMY
   name: Low & middle income
   names: [Low and middle income, Low- and middle-income countries]
+  shared_names: [LMIC, LMICs]
   members:
   - {iso3: AFG}
   - {iso3: AGO}

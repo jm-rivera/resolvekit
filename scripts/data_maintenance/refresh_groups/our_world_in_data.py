@@ -24,6 +24,7 @@ from resolvekit.builder.group_snapshots import (
     ListSnapshot,
     MemberSnapshot,
 )
+from resolvekit.core.groups import Reuse
 from scripts.data_maintenance.refresh_groups.packs import Packs
 from scripts.data_maintenance.refresh_groups.source import (
     Download,
@@ -92,13 +93,16 @@ class _Regions:
     """One list, and the ``defined_by`` value of its regions in the file.
 
     ``edition`` matches the edition in a comment of the file, for the publisher whose
-    edition the file gives.
+    edition the file gives. ``licence`` and ``reuse`` are those of the publisher. The
+    licence of the file does not cover what it repeats from others.
     """
 
     list_id: str
     publisher: str
     name: str
     defined_by: str
+    licence: str
+    reuse: Reuse
     note: str | None = None
     edition: str | None = None
 
@@ -106,15 +110,24 @@ class _Regions:
 _GBD_ROUND = r"ghdx\.healthdata\.org/record/(gbd-\d{4})"
 
 _LISTS = (
-    _Regions("EI.Region", "Energy Institute", "Regions", "ei"),
-    _Regions("Ember.Region", "Ember", "Regions", "ember"),
-    _Regions("FAO.Region", "FAO", "Regions", "fao_1"),
-    _Regions("FAO.Subregion", "FAO", "Subregions", "fao_2"),
+    _Regions(
+        "EI.Region",
+        "Energy Institute",
+        "Regions",
+        "ei",
+        "No terms of reuse stated",
+        "unstated",
+    ),
+    _Regions("Ember.Region", "Ember", "Regions", "ember", "CC BY 4.0", "open"),
+    _Regions("FAO.Region", "FAO", "Regions", "fao_1", "CC BY 4.0", "open"),
+    _Regions("FAO.Subregion", "FAO", "Subregions", "fao_2", "CC BY 4.0", "open"),
     _Regions(
         "IHME.SuperRegion",
         "IHME",
         "GBD super-regions",
         "ihme_gbd_1",
+        "IHME terms, no commercial use without permission",
+        "restricted",
         "Of the Global Burden of Disease study.",
         _GBD_ROUND,
     ),
@@ -123,16 +136,20 @@ _LISTS = (
         "IHME",
         "GBD regions",
         "ihme_gbd_2",
+        "IHME terms, no commercial use without permission",
+        "restricted",
         "Of the Global Burden of Disease study. The super-regions North Africa and "
         "Middle East and South Asia have no regions within them.",
         _GBD_ROUND,
     ),
-    _Regions("ILO.Region", "ILO", "Regions", "ilo_1"),
+    _Regions("ILO.Region", "ILO", "Regions", "ilo_1", "CC BY 4.0", "open"),
     _Regions(
         "ILO.Subregion",
         "ILO",
         "Subregions",
         "ilo_2",
+        "CC BY 4.0",
+        "open",
         "The region Arab States has no subregions.",
     ),
     _Regions(
@@ -140,14 +157,25 @@ _LISTS = (
         "Maddison Project",
         "Regions",
         "maddison",
+        "CC BY 4.0",
+        "open",
         "Only the 169 countries and former states in the database.",
     ),
-    _Regions("Pew.Region", "Pew Research Center", "Regions", "pew"),
+    _Regions(
+        "Pew.Region",
+        "Pew Research Center",
+        "Regions",
+        "pew",
+        "Pew terms, reuse with credit",
+        "open",
+    ),
     _Regions(
         "UCDP.Region",
         "UCDP",
         "Regions",
         "ucdp",
+        "CC BY 4.0",
+        "open",
         "UCDP calls the region Asia and Oceania 'Asia'.",
     ),
     _Regions(
@@ -155,10 +183,19 @@ _LISTS = (
         "WHO",
         "Regions",
         "who",
+        "WHO terms, no commercial use without permission",
+        "restricted",
         "Saint Vincent and the Grenadines is added to the Americas, where the file "
         "lacks it.",
     ),
-    _Regions("WID.Region", "World Inequality Database", "Regions", "wid"),
+    _Regions(
+        "WID.Region",
+        "World Inequality Database",
+        "Regions",
+        "wid",
+        "No terms of reuse stated",
+        "unstated",
+    ),
 )
 
 LISTS = ("OWID.Continent", *(one.list_id for one in _LISTS))
@@ -180,6 +217,9 @@ def parse_regions(
         name: str,
         regions: list[GroupSnapshot],
         note: str | None,
+        *,
+        licence: str,
+        reuse: Reuse,
         edition: str | None = None,
     ) -> ListSnapshot:
         if not regions:
@@ -192,7 +232,8 @@ def parse_regions(
             read=today,
             url=file.url,
             via=_OWN if publisher != _OWN else None,
-            licence="MIT",
+            licence=licence,
+            reuse=reuse,
             history_from=today,
             check_after=year_after(today),
             partition=True,
@@ -221,6 +262,8 @@ def parse_regions(
             "Czechoslovakia, East Germany, the Netherlands Antilles and Yugoslavia are "
             "included. Other former states and the disputed areas of the file are left "
             "out.",
+            licence="MIT",
+            reuse="open",
         ),
         *(
             region_list(
@@ -240,7 +283,9 @@ def parse_regions(
                     for entry in by_definition[one.defined_by]
                 ],
                 one.note,
-                _edition(file, one.edition) if one.edition else None,
+                licence=one.licence,
+                reuse=one.reuse,
+                edition=_edition(file, one.edition) if one.edition else None,
             )
             for one in _LISTS
         ),

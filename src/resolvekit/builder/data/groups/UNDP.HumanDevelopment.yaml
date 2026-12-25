@@ -5,6 +5,7 @@ edition: Human Development Report 2026
 read: 2026-12-24
 url: https://hdr.undp.org/sites/default/files/2026_HDR/HDR26_Composite_indices_complete_time_series.csv
 licence: CC BY 3.0 IGO
+reuse: open
 history_from: 2026-12-24
 check_after: 2027-12-24
 partition: true

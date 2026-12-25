@@ -4,13 +4,15 @@ name: Least developed countries
 names: [LDC]
 edition: November 2026
 published: 2026-11-24
-read: 2026-12-24
-url: https://policy.desa.un.org/sites/default/files/2025-06/ldc_list.pdf
-licence: United Nations terms of use
+read: 2026-12-25
+url: https://unctadstat.unctad.org/EN/Classifications/Dim_Countries_Hierarchy_UnctadStat_All_Flat.csv
+via: UNCTAD
+licence: CC BY 3.0 IGO
+reuse: open
 history_from: 1971-11-18
 check_after: 2027-12-13
 default: true
-note: 'The document is the list as of 24 November 2026, although its address names June 2025. It gives the year of inclusion, so membership starts on 1 January of that year, or with the first list on 18 November 1971. Sikkim, on that list until 1975, is left out. The years of graduation are from https://policy.desa.un.org/sites/default/files/2026-11/ldc-category-nov-2026_0.pdf. The days are from https://en.wikipedia.org/wiki/Least_developed_countries, which cites the UN announcement of each. Scheduled to graduate: Solomon Islands on 13 December 2027, Bangladesh on 24 November 2029, Nepal on 24 November 2029, Cambodia on 19 December 2029, Senegal on 19 December 2029.'
+note: The members are those that UNCTAD has, without the countries that have graduated since. Membership starts on 1 January of the year of inclusion, or with the first list on 18 November 1971. Sikkim, on that list until 1975, is left out. The years of inclusion are in A/RES/2768(XXVI), 3487(XXX), 32/92, 32/99, 36/217, 37/133, 40/233, 41/186, 46/206, 49/133, 58/112 and 67/136, General Assembly decisions 42/428, 43/431 and 45/437, and Economic and Social Council resolution 2000/34. The days of graduation are in A/RES/49/133, 59/210, 60/33, 62/97, 64/295, 68/18, 70/78, 73/133 and 76/8. Resolutions are at https://docs.un.org/. The graduations still to come are scheduled under A/RES/77/323, 79/230 and 81/8.
 groups:
 - id: groups/UN.LDC
   code: '199'
@@ -22,7 +24,7 @@ groups:
   - {iso3: BDI, from: 1971-11-18}
   - {iso3: BEN, from: 1971-11-18}
   - {iso3: BFA, from: 1971-11-18}
-  - {iso3: BGD, from: 1975-01-01}
+  - {iso3: BGD, from: 1975-01-01, until: 2029-11-24}
   - {iso3: BTN, from: 1971-11-18, until: 2023-12-13}
   - {iso3: BWA, from: 1971-11-18, until: 1994-12-19}
   - {iso3: CAF, from: 1975-01-01}
@@ -37,7 +39,7 @@ groups:
   - {iso3: GNB, from: 1981-01-01}
   - {iso3: GNQ, from: 1982-01-01, until: 2017-06-04}
   - {iso3: HTI, from: 1971-11-18}
-  - {iso3: KHM, from: 1991-01-01}
+  - {iso3: KHM, from: 1991-01-01, until: 2029-12-19}
   - {iso3: KIR, from: 1986-01-01}
   - {iso3: LAO, label: Lao People's Democratic Republic, from: 1971-11-18, until: 2026-11-24}
   - {iso3: LBR, from: 1990-01-01}
@@ -50,11 +52,11 @@ groups:
   - {iso3: MRT, from: 1986-01-01}
   - {iso3: MWI, from: 1971-11-18}
   - {iso3: NER, from: 1971-11-18}
-  - {iso3: NPL, from: 1971-11-18}
+  - {iso3: NPL, from: 1971-11-18, until: 2029-11-24}
   - {iso3: RWA, from: 1971-11-18}
   - {iso3: SDN, from: 1971-11-18}
-  - {iso3: SEN, from: 2000-01-01}
-  - {iso3: SLB, from: 1991-01-01}
+  - {iso3: SEN, from: 2000-01-01, until: 2029-12-19}
+  - {iso3: SLB, from: 1991-01-01, until: 2027-12-13}
   - {iso3: SLE, from: 1982-01-01}
   - {iso3: SOM, from: 1971-11-18}
   - {iso3: SSD, from: 2012-01-01}
@@ -101,7 +103,7 @@ groups:
   - {iso3: NER, from: 1971-11-18}
   - {iso3: RWA, from: 1971-11-18}
   - {iso3: SDN, from: 1971-11-18}
-  - {iso3: SEN, from: 2000-01-01}
+  - {iso3: SEN, from: 2000-01-01, until: 2029-12-19}
   - {iso3: SLE, from: 1982-01-01}
   - {iso3: SOM, from: 1971-11-18}
   - {iso3: SSD, from: 2012-01-01}
@@ -125,13 +127,13 @@ groups:
   entities: [undata-geo/G00404300]
   members:
   - {iso3: AFG, from: 1971-11-18}
-  - {iso3: BGD, from: 1975-01-01}
+  - {iso3: BGD, from: 1975-01-01, until: 2029-11-24}
   - {iso3: BTN, from: 1971-11-18, until: 2023-12-13}
-  - {iso3: KHM, from: 1991-01-01}
+  - {iso3: KHM, from: 1991-01-01, until: 2029-12-19}
   - {iso3: LAO, label: Lao People's Democratic Republic, from: 1971-11-18, until: 2026-11-24}
   - {iso3: MDV, from: 1971-11-18, until: 2011-01-01}
   - {iso3: MMR, from: 1987-01-01}
-  - {iso3: NPL, from: 1971-11-18}
+  - {iso3: NPL, from: 1971-11-18, until: 2029-11-24}
   - {iso3: TLS, label: Timor-Leste, from: 2003-01-01}
   - {iso3: YEM, from: 1971-11-18}
 - id: groups/UN.LDC.Oceania
@@ -141,7 +143,7 @@ groups:
   entities: [undata-geo/G00404400]
   members:
   - {iso3: KIR, from: 1986-01-01}
-  - {iso3: SLB, from: 1991-01-01}
+  - {iso3: SLB, from: 1991-01-01, until: 2027-12-13}
   - {iso3: TUV, from: 1986-01-01}
   - {iso3: VUT, from: 1985-01-01, until: 2020-12-04}
   - {iso3: WSM, from: 1971-11-18, until: 2014-01-01}

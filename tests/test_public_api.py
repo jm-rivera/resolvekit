@@ -53,6 +53,7 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "GroupCoverageError",
         "GroupList",
         "GroupNotFoundError",
+        "GroupTermsWarning",
         "IGNORE",
         "Membership",
         "NoModulesInstalledError",
@@ -131,6 +132,7 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "FingerprintError",
         "GroupCoverageError",
         "GroupNotFoundError",
+        "GroupTermsWarning",
         "IncompatibleFeatureSchemaError",
         "IncompatibleVersionError",
         "InvalidKeyError",
@@ -297,7 +299,7 @@ def test_resolvekit_all() -> None:
 
 
 def test_resolvekit_all_count() -> None:
-    assert len(resolvekit.__all__) == 52
+    assert len(resolvekit.__all__) == 53
 
 
 def test_resolvekit_all_excludes_removed_names() -> None:

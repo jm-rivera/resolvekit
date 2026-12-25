@@ -34,8 +34,8 @@ class GeoContainmentConstraint(GroupConstraint):
 
     A parent that is a group, by ID or by name, contains its members on
     ``context.as_of``, or today, and what is below them. It also contains what a
-    ``contained_in`` link places in it. Before ``with_groups`` every parent is a
-    place.
+    ``contained_in`` link places in it. A name stands for what
+    ``LoadedGroups.container`` says. Before ``with_groups`` every parent is an ID.
 
     Text that is a parent's own name asks for the parent, which is outside its
     own scope. Only descendants sharing that exact name remain, so "France"
@@ -65,7 +65,7 @@ class GeoContainmentConstraint(GroupConstraint):
 
     def _accepts_parent(self, parent_id: str) -> bool:
         # Most groups have no record in the packs.
-        return self._groups is not None and bool(self._groups.containers(parent_id))
+        return self._groups is not None and any(self._groups.container(parent_id))
 
     def apply(
         self,
@@ -82,11 +82,14 @@ class GeoContainmentConstraint(GroupConstraint):
         countries: set[str] = set()
         groupings: set[str] = set()
         members: set[str] = set()
-        for parent_id in parent_ids:
+        for reference in parent_ids:
+            parent_id = reference
             published = False
             # The country hint names a country, which is no group.
-            if self._groups is not None and parent_id in (context.parent_ids or ()):
-                for group in self._groups.containers(parent_id):
+            if self._groups is not None and reference in (context.parent_ids or ()):
+                container = self._groups.container(reference)
+                parent_id = container.place or reference
+                for group in container.groups:
                     groupings.update((group.id, *group.entities))
                     members |= self._groups.member_ids(group, context.as_of)
                     published = group.list.shipped
@@ -97,6 +100,9 @@ class GeoContainmentConstraint(GroupConstraint):
                 countries.add(parent_id)
             else:
                 groupings.add(parent_id)
+        if self._groups is not None:
+            for one in groupings:
+                members |= self._groups.linked_across_packs(one, context.as_of)
 
         result = []
         filtered_count = 0

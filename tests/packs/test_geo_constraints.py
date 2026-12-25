@@ -1243,6 +1243,12 @@ def test_deep_containment_obeys_explicit_limit_and_terminates_on_cycles():
     assert full._check_containment("village", {"village"}, store) == (False, 0)
     assert short._check_containment("village", {"country"}, store) == (False, 0)
     assert short._check_containment("village", {"district"}, store) == (True, 3)
+    # The limit holds for the members of a group too.
+    for member, found in (("municipality", True), ("province", False)):
+        assert (
+            short._check_containment("village", {"group"}, store, members={member})[0]
+            is found
+        )
 
 
 def test_territory_does_not_inherit_the_regions_of_its_sovereign():

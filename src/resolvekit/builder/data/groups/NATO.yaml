@@ -3,11 +3,14 @@ publisher: NATO
 name: Member countries
 edition: March 2024
 published: 2024-03-07
-read: 2026-12-24
-url: https://www.nato.int/en/about-us/organization/nato-member-countries
-licence: No terms of reuse stated
+read: 2026-12-25
+url: https://www.wikidata.org/wiki/Q7184
+via: Wikidata
+licence: CC0 1.0
+reuse: open
 history_from: 1949-04-04
-check_after: 2027-12-24
+check_after: 2027-12-25
+note: Compared with https://www.nato.int/en/about-us/organization/nato-member-countries.
 groups:
 - id: groups/NATO
   name: North Atlantic Treaty Organization

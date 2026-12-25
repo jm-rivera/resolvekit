@@ -33,13 +33,18 @@ SOURCES: tuple[Source, ...] = (
         parse=world_bank.parse_regions_and_aggregates,
     ),
     Source(
-        lists=("UN.M49", "UN.SDG", "UN.LLDC", "UN.SIDS"),
-        urls=(united_nations.AREA_TREE,),
+        lists=("UN.M49", "UN.SDG", "UN.LLDC"),
+        urls=(unctad.GROUPS, population_prospects.WORKBOOK),
         parse=united_nations.parse_regions,
     ),
     Source(
-        lists=("UN.LDC",),
+        lists=("UN.SIDS",),
         urls=(united_nations.AREA_TREE,),
+        parse=united_nations.parse_small_islands,
+    ),
+    Source(
+        lists=("UN.LDC",),
+        urls=(unctad.GROUPS,),
         parse=united_nations.parse_least_developed,
     ),
     Source(

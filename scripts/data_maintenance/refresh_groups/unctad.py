@@ -10,7 +10,6 @@ from datetime import date
 from resolvekit.builder.group_snapshots import (
     GroupSnapshot,
     ListSnapshot,
-    MemberSnapshot,
 )
 from scripts.data_maintenance.refresh_groups.packs import Packs
 from scripts.data_maintenance.refresh_groups.source import (
@@ -30,7 +29,7 @@ _GROUPS = {
 }
 
 # Former economies that no pack has.
-_NOT_IN_PACKS = {
+FORMER_ECONOMIES = {
     "230": "Ethiopia (...1991)",
     "280": "Federal Republic of Germany",
     "582": "Pacific Islands, Trust Territory",
@@ -46,6 +45,18 @@ _NOT_IN_PACKS = {
 _EXCEPTIONS = {"412": "country/XKS"}
 
 
+def read_groups(file: Download) -> dict[str, dict[str, str]]:
+    """Return the label of each area by its code, for each group of the classification."""
+    groups: defaultdict[str, dict[str, str]] = defaultdict(dict)
+    for group, area, label in read_columns(
+        read_csv(file, "utf-8-sig"),
+        ("Parent_Code", "Child_Code", "Child_Label"),
+        file,
+    ):
+        groups[group][area] = label
+    return dict(groups)
+
+
 def parse_development_status(
     files: Sequence[Download], packs: Packs, today: date
 ) -> list[ListSnapshot]:
@@ -55,18 +66,9 @@ def parse_development_status(
     edition = re.search(r"Classification update - (\w+ \d{4})", page.content.decode())
     if edition is None:
         raise SourceError(f"{page.url} does not name an edition")
-    members: defaultdict[str, list[MemberSnapshot]] = defaultdict(list)
-    for parent, code, label in read_columns(
-        read_csv(table, "utf-8-sig"),
-        ("Parent_Code", "Child_Code", "Child_Label"),
-        table,
-    ):
-        if parent in _GROUPS and code not in _NOT_IN_PACKS:
-            members[parent].append(
-                packs.member(code, label, system="iso_numeric", exceptions=_EXCEPTIONS)
-            )
-    if members.keys() != _GROUPS.keys():
-        raise SourceError(f"{table.url} has the groups {sorted(members)}")
+    groups = read_groups(table)
+    if missing := _GROUPS.keys() - groups.keys():
+        raise SourceError(f"{table.url} has no groups {sorted(missing)}")
     return [
         ListSnapshot(
             id="UNCTAD.DevelopmentStatus",
@@ -76,6 +78,7 @@ def parse_development_status(
             read=today,
             url=table.url,
             licence="CC BY 3.0 IGO",
+            reuse="open",
             history_from=today,
             check_after=year_after(today),
             partition=True,
@@ -88,7 +91,13 @@ def parse_development_status(
                     id=f"groups/UNCTAD.DevelopmentStatus.{suffix}",
                     code=code,
                     name=name,
-                    members=tuple(members[code]),
+                    members=tuple(
+                        packs.member(
+                            area, label, system="iso_numeric", exceptions=_EXCEPTIONS
+                        )
+                        for area, label in groups[code].items()
+                        if area not in FORMER_ECONOMIES
+                    ),
                 )
                 for code, (suffix, name) in _GROUPS.items()
             ),

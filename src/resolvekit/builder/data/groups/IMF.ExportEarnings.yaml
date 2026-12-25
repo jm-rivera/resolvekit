@@ -5,7 +5,8 @@ edition: World Economic Outlook, October 2026
 published: 2026-10-13
 read: 2026-12-24
 url: https://www.imf.org/-/media/files/publications/weo/2026/october/english/statsappendix.pdf
-licence: IMF terms, permission needed for commercial reuse
+licence: IMF terms, ask before commercial reuse
+reuse: restricted
 check_after: 2027-05-01
 partition: true
 note: From Online Table D. An economy is in a group if more than half of its export earnings came from it on average between 2021 and 2025. The IMF publishes an edition each April and October, and its site refuses automated requests.

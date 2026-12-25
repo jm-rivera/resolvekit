@@ -1,12 +1,14 @@
 id: OIC
 publisher: OIC
 name: Member states
-read: 2026-12-24
-url: https://www.oic-oci.org/en/members
-licence: All rights reserved
+read: 2026-12-25
+url: https://population.un.org/wpp/assets/Excel%20Files/4_Metadata/WPP2024_F01_LOCATIONS.xlsx
+via: UN DESA
+licence: CC BY 3.0 IGO
+reuse: open
 history_from: 2002-01-01
-check_after: 2027-12-24
-note: Côte d'Ivoire was the last to join, in 2001. Members that were suspended still count, such as Syria from August 2012.
+check_after: 2027-12-25
+note: From location 1570 of World Population Prospects 2024. Côte d'Ivoire was the last to join, in 2001. Members that were suspended still count, such as Syria from August 2012. Compared with https://www.oic-oci.org/en/members.
 groups:
 - id: groups/OIC
   name: Organisation of Islamic Cooperation

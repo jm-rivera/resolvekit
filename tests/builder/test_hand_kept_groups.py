@@ -81,6 +81,7 @@ def snapshot(list_id, *members):
         read=TODAY,
         url="https://example.org",
         licence="CC0 1.0",
+        reuse="open",
         check_after=date(2027, 1, 1),
         groups=[
             GroupSnapshot(
@@ -153,6 +154,33 @@ def test_differences_name_both_sides(packs):
     text = "\n".join(describe(result, packs))
     assert "Angola" in text
     assert "European Union" in text
+
+
+def test_text_from_a_source_cannot_become_markdown(packs, monkeypatch):
+    """Anyone can edit Wikidata, and GitHub acts on mentions and keywords."""
+    hostile = "@octocat closes #125 ![x](https://evil.example/p.png)"
+    monkeypatch.setattr(
+        f"{__name__}.ROWS",
+        [*ROWS, ("P463", OPEC, "Q1", hostile, None, "NormalRank")],
+    )
+
+    def fetch_or_fail(url):
+        if url == WTO_FILE:
+            return WTO.replace(b"AFG", hostile.encode())
+        return fetch(url)
+
+    lists = [snapshot("OPEC", *iso3("DZA")), snapshot("WTO", *iso3("TWN"))]
+    result = compare_hand_kept(lists, fetch_or_fail, today=TODAY)
+    assert result.differences["OPEC"].only_theirs == ("GAB",)
+    assert f"`{hostile}`" in "\n".join(describe(result, packs))
+
+    def failing(url):
+        raise ValueError(hostile)
+
+    result = compare_hand_kept(lists, failing, today=TODAY)
+    lines = [line for line in describe(result, packs) if hostile in line]
+    assert lines
+    assert all(line.endswith(f"{hostile}`") for line in lines)
 
 
 def test_a_source_that_fails_does_not_stop_the_other(packs):

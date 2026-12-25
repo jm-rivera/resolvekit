@@ -5,11 +5,12 @@ edition: Code list version 1.7
 read: 2026-12-24
 url: https://sdmx.oecd.org/public/rest/hierarchicalcodelist/OECD.DCD.FSD/HCL_DACRECIPIENTS/1.7
 licence: CC BY 4.0
+reuse: open
 history_from: 2026-12-24
 check_after: 2027-12-24
 partition: true
 code_system: oecd:dotstat
-note: The columns of the DAC List of ODA Recipients. The DAC revises them every three years, so they lag the lists of the UN and the World Bank.
+note: 'The columns of the DAC List of ODA Recipients. The DAC revises them every three years, so they lag the lists of the UN and the World Bank. Nauru is on the list until 1 January 2027, when its graduation takes effect. See footnote 4 of the list for reporting on 2026: https://www.oecd.org/content/dam/oecd/en/topics/policy-sub-issues/oda-eligibility-and-conditions/DAC-List-of-ODA-Recipients-for-reporting-2026-flows.pdf.'
 groups:
 - id: groups/OECD.DAC.IncomeGroup.LDC
   code: LDC
@@ -149,7 +150,7 @@ groups:
   - {iso3: MYS}
   - {iso3: NAM}
   - {iso3: NIU}
-  - {iso3: NRU}
+  - {iso3: NRU, until: 2027-01-01, scheduled: true}
   - {iso3: PAN}
   - {iso3: PER}
   - {iso3: PLW}

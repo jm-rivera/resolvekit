@@ -4,7 +4,8 @@ name: Small island developing States
 names: [SIDS]
 read: 2026-12-24
 url: https://unstats.un.org/sdgapi/v1/sdg/GeoArea/Tree
-licence: United Nations terms of use
+licence: UN terms, personal and non-commercial use
+reuse: restricted
 history_from: 2026-12-24
 check_after: 2027-12-24
 default: true

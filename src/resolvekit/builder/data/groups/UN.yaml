@@ -3,12 +3,14 @@ publisher: UN
 name: Member States
 edition: July 2011
 published: 2011-07-14
-read: 2026-12-20
-url: https://www.un.org/en/about-us/member-states
-licence: United Nations terms of use
+read: 2026-12-25
+url: https://www.wikidata.org/wiki/Q1065
+via: Wikidata
+licence: CC0 1.0
+reuse: open
 history_from: 1945-10-24
-check_after: 2027-12-20
-note: The seats of former members have end dates. The date for Yugoslavia is the one in entity_validity.yaml. Serbia has its own admission.
+check_after: 2027-12-25
+note: 'Compared with https://www.un.org/en/about-us/member-states. The seats of former members have end dates. The date for Yugoslavia is the one in entity_validity.yaml, the declaration of 27 April 1992 in S/23877. Serbia has its own admission. Some states have the date that Wikidata gives for the state they continue, such as Malaya for Malaysia. Dates that Wikidata lacks or gives otherwise are from acts of the United Nations: the Charter for China and Egypt, A/RES/108(II) for Yemen, A/RES/1481(XV) for Benin, A/RES/46/230 for Azerbaijan, and the letter of 20 January 1965 in S/6157 for the withdrawal of Indonesia.'
 groups:
 - id: groups/UN
   name: United Nations

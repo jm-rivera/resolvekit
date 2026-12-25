@@ -96,7 +96,7 @@ def incoming_by_target(
     relation_type: str,
     as_of: date,
     runner: ResolverBackend,
-) -> dict[str, set[str]]:
+) -> Mapping[str, Collection[str]]:
     """Return the IDs of entities related to each target. Targets without any are absent.
 
     Args:
@@ -118,6 +118,8 @@ def incoming_by_target(
         relation_type=relation_type,
         as_of=as_of,
     )
+    if not scopes:
+        return found
     incoming = {target_id: set(source_ids) for target_id, source_ids in found.items()}
     for target_id, packs in scopes.items():
         for pack in packs:

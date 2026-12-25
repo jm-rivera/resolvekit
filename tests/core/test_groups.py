@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import re
+from collections.abc import Iterator
 from datetime import date
 
 import pytest
 
+from resolvekit import Resolver
 from resolvekit.core.errors import (
     AmbiguousGroupError,
+    AmbiguousResolutionError,
     GroupCoverageError,
     GroupNotFoundError,
     UnknownGroupSourceError,
@@ -23,6 +27,21 @@ from resolvekit.core.groups import (
 )
 
 DAC_AFRICA = "groups/OECD.DAC.Region.Africa"
+
+
+# Module scope opens a resolver before ``empty_manifest`` hides the bundled modules.
+@pytest.fixture(scope="module")
+def geo() -> Iterator[Resolver]:
+    modules = ["geo.countries", "geo.regions", "geo.continental_unions"]
+    with Resolver.from_modules(module_ids=modules, warm=False) as resolver:
+        yield resolver
+
+
+@pytest.fixture(scope="module")
+def without_countries() -> Iterator[Resolver]:
+    modules = ["geo.continental_unions"]
+    with Resolver.from_modules(module_ids=modules, warm=False) as resolver:
+        yield resolver
 
 
 def _keys(group, as_of=None):
@@ -48,6 +67,25 @@ def _keys(group, as_of=None):
         ("EMDEs", None, "groups/IMF.Classification.EMDE"),
         ("Sub-Saharan Africa", "IMF", "groups/IMF.Region.SSA"),
         ("AES", None, "groups/AES"),
+        ("South Asia", "UN", "groups/UN.M49.SouthernAsia"),
+        ("South Asia", "World Bank", "groups/WB.Region.SAS"),
+        ("Latin America", "UN", "groups/UN.M49.LatinAmericaAndCaribbean"),
+        ("Latin America", "World Bank", "groups/WB.Region.LCN"),
+        # Other names of the default list, which other lists have too.
+        ("CIS", None, "groups/CIS"),
+        ("East Asia", None, "groups/UN.M49.EasternAsia"),
+        ("Southeast Asia", None, "groups/UN.M49.SouthEasternAsia"),
+        # The ID of a region that several groups define.
+        ("wikidataId/Q15", None, "groups/UN.M49.Africa"),
+        ("wikidataId/Q15", "OECD", DAC_AFRICA),
+        # Short names.
+        ("Commonwealth", None, "groups/Commonwealth"),
+        ("CoE", None, "groups/CoE"),
+        ("LAS", None, "groups/ArabLeague"),
+        ("SSA", None, "groups/UN.M49.SubSaharanAfrica"),
+        ("SSA", "World Bank", "groups/WB.Region.SSF"),
+        ("LMIC", "World Bank income groups", "groups/WB.IncomeGroup.LowerMiddle"),
+        ("LMICs", "WB aggregates", "groups/WB.Aggregate.LMY"),
     ],
 )
 def test_group_by_name_and_source(name, source, group_id):
@@ -101,6 +139,60 @@ def test_several_groups_without_a_default_are_ambiguous():
         index(club("B", default=True), club("C", shipped=False)).get("Club")
 
 
+@pytest.mark.parametrize(
+    ("name", "publishers"),
+    [
+        ("South Asia", {"UN", "World Bank", "UNICEF", "UNDP", "IHME"}),
+        (
+            "Latin America",
+            {"UN", "World Bank", "World Inequality Database", "Maddison Project"},
+        ),
+        (
+            "MENA",
+            {
+                "World Bank",
+                "UNICEF",
+                "World Inequality Database",
+                "Maddison Project",
+                "Pew Research Center",
+            },
+        ),
+        # M.49 has two groups that define this region.
+        ("wikidataId/Q49", {"UN", "World Bank", "UNICEF", "OECD"}),
+    ],
+)
+def test_a_name_with_several_meanings_lists_a_call_for_each(geo, name, publishers):
+    with pytest.raises(AmbiguousGroupError) as caught:
+        geo.group(name)
+    error = caught.value
+    assert {publisher for _, publisher, _ in error.choices} == publishers
+    opened = [eval(call, {"group": geo.group}).id for call in error.calls]
+    assert opened == [group_id for group_id, _, _ in error.choices]
+    if not name.startswith("wikidataId/"):
+        # Each call says whose definition it opens.
+        assert all("source=" in call and name in call for call in error.calls)
+
+
+@pytest.mark.parametrize(
+    ("name", "source", "others"),
+    [
+        ("South Asia", "UN", {"World Bank", "UNICEF", "UNDP", "IHME"}),
+        ("Southern Asia", None, {"FAO", "ILO"}),
+        # Only the OECD has the first name, and the ID is no name of another group.
+        ("Africa (DAC)", None, {"UN", "FAO"}),
+        ("wikidataId/Q15", None, {"OECD", "FAO"}),
+    ],
+)
+def test_the_printed_hint_leads_to_the_other_definitions(geo, name, source, others):
+    group = geo.group(name, source=source)
+    printed = re.search(r"(\d+) other definitions, see (groups\(.+\))>", repr(group))
+    assert printed is not None
+    found = eval(printed[2], {"groups": geo.groups})
+    assert group in found
+    assert len(found) == int(printed[1]) + 1
+    assert others <= {one.publisher for one in found}
+
+
 def test_a_source_or_a_name_lists_its_groups():
     income = shipped_groups().find(source="World Bank income groups")
     assert [group.code for group in income] == ["HIC", "UMC", "LMC", "LIC"]
@@ -120,6 +212,18 @@ def test_members_follow_half_open_dates():
     assert caught.value.history_from == date(1958, 1, 1)
     # A fixed group has no dates.
     assert len(_keys(shipped_groups().get("EU28"), date(1900, 1, 1))) == 28
+
+
+def test_a_date_before_the_only_edition_of_a_list_is_explained(geo):
+    with pytest.raises(GroupCoverageError) as caught:
+        geo.group("Africa", as_of="2015-01-01")
+    # The first date is only the day on which the list was read.
+    assert "current edition" in str(caught.value)
+    assert "leave out as_of" in (caught.value.hint or "")
+    with pytest.raises(GroupCoverageError) as caught:
+        geo.group("EU", as_of="1950-01-01")
+    assert "current edition" not in str(caught.value)
+    assert 'as_of="1958-01-01"' in (caught.value.hint or "")
 
 
 def test_dac_africa_holds_its_regional_lines():
@@ -156,6 +260,36 @@ def test_find_by_member_ignores_the_date():
     ids = {group.id for group in shipped_groups().find(member="country/GBR")}
     assert {"EuropeanUnion", "groups/EU28", "groups/NATO"} <= ids
     assert "groups/AU" not in ids
+
+
+@pytest.mark.parametrize(
+    ("member", "group_id"),
+    [
+        # resolve() corrects this code to Indonesia.
+        ("INDUS", "groups/OECD.DAC.Region.SouthAndCentralAsia"),
+        ("Indus Basin", "groups/OECD.DAC.Region.SouthAndCentralAsia"),
+        ("MKNG", "groups/OECD.DAC.Region.FarEastAsia"),
+        ("W_O", "groups/OECD.NonDAC"),
+        ("Channel Islands", "groups/WB.IncomeGroup.High"),
+        ("Africa unspecified", DAC_AFRICA),
+    ],
+)
+def test_groups_of_a_publishers_own_line(geo, member, group_id):
+    found = geo.groups(member=member)
+    assert group_id in {group.id for group in found}
+    assert all(group.contains(member) for group in found)
+
+
+def test_a_line_code_that_is_also_a_country_code_is_ambiguous(geo):
+    with pytest.raises(AmbiguousResolutionError) as caught:
+        geo.groups(member="CHI")
+    assert [one.entity_id for one in caught.value.candidates] == ["country/CHL", "CHI"]
+    assert "'Channel Islands'" in (caught.value.hint or "")
+
+
+def test_groups_of_a_country_that_no_loaded_pack_has(without_countries):
+    found = {group.id for group in without_countries.groups(member="country/FRA")}
+    assert "EuropeanUnion" in found
 
 
 def test_labels_are_the_publishers_own_names():
