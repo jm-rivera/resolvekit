@@ -1,0 +1,45 @@
+id: EU
+publisher: EU
+name: Member states
+edition: February 2020
+published: 2020-02-01
+read: 2026-12-24
+url: https://european-union.europa.eu/principles-countries-history/eu-countries_en
+licence: CC BY 4.0
+reuse: open
+history_from: 1958-01-01
+check_after: 2027-12-24
+note: Dates before 1 November 1993 are membership of the European Communities. The United Kingdom was a member through 31 January 2020.
+groups:
+- id: EuropeanUnion
+  name: European Union
+  names: [EU Member States, EU countries, Europäische Union, Union européenne, Unión Europea]
+  members:
+  - {iso3: AUT, from: 1995-01-01}
+  - {iso3: BEL, from: 1958-01-01}
+  - {iso3: BGR, from: 2007-01-01}
+  - {iso3: CYP, from: 2004-05-01}
+  - {iso3: CZE, from: 2004-05-01}
+  - {iso3: DEU, from: 1958-01-01}
+  - {iso3: DNK, from: 1973-01-01}
+  - {iso3: ESP, from: 1986-01-01}
+  - {iso3: EST, from: 2004-05-01}
+  - {iso3: FIN, from: 1995-01-01}
+  - {iso3: FRA, from: 1958-01-01}
+  - {iso3: GBR, from: 1973-01-01, until: 2020-02-01}
+  - {iso3: GRC, from: 1981-01-01}
+  - {iso3: HRV, from: 2013-07-01}
+  - {iso3: HUN, from: 2004-05-01}
+  - {iso3: IRL, from: 1973-01-01}
+  - {iso3: ITA, from: 1958-01-01}
+  - {iso3: LTU, from: 2004-05-01}
+  - {iso3: LUX, from: 1958-01-01}
+  - {iso3: LVA, from: 2004-05-01}
+  - {iso3: MLT, from: 2004-05-01}
+  - {iso3: NLD, from: 1958-01-01}
+  - {iso3: POL, from: 2004-05-01}
+  - {iso3: PRT, from: 1986-01-01}
+  - {iso3: ROU, from: 2007-01-01}
+  - {iso3: SVK, from: 2004-05-01}
+  - {iso3: SVN, from: 2004-05-01}
+  - {iso3: SWE, from: 1995-01-01}

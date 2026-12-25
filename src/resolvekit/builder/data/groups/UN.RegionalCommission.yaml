@@ -1,0 +1,246 @@
+id: UN.RegionalCommission
+publisher: UN
+name: Regional commissions (from World Population Prospects)
+names: [Regional commissions]
+edition: World Population Prospects 2024
+published: 2024-07-11
+read: 2026-12-24
+url: https://population.un.org/wpp/assets/Excel%20Files/4_Metadata/WPP2024_F01_LOCATIONS.xlsx
+licence: CC BY 3.0 IGO
+reuse: open
+check_after: 2027-07-01
+note: Read from the locations of World Population Prospects 2024, which repeats it. The countries and areas that each commission covers. Member States from outside the region of ECLAC and of ESCAP, such as Spain and France, are not in it. ESCWA is left out, because the workbook only has the Arab countries, and not all are its members.
+groups:
+- id: groups/UN.RegionalCommission.ECA
+  name: Economic Commission for Africa
+  names: [ECA, UNECA]
+  members:
+  - {iso3: AGO}
+  - {iso3: BDI}
+  - {iso3: BEN}
+  - {iso3: BFA}
+  - {iso3: BWA}
+  - {iso3: CAF}
+  - {iso3: CIV}
+  - {iso3: CMR}
+  - {iso3: COD, label: Democratic Republic of the Congo}
+  - {iso3: COG, label: Congo}
+  - {iso3: COM}
+  - {iso3: CPV, label: Cabo Verde}
+  - {iso3: DJI}
+  - {iso3: DZA}
+  - {iso3: EGY}
+  - {iso3: ERI}
+  - {iso3: ETH}
+  - {iso3: GAB}
+  - {iso3: GHA}
+  - {iso3: GIN}
+  - {iso3: GMB}
+  - {iso3: GNB}
+  - {iso3: GNQ}
+  - {iso3: KEN}
+  - {iso3: LBR}
+  - {iso3: LBY}
+  - {iso3: LSO}
+  - {iso3: MAR}
+  - {iso3: MDG}
+  - {iso3: MLI}
+  - {iso3: MOZ}
+  - {iso3: MRT}
+  - {iso3: MUS}
+  - {iso3: MWI}
+  - {iso3: NAM}
+  - {iso3: NER}
+  - {iso3: NGA}
+  - {iso3: RWA}
+  - {iso3: SDN}
+  - {iso3: SEN}
+  - {iso3: SLE}
+  - {iso3: SOM}
+  - {iso3: SSD}
+  - {iso3: STP, label: Sao Tome and Principe}
+  - {iso3: SWZ}
+  - {iso3: SYC}
+  - {iso3: TCD}
+  - {iso3: TGO}
+  - {iso3: TUN}
+  - {iso3: TZA, label: United Republic of Tanzania}
+  - {iso3: UGA}
+  - {iso3: ZAF}
+  - {iso3: ZMB}
+  - {iso3: ZWE}
+- id: groups/UN.RegionalCommission.ECE
+  name: Economic Commission for Europe
+  names: [ECE, UNECE]
+  members:
+  - {iso3: ALB}
+  - {iso3: AND}
+  - {iso3: ARM}
+  - {iso3: AUT}
+  - {iso3: AZE}
+  - {iso3: BEL}
+  - {iso3: BGR}
+  - {iso3: BIH}
+  - {iso3: BLR}
+  - {iso3: CAN}
+  - {iso3: CHE}
+  - {iso3: CYP}
+  - {iso3: CZE, label: Czechia}
+  - {iso3: DEU}
+  - {iso3: DNK}
+  - {iso3: ESP}
+  - {iso3: EST}
+  - {iso3: FIN}
+  - {iso3: FRA}
+  - {iso3: GBR}
+  - {iso3: GEO}
+  - {iso3: GRC}
+  - {iso3: HRV}
+  - {iso3: HUN}
+  - {iso3: IRL}
+  - {iso3: ISL}
+  - {iso3: ISR}
+  - {iso3: ITA}
+  - {iso3: KAZ}
+  - {iso3: KGZ}
+  - {iso3: LIE}
+  - {iso3: LTU}
+  - {iso3: LUX}
+  - {iso3: LVA}
+  - {iso3: MCO}
+  - {iso3: MDA, label: Republic of Moldova}
+  - {iso3: MKD, label: North Macedonia}
+  - {iso3: MLT}
+  - {iso3: MNE}
+  - {iso3: NLD}
+  - {iso3: NOR}
+  - {iso3: POL}
+  - {iso3: PRT}
+  - {iso3: ROU}
+  - {iso3: RUS, label: Russian Federation}
+  - {iso3: SMR}
+  - {iso3: SRB}
+  - {iso3: SVK}
+  - {iso3: SVN}
+  - {iso3: SWE}
+  - {iso3: TJK}
+  - {iso3: TKM}
+  - {iso3: TUR, label: Türkiye}
+  - {iso3: UKR}
+  - {iso3: USA, label: United States of America}
+  - {iso3: UZB}
+- id: groups/UN.RegionalCommission.ECLAC
+  name: Economic Commission for Latin America and the Caribbean
+  names: [ECLAC, CEPAL]
+  members:
+  - {iso3: ABW}
+  - {iso3: AIA}
+  - {iso3: ARG}
+  - {iso3: ATG}
+  - {iso3: BES}
+  - {iso3: BHS}
+  - {iso3: BLM}
+  - {iso3: BLZ}
+  - {iso3: BOL, label: Bolivia (Plurinational State of)}
+  - {iso3: BRA}
+  - {iso3: BRB}
+  - {iso3: CHL}
+  - {iso3: COL}
+  - {iso3: CRI}
+  - {iso3: CUB}
+  - {iso3: CUW}
+  - {iso3: CYM}
+  - {iso3: DMA}
+  - {iso3: DOM}
+  - {iso3: ECU}
+  - {iso3: GLP}
+  - {iso3: GRD}
+  - {iso3: GTM}
+  - {iso3: GUF}
+  - {iso3: GUY}
+  - {iso3: HND}
+  - {iso3: HTI}
+  - {iso3: JAM}
+  - {iso3: KNA}
+  - {iso3: LCA}
+  - {iso3: MAF, label: Saint Martin (French part)}
+  - {iso3: MEX}
+  - {iso3: MSR}
+  - {iso3: MTQ}
+  - {iso3: NIC}
+  - {iso3: PAN}
+  - {iso3: PER}
+  - {iso3: PRI}
+  - {iso3: PRY}
+  - {iso3: SLV}
+  - {iso3: SUR}
+  - {iso3: SXM, label: Sint Maarten (Dutch part)}
+  - {iso3: TCA}
+  - {iso3: TTO}
+  - {iso3: URY}
+  - {iso3: VCT}
+  - {iso3: VEN, label: Venezuela (Bolivarian Republic of)}
+  - {iso3: VGB}
+  - {iso3: VIR, label: United States Virgin Islands}
+- id: groups/UN.RegionalCommission.ESCAP
+  name: Economic and Social Commission for Asia and the Pacific
+  names: [ESCAP, UNESCAP]
+  members:
+  - {iso3: AFG}
+  - {iso3: ARM}
+  - {iso3: ASM}
+  - {iso3: AUS}
+  - {iso3: AZE}
+  - {iso3: BGD}
+  - {iso3: BRN, label: Brunei Darussalam}
+  - {iso3: BTN}
+  - {iso3: CHN}
+  - {iso3: COK}
+  - {iso3: FJI}
+  - {iso3: FSM, label: Micronesia (Fed. States of)}
+  - {iso3: GEO}
+  - {iso3: GUM}
+  - {iso3: HKG, label: 'China, Hong Kong SAR'}
+  - {iso3: IDN}
+  - {iso3: IND}
+  - {iso3: IRN, label: Iran (Islamic Republic of)}
+  - {iso3: JPN}
+  - {iso3: KAZ}
+  - {iso3: KGZ}
+  - {iso3: KHM}
+  - {iso3: KIR}
+  - {iso3: KOR, label: Republic of Korea}
+  - {iso3: LAO, label: Lao People's Democratic Republic}
+  - {iso3: LKA}
+  - {iso3: MAC, label: 'China, Macao SAR'}
+  - {iso3: MDV}
+  - {iso3: MHL}
+  - {iso3: MMR}
+  - {iso3: MNG}
+  - {iso3: MNP}
+  - {iso3: MYS}
+  - {iso3: NCL}
+  - {iso3: NIU}
+  - {iso3: NPL}
+  - {iso3: NRU}
+  - {iso3: NZL}
+  - {iso3: PAK}
+  - {iso3: PHL}
+  - {iso3: PLW}
+  - {iso3: PNG}
+  - {iso3: PRK, label: Dem. People's Republic of Korea}
+  - {iso3: PYF}
+  - {iso3: RUS, label: Russian Federation}
+  - {iso3: SGP}
+  - {iso3: SLB}
+  - {iso3: THA}
+  - {iso3: TJK}
+  - {iso3: TKM}
+  - {iso3: TLS, label: Timor-Leste}
+  - {iso3: TON}
+  - {iso3: TUR, label: Türkiye}
+  - {iso3: TUV}
+  - {iso3: UZB}
+  - {iso3: VNM, label: Viet Nam}
+  - {iso3: VUT}
+  - {iso3: WSM}

@@ -68,6 +68,11 @@ def database(tmp_path: Path) -> Path:
             conn.execute(
                 "INSERT INTO codes VALUES (?, 'iso2', 'XX', 'xx')", (entity_id,)
             )
+        conn.executemany(
+            "INSERT INTO relations (entity_id, relation_type, target_id)"
+            " VALUES ('a', ?, ?)",
+            [("contained_in", "c"), ("contained_in", "b"), ("member_of", "d")],
+        )
         conn.commit()
     return path
 
@@ -205,6 +210,14 @@ def test_repeated_lookups_run_one_statement(snapshot_store: SQLiteEntityStore) -
         assert snapshot_store.lookup_name_exact("shared", name_kinds) == ["a", "b", "c"]
     assert len(statements) == 1
 
+    statements.clear()
+    for _ in range(2):
+        assert snapshot_store.get_relations("a", "contained_in") == ["b", "c"]
+        assert snapshot_store.get_relations("a", "member_of") == ["d"]
+        assert snapshot_store.get_relations("a") == ["b", "c", "d"]
+        assert snapshot_store.get_relations("b") == []
+    assert len(statements) == 4
+
 
 def test_callers_own_the_results(snapshot_store: SQLiteEntityStore) -> None:
     for _ in range(2):
@@ -220,6 +233,9 @@ def test_callers_own_the_results(snapshot_store: SQLiteEntityStore) -> None:
         assert (
             names == codes == [entity_id for entity_id, _ in pairs] == ["a", "b", "c"]
         )
+        links = snapshot_store.get_relations("a")
+        assert links == ["b", "c", "d"]
+        links.clear()
         names.clear()
         codes.clear()
         pairs.clear()
@@ -233,6 +249,7 @@ def test_closed_store_does_not_answer_from_its_caches(database: Path) -> None:
         lambda: store.lookup_name_exact("shared"),
         lambda: store.lookup_code("iso2", "xx"),
         lambda: store.lookup_code_any("xx"),
+        lambda: store.get_relations("a"),
         lambda: store._suggest_entities(["a"]),
     )
     for read in reads:
@@ -265,6 +282,7 @@ def test_writable_store_sees_new_rows(database: Path) -> None:
         assert store.lookup_name_exact("new") == []
         assert store.search_fulltext("new") == []
         assert store.lookup_code("iso2", "nw") == store.lookup_code_any("nw") == []
+        assert store.get_relations("b") == []
         assert store.bulk_get_entities(["a"])["a"].canonical_name == "A"
         with store._connection() as conn:
             conn.execute(
@@ -272,6 +290,10 @@ def test_writable_store_sees_new_rows(database: Path) -> None:
                 " VALUES ('a', 'alias', 'New', 'new')"
             )
             conn.execute("INSERT INTO names_fts(names_fts) VALUES ('rebuild')")
+            conn.execute(
+                "INSERT INTO relations (entity_id, relation_type, target_id)"
+                " VALUES ('b', 'contained_in', 'c')"
+            )
             conn.execute("UPDATE codes SET value_norm = 'nw' WHERE entity_id = 'a'")
             conn.execute(
                 "UPDATE entities SET canonical_name = 'New' WHERE entity_id = 'a'"
@@ -281,6 +303,7 @@ def test_writable_store_sees_new_rows(database: Path) -> None:
         assert [hit[0] for hit in store.search_fulltext("new")] == ["a"]
         assert store.lookup_code("iso2", "nw") == ["a"]
         assert store.lookup_code_any("nw") == [("a", "iso2")]
+        assert store.get_relations("b") == ["c"]
         assert store.bulk_get_entities(["a"])["a"].canonical_name == "New"
 
 

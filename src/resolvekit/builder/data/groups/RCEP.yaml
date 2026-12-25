@@ -1,0 +1,33 @@
+id: RCEP
+publisher: RCEP
+name: Signatories
+edition: November 2020
+published: 2020-11-15
+read: 2026-12-25
+url: https://www.mfat.govt.nz/en/trade/free-trade-agreements/free-trade-agreements-in-force/regional-comprehensive-economic-partnership-rcep/rcep-overview
+via: New Zealand MFAT
+licence: CC BY 4.0
+reuse: open
+history_from: 2020-11-15
+check_after: 2027-12-25
+note: Countries count from signature on 15 November 2020. The agreement entered into force on 1 January 2022 for the first ten, and later for the others.
+groups:
+- id: groups/RCEP
+  name: Regional Comprehensive Economic Partnership
+  names: [RCEP]
+  members:
+  - {iso3: AUS}
+  - {iso3: BRN}
+  - {iso3: CHN}
+  - {iso3: IDN}
+  - {iso3: JPN}
+  - {iso3: KHM}
+  - {iso3: KOR}
+  - {iso3: LAO}
+  - {iso3: MMR}
+  - {iso3: MYS}
+  - {iso3: NZL}
+  - {iso3: PHL}
+  - {iso3: SGP}
+  - {iso3: THA}
+  - {iso3: VNM}

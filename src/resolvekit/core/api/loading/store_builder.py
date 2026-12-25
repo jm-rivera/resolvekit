@@ -101,7 +101,7 @@ def _build_domain_stores(
     return domains
 
 
-def _is_shipped(loaded: LoadedDataPack) -> bool:
+def is_shipped(loaded: LoadedDataPack) -> bool:
     """Return whether *loaded* is one of resolvekit's own bundled or remote modules.
 
     A bundled module loads from the manifest's location for its module ID. A
@@ -138,7 +138,7 @@ def _mark_shipped_rows(
     so the user modules also get a store of their own that answers the user
     data lookups exactly.
     """
-    user_packs = [loaded for loaded in loaded_packs if not _is_shipped(loaded)]
+    user_packs = [loaded for loaded in loaded_packs if not is_shipped(loaded)]
     if len(user_packs) == len(loaded_packs):
         return
     store.mark_shipped(

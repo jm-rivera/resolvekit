@@ -1,0 +1,94 @@
+id: WB.FCV
+publisher: World Bank
+name: Fragile and conflict-affected situations
+names: [FCV, FCS, Harmonized List of Fragile Situations]
+edition: FY27
+published: 2026-07-01
+read: 2026-12-24
+url: https://datacatalogfiles.worldbank.org/ddh-published/0037712/DR0095347/CLASS_hist_2026_11_11.xlsx
+licence: CC BY 4.0
+reuse: open
+history_from: 2005-07-01
+check_after: 2027-07-01
+note: From FY27 the list holds only countries in conflict. Until FY26 it also held countries with fragile institutions.
+groups:
+- id: groups/WB.FCV
+  code: FCV
+  name: Fragility, Conflict, and Violence (FCV) situations
+  names: [FCV, FCS, Fragile and conflict-affected situations]
+  members:
+  - {iso3: AFG}
+  - {iso3: AGO, until: 2013-07-01}
+  - {iso3: ARM, from: 2021-07-01, until: 2022-07-01}
+  - {iso3: AZE, from: 2021-07-01, until: 2022-07-01}
+  - {iso3: BDI, until: 2026-07-01}
+  - {iso3: BFA, from: 2019-07-01}
+  - {iso3: BIH, from: 2009-07-01, until: 2016-07-01}
+  - {iso3: CAF}
+  - {iso3: CIV, until: 2019-07-01}
+  - {iso3: CMR, from: 2008-07-01, until: 2010-07-01}
+  - {iso3: CMR, from: 2019-07-01}
+  - {iso3: COD, label: 'Congo, Dem. Rep.'}
+  - {iso3: COG, label: 'Congo, Rep.', until: 2014-07-01}
+  - {iso3: COG, label: 'Congo, Rep.', from: 2017-07-01, until: 2026-07-01}
+  - {iso3: COM, until: 2026-07-01}
+  - {iso3: DJI, until: 2010-07-01}
+  - {iso3: DJI, from: 2016-07-01, until: 2019-07-01}
+  - {iso3: ERI, until: 2026-07-01}
+  - {iso3: ETH, from: 2021-07-01}
+  - {iso3: FSM, label: 'Micronesia, Fed. Sts.', from: 2011-07-01, until: 2026-07-01}
+  - {iso3: GEO, from: 2009-07-01, until: 2012-07-01}
+  - {iso3: GIN, until: 2013-07-01}
+  - {iso3: GMB, label: 'Gambia, The', until: 2010-07-01}
+  - {iso3: GMB, label: 'Gambia, The', from: 2015-07-01, until: 2021-07-01}
+  - {iso3: GNB, until: 2026-07-01}
+  - {iso3: HTI}
+  - {iso3: IRN, label: 'Iran, Islamic Rep.', from: 2026-07-01}
+  - {iso3: IRQ, from: 2010-07-01}
+  - {iso3: KHM, until: 2009-07-01}
+  - {iso3: KIR, from: 2007-07-01, until: 2022-07-01}
+  - {iso3: KIR, from: 2023-07-01, until: 2026-07-01}
+  - {iso3: LAO, label: Lao PDR, until: 2009-07-01}
+  - {iso3: LAO, label: Lao PDR, from: 2020-07-01, until: 2021-07-01}
+  - {iso3: LBN, from: 2015-07-01}
+  - {iso3: LBR, until: 2021-07-01}
+  - {iso3: LBY, from: 2012-07-01}
+  - {iso3: MDG, from: 2013-07-01, until: 2017-07-01}
+  - {iso3: MHL, from: 2011-07-01, until: 2026-07-01}
+  - {iso3: MLI, from: 2013-07-01}
+  - {iso3: MMR}
+  - {iso3: MOZ, from: 2017-07-01, until: 2019-07-01}
+  - {iso3: MOZ, from: 2020-07-01}
+  - {iso3: MRT, from: 2006-07-01, until: 2007-07-01}
+  - {iso3: MWI, from: 2013-07-01, until: 2014-07-01}
+  - {iso3: NER, from: 2019-07-01}
+  - {iso3: NGA, until: 2007-07-01}
+  - {iso3: NGA, from: 2019-07-01}
+  - {iso3: NPL, from: 2009-07-01, until: 2014-07-01}
+  - {iso3: PNG, until: 2008-07-01}
+  - {iso3: PNG, from: 2009-07-01, until: 2010-07-01}
+  - {iso3: PNG, from: 2016-07-01}
+  - {iso3: PSE, label: West Bank and Gaza}
+  - {iso3: SDN}
+  - {iso3: SLB, until: 2026-07-01}
+  - {iso3: SLE, until: 2018-07-01}
+  - {iso3: SOM, label: 'Somalia, Fed. Rep.'}
+  - {iso3: SSD, from: 2012-07-01}
+  - {iso3: STP, until: 2011-07-01}
+  - {iso3: STP, from: 2023-07-01, until: 2026-07-01}
+  - {iso3: SYR, label: Syrian Arab Republic, from: 2012-07-01}
+  - {iso3: TCD, until: 2026-07-01}
+  - {iso3: TGO, until: 2019-07-01}
+  - {iso3: TJK, until: 2006-07-01}
+  - {iso3: TJK, from: 2008-07-01, until: 2011-07-01}
+  - {iso3: TLS, label: Timor-Leste, until: 2016-07-01}
+  - {iso3: TLS, label: Timor-Leste, from: 2018-07-01, until: 2026-07-01}
+  - {iso3: TON, until: 2010-07-01}
+  - {iso3: TUV, from: 2012-07-01, until: 2026-07-01}
+  - {iso3: UKR, from: 2022-07-01}
+  - {iso3: UZB, until: 2009-07-01}
+  - {iso3: VEN, label: 'Venezuela, RB', from: 2019-07-01, until: 2026-07-01}
+  - {iso3: VUT, until: 2008-07-01}
+  - {iso3: XKX, until: 2025-07-01}
+  - {iso3: YEM, label: 'Yemen, Rep.', from: 2008-07-01}
+  - {iso3: ZWE, until: 2026-07-01}

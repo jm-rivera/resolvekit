@@ -72,9 +72,9 @@ def test_territories_have_geographic_parents(geo: Resolver) -> None:
 
 
 def test_dated_former_states(geo: Resolver) -> None:
-    historic = set(geo.members_of("UN", as_of="1980-01-01", as_codes="iso3"))
+    historic = set(geo.group("UN", as_of="1980-01-01").countries(to="iso3"))
     assert {"CSK", "DDR", "YUG"} <= historic
-    assert len(geo.members_of("UN", as_of="2026-12-01")) == 193
+    assert len(geo.group("UN", as_of="2026-12-01").members()) == 193
     for code, region, end in [
         ("DDR", "m49/151", "1990-10-03"),
         ("CSK", "m49/151", "1993-01-01"),
@@ -86,7 +86,7 @@ def test_dated_former_states(geo: Resolver) -> None:
         assert code not in geo.within(
             region, entity_type="geo.country", as_of=end, to="iso3"
         )
-        assert code not in geo.members_of("UN", as_of=end, as_codes="iso3")
+        assert code not in geo.group("UN", as_of=end).countries(to="iso3")
 
 
 @pytest.mark.parametrize(
@@ -135,14 +135,38 @@ def test_bundled_country_regions_match_the_builder_rules() -> None:
     assert {row for row in bundled if str(row[1]).startswith("m49/")} <= expected
 
 
+def test_bundled_packs_have_no_country_links_to_published_groups() -> None:
+    """The catalogue is the only home of which countries belong to a group."""
+    from resolvekit.builder.groups import country_links_to_groups
+    from scripts.data_maintenance.replay_remote import DATA
+
+    databases = [
+        folder / "entities.sqlite"
+        for folder in (path.parent for path in DATA.glob("*/*/metadata.json"))
+        if json.loads((folder / "metadata.json").read_bytes())["distribution"]
+        == "bundled"
+    ]
+    assert DATA / "geo" / "countries" / "entities.sqlite" in databases
+    links = [link for path in databases for link in country_links_to_groups(path)]
+    assert links == []
+
+
 def test_group_snapshots(geo: Resolver) -> None:
-    high = set(geo.members_of("HIC", as_codes="iso3"))
+    high = set(geo.group("HIC", as_of="2026-12-24").countries(to="iso3"))
     assert len(high) == 86
     assert {"ASM", "FRO", "GRL", "GUM"} <= high
-    ldc = geo.members_of("LDC", as_codes="iso3")
+    ldc = geo.group("LDC", as_of="2026-12-24").countries(to="iso3")
     assert len(ldc) == 43
     assert "LAO" not in ldc
     assert {"BGD", "NPL"} <= set(ldc)
+
+    # The six economies that changed income group in fiscal year 2027.
+    income = geo.groups(source="World Bank income groups", as_of="2026-12-24")
+    assert sum(len(group.countries()) for group in income) == 217
+    changed = ["FSM", "JOR", "LKA", "PHL", "VNM", "TGO"]
+    assert geo.group_of(
+        changed, source="World Bank income groups", as_of="2026-12-24"
+    ) == ["Upper middle income"] * 5 + ["Lower middle income"]
 
 
 def test_un_geography_dimensions(geo: Resolver) -> None:

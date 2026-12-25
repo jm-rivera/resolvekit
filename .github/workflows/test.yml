@@ -13,6 +13,8 @@ on:
       - '**.md'
       - 'docs/**'
       - 'LICENSE'
+  # refresh-groups.yml starts it for its branch.
+  workflow_dispatch:
 
 # Supersede in-flight runs for the same ref so rapid successive pushes don't
 # stack a full matrix each.

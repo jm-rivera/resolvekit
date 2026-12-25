@@ -1,0 +1,30 @@
+id: CIS
+publisher: CIS
+name: Member states
+edition: May 2018
+published: 2018-05-19
+read: 2026-12-24
+url: https://www.wikidata.org/wiki/Q7779
+via: Wikidata
+licence: CC0 1.0
+reuse: open
+history_from: 2009-08-18
+check_after: 2027-04-08
+default: true
+note: The list answers from the day Georgia left. Ukraine ended its part in the organization in May 2018 without a formal exit. Turkmenistan has been an associate since 2005 and is not listed. Moldova has given notice, and leaves on 8 April 2027. The day is from https://www.moldpres.md/eng/politics/deputy-prime-minister-moldova-to-officially-leave-cis-on-8-april-2027.
+groups:
+- id: groups/CIS
+  name: Commonwealth of Independent States
+  names: [CIS]
+  entities: [undata-geo/G00500160]
+  members:
+  - {iso3: ARM}
+  - {iso3: AZE}
+  - {iso3: BLR}
+  - {iso3: KAZ}
+  - {iso3: KGZ}
+  - {iso3: MDA, until: 2027-04-08, scheduled: true}
+  - {iso3: RUS}
+  - {iso3: TJK}
+  - {iso3: UKR, until: 2018-05-19}
+  - {iso3: UZB}

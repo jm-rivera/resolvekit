@@ -6,7 +6,6 @@ Consumed by:
 - ``benchmarks.build.sources.wikidata`` (same sweep, for benchmark data)
 - ``resolvekit.builder.sources.wikidata.sitelinks`` (sitelink-count lookups
   for the geo prominence enrichment)
-- ``scripts.data_maintenance.refresh_group_members`` (group membership refresh)
 
 Each consumer owns its own cache policy, USER_AGENT, query template, and
 row-shaping logic; this module owns only the HTTP + JSON-bindings unwrap.

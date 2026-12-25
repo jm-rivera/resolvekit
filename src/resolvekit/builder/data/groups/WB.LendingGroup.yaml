@@ -1,0 +1,224 @@
+id: WB.LendingGroup
+publisher: World Bank
+name: Lending groups
+names: [Lending categories, Lending types]
+edition: FY27
+published: 2026-07-01
+read: 2026-12-24
+url: https://datacatalogfiles.worldbank.org/ddh-published/0037712/DR0095347/CLASS_hist_2026_11_11.xlsx
+licence: CC BY 4.0
+reuse: open
+history_from: 2000-07-01
+check_after: 2027-07-01
+partition: true
+note: One category per fiscal year, from 1 July. A change during a year is dated from the start of the year in which the Bank records it.
+groups:
+- id: groups/WB.LendingGroup.IDX
+  code: IDX
+  name: IDA only
+  members:
+  - {iso3: AFG}
+  - {iso3: AGO, until: 2013-07-01}
+  - {iso3: ALB, until: 2005-07-01}
+  - {iso3: ARM, until: 2006-07-01}
+  - {iso3: BDI}
+  - {iso3: BEN}
+  - {iso3: BFA}
+  - {iso3: BGD}
+  - {iso3: BOL, until: 2001-07-01}
+  - {iso3: BTN}
+  - {iso3: CAF}
+  - {iso3: CIV, until: 2025-07-01}
+  - {iso3: CMR, until: 2013-07-01}
+  - {iso3: COD, label: 'Congo, Dem. Rep.'}
+  - {iso3: COG, label: 'Congo, Rep.', until: 2013-07-01}
+  - {iso3: COM}
+  - {iso3: CPV, label: Cabo Verde, until: 2009-07-01}
+  - {iso3: DJI}
+  - {iso3: ERI}
+  - {iso3: ETH}
+  - {iso3: FSM, label: 'Micronesia, Fed. Sts.', from: 2011-07-01}
+  - {iso3: GEO, until: 2008-07-01}
+  - {iso3: GHA}
+  - {iso3: GIN}
+  - {iso3: GMB, label: 'Gambia, The'}
+  - {iso3: GNB}
+  - {iso3: GUY}
+  - {iso3: HND}
+  - {iso3: HTI}
+  - {iso3: KEN, until: 2017-07-01}
+  - {iso3: KGZ, label: Kyrgyz Republic}
+  - {iso3: KHM}
+  - {iso3: KIR}
+  - {iso3: LAO, label: Lao PDR}
+  - {iso3: LBR}
+  - {iso3: LKA, until: 2011-07-01}
+  - {iso3: LKA, from: 2023-07-01}
+  - {iso3: LSO}
+  - {iso3: MDA, until: 2013-07-01}
+  - {iso3: MDG}
+  - {iso3: MDV}
+  - {iso3: MHL, from: 2011-07-01}
+  - {iso3: MLI}
+  - {iso3: MMR}
+  - {iso3: MNG, until: 2011-07-01}
+  - {iso3: MOZ}
+  - {iso3: MRT}
+  - {iso3: MWI}
+  - {iso3: NER}
+  - {iso3: NGA, from: 2004-07-01, until: 2013-07-01}
+  - {iso3: NIC}
+  - {iso3: NPL}
+  - {iso3: RWA}
+  - {iso3: SDN}
+  - {iso3: SEN}
+  - {iso3: SLB}
+  - {iso3: SLE}
+  - {iso3: SOM, label: 'Somalia, Fed. Rep.'}
+  - {iso3: SSD, from: 2013-07-01}
+  - {iso3: STP}
+  - {iso3: SYR, label: Syrian Arab Republic, from: 2016-07-01}
+  - {iso3: TCD}
+  - {iso3: TGO}
+  - {iso3: TJK}
+  - {iso3: TLS, label: Timor-Leste, from: 2002-07-01, until: 2013-07-01}
+  - {iso3: TON}
+  - {iso3: TUV, from: 2011-07-01}
+  - {iso3: TZA}
+  - {iso3: UGA}
+  - {iso3: VNM, label: Viet Nam, until: 2010-07-01}
+  - {iso3: VUT}
+  - {iso3: WSM}
+  - {iso3: XKX, from: 2009-07-01}
+  - {iso3: YEM, label: 'Yemen, Rep.'}
+  - {iso3: ZMB}
+- id: groups/WB.LendingGroup.IDB
+  code: IDB
+  name: IDA blend
+  names: [Blend]
+  members:
+  - {iso3: AGO, from: 2013-07-01, until: 2014-07-01}
+  - {iso3: ALB, from: 2005-07-01, until: 2008-07-01}
+  - {iso3: ARM, from: 2006-07-01, until: 2014-07-01}
+  - {iso3: AZE, until: 2011-07-01}
+  - {iso3: BIH, until: 2014-07-01}
+  - {iso3: BLZ, from: 2024-07-01}
+  - {iso3: BOL, from: 2001-07-01, until: 2017-07-01}
+  - {iso3: CIV, from: 2025-07-01, until: 2026-07-01}
+  - {iso3: CIV, label: Côte d’Ivoire, from: 2026-07-01}
+  - {iso3: CMR, from: 2013-07-01}
+  - {iso3: COG, label: 'Congo, Rep.', from: 2013-07-01}
+  - {iso3: CPV, label: Cabo Verde, from: 2009-07-01}
+  - {iso3: DMA}
+  - {iso3: FJI, from: 2019-07-01}
+  - {iso3: GEO, from: 2008-07-01, until: 2014-07-01}
+  - {iso3: GRD}
+  - {iso3: IDN, until: 2008-07-01}
+  - {iso3: IND, until: 2014-07-01}
+  - {iso3: KEN, from: 2017-07-01}
+  - {iso3: LCA, label: St. Lucia}
+  - {iso3: LKA, from: 2011-07-01, until: 2017-07-01}
+  - {iso3: MDA, from: 2013-07-01, until: 2020-07-01}
+  - {iso3: MKD, label: North Macedonia, until: 2001-07-01}
+  - {iso3: MNG, from: 2011-07-01, until: 2020-07-01}
+  - {iso3: NGA, until: 2004-07-01}
+  - {iso3: NGA, from: 2013-07-01}
+  - {iso3: PAK}
+  - {iso3: PNG, from: 2002-07-01}
+  - {iso3: SUR, from: 2024-07-01}
+  - {iso3: SWZ, from: 2024-07-01}
+  - {iso3: TLS, label: Timor-Leste, from: 2013-07-01}
+  - {iso3: UZB, from: 2001-07-01}
+  - {iso3: VCT, label: St. Vincent and the Grenadines}
+  - {iso3: VNM, label: Viet Nam, from: 2010-07-01, until: 2017-07-01}
+  - {iso3: ZWE}
+- id: groups/WB.LendingGroup.IBD
+  code: IBD
+  name: IBRD only
+  names: [IBRD]
+  members:
+  - {iso3: AGO, from: 2014-07-01}
+  - {iso3: ALB, from: 2008-07-01}
+  - {iso3: ARG}
+  - {iso3: ARM, from: 2014-07-01}
+  - {iso3: ATG}
+  - {iso3: AZE, from: 2011-07-01}
+  - {iso3: BGR}
+  - {iso3: BIH, from: 2014-07-01}
+  - {iso3: BLR}
+  - {iso3: BLZ, until: 2024-07-01}
+  - {iso3: BOL, from: 2017-07-01}
+  - {iso3: BRA}
+  - {iso3: BRB, from: 2024-07-01}
+  - {iso3: BWA}
+  - {iso3: CHL}
+  - {iso3: CHN}
+  - {iso3: COL}
+  - {iso3: CRI}
+  - {iso3: CZE, label: Czechia, until: 2005-07-01}
+  - {iso3: DOM}
+  - {iso3: DZA}
+  - {iso3: ECU}
+  - {iso3: EGY, label: 'Egypt, Arab Rep.'}
+  - {iso3: EST, until: 2006-07-01}
+  - {iso3: FJI, until: 2019-07-01}
+  - {iso3: FSM, label: 'Micronesia, Fed. Sts.', until: 2011-07-01}
+  - {iso3: GAB}
+  - {iso3: GEO, from: 2014-07-01}
+  - {iso3: GNQ}
+  - {iso3: GTM}
+  - {iso3: HRV}
+  - {iso3: HUN, until: 2006-07-01}
+  - {iso3: IDN, from: 2008-07-01}
+  - {iso3: IND, from: 2014-07-01}
+  - {iso3: IRN, label: 'Iran, Islamic Rep.'}
+  - {iso3: IRQ}
+  - {iso3: JAM}
+  - {iso3: JOR}
+  - {iso3: KAZ}
+  - {iso3: KNA, label: St. Kitts and Nevis}
+  - {iso3: KOR, label: 'Korea, Rep.', until: 2016-07-01}
+  - {iso3: LBN}
+  - {iso3: LBY, from: 2005-07-01}
+  - {iso3: LKA, from: 2017-07-01, until: 2023-07-01}
+  - {iso3: LTU, until: 2006-07-01}
+  - {iso3: LVA, until: 2006-07-01}
+  - {iso3: MAR}
+  - {iso3: MDA, from: 2020-07-01}
+  - {iso3: MEX}
+  - {iso3: MHL, until: 2011-07-01}
+  - {iso3: MKD, label: North Macedonia, from: 2001-07-01}
+  - {iso3: MNE, from: 2007-07-01}
+  - {iso3: MNG, from: 2020-07-01}
+  - {iso3: MUS}
+  - {iso3: MYS}
+  - {iso3: NAM}
+  - {iso3: NRU, label: Naoero, from: 2016-07-01}
+  - {iso3: PAN}
+  - {iso3: PER}
+  - {iso3: PHL}
+  - {iso3: PLW}
+  - {iso3: PNG, until: 2002-07-01}
+  - {iso3: POL}
+  - {iso3: PRY}
+  - {iso3: ROU}
+  - {iso3: RUS, label: Russian Federation}
+  - {iso3: SLV}
+  - {iso3: SRB, from: 2007-07-01}
+  - {iso3: SUR, until: 2024-07-01}
+  - {iso3: SVK, label: Slovak Republic, until: 2008-07-01}
+  - {iso3: SVN, until: 2004-07-01}
+  - {iso3: SWZ, until: 2024-07-01}
+  - {iso3: SYC}
+  - {iso3: SYR, label: Syrian Arab Republic, until: 2016-07-01}
+  - {iso3: THA}
+  - {iso3: TKM}
+  - {iso3: TTO}
+  - {iso3: TUN}
+  - {iso3: TUR, label: Türkiye}
+  - {iso3: UKR}
+  - {iso3: URY}
+  - {iso3: UZB, until: 2001-07-01}
+  - {iso3: VEN, label: 'Venezuela, RB'}
+  - {iso3: VNM, label: Viet Nam, from: 2017-07-01}
+  - {iso3: ZAF}

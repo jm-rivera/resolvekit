@@ -1,0 +1,40 @@
+id: OECD.NonDAC
+publisher: OECD
+name: Non-DAC providers
+edition: Code list version 1.6
+read: 2026-12-24
+url: https://sdmx.oecd.org/public/rest/hierarchicalcodelist/OECD.DCD.FSD/HCL_DACDONORS/1.6
+licence: CC BY 4.0
+reuse: open
+history_from: 2026-12-24
+check_after: 2027-12-24
+code_system: oecd:dotstat
+note: Countries outside the DAC that report their aid to the OECD.
+groups:
+- id: groups/OECD.NonDAC
+  code: WXDAC
+  name: Non-DAC countries
+  members:
+  - {iso3: ARE}
+  - {iso3: AZE}
+  - {iso3: BGR}
+  - {iso3: CYP}
+  - {iso3: DZA}
+  - {iso3: HRV}
+  - {iso3: IRQ}
+  - {iso3: ISR}
+  - {iso3: KAZ}
+  - {iso3: KWT}
+  - {iso3: LBY}
+  - {iso3: LIE}
+  - {iso3: MCO}
+  - {iso3: MEX}
+  - {iso3: MLT}
+  - {iso3: QAT}
+  - {iso3: RUS}
+  - {iso3: SAU}
+  - {iso3: THA}
+  - {iso3: TLS, label: Timor-Leste}
+  - {iso3: TUR, label: Türkiye}
+  - {iso3: TWN, label: Chinese Taipei}
+  - {code: W_O, label: Other countries}

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import difflib
 from collections.abc import Sequence
+from datetime import date
 from typing import TYPE_CHECKING, Any
 
 from resolvekit.core.errors_base import ExplainNotAvailableError, ResolverError
@@ -485,14 +486,140 @@ class AmbiguousResolutionError(ResolutionError):
 
 
 class GroupNotFoundError(ResolutionError):
-    """Raised when a group string in members_of/is_member resolves to no entity."""
+    """No group has the given name, or none in the given source.
 
-    def __init__(self, message: str, *, hint: str | None = None) -> None:
+    Attributes:
+        name: The group name that was not found, if known.
+        source: The source that was searched, or None for all of them.
+        suggestions: Nearest names of groups in the source.
+        sources: Publishers in other sources that have a group with the name.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        hint: str | None = None,
+        name: str | None = None,
+        source: str | None = None,
+        suggestions: Sequence[str] = (),
+        sources: Sequence[str] = (),
+    ) -> None:
+        self.name = name
+        self.source = source
+        self.suggestions = tuple(suggestions)
+        self.sources = tuple(sources)
+        if hint is None:
+            parts = []
+            if self.suggestions:
+                parts.append(f"did you mean: {list(self.suggestions)}")
+            if self.sources:
+                parts.append(f"sources that have it: {list(self.sources)}")
+            hint = "; ".join(parts) or "groups() lists every group"
         super().__init__(
             status=ResolutionStatus.NO_MATCH,
             message=message,
             hint=hint,
         )
+
+
+class UnknownGroupSourceError(ValueError, ResolverError):
+    """No publisher or list of groups has the given name.
+
+    Attributes:
+        source: The unknown source.
+        name: The group asked for, if at least one source has it.
+        available: Publishers that have the group, or all of them without one.
+    """
+
+    def __init__(
+        self, source: str, *, available: Sequence[str], name: str | None = None
+    ) -> None:
+        self.source = source
+        self.name = name
+        self.available = tuple(available)
+        scope = f"sources that have {name!r}" if name else "available"
+        ResolverError.__init__(
+            self,
+            f"unknown group source {source!r}",
+            hint=f"{scope}: {list(self.available)}",
+        )
+
+
+class AmbiguousGroupError(ValueError, ResolverError):
+    """Several published lists have a group with the given name.
+
+    Attributes:
+        name: The group name.
+        source: The source that was searched, or None for all of them.
+        choices: Group ID, publisher and list name of each group.
+        calls: The call that opens each group, as Python text.
+    """
+
+    def __init__(
+        self,
+        name: str,
+        *,
+        choices: Sequence[tuple[str, str, str]],
+        calls: Sequence[str],
+        source: str | None = None,
+    ) -> None:
+        self.name = name
+        self.source = source
+        self.choices = tuple(choices)
+        self.calls = tuple(calls)
+        ResolverError.__init__(
+            self,
+            f"{len(self.choices)} groups match {name!r}. Use one of:"
+            + "".join(f"\n  {call}" for call in self.calls),
+        )
+
+
+class GroupCoverageError(ValueError, ResolverError):
+    """A list of groups does not go back to the given date.
+
+    Attributes:
+        name: The group name.
+        publisher: The publisher of the list.
+        as_of: The date asked for.
+        history_from: First date the list can answer for.
+    """
+
+    def __init__(
+        self,
+        name: str,
+        *,
+        publisher: str,
+        as_of: date,
+        history_from: date,
+        single_edition: bool = False,
+    ) -> None:
+        self.name = name
+        self.publisher = publisher
+        self.as_of = as_of
+        self.history_from = history_from
+        if single_edition:
+            # The first date can be the day on which the list was read, which says
+            # nothing about the publisher.
+            message = (
+                f"resolvekit has only the current edition of the {publisher} list "
+                f"with {name!r}, and no members for {as_of}"
+            )
+            hint = f"leave out as_of to use it; it answers from {history_from} on"
+        else:
+            message = (
+                f"the {publisher} list with {name!r} starts on {history_from}, "
+                f"after {as_of}"
+            )
+            hint = f'the first date it can answer for is as_of="{history_from}"'
+        ResolverError.__init__(self, message, hint=hint)
+
+
+class GroupTermsWarning(UserWarning):
+    """A call used a group list whose source does not allow every use.
+
+    The message names each list and its terms. ``Group.reuse`` has them too.
+    """
 
 
 class EntityNotFoundError(ResolutionError):
@@ -572,8 +699,7 @@ class UnknownCodeSystemError(ValueError, ResolverError):
     """The requested code system is not available.
 
     Raised when an entity is found but lacks a code in the requested
-    ``to`` target, and by ``Resolver.members_of`` when the requested
-    ``as_codes`` is not loaded by any pack.
+    ``to`` target, and by the ``to`` of a group when no pack has the system.
 
     Attributes:
         system: The requested code system name.
@@ -635,13 +761,14 @@ class UnknownOutputError(ValueError, ResolverError):
 
 
 class OutputMissingError(ResolverError):
-    """A resolved entity (and the whole fallback chain) lacks the requested output.
+    """An entity (and the whole fallback chain) lacks the requested output.
 
     Raised at runtime when a scalar resolve() or snap() call exhausts the
-    fallback chain with on_missing='raise'.
+    fallback chain with on_missing='raise', and by ``Group.members`` when a member
+    has no such code.
 
     Attributes:
-        entity_id: The entity that was resolved but lacked the output.
+        entity_id: The entity that lacked the output. For a group, the first one.
         requested: The output token that was requested (last in chain).
         available_codes: Code systems the entity does carry.
     """
@@ -653,6 +780,7 @@ class OutputMissingError(ResolverError):
         requested: str,
         available_codes: list[str],
         hint: str | None = None,
+        message: str | None = None,
     ) -> None:
         self.entity_id = entity_id
         self.requested = requested
@@ -661,7 +789,7 @@ class OutputMissingError(ResolverError):
             hint = f"entity has: {available_codes}"
         ResolverError.__init__(
             self,
-            f"entity {entity_id!r} has no output for {requested!r}",
+            message or f"entity {entity_id!r} has no output for {requested!r}",
             hint=hint,
         )
 

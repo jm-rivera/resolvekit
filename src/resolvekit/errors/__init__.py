@@ -9,6 +9,7 @@ Example::
 """
 
 from resolvekit.core.errors import (
+    AmbiguousGroupError,
     AmbiguousLinkError,
     AmbiguousResolutionError,
     CrosswalkError,
@@ -18,7 +19,9 @@ from resolvekit.core.errors import (
     DataPackNotAvailableError,
     DataPackRuntimeVersionError,
     EntityNotFoundError,
+    GroupCoverageError,
     GroupNotFoundError,
+    GroupTermsWarning,
     IncompatibleFeatureSchemaError,
     IncompatibleVersionError,
     InvalidKeyError,
@@ -34,6 +37,7 @@ from resolvekit.core.errors import (
     UnknownCodeSystemError,
     UnknownContextKeyError,
     UnknownDomainError,
+    UnknownGroupSourceError,
     UnknownOutputError,
     UnsupportedStoreError,
 )
@@ -45,6 +49,7 @@ from resolvekit.core.errors_base import (
 )
 
 __all__ = [
+    "AmbiguousGroupError",
     "AmbiguousLinkError",
     "AmbiguousResolutionError",
     "BundleError",
@@ -57,7 +62,9 @@ __all__ = [
     "EntityNotFoundError",
     "ExplainNotAvailableError",
     "FingerprintError",
+    "GroupCoverageError",
     "GroupNotFoundError",
+    "GroupTermsWarning",
     "IncompatibleFeatureSchemaError",
     "IncompatibleVersionError",
     "InvalidKeyError",
@@ -74,6 +81,7 @@ __all__ = [
     "UnknownCodeSystemError",
     "UnknownContextKeyError",
     "UnknownDomainError",
+    "UnknownGroupSourceError",
     "UnknownOutputError",
     "UnsupportedStoreError",
 ]

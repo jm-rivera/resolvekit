@@ -7,8 +7,13 @@ with containment data.  They are skipped automatically if missing.
 
 from __future__ import annotations
 
+import shutil
+import sqlite3
 from collections import Counter
+from collections.abc import Collection
+from contextlib import closing
 from datetime import date
+from pathlib import Path
 from random import Random
 from typing import cast
 
@@ -18,8 +23,10 @@ from resolvekit.core.api import Resolver
 from resolvekit.core.engine import PipelineRunner
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
 from resolvekit.core.errors import (
+    AmbiguousGroupError,
     AmbiguousResolutionError,
     EntityNotFoundError,
+    GroupCoverageError,
     UnknownCodeSystemError,
 )
 from resolvekit.core.explain import NullTraceSink
@@ -613,6 +620,27 @@ class TestWithinToPivot:
 
         assert result == [None]
 
+    def test_code_system_falls_back_to_the_record(self) -> None:
+        """An entity without the code gives what its record gives: here, an attribute."""
+
+        class Store(MockEntityStore):
+            def code_systems(self) -> frozenset[str]:
+                return frozenset({"sku"})
+
+        coded = _country("country/AAA", "Coded", _contained_in("wikidataId/Q15"))
+        coded.codes.append(CodeRecord(system="sku", value="S-1", value_norm="s-1"))
+        described = _country("country/BBB", "Other", _contained_in("wikidataId/Q15"))
+        described.attributes["sku"] = "S-2"
+        entities = {e.entity_id: e for e in (coded, described)}
+        entities["wikidataId/Q15"] = _region("wikidataId/Q15", "Africa")
+        resolver = _resolver_for_store(Store(entities=entities))
+
+        assert resolver.within("wikidataId/Q15", to="sku") == ["S-1", "S-2"]
+
+        del described.attributes["sku"]
+        with pytest.raises(UnknownCodeSystemError):
+            resolver.within("wikidataId/Q15", to="sku")
+
 
 # ---------------------------------------------------------------------------
 # Unit: within() — error cases
@@ -943,7 +971,7 @@ class TestWithinContainerNotSurfaced:
 
 class TestWithinAsOf:
     def test_as_of_none_means_today(self) -> None:
-        """``as_of=None`` filters edges to today, as ``members_of`` does.
+        """``as_of=None`` filters edges to today, as ``group()`` does.
 
         Inverts the earlier "None returns all edges" contract on purpose: an
         expired edge drops out by default and returns with a past ``as_of``.
@@ -1009,7 +1037,7 @@ class TestWithinAsOf:
 
 
 # ---------------------------------------------------------------------------
-# Unit: within() — each node is hydrated once
+# Unit: within() — records are loaded only for the output
 # ---------------------------------------------------------------------------
 
 
@@ -1024,11 +1052,45 @@ class _CountingStore(MockEntityStore):
         super().__init__(entities=entities, names=names)
         self.requested: Counter[str] = Counter()
         self.calls = 0
+        self.reads: list[set[str]] = []
+
+    def bulk_get_reverse_relations(
+        self,
+        target_ids: Collection[str],
+        relation_type: str,
+        *,
+        as_of: date | None = None,
+    ) -> dict[str, list[str]]:
+        self.reads.append(set(target_ids))
+        return super().bulk_get_reverse_relations(
+            target_ids, relation_type, as_of=as_of
+        )
 
     def bulk_get_entities(self, entity_ids: list[str]) -> dict[str, EntityRecord]:
         self.calls += 1
         self.requested.update(entity_ids)
         return super().bulk_get_entities(entity_ids)
+
+    def entity_types_by_id(self, entity_ids: set[str]) -> dict[str, str]:
+        return {
+            eid: self._entities[eid].entity_type
+            for eid in entity_ids & self._entities.keys()
+        }
+
+    def user_relations(self, relation_type: str) -> list[tuple[str, RelationRecord]]:
+        return [
+            (eid, link)
+            for eid, record in self._entities.items()
+            for link in record.relations
+            if link.relation_type == relation_type
+        ]
+
+    def codes_by_id(self, entity_ids: set[str], system: str) -> dict[str, str]:
+        return {
+            eid: code
+            for eid in entity_ids & self._entities.keys()
+            if (code := self._entities[eid].code(system)) is not None
+        }
 
 
 def _contained_in(*targets: str) -> list[RelationRecord]:
@@ -1076,9 +1138,8 @@ class TestWithinHydration:
         return _resolver_for_store(store), store
 
     @pytest.mark.parametrize(
-        ("entity_type", "expected", "max_calls"),
+        ("entity_type", "expected"),
         [
-            # One batch per level plus none at the end.
             (
                 None,
                 [
@@ -1089,25 +1150,28 @@ class TestWithinHydration:
                     "m49/053",
                     "m49/057",
                 ],
-                4,
             ),
-            # The filter applies to the output, so the levels are the same.
-            ("geo.country", ["country/AUS", "country/GUM", "country/USA"], 4),
+            ("geo.country", ["country/AUS", "country/GUM", "country/USA"]),
         ],
     )
-    def test_each_node_hydrated_once(
-        self, entity_type: str | None, expected: list[str], max_calls: int
+    def test_only_the_output_is_hydrated(
+        self, entity_type: str | None, expected: list[str]
     ) -> None:
         resolver, store = self._make_oceania()
         store.requested.clear()
         store.calls = 0
+        store.reads.clear()
 
-        result = _ids(resolver.within("Oceania", entity_type=entity_type))
+        assert _ids(resolver.within("Oceania", entity_type=entity_type)) == expected
+        assert store.requested == Counter(expected)
+        assert store.calls == 1
+        # One read fetches the links into a whole level.
+        countries = {"country/AUS", "country/GUM", "country/USA"}
+        assert any(countries <= read for read in store.reads)
 
-        assert result == expected
-        assert store.requested, "within() hydrated nothing through bulk_get_entities"
-        assert max(store.requested.values()) == 1, store.requested
-        assert store.calls <= max_calls
+        codes = resolver.within("Oceania", entity_type=entity_type, to="iso3")
+        assert codes == [None] * len(expected)
+        assert store.calls == 1
 
 
 # ---------------------------------------------------------------------------
@@ -1151,6 +1215,15 @@ class _GraphStore(MockEntityStore):
         if not self._lists_types:
             return []
         return [e for e in self._entities.values() if e.entity_type == entity_type]
+
+    def relation_targets(
+        self, entity_ids: Collection[str], relation_type: str
+    ) -> set[str]:
+        return {
+            target
+            for eid in entity_ids & self._entities.keys()
+            for target in self.get_relations(eid, relation_type)
+        }
 
 
 def _within_parent(
@@ -1285,6 +1358,20 @@ def test_within_africa_countries_iso3(geo_containment_resolver) -> None:  # type
     reason="geo pack does not include containment data",
 )
 @pytest.mark.integration
+def test_within_to_equals_the_pivot_of_each_record(geo_containment_resolver) -> None:  # type: ignore[no-untyped-def]
+    for name in ("Africa", "Americas", "Europe"):
+        records = geo_containment_resolver.within(name)
+        for to in ("name", "iso2", "iso3", "numeric", "flag", "continent", "name:fr"):
+            assert geo_containment_resolver.within(name, to=to) == [
+                record.to(to) for record in records
+            ], (name, to)
+
+
+@pytest.mark.integration
+@pytest.mark.skipif(
+    not _GEO_PACK_HAS_CONTAINMENT,
+    reason="Bundled geo pack lacks geographic containment data",
+)
 def test_within_europe_records(geo_containment_resolver) -> None:  # type: ignore[no-untyped-def]
     """Europe within returns EntityRecords (no to= pivot)."""
     result = cast(
@@ -1462,17 +1549,124 @@ def test_within_dissolved_states_only_with_past_as_of(  # type: ignore[no-untype
 )
 @pytest.mark.integration
 def test_within_eu_returns_member_states(geo_containment_resolver) -> None:  # type: ignore[no-untyped-def]
-    """Territories stay out, and a past as_of still follows the undated links."""
-    members = set(geo_containment_resolver.members_of("EU"))
-    assert len(members) == 27
-    for as_of in (None, "2018-01-01"):
-        for entity_type in (None, "geo.country"):
-            result = geo_containment_resolver.within(
-                "EU", entity_type=entity_type, as_of=as_of
-            )
-            assert set(_ids(result)) == members
-    assert len(geo_containment_resolver.members_of("EU", as_of="2018-01-01")) == 28
-    assert "country/PYF" in _ids(geo_containment_resolver.within("France"))
+    """Territories stay out, and the members are those on the date."""
+    resolver = geo_containment_resolver
+    for as_of, count in ((None, 27), ("2018-01-01", 28)):
+        group = resolver.group("EU", as_of=as_of)
+        assert len(group.countries()) == count
+        for container in ("EU", "EuropeanUnion", resolver.entity("EU"), group):
+            for options in ({}, {"entity_type": "geo.country"}, {"recursive": False}):
+                result = resolver.within(container, as_of=as_of, **options)
+                assert _ids(result) == group.countries()
+        # A group keeps its own date.
+        assert _ids(resolver.within(group)) == group.countries()
+    assert "country/PYF" in _ids(resolver.within("France"))
+
+
+@pytest.mark.skipif(
+    not _GEO_PACK_HAS_CONTAINMENT,
+    reason="geo pack does not include containment data",
+)
+@pytest.mark.integration
+def test_within_tells_a_group_from_the_region_it_defines(  # type: ignore[no-untyped-def]
+    geo_containment_resolver,
+) -> None:
+    """The name of a region reaches its geography, and the ID of a group its members."""
+    resolver = geo_containment_resolver
+    group = resolver.group("Africa", source="UN")
+    assert _ids(resolver.within(group.id, max_depth=1)) == group.members()
+    assert _ids(resolver.within(group, entity_type="geo.country")) == group.countries()
+    africa = _ids(resolver.within("Africa"))
+    assert africa == _ids(resolver.within("wikidataId/Q15"))
+    assert "m49/014" in africa
+    # Geography goes back further than the list that defines the region.
+    assert resolver.within("Africa", as_of="1950-01-01")
+
+
+@pytest.mark.skipif(
+    not _GEO_PACK_HAS_CONTAINMENT,
+    reason="geo pack does not include containment data",
+)
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "ask",
+    [
+        lambda r, text, context: r.resolve(text, context=context).entity_id,
+        lambda r, text, context: r.bulk(
+            values=[text],
+            context=ResolutionContext(**context),
+            to="iso3",
+            on_missing="null",
+        )[0],
+        lambda r, text, context: next(
+            (e.entity_id for e in r.parse(text, context=context).entities), None
+        ),
+        lambda r, text, context: r.snap(
+            query=text, candidates=[text], context=context, to="iso3"
+        ),
+    ],
+    ids=["resolve", "bulk", "parse", "snap"],
+)
+@pytest.mark.filterwarnings("error::UserWarning")
+def test_every_call_reads_the_members_of_a_parent_group(  # type: ignore[no-untyped-def]
+    geo_containment_resolver, ask
+) -> None:
+    def entity(text: str, **context: object) -> object:
+        return ask(geo_containment_resolver, text, context)
+
+    eu = {"parent_ids": ["EuropeanUnion"]}
+    assert entity("Germany", **eu) is not None
+    assert entity("United Kingdom", **eu) is None
+    assert entity("United Kingdom", **eu, as_of=date(2018, 1, 1)) is not None
+    with pytest.raises(GroupCoverageError):
+        entity("Germany", **eu, as_of=date(1950, 1, 1))
+    # An organization in the packs has this name too.
+    named = {"parent_ids": ["European Union"]}
+    assert entity("Germany", **named) is not None
+    assert entity("United Kingdom", **named) is None
+    assert geo_containment_resolver.within("European Union") == (
+        geo_containment_resolver.within("EuropeanUnion")
+    )
+    # No record in the packs stands for this group.
+    group = {"parent_ids": ["groups/UN.M49.Africa"]}
+    assert entity("Kenya", **group) is not None
+    assert entity("Germany", **group) is None
+    # suggest() does not filter by context, so it accepts any date.
+    early = {**eu, "as_of": date(1950, 1, 1)}
+    # Several publishers have a group with the second name.
+    for context in (early, {"parent_ids": ["East Asia and Pacific"]}):
+        assert geo_containment_resolver.suggest("Germany", context=context)
+
+
+@pytest.mark.integration
+def test_a_record_that_contains_nothing_gives_way_to_the_group_with_its_name() -> None:
+    from resolvekit import Resolver as PublicResolver
+
+    # The organization packs have records with these names. "OSCE" is also an ID.
+    modules = [
+        "geo.countries",
+        "geo.regions",
+        "geo.continents",
+        "geo.continental_unions",
+        "org.channels",
+        "org.lenders",
+        "org.providers",
+    ]
+    with PublicResolver.from_modules(module_ids=modules) as resolver:
+        for name in ("WTO", "OSCE", "Council of Europe", "Arab League"):
+            countries = resolver.group(name).countries()
+            assert set(countries) <= set(_ids(resolver.within(name)))
+        georgia = resolver.resolve(
+            "Georgia", context={"parent_ids": ["Council of Europe"]}
+        )
+        assert georgia.entity_id == "country/GEO"
+        # A record of an ILO group has the name of this region too.
+        for name, region in (
+            ("Africa", "wikidataId/Q15"),
+            ("Western Europe", "m49/155"),
+        ):
+            assert resolver.within(name) == resolver.within(region)
+        assert "country/ITA" not in _ids(resolver.within("Western Europe"))
 
 
 @pytest.mark.skipif(
@@ -1485,6 +1679,8 @@ def test_within_and_parent_ids_agree_on_every_bundled_container(  # type: ignore
 ) -> None:
     from functools import cache
     from types import SimpleNamespace
+
+    from resolvekit.core.groups import shipped_groups
 
     # The constraint ignores validity dates, so it also accepts states that
     # within() leaves out because their link has ended.
@@ -1507,6 +1703,11 @@ def test_within_and_parent_ids_agree_on_every_bundled_container(  # type: ignore
         if store.get_entity(parent) is not None
     }
     assert len(containers) > 200
+    groups = {group.id: group for group in geo_containment_resolver.groups()}
+    containers |= groups.keys()
+    containers |= {
+        entity_id for group in shipped_groups().groups for entity_id in group.entities
+    }
     countries = {
         entity_id
         for entity_id in entity_ids
@@ -1516,8 +1717,11 @@ def test_within_and_parent_ids_agree_on_every_bundled_container(  # type: ignore
 
     query = SimpleNamespace(normalized=SimpleNamespace(normalized=""))
     differences = {}
+    constraint = GeoContainmentConstraint().with_groups(
+        geo_containment_resolver._runner.groups
+    )
     for container in containers:
-        kept = GeoContainmentConstraint().apply(
+        kept = constraint.apply(
             query,  # type: ignore[arg-type]  # only the normalized text is read
             ResolutionContext(parent_ids=[container]),
             [
@@ -1527,7 +1731,9 @@ def test_within_and_parent_ids_agree_on_every_bundled_container(  # type: ignore
             store,
             NullTraceSink(),
         )
-        within = _ids(geo_containment_resolver.within(store.get_entity(container)))
+        within = _ids(geo_containment_resolver.within(container))
+        if container in groups:
+            assert set(groups[container].countries()) <= set(within)
         difference = {c.entity_id for c in kept} ^ (countries & set(within))
         if difference:
             differences[container] = difference
@@ -1550,3 +1756,253 @@ def test_resolve_scoped_to_a_union_leaves_out_territories(  # type: ignore[no-un
     assert scoped("French Polynesia", "EuropeanUnion") is None
     assert scoped("French Polynesia", "country/FRA") == "country/PYF"
     assert scoped("Germany", "EuropeanUnion") == "country/DEU"
+
+
+def _custom_pack(
+    tmp_path: Path, records: list[dict[str, str]], links: list[tuple[str, str]]
+) -> Path:
+    """Write a pack of the user with ``contained_in`` links."""
+    from resolvekit import Resolver as PublicResolver
+
+    path = tmp_path / "teams"
+    with PublicResolver.from_records(
+        records, namespace="teams", id="id", name="name", cache=False, warm=False
+    ) as built:
+        shutil.copytree(built._selection.bases[0].load_path, path)
+    with closing(sqlite3.connect(path / "entities.sqlite")) as db, db:
+        db.executemany(
+            "INSERT INTO relations (entity_id, relation_type, target_id)"
+            " VALUES (?, 'contained_in', ?)",
+            links,
+        )
+    return path
+
+
+def _with_bundled(path: Path) -> Resolver:
+    from resolvekit import Resolver as PublicResolver
+    from resolvekit.core.module_registry import get_module_path
+
+    modules = ("geo.countries", "geo.continents", "geo.regions")
+    return PublicResolver.from_datapacks(
+        datapack_paths=[*map(get_module_path, modules), path], warm=False
+    )
+
+
+@pytest.mark.integration
+def test_an_alias_for_a_bundled_record_changes_no_other_name() -> None:
+    from resolvekit import Resolver as PublicResolver
+
+    rows = [
+        {"name": "North America", "alias": "North America"},
+        {"name": "Federated States of Micronesia", "alias": "Micronesia"},
+        {"name": "Africa", "alias": "Our South"},
+    ]
+    names = ["North America", "Micronesia", "Africa"]
+
+    def ask(resolver: Resolver, name: str) -> object:
+        return resolver.within(name, entity_type="geo.country", to="iso3")
+
+    # Without the regions, "Micronesia" is the country.
+    for modules in ([], ["geo.continents", "geo.regions"]):
+        with (
+            PublicResolver.from_modules(
+                module_ids=["geo.countries", *modules], warm=False
+            ) as bundled,
+            bundled.augment(
+                rows, link_on=["name"], add_aliases="alias", cache=False
+            ) as resolver,
+        ):
+            for name in names:
+                assert ask(resolver, name) == ask(bundled, name)
+            if modules:
+                assert ask(resolver, "Our South") == ask(resolver, "Africa") != []
+
+
+@pytest.mark.integration
+def test_a_country_search_does_not_depend_on_earlier_calls(tmp_path: Path) -> None:
+    """The pack links a country that it does not hold, through an ID that none holds."""
+    sites = [{"id": f"s{i}", "name": f"Site {i}"} for i in range(600)]
+    path = _custom_pack(
+        tmp_path,
+        [{"id": "area", "name": "Sales area"}, {"id": "net", "name": "Sites"}, *sites],
+        [
+            ("country/FRA", "teams/unknown"),
+            ("teams/unknown", "teams/area"),
+            *((f"teams/s{i}", "teams/net") for i in range(600)),
+        ],
+    )
+    with _with_bundled(path) as resolver:
+        for _ in range(2):
+            found = resolver.within("Sales area", entity_type="geo.country")
+            assert _ids(found) == ["country/FRA"]
+            # The unknown ID is walked and is not in the result.
+            for options in ({}, {"to": "name"}, {"to": "iso3"}, {"to": "dcid"}):
+                assert len(resolver.within("Sales area", **options)) == 1
+            assert resolver.within("Sites", entity_type="geo.country") == []
+
+
+@pytest.mark.integration
+def test_a_name_in_your_own_data_means_your_record_if_it_contains_anything(
+    tmp_path: Path,
+) -> None:
+    """The packs have a region, a group or a country with each of these names."""
+    records = {
+        "wto": "World Trade Organization",
+        "na": "North America",
+        "af": "Africa",
+        "as": "Asia",
+        "sub": "Eastern Sales",
+        "nothing1": "Europe",
+        "nothing2": "NATO",
+        "nothing3": "South America",
+        "nothing4": "America",
+        "a1": "Oceania",
+        "a2": "Oceania",
+        "shop": "Shop",
+    }
+    path = _custom_pack(
+        tmp_path,
+        [{"id": key, "name": name} for key, name in records.items()],
+        [
+            ("teams/shop", "teams/wto"),
+            ("country/FRA", "teams/na"),
+            ("country/BRA", "teams/af"),
+            ("country/JPN", "teams/sub"),
+            ("teams/sub", "teams/as"),
+            ("country/FRA", "teams/a1"),
+            ("country/DEU", "teams/a2"),
+        ],
+    )
+    with closing(sqlite3.connect(path / "entities.sqlite")) as db, db:
+        db.execute(
+            "INSERT INTO relations (entity_id, relation_type, target_id)"
+            " VALUES ('country/DEU', 'member_of', 'teams/af')"
+        )
+        db.execute(
+            "INSERT INTO relations (entity_id, relation_type, target_id, valid_until)"
+            " VALUES ('country/KEN', 'contained_in', 'teams/na', '2020-01-01')"
+        )
+    with _with_bundled(path) as resolver:
+
+        def check(name: str, inside: set[str], as_of: str | None = None) -> None:
+            """Compare the two calls on a few countries."""
+            found = _ids(resolver.within(name, entity_type="geo.country", as_of=as_of))
+            some = {"France", "Germany", "Japan", "Canada", "Kenya", "Brazil"}
+            records = {text: resolver.entity(text).entity_id for text in some}
+            context = {"parent_ids": [name], "as_of": as_of}
+            resolved = {
+                text
+                for text in some
+                if resolver.resolve(text, context=context).entity_id == records[text]
+            }
+            assert {t for t in some if records[t] in found} == resolved == inside
+
+        assert _ids(resolver.within("World Trade Organization")) == ["teams/shop"]
+        check("World Trade Organization", set())
+        for one in ("North America", "teams/na"):
+            check(one, {"France"})
+            check(one, {"France", "Kenya"}, "2019-12-31")
+        for one in ("Africa", "teams/af"):
+            check(one, {"Germany", "Brazil"})
+        for one in ("Asia", "teams/as"):
+            check(one, {"Japan"})
+        # A record with nothing in it leaves its name to the packs.
+        check("Europe", {"France", "Germany"})
+        check("NATO", {"France", "Germany", "Canada"})
+        check("South America", {"Brazil"})
+        assert resolver.within("America") == resolver.within("country/USA")
+        with pytest.raises(AmbiguousResolutionError):
+            resolver.within("Oceania")
+        with pytest.warns(UserWarning, match="Oceania"):
+            kept = resolver.resolve("France", context={"parent_ids": ["Oceania"]})
+        assert kept.entity_id is None
+
+
+@pytest.mark.skipif(
+    not _GEO_PACK_HAS_CONTAINMENT,
+    reason="geo pack does not include containment data",
+)
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("name", "count", "extra"),
+    [
+        # The record of these contains too little, or no country at all.
+        ("North America", 41, set()),
+        ("World", 248, set()),
+        ("Central Europe", 13, set()),
+        ("Eastern Europe and Central Asia", 21, set()),
+        # Kosovo and Taiwan are in the region, and the UN's list leaves them out.
+        ("Europe", 52, {"country/XKS"}),
+        ("Asia", 51, {"country/TWN"}),
+    ],
+)
+def test_the_name_of_a_region_follows_group(  # type: ignore[no-untyped-def]
+    geo_containment_resolver, name, count, extra
+) -> None:
+    resolver = geo_containment_resolver
+    found = _ids(resolver.within(name, entity_type="geo.country"))
+    assert len(found) == count
+    assert set(found) - set(resolver.group(name).countries()) == extra
+    assert set(resolver.group(name).countries()) <= set(found)
+    scope = {"parent_ids": [name]}
+    for entity_id in ("country/MEX", "country/XKS", "country/TWN", "country/DEU"):
+        record = resolver.entity(entity_id)
+        result = resolver.resolve(record.canonical_name, context=scope)
+        assert (result.entity_id == entity_id) is (entity_id in found)
+
+
+@pytest.mark.skipif(
+    not _GEO_PACK_HAS_CONTAINMENT,
+    reason="geo pack does not include containment data",
+)
+@pytest.mark.integration
+def test_the_name_of_a_region_and_its_id_can_differ(geo_containment_resolver) -> None:  # type: ignore[no-untyped-def]
+    resolver = geo_containment_resolver
+
+    def count(container: str, **options: object) -> int:
+        return len(resolver.within(container, entity_type="geo.country", **options))
+
+    assert count("wikidataId/Q49") == count("Northern America") == 5
+    # The list of the UN starts later than the links of the region.
+    assert count("wikidataId/Q49", as_of="1980-01-01") == 5
+    with pytest.raises(GroupCoverageError):
+        count("North America", as_of="1980-01-01")
+    # Several publishers use these names. A place in the packs answers if it can.
+    with pytest.raises(AmbiguousGroupError):
+        resolver.group("South Asia")
+    assert count("South Asia") == count("m49/034") == 9
+    kept = resolver.resolve("Iran", context={"parent_ids": ["South Asia"]})
+    assert kept.entity_id == "country/IRN"
+    for name in ("Middle East and North Africa", "Arab States"):
+        with pytest.raises(AmbiguousGroupError):
+            resolver.within(name)
+    # "America" is also a name of the United States.
+    assert resolver.within("America") == resolver.within("country/USA")
+    kept = resolver.resolve("Mexico", context={"parent_ids": ["America"]})
+    assert kept.entity_id is None
+
+
+@pytest.mark.integration
+def test_an_ordinary_place_does_not_load_the_groups(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from resolvekit import Resolver as PublicResolver
+    from resolvekit.core import groups
+    from resolvekit.core.linking.containment import PLACE_TYPES
+
+    with PublicResolver.auto() as resolver:
+        # The types of ordinary places are the types that no group has.
+        entities = {e for g in groups.shipped_groups().groups for e in g.entities}
+        entities |= {group.id for group in groups.shipped_groups().groups}
+        types = resolver._runner.entity_types_by_id(entities)
+        assert types
+        assert PLACE_TYPES.isdisjoint(types.values())
+
+        def fail() -> None:
+            raise AssertionError("the groups were loaded")
+
+        monkeypatch.setattr(groups, "shipped_groups", fail)
+        for parent in ("wikidataId/Q15", "country/USA"):
+            result = resolver.resolve("Kenya", context={"parent_ids": [parent]})
+            # An error in the pipeline is a status.
+            assert result.status.value != "error"
+            assert resolver.within(parent)
+        assert resolver.within("France")

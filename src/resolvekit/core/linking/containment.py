@@ -7,6 +7,24 @@ within Northern America. ``Resolver.within`` walks down from a container and
 """
 
 COUNTRY_TYPE = "geo.country"
+# No record of these types stands for a country group. A group can define such a
+# region, which stays a place.
+PLACE_TYPES = frozenset(
+    {
+        "geo.continent",
+        "geo.subregion",
+        COUNTRY_TYPE,
+        "geo.admin1",
+        "geo.admin2",
+        "geo.admin3",
+        "geo.admin4",
+        "geo.admin5",
+        "geo.city",
+    }
+)
+# The nodes of the geographic hierarchy, which come before other records with their name.
+# ``geo.subregion`` covers the UN M.49 sub-regions.
+HIERARCHY_TYPES = frozenset({"geo.continent", "geo.subregion"})
 
 
 def counts_country_links(container_type: str | None) -> bool:

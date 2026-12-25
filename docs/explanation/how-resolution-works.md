@@ -122,7 +122,7 @@ r.resolve("South Sudan", context=ResolutionContext(as_of=date(2020, 1, 1))).enti
 With no `as_of` the filter is a no-op — all candidates pass regardless of their existence window. Coverage is curated for known-clear cases: new states (South Sudan, Montenegro, Timor-Leste) and dissolved ones (Czechoslovakia, Yugoslavia, Netherlands Antilles).
 
 !!! note
-    `as_of` also exists directly on `within()`, `members_of()`, `related()`, and `is_member()`, where it filters the returned relationships by the same window logic.
+    `within()`, `related()`, `group()`, `groups()` and `group_of()` also take `as_of`, which selects the relationships and members valid on that date.
 
 ## Scoring
 

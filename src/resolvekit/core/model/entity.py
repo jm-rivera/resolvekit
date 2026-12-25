@@ -2,12 +2,64 @@
 
 from __future__ import annotations
 
+import contextlib
+import copy
+import functools
+import json
+import marshal
+from collections.abc import Callable, Iterable, Sequence
 from datetime import date
+from sys import intern
+from typing import TYPE_CHECKING, Any, Self, override
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic_core import PydanticSerializationError
+
+# The slots of a model, read and set without the checks of a frozen one.
+_SLOTS = BaseModel.__dict__
+_get_values = _SLOTS["__dict__"].__get__
+_set_values = _SLOTS["__dict__"].__set__
+_set_field_names = _SLOTS["__pydantic_fields_set__"].__set__
+_set_extra = _SLOTS["__pydantic_extra__"].__set__
+_set_private = _SLOTS["__pydantic_private__"].__set__
 
 
-class NameRecord(BaseModel):
+class _Record(BaseModel):
+    """A frozen model that the store can build from values it has checked."""
+
+    model_config = ConfigDict(frozen=True)
+
+    @classmethod
+    def _of(cls, values: dict[str, Any]) -> Self:
+        """Return a record of *values*, which must be valid and in field order.
+
+        All such records of a class hold one set of field names.
+        """
+        record = object.__new__(cls)
+        _set_values(record, values)
+        _set_field_names(record, _field_names(cls))
+        _set_extra(record, None)
+        _set_private(record, None)
+        return record
+
+    @property
+    @override
+    def model_fields_set(self) -> set[str]:
+        """The names of the fields that were set when the record was made."""
+        names = self.__pydantic_fields_set__
+        if names is _field_names(type(self)):
+            # The caller may change this set, so it must belong to this record.
+            names = names.copy()
+            _set_field_names(self, names)
+        return names
+
+
+@functools.cache
+def _field_names(cls: type[BaseModel]) -> set[str]:
+    return set(cls.model_fields)
+
+
+class NameRecord(_Record):
     """A name/alias for an entity.
 
     Attributes:
@@ -18,8 +70,6 @@ class NameRecord(BaseModel):
         script: ISO 15924 script code
         is_preferred: Whether this is a preferred name for display
     """
-
-    model_config = ConfigDict(frozen=True)
 
     value: str = Field(..., min_length=1)
     value_norm: str = Field(..., min_length=1)
@@ -33,7 +83,7 @@ class NameRecord(BaseModel):
     is_preferred: bool = Field(default=False)
 
 
-class CodeRecord(BaseModel):
+class CodeRecord(_Record):
     """A code identifier for an entity.
 
     Attributes:
@@ -42,14 +92,12 @@ class CodeRecord(BaseModel):
         value_norm: Normalized code value for matching
     """
 
-    model_config = ConfigDict(frozen=True)
-
     system: str = Field(..., min_length=1)
     value: str = Field(..., min_length=1)
     value_norm: str = Field(..., min_length=1)
 
 
-class RelationRecord(BaseModel):
+class RelationRecord(_Record):
     """A relation to another entity.
 
     Attributes:
@@ -65,15 +113,22 @@ class RelationRecord(BaseModel):
             and inactive from ``as_of >= "2020-02-01"``.
     """
 
-    model_config = ConfigDict(frozen=True)
-
     relation_type: str = Field(..., min_length=1)
     target_id: str = Field(..., min_length=1)
     valid_from: str | None = Field(default=None)
     valid_until: str | None = Field(default=None)
 
 
-class EntityRecord(BaseModel):
+type _Rows = Sequence[tuple[Any, ...]]
+
+_HEAD = ("entity_id", "entity_type", "canonical_name", "canonical_name_norm")
+# The fields that a stored record builds on first use.
+_PARTS = ("names", "codes", "relations", "valid_from", "valid_until", "attributes")
+_UNREAD = "_unread"
+_ATTRIBUTE_TYPES = {str, int, float, bool}
+
+
+class EntityRecord(_Record):
     """Domain-neutral entity record returned by stores.
 
     This is the core entity representation used throughout the system.
@@ -91,8 +146,6 @@ class EntityRecord(BaseModel):
         valid_until: End of validity period (None = still valid)
         attributes: Domain-specific lightweight attributes
     """
-
-    model_config = ConfigDict(frozen=True)
 
     entity_id: str = Field(..., min_length=1)
     entity_type: str = Field(..., min_length=1)
@@ -113,14 +166,154 @@ class EntityRecord(BaseModel):
         """Return a record whose mutable containers belong to the caller."""
         # The model and its child records are frozen, but their containers
         # are mutable. A caller may edit a returned list without owning the LRU.
-        return self.model_copy(
-            update={
-                "names": self.names.copy(),
-                "codes": self.codes.copy(),
-                "relations": self.relations.copy(),
-                "attributes": self.attributes.copy(),
+        values = _get_values(self).copy()
+        own = {
+            field: value.copy()
+            for field, value in values.items()
+            if isinstance(value, (list, dict))
+        }
+        if _UNREAD in values:
+            return EntityRecord._of(values | own)
+        return self.model_copy(update=own)
+
+    def _lent(self) -> EntityRecord:
+        """Return a record that copies its parts from this one on first use.
+
+        A part is built once, here, for all records lent. The caller must keep this
+        record to itself, because a change to it would show in those lent.
+        """
+        return EntityRecord._with_unread(
+            {
+                "entity_id": self.entity_id,
+                "entity_type": self.entity_type,
+                "canonical_name": self.canonical_name,
+                "canonical_name_norm": self.canonical_name_norm,
+                _UNREAD: self,
             }
         )
+
+    @classmethod
+    def _with_unread(cls, values: dict[str, Any]) -> Self:
+        """Return a record of the head fields and of the parts still to build."""
+        record = cls._of(values)
+        if not _pydantic_reads_parts():
+            record._read_all()
+        return record
+
+    @classmethod
+    def _from_rows(
+        cls,
+        entity: Sequence[Any],
+        *,
+        names: _Rows,
+        codes: _Rows,
+        relations: _Rows,
+        attributes: str | None,
+    ) -> EntityRecord:
+        """Return the record of one entity from its rows, with values in field order.
+
+        *entity* holds the scalar fields. Invalid rows raise here. The parts of a
+        valid record stay packed until they are used, which takes a fraction of the
+        memory and leaves the garbage collector one object to visit.
+
+        Raises:
+            ValidationError: A value is invalid.
+        """
+        loaded = _load_attributes(attributes)
+        entity_id, entity_type, name, name_norm, valid_from, valid_until = entity
+        if (
+            valid_from is valid_until is None
+            and type(entity_id) is type(entity_type) is str
+            and type(name) is type(name_norm) is str
+            and entity_id
+            and entity_type
+            and name
+            and name_norm
+            and _are_plain_rows(names, codes, relations)
+            and _are_plain_attributes(loaded, attributes)
+        ):
+            return cls._with_unread(
+                {
+                    "entity_id": entity_id,
+                    "entity_type": intern(entity_type),
+                    "canonical_name": name,
+                    "canonical_name_norm": name if name == name_norm else name_norm,
+                    _UNREAD: marshal.dumps(
+                        (names, codes, relations, attributes if loaded else None)
+                    ),
+                }
+            )
+        return cls.model_validate(
+            {
+                "entity_id": entity_id,
+                "entity_type": entity_type,
+                "canonical_name": name,
+                "canonical_name_norm": name_norm,
+                "names": _as_dicts(
+                    NameRecord, [(*row[:-1], bool(row[-1])) for row in names]
+                ),
+                "codes": _as_dicts(CodeRecord, codes),
+                "relations": _as_dicts(RelationRecord, relations),
+                "valid_from": valid_from,
+                "valid_until": valid_until,
+                "attributes": loaded,
+            }
+        )
+
+    def _read_parts(self, wanted: Iterable[str]) -> dict[str, Any]:
+        """Build the *wanted* parts, and return the dict that holds the values.
+
+        Threads that build a part at the same time all keep the first one stored.
+        """
+        values = _get_values(self)
+        unread = values.get(_UNREAD)
+        missing = [part for part in wanted if part not in values]
+        if unread is None or not missing:
+            return values
+        if isinstance(unread, EntityRecord):
+            lender = unread._read_parts(missing)
+            for part in missing:
+                value = lender[part]
+                if isinstance(value, (list, dict)):
+                    value = value.copy()
+                values.setdefault(part, value)
+            return values
+        names, codes, relations, attributes = marshal.loads(unread)
+        for part in missing:
+            value = None
+            if part == "names":
+                value = [_name(*row) for row in names]
+            elif part == "codes":
+                value = [_code(*row) for row in codes]
+            elif part == "relations":
+                value = [_relation(*row) for row in relations]
+            elif part == "attributes":
+                loaded = json.loads(attributes) if attributes else {}
+                value = {intern(key): item for key, item in loaded.items()}
+            values.setdefault(part, value)
+        return values
+
+    def _read_all(self) -> dict[str, Any]:
+        values = _get_values(self)
+        if _UNREAD not in values:
+            return values
+        self._read_parts(_PARTS)
+        whole = {field: values[field] for field in (*_HEAD, *_PARTS)}
+        _set_values(self, whole)
+        return whole
+
+    # Pydantic compares, copies, prints, pickles and serializes a record through its
+    # ``__dict__``, so reading that builds every part.
+    __dict__ = property(_read_all, _set_values)
+
+    if not TYPE_CHECKING:
+
+        def __getattr__(self, name: str) -> object:
+            if name in _PARTS:
+                values = self._read_parts((name,))
+                if name in values:
+                    return values[name]
+            return super().__getattr__(name)
 
     @property
     def codes_dict(self) -> dict[str, str]:
@@ -280,3 +473,155 @@ class EntityRecord(BaseModel):
         return scoped_table(
             prefix="rk-entity", rows_html=table_rows, css_class="rk-entity"
         )
+
+
+@functools.cache
+def _pydantic_reads_parts() -> bool:
+    """Return whether the installed pydantic builds the parts of a record it uses.
+
+    It does while it reads ``__dict__`` as an attribute, which it does not promise.
+    If a version stops doing so, records are built in full when they are read.
+    """
+    uses: tuple[Callable[[EntityRecord], object], ...] = (
+        lambda record: record.model_dump(warnings=False),
+        lambda record: record == whole,
+        EntityRecord.__getstate__,
+        copy.copy,
+        repr,
+    )
+    head = dict.fromkeys(_HEAD, "x")
+    whole = EntityRecord.model_validate(head)
+    for use in uses:
+        record = EntityRecord._of({**head, _UNREAD: marshal.dumps(((), (), (), None))})
+        with contextlib.suppress(PydanticSerializationError):
+            use(record)
+        if _UNREAD in _get_values(record):
+            return False
+    return True
+
+
+# Pydantic checks each label once. A bounded cache holds the few there are.
+@functools.lru_cache(maxsize=1024)
+def _are_name_labels(kind: object, lang: object, script: object) -> bool:
+    try:
+        name = NameRecord.model_validate(
+            {
+                "value": "x",
+                "value_norm": "x",
+                "kind": kind,
+                "lang": lang,
+                "script": script,
+            }
+        )
+    except ValidationError:
+        return False
+    return (name.kind, name.lang, name.script) == (kind, lang, script)
+
+
+def _are_plain_rows(names: _Rows, codes: _Rows, relations: _Rows) -> bool:
+    """Return whether pydantic would accept the rows and keep each value as it is."""
+    for value, value_norm, kind, lang, script, _ in names:
+        if not (
+            type(value) is type(value_norm) is str
+            and value
+            and value_norm
+            and _are_name_labels(kind, lang, script)
+        ):
+            return False
+    for system, value, value_norm in codes:
+        if not (
+            type(system) is type(value) is type(value_norm) is str
+            and system
+            and value
+            and value_norm
+        ):
+            return False
+    for relation_type, target_id, start, end in relations:
+        if not (
+            type(relation_type) is type(target_id) is str
+            and relation_type
+            and target_id
+            and (start is None or type(start) is str)
+            and (end is None or type(end) is str)
+        ):
+            return False
+    return True
+
+
+_read_json = json.JSONDecoder().raw_decode
+
+
+def _load_attributes(text: Any) -> Any:
+    if not text:
+        return {}
+    if type(text) is str:
+        # Skips the search for white space, half the work of json.loads().
+        with contextlib.suppress(json.JSONDecodeError):
+            loaded, end = _read_json(text)
+            if end == len(text):
+                return loaded
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        return {}
+
+
+def _are_plain_attributes(loaded: object, text: object) -> bool:
+    if not loaded and type(loaded) is dict:
+        return True
+    return (
+        type(loaded) is dict
+        and type(text) is str
+        and _ATTRIBUTE_TYPES.issuperset(map(type, loaded.values()))
+        # Versions of pydantic differ on half of a surrogate pair, which only an
+        # escape can hold.
+        and "\\ud" not in text
+        and "\\uD" not in text
+    )
+
+
+def _as_dicts(cls: type[_Record], rows: _Rows) -> list[dict[str, Any]]:
+    return [dict(zip(cls.model_fields, row, strict=True)) for row in rows]
+
+
+def _name(
+    value: str,
+    value_norm: str,
+    kind: str,
+    lang: str | None,
+    script: str | None,
+    is_preferred: object,
+) -> NameRecord:
+    return NameRecord._of(
+        {
+            "value": value,
+            "value_norm": value if value == value_norm else value_norm,
+            "kind": intern(kind),
+            "lang": lang and intern(lang),
+            "script": script and intern(script),
+            "is_preferred": bool(is_preferred),
+        }
+    )
+
+
+def _code(system: str, value: str, value_norm: str) -> CodeRecord:
+    return CodeRecord._of(
+        {
+            "system": intern(system),
+            "value": value,
+            "value_norm": value if value == value_norm else value_norm,
+        }
+    )
+
+
+def _relation(
+    relation_type: str, target_id: str, start: str | None, end: str | None
+) -> RelationRecord:
+    return RelationRecord._of(
+        {
+            "relation_type": intern(relation_type),
+            "target_id": intern(target_id),
+            "valid_from": start,
+            "valid_until": end,
+        }
+    )

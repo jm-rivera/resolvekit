@@ -1,0 +1,21 @@
+id: AES
+publisher: AES
+name: Member states
+edition: July 2024
+published: 2024-07-06
+read: 2026-12-24
+url: https://www.wikidata.org/wiki/Q122624387
+via: Wikidata
+licence: CC0 1.0
+reuse: open
+history_from: 2024-07-06
+check_after: 2027-12-24
+note: The list answers from the treaty that made the alliance a confederation.
+groups:
+- id: groups/AES
+  name: Alliance of Sahel States
+  names: [AES, Confederation of Sahel States, Alliance des États du Sahel]
+  members:
+  - {iso3: BFA}
+  - {iso3: MLI}
+  - {iso3: NER}

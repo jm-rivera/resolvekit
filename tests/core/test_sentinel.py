@@ -182,7 +182,6 @@ class TestResolverSentinelIntegration:
         backend.available_packs = frozenset()
         backend.available_entity_types = frozenset()
         backend.available_code_systems = frozenset()
-        backend.available_group_types = frozenset()
         return Resolver(runner=backend)
 
     @pytest.mark.parametrize(
@@ -245,7 +244,6 @@ class TestResolverSentinelIntegration:
         backend.available_packs = frozenset()
         backend.available_entity_types = frozenset()
         backend.available_code_systems = frozenset()
-        backend.available_group_types = frozenset()
 
         resolver = Resolver(runner=backend, sentinel_blocklist=None)
         result = resolver.resolve("unknown")
@@ -268,7 +266,6 @@ class TestResolverSentinelIntegration:
         backend.available_packs = frozenset()
         backend.available_entity_types = frozenset()
         backend.available_code_systems = frozenset()
-        backend.available_group_types = frozenset()
 
         bl = SentinelBlocklist(extra={"my_custom_junk"})
         resolver = Resolver(runner=backend, sentinel_blocklist=bl)

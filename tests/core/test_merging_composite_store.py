@@ -1,5 +1,7 @@
 """Tests for MergingCompositeStore."""
 
+import sqlite3
+from contextlib import closing
 from datetime import date
 from pathlib import Path
 
@@ -11,6 +13,7 @@ from resolvekit.core.model.entity import (
     EntityRecord,
     NameRecord,
 )
+from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
 from resolvekit.core.store import EntityStore, SQLiteEntityStore
 from resolvekit.core.store.merging import (
     MergingCompositeStore,
@@ -534,8 +537,45 @@ def test_overlay_relation_precedence_and_visible_endpoints(tmp_path: Path) -> No
         assert store.get_relations("blocked") == []
         assert store.get_reverse_relations("missing", "member_of") == ["member"]
         assert store.relation_types() == frozenset({"member_of"})
+
+        def user_links() -> list[tuple[str, str, str | None]]:
+            return [
+                (entity_id, link.target_id, link.valid_until)
+                for entity_id, link in store.user_relations("member_of")
+            ]
+
+        overlaid = ("member", "group", "2025-01-01")
+        assert user_links() == [overlaid, ("member", "missing", None)]
+        base.mark_shipped()
+        assert user_links() == [overlaid]
+        assert store.user_relations("part_of") == []
     finally:
         store.close()
+
+    # A snapshot cannot change. Another store sees a type that is added later.
+    snapshot = SQLiteEntityStore(base_path, snapshot=SQLiteSnapshot.capture(base_path))
+    try:
+        assert snapshot.user_relations("part_of") == []
+        assert [link.target_id for _, link in snapshot.user_relations("member_of")] == [
+            "group",
+            "missing",
+        ]
+    finally:
+        snapshot.close()
+
+    writable = SQLiteEntityStore(base_path)
+    try:
+        assert writable.user_relations("part_of") == []
+        with closing(sqlite3.connect(base_path)) as db, db:
+            db.execute(
+                "INSERT INTO relations (entity_id, relation_type, target_id)"
+                " VALUES ('member', 'part_of', 'group')"
+            )
+        assert [link.target_id for _, link in writable.user_relations("part_of")] == [
+            "group"
+        ]
+    finally:
+        writable.close()
 
 
 @pytest.mark.parametrize(

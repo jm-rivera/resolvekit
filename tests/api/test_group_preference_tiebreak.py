@@ -1,20 +1,15 @@
-"""Tests for group preference and the outcomes exposed by membership.
+"""Tests for the rule that prefers a group in a tie.
 
 Tests use a stub ResolverBackend whose _packs dict carries real GeoPack() and
-OrgPack() instances (for pack metadata lookups) and a tiny custom-pack stub
-(for the cross-pack and known_groups tests). All ResolutionResult objects are
-constructed synthetically — no datapack files are required.
+OrgPack() instances, for pack metadata lookups. All ResolutionResult objects are
+constructed synthetically, so no datapack files are required.
 """
 
 import pytest
 
 from resolvekit.core.api.entities.groups import GroupAPI
 from resolvekit.core.api.resolver import Resolver
-from resolvekit.core.errors import (
-    AmbiguousResolutionError,
-    GroupNotFoundError,
-    ResolutionError,
-)
+from resolvekit.core.errors import ResolutionError
 from resolvekit.core.model.entity import EntityRecord
 from resolvekit.core.model.result import (
     CandidateSummary,
@@ -31,58 +26,23 @@ from resolvekit.packs.org.pack import OrgPack
 # ---------------------------------------------------------------------------
 
 
-def _make_entity(entity_id: str, entity_type: str, canonical_name: str) -> EntityRecord:
-    return EntityRecord(
-        entity_id=entity_id,
-        entity_type=entity_type,
-        canonical_name=canonical_name,
-        canonical_name_norm=canonical_name.casefold(),
-    )
-
-
-class _StubStore:
-    """Minimal store stub that supports list_entities_by_type."""
-
-    def __init__(self, entities_by_type: dict[str, list[EntityRecord]]) -> None:
-        self._by_type = entities_by_type
-
-    def list_entities_by_type(self, entity_type: str) -> list[EntityRecord]:
-        return self._by_type.get(entity_type, [])
-
-
-class _CustomPack:
-    """Stub pack declaring a custom group type for extension tests."""
-
-    pack_id = "custom"
-    GROUP_ENTITY_TYPES: frozenset[str] = frozenset({"geo.alliance"})
-
-    @property
-    def group_entity_types(self) -> frozenset[str]:
-        return self.GROUP_ENTITY_TYPES
-
-
 class _StubBackend:
     """Minimal ResolverBackend stub for unit tests.
 
-    Packs expose GeoPack / OrgPack / _CustomPack instances so that
+    Packs expose GeoPack / OrgPack instances so that
     apply_group_preference_tiebreak can look up pack metadata via the
-    new ResolverBackend methods (get_pack_group_types, available_group_types, etc.).
+    ResolverBackend methods (such as get_pack_group_types).
 
-    _resolve_result, when set, is returned by resolve() — used only for
-    membership tests.
-
-    _stores, when set, is used by known_groups() tests.
+    _resolve_result, when set, is returned by resolve().
     """
 
     def __init__(
         self,
         packs: dict[str, object] | None = None,
         resolve_result: ResolutionResult | None = None,
-        stores: dict[str, _StubStore] | None = None,
     ) -> None:
         self._packs = packs or {"geo": GeoPack(), "org": OrgPack()}
         self._resolve_result = resolve_result
-        self._stores = stores or {}
         self.available_packs: frozenset[str] = frozenset(self._packs)
 
     # ------------------------------------------------------------------
@@ -138,13 +98,6 @@ class _StubBackend:
     def available_code_systems(self) -> frozenset[str]:
         return frozenset()
 
-    @property
-    def available_group_types(self) -> frozenset[str]:
-        types: set[str] = set()
-        for pack in self._packs.values():
-            types.update(getattr(pack, "group_entity_types", frozenset()))
-        return frozenset(types)
-
     def get_pack_group_types(self, *, pack_id: str) -> frozenset[str]:
         pack = self._packs.get(pack_id)
         return getattr(pack, "group_entity_types", frozenset()) if pack else frozenset()
@@ -156,8 +109,6 @@ class _StubBackend:
         relation_type: str,
         as_of: "object | None" = None,
     ) -> list[str]:
-        if entity_id == "groups/G7" and relation_type == "member_of":
-            return ["country/CAN"]
         return []
 
     def get_relations_as_of(
@@ -170,13 +121,7 @@ class _StubBackend:
         return frozenset()
 
     def list_entities_by_type(self, *, entity_type: str) -> list[EntityRecord]:
-        result: list[EntityRecord] = []
-        for store in self._stores.values():
-            result.extend(store.list_entities_by_type(entity_type))
-        return result
-
-    def is_snapshot_entity(self, *, entity_id: str) -> bool:
-        return False
+        return []
 
     def lookup_pack_id(self) -> "str | None":
         return None
@@ -414,76 +359,15 @@ def test_rule_consults_pack_metadata_per_candidate() -> None:
     )
 
 
-# ---------------------------------------------------------------------------
-# membership tests
-# ---------------------------------------------------------------------------
-
-
-def test_members_of_reads_edges_from_resolved_group() -> None:
-    """Membership uses the resolved group ID for the reverse edge lookup."""
-    backend = _StubBackend(resolve_result=_resolved("groups/G7"))
-    resolver = Resolver(runner=backend)  # type: ignore[arg-type]
-    assert resolver.members_of("G7") == ["country/CAN"]
-
-
-def test_members_of_raises_ambiguous_on_two_groups() -> None:
-    """Two group candidates both in top 2 → rule does not fire → adapter raises AmbiguousResolutionError."""
-    group1 = _group_cand("groups/G7", confidence=0.92, entity_type="geo.organization")
-    group2 = _group_cand(
-        "groups/G20", confidence=0.91, entity_type="geo.continental_union"
-    )
-    backend = _StubBackend(resolve_result=_ambiguous([group1, group2]))
-    resolver = Resolver(runner=backend)  # type: ignore[arg-type]
-
-    with pytest.raises(AmbiguousResolutionError) as exc_info:
-        resolver.members_of("G")
-
-    assert len(exc_info.value.candidates) == 2
-
-
-def test_members_of_raises_for_rank_three_group() -> None:
-    """Group at rank 3 → rule does not fire → adapter raises AmbiguousResolutionError."""
-    other1 = _non_group_cand("region/A", confidence=0.93)
-    other2 = _non_group_cand("region/B", confidence=0.90)
-    group = _group_cand(confidence=0.85)
-    backend = _StubBackend(resolve_result=_ambiguous([other1, other2, group]))
-    resolver = Resolver(runner=backend)  # type: ignore[arg-type]
-
-    with pytest.raises(AmbiguousResolutionError):
-        resolver.members_of("somequery")
-
-
-def test_members_of_raises_group_not_found_on_no_match() -> None:
-    """NO_MATCH result → adapter raises GroupNotFoundError."""
-    backend = _StubBackend(resolve_result=_no_match())
-    resolver = Resolver(runner=backend)  # type: ignore[arg-type]
-
-    with pytest.raises(GroupNotFoundError):
-        resolver.members_of("UnknownGroup")
-
-
-@pytest.mark.parametrize("method", ["members_of", "entity"])
-def test_a_failed_lookup_raises_resolution_error(method: str) -> None:
-    """ERROR result → adapter raises ResolutionError (NOT GroupNotFoundError).
-
-    Ensures store outages surface as ResolutionError and are not silently swallowed
-    by callers catching GroupNotFoundError for "skip unknowns" logic.
-    """
+def test_a_failed_lookup_raises_resolution_error() -> None:
+    """A store failure in ``entity()`` is no missing entity."""
     backend = _StubBackend(resolve_result=_error())
     resolver = Resolver(runner=backend)  # type: ignore[arg-type]
 
     with pytest.raises(ResolutionError) as exc_info:
-        getattr(resolver, method)("StoreFailing")
+        resolver.entity("StoreFailing")
 
-    # Must be ResolutionError but NOT GroupNotFoundError (GroupNotFoundError subclasses
-    # ResolutionError with NO_MATCH status; ERROR status is distinct).
-    assert not isinstance(exc_info.value, GroupNotFoundError)
     assert exc_info.value.status == ResolutionStatus.ERROR
-
-
-# ---------------------------------------------------------------------------
-# known_groups — pack-declared types
-# ---------------------------------------------------------------------------
 
 
 def test_rule_no_op_when_single_candidate() -> None:
@@ -496,35 +380,3 @@ def test_rule_no_op_when_single_candidate() -> None:
 
     assert out.is_ambiguous
     assert out.reasons == result.reasons  # original reasons preserved verbatim
-
-
-def test_known_groups_includes_pack_declared_types() -> None:
-    """known_groups() enumerates entity types from pack metadata, including custom packs.
-
-    Build a resolver whose _packs includes a custom pack declaring "geo.alliance".
-    The _stores dict maps "custom" to a stub store that returns a synthetic alliance
-    entity. known_groups() must include that entity's canonical name alongside geo's.
-    """
-    alliance_entity = _make_entity(
-        entity_id="alliance/TEST_ALLIANCE",
-        entity_type="geo.alliance",
-        canonical_name="Test Alliance",
-    )
-    stub_store = _StubStore({"geo.alliance": [alliance_entity]})
-
-    packs: dict[str, object] = {
-        "geo": GeoPack(),
-        "org": OrgPack(),
-        "custom": _CustomPack(),
-    }
-    backend = _StubBackend(packs=packs, stores={"custom": stub_store})
-    resolver = Resolver(runner=backend)  # type: ignore[arg-type]
-
-    all_types = backend.available_group_types
-    assert "geo.alliance" in all_types
-    assert "geo.organization" in all_types
-    assert "geo.continental_union" in all_types
-
-    # known_groups() should list "Test Alliance" from the custom store.
-    groups = resolver.known_groups()
-    assert "Test Alliance" in groups

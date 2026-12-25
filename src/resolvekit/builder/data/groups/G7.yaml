@@ -1,0 +1,26 @@
+id: G7
+publisher: G7
+name: Members
+edition: June 1976
+published: 1976-06-27
+read: 2026-12-25
+url: https://www.wikidata.org/wiki/Q1764511
+via: Wikidata
+licence: CC0 1.0
+reuse: open
+history_from: 1975-11-15
+check_after: 2027-12-25
+note: 'Countries count from the first summit they attended: Rambouillet on 15 November 1975, and San Juan on 27 June 1976 for Canada. The European Union takes part and is not counted among the seven. Compared with https://www.g7germany.de/g7-en/g7-summit/g7-members.'
+groups:
+- id: groups/G7
+  name: Group of Seven
+  names: [G7 countries]
+  entities: [GroupOf7, undata-geo/G00500380]
+  members:
+  - {iso3: CAN, from: 1976-06-27}
+  - {iso3: DEU, from: 1975-11-15}
+  - {iso3: FRA, from: 1975-11-15}
+  - {iso3: GBR, from: 1975-11-15}
+  - {iso3: ITA, from: 1975-11-15}
+  - {iso3: JPN, from: 1975-11-15}
+  - {iso3: USA, from: 1975-11-15}

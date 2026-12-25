@@ -1,0 +1,27 @@
+id: CPLP
+publisher: CPLP
+name: Member states
+edition: July 2014
+published: 2014-07-23
+read: 2026-12-24
+url: https://www.wikidata.org/wiki/Q182500
+via: Wikidata
+licence: CC0 1.0
+reuse: open
+history_from: 1996-07-17
+check_after: 2027-12-24
+note: Associate observers are not listed. Current members compared with https://www.cplp.org/. Days compared with worldstatesmen.org.
+groups:
+- id: groups/CPLP
+  name: Community of Portuguese Language Countries
+  names: [CPLP, Comunidade dos Países de Língua Portuguesa]
+  members:
+  - {iso3: AGO}
+  - {iso3: BRA}
+  - {iso3: CPV}
+  - {iso3: GNB}
+  - {iso3: GNQ, from: 2014-07-23}
+  - {iso3: MOZ}
+  - {iso3: PRT}
+  - {iso3: STP}
+  - {iso3: TLS, from: 2002-08-01}

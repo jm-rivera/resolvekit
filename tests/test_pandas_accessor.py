@@ -237,3 +237,15 @@ def test_resolver_preference_yields_to_the_call(rule, expected):
         accessor = pd.Series(["Twin"]).resolvekit
         assert accessor.resolve(to="ref", **rule).tolist() == [expected]
         assert accessor.bulk(to="ref", **rule).tolist() == [expected]
+
+
+def test_the_terms_warning_points_at_the_callers_line():
+    import resolvekit as rk
+    import resolvekit.pandas
+
+    scope = rk.ResolutionContext(parent_ids=["groups/IMF.Region.SSA"])
+    column = pd.Series(["Kenya", "Ghana"])
+    for ask in (column.resolvekit.resolve, column.resolvekit.bulk):
+        with pytest.warns(rk.GroupTermsWarning) as caught:
+            ask(to="iso3", context=scope)
+        assert [warning.filename for warning in caught] == [__file__]

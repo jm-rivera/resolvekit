@@ -1,0 +1,249 @@
+id: IHME.Region
+publisher: IHME
+name: GBD regions
+edition: GBD 2023
+read: 2026-12-24
+url: https://raw.githubusercontent.com/owid/etl/master/etl/steps/data/garden/regions/2023-01-01/regions.yml
+via: Our World in Data
+licence: IHME terms, no commercial use without permission
+reuse: restricted
+history_from: 2026-12-24
+check_after: 2027-12-24
+partition: true
+note: Of the Global Burden of Disease study. The super-regions North Africa and Middle East and South Asia have no regions within them.
+groups:
+- id: groups/IHME.Region.CAS
+  name: Central Asia
+  members:
+  - {iso3: ARM}
+  - {iso3: AZE}
+  - {iso3: GEO}
+  - {iso3: KAZ}
+  - {iso3: KGZ}
+  - {iso3: MNG}
+  - {iso3: TJK}
+  - {iso3: TKM}
+  - {iso3: UZB}
+- id: groups/IHME.Region.CEU
+  name: Central Europe
+  members:
+  - {iso3: ALB}
+  - {iso3: BGR}
+  - {iso3: BIH}
+  - {iso3: CZE}
+  - {iso3: HRV}
+  - {iso3: HUN}
+  - {iso3: MKD}
+  - {iso3: MNE}
+  - {iso3: POL}
+  - {iso3: ROU}
+  - {iso3: SRB}
+  - {iso3: SVK}
+  - {iso3: SVN}
+- id: groups/IHME.Region.EEU
+  name: Eastern Europe
+  members:
+  - {iso3: BLR}
+  - {iso3: EST}
+  - {iso3: LTU}
+  - {iso3: LVA}
+  - {iso3: MDA}
+  - {iso3: RUS}
+  - {iso3: UKR}
+- id: groups/IHME.Region.ANZ
+  name: Australasia
+  members:
+  - {iso3: AUS}
+  - {iso3: NZL}
+- id: groups/IHME.Region.HIAP
+  name: High-income Asia Pacific
+  members:
+  - {iso3: BRN}
+  - {iso3: JPN}
+  - {iso3: KOR}
+  - {iso3: SGP}
+- id: groups/IHME.Region.HINA
+  name: High-income North America
+  members:
+  - {iso3: CAN}
+  - {iso3: GRL}
+  - {iso3: USA}
+- id: groups/IHME.Region.SLA
+  name: Southern Latin America
+  members:
+  - {iso3: ARG}
+  - {iso3: CHL}
+  - {iso3: URY}
+- id: groups/IHME.Region.WEU
+  name: Western Europe
+  members:
+  - {iso3: AND}
+  - {iso3: AUT}
+  - {iso3: BEL}
+  - {iso3: CHE}
+  - {iso3: CYP}
+  - {iso3: DEU}
+  - {iso3: DNK}
+  - {iso3: ESP}
+  - {iso3: FIN}
+  - {iso3: FRA}
+  - {iso3: GBR}
+  - {iso3: GRC}
+  - {iso3: IRL}
+  - {iso3: ISL}
+  - {iso3: ISR}
+  - {iso3: ITA}
+  - {iso3: LUX}
+  - {iso3: MCO}
+  - {iso3: MLT}
+  - {iso3: NLD}
+  - {iso3: NOR}
+  - {iso3: PRT}
+  - {iso3: SMR}
+  - {iso3: SWE}
+- id: groups/IHME.Region.ALA
+  name: Andean Latin America
+  members:
+  - {iso3: BOL}
+  - {iso3: ECU}
+  - {iso3: PER}
+- id: groups/IHME.Region.CAR
+  name: Caribbean
+  members:
+  - {iso3: ATG}
+  - {iso3: BHS}
+  - {iso3: BLZ}
+  - {iso3: BMU}
+  - {iso3: BRB}
+  - {iso3: CUB}
+  - {iso3: DMA}
+  - {iso3: DOM}
+  - {iso3: GRD}
+  - {iso3: GUY}
+  - {iso3: HTI}
+  - {iso3: JAM}
+  - {iso3: KNA}
+  - {iso3: LCA}
+  - {iso3: PRI}
+  - {iso3: SUR}
+  - {iso3: TTO}
+  - {iso3: VCT}
+  - {iso3: VIR}
+- id: groups/IHME.Region.CLA
+  name: Central Latin America
+  members:
+  - {iso3: COL}
+  - {iso3: CRI}
+  - {iso3: GTM}
+  - {iso3: HND}
+  - {iso3: MEX}
+  - {iso3: NIC}
+  - {iso3: PAN}
+  - {iso3: SLV}
+  - {iso3: VEN}
+- id: groups/IHME.Region.TLA
+  name: Tropical Latin America
+  members:
+  - {iso3: BRA}
+  - {iso3: PRY}
+- id: groups/IHME.Region.EAS
+  name: East Asia
+  members:
+  - {iso3: CHN}
+  - {iso3: PRK}
+  - {iso3: TWN}
+- id: groups/IHME.Region.OCE
+  name: Oceania
+  members:
+  - {iso3: ASM}
+  - {iso3: COK}
+  - {iso3: FJI}
+  - {iso3: FSM}
+  - {iso3: GUM}
+  - {iso3: KIR}
+  - {iso3: MHL}
+  - {iso3: MNP}
+  - {iso3: NIU}
+  - {iso3: NRU}
+  - {iso3: PLW}
+  - {iso3: PNG}
+  - {iso3: SLB}
+  - {iso3: TKL}
+  - {iso3: TON}
+  - {iso3: TUV}
+  - {iso3: VUT}
+  - {iso3: WSM}
+- id: groups/IHME.Region.SEA
+  name: Southeast Asia
+  members:
+  - {iso3: IDN}
+  - {iso3: KHM}
+  - {iso3: LAO}
+  - {iso3: LKA}
+  - {iso3: MDV}
+  - {iso3: MMR}
+  - {iso3: MUS}
+  - {iso3: MYS}
+  - {iso3: PHL}
+  - {iso3: SYC}
+  - {iso3: THA}
+  - {iso3: TLS}
+  - {iso3: VNM}
+- id: groups/IHME.Region.CSSA
+  name: Central Sub-Saharan Africa
+  members:
+  - {iso3: AGO}
+  - {iso3: CAF}
+  - {iso3: COD}
+  - {iso3: COG}
+  - {iso3: GAB}
+  - {iso3: GNQ}
+- id: groups/IHME.Region.ESSA
+  name: Eastern Sub-Saharan Africa
+  members:
+  - {iso3: BDI}
+  - {iso3: COM}
+  - {iso3: DJI}
+  - {iso3: ERI}
+  - {iso3: ETH}
+  - {iso3: KEN}
+  - {iso3: MDG}
+  - {iso3: MOZ}
+  - {iso3: MWI}
+  - {iso3: RWA}
+  - {iso3: SOM}
+  - {iso3: SSD}
+  - {iso3: TZA}
+  - {iso3: UGA}
+  - {iso3: ZMB}
+- id: groups/IHME.Region.SSSA
+  name: Southern Sub-Saharan Africa
+  members:
+  - {iso3: BWA}
+  - {iso3: LSO}
+  - {iso3: NAM}
+  - {iso3: SWZ}
+  - {iso3: ZAF}
+  - {iso3: ZWE}
+- id: groups/IHME.Region.WSSA
+  name: Western Sub-Saharan Africa
+  members:
+  - {iso3: BEN}
+  - {iso3: BFA}
+  - {iso3: CIV}
+  - {iso3: CMR}
+  - {iso3: CPV}
+  - {iso3: GHA}
+  - {iso3: GIN}
+  - {iso3: GMB}
+  - {iso3: GNB}
+  - {iso3: LBR}
+  - {iso3: MLI}
+  - {iso3: MRT}
+  - {iso3: NER}
+  - {iso3: NGA}
+  - {iso3: SEN}
+  - {iso3: SLE}
+  - {iso3: STP}
+  - {iso3: TCD}
+  - {iso3: TGO}

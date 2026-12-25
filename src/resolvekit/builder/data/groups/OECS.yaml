@@ -1,0 +1,26 @@
+id: OECS
+publisher: OECS
+name: Protocol members
+edition: June 1981
+published: 1981-06-18
+read: 2026-12-25
+url: https://www.gutenberg.org/ebooks/35830
+via: CIA World Factbook 2010
+licence: US government work, public domain
+reuse: open
+history_from: 1981-06-18
+check_after: 2027-12-25
+note: 'The seven protocol members are those that article 2 of the Treaty of Basseterre of 18 June 1981 names (United Nations Treaty Series, volume 1338, number 22435). The Factbook also counts two associate members, Anguilla and the British Virgin Islands, which are not listed here. Neither are the associate members that joined later: Guadeloupe, Martinique and Saint Martin.'
+groups:
+- id: groups/OECS
+  name: Organisation of Eastern Caribbean States
+  names: [OECS]
+  entities: [undata-geo/G00500450]
+  members:
+  - {iso3: ATG}
+  - {iso3: DMA}
+  - {iso3: GRD}
+  - {iso3: KNA}
+  - {iso3: LCA}
+  - {iso3: MSR}
+  - {iso3: VCT}

@@ -92,10 +92,6 @@ class _FakeBackend:
     def available_code_systems(self) -> frozenset[str]:
         return frozenset()
 
-    @property
-    def available_group_types(self) -> frozenset[str]:
-        return frozenset()
-
     def get_reverse_relations(
         self, *, entity_id: str, relation_type: str, as_of: Any = None
     ) -> list[str]:
@@ -111,9 +107,6 @@ class _FakeBackend:
 
     def get_pack_group_types(self, *, pack_id: str) -> frozenset[str]:
         return frozenset()
-
-    def is_snapshot_entity(self, *, entity_id: str) -> bool:
-        return False
 
     def lookup_pack_id(self) -> str | None:
         return None

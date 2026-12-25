@@ -7,6 +7,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from resolvekit.core.api.query.context import check_day_unit
 from resolvekit.core.model import EntityRecord, ResolutionResult, ResolutionStatus
 from resolvekit.core.model.bulk_result import BulkResult
 
@@ -62,7 +63,7 @@ def _detect_input_kind(values: Any) -> tuple[_InputKind, Any]:
     # Generators and other iterables: refuse with a hint.
     if hasattr(values, "__iter__") and not hasattr(values, "__len__"):
         err = TypeError(
-            f"bulk() does not accept generators or arbitrary iterables "
+            f"generators and arbitrary iterables are not accepted "
             f"(got {type(values).__name__!r}); "
             f"materialize first: list(values)"
         )
@@ -91,7 +92,7 @@ def _detect_input_kind(values: Any) -> tuple[_InputKind, Any]:
             pass
 
     _base_msg = (
-        f"bulk() values must be a list, tuple, dict, numpy ndarray, "
+        f"values must be a list, tuple, dict, numpy ndarray, "
         f"pd.Series, or pl.Series; got {type(values).__name__!r}"
     )
     raise TypeError(_base_msg + (f"; {_df_hint}" if _df_hint else ""))
@@ -138,7 +139,8 @@ def _is_per_row_value(v: Any) -> bool:
 def _to_plain_list(v: Any) -> list[Any]:
     """Materialize a per-row context value (list, Series, or ndarray) to a list.
 
-    NumPy datetimes become ``date`` or ``datetime`` objects. Arrays may have
+    NumPy datetimes become ``date`` or ``datetime`` objects. A year, a month or a week
+    raises ``ValueError``. Arrays may have
     several dimensions, so that each row can hold a list-valued hint.
     """
     if isinstance(v, list):
@@ -188,9 +190,14 @@ def _convert_numpy_datetimes(values: list[Any]) -> list[Any]:
 
 
 def _numpy_datetimes_to_python(value: Any) -> Any:
-    """Convert a ``datetime64`` scalar or array with ``tolist()``."""
+    """Convert a ``datetime64`` scalar or array with ``tolist()``.
+
+    Raises:
+        ValueError: If a value is a year, a month or a week.
+    """
     import numpy as np
 
+    check_day_unit(value)
     # Units finer than microseconds would otherwise come back as integers.
     if np.datetime_data(value.dtype)[0] in {"ns", "ps", "fs", "as"}:
         value = value.astype("datetime64[us]")
@@ -403,20 +410,33 @@ def _polars_needs_object(values: Iterable[object]) -> bool:
     return False
 
 
-def _build_native(values: list[Any], batch: _BulkInput) -> Any:
-    """Assemble per-row values into the input container type."""
+def _build_native(
+    values: list[Any], batch: _BulkInput, *, item: type[bool] | type[str] | None = None
+) -> Any:
+    """Assemble per-row values into the input container type.
+
+    Args:
+        values: One value for each row.
+        batch: The input.
+        item: Type of every value, for a column with that dtype. A text column can
+            also hold None, so pandas and NumPy keep it as objects. None makes a
+            column of objects.
+    """
     if batch.kind == "pandas":
         import pandas as pd
 
-        return pd.Series(values, index=batch.index, name=batch.name, dtype=object)
+        dtype = bool if item is bool else object
+        return pd.Series(values, index=batch.index, name=batch.name, dtype=dtype)
     if batch.kind == "polars":
         import polars as pl
 
-        return pl.Series(name=batch.name or "", values=values, dtype=pl.Object)
+        typed = pl.Boolean if item is bool else pl.String
+        dtype = pl.Object if item is None else typed
+        return pl.Series(name=batch.name or "", values=values, dtype=dtype)
     if batch.kind == "numpy":
         import numpy as np
 
-        result = np.empty(len(values), dtype=object)
+        result = np.empty(len(values), dtype=bool if item is bool else object)
         result[:] = values
         return result
     if batch.kind == "tuple":

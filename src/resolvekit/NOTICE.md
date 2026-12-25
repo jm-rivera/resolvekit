@@ -166,3 +166,100 @@ the [FEC reporting code table](https://www.fec.gov/campaign-finance-data/party-c
 and [OECD development finance code lists](https://development-finance-codelists.oecd.org/CodesList.aspx).
 ResolveKit matched issuer and organization names, preserved historical
 spellings and added selected identifiers in their publisher namespaces.
+
+## Country groups
+
+The lists of country groups in `_data/groups/groups.json` name countries and the groups they belong to, with dates. They hold no statistics and no text from the publishers. The [country group lists](https://github.com/jm-rivera/resolvekit/blob/main/docs/reference/country-groups.md) page gives the source, edition, licence and reuse terms of every list.
+
+`reuse` reports the terms of the source that was read:
+
+- `open`: any use, including commercial use, with credit at most.
+- `restricted`: the source asks for permission for some use.
+- `unstated`: the source gives no terms of reuse.
+
+`resolvekit.groups(reuse="open")` returns the groups of the open lists.
+
+These terms are those of the source. Which countries belong to an organization, or to a region that a publisher defines, is a publicly known fact, and terms on a web page or a file may not reach it. This differs by country and by list. A list of the members of an organization records only facts, and a publisher makes choices when it draws regions of its own. resolvekit reports the terms and does not judge whether they apply to your use. It has no permission from the publishers of the restricted lists beyond their published terms.
+
+resolvekit changes what it reads: it matches members to its own entity IDs, adds other names of the groups, and compiles the lists into one file. Some lists carry corrections and dates from other sources, including Wikipedia, worldstatesmen.org and official records. The `note` of the list in [the source files](https://github.com/jm-rivera/resolvekit/tree/main/src/resolvekit/builder/data/groups) names them. The publishers have not endorsed resolvekit, and errors in the lists as shipped are resolvekit's responsibility.
+
+### Open: CC BY 4.0
+
+[Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/).
+
+- European Union: member states, euro area and Schengen Area.
+- New Zealand Ministry of Foreign Affairs and Trade: parties to the CPTPP, and signatories of RCEP.
+- OECD: all OECD lists.
+- World Bank: all World Bank lists.
+- Ember, FAO, ILO, Maddison Project and UCDP: regions, read from the file of Our World in Data. The terms are those of [Ember](https://ember-energy.org/creative-commons/), the [FAO databases](https://www.fao.org/contact-us/terms/db-terms-of-use/en/), the [ILO](https://www.ilo.org/rights-and-permissions), the [Maddison Project Database](https://www.rug.nl/ggdc/historicaldevelopment/maddison/releases/maddison-project-database-2023) and [UCDP](https://ucdp.uu.se/downloads/).
+
+### Open: CC BY 3.0 IGO
+
+[Creative Commons Attribution 3.0 IGO](https://creativecommons.org/licenses/by/3.0/igo/).
+
+- United Nations, read from the classification of [UNCTAD](https://unctadstat.unctad.org/EN/Classifications.html): M.49, SDG regions, least developed countries, and landlocked developing countries.
+- United Nations Department of Economic and Social Affairs, read from [World Population Prospects 2024](https://population.un.org/wpp/): development regions, regional commissions, the regions of UNICEF, the parts of Oceania in M.49, and the members of IGAD, OIC and WAEMU.
+- UNCTAD: development status, and the members of the G77.
+- UNDP: human development groups and developing regions.
+
+### Open: CC0 1.0
+
+[Creative Commons CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/). These lists are read from [Wikidata](https://www.wikidata.org/).
+
+AES, African Union, AMU, Andean Community, APEC, Arab League, ASEAN, BRIC, BRICS, CARICOM, CEMAC, CIS, COMESA, Commonwealth, Council of Europe, CPLP, EAC, EAEU, ECCAS, ECOWAS, the past and present compositions of the European Union, G7, G8, G20, MERCOSUR, NATO, OPEC, OSCE, SACU, SADC, SCO, and the Member States of the United Nations.
+
+### Open: works of the United States Government
+
+Works of the United States Government have no copyright protection in the United States ([17 U.S.C. 105](https://www.law.cornell.edu/uscode/text/17/105)).
+
+- OECS: members, from the CIA World Factbook 2010.
+- Pacific Islands Forum: members, from a report of the Congressional Research Service.
+- WTO: members, from the 2024 Annual Report of the United States Trade Representative.
+
+### Open: other terms
+
+- EEAS: members of the GCC and of SAARC, under the [legal notice](https://www.eeas.europa.eu/eeas/legal-notice_en) of the European External Action Service, which authorizes reuse if the source is acknowledged.
+- EFTA: members of EFTA and contracting parties to the EEA Agreement, under the [copyright notice](https://www.efta.int/legal-notice) of the European Free Trade Association, which asks for acknowledgement.
+- Our World in Data: continents, under the MIT licence below.
+- Pew Research Center: regions, under the [Pew terms](https://www.pewresearch.org/about/terms-and-conditions/), which allow reuse with credit, and do not allow a report to be republished in whole or in principal part.
+
+### Restricted: the source asks for permission for some use
+
+- IMF: all IMF lists, from the statistical appendix of the World Economic Outlook, October 2026. The [IMF terms](https://www.imf.org/en/about/copyright-and-terms) allow reuse with attribution and ask users to request permission for commercial reuse.
+- IHME: regions and super-regions of the Global Burden of Disease study. The [IHME terms](https://www.healthdata.org/data-tools-practices/data-practices/terms-and-conditions) allow non-commercial use.
+- WHO: regions. The [WHO terms](https://www.who.int/about/policies/publishing/copyright) require permission for commercial use.
+- United Nations: small island developing States, and regional groups of Member States. The [UN terms](https://www.un.org/en/about-us/terms-of-use) allow personal, non-commercial use of material from its website, without redistribution.
+
+### Unstated: the source gives no terms of reuse
+
+Energy Institute, G24 and World Inequality Database. The page of the G24 has a copyright line only.
+
+### Lists read from Our World in Data
+
+The regions of Ember, the Energy Institute, FAO, IHME, ILO, the Maddison Project, Our World in Data, Pew Research Center, UCDP, WHO and the World Inequality Database are read from the file of regions kept by [Our World in Data](https://github.com/owid/etl), which has the MIT licence. That licence covers the file. The institution named for each list defines its regions, and the terms given above for the list are those of that institution.
+
+The notice below is the text of the `LICENSE` file of that repository.
+
+```text
+MIT License
+
+Copyright (c) 2022 Global Change Data Lab
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

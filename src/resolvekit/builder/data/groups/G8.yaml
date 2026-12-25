@@ -1,0 +1,22 @@
+id: G8
+publisher: G8
+name: Members
+edition: 1997 to 2014
+read: 2026-12-24
+url: https://www.wikidata.org/wiki/Q37143
+via: Wikidata
+licence: CC0 1.0
+reuse: open
+fixed: true
+groups:
+- id: groups/G8
+  name: Group of Eight
+  members:
+  - {iso3: CAN}
+  - {iso3: DEU}
+  - {iso3: FRA}
+  - {iso3: GBR}
+  - {iso3: ITA}
+  - {iso3: JPN}
+  - {iso3: RUS}
+  - {iso3: USA}

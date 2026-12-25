@@ -1,0 +1,30 @@
+id: BRICS
+publisher: BRICS
+name: Members
+edition: January 2025
+published: 2025-01-06
+read: 2026-12-25
+url: https://www.wikidata.org/wiki/Q243630
+via: Wikidata
+licence: CC0 1.0
+reuse: open
+history_from: 2009-06-16
+check_after: 2027-12-25
+note: Compared with https://www.brics2026.gov.in/, the site of the Indian presidency, which lists the same eleven members. Saudi Arabia is one of them. Riyadh was invited to join from 1 January 2024 and has not formally accepted.
+groups:
+- id: groups/BRICS
+  name: BRICS
+  names: [BRICS+, BRICS plus, BRICS countries]
+  entities: [undata-geo/G00500120]
+  members:
+  - {iso3: ARE, from: 2024-01-01}
+  - {iso3: BRA, from: 2009-06-16}
+  - {iso3: CHN, from: 2009-06-16}
+  - {iso3: EGY, from: 2024-01-01}
+  - {iso3: ETH, from: 2024-01-01}
+  - {iso3: IDN, from: 2025-01-06}
+  - {iso3: IND, from: 2009-06-16}
+  - {iso3: IRN, from: 2024-01-01}
+  - {iso3: RUS, from: 2009-06-16}
+  - {iso3: SAU, from: 2024-01-01}
+  - {iso3: ZAF, from: 2010-12-24}

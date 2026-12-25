@@ -169,7 +169,7 @@ def resolve_exact_reference(
     if not owners:
         if failure is not None:
             raise failure
-        owners = _name_owners(reference, runner=runner, normalize=normalize)
+        owners = name_owners(reference, runner=runner, normalize=normalize)
     if not owners:
         if "/" in reference:
             raise EntityNotFoundError(
@@ -188,7 +188,7 @@ def resolve_exact_reference(
     return selected.record
 
 
-def _name_owners(
+def name_owners(
     name: str,
     *,
     runner: ResolverBackend,

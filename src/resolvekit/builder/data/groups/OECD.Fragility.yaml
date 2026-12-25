@@ -1,0 +1,80 @@
+id: OECD.Fragility
+publisher: OECD
+name: States of Fragility
+names: [Fragile contexts]
+edition: Code list version 1.7
+read: 2026-12-24
+url: https://sdmx.oecd.org/public/rest/hierarchicalcodelist/OECD.DCD.FSD/HCL_DACRECIPIENTS/1.7
+licence: CC BY 4.0
+reuse: open
+history_from: 2026-12-24
+check_after: 2027-12-24
+code_system: oecd:dotstat
+note: The code list does not say which edition of the report it follows.
+groups:
+- id: groups/OECD.Fragility
+  code: FSCAC
+  name: Contexts in high and extreme fragility
+  names: [Fragile contexts, Fragile states]
+  members:
+  - {iso3: AFG}
+  - {iso3: AGO}
+  - {iso3: BDI}
+  - {iso3: BFA}
+  - {iso3: BGD}
+  - {iso3: CAF}
+  - {iso3: CIV, label: Côte d’Ivoire}
+  - {iso3: CMR}
+  - {iso3: COD, label: Democratic Republic of the Congo}
+  - {iso3: COG, label: Congo}
+  - {iso3: COM}
+  - {iso3: DJI}
+  - {iso3: ERI}
+  - {iso3: ETH}
+  - {iso3: GAB}
+  - {iso3: GIN}
+  - {iso3: GMB}
+  - {iso3: GNB}
+  - {iso3: GNQ}
+  - {iso3: GTM}
+  - {iso3: HTI}
+  - {iso3: IRN}
+  - {iso3: IRQ}
+  - {iso3: KEN}
+  - {iso3: KHM}
+  - {iso3: LAO, label: Lao People’s Democratic Republic}
+  - {iso3: LBN}
+  - {iso3: LBR}
+  - {iso3: LBY}
+  - {iso3: MDG}
+  - {iso3: MLI}
+  - {iso3: MMR}
+  - {iso3: MOZ}
+  - {iso3: MRT}
+  - {iso3: MWI}
+  - {iso3: NER}
+  - {iso3: NGA}
+  - {iso3: NIC}
+  - {iso3: PAK}
+  - {iso3: PNG}
+  - {iso3: PRK, label: Democratic People’s Republic of Korea}
+  - {iso3: PSE, label: Palestinian Authority or West Bank and Gaza Strip}
+  - {iso3: RWA}
+  - {iso3: SDN}
+  - {iso3: SLB}
+  - {iso3: SLE}
+  - {iso3: SOM}
+  - {iso3: SSD}
+  - {iso3: SWZ}
+  - {iso3: SYR, label: Syrian Arab Republic}
+  - {iso3: TCD}
+  - {iso3: TGO}
+  - {iso3: TJK}
+  - {iso3: TKM}
+  - {iso3: TLS, label: Timor-Leste}
+  - {iso3: TZA}
+  - {iso3: UGA}
+  - {iso3: VEN}
+  - {iso3: YEM}
+  - {iso3: ZMB}
+  - {iso3: ZWE}
