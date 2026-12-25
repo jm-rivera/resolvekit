@@ -1,5 +1,6 @@
 """Reads of single fields and of many relations agree with the full reads."""
 
+import sqlite3
 from collections.abc import Callable, Iterator
 from datetime import date
 from pathlib import Path
@@ -111,3 +112,39 @@ def test_many_targets_match_one_at_a_time(store: EntityStore) -> None:
         }
         assert found == one_by_one
         assert found
+
+
+def test_many_targets_take_few_queries(
+    pack_paths: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    statements: list[str] = []
+    connect = sqlite3.connect
+
+    def traced(*args, **kwargs) -> sqlite3.Connection:
+        connection = connect(*args, **kwargs)
+        connection.set_trace_callback(statements.append)
+        return connection
+
+    monkeypatch.setattr(sqlite3, "connect", traced)
+    store = SQLiteEntityStore(pack_paths[0])
+    try:
+        statements.clear()
+        targets = [f"e/{number}" for number in range(_COUNT)]
+        assert store.bulk_get_reverse_relations(targets, "contained_in")
+        assert 0 < len(statements) <= _COUNT // 100
+    finally:
+        store.close()
+
+
+def test_reads_of_ids_leave_nothing_out(store: EntityStore) -> None:
+    """They can give more, because layers hide some rows of one another."""
+    ids = {f"e/{number}" for number in range(_COUNT + 300)}
+    types = store.entity_types_by_id(ids)
+    for entity_type in set(types.values()):
+        listed = store.entity_ids_by_type(entity_type)
+        held = {eid for eid, kind in types.items() if kind == entity_type}
+        assert listed is None or held <= listed
+    targets = store.relation_targets(ids, "contained_in")
+    linked = {one for eid in ids for one in store.get_relations(eid, "contained_in")}
+    assert linked
+    assert targets is None or linked <= targets

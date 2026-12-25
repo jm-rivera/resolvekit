@@ -382,6 +382,19 @@ class EntityStore(ABC):
             size *= 2
         return eligible[:limit]
 
+    def relation_targets(
+        self, entity_ids: Collection[str], relation_type: str
+    ) -> set[str] | None:
+        """Return at least the targets of every link from some entities, on any date.
+
+        None means that the backend cannot tell, as here.
+
+        Args:
+            entity_ids: Source entity IDs. The store need not hold them.
+            relation_type: Relation type to filter by.
+        """
+        return None
+
     def get_relations_as_of(
         self, entity_id: str, relation_type: str, as_of: date
     ) -> list[str]:
@@ -450,6 +463,15 @@ class EntityStore(ABC):
                 )
             )
         }
+
+    def entity_ids_by_type(self, entity_type: str) -> set[str] | None:
+        """Return at least the IDs of every entity of a type. None if unknown.
+
+        A backend that does not override ``list_entities_by_type`` gives no entities,
+        so an empty list from it means that the answer is unknown.
+        """
+        found = {e.entity_id for e in self.list_entities_by_type(entity_type)}
+        return found or None
 
     def list_entities_by_type(self, entity_type: str) -> list[EntityRecord]:
         """Return all entities of the given type.

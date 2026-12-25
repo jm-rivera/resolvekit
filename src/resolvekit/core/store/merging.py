@@ -688,6 +688,18 @@ class MergingCompositeStore(EntityStore):
             entity_id, lambda store: store.get_relations(entity_id, relation_type)
         )
 
+    def relation_targets(
+        self, entity_ids: Collection[str], relation_type: str
+    ) -> set[str] | None:
+        # A later layer can hide an entity or a link, so this can hold more IDs.
+        found: set[str] = set()
+        for store in self._stores:
+            targets = store.relation_targets(entity_ids, relation_type)
+            if targets is None:
+                return None
+            found |= targets
+        return found
+
     def get_relations_as_of(
         self, entity_id: str, relation_type: str, as_of: date
     ) -> list[str]:
@@ -821,6 +833,16 @@ class MergingCompositeStore(EntityStore):
             allow_external=True,
         )
         return [eid for eid in active_by_id if eid in visible]
+
+    def entity_ids_by_type(self, entity_type: str) -> set[str] | None:
+        # An earlier layer can give an ID another type, so this can hold more IDs.
+        found: set[str] = set()
+        for store in self._stores:
+            ids = store.entity_ids_by_type(entity_type)
+            if ids is None:
+                return None
+            found |= ids
+        return found
 
     def list_entities_by_type(self, entity_type: str) -> list[EntityRecord]:
         ids = self._merge_ids_indexed(

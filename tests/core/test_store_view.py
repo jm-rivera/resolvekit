@@ -391,7 +391,7 @@ class TestWithinMultiPackHydration:
 
     def test_two_pack_chain_byte_identical(self) -> None:
         # Multi-pack view
-        view_multi = StoreView([("geo", self.store_a), ("org", self.store_b)])
+        view_multi = _BackendView([("geo", self.store_a), ("org", self.store_b)])
         api_multi = ContainmentAPI(runner=view_multi)
         multi_ids = api_multi.contained_ids([_REGION])
 
@@ -407,7 +407,7 @@ class TestWithinMultiPackHydration:
                 ("region/M", "contained_in"): ["country/C"],
             },
         )
-        view_single = StoreView([("geo", single_store)])
+        view_single = _BackendView([("geo", single_store)])
         api_single = ContainmentAPI(runner=view_single)
         single_ids = api_single.contained_ids([_REGION])
 
