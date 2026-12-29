@@ -89,12 +89,10 @@ def build_byod_pack(
     domain: str,
     namespace: str,
     pack_type: str,
-    base_paths: list[Path] | None = None,
-    base_module_ids: list[str] | None = None,
     link_on: list[str] | None = None,
     on_miss: Literal["mint", "skip", "error"] = "skip",
     cache: bool = True,
-    base_packs: Sequence[LoadedDataPack] | None = None,
+    base_packs: Sequence[LoadedDataPack] = (),
     parents: Sequence[LoadedDataPack] | None = None,
     borrowed_store: EntityStore | None = None,
     byod_missing_declared_id: bool = False,
@@ -103,7 +101,7 @@ def build_byod_pack(
     """Build a BYOD DataPack directory from normalised records.
 
     Called by both ``Resolver.from_records`` (``pack_type="base"``,
-    ``base_paths=None``, all rows mint) and ``Resolver.augment``
+    all rows mint) and ``Resolver.augment``
     (``pack_type="overlay"``, ``borrowed_store`` given).
 
     Args:
@@ -112,10 +110,6 @@ def build_byod_pack(
         domain: Domain string. Selects the builder and normalizer.
         namespace: Entity-ID prefix (e.g. ``"my_cities"``).
         pack_type: ``"base"`` or ``"overlay"``.
-        base_paths: Datapack directories forming the base composition (overlay
-            only, ``None`` for base packs).
-        base_module_ids: Module IDs in the base composition (written into
-            overlay metadata).
         link_on: Ordered list of systems to try for linking.  ``None`` or
             ``[]`` means pure-mint (all rows become new entities).
         on_miss: What to do with a row that does not link: ``"mint"``, ``"skip"``
@@ -137,24 +131,13 @@ def build_byod_pack(
         "link_on": resolved_link_on,
         "on_miss": on_miss,
         "pack_type": pack_type,
-        "base_module_ids": base_module_ids or [],
     }
 
     if byod_missing_declared_id:
         key_options["byod_missing_declared_id"] = True
 
-    if base_packs is None:
-        loader = DataPackLoader()
-        base_packs = tuple(loader.load(path) for path in base_paths or ())
-    else:
-        base_packs = tuple(base_packs)
-    mode: ByodWriteMode
-    if borrowed_store is not None:
-        mode = "verified"
-    elif pack_type == "overlay" and base_packs:
-        mode = "legacy"
-    else:
-        mode = "standalone"
+    base_packs = tuple(base_packs)
+    mode: ByodWriteMode = "verified" if borrowed_store is not None else "standalone"
     parents = tuple(parents) if parents is not None else ()
     for pack in parents:
         if is_legacy_byod(pack.metadata):
@@ -220,7 +203,6 @@ def build_byod_pack(
             pack_type=pack_type,
             mode=mode,
             base_packs=base_packs,
-            base_module_ids=base_module_ids,
             resolved_link_on=resolved_link_on,
             on_miss=on_miss,
             build_dir=build_dir,
@@ -265,7 +247,6 @@ def _run_build(
     pack_type: str,
     mode: ByodWriteMode,
     base_packs: Sequence[LoadedDataPack],
-    base_module_ids: list[str] | None,
     resolved_link_on: list[str],
     on_miss: Literal["mint", "skip", "error"],
     build_dir: Path,
@@ -278,16 +259,10 @@ def _run_build(
     verified = mode == "verified"
     builder_cls, normalizer = _builder_for_domain(domain)
     with builder_cls(output_dir=build_dir) as builder:
-        valid_systems = builder.configure_byod(
-            mode,
-            normalizer=normalizer,
-            base_snapshots=[pack.sqlite_snapshot for pack in base_packs]
-            if mode == "legacy"
-            else (),
+        builder.configure_byod(mode, normalizer=normalizer)
+        valid_systems = (
+            borrowed_store.code_systems() if borrowed_store is not None else None
         )
-        if verified:
-            assert borrowed_store is not None
-            valid_systems = borrowed_store.code_systems()
 
         builder.create_database()
 
@@ -299,11 +274,9 @@ def _run_build(
         problems: list[RecordProblem] = []
         created_ids: dict[str, None] = {}
 
-        reserved_seeds = (
-            {seed for record in records if (seed := record.entity_id_seed) is not None}
-            if pack_type == "base" or verified
-            else set()
-        )
+        reserved_seeds = {
+            seed for record in records if (seed := record.entity_id_seed) is not None
+        }
         counter = itertools.count()
         scope = f"{identity[:24]}-" if verified else ""
 
@@ -367,12 +340,6 @@ def _run_build(
                     if may_link is not None
                     else None,
                 )
-            link_keys = resolved_link_on
-            if not verified:
-                link_keys = [
-                    s for s in resolved_link_on if s == "name" or s in record.codes
-                ]
-
             names: list[dict[str, Any]] = [
                 {
                     "name_kind": "alias",
@@ -391,7 +358,7 @@ def _run_build(
                     codes=record.codes,
                     names=names or None,
                     attrs=record.attrs or None,
-                    link_keys=link_keys,
+                    link_keys=resolved_link_on,
                     name_value_norm=name_value_norm,
                     valid_systems=valid_systems,
                     # A miss is reported below, with every other one.
@@ -440,27 +407,20 @@ def _run_build(
         builder.finalize()
 
         if pack_type == "overlay":
-            byod = None
-            suffix = identity[:12]
-            if verified:
-                suffix = identity[:24]
-                base_module_ids = [pack.module_id for pack in base_packs]
-                byod = ByodOverlayMetadata(
-                    version=1,
-                    base=tuple(pack.content for pack in base_packs),
-                    parents=tuple(pack.content for pack in parents),
-                    created_ids=tuple(created_ids),
-                )
+            byod = ByodOverlayMetadata(
+                version=1,
+                base=tuple(pack.content for pack in base_packs),
+                parents=tuple(pack.content for pack in parents),
+                created_ids=tuple(created_ids),
+            )
             builder.build_overlay_metadata(
-                datapack_id=f"{namespace}-byod-{suffix}",
+                datapack_id=f"{namespace}-byod-{identity[:24]}",
                 source_datasets=[namespace],
                 domain_pack_id=domain,
                 # An overlay must declare the feature schema of its base.
-                feature_schema_version=base_packs[0].metadata.feature_schema_version
-                if base_packs
-                else None,
+                feature_schema_version=base_packs[0].metadata.feature_schema_version,
                 link_keys=resolved_link_on,
-                base_module_ids=base_module_ids or [],
+                base_module_ids=[pack.module_id for pack in base_packs],
                 allow_new_entities=True,
                 byod=byod,
             )

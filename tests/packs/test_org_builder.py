@@ -125,20 +125,20 @@ class TestOrgLinkAndAdd:
         overlay_dir = tmp_path / "overlay"
         with OrgDataPackBuilder(output_dir=overlay_dir) as builder:
             builder.create_database()
-            link_to_base(builder, base_dir, OrgNormalizer())
+            with link_to_base(builder, base_dir, OrgNormalizer()) as store:
+                result = builder.link_and_add(
+                    borrowed_store=store,
+                    codes={"lei": "HWUPKR0MPOU8FGXBT394"},
+                    attrs={"revenue_usd": 394000000000},
+                )
 
-            result = builder.link_and_add(
-                codes={"lei": "HWUPKR0MPOU8FGXBT394"},
-                attrs={"revenue_usd": 394000000000},
-            )
-
-            builder.finalize()
-            builder.build_overlay_metadata(
-                datapack_id="org_enrichment_v1",
-                base_module_ids=["org.companies"],
-                source_datasets=["financials"],
-                link_keys=["lei"],
-            )
+                builder.finalize()
+                builder.build_overlay_metadata(
+                    datapack_id="org_enrichment_v1",
+                    base_module_ids=["org.companies"],
+                    source_datasets=["financials"],
+                    link_keys=["lei"],
+                )
 
         assert result.is_success
         assert result.entity_id == "org/apple"
@@ -163,13 +163,13 @@ class TestOrgLinkAndAdd:
         overlay_dir = tmp_path / "overlay"
         with OrgDataPackBuilder(output_dir=overlay_dir) as builder:
             builder.create_database()
-            link_to_base(builder, base_dir, OrgNormalizer())
-
-            result = builder.link_and_add(
-                codes={"lei": "NONEXISTENT0000000000"},
-                canonical_name="Unknown Corp",
-                entity_type="org.company",
-            )
+            with link_to_base(builder, base_dir, OrgNormalizer()) as store:
+                result = builder.link_and_add(
+                    borrowed_store=store,
+                    codes={"lei": "NONEXISTENT0000000000"},
+                    canonical_name="Unknown Corp",
+                    entity_type="org.company",
+                )
 
         assert not result.is_success
         assert result.status == "not_found"
