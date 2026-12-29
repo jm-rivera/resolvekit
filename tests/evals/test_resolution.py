@@ -268,7 +268,7 @@ def test_missing_gold_and_engine_errors_are_independent():
         failed.assert_passed()
 
 
-def test_mixed_runner_keeps_a_masked_error_in_the_visible_winner():
+def test_failed_domain_leaves_the_case_unverified_despite_another_answer():
     from resolvekit.core.engine import HybridRouter
     from resolvekit.core.engine.interfaces import PipelineResult
     from resolvekit.core.model import EntityRecord
@@ -304,8 +304,9 @@ def test_mixed_runner_keeps_a_masked_error_in_the_visible_winner():
         checks = Dataset(cases=[Case("Paris", expected=expected, id="winner")])
         report = checks.evaluate(resolver)
     row = report.rows[0]
-    assert row.observed.identity == expected
-    assert row.passed is True
+    assert row.observed.status is Status.ERROR
+    assert row.observed.identity is None
+    assert row.passed is None
     assert row.observed.pack_failures == (("geo", ("store_error",)),)
     with pytest.raises(IncompleteEvidenceError, match=r"winner.*geo.*store_error"):
         report.assert_passed()

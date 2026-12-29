@@ -1095,16 +1095,20 @@ def test_failing_store(broken: str) -> None:
     healthy = "org" if broken == "geo" else "geo"
 
     group = stores[healthy].get_entity(f"{healthy}/group")
-    for text in (f"{healthy}/group", f"{healthy} union"):
-        assert resolver.members_of(text, as_of="2020-01-01") == [f"{healthy}/member"]
-        assert resolver.is_member(f"{healthy} member", text)
+    group_id, member_id = f"{healthy}/group", f"{healthy}/member"
+    assert resolver.members_of(group_id, as_of="2020-01-01") == [member_id]
+    assert resolver.is_member(member_id, group_id)
     assert resolver.entity(f"{healthy}/group") == group
     assert resolver.related(f"{healthy}/member") == [group]
 
-    for text in (f"{broken}/group", f"{broken} union"):
+    # A name may have a better match in the failing store.
+    for text in (f"{broken}/group", f"{broken} union", f"{healthy} union"):
         with pytest.raises(ResolutionError) as exc_info:
             resolver.members_of(text)
         assert not isinstance(exc_info.value, GroupNotFoundError)
+    with pytest.raises(ResolutionError):
+        resolver.is_member(f"{healthy} member", group_id)
+    for text in (f"{broken}/group", f"{broken} union"):
         for lookup in (resolver.related, resolver.within):
             with pytest.raises(sqlite3.OperationalError):
                 lookup(text)

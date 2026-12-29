@@ -533,7 +533,7 @@ Returns the members of a named group.
 
 - **`GroupNotFoundError`** — Group does not resolve to any entity.
 - **`AmbiguousResolutionError`** — Group resolves ambiguously, or two domains hold the same entity ID.
-- **`ResolutionError`** — The group was not found and a data file could not be read.
+- **`ResolutionError`** — The lookup failed, for example because a data file could not be read. A group in another domain is then found by its entity ID, but not by its name.
 - **`UnknownCodeSystemError`** — `as_codes` names an unrecognized code system.
 - **`RuntimeError`** — When the resolver has been closed.
 
@@ -555,7 +555,7 @@ Checks whether `country` is a member of `group` on the reference date. Both argu
 
 **Returns** — `bool`.
 
-**Raises** — `GroupNotFoundError`, `AmbiguousResolutionError`, `RuntimeError`.
+**Raises** — `GroupNotFoundError`, `AmbiguousResolutionError`, `ResolutionError`, `RuntimeError`, under the same conditions as `members_of()`.
 
 ```python
 r.is_member("Germany", "EU")   # True

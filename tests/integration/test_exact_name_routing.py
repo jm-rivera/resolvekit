@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.engine import Router, RoutingDecision
+from resolvekit.core.engine import Router, RoutingDecision, RoutingMode
 from resolvekit.core.model import (
     MatchTier,
     Query,
@@ -17,6 +17,7 @@ from resolvekit.core.model import (
     ResolutionContext,
     ResolutionStatus,
 )
+from resolvekit.errors import ResolutionError
 
 _COUNTRIES = Path(str(files("resolvekit"))) / "_data" / "geo" / "countries"
 
@@ -551,7 +552,7 @@ def test_custom_router_decision_is_kept(bundled, monkeypatch):
     assert [pack for pack, _ in details._pack_normalizations] == ["geo"]
 
 
-def test_failing_lookup_is_reported_instead_of_skipping_the_pack(bundled, monkeypatch):
+def test_failing_domain_makes_the_result_an_error(bundled, monkeypatch):
     def fail(*args, **kwargs):
         raise OSError("disk")
 
@@ -559,3 +560,40 @@ def test_failing_lookup_is_reported_instead_of_skipping_the_pack(bundled, monkey
     query, context = bundled._query_preparer.prepare_query("Finland", None, None)
     result = bundled._runner.resolve(query, context)
     assert "org" in dict(result._pack_failures)
+    assert result.status is ResolutionStatus.ERROR
+    assert result.reasons == (ReasonCode.INTERNAL_ERROR,)
+
+    # The router sends this name to both domains, and geo can answer it.
+    text = "Burkina Faso"
+    assert bundled.resolve(text).status is ResolutionStatus.ERROR
+    for lookup in (
+        lambda: bundled.resolve_id(text),
+        lambda: bundled.resolve(text, to="iso3"),
+        lambda: bundled.bulk(values=[text], to="iso3"),
+    ):
+        with pytest.raises(ResolutionError):
+            lookup()
+    assert bundled.bulk(values=[text], to="iso3", on_error="null") == [None]
+    assert bundled.bulk(values=[text], to="iso3", on_error="keep") == [text]
+
+
+@pytest.mark.parametrize("broken", ["geo", "org"])
+def test_failing_domain_matters_only_if_it_can_hold_the_type(broken, monkeypatch):
+    def fail(*args, **kwargs):
+        raise OSError("disk")
+
+    typed = {"entity_types": ["geo.country"]}
+    with Resolver.from_modules(
+        module_ids=["geo.countries", "org.providers"],
+        routing_mode=RoutingMode.HYBRID,
+        warm=False,
+    ) as resolver:
+        monkeypatch.setattr(resolver._runner._stores[broken], "lookup_name_exact", fail)
+        result = resolver.resolve("France", context=typed)
+        assert result.is_resolved is (broken == "org")
+        if broken == "org":
+            named = resolver.resolve("France", context={"country": "France", **typed})
+            assert named.status is not ResolutionStatus.ERROR
+        else:
+            with pytest.raises(ResolutionError):
+                resolver.resolve("Paris", context={"country": "France"})

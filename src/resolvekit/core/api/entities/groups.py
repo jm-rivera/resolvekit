@@ -186,9 +186,9 @@ class GroupAPI:
     ) -> tuple[str | None, str]:
         """Resolve a group or country to its ``(pack_id, entity_id)``.
 
-        An entity ID wins over a name with the same text. When a store fails, a
-        match from another pack still counts, as in ``resolve()``. Without a
-        match the error is raised, because the failing store may hold the entity.
+        An entity ID wins over a name with the same text, and is found while
+        another store fails. A name is not, as in ``resolve()``, because the
+        failing store may hold a better match.
         """
         from resolvekit.core.errors import _resolution_error
 
