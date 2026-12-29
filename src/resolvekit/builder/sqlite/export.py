@@ -159,11 +159,6 @@ def _select_ids_by_filter(
         where_parts.append(f"entity_type IN ({placeholders})")
         params.extend(entity_filter.include_entity_types)
 
-    if entity_filter.include_entity_ids:
-        placeholders = ",".join("?" for _ in entity_filter.include_entity_ids)
-        where_parts.append(f"entity_id IN ({placeholders})")
-        params.extend(entity_filter.include_entity_ids)
-
     if entity_filter.exclude_entity_ids:
         placeholders = ",".join("?" for _ in entity_filter.exclude_entity_ids)
         where_parts.append(f"entity_id NOT IN ({placeholders})")
@@ -190,21 +185,12 @@ def _expand_relation_targets(
         [(entity_id,) for entity_id in selected],
     )
 
-    relation_where = ""
-    relation_params: list[Any] = []
-    if entity_filter.include_relation_types:
-        placeholders = ",".join("?" for _ in entity_filter.include_relation_types)
-        relation_where = f"WHERE r.relation_type IN ({placeholders})"
-        relation_params.extend(entity_filter.include_relation_types)
-
     rows = conn.execute(
-        f"""
+        """
         SELECT DISTINCT r.target_id
         FROM relations r
         INNER JOIN tmp_selected s ON s.entity_id = r.entity_id
-        {relation_where}
-        """,
-        relation_params,
+        """
     ).fetchall()
     for row in rows:
         selected.add(str(row["target_id"]))

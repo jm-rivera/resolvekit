@@ -120,12 +120,11 @@ def suggest_observation(resolver: Resolver, case: SuggestCase) -> Observation:
         else case.entity_type
     )
     started = monotonic() if case.timeout is not None else None
-    suggestions, context, failures = resolver._suggest_with_evidence(
+    suggestions, failures = resolver._suggest_with_evidence(
         prefix,
         top_k=case.top_k,
         domain=domain,
         entity_type=entity_type,
-        context=case.context,
         to=None,
         fuzzy=case.fuzzy,
         timeout=case.timeout,
@@ -146,7 +145,6 @@ def suggest_observation(resolver: Resolver, case: SuggestCase) -> Observation:
         status=Status.SUGGESTED,
         reasons=("suggest_latency_budget_exceeded",) if over_budget else (),
         suggestions=tuple(ranked),
-        effective_context_evidence=_context_evidence(context),
         pack_failures=(("suggest", failures),) if failures else (),
     )
 
