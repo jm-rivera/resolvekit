@@ -30,12 +30,12 @@ class HeaderField(NamedTuple):
 def header_fields(scorecard: Scorecard) -> list[HeaderField]:
     """Return the header of *scorecard*, without the fields that have no value.
 
-    The confidence without an entity is that of a candidate, so it is left out.
+    The score without an entity is that of a candidate, so it is left out.
     """
     normalized = scorecard.normalized_text
     if normalized == scorecard.query_text:
         normalized = ""
-    confidence = scorecard.confidence if scorecard.entity_id else None
+    score = scorecard.score if scorecard.entity_id else None
     tier = scorecard.match_tier
     fields = [
         HeaderField("Query", (scorecard.query_text,), "quoted"),
@@ -43,8 +43,8 @@ def header_fields(scorecard: Scorecard) -> list[HeaderField]:
         HeaderField("Status", (scorecard.status.value,), "status"),
         HeaderField("Entity", _present(scorecard.entity_id), "code"),
         HeaderField(
-            "Confidence",
-            () if confidence is None else (f"{confidence * 100:.1f}%",),
+            "Score",
+            () if score is None else (f"{score * 100:.1f}%",),
             "plain",
         ),
         HeaderField("Reasons", tuple(map(str, scorecard.reasons)), "code"),
@@ -134,12 +134,10 @@ class TextRenderer(ScorecardRenderer):
         lines.append(f"Alternatives ({len(scorecard.alternatives)}):")
         lines.append("-" * 40)
         for alt in scorecard.alternatives:
-            conf_str = (
-                f" (confidence: {alt.confidence * 100:.1f}%)"
-                if alt.confidence is not None
-                else ""
+            score_str = (
+                f" (score: {alt.score * 100:.1f}%)" if alt.score is not None else ""
             )
-            lines.append(f"  {alt.rank}. {alt.entity_id}{conf_str}")
+            lines.append(f"  {alt.rank}. {alt.entity_id}{score_str}")
 
     def _render_trace_events(self, scorecard: Scorecard, lines: list[str]) -> None:
         """Render trace events section."""
@@ -249,15 +247,11 @@ class MarkdownRenderer(ScorecardRenderer):
         if scorecard.alternatives:
             lines.append(f"## Alternatives ({len(scorecard.alternatives)})")
             lines.append("")
-            lines.append("| Rank | Entity | Confidence |")
+            lines.append("| Rank | Entity | Score |")
             lines.append("|------|--------|------------|")
             for alt in scorecard.alternatives:
-                conf_str = (
-                    f"{alt.confidence * 100:.1f}%"
-                    if alt.confidence is not None
-                    else "-"
-                )
-                lines.append(f"| {alt.rank} | `{alt.entity_id}` | {conf_str} |")
+                score_str = f"{alt.score * 100:.1f}%" if alt.score is not None else "-"
+                lines.append(f"| {alt.rank} | `{alt.entity_id}` | {score_str} |")
             lines.append("")
 
         if scorecard.trace_events:

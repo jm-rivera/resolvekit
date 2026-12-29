@@ -45,7 +45,7 @@ def _resolved_result(*, include_entity: bool = True) -> ResolutionResult:
         status=ResolutionStatus.RESOLVED,
         entity_id="country/USA",
         entity=entity,
-        confidence=0.99,
+        score=0.99,
         pack_id="geo",
         query_text="United States",
     )
@@ -181,7 +181,7 @@ def test_result_explain_raises_when_query_text_none() -> None:
     result = ResolutionResult(
         status=ResolutionStatus.RESOLVED,
         entity_id="country/USA",
-        confidence=0.99,
+        score=0.99,
     )
     with pytest.raises(ExplainNotAvailableError):
         result.explain()

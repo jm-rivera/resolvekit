@@ -33,11 +33,11 @@ class MockResult:
     def __init__(
         self,
         entity_id: str | None,
-        confidence: float | None,
+        score: float | None,
         status: ResolutionStatus,
     ) -> None:
         self.entity_id = entity_id
-        self.confidence = confidence
+        self.score = score
         self.status = status
         self._pack_failures = ()
 
@@ -62,7 +62,7 @@ class MockRunner:
         status = (
             ResolutionStatus.RESOLVED if eid is not None else ResolutionStatus.NO_MATCH
         )
-        result = MockResult(entity_id=eid, confidence=conf, status=status)
+        result = MockResult(entity_id=eid, score=conf, status=status)
         candidates = None
         if eid is not None and conf is not None:
             candidates = [

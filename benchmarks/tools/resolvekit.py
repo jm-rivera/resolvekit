@@ -133,7 +133,7 @@ class ResolvekitAdapter:
                 status="match",
                 match_ids=(result.entity_id,),
                 canonical_name=canonical,
-                confidence=result.confidence,
+                score=result.score,
             )
         if status == self._status_enum.AMBIGUOUS:
             ids = tuple(c.entity_id for c in result.candidates if c.entity_id)

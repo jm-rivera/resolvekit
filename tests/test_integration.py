@@ -11,7 +11,7 @@ from resolvekit.packs.geo import GeoExactCodeSource
 from tests.conftest import make_query
 
 _DEFAULT_POLICY = ThresholdDecisionPolicy(
-    confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
+    score_threshold=0.8, min_gap=0.1, gap_inclusive=True
 )
 
 
@@ -29,8 +29,8 @@ class TestEndToEndResolution:
 
         assert result.status == ResolutionStatus.RESOLVED
         assert result.entity_id == "country/USA"
-        assert result.confidence is not None
-        assert result.confidence >= 0.8
+        assert result.score is not None
+        assert result.score >= 0.8
 
         events = memory_trace.get_events()
         assert any(e.source == "geo_exact_code" for e in events)

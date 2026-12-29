@@ -135,7 +135,7 @@ def test_each_verbosity_adds_detail_to_the_same_decision(resolver, level):
     card = result.explain(verbosity=level)
 
     assert _decision(card) == _decision(result)
-    assert card.confidence == card.winner.confidence == result.confidence
+    assert card.score == card.winner.score == result.score
     assert card.primary_source == "geo_exact_name"
     detailed = level != "minimal"
     assert bool(card.winner.sources) is detailed
@@ -382,9 +382,7 @@ def test_review_allows_unrelated_decisions_when_resolved_values_conflict(
     assert crosswalk._get("Frnace") == "country/FRA"
 
 
-@pytest.mark.parametrize(
-    "difference", [{"entity_id": "country/ITA"}, {"confidence": 0.51}]
-)
+@pytest.mark.parametrize("difference", [{"entity_id": "country/ITA"}, {"score": 0.51}])
 def test_explain_rejects_a_contradictory_replay(resolver, monkeypatch, difference):
     result = resolver.resolve("France")
     resolver.diagnostics.cache.clear()

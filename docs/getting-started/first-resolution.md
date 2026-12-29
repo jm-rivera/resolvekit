@@ -5,7 +5,7 @@ After this walkthrough you'll be able to:
 - Resolve a messy country name to a canonical entity ID.
 - Get an ISO 3166-1 alpha-3 code directly from a name string.
 - Handle inputs that don't match anything.
-- Read the confidence score on a result and understand what it means.
+- Read the score on a result and understand what it means.
 - Clean a whole pandas column in one call.
 
 **You'll need** resolvekit on Python 3.12+ ([install](install.md)); the last step also uses the `pandas` extra. About five minutes.
@@ -35,7 +35,7 @@ XYZZY -> None
 
 `rk.resolve_id` returns a string entity ID or `None`. The IDs use the format `domain/Value` — for countries this matches the [Data Commons](https://datacommons.org) DCID convention.
 
-"Brasil" resolves because resolvekit indexes multilingual aliases. "Cote dIvoire" resolves even without the accent. "XYZZY" returns `None` because nothing in the bundled data matches it above the confidence threshold.
+"Brasil" resolves because resolvekit indexes multilingual aliases. "Cote dIvoire" resolves even without the accent. "XYZZY" returns `None` because nothing in the bundled data matches it above the threshold.
 
 !!! note
     `rk.resolve_id` returns `None` for a non-match and raises `AmbiguousResolutionError` when two entities score equally. If you'd rather have `None` in both cases, pass `on_ambiguous="null"`.
@@ -81,7 +81,7 @@ For a list of available code systems, fallback chains (`rk.to(["iso3", "name"])`
 import resolvekit as rk
 
 r = rk.resolve("Brasil")
-print(round(r.confidence, 2))
+print(round(r.score, 2))
 ```
 
 ```
@@ -106,7 +106,7 @@ Query: "Brasil"
 Normalized: "brasil"
 Status: RESOLVED
 Entity: country/BRA
-Confidence: 95.0%
+Score: 95.0%
 Reasons: exact_name_match
 Primary Source: geo_exact_name
 Pack: geo
@@ -144,7 +144,7 @@ Timing:
 ```
 
 !!! note
-    Confidence floats and feature values like `hierarchy_rank` vary with the calibrator version. The structure, tier (`exact_name`), and reason codes are stable. Timing numbers vary per run.
+    Score floats and feature values like `hierarchy_rank` vary with the calibrator version. The structure, tier (`exact_name`), and reason codes are stable. Timing numbers vary per run.
 
 The scorecard tells you which source matched first (`geo_exact_name` on an alias), what the fuzzy similarity was, and what tier the match landed in. This is the fastest way to debug an unexpected result.
 
@@ -188,10 +188,10 @@ dtype: object
 
 [How resolution works](../explanation/how-resolution-works.md) — the full pipeline from normalization through scoring and the decision model; useful if a result surprises you.
 
-[Confidence scores](../explanation/confidence.md) — what the score measures, why it isn't a probability, and when to trust it.
+[Scores](../explanation/scores.md) — what the score measures, why it isn't a probability, and when to trust it.
 
 [Clean a DataFrame column](../how-to/clean-a-dataframe-column.md) — practical patterns for null handling, sentinel detection, and attaching multiple output columns to a DataFrame.
 
-[Extract entities from text](../how-to/extract-entities-from-text.md) — use `parse()` / `parse_bulk()` to detect and link every entity mention in free text, with character offsets and a confidence score.
+[Extract entities from text](../how-to/extract-entities-from-text.md) — use `parse()` / `parse_bulk()` to detect and link every entity mention in free text, with character offsets and a score.
 
 [List entities in a region](../how-to/list-entities-in-a-region.md) — use `Resolver.within()` to walk the geographic containment graph and pull every country (or UN M.49 sub-region) inside a continent or sub-region.

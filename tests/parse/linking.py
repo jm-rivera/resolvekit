@@ -6,7 +6,7 @@ from resolvekit.core.parse.result import DroppedSpan
 
 
 def link_span(
-    hit, *, backend, base_context, confidence_threshold, ctx_cache, include_nil
+    hit, *, backend, base_context, min_score, ctx_cache, include_nil
 ) -> _LinkedSpan | DroppedSpan:
     """Link one hit as ``parse()`` does, without looking for it in a text."""
     context = gate_span(
@@ -18,6 +18,6 @@ def link_span(
         hit,
         backend._resolve_one(hit.surface, context=context),
         backend=backend,
-        confidence_threshold=confidence_threshold,
+        min_score=min_score,
         include_nil=include_nil,
     )

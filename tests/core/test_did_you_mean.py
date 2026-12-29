@@ -82,7 +82,7 @@ class TestDidYouMeanCandidatePopulation:
             store=store,
             sources=[source],
             decision_policy=ThresholdDecisionPolicy(
-                confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
+                score_threshold=0.8, min_gap=0.1, gap_inclusive=True
             ),
         )
 
@@ -107,7 +107,7 @@ class TestDidYouMeanCandidatePopulation:
             store=store,
             sources=[source],
             decision_policy=ThresholdDecisionPolicy(
-                confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
+                score_threshold=0.8, min_gap=0.1, gap_inclusive=True
             ),
         )
 
@@ -124,7 +124,7 @@ class TestDidYouMeanCandidatePopulation:
             store=store,
             sources=[source],
             decision_policy=ThresholdDecisionPolicy(
-                confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
+                score_threshold=0.8, min_gap=0.1, gap_inclusive=True
             ),
         )
 
@@ -149,7 +149,7 @@ class TestDidYouMeanCandidatePopulation:
             store=store,
             sources=[source],
             decision_policy=ThresholdDecisionPolicy(
-                confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
+                score_threshold=0.8, min_gap=0.1, gap_inclusive=True
             ),
         )
 
@@ -169,7 +169,7 @@ class TestDidYouMeanCandidatePopulation:
             store=store,
             sources=[source],
             decision_policy=ThresholdDecisionPolicy(
-                confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
+                score_threshold=0.8, min_gap=0.1, gap_inclusive=True
             ),
         )
 
@@ -206,7 +206,7 @@ def test_undeclared_constraint_keeps_did_you_mean() -> None:
         ],
         constraints=[_UndeclaredConstraint()],
         decision_policy=ThresholdDecisionPolicy(
-            confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
+            score_threshold=0.8, min_gap=0.1, gap_inclusive=True
         ),
     )
 

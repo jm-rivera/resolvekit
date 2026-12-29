@@ -1034,7 +1034,7 @@ class PipelineRunner:
                     (self._pack_id, item.entity_id, probabilities[item.entity_id])
                     for item in enriched_result.candidates
                     if item.entity_id in probabilities
-                    and probabilities[item.entity_id] == item.confidence
+                    and probabilities[item.entity_id] == item.score
                 )
             failures = retrieval_failures.get()
             if failures:
@@ -1153,7 +1153,7 @@ class PipelineRunner:
             if deadline is not None and time.monotonic() >= deadline:
                 return _make_result(_TIMEOUT_RESULT)
 
-            # Sort by calibrated confidence
+            # Sort by calibrated score
             candidates.sort(key=lambda c: c.scores.calibrated_score, reverse=True)
 
             if _ranked:
@@ -1293,7 +1293,7 @@ class PipelineRunner:
             update={
                 "status": ResolutionStatus.NO_MATCH,
                 "entity_id": None,
-                "confidence": candidates[0].scores.calibrated_score,
+                "score": candidates[0].scores.calibrated_score,
                 "reasons": (reason,),
                 "refinement_hints": (RefinementHint.DID_YOU_MEAN,),
             }

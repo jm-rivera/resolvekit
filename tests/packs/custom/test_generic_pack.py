@@ -191,11 +191,11 @@ class TestCustomScorer:
         with pytest.raises(TypeError, match="CustomFeaturesV1"):
             scorer._apply_heuristic("not a feature vector")  # type: ignore[arg-type]
 
-    def test_confidence_band_present(self) -> None:
+    def test_score_band_present(self) -> None:
         scorer = CustomScorer()
-        band = scorer.confidence_band
+        band = scorer.score_band
         assert band is not None
-        assert band.high_confidence_floor == 0.88
+        assert band.high_floor == 0.88
 
 
 class TestCustomFeatureExtractor:

@@ -301,7 +301,7 @@ def train_model(
     model = fit_scoring_model(train_examples, domain, regularization=regularization)
 
     metrics = None
-    confidence_threshold = None
+    score_threshold = None
     exact_code_min_score = None
     if eval_examples:
         predicted = [
@@ -318,21 +318,21 @@ def train_model(
             metrics.adaptive_ece,
         )
 
-        confidence_threshold = find_f1_threshold(predicted, eval_labels)
+        score_threshold = find_f1_threshold(predicted, eval_labels)
         logger.info(
-            "Optimal confidence threshold: %.2f",
-            confidence_threshold,
+            "Optimal score threshold: %.2f",
+            score_threshold,
         )
 
         exact_code_min_score = find_exact_code_min_score(predicted, eval_examples)
         if exact_code_min_score is not None:
             logger.info("Exact code min score (5th pct): %.3f", exact_code_min_score)
 
-    if confidence_threshold is not None or exact_code_min_score is not None:
+    if score_threshold is not None or exact_code_min_score is not None:
         model = LogisticScoringModel(
             **{
                 **model.model_dump(),
-                "confidence_threshold": confidence_threshold,
+                "confidence_threshold": score_threshold,
                 "min_gap": 0.08,
                 "exact_code_min_score": exact_code_min_score,
             }

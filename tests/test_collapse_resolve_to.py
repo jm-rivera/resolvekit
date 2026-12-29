@@ -189,8 +189,8 @@ def test_resolve_id_on_ambiguous_best_returns_top_entity_id() -> None:
     ambiguous = ResolutionResult(
         status=ResolutionStatus.AMBIGUOUS,
         candidates=[
-            CandidateSummary(entity_id="country/EU", confidence=0.9),
-            CandidateSummary(entity_id="org/EU", confidence=0.7),
+            CandidateSummary(entity_id="country/EU", score=0.9),
+            CandidateSummary(entity_id="org/EU", score=0.7),
         ],
         reasons=[ReasonCode.AMBIGUOUS_LOW_GAP],
     )

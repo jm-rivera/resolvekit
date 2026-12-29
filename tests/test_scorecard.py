@@ -1,6 +1,7 @@
 """Tests for scorecard data models, builder, and renderers."""
 
 import json
+import re
 
 import pytest
 from pydantic import ValidationError
@@ -82,14 +83,14 @@ class TestDataModels:
     def test_candidate_scorecard_frozen(self):
         card = CandidateScorecard(
             entity_id="country/USA",
-            confidence=0.985,
+            score=0.985,
             rank=1,
             sources=[SourceContribution(name="exact", score=1.0)],
             constraints=[ConstraintSummary(name="type", passed=True)],
             key_features={"exact_hit": True},
         )
         assert card.entity_id == "country/USA"
-        assert card.confidence == 0.985
+        assert card.score == 0.985
         assert card.rank == 1
 
     def test_pipeline_timing_frozen(self):
@@ -107,7 +108,7 @@ class TestDataModels:
             normalized_text="united states",
             status=ResolutionStatus.RESOLVED,
             entity_id="country/USA",
-            confidence=0.985,
+            score=0.985,
             match_tier=MatchTier.EXACT_NAME,
             reasons=[ReasonCode.EXACT_NAME_MATCH],
             refinement_hints=[RefinementHint.COUNTRY],
@@ -129,12 +130,12 @@ class TestScorecardBuilder:
     def _make_resolved_result(
         self,
         entity_id: str = "country/USA",
-        confidence: float = 0.985,
+        score: float = 0.985,
     ) -> ResolutionResult:
         return ResolutionResult(
             status=ResolutionStatus.RESOLVED,
             entity_id=entity_id,
-            confidence=confidence,
+            score=score,
             pack_id="geo",
             match_tier=MatchTier.EXACT_NAME,
             reasons=[ReasonCode.EXACT_NAME_MATCH],
@@ -142,7 +143,7 @@ class TestScorecardBuilder:
             candidates=[
                 CandidateSummary(
                     entity_id=entity_id,
-                    confidence=confidence,
+                    score=score,
                     match_tier=MatchTier.EXACT_NAME,
                     top_evidence=[
                         CandidateEvidenceSummary(
@@ -154,7 +155,7 @@ class TestScorecardBuilder:
                 ),
                 CandidateSummary(
                     entity_id="country/US-ALT",
-                    confidence=0.45,
+                    score=0.45,
                 ),
             ],
         )
@@ -175,7 +176,7 @@ class TestScorecardBuilder:
         assert scorecard.query_text == "United States"
         assert scorecard.status == ResolutionStatus.RESOLVED
         assert scorecard.entity_id == "country/USA"
-        assert scorecard.confidence == 0.985
+        assert scorecard.score == 0.985
         assert scorecard.match_tier == MatchTier.EXACT_NAME
         assert scorecard.refinement_hints == [RefinementHint.COUNTRY]
 
@@ -183,7 +184,7 @@ class TestScorecardBuilder:
 
         assert scorecard.winner is not None
         assert scorecard.winner.entity_id == "country/USA"
-        assert scorecard.winner.confidence == 0.985
+        assert scorecard.winner.score == 0.985
         assert scorecard.winner.sources == []
         assert scorecard.winner.key_features == {}
         assert scorecard.winner.evidence_text == []
@@ -342,9 +343,9 @@ class TestScorecardBuilder:
         result = ResolutionResult(
             status=ResolutionStatus.RESOLVED,
             entity_id="entity/1",
-            confidence=0.9,
+            score=0.9,
             candidates=[
-                CandidateSummary(entity_id=f"entity/{i}", confidence=0.9 - i * 0.1)
+                CandidateSummary(entity_id=f"entity/{i}", score=0.9 - i * 0.1)
                 for i in range(1, 9)
             ],
         )
@@ -419,11 +420,11 @@ class TestScorecardBuilder:
         result = ResolutionResult(
             status=ResolutionStatus.RESOLVED,
             entity_id="country/USA",
-            confidence=0.985,
+            score=0.985,
             candidates=[
                 CandidateSummary(
                     entity_id="country/USA",
-                    confidence=0.985,
+                    score=0.985,
                     top_evidence=[
                         CandidateEvidenceSummary(
                             source_name="geo_fts",
@@ -448,12 +449,12 @@ class TestTextRenderer:
             normalized_text="united states",
             status=ResolutionStatus.RESOLVED,
             entity_id="country/USA",
-            confidence=0.985,
+            score=0.985,
             reasons=[ReasonCode.EXACT_NAME_MATCH],
             primary_source="geo_exact_name",
             winner=CandidateScorecard(
                 entity_id="country/USA",
-                confidence=0.985,
+                score=0.985,
                 rank=1,
                 sources=[
                     SourceContribution(
@@ -470,7 +471,7 @@ class TestTextRenderer:
             alternatives=[
                 CandidateScorecard(
                     entity_id="country/US-ALT",
-                    confidence=0.45,
+                    score=0.45,
                     rank=2,
                 )
             ],
@@ -486,7 +487,7 @@ class TestTextRenderer:
         assert 'Query: "United States"' in output
         assert "Status: RESOLVED" in output
         assert "Entity: country/USA" in output
-        assert "Confidence: 98.5%" in output
+        assert "Score: 98.5%" in output
         assert "exact_name_match" in output
 
     def test_render_includes_match_details(self):
@@ -545,11 +546,11 @@ class TestMarkdownRenderer:
             normalized_text="united states",
             status=ResolutionStatus.RESOLVED,
             entity_id="country/USA",
-            confidence=0.985,
+            score=0.985,
             reasons=[ReasonCode.EXACT_NAME_MATCH],
             winner=CandidateScorecard(
                 entity_id="country/USA",
-                confidence=0.985,
+                score=0.985,
                 rank=1,
                 sources=[
                     SourceContribution(
@@ -563,7 +564,7 @@ class TestMarkdownRenderer:
             alternatives=[
                 CandidateScorecard(
                     entity_id="country/US-ALT",
-                    confidence=0.45,
+                    score=0.45,
                     rank=2,
                 )
             ],
@@ -585,7 +586,7 @@ class TestMarkdownRenderer:
 
         output = renderer.render(scorecard)
 
-        assert "| Rank | Entity | Confidence |" in output
+        assert "| Rank | Entity | Score |" in output
         assert "|------|--------|------------|" in output
         assert "| 2 | `country/US-ALT` | 45.0% |" in output
 
@@ -606,7 +607,7 @@ class TestJSONRenderer:
             normalized_text="united states",
             status=ResolutionStatus.RESOLVED,
             entity_id="country/USA",
-            confidence=0.985,
+            score=0.985,
             reasons=[ReasonCode.EXACT_NAME_MATCH],
         )
 
@@ -670,16 +671,16 @@ class TestGetRenderer:
 @pytest.mark.parametrize("entity_id", [None, "country/DEU"])
 @pytest.mark.parametrize("sources", [[], [SourceContribution(name="geo_fts")]])
 def test_every_readable_form_has_the_same_header(sources, entity_id):
-    # The confidence of a near miss is that of a candidate, not of the answer.
+    # The score of a near miss is that of a candidate, not of the answer.
     # The source that decided the match need not be the first one listed.
     card = Scorecard(
         query_text="Germny",
         normalized_text="germny",
         status=ResolutionStatus.RESOLVED if entity_id else ResolutionStatus.NO_MATCH,
         entity_id=entity_id,
-        confidence=0.947,
+        score=0.947,
         match_tier=MatchTier.FUZZY,
-        reasons=[ReasonCode.BELOW_CONFIDENCE_THRESHOLD],
+        reasons=[ReasonCode.BELOW_THRESHOLD],
         refinement_hints=[RefinementHint.COUNTRY],
         primary_source="geo_symspell",
         winner=CandidateScorecard(entity_id="country/DEU", rank=1, sources=sources),
@@ -691,7 +692,7 @@ def test_every_readable_form_has_the_same_header(sources, entity_id):
         "Query": "Germny",
         "Normalized": "germny",
         "Status": "resolved" if entity_id else "no_match",
-        "Reasons": "below_confidence_threshold",
+        "Reasons": "below_threshold",
         "Matcher Answers": "house_style: no answer",
         "Rule Applied": "min_tier refused country/DEU.",
         "Primary Source": "geo_symspell",
@@ -700,15 +701,15 @@ def test_every_readable_form_has_the_same_header(sources, entity_id):
         "Refinement Hints": "country",
     }
     if entity_id:
-        header |= {"Entity": entity_id, "Confidence": "94.7%"}
+        header |= {"Entity": entity_id, "Score": "94.7%"}
     for output in (card.as_text(), card.as_markdown(), card._repr_html_()):
         lines = output.splitlines()
         for label, value in header.items():
-            [line] = [line for line in lines if label in line]
+            [line] = [line for line in lines if re.search(rf"\b{label}\b", line)]
             assert value.lower() in line.lower()
         if entity_id is None:
             assert "Entity" not in output
-            assert "Confidence" not in output
+            assert not re.search(r"\bScore\b", output)
 
 
 def test_markdown_escapes_stored_and_typed_text():

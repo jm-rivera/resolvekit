@@ -63,7 +63,7 @@ Resolve a text string or code against all loaded modules.
 
 ```python
 >>> rk.resolve("Germany")
-ResolutionResult(status='resolved', entity_id='country/DEU', confidence=≈0.95, pack_id='geo')
+ResolutionResult(status='resolved', entity_id='country/DEU', score=≈0.95, pack_id='geo')
 ```
 
 **Example — pivot**
@@ -246,7 +246,7 @@ Return the closest matching candidate from a caller-supplied list, or `None` whe
 |---|---|
 | `query` | The string to match. |
 | `candidates` | Entity IDs or names to match against (e.g. `["country/TZA", "country/ZMB"]`). |
-| `max_distance` | Confidence floor. Candidates below this threshold are rejected. Default `0.5`. Up to the default, an inexact match is accepted when the query equals one of the candidate's own names. Otherwise it is rejected when the query exactly names an entity outside `candidates`, or when it neither resembles the candidate's name nor leads to it in an unrestricted search. |
+| `max_distance` | Score floor. Candidates below this threshold are rejected. Default `0.5`. Up to the default, an inexact match is accepted when the query equals one of the candidate's own names. Otherwise it is rejected when the query exactly names an entity outside `candidates`, or when it neither resembles the candidate's name nor leads to it in an unrestricted search. |
 | `to` | Pivot the matched entity (same semantics as `resolve`, for one name). |
 | `domain` | Domain filter. |
 | `context` | Resolution hints. |
@@ -726,13 +726,13 @@ rk.parse(
     include_nil: bool = False,
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict | None = None,
-    confidence_threshold: float | None = None,
+    min_score: float | None = None,
     correct_spelling: bool = False,
     timeout: float | None = None,
 ) -> ParseResult
 ```
 
-Extract and link every pack-known entity mention in free text, returning character offsets and a confidence score for each span. Detection is dictionary-first over the loaded packs.
+Extract and link every pack-known entity mention in free text, returning character offsets and a score for each span. Detection is dictionary-first over the loaded packs.
 
 **Parameters**
 
@@ -743,7 +743,7 @@ Extract and link every pack-known entity mention in free text, returning charact
 | `include_nil` | When `True`, below-threshold detected spans are included in the result with `status="no_match"` instead of going to `dropped_spans`. Default `False`. |
 | `domain` | Restrict entity matching to one or more domains. |
 | `context` | Resolution hints broadcast to every candidate span. |
-| `confidence_threshold` | Minimum confidence to accept a match. `None` uses each pack's built-in threshold. |
+| `min_score` | Minimum score to accept a match. `None` uses each pack's built-in threshold. |
 | `correct_spelling` | When `True`, also find [misspelt country names](../how-to/extract-entities-from-text.md#find-misspelt-country-names) such as "bangladseh", marked with `is_spelling_correction`. Default `False`. |
 | `timeout` | Soft per-call time budget in seconds. Mentions linked in time are kept and [`timed_out`](#parseresult) is set. `None` = no limit, whatever the resolver's `default_timeout`. |
 
@@ -757,7 +757,7 @@ import resolvekit as rk
 result = rk.parse("The summit in Nairobi gathered leaders from Kenya, Uganda and the United States.")
 for e in result:
     if e.entity_id:
-        print(f"{e.surface!r} [{e.start}:{e.end}] -> {e.entity_id} ({e.entity_type}) {e.confidence:.2f}")
+        print(f"{e.surface!r} [{e.start}:{e.end}] -> {e.entity_id} ({e.entity_type}) {e.score:.2f}")
 # 'Kenya' [44:49] -> country/KEN (geo.country) 0.94
 # 'Uganda' [51:57] -> country/UGA (geo.country) 0.94
 # 'the United States' [62:79] -> country/USA (geo.country) 0.96
@@ -782,7 +782,7 @@ rk.parse_bulk(
     include_nil: bool = False,
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict | None = None,
-    confidence_threshold: float | None = None,
+    min_score: float | None = None,
     correct_spelling: bool = False,
     timeout: float | None = None,
 ) -> ParseResult
@@ -799,7 +799,7 @@ Extract entities from a collection of text strings. Each `ParsedEntity` carries 
 | `include_nil` | Include below-threshold spans in the result. Default `False`. |
 | `domain` | Domain filter, broadcast to every row. |
 | `context` | Resolution hints, broadcast to every row. |
-| `confidence_threshold` | Minimum confidence to accept a match. `None` uses each pack's built-in threshold. |
+| `min_score` | Minimum score to accept a match. `None` uses each pack's built-in threshold. |
 | `correct_spelling` | Also find misspelt country names in every row. Default `False`. |
 | `timeout` | Soft time budget in seconds, shared by all rows. Mentions linked in time are kept and [`timed_out`](#parseresult) is set, in which case later rows may be missing. `None` = no limit, whatever the resolver's `default_timeout`. |
 
@@ -816,7 +816,7 @@ import resolvekit as rk
 
 df = rk.parse_bulk(values=["Visited Kenya and Peru", "Meeting in Japan"]).to_dataframe()
 list(df.columns)
-# ['row_idx', 'surface', 'entity_id', 'entity_type', 'pack_id', 'status', 'confidence', 'start', 'end', 'to']
+# ['row_idx', 'surface', 'entity_id', 'entity_type', 'pack_id', 'status', 'score', 'start', 'end', 'to']
 ```
 
 ---
@@ -833,7 +833,7 @@ Frozen Pydantic model. Returned by `resolve()` (when `to` is not set) and by the
 |---|---|---|
 | `status` | [`ResolutionStatus`](#resolutionstatus) | Always set — never `None`. |
 | `entity_id` | `str | None` | Resolved entity ID (e.g. `"country/USA"`). Present only when `status == RESOLVED`. |
-| `confidence` | `float | None` | Confidence score in `[0, 1]`. A `NO_MATCH` result can carry the score of its closest candidate. |
+| `score` | `float | None` | Score in `[0, 1]`. A `NO_MATCH` result can carry the score of its closest candidate. |
 | `entity` | [`EntityRecord`](#entityrecord) `| None` | Populated when `include_entity=True`. |
 | `pack_id` | `str | None` | Domain pack that produced the result (e.g. `"geo"`). |
 | `match_tier` | `str | None` | How the match was found: `"exact_code"`, `"exact_name"`, `"acronym"`, `"fts"`, `"fuzzy"`, `"suggested"` (a suggestion from an inexact [`Matcher`](#matcher)), or `"fallback"`. |
@@ -855,14 +855,14 @@ Frozen Pydantic model. Returned by `resolve()` (when `to` is not set) and by the
 | `.flag` | Flag emoji |
 | `.is_resolved` | `True` when `status == RESOLVED` |
 | `.is_ambiguous` | `True` when `status == AMBIGUOUS` |
-| `.best_candidate` | Highest-confidence `CandidateSummary`, or `None` |
+| `.best_candidate` | Highest-scoring `CandidateSummary`, or `None` |
 
 **Methods**
 
 | Method | Returns | Meaning |
 |---|---|---|
-| `.top_candidates(n=3)` | `tuple[CandidateSummary, ...]` | Top *n* candidates by confidence. |
-| `.explain(verbosity="standard")` | `Scorecard` | Re-run with full tracing. Verbosity: [`"minimal"`, `"standard"`, `"full"`](../explanation/confidence.md#inspecting-a-decision), not case-sensitive. Raises `ExplainNotAvailableError` on detached results. |
+| `.top_candidates(n=3)` | `tuple[CandidateSummary, ...]` | Top *n* candidates by score. |
+| `.explain(verbosity="standard")` | `Scorecard` | Re-run with full tracing. Verbosity: [`"minimal"`, `"standard"`, `"full"`](../explanation/scores.md#inspecting-a-decision), not case-sensitive. Raises `ExplainNotAvailableError` on detached results. |
 | `.to_dict()` | `dict` | JSON-serializable dict (delegates to `model_dump()`). |
 | `.to_json(indent=None)` | `str` | JSON string. |
 
@@ -874,7 +874,7 @@ Frozen Pydantic model. Returned by `resolve()` (when `to` is not set) and by the
 <ResolutionStatus.RESOLVED: 'resolved'>
 >>> r.entity_id
 'country/USA'
->>> r.confidence
+>>> r.score
 ≈0.96
 >>> r.is_resolved
 True
@@ -892,7 +892,7 @@ Query: "United States"
 Normalized: "united states"
 Status: RESOLVED
 Entity: country/USA
-Confidence: 95.5%
+Score: 95.5%
 Reasons: exact_name_match
 Primary Source: geo_exact_name
 Pack: geo
@@ -1125,7 +1125,7 @@ Frozen dataclass. Returned by `bulk()` when `to=None`.
 |---|---|---|
 | `.summary()` | `ResolutionSummary` | Per-status counts: `total`, `resolved`, `ambiguous`, `no_match`, `error`. |
 | `.failures` | `BulkResult` | Sub-result containing only non-RESOLVED rows. |
-| `.unnest()` | `pd.DataFrame | pl.DataFrame | list[dict]` | Flatten `source` into columns: `status`, `entity_id`, `confidence`, `pack_id`, `query_text`. A pandas result keeps the index of `values`. |
+| `.unnest()` | `pd.DataFrame | pl.DataFrame | list[dict]` | Flatten `source` into columns: `status`, `entity_id`, `score`, `pack_id`, `query_text`. A pandas result keeps the index of `values`. |
 | `.to_list()` | `list` | Convert `values` to a plain Python list. |
 | `.to_pandas()` | `pd.Series` | Convert to pandas. Raises `ImportError` if pandas isn't installed. |
 | `.to_polars()` | `pl.Series` | Convert to polars. |
@@ -1163,8 +1163,8 @@ See [how to reconcile a column with a review](../how-to/reconcile-a-column-with-
 <BulkResult total=3 resolved=2 no_match=1 ambiguous=0 error=0 kind='pandas'>
 >>> br.summary()
 ResolutionSummary(total=3, resolved=2, ambiguous=0, no_match=1, error=0)
->>> br.unnest()[["status", "entity_id", "confidence"]]
-     status    entity_id  confidence
+>>> br.unnest()[["status", "entity_id", "score"]]
+     status    entity_id  score
 0  resolved  country/DEU       ≈0.95
 1  resolved  country/FRA       ≈0.96
 2  no_match         None         NaN
@@ -1257,7 +1257,7 @@ Returned by [`parse()`](#parse) and [`parse_bulk()`](#parse-bulk). Iterable over
 |---|---|---|
 | `__iter__` | `Iterator[ParsedEntity]` | Iterate over linked entities. |
 | `__len__` | `int` | Number of linked entities. |
-| `.to_dataframe()` | `pd.DataFrame` | Columns: `row_idx`, `surface`, `entity_id`, `entity_type`, `pack_id`, `status`, `confidence`, `start`, `end`, `to` and `is_spelling_correction`. `row_idx` is left out for `parse()`. Requires `pandas`. |
+| `.to_dataframe()` | `pd.DataFrame` | Columns: `row_idx`, `surface`, `entity_id`, `entity_type`, `pack_id`, `status`, `score`, `start`, `end`, `to` and `is_spelling_correction`. `row_idx` is left out for `parse()`. Requires `pandas`. |
 
 ---
 
@@ -1276,7 +1276,7 @@ Represents a single entity mention extracted by [`parse()`](#parse) or [`parse_b
 | `entity_type` | `str | None` | Entity type, e.g. `"geo.country"`. |
 | `pack_id` | `str | None` | Domain pack that produced the match. |
 | `status` | `str` | Resolution status string (e.g. `"resolved"`, `"no_match"`). |
-| `confidence` | `float | None` | Confidence score in `[0, 1]`. |
+| `score` | `float | None` | Score in `[0, 1]`. |
 | `resolution` | `ResolutionResult | None` | Full resolution result — call `.resolution.explain()` for a detailed scorecard. |
 | `output` | `Any` | The `to=` pivot value, or `None` when `to` was not set. |
 | `row_idx` | `int | None` | Source-row index when produced by `parse_bulk()`; `None` for single-text `parse()`. |
@@ -1290,7 +1290,7 @@ Represents a single entity mention extracted by [`parse()`](#parse) or [`parse_b
 
 | Value | String | Meaning |
 |---|---|---|
-| `RESOLVED` | `"resolved"` | A single entity matched with sufficient confidence. |
+| `RESOLVED` | `"resolved"` | A single entity matched above the threshold. |
 | `AMBIGUOUS` | `"ambiguous"` | Multiple plausible matches, none dominant. |
 | `NO_MATCH` | `"no_match"` | No candidates found, or all below threshold. |
 | `ERROR` | `"error"` | The lookup failed, for example by a timeout, an internal error or a failed custom matcher. A lookup that searches several domains fails when any of them fails, even if another found a match. |
@@ -1314,7 +1314,7 @@ from resolvekit.core.model import SuggestionResult, MatchClass
 | `entity_type` | `str | None` | Entity type string, e.g. `"geo.country"`. |
 | `pack_id` | `str | None` | Pack that produced the candidate. |
 | `match_class` | [`MatchClass`](#matchclass) | How the candidate was found. |
-| `fuzzy_score` | `float | None` | Raw RapidFuzz `partial_ratio` (0–100). `None` unless `match_class == FUZZY`. Not comparable with `confidence`. |
+| `fuzzy_score` | `float | None` | Raw RapidFuzz `partial_ratio` (0–100). `None` unless `match_class == FUZZY`. Not comparable with `score`. |
 | `ranking_quality` | `"ranked" | "unranked"` | Tier-based honesty hint about the sort. `"ranked"` for tiers with prominence data — `geo.country` and the region tiers (`geo.subregion`, `geo.region`, `geo.continental_union`); `"unranked"` otherwise (continents, organizations, admin/city — match-class + alphabetical). Tier-based, not per-candidate: a country with no prominence value still reports `"ranked"`. |
 | `display` | `str | None` | The `to=`-rendered output string, or `canonical_name` when no `to=` was set. `None` on an output miss. |
 | `highlight_ranges` | `list[tuple[int, int]]` | Unicode **code-point** offsets (not UTF-16), end-exclusive, into `display`. Empty for fuzzy matches and for matches that hit an alias rather than `display`. JS/browser callers must convert offsets. |

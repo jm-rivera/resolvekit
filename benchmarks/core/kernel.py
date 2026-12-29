@@ -48,7 +48,7 @@ class Response:
     status: Status
     match_ids: tuple[str, ...] = ()
     canonical_name: str | None = None
-    confidence: float | None = None
+    score: float | None = None
     error: str | None = None
 
 

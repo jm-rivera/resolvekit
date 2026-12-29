@@ -155,7 +155,7 @@ class DomainPack(Protocol):
         """Return a sort key for re-ordering candidates by entity type.
 
         Used by the pipeline to promote specific entity types (e.g. country)
-        above aggregating ones (e.g. region) when confidence scores are equal.
+        above aggregating ones (e.g. region) when scores are equal.
 
         Returns:
             An integer rank (lower = higher priority), or None when this pack

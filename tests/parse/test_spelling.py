@@ -45,7 +45,7 @@ def test_finds_a_lowercase_misspelt_name(resolver: rk.Resolver) -> None:
     assert entity.entity_type == "geo.country"
     assert (entity.start, entity.end) == (16, 26)
     assert entity.is_spelling_correction
-    assert entity.confidence is not None
+    assert entity.score is not None
 
 
 def test_default_does_not_correct(resolver: rk.Resolver) -> None:
@@ -168,9 +168,7 @@ def test_entity_types_without_countries_disable_corrections(
 
 
 def test_context_and_threshold_apply_to_corrections(resolver: rk.Resolver) -> None:
-    strict = resolver.parse(
-        "Bangladseh", correct_spelling=True, confidence_threshold=0.999
-    )
+    strict = resolver.parse("Bangladseh", correct_spelling=True, min_score=0.999)
     assert links(strict) == []
     assert [d.reason for d in strict.dropped_spans] == ["below_threshold"]
 
@@ -607,7 +605,7 @@ def test_unaccented_name_of_two_records_is_ambiguous(
     assert entity.resolution is not None
     assert {c.entity_id for c in entity.resolution.candidates} == owners
 
-    strict = resolver.parse("by Emile Works", confidence_threshold=0.999)
+    strict = resolver.parse("by Emile Works", min_score=0.999)
     assert links(strict) == []
     assert [d.reason for d in strict.dropped_spans] == ["below_threshold"]
 

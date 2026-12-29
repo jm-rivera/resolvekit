@@ -19,7 +19,6 @@ import pytest
 import resolvekit as rk
 from resolvekit import Resolver
 from resolvekit.capabilities import (
-    ConfidenceThreshold,
     DefaultMatching,
     ForDomain,
     FuzzyMatching,
@@ -183,7 +182,7 @@ def test_exact_answer_for_text_that_is_not_stored(world):
     for text in (UNKNOWN, world.typo, world.unclear):
         result = ask(world.base, text, exact(Match(id=world.other)))
         assert (result.status, result.entity_id) == (RESOLVED, world.other)
-        assert result.confidence == 0.95
+        assert result.score == 0.95
         assert result.reasons == (ReasonCode.MATCHER_EXACT,)
         assert result.match_tier is MatchTier.EXACT_CODE
         assert not result.is_spelling_correction
@@ -206,13 +205,13 @@ def test_exact_answer_that_agrees_with_the_built_in_match(world):
         agrees = exact(Match(id=built.entity_id))
         result = ask(world.base, text, agrees, min_tier="exact")
         assert (result.status, result.entity_id) == (RESOLVED, built.entity_id)
-        assert result.confidence == max(0.95, built.confidence)
-        assert result.candidates[0].confidence == result.confidence
+        assert result.score == max(0.95, built.score)
+        assert result.candidates[0].score == result.score
         assert result.match_tier is MatchTier.EXACT_CODE
         assert result.reasons == (ReasonCode.MATCHER_EXACT,)
         assert not result.is_spelling_correction
     if world.code[0] == "iso3":
-        assert max(world.base.resolve(text).confidence for text in texts) > 0.95
+        assert max(world.base.resolve(text).score for text in texts) > 0.95
 
 
 def test_exact_answer_for_text_that_belongs_to_another_entity(world):
@@ -312,7 +311,7 @@ def rejects(name="blocklist") -> Matcher:
 def test_a_rejected_text_has_no_match(world):
     calls = []
     guess = inexact(Match(id=world.other, score=0.9), calls=calls)
-    selection = [*world.base.capabilities, rejects(), guess, ConfidenceThreshold(0)]
+    selection = [*world.base.capabilities, rejects(), guess]
     kinds = list(world.tie[1])
     with world.base.variant(capabilities=selection) as resolver:
         for text in (world.stored[0], world.code[1], world.typo, UNKNOWN):
@@ -478,11 +477,11 @@ def test_a_question_holds_the_context_and_the_domains_of_its_row(world):
 # How answers combine: suggestions
 
 
-@pytest.mark.parametrize(("score", "confidence"), [(0.8, 0.8), (0.97, 0.89)])
-def test_one_suggestion_when_nothing_else_matches(world, score, confidence):
-    result = ask(world.base, UNKNOWN, inexact(Match(id=world.other, score=score)))
+@pytest.mark.parametrize(("given", "score"), [(0.8, 0.8), (0.97, 0.89)])
+def test_one_suggestion_when_nothing_else_matches(world, given, score):
+    result = ask(world.base, UNKNOWN, inexact(Match(id=world.other, score=given)))
     assert (result.status, result.entity_id) == (RESOLVED, world.other)
-    assert result.confidence == confidence
+    assert result.score == score
     assert result.match_tier is MatchTier.SUGGESTED
     assert result.reasons == (ReasonCode.MATCHER_SUGGESTION,)
     assert not result.is_spelling_correction
@@ -516,7 +515,7 @@ def test_several_matchers_suggest_one_entity(world):
         inexact(Match(id=world.other, score=0.6), name="low", accept_from=0.5),
         inexact(Match(id=world.other, score=0.7), name="mid", accept_from=0.5),
     )
-    assert (result.entity_id, result.confidence) == (world.other, 0.7)
+    assert (result.entity_id, result.score) == (world.other, 0.7)
 
 
 def test_two_suggested_entities(world):
@@ -1261,14 +1260,14 @@ def test_a_fingerprint_refuses_a_matcher(world):
                 call()
 
 
-def test_profile_shows_matchers_and_thresholds():
-    selection = [DefaultMatching(), ConfidenceThreshold(0.7), exact(), inexact()]
+def test_profile_shows_matchers_and_the_threshold():
+    selection = [DefaultMatching(), exact(), inexact()]
     with Resolver.from_records(
         ROWS, id="key", name="name", cache=False, warm=False, capabilities=selection
     ) as resolver:
         profile = resolver.profile
         domain = profile.for_domain("custom")
-        assert domain.confidence_threshold == 0.7
+        assert domain.threshold == 0.7
         assert [(m.name, m.evidence, m.accept_from) for m in domain.matchers] == [
             ("register", "exact", None),
             ("model", "inexact", 0.8),
