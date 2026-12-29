@@ -122,7 +122,7 @@ def test_typo_explanation_reports_the_correction_even_after_promotion(resolver):
     ],
 )
 def test_explanation_gives_the_name_that_matched(resolver, text, entity_id):
-    card = resolver.resolve(text, as_result=True).explain()
+    card = resolver.resolve(text).explain()
     assert card.entity_id == entity_id
     [evidence] = [line for line in card.winner.evidence_text if "name" in line]
     assert f'"{text.lower()}"' in evidence
@@ -131,7 +131,7 @@ def test_explanation_gives_the_name_that_matched(resolver, text, entity_id):
 
 @pytest.mark.parametrize("level", ["minimal", "standard", "full"])
 def test_each_verbosity_adds_detail_to_the_same_decision(resolver, level):
-    result = resolver.resolve("Holland", as_result=True)
+    result = resolver.resolve("Holland")
     card = result.explain(verbosity=level)
 
     assert _decision(card) == _decision(result)
@@ -146,12 +146,12 @@ def test_each_verbosity_adds_detail_to_the_same_decision(resolver, level):
     assert bool(card.trace_events) is (level == "full")
     assert (card.timing is not None) is (level == "full")
 
-    ambiguous = resolver.resolve("Congo", as_result=True)
+    ambiguous = resolver.resolve("Congo")
     assert bool(ambiguous.explain(verbosity=level).alternatives) is detailed
 
 
 def test_verbosity_is_accepted_in_any_case(resolver):
-    result = resolver.resolve("France", as_result=True)
+    result = resolver.resolve("France")
     assert result.explain(verbosity="FULL").trace_events
     assert resolver.resolve_explained("France", verbosity="Full").scorecard.trace_events
     with pytest.raises(ValueError, match=r"minimal.*standard.*full"):
