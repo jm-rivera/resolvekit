@@ -124,7 +124,7 @@ A recipe without overlays opens through `from_datapacks()`. A subclass that over
 
 Put serializable settings in the spec. Pass a custom `trace` sink, `normalizer` or `sqlite_tuning` to `Resolver.from_spec()` in Python. `sentinel_blocklist` in the spec takes a `SentinelBlocklist` or `None`, and the same argument to `Resolver.from_spec()` replaces it.
 
-`inputs` binds each named table. A recipe stores a custom `Matcher` without its function, so pass the same [matchers](api.md#matcher) again with `matchers=[...]`. Opening raises `MatcherBindingError`, also a `ValueError`, if one is missing, unknown or different from the saved one. `return_report=True` returns a dictionary with an [`AugmentResult`](api.md#augmentresult) for each overlay, and each one holds the opened resolver.
+`inputs` binds each named table. A recipe stores the name, version and settings of a [capability](api.md#capability) of your own, so pass its class with `capability_types=[...]`. Opening raises `CapabilityBindingError`, also a `ValueError`, if a class is missing, does not accept the saved settings, or has another `version`, `batch_size`, `hint_keys` or `overrides_stored`. `return_report=True` returns a dictionary with an [`AugmentResult`](api.md#augmentresult) for each overlay, and each one holds the opened resolver.
 
 See [Rebuild a resolver from a recipe](../how-to/rebuild-a-resolver.md) for versioned JSON, several sources, and ordered overlays.
 
@@ -137,9 +137,9 @@ See [Rebuild a resolver from a recipe](../how-to/rebuild-a-resolver.md) for vers
 | `resolver.capabilities` | Frozen matching declarations. |
 | `resolver.profile` | Effective matching, decision, and availability details. `resolver.profile.settings` is a [`ResolverSettings`](api.md#resolversettings) with the timeout and input options. |
 | `resolver.variant(capabilities=...)` | Independently open the same catalogue with a replacement capability selection. |
-| `resolver.fingerprint()` | Verify and identify the effective catalogue and plan. A custom `Matcher` needs a `version`. |
+| `resolver.fingerprint()` | Verify and identify the effective catalogue and plan. A capability of your own needs a `version`. |
 | `resolver.snapshot()` | Retain verified data and options for independent opens or export. |
-| `Resolver.from_bundle(path, *, strict=False, matchers=())` | Open an exported snapshot bundle. `strict=True` refuses a different runtime. `matchers` supplies the custom matchers of the exported resolver. |
+| `Resolver.from_bundle(path, *, strict=False, capability_types=())` | Open an exported snapshot bundle. `strict=True` refuses a different runtime. `capability_types` supplies the classes of your own capabilities. |
 
 See [Configure matching](../how-to/configure-matching.md) and [Deploy a verified resolver](../how-to/deploy-a-resolver.md).
 
@@ -216,7 +216,7 @@ Resolves a single string.
 - **`from_system`** (`str | None`, default: `None`) — Treat the input as a code in this system. Accepts any system known to the loaded packs (`code_systems()` lists them); common ones are `"iso2"`, `"iso3"`, `"iso_numeric"`, `"dcid"`, `"wikidata"`. An unknown system raises `UnknownCodeSystemError`. Skips name resolution.
 - **`include_entity`** (`bool`, default: `False`) — Populate `result.entity` with the full `EntityRecord`. Without it, `result.iso2`, `.iso3`, `.name` and `.flag` read the entity when you use them, so the resolver must still be open. It has no effect with `to=`. Note: the module-level `rk.resolve()` defaults this to `True` for notebook ergonomics; `Resolver.resolve()` defaults to `False`.
 - **`timeout`** (`float | None`, default: `None`) — Per-call limit in seconds. Overrides `default_timeout`. Must be positive if set. The deadline is cooperative. A blocking store operation, including a wait for a SQLite connection, can delay the timeout response.
-- **`min_tier`** (`"exact" | "acronym" | "fts" | None`, default: `None`) — Weakest kind of match to accept. `"exact"` accepts codes and names, including aliases. `"acronym"` adds acronym matches and `"fts"` adds full-text matches. Fuzzy matches, spelling corrections and [suggestions](api.md#matcher) never qualify, even when a weaker full-text match supports them. A national agency's abbreviation of up to three letters, such as `"KFW"`, counts as a name only when `country` or `parent_ids` gives its donor. Weaker candidates are dropped, and an input with none left returns no match with the reason `below_min_tier`. Any other value raises `ValueError`.
+- **`min_tier`** (`"exact" | "acronym" | "fts" | None`, default: `None`) — Weakest kind of match to accept. `"exact"` accepts codes and names, including aliases. `"acronym"` adds acronym matches and `"fts"` adds full-text matches. Fuzzy matches, spelling corrections and [suggestions](api.md#capability) never qualify, even when a weaker full-text match supports them. A national agency's abbreviation of up to three letters, such as `"KFW"`, counts as a name only when `country` or `parent_ids` gives its donor. Weaker candidates are dropped, and an input with none left returns no match with the reason `below_min_tier`. Any other value raises `ValueError`.
 - **`prefer_types`** (`str | Collection[str] | None`, default: `UNSET`) — Entity type, or a collection of them, that breaks a tie, such as `"org.institution"`. An ambiguous result resolves when exactly one entity that carries the query as a code or name has one of these types or a subtype. A type that no loaded module has does nothing and raises a `ResolvekitWarning`. Other results do not change. When omitted, the resolver's [`PreferTypes`](../how-to/configure-matching.md#prefer-an-entity-type) capability applies. `None` leaves ties unbroken.
 
 **Returns**
@@ -337,7 +337,7 @@ Resolves a collection of values. With `to=`, one `ResolvekitWarning` counts the 
 - **`values`** — Input collection: `pd.Series`, `pl.Series`, `numpy.ndarray`, `list`, or `tuple`. Required.
 - **`to`** — Output of each row. `None` (default) returns a `BulkResult`. A scalar code or attribute name returns the native shape directly, and so does a list of names, which is a fallback chain.
 - **`domain`** — Optional domain filter.
-- **`context`** (`ResolutionContext | dict | None`) — Resolution hints, broadcast to every row. Dict shorthand keys: `country` (ISO alpha-2/alpha-3 or a country name), `entity_types`, `parent_ids`, `attributes`, `as_of`. A dict value that is a `pd.Series`, `pl.Series` or NumPy array has one value for each row. A list is one value for every row, and raises `ValueError` for a key that takes one value. Each distinct parent and entity type is checked once for a call. A parent name that several groups share raises `AmbiguousGroupError` in any row, whatever `on_error` is, and a parent or type that nothing loaded has gives a `ResolvekitWarning`. Unknown keys, and keys that none of the searched domains can apply, raise `UnknownContextKeyError`, whatever `on_error` is.
+- **`context`** (`ResolutionContext | dict | None`) — Resolution hints, broadcast to every row. Dict shorthand keys: `country` (ISO alpha-2/alpha-3 or a country name), `entity_types`, `parent_ids`, `attributes`, `as_of`, `hints`. A dict value that is a `pd.Series`, `pl.Series` or NumPy array has one value for each row. A list is one value for every row, and raises `ValueError` for a key that takes one value. Each distinct parent and entity type is checked once for a call. A parent name that several groups share raises `AmbiguousGroupError` in any row, whatever `on_error` is, and a parent or type that nothing loaded has gives a `ResolvekitWarning`. Unknown keys, and keys that none of the searched domains can apply, raise `UnknownContextKeyError`, whatever `on_error` is.
 - **`from_system`** — Force code-system interpretation for all inputs.
 - **`on_no_match`** (`"warn" | "null" | "raise"`, default: `"warn"`) — A row without a match. `"raise"` raises `ResolutionError`.
 - **`on_ambiguous`** (`"warn" | "null" | "raise" | "best"`, default: `"warn"`) — A row that could mean several entities. `"raise"` raises `AmbiguousResolutionError`. `"best"` requires a ranked candidate and raises for an unranked exact-code tie. `BulkResult.source` retains the raw ambiguity for review.
@@ -346,7 +346,7 @@ Resolves a collection of values. With `to=`, one `ResolvekitWarning` counts the 
 - **`on_error`** (`"raise" | "warn" | "null" | "keep"`, default: `"raise"`) — A row whose lookup failed. `"keep"` gives the input value. Diagnostic results report `error` for these rows. Configuration errors always raise.
 - **`crosswalk`** (`Crosswalk | None`, default: `None`) — Reviewed mappings that bypass resolution. Not supported together with per-row context.
 - **`min_tier`**, **`prefer_types`** — Same as `resolve()`, applied to every row before `on_ambiguous`. A row below `min_tier` follows `on_no_match`. Entries in `crosswalk` are not checked.
-- **`timeout`** (`float | None`, default: `None`) — Soft time budget in seconds, shared by all rows. Must be positive if set. Rows not reached in time are errors with the reason `timeout` and follow `on_error`, so the default raises `ResolutionTimeoutError`. Rows finished in time, repeats of them and `crosswalk` entries are kept. Custom matchers are asked about all rows first, so if the budget ends during those calls no row is matched. `None` gives each row the resolver's `default_timeout`, if set.
+- **`timeout`** (`float | None`, default: `None`) — Soft time budget in seconds, shared by all rows. Must be positive if set. Rows not reached in time are errors with the reason `timeout` and follow `on_error`, so the default raises `ResolutionTimeoutError`. Rows finished in time, repeats of them and `crosswalk` entries are kept. Your own capabilities can be asked about all rows first, so if the budget ends during those calls no row is matched. `None` gives each row the resolver's `default_timeout`, if set.
 
 **Returns** — Native shape (e.g. `pd.Series`) when `to=` is given; `BulkResult` otherwise.
 
@@ -509,7 +509,7 @@ r.entity(wikidata="Q30")      # by any code system
 
 ### `names(*, domain=None)` { #resolvernames }
 
-Iterates over the stored names, as written, with their entity IDs. Use it to [build an index of names](../how-to/match-with-your-own-function.md#suggest-matches-from-embeddings) for a custom matcher. An entity has one pair for each of its names. The order is not specified, and a pair can occur more than once.
+Iterates over the stored names, as written, with their entity IDs. To build an index for a capability, use [`Catalogue.names()`](api.md#catalogue) in `open()`. An entity has one pair for each of its names. The order is not specified, and a pair can occur more than once.
 
 **Parameters**
 

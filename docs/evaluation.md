@@ -112,11 +112,11 @@ scalar assignments with verified calibrated probabilities.
 
 `ParseCase(timeout=...)` sets a latency budget in seconds. The clock starts once the span index is built. Parsing stops at the deadline, keeps the spans linked so far and records a pack failure, which leaves the evidence incomplete. The report also flags a parse that finishes every span but runs over the budget. For `SuggestCase`, the timeout limits retrieval. A skipped search leaves the evidence incomplete even if an earlier stage found the expected entity. A completed search can run longer than the budget.
 
-## Evaluate custom matchers
+## Evaluate your own capabilities
 
-An evaluation asks each custom `Matcher` about all lookup cases without a `timeout`, and about the mentions in all such parse cases, before it grades any of them. Each distinct question, which is a text with its context and domains, is sent once, in groups of `batch_size`. `compare()` uses a reply for both resolvers when they hold the same `Matcher` object and send it the same batch. It sends a batch again if its call failed. `row.observed.matchers` names the matchers that answered a case, rejected it or failed on it. `report.matchers` gives the calls, questions (`texts`), reused answers and seconds of each matcher. A case with a `timeout` asks the matchers on its own, so its budget covers the same work as the public call, with the time of the functions. Suggestion cases do not use matchers.
+An evaluation asks each [capability of your own](how-to/write-your-own-capability.md) about the lookup cases and the mentions in the parse cases in batches, before it grades any of them. `compare()` uses an answer for both resolvers when both have the same instance and the same data, and it is asked the same questions in one batch. `row.observed.capabilities` names the capabilities that answered a case, rejected it or failed on it. `report.capabilities` gives the calls, questions (`texts`), reused answers and seconds of each one. A case with a `timeout` asks on its own, so its budget covers the same work as the public call. Suggestion cases ask no capability.
 
-Set a `version` on every matcher. A resolver with an unversioned matcher has no fingerprint, so its report cannot pass.
+Set a `version` on every class. A resolver with an unversioned capability has no fingerprint, so its report cannot pass.
 
 ## Add a release condition
 
@@ -166,7 +166,7 @@ If the recipe names input tables, bind each one to a CSV, JSON or JSONL file
 with `--input name=path`, for example
 `--input companies=companies.csv --input updates=updates.jsonl`.
 
-The command line cannot open a recipe or bundle that has a custom matcher, because it cannot supply the matcher's function. Evaluate that resolver in Python.
+The command line cannot open a recipe or bundle that has a capability of your own, because it cannot supply the class. Evaluate that resolver in Python.
 
 Load the same file in Python with `Dataset.from_json`, which takes the text:
 

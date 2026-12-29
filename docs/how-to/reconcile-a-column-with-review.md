@@ -71,7 +71,7 @@ To send fewer values to review, pass `min_tier` to both `to_review` and `to_cros
 | `"fts"` | codes, names, acronyms, and full-text matches |
 | `None` | every resolved value, including spelling corrections, except suggestions |
 
-Suggestions come from [your own inexact function](match-with-your-own-function.md) and always go to review, with the `match_tier` `suggested`. The names mean the same as in [`resolve`](../reference/api.md#resolve). Values decided by an earlier crosswalk, `IGNORE` included, are stored at every setting.
+Suggestions come from [your own capability](write-your-own-capability.md) and always go to review, with the `match_tier` `suggested`. The names mean the same as in [`resolve`](../reference/api.md#resolve). Values decided by an earlier crosswalk, `IGNORE` included, are stored at every setting.
 
 Some results settle a tie between two entities. A tie settled by `prefer_types` counts as exact. A tie settled in favour of a group, such as `European Union`, is judged by how the group itself matched.
 
@@ -90,7 +90,7 @@ Frnace,resolved,...,country/FRA,typo
 Atlantis,resolved,...,IGNORE,not a real place
 ```
 
-The `chosen` value is an entity ID (`country/COG`), not a code like `COG`. The same decisions then work for any output, such as `iso3` or `dcid`. The `note` column is for the reviewer and is ignored on read. It holds `matcher_rejected` if a [custom matcher](match-with-your-own-function.md#reject-a-text) rejected the value, and is empty otherwise.
+The `chosen` value is an entity ID (`country/COG`), not a code like `COG`. The same decisions then work for any output, such as `iso3` or `dcid`. The `note` column is for the reviewer and is ignored on read. It holds `capability_rejected` if a [capability of your own](write-your-own-capability.md) rejected the value, followed by the reason if it gave one, and is empty otherwise.
 
 ### 4. Build the crosswalk and re-run
 
