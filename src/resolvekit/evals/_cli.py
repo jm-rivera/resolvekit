@@ -5,55 +5,17 @@ from __future__ import annotations
 import argparse
 import sys
 from pathlib import Path
-from typing import Annotated, Any
-
-from pydantic import Field, TypeAdapter
 
 from resolvekit import Resolver, ResolverSpec
 from resolvekit.capabilities._saved import MatcherBindingError
 from resolvekit.core.api._spec_inputs import validate_input_bindings
 from resolvekit.evals._dataset import Dataset
-from resolvekit.evals._execution.custom import EvaluationCase
-from resolvekit.evals._inputs.collections import ParseCase, Span, SuggestCase
-from resolvekit.evals._inputs.resolution import Case, Expectation, Resolved
 from resolvekit.evals._results.comparison import Comparison
 from resolvekit.evals._results.report import (
     IncompleteEvidenceError,
     QualityError,
     Report,
-    _Evidence,
 )
-
-_LOOKUP = TypeAdapter(Annotated[Expectation, Field(discriminator="kind")] | str)
-_SPANS = TypeAdapter(tuple[Span, ...])
-_RELEVANT = TypeAdapter(tuple[Resolved, ...])
-
-
-def _case(
-    *, input: Any, expected: object, operation: str = "resolve", **options: Any
-) -> EvaluationCase:
-    """Decode JSON labels. Python constructors own all call options and defaults."""
-    match operation:
-        case "resolve":
-            return Case(input, expected=_LOOKUP.validate_python(expected), **options)
-        case "parse":
-            return ParseCase(
-                input, expected=_SPANS.validate_python(expected), **options
-            )
-        case "suggest":
-            return SuggestCase(
-                input, expected=_RELEVANT.validate_python(expected), **options
-            )
-        case _:
-            raise ValueError(f"Unknown evaluation operation {operation!r}")
-
-
-class _DatasetSource(_Evidence):
-    cases: tuple[dict[str, Any], ...]
-    pack_id: str | None = None
-
-    def build(self) -> Dataset:
-        return Dataset(pack_id=self.pack_id, cases=(_case(**row) for row in self.cases))
 
 
 def _report(path: Path) -> Report:
@@ -101,7 +63,7 @@ def _require_evidence(report: Report) -> None:
 
 
 def _run(args: argparse.Namespace) -> None:
-    dataset = _DatasetSource.model_validate_json(args.dataset.read_bytes()).build()
+    dataset = Dataset.from_json(args.dataset.read_bytes())
     with _resolver(args) as resolver:
         report = dataset.evaluate(resolver)
     print(report.to_json())

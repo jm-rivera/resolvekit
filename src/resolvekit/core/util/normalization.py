@@ -280,6 +280,9 @@ def fold_for_match(text: str) -> str:
     Returns:
         Folded string with diacritics removed.
     """
+    if text.isascii():
+        # ASCII has no accents and is already in every normal form.
+        return text.casefold()
     nfc = unicodedata.normalize("NFC", text)
     casefolded = nfc.casefold()
     decomposed = unicodedata.normalize("NFD", casefolded)
@@ -350,6 +353,9 @@ def without_accents(text: str) -> str:
     Treats letters, apostrophes and dashes as :func:`fold_to_ascii` does, and
     keeps the vowel signs of other scripts.
     """
+    if text.isascii():
+        # Only the grave accent needs replacing.
+        return straighten_punctuation(text.casefold())
     decomposed = unicodedata.normalize("NFD", text.casefold())
     kept = (c for c in decomposed if unicodedata.combining(c) < _LOWEST_ACCENT_CLASS)
     composed = unicodedata.normalize("NFC", "".join(kept))

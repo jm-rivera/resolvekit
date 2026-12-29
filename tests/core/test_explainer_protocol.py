@@ -19,11 +19,13 @@ class TestExplainerProtocol:
 
         assert not isinstance(NotAnExplainer(), Explainer)
 
-    def test_object_with_resolve_explained_satisfies_explainer(self):
-        """Structural conformance: any object with the right method qualifies."""
+    def test_object_with_both_methods_satisfies_explainer(self):
+        """Structural conformance: any object with the right methods qualifies."""
 
         class FakeExplainer:
             def resolve_explained(self, text: str, **kwargs): ...
+
+            def _read_entity(self, pack_id, entity_id): ...
 
         assert isinstance(FakeExplainer(), Explainer)
 

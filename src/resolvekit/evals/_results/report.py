@@ -17,6 +17,7 @@ from pydantic import (
     model_serializer,
 )
 
+from resolvekit.core.errors_base import ResolverError
 from resolvekit.evals._inputs.collections import ParseExpectation, SuggestExpectation
 from resolvekit.evals._inputs.resolution import CaseId, Expectation, Resolved
 from resolvekit.evals._inputs.values import Scalar, identity, restore
@@ -32,16 +33,22 @@ if TYPE_CHECKING:
     )
 
 
-class EvaluationError(ValueError):
+class EvaluationError(ResolverError, ValueError):
     """The evidence or outcomes failed an evaluation assertion."""
+
+    code = "evaluation_error"
 
 
 class IncompleteEvidenceError(EvaluationError):
     """Required observations or verified evidence are unavailable."""
 
+    code = "incomplete_evidence"
+
 
 class QualityError(EvaluationError):
     """A complete evaluation exhibited a quality failure."""
+
+    code = "quality_failure"
 
 
 class Status(StrEnum):

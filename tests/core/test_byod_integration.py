@@ -17,6 +17,7 @@ from resolvekit.core.byod.build import build_byod_pack
 from resolvekit.core.byod.intake import RecordSchema
 from resolvekit.core.byod.result import AugmentResult
 from resolvekit.core.datapack import NORMALIZER_VERSION
+from resolvekit.core.errors import UnknownCodeSystemError
 from resolvekit.core.model import MatchTier, ResolutionStatus
 from resolvekit.core.util.normalization import TextNormalizer
 from resolvekit.packs.org.build.builder import OrgDataPackBuilder
@@ -464,6 +465,12 @@ class TestFromRecordsGeoDomain:
         rec_lower = r.entity(iso3="fra")
         assert rec_lower is not None, "geo entity(iso3='fra') returned None"
         assert rec_lower.entity_id == expected
+
+        assert r.entity(iso3="ZZZ") is None
+        with pytest.raises(UnknownCodeSystemError):
+            r.entity(is03="FRA")
+        with pytest.raises(ValueError):
+            r.entity("X", iso3="FRA")
 
 
 class TestFromRecordsOrgDomain:

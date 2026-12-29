@@ -25,7 +25,7 @@ from resolvekit.evals import (
     Status,
     SuggestCase,
 )
-from tests.evals.conftest import companies
+from tests.evals.conftest import RECORDS, companies
 
 
 def test_same_accuracy_still_contains_a_regression():
@@ -268,7 +268,7 @@ def test_missing_gold_and_engine_errors_are_independent():
         failed.assert_passed()
 
 
-def test_mixed_runner_keeps_a_masked_error_in_the_visible_winner():
+def test_failed_domain_leaves_the_case_unverified_despite_another_answer():
     from resolvekit.core.engine import HybridRouter
     from resolvekit.core.engine.interfaces import PipelineResult
     from resolvekit.core.model import EntityRecord
@@ -304,8 +304,9 @@ def test_mixed_runner_keeps_a_masked_error_in_the_visible_winner():
         checks = Dataset(cases=[Case("Paris", expected=expected, id="winner")])
         report = checks.evaluate(resolver)
     row = report.rows[0]
-    assert row.observed.identity == expected
-    assert row.passed is True
+    assert row.observed.status is Status.ERROR
+    assert row.observed.identity is None
+    assert row.passed is None
     assert row.observed.pack_failures == (("geo", ("store_error",)),)
     with pytest.raises(IncompleteEvidenceError, match=r"winner.*geo.*store_error"):
         report.assert_passed()
@@ -354,6 +355,25 @@ def test_expected_null_projection_requires_configured_projection():
     report.assert_passed()
     with pytest.raises(IncompleteEvidenceError, match="no default projection"):
         missing.assert_passed()
+
+
+def test_an_output_that_the_match_lacks_is_a_null_projection():
+    records = [RECORDS[0], RECORDS[1] | {"reg": None}]
+    expected = "company/B28"
+    cases = [
+        Case("Tern Tools", expected=expected, to="reg", expected_projection=None),
+        Case("Tern Tools", expected=expected, expected_projection=None, id="default"),
+        Case(
+            "Tern Tools",
+            expected=expected,
+            to="reg",
+            expected_projection="888",
+            id="wrong",
+        ),
+    ]
+    with companies(records, default_to="reg") as resolver:
+        report = Dataset(pack_id="custom", cases=cases).evaluate(resolver)
+    assert [row.passed for row in report.rows] == [True, True, False]
 
 
 def test_override_of_public_resolution_is_not_graded_as_standard_dispatch():

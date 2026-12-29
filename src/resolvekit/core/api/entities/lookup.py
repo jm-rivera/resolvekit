@@ -98,11 +98,18 @@ def _entity_dispatch(
             f"entity() accepts one code-system kwarg at a time; "
             f"got {sorted(named_codes)}"
         )
+    if named_codes and text_or_id is not None:
+        raise ValueError(
+            f"entity() takes text_or_id or a code-system kwarg, not both; "
+            f"got text_or_id={text_or_id!r} and {next(iter(named_codes))}"
+        )
 
     pack_filter = _normalize_domain(domain)
+    resolver._query_preparer.validate_domains(pack_filter)
 
     if named_codes:
         system, value = next(iter(named_codes.items()))
+        resolver._code_lookup.validate_system(system)
         matches, _ = resolver._code_lookup._matches(
             system, value, ResolutionContext(), domains=pack_filter, deadline=None
         )
@@ -123,11 +130,11 @@ def _entity_dispatch(
 
     # Entity-ID direct lookup: contains "/" like "country/USA"
     if "/" in text_or_id:
-        owners, failure = entity_owners(text_or_id, runner=resolver._runner)
+        owners, failure = entity_owners(
+            text_or_id, runner=resolver._runner, domains=pack_filter
+        )
         if not owners and failure is not None:
             raise failure
-        if len(owners) > 1 and pack_filter is not None:
-            owners = [owner for owner in owners if owner.pack_id in pack_filter]
         if len(owners) > 1:
             raise ambiguous_owners_error(owners)
         return owners[0].record if owners else None
