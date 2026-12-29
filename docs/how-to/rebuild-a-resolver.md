@@ -54,6 +54,13 @@ print(resolver.resolve_id("Bluebird"))  # company/0017
 resolver.close()
 ```
 
+`codes` and `add_codes` also take a `{"system": "column"}` mapping, and `Overlay` takes the `columns` mapping of `augment()`. They mean what they do in [`from_records()` and `augment()`](bring-your-own-data.md#augment-parameters):
+
+```python
+RecordSource("companies", name="name", codes={"reg": "registry_no"})
+Overlay("updates", link_on=["reg"], columns={"reg": "old_no"}, add_codes={"sku": "new_sku"})
+```
+
 Bind exactly the declared input names. Tables can come from lists of records, CSV or JSON files, or pandas or Polars DataFrames. All explicitly named columns must exist, and every row must have a value when an ID column is declared. Without `id`, entity IDs follow the row order, so a saved ID can point to another entity after the table changes, and opening the recipe warns. The keys of a keyed table (a dict or JSON object of records) serve as IDs. Use `Column("category")` for an entity type read from a column or `EntityType("supplier")` for a fixed value. Import both from `resolvekit.specs`.
 
 For interactive builds, call [`Resolver.from_records()` or `resolver.augment()`](bring-your-own-data.md) directly. Legacy `from_records()` calls warn if an explicitly requested alias column is missing or a declared ID is missing or null. During migration, these calls keep their existing lookup behavior.
