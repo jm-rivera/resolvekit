@@ -169,7 +169,8 @@ def ask_capabilities(
             [
                 replace(method, ask=ask)
                 for method, ask in zip(methods, asks, strict=True)
-            ]
+            ],
+            is_blocked=resolver._is_blocked,
         )
 
     call = start([meter.ask for meter in meters])
@@ -193,22 +194,28 @@ def _ask_about_lookups(
     asked: AskedCapabilities,
 ) -> None:
     # A case with min_tier accepts no suggestion, so it does not ask search().
-    rows: dict[bool, dict] = {True: {}, False: {}}
+    rows: dict[tuple[bool, str | None], dict] = {}
     for case in cases:
-        if not isinstance(case, Case) or case.from_system is not None:
+        if not isinstance(case, Case):
             continue
         # A case that cannot be prepared raises again in its own lookup.
         with suppress(Exception):
             text = coerce_lookup_input(case.input)
             if text is not None:
-                domains = resolver._validate_lookup_options(case._call_domain, None)
+                domains = resolver._validate_lookup_options(
+                    case._call_domain, case.from_system
+                )
                 context = coerce_context(
                     case.context, resolver=resolver, domains=domains
                 )
-                rows[case.min_tier is None][case.id] = (text, context, domains)
-    for suggestions, chosen in rows.items():
+                key = case.min_tier is None, case.from_system
+                rows.setdefault(key, {})[case.id] = (text, context, domains)
+    for (suggestions, from_system), chosen in rows.items():
         replies = resolver._ask_capabilities(
-            list(chosen.values()), suggestions=suggestions, call=call
+            list(chosen.values()),
+            from_system=from_system,
+            suggestions=suggestions,
+            call=call,
         )
         for case_id, answers in zip(chosen, replies, strict=True):
             if answers is not None:

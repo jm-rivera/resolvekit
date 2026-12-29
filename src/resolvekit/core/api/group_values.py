@@ -182,7 +182,7 @@ class TextMatcher:
             return matches
         resolver = self._resolver
         # The preference warns when no loaded module has countries.
-        held = resolver._known_types()
+        held = resolver._context_checks.known_types()
         countries = held is None or COUNTRY_TYPE in held
         results = resolver.bulk(
             values=new,
@@ -537,7 +537,9 @@ def read_column(
     resolver._code_lookup.validate_system(from_system)
     runner = finder._runner
     capabilities = resolver._resolve_flow.capabilities
-    if from_system is None and capabilities is not None and capabilities.decides:
+    if capabilities is not None and (
+        capabilities.decides if from_system is None else capabilities.overrides
+    ):
         matches = finder.texts.match([*counts], from_system)
         overruled = {
             text for text, key in keys.items() if matches[text].overrules(key, runner)

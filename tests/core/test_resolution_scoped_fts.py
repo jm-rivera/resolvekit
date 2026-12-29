@@ -1,7 +1,6 @@
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.engine import PipelineRunner
 from resolvekit.core.engine.suggest_rank import fuzzy_candidates
 from resolvekit.core.explain import NullTraceSink
 from resolvekit.core.linking import BaseNormalizer
@@ -17,6 +16,7 @@ from resolvekit.core.store.sqlite import SQLiteTuning
 from resolvekit.packs.custom.pack import GenericPack
 from resolvekit.shared.constraints.type_constraint import TypeConstraint
 from resolvekit.specs import Column
+from tests.conftest import single_pack_runner
 
 
 def _resolver(rows):
@@ -44,7 +44,7 @@ def _resolve_fts(store, text):
 
 def _resolve_scoped(store, text, sources=None):
     pack = GenericPack()
-    runner = PipelineRunner(
+    runner = single_pack_runner(
         store=store,
         sources=[
             source
@@ -115,7 +115,7 @@ def test_truncated_fulltext_does_not_override_an_exact_name():
             "san jose", 20, lambda ids: [i for i in ids if i == "custom/winner"]
         )[1]
         pack = GenericPack()
-        runner = PipelineRunner(
+        runner = single_pack_runner(
             store=store,
             sources=pack.sources,
             constraints=[TypeConstraint("type")],

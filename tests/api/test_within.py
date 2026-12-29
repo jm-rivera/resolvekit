@@ -1,6 +1,6 @@
 """Tests for Resolver.within().
 
-Unit tests use MockEntityStore + PipelineRunner (no bundled data).
+Unit tests use MockEntityStore + single_pack_runner (no bundled data).
 Integration tests marked @pytest.mark.integration require the bundled geo pack
 with containment data.  They are skipped automatically if missing.
 """
@@ -20,7 +20,6 @@ from typing import cast
 import pytest
 
 from resolvekit.core.api import Resolver
-from resolvekit.core.engine import PipelineRunner
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
 from resolvekit.core.errors import (
     AmbiguousGroupError,
@@ -39,7 +38,7 @@ from resolvekit.core.model import (
 from resolvekit.core.model.entity import CodeRecord
 from resolvekit.core.store import EntityStore
 from resolvekit.packs.geo.constraints import GeoContainmentConstraint
-from tests.conftest import MockEntityStore, make_query
+from tests.conftest import MockEntityStore, make_query, single_pack_runner
 
 _DEFAULT_POLICY = ThresholdDecisionPolicy(
     score_threshold=0.8, min_gap=0.1, gap_inclusive=True
@@ -71,17 +70,13 @@ def _make_resolver(
     names: dict[str, list[str]] | None = None,
     pack_id: str = "geo",
 ) -> Resolver:
-    """Build a test resolver backed by a MockEntityStore.
-
-    *pack_id* must be non-None for lookup_name_exact to work (StoreView skips
-    stores whose pack_id is None).
-    """
+    """Build a test resolver backed by a MockEntityStore."""
     store = MockEntityStore(entities=entities, names=names or {})
     return _resolver_for_store(store, pack_id=pack_id)
 
 
 def _resolver_for_store(store: MockEntityStore, *, pack_id: str = "geo") -> Resolver:
-    runner = PipelineRunner(
+    runner = single_pack_runner(
         trace_sink=NullTraceSink(),
         store=store,
         sources=[],

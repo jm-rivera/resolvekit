@@ -172,7 +172,7 @@ The four data-loading constructors accept these keyword arguments. With `from_sp
 
 **Threshold** — `resolver.profile` shows the score from which each pack accepts a match. A `NO_MATCH` result caused by a score below the threshold still carries `result.score` equal to the top candidate's calibrated score. This lets you distinguish a near-miss (`score=0.66`) from a true no-candidate (`score=None`).
 
-**`sentinel_blocklist`** — Inputs like `"unknown"`, `"n/a"`, and `"null"` return `NO_MATCH` without running the pipeline. Extend the defaults:
+**`sentinel_blocklist`** — Inputs like `"unknown"`, `"n/a"`, and `"null"` return `NO_MATCH` without running the pipeline. Only a [`Capability`](api.md#capability) with `overrides_stored` can answer for them. Extend the defaults:
 
 ```python
 from resolvekit import SentinelBlocklist

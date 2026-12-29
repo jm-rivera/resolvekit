@@ -7,12 +7,12 @@ from unittest.mock import patch
 
 import pytest
 
-from resolvekit import Resolver
+from resolvekit import Resolver, ResolverSpec
 from resolvekit.capabilities import FuzzyMatching
 from resolvekit.core.model import ReasonCode
 from resolvekit.core.parse.automaton import PackAutomaton
 from resolvekit.errors import ResolvekitWarning
-from resolvekit.specs import Column, EntityType
+from resolvekit.specs import Column, EntityType, RecordSource
 
 
 def documents():
@@ -312,3 +312,43 @@ def test_bulk_parse_spans_share_deadline():
         a, b = observe.call_args_list
         assert a.kwargs["deadline"] is not None
         assert a.kwargs["deadline"] == b.kwargs["deadline"]
+
+
+@pytest.mark.parametrize("domain", ["things", "org", "geo"])
+def test_places_follow_the_same_rules_in_every_domain(domain):
+    rows = [
+        {"id": "africa", "name": "Africa", "kind": "geo.continent"},
+        {"id": "kenya", "name": "Kenya", "kind": "geo.country"},
+        {"id": "works", "name": "Kenya Works", "kind": "unit"},
+    ]
+    text = "Africa and Kenya Works and Kenya"
+    with Resolver.from_records(
+        rows,
+        name="name",
+        id="id",
+        entity_type=Column("kind"),
+        domain=domain,
+        cache=False,
+    ) as resolver:
+        parsed = resolver.parse(text)
+        countries = resolver.parse(text, context={"entity_types": ["geo.country"]})
+    assert [entity.surface for entity in parsed] == ["Kenya Works", "Kenya"]
+    # Only the names of places are detected, so the longer one hides nothing.
+    assert [entity.surface for entity in countries] == ["Kenya", "Kenya"]
+
+
+def test_shared_name_of_equal_score_belongs_to_the_built_in_domain():
+    spec = ResolverSpec(
+        sources=[
+            RecordSource(domain, domain=domain, name="name", id="id", cache=False)
+            for domain in ("aid", "org")
+        ],
+        warm=False,
+    )
+    inputs = {
+        domain: [{"id": "1", "name": "Harbour Fund"}] for domain in ("aid", "org")
+    }
+    with Resolver.from_spec(spec, inputs=inputs) as resolver:
+        [entity] = resolver.parse("the Harbour Fund paid")
+    assert entity.status == "ambiguous"
+    assert entity.pack_id == "org"

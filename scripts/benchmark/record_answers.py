@@ -2,9 +2,10 @@
 
 ``tests/integration/test_recorded_answers.py`` recomputes the answers and
 compares them with the files in ``tests/fixtures/recorded_answers/``. There is one
-JSON Lines file for each of ``resolve``, ``suggest``, ``snap`` and ``parse``, and
-one row per input. A row holds the input, its labels and the answer of three
-resolvers over the bundled packs: ``geo``, ``org`` and ``both``.
+JSON Lines file for each surface, and one row per input. A row holds the input, its
+labels and the answer of three resolvers over the bundled packs: ``geo``, ``org`` and
+``both``. The rows of ``custom`` have two others. The answers are those that the
+package gives, and not all of them are correct.
 
 Answers, by file:
 
@@ -14,6 +15,14 @@ Answers, by file:
 * ``snap``: the accepted candidate, or ``null``
 * ``parse``: ``[[[start, end, entity_id, status, score, corrected], ...],
   [[start, end, drop_reason], ...]]``
+* ``bulk``: the ``resolve`` answer of one value, or its output if ``options`` has
+  ``to``. The rows of a category are the values of one ``bulk()`` call.
+* ``context``: the answer of the method in ``via``, called with ``options``, which hold
+  a context or another filter.
+* ``custom``: as ``context``, over the records in ``custom_records.json``. The resolver
+  ``custom`` holds only those, and ``all`` also holds the bundled packs.
+
+An answer ``{"error": name}`` is the error that the call raised.
 
 ``resolve`` rows also carry ``expect`` (the entity IDs that are correct) or
 ``missing`` (the name is not in the bundled catalogue). ``gates.json`` holds five
@@ -28,7 +37,8 @@ Refresh the recorded answers after an intended change in behaviour::
 
 ``--write`` keeps the inputs. It refuses to loosen a gate unless
 ``--allow-worse-gates`` is also given. To redraw the inputs from
-``benchmarks/data`` and the bundled packs (fixed seed, needs polars)::
+``benchmarks/data`` and the bundled packs (fixed seed, needs polars), except those of
+``custom``, which are written by hand::
 
     uv run python -m scripts.benchmark.record_answers --draw --write
 """
@@ -42,20 +52,26 @@ import sqlite3
 import string
 import sys
 import unicodedata
+import warnings
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import closing, contextmanager
+from itertools import groupby
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 from rapidfuzz.distance import OSA
 
 import resolvekit
-from resolvekit import Resolver
+from resolvekit import ResolutionResult, Resolver, ResolverSpec
+from resolvekit.errors import ResolverError
+from resolvekit.specs import Column, Modules, RecordSource
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "tests" / "fixtures" / "recorded_answers"
 GATES = FIXTURES / "gates.json"
-SURFACES = ("resolve", "suggest", "snap", "parse")
+CUSTOM_RECORDS = FIXTURES / "custom_records.json"
+SURFACES = ("resolve", "suggest", "snap", "parse", "bulk", "context", "custom")
 SEED = 20261223
 
 # The modules that Resolver.auto() loads, by domain.
@@ -68,6 +84,8 @@ _ORG = (
     "org.political_parties",
 )
 MODULES = {"geo": _GEO, "org": _ORG, "both": _GEO + _ORG}
+# The resolvers over the custom records, alone and beside the bundled modules.
+_CUSTOM = {"custom": (), "all": MODULES["both"]}
 _FIELDS = (
     "status",
     "entity_id",
@@ -83,12 +101,30 @@ type Row = dict[str, Any]
 
 @contextmanager
 def open_resolvers() -> Iterator[dict[str, Resolver]]:
-    """Open the geo, org and two-domain resolvers over bundled data."""
+    """Open the resolvers over the bundled data and over the custom records."""
+    records = json.loads(CUSTOM_RECORDS.read_text(encoding="utf-8"))
+    table = RecordSource(
+        "projects",
+        domain="project",
+        name="name",
+        id="id",
+        aliases="aliases",
+        codes=["ref"],
+        attrs=["status"],
+        entity_type=Column("kind"),
+        cache=False,
+    )
     resolvers: dict[str, Resolver] = {}
     try:
         for name, modules in MODULES.items():
             resolvers[name] = Resolver.from_modules(
                 module_ids=list(modules), warm=False
+            )
+        for name, modules in _CUSTOM.items():
+            shipped = [Modules(modules)] if modules else []
+            resolvers[name] = Resolver.from_spec(
+                ResolverSpec(sources=[*shipped, table], warm=False),
+                inputs={"projects": records},
             )
         yield resolvers
     finally:
@@ -100,8 +136,7 @@ def _round(value: float | None) -> float | None:
     return None if value is None else round(value, 6)
 
 
-def _resolve(resolver: Resolver, row: Row) -> list[Any]:
-    result = resolver.resolve(row["q"])
+def _outcome(result: ResolutionResult) -> list[Any]:
     return [
         result.status.value,
         result.entity_id,
@@ -113,20 +148,29 @@ def _resolve(resolver: Resolver, row: Row) -> list[Any]:
     ]
 
 
+def _resolve(resolver: Resolver, row: Row) -> list[Any]:
+    return _outcome(resolver.resolve(row["q"], **row.get("options", {})))
+
+
 def _suggest(resolver: Resolver, row: Row) -> list[Any]:
     return [
         [hit.entity_id, hit.match_class.value, _round(hit.fuzzy_score)]
-        for hit in resolver.suggest(row["q"], top_k=5)
+        for hit in resolver.suggest(row["q"], top_k=5, **row.get("options", {}))
     ]
 
 
 def _snap(resolver: Resolver, row: Row) -> Any:
-    return resolver.snap(query=row["q"], candidates=row["candidates"])
+    return resolver.snap(
+        query=row["q"], candidates=row["candidates"], **row.get("options", {})
+    )
 
 
 def _parse(resolver: Resolver, row: Row) -> list[Any]:
     parsed = resolver.parse(
-        row["q"], include_nil=True, correct_spelling=row["spelling"]
+        row["q"],
+        include_nil=True,
+        correct_spelling=row["spelling"],
+        **row.get("options", {}),
     )
     return [
         [
@@ -152,13 +196,54 @@ _ANSWER: dict[str, Callable[[Resolver, Row], Any]] = {
 }
 
 
+def _answer_each(surface: str, resolver: Resolver, rows: list[Row]) -> list[Any]:
+    """Answer each row with a call of its own."""
+    answers = []
+    for row in rows:
+        try:
+            answers.append(_ANSWER[row.get("via", surface)](resolver, row))
+        except ResolverError as error:
+            answers.append({"error": type(error).__name__})
+    return answers
+
+
+def _answer_bulk(resolver: Resolver, rows: list[Row]) -> list[Any]:
+    """Answer the rows of each category with one ``bulk()`` call.
+
+    ``row_context`` holds the context of one row, which the call gets as columns.
+    """
+    answers = []
+    for _, group in groupby(rows, key=lambda row: row["cat"]):
+        batch = list(group)
+        options = dict(batch[0].get("options", {}))
+        if "row_context" in batch[0]:
+            options["context"] = {
+                key: np.array([r["row_context"][key] for r in batch], dtype=object)
+                for key in batch[0]["row_context"]
+            }
+        try:
+            found = resolver.bulk(values=[row["q"] for row in batch], **options)
+        except ResolverError as error:
+            answers += [{"error": type(error).__name__}] * len(batch)
+            continue
+        answers += found if "to" in options else map(_outcome, found.source)
+    return answers
+
+
 def answer(surface: str, rows: list[Row], resolvers: dict[str, Resolver]) -> list[Row]:
-    """Return *rows* with the answer of each resolver recomputed."""
-    one = _ANSWER[surface]
-    return [
-        row | {name: one(resolver, row) for name, resolver in resolvers.items()}
-        for row in rows
-    ]
+    """Return *rows* with the answer of each resolver of the surface recomputed."""
+    rows = [dict(row) for row in rows]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        for name in _CUSTOM if surface == "custom" else MODULES:
+            answers = (
+                _answer_bulk(resolvers[name], rows)
+                if surface == "bulk"
+                else _answer_each(surface, resolvers[name], rows)
+            )
+            for row, found in zip(rows, answers, strict=True):
+                row[name] = found
+    return rows
 
 
 def load(surface: str) -> list[Row]:
@@ -174,12 +259,14 @@ def _dump(surface: str, rows: list[Row]) -> None:
 
 
 def _changes(recorded: Row, current: Row) -> Iterator[tuple[str, str, Any, Any]]:
-    for name in MODULES:
+    for name in [n for n in (*MODULES, *_CUSTOM) if n in recorded]:
         before, after = recorded[name], current[name]
         if before == after:
             continue
         # Only a resolve answer is a list that starts with a status string.
-        if isinstance(before, list) and before and isinstance(before[0], str):
+        if all(
+            isinstance(a, list) and a and isinstance(a[0], str) for a in (before, after)
+        ):
             for field, old, new in zip(_FIELDS, before, after, strict=True):
                 if old != new:
                     yield name, field, old, new
@@ -301,6 +388,9 @@ class _Catalogue:
         self.canonical: dict[str, list[str]] = {}
         self.aliases: dict[str, list[str]] = {}
         self.codes: dict[str, list[str]] = {}
+        self.types: dict[str, str] = {}
+        self.parents: dict[str, list[str]] = {}
+        self.dated: list[str] = []
         data = Path(resolvekit.__file__).parent / "_data"
         for module in MODULES["both"]:
             domain, tier = module.split(".")
@@ -320,6 +410,20 @@ class _Catalogue:
         canonical = db.execute("SELECT entity_id, canonical_name FROM entities")
         names = db.execute("SELECT entity_id, value, name_kind FROM names")
         codes = db.execute("SELECT entity_id, value, system FROM codes")
+        types = db.execute("SELECT entity_id, entity_type FROM entities")
+        self.types.update(types.fetchall())
+        self.dated += [
+            name
+            for (name,) in db.execute(
+                "SELECT canonical_name FROM entities"
+                " WHERE coalesce(valid_from, valid_until) IS NOT NULL ORDER BY 1"
+            )
+        ]
+        for entity_id, parent in db.execute(
+            "SELECT entity_id, target_id FROM relations"
+            " WHERE relation_type IN ('contained_in', 'subsidiary_of') ORDER BY 1, 2"
+        ):
+            self.parents.setdefault(entity_id, []).append(parent)
         for entity_id, value in canonical:
             self.ids.add(entity_id)
             self._add(entity_id, value)
@@ -613,8 +717,132 @@ def _draw_parse(resolve: list[Row]) -> list[Row]:
     return draw.rows
 
 
+def _draw_bulk(resolve: list[Row], cat: _Catalogue) -> list[Row]:
+    rng = random.Random(SEED + 4)
+    pick = _inputs_by_kind(resolve, rng)
+    rows: list[Row] = []
+
+    def call(category: str, values: list[Any], **options: Any) -> None:
+        extra = {"options": options} if options else {}
+        rows.extend({"q": value, "cat": category} | extra for value in values)
+
+    def sample(*prefixes: str, count: int) -> list[str]:
+        return [row["q"] for prefix in prefixes for row in pick(prefix, count)]
+
+    names = ("country_name", "org_name", "region_name")
+    mixed = sample(
+        *names, "code", "abbreviation", "shared", "typo1", "typo2", "missing", count=10
+    )
+    call("mixed", [*mixed, *mixed[::9], None, "", "N/A", 42])
+    call("exact_only", sample("country_name", "typo1", count=10), min_tier="exact")
+    call("one_domain", sample("shared", "org_name", count=10), domain="geo")
+    call(
+        "output",
+        sample(*names, "ambiguous", "missing", count=8),
+        to=["iso3", "name"],
+        on_ambiguous="best",
+    )
+    call("preferred", sample("shared", count=20), prefer_types=["org.institution"])
+    call(
+        "types",
+        sample("shared", *names, count=8),
+        context={"entity_types": ["geo.country", "org.institution"]},
+    )
+    for system in ("iso2", "iso3", "oecd:provider", "sec:cik"):
+        codes = rng.sample(sorted(set(cat.codes[system])), 8)
+        shortened = [code.lstrip("0").lower() for code in codes[:3]]
+        call(
+            f"from_{system}",
+            [*codes, *shortened, *sample("country_name", count=2)],
+            from_system=system,
+        )
+    for i, row in enumerate(pick("country_name", 15) + pick("org_name", 15)):
+        code = [row["expect"][0].rpartition("/")[2], "FRA", None][i % 3]
+        code = code if code is None or len(code) == 3 else "USA"
+        context = {"country": code, "as_of": "2015-06-30" if i % 2 else None}
+        rows.append({"q": row["q"], "cat": "row_context", "row_context": context})
+    return rows
+
+
+def _draw_context(resolve: list[Row], cat: _Catalogue) -> list[Row]:
+    draw = _Draw(SEED + 5)
+    rng = draw.rng
+    pick = _inputs_by_kind(resolve, rng)
+    rows: list[Row] = []
+
+    def ask(category: str, text: str, **context: Any) -> None:
+        options = {"context": context}
+        rows.append({"q": text, "cat": category, "via": "resolve", "options": options})
+
+    groups = ("EuropeanUnion", "groups/UN.M49.Africa", "m49/029", "country/FRA")
+    # The kinds of input, most of them inside the drawn country or parent.
+    for prefix, count in (
+        ("country_name", 12),
+        ("country_alias", 8),
+        ("typo1_country", 12),
+        ("typo2_country", 6),
+        ("region_name", 10),
+        ("org_name", 15),
+        ("org_alias", 8),
+        ("typo1_org", 10),
+        ("abbreviation", 10),
+        ("caps", 8),
+    ):
+        for i, row in enumerate(pick(prefix, count)):
+            text, entity_id = row["q"], row["expect"][0]
+            parents = cat.parents.get(entity_id, [])
+            near = next(
+                (e for e in (entity_id, *parents) if e.startswith("country/")),
+                "country/USA",
+            )
+            ask("country", text, country=near.rpartition("/")[2] if i % 4 else "DEU")
+            ask("parent", text, parent_ids=parents[:1] or [near])
+            ask("parent_group", text, parent_ids=[groups[i % 4]])
+            kind = cat.types[entity_id]
+            ask("type", text, entity_types=[kind if i % 3 else "geo.region"])
+    for i, row in enumerate(pick("shared_name", 40)):
+        text = row["q"]
+        ask(
+            "shared_type",
+            text,
+            entity_types=[("org.institution", "geo.country")[i % 2]],
+        )
+        ask("shared_country", text, country=("USA", "DEU", "MEX", "KOR")[i % 4])
+    for text in cat.dated:
+        for year in (1960, 1992, 2015):
+            ask("as_of", text, as_of=f"{year}-06-30")
+    for text in ("United Kingdom", "Croatia", "France", "GBR", "Czechia", "DFID"):
+        for year in (1960, 2010, 2019, 2024):
+            day = f"{year}-06-30"
+            ask("as_of_parent", text, as_of=day, parent_ids=["EuropeanUnion"])
+            ask("as_of_country", text, as_of=day, country="GB")
+    for text in ("Kenya", "Nigerai", "KEN", "Germany", "Brazil", "Kenya Red Cross"):
+        for parent in ("groups/UN.M49.Africa", "Africa", "European Union"):
+            ask("parent_name", text, parent_ids=[parent])
+
+    snaps = [row for row in _draw_snap(resolve, cat) if row["cat"] != "missing"]
+    for i, row in enumerate(rng.sample(snaps, 24)):
+        context = [
+            {"entity_types": ["geo.country"]},
+            {"country": "FR"},
+            {"parent_ids": ["groups/UN.M49.Africa"]},
+        ][i % 3]
+        rows.append(row | {"via": "snap", "options": {"context": context}})
+    for i, row in enumerate(rng.sample(_draw_parse(resolve), 36)):
+        context = [
+            {"entity_types": ["geo.country"]},
+            {"parent_ids": ["groups/UN.M49.Africa"]},
+            {"as_of": "1990-01-01"},
+        ][i % 3]
+        rows.append(row | {"via": "parse", "options": {"context": context}})
+    for i, row in enumerate(rng.sample(_draw_suggest(resolve), 24)):
+        options = [{"entity_type": "geo.country"}, {"domain": "org"}][i % 2]
+        rows.append(row | {"via": "suggest", "options": options})
+    return rows
+
+
 def draw_inputs() -> dict[str, list[Row]]:
-    """Draw the inputs of every surface, without answers."""
+    """Draw the inputs of every surface, without answers. Those of custom are kept."""
     cat = _Catalogue()
     resolve = _draw_resolve(cat)
     return {
@@ -622,11 +850,14 @@ def draw_inputs() -> dict[str, list[Row]]:
         "suggest": _draw_suggest(resolve),
         "snap": _draw_snap(resolve, cat),
         "parse": _draw_parse(resolve),
+        "bulk": _draw_bulk(resolve, cat),
+        "context": _draw_context(resolve, cat),
+        "custom": load("custom"),
     }
 
 
 def _strip(row: Row) -> Row:
-    return {key: value for key, value in row.items() if key not in MODULES}
+    return {key: value for key, value in row.items() if key not in {*MODULES, *_CUSTOM}}
 
 
 def main(argv: list[str] | None = None) -> int:

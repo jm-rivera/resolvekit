@@ -506,11 +506,11 @@ def _resolve_rows(
                     resolving_fixed_country = False
                     country_name = None
                     row_context = fixed_context
-                if context_key not in checked_contexts and (
-                    from_system is not None or resolver._sentinel_result(text) is None
+                if context_key not in checked_contexts and resolver._uses_context(
+                    text, from_system
                 ):
                     checking_context = True
-                    checked = resolver._warn_unmatchable_context(
+                    checked = resolver._context_checks.warn_unmatchable(
                         row_context, text, deadline=deadline, checked=checked_names
                     )
                     checking_context = False
@@ -564,7 +564,7 @@ def _resolve_rows(
         originals.append(original)
 
     if used_parents:
-        resolver._warn_parent_terms(used_parents)
+        resolver._context_checks.warn_parent_terms(used_parents)
     return results, originals, indexer
 
 
@@ -693,7 +693,7 @@ def _bulk_dispatch(
         to: Output of each row, or the compiled output of a view. ``None`` gives a
             :class:`BulkResult`.
         ask_capabilities: Asks the resolver's custom capabilities about many rows. ``None``
-            when it has none, or when ``from_system`` is set.
+            when no capability can answer for them.
         policy: The call's ``min_tier`` and type preference.  Applied to every
             row the resolver decides, before the ``on_ambiguous`` policy.
     """
