@@ -141,7 +141,7 @@ Text that is part of several names, such as "Development Bank", used to be ambig
 
 **Added.** `explain()` says when `min_tier`, `prefer_types` or `PreferTypes` changed the outcome, in the new field `Scorecard.applied_rules` and in every rendered form. For `min_tier` it names the entities refused, the tier they matched at and the tier required. For a type preference it names the type, the entity chosen and the entities it was chosen over. The scorecard used to show only the decision before the rule, so a result with no match could be explained as resolved. Its other fields still describe that decision.
 
-**Added.** When a filter, such as `entity_types` in the context, removed candidates and the reasons include `filtered_by_constraint`, `Scorecard.applied_rules` names the filter. Lookups with `from_system=` do not name it.
+**Added.** When a filter, such as `entity_types` in the context, removed candidates and the reasons include `filtered_by_constraint`, `Scorecard.applied_rules` names the filter. Lookups with `from_system=` do not name it, and neither does a custom matcher's answer that a filter removed.
 
 **Fixed.** `explain()` gives the name that matched, as in `matched name "holland" exactly`. It used to say that the canonical name matched, also for an alias. "Primary Source" in the rendered forms is the source that decided the match.
 
