@@ -148,6 +148,44 @@ def test_text_that_identifies_the_entity_still_matches(
         assert resolvers[name].resolve_id(text) == entity_id
 
 
+@pytest.mark.parametrize(
+    ("misspelt", "word"),
+    [
+        ("Atlantis", "Atlantic"),
+        ("ATLANTIS", "ATLANTIC"),
+        # Part of the names of several countries.
+        ("weseern", "western"),
+        # A country in the geo pack, and a tie when organizations are loaded.
+        ("belgias", "belgian"),
+        # Part of one country's name, which it identifies.
+        ("Anabia", "Arabia"),
+        ("Ameriaan", "American"),
+        ("Antllles", "Antilles"),
+    ],
+)
+def test_a_misspelt_part_of_a_name_matches_only_if_the_part_does(
+    resolvers: dict[str, Resolver], misspelt: str, word: str
+) -> None:
+    for name in ("geo", "both"):
+        expected = resolvers[name].resolve(word)
+        for result in (
+            resolvers[name].resolve(misspelt),
+            resolvers[name].bulk(values=[misspelt])[0],
+        ):
+            assert (result.status, result.entity_id) == (
+                expected.status,
+                expected.entity_id,
+            )
+
+
+def test_a_misspelt_word_does_not_hide_the_others(
+    resolvers: dict[str, Resolver],
+) -> None:
+    for name in ("geo", "both"):
+        assert resolvers[name].resolve_id("united emieates") == "country/ARE"
+        assert resolvers[name].resolve_id("reputlic guinea") == "country/GIN"
+
+
 def test_spaced_initials_match_a_group(resolvers: dict[str, Resolver]) -> None:
     """The org search drops single letters, so only the geo resolver finds these."""
     assert resolvers["geo"].resolve_id("N A T O") == "groups/NATO"

@@ -26,6 +26,8 @@
 
 **Fixed.** `BulkResult.to_review()` keeps the rows that a person filled in when the review file exists. It used to replace the file and lose every choice. New values are added below the filled rows, and columns that a person added stay. The old file is replaced only when the new one is complete. A CSV without the columns `value` and `chosen` is no longer overwritten, and raises `ValueError`.
 
+**Fixed.** A misspelt word that is only part of a name matches only if the word matches when it is spelled correctly. "Atlantis" was read as the Faroe Islands and "belgias" as the Democratic Republic of the Congo, although "Atlantic" and "Belgian" match nothing on their own. They now give `ambiguous` or `no_match`, as the correct spelling does, and list the same candidates as before. Misspellings of a whole name, of a word that identifies one entity, such as "Anabia", and in a text of several words still match.
+
 **Fixed.** The name of a column in your own data no longer changes matching. Columns called `prominence` and `country_code` used to change scores, the order of suggestions and the country of a candidate, and `snapshot` made a group ignore `as_of`. They are now attributes like any other.
 
 **Fixed.** `country` in `context=` chooses between national agencies with the same name, as the documentation said. `resolve("Ministry of Finance", context={"country": "CZ"})` used to be ambiguous between 19 donors, and returns the Czech ministry. In the bundled data, 427 pairs of an agency name and its donor now resolve. A country without an agency of that name changes nothing. The result stays ambiguous when another organization, such as one of your own, has the name too.

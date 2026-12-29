@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import time
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from datetime import date
 from functools import cached_property
 from itertools import islice, zip_longest
@@ -28,6 +28,7 @@ from resolvekit.core.engine.tier_utils import (
     MAX_RESULT_CANDIDATES,
     build_candidate_summary,
     candidate_reported_tier,
+    corrected_part,
     is_spelling_correction,
     match_strength,
     match_tier_rank,
@@ -35,7 +36,11 @@ from resolvekit.core.engine.tier_utils import (
 )
 from resolvekit.core.explain import NullTraceSink, TraceSink
 from resolvekit.core.explain.events import EventType, TraceEvent
-from resolvekit.core.explain.helpers import emit_pipeline_error, trace_enabled
+from resolvekit.core.explain.helpers import (
+    emit_decision,
+    emit_pipeline_error,
+    trace_enabled,
+)
 from resolvekit.core.linking import BaseNormalizer, Normalizer
 from resolvekit.core.linking.exact_code import check_deadline, lookup_exact_code
 from resolvekit.core.model import (
@@ -49,7 +54,7 @@ from resolvekit.core.model import (
     ResolutionResult,
     ResolutionStatus,
 )
-from resolvekit.core.model.query import _SpanContext
+from resolvekit.core.model.query import NormalizedText, _SpanContext
 from resolvekit.core.model.result import Cause
 from resolvekit.core.registry import DomainPack
 from resolvekit.core.store import EntityStore
@@ -110,6 +115,19 @@ _YIELDING_STRENGTH: Final = (
 
 def _words(text: str) -> frozenset[str]:
     return frozenset(re.findall(r"\w+", text))
+
+
+def _word_corrected_to(
+    result: ResolutionResult, candidates: Sequence[Candidate]
+) -> str | None:
+    """Return the word behind a match, if it was misspelt and is part of the name.
+
+    It is None for a text of several words. Those spelled correctly also say which
+    entity is meant, as in "united emieates".
+    """
+    winner = next((c for c in candidates if c.entity_id == result.entity_id), None)
+    text = corrected_part(winner) if winner is not None else None
+    return text if text is not None and len(text.split()) == 1 else None
 
 
 def _may_reuse_code(result: ResolutionResult) -> bool:
@@ -600,6 +618,24 @@ class MultiPackRunner:
                 results, trace, context
             )
 
+            if merged_result.is_resolved and _names_in is None:
+                word = _word_corrected_to(
+                    merged_result, candidates_by_pack.get(winning_pack_id or "", ())
+                )
+                if word is not None:
+                    merged_result = self._as_spelled_correctly(
+                        merged_result,
+                        word,
+                        query,
+                        context,
+                        deadline=deadline,
+                        allowed=_allowed,
+                    )
+                    if not merged_result.is_resolved:
+                        emit_decision(
+                            trace, merged_result.status, reason=merged_result.reasons[0]
+                        )
+
             if failures:
                 merged_result = merged_result.model_copy()
                 merged_result._pack_failures = tuple(failures)
@@ -621,6 +657,60 @@ class MultiPackRunner:
             return PipelineResult(
                 result=ResolutionResult._from_error(e), candidates=None
             )
+
+    def _as_spelled_correctly(
+        self,
+        result: ResolutionResult,
+        word: str,
+        query: Query,
+        context: ResolutionContext,
+        *,
+        deadline: float | None,
+        allowed: frozenset[tuple[str | None, str]] | None,
+    ) -> ResolutionResult:
+        """Refuse a match for a misspelt *word* that the word itself does not have.
+
+        "Atlantis" is corrected to "atlantic", which is part of a name of Bermuda and
+        of the Faroe Islands. The name closer to the misspelt text would win, although
+        "Atlantic" is ambiguous.
+        """
+        text = word.upper() if query.raw_text.isupper() else word
+        found = self._run(
+            query.model_copy(
+                update={
+                    "raw_text": text,
+                    "normalized": NormalizedText(original=text, normalized=word),
+                }
+            ),
+            context,
+            trace_sink=NullTraceSink(),
+            deadline=deadline,
+            _allowed=allowed,
+        ).result
+        if found.status is ResolutionStatus.ERROR:
+            return found
+        if found.entity_id == result.entity_id:
+            return result
+        if found.status is ResolutionStatus.NO_MATCH:
+            refused = result.model_copy(
+                update={
+                    "status": ResolutionStatus.NO_MATCH,
+                    "entity_id": None,
+                    "reasons": found.reasons,
+                }
+            )
+            if result.entity_id is not None:
+                refused._rejected_ids = result._rejected_ids | {result.entity_id}
+            return refused
+        # Another entity for the word itself makes the misspelt one ambiguous too.
+        return result.model_copy(
+            update={
+                "status": ResolutionStatus.AMBIGUOUS,
+                "entity_id": None,
+                "score": None,
+                "reasons": (ReasonCode.AMBIGUOUS_LOW_GAP,),
+            }
+        )
 
     def _query_for_pack(self, pack_id: str, query: Query) -> Query:
         """Normalize *query* the way *pack_id* stores its names."""
