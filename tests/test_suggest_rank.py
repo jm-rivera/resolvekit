@@ -665,16 +665,32 @@ class TestPipelineRunnerSuggestPrefix:
             runner.close()
 
     def test_prominence_breaks_ties(self, tmp_path: Path) -> None:
-        """USA is in the results for 'united'. FRA does not match that prefix."""
+        """The more prominent of two prefix matches comes first."""
         db = tmp_path / "test.db"
         _make_suggest_db(db, with_prominence=True)
+        # GBR has the shorter name and sorts first by entity_id, so only
+        # prominence puts USA first.
+        conn = sqlite3.connect(db)
+        conn.executescript(
+            """
+            INSERT INTO entities VALUES
+                ('country/GBR', 'geo.country', 'United Isles', 'united isles',
+                 NULL, NULL, '{"prominence": 0.3}');
+            INSERT INTO names VALUES
+                ('country/GBR', 'canonical', 'United Isles', 'united isles',
+                 'en', 1);
+            INSERT INTO names_fts(rowid, entity_id, value_norm)
+                SELECT rowid, entity_id, value_norm FROM names
+                WHERE entity_id = 'country/GBR';
+            """
+        )
+        conn.commit()
+        conn.close()
         runner = _make_runner(db)
         try:
             results = runner.suggest_prefix(query_norm="united", top_k=5)
             entity_ids = [r.entity_id for r in results]
-            assert "country/USA" in entity_ids
-            usa_idx = entity_ids.index("country/USA")
-            assert usa_idx == 0 or results[0].entity_id == "country/USA"
+            assert entity_ids == ["country/USA", "country/GBR"]
         finally:
             runner.close()
 
@@ -899,8 +915,8 @@ class TestMultiPackRunnerSuggestPrefix:
             runner = resolver._runner
             results = runner.suggest_prefix(query_norm="united", top_k=10)
             entity_ids = [r.entity_id for r in results]
-            # The assertion needs only one of USA and UN
-            assert "country/USA" in entity_ids or "org/UN" in entity_ids
+            assert "country/USA" in entity_ids
+            assert "org/UN" in entity_ids
         finally:
             resolver.close()
 
@@ -908,15 +924,14 @@ class TestMultiPackRunnerSuggestPrefix:
         geo_db = tmp_path / "geo.db"
         org_db = tmp_path / "org.db"
         _make_suggest_db(geo_db)
-        _make_suggest_db_org(org_db)
+        _make_suggest_db(org_db)  # both packs hold country/USA
 
         resolver, _, _ = _make_multi_runner(geo_db, org_db)
         try:
             runner = resolver._runner
             results = runner.suggest_prefix(query_norm="united", top_k=10)
             entity_ids = [r.entity_id for r in results]
-            # No duplicate entity_ids.
-            assert len(entity_ids) == len(set(entity_ids))
+            assert entity_ids == ["country/USA"]
         finally:
             resolver.close()
 

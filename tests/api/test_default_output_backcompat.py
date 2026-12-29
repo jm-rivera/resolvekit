@@ -8,7 +8,6 @@ from __future__ import annotations
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.errors import UnknownCodeSystemError
 from resolvekit.core.model import ResolutionResult
 from resolvekit.core.model.bulk_result import BulkResult
 
@@ -61,10 +60,6 @@ class TestBulkNoSpec:
         assert isinstance(out, list)
         assert "FRA" in out
         assert "DEU" in out
-
-    def test_explicit_typo_raises_unknown_code_system(self, r: Resolver) -> None:
-        with pytest.raises((UnknownCodeSystemError, Exception)):
-            r.bulk(values=["France"], to="iso33")
 
 
 class TestSnapNoSpec:

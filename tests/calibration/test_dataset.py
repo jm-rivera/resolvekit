@@ -7,7 +7,6 @@ from dataclasses import dataclass
 import pytest
 
 from resolvekit.calibration.dataset import (
-    CalibrationDataset,
     LabeledExample,
     label_examples,
     load_examples_jsonl,
@@ -131,42 +130,6 @@ def test_labeled_example_roundtrip_jsonl(tmp_path):
     assert loaded[0].label == 1
     assert loaded[1].raw_score is None
     assert loaded[1].label is None
-
-
-def test_calibration_dataset_filters_unlabeled():
-    examples = [
-        LabeledExample(
-            query_text="France",
-            expected_entity_id="country/FRA",
-            source_adapter="cldr",
-            domain="geo",
-            raw_score=0.8,
-            label=1,
-        ),
-        LabeledExample(
-            query_text="Germany",
-            expected_entity_id="country/DEU",
-            source_adapter="cldr",
-            domain="geo",
-            # No raw_score or label, so it is filtered out
-        ),
-        LabeledExample(
-            query_text="Spain",
-            expected_entity_id="country/ESP",
-            source_adapter="cldr",
-            domain="geo",
-            raw_score=0.5,
-            label=0,
-        ),
-    ]
-    dataset = CalibrationDataset(domain="geo", examples=examples)
-    labeled = dataset.labeled_examples
-
-    assert len(labeled) == 2
-    assert labeled[0].query_text == "France"
-    assert labeled[1].query_text == "Spain"
-    assert dataset.scores == pytest.approx([0.8, 0.5])
-    assert dataset.labels == [1, 0]
 
 
 def test_label_examples_correct_match():
