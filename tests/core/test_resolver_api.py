@@ -25,6 +25,7 @@ from resolvekit.core.model import (
     ResolutionStatus,
 )
 from resolvekit.core.util import TextNormalizer
+from resolvekit.packs.geo.constraints import GeoContainmentConstraint
 from tests.conftest import MockEntityStore
 
 # Threshold 0.8 and an inclusive 0.1 gap.
@@ -235,6 +236,7 @@ def test_ambiguous_results_include_display_metadata():
         store=store,
         sources=[MockAmbiguousSource()],
         pack_id="geo",
+        constraints=[GeoContainmentConstraint()],
         decision_policy=_DEFAULT_POLICY,
         type_prefixes=frozenset({"geo"}),
         country_relation_prefixes=frozenset({"country/"}),
@@ -275,6 +277,7 @@ def test_no_match_keeps_recovery_candidates_and_hints():
         store=store,
         sources=[MockLowConfidenceFTSSource()],
         pack_id="geo",
+        constraints=[GeoContainmentConstraint()],
         decision_policy=_DEFAULT_POLICY,
         type_prefixes=frozenset({"geo"}),
         country_relation_prefixes=frozenset({"country/"}),

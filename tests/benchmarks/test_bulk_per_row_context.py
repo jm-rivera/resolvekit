@@ -78,7 +78,7 @@ def test_bulk_mixed_context_retains_types_and_canonical_deduplication(
     monkeypatch.setattr(resolver, "_resolve_inner", resolve_row)
     results = resolver.bulk(
         values=["France"] * 4,
-        context={"as_of": [0, False, "1970-01-01", 0], "languages": ("en",)},
+        context={"as_of": [0, False, "1970-01-01", 0], "country": "FR"},
         output="record",
         on_error="null",
     )
@@ -88,9 +88,7 @@ def test_bulk_mixed_context_retains_types_and_canonical_deduplication(
         ResolutionStatus.RESOLVED,
         ResolutionStatus.RESOLVED,
     ]
-    assert contexts == [
-        ResolutionContext.model_validate({"as_of": 0, "languages": ["en"]})
-    ]
+    assert contexts == [ResolutionContext.model_validate({"as_of": 0, "country": "FR"})]
     assert results.source[0] is results.source[2] is results.source[3]
 
 

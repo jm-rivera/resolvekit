@@ -126,9 +126,10 @@ def register() -> None:
                 context: Resolution hints, as a ``ResolutionContext`` or a plain ``dict``.
                     Dict shorthand keys: ``country`` (ISO alpha-2/alpha-3 or a country
                     name like ``"France"``), ``entity_types``, ``parent_ids``,
-                    ``languages``, ``attributes`` (pack-specific escape hatch), and
-                    ``as_of``. An empty dict is treated as no context. Unknown keys raise
-                    ``UnknownContextKeyError`` listing the valid keys.
+                    ``attributes`` (values that stored attributes must have) and
+                    ``as_of``. An empty dict is treated as no context. Keys that
+                    do not exist or that no searched domain can apply raise
+                    ``UnknownContextKeyError``.
                     Dict values may be a ``pl.Expr`` or a materialized column such as
                     a ``pl.Series`` for per-row context. Expressions follow Polars
                     broadcasting rules. Materialized columns must have the same
@@ -174,7 +175,9 @@ def register() -> None:
                 _context_has_per_row_value,
                 _validate_row_policies,
             )
-            from resolvekit.core.api.query.context import _validate_context_keys
+            from resolvekit.core.api.query.context import (
+                check_context_keys,
+            )
             from resolvekit.core.api.query.match_policy import (
                 CallSite,
                 match_policy_options,
@@ -220,7 +223,7 @@ def register() -> None:
                     # bulk() raises this type for one unknown name.
                     raise UnknownCodeSystemError(to, exc.available) from None
             domains = list(domain) if isinstance(domain, list) else domain
-            resolver._validate_lookup_options(domains, from_system)
+            searched = resolver._validate_lookup_options(domains, from_system)
 
             # Capture bindings now. Country lookups and row validation stay
             # inside bulk dispatch at collection time.
@@ -228,8 +231,19 @@ def register() -> None:
             site = CallSite.of_caller()
             fields: dict[str, str] = {}
             bindings: dict[str, Any] = {}
+            check_context_keys(
+                context,
+                resolver=resolver,
+                domains=searched,
+                columns=[
+                    key
+                    for key, value in context.items()
+                    if isinstance(value, pl.Expr) or _is_per_row_value(value)
+                ]
+                if isinstance(context, dict)
+                else (),
+            )
             if isinstance(context, dict):
-                _validate_context_keys(context)
                 expressions: list[pl.Expr] = []
                 for key, value in context.items():
                     if isinstance(value, pl.Expr):
