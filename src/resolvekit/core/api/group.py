@@ -168,7 +168,7 @@ class Group:
         return self._outputs(
             (*(self._countries or ()), *self._lines),
             to,
-            hint=f'countries(to="{to}") leaves out what has no code',
+            hint=f'countries(to="{to}") leaves out what has no value',
         )
 
     def history(self, *, to: str | None = None) -> list[Membership]:
@@ -193,7 +193,7 @@ class Group:
         values = self._outputs(
             tuple(members.values()),
             to,
-            hint='history(to="name") or history() works for a member without a code',
+            hint='history(to="name") or history() works for a member without a value',
         )
         names = dict(zip(members, values, strict=True))
         # Your own data can repeat a period that the published list has.
