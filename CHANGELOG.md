@@ -302,7 +302,7 @@ Tables in one recipe need distinct input names and namespaces. `Resolver.from_sp
 
 **Removed.** The `domains=` argument of `Resolver.from_modules()` and `Resolver.from_datapacks()`. List only the wanted modules or paths. `Resolver.auto(domains=[...])` stays.
 
-**Changed behaviour.** `available_entity_types()` returns the types in your own records and datapacks, such as `"depot"`, and not only their domain. One table of your own used to turn off the full types and the warnings for the bundled modules too. A type in `entity_types`, `prefer_types=` or `PreferTypes` that no loaded record has now gives a warning with your own data too.
+**Changed behaviour.** `available_entity_types()` returns the types in your own records and datapacks, such as `"depot"`, and not only their domain. It raises `ResolverClosedError` after `close()`. One table of your own used to turn off the full types and the warnings for the bundled modules too. A type in `entity_types`, `prefer_types=` or `PreferTypes` that no loaded record has now gives a warning with your own data too.
 
 **Added.** Opening a recipe warns when its record table has no `id=` column, because entity IDs then follow the row order. Recipes and `Resolver.augment()` warn when no row of an overlay table is linked or added, and give the row counts. `augment()` also warns when the table has no column for an entry in `link_on`. `Resolver.from_spec(..., return_report=True)` returns an `AugmentResult` for each overlay, by input name. `python -m resolvekit.evals run --spec` accepts `--input name=path` for each table that the recipe names.
 
