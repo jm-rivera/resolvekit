@@ -2,8 +2,6 @@
 
 Covers:
 - #8:  resolve_id(on_ambiguous=<typo>) raises a named ValueError eagerly.
-- #14: domain= under AUTO routing raises an actionable, public-API message
-       (no internal RoutingMode enum reference).
 - #15: as_of= on members_of/is_member/related/within coerces ISO date strings
        and raises a clear ValueError on bad strings.
 - #23: available_entity_types() returns fine-grained types accepted by
@@ -19,24 +17,12 @@ from typing import Any
 
 import pytest
 
-from resolvekit.core.api.query.prepare import _auto_routing_domain_error
 from resolvekit.core.api.resolver import (
     _coerce_as_of,
     _on_ambiguous_error,
     _validate_confidence_threshold,
 )
 from resolvekit.core.errors import UnknownDomainError
-
-
-class TestAutoRoutingDomainMessage:
-    def test_message_is_actionable_for_public_api(self) -> None:
-        msg = _auto_routing_domain_error()
-        # Must NOT reference the internal, non-public RoutingMode enum.
-        assert "RoutingMode" not in msg
-        # Must name the public string spelling and a real constructor.
-        assert 'routing_mode="explicit"' in msg
-        assert "Resolver" in msg
-
 
 # ---------------------------------------------------------------------------
 # Pure-helper unit tests (no data needed)

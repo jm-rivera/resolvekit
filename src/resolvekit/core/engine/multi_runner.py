@@ -634,8 +634,12 @@ class MultiPackRunner:
                 result._pack_failures = tuple(failures)
                 return PipelineResult(result=result, candidates=candidates)
 
+            if _names_in is not None:
+                named = routed
+            elif query.domains:
+                routed, named = self._split_by_shape(query, context, routed)
             answered = {result.entity_id for result in results.values()}
-            for pack_id in named if _names_in is None else routed:
+            for pack_id in named:
                 result = results.get(pack_id)
                 if (
                     result is not None
@@ -741,6 +745,23 @@ class MultiPackRunner:
                 # Run the pack, so that its pipeline reports the failing store.
                 named.append(pack_id)
         return named
+
+    def _split_by_shape(
+        self, query: Query, context: ResolutionContext, requested: list[str]
+    ) -> tuple[list[str], list[str]]:
+        """Split the packs of ``domain=`` as routing without it would.
+
+        The first list holds the packs that the shape of the text selects. The
+        second holds those that ``AutoRouter`` would have skipped.
+        """
+        unscoped = query.model_copy(update={"domains": None})
+        if not self._router_guessed(unscoped, context):
+            return requested, []
+        guessed = set(self._router.route(unscoped, context).target_packs)
+        return (
+            [pack_id for pack_id in requested if pack_id in guessed],
+            [pack_id for pack_id in requested if pack_id not in guessed],
+        )
 
     def _stands_in(
         self,

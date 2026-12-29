@@ -169,7 +169,8 @@ rk.download("geo")          # all geo remote modules
 
 The default `Resolver.auto()` loads all installed modules except `org.channels` and routes each query
 based on entity type signals detected in the input. This is the AUTO routing
-mode. You don't specify which module to use; the router does it.
+mode. You don't specify which module to use; the router does it. Pass
+`domain="geo"` or `domain="org"` to search only that domain.
 
 ```python
 rk.resolve_id("United States")  # routes to geo.countries -> "country/USA"

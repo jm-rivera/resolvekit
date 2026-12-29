@@ -28,12 +28,16 @@ class OwnedEntity(NamedTuple):
 
 
 def entity_owners(
-    entity_id: str, *, runner: ResolverBackend
+    entity_id: str,
+    *,
+    runner: ResolverBackend,
+    domains: frozenset[str] | None = None,
 ) -> tuple[list[OwnedEntity], Exception | None]:
     """Return every entity with this exact ID, and the first store error met.
 
     A failing store does not hide the entity another pack holds. The caller must
-    not report "not found" when an error is returned.
+    not report "not found" when an error is returned. *domains* limits the packs
+    that are read.
     """
     packs = sorted(runner.available_packs)
     if not packs:
@@ -43,6 +47,8 @@ def entity_owners(
     owners: list[OwnedEntity] = []
     failure: Exception | None = None
     for pack_id in packs:
+        if domains and pack_id not in domains:
+            continue
         store = runner.store_for_domain(pack_id)
         try:
             record = store.get_entity(entity_id)

@@ -137,7 +137,7 @@ The four data-loading constructors accept these keyword arguments. With `from_sp
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `routing_mode` | `RoutingMode` | `AUTO` | How queries are dispatched across packs. |
+| `routing_mode` | `RoutingMode` | `AUTO` | How queries without `domain=` are dispatched across packs. |
 | `cache_size` | `int` | `1024` | LRU result cache entries. `0` disables the cache. |
 | `capabilities` | `Sequence[Capability]` | Pack defaults | Select matching and decision behavior. See [Configure matching](../how-to/configure-matching.md). |
 | `confidence_threshold` | `float \| None` | `None` | Deprecated scalar threshold. Use a `ConfidenceThreshold` capability for new selections. |
@@ -200,7 +200,7 @@ Resolves a single string.
 - **`text`** (`str`) — The text or code to resolve. Required.
 - **`to`** (`str | list[str] | type[EntityRecord] | None`, default: `UNSET`) — Controls the return type. `UNSET` (omitted) activates the resolver's configured `default_to` spec when set, or returns a raw `ResolutionResult` when no default is configured. `None` (explicit) always returns a `ResolutionResult`. A code system name (`"iso3"`, `"dcid"`) returns that code string. An attribute name (`"flag"`, `"name"`) returns that attribute. `EntityRecord` returns the full entity object. A list such as `["iso3", "name"]` is a fallback chain: the first value the entity has is returned, and the chain takes the same names as [`to()`](#resolver-to). A per-call `to=` overrides any configured `default_to`.
 - **`as_result`** (`bool`, default: `False`) — Return the full `ResolutionResult` even when a `default_to` is configured — equivalent to `to=None`. Raises `ValueError` when combined with an explicit non-`None` `to=`.
-- **`domain`** (`str | list[str] | None`, default: `None`) — Route to a specific domain (`"geo"`) or list of domains. Requires `routing_mode=RoutingMode.EXPLICIT`; with the default `AUTO` mode, passing `domain=` raises `ValueError`. To scope resolution without EXPLICIT routing, load fewer modules instead (`from_modules` / `auto(domains=...)`).
+- **`domain`** (`str | list[str] | None`, default: `None`) — Search only this domain (`"geo"`) or list of domains, in any routing mode. It takes precedence over the domains that `entity_types` implies. A domain that is not loaded raises `UnknownDomainError`.
 - **`context`** (`ResolutionContext | dict | None`, default: `None`) — Resolution hints. Accepts a [`ResolutionContext`](api.md#resolutioncontext) or a plain `dict` with shorthand keys (`country`, `entity_types`, `parent_ids`, `languages`, `attributes`, `as_of`). Unknown dict keys raise `UnknownContextKeyError`. An entity type or parent ID that nothing loaded can match raises a `UserWarning`. When `as_of` is set, acts as a hard point-in-time filter: entities outside their `[valid_from, valid_until)` window are dropped, and a closed organization found by exact name or explicit code is replaced by its recorded successor.
 - **`from_system`** (`str | None`, default: `None`) — Treat the input as a code in this system. Accepts any system known to the loaded packs (`code_systems()` lists them); common ones are `"iso2"`, `"iso3"`, `"iso_numeric"`, `"dcid"`, `"wikidata"`. An unknown system raises `UnknownCodeSystemError`. Skips name resolution.
 - **`include_entity`** (`bool`, default: `False`) — Populate `result.entity` with the full `EntityRecord`. When `to=` is set or a default spec is active, this is forced `True` internally. Note: the module-level `rk.resolve()` defaults this to `True` for notebook ergonomics; `Resolver.resolve()` defaults to `False`.
@@ -468,13 +468,14 @@ See [How to build typeahead autocomplete](../how-to/build-typeahead-autocomplete
 
 Looks up a fully hydrated `EntityRecord` by text, entity ID, or code.
 
-Resolution order: (1) code kwarg if provided, (2) entity ID if `text_or_id` looks like `"domain/Value"`, (3) free-text resolution. When two domains hold the same entity ID, pass `domain=` to select one.
+Resolution order: (1) code kwarg if provided, (2) entity ID if `text_or_id` looks like `"domain/Value"`, (3) free-text resolution. `domain=` limits all three to the domains you name. When two domains hold the same entity ID, pass it to select one.
 
 **Returns** — `EntityRecord | None`.
 
 **Raises**
 
 - **`ValueError`** — When more than one code-system kwarg is provided.
+- **`UnknownDomainError`** — When `domain` names a domain that is not loaded.
 - **`AmbiguousResolutionError`** — When the lookup matches multiple entities.
 - **`RuntimeError`** — When the resolver has been closed.
 

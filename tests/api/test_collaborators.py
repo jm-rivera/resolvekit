@@ -9,7 +9,7 @@ import pytest
 
 from resolvekit.core.api.query.prepare import QueryPreparer
 from resolvekit.core.api.resolver import Resolver
-from resolvekit.core.engine import PipelineResult, RoutingMode
+from resolvekit.core.engine import PipelineResult
 from resolvekit.core.errors import UnknownDomainError
 from resolvekit.core.explain import MemoryTraceSink
 from resolvekit.core.model import (
@@ -147,9 +147,7 @@ class _StubRunner:
 
 
 class TestQueryPreparer:
-    def _make(
-        self, routing_mode: RoutingMode | None = None
-    ) -> tuple[QueryPreparer, _StubRunner]:
+    def _make(self) -> tuple[QueryPreparer, _StubRunner]:
         runner = _StubRunner()
         default_ctx = ResolutionContext()
         preparer = QueryPreparer(
@@ -157,7 +155,6 @@ class TestQueryPreparer:
             normalizer=TextNormalizer(),
             pack_normalizers={},
             max_query_length=1000,
-            routing_mode=routing_mode,
             default_context=default_ctx,
         )
         return preparer, runner
@@ -188,7 +185,6 @@ class TestQueryPreparer:
             normalizer=TextNormalizer(),
             pack_normalizers={},
             max_query_length=5,
-            routing_mode=None,
             default_context=default_ctx,
         )
         query, _ = preparer.prepare_query("Hello World", None, None)
@@ -204,11 +200,6 @@ class TestQueryPreparer:
         preparer, _ = self._make()
         result = preparer.invalid_query_result(ReasonCode.INVALID_INPUT_TYPE)
         assert ReasonCode.INVALID_INPUT_TYPE in result.reasons
-
-    def test_auto_routing_mode_raises_on_domains(self) -> None:
-        preparer, _ = self._make(routing_mode=RoutingMode.AUTO)
-        with pytest.raises(ValueError, match="AUTO routing mode"):
-            preparer.prepare_query("US", None, frozenset({"geo"}))
 
 
 class TestQueryDecisions:
@@ -240,7 +231,7 @@ class TestQueryDecisions:
         assert runner.call_count == 2
         assert literal_values == ["long-code", "long-code"]
 
-    def test_domain_checks_precede_scalar_cache_and_follow_raw_early_exits(
+    def test_domain_checks_precede_cache_and_lookups(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         runner = _StubRunner(_available_packs=frozenset({"geo"}))
@@ -254,10 +245,15 @@ class TestQueryDecisions:
                 resolver.resolve(None, domain="geo")
             assert resolver.diagnostics.cache.info() == cache
 
-            assert resolver.entity(" ", domain="geo") is None
-            assert resolver.entity("N/A", domain="geo") is None
-            with pytest.raises(UnknownDomainError, match="geo"):
-                resolver.entity("Germany", domain="geo")
+            for lookup in (
+                {"text_or_id": "Germany"},
+                {"text_or_id": "country/USA"},
+                {"text_or_id": "N/A"},
+                {"text_or_id": " "},
+                {"iso3": "USA"},
+            ):
+                with pytest.raises(UnknownDomainError, match="geo"):
+                    resolver.entity(**lookup, domain="geo")
         assert runner.call_count == 1
 
     def test_empty_and_omitted_domain_have_separate_cache_entries(self) -> None:
