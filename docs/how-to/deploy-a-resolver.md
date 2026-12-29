@@ -45,6 +45,8 @@ deployed.close()
 
 The bundle can move to another path without changing its fingerprint.
 
+Some matching rules apply only to resolvekit's own modules. For example, "DEM" does not match the Democratic Party in the bundled data, but a code "DEM" in your own data matches. Snapshots and bundles record which modules are resolvekit's own, so the same rules apply in a later version that comes with newer data.
+
 ## Open a bundle on a different runtime
 
 `Resolver.from_bundle()` always checks the data files and settings against the digests recorded at export, and raises `BundleError` if they differ. A bundle in a later format, or with data packs that need a later resolvekit, also raises `BundleError`, and the message names the version.

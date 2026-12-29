@@ -7,7 +7,6 @@ from dataclasses import dataclass, field
 
 from resolvekit.core.datapack import LoadedDataPack
 from resolvekit.core.linking import BaseNormalizer, Normalizer
-from resolvekit.core.module_registry import get_canonical_manifest_paths
 from resolvekit.core.registry import DomainPack
 from resolvekit.core.store import (
     EntityStore,
@@ -98,30 +97,6 @@ def _build_domain_stores(
     return domains
 
 
-def is_shipped(loaded: LoadedDataPack) -> bool:
-    """Return whether *loaded* is one of resolvekit's own bundled or remote modules.
-
-    A bundled module loads from the manifest's location for its module ID. A
-    remote module's data sits in the download cache, so it counts when the
-    manifest lists its module ID and its metadata declares the remote
-    distribution that pins the artifacts' checksums. Everything else (BYOD
-    and ``from_records`` packs, third-party modules, copies of shipped packs
-    at other paths) is user data.
-    """
-    canonical = get_canonical_manifest_paths().get(loaded.module_id)
-    if canonical is None:
-        return False
-    if loaded.metadata.distribution == "remote":
-        return True
-    try:
-        return (
-            canonical == loaded.base_path
-            or canonical.resolve() == loaded.base_path.resolve()
-        )
-    except (OSError, RuntimeError):
-        return False
-
-
 def _mark_shipped_rows(
     store: SQLiteEntityStore,
     domain: str,
@@ -135,7 +110,7 @@ def _mark_shipped_rows(
     so the user modules also get a store of their own that answers the user
     data lookups exactly.
     """
-    user_packs = [loaded for loaded in loaded_packs if not is_shipped(loaded)]
+    user_packs = [loaded for loaded in loaded_packs if not loaded.is_shipped]
     if len(user_packs) == len(loaded_packs):
         return
     store.mark_shipped(

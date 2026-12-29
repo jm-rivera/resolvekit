@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import json
+import shutil
+import sqlite3
 from collections.abc import Callable, Iterator
-from contextlib import AbstractContextManager, contextmanager
+from contextlib import AbstractContextManager, closing, contextmanager
 from pathlib import Path
 
 import pytest
 
 import resolvekit
 from resolvekit import AmbiguousResolutionError, Resolver
+from resolvekit.core import module_registry
 from resolvekit.core.byod.build import build_byod_pack
 from resolvekit.core.byod.intake import RecordSchema
 from resolvekit.core.module_registry import get_module_path
@@ -155,32 +159,40 @@ def test_user_code_in_explicit_only_system_collides_with_other_system() -> None:
 
 
 @pytest.mark.parametrize(
-    ("case", "shipped"),
+    ("module_id", "edited", "expected"),
     [
-        ("bundled_at_manifest_path", True),
-        ("bundled_copy_elsewhere", False),
-        ("remote_in_download_cache", True),
-        ("unknown_module", False),
+        ("org.political_parties", False, None),
+        # The ID of a shipped module on other data, and shipped data under another ID.
+        ("org.political_parties", True, "politicalParty/DemocraticParty"),
+        ("acme.parties", False, "politicalParty/DemocraticParty"),
     ],
 )
-def test_shipped_module_classification(
-    case: str, shipped: bool, tmp_path: Path
+def test_only_unchanged_copies_of_shipped_modules_get_their_rules(
+    module_id: str, edited: bool, expected: str | None, tmp_path: Path
 ) -> None:
-    from types import SimpleNamespace
+    pack = tmp_path / "copy"
+    shutil.copytree(get_module_path("org.political_parties"), pack)
+    if edited:
+        with closing(sqlite3.connect(pack / "entities.sqlite")) as database:
+            database.execute("PRAGMA user_version = 77")
+    metadata = json.loads((pack / "metadata.json").read_bytes())
+    metadata |= {"module_id": module_id, "checksums": None}
+    (pack / "metadata.json").write_text(json.dumps(metadata), encoding="utf-8")
+    with Resolver.from_datapacks(datapack_paths=[pack], warm=False) as resolver:
+        assert resolver.resolve("DEM").entity_id == expected
 
-    from resolvekit.core.api.loading.store_builder import is_shipped
-    from resolvekit.core.module_registry import get_canonical_manifest_paths
 
-    module_id, canonical = next(iter(get_canonical_manifest_paths().items()))
-    module_id, base_path, distribution = {
-        "bundled_at_manifest_path": (module_id, canonical, "bundled"),
-        "bundled_copy_elsewhere": (module_id, tmp_path, "bundled"),
-        "remote_in_download_cache": (module_id, tmp_path, "remote"),
-        "unknown_module": ("thirdparty.module", canonical, "remote"),
-    }[case]
-    loaded = SimpleNamespace(
-        module_id=module_id,
-        base_path=base_path,
-        metadata=SimpleNamespace(distribution=distribution),
-    )
-    assert is_shipped(loaded) is shipped  # type: ignore[arg-type]
+def test_the_manifest_digest_can_be_missing_or_in_capitals(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    entries = []
+    for module_id, path, entry in module_registry.iter_manifest_entries():
+        kept = {key: entry[key] for key in entry if key != "checksums"}
+        if module_id == "org.political_parties":
+            kept["checksums"] = {"sqlite": entry["checksums"]["sqlite"].upper()}
+        entries.append((module_id, path, kept))
+    monkeypatch.setattr(module_registry, "iter_manifest_entries", lambda: iter(entries))
+    ids = ["org.political_parties", "geo.countries"]
+    with Resolver.from_modules(module_ids=ids, warm=False) as resolver:
+        assert resolver.resolve("DEM").entity_id is None
+        assert resolver.resolve_id("Kenya") == "country/KEN"

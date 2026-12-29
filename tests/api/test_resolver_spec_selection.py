@@ -118,13 +118,16 @@ def test_every_dump_records_the_version_and_types(options: dict[str, bool]) -> N
         '{"sources":[{"ids":["geo.countries"]}]}',
         '{"sources":[{"type":"modules","ids":"geo.countries"}]}',
         '{"version":2,"sources":[{"type":"modules"}]}',
+        '{"sources":[{"type":"records","input":"a","name":"n","entity_type":{"type":"column"}}]}',
+        '{"sources":[{"type":"records","input":"a","name":"n","entity_type":{"type":"literal"}}]}',
+        '{"sources":[{"type":"modules"}],"overlays":[{"link_on":["name"]}]}',
         '{"version":1,"sources":[{"type":"modules"}],"capabilities":[{"type":"unknown"}]}',
         '{"version":1,"sources":[{"type":"modules"}],"capabilities":[{"type":"matcher","name":"m","evidence":"inexact","accept_from":NaN}]}',
         '{"version":1,"sources":[{"type":"modules"}],"capabilities":null}',
         '{"version":1,"sources":[{"type":"modules"}],"capabilities":[]}',
     ],
 )
-def test_json_requires_explicit_known_tags(payload: str) -> None:
+def test_json_requires_known_tags_and_every_required_field(payload: str) -> None:
     with pytest.raises(ValidationError):
         ResolverSpec.model_validate_json(payload)
 
