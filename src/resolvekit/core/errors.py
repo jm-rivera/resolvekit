@@ -357,6 +357,9 @@ class CrosswalkError(ResolverError):
 class ResolutionError(ResolverError):
     """A resolution attempt did not produce a unique entity.
 
+    Also raised by ``iso2``, ``iso3``, ``name`` and ``flag`` of a resolved result
+    whose entity cannot be read. ``status`` is then ``resolved``.
+
     Attributes:
         status: The resolution status that triggered the error
         candidates: Candidate summaries (if available)
