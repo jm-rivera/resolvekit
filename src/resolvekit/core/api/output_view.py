@@ -65,7 +65,8 @@ class OutputView:
             The value of the bound output, or ``None`` when nothing matched.
 
         Raises:
-            ResolutionError: When the lookup failed, for example by timing out.
+            ResolutionError: When the lookup failed. Running out of time raises
+                ``ResolutionTimeoutError``.
         """
         return self._resolver._resolve_with_spec(
             text,

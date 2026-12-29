@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from resolvekit.capabilities import ExactMatching, FullTextSearch, FuzzyMatching
 from resolvekit.capabilities._compiler import DomainPlan
 from resolvekit.core.engine import (
@@ -19,7 +17,6 @@ from resolvekit.packs._artifacts import load_scoring_artifacts
 from resolvekit.packs.org.constraints import (
     CountryRelevanceConstraint,
     DonorScopeConstraint,
-    OrgSameAsConstraint,
     OrgTemporalConstraint,
     OrgTypeConstraint,
     ParentOrgConstraint,
@@ -67,7 +64,6 @@ class OrgPack:
     - Country relevance as soft constraint
     """
 
-    DATAPACK_DIR: Path = Path(__file__).parent / "data"
     GROUP_ENTITY_TYPES: frozenset[str] = frozenset()
 
     def __init__(
@@ -112,7 +108,6 @@ class OrgPack:
             OrgTemporalConstraint(),
             CountryRelevanceConstraint(),
             AttributeConstraint("org_attribute_constraint"),
-            OrgSameAsConstraint(),
         ]
 
         self._feature_extractor: FeatureExtractor = OrgFeatureExtractor()

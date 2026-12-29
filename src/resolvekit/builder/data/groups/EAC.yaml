@@ -15,7 +15,7 @@ groups:
 - id: groups/EAC
   name: East African Community
   names: [EAC]
-  entities: [EastAfricanCommunity, undata-geo/G00500210]
+  entities: [EastAfricanCommunity]
   members:
   - {iso3: BDI, from: 2007-07-01}
   - {iso3: COD, from: 2022-07-11}

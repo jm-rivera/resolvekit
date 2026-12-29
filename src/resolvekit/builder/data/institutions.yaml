@@ -1,0 +1,26 @@
+# Names in common use that no source gives, by record of org.institutions.
+version: 1
+names:
+  org/oecd:provider:1023:       # World Tourism Organisation
+    - UNWTO
+    - World Tourism Organization
+  org/oecd:provider:1040:       # UN Office on Drugs and Crime
+    - UNODC
+  org/oecd:provider:1051:       # United Nations Office for Disarmament Affairs
+    - UNODA
+  org/oecd:provider:1054:       # World Organisation for Animal Health
+    - WOAH
+    - OIE                       # its acronym until 2022
+    - World Organization for Animal Health
+  org/oecd:provider:1056:       # Organisation of American States
+    - OAS
+    - Organization of American States
+  org/oecd:provider:1057:       # UN Development Coordination Office
+    - UNDCO
+  org/oecd:provider:1401:       # WTO - International Trade Centre
+    - International Trade Center
+  undata-geo/G00601200:         # UN Centre for Human Settlements (Habitat)
+    - UN-Habitat                # its name since 2002
+    - United Nations Human Settlements Programme
+  undata-geo/G00700300:         # World Bank
+    - World Bank Group

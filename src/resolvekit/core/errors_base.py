@@ -1,7 +1,8 @@
-"""Base error class for ResolveKit — imported by errors.py to avoid import cycles."""
+"""Errors and warnings that import nothing, so that any module can use them."""
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any, ClassVar
 
 
@@ -43,6 +44,37 @@ def _restore(cls: type[ResolverError], args: tuple[object, ...]) -> ResolverErro
     return error
 
 
+class ResolverClosedError(ResolverError, RuntimeError):
+    """A resolver, store, snapshot or catalogue was used after it was closed."""
+
+    code = "resolver_closed"
+
+
+class EnvironmentVariableError(ResolverError, ValueError):
+    """An environment variable has a value that resolvekit does not accept.
+
+    Attributes:
+        variable: The name of the variable.
+        value: The value that was read.
+        accepted: The accepted values.
+    """
+
+    code = "environment_variable"
+
+    def __init__(self, variable: str, value: str, *, accepted: Sequence[str]) -> None:
+        self.variable = variable
+        self.value = value
+        self.accepted = tuple(accepted)
+        super().__init__(
+            f"{variable}={value!r} is not valid",
+            hint=f"use one of {', '.join(self.accepted)}, or leave it unset",
+        )
+
+
+class ResolvekitWarning(UserWarning):
+    """Base class of every warning that resolvekit issues at run time."""
+
+
 class FingerprintError(ResolverError):
     """The effective resolver generation or implementation cannot be verified."""
 
@@ -53,6 +85,12 @@ class BundleError(ResolverError):
     """A portable resolver bundle could not be verified or transferred."""
 
     code = "bundle_error"
+
+
+class MatcherBindingError(ResolverError, ValueError):
+    """The ``matchers=`` differ from those that a recipe or bundle declares."""
+
+    code = "matcher_binding"
 
 
 class ExplainNotAvailableError(ResolverError):

@@ -85,7 +85,7 @@ def read_packs(data_root: Path = DATA_ROOT) -> Packs:
     codes: defaultdict[str, dict[str, str]] = defaultdict(dict)
     names: dict[str, str] = {}
     for module in PACK_MODULES:
-        path = data_root / "geo" / module / "entities.sqlite"
+        path = data_root.joinpath(*module.split("."), "entities.sqlite")
         uri = f"{path.resolve().as_uri()}?mode=ro&immutable=1"
         with closing(sqlite3.connect(uri, uri=True)) as conn:
             names.update(conn.execute("SELECT entity_id, canonical_name FROM entities"))

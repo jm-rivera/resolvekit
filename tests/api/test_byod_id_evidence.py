@@ -3,7 +3,7 @@
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.errors import FingerprintError
+from resolvekit.errors import FingerprintError, ResolvekitWarning
 
 
 @pytest.mark.parametrize(
@@ -15,7 +15,7 @@ def test_legacy_declared_id_fallback_is_recorded_in_cached_datapack(
     monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path))
     for _ in range(2):
         with (
-            pytest.warns(DeprecationWarning, match="ID column 'key'") as caught,
+            pytest.warns(ResolvekitWarning, match="ID column 'key'") as caught,
             Resolver.from_records(
                 [row], id="key", name="name", cache=True, warm=False
             ) as base,

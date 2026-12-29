@@ -79,7 +79,13 @@ The guide [How to work with country groups](../how-to/resolve-group-membership.m
 """
 
 # The packs that group members, regions and equivalent nodes can come from.
-PACK_MODULES = ("continental_unions", "continents", "countries", "regions")
+PACK_MODULES = (
+    "geo.continental_unions",
+    "geo.continents",
+    "geo.countries",
+    "geo.regions",
+    "org.institutions",
+)
 
 
 # Text that the compiled file can hold as one field of a member.
@@ -468,11 +474,11 @@ def write_list(snapshot: ListSnapshot, directory: Path = SNAPSHOTS_DIR) -> Path:
 
 
 def read_pack_index(data_root: Path = DATA_ROOT) -> PackIndex:
-    """Read the entity IDs and ISO3 codes of the bundled geographic packs."""
+    """Read the entity IDs and ISO3 codes that the group lists can name."""
     entity_ids: set[str] = set()
     iso3: dict[str, str] = {}
     for module in PACK_MODULES:
-        path = data_root / "geo" / module / "entities.sqlite"
+        path = data_root.joinpath(*module.split("."), "entities.sqlite")
         uri = f"{path.resolve().as_uri()}?mode=ro&immutable=1"
         with closing(sqlite3.connect(uri, uri=True)) as conn:
             entity_ids.update(

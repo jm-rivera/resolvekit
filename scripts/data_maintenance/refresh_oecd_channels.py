@@ -3,7 +3,7 @@
 Writes ``src/resolvekit/builder/data/oecd_channels.yaml`` from the "Channel code"
 sheet. The workbook has what the online code list in ``oecd_dac.yaml`` leaves out:
 French acronyms, most French names, and the donor code of the channels that are
-also donors. Run ``scripts.build.build_channels`` afterwards.
+also donors. Run ``scripts.build.build_organizations`` afterwards.
 
 The workbook is a download, so run this isolated from the current directory::
 

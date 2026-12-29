@@ -127,7 +127,7 @@ def test_pack_qualified_exports_for_shared_ids(tmp_path):
 @pytest.mark.parametrize("first", [None, []])
 def test_unscoped_and_empty_scope_keep_distinct_exact_decisions(first):
     with Resolver.from_modules(
-        module_ids=["geo.countries", "org.providers"], warm=False
+        module_ids=["geo.countries", "org.institutions"], warm=False
     ) as r:
         for scope in (first, None, [], None):
             expected = "country/DEU" if scope is None else None

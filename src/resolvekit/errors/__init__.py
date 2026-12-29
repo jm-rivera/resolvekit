@@ -1,7 +1,10 @@
 """Public exceptions.
 
-Every exception class that resolvekit raises is re-exported here. Catch from
-this namespace to stay independent of internal paths.
+The exception and warning classes that the resolver, its data packs and the
+module-level functions raise are re-exported here. Catch from this namespace to
+stay independent of internal paths. Import the errors of evaluation, such as
+``EvaluationError``, from ``resolvekit.evals``. The errors of the data build tools
+stay in ``resolvekit.builder``, and ``NormalizationError`` in ``resolvekit.core.util``.
 
 Example::
 
@@ -18,6 +21,7 @@ from resolvekit.core.errors import (
     DataPackNormalizerVersionError,
     DataPackNotAvailableError,
     DataPackRuntimeVersionError,
+    DownloadError,
     EntityNotFoundError,
     GroupCoverageError,
     GroupNotFoundError,
@@ -34,6 +38,7 @@ from resolvekit.core.errors import (
     OverlayConstraintError,
     RegistryError,
     ResolutionError,
+    ResolutionTimeoutError,
     UnknownCodeSystemError,
     UnknownContextKeyError,
     UnknownDomainError,
@@ -43,8 +48,12 @@ from resolvekit.core.errors import (
 )
 from resolvekit.core.errors_base import (
     BundleError,
+    EnvironmentVariableError,
     ExplainNotAvailableError,
     FingerprintError,
+    MatcherBindingError,
+    ResolvekitWarning,
+    ResolverClosedError,
     ResolverError,
 )
 
@@ -59,7 +68,9 @@ __all__ = [
     "DataPackNormalizerVersionError",
     "DataPackNotAvailableError",
     "DataPackRuntimeVersionError",
+    "DownloadError",
     "EntityNotFoundError",
+    "EnvironmentVariableError",
     "ExplainNotAvailableError",
     "FingerprintError",
     "GroupCoverageError",
@@ -69,6 +80,7 @@ __all__ = [
     "IncompatibleVersionError",
     "InvalidKeyError",
     "LinkError",
+    "MatcherBindingError",
     "MissingModuleDependencyError",
     "ModuleConflictError",
     "ModuleRegistryError",
@@ -77,6 +89,9 @@ __all__ = [
     "OverlayConstraintError",
     "RegistryError",
     "ResolutionError",
+    "ResolutionTimeoutError",
+    "ResolvekitWarning",
+    "ResolverClosedError",
     "ResolverError",
     "UnknownCodeSystemError",
     "UnknownContextKeyError",

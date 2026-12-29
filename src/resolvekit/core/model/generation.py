@@ -44,6 +44,10 @@ class GenerationContext:
         default=None, repr=False
     )
 
+    _after_retirement: Callable[[str, str], list[tuple[str, str]]] | None = field(
+        default=None, repr=False
+    )
+
     incomplete: bool = field(default=False, init=False)
     _code_out_of_scope: bool = field(default=False, init=False)
     _skip_approximate: bool = field(default=False, init=False)
@@ -86,6 +90,15 @@ class GenerationContext:
         if len(distinct) > self.budget:
             self.mark_incomplete()
         return distinct[: self.budget]
+
+    def _replaced_owners(self, system: str, value_norm: str) -> list[str]:
+        """Return the entity of this pack that replaced the one with a code.
+
+        Empty while a loaded pack still holds the retired entity.
+        """
+        if self._after_retirement is None:
+            return []
+        return [eid for _, eid in self._after_retirement(system, value_norm)]
 
     @property
     def _detected_names(self) -> tuple[str, ...]:

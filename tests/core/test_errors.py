@@ -76,6 +76,12 @@ _EXAMPLES: dict[str, Callable[[type], ResolverError]] = {
     "DataPackRuntimeVersionError": lambda cls: cls(
         required_version="2.0", installed_version="1.0", module_id="geo.countries"
     ),
+    "DownloadError": lambda cls: cls(
+        module_id="geo.cities", url="https://example.com/cities.gz", reason="404"
+    ),
+    "EnvironmentVariableError": lambda cls: cls(
+        "RESOLVEKIT_OFFLINE", "maybe", accepted=["1", "0"]
+    ),
     "ExplainNotAvailableError": lambda cls: cls(hint="try this"),
     "IncompatibleFeatureSchemaError": lambda cls: cls(
         pack_id="geo", datapack_version="1", extractor_version="2"

@@ -19,6 +19,7 @@ from resolvekit.core.model.result import (
     ResolutionResult,
     ResolutionStatus,
 )
+from resolvekit.errors import ResolvekitWarning
 from tests.bulk_stub import mock_resolver
 
 
@@ -254,7 +255,7 @@ def test_each_value_is_either_stored_or_reviewed(
     br = _make_bulk_result(source)
     options = {} if min_tier == "exact" else {"min_tier": min_tier}
 
-    with pytest.warns(UserWarning, match="to_review"):
+    with pytest.warns(ResolvekitWarning, match="to_review"):
         crosswalk = br.to_crosswalk(**options)
     reviewed = {
         row["value"] for row in _review_rows(br, tmp_path / "review.csv", **options)
