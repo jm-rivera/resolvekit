@@ -376,8 +376,10 @@ class SymSpellSource(CandidateSource):
                 try:
                     self._do_build()
                 except Exception as error:
-                    logger.debug(
-                        "Could not build the index of %r", self._name, exc_info=True
+                    logger.warning(
+                        "Could not build the index of %r, so it corrects no spelling: %s",
+                        self._name,
+                        error,
                     )
                     self._build_error = Cause(error)
                     for file in self._observed_dicts.values():
