@@ -10,7 +10,6 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
-from resolvekit.builder.datapack_layout import iter_datapack_dirs
 from resolvekit.calibration.dataset import (
     LabeledExample,
     label_examples,
@@ -356,35 +355,6 @@ def pick_best_and_save[M: StrEnum](
     output_path.parent.mkdir(parents=True, exist_ok=True)
     save_calibrator(best_cal, output_path)
     return best_key, best_cal
-
-
-def build_calibration_resolver(
-    *,
-    datapacks_root: Path = DEFAULT_DATAPACKS_ROOT,
-    packs: list[str] | None = None,
-) -> Resolver:
-    """Build a Resolver from the datapack root directory.
-
-    Args:
-        datapacks_root: Root directory containing datapack modules.
-        packs: Optional pack filter forwarded to :meth:`Resolver.from_datapacks`.
-            ``None`` loads all packs found under *datapacks_root*.
-
-    Returns:
-        Configured :class:`Resolver` instance.
-
-    Raises:
-        FileNotFoundError: If no datapacks are found under *datapacks_root*.
-    """
-    datapack_dirs: list[str | Path] = [
-        *iter_datapack_dirs(datapacks_root=datapacks_root)
-    ]
-    if not datapack_dirs:
-        raise FileNotFoundError(
-            f"No datapacks found under {datapacks_root}. "
-            "Build datapacks first or pass a valid datapacks_root."
-        )
-    return Resolver.from_datapacks(datapack_paths=datapack_dirs, domains=packs)
 
 
 def build_countries_resolver(

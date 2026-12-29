@@ -52,8 +52,8 @@ def _observe(resolver: Resolver, case: Case, asked: AskedMatchers) -> Observatio
     effective_context: list[ResolutionContext] = []
     raw_input = case.input
     try:
-        # This is the same validated raw call used by Resolver.resolve(). It
-        # retains the entire literal tie before the public wrapper raises.
+        # Resolver.resolve() makes the same call. It returns the whole literal tie
+        # that the public wrapper would raise on.
         result = resolver._resolve_input(
             raw_input,
             domain=case._call_domain,

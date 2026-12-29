@@ -1,9 +1,8 @@
 """Pipeline stage functions for the resolution process.
 
 Each function in this module corresponds to a logical phase of the resolution
-pipeline.  They are module-level free functions that receive all state they
-need as explicit arguments, making them directly callable from tests without
-constructing a full PipelineRunner.
+pipeline and receives all its state as arguments, so tests can call it without
+a PipelineRunner.
 """
 
 import time
@@ -37,7 +36,6 @@ from resolvekit.core.model import (
 )
 from resolvekit.core.store import EntityStore
 
-# Type aliases for readability in function signatures
 type _EvidenceByEntity = dict[str, list[CandidateEvidence]]
 
 
@@ -452,7 +450,6 @@ def add_evidence_to_candidates(
         candidate.sources.append(ev)
         merged_signals = {**candidate.retrieval.signals, **ev.signals}
 
-        # Check if new evidence has better score
         current_best = candidate.retrieval.best_raw_score or 0
         is_better = ev.raw_score is not None and ev.raw_score > current_best
 
@@ -473,8 +470,8 @@ def merge_candidates(
 ) -> list[Candidate]:
     """Merge evidence into Candidate objects.
 
-    Creates candidates with placeholder scores — real scoring happens in the
-    main pipeline after feature extraction.
+    The candidates get placeholder scores. The pipeline scores them after
+    feature extraction.
 
     Args:
         evidence_by_entity: Evidence grouped by entity_id.

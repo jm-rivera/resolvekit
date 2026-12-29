@@ -1,15 +1,10 @@
-"""Calibration training pipeline.
+"""Scoring model training pipeline.
 
-Provides a programmatic API for generating calibration data, fitting
-calibrators, and evaluating results. Used by scripts or notebooks:
+Runs the data adapters and fits a scoring model. Used by scripts or notebooks:
 
-    from resolvekit.calibration.train import train_calibrator
+    from resolvekit.calibration.train import train_model
 
-    result = train_calibrator(
-        resolver=resolver,
-        domain="geo",
-        adapter_names=["cldr", "geonames"],
-    )
+    result = train_model(resolver, "geo", adapter_names=["cldr", "geonames"])
     print(result.metrics)
 """
 
@@ -21,7 +16,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
 from resolvekit.calibration.adapters.cldr import cldr_generate_geo_pairs
 from resolvekit.calibration.adapters.geonames import geonames_generate_geo_pairs
@@ -47,18 +42,7 @@ from resolvekit.calibration.evaluation import (
     find_exact_code_min_score,
     find_f1_threshold,
 )
-from resolvekit.calibration.fitting import (
-    fit_isotonic,
-    fit_platt,
-    fit_scoring_model,
-    fit_stratified,
-)
-from resolvekit.calibration.models import (
-    IsotonicCalibrator,
-    PlattCalibrator,
-    StratifiedCalibrator,
-    save_calibrator,
-)
+from resolvekit.calibration.fitting import fit_scoring_model
 from resolvekit.calibration.scoring_model import (
     LogisticScoringModel,
     save_scoring_model,
@@ -85,19 +69,6 @@ ADAPTER_REGISTRY: dict[str, dict[str, Callable[..., list[LabeledExample]]]] = {
         "synthetic": synthetic_generate_org_pairs,
     },
 }
-
-
-@dataclass(frozen=True)
-class TrainResult:
-    """Result of a calibration training run."""
-
-    calibrator: PlattCalibrator | IsotonicCalibrator | StratifiedCalibrator
-    metrics: CalibrationMetrics | None
-    n_pairs: int
-    n_labeled: int
-    n_train: int
-    n_eval: int
-    output_path: Path | None = None
 
 
 def _deduplicate_examples(
@@ -228,147 +199,6 @@ def query_stratified_split(
     return train_examples, eval_examples
 
 
-def train_calibrator(
-    resolver: Resolver,
-    domain: str,
-    *,
-    adapter_names: list[str] | None = None,
-    method: Literal["platt", "isotonic", "stratified"] = "platt",
-    limit_per_adapter: int | None = None,
-    eval_split: float = 0.2,
-    cache_dir: str | Path | None = None,
-    output_path: str | Path | None = None,
-    examples_output: str | Path | None = None,
-    seed: int = 42,
-) -> TrainResult:
-    """Train a calibrator end-to-end: run adapters, label, fit and evaluate.
-
-    Args:
-        resolver: A loaded Resolver instance.
-        domain: Domain to calibrate ("geo" or "org").
-        adapter_names: Which data adapters to run (default: all for domain).
-        method: "platt", "isotonic" or "stratified".
-        limit_per_adapter: Max examples per adapter.
-        eval_split: Fraction held out for evaluation (0-1).
-        cache_dir: Directory for caching adapter downloads.
-        output_path: Save fitted calibrator JSON to this path.
-        examples_output: Save labelled examples as JSONL.
-        seed: Random seed for reproducibility.
-
-    Returns:
-        TrainResult with calibrator, metrics, and counts.
-    """
-    store = resolver.store_for_domain(domain)
-    domain_registry = ADAPTER_REGISTRY.get(domain, {})
-
-    if adapter_names is None:
-        adapter_names = list(domain_registry.keys())
-
-    all_pairs = run_adapters(
-        domain,
-        adapter_names,
-        store,
-        limit_per_adapter=limit_per_adapter,
-        cache_dir=cache_dir,
-    )
-
-    logger.info("Labeling %d pairs via resolver...", len(all_pairs))
-    labeled = label_examples(all_pairs, resolver)
-    labeled_valid = [
-        e for e in labeled if e.raw_score is not None and e.label is not None
-    ]
-
-    n_correct = sum(1 for e in labeled_valid if e.label == 1)
-    logger.info(
-        "Labeled: %d/%d (%.1f%% match rate)",
-        n_correct,
-        len(labeled_valid),
-        100.0 * n_correct / max(1, len(labeled_valid)),
-    )
-
-    pos_scores = sorted([e.raw_score for e in labeled_valid if e.label == 1])  # type: ignore[misc]
-    neg_scores = sorted([e.raw_score for e in labeled_valid if e.label == 0])  # type: ignore[misc]
-    if pos_scores:
-        logger.info(
-            "Positive scores (n=%d): min=%.3f median=%.3f max=%.3f",
-            len(pos_scores),
-            pos_scores[0],
-            pos_scores[len(pos_scores) // 2],
-            pos_scores[-1],
-        )
-    if neg_scores:
-        logger.info(
-            "Negative scores (n=%d): min=%.3f median=%.3f max=%.3f",
-            len(neg_scores),
-            neg_scores[0],
-            neg_scores[len(neg_scores) // 2],
-            neg_scores[-1],
-        )
-
-    if examples_output:
-        save_examples_jsonl(labeled, Path(examples_output))
-        logger.info("Examples saved to %s", examples_output)
-
-    if len(labeled_valid) < 4:
-        raise ValueError(f"Need at least 4 labeled examples, got {len(labeled_valid)}")
-
-    rng = random.Random(seed)
-    train_examples, eval_examples = query_stratified_split(
-        examples=labeled_valid, eval_split=eval_split, rng=rng
-    )
-
-    logger.info("Train: %d  Eval: %d", len(train_examples), len(eval_examples))
-
-    train_scores = [e.raw_score for e in train_examples]  # type: ignore[misc]
-    train_labels = [e.label for e in train_examples]  # type: ignore[misc]
-
-    logger.info("Fitting '%s' calibrator...", method)
-    if method == "platt":
-        calibrator = fit_platt(train_scores, train_labels, domain=domain)
-    elif method == "isotonic":
-        calibrator = fit_isotonic(train_scores, train_labels, domain=domain)
-    elif method == "stratified":
-        train_query_lens = [len(e.query_text) for e in train_examples]
-        calibrator = fit_stratified(
-            train_scores, train_labels, train_query_lens, domain=domain
-        )
-    else:
-        raise ValueError(f"Unknown method: {method!r}")
-
-    metrics = None
-    if eval_examples:
-        eval_scores = [e.raw_score for e in eval_examples]  # type: ignore[misc]
-        eval_labels = [e.label for e in eval_examples]  # type: ignore[misc]
-        calibrated = [
-            calibrator.predict(s, query_len=len(e.query_text))
-            for s, e in zip(eval_scores, eval_examples, strict=False)
-        ]
-        metrics = evaluate_calibration(calibrated, eval_labels)
-        logger.info(
-            "Eval metrics: Brier=%.4f, LogLoss=%.4f, ECE=%.4f, AdaptiveECE=%.4f",
-            metrics.brier_score,
-            metrics.log_loss,
-            metrics.ece,
-            metrics.adaptive_ece,
-        )
-
-    saved_path = None
-    if output_path:
-        saved_path = Path(output_path)
-        save_calibrator(calibrator, saved_path)
-        logger.info("Calibrator saved to %s", saved_path)
-
-    return TrainResult(
-        calibrator=calibrator,
-        metrics=metrics,
-        n_pairs=len(all_pairs),
-        n_labeled=len(labeled_valid),
-        n_train=len(train_examples),
-        n_eval=len(eval_examples),
-        output_path=saved_path,
-    )
-
-
 @dataclass(frozen=True)
 class ModelTrainResult:
     """Result of a scoring model training run."""
@@ -398,8 +228,8 @@ def train_model(
 ) -> ModelTrainResult:
     """Train a logistic scoring model end-to-end.
 
-    Mirrors ``train_calibrator`` but uses ``include_features=True`` and
-    ``fit_scoring_model()`` instead of a calibrator fitter.
+    Runs the adapters, labels the pairs with their features, fits the model and
+    evaluates it.
 
     Args:
         resolver: A loaded Resolver instance.

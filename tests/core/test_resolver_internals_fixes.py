@@ -122,7 +122,7 @@ class TestBulkPivotErrorPropagation:
 
         result = resolver.bulk(values=["United States", "United Kingdom"], to="iso3")
 
-        assert result is not None
+        assert result == ["USA", "GBR"]
 
     def test_bulk_no_match_row_returns_none_not_raise(self, geo_test_datapack):
         resolver = Resolver.from_datapacks(
@@ -135,7 +135,7 @@ class TestBulkPivotErrorPropagation:
             not_found="null",
         )
 
-        assert result is not None
+        assert result == ["USA", None]
 
 
 class TestNormalizeDomainDottedGuard:

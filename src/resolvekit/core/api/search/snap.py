@@ -137,6 +137,14 @@ def _is_exact(hit: CandidateSummary) -> bool:
     return hit.match_tier in _EXACT_TIERS and not hit.is_spelling_correction
 
 
+def _is_shared_code(best: CandidateSummary, ranked: list[CandidateSummary]) -> bool:
+    """Return whether the query is a code of *best* and of another candidate."""
+    return best.match_tier is MatchTier.EXACT_CODE and any(
+        hit.match_tier is MatchTier.EXACT_CODE and hit.entity_id != best.entity_id
+        for hit in ranked
+    )
+
+
 def _is_candidate(
     hit: CandidateSummary, candidates: frozenset[tuple[str | None, str]]
 ) -> bool:
@@ -287,7 +295,7 @@ def _snap_dispatch(
         best = hit
         break
 
-    if best is None:
+    if best is None or _is_shared_code(best, ranked):
         return None
 
     # Explicit to=, including None.

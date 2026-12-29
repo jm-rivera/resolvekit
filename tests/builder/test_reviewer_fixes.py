@@ -1,4 +1,4 @@
-"""Tests for release snapshots, release candidates and datapack resolution."""
+"""Tests for release snapshots and release candidates."""
 
 from __future__ import annotations
 
@@ -8,7 +8,6 @@ from typing import Any
 from unittest.mock import MagicMock
 
 from resolvekit.builder.models import (
-    BuildOptions,
     ModuleRecipe,
 )
 from resolvekit.builder.pipeline.types import (
@@ -293,39 +292,3 @@ def test_external_shipped_ids_tolerates_zero_byte_sqlite(tmp_path: Path) -> None
     assert result == set(), (
         "A 0-byte entities.sqlite should yield an empty id set, not raise"
     )
-
-
-def test_resolve_datapacks_resolves_from_disk_with_empty_ledger(
-    tmp_path: Path,
-) -> None:
-    from scripts.benchmark.benchmark_common import resolve_datapacks
-
-    datapacks_root = tmp_path / "src" / "resolvekit" / "_data"
-    pack_dir = datapacks_root / "geo" / "countries"
-    pack_dir.mkdir(parents=True)
-    (pack_dir / "entities.sqlite").write_bytes(b"fake-sqlite")
-    (pack_dir / "metadata.json").write_text(
-        json.dumps({"datapack_id": "geo.countries-v0.0.0"})
-    )
-
-    build_root = tmp_path / "build"
-    build_root.mkdir(parents=True)
-
-    # There is no ledger file, as after a plain build().
-    from unittest.mock import patch
-
-    def _fake_options(build_root: Path) -> BuildOptions:
-        return BuildOptions(build_root=build_root, datapacks_root=datapacks_root)
-
-    with patch(
-        "scripts.benchmark.benchmark_common.BuildOptions",
-        side_effect=_fake_options,
-    ):
-        result = resolve_datapacks(
-            datapacks=[],
-            modules=["geo.countries"],
-            build_root=build_root,
-        )
-
-    assert len(result) == 1
-    assert Path(str(result[0])).resolve() == pack_dir.resolve()
