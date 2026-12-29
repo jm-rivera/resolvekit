@@ -10,9 +10,6 @@ from resolvekit.calibration.adapters._cldr_source import (
     download_cldr_zip,
     read_cldr_territories,
 )
-from resolvekit.calibration.adapters.cldr import (
-    CLDR_VERSION,  # noqa: F401 (re-exported: benchmarks/build/__init__.py reads cldr.CLDR_VERSION)
-)
 
 if TYPE_CHECKING:
     from resolvekit.core.store import EntityStore

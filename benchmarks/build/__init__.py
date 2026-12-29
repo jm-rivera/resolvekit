@@ -29,6 +29,7 @@ from benchmarks.build.sources import (
 )
 from benchmarks.build.spec import DATASET_NAMES, DATASET_SPECS, DatasetSpec
 from benchmarks.core.kernel import Query
+from resolvekit.calibration.adapters._cldr_source import CLDR_URL, CLDR_VERSION
 
 if TYPE_CHECKING:
     from resolvekit.core.store import EntityStore
@@ -208,7 +209,7 @@ _MONO_SOURCES: tuple[tuple[str, _SourceCall, dict[str, str]], ...] = (
     (
         "cldr",
         _mono_cldr,
-        {"version": cldr.CLDR_VERSION, "url": cldr.CLDR_URL},
+        {"version": CLDR_VERSION, "url": CLDR_URL},
     ),
     (
         "geonames",
@@ -231,7 +232,7 @@ _MULTI_SOURCES: tuple[tuple[str, _SourceCall, dict[str, str]], ...] = (
     (
         "cldr",
         _multi_cldr,
-        {"version": cldr.CLDR_VERSION, "url": cldr.CLDR_URL},
+        {"version": CLDR_VERSION, "url": CLDR_URL},
     ),
     (
         "geonames",
