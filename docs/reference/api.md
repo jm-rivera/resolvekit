@@ -1486,7 +1486,7 @@ The options a resolver was opened with that apply to all its domains. `resolver.
 | `default_to` | `str \| tuple[str, ...] \| None` | Output of a call without `to=`. A tuple is a fallback chain. |
 | `on_missing` | `"raise" \| "null" \| "auto"` | Miss policy of `default_to`. |
 | `normalizer` | `NormalizationProfile \| str` | Normalization profile of a `TextNormalizer`, or the class name of a custom normalizer. Each domain also applies its own normalization. |
-| `blocklist_size` | `int \| None` | Number of blocked forms. `0` means the blocklist is off, and `None` that a custom blocklist class decides what is blocked. |
+| `blocklist_size` | `int \| None` | Number of blocked forms. `0` means the blocklist is off, and `None` that a custom blocklist class decides what is blocked. `parse()` always applies the default blocklist. |
 | `default_blocklist` | `bool` | Whether the blocked forms are the default ones. |
 
 ---
