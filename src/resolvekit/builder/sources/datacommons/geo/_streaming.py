@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-from resolvekit.builder.sources.datacommons.geo._chunk_callback import (
-    call_get_places_by_parents_with_progress,
-)
 from resolvekit.builder.sources.datacommons.geo._ordered_emitter import (
     OrderedBatchEmitter,
 )
@@ -13,7 +10,7 @@ from resolvekit.builder.sources.datacommons.geo._progress_context import (
 )
 from resolvekit.builder.sources.datacommons.geo.dc_api import GeoDcApi
 from resolvekit.builder.sources.datacommons.geo.mappings import (
-    DISCOVERY_PARENT_BATCH_SIZE,
+    DISCOVERY_MAX_WORKERS,
 )
 from resolvekit.builder.sources.discovery_events import (
     UnitBatch,
@@ -71,9 +68,9 @@ def stream_parent_children(
     emit_entities: DiscoveryBatchFn,
     emit_progress: DiscoveryProgressFn,
     progress: StreamProgressContext,
+    discovery_parent_batch_size: int,
     emit_discovered: bool = True,
     seen_ids: set[str] | None = None,
-    discovery_parent_batch_size: int = DISCOVERY_PARENT_BATCH_SIZE,
 ) -> list[str]:
     if not parent_places:
         emit_progress(
@@ -111,23 +108,16 @@ def stream_parent_children(
         emit_discovered=emit_discovered,
         seen_ids=seen_ids,
     )
-    results_by_parent, callback_seen = call_get_places_by_parents_with_progress(
-        dc_api=dc_api,
-        with_retries=with_retries,
+    with_retries(
+        dc_api.get_places_by_parents,
         place_type=place_type,
         parent_places=parent_places,
-        on_chunk_complete=ordered.record,
-        discovery_parent_batch_size=discovery_parent_batch_size,
+        chunk_size=discovery_parent_batch_size,
+        max_workers=DISCOVERY_MAX_WORKERS,
+        on_chunk_complete=lambda batch_index, _parents, batch_result: ordered.record(
+            batch_index, batch_result
+        ),
     )
-    if not callback_seen:
-        for batch_index, parent_batch in enumerate(parent_batches):
-            ordered.record(
-                batch_index,
-                {
-                    parent_id: results_by_parent.get(parent_id, [])
-                    for parent_id in parent_batch
-                },
-            )
     emit_progress(
         UnitComplete(
             unit=unit,

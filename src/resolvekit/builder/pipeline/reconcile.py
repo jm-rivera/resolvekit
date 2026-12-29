@@ -4,8 +4,6 @@ import sqlite3
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from pydantic import BaseModel
-
 from resolvekit.builder.sqlite import (
     count_entities,
     count_missing_relation_targets,
@@ -97,16 +95,13 @@ def _reconcile_domain_targets(
             except (OSError, sqlite3.Error):
                 pass  # Fall through to API fetch on any cache error.
         for batch_ids in chunk_list(remaining_target_ids, batch_size):
-            raw_payload = adapter.fetch_raw_chunk(domain, batch_ids)
-            normalized = adapter.normalize_raw_chunk(domain, raw_payload)
-            match normalized:
-                case BaseModel():
-                    normalized_payload = normalized.model_dump(mode="python")
-                case _:
-                    normalized_payload = normalized
+            raw_chunk = adapter.fetch_raw_chunk(domain, batch_ids)
+            normalized = adapter.normalize_raw_chunk(domain, raw_chunk)
             insert_normalized_payload(
                 db_path,
-                _filter_payload_by_entity_ids(normalized_payload, set(batch_ids)),
+                _filter_payload_by_entity_ids(
+                    normalized.model_dump(mode="python"), set(batch_ids)
+                ),
             )
 
         entities_after = count_entities(db_path)

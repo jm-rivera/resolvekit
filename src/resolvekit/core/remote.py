@@ -311,7 +311,9 @@ def download_module_data(metadata: DataPackMetadata, *, force: bool = False) -> 
 
     Raises:
         DataPackNotAvailableError: If downloads are off.
-        DownloadError: If the download fails for any reason, such as a file that
+        DataPackRuntimeVersionError: If the data requires a later resolvekit.
+        IncompatibleVersionError: If its entity schema is not supported.
+        DownloadError: If the download fails for any other reason, such as a file that
             cannot be fetched or arrives corrupt, or a cache that is not writable.
     """
     if not metadata.remote_artifacts:
@@ -321,6 +323,7 @@ def download_module_data(metadata: DataPackMetadata, *, force: bool = False) -> 
             module_ids=[metadata.module_id],
             total_size_mb=metadata.download_size_mb,
         )
+    metadata.check_readable()
     url = None
     try:
         remove_abandoned_stages(metadata.module_id)

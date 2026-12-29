@@ -115,7 +115,6 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "ResolutionResult",
         "ResolutionStatus",
         "ResolverInfo",
-        "RoutingMode",
         "SQLiteTuning",
         "Scorecard",
         "Verbosity",

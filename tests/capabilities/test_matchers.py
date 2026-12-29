@@ -70,9 +70,9 @@ class World:
     tie: tuple[str, dict[str, str]]
 
 
-@pytest.fixture(scope="module", params=["one", "two", "two-auto"])
+@pytest.fixture(scope="module", params=["one", "two"])
 def world(request):
-    """One custom domain, or geo and org with explicit or automatic routing.
+    """One custom domain, or geo and org.
 
     ``other`` and ``third`` are in the second domain where there is one. ``only``
     is a filter that ``stored`` passes and ``other`` does not. ``tie`` is a name
@@ -105,7 +105,6 @@ def world(request):
         base = Resolver.auto(
             domains=["geo", "org"],
             warm=False,
-            routing_mode="explicit" if request.param == "two" else "auto",
         )
         case = World(
             base,
@@ -665,12 +664,9 @@ def test_a_shared_name_follows_the_type_preference(world):
         assert result.reasons == (ReasonCode.MATCHER_CONFLICT,)
 
 
-@pytest.mark.parametrize("routing_mode", ["explicit", "auto"])
-def test_a_country_comes_before_an_agency_named_after_it(routing_mode):
+def test_a_country_comes_before_an_agency_named_after_it():
     agency = "org/oecd:agency:CYP:1"
-    with Resolver.auto(
-        domains=["geo", "org"], warm=False, routing_mode=routing_mode
-    ) as base:
+    with Resolver.auto(domains=["geo", "org"], warm=False) as base:
         assert ("Cyprus", agency) in list(base.names(domain="org"))
         assert ask(base, UNKNOWN, exact(Match(name="Cyprus"))).entity_id == (
             "country/CYP"
@@ -691,9 +687,7 @@ def test_a_country_comes_before_an_agency_named_after_it(routing_mode):
 def test_scope_of_a_matcher():
     calls = []
     matcher = exact(Match(code=("iso3", "KEN")), calls=calls)
-    with Resolver.auto(
-        domains=["geo", "org"], warm=False, routing_mode="explicit"
-    ) as base:
+    with Resolver.auto(domains=["geo", "org"], warm=False) as base:
         for scope, entity_id in (("geo", "country/KEN"), ("org", None)):
             selection = [*base.capabilities, ForDomain(scope, [matcher])]
             with base.variant(capabilities=selection) as resolver:

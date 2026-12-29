@@ -221,8 +221,7 @@ def test_invalid_budgets(timeout):
             resolver.suggest("Amber", timeout=timeout)
 
 
-@pytest.mark.parametrize("routing_mode", ["auto", "hybrid", "explicit"])
-def test_detector_pins_link_output_and_replay(routing_mode):
+def test_detector_pins_link_output_and_replay():
     with Resolver.from_records(
         [{"name": "France"}],
         name="name",
@@ -234,7 +233,6 @@ def test_detector_pins_link_output_and_replay(routing_mode):
         with Resolver.from_datapacks(
             datapack_paths=[source._selection.bases[0].load_path, geo],
             warm=False,
-            routing_mode=routing_mode,
         ) as resolver:
             for domain, expected in (
                 ("geo", "country/FRA"),

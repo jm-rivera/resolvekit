@@ -138,12 +138,10 @@ def test_snap_empty_domain_means_no_filter():
 
 def _two_pack_runner(geo_store, org_store):
     from resolvekit.core.engine.multi_runner import MultiPackRunner
-    from resolvekit.core.engine.router import HybridRouter
     from resolvekit.packs.geo.pack import GeoPack
     from resolvekit.packs.org.pack import OrgPack
 
     return MultiPackRunner(
-        HybridRouter(["geo", "org"]),
         {"geo": GeoPack(), "org": OrgPack()},
         {"geo": geo_store, "org": org_store},
     )
