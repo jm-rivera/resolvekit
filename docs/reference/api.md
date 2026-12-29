@@ -1291,7 +1291,7 @@ Represents a single entity mention extracted by [`parse()`](#parse) or [`parse_b
 | `RESOLVED` | `"resolved"` | A single entity matched with sufficient confidence. |
 | `AMBIGUOUS` | `"ambiguous"` | Multiple plausible matches, none dominant. |
 | `NO_MATCH` | `"no_match"` | No candidates found, or all below threshold. |
-| `ERROR` | `"error"` | The lookup failed, for example by a timeout, an internal error or a failed custom matcher. |
+| `ERROR` | `"error"` | The lookup failed, for example by a timeout, an internal error or a failed custom matcher. A lookup that searches several domains fails when any of them fails, even if another found a match. |
 
 ---
 
