@@ -2758,8 +2758,9 @@ class Resolver:
                 (e.g. ``"iso3"``, ``"name"``), or a fallback list.  ``None`` (default) gives
                 ``canonical_name``.
             fuzzy: Fuzzy-matching policy.
-                ``"auto"`` (default) — fuzzy on small non-denylisted tiers
-                (bundled geo tiers ≤20 k names, excl. cities/admin2+).
+                ``"auto"`` (default) — fuzzy on up to 25,000 names.
+                In the ``geo`` domain it leaves out cities and ``geo.admin2`` to
+                ``geo.admin5``.
                 ``"always"`` — force fuzzy regardless (caller accepts noise).
                 ``"never"`` — exact prefix / infix only.
             context: Hints for capabilities of your own, as ``{"hints": {...}}``.

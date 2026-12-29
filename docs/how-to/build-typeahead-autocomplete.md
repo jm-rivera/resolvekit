@@ -98,9 +98,9 @@ r.suggest("germny", fuzzy="never")   # prefix/infix only
 
 !!! info "Why"
     `"auto"` runs fuzzy only where it pays off: tiers with at most 25,000
-    eligible names, excluding `geo.city` and `geo.admin2`–`geo.admin5`. Those
-    denylisted tiers still get exact and prefix matching — just not the
-    brute-force fuzzy pass, which would blow the per-keystroke latency budget.
+    eligible names, excluding `geo.city` and `geo.admin2`–`geo.admin5` in the
+    `geo` domain. Those types still get exact and prefix matching. The fuzzy
+    pass over them would take too long for each keystroke.
     Pass `fuzzy="always"` to override the gate when you've accepted the cost.
 
 ## Filter by type or domain
