@@ -2,7 +2,6 @@
 
 from resolvekit.capabilities._declarations import (
     Capability,
-    ConfidenceThreshold,
     DefaultMatching,
     ExactMatching,
     ForDomain,
@@ -11,6 +10,8 @@ from resolvekit.capabilities._declarations import (
     Match,
     Matcher,
     PreferTypes,
+    Question,
+    Reject,
 )
 from resolvekit.capabilities._profile import (
     DomainProfile,
@@ -22,7 +23,6 @@ from resolvekit.capabilities._profile import (
 
 __all__ = [
     "Capability",
-    "ConfidenceThreshold",
     "DefaultMatching",
     "DomainProfile",
     "ExactMatching",
@@ -34,6 +34,8 @@ __all__ = [
     "Matcher",
     "MatcherProfile",
     "PreferTypes",
+    "Question",
+    "Reject",
     "ResolverProfile",
     "ResolverSettings",
 ]

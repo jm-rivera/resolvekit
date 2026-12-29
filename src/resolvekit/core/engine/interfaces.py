@@ -77,12 +77,12 @@ _TIMEOUT_RESULT = ResolutionResult(
 
 
 @dataclass(frozen=True)
-class ConfidenceBand:
+class ScoreBand:
     """Per-pack metadata declaring what score ranges mean for cross-pack normalization."""
 
-    high_confidence_floor: float  # Score above which pack is "highly confident"
-    medium_confidence_floor: float  # Score above which pack has "medium confidence"
-    low_confidence_floor: float  # Score above which pack has "low confidence"
+    high_floor: float  # Scores from here up are high
+    medium_floor: float  # Scores from here up are medium
+    low_floor: float  # Scores from here up are low
 
 
 @dataclass(frozen=True)
@@ -94,7 +94,7 @@ class DecisionThresholds:
     the scorer's output.
     """
 
-    confidence_threshold: float = 0.7
+    score_threshold: float = 0.7
     min_gap: float = 0.1
     exact_code_min_score: float = 0.9
 
@@ -583,7 +583,7 @@ class FeatureExtractor(ABC):
 class Scorer(ABC):
     """Interface for scoring and calibration.
 
-    Scorers convert feature vectors into confidence scores.
+    Scorers convert feature vectors into scores.
     """
 
     @abstractmethod
@@ -601,7 +601,7 @@ class Scorer(ABC):
 
     @abstractmethod
     def calibrate(self, raw_score: float, query: Query, candidate: Candidate) -> float:
-        """Put a raw score on the 0 to 1 confidence scale.
+        """Put a raw score on the scale from 0 to 1.
 
         Args:
             raw_score: Score from score()
@@ -609,7 +609,7 @@ class Scorer(ABC):
             candidate: The candidate
 
         Returns:
-            Confidence score (0-1)
+            Score (0-1)
         """
         ...
 
@@ -640,8 +640,8 @@ class Scorer(ABC):
         return "heuristic"
 
     @property
-    def confidence_band(self) -> ConfidenceBand | None:
-        """Optional: declare confidence bands for cross-pack normalization."""
+    def score_band(self) -> ScoreBand | None:
+        """Optional: declare a score band for cross-pack normalization."""
         return None
 
     @property
@@ -675,7 +675,7 @@ class DecisionPolicy(ABC):
         Args:
             query: The resolution query
             context: Resolution context
-            candidates: Scored candidates (sorted by confidence)
+            candidates: Scored candidates (sorted by score)
             trace: Trace sink
 
         Returns:

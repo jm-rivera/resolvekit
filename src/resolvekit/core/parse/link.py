@@ -8,9 +8,10 @@
    full pipeline and returns a ``ResolutionResult`` with a live ``_explainer``
    weakref.
 3. ``finish_span`` returns a ``_LinkedSpan`` for a RESOLVED or AMBIGUOUS result.
-   A RESOLVED result below the caller's confidence threshold counts as NO_MATCH.
+   A RESOLVED result below the caller's score threshold counts as NO_MATCH.
    A NO_MATCH result becomes a NIL ``_LinkedSpan`` when ``include_nil`` is True
-   and a ``DroppedSpan`` otherwise. Failed lookups and continents are dropped.
+   and a ``DroppedSpan`` otherwise. Failed lookups, continents and mentions that
+   a custom matcher rejects are dropped.
 
 A name typed without its accents carries the stored names it stands for. The pack
 links their owners under the caller's scope, whatever else the text as typed would
@@ -41,12 +42,9 @@ if TYPE_CHECKING:
     from resolvekit.core.util.normalization import TextNormalizer
 
 
-# Drop continents and continental unions from parse output, because a text such
-# as "South America" rarely means them as a mention. Set False if a gold
-# evaluation row requires one.
-_EXCLUDE_CONTINENTS: bool = True
-
-_CONTINENT_TYPES: frozenset[str] = frozenset({"geo.continent", "geo.continental_union"})
+# Dropped from parse output, because a text such as "South America" rarely means the
+# continent as a mention.
+_CONTINENT_TYPE = "geo.continent"
 
 
 @runtime_checkable
@@ -92,7 +90,9 @@ class MentionMatchers(Protocol):
     def ask(
         self, mentions: Sequence[tuple[str, MentionScope]], *, exact: bool
     ) -> Iterator[RowAnswers]:
-        """Yield the answers for each text, sending it once in the whole call.
+        """Yield the answers for each mention.
+
+        A text is sent once in the whole call for each scope that it has.
 
         A batch is sent when an answer from it is needed.
 
@@ -181,7 +181,7 @@ def finish_span(
     result: ResolutionResult,
     *,
     backend: ParseBackend,
-    confidence_threshold: float | None,
+    min_score: float | None,
     include_nil: bool,
     failures: list[tuple[str, tuple[ReasonCode, ...]]] | None = None,
 ) -> _LinkedSpan | DroppedSpan:
@@ -191,7 +191,7 @@ def finish_span(
         hit: The detected mention.
         result: Its match.
         backend: The resolver, as a ``ParseBackend``.
-        confidence_threshold: Minimum calibrated score for RESOLVED.  ``None``
+        min_score: Minimum calibrated score for RESOLVED.  ``None``
             uses the pack's built-in threshold (the resolver applies it).
         include_nil: When False, below-threshold spans return ``DroppedSpan``
             with ``reason="below_threshold"``; when True, they return a
@@ -205,7 +205,7 @@ def finish_span(
     def _dropped(reason: str) -> DroppedSpan:
         return dropped_span(hit, reason)
 
-    # Record lookup failures even when a confidence, display or overlap policy
+    # Record lookup failures even when a score, display or overlap policy
     # later hides the span.
     if failures is not None:
         _record_failures(hit.pack_id, result, failures)
@@ -219,22 +219,25 @@ def finish_span(
             else "lookup_failed"
         )
 
+    if ReasonCode.MATCHER_REJECTED in result.reasons:
+        return _dropped("matcher_rejected")
+
     # The resolver has applied the pack's threshold, so the caller's threshold
     # can only be stricter.
     if (
-        confidence_threshold is not None
-        and result.confidence is not None
+        min_score is not None
+        and result.score is not None
         and result.status == ResolutionStatus.RESOLVED
-        and result.confidence < confidence_threshold
+        and result.score < min_score
     ):
         from resolvekit.core.model.result import ResolutionResult
 
         previous = result
         result = ResolutionResult(
             status=ResolutionStatus.NO_MATCH,
-            confidence=result.confidence,
+            score=result.score,
             candidates=result.candidates,
-            reasons=(ReasonCode.BELOW_CONFIDENCE_THRESHOLD,),
+            reasons=(ReasonCode.BELOW_THRESHOLD,),
             query_text=result.query_text,
         )
         # Keep pack failures from the normal decision through the demotion.
@@ -251,7 +254,7 @@ def finish_span(
             pack_id=hit.pack_id,
             result=result,
             status=result.status,
-            confidence=result.confidence,
+            score=result.score,
             entity_id=None,
             entity_type=None,
         )
@@ -268,7 +271,7 @@ def finish_span(
             None,
         )
 
-    if _EXCLUDE_CONTINENTS and entity_type in _CONTINENT_TYPES:
+    if entity_type == _CONTINENT_TYPE:
         return _dropped("continent_excluded")
 
     return _LinkedSpan(
@@ -279,7 +282,7 @@ def finish_span(
         pack_id=hit.pack_id,
         result=result,
         status=result.status,
-        confidence=result.confidence,
+        score=result.score,
         entity_id=result.entity_id,
         entity_type=entity_type,
         yields_to_place=result._named_after is not None

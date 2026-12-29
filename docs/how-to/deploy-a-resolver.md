@@ -49,10 +49,10 @@ The bundle can move to another path without changing its fingerprint.
 
 `Resolver.from_bundle()` always checks the data files and settings against the digests recorded at export, and raises `BundleError` if they differ. A bundle in a later format, or with data packs that need a later resolvekit, also raises `BundleError`, and the message names the version.
 
-The bundle also records the runtime that exported it: the Python minor version, the SQLite, Unicode, resolvekit and dependency versions, and the resolvekit code that the bundle uses. If any of these differ, the resolver opens and a `UserWarning` lists them:
+The bundle also records the runtime that exported it: the Python minor version, the SQLite, Unicode, resolvekit and dependency versions, and the resolvekit code that the bundle uses. If any of these differ, the resolver opens and a `ResolvekitWarning` lists them:
 
 ```text
-UserWarning: The bundle was exported from a different runtime: python (bundle CPython 3.12, runtime CPython 3.13); sqlite (bundle 3.45.1, runtime 3.53.1); resolvekit code: geo. Its answers may differ.
+ResolvekitWarning: The bundle was exported from a different runtime: python (bundle CPython 3.12, runtime CPython 3.13); sqlite (bundle 3.45.1, runtime 3.53.1); resolvekit code: geo. Its answers may differ.
 ```
 
 Pass `strict=True` to raise `BundleError` instead:
@@ -68,6 +68,8 @@ A fingerprint covers the same runtime and code, so it equals the exported ID onl
 ## Fork after opening
 
 Servers that preload the application can open one resolver before they fork. Each worker queries the inherited resolver through its own database connections. Closing it in a worker leaves the parent's resolver and files in place.
+
+Fork while no other thread uses a resolver or `sqlite3`. SQLite has locks of its own, and a worker that inherits one in the locked state waits forever. Open the resolver with `warm=False` and call `resolver.warm()` before the fork, so that no warm-up thread is running. A bundle keeps the `warm` setting of the resolver it was exported from, so export it from one opened with `warm=False`.
 
 ## Keep the compiled cache in a container
 

@@ -7,11 +7,12 @@ import pytest
 
 from resolvekit import Resolver
 from resolvekit.capabilities import (
-    ConfidenceThreshold,
     DefaultMatching,
     ExactMatching,
     Match,
     Matcher,
+    PreferTypes,
+    Question,
 )
 from resolvekit.core.engine.multi_runner import MultiPackRunner
 from resolvekit.core.model import ReasonCode
@@ -42,11 +43,12 @@ class Register:
         self.answer = A17.entity_id
         self.error: Exception | None = None
 
-    def __call__(self, texts: list[str]) -> dict[str, list[Match]]:
+    def __call__(self, questions: list[Question]) -> list[list[Match]]:
+        texts = [question.text for question in questions]
         self.calls.append(texts)
         if self.error is not None:
             raise self.error
-        return {t: [Match(id=self.answer)] for t in texts if t.startswith("KX")}
+        return [[Match(id=self.answer)] if t.startswith("KX") else [] for t in texts]
 
 
 @pytest.fixture
@@ -106,7 +108,7 @@ def test_comparison_shares_the_answers_of_one_matcher_object(register, matcher):
     )
     with (
         opened(matcher) as baseline,
-        opened(matcher, ExactMatching(), ConfidenceThreshold(0.5)) as candidate,
+        opened(matcher, ExactMatching()) as candidate,
         candidate.snapshot() as snapshot,
         opened(replace(matcher, version="2")) as other,
     ):
@@ -124,11 +126,11 @@ def test_comparison_shares_the_answers_of_one_matcher_object(register, matcher):
 
 
 def test_an_arm_with_another_batch_sends_all_of_it(register):
-    def similar(texts):
-        register.calls.append(texts)
+    def similar(questions):
+        register.calls.append([question.text for question in questions])
         # The answer to a text depends on what else is asked.
-        score = 0.8 if len(texts) == 1 else 0.6
-        return {text: [Match(id=A17.entity_id, score=score)] for text in texts}
+        score = 0.8 if len(questions) == 1 else 0.6
+        return [[Match(id=A17.entity_id, score=score)] for _ in questions]
 
     matcher = Matcher("model", similar, evidence="inexact", accept_from=0.7)
     records = [
@@ -171,9 +173,9 @@ def test_a_failed_matcher_leaves_the_evidence_incomplete(register, matcher):
 
 
 def test_a_failed_call_does_not_spoil_the_other_arm(register, matcher):
-    def fail_once(texts):
+    def fail_once(questions):
         register.error = None if register.calls else ConnectionError("down")
-        return register(texts)
+        return register(questions)
 
     matcher = replace(matcher, function=fail_once)
     dataset = Dataset(cases=[Case("KX-1", expected=A17), Case("KX-2", expected=A17)])
@@ -205,9 +207,9 @@ def test_a_store_failure_is_reported_by_each_row(register, monkeypatch):
 
 
 def test_a_timed_case_pays_for_its_matchers(register):
-    def slow(texts):
+    def slow(questions):
         time.sleep(0.6)
-        return register(texts)
+        return register(questions)
 
     matcher = Matcher("register", slow, evidence="exact")
     with opened(matcher) as resolver:
@@ -234,7 +236,11 @@ def test_a_timed_case_pays_for_its_matchers(register):
 def test_built_in_lookups_are_charged_to_the_case(method, monkeypatch):
     """A case runs out of time when the public call does."""
     matcher = Matcher(
-        "model", lambda texts: {}, evidence="inexact", accept_from=0.7, version="1"
+        "model",
+        lambda asked: [[] for _ in asked],
+        evidence="inexact",
+        accept_from=0.7,
+        version="1",
     )
     if method == "stored_text":
         case = Case("weather balloon", expected=NoMatch(), timeout=0.5)
@@ -268,16 +274,16 @@ def test_mentions_of_all_parse_cases_share_batches():
     """The cases differ in every option that a parse case has."""
     calls = []
 
-    def confirm(texts):
-        calls.append(texts)
-        return {text: [Match(name=text)] for text in texts}
+    def confirm(questions):
+        calls.append(questions)
+        return [[Match(name=question.text)] for question in questions]
 
     matcher = Matcher("register", confirm, evidence="exact", batch_size=128)
     records = [{"key": f"{n}", "name": f"Quilpen {n} Holdings"} for n in range(300)]
     options = [
         {},
         {"domain": "custom"},
-        {"confidence_threshold": 0.5},
+        {"min_score": 0.5},
         {"context": {"entity_types": ["custom"]}},
     ]
     cases = [
@@ -315,10 +321,11 @@ def test_mentions_of_all_parse_cases_share_batches():
     ) as resolver:
         report = Dataset(cases=cases).evaluate(resolver)
     assert all(row.passed for row in report.rows)
-    # The lookup is sent first, and its text is not sent again as a mention.
-    assert [len(texts) for texts in calls] == [1, 128, 128, 43]
+    # The lookup is sent first, and its text is not sent again as a mention. Only
+    # the option that changes the context makes another question of a text.
+    assert [len(asked) for asked in calls] == [1, 128, 128, 128, 128, 87]
     (use,) = report.matchers
-    assert (use.calls, use.texts, use.reused) == (4, 300, 0)
+    assert (use.calls, use.texts, use.reused) == (6, 600, 0)
     unmarked = {row.case_id for row in report.rows if not row.observed.matchers}
     assert unmarked == {"none", "suggest"}
 
@@ -327,9 +334,10 @@ def test_open_mentions_are_asked_together_and_shared_by_both_arms():
     calls = []
     agency = Resolved(pack_id="org", entity_id="org/oecd:agency:USA:1")
 
-    def similar(texts):
-        calls.append(texts)
-        return {t: [Match(id=agency.entity_id, score=0.85)] for t in texts if t == "FK"}
+    def similar(questions):
+        calls.append([question.text for question in questions])
+        known = [Match(id=agency.entity_id, score=0.85)]
+        return [known if question.text == "FK" else [] for question in questions]
 
     guess = Matcher("model", similar, evidence="inexact", accept_from=0.7)
     # Detection finds both short names, and built-in matching links neither.
@@ -343,7 +351,7 @@ def test_open_mentions_are_asked_together_and_shared_by_both_arms():
     selection = [DefaultMatching(), guess]
     with (
         Resolver.auto(domains=["org"], warm=False, capabilities=selection) as baseline,
-        baseline.variant(capabilities=[*selection, ConfidenceThreshold(0.6)]) as other,
+        baseline.variant(capabilities=[*selection, PreferTypes("org.agency")]) as other,
     ):
         comparison = dataset.compare(baseline=baseline, candidate=other)
     assert calls == [["FK", "AG"]]
@@ -359,12 +367,14 @@ def test_open_mentions_are_asked_together_and_shared_by_both_arms():
 
 
 def test_a_failed_batch_marks_only_the_parse_cases_that_need_it(register):
-    def fail_on_tern(texts):
+    def fail_on_tern(questions):
+        texts = [question.text for question in questions]
         register.calls.append(texts)
         if "Tern Tools" in texts:
             raise ConnectionError("down")
         # No loaded domain has this code system, so the parse itself raises.
-        return {t: [Match(code=("nope", "1"))] for t in texts if t == "Aster Boats"}
+        unknown = [Match(code=("nope", "1"))]
+        return [unknown if text == "Aster Boats" else [] for text in texts]
 
     matcher = Matcher("register", fail_on_tern, evidence="exact", batch_size=1)
     dataset = Dataset(

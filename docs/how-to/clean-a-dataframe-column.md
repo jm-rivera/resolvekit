@@ -115,7 +115,7 @@ summary = result.summary()
 
 detail = result.unnest()
 # pd.DataFrame with the index of df and the columns:
-# status, entity_id, confidence, pack_id, query_text
+# status, entity_id, score, pack_id, query_text
 ```
 
 `result.failures` gives a sub-result containing only the non-resolved rows, so you can inspect or re-attempt just the misses.
@@ -192,7 +192,7 @@ df["city_id"] = rk.bulk(
 ```
 
 !!! warning "Heads up"
-    City-level resolution requires the remote geo data packs. On a fresh install (bundled packs only), city names return `None`. Download the packs first: `rk.download("geo.cities")`. The API form above works regardless — the output is `None` until the data is available.
+    City-level resolution requires the remote geo data packs. The default resolver holds the bundled packs only, so city names return `None`. Call `rk.download("geo.cities")` once, open `Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])`, and call `bulk()` on that resolver.
 
 The same form works with the pandas accessor and with polars:
 

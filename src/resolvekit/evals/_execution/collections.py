@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from resolvekit.core.api.query.context import _normalize_domain
 from resolvekit.core.errors import UnknownDomainError
+from resolvekit.core.linking.retired import replacement_of
 from resolvekit.core.model import ResolutionContext
 from resolvekit.evals._inputs.collections import (
     ParseCase,
@@ -54,7 +55,7 @@ def parse_observation(
             domain=case._call_domain,
             context=case.context,
             to=None,
-            confidence_threshold=None,
+            min_score=None,
             include_nil=False,
         )
     started = monotonic() if case.timeout is not None else None
@@ -63,7 +64,7 @@ def parse_observation(
         domain=case._call_domain,
         context=case.context,
         to=None,
-        confidence_threshold=case.confidence_threshold,
+        min_score=case.min_score,
         include_nil=True,
         timeout=case.timeout,
         matcher_call=asked.call(case),
@@ -234,7 +235,9 @@ def describe(value: Resolved | None) -> str:
 
 
 def absent_issue(entity: Resolved) -> str:
-    return f"gold entity {describe(entity)} is absent from the catalogue"
+    issue = f"gold entity {describe(entity)} is absent from the catalogue"
+    replacement = replacement_of(entity.entity_id)
+    return issue if replacement is None else f"{issue}; its ID is now {replacement!r}"
 
 
 def is_measurable(expected: Label, issues: tuple[str, ...]) -> bool:

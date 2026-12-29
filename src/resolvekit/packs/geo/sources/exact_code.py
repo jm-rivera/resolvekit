@@ -16,7 +16,11 @@ from resolvekit.core.model import (
 from resolvekit.core.store import EntityStore
 from resolvekit.packs.geo.sources._short_input import short_input_blocked
 from resolvekit.packs.geo.sources.query_shapes import wikidata_lookup_values
-from resolvekit.shared.sources import evidence_from_code_hits
+from resolvekit.shared.sources import (
+    evidence_from_code_hits,
+    identifier_hits,
+    retired_identifier_hits,
+)
 
 
 class CodeSystemSpec(BaseModel):
@@ -131,7 +135,7 @@ def find_code_owners(
         (entity_id, system)
         for entity_id, system in store.lookup_code_any(norm)
         if system in _MATCHABLE_CATCHALL_SYSTEMS
-    ]
+    ] or identifier_hits(raw, store)
 
 
 class GeoExactCodeSource(CandidateSource):
@@ -160,6 +164,7 @@ class GeoExactCodeSource(CandidateSource):
                 self.name,
                 (),
                 query=norm_text,
+                reason="short_input",
             )
             return evidence
 
@@ -183,11 +188,10 @@ class GeoExactCodeSource(CandidateSource):
                 ctx._mark_code_out_of_scope()
         else:
             evidence = evidence_from_code_hits(
-                hits,
+                hits or retired_identifier_hits(ctx),
                 source_name=self.name,
                 matched_value=raw_text,
-                budget=ctx.budget,
-                context=ctx,
+                ctx=ctx,
             )
 
         emit_candidate_evidence(

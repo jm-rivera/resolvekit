@@ -7,6 +7,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import shutil
 import tempfile
 import time
@@ -24,10 +25,14 @@ from resolvekit.core.datapack import (
     DataPackMetadata,
     RemoteArtifactSpec,
 )
-from resolvekit.core.errors import DataPackError, DataPackNotAvailableError
+from resolvekit.core.errors import (
+    DataPackError,
+    DataPackNotAvailableError,
+    DownloadError,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Sequence
 
     # Imported where a download happens, as opening bundled data must not load it.
     import pooch
@@ -158,16 +163,27 @@ def _local_filename(metadata: DataPackMetadata, artifact_type: str) -> str:
     return (metadata.artifacts or {})[artifact_type]
 
 
+def _artifact_url(spec: RemoteArtifactSpec) -> str:
+    """Return the address to fetch, on the mirror if one is configured."""
+    mirror = get_release_base_url()
+    if mirror is None:
+        return spec.url
+    return mirror + _asset_fname(spec)
+
+
+def _without_userinfo(text: str) -> str:
+    """Remove the user name and password from each URL in *text*."""
+    return re.sub(r"(?<=://)[^/?#\s]*@", "", text)
+
+
 def _make_fetcher(spec: RemoteArtifactSpec, *, path: Path) -> pooch.Pooch:
     """Verify wire bytes and keep all Pooch output in the writer's staging area."""
     import pooch
 
     fname = _asset_fname(spec)
-    override = get_release_base_url()
-    base_url = override if override is not None else spec.url[: -len(fname)]
     return pooch.create(
         path=path,
-        base_url=base_url,
+        base_url=_artifact_url(spec).removesuffix(fname),
         registry={fname: f"sha256:{spec.gz_sha256}"},
     )
 
@@ -272,6 +288,44 @@ def is_cached(metadata: DataPackMetadata) -> bool:
     return cached_module_path(metadata) is not None
 
 
+def _holds_another_release(metadata: DataPackMetadata) -> bool:
+    """Return whether the cache holds the module, but only as another release.
+
+    Data that fails its checksum still counts as the release it was saved for.
+    """
+    if cached_module_path(metadata) is not None:
+        return False
+    module_dir = _module_cache_dir(metadata.module_id)
+    current = _generations_dir(metadata)
+    try:
+        if any(
+            path != current and _published_generations(path)
+            for path in current.parent.glob("*/")
+        ):
+            return True
+        flat = DataPackMetadata.from_file(module_dir / "metadata.json")
+        return (module_dir / flat.store_file).exists() and (
+            _file_identity(flat) != _file_identity(metadata)
+        )
+    except (OSError, TypeError, ValueError):
+        return False
+
+
+def data_not_available_error(
+    missing: Sequence[DataPackMetadata],
+) -> DataPackNotAvailableError:
+    """Return the error for remote modules whose data is not in the cache."""
+    return DataPackNotAvailableError(
+        module_ids=[metadata.module_id for metadata in missing],
+        total_size_mb=sum(m.download_size_mb or 0 for m in missing) or None,
+        other_release_module_ids=[
+            metadata.module_id
+            for metadata in missing
+            if _holds_another_release(metadata)
+        ],
+    )
+
+
 def ensure_datapack_ready(
     metadata: DataPackMetadata,
     package_datapack_dir: Path,
@@ -283,46 +337,61 @@ def ensure_datapack_ready(
     if (path := local_module_path(metadata, package_datapack_dir)) is not None:
         return path
     if get_offline() or not get_auto_download():
-        raise DataPackNotAvailableError(
-            module_ids=[metadata.module_id],
-            total_size_mb=metadata.download_size_mb,
-        )
+        raise data_not_available_error([metadata])
     return download_module_data(metadata)
 
 
 def download_module_data(metadata: DataPackMetadata, *, force: bool = False) -> Path:
-    """Fetch and verify all artifacts before making a new generation visible."""
+    """Fetch and verify all artifacts before making a new generation visible.
+
+    Raises:
+        DataPackNotAvailableError: If downloads are off.
+        DataPackRuntimeVersionError: If the data requires a later resolvekit.
+        IncompatibleVersionError: If its entity schema is not supported.
+        DownloadError: If the download fails for any other reason, such as a file that
+            cannot be fetched or arrives corrupt, or a cache that is not writable.
+    """
     if not metadata.remote_artifacts:
         raise ValueError(f"Module {metadata.module_id!r} has no remote artifacts")
     if get_offline():
-        raise DataPackNotAvailableError(
-            module_ids=[metadata.module_id],
-            total_size_mb=metadata.download_size_mb,
-        )
-    remove_abandoned_stages(metadata.module_id)
-    if not force and (path := cached_module_path(metadata)) is not None:
-        return path
+        raise data_not_available_error([metadata])
+    metadata.check_readable()
+    url = None
+    try:
+        remove_abandoned_stages(metadata.module_id)
+        if not force and (path := cached_module_path(metadata)) is not None:
+            return path
 
-    root = _generations_dir(metadata)
-    root.mkdir(parents=True, exist_ok=True)
-    if force:
-        _forget_digests(root)
-    logger.info(
-        "Downloading %s (%s MB total across %d artifact(s))...",
-        metadata.module_id,
-        metadata.download_size_mb or "?",
-        len(metadata.remote_artifacts),
-    )
-    with tempfile.TemporaryDirectory(dir=root, prefix=_STAGE_PREFIX) as directory:
-        # The temporary directory is private to this user. Publish a child made
-        # with the normal umask so other users of a shared cache can read it.
-        stage = Path(directory) / "pack"
-        stage.mkdir()
-        for artifact_type, spec in metadata.remote_artifacts.items():
-            _download_one_artifact(metadata, artifact_type, spec, stage)
-        metadata.to_file(stage / "metadata.json")
-        _verify_generation(stage, metadata)
-        published = _publish_generation(stage, root, metadata)
+        root = _generations_dir(metadata)
+        root.mkdir(parents=True, exist_ok=True)
+        if force:
+            _forget_digests(root)
+        logger.info(
+            "Downloading %s (%s MB total across %d artifact(s))...",
+            metadata.module_id,
+            metadata.download_size_mb or "?",
+            len(metadata.remote_artifacts),
+        )
+        with tempfile.TemporaryDirectory(dir=root, prefix=_STAGE_PREFIX) as directory:
+            # The temporary directory is private to this user. Publish a child made
+            # with the normal umask so other users of a shared cache can read it.
+            stage = Path(directory) / "pack"
+            stage.mkdir()
+            for artifact_type, spec in metadata.remote_artifacts.items():
+                url = _artifact_url(spec)
+                _download_one_artifact(metadata, artifact_type, spec, stage)
+            url = None
+            metadata.to_file(stage / "metadata.json")
+            _verify_generation(stage, metadata)
+            published = _publish_generation(stage, root, metadata)
+    except Exception as error:
+        # The libraries that fetch and unpack share no base class: ftplib.Error,
+        # zlib.error and EOFError are not OSErrors.
+        raise DownloadError(
+            module_id=metadata.module_id,
+            url=None if url is None else _without_userinfo(url),
+            reason=_without_userinfo(str(error)),
+        ) from error
     logger.info("Downloaded %s successfully.", metadata.module_id)
     return published
 
@@ -406,6 +475,12 @@ def _download_one_artifact(
             shutil.copyfile(downloaded, target)
         else:
             shutil.move(downloaded, target)
+        expected = spec.sha256.lower()
+        if (digest := _file_digest(target, expected=expected)) != expected:
+            raise ValueError(
+                f"Checksum mismatch for {artifact_type}: "
+                f"expected {expected}, got {digest}"
+            )
 
 
 def clear_module_cache(module_id: str) -> None:

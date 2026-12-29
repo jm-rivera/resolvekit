@@ -71,7 +71,7 @@ class _DiagnosticsNamespace:
 
         Returns an :class:`~resolvekit.InspectionReport` showing exact code
         matches, exact name matches, and the top-5 fuzzy candidates
-        (unfiltered by the decision-policy confidence threshold).
+        (unfiltered by the decision-policy score threshold).
 
         Code matches are ordered by the name of the code system. An entity that
         several systems match is listed once, under the first of them.
@@ -90,7 +90,7 @@ class _DiagnosticsNamespace:
             than raising.
 
         Raises:
-            RuntimeError: If the resolver has been closed.
+            ResolverClosedError: If the resolver has been closed.
         """
         with Operation(self._resolver):
             from resolvekit.core.api.search.inspect import _run_inspection
@@ -105,7 +105,7 @@ class _DiagnosticsNamespace:
         domain: str | list[str] | None = None,
         context: ResolutionContext | None = None,
     ) -> list[CandidateSummary]:
-        """Return top-K candidates regardless of confidence threshold.
+        """Return top-K candidates regardless of score threshold.
 
         Search runs the full pipeline (no decision step) plus per-candidate
         enrichment lookups.  The query cache does NOT apply — every call
@@ -119,13 +119,13 @@ class _DiagnosticsNamespace:
 
         Returns:
             List of enriched :class:`~resolvekit.core.model.CandidateSummary`
-            objects.  With one pack, they are ordered by confidence
+            objects.  With one pack, they are ordered by score
             descending.  Across packs, they are ordered by match tier, then
-            confidence.  May be shorter than ``top_k``.  Returns ``[]`` for
+            score.  May be shorter than ``top_k``.  Returns ``[]`` for
             empty or non-string input.
 
         Raises:
-            RuntimeError: If the resolver has been closed.
+            ResolverClosedError: If the resolver has been closed.
         """
         with Operation(self._resolver):
             # A dict is outside this signature and is not checked.
@@ -169,7 +169,7 @@ class _DiagnosticsNamespace:
         Raises:
             EntityNotFoundError: String *entity_or_id* matches no entity.
             AmbiguousResolutionError: String *entity_or_id* matches >1 entity.
-            RuntimeError: If the resolver has been closed.
+            ResolverClosedError: If the resolver has been closed.
         """
 
         with Operation(self._resolver):

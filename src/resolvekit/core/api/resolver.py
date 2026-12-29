@@ -127,6 +127,7 @@ from resolvekit.core.errors import (
     _ambiguous_error,
     _resolution_error,
 )
+from resolvekit.core.errors_base import ResolvekitWarning
 from resolvekit.core.explain import (
     MemoryTraceSink,
     ScorecardBuilder,
@@ -157,6 +158,7 @@ from resolvekit.core.model.entity_attributes import (
     validate_pivot_target,
 )
 from resolvekit.core.model.name_grammar import parse_name_grammar
+from resolvekit.core.renamed import reject_renamed_types
 from resolvekit.core.store.sqlite import SQLiteEntityStore, SQLiteTuning
 from resolvekit.core.util.lookup_input import _LookupText, coerce_lookup_input
 from resolvekit.core.util.normalization import (
@@ -197,8 +199,8 @@ def _on_ambiguous_error(value: object) -> str:
     return msg
 
 
-def _validate_confidence_threshold(value: object) -> None:
-    """Eagerly validate a ``confidence_threshold`` argument.
+def _validate_min_score(value: object) -> None:
+    """Eagerly validate a ``min_score`` argument.
 
     Mirrors the eager, named validation ``timeout=`` gets: a non-numeric or
     out-of-range value raises at the call boundary instead of crashing deep in
@@ -208,12 +210,11 @@ def _validate_confidence_threshold(value: object) -> None:
         return
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(
-            f"confidence_threshold={value!r} is not valid; "
-            "expected a number in [0.0, 1.0] or None"
+            f"min_score={value!r} is not valid; expected a number in [0.0, 1.0] or None"
         )
     if not 0.0 <= value <= 1.0:
         raise ValueError(
-            f"confidence_threshold={value!r} is out of range; "
+            f"min_score={value!r} is out of range; "
             "expected a number in [0.0, 1.0] or None"
         )
 
@@ -285,7 +286,7 @@ class Resolver:
         from_records / augment — bring-your-own-data
 
     Example (multi-pack):
-        resolver = Resolver.from_modules(module_ids=["geo.countries", "org.providers"])
+        resolver = Resolver.from_modules(module_ids=["geo.countries", "org.institutions"])
         result = resolver.resolve("United States")
         print(result.entity_id)  # "country/USA"
 
@@ -296,7 +297,7 @@ class Resolver:
 
     @refuse_arguments(
         **REMOVED_OPTIONS
-        | {"confidence_threshold": "set it on the decision policy of the runner"}
+        | {"confidence_threshold": "pass score_threshold= to the decision policy"}
     )
     def __init__(
         self,
@@ -533,11 +534,16 @@ class Resolver:
         if not callable(runner_warm):
             return
 
+        reference = weakref.ref(self)
+
         def _warm_runner() -> None:
             time.sleep(_WARMUP_DELAY_SECONDS)
+            # Holding the resolver while waiting would keep a dropped one open.
+            if (resolver := reference()) is None:
+                return
             try:
                 with background_warmup():
-                    self._warm_runner(runner_warm)
+                    resolver._warm_runner(runner_warm)
             except Exception:
                 logger.debug(
                     "Background warm-up failed. Sources will build lazily on first use.",
@@ -554,7 +560,7 @@ class Resolver:
         Closes all stores owned by the underlying runner and evicts their
         automaton-cache entries so stores can be GC'd after close.
         Safe to call multiple times (idempotent).
-        New queries raise RuntimeError as soon as close is requested. An
+        New queries raise ResolverClosedError as soon as close is requested. An
         already admitted query, including all of its rows or spans, retains
         the runtime until it finishes. A query blocked on an exhausted
         connection pool is cancelled so a borrowed iterator cannot stall
@@ -640,7 +646,7 @@ class Resolver:
     def __exit__(self, *_: object) -> None:
         self.close()
 
-    @cached_property
+    @property
     def diagnostics(self) -> "_DiagnosticsNamespace":
         """Diagnostics namespace: ``inspect``, ``search``, ``cache.info``, ``cache.clear``.
 
@@ -1141,7 +1147,7 @@ class Resolver:
             resolver.
 
         Raises:
-            RuntimeError: If the resolver has been closed.
+            ResolverClosedError: If the resolver has been closed.
             UnknownDomainError: If ``domain`` names a domain that is not loaded.
         """
         with Operation(self):
@@ -1219,7 +1225,7 @@ class Resolver:
             as_of: Date for the members. None means today. Takes a ``datetime.date``,
                 a ``numpy.datetime64`` or an ISO-8601 string. A year is an error, because
                 members change during a year. A group whose members never change, such
-                as "EU28", ignores the date with a ``UserWarning``.
+                as "EU28", ignores the date with a ``ResolvekitWarning``.
 
         Raises:
             GroupNotFoundError: If no group has the name, or none in the source.
@@ -1228,7 +1234,7 @@ class Resolver:
             UnknownGroupSourceError: If no publisher or list has the source's name.
             GroupCoverageError: If the list does not go back to ``as_of``.
             ValueError: If ``as_of`` is a year, a month or no valid date.
-            RuntimeError: If the resolver has been closed.
+            ResolverClosedError: If the resolver has been closed.
         """
         with Operation(self):
             return self._group_finder.group(
@@ -1257,12 +1263,12 @@ class Resolver:
                 country works too, such as "Indus Basin". Gives the groups that it
                 belongs to.
             as_of: Date for the members. None means today. Lists that do not go back
-                to the date are left out, with a ``UserWarning``.
+                to the date are left out, with a ``ResolvekitWarning``.
             reuse: What the terms of the source must allow. ``"open"`` is any use,
                 including commercial use, with credit at most. ``"restricted"`` asks
                 for permission for some use. ``"unstated"`` means that the source gives
                 no terms. Groups in your own data have no terms, so they are left out.
-                With ``name`` or ``source``, a ``UserWarning`` names each list that is
+                With ``name`` or ``source``, a ``ResolvekitWarning`` names each list that is
                 left out and its terms.
 
         Returns:
@@ -1276,7 +1282,7 @@ class Resolver:
             AmbiguousResolutionError: If ``member`` matches several entities.
             ValueError: If ``as_of`` is a year, a month or no valid date, or ``reuse`` is
                 none of its values.
-            RuntimeError: If the resolver has been closed.
+            ResolverClosedError: If the resolver has been closed.
         """
         with Operation(self):
             return self._group_finder.groups(
@@ -1338,7 +1344,7 @@ class Resolver:
         member of the list has too, such as the World Bank's "CHI". In the World Bank's
         lists, "YUG" and "SUN" mean the country that the list had on the date.
 
-        One ``UserWarning`` counts the rows that have no group because the value was
+        One ``ResolvekitWarning`` counts the rows that have no group because the value was
         not recognized, could mean several places or is a line for no single country,
         because of the date, or because the publisher puts the country in none of its
         groups. A list with one group gives None for other countries without a warning.
@@ -1370,7 +1376,7 @@ class Resolver:
                 another length.
             TypeError: If ``as_of`` holds something else, such as a pandas ``Period``.
             UnknownCodeSystemError: If no loaded pack has the code system.
-            RuntimeError: If the resolver has been closed.
+            ResolverClosedError: If the resolver has been closed.
         """
         with Operation(self):
             return self._group_finder.group_of(
@@ -1498,7 +1504,7 @@ class Resolver:
         Args:
             path: Directory written by ``Snapshot.export()``.
             strict: Refuse a bundle exported from a different runtime. By
-                default, a ``UserWarning`` lists what differs: Python, SQLite,
+                default, a ``ResolvekitWarning`` lists what differs: Python, SQLite,
                 dependency or package versions, or code the bundle uses.
             matchers: The custom matchers of the exported resolver, because a
                 bundle does not hold their functions.
@@ -1571,7 +1577,7 @@ class Resolver:
         by input name. All of them hold the same opened resolver.
 
         Warns:
-            UserWarning: If a record table has no ID column, or if no row of an
+            ResolvekitWarning: If a record table has no ID column, or if no row of an
                 overlay table was linked or added.
 
         Raises:
@@ -1725,7 +1731,7 @@ class Resolver:
                 in module ID order, regardless of the order given.
                 Overlay base modules are the one exception (an overlay is not a
                 standalone dataset, so its base is always pulled in). Pass
-                ``None`` to load all installed modules (same as ``auto()``).
+                ``None`` to load the same modules as ``auto()``.
             domains: Which domain packs to enable (default: all in modules).
             trace: Whether to collect trace events.
             normalizer: Custom text normalizer (see ``Resolver.__init__`` for full docs).
@@ -1778,10 +1784,12 @@ class Resolver:
         sentinel_blocklist: SentinelBlocklist | None = DEFAULT_BLOCKLIST,
         warm: bool = True,
     ) -> "Resolver":
-        """Create resolver from all installed modules.
+        """Create a resolver from the installed modules that ship with their data.
 
-        Discovers every installed module and builds a resolver.
-        Leaves out ``org.channels``, which loads only through ``from_modules``.
+        This includes modules of other packages. Downloaded modules are left out,
+        so two machines with the same packages give the same answers. To load one,
+        name it: ``Resolver.from_modules(module_ids=["geo.countries",
+        "geo.cities"])``. ``org.channels`` also loads only by name.
         Optionally filter by domain pack ID.
 
         Args:
@@ -1869,8 +1877,8 @@ class Resolver:
         Callers that need a custom module set can pass *module_ids* explicitly;
         passing ``None`` (the default) uses the built-in lite selection.
 
-        Note: ``auto()`` remains the default and covers the full breadth of
-        available modules.  Use ``lite()`` when startup latency or resident
+        Note: ``auto()`` remains the default and covers all the modules that
+        ship with their data.  Use ``lite()`` when startup latency or resident
         memory is the primary constraint and country-level resolution suffices.
 
         To add admin-1 coverage at higher memory cost::
@@ -1974,7 +1982,7 @@ class Resolver:
             AmbiguousResolutionError: If the lookup matches multiple entities.
             ResolutionError: If the lookup of a free text failed, for example
                 because a custom matcher raised an error.
-            RuntimeError: If the resolver has been closed.
+            ResolverClosedError: If the resolver has been closed.
         """
         with Operation(self):
             from resolvekit.core.api.entities.lookup import _entity_dispatch
@@ -2031,7 +2039,7 @@ class Resolver:
 
         Args:
             entity_or_id: An EntityRecord, an entity ID string (e.g.
-                ``"country/FRA"`` or ``"AfricanDevelopmentBank"``), or an exact
+                ``"country/FRA"`` or ``"EuropeanUnion"``), or an exact
                 canonical name/alias string (e.g. ``"France"``).
             relation: When given, only follow edges of this type (e.g.
                 ``"contained_in"``).  ``None`` follows all edge types.
@@ -2053,7 +2061,7 @@ class Resolver:
             EntityNotFoundError: String *entity_or_id* matches no entity.
             AmbiguousResolutionError: String *entity_or_id* matches >1 entity.
             UnknownCodeSystemError: *to* is unknown or non-scalar.
-            RuntimeError: Resolver is closed.
+            ResolverClosedError: Resolver is closed.
         """
 
         with Operation(self):
@@ -2211,7 +2219,7 @@ class Resolver:
             GroupCoverageError: *container* is a group whose list does not go
                 back to *as_of*.
             UnknownCodeSystemError: *to* is unknown or non-scalar.
-            RuntimeError: Resolver is closed.
+            ResolverClosedError: Resolver is closed.
 
         Examples:
             >>> r.within("Africa", entity_type="geo.country", to="iso3")   # ~54 ISO3
@@ -2237,6 +2245,7 @@ class Resolver:
                     entity_type_set = frozenset({entity_type})
                 else:
                     entity_type_set = frozenset(entity_type)
+                reject_renamed_types(entity_type_set, argument="entity_type")
 
             if not recursive:
                 max_depth = 1 if max_depth is None else min(max_depth, 1)
@@ -2677,7 +2686,7 @@ class Resolver:
                 qualify. Weaker candidates are dropped, and a call with none
                 left returns NO_MATCH. ``None`` (default) accepts every match.
             prefer_types: Entity types that break a tie, such as
-                ``"org.development_finance_provider"``. An ambiguous result
+                ``"org.institution"``. An ambiguous result
                 resolves when exactly one of the entities that carry the query
                 as a code or name has one of these types or a subtype.
                 Omit to use the resolver's ``PreferTypes`` capability. ``None``
@@ -2705,15 +2714,15 @@ class Resolver:
                 accepted (coerced), and so is ``None``. Also if *to* is of an
                 unsupported type.
             AmbiguousResolutionError: When pivoting and the result is ambiguous.
-            ResolutionError: When pivoting and the lookup failed, for example by
-                timing out.
+            ResolutionError: When pivoting and the lookup failed.
+            ResolutionTimeoutError: When pivoting and the time ran out.
             OutputMissingError: When the match has no value for ``to=``, or none
                 for any name in a ``to=`` list.
             UnknownCodeSystemError: When the match lacks ``to=`` and nothing
                 loaded has a code system or attribute of that name.
             UnknownOutputError: When a ``to=`` list has such a name, or a
                 ``name:`` token is malformed.
-            RuntimeError: If the resolver has been closed.
+            ResolverClosedError: If the resolver has been closed.
         """
         chain: OutputSpec | None = None
         if isinstance(to, list):
@@ -2805,7 +2814,7 @@ class Resolver:
                 qualify. Weaker candidates are dropped, and a call with none
                 left returns NO_MATCH. ``None`` (default) accepts every match.
             prefer_types: Entity types that break a tie, such as
-                ``"org.development_finance_provider"``. An ambiguous result
+                ``"org.institution"``. An ambiguous result
                 resolves when exactly one of the entities that carry the query
                 as a code or name has one of these types or a subtype.
                 Omit to use the resolver's ``PreferTypes`` capability. ``None``
@@ -2821,6 +2830,7 @@ class Resolver:
                 resolution is ambiguous, or if ``"best"`` encounters an
                 explicit code collision.
             ResolutionError: If the resolution pipeline errored.
+            ResolutionTimeoutError: If the time ran out.
             ValueError: If ``on_ambiguous`` is not one of
                 ``"raise"``, ``"null"``, or ``"best"``, or ``min_tier`` is not
                 a known tier.
@@ -2957,7 +2967,7 @@ class Resolver:
             length at most ``top_k``.
 
         Raises:
-            RuntimeError: If the resolver has been closed.
+            ResolverClosedError: If the resolver has been closed.
             ValueError: If *domain* contains dotted names (use *entity_type*
                 instead) or *to* references an unknown code system.
         """
@@ -3031,7 +3041,7 @@ class Resolver:
         as the resolver — the same dispatch the convenience-layer
         :func:`resolvekit.bulk` uses.
 
-        Custom matchers are asked about all distinct texts first, in groups of
+        Custom matchers are asked about all distinct rows first, in groups of
         their ``batch_size``. That time counts towards ``timeout``, and not
         towards the ``default_timeout`` of a row. When one fails, the rows of that
         group are errors and follow ``on_error``.
@@ -3073,7 +3083,7 @@ class Resolver:
                 qualify. Weaker candidates are dropped, and a row with none
                 left is NO_MATCH. ``None`` (default) accepts every match.
             prefer_types: Entity types that break a tie, such as
-                ``"org.development_finance_provider"``. An ambiguous result
+                ``"org.institution"``. An ambiguous result
                 resolves when exactly one of the entities that carry the query
                 as a code or name has one of these types or a subtype.
                 Omit to use the resolver's ``PreferTypes`` capability. ``None``
@@ -3081,7 +3091,7 @@ class Resolver:
                 Neither rule applies to values in the crosswalk.
             timeout: Soft time budget in seconds, shared by all rows. Rows not
                 reached in time are errors with the reason ``timeout`` and follow
-                ``on_error``, so the default raises ``ResolutionError``. Rows
+                ``on_error``, so the default raises ``ResolutionTimeoutError``. Rows
                 finished in time, repeats of them and crosswalk entries are kept.
                 Custom matchers are asked about all rows first, so if the budget
                 ends during those calls no row is matched. ``None`` gives each row the
@@ -3109,6 +3119,7 @@ class Resolver:
             timeout=timeout,
         )
 
+    @refuse_arguments(confidence_threshold="use min_score=")
     def parse(
         self,
         text: str,
@@ -3116,7 +3127,7 @@ class Resolver:
         domain: str | list[str] | None = None,
         context: ResolutionContext | dict[str, Any] | None = None,
         to: str | list[str] | None = None,
-        confidence_threshold: float | None = None,
+        min_score: float | None = None,
         include_nil: bool = False,
         correct_spelling: bool = False,
         timeout: float | None = None,
@@ -3125,7 +3136,7 @@ class Resolver:
 
         Returns a :class:`~resolvekit.core.parse.result.ParseResult` of
         :class:`~resolvekit.core.parse.result.ParsedEntity` (raw-input offsets,
-        confidence, type, full ``.resolution.explain()``), ordered by ascending
+        score, type, full ``.resolution.explain()``), ordered by ascending
         start offset.
 
         Two abstention channels: NIL spans (detected but below threshold,
@@ -3133,7 +3144,7 @@ class Resolver:
         spans (sentinel/short-input/word-boundary) always live on
         ``ParseResult.dropped_spans`` as a debug channel and are never emitted
         as entities.  By default the result holds only resolved entities, so
-        ``e.confidence`` is a float on the common path.
+        ``e.score`` is a float on the common path.
 
         Cost is ``O(spans x packs x passes x pipeline)``; each span is a full
         pipeline run.  Repeated surfaces of the same entity-type within one
@@ -3142,8 +3153,8 @@ class Resolver:
         read; not currently batched).  Use one Resolver per worker thread.
 
         Custom matchers are asked about the mentions that pass the gates, and that
-        time counts towards ``timeout``. When one fails, its mentions are dropped
-        and one warning gives their number.
+        time counts towards ``timeout``. A mention that one rejects is dropped. When
+        one fails, its mentions are dropped and one warning gives their number.
 
         Args:
             text: Free-text input string.
@@ -3153,7 +3164,7 @@ class Resolver:
             to: Output pivot applied to each RESOLVED entity (e.g. ``"iso3"``).
                 NIL spans get ``output=None``.  Does not collapse the result
                 to a list; use ``.to_dataframe()["to"]`` for the column form.
-            confidence_threshold: Minimum confidence to include a
+            min_score: Minimum score to include a
                 span.  ``None`` uses each pack's built-in threshold.
             include_nil: When ``True``, below-threshold detected spans are
                 surfaced with ``status=NO_MATCH``; when ``False`` they are
@@ -3174,8 +3185,8 @@ class Resolver:
             debug channel.
 
         Raises:
-            RuntimeError: If the resolver has been closed.
-            ValueError: If ``confidence_threshold`` is not a number in
+            ResolverClosedError: If the resolver has been closed.
+            ValueError: If ``min_score`` is not a number in
                 ``[0.0, 1.0]``.
             UnknownDomainError: If ``domain`` names an unavailable pack.
         """
@@ -3184,7 +3195,7 @@ class Resolver:
             domain=domain,
             context=context,
             to=to,
-            confidence_threshold=confidence_threshold,
+            min_score=min_score,
             include_nil=include_nil,
             correct_spelling=correct_spelling,
             timeout=timeout,
@@ -3198,7 +3209,7 @@ class Resolver:
         domain: str | list[str] | None,
         context: ResolutionContext | dict[str, Any] | None,
         to: str | list[str] | None,
-        confidence_threshold: float | None,
+        min_score: float | None,
         include_nil: bool,
         correct_spelling: bool = False,
         timeout: float | None = None,
@@ -3219,7 +3230,7 @@ class Resolver:
             )
             from resolvekit.core.parse.result import ParseResult
 
-            _validate_confidence_threshold(confidence_threshold)
+            _validate_min_score(min_score)
             self._validate_parse_domain(domain)
             try:
                 context = coerce_context(
@@ -3245,7 +3256,7 @@ class Resolver:
                     warnings.warn(
                         "parse_bulk(dict) parses the keys and will no longer be supported. "
                         "Pass list(mapping) for keys or list(mapping.values()) for values.",
-                        DeprecationWarning,
+                        ResolvekitWarning,
                         stacklevel=3,
                     )
                 rows = coerce_to_str_list(
@@ -3267,9 +3278,7 @@ class Resolver:
                 correct_spelling=correct_spelling,
                 deadline=deadline,
             )
-            scope = ParseScope(
-                target_packs(domain, self), context, confidence_threshold
-            )
+            scope = ParseScope(target_packs(domain, self), context, min_score)
             entities, dropped = parse_documents(
                 rows, scope=scope, call=call, tag_rows=bulk
             )
@@ -3297,6 +3306,7 @@ class Resolver:
 
         return ResolverMentionMatchers(self, call or step.start(), deadline=deadline)
 
+    @refuse_arguments(confidence_threshold="use min_score=")
     def parse_bulk(
         self,
         *,
@@ -3304,7 +3314,7 @@ class Resolver:
         domain: str | list[str] | None = None,
         context: ResolutionContext | dict[str, Any] | None = None,
         to: str | list[str] | None = None,
-        confidence_threshold: float | None = None,
+        min_score: float | None = None,
         include_nil: bool = False,
         correct_spelling: bool = False,
         timeout: float | None = None,
@@ -3317,7 +3327,7 @@ class Resolver:
         source row (0-based) so consumers can re-join to the original column.
         ``.to_dataframe()`` yields the exploded table with columns
         ``[row_idx, surface, entity_id, entity_type, pack_id, status,
-        confidence, start, end, to]``.  No cross-row deduplication.
+        score, start, end, to]``.  No cross-row deduplication.
         Use one Resolver per worker thread.
 
         Two abstention channels: ``include_nil=True`` surfaces
@@ -3329,8 +3339,8 @@ class Resolver:
         entities (no crash).
 
         Custom matchers are asked about the mentions of all rows together, and that
-        time counts towards ``timeout``. When one fails, its mentions are dropped
-        and one warning gives their number.
+        time counts towards ``timeout``. A mention that one rejects is dropped. When
+        one fails, its mentions are dropped and one warning gives their number.
 
         Args:
             values: Text column — ``list``, ``tuple``, ``pd.Series``,
@@ -3340,7 +3350,7 @@ class Resolver:
             context: Resolution hints broadcast to every span in every row.
             to: Output pivot applied to each RESOLVED entity.  ``None`` means
                 no pivot; NIL spans always get ``output=None``.
-            confidence_threshold: Minimum confidence.  ``None`` uses
+            min_score: Minimum score.  ``None`` uses
                 each pack's built-in threshold.
             include_nil: Surface detected-but-below-threshold spans when ``True``.
             correct_spelling: Also find misspelt country names, such as
@@ -3359,9 +3369,9 @@ class Resolver:
             concatenated.  Each entity carries its ``row_idx``.
 
         Raises:
-            RuntimeError: If the resolver has been closed.
+            ResolverClosedError: If the resolver has been closed.
             TypeError: If ``values`` is an unsupported type.
-            ValueError: If ``confidence_threshold`` is not a number in
+            ValueError: If ``min_score`` is not a number in
                 ``[0.0, 1.0]``.
             UnknownDomainError: If ``domain`` names an unavailable pack.
         """
@@ -3370,7 +3380,7 @@ class Resolver:
             domain=domain,
             context=context,
             to=to,
-            confidence_threshold=confidence_threshold,
+            min_score=min_score,
             include_nil=include_nil,
             correct_spelling=correct_spelling,
             timeout=timeout,
@@ -3399,7 +3409,7 @@ class Resolver:
         Args:
             query: The query string to match.
             candidates: Entity IDs or free-text labels to match against.
-            max_distance: Confidence floor; below this threshold returns ``None``.
+            max_distance: Score floor; below this threshold returns ``None``.
                 Up to the default, an inexact match faces a further check. It passes
                 when the query equals one of the candidate's names. Any other query
                 must resemble one of those names or lead to the candidate in an
@@ -3427,8 +3437,8 @@ class Resolver:
             ``to``.  ``None`` when no candidate is accepted.
 
         Raises:
-            ResolutionError: If ``timeout`` runs out, or the lookup of a
-                candidate label fails.
+            ResolutionTimeoutError: If ``timeout`` runs out.
+            ResolutionError: If the lookup of a candidate label fails.
             TypeError: If *to* is of an unsupported type.
         """
         if to is not None:
@@ -3597,7 +3607,7 @@ class Resolver:
                 list (e.g. ``"iso3"`` or ``["iso3", "name"]``). The view returns
                 every value as text.
             on_missing: Miss policy — ``"auto"`` (default) raises for one value and
-                gives null for ``bulk()``, with a ``UserWarning`` when no resolved
+                gives null for ``bulk()``, with a ``ResolvekitWarning`` when no resolved
                 row has the output.  ``"raise"`` always raises
                 ``OutputMissingError``, and ``"null"`` always gives ``None``.
 
@@ -3955,7 +3965,7 @@ class Resolver:
             ``return_report=True``) composing the original base + overlay.
 
         Warns:
-            UserWarning: If no row was linked or added, or if the table has no column for an
+            ResolvekitWarning: If no row was linked or added, or if the table has no column for an
                 entry in *link_on*. The message gives the row counts.
 
         Raises:
@@ -3968,7 +3978,7 @@ class Resolver:
             ValueError: If *namespace* contains disallowed characters.
             ValueError: If this resolver has more than one domain and the
                 target domain is ambiguous.
-            RuntimeError: If the resolver has been closed.
+            ResolverClosedError: If the resolver has been closed.
         """
         from resolvekit.core.byod.prepare import (
             cleanup_failed_open,

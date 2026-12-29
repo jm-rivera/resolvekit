@@ -41,7 +41,7 @@ def test_parse_bulk_to_dataframe_exact_columns(parse_geo_resolver: Resolver) -> 
         "entity_type",
         "pack_id",
         "status",
-        "confidence",
+        "score",
         "start",
         "end",
         "to",

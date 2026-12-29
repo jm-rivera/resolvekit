@@ -8,12 +8,12 @@ import pytest
 
 from resolvekit import Resolver, ResolverSpec
 from resolvekit.capabilities import (
-    ConfidenceThreshold,
     ExactMatching,
 )
 from resolvekit.core import overlay_loader
 from resolvekit.core.byod.builder import GenericDataPackBuilder
 from resolvekit.core.errors import UnknownOutputError
+from resolvekit.errors import ResolvekitWarning
 from resolvekit.specs import Overlay, RecordSource
 
 
@@ -177,7 +177,7 @@ def test_nullable_id_and_scalar_date_agree_between_cached_and_private_builds(
     identities = []
     for cache in [True, True, False]:
         with (
-            pytest.warns(DeprecationWarning, match="ID column 'key' is null"),
+            pytest.warns(ResolvekitWarning, match="ID column 'key' is null"),
             Resolver.from_records(
                 rows, name="name", id="key", attrs="rest", cache=cache, warm=False
             ) as resolver,
@@ -306,7 +306,7 @@ def test_recipe_without_overlays_uses_subclass_overrides():
     class LocalResolver(Resolver):
         @classmethod
         def from_records(cls, data, **options):
-            options.setdefault("capabilities", [ConfidenceThreshold(0.42)])
+            options.setdefault("capabilities", [ExactMatching()])
             return super().from_records(data, **options)
 
         def augment(self, *args, **kwargs):
@@ -317,7 +317,7 @@ def test_recipe_without_overlays_uses_subclass_overrides():
         spec, inputs={"base": [{"name": "Lunar"}]}
     ) as resolver:
         assert isinstance(resolver, LocalResolver)
-        assert resolver.capabilities == (ConfidenceThreshold(0.42),)
+        assert resolver.capabilities == (ExactMatching(),)
 
 
 @pytest.mark.parametrize("cache", [False, True])

@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Collection
 from datetime import date
 
+from resolvekit.core.linking.retired import RetiredRecords
 from resolvekit.core.model import EntityRecord
 from resolvekit.core.store.interface import EntityStore
 
@@ -22,22 +23,44 @@ class StoreView:
     ``_stores.items()``.  The union/dedup logic is identical for both.
     """
 
-    def __init__(self, stores: list[tuple[str | None, EntityStore]]) -> None:
+    def __init__(
+        self,
+        stores: list[tuple[str | None, EntityStore]],
+        *,
+        retired: RetiredRecords | None = None,
+    ) -> None:
+        """Create the view.
+
+        Args:
+            stores: The pack ID and store of each pack.
+            retired: The retired records of the resolver, when it has other packs
+                than these.
+        """
         self._stores = stores
+        self.retired = retired or RetiredRecords([store for _, store in stores])
         self._relation_type_index: list[frozenset[str] | None] = [
             store.relation_types() for _, store in self._stores
         ]
 
     def get_entity(self, entity_id: str) -> EntityRecord | None:
-        """Return the first EntityRecord found for *entity_id*, or None."""
-        for _, store in self._stores:
-            entity = store.get_entity(entity_id)
-            if entity is not None:
-                return entity
+        """Return the first EntityRecord found for *entity_id*, or None.
+
+        A retired ID that no pack holds returns the record that replaced it.
+        """
+        for candidate in (entity_id, self.retired.replacement_of(entity_id)):
+            if candidate is None:
+                continue
+            for _, store in self._stores:
+                entity = store.get_entity(candidate)
+                if entity is not None:
+                    return entity
         return None
 
     def bulk_get_entities(self, entity_ids: list[str]) -> dict[str, EntityRecord]:
-        """Return entities for *entity_ids*, first store wins per ID; missing IDs omitted."""
+        """Return entities for *entity_ids*, first store wins per ID; missing IDs omitted.
+
+        A retired ID has the record that replaced it, as in ``get_entity``.
+        """
         result: dict[str, EntityRecord] = {}
         remaining = list(entity_ids)
         for _, store in self._stores:
@@ -46,6 +69,11 @@ class StoreView:
             found = store.bulk_get_entities(remaining)
             result.update(found)
             remaining = [eid for eid in remaining if eid not in result]
+        for entity_id in remaining:
+            if self.retired.replacement_of(entity_id) is not None and (
+                entity := self.get_entity(entity_id)
+            ):
+                result[entity_id] = entity
         return result
 
     def entity_types_by_id(self, entity_ids: set[str]) -> dict[str, str]:
@@ -97,7 +125,8 @@ class StoreView:
         """Return entity IDs matching *system*/*value_norm*, deduped.
 
         With ``user_only``, keep only hits from user data (see
-        ``EntityStore.lookup_user_code``).
+        ``EntityStore.lookup_user_code``). A code that only a retired record had
+        finds the record that replaced it.
         """
         seen: set[str] = set()
         result: list[str] = []
@@ -109,7 +138,27 @@ class StoreView:
                 if eid not in seen:
                     seen.add(eid)
                     result.append(eid)
+        if not result and not user_only:
+            replaced = self.owners_after_retirement(system, value_norm, pack_filter)
+            result = [eid for _, eid in replaced]
         return result
+
+    def owners_after_retirement(
+        self,
+        system: str,
+        value_norm: str,
+        pack_filter: frozenset[str] | None = None,
+    ) -> list[tuple[str, str]]:
+        """Return the replacement of the record that had a code, with its pack."""
+        entity_id = self.retired.replacement_for_code(system, value_norm)
+        if entity_id is None:
+            return []
+        return [
+            (pack_id or "", entity_id)
+            for pack_id, store in self._stores
+            if (pack_filter is None or pack_id in pack_filter)
+            and store.get_entity(entity_id) is not None
+        ][:1]
 
     def lookup_code_attributed(
         self,
@@ -129,7 +178,7 @@ class StoreView:
                 if eid not in seen:
                     seen.add(eid)
                     result.append((pid, eid))
-        return result
+        return result or self.owners_after_retirement(system, value_norm, pack_filter)
 
     def lookup_name_exact(
         self,
@@ -161,22 +210,14 @@ class StoreView:
     ) -> list[str]:
         """Return entity IDs with *relation_type* pointing to *entity_id*, deduped.
 
-        Insertion order is preserved; sorting (multi-pack contract) is the
-        caller's responsibility so the single-pack contract (unsorted) is unaffected.
+        A link to a retired ID points to its replacement. Insertion order is
+        preserved; sorting (multi-pack contract) is the caller's responsibility so
+        the single-pack contract (unsorted) is unaffected.
         """
-        seen: set[str] = set()
-        result: list[str] = []
-        for i, (_, store) in enumerate(self._stores):
-            rv = self._relation_type_index[i]
-            if rv is not None and relation_type not in rv:
-                continue
-            for eid in store.get_reverse_relations(
-                entity_id, relation_type, as_of=as_of
-            ):
-                if eid not in seen:
-                    seen.add(eid)
-                    result.append(eid)
-        return result
+        found = self.bulk_get_reverse_relations(
+            entity_ids=[entity_id], relation_type=relation_type, as_of=as_of
+        )
+        return found.get(entity_id, [])
 
     def bulk_get_reverse_relations(
         self,
@@ -189,15 +230,22 @@ class StoreView:
 
         Entities without any such relation are left out.
         """
+        former = {
+            old_id: entity_id
+            for entity_id in entity_ids
+            for old_id in self.retired.former_ids(entity_id)
+        }
+        targets = [*entity_ids, *former] if former else entity_ids
         result: dict[str, list[str]] = {}
         for i, (_, store) in enumerate(self._stores):
             rv = self._relation_type_index[i]
             if rv is not None and relation_type not in rv:
                 continue
             found = store.bulk_get_reverse_relations(
-                entity_ids, relation_type, as_of=as_of
+                targets, relation_type, as_of=as_of
             )
-            for target_id, sources in found.items():
+            for linked_id, sources in found.items():
+                target_id = former.get(linked_id, linked_id)
                 known = result.get(target_id)
                 result[target_id] = (
                     list(dict.fromkeys(known + sources)) if known else sources

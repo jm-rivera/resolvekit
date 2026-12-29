@@ -37,7 +37,7 @@ from resolvekit.packs.org import OrgPack
 from tests.conftest import MockEntityStore
 
 _DEFAULT_POLICY = ThresholdDecisionPolicy(
-    confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
+    score_threshold=0.8, min_gap=0.1, gap_inclusive=True
 )
 
 
@@ -188,7 +188,7 @@ def test_exact_alias_ambiguity_and_container_preference(
         with pytest.raises(AmbiguousResolutionError) as exc_info:
             lookup("ALIAS")
         assert [
-            (c.pack_id, c.entity_id, c.confidence) for c in exc_info.value.candidates
+            (c.pack_id, c.entity_id, c.score) for c in exc_info.value.candidates
         ] == [("geo", entity_id, None) for entity_id in owners]
         assert exc_info.value.hint is not None
         assert all(entity_id in exc_info.value.hint for entity_id in owners)
@@ -761,7 +761,7 @@ def test_every_id_without_a_slash_is_accepted(bundled: Resolver) -> None:
         for _, entity_id in bundled.store_for_domain(domain).iter_names()
         if "/" not in entity_id
     }
-    assert {"AfricanDevelopmentBank", "EuropeanUnion"} <= ids
+    assert {"European_Investment_Bank", "EuropeanUnion"} <= ids
 
     for entity_id in ids:
         bundled.related(entity_id, relation="none")
@@ -822,7 +822,7 @@ def test_every_exact_owner_of_a_name_is_ambiguous() -> None:
     """The two records store this name under different keys."""
     name = "Joint United Nations Programme on HIV/AIDS"
     with Resolver.from_modules(
-        module_ids=["org.channels", "org.providers"]
+        module_ids=["org.channels", "org.institutions"]
     ) as resolver:
         for lookup in (
             resolver.related,
@@ -832,7 +832,7 @@ def test_every_exact_owner_of_a_name_is_ambiguous() -> None:
             with pytest.raises(AmbiguousResolutionError) as exc_info:
                 lookup(name)
             owners = {c.entity_id for c in exc_info.value.candidates}
-            assert {"UNAIDS", "org/oecd:provider:971"} <= owners
+            assert owners == {"org/oecd:channel:41110", "org/oecd:provider:971"}
 
 
 # Several packs: one ID in two packs, and a store that fails.

@@ -7,15 +7,14 @@ from pydantic import ValidationError
 
 from resolvekit import ResolverSpec
 from resolvekit.capabilities import (
-    ConfidenceThreshold,
     DefaultMatching,
     ExactMatching,
     ForDomain,
+    PreferTypes,
 )
 
 _EXACT = {"type": "exact_matching"}
 _SCOPE = {"type": "for_domain", "domain": "custom", "capabilities": [_EXACT]}
-_THRESHOLD = {"type": "confidence_threshold"}
 _PREFER = {"type": "prefer_types"}
 _MATCHER = {
     "type": "matcher",
@@ -32,7 +31,6 @@ _SUGGEST = _MATCHER | {"evidence": "inexact", "accept_from": 0.8}
     ("declaration", "valid"),
     [
         (_SCOPE, True),
-        (_THRESHOLD | {"value": 0.5}, True),
         (_SCOPE | {"capabilities": [_SCOPE]}, False),
         (_SCOPE | {"capabilities": []}, False),
         # Python counts this control character as blank, but Pydantic's regex does not.
@@ -43,10 +41,6 @@ _SUGGEST = _MATCHER | {"evidence": "inexact", "accept_from": 0.8}
         (_EXACT | {"version": 1}, False),
         (_EXACT | {"version": True}, False),
         (_EXACT | {"factory": "os"}, False),
-        (_THRESHOLD | {"value": False}, False),
-        (_THRESHOLD | {"value": True}, False),
-        (_THRESHOLD | {"value": "0.5"}, False),
-        (_THRESHOLD | {"value": 1.5}, False),
         (_PREFER | {"types": ["org.a", "org.b"]}, True),
         (_SCOPE | {"capabilities": [_PREFER | {"types": ["org.a"]}]}, True),
         (_PREFER, False),
@@ -89,15 +83,15 @@ def test_capability_schema_matches_validation(declaration, valid):
         )
 
 
-def test_json_preserves_symbolic_default_scopes_and_zero():
-    selection = (DefaultMatching(), ForDomain("org", [ConfidenceThreshold(0)]))
+def test_json_preserves_symbolic_default_scopes():
+    selection = (DefaultMatching(), ForDomain("org", [PreferTypes("org.a")]))
     spec = ResolverSpec(source="auto", capabilities=selection)
     assert spec.model_dump(mode="json")["capabilities"] == [
         {"type": "default_matching"},
         {
             "type": "for_domain",
             "domain": "org",
-            "capabilities": [{"type": "confidence_threshold", "value": 0.0}],
+            "capabilities": [{"type": "prefer_types", "types": ["org.a"]}],
         },
     ]
     restored = ResolverSpec.model_validate_json(spec.model_dump_json())

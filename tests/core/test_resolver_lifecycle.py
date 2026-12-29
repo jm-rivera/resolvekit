@@ -8,6 +8,7 @@ from resolvekit.core.engine.decision import ThresholdDecisionPolicy
 from resolvekit.core.explain import NullTraceSink
 from resolvekit.core.model import ResolutionStatus
 from resolvekit.core.util import TextNormalizer
+from resolvekit.errors import ResolverClosedError
 from tests.conftest import MockEntityStore
 
 
@@ -19,7 +20,7 @@ def _make_resolver() -> Resolver:
         store=store,
         sources=[],
         decision_policy=ThresholdDecisionPolicy(
-            confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
+            score_threshold=0.8, min_gap=0.1, gap_inclusive=True
         ),
     )
     return Resolver(runner=runner, normalizer=TextNormalizer())
@@ -35,14 +36,14 @@ class TestResolverClose:
         resolver = _make_resolver()
         resolver.close()
 
-        with pytest.raises(RuntimeError, match="closed"):
+        with pytest.raises(ResolverClosedError):
             resolver.resolve("US")
 
     def test_resolve_explained_after_close_raises(self):
         resolver = _make_resolver()
         resolver.close()
 
-        with pytest.raises(RuntimeError, match="closed"):
+        with pytest.raises(ResolverClosedError):
             resolver.resolve_explained("US")
 
     def test_context_manager_closes(self):
@@ -73,5 +74,5 @@ class TestResolverClose:
         ) as resolver:
             pass
 
-        with pytest.raises(RuntimeError, match="closed"):
+        with pytest.raises(ResolverClosedError):
             resolver.resolve("US")

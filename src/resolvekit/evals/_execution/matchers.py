@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Hashable, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from time import perf_counter
@@ -11,7 +11,12 @@ from typing import TYPE_CHECKING, Any
 
 from resolvekit.capabilities._compiler import BoundMatcher
 from resolvekit.core.api.query.context import _normalize_domain, coerce_context
-from resolvekit.core.api.query.matchers import MatcherCall, _checked
+from resolvekit.core.api.query.matchers import (
+    MatcherCall,
+    Reply,
+    _checked,
+    question_key,
+)
 from resolvekit.core.api.query.mentions import ResolverMentionMatchers
 from resolvekit.core.api.query.operation import Operation
 from resolvekit.core.model import ReasonCode, ResolutionResult, ResolutionStatus
@@ -29,21 +34,19 @@ from resolvekit.evals._results.report import MatcherUse
 
 if TYPE_CHECKING:
     from resolvekit import Resolver
-    from resolvekit.capabilities import Match, Matcher
+    from resolvekit.capabilities import Matcher, Question
     from resolvekit.core.model.matcher_answers import RowAnswers
     from resolvekit.evals._execution.custom import EvaluationCase
 
-type _Replies = dict[str, tuple[Match, ...]]
-
 # The replies of a function to each batch that it was sent.
-type _Batches = dict[tuple[str, ...], _Replies]
+type _Batches = dict[tuple[Hashable, ...], list[Reply]]
 
 
 class SharedReplies:
     """What each ``Matcher`` object replied, kept for both arms of a comparison.
 
     A reply serves the other arm only for the same batch, because a function may
-    answer a text differently beside other texts. A failed call leaves nothing
+    answer a question differently beside others. A failed call leaves nothing
     here, so the other arm asks again.
     """
 
@@ -66,21 +69,22 @@ class _Meter:
     reused: int = 0
     seconds: float = 0.0
 
-    def ask(self, texts: list[str]) -> _Replies:
-        batch = tuple(texts)
+    def ask(self, questions: list[Question]) -> list[Reply]:
+        batch = tuple(map(question_key, questions))
         if (known := self.batches.get(batch)) is not None:
             self.reused += len(batch)
             return known
-        self.batches[batch] = reply = self.ask_again(texts)
+        self.batches[batch] = reply = self.ask_again(questions)
         return reply
 
-    def ask_again(self, texts: list[str]) -> _Replies:
+    def ask_again(self, questions: list[Question]) -> list[Reply]:
         """Call the function, even for a batch that has a reply."""
         self.calls += 1
-        self.texts += len(texts)
+        self.texts += len(questions)
         started = perf_counter()
         try:
-            return _checked(self.matcher, texts, self.matcher.function(texts))
+            reply = self.matcher.function(list(questions))
+            return _checked(self.matcher, len(questions), reply)
         finally:
             self.seconds += perf_counter() - started
 
@@ -126,7 +130,7 @@ class AskedMatchers:
         )
 
     def _mark(self, case_id: CaseId, answers: RowAnswers) -> None:
-        names = [answer.matcher for answer in answers.answers]
+        names = [reply.matcher for reply in (*answers.answers, *answers.rejections)]
         if answers.failed is not None:
             names.append(answers.failed)
         self.used.setdefault(case_id, {}).update(dict.fromkeys(names))
@@ -144,7 +148,9 @@ def ask_matchers(
         _Meter(bound.matcher, shared.of(bound.matcher)) for bound in compiled.matchers
     )
 
-    def start(functions: Sequence[Callable[[list[str]], _Replies]]) -> MatcherCall:
+    def start(
+        functions: Sequence[Callable[[list[Question]], list[Reply]]],
+    ) -> MatcherCall:
         metered = [
             BoundMatcher(replace(bound.matcher, function=function), bound.domains)
             for bound, function in zip(compiled.matchers, functions, strict=True)
@@ -227,7 +233,7 @@ def _ask_about_mentions(
                         domains=_normalize_domain(domain),
                         deadline=math.inf,
                     ),
-                    case.confidence_threshold,
+                    case.min_score,
                 )
                 documents[case.id] = detect(text, scope, parse_call)
     link_documents(list(documents.values()), parse_call)

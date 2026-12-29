@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from resolvekit.core.linking.exact_code import lookup_exact_code
 from resolvekit.core.linking.linker import LinkResult
 from resolvekit.core.linking.record_links import drop_shared_codes
+from resolvekit.core.linking.retired import RetiredRecords
 from resolvekit.core.util.lookup_input import coerce_lookup_input
 
 if TYPE_CHECKING:
@@ -63,6 +64,14 @@ def _link_name(key: NameLinkKey, base_store: "EntityStore") -> list[str]:
             or ((found := entities.get(eid)) and found.entity_type in key.legacy_types)
         ]
     )
+
+
+def _replaced_owner(system: str, value: str, base_store: "EntityStore") -> list[str]:
+    """Return the entity of *base_store* that replaced the one with a code."""
+    entity_id = RetiredRecords([base_store]).replacement_for_code(system, value)
+    if entity_id is None or not base_store.entity_types_by_id({entity_id}):
+        return []
+    return [entity_id]
 
 
 class BaseLinker:
@@ -182,6 +191,8 @@ class BaseLinker:
                 )
                 if not normalized:
                     continue
+                if not matches:
+                    matches = _replaced_owner(key, normalized, base_store)
                 if len(matches) > 1:
                     matches = drop_shared_codes(
                         key, matches, base_store.bulk_get_entities(matches)

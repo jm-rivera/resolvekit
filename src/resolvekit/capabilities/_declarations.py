@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field
 from numbers import Real
 from typing import Annotated, Any, ClassVar, Literal
@@ -17,6 +17,10 @@ from pydantic import (
     WrapValidator,
 )
 from pydantic_core import CoreSchema
+
+# typing.get_type_hints(Question) reads this name.
+from resolvekit.core.model.query import ResolutionContext
+from resolvekit.core.renamed import reject_renamed_types
 
 
 class Capability:
@@ -97,20 +101,6 @@ def _unit_interval(value: float | None, name: str) -> float:
     return float(value) or 0.0
 
 
-@dataclass(frozen=True, slots=True)
-class ConfidenceThreshold(Capability):
-    """Set the ordinary decision threshold on a target pack's score scale."""
-
-    type: Literal["confidence_threshold"] = field(
-        default="confidence_threshold", init=False, repr=False
-    )
-    value: Annotated[float, Field(strict=True, ge=0, le=1, allow_inf_nan=False)]
-
-    def __post_init__(self) -> None:
-        value = _unit_interval(self.value, "ConfidenceThreshold")
-        object.__setattr__(self, "value", value)
-
-
 def preferred_types(
     value: str | Collection[str], *, name: str = "prefer_types"
 ) -> frozenset[str]:
@@ -121,17 +111,18 @@ def preferred_types(
         name: What the caller set, for the error message.
 
     Raises:
-        ValueError: If there is no type or a blank one.
+        ValueError: If there is no type, a blank one, or one that has a new name.
         TypeError: If *value* is not a string or a collection of strings.
     """
     kinds = [value] if isinstance(value, str) else value
     if not isinstance(kinds, Collection) or not all(isinstance(k, str) for k in kinds):
         raise TypeError(
             f"{name} must be an entity type or a collection of them, such as "
-            f"['org.development_finance_provider']; got {value!r}"
+            f"['org.institution']; got {value!r}"
         )
     if not kinds or not all(kind.strip() for kind in kinds):
         raise ValueError(f"{name} must name at least one entity type, and none blank")
+    reject_renamed_types(kinds, argument=name)
     return frozenset(kinds)
 
 
@@ -209,6 +200,31 @@ def _check_matcher(matcher: Matcher | SavedMatcher) -> None:
         raise ValueError(f"Matcher {matcher.name!r} requires a nonempty version")
 
 
+@dataclass(frozen=True, slots=True)
+class Question:
+    """One text that a :class:`Matcher` is asked about.
+
+    Attributes:
+        text: The text, as typed.
+        context: The filters and hints of the row, or of the call. Do not change it.
+        domains: The domains in which the answer counts.
+    """
+
+    text: str
+    # A context holds lists and a dictionary, so it has no hash.
+    context: ResolutionContext = field(hash=False)
+    domains: frozenset[str]
+
+
+@dataclass(frozen=True, slots=True)
+class Reject:
+    """The answer of an exact :class:`Matcher` that a text names no entity.
+
+    It counts in the domains of the question. The result is no match, also when
+    the text is a stored name or code.
+    """
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Match:
     """One entity that a :class:`Matcher` names for a text.
@@ -266,17 +282,21 @@ class Match:
 class Matcher(Capability):
     """Ask a function which entities a text means.
 
-    The function receives a list of distinct texts, as typed, and returns a
-    mapping from text to matches. A text it leaves out has no match. The caller
+    The function receives a list of distinct :class:`Question` objects and returns
+    a list with one entry for each, in the same order. An entry is a list of
+    :class:`Match` objects, which is empty when the function has no opinion, or
+    ``Reject()`` from an exact matcher when the text names no entity. The caller
     opens and closes any client the function uses, and sets its timeout.
 
     An exact matcher is asked about every text. Its answer is the result, unless
     the text is a stored name or code of other entities only, or another exact
-    answer differs. The result is then ambiguous. An inexact matcher is asked
-    about texts that exact matching and exact matchers did not find, and only in
-    calls without ``min_tier``.
+    answer differs. The result is then ambiguous. A rejection gives no match, or an
+    ambiguous result if another exact matcher names an entity. An inexact matcher
+    is asked about texts that exact matching did not find and for which no exact
+    matcher named an entity, in the domains where none rejected the text, and only
+    in calls without ``min_tier``.
 
-    ``bulk()`` asks about all distinct values first, in batches. ``parse()`` and
+    ``bulk()`` asks about all distinct rows first, in batches. ``parse()`` and
     ``parse_bulk()`` ask only about the mentions they find from stored names, and
     ask inexact matchers about those that are still unlinked.
 
@@ -287,7 +307,7 @@ class Matcher(Capability):
             is a suggestion with a score.
         accept_from: The lowest score at which a suggestion can become the
             result. Required for an inexact matcher, and only valid there.
-        batch_size: The most texts to send in one call.
+        batch_size: The most questions to send in one call.
         version: Identifies the model, rules or data behind the function.
 
     Raises:
@@ -297,7 +317,7 @@ class Matcher(Capability):
 
     type: Literal["matcher"] = field(default="matcher", init=False, repr=False)
     name: str
-    function: Callable[[list[str]], Mapping[str, Sequence[Match]]]
+    function: Callable[[list[Question]], Sequence[Sequence[Match] | Reject]]
     evidence: Literal["exact", "inexact"] = field(kw_only=True)
     accept_from: float | None = field(default=None, kw_only=True)
     batch_size: int = field(default=256, kw_only=True)
@@ -364,7 +384,6 @@ _Unscoped = (
     | FullTextSearch
     | FuzzyMatching
     | DefaultMatching
-    | ConfidenceThreshold
     | PreferTypes
     | SavedMatcher
 )
@@ -375,9 +394,9 @@ class ForDomain(Capability):
     """Declare capabilities for a single active domain.
 
     For that domain, matching methods declared here replace all unscoped ones. A
-    ``ConfidenceThreshold`` or ``PreferTypes`` replaces the unscoped one. A
-    ``Matcher`` is added to the unscoped ones. The position of ``ForDomain`` in
-    the selection has no effect on this.
+    ``PreferTypes`` replaces the unscoped one. A ``Matcher`` is added to the
+    unscoped ones. The position of ``ForDomain`` in the selection has no effect on
+    this.
 
     Attributes:
         domain: The active domain, such as ``"geo"`` or ``"org"``.

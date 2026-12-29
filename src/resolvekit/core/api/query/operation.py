@@ -5,6 +5,8 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
+from resolvekit.core.errors_base import ResolverClosedError
+
 if TYPE_CHECKING:
     from resolvekit.core.api.resolver import Resolver
 
@@ -22,7 +24,7 @@ class Operation:
         self.lock = resolver._call_lock
         with self.lock:
             if resolver._closed:
-                raise RuntimeError("Resolver has been closed")
+                raise ResolverClosedError("Resolver has been closed")
             resolver._active_calls += 1
 
     def __exit__(self, *_: object) -> None:

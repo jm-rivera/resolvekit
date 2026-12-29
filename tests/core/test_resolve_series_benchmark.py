@@ -169,7 +169,7 @@ def test_resolve_series_explained_100k_rows_with_200_uniques(
         "value",
         "status",
         "entity_id",
-        "confidence",
+        "score",
         "pack_id",
         "query_text",
     ]

@@ -13,8 +13,9 @@ import resolvekit as rk
 
 for s in rk.suggest("germ", top_k=3):
     print(s.canonical_name, s.entity_id)
-# Germany       country/DEU
-# German Dem Rep  German_Dem_Rep
+# Germany  country/DEU
+# German Democratic Republic  country/DDR
+# German Bundestag  org/oecd:agency:DEU:70
 ```
 
 For production services that need fine-grained control (a specific module set,
@@ -85,8 +86,8 @@ for s in r.suggest("germny", top_k=3):
 ```
 
 `fuzzy_score` is the raw RapidFuzz `partial_ratio` (0–100), set only on fuzzy
-matches. It's a similarity score, not a calibrated confidence — don't threshold
-on it the way you would on `ResolutionResult.confidence`.
+matches. It's a similarity score, not a calibrated score — don't threshold
+on it the way you would on `ResolutionResult.score`.
 
 Force or suppress fuzzy with the `fuzzy` argument:
 

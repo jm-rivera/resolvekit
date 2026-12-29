@@ -9,6 +9,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from resolvekit.core.errors_base import ResolverClosedError
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -64,7 +66,9 @@ class SharedDirectory:
             raise RuntimeError("Open a new catalogue after fork")
         with self._lock:
             if self._removed:
-                raise RuntimeError("The private catalogue has already been released")
+                raise ResolverClosedError(
+                    "The private catalogue has already been released"
+                )
             self._users += 1
         released = False
 

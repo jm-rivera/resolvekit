@@ -19,6 +19,7 @@ from typing import Any
 from resolvekit.builder.pipeline.contribution import GraphContribution, name_row
 from resolvekit.builder.sqlite.context import connect_sqlite
 from resolvekit.core.groups import shipped_groups
+from resolvekit.core.linking.retired import replacement_of
 from resolvekit.core.util.normalization import TextNormalizer
 
 _yaml: ModuleType | None
@@ -58,7 +59,7 @@ def country_links_to_groups(db_path: Path) -> list[dict[str, str]]:
     return [
         {"entity_id": country, "relation_type": relation, "target_id": target}
         for country, relation, target in links
-        if groups.for_entity(target)
+        if groups.for_entity(replacement_of(target) or target)
     ]
 
 

@@ -105,7 +105,7 @@ def _make_parsed_entity(
     resolution = ResolutionResult(
         status=status,
         entity_id=entity_id if status == ResolutionStatus.RESOLVED else None,
-        confidence=0.9 if status == ResolutionStatus.RESOLVED else None,
+        score=0.9 if status == ResolutionStatus.RESOLVED else None,
         reasons=[],
         query_text="test",
     )
@@ -117,7 +117,7 @@ def _make_parsed_entity(
         entity_type="geo.country" if status == ResolutionStatus.RESOLVED else None,
         pack_id=pack_id if status == ResolutionStatus.RESOLVED else None,
         status=status,
-        confidence=0.9 if status == ResolutionStatus.RESOLVED else None,
+        score=0.9 if status == ResolutionStatus.RESOLVED else None,
         resolution=resolution,
     )
 

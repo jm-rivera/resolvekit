@@ -15,6 +15,7 @@ from resolvekit.core.api.bulk import _bulk_dispatch
 from resolvekit.core.api.output_spec import OutputSpec, compile_output_spec
 from resolvekit.core.errors import OutputMissingError, UnknownCodeSystemError
 from resolvekit.core.model.bulk_result import BulkResult
+from resolvekit.errors import ResolvekitWarning
 
 
 @pytest.fixture(scope="module")
@@ -109,7 +110,9 @@ def test_chain_fallthrough_iso3_to_name(r_geo: Resolver) -> None:
 def test_r6_warning_fires_when_column_wholly_empty(r_org: Resolver) -> None:
     spec = compile_output_spec("iso3", "auto", known_systems=r_org.code_systems())
 
-    with pytest.warns(UserWarning, match="column wholly empty among resolved rows"):
+    with pytest.warns(
+        ResolvekitWarning, match="column wholly empty among resolved rows"
+    ):
         result = _bulk(r_org, ["Microsoft", "Apple"], spec=spec)
 
     assert result == [None, None]

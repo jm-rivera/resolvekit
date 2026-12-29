@@ -20,11 +20,11 @@ class GeoFuzzySource(FuzzySource):
     It only reranks candidates from other sources.
     """
 
-    def __init__(self, edit_weight: float = 0.6, token_weight: float = 0.4):
+    def __init__(self) -> None:
         super().__init__(
             name="geo_fuzzy",
-            edit_weight=edit_weight,
-            token_weight=token_weight,
+            edit_weight=0.6,
+            token_weight=0.4,
         )
 
     @override
@@ -38,7 +38,7 @@ class GeoFuzzySource(FuzzySource):
 
     @override
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
-        # A noise token like "#N/A" must not gain confidence from a rerank.
+        # A noise token like "#N/A" must not score higher after a rerank.
         if short_input_blocked(ctx.query.raw_text, ctx.text_norm, ctx.context):
             return []
         return super().generate(ctx)

@@ -133,7 +133,7 @@ def _open(domain):
         return Resolver.from_records(
             [{"name": "Copper Finch"}], name="name", cache=False, warm=False
         )
-    module = {"geo": "geo.countries", "org": "org.providers"}[domain]
+    module = {"geo": "geo.countries", "org": "org.institutions"}[domain]
     return Resolver.from_modules(module_ids=[module], warm=False)
 
 
@@ -141,7 +141,6 @@ def _open(domain):
     ("domain", "edited", "same"),
     [
         ("geo", "packs/org/pack.py", True),
-        ("geo", "packs/org/data/same_as.json", True),
         ("geo", "packs/custom/pack.py", True),
         ("geo", "packs/geo/pack.py", False),
         ("geo", "packs/geo/data/name_redirects.json", False),

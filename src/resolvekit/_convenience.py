@@ -52,10 +52,10 @@ def _reset_default_after_fork() -> None:
     Replace the singleton lock in case a vanished thread held it at fork.
     Subsequent singleton access in the child constructs a fresh resolver.
 
-    Do NOT call ``_default.close()`` here: the inherited SQLite connection
-    pool was opened by the parent; closing it from the child can deadlock
-    or write to the WAL under another process's lock. Drop the reference
-    and let GC run; the parent will close its own copy at exit.
+    Do NOT call ``_default.close()`` here: a thread that no longer exists may
+    hold one of the resolver's locks. Dropping the reference can free the
+    resolver at once. Its connection pools then leave the connections of the
+    parent open, and the parent closes them.
     """
     global _default, _default_pid, _lock
     _lock = threading.Lock()
@@ -107,14 +107,16 @@ def override(resolver: Resolver) -> Iterator[Resolver]:
 
     Raises:
         TypeError: If ``resolver`` is not a :class:`Resolver`.
-        RuntimeError: If ``resolver`` is closed.
+        ResolverClosedError: If ``resolver`` is closed.
     """
     from resolvekit.core.api.resolver import Resolver
 
     if not isinstance(resolver, Resolver):
         raise TypeError("resolver must be a Resolver")
     if resolver._closed:
-        raise RuntimeError("Cannot override with a closed Resolver")
+        from resolvekit.core.errors_base import ResolverClosedError
+
+        raise ResolverClosedError("Cannot override with a closed Resolver")
     token = _override.set((os.getpid(), resolver))
     try:
         yield resolver
@@ -126,7 +128,10 @@ def default() -> Resolver:
     """Return the active override or the singleton default resolver.
 
     The process default is created on first use with :meth:`Resolver.auto`
-    and reused until :func:`reset` or :func:`configure` is called.
+    and reused until :func:`reset` or :func:`configure` is called. It holds the
+    modules whose data ships with an installed package. Downloaded data loads by
+    name, as in ``Resolver.from_modules(module_ids=["geo.countries",
+    "geo.cities"])``.
     """
     return _get_default()
 
@@ -140,18 +145,24 @@ def configure(
     auto_download: bool | None | object = UNSET,
     cache_dir: str | Path | None | object = UNSET,
 ) -> None:
-    """Configure resolvekit runtime behavior and invalidate the singleton.
+    """Configure resolvekit runtime behavior and discard the default resolver.
 
-    Calling this function discards the cached default resolver so the next
-    lookup that uses the process default rebuilds it with the updated
-    configuration. Scoped bindings established by :func:`override` stay active.
+    The next lookup that uses the process default opens a new resolver with the
+    updated configuration. The old one is not closed: a resolver, view or group
+    obtained from it keeps working, and its connections are released when nothing
+    uses it. A result needs its resolver to be alive for ``explain()``, and for
+    shortcuts such as ``iso3`` when its ``entity`` is not populated. :func:`reset`
+    closes the resolver. Scoped bindings established by :func:`override` stay
+    active.
 
     Omitting a parameter leaves any previously configured value unchanged.
     The output of a lookup is not a process setting: use :func:`to`.
 
     Args:
-        auto_download: If True, remote packs are downloaded automatically
-            when needed. ``None`` resets to the default (disabled).
+        auto_download: If True, opening a resolver that names a remote module
+            downloads its data when it is missing. The default resolver names
+            none, so it never downloads. ``None`` resets to the environment
+            variable ``RESOLVEKIT_AUTO_DOWNLOAD``, and to disabled when it is unset.
             Omitting leaves the current setting unchanged.
         cache_dir: Custom cache directory for remote data packs.
             ``None`` resets to the platform default (removes any custom path).
@@ -164,18 +175,21 @@ def configure(
         auto_download=auto_download,  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
         cache_dir=cache_dir,  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
     )
-    # Invalidate the singleton so the next call rebuilds with new config.
-    reset()
+    _take_default()
+
+
+def _take_default() -> Resolver | None:
+    """Discard the process default without closing it, and return it."""
+    global _default, _default_pid
+    with _lock:
+        taken, _default, _default_pid = _default, None, None
+    return taken
 
 
 def reset() -> None:
     """Close and discard the process default. Scoped bindings stay in place."""
-    global _default, _default_pid
-    with _lock:
-        if _default is not None:
-            _default.close()
-        _default = None
-        _default_pid = None
+    if (resolver := _take_default()) is not None:
+        resolver.close()
 
 
 atexit.register(reset)
@@ -197,7 +211,7 @@ def to(
             ``["iso3", "name"]``, ``"name:fr"``).
         on_missing: Miss policy for the output chain.
             ``"auto"`` (default) = raise for scalar resolve/snap, null +
-            ``UserWarning`` for bulk; ``"raise"`` always raises
+            ``ResolvekitWarning`` for bulk; ``"raise"`` always raises
             ``OutputMissingError``; ``"null"`` always returns ``None``.
 
     Returns:
@@ -249,7 +263,7 @@ def resolve(
             matches. Fuzzy matches and spelling corrections never qualify. With
             no candidate left, the result is NO_MATCH.
         prefer_types: Entity types that break a tie, such as
-            ``"org.development_finance_provider"``. An ambiguous result resolves
+            ``"org.institution"``. An ambiguous result resolves
             when exactly one of the entities that carry the query as a code or
             name has one of these types or a subtype.
             Omit to use the resolver's ``PreferTypes`` capability. ``None``
@@ -306,7 +320,7 @@ def resolve_id(
             matches. Fuzzy matches and spelling corrections never qualify. With
             no candidate left, the result is NO_MATCH.
         prefer_types: Entity types that break a tie, such as
-            ``"org.development_finance_provider"``. An ambiguous result resolves
+            ``"org.institution"``. An ambiguous result resolves
             when exactly one of the entities that carry the query as a code or
             name has one of these types or a subtype.
             Omit to use the resolver's ``PreferTypes`` capability. ``None``
@@ -384,7 +398,7 @@ def bulk(
             matches. Fuzzy matches and spelling corrections never qualify. With
             no candidate left, the row is NO_MATCH.
         prefer_types: Entity types that break a tie, such as
-            ``"org.development_finance_provider"``. An ambiguous result resolves
+            ``"org.institution"``. An ambiguous result resolves
             when exactly one of the entities that carry the query as a code or
             name has one of these types or a subtype.
             Omit to use the resolver's ``PreferTypes`` capability. ``None``
@@ -392,7 +406,7 @@ def bulk(
             Neither rule applies to values in the crosswalk.
         timeout: Soft time budget in seconds, shared by all rows. Rows not
             reached in time are errors with the reason ``timeout`` and follow
-            ``on_error``, so the default raises ``ResolutionError``. Rows
+            ``on_error``, so the default raises ``ResolutionTimeoutError``. Rows
             finished in time, repeats of them and crosswalk entries are kept.
             Custom matchers are asked about all rows first, so if the budget
             ends during those calls no row is matched. ``None`` gives each row the
@@ -438,7 +452,7 @@ def snap(
     Args:
         query: Text to match.
         candidates: Candidate entity IDs or names to match against.
-        max_distance: Confidence floor; below this threshold returns ``None``.
+        max_distance: Score floor; below this threshold returns ``None``.
             Up to the default, an inexact match faces a further check. It passes
             when the query equals one of the candidate's names. Any other query
             must resemble one of those names or lead to the candidate in an
@@ -458,8 +472,8 @@ def snap(
         ``to``. ``None`` when no candidate is accepted.
 
     Raises:
-        ResolutionError: If ``timeout`` runs out, or the lookup of a candidate
-            label fails.
+        ResolutionTimeoutError: If ``timeout`` runs out.
+        ResolutionError: If the lookup of a candidate label fails.
     """
     return _get_default().snap(
         query=query,
@@ -605,6 +619,8 @@ def modules() -> list[ModuleInfo]:
 
     Returns the full catalog: bundled modules (always available) plus
     remote modules (``is_available=True`` only when their data is on disk).
+    The default resolver leaves out remote modules, available or not. Name them
+    in :meth:`Resolver.from_modules` to load them.
 
     Returns:
         List of :class:`~resolvekit.core.api.modules.ModuleInfo`, sorted by
@@ -619,12 +635,20 @@ def modules() -> list[ModuleInfo]:
 def download(target: str, *, force: bool = False) -> dict[str, Path]:
     """Download remote module data.
 
+    The default resolver does not load it. Name the modules that you need, as in
+    ``Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])``. To use
+    them in module-level functions too, pass that resolver to :func:`override`.
+
     Args:
         target: Module ID (``"geo.cities"``) or domain (``"geo"``)
         force: Re-download even if cached
 
     Returns:
         Dict of module_id -> cache_path for downloaded modules
+
+    Raises:
+        DataPackNotAvailableError: If ``RESOLVEKIT_OFFLINE`` is on.
+        DownloadError: If the download fails for any reason.
     """
     load_core()
     from resolvekit.core.download_api import download as _download
@@ -635,11 +659,17 @@ def download(target: str, *, force: bool = False) -> dict[str, Path]:
 def download_all(*, force: bool = False) -> dict[str, Path]:
     """Download all installed remote modules.
 
+    The default resolver does not load them. See :func:`download`.
+
     Args:
         force: Re-download even if cached
 
     Returns:
         Dict of module_id -> cache_path for downloaded modules
+
+    Raises:
+        DataPackNotAvailableError: If ``RESOLVEKIT_OFFLINE`` is on.
+        DownloadError: If the download fails for any reason.
     """
     load_core()
     from resolvekit.core.download_api import download_all as _download_all
@@ -659,13 +689,14 @@ def clear_cache(target: str | None = None) -> None:
     _clear_cache(target)
 
 
+@refuse_arguments(confidence_threshold="use min_score=")
 def parse(
     text: str,
     *,
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict[str, Any] | None = None,
     to: str | list[str] | None = None,
-    confidence_threshold: float | None = None,
+    min_score: float | None = None,
     include_nil: bool = False,
     correct_spelling: bool = False,
     timeout: float | None = None,
@@ -677,7 +708,7 @@ def parse(
 
     Returns a :class:`~resolvekit.core.parse.result.ParseResult` of
     :class:`~resolvekit.core.parse.result.ParsedEntity` objects with
-    raw-input offsets, confidence, type, and full ``.resolution.explain()``,
+    raw-input offsets, score, type, and full ``.resolution.explain()``,
     ordered by ascending start offset.
 
     Two abstention channels: NIL spans (detected but below threshold,
@@ -685,7 +716,7 @@ def parse(
     spans (sentinel/short-input/word-boundary) always live on
     ``ParseResult.dropped_spans`` as a debug channel and are never emitted as
     entities.  By default the result holds only resolved entities, so
-    ``e.confidence`` is a float on the common path.
+    ``e.score`` is a float on the common path.
 
     Cost is ``O(spans x packs x passes x pipeline)``; each span is a full
     pipeline run.  Repeated surfaces of the same entity-type within one call
@@ -700,7 +731,7 @@ def parse(
             span.
         to: Output pivot applied to each RESOLVED entity (e.g. ``"iso3"``).
             NIL spans get ``output=None``.  Does not collapse the result.
-        confidence_threshold: Minimum confidence.  ``None`` uses
+        min_score: Minimum score.  ``None`` uses
             each pack's built-in threshold.
         include_nil: Surface detected-but-below-threshold spans when ``True``.
         correct_spelling: Also find misspelt country names, such as
@@ -721,7 +752,7 @@ def parse(
         domain=domain,
         context=context,
         to=to,
-        confidence_threshold=confidence_threshold,
+        min_score=min_score,
         include_nil=include_nil,
         correct_spelling=correct_spelling,
         timeout=timeout,
@@ -785,13 +816,14 @@ def warm() -> None:
     _get_default().warm()
 
 
+@refuse_arguments(confidence_threshold="use min_score=")
 def parse_bulk(
     *,
     values: Any,
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict[str, Any] | None = None,
     to: str | list[str] | None = None,
-    confidence_threshold: float | None = None,
+    min_score: float | None = None,
     include_nil: bool = False,
     correct_spelling: bool = False,
     timeout: float | None = None,
@@ -806,7 +838,7 @@ def parse_bulk(
     ``ParsedEntity.row_idx`` tags the source row (0-based).
     ``.to_dataframe()`` yields the exploded table with columns
     ``[row_idx, surface, entity_id, entity_type, pack_id, status,
-    confidence, start, end, to]``.  No cross-row deduplication.
+    score, start, end, to]``.  No cross-row deduplication.
     Single-threaded.
 
     Two abstention channels: ``include_nil=True`` surfaces
@@ -823,7 +855,7 @@ def parse_bulk(
         domain: Pack(s) to detect over.  ``None`` routes to all available.
         context: Resolution hints broadcast to every span in every row.
         to: Output pivot applied to each RESOLVED entity.
-        confidence_threshold: Minimum confidence.
+        min_score: Minimum score.
         include_nil: Surface detected-but-below-threshold spans when ``True``.
         correct_spelling: Also find misspelt country names, such as
             "bangladseh". A word of six letters or more may be one edit from the
@@ -846,7 +878,7 @@ def parse_bulk(
         domain=domain,
         context=context,
         to=to,
-        confidence_threshold=confidence_threshold,
+        min_score=min_score,
         include_nil=include_nil,
         correct_spelling=correct_spelling,
         timeout=timeout,

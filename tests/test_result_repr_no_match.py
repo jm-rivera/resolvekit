@@ -105,13 +105,13 @@ def test_resolved_repr_unchanged() -> None:
     result = ResolutionResult(
         status=ResolutionStatus.RESOLVED,
         entity_id="country/USA",
-        confidence=0.99,
+        score=0.99,
         pack_id="geo",
     )
     r = repr(result)
     assert r == (
         "ResolutionResult(status='resolved', entity_id='country/USA', "
-        "confidence=0.99, pack_id='geo')"
+        "score=0.99, pack_id='geo')"
     )
 
 

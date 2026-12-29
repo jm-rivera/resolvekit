@@ -207,7 +207,7 @@ class TestGeoPackWithScoringModel:
         score = scorer.score(features, None)  # type: ignore[arg-type]
         assert 0.0 <= score <= 1.0
 
-    def test_geo_pack_model_confidence_band_is_none(self):
+    def test_geo_pack_model_score_band_is_none(self):
         from resolvekit.packs.geo.pack import GeoPack
 
         model = _make_test_model()
@@ -218,7 +218,7 @@ class TestGeoPackWithScoringModel:
             pack = GeoPack(model_path=str(path))
             scorer = pack.scorer
 
-        assert scorer.confidence_band is None
+        assert scorer.score_band is None
 
     def test_geo_pack_model_scorer_type_is_model(self):
         from resolvekit.packs.geo.pack import GeoPack
@@ -233,12 +233,12 @@ class TestGeoPackWithScoringModel:
 
         assert scorer.scorer_type == "model"
 
-    def test_geo_pack_no_model_has_confidence_band(self):
+    def test_geo_pack_no_model_has_score_band(self):
         from resolvekit.packs.geo.pack import GeoPack
 
         pack = GeoPack()
         scorer = pack.scorer
-        assert scorer.confidence_band is not None
+        assert scorer.score_band is not None
 
     def test_geo_scorer_model_takes_precedence_in_score(self):
         from resolvekit.packs.geo.features import GeoFeaturesV1

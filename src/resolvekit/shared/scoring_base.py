@@ -1,7 +1,7 @@
 """Shared scorer base: heuristic-or-model dispatch, calibration, and thresholds.
 
 All pack scorers inherit from `PackScorer`. Subclasses implement
-`_apply_heuristic` (domain scoring logic) and `confidence_band`
+`_apply_heuristic` (domain scoring logic) and `score_band`
 (pack-specific band floors); the base owns everything else.
 """
 
@@ -12,8 +12,8 @@ from typing import TYPE_CHECKING
 
 from resolvekit.core.engine import Scorer
 from resolvekit.core.engine.interfaces import (
-    ConfidenceBand,
     DecisionThresholds,
+    ScoreBand,
     ScoringModel,
 )
 from resolvekit.core.model import Candidate, FeatureVector, Query, RetrievalSummary
@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 # Calibrated gaps scale with a slope ratio of about 0.62 (a=-8.50).
 _HEURISTIC_THRESHOLDS = DecisionThresholds()
 _MODEL_THRESHOLDS = DecisionThresholds(
-    confidence_threshold=0.70,
+    score_threshold=0.70,
     min_gap=0.07,
     exact_code_min_score=0.75,
 )
@@ -34,7 +34,7 @@ _MODEL_THRESHOLDS = DecisionThresholds(
 class PackScorer(Scorer):
     """Scorer base: heuristic-or-model dispatch + calibration + thresholds.
 
-    Subclasses implement `_apply_heuristic` and `confidence_band`; the base
+    Subclasses implement `_apply_heuristic` and `score_band`; the base
     owns the model/calibrator wiring shared by all packs.
     """
 
@@ -79,9 +79,9 @@ class PackScorer(Scorer):
             mg = getattr(self._model, "min_gap", None)
             ec = getattr(self._model, "exact_code_min_score", None)
             return DecisionThresholds(
-                confidence_threshold=ct
+                score_threshold=ct
                 if ct is not None
-                else _MODEL_THRESHOLDS.confidence_threshold,
+                else _MODEL_THRESHOLDS.score_threshold,
                 min_gap=mg if mg is not None else _MODEL_THRESHOLDS.min_gap,
                 exact_code_min_score=ec
                 if ec is not None
@@ -103,6 +103,6 @@ class PackScorer(Scorer):
 
     @property
     @abstractmethod
-    def confidence_band(self) -> ConfidenceBand | None:
-        """Pack-specific confidence band floors for cross-pack normalization."""
+    def score_band(self) -> ScoreBand | None:
+        """Pack-specific score band floors for cross-pack normalization."""
         ...

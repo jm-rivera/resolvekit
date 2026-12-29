@@ -24,7 +24,7 @@ Pass exactly one of `module_ids`, `datapack_paths`, or `records` to infer the so
 
 In Python, selectors take lists or tuples and are stored as tuples. JSON uses arrays and needs an explicit `source`. `ResolverSpec.model_json_schema()` describes the wire format. Pass runtime options such as a custom normalizer or trace sink to `Resolver.from_spec()` in Python.
 
-Saved recipes carry a format `version`, which is 1. A recipe that omits it is read as version 1, and any other version is refused. Capabilities are saved by type, with their settings. `DefaultMatching()` keeps the default selection symbolic so it can be applied when rebuilding. To set a threshold, pass `capabilities=[DefaultMatching(), ConfidenceThreshold(0.85)]`.
+Saved recipes carry a format `version`, which is 1. A recipe that omits it is read as version 1, and any other version is refused. Capabilities are saved by type, with their settings. `DefaultMatching()` keeps the default selection symbolic so it can be applied when rebuilding.
 
 A recipe also stores the texts that never match in `resolve()`, `bulk()`, `parse()` and `parse_bulk()`. `snap()` skips a candidate given as such a text. A text of more than 20 characters is never blocked. Set them with `sentinel_blocklist=SentinelBlocklist(extra={"missing", "see note"})`, or pass `None` to block nothing. `parse()` and `parse_bulk()` apply the default blocklist as well, also with `None`. JSON holds the full list of blocked texts, or `null`. A recipe without the field opens with the default blocklist of the installed version.
 

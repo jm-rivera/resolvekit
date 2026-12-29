@@ -26,18 +26,25 @@ logger = logging.getLogger(__name__)
 def download(target: str, *, force: bool = False) -> dict[str, Path]:
     """Download remote module data.
 
+    It loads only when named, as in
+    ``Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])``.
+
     Args:
         target: Module ID (``"geo.cities"``) or domain (``"geo"``)
         force: Re-download even if cached
 
     Returns:
         Dict of module_id -> cache_path for downloaded modules
+
+    Raises:
+        DataPackNotAvailableError: If ``RESOLVEKIT_OFFLINE`` is on.
+        DownloadError: If the download fails for any reason.
     """
     return _download_modules(_resolve_download_targets(target), force=force)
 
 
 def download_all(*, force: bool = False) -> dict[str, Path]:
-    """Download all installed remote modules."""
+    """Download all installed remote modules. They load only when named."""
     available = list_available_modules()
     overrides = get_manifest_overrides()
     modules = {

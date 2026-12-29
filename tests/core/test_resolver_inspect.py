@@ -101,7 +101,7 @@ def _make_resolver(store: MockEntityStoreWithSystems | None = None) -> Resolver:
         sources=[FuzzyFTSSource()],
         pack_id="geo",
         decision_policy=ThresholdDecisionPolicy(
-            confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
+            score_threshold=0.8, min_gap=0.1, gap_inclusive=True
         ),
     )
     return Resolver(runner=runner, normalizer=TextNormalizer())

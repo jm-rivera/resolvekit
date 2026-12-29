@@ -82,9 +82,10 @@ def test_suggest_cote_finds_cote_divoire(resolver: Resolver) -> None:
 
 
 @pytest.mark.requires_remote_data
-def test_suggest_york_returns_new_york_admin1(resolver: Resolver) -> None:
+def test_suggest_york_returns_new_york_admin1() -> None:
     """A complete non-leading word in New York is a token-prefix hit."""
-    results = resolver.suggest("york", entity_type="geo.admin1", fuzzy="never")
+    with Resolver.from_modules(module_ids=["geo.countries", "geo.admin1"]) as resolver:
+        results = resolver.suggest("york", entity_type="geo.admin1", fuzzy="never")
     ny = next((r for r in results if r.entity_id == "geoId/36"), None)
     assert ny is not None
     assert ny.match_class == MatchClass.TOKEN_PREFIX
@@ -114,7 +115,7 @@ def test_suggest_default_display_is_canonical_name(resolver: Resolver) -> None:
 
 @pytest.mark.requires_remote_data
 def test_suggest_display_is_none_when_the_entity_lacks_the_output() -> None:
-    with Resolver.auto() as resolver:
+    with Resolver.from_modules(module_ids=["geo.countries", "geo.admin1"]) as resolver:
         results = resolver.suggest("new yor", to="iso3")
     ny = next((s for s in results if s.entity_id == "geoId/36"), None)
     assert ny is not None
@@ -353,3 +354,9 @@ def test_suggest_prefers_typed_punctuation_in_bundled_data():
         groups = {hit.entity_id for hit in resolver.suggest("G-", fuzzy="never")[:4]}
         assert groups == {"groups/G7", "groups/G8", "groups/G20", "groups/G77"}
         assert resolver.suggest("U.", fuzzy="never")[0].entity_id == "country/USA"
+
+
+def test_suggest_puts_an_institution_before_longer_names(resolver: Resolver) -> None:
+    # The OECD's record holds its own name as an alias.
+    results = resolver.suggest("World Health", top_k=1)
+    assert [result.entity_id for result in results] == ["org/oecd:provider:928"]

@@ -26,7 +26,7 @@ def _ambiguous(
         candidates = [
             CandidateSummary(
                 entity_id="city/paris-fr",
-                confidence=0.85,
+                score=0.85,
                 canonical_name="Paris",
                 entity_type="geo.city",
                 pack_id="geo-FR",
@@ -35,7 +35,7 @@ def _ambiguous(
             ),
             CandidateSummary(
                 entity_id="city/paris-tx",
-                confidence=0.82,
+                score=0.82,
                 canonical_name="Paris",
                 entity_type="geo.city",
                 pack_id="geo-US",
@@ -68,14 +68,14 @@ def _no_match(
 
 class TestCandidateSummaryParentFields:
     def test_default_none(self) -> None:
-        cand = CandidateSummary(entity_id="city/paris-fr", confidence=0.9)
+        cand = CandidateSummary(entity_id="city/paris-fr", score=0.9)
         assert cand.parent_name is None
         assert cand.parent_country is None
 
     def test_fields_roundtrip(self) -> None:
         cand = CandidateSummary(
             entity_id="city/paris-fr",
-            confidence=0.9,
+            score=0.9,
             parent_name="France",
             parent_country="FR",
         )
@@ -83,7 +83,7 @@ class TestCandidateSummaryParentFields:
         assert cand.parent_country == "FR"
 
     def test_frozen_model(self) -> None:
-        cand = CandidateSummary(entity_id="city/X", confidence=0.9)
+        cand = CandidateSummary(entity_id="city/X", score=0.9)
         with pytest.raises(Exception):
             cand.parent_name = "foo"  # type: ignore[misc]
 
@@ -102,13 +102,13 @@ class TestAmbiguousReprWithParentContext:
         candidates = [
             CandidateSummary(
                 entity_id="city/paris-fr",
-                confidence=0.85,
+                score=0.85,
                 canonical_name="Paris",
                 parent_country="FR",
             ),
             CandidateSummary(
                 entity_id="city/paris-tx",
-                confidence=0.82,
+                score=0.82,
                 canonical_name="Paris",
                 parent_country="US",
             ),
@@ -117,24 +117,24 @@ class TestAmbiguousReprWithParentContext:
         assert "FR" in r
         assert "US" in r
 
-    def test_repr_shows_confidence(self) -> None:
+    def test_repr_shows_score(self) -> None:
         r = repr(_ambiguous())
-        assert "conf=0.85" in r
-        assert "conf=0.82" in r
+        assert "score=0.85" in r
+        assert "score=0.82" in r
 
     def test_repr_includes_try_hint_when_did_you_mean_available(self) -> None:
         # The canonical names differ from query_text, so did_you_mean fires
         candidates = [
             CandidateSummary(
                 entity_id="city/paris-fr",
-                confidence=0.85,
+                score=0.85,
                 canonical_name="Paris, France",
                 entity_type="geo.city",
                 parent_country="FR",
             ),
             CandidateSummary(
                 entity_id="city/paris-tx",
-                confidence=0.82,
+                score=0.82,
                 canonical_name="Paris, TX",
                 entity_type="geo.city",
                 parent_country="US",
@@ -161,13 +161,13 @@ class TestAmbiguousReprWithParentContext:
         candidates = [
             CandidateSummary(
                 entity_id="city/paris-a",
-                confidence=0.85,
+                score=0.85,
                 canonical_name="Paris",
                 entity_type="geo.city",
             ),
             CandidateSummary(
                 entity_id="city/paris-b",
-                confidence=0.82,
+                score=0.82,
                 canonical_name="Paris",
                 entity_type="geo.city",
             ),
@@ -181,7 +181,7 @@ class TestAmbiguousReprWithParentContext:
         candidates = [
             CandidateSummary(
                 entity_id="city/springfield-vt",
-                confidence=0.90,
+                score=0.90,
                 canonical_name="Springfield",
                 entity_type="geo.city",
                 parent_country="US",
@@ -189,7 +189,7 @@ class TestAmbiguousReprWithParentContext:
             ),
             CandidateSummary(
                 entity_id="city/springfield-nj",
-                confidence=0.90,
+                score=0.90,
                 canonical_name="Springfield",
                 entity_type="geo.city",
                 parent_country="US",
@@ -197,7 +197,7 @@ class TestAmbiguousReprWithParentContext:
             ),
             CandidateSummary(
                 entity_id="city/springfield-mo",
-                confidence=0.89,
+                score=0.89,
                 canonical_name="Springfield",
                 entity_type="geo.city",
                 parent_country="US",
@@ -224,7 +224,7 @@ class TestAmbiguousReprWithParentContext:
         candidates = [
             CandidateSummary(
                 entity_id="city/springfield-vt",
-                confidence=0.90,
+                score=0.90,
                 canonical_name="Springfield",
                 entity_type="geo.city",
                 parent_country="US-VT",  # subdivision code
@@ -248,7 +248,7 @@ class TestAmbiguousReprWithParentContext:
         candidates = [
             CandidateSummary(
                 entity_id="city/X",
-                confidence=0.85,
+                score=0.85,
                 entity_type="geo.city",
             ),
         ]
@@ -265,7 +265,7 @@ class TestAmbiguousReprWithParentContext:
         candidates = [
             CandidateSummary(
                 entity_id="city/paris-fr",
-                confidence=0.85,
+                score=0.85,
                 canonical_name="Paris",
                 entity_type="geo.city",
                 parent_country="FR",
@@ -338,14 +338,14 @@ class TestResolvedPathNoParentLookup:
     def test_resolved_candidate_parent_fields_are_none(self) -> None:
         cand = CandidateSummary(
             entity_id="country/FRA",
-            confidence=0.99,
+            score=0.99,
             canonical_name="France",
             entity_type="geo.country",
         )
         result = ResolutionResult(
             status=ResolutionStatus.RESOLVED,
             entity_id="country/FRA",
-            confidence=0.99,
+            score=0.99,
             pack_id="geo",
             candidates=[cand],
         )
@@ -466,7 +466,7 @@ class TestTwoLevelEnrichmentParentName:
         enricher = ResultEnricher.__new__(ResultEnricher)
         enricher._store = store  # type: ignore[attr-defined]
 
-        summary = CandidateSummary(entity_id="city/Paris_TX", confidence=0.85)
+        summary = CandidateSummary(entity_id="city/Paris_TX", score=0.85)
         entities = {"city/Paris_TX": paris_tx_entity}
 
         result = enricher._resolve_parent_context((summary,), entities)
@@ -505,7 +505,7 @@ class TestTwoLevelEnrichmentParentName:
         enricher = ResultEnricher.__new__(ResultEnricher)
         enricher._store = store  # type: ignore[attr-defined]
 
-        summary = CandidateSummary(entity_id="city/Springfield_VT", confidence=0.85)
+        summary = CandidateSummary(entity_id="city/Springfield_VT", score=0.85)
         entities = {"city/Springfield_VT": springfield_vt}
 
         result = enricher._resolve_parent_context((summary,), entities)

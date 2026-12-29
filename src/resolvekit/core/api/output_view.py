@@ -65,7 +65,8 @@ class OutputView:
             The value of the bound output, or ``None`` when nothing matched.
 
         Raises:
-            ResolutionError: When the lookup failed, for example by timing out.
+            ResolutionError: When the lookup failed. Running out of time raises
+                ``ResolutionTimeoutError``.
         """
         return self._resolver._resolve_with_spec(
             text,
@@ -200,7 +201,7 @@ class OutputView:
         Args:
             query: Fuzzy query string.
             candidates: List of candidate strings to snap against.
-            max_distance: Confidence floor (0-1). See :meth:`Resolver.snap`.
+            max_distance: Score floor (0-1). See :meth:`Resolver.snap`.
             domain: Optional domain(s) to route to.
             context: Optional resolution context.
             timeout: Time budget in seconds for the whole call. See

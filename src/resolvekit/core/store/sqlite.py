@@ -19,6 +19,7 @@ from typing import Any, override
 from urllib.parse import quote
 
 from resolvekit.core._retrieval_health import record_retrieval_failure
+from resolvekit.core.errors_base import ResolverClosedError
 from resolvekit.core.model import EntityRecord, ReasonCode, RelationRecord
 from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
 from resolvekit.core.store._sqlite_pool import SQLitePool
@@ -92,6 +93,23 @@ def _chunked(lst: list[str], size: int) -> Generator[list[str], None, None]:
 
 # Entity type, canonical name and prominence.
 type _SuggestDetail = tuple[str, str, float]
+
+
+def _call_weakly[**P, T](method: Callable[P, T]) -> Callable[P, T]:
+    """Wrap a bound method without keeping its object alive.
+
+    A cache that an object keeps of its own method would otherwise form a cycle, and
+    the connections would stay open until the garbage collector runs.
+    """
+    reference = weakref.WeakMethod(method)
+
+    def call(*args: P.args, **kwargs: P.kwargs) -> T:
+        bound = reference()
+        if bound is None:
+            raise ReferenceError("the object of this method no longer exists")
+        return bound(*args, **kwargs)
+
+    return call
 
 
 def _empty_suggest_slot(_entity_id: str) -> list[_SuggestDetail | None]:
@@ -296,16 +314,16 @@ class SQLiteEntityStore(EntityStore):
             _empty_word_slot
         )
         self._cached_name_owners = functools.lru_cache(maxsize=_READ_CACHE_SIZE)(
-            self._read_name_owners
+            _call_weakly(self._read_name_owners)
         )
         self._cached_code_owners = functools.lru_cache(maxsize=_READ_CACHE_SIZE)(
-            self._read_code_owners
+            _call_weakly(self._read_code_owners)
         )
         self._cached_code_owners_any = functools.lru_cache(maxsize=_READ_CACHE_SIZE)(
-            self._read_code_owners_any
+            _call_weakly(self._read_code_owners_any)
         )
         self._cached_relations = functools.lru_cache(maxsize=_READ_CACHE_SIZE)(
-            self._read_relations
+            _call_weakly(self._read_relations)
         )
 
         # Where the rows came from: see mark_shipped().
@@ -643,7 +661,7 @@ class SQLiteEntityStore(EntityStore):
         """Return whether a lookup of *value* may be answered from a cache.
 
         Raises:
-            RuntimeError: The store is closed. A cached answer must not hide that.
+            ResolverClosedError: The store is closed. A cached answer must not hide that.
         """
         if self._snapshot is None or len(value) > _CACHED_VALUE_MAX_LENGTH:
             return False
@@ -652,7 +670,7 @@ class SQLiteEntityStore(EntityStore):
 
     def _require_open(self) -> None:
         if self._pool._closed:
-            raise RuntimeError("SQLiteEntityStore has been closed")
+            raise ResolverClosedError("SQLiteEntityStore has been closed")
 
     def lookup_code(self, system: str, value_norm: str) -> list[str]:
         cached = self._caches_value(value_norm)

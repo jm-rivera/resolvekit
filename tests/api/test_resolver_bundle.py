@@ -10,7 +10,6 @@ import pytest
 
 from resolvekit import Resolver, ResolverSpec, SentinelBlocklist
 from resolvekit.capabilities import (
-    ConfidenceThreshold,
     DefaultMatching,
     ExactMatching,
     ForDomain,
@@ -27,7 +26,7 @@ def _export(tmp_path):
             name="name",
             codes=["sku"],
             sentinel_blocklist=SentinelBlocklist(extra={"mystery"}),
-            capabilities=[ExactMatching(), ConfidenceThreshold(0)],
+            capabilities=[ExactMatching()],
             cache=False,
             warm=False,
         ) as base,
@@ -66,7 +65,7 @@ def test_saved_recipe_and_its_bundle_replay_the_same_selection(tmp_path):
         ],
         capabilities=[
             DefaultMatching(),
-            ForDomain("custom", [ConfidenceThreshold(0.8)]),
+            ForDomain("custom", [ExactMatching()]),
             PreferTypes(["fund", "company"]),
         ],
         sentinel_blocklist=SentinelBlocklist(extra={"Bluebird"}),
@@ -108,7 +107,7 @@ def test_bundle_rejects_an_unknown_capability(tmp_path):
     manifest = json.loads(path.read_bytes())
     manifest["options"]["capabilities"].append({"type": "unknown"})
     path.write_text(json.dumps(manifest), encoding="utf-8")
-    with pytest.raises(BundleError, match=r"capabilities\.2"):
+    with pytest.raises(BundleError, match=r"capabilities\.1"):
         Resolver.from_bundle(source)
 
 

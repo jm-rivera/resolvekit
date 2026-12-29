@@ -54,6 +54,7 @@ from resolvekit.core.explain.helpers import (
 from resolvekit.core.linking import BaseNormalizer, Normalizer
 from resolvekit.core.linking.exact_code import check_deadline, lookup_exact_code
 from resolvekit.core.linking.record_links import follow_successors
+from resolvekit.core.linking.retired import RetiredRecords
 from resolvekit.core.model import (
     Candidate,
     CandidateEvidence,
@@ -143,6 +144,7 @@ class PipelineRunner:
         country_relation_prefixes: frozenset[str] = frozenset(),
         country_scoped_type_prefixes: frozenset[str] = frozenset(),
         groups: LoadedGroups | None = None,
+        retired: RetiredRecords | None = None,
     ) -> None:
         self._trace = trace_sink if trace_sink is not None else NullTraceSink()
         self._store = store
@@ -187,7 +189,9 @@ class PipelineRunner:
             country_relation_prefixes=country_relation_prefixes,
             context_keys=self.context_keys(),
         )
-        self._view = StoreView([(pack_id, store)] if store is not None else [])
+        self._view = StoreView(
+            [(pack_id, store)] if store is not None else [], retired=retired
+        )
 
     def warm(self) -> None:
         """Eagerly build all lazily-constructed source indexes.
@@ -332,7 +336,7 @@ class PipelineRunner:
             system,
             value,
             normalize=self._code_normalizer.normalize_code,
-            lookup=store.lookup_code,
+            lookup=self._view.lookup_code,
             deadline=deadline,
             pad=pad,
         )
@@ -435,6 +439,7 @@ class PipelineRunner:
                 budget=sys.maxsize,
                 deadline=deadline,
                 retain_eligible=retain,
+                after_retirement=self._view.owners_after_retirement,
             )
             if len(found) > before:
                 if source.should_stop(found):
@@ -1034,7 +1039,7 @@ class PipelineRunner:
                     (self._pack_id, item.entity_id, probabilities[item.entity_id])
                     for item in enriched_result.candidates
                     if item.entity_id in probabilities
-                    and probabilities[item.entity_id] == item.confidence
+                    and probabilities[item.entity_id] == item.score
                 )
             failures = retrieval_failures.get()
             if failures:
@@ -1072,6 +1077,7 @@ class PipelineRunner:
                 retain_eligible=retain_eligible,
                 defer_stops=scope is not None and scope.has_unchecked,
                 eligible_ids=_allowed,
+                after_retirement=self._view.owners_after_retirement,
             )
 
             if deadline is not None and time.monotonic() >= deadline:
@@ -1152,7 +1158,7 @@ class PipelineRunner:
             if deadline is not None and time.monotonic() >= deadline:
                 return _make_result(_TIMEOUT_RESULT)
 
-            # Sort by calibrated confidence
+            # Sort by calibrated score
             candidates.sort(key=lambda c: c.scores.calibrated_score, reverse=True)
 
             if _ranked:
@@ -1172,12 +1178,7 @@ class PipelineRunner:
 
         except Exception as e:
             emit_pipeline_error(trace, e)
-            return _make_result(
-                ResolutionResult(
-                    status=ResolutionStatus.ERROR,
-                    reasons=(ReasonCode.INTERNAL_ERROR,),
-                )
-            )
+            return _make_result(ResolutionResult._from_error(e))
         finally:
             retrieval_failures.reset(token)
 
@@ -1298,7 +1299,7 @@ class PipelineRunner:
             update={
                 "status": ResolutionStatus.NO_MATCH,
                 "entity_id": None,
-                "confidence": candidates[0].scores.calibrated_score,
+                "score": candidates[0].scores.calibrated_score,
                 "reasons": (reason,),
                 "refinement_hints": (RefinementHint.DID_YOU_MEAN,),
             }

@@ -52,7 +52,7 @@ class _CustomError(ResolverError, KeyError):
         super().__init__(f"no entry for {key}", hint="add the entry")
 
 
-_CANDIDATES = [CandidateSummary(entity_id="country/USA", confidence=0.9)]
+_CANDIDATES = [CandidateSummary(entity_id="country/USA", score=0.9)]
 
 # Classes that are not listed take a message and a hint.
 _EXAMPLES: dict[str, Callable[[type], ResolverError]] = {
@@ -70,9 +70,17 @@ _EXAMPLES: dict[str, Callable[[type], ResolverError]] = {
     "DataPackNormalizerVersionError": lambda cls: cls(
         expected="2", found="1", module_id="geo.countries"
     ),
-    "DataPackNotAvailableError": lambda cls: cls(["geo.cities"], 12.0),
+    "DataPackNotAvailableError": lambda cls: cls(
+        ["geo.cities"], 12.0, other_release_module_ids=["geo.cities"]
+    ),
     "DataPackRuntimeVersionError": lambda cls: cls(
         required_version="2.0", installed_version="1.0", module_id="geo.countries"
+    ),
+    "DownloadError": lambda cls: cls(
+        module_id="geo.cities", url="https://example.com/cities.gz", reason="404"
+    ),
+    "EnvironmentVariableError": lambda cls: cls(
+        "RESOLVEKIT_OFFLINE", "maybe", accepted=["1", "0"]
     ),
     "ExplainNotAvailableError": lambda cls: cls(hint="try this"),
     "IncompatibleFeatureSchemaError": lambda cls: cls(
@@ -218,8 +226,8 @@ def test_resolution_error() -> None:
 
 def test_ambiguous_resolution_error() -> None:
     candidates = [
-        CandidateSummary(entity_id="country/USA", confidence=0.9),
-        CandidateSummary(entity_id="org/USA", confidence=0.85),
+        CandidateSummary(entity_id="country/USA", score=0.9),
+        CandidateSummary(entity_id="org/USA", score=0.85),
     ]
     error = AmbiguousResolutionError(candidates=candidates)
     assert isinstance(error, ResolutionError)

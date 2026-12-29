@@ -2,7 +2,7 @@
 
 resolvekit ships with two classes of modules:
 
-**Bundled** — packaged inside the wheel, available immediately with no network access. Eleven modules across geo and org:
+**Bundled** — packaged inside the wheel, available immediately with no network access. Ten modules across geo and org:
 
 | Module | Domain |
 |---|---|
@@ -14,9 +14,8 @@ resolvekit ships with two classes of modules:
 | `org.companies` | Companies |
 | `org.data_sources` | Data sources |
 | `org.governments` | National governments |
-| `org.lenders` | Lending institutions |
+| `org.institutions` | Development finance institutions, such as donors and lenders, and UN bodies |
 | `org.political_parties` | Political parties |
-| `org.providers` | Data providers |
 
 **Remote** — not bundled. Fetched on demand from GitHub Release `data-v2026.12` and verified by checksum. All six are in the `geo` domain:
 
@@ -70,9 +69,8 @@ org.channels: bundled, ready
 org.companies: bundled, ready
 org.data_sources: bundled, ready
 org.governments: bundled, ready
-org.lenders: bundled, ready
+org.institutions: bundled, ready
 org.political_parties: bundled, ready
-org.providers: bundled, ready
 ```
 
 Each `ModuleInfo` object also carries `download_size_mb` for remote modules, so you can tally the download cost before committing:
@@ -112,14 +110,24 @@ rk.download_all(force=True)
 
 Both functions return a `dict[str, Path]` mapping module ID to the on-disk cache path. They skip any module that's already cached (unless `force=True`).
 
-After a download, call `rk.reset()` to discard the cached resolver; the next call rebuilds it against the newly downloaded pack:
+The default resolver does not load downloaded packs. Name the modules that you need:
 
 ```python
-rk.download("geo.cities")
-rk.reset()  # discard cached resolver — next call rebuilds it
+from resolvekit import Resolver
 
-rk.resolve_id("São Paulo")  # now routes through geo.cities
+rk.download("geo.cities")
+resolver = Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])
+resolver.resolve_id("São Paulo")
 ```
+
+To use them in module-level functions and the dataframe accessors, [override the default resolver](override-the-default-resolver.md):
+
+```python
+with rk.override(resolver):
+    rk.resolve_id("São Paulo")
+```
+
+If the cache holds only the data of another release, as after an upgrade, naming the module raises `DataPackNotAvailableError`. Its message says so and names the `download()` call, and its `other_release_module_ids` lists the modules.
 
 ## Configure cache directory
 
@@ -133,7 +141,7 @@ import resolvekit as rk
 rk.configure(cache_dir="./packs", auto_download=False)
 ```
 
-`rk.configure()` immediately invalidates the default resolver singleton, so the next call to any module-level function rebuilds against the new config.
+`rk.configure()` discards the default resolver, so the next call to any module-level function opens a new one with the new settings. The old one is not closed. A resolver, view or group that you obtained from it keeps working, and its connections are released when nothing uses it. A result needs its resolver to be alive for `explain()`, and for shortcuts such as `iso3` when its `entity` is not populated, so keep a reference to `rk.default()` if you need them later. `rk.reset()` closes it.
 
 You can also set the directory with an environment variable — useful in CI or containers where you don't want to modify code:
 
@@ -151,7 +159,7 @@ Without a key, each process rebuilds the dictionaries and logs one warning.
 
 ### Auto-download
 
-With `auto_download=True`, resolvekit downloads any uncached remote pack at resolver build time rather than raising `DataPackNotAvailableError`:
+With `auto_download=True`, a resolver that names a remote pack downloads it on opening if it is missing, rather than raising `DataPackNotAvailableError`. The default resolver names no remote pack:
 
 ```python
 rk.configure(cache_dir="./packs", auto_download=True)
@@ -164,6 +172,10 @@ The equivalent environment variable:
 ```
 RESOLVEKIT_AUTO_DOWNLOAD=1
 ```
+
+`RESOLVEKIT_AUTO_DOWNLOAD` and `RESOLVEKIT_OFFLINE` accept `1`, `true`, `yes` and `on`, or `0`, `false`, `no` and `off`, in any letter case. An empty value counts as unset. Any other value raises `EnvironmentVariableError`, a `ValueError`, when the variable is read. A value passed to `rk.configure(auto_download=...)` takes precedence over `RESOLVEKIT_AUTO_DOWNLOAD`.
+
+A download that fails or arrives corrupt raises [`DownloadError`](../reference/api.md#downloaderror), which names the module and, if one file is at fault, its URL.
 
 ## Clear the cache
 
@@ -179,7 +191,7 @@ rk.clear_cache()
 
 A new data version is stored beside the old one, because another process may still be reading the old files. Old versions stay on disk until you call `rk.clear_cache()`. If a download is killed, the next `rk.download()` of that module removes its partial files once they are a day old.
 
-After clearing, call `rk.reset()` if you've already initialized a resolver, so it doesn't hold references to the deleted data.
+Before clearing, close the resolvers that use the deleted packs.
 
 ## The offline-reproducible pattern
 
@@ -195,13 +207,15 @@ rk.download("geo.cities")      # fetched and verified
 
 # --- pipeline.py (runs offline) ---
 import resolvekit as rk
+from resolvekit import Resolver
 
 rk.configure(cache_dir="./packs")
-# All queries now resolve against the cached packs; no network calls.
-result = rk.resolve_id("Nairobi")
+# The resolver reads the cached packs and makes no network calls.
+resolver = Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])
+result = resolver.resolve_id("Nairobi")
 ```
 
-To enforce that no network calls happen at all, set `RESOLVEKIT_OFFLINE=1`. resolvekit raises an error if anything attempts a download:
+To enforce that no network calls happen at all, set `RESOLVEKIT_OFFLINE=1`. resolvekit raises `DataPackNotAvailableError` if anything attempts a download:
 
 ```
 RESOLVEKIT_OFFLINE=1 python pipeline.py
@@ -226,7 +240,7 @@ Choose `Resolver.lite()` when:
 - You're running in a memory-constrained environment.
 - You want to avoid downloading any remote packs at all.
 
-Choose `Resolver.auto()` (the default) when you need org module coverage or when you've downloaded admin/city packs and want them available automatically.
+Choose `Resolver.auto()` (the default) when you need org module coverage. For admin and city packs, name the modules in `Resolver.from_modules()`.
 
 `Resolver.lite()` accepts the same options as `Resolver.auto()`, including `cache_size` and `capabilities`. To add one admin level on top of the lite base:
 

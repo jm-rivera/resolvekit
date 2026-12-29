@@ -44,9 +44,10 @@ def test_dotted_dc_never_surfaces_an_org_entity(resolver):
 
 
 @pytest.mark.requires_remote_data
-def test_dotted_dc_resolves_to_washington_dc(resolver):
-    """With the admin tiers cached, 'D.C.' resolves to Washington, D.C."""
-    result = resolver.resolve("D.C.")
+def test_dotted_dc_resolves_to_washington_dc():
+    """With the first admin tier loaded, 'D.C.' resolves to Washington, D.C."""
+    with Resolver.from_modules(module_ids=["geo.countries", "geo.admin1"]) as resolver:
+        result = resolver.resolve("D.C.")
     assert result.candidates
     assert result.candidates[0].entity_id == "geoId/11001"
 
@@ -222,7 +223,7 @@ def _verdict(result) -> tuple:
         result.status,
         result.entity_id,
         result.is_spelling_correction,
-        [(c.entity_id, c.confidence) for c in result.candidates],
+        [(c.entity_id, c.score) for c in result.candidates],
     )
 
 

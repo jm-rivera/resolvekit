@@ -9,22 +9,31 @@ to the right module.
 
 ## Entity IDs
 
-Every entity has an `entity_id` in the form `lowercase-domain/Value`:
+Every entity has an `entity_id`, a string that is unique across the modules:
 
-```
-country/USA
-country/DEU
-country/TZA
-```
+| ID | Where it comes from |
+|---|---|
+| `country/USA`, `EuropeanUnion` | [Data Commons](https://datacommons.org/). The ID is the dcid, and some have no prefix |
+| `undata-geo/G00700300` | UN statistics, as Data Commons publishes them |
+| `org/oecd:provider:963` | An OECD donor code. Every donor in `org.institutions` has this form |
+| `org/oecd:agency:GBR:1` | An OECD agency code, after the code of its donor |
+| `groups/OECD` | resolvekit, for a published country group |
 
-For countries, this ID equals the [Data Commons](https://datacommons.org/) dcid,
-which makes cross-referencing straightforward when you're working in that
-ecosystem. For other entity types the same `domain/Value` convention applies,
-but the value portion follows each domain's own authority.
+Treat the ID as one string. Read a code with `.code(system)`, not from the ID.
 
 The ID is the stable key you store. Names and codes drift — ISO codes get
 reassigned, spellings vary, and romanizations differ — but the entity ID stays
 fixed.
+
+When two records turn out to be the same thing, one of them is retired and its ID
+is kept in a table with the ID that replaced it. The old ID still works wherever
+you pass an ID, and the result has the new one:
+
+```python
+rk.entity("UN_Children_Fund").entity_id  # "org/oecd:provider:963"
+```
+
+A record of your own that has the old ID is used first.
 
 ## EntityRecord
 
@@ -98,7 +107,7 @@ The data is organized into two layers:
 - A **module** is the loadable unit within a domain. Each module covers one
   or more entity types and ships as its own SQLite dataset.
 
-resolvekit ships 17 modules across two domains:
+resolvekit ships 16 modules across two domains:
 
 ### `geo` — geographic entities
 
@@ -128,15 +137,19 @@ for statistical aggregates.
 |---|---|
 | `org.companies` | Corporations and subsidiaries |
 | `org.governments` | Government bodies and agencies |
-| `org.lenders` | Multilateral and bilateral lending entities |
+| `org.institutions` | Donors, lenders and international institutions, such as UNICEF, the World Bank and the Gates Foundation |
 | `org.political_parties` | Political parties |
-| `org.providers` | Development finance providers |
 | `org.data_sources` | Statistical data sources and publishers |
 | `org.channels` | OECD CRS channels of delivery (446 codes, English and French names). Loads only on request |
 
+`org.institutions` has one record for each organization, with the entity type
+`org.institution`. Its codes say what the organization does: `oecd:provider` is
+the code of a donor and `wb:ids:counterpart` that of a lender in the World Bank's debt
+statistics.
+
 `org.channels` has the entity type `org.channel` and the code system
 `oecd:channel`. `Resolver.auto()` leaves it out, because a channel often has the
-same name as a provider or an agency. "UNDP" names all three. Name it in
+same name as an institution or an agency. "UNDP" names a channel and an institution. Name it in
 `from_modules()` to load it. See
 [Look up CRS channel codes](../how-to/convert-between-code-systems.md#look-up-crs-channel-codes).
 
@@ -148,18 +161,21 @@ admin and cities packs where applicable.
 
 ### Bundled vs remote
 
-The first four geo modules and all seven org modules are **bundled**: they ship
+The first four geo modules and all six org modules are **bundled**: they ship
 inside the wheel and work immediately after `pip install resolvekit`. No
 download needed.
 
-`geo.admin1` through `geo.cities` are **remote**: the data is fetched from a
-GitHub Release on first use and cached locally. On a fresh install,
+`geo.admin1` through `geo.cities` are **remote**: `rk.download()` fetches the data
+from a GitHub Release and caches it locally. On a fresh install,
 `rk.modules()` shows them as `is_available=False` until you download:
 
 ```python
 rk.download("geo.admin1")   # one module
 rk.download("geo")          # all geo remote modules
 ```
+
+A downloaded module loads only when you name it, as in
+`Resolver.from_modules(module_ids=["geo.countries", "geo.admin1"])`.
 
 !!! note
     `rk.modules()` lists every module with its `distribution`, `is_available`,
@@ -168,7 +184,7 @@ rk.download("geo")          # all geo remote modules
 
 ## How the resolver picks a module
 
-The default `Resolver.auto()` loads all installed modules except `org.channels`.
+The default `Resolver.auto()` loads all bundled modules except `org.channels`.
 Each query is looked up in every loaded domain, and the strongest match wins. Your
 own records are searched in the same way. Pass `domain="geo"` or `domain="org"` to
 search only that domain, or `entity_types` in the context to search the domains
@@ -229,7 +245,7 @@ The graph drives three features:
   return every entity inside a region, continent, or UN M.49 sub-region; see
   [List entities in a region](../how-to/list-entities-in-a-region.md).
 - **Free-text extraction** — `rk.parse()` and `rk.parse_bulk()` scan text and
-  link every entity mention to the graph, with a confidence score and character
+  link every entity mention to the graph, with a score and character
   offsets; see [Extract entities from text](../how-to/extract-entities-from-text.md).
 - **Bring-your-own data** — `Resolver.from_records()` builds a standalone
   resolver from your own records, and `Resolver.augment()` attaches codes or
@@ -244,4 +260,4 @@ The graph drives three features:
   options and method signatures.
 - [Explanation: How resolution works](how-resolution-works.md) — the pipeline
   from raw text to a scored candidate: normalization, exact match, fuzzy match,
-  typo correction, and a confidence score.
+  typo correction, and a score.

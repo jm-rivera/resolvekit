@@ -44,7 +44,6 @@ finally:
 | `FullTextSearch()` | Retrieve candidates through the pack's full-text index. Explicit selection requires that index. |
 | `FuzzyMatching()` | Enable the pack's approximate candidate retrieval and fuzzy reranking. For places, this includes names typed without their accents and countries behind a phrase such as "republic of". Retrieval depends on the loaded data and indexes, and reranking requires candidates. |
 | `DefaultMatching()` | Use each domain pack's standard matching selection. |
-| `ConfidenceThreshold(value)` | Set a finite threshold from 0 to 1 for the ordinary decision after any pack early-accept rules. |
 | `PreferTypes(types)` | Break ties between exact matches in favour of one or more entity types. |
 | `Matcher(name, function, evidence=...)` | Ask your own function as well. Select it beside a built-in matcher. See [Match with your own function](match-with-your-own-function.md). |
 
@@ -77,44 +76,39 @@ default.close()
 
 Use `min_tier="exact"` when a wrong match costs more than a gap. `ExactMatching()` can resolve a generic name to the only entity that stores it: "Government" gives an agency of France.
 
-## Set a threshold
+## See the threshold in effect
 
-Add a threshold to a matching selection. A selection that holds only `ConfidenceThreshold` or `PreferTypes` uses `DefaultMatching()`, and `resolver.profile` reports the matchers as implied.
+Each pack accepts a match from a score of its own. The profile shows it:
 
 ```python
 from resolvekit import Resolver
-from resolvekit.capabilities import ConfidenceThreshold
 
-resolver = Resolver.from_modules(
-    module_ids=["geo.countries"],
-    capabilities=[ConfidenceThreshold(0.85)],
-)
-
+resolver = Resolver.from_modules(module_ids=["geo.countries"])
 profile = resolver.profile.for_domain("geo")
-print(profile.confidence_threshold, profile.score_basis)
+print(profile.threshold, profile.score_basis)
 resolver.close()
 ```
 
-A threshold applies on the domain's score scale. Check `score_basis` and `early_accept` on the domain profile when comparing thresholds across packs.
+`score_basis` says how the scores are made, and `early_accept` names the rule that accepts a match before the threshold applies.
 
 ## Prefer an entity type
 
-`PreferTypes` sets the type preference for the whole resolver. It has the same meaning as `prefer_types=` on a call.
+`PreferTypes` sets the type preference for the whole resolver. It has the same meaning as `prefer_types=` on a call. A selection that holds only `PreferTypes` uses `DefaultMatching()`, and `resolver.profile` reports the matchers as implied.
 
 ```python
 from resolvekit import Resolver
 from resolvekit.capabilities import PreferTypes
 
 resolver = Resolver.auto(
-    capabilities=[PreferTypes("org.development_finance_provider")],
+    capabilities=[PreferTypes("org.institution")],
 )
 
-print(resolver.resolve_id("UNAIDS"))  # org/oecd:provider:971
-print(resolver.resolve("UNAIDS", prefer_types=None).status)  # ambiguous
+print(resolver.resolve_id("OSCE"))  # org/oecd:provider:978
+print(resolver.resolve("OSCE", prefer_types=None).status)  # ambiguous
 resolver.close()
 ```
 
-A tie resolves when exactly one of the exact matches has a preferred type or a subtype. Pass a list to prefer several types. Their order has no effect. All other results stay the same. A type that no loaded module has raises a `UserWarning` when the resolver opens.
+A tie resolves when exactly one of the exact matches has a preferred type or a subtype. Pass a list to prefer several types. Their order has no effect. All other results stay the same. A type that no loaded module has raises a `ResolvekitWarning` when the resolver opens.
 
 `prefer_types=` on a call replaces the resolver's preference, and `prefer_types=None` turns it off for that call. The preference applies to `resolve()`, `resolve_id()`, `require_id()`, `bulk()`, `parse()`, `parse_bulk()`, output views, the module functions and the pandas and polars accessors. `parse()` and `parse_bulk()` have no `prefer_types` argument. It does not apply to `entity()`, `suggest()`, `snap()` or the names passed to the group methods.
 
@@ -125,7 +119,6 @@ Declarations outside `ForDomain` apply to every selected domain. A declaration i
 ```python
 from resolvekit import Resolver
 from resolvekit.capabilities import (
-    ConfidenceThreshold,
     DefaultMatching,
     ExactMatching,
     ForDomain,
@@ -135,7 +128,7 @@ resolver = Resolver.auto(
     domains=["geo", "org"],
     capabilities=[
         ExactMatching(),
-        ForDomain("org", [DefaultMatching(), ConfidenceThreshold(0.8)]),
+        ForDomain("org", [DefaultMatching()]),
     ],
 )
 
@@ -149,7 +142,6 @@ Use the names in `resolver.domains` in `ForDomain`, such as `geo`, `org`, `custo
 | Kind | Effect in `ForDomain` | Declared twice in one scope |
 | --- | --- | --- |
 | `ExactMatching`, `FullTextSearch`, `FuzzyMatching`, `DefaultMatching` | Together they form one matching selection, which replaces the whole outside selection. | The same method twice raises `ValueError`. `DefaultMatching` includes the other three. |
-| `ConfidenceThreshold` | Replaces the outside threshold. | The later one wins. |
 | `PreferTypes` | Replaces the outside preference. | The later one wins. |
 | `Matcher` | Is added to the outside matchers. | The same name twice raises `ValueError`, also when one is outside `ForDomain`. |
 
@@ -175,42 +167,27 @@ print(candidate.resolve("France", to="iso3"))  # FRA
 candidate.close()
 ```
 
-Use an ordinary list or tuple to reuse declarations across trials. For a threshold sweep, append a threshold to a shared selection.
-
-```python
-from resolvekit import Resolver
-from resolvekit.capabilities import ConfidenceThreshold, DefaultMatching
-
-matching = [DefaultMatching()]
-baseline = Resolver.from_modules(module_ids=["geo.countries"], capabilities=matching)
-candidate = baseline.variant(capabilities=[*matching, ConfidenceThreshold(0.85)])
-
-print(candidate.profile.for_domain("geo").confidence_threshold)  # 0.85
-candidate.close()
-baseline.close()
-```
-
-Use a function that returns a list when a reusable group takes parameters. Unpack or pass the list wherever you pass declarations.
+Use an ordinary list or tuple to reuse declarations, and a function that returns a list when a reusable group takes parameters. Unpack or pass the list wherever you pass declarations.
 
 ```python
 from resolvekit import Resolver
 from resolvekit.capabilities import (
     Capability,
-    ConfidenceThreshold,
     ExactMatching,
     FullTextSearch,
+    PreferTypes,
 )
 
 
-def strict_matching(threshold: float) -> list[Capability]:
-    return [ExactMatching(), FullTextSearch(), ConfidenceThreshold(threshold)]
+def strict_matching(*preferred: str) -> list[Capability]:
+    return [ExactMatching(), FullTextSearch(), PreferTypes(preferred)]
 
 
 resolver = Resolver.from_modules(
-    module_ids=["geo.countries"], capabilities=strict_matching(0.9)
+    module_ids=["geo.countries"], capabilities=strict_matching("geo.country")
 )
 
-print(resolver.profile.for_domain("geo").confidence_threshold)  # 0.9
+print(resolver.profile.for_domain("geo").preferred_types)  # ('geo.country',)
 resolver.close()
 ```
 

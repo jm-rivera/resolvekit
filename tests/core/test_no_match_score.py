@@ -1,4 +1,4 @@
-"""A NO_MATCH caused by the threshold carries the calibrated confidence."""
+"""A NO_MATCH caused by the threshold carries the calibrated score."""
 
 from __future__ import annotations
 
@@ -56,48 +56,48 @@ def _trace() -> NullTraceSink:
     return NullTraceSink()
 
 
-class TestNoMatchBelowThresholdCarriesConfidence:
-    """BELOW_CONFIDENCE_THRESHOLD results must include the top calibrated score."""
+class TestNoMatchBelowThresholdCarriesScore:
+    """BELOW_THRESHOLD results must include the top calibrated score."""
 
-    def test_near_miss_confidence_equals_top_calibrated_score(self):
+    def test_near_miss_score_equals_top_calibrated_score(self):
         policy = ThresholdDecisionPolicy(
-            confidence_threshold=0.70, min_gap=0.1, gap_inclusive=True
+            score_threshold=0.70, min_gap=0.1, gap_inclusive=True
         )
         candidates = [_cand("country/USA", 0.66)]
 
         result = policy.decide(_query(), _ctx(), candidates, _trace())
 
         assert result.status == ResolutionStatus.NO_MATCH
-        assert ReasonCode.BELOW_CONFIDENCE_THRESHOLD in result.reasons
-        assert result.confidence is not None
-        assert abs(result.confidence - 0.66) < 1e-9
+        assert ReasonCode.BELOW_THRESHOLD in result.reasons
+        assert result.score is not None
+        assert abs(result.score - 0.66) < 1e-9
 
-    def test_true_no_candidate_confidence_is_none(self):
+    def test_true_no_candidate_score_is_none(self):
         policy = ThresholdDecisionPolicy(
-            confidence_threshold=0.70, min_gap=0.1, gap_inclusive=True
+            score_threshold=0.70, min_gap=0.1, gap_inclusive=True
         )
         result = policy.decide(_query(), _ctx(), [], _trace())
 
         assert result.status == ResolutionStatus.NO_MATCH
         assert ReasonCode.NO_CANDIDATES in result.reasons
-        assert result.confidence is None
+        assert result.score is None
 
-    def test_resolved_result_also_has_confidence(self):
-        """RESOLVED results carry confidence too."""
+    def test_resolved_result_also_has_score(self):
+        """RESOLVED results carry score too."""
         policy = ThresholdDecisionPolicy(
-            confidence_threshold=0.70, min_gap=0.1, gap_inclusive=True
+            score_threshold=0.70, min_gap=0.1, gap_inclusive=True
         )
         candidates = [_cand("country/USA", 0.90)]
         result = policy.decide(_query(), _ctx(), candidates, _trace())
 
         assert result.status == ResolutionStatus.RESOLVED
-        assert result.confidence is not None
-        assert abs(result.confidence - 0.90) < 1e-9
+        assert result.score is not None
+        assert abs(result.score - 0.90) < 1e-9
 
-    def test_confidence_on_no_match_is_calibrated_not_raw(self):
-        """Attached confidence is the calibrated score (same scale as RESOLVED)."""
+    def test_score_on_no_match_is_calibrated_not_raw(self):
+        """Attached score is the calibrated score (same scale as RESOLVED)."""
         policy = ThresholdDecisionPolicy(
-            confidence_threshold=0.80, min_gap=0.1, gap_inclusive=True
+            score_threshold=0.80, min_gap=0.1, gap_inclusive=True
         )
         calibrated_score = 0.72
         candidates = [_cand("country/USA", calibrated_score)]
@@ -105,11 +105,11 @@ class TestNoMatchBelowThresholdCarriesConfidence:
         result = policy.decide(_query(), _ctx(), candidates, _trace())
 
         assert result.status == ResolutionStatus.NO_MATCH
-        assert result.confidence == pytest.approx(calibrated_score)
+        assert result.score == pytest.approx(calibrated_score)
 
     def test_multi_candidate_below_threshold_uses_top_score(self):
         policy = ThresholdDecisionPolicy(
-            confidence_threshold=0.70, min_gap=0.1, gap_inclusive=True
+            score_threshold=0.70, min_gap=0.1, gap_inclusive=True
         )
         # Both are below 0.70.
         candidates = [
@@ -119,11 +119,11 @@ class TestNoMatchBelowThresholdCarriesConfidence:
         result = policy.decide(_query(), _ctx(), candidates, _trace())
 
         assert result.status == ResolutionStatus.NO_MATCH
-        assert ReasonCode.BELOW_CONFIDENCE_THRESHOLD in result.reasons
-        assert result.confidence == pytest.approx(0.68)
+        assert ReasonCode.BELOW_THRESHOLD in result.reasons
+        assert result.score == pytest.approx(0.68)
 
-    def test_no_match_via_runner_carries_confidence(self):
-        class LowConfidenceSource(CandidateSource):
+    def test_no_match_via_runner_carries_score(self):
+        class LowScoreSource(CandidateSource):
             tier = MatchTier.FTS
 
             @property
@@ -145,10 +145,8 @@ class TestNoMatchBelowThresholdCarriesConfidence:
         runner = PipelineRunner(
             trace_sink=NullTraceSink(),
             store=store,
-            sources=[LowConfidenceSource()],
-            decision_policy=ThresholdDecisionPolicy(
-                confidence_threshold=0.70, min_gap=0.1
-            ),
+            sources=[LowScoreSource()],
+            decision_policy=ThresholdDecisionPolicy(score_threshold=0.70, min_gap=0.1),
         )
         query = Query(
             raw_text="something",
@@ -157,10 +155,10 @@ class TestNoMatchBelowThresholdCarriesConfidence:
         result = runner.resolve(query, ResolutionContext())
 
         assert result.status == ResolutionStatus.NO_MATCH
-        assert ReasonCode.BELOW_CONFIDENCE_THRESHOLD in result.reasons
-        assert result.confidence == pytest.approx(0.63)
+        assert ReasonCode.BELOW_THRESHOLD in result.reasons
+        assert result.score == pytest.approx(0.63)
 
-    def test_no_candidates_via_runner_confidence_is_none(self):
+    def test_no_candidates_via_runner_score_is_none(self):
         class EmptySource(CandidateSource):
             tier = MatchTier.FTS
 
@@ -176,9 +174,7 @@ class TestNoMatchBelowThresholdCarriesConfidence:
             trace_sink=NullTraceSink(),
             store=store,
             sources=[EmptySource()],
-            decision_policy=ThresholdDecisionPolicy(
-                confidence_threshold=0.70, min_gap=0.1
-            ),
+            decision_policy=ThresholdDecisionPolicy(score_threshold=0.70, min_gap=0.1),
         )
         query = Query(
             raw_text="nothing",
@@ -188,17 +184,4 @@ class TestNoMatchBelowThresholdCarriesConfidence:
 
         assert result.status == ResolutionStatus.NO_MATCH
         assert ReasonCode.NO_CANDIDATES in result.reasons
-        assert result.confidence is None
-
-
-def test_confidence_threshold_property_on_policy():
-    policy = ThresholdDecisionPolicy(confidence_threshold=0.70, min_gap=0.1)
-    assert policy.confidence_threshold == pytest.approx(0.70)
-
-    policy.confidence_threshold = 0.55
-    assert policy.confidence_threshold == pytest.approx(0.55)
-
-    # 0.62 passes only the lowered threshold.
-    candidates = [_cand("country/USA", 0.62)]
-    result = policy.decide(_query(), _ctx(), candidates, _trace())
-    assert result.status == ResolutionStatus.RESOLVED
+        assert result.score is None

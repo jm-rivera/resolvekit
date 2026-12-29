@@ -30,7 +30,7 @@ class _CountryOnlyAdapter:
 
 
 class _CalibrationAdapter:
-    """Offline adapter that supports calibration and emits confidence."""
+    """Offline adapter that supports calibration and emits score."""
 
     spec = ToolSpec(
         name="calibration_stub",
@@ -43,7 +43,7 @@ class _CalibrationAdapter:
     def warmup(self) -> None: ...
 
     def resolve(self, query: Query) -> Response:
-        return Response(status="match", match_ids=("country/USA",), confidence=0.9)
+        return Response(status="match", match_ids=("country/USA",), score=0.9)
 
     def version(self) -> str:
         return "0"

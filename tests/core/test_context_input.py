@@ -36,6 +36,8 @@ class _StoreReadError(RuntimeError):
 
 
 class _StubStore:
+    available_packs: tuple[str, ...] = ()
+
     def context_keys(self, domains: frozenset[str] | None) -> frozenset[str]:
         return _VALID_CONTEXT_KEYS
 
@@ -185,11 +187,9 @@ class TestAmbiguousHintDictForm:
         from resolvekit.core.errors import AmbiguousResolutionError
 
         candidates = [
+            CandidateSummary(entity_id="city/X", entity_type="geo.city", score=0.90),
             CandidateSummary(
-                entity_id="city/X", entity_type="geo.city", confidence=0.90
-            ),
-            CandidateSummary(
-                entity_id="admin1/Y", entity_type="geo.admin1", confidence=0.89
+                entity_id="admin1/Y", entity_type="geo.admin1", score=0.89
             ),
         ]
         err = AmbiguousResolutionError(candidates=candidates)
@@ -202,10 +202,10 @@ class TestAmbiguousHintDictForm:
 
         candidates = [
             CandidateSummary(
-                entity_id="country/COD", entity_type="geo.country", confidence=0.92
+                entity_id="country/COD", entity_type="geo.country", score=0.92
             ),
             CandidateSummary(
-                entity_id="country/COG", entity_type="geo.country", confidence=0.91
+                entity_id="country/COG", entity_type="geo.country", score=0.91
             ),
         ]
         err = AmbiguousResolutionError(candidates=candidates)

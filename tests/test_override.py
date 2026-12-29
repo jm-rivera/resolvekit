@@ -17,6 +17,7 @@ import pytest
 import resolvekit as rk
 from resolvekit import _convenience
 from resolvekit.core.config import _reset_config
+from resolvekit.errors import ResolverClosedError
 
 
 @pytest.fixture
@@ -70,7 +71,7 @@ def test_nesting_restores_on_exception_and_keeps_instances_open(country_resolver
         assert rk.default() is outer
         assert inner.resolve("European Union").entity_id == "EuropeanUnion"
         inner.close()
-        with pytest.raises(RuntimeError, match="closed Resolver"), rk.override(inner):
+        with pytest.raises(ResolverClosedError), rk.override(inner):
             pytest.fail("Expected rejection before binding the closed resolver")
         assert rk.default() is outer
     assert rk.default() is baseline
@@ -82,11 +83,11 @@ def test_config_and_reset_own_only_the_process_default(country_resolvers):
     baseline = rk.default()
     with rk.override(outer):
         rk.configure()
-        assert baseline._closed
-        assert not outer._closed
+        assert baseline.resolve_id("France") == "country/FRA"
         assert rk.resolve("European Union").entity_id is None
         rk.reset()
         assert rk.default() is outer
+        assert outer.resolve_id("France") == "country/FRA"
     assert rk.default() is not baseline
     assert rk.resolve("France").entity_id == "country/FRA"
 
