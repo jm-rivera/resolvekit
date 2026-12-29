@@ -82,7 +82,7 @@ df["iso3"] = rk.bulk(values=df["country"], to="iso3")
 - **List what a region contains.** `rk.default().within("Eastern Africa", entity_type="geo.country", to="iso3")` walks the containment graph and returns every matching descendant. Works for continents, UN M.49 sub-regions (e.g. Western Africa, South-Eastern Asia), and any node in the hierarchy.
 - **Bring your own data.** `Resolver.from_records(rows, domain=..., name=..., codes=[...])` stands up a resolver from your records in one call; `resolver.augment(rows, link_on=[...])` attaches extra codes or attributes to existing entities by joining on a shared code system.
 
-Bundled packs cover countries, UN M.49 regions and sub-regions, continents, continental unions, and the bundled org packs. Deeper sub-national admin levels and cities are available as downloadable remote packs (see [Offline use and data packs](explanation/offline-and-data-packs.md)).
+Bundled packs cover countries, UN M.49 regions and sub-regions, continents, continental unions, and the bundled org packs. Deeper sub-national admin levels and cities are available as remote packs, which you download once and load by name (see [Offline use and data packs](explanation/offline-and-data-packs.md)).
 
 ## Where to next
 

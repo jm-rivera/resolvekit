@@ -95,6 +95,23 @@ def _chunked(lst: list[str], size: int) -> Generator[list[str], None, None]:
 type _SuggestDetail = tuple[str, str, float]
 
 
+def _call_weakly[**P, T](method: Callable[P, T]) -> Callable[P, T]:
+    """Wrap a bound method without keeping its object alive.
+
+    A cache that an object keeps of its own method would otherwise form a cycle, and
+    the connections would stay open until the garbage collector runs.
+    """
+    reference = weakref.WeakMethod(method)
+
+    def call(*args: P.args, **kwargs: P.kwargs) -> T:
+        bound = reference()
+        if bound is None:
+            raise ReferenceError("the object of this method no longer exists")
+        return bound(*args, **kwargs)
+
+    return call
+
+
 def _empty_suggest_slot(_entity_id: str) -> list[_SuggestDetail | None]:
     return []
 
@@ -297,16 +314,16 @@ class SQLiteEntityStore(EntityStore):
             _empty_word_slot
         )
         self._cached_name_owners = functools.lru_cache(maxsize=_READ_CACHE_SIZE)(
-            self._read_name_owners
+            _call_weakly(self._read_name_owners)
         )
         self._cached_code_owners = functools.lru_cache(maxsize=_READ_CACHE_SIZE)(
-            self._read_code_owners
+            _call_weakly(self._read_code_owners)
         )
         self._cached_code_owners_any = functools.lru_cache(maxsize=_READ_CACHE_SIZE)(
-            self._read_code_owners_any
+            _call_weakly(self._read_code_owners_any)
         )
         self._cached_relations = functools.lru_cache(maxsize=_READ_CACHE_SIZE)(
-            self._read_relations
+            _call_weakly(self._read_relations)
         )
 
         # Where the rows came from: see mark_shipped().

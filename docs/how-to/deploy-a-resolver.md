@@ -69,6 +69,8 @@ A fingerprint covers the same runtime and code, so it equals the exported ID onl
 
 Servers that preload the application can open one resolver before they fork. Each worker queries the inherited resolver through its own database connections. Closing it in a worker leaves the parent's resolver and files in place.
 
+Fork while no other thread uses a resolver or `sqlite3`. SQLite has locks of its own, and a worker that inherits one in the locked state waits forever. Open the resolver with `warm=False` and call `resolver.warm()` before the fork, so that no warm-up thread is running. A bundle keeps the `warm` setting of the resolver it was exported from, so export it from one opened with `warm=False`.
+
 ## Keep the compiled cache in a container
 
 Set `RESOLVEKIT_KEY_DIR` if the service cannot write a private file to its home directory. See [Configure cache directory](work-offline-and-manage-data-packs.md#configure-cache-directory).

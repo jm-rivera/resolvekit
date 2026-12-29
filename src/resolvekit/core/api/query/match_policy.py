@@ -419,7 +419,10 @@ def warn_unknown_types(
             continue
         message = f"{argument}: no loaded module has the type {kind!r}"
         if module := catalogue().get(kind):
-            message += f"; it is in the module {module!r}"
+            message += (
+                f"; it is in the module {module!r}. "
+                "Name the module in Resolver.from_modules() to load it"
+            )
         elif close := _closest_type(kind, available):
             message += f"; did you mean {close!r}?"
         warn_caller(message)

@@ -125,6 +125,8 @@ class ResolverSpec(BaseModel):
 
     Select modules or datapacks by passing one ordered collection. Pass
     ``source="auto"`` or ``source="lite"`` explicitly to use those loaders.
+    ``"auto"`` selects the modules whose data ships with an installed package. Name
+    downloaded modules in ``module_ids``.
 
     Use ``model_validate()`` or ``model_validate_json()`` to load configuration,
     ``model_dump_json()`` to save it, and ``model_json_schema()`` for its schema.

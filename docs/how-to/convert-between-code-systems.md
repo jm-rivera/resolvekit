@@ -418,7 +418,7 @@ rk.resolve("Germany", to=["name:fr", "name"])  # "Allemagne"  (per-call)
 
 The `to` pivots shown here are available on all bundled modules (`geo.countries`
 and the rest of the bundled pack). Remote packs (admin-level geo, cities) expose
-the same API once downloaded.
+the same API once you download them and name them in `Resolver.from_modules()`.
 
 ---
 

@@ -47,9 +47,10 @@ def configure(
     Omitting a parameter leaves any previously configured value unchanged.
 
     Args:
-        auto_download: If True, remote packs are downloaded automatically
-            when needed. ``None`` resets to the environment variable
-            ``RESOLVEKIT_AUTO_DOWNLOAD``, and to disabled when it is unset.
+        auto_download: If True, opening a resolver that names a remote module
+            downloads its data when it is missing. ``None`` resets to the
+            environment variable ``RESOLVEKIT_AUTO_DOWNLOAD``, and to disabled when
+            it is unset.
             Omitting leaves the current setting unchanged.
         cache_dir: Custom cache directory for remote data packs.
             ``None`` resets to the platform default (removes any custom path).
