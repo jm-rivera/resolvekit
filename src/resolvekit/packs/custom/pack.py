@@ -125,6 +125,7 @@ class GenericPack:
         # geo/org packs. A standalone custom resolver has unambiguous routing.
         self._routing_hints = RoutingHints(
             type_prefixes=["custom"],
+            holds_other_types=True,
             scoring_fn=lambda text, text_lower: 0.05,
         )
 

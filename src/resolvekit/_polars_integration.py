@@ -110,18 +110,28 @@ def register() -> None:
                 Polars ``Expr`` of pivot values.
             """
             from resolvekit._convenience import _get_default
-            from resolvekit.core.api._pivot import validate_scalar_pivot
+            from resolvekit.core.api._pivot import (
+                _NON_SCALAR_PIVOTS,
+                validate_scalar_pivot,
+            )
             from resolvekit.core.api.bulk.native import (
                 _is_per_row_value,
                 _to_plain_list,
             )
             from resolvekit.core.api.bulk.rows import _validate_row_policies
-            from resolvekit.core.api.output_spec import compile_output_spec
             from resolvekit.core.api.query.context import _validate_context_keys
             from resolvekit.core.api.query.match_policy import (
                 CallSite,
                 match_policy_options,
                 warnings_at,
+            )
+            from resolvekit.core.errors import (
+                UnknownCodeSystemError,
+                UnknownOutputError,
+            )
+            from resolvekit.core.model.entity_attributes import (
+                is_fixed_output,
+                validate_pivot_target,
             )
 
             # Raise configuration errors directly, before Polars can wrap them.
@@ -130,11 +140,20 @@ def register() -> None:
             resolver = _get_default()
             if isinstance(to, list):
                 to = list(to)
-                compile_output_spec(to, "auto", known_systems=resolver.code_systems())
+                resolver._compile_output(to, "auto")
             else:
-                validate_scalar_pivot(
-                    to, available_code_systems=resolver.code_systems()
-                )
+                validate_pivot_target(to)
+                if to in _NON_SCALAR_PIVOTS:
+                    validate_scalar_pivot(
+                        to, available_code_systems=resolver.code_systems()
+                    )
+                try:
+                    resolver._compile_output(to, "auto")
+                except UnknownOutputError as exc:
+                    if is_fixed_output(to):  # a malformed name token
+                        raise
+                    # bulk() raises this type for one unknown name.
+                    raise UnknownCodeSystemError(to, exc.available) from None
             domains = list(domain) if isinstance(domain, list) else domain
             resolver._validate_lookup_options(domains, from_system)
 
@@ -192,8 +211,8 @@ def register() -> None:
                         min_tier=min_tier,
                         prefer_types=prefer_types,
                     )
-                if on_error == "keep":
-                    result = [None if value is None else str(value) for value in result]
+                # Attributes and kept inputs can have any type.
+                result = [None if value is None else str(value) for value in result]
                 return pl.Series(values=result, dtype=pl.String)
 
             # Keep the whole input, including a multi-chunk column under

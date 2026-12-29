@@ -69,13 +69,18 @@ def _columns(value: str | tuple[str, ...] | None) -> tuple[str, ...]:
     return (value,) if isinstance(value, str) else value
 
 
+def _code_columns(codes: tuple[str, ...] | dict[str, str] | None) -> tuple[str, ...]:
+    """Return the columns of a code list or a ``{system: column}`` mapping."""
+    return tuple(codes.values() if isinstance(codes, dict) else codes or ())
+
+
 def _required_columns(declaration: RecordSource | Overlay) -> tuple[str, ...]:
     if isinstance(declaration, RecordSource):
         return (
             *_columns(declaration.name),
             *_columns(declaration.id),
             *_columns(declaration.aliases),
-            *(declaration.codes or ()),
+            *_code_columns(declaration.codes),
             *_columns(declaration.attrs if declaration.attrs != "rest" else None),
             *_columns(
                 declaration.entity_type.name
@@ -83,10 +88,17 @@ def _required_columns(declaration: RecordSource | Overlay) -> tuple[str, ...]:
                 else None
             ),
         )
+    # As in augment(), ``columns`` renames roles and listed codes. A code mapping
+    # and add_attrs already name their columns.
+    renames = declaration.columns or {}
+    add_codes = declaration.add_codes
+    renamed = (*declaration.link_on, *_columns(declaration.add_aliases))
+    if not isinstance(add_codes, dict):
+        renamed += _code_columns(add_codes)
     return (
-        *declaration.link_on,
-        *_columns(declaration.add_aliases),
-        *(declaration.add_codes or ()),
+        *(renames.get(role, role) for role in renamed),
+        *(renames[role] for role in ("name", "id") if role in renames),
+        *(_code_columns(add_codes) if isinstance(add_codes, dict) else ()),
         *_columns(declaration.add_attrs if declaration.add_attrs != "rest" else None),
     )
 
@@ -315,7 +327,6 @@ def open_with_inputs(
             for layer in spec.overlays:
                 prep = prepare_augment_pack(
                     data=tables[layer.input],
-                    columns=None,
                     loaded_modules={domain: list(stores.bases)},
                     loaded_overlays=list(overlays.values()),
                     store_for_domain=lambda _: stores.merged(normalizer),
