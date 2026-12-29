@@ -5,11 +5,11 @@ each available adapter through
 :func:`~benchmarks.parse.runner.run_parse_eval_adapter`.  Results are written
 to ``benchmarks/results/parse_baselines.json``.
 
-spaCy/model absent → logs a skip message and continues; the gazetteer adapter
-always runs.  Never crashes the harness.
+If spaCy or its model is absent, the spaCy adapter is skipped with a log
+message.
 
 Configuration: edit ``BaselineRunConfig`` in the ``__main__`` block below.
-No argparse — follows the same convention as ``check_parse_eval_gate.py``.
+There is no argparse.
 Run: uv run python -m scripts.benchmark.run_parse_baselines
 """
 
@@ -82,7 +82,7 @@ def run_baselines(*, config: BaselineRunConfig = _DEFAULT_CONFIG) -> int:
         config: Run parameters; defaults to the canonical configuration above.
 
     Returns:
-        Exit code (0 on success; 0 even when spaCy is absent — skip is not a failure).
+        0, also when spaCy is absent.
     """
     logging.basicConfig(
         level=logging.INFO,
@@ -107,7 +107,6 @@ def run_baselines(*, config: BaselineRunConfig = _DEFAULT_CONFIG) -> int:
 
     results: dict[str, object] = {}
 
-    # --- Gazetteer adapter -----------------------------------------------
     if config.run_gazetteer:
         from benchmarks.parse.baselines.gazetteer import GazetteerAdapter
 
@@ -127,7 +126,6 @@ def run_baselines(*, config: BaselineRunConfig = _DEFAULT_CONFIG) -> int:
             logger.warning("GazetteerAdapter failed: %s", exc)
             results["gazetteer"] = {"error": str(exc)}
 
-    # --- spaCy NER adapter -----------------------------------------------
     if config.run_spacy:
         from benchmarks.parse.baselines.spacy_ner import SpacyNerAdapter
 
@@ -159,7 +157,6 @@ def run_baselines(*, config: BaselineRunConfig = _DEFAULT_CONFIG) -> int:
             logger.warning("SpacyNerAdapter failed unexpectedly: %s", exc)
             results["spacy_ner"] = {"error": str(exc)}
 
-    # --- Write output -----------------------------------------------------
     config.output.parent.mkdir(parents=True, exist_ok=True)
     config.output.write_text(
         json.dumps(results, indent=2, ensure_ascii=True) + "\n",

@@ -1,4 +1,4 @@
-"""Google Data Commons /resolve adapter - online, cached.
+"""Google Data Commons /resolve adapter, online and cached.
 
 Checks the pinned public snapshot and then the graph-specific local cache
 before requesting uncached names from the graph. The public instance
@@ -6,9 +6,8 @@ uses DATACOMMONS_API_KEY when supplied.
 
 The official ``datacommons-client`` library calls ``requests.post``
 without a timeout, which occasionally hangs for 150+ seconds per call
-against the live instance. We install a socket-level default
-timeout in ``warmup()`` so those hangs surface as errors instead of
-stalling the benchmark. Individual calls are still ~500ms when the
+against the live instance. ``warmup()`` sets a socket-level default
+timeout so those hangs surface as errors. Calls take ~500ms when the
 endpoint is warm.
 
 Supports: entity_type={"country", "admin1", "admin2", "city"},
@@ -86,9 +85,7 @@ class DataCommonsAdapter:
 
     def warmup(self) -> None:
         self._cache.cache_dir.mkdir(parents=True, exist_ok=True)
-        # Upstream client's requests.post has no timeout and occasionally
-        # hangs indefinitely; cap at the socket layer so it surfaces as an
-        # error instead of wedging the benchmark.
+        # The client sets no timeout (see the module docstring).
         socket.setdefaulttimeout(self._timeout)
         if self._client is None:
             kwargs = {"dc_instance": self._dc_instance}

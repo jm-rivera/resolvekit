@@ -1,4 +1,4 @@
-"""`python -m benchmarks` — run the canonical config and write artifacts.
+"""`python -m benchmarks` runs the canonical config and writes artifacts.
 
 For one-off runs, call `run_benchmark(...)` directly from the REPL or a
 scratch script; `RunConfig` is the canonical CI configuration.

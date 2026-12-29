@@ -1,8 +1,7 @@
 """Per-(tool, dataset) metric computation.
 
-All metrics operate on a list of Observation objects. They return typed
-dataclasses from ``benchmarks.core.metricresults``; ``dataclasses.asdict``
-on those results reproduces the dict structure byte-for-byte.
+All metrics operate on a list of Observation objects and return typed
+dataclasses from ``benchmarks.core.metricresults``.
 """
 
 from __future__ import annotations
@@ -205,7 +204,6 @@ def calibration_metrics(*, observations: list[Observation]) -> CalibrationResult
     n = len(with_conf)
 
     bin_edges = [(i / 10.0, (i + 1) / 10.0) for i in range(10)]
-    # Mutable bin accumulators; converted to ReliabilityBin at the end.
     lower_vals = [lower for lower, _ in bin_edges]
     upper_vals = [upper for _, upper in bin_edges]
     conf_sums = [0.0] * 10
@@ -416,7 +414,6 @@ def _installed_dist_size_mb(dist: importlib.metadata.Distribution) -> float | No
     return total / (1024 * 1024)
 
 
-# Back-compat alias used by engine.py fallback path (no-cold-start mode).
 install_size_mb = wheel_size_mb
 
 

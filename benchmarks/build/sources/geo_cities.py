@@ -1,4 +1,4 @@
-"""geo_cities builder — city rows sampled from the shipped store."""
+"""geo_cities builder: city rows sampled from the shipped store."""
 
 from __future__ import annotations
 
@@ -19,10 +19,8 @@ logger = logging.getLogger(__name__)
 
 
 _CITY_TYPES: tuple[str, ...] = ("geo.city",)
-# Per-entity-type sample size for the cities builder. This is builder-internal
-# and is not lifted to DatasetSpec.source_limits; it controls how many city
-# entity IDs are sampled from the shared SQLite store before synthetic rows are
-# generated. Tune here if you want more or fewer cities in geo_cities.
+# City IDs sampled before synthetic rows are generated. This limit is not
+# recorded in DatasetSpec.source_limits.
 _PER_TYPE_SAMPLE: dict[str, int] = {"geo.city": 1200}
 
 

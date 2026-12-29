@@ -133,7 +133,6 @@ def span_metrics(
         if not matched:
             fn += 1
 
-    # NIL gold: correct when no prediction overlaps the NIL region; FP otherwise.
     nil_correct = 0
     nil_false_positives: list[int] = []
     for ng in nil_gold:
@@ -144,19 +143,15 @@ def span_metrics(
             and _spans_overlap(p.start, p.end, ng.start, ng.end)
         ]
         if overlapping:
-            # Consume the overlapping predictions as FPs.
             nil_false_positives.extend(overlapping)
             used_pred_indices.update(overlapping)
         else:
             nil_correct += 1
 
-    # Any unmatched prediction (not used by a gold span, not consumed by a NIL check)
-    # is an FP from spurious linking.
     fp = len(nil_false_positives) + sum(
         1 for pi in range(len(predictions)) if pi not in used_pred_indices
     )
 
-    # Precision / recall / F1.
     precision = tp / (tp + fp) if (tp + fp) > 0 else 0.0
     recall = tp / (tp + fn) if (tp + fn) > 0 else 0.0
     f1 = (
@@ -189,7 +184,7 @@ def aggregate_results(results: list[ParseEvalResult]) -> ParseEvalResult:
 
     Recomputes precision, recall, F1, boundary_exact_rate, and nil_correct_rate
     from the raw TP/FP/FN/boundary_exact/nil counts rather than averaging per-row
-    ratios (macro vs. micro — micro is what the gate uses).
+    ratios. The gate uses these micro-averages.
 
     Args:
         results: Per-document results from :func:`span_metrics`.
@@ -217,8 +212,7 @@ def aggregate_results(results: list[ParseEvalResult]) -> ParseEvalResult:
     fn = sum(r.false_negatives for r in results)
     row_count = sum(r.row_count for r in results)
 
-    # Recompute boundary_exact from the weighted rate stored per row.
-    # Each row's boundary_exact_rate * tp gives the exact count.
+    # Each row's boundary_exact_rate * tp recovers its exact count.
     total_boundary_exact = sum(
         round(r.boundary_exact_rate * r.true_positives) for r in results
     )
@@ -232,9 +226,7 @@ def aggregate_results(results: list[ParseEvalResult]) -> ParseEvalResult:
     )
     boundary_exact_rate = total_boundary_exact / tp if tp > 0 else 0.0
 
-    # Micro-average NIL correctness: sum raw counts, then divide once.
-    # This matches GERBIL convention and avoids macro-averaging artefacts
-    # when rows have different NIL span counts.
+    # Micro-average NIL correctness, following the GERBIL convention.
     nil_correct_total = sum(r.nil_correct for r in results)
     nil_total_total = sum(r.nil_total for r in results)
     nil_correct_rate = nil_correct_total / nil_total_total if nil_total_total else 1.0

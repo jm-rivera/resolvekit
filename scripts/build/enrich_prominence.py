@@ -9,8 +9,8 @@ Signal strategy is per entity-type bucket (see ``EnrichProminenceSettings``):
 
 - **City/admin tiers** (geo.city, geo.admin1-5): DC population (``Count_Person``)
   is the primary signal; Wikidata sitelinks are used only as a fallback for
-  population-less entities.  This avoids a full WDQS sweep over 100k+ city QIDs,
-  which is the main build failure path (transient WDQS rate-limiting).
+  population-less entities.  This avoids a WDQS sweep over 100k+ city QIDs, which
+  rate limiting often breaks.
 
 Each bucket is normalized to [0, 1] independently, so mixed signals across
 tiers do not interfere.  Results are written to ``attrs_json["prominence"]``
@@ -83,16 +83,12 @@ class EnrichProminenceSettings:
     wikidata_user_agent: str = wd_sitelinks.USER_AGENT
     wikidata_batch_size: int = 1000
     wikidata_request_delay: float = 0.5
-    # Resumable cache: per-bucket prominences are persisted here as each
-    # bucket finishes so reruns after a WDQS hiccup don't re-fetch what
-    # already succeeded. Delete this file to force a full refetch.
+    # Each finished bucket is saved here, so a rerun does not fetch it again.
+    # Delete the file to force a full refetch.
     prominence_cache_path: Path = _SHARED_GEO_ROOT / "prominence_cache.json"
-    # Entity-type buckets for which DC population is the PRIMARY signal and
-    # Wikidata sitelinks are used only as a fallback for population-less entities.
-    # City and sub-country admin tiers use population-primary because: (a) DC has
-    # near-complete Count_Person coverage for these tiers and (b) avoiding a full
-    # WDQS sitelink sweep over 100k+ cities eliminates the main build failure
-    # path (transient WDQS rate-limiting on large batches).
+    # Buckets where DC population is the primary signal and sitelinks the
+    # fallback. DC has near-complete Count_Person coverage for these tiers, and a
+    # sitelink sweep over them hits WDQS rate limits.
     population_primary_buckets: frozenset[str] = frozenset(
         {"geo.city", "geo.admin1", "geo.admin2", "geo.admin3", "geo.admin4", "geo.admin5"}
     )
@@ -112,28 +108,22 @@ def _fetch_bucket(
 ) -> dict[str, float]:
     """Fetch sitelinks + population for one entity-type bucket and compute prominences.
 
-    When ``population_primary=False`` (default): sitelinks are fetched first;
-    population is the fallback for entities with no sitelinks.
-
-    When ``population_primary=True``: DC population is fetched first; Wikidata
-    sitelinks are only fetched for entities that have no population data.  This
-    avoids a full WDQS sweep for large city/admin2 buckets (100k+ QIDs) where
-    WDQS rate-limiting is the primary build failure path.
+    Sitelinks are fetched first and population is the fallback. With
+    ``population_primary``, the order is reversed, and sitelinks are fetched only
+    for entities without population.
 
     Raises ``BuildExecutionError`` if >``failure_threshold`` of entities produce
     neither signal (network error / malformed payload on both fetches). Entities
     that legitimately have no sitelinks and no population data are missing, not
-    failed — they produce no prominence key but do not count against the budget.
+    failed. They produce no prominence key and do not count against the budget.
     """
     total = len(entity_ids)
 
     sitelinks_by_entity: dict[str, int] = {}
     populations: dict[str, float] = {}
-    # Used for the qid_rate metric regardless of which branch runs.
     bucket_qids: set[str] = {entity_to_qid[eid] for eid in entity_ids if eid in entity_to_qid}
 
     if population_primary:
-        # Population-primary: fetch DC population for all entities first.
         try:
             populations = fetch_population(dc=dc, entity_ids=entity_ids)
         except Exception as exc:
@@ -143,7 +133,6 @@ def _fetch_bucket(
                 exc,
             )
 
-        # Sitelinks only for entities that produced no population.
         missing_population = [eid for eid in entity_ids if eid not in populations]
         if missing_population:
             missing_qids = {entity_to_qid[eid] for eid in missing_population if eid in entity_to_qid}
@@ -167,7 +156,6 @@ def _fetch_bucket(
                         if qid is not None and qid in sitelinks_by_qid:
                             sitelinks_by_entity[eid] = sitelinks_by_qid[qid]
     else:
-        # Sitelinks-primary: fetch WDQS sitelinks first.
         if bucket_qids:
             try:
                 sitelinks_by_qid = wd_sitelinks.fetch_sitelinks_by_qid(
@@ -207,13 +195,10 @@ def _fetch_bucket(
     missing_pct = len(missing_any) / total if total > 0 else 0.0
     qid_rate = len(bucket_qids) / total if total > 0 else 0.0
 
-    # The threshold guards against partial network failure (rate limits,
-    # WDQS 502s, etc.). It only makes sense for buckets where (a) we expected
-    # broad coverage to begin with — most entities must have a Wikidata QID
-    # (sitelinks-eligible) — and (b) the bucket is large enough that the
-    # missing-rate is statistically meaningful. A handful of entities will
-    # naturally include a couple with no signal (e.g. ``geo.continent`` has
-    # Antarctica with no Count_Person).
+    # The threshold guards against partial network failure (rate limits, WDQS
+    # 502s). It applies only to large buckets where most entities have a Wikidata
+    # QID. A small bucket can fail it through a real gap, as Antarctica has no
+    # Count_Person.
     min_qid_rate_for_threshold = 0.5
     min_bucket_size_for_threshold = 100
     if (
@@ -289,25 +274,19 @@ def _load_region_members(
     catalogue. The countries of other regions are the ones below them by
     ``contained_in``.
 
-    For subregions whose direct members are other subregions rather than
-    countries (e.g. ``m49/202`` Sub-Saharan Africa → leaf subregions →
-    countries), the function resolves one additional level of containment so
-    that country-level signal propagates up correctly.  Only ``geo.country``
-    entities contribute to the signal — intermediate region nodes are ignored.
+    Nested regions are followed down, as for ``m49/202`` Sub-Saharan Africa, whose
+    members are subregions. Only ``geo.country`` entities are returned.
 
     The result maps every region in ``region_types`` to its (possibly empty)
     list of country entity-ids.
     """
-    # All contained_in edges: child → parent.
     containment = conn.execute(
         "SELECT entity_id, target_id FROM relations WHERE relation_type = 'contained_in'"
     ).fetchall()
-    # Entity types for all entities.
     entity_type_map: dict[str, str] = dict(
         conn.execute("SELECT entity_id, entity_type FROM entities").fetchall()
     )
 
-    # Build an inverted index: parent_id → list of direct child entity-ids.
     children_of: dict[str, list[str]] = {}
     for child_id, parent_id in containment:
         children_of.setdefault(str(parent_id), []).append(str(child_id))
@@ -323,11 +302,9 @@ def _load_region_members(
             )
 
     def _collect_countries(region_id: str, depth: int = 0) -> list[str]:
-        """Recursively collect geo.country descendants, up to depth 4."""
+        """Collect geo.country descendants."""
         if depth > 4:
-            # Guard against unexpected deep nesting; should never occur in the
-            # current dataset but prevents an infinite loop if the graph were
-            # ever malformed.
+            # Stops a cycle in a malformed graph from recursing without end.
             return []
         result: list[str] = []
         for child_id in children_of.get(region_id, []):
@@ -335,8 +312,6 @@ def _load_region_members(
             if child_type == "geo.country":
                 result.append(child_id)
             elif child_type in REGION_TIER_TYPES:
-                # Recurse into nested region nodes (e.g. Sub-Saharan Africa →
-                # its leaf subregions → countries).
                 result.extend(_collect_countries(child_id, depth + 1))
         return result
 
@@ -438,23 +413,12 @@ def run(*, settings: EnrichProminenceSettings) -> None:
                 entity_type = future_to_type[future]
                 _checkpoint(entity_type, future.result())
 
-    # -----------------------------------------------------------------------
-    # Containment-derived prominence for region tiers
-    #
-    # Region-tier entities' prominence is derived from the sum of their
-    # transitive geo.country members' prominence values, normalized per
-    # entity-type bucket. Subregions and continental unions have no Wikidata
-    # QIDs, so sitelink/population signals do not reach them; membership
-    # aggregation is the sole data source for region prominence.
-    #
-    # Results are not cached separately — they are deterministic given the
-    # country prominence values already in prominences_by_bucket, so they are
-    # recomputed on every run.  This keeps the cache schema simple and avoids
-    # stale containment data surviving a rebuild.
-    # -----------------------------------------------------------------------
+    # A region's prominence is the sum over its geo.country members, normalized per
+    # bucket. Subregions and continental unions have no Wikidata QIDs, so this is
+    # their only signal. It is not cached, so a rebuild cannot keep stale
+    # membership.
     country_prominence = prominences_by_bucket.get("geo.country", {})
     if country_prominence:
-        # Build region_types: entity_id → entity_type for all region-tier entities.
         region_types_map: dict[str, str] = {
             str(eid): str(etype)
             for eid, etype in rows
@@ -469,8 +433,6 @@ def run(*, settings: EnrichProminenceSettings) -> None:
             region_types=region_types_map,
         )
 
-        # Overwrite the (empty) per-bucket entries with containment-derived values
-        # so that the apply loop below treats them uniformly.
         for region_id, prominence in containment_prominences.items():
             entity_type = region_types_map[region_id]
             prominences_by_bucket.setdefault(entity_type, {})[region_id] = prominence

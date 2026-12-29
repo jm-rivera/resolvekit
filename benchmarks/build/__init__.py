@@ -42,9 +42,9 @@ _MONO_CLDR_LIMIT = 260
 # Geonames: broad alias coverage; large enough to surface uncommon name variants.
 _MONO_GEONAMES_LIMIT = 4000
 # Wikidata: supplemental names beyond Geonames. After the country/-namespace filter,
-# the useful cache yields ~1300 rows; the 2000 cap gives headroom for future refetches.
+# the useful cache yields ~1300 rows. The 2000 cap leaves room for refetches.
 _MONO_WIKIDATA_LIMIT = 2000
-# Synthetic: typo/variant generation to stress normalisation; dominates row count.
+# Synthetic: typo/variant generation to stress normalization. Dominates row count.
 _MONO_SYNTHETIC_LIMIT = 3000
 
 # Multilingual CLDR: 240 per language x 3 languages covers the full ISO set per lang.
@@ -87,9 +87,8 @@ def build_all(*, data_dir: Path = DATA_DIR, seed: int = 42) -> None:
     store = _default_store()
     records: dict[str, BuildRecord] = {}
     for name in DATASET_NAMES:
-        # Curated eval sets (build_fn is None) are maintained as committed CSVs
-        # and regenerated via convert_eval_csv, not from upstream sources — they
-        # have no build provenance, so skip them rather than record a failure.
+        # Curated eval sets (build_fn is None) come from committed CSVs through
+        # convert_eval_csv. They have no build provenance, so skip them.
         if DATASET_SPECS[name].build_fn is None:
             continue
         logger.info("building %s", name)
@@ -111,10 +110,8 @@ def build_all(*, data_dir: Path = DATA_DIR, seed: int = 42) -> None:
 
 
 def _default_store() -> EntityStore:
-    # Sample benchmark entities from the *shipped* resolver, not the gitignored
-    # DC staging cache. Scoring runs against Resolver.auto(); sampling from the
-    # same store keeps the two consistent, so a sampled entity always resolves —
-    # entities that don't survive packaging can never become dead golds.
+    # Sample from the shipped resolver's store, which scoring also uses. An
+    # entity dropped in packaging then cannot become a gold ID that never resolves.
     from resolvekit import Resolver
 
     resolver = Resolver.auto()
@@ -314,10 +311,9 @@ def _drop_synthetic_cross_source_collisions(rows: list[Query]) -> list[Query]:
 
     A prefix-truncation of "Equatorial Guinea" yields "Guinea", but "Guinea" is
     itself a name for GIN. The gold demands the longer entity (GNQ), so the query
-    is unanswerable: the text is a valid name for a different country in the
-    dataset. The authority is all non-synthetic rows (canonicals AND aliases) —
-    this catches alias-level collisions like "Republic of China" (a wikidata alias
-    for TWN) when synthetic generation also produces it for CHN.
+    is unanswerable. All non-synthetic rows count, aliases included. That catches
+    "Republic of China" (a wikidata alias for TWN) when synthetic generation also
+    produces it for CHN.
     Within-synthetic stem collisions are handled separately in ``synthetic.build``.
     """
     canonical: dict[tuple[str, str], set[tuple[str, ...]]] = defaultdict(set)
@@ -473,8 +469,6 @@ def _build_geo_cities(
         seed=seed,
     )
 
-
-# Single source of truth for all known datasets.
 
 DATASET_SPECS.update(
     {

@@ -5,7 +5,7 @@ authoritative, wheel-shipped index that ``resolvekit.core.module_registry``
 loads and that ``scripts.release.verify_bundled_data`` checks SQLite checksums
 against. A rebuild changes every pack's SQLite content, so the manifest's
 ``checksums.sqlite`` and ``size_mb`` go stale. This script rebuilds the manifest
-deterministically so those never have to be hand-edited.
+deterministically, so do not edit it by hand.
 
 Source of truth per field:
 - ``distribution``, ``domain``, ``entity_types`` come from the **module catalog**
@@ -18,7 +18,7 @@ Source of truth per field:
   ``metadata.remote_artifacts`` (one entry per downloadable file: sqlite plus
   every key in ``artifacts``). ``release_data`` stamps it with the current
   release's URLs and asset hashes. The manifest displays only the sqlite URL
-  plus the total download size — readers needing full per-artifact info load
+  plus the total download size. Readers needing full per-artifact info load
   the pack's metadata.json. If a remote pack's SQLite is materialized (rebuilt)
   and its hash no longer matches the released checksum, the script warns that
   the ``.gz`` asset is stale (re-run release_data).
@@ -124,7 +124,7 @@ def build_manifest() -> tuple[dict[str, Any], list[str]]:
 
     Returns ``(manifest, stale_remote_module_ids)`` where the second element
     lists remote modules whose materialized (rebuilt) SQLite no longer matches
-    the released checksum — i.e. the ``.gz`` asset is stale and release_data
+    the released checksum, so the ``.gz`` asset is stale and release_data
     must be re-run before the manifest is trustworthy.
     """
     modules: list[dict[str, Any]] = []
@@ -201,7 +201,7 @@ def _emit_diff(old_text: str, new_text: str) -> None:
 
 
 def run(*, settings: SyncManifestSettings) -> None:
-    """Regenerate the manifest; behaviour depends on dry_run / check flags."""
+    """Regenerate the manifest, or only compare it under ``dry_run`` or ``check``."""
     manifest, stale_remote = build_manifest()
     new_text = _render(manifest)
     old_text = (

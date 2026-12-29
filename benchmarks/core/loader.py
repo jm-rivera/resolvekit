@@ -1,11 +1,11 @@
 """Benchmark dataset loader.
 
 Reads committed Parquet files and returns `list[Query]`. The Parquet column
-is still named `query`; the dataclass field is `text` (kills `query.query` stutter).
+is named `query` and the dataclass field is `text`.
 `expected_ids` semantics:
-  - Empty tuple      → the tool SHOULD abstain (no_match).
-  - Single element   → unambiguous match.
-  - Multiple elements → ambiguous; any intersection with match_ids counts.
+  - Empty tuple: the tool SHOULD abstain (no_match).
+  - Single element: unambiguous match.
+  - Multiple elements: ambiguous, and any overlap with match_ids counts.
 """
 
 from __future__ import annotations
@@ -53,8 +53,7 @@ def load_dataset(
     missing = expected_columns - set(frame.columns)
     if missing:
         raise ValueError(f"Parquet file {path} missing columns: {sorted(missing)}")
-    # extra columns (e.g. expected_spans on eval_parse) are silently ignored here;
-    # the dedicated benchmarks/parse/loader reads them.
+    # Extra columns are ignored. benchmarks/parse/loader reads expected_spans.
 
     return [
         Query(

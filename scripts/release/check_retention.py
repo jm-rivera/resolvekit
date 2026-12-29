@@ -42,8 +42,8 @@ def _packs(root: Path, cache: Path | None, *, build: bool = False) -> dict[str, 
             raise ValueError(f"Duplicate module {module} in {root}")
         folder = module_pack_dir(module_id=module, datapacks_root=root)
         if not (folder / "metadata.json").is_file():
-            # Match sync_manifest: the catalog also includes unbuilt recipes.
-            # A missing previously shipped pack still surfaces as removed IDs.
+            # The catalog also includes unbuilt recipes, as in sync_manifest.
+            # A shipped pack that is missing here shows up as removed IDs.
             if build:
                 continue
             raise ValueError(f"Missing module {module} in {root}")

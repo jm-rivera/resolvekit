@@ -7,7 +7,7 @@ JSON-encoded ``expected_spans`` column into typed Python dataclasses.
 Public surface:
 
     GoldSpan(start, end, expected_id, entity_type)
-        Immutable, slotted.  ``expected_id`` is None for NIL canary spans.
+        ``expected_id`` is None for NIL canary spans.
 
     ParseEvalRow(row_id, text, language, gold_spans, category)
         One document from the gold set.

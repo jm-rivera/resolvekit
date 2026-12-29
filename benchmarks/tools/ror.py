@@ -1,4 +1,4 @@
-"""ROR /affiliation adapter - online, cached.
+"""ROR /affiliation adapter, online and cached.
 
 Reads cached responses from ``benchmarks/cache/ror/`` when available;
 otherwise calls the live ROR v2 affiliation endpoint.
