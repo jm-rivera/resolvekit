@@ -22,18 +22,11 @@ class OrgSymSpellSource(SymSpellSource):
     Falls back gracefully if dictionary unavailable or symspellpy not installed.
     """
 
-    def __init__(
-        self,
-        dictionary_path: str | None = None,
-        max_edit_distance: int = 2,
-        prefix_length: int = 7,
-    ):
+    def __init__(self, dictionary_path: str | None = None) -> None:
         super().__init__(
             name="org_symspell",
             domain="org",
             dictionary_path=dictionary_path,
-            max_edit_distance=max_edit_distance,
-            prefix_length=prefix_length,
             matched_field="symspell_correction",
             min_query_length=_MIN_QUERY_LENGTH,
         )

@@ -160,6 +160,7 @@ class GeoExactCodeSource(CandidateSource):
                 self.name,
                 (),
                 query=norm_text,
+                reason="short_input",
             )
             return evidence
 
@@ -186,8 +187,7 @@ class GeoExactCodeSource(CandidateSource):
                 hits,
                 source_name=self.name,
                 matched_value=raw_text,
-                budget=ctx.budget,
-                context=ctx,
+                ctx=ctx,
             )
 
         emit_candidate_evidence(
