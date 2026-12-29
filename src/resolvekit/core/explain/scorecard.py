@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import StrEnum
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, override
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -12,6 +12,7 @@ from resolvekit.core.explain.events import EventType
 from resolvekit.core.explain.feature_text import describe_features
 from resolvekit.core.model import (
     Candidate,
+    CandidateEvidenceSummary,
     CandidateSummary,
     MatchTier,
     Query,
@@ -25,36 +26,40 @@ if TYPE_CHECKING:
     from resolvekit.core.explain.events import TraceEvent
 
 
-class Verbosity(StrEnum):
-    """Verbosity levels for scorecard output."""
+# The longest lists that a scorecard holds.
+_MAX_ALTERNATIVES = 5
+_MAX_FEATURES = 8
 
-    MINIMAL = "minimal"  # Status + entity_id + confidence
-    STANDARD = "standard"  # + sources, features, alternatives
-    FULL = "full"  # + trace events, timing
+# Fields of evidence that equals a stored name. The answer of a custom matcher has
+# another field, because its text need not be a name of the entity.
+_NAME_FIELDS = frozenset({"name.canonical", "name.legal", "name.short", "name.alias"})
+
+
+class Verbosity(StrEnum):
+    """How much a scorecard holds. Its values are not case-sensitive.
+
+    Attributes:
+        MINIMAL: The decision: the query, status, entity, confidence, match tier,
+            reasons, hints, deciding source, pack, matcher answers and applied
+            rules.
+        STANDARD: Also the sources, constraints, features and evidence text of
+            each candidate, and the alternatives.
+        FULL: Also the trace events and timing.
+    """
+
+    MINIMAL = "minimal"
+    STANDARD = "standard"
+    FULL = "full"
 
     @classmethod
-    def coerce(cls, value: Verbosity | str) -> Verbosity:
-        """Coerce a string or Verbosity to a Verbosity member.
-
-        Args:
-            value: A :class:`Verbosity` instance or a case-insensitive string
-                (``"minimal"``, ``"standard"``, ``"full"``).
-
-        Returns:
-            The corresponding :class:`Verbosity` member.
-
-        Raises:
-            ValueError: If the string does not match any member.
-        """
-        if isinstance(value, cls):
-            return value
-        try:
-            return cls(value.lower())
-        except ValueError:
-            valid = ", ".join(f'"{v}"' for v in cls)
-            raise ValueError(
-                f"Invalid verbosity {value!r}; expected one of {valid}"
-            ) from None
+    @override
+    def _missing_(cls, value: object) -> Verbosity:
+        if isinstance(value, str):
+            for member in cls:
+                if member.value == value.lower():
+                    return member
+        valid = ", ".join(f'"{member}"' for member in cls)
+        raise ValueError(f"Invalid verbosity {value!r}; expected one of {valid}")
 
 
 class SourceContribution(BaseModel):
@@ -97,6 +102,8 @@ class ConstraintSummary(BaseModel):
 
 class CandidateScorecard(BaseModel):
     """Per-candidate breakdown in the scorecard.
+
+    At MINIMAL verbosity, it holds only the entity, confidence and rank.
 
     Attributes:
         entity_id: Entity identifier
@@ -158,7 +165,8 @@ class Scorecard(BaseModel):
         reasons: Reason codes explaining the result
         primary_source: Source of the evidence that decided the match
         winner: Detailed scorecard for winning candidate
-        alternatives: Scorecards for alternative candidates
+        alternatives: Scorecards for alternative candidates (not at MINIMAL
+            verbosity)
         trace_events: Raw trace events (FULL verbosity only)
         timing: Pipeline timing breakdown (FULL verbosity only)
         pack_id: Domain pack that handled the query
@@ -207,37 +215,23 @@ class Scorecard(BaseModel):
     def _repr_html_(self) -> str:
         """Rich HTML rendering for Jupyter notebooks.
 
-        All user-supplied strings (``query_text``, ``normalized_text``,
-        ``entity_id``, ``primary_source``, ``applied_rules``) are HTML-escaped before
-        interpolation.  Wrapped in a per-instance ``rk-scorecard-N``
-        container with scoped CSS, matching the other ``_repr_html_``
-        renderers.
+        All values are HTML-escaped before interpolation.  Wrapped in a
+        per-instance ``rk-scorecard-N`` container with scoped CSS, matching the
+        other ``_repr_html_`` renderers.
         """
-        from resolvekit.core.explain.result_html import (
-            status_badge_html as _status_badge_html,
-        )
+        from resolvekit.core.explain.renderers import header_fields
+        from resolvekit.core.explain.result_html import status_badge_html
         from resolvekit.core.model._repr import escape, scoped_table
 
-        badge = _status_badge_html(self.status)
-        rows = [
-            f"<tr><th>Query</th><td>{escape(self.query_text)}</td></tr>",
-            f"<tr><th>Normalized</th><td>{escape(self.normalized_text)}</td></tr>",
-            f"<tr><th>Status</th><td>{badge}</td></tr>",
-        ]
-        if self.entity_id:
-            rows.append(
-                f"<tr><th>Entity</th><td><code>{escape(self.entity_id)}</code></td></tr>"
-            )
-        if self.confidence is not None:
-            rows.append(f"<tr><th>Confidence</th><td>{self.confidence:.3f}</td></tr>")
-        if self.primary_source:
-            rows.append(
-                f"<tr><th>Source</th><td>{escape(self.primary_source)}</td></tr>"
-            )
-        rows += [
-            f"<tr><th>Rule Applied</th><td>{escape(rule)}</td></tr>"
-            for rule in self.applied_rules
-        ]
+        rows: list[str] = []
+        for header in header_fields(self):
+            if header.kind == "status":
+                value = status_badge_html(self.status)
+            elif header.kind == "code":
+                value = ", ".join(f"<code>{escape(v)}</code>" for v in header.values)
+            else:
+                value = escape(", ".join(header.values))
+            rows.append(f"<tr><th>{header.label}</th><td>{value}</td></tr>")
         rows_html = "\n".join(rows)
         return scoped_table(
             prefix="rk-scorecard", rows_html=rows_html, css_class="rk-scorecard"
@@ -263,20 +257,14 @@ class ScorecardBuilder:
     def __init__(
         self,
         verbosity: Verbosity | str = Verbosity.STANDARD,
-        max_alternatives: int = 5,
-        max_features: int = 8,
     ) -> None:
         """Initialize the builder.
 
         Args:
             verbosity: A :class:`Verbosity` member or a case-insensitive
                 string (``"minimal"``, ``"standard"``, ``"full"``).
-            max_alternatives: Maximum alternative candidates to include
-            max_features: Maximum features to include per candidate
         """
-        self._verbosity = Verbosity.coerce(verbosity)
-        self._max_alternatives = max_alternatives
-        self._max_features = max_features
+        self._verbosity = Verbosity(verbosity)
 
     def build(
         self,
@@ -323,7 +311,7 @@ class ScorecardBuilder:
                 result, result.entity_id, winner_candidate, winner_summary
             )
             primary_source = source or self._derive_primary_source(
-                winner_candidate, winner
+                winner_candidate, winner_summary
             )
 
         if self._verbosity in (Verbosity.STANDARD, Verbosity.FULL):
@@ -383,6 +371,10 @@ class ScorecardBuilder:
         summary: CandidateSummary | None,
     ) -> CandidateScorecard:
         """Build scorecard for the winning candidate."""
+        if self._verbosity == Verbosity.MINIMAL:
+            return CandidateScorecard(
+                entity_id=entity_id, confidence=result.confidence, rank=1
+            )
         sources, constraints, key_features, evidence_text = (
             self._extract_candidate_details(full_candidate, summary)
         )
@@ -413,7 +405,7 @@ class ScorecardBuilder:
                 winner_summary.pack_id,
             ):
                 continue
-            if len(alternatives) >= self._max_alternatives:
+            if len(alternatives) >= _MAX_ALTERNATIVES:
                 break
 
             full_candidate = self._find_candidate(
@@ -440,7 +432,7 @@ class ScorecardBuilder:
     def _derive_primary_source(
         self,
         full_candidate: Candidate | None,
-        winner: CandidateScorecard | None,
+        summary: CandidateSummary | None,
     ) -> str | None:
         """Return the source of the evidence that decided the match."""
         # Imported here because core.engine imports this package.
@@ -448,8 +440,8 @@ class ScorecardBuilder:
 
         if full_candidate and (evidence := deciding_evidence(full_candidate)):
             return evidence.source_name
-        if winner and winner.sources:
-            return winner.sources[0].name
+        if summary and summary.top_evidence:
+            return summary.top_evidence[0].source_name
         return None
 
     def _find_candidate(
@@ -545,13 +537,21 @@ class ScorecardBuilder:
                 full_candidate.features.to_dict() if full_candidate.features else {}
             )
             key_features = self._extract_key_features(features_dict)
-            evidence_text = describe_features(features_dict)
             # Imported here because core.engine imports this package.
             from resolvekit.core.engine.tier_utils import (
                 SPELLING_EDITS_SIGNAL,
                 is_spelling_correction,
             )
 
+            evidence_text = describe_features(
+                features_dict,
+                exact_names=[
+                    ev
+                    for ev in full_candidate.sources
+                    if ev.matched_field in _NAME_FIELDS
+                    and not ev.signals.get(SPELLING_EDITS_SIGNAL)
+                ],
+            )
             correction = None
             if is_spelling_correction(full_candidate):
                 correction = next(
@@ -564,11 +564,6 @@ class ScorecardBuilder:
                     None,
                 )
             if correction is not None:
-                evidence_text = [
-                    detail
-                    for detail in evidence_text
-                    if detail != "matched canonical name exactly"
-                ]
                 evidence_text.insert(0, f'Spelling corrected to "{correction}"')
             return sources, constraints, key_features, evidence_text
 
@@ -583,7 +578,14 @@ class ScorecardBuilder:
             ]
             features_dict = dict(summary.key_features)
             key_features = self._extract_key_features(features_dict)
-            evidence_text = describe_features(features_dict)
+            exact_names: list[CandidateEvidenceSummary] = []
+            if not summary.is_spelling_correction:
+                exact_names = [
+                    ev
+                    for ev in summary.top_evidence
+                    if ev.matched_field in _NAME_FIELDS
+                ]
+            evidence_text = describe_features(features_dict, exact_names=exact_names)
             return sources, [], key_features, evidence_text
 
         return [], [], {}, []
@@ -613,7 +615,7 @@ class ScorecardBuilder:
         ]
         scored.sort(key=lambda x: x[2], reverse=True)
 
-        return {key: value for key, value, _ in scored[: self._max_features]}
+        return {key: value for key, value, _ in scored[:_MAX_FEATURES]}
 
     def _extract_timing(
         self, trace_events: list[TraceEvent] | None

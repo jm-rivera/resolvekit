@@ -4,7 +4,17 @@ from resolvekit.core.explain import Scorecard
 from resolvekit.core.explain.feature_text import describe_features
 from resolvekit.core.explain.renderers import MarkdownRenderer, TextRenderer
 from resolvekit.core.explain.scorecard import CandidateScorecard, SourceContribution
-from resolvekit.core.model import ResolutionStatus
+from resolvekit.core.model import CandidateEvidence, MatchTier, ResolutionStatus
+
+
+def _name_evidence(field: str, value: str | None = "italy") -> CandidateEvidence:
+    return CandidateEvidence(
+        entity_id="country/ITA",
+        source_name="geo_exact_name",
+        matched_field=field,
+        matched_value=value,
+        match_tier=MatchTier.EXACT_NAME,
+    )
 
 
 class TestDescribeFeatures:
@@ -13,8 +23,22 @@ class TestDescribeFeatures:
         assert "matched code exactly" in result
 
     def test_describe_features_exact_name(self):
-        result = describe_features({"exact_name_hit": True})
-        assert "matched canonical name exactly" in result
+        hit = {"exact_name_hit": True}
+        canonical = _name_evidence("name.canonical")
+        alias = _name_evidence("name.alias", "italia")
+
+        [text] = describe_features(hit, exact_names=[alias, canonical])
+        assert "canonical name" in text
+
+        [text] = describe_features(hit, exact_names=[alias])
+        assert "canonical" not in text
+        assert "italia" in text
+
+        [text] = describe_features(
+            hit, exact_names=[_name_evidence("name.alias", None)]
+        )
+        assert "canonical" not in text
+        assert "None" not in text
 
     def test_describe_features_very_close_edit(self):
         result = describe_features({"fuzzy_edit_sim": 0.9})
@@ -66,17 +90,25 @@ class TestDescribeFeatures:
             "schema_version": "1.0",
             "some_float": 123.4,
         }
-        result = describe_features(features)
+        result = describe_features(
+            features, exact_names=[_name_evidence("name.canonical")]
+        )
         assert len(result) <= 6
 
     def test_describe_features_orders_by_informativeness(self):
-        result = describe_features({"exact_name_hit": True, "fuzzy_edit_sim": 0.7})
+        result = describe_features(
+            {"exact_name_hit": True, "fuzzy_edit_sim": 0.7},
+            exact_names=[_name_evidence("name.canonical")],
+        )
         assert result.index("matched canonical name exactly") < result.index(
             "close edit-distance match"
         )
 
     def test_describe_features_exact_code_before_exact_name(self):
-        result = describe_features({"exact_code_hit": True, "exact_name_hit": True})
+        result = describe_features(
+            {"exact_code_hit": True, "exact_name_hit": True},
+            exact_names=[_name_evidence("name.canonical")],
+        )
         assert result.index("matched code exactly") < result.index(
             "matched canonical name exactly"
         )

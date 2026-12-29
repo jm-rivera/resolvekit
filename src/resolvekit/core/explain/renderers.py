@@ -4,12 +4,63 @@ from __future__ import annotations
 
 import json
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal, NamedTuple
 
 from resolvekit.core.model import ResolutionStatus
 
 if TYPE_CHECKING:
     from resolvekit.core.explain.scorecard import CandidateScorecard, Scorecard
+
+
+class HeaderField(NamedTuple):
+    """One line of the header that every readable form of a scorecard starts with.
+
+    Attributes:
+        label: Name of the field.
+        values: Its values as text.
+        kind: How to format the values. ``code`` is an identifier or enum value.
+    """
+
+    label: str
+    values: tuple[str, ...]
+    kind: Literal["quoted", "status", "code", "plain"]
+
+
+def header_fields(scorecard: Scorecard) -> list[HeaderField]:
+    """Return the header of *scorecard*, without the fields that have no value."""
+    normalized = scorecard.normalized_text
+    if normalized == scorecard.query_text:
+        normalized = ""
+    confidence = scorecard.confidence
+    tier = scorecard.match_tier
+    fields = [
+        HeaderField("Query", (scorecard.query_text,), "quoted"),
+        HeaderField("Normalized", _present(normalized), "quoted"),
+        HeaderField("Status", (scorecard.status.value,), "status"),
+        HeaderField("Entity", _present(scorecard.entity_id), "code"),
+        HeaderField(
+            "Confidence",
+            () if confidence is None else (f"{confidence * 100:.1f}%",),
+            "plain",
+        ),
+        HeaderField("Reasons", tuple(map(str, scorecard.reasons)), "code"),
+        HeaderField("Matcher Answers", tuple(scorecard.matcher_answers), "code"),
+        *(
+            HeaderField("Rule Applied", (rule,), "plain")
+            for rule in scorecard.applied_rules
+        ),
+        HeaderField("Primary Source", _present(scorecard.primary_source), "code"),
+        HeaderField("Pack", _present(scorecard.pack_id), "code"),
+        HeaderField("Match Tier", () if tier is None else (tier.value,), "code"),
+        HeaderField(
+            "Refinement Hints", tuple(map(str, scorecard.refinement_hints)), "code"
+        ),
+    ]
+    return [field for field in fields if field.values]
+
+
+def _present(value: str | None) -> tuple[str, ...]:
+    return (value,) if value else ()
 
 
 class ScorecardRenderer(ABC):
@@ -38,39 +89,19 @@ class TextRenderer(ScorecardRenderer):
         lines.append("Resolution Scorecard")
         lines.append("=" * 60)
 
-        lines.append(f'Query: "{scorecard.query_text}"')
-        if (
-            scorecard.normalized_text
-            and scorecard.normalized_text != scorecard.query_text
-        ):
-            lines.append(f'Normalized: "{scorecard.normalized_text}"')
-
-        lines.append(f"Status: {scorecard.status.value.upper()}")
-
-        self._render_resolved_info(scorecard, lines)
-        if scorecard.reasons:
-            lines.append(f"Reasons: {', '.join(str(r) for r in scorecard.reasons)}")
-        if scorecard.matcher_answers:
-            lines.append(f"Matcher Answers: {', '.join(scorecard.matcher_answers)}")
-        lines += [f"Rule Applied: {rule}" for rule in scorecard.applied_rules]
-        if scorecard.primary_source and not (
-            scorecard.winner and scorecard.winner.sources
-        ):
-            lines.append(f"Primary Source: {scorecard.primary_source}")
-
-        if scorecard.pack_id:
-            lines.append(f"Pack: {scorecard.pack_id}")
-        if scorecard.match_tier:
-            lines.append(f"Match Tier: {scorecard.match_tier.value}")
-        if scorecard.refinement_hints:
-            hints = ", ".join(hint.value for hint in scorecard.refinement_hints)
-            lines.append(f"Refinement Hints: {hints}")
+        for header in header_fields(scorecard):
+            value = ", ".join(header.values)
+            if header.kind == "quoted":
+                value = f'"{value}"'
+            elif header.kind == "status":
+                value = value.upper()
+            lines.append(f"{header.label}: {value}")
 
         if scorecard.winner:
-            lines.append("")
-            lines.append("Match Details:")
-            lines.append("-" * 40)
-            self._render_candidate_details(scorecard.winner, lines, indent=2)
+            details: list[str] = []
+            self._render_candidate_details(scorecard.winner, details, indent=2)
+            if details:
+                lines += ["", "Match Details:", "-" * 40, *details]
 
         self._render_alternatives(scorecard, lines)
 
@@ -79,14 +110,6 @@ class TextRenderer(ScorecardRenderer):
         self._render_timing(scorecard, lines)
 
         return "\n".join(lines)
-
-    def _render_resolved_info(self, scorecard: Scorecard, lines: list[str]) -> None:
-        """Render info for resolved status."""
-        if scorecard.status != ResolutionStatus.RESOLVED:
-            return
-        lines.append(f"Entity: {scorecard.entity_id}")
-        if scorecard.confidence is not None:
-            lines.append(f"Confidence: {scorecard.confidence * 100:.1f}%")
 
     def _render_alternatives(self, scorecard: Scorecard, lines: list[str]) -> None:
         """Render alternatives section."""
@@ -141,9 +164,6 @@ class TextRenderer(ScorecardRenderer):
         prefix = " " * indent
 
         if candidate.sources:
-            lines.append(f"{prefix}Primary Source: {candidate.sources[0].name}")
-
-        if candidate.sources:
             lines.append(f"{prefix}Sources:")
             for src in candidate.sources:
                 field_str = f" on {src.matched_field}" if src.matched_field else ""
@@ -188,55 +208,28 @@ class MarkdownRenderer(ScorecardRenderer):
         lines.append("# Resolution Scorecard")
         lines.append("")
 
-        lines.append(f'**Query:** "{scorecard.query_text}"')
-        if (
-            scorecard.normalized_text
-            and scorecard.normalized_text != scorecard.query_text
-        ):
-            lines.append(f'**Normalized:** "{scorecard.normalized_text}"')
-        lines.append("")
-
         status_emoji = {
             ResolutionStatus.RESOLVED: ":white_check_mark:",
             ResolutionStatus.AMBIGUOUS: ":warning:",
             ResolutionStatus.NO_MATCH: ":x:",
             ResolutionStatus.ERROR: ":boom:",
         }
-        emoji = status_emoji.get(scorecard.status, "")
-        lines.append(f"**Status:** {emoji} {scorecard.status.value.upper()}")
-
-        if scorecard.status == ResolutionStatus.RESOLVED:
-            lines.append(f"**Entity:** `{scorecard.entity_id}`")
-            if scorecard.confidence is not None:
-                lines.append(f"**Confidence:** {scorecard.confidence * 100:.1f}%")
-        if scorecard.reasons:
-            reasons_str = ", ".join(f"`{r}`" for r in scorecard.reasons)
-            lines.append(f"**Reasons:** {reasons_str}")
-        if scorecard.matcher_answers:
-            answers = ", ".join(f"`{line}`" for line in scorecard.matcher_answers)
-            lines.append(f"**Matcher Answers:** {answers}")
-        lines += [f"**Rule Applied:** {rule}" for rule in scorecard.applied_rules]
-        if scorecard.primary_source and not (
-            scorecard.winner and scorecard.winner.sources
-        ):
-            lines.append(f"**Primary Source:** `{scorecard.primary_source}`")
-
-        if scorecard.pack_id:
-            lines.append(f"**Pack:** `{scorecard.pack_id}`")
-        if scorecard.match_tier:
-            lines.append(f"**Match Tier:** `{scorecard.match_tier.value}`")
-        if scorecard.refinement_hints:
-            hints_str = ", ".join(
-                f"`{hint.value}`" for hint in scorecard.refinement_hints
-            )
-            lines.append(f"**Refinement Hints:** {hints_str}")
-
+        for header in header_fields(scorecard):
+            value = ", ".join(header.values)
+            if header.kind == "quoted":
+                value = f'"{value}"'
+            elif header.kind == "status":
+                value = f"{status_emoji[scorecard.status]} {value.upper()}"
+            elif header.kind == "code":
+                value = ", ".join(f"`{v}`" for v in header.values)
+            lines.append(f"**{header.label}:** {value}")
         lines.append("")
 
         if scorecard.winner:
-            lines.append("## Match Details")
-            lines.append("")
-            self._render_candidate_markdown(scorecard.winner, lines)
+            details: list[str] = []
+            self._render_candidate_markdown(scorecard.winner, details)
+            if details:
+                lines += ["## Match Details", "", *details]
 
         if scorecard.alternatives:
             lines.append(f"## Alternatives ({len(scorecard.alternatives)})")
@@ -268,10 +261,6 @@ class MarkdownRenderer(ScorecardRenderer):
         self, candidate: CandidateScorecard, lines: list[str]
     ) -> None:
         """Render candidate details as Markdown."""
-        if candidate.sources:
-            lines.append(f"**Primary Source:** `{candidate.sources[0].name}`")
-            lines.append("")
-
         if candidate.sources:
             lines.append("### Sources")
             lines.append("")

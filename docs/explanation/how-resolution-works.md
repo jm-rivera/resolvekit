@@ -231,12 +231,12 @@ Status: RESOLVED
 Entity: country/USA
 Confidence: 95.5%
 Reasons: exact_name_match
+Primary Source: geo_exact_name
 Pack: geo
 Match Tier: exact_name
 
 Match Details:
 ----------------------------------------
-  Primary Source: geo_exact_name
   Sources:
     - geo_exact_name on name.canonical (score: 1.000)
       matched "united states"
@@ -256,7 +256,7 @@ Match Details:
 
 If `min_tier` or a type preference changed the outcome, a "Rule Applied" line names the rule, the entities it refused or chose, and the result. The rest of the scorecard describes the decision before the rule.
 
-Verbosity levels are `"minimal"` (status + entity_id + confidence), `"standard"` (adds sources, features, and alternatives), and `"full"` (adds trace events and timing).
+Verbosity levels are `"minimal"` (the decision: status, entity ID, confidence, and the other lines above "Match Details"), `"standard"` (adds sources, constraints, features, evidence, and alternatives), and `"full"` (adds trace events and timing).
 
 ## Why results are deterministic
 

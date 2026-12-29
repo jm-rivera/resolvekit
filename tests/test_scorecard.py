@@ -183,6 +183,11 @@ class TestScorecardBuilder:
 
         assert scorecard.winner is not None
         assert scorecard.winner.entity_id == "country/USA"
+        assert scorecard.winner.confidence == 0.985
+        assert scorecard.winner.sources == []
+        assert scorecard.winner.key_features == {}
+        assert scorecard.winner.evidence_text == []
+        assert scorecard.primary_source == "geo_exact_name"
 
     def test_build_standard_verbosity(self):
         builder = ScorecardBuilder(verbosity=Verbosity.STANDARD)
@@ -200,6 +205,7 @@ class TestScorecardBuilder:
         assert scorecard.pack_id == "geo"
 
         assert scorecard.winner.key_features.get("exact_name_hit") is True
+        assert "canonical name" in scorecard.winner.evidence_text[0]
 
     def test_build_full_verbosity_with_trace(self):
         builder = ScorecardBuilder(verbosity=Verbosity.FULL)
@@ -329,7 +335,7 @@ class TestScorecardBuilder:
         assert ReasonCode.NO_CANDIDATES in scorecard.reasons
 
     def test_max_alternatives_limit(self):
-        builder = ScorecardBuilder(verbosity=Verbosity.STANDARD, max_alternatives=2)
+        builder = ScorecardBuilder(verbosity=Verbosity.STANDARD)
 
         result = ResolutionResult(
             status=ResolutionStatus.RESOLVED,
@@ -337,17 +343,17 @@ class TestScorecardBuilder:
             confidence=0.9,
             candidates=[
                 CandidateSummary(entity_id=f"entity/{i}", confidence=0.9 - i * 0.1)
-                for i in range(1, 8)
+                for i in range(1, 9)
             ],
         )
         query = self._make_query()
 
         scorecard = builder.build(query, result)
 
-        assert len(scorecard.alternatives) == 2
+        assert len(scorecard.alternatives) == 5
 
     def test_extract_key_features_prioritization(self):
-        builder = ScorecardBuilder(verbosity=Verbosity.STANDARD, max_features=3)
+        builder = ScorecardBuilder(verbosity=Verbosity.STANDARD)
 
         features = {
             "schema_version": "1.0",  # Should be excluded
@@ -356,6 +362,7 @@ class TestScorecardBuilder:
             "confidence_score": 0.95,  # Medium priority
             "match_count": 0.001,  # Low magnitude
             "none_value": None,  # Should be excluded
+            **{f"extra_{i}": 0.5 for i in range(8)},
         }
 
         key_features = builder._extract_key_features(features)
@@ -363,7 +370,9 @@ class TestScorecardBuilder:
         assert "schema_version" not in key_features
         assert "none_value" not in key_features
         assert "is_exact_match" in key_features
-        assert len(key_features) <= 3
+        assert "is_fuzzy" in key_features
+        assert "match_count" not in key_features
+        assert len(key_features) == 8
 
     def test_pack_id_preserved(self):
         builder = ScorecardBuilder(verbosity=Verbosity.MINIMAL)
@@ -654,6 +663,45 @@ class TestGetRenderer:
 
         assert "Unknown format" in str(exc_info.value)
         assert "xml" in str(exc_info.value)
+
+
+@pytest.mark.parametrize("sources", [[], [SourceContribution(name="geo_fts")]])
+def test_every_readable_form_has_the_same_header(sources):
+    # A near miss has a confidence and no entity. The source that decided the
+    # match need not be the first one listed.
+    card = Scorecard(
+        query_text="Germny",
+        normalized_text="germny",
+        status=ResolutionStatus.NO_MATCH,
+        confidence=0.947,
+        match_tier=MatchTier.FUZZY,
+        reasons=[ReasonCode.BELOW_CONFIDENCE_THRESHOLD],
+        refinement_hints=[RefinementHint.COUNTRY],
+        primary_source="geo_symspell",
+        winner=CandidateScorecard(entity_id="country/DEU", rank=1, sources=sources),
+        pack_id="geo",
+        matcher_answers=["house_style: no answer"],
+        applied_rules=["min_tier refused country/DEU."],
+    )
+    header = {
+        "Query": "Germny",
+        "Normalized": "germny",
+        "Status": "no_match",
+        "Confidence": "94.7%",
+        "Reasons": "below_confidence_threshold",
+        "Matcher Answers": "house_style: no answer",
+        "Rule Applied": "min_tier refused country/DEU.",
+        "Primary Source": "geo_symspell",
+        "Pack": "geo",
+        "Match Tier": "fuzzy",
+        "Refinement Hints": "country",
+    }
+    for output in (card.as_text(), card.as_markdown(), card._repr_html_()):
+        lines = output.splitlines()
+        for label, value in header.items():
+            [line] = [line for line in lines if label in line]
+            assert value.lower() in line.lower()
+        assert not any("Entity" in line for line in lines)
 
 
 class TestScorecardRendererProtocol:

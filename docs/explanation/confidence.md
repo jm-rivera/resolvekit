@@ -166,12 +166,12 @@ Status: RESOLVED
 Entity: country/DEU
 Confidence: 95.2%
 Reasons: exact_name_match
+Primary Source: geo_exact_name
 Pack: geo
 Match Tier: exact_name
 
 Match Details:
 ----------------------------------------
-  Primary Source: geo_exact_name
   Sources:
     - geo_exact_name on name.canonical (score: 1.000)
       matched "germany"
@@ -186,8 +186,8 @@ Three verbosity levels exist:
 
 | Level | What's included |
 |-------|-----------------|
-| `"minimal"` | Status, entity ID, confidence |
-| `"standard"` (default) | + source contributions, key features, alternatives |
+| `"minimal"` | The decision: query, status, entity ID, confidence, reasons, matcher answers, applied rules, primary source, pack, match tier, refinement hints |
+| `"standard"` (default) | + source contributions, constraints, key features, why the name matched, alternatives |
 | `"full"` | + raw trace events, per-stage timing |
 
 `as_text()` is for terminals and logs. `as_markdown()` and `as_json()` return the same data in other formats.
