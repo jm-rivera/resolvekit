@@ -24,7 +24,8 @@ class AugmentResult:
         skipped: Number of rows left unlinked and unminted, excluding ambiguity.
         ambiguous: Number of rows with >1 base match (always skipped).
         errors: Diagnostics for skipped rows, such as a missing or invalid link
-            key or a missing mint label. ``on_miss="error"`` raises immediately.
+            key or a missing mint label. ``on_miss="error"`` raises
+            :class:`~resolvekit.errors.RecordsError` instead.
 
     Note:
         When ``augment`` reuses a previously cached overlay (``cache=True`` and

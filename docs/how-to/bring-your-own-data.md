@@ -74,6 +74,30 @@ as an attribute.
 Standalone builds reserve explicit IDs before assigning sequential IDs. For
 example, if any row supplies ID `0`, the first row without an ID receives `1`.
 
+### Records that cannot be used
+
+`from_records` raises [`RecordsError`](../reference/api.md#recordserror) if a
+record has no name, repeats an ID, or has an attribute that cannot be stored. The
+error lists every such record, so you can correct the table in one pass. Rows are
+counted from 0, as in a list or `DataFrame.iloc`:
+
+```python
+from resolvekit.errors import RecordsError
+
+rows = [
+    {"id": "C1", "name": "Aster Marine"},
+    {"id": "C2", "name": ""},
+    {"id": "C1", "name": "Birch Freight"},
+]
+try:
+    Resolver.from_records(rows, name="name", id="id")
+except RecordsError as error:
+    [(p.row, p.column, p.code) for p in error.problems]
+    # [(1, 'name', 'empty_name'), (2, 'id', 'repeated_id')]
+```
+
+To give one entity several aliases, put a list in the alias column of one record.
+
 **`codes` — list vs dict form.** Pass a list when the column name is also the system
 name you want to query by:
 
@@ -206,7 +230,8 @@ augmentations.
 With `on_miss="mint"`, a row can create an entity after a usable key was checked
 and no match was found. The row needs a name or a sole supplied alias for its
 label. Ambiguity stops key evaluation. Rows without a usable key are skipped
-with a diagnostic. Use `on_miss="error"` to raise for an unlinked row. The
+with a diagnostic. Use `on_miss="error"` to raise
+[`RecordsError`](../reference/api.md#recordserror) with every unlinked row. The
 report counts linked, minted, skipped, and ambiguous input rows once each.
 Selected attribute values are validated before linking, even for rows that
 would otherwise be skipped. Encode a list or object as text before supplying
@@ -224,7 +249,8 @@ across changed source rows. An explicit mint cannot claim a visible or sibling
 entity ID. Generated IDs stay stable for the same rows, options, and parents within a
 build identity version. Use explicit ID seeds to preserve minted IDs when
 rebuilding an older layer across versions.
-Within one build, repeated explicit IDs refer to one entity. The first
+Within one `augment()` call, new rows that repeat an explicit ID refer to one
+entity. The first
 canonical name and the last value for each code system win. Two minted
 rows can therefore produce one entity. Use distinct IDs for distinct records.
 
