@@ -43,11 +43,10 @@ def _dispatch(resolver: MagicMock, values: dict, **kwargs) -> object:
         resolver=resolver,
         values=values,
         to=kwargs.pop("to", None),
-        output=kwargs.pop("output", "series"),
         domain=None,
         context=None,
         from_system=None,
-        not_found="null",
+        on_no_match="null",
         on_error="raise",
         on_ambiguous="null",
         **kwargs,
@@ -122,22 +121,6 @@ def test_dict_to_none_returns_bulkresult():
     assert set(out.values.keys()) == {"x", "y"}
 
 
-def test_dict_output_record():
-    fra_result = _make_result(entity_id="country/FRA", query_text="France")
-    resolver = _mock_resolver({"France": fra_result})
-
-    out = _dispatch(resolver, {"k": "France"}, to=None, output="record")
-
-    assert isinstance(out, BulkResult)
-    assert out.kind == "dict"
-    assert isinstance(out.values, dict)
-    assert "k" in out.values
-    record = out.values["k"]
-    assert isinstance(record, dict)
-    assert record["entity_id"] == "country/FRA"
-    assert record["status"] == "resolved"
-
-
 def test_dict_empty():
     resolver = _mock_resolver({})
 
@@ -167,15 +150,3 @@ def test_dict_bulkresult_to_list_returns_values_in_key_order():
 
     assert isinstance(out, BulkResult)
     assert [r.entity_id for r in out.to_list()] == ["country/DEU", "country/FRA"]
-
-
-def test_dict_output_frame_returns_list_of_dicts():
-    fra_result = _make_result(entity_id="country/FRA", query_text="France")
-    resolver = _mock_resolver({"France": fra_result})
-
-    out = _dispatch(resolver, {"k": "France"}, to=None, output="frame")
-
-    assert isinstance(out, BulkResult)
-    # A dict has no DataFrame analogue, so values is a list of dicts
-    assert isinstance(out.values, list)
-    assert out.values[0]["entity_id"] == "country/FRA"

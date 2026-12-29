@@ -13,7 +13,7 @@ from resolvekit.core.byod.cache import byod_build_identity
 from resolvekit.core.byod.intake import (
     ByodRecord,
     RecordSchema,
-    missing_declared_id,
+    missing_declared_ids,
     normalize_records,
 )
 
@@ -147,12 +147,10 @@ def test_unset_and_empty_lookup_codes_stay_distinct(
     assert record.lookup_codes == lookup_codes
 
 
-def test_missing_declared_id_reports_first_empty_or_absent_id() -> None:
-    assert missing_declared_id([{"id": "a"}, {"id": 0}], "id") is None
-    blank = missing_declared_id([{"id": "a"}, {"id": " "}], "id")
-    assert blank == "ID column 'id' is null or blank in row 2"
-    absent = missing_declared_id([{"id": "a"}, {}], "id")
-    assert absent == "ID column 'id' is missing in row 2"
+def test_missing_declared_ids_reports_each_empty_or_absent_id() -> None:
+    rows = [{"id": "a"}, {"id": " "}, {"id": 0}, {}]
+    problems = missing_declared_ids(rows, "id")
+    assert [problem.row for problem in problems] == [1, 3]
 
 
 def test_record_holds_exactly_the_dataclass_fields() -> None:

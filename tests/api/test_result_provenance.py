@@ -3,12 +3,14 @@
 import csv
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 from resolvekit import Crosswalk, ResolutionContext, Resolver
 from resolvekit.core.errors_base import ExplainNotAvailableError
 from resolvekit.core.model import MatchTier, ReasonCode, ResolutionStatus
 from resolvekit.core.util.sentinel import SentinelBlocklist
+from resolvekit.errors import ResolvekitWarning
 
 
 @pytest.fixture(scope="module")
@@ -212,8 +214,6 @@ def test_every_bulk_shape_sends_a_guess_to_review(resolver, tmp_path: Path):
     results = [
         resolver.bulk(to=None, **options),
         resolver.bulk(to=None, on_ambiguous="best", **options),
-        resolver.bulk(to="iso3", output="record", **options),
-        resolver.to("iso3").bulk(output="frame", on_ambiguous="best", **options),
     ]
     for number, result in enumerate(results):
         review = tmp_path / f"{number}.csv"
@@ -232,7 +232,7 @@ def test_every_bulk_shape_sends_a_guess_to_review(resolver, tmp_path: Path):
 def test_repeated_text_with_conflicting_contexts_is_not_exported(resolver):
     result = resolver.bulk(
         values=["France", "France"],
-        context={"entity_types": [{"geo.country"}, {"geo.city"}]},
+        context={"entity_types": pd.Series([{"geo.country"}, {"geo.city"}])},
         to=None,
     )
     assert [row.status for row in result.source] == [
@@ -245,9 +245,9 @@ def test_repeated_text_with_conflicting_contexts_is_not_exported(resolver):
 @pytest.mark.parametrize(
     "context",
     [
-        {"as_of": ["2000-01-01", "2020-01-01"]},
-        {"country": [None, "FR"]},
-        {"attributes": [{}, {"raw_entity_type": "Country"}]},
+        {"as_of": pd.Series(["2000-01-01", "2020-01-01"])},
+        {"country": pd.Series([None, "FR"])},
+        {"attributes": pd.Series([{}, {"raw_entity_type": "Country"}])},
     ],
 )
 def test_one_answer_under_different_contexts_is_exported(resolver, context):
@@ -261,11 +261,11 @@ def test_one_answer_under_different_contexts_is_exported(resolver, context):
     ("value", "context", "from_system"),
     [
         # One row has a match and the other has none.
-        ("Guinea", {"country": ["PG", "GN"]}, None),
-        ("France", {"entity_types": [{"geo.country"}, {"geo.city"}]}, None),
+        ("Guinea", {"country": pd.Series(["PG", "GN"])}, None),
+        ("France", {"entity_types": pd.Series([{"geo.country"}, {"geo.city"}])}, None),
     ],
 )
-def test_review_export_refuses_conflicted_values_before_opening_file(
+def test_review_export_leaves_out_conflicted_values(
     tmp_path, value, context, from_system
 ):
     with Resolver.lite(warm=False) as resolver:
@@ -277,12 +277,12 @@ def test_review_export_refuses_conflicted_values_before_opening_file(
             on_error="null",
         )
     review = tmp_path / "review.csv"
-    review.write_text("previous file", encoding="utf-8")
-
-    with pytest.raises(ValueError, match="conflicting"):
+    with pytest.warns(ResolvekitWarning, match=f"1 value .*{value}") as caught:
         result.to_review(review)
 
-    assert review.read_text(encoding="utf-8") == "previous file"
+    assert [warning.filename for warning in caught] == [__file__]
+    with review.open(encoding="utf-8", newline="") as fh:
+        assert list(csv.DictReader(fh)) == []
 
 
 @pytest.mark.parametrize("failure", ["raised", "returned"])
@@ -304,7 +304,7 @@ def test_a_failed_row_does_not_block_the_answer_of_another_row(monkeypatch, fail
         monkeypatch.setattr(resolver, "_resolve_inner", fail_first_row)
         result = resolver.bulk(
             values=["France", "France"],
-            context={"country": ["US", "FR"]},
+            context={"country": pd.Series(["US", "FR"])},
             to=None,
             on_error="null",
         )
@@ -318,10 +318,14 @@ def test_a_failed_row_does_not_block_the_answer_of_another_row(monkeypatch, fail
     ("value", "context", "statuses"),
     [
         # Blank and blocklisted inputs end before the context is used.
-        ("N/A", {"country": ["US", "CA"]}, ["no_match", "no_match"]),
-        (" ", {"country": ["US", "CA"]}, ["no_match", "no_match"]),
+        ("N/A", {"country": pd.Series(["US", "CA"])}, ["no_match", "no_match"]),
+        (" ", {"country": pd.Series(["US", "CA"])}, ["no_match", "no_match"]),
         # A failed row neither blocks the value nor supplies a decision.
-        ("Congo", {"country": [None, 17]}, ["ambiguous", "error"]),
+        (
+            "Congo",
+            {"country": pd.Series([None, 17], dtype=object)},
+            ["ambiguous", "error"],
+        ),
     ],
 )
 def test_review_export_ignores_rows_that_never_used_their_context(
@@ -348,7 +352,7 @@ def test_review_import_refuses_conflicted_manual_decision(
 ):
     result = resolver.bulk(
         values=["France", "France"],
-        context={"entity_types": [{"geo.country"}, {"geo.city"}]},
+        context={"entity_types": pd.Series([{"geo.country"}, {"geo.city"}])},
         to=None,
     )
     review = tmp_path / "review.csv"
@@ -365,7 +369,7 @@ def test_review_allows_unrelated_decisions_when_resolved_values_conflict(
 ):
     result = resolver.bulk(
         values=["Congo", "Congo", "Frnace"],
-        context={"country": ["CG", "CD", None]},
+        context={"country": pd.Series(["CG", "CD", None])},
         to=None,
     )
     assert [row.entity_id for row in result.source[:2]] == [

@@ -143,13 +143,13 @@ class TestPerCallChain:
         ) as resolver:
             values = ["Germany", "European Union", "zzznotacountry"]
             assert resolver.resolve("European Union", to=chain) == "European Union"
-            assert resolver.bulk(values=values, to=chain) == [
+            assert resolver.bulk(values=values, to=chain, on_no_match="null") == [
                 "DEU",
                 "European Union",
                 None,
             ]
 
-    def test_a_chain_miss_raises_on_resolve_and_follows_on_missing_on_bulk(
+    def test_a_chain_miss_raises_on_resolve_and_follows_on_no_value_on_bulk(
         self,
     ) -> None:
         with Resolver.from_modules(
@@ -158,10 +158,12 @@ class TestPerCallChain:
         ) as resolver:
             with pytest.raises(OutputMissingError):
                 resolver.resolve("European Union", to=["iso3"])
-            assert resolver.bulk(values=["European Union"], to=["iso3"]) == [None]
+            assert resolver.bulk(
+                values=["European Union"], to=["iso3"], on_no_value="null"
+            ) == [None]
             with pytest.raises(OutputMissingError):
                 resolver.bulk(
-                    values=["European Union"], to=["iso3"], on_missing="raise"
+                    values=["European Union"], to=["iso3"], on_no_value="raise"
                 )
 
     @pytest.mark.parametrize(

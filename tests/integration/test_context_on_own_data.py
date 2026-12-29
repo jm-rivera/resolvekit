@@ -63,7 +63,7 @@ def test_attributes_keep_only_the_records_that_have_them(
     if result.is_ambiguous:
         found = {candidate.entity_id for candidate in result.candidates}
     assert found == expected
-    [row] = resolver.bulk(values=["Enrolment"], context=context, output="record").source
+    [row] = resolver.bulk(values=["Enrolment"], context=context).source
     assert (row.status, row.entity_id) == (result.status, result.entity_id)
 
 

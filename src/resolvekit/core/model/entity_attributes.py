@@ -3,7 +3,7 @@
 ``read_output`` reads one output: a code, an attribute, a computed property or a
 name (``name:<lang|kind>[:<script>]``). ``dispatch_pivot`` adds the rule of
 ``EntityRecord.to()`` for a missing value. ``core.api.output_spec`` adds fallback
-chains and the ``on_missing`` policy of an output.
+chains and the ``on_no_value`` policy of an output.
 """
 
 from __future__ import annotations

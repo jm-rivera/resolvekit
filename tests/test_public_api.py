@@ -17,6 +17,7 @@ import pytest
 
 import resolvekit
 from resolvekit import _convenience
+from resolvekit.core.api import policies
 from resolvekit.core.api import resolver as resolver_module
 from resolvekit.core.api.groups import Group, GroupList
 from resolvekit.core.api.output_view import OutputView
@@ -110,6 +111,7 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "Membership",
         "ModuleInfo",
         "ReasonCode",
+        "RecordProblem",
         "RefinementHint",
         "ResolutionContext",
         "ResolutionResult",
@@ -149,6 +151,7 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "NoModulesInstalledError",
         "OutputMissingError",
         "OverlayConstraintError",
+        "RecordsError",
         "RegistryError",
         "ResolutionError",
         "ResolutionTimeoutError",
@@ -368,7 +371,6 @@ _WRAPPERS = (
 _BATCH_POLICY = "a policy for the rows of a batch"
 _BOUND_OUTPUT = "the view already holds the output"
 _COLUMN = "the accessor supplies the column"
-_NULL_IF_MISSING = "an accessor gives null for a missing output, bulk()'s default"
 
 # (surface, option) -> why the surface leaves out or adds the option.
 _INTENDED_OPTIONS = {
@@ -377,22 +379,16 @@ _INTENDED_OPTIONS = {
     ("OutputView.bulk", "to"): _BOUND_OUTPUT,
     ("OutputView.snap", "to"): _BOUND_OUTPUT,
     ("Series.resolve", "values"): _COLUMN,
-    ("Series.resolve", "on_missing"): _NULL_IF_MISSING,
-    ("Series.resolve", "output"): "it always returns a Series",
     ("Series.bulk", "values"): _COLUMN,
-    ("Series.bulk", "on_missing"): _NULL_IF_MISSING,
     ("Expr.resolve", "values"): _COLUMN,
-    ("Expr.resolve", "on_missing"): _NULL_IF_MISSING,
-    ("Expr.resolve", "output"): "an expression gives one column",
     ("Resolver.resolve_id", "to"): "it always returns the entity ID",
     ("Resolver.resolve_id", "include_entity"): "it always returns the entity ID",
     ("Resolver.resolve_id", "on_ambiguous"): "it has no result to hold the status",
     ("Resolver.bulk", "text"): "it takes values",
     ("Resolver.bulk", "values"): "it takes values",
     ("Resolver.bulk", "include_entity"): "any output loads the entities",
-    ("Resolver.bulk", "output"): "the shape of a batch",
-    ("Resolver.bulk", "on_missing"): _BATCH_POLICY,
-    ("Resolver.bulk", "not_found"): _BATCH_POLICY,
+    ("Resolver.bulk", "on_no_value"): _BATCH_POLICY,
+    ("Resolver.bulk", "on_no_match"): _BATCH_POLICY,
     ("Resolver.bulk", "fill_value"): _BATCH_POLICY,
     ("Resolver.bulk", "on_error"): _BATCH_POLICY,
     ("Resolver.bulk", "on_ambiguous"): _BATCH_POLICY,
@@ -416,6 +412,7 @@ _INTENDED_DIFFERENCES = {
         "the method states the accepted types in its overloads, so its "
         "implementation takes object"
     ),
+    ("OutputView.bulk", "on_no_value", "default"): "it takes the policy of the view",
     ("Series.resolve", "to", "default"): "it is short for bulk() with an output",
     ("Expr.resolve", "to", "default"): "an expression needs its output type",
 }
@@ -429,6 +426,11 @@ _ANNOTATION_NAMES = {
     "Group": Group,
     "GroupList": GroupList,
     "Literal": Literal,
+    "OnAmbiguous": policies.OnAmbiguous,
+    "OnError": policies.OnError,
+    "OnNoMatch": policies.OnNoMatch,
+    "OnNoValue": policies.OnNoValue,
+    "ViewOnNoValue": policies.ViewOnNoValue,
     "MinTier": MinTier,
     "OutputView": OutputView,
     "ParseResult": ParseResult,

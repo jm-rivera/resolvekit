@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from resolvekit import Resolver, ResolverSpec
 from resolvekit.core.datapack import DataPackMetadata
-from resolvekit.errors import ResolvekitWarning
+from resolvekit.errors import RecordsError, ResolvekitWarning
 from resolvekit.specs import (
     Column,
     Datapacks,
@@ -191,8 +191,8 @@ def test_runtime_multi_domain_rejects_before_reading_rows(
     [
         ("pandas", "0017", "skuu", "alias", "missing column 'skuu'"),
         ("polars", "0017", "skuu", "alias", "missing column 'skuu'"),
-        ("pandas", None, "sku", "alias", "ID column 'sku' is null or blank in row 1"),
-        ("polars", None, "sku", "alias", "ID column 'sku' is null or blank in row 1"),
+        ("pandas", None, "sku", "alias", "record 0: ID column 'sku' is null or blank"),
+        ("polars", None, "sku", "alias", "record 0: ID column 'sku' is null or blank"),
         ("pandas", "0017", "sku", "aliass", "missing column 'aliass'"),
         ("polars", "0017", "sku", "aliass", "missing column 'aliass'"),
     ],
@@ -215,7 +215,7 @@ def test_strict_frame_inputs_and_legacy_results(
         ],
         warm=False,
     )
-    with pytest.raises(ValueError, match=f"Input 'companies'.*{error}"):
+    with pytest.raises(ValueError, match=f"(?s)Input 'companies'.*{error}"):
         Resolver.from_spec(spec, inputs={"companies": frame})
 
     with pytest.warns(ResolvekitWarning, match=f"({configured_key}|{alias_column})"):
@@ -238,11 +238,17 @@ def test_strict_frame_inputs_and_legacy_results(
 def test_names_and_declared_ids_are_checked_in_each_row() -> None:
     spec = ResolverSpec(sources=[_company_source()], warm=False)
     rows = [{"key": "0017", "name": "Lunar Supply"}, {"name": "Umbra Furnishings"}]
-    with pytest.raises(ValueError, match="ID column 'key' is missing in row 2"):
+    with pytest.raises(RecordsError) as missing:
         Resolver.from_spec(spec, inputs={"companies": rows})
-    rows[1] = {"key": "0018", "name": "  "}
-    with pytest.raises(ValueError, match="row 2 has no name in columns"):
+    assert [(p.row, p.code) for p in missing.value.problems] == [(1, "missing_id")]
+    rows[1] = {"key": "0017", "name": "  "}
+    with pytest.raises(RecordsError) as invalid:
         Resolver.from_spec(spec, inputs={"companies": rows})
+    assert [(p.row, p.code) for p in invalid.value.problems] == [
+        (1, "empty_name"),
+        (1, "repeated_id"),
+    ]
+    assert missing.value.table == invalid.value.table == "companies"
 
 
 def test_lazy_frame_requires_explicit_collection() -> None:

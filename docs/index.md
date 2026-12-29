@@ -73,7 +73,7 @@ df["iso3"] = rk.bulk(values=df["country"], to="iso3")
 - **Resolve names and codes to canonical IDs.** Inputs can be country names, ISO codes, Wikidata IDs, or Data Commons DCIDs; output is a stable `domain/ID` string like `country/USA`.
 - **Convert between representations.** Pivot any input to `iso2`, `iso3`, `name`, `flag`, `dcid`, or any other code system in one call: `rk.resolve("Japan", to="flag")` → `🇯🇵`.
 - **Handle typos and aliases.** "Brasil", "Cote dIvoire", and "Republic of Korea" all resolve correctly without pre-cleaning.
-- **Clean a whole Series or list with `bulk()`.** Deduplicated internally; unresolved rows get `None` by default. Returns the same type you passed in.
+- **Clean a whole Series or list with `bulk()`.** Deduplicated internally; unresolved rows get `None` by default, and one warning counts them by cause. Returns the same type you passed in.
 - **Inspect a score.** Every `ResolutionResult` carries a `score` float and a `match_tier`. Call `.explain(verbosity="full")` for a full scorecard.
 - **Filter a table to a group.** `df[rk.group("EU").contains(df["country"])]` keeps the rows of EU countries, and `rk.group("EU").countries(to="iso3")` lists them. This works for the EU, the G20, "Least developed countries" and other published groups, today or on a past date. `rk.groups("Africa")` shows how each publisher defines one name.
 - **Run fully offline.** Resolution hits no network, no LLM, no external service. The bundled packs ship in the wheel and work immediately after install.

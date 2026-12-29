@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, overload
 
 from resolvekit._lazy import load_core
-from resolvekit.core.arguments import refuse_arguments
+from resolvekit.core.arguments import REMOVED_BULK_ARGUMENTS, refuse_arguments
 from resolvekit.core.config import UNSET
 from resolvekit.core.config import configure as _configure_core
 
@@ -29,6 +29,13 @@ if TYPE_CHECKING:
     from resolvekit.core.api.groups import Group, GroupList
     from resolvekit.core.api.modules import ModuleInfo
     from resolvekit.core.api.output_view import OutputView
+    from resolvekit.core.api.policies import (
+        OnAmbiguous,
+        OnError,
+        OnNoMatch,
+        OnNoValue,
+        ViewOnNoValue,
+    )
     from resolvekit.core.api.query.match_policy import MinTier, TypePreference
     from resolvekit.core.api.resolver import Resolver, _ResolveTarget, _ResolveValue
     from resolvekit.core.model import EntityRecord, ResolutionContext
@@ -138,7 +145,7 @@ def default() -> Resolver:
 
 @refuse_arguments(
     default_to='use rk.to("iso3"), which returns a view with that output',
-    on_missing="pass it to rk.to()",
+    on_missing="pass on_no_value to rk.to()",
 )
 def configure(
     *,
@@ -195,10 +202,11 @@ def reset() -> None:
 atexit.register(reset)
 
 
+@refuse_arguments(on_missing="use on_no_value")
 def to(
     output: str | list[str],
     *,
-    on_missing: Literal["raise", "null", "auto"] = "auto",
+    on_no_value: ViewOnNoValue = "auto",
 ) -> OutputView:
     """Return an :class:`~resolvekit.core.api.output_view.OutputView` from the active resolver.
 
@@ -209,16 +217,16 @@ def to(
     Args:
         output: Target code system, attribute or name variant (e.g. ``"iso3"``,
             ``["iso3", "name"]``, ``"name:fr"``).
-        on_missing: Miss policy for the output chain.
-            ``"auto"`` (default) = raise for scalar resolve/snap, null +
-            ``ResolvekitWarning`` for bulk; ``"raise"`` always raises
-            ``OutputMissingError``; ``"null"`` always returns ``None``.
+        on_no_value: What to do with a match that lacks the output. ``"auto"``
+            (default) raises ``OutputMissingError`` for one value, and is ``"warn"``
+            in ``bulk()``. ``"raise"`` always raises, and ``"null"`` always gives
+            ``None``.
 
     Returns:
         An :class:`~resolvekit.core.api.output_view.OutputView` bound to
         *output*.
     """
-    return _get_default().to(output, on_missing=on_missing)
+    return _get_default().to(output, on_no_value=on_no_value)
 
 
 @refuse_arguments(as_result="omit to= for the result")
@@ -347,87 +355,69 @@ def resolve_id(
     )
 
 
+@refuse_arguments(**REMOVED_BULK_ARGUMENTS)
 def bulk(
     *,
     values: Any,
     to: Any = None,
-    on_missing: Any = UNSET,
-    output: Literal["series", "record", "frame"] = "series",
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict[str, Any] | None = None,
     from_system: str | None = None,
-    not_found: Literal["null", "raise"] = "null",
+    on_no_match: OnNoMatch = "warn",
+    on_ambiguous: OnAmbiguous = "warn",
+    on_no_value: OnNoValue = "warn",
+    on_error: OnError = "raise",
     fill_value: str | None = None,
-    on_error: Literal["raise", "null", "keep"] = "raise",
-    on_ambiguous: Literal["null", "raise", "best"] = "null",
     crosswalk: Crosswalk | None = None,
     min_tier: MinTier | None = None,
     prefer_types: TypePreference = UNSET,
     timeout: float | None = None,
 ) -> Any:
-    """Bulk resolution using the active resolver.
+    """Resolve a column of values with the active resolver.
 
-    Delegates to :meth:`Resolver.bulk` with the active resolver.
+    :meth:`Resolver.bulk` describes the policies and the warning.
 
     Args:
-        values: Input collection (list, pd.Series, pl.Series, np.ndarray,
-            or dict — resolves the values and returns a same-keyed dict).
-        to: Optional pivot target (same semantics as scalar ``resolve()``,
-            including a fallback list).
-        on_missing: Miss policy of ``to``. Omitted, ``"auto"`` or ``"null"``
-            returns ``None`` per row; ``"raise"`` raises
-            ``OutputMissingError`` on the first missing row.
+        values: Input collection (list, tuple, dict, pd.Series, pl.Series or
+            np.ndarray).
+        to: Output of each row, or a fallback list of names. ``None`` (default)
+            returns the result of every row.
         domain: Optional domain filter.
-        context: Optional resolution context.
-        output: Output shape — ``"series"`` (default), ``"record"``
-            (Series-of-struct), or ``"frame"`` (DataFrame for pandas/polars
-            input, list-of-dict otherwise).  Ignored when ``to`` is a scalar.
+        context: Optional resolution context. A Series or a NumPy array has one value
+            for each row, and a list is one value for every row.
         from_system: Force code-system for lookup (skips auto-detect).
-        not_found: ``"null"`` (default) → ``None``; ``"raise"`` → raises.
-        fill_value: String to write in rows without a match. Cannot be combined
-            with ``not_found="raise"``.
-        on_error: ``"raise"`` (default), ``"null"``, or ``"keep"``.
-        on_ambiguous: ``"null"`` (default), ``"raise"``, or ``"best"``.
-        crosswalk: Optional :class:`~resolvekit.Crosswalk` that short-circuits
-            resolution for matched values.  Values in the crosswalk bypass
-            code-detection, ``on_ambiguous``, ``not_found``, and
-            ``from_system`` entirely.  ``rk.IGNORE`` entries yield ``None``
-            unconditionally.
-        min_tier: Weakest kind of match to accept. ``"exact"`` accepts codes and
-            names, ``"acronym"`` adds acronym matches and ``"fts"`` adds full-text
-            matches. Fuzzy matches and spelling corrections never qualify. With
-            no candidate left, the row is NO_MATCH.
+        on_no_match: Policy for a row without a match: ``"warn"`` (default),
+            ``"null"`` or ``"raise"``.
+        on_ambiguous: Policy for a row that could mean several entities: ``"warn"``
+            (default), ``"null"``, ``"raise"`` or ``"best"``.
+        on_no_value: Policy for a match without the output: ``"warn"`` (default),
+            ``"null"`` or ``"raise"``.
+        on_error: Policy for a row whose lookup failed: ``"raise"`` (default),
+            ``"warn"``, ``"null"`` or ``"keep"``.
+        fill_value: Text for the rows without a value.
+        crosswalk: Reviewed mappings that bypass resolution.
+        min_tier: Weakest kind of match to accept: ``"exact"``, ``"acronym"`` or
+            ``"fts"``.
         prefer_types: Entity types that break a tie, such as
-            ``"org.institution"``. An ambiguous result resolves
-            when exactly one of the entities that carry the query as a code or
-            name has one of these types or a subtype.
-            Omit to use the resolver's ``PreferTypes`` capability. ``None``
-            leaves ties unbroken.
-            Neither rule applies to values in the crosswalk.
-        timeout: Soft time budget in seconds, shared by all rows. Rows not
-            reached in time are errors with the reason ``timeout`` and follow
-            ``on_error``, so the default raises ``ResolutionTimeoutError``. Rows
-            finished in time, repeats of them and crosswalk entries are kept.
-            Custom matchers are asked about all rows first, so if the budget
-            ends during those calls no row is matched. ``None`` gives each row the
-            resolver's ``default_timeout``, if it has one.
+            ``"org.institution"``.
+        timeout: Time budget in seconds, shared by all rows. Rows not reached in time
+            follow ``on_error``.
 
     Returns:
-        :class:`~resolvekit.core.model.bulk_result.BulkResult`, or a native
-        series/list with ``to``.
+        :class:`~resolvekit.BulkResult`, or with ``to`` a column of values in the
+        shape of the input.
     """
     return _get_default().bulk(
         values=values,
         to=to,
-        on_missing=on_missing,
-        output=output,
         domain=domain,
         context=context,
         from_system=from_system,
-        not_found=not_found,
-        fill_value=fill_value,
-        on_error=on_error,
+        on_no_match=on_no_match,
         on_ambiguous=on_ambiguous,
+        on_no_value=on_no_value,
+        on_error=on_error,
+        fill_value=fill_value,
         crosswalk=crosswalk,
         min_tier=min_tier,
         prefer_types=prefer_types,

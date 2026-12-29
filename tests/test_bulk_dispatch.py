@@ -84,11 +84,10 @@ def test_list_to_none_returns_bulk_result():
         resolver=resolver,
         values=["US"],
         to=None,
-        output="series",
         domain=None,
         context=None,
         from_system=None,
-        not_found="null",
+        on_no_match="null",
         on_error="raise",
         on_ambiguous="null",
     )
@@ -106,11 +105,10 @@ def test_list_scalar_to_returns_list():
         resolver=resolver,
         values=["United States"],
         to="iso3",
-        output="series",
         domain=None,
         context=None,
         from_system=None,
-        not_found="null",
+        on_no_match="null",
         on_error="raise",
         on_ambiguous="null",
     )
@@ -128,11 +126,10 @@ def test_tuple_scalar_to_returns_tuple():
         resolver=resolver,
         values=("US",),
         to="iso3",
-        output="series",
         domain=None,
         context=None,
         from_system=None,
-        not_found="null",
+        on_no_match="null",
         on_error="raise",
         on_ambiguous="null",
     )
@@ -151,11 +148,10 @@ def test_numpy_scalar_to_returns_ndarray():
         resolver=resolver,
         values=arr,
         to="iso3",
-        output="series",
         domain=None,
         context=None,
         from_system=None,
-        not_found="null",
+        on_no_match="null",
         on_error="raise",
         on_ambiguous="null",
     )
@@ -174,11 +170,10 @@ def test_pandas_preserves_index_and_name():
         resolver=resolver,
         values=s,
         to="iso3",
-        output="series",
         domain=None,
         context=None,
         from_system=None,
-        not_found="null",
+        on_no_match="null",
         on_error="raise",
         on_ambiguous="null",
     )
@@ -196,11 +191,10 @@ def test_pandas_to_none_returns_bulk_result_with_pandas_kind():
         resolver=resolver,
         values=s,
         to=None,
-        output="series",
         domain=None,
         context=None,
         from_system=None,
-        not_found="null",
+        on_no_match="null",
         on_error="raise",
         on_ambiguous="null",
     )
@@ -220,11 +214,10 @@ def test_dedup_calls_resolve_once_per_unique():
         resolver=resolver,
         values=s,
         to=None,
-        output="series",
         domain=None,
         context=None,
         from_system=None,
-        not_found="null",
+        on_no_match="null",
         on_error="raise",
         on_ambiguous="null",
     )
@@ -240,11 +233,10 @@ def test_none_in_list_passes_through():
         resolver=resolver,
         values=[None, "US"],
         to=None,
-        output="series",
         domain=None,
         context=None,
         from_system=None,
-        not_found="null",
+        on_no_match="null",
         on_error="raise",
         on_ambiguous="null",
     )
@@ -261,11 +253,10 @@ def test_nan_in_pandas_passes_through():
         resolver=resolver,
         values=s,
         to=None,
-        output="series",
         domain=None,
         context=None,
         from_system=None,
-        not_found="null",
+        on_no_match="null",
         on_error="raise",
         on_ambiguous="null",
     )
@@ -279,11 +270,10 @@ def test_not_found_null_returns_none():
         resolver=resolver,
         values=["X"],
         to="iso3",
-        output="series",
         domain=None,
         context=None,
         from_system=None,
-        not_found="null",
+        on_no_match="null",
         on_error="raise",
         on_ambiguous="null",
     )
@@ -296,11 +286,10 @@ def test_fill_value_fills_rows_without_a_match():
         resolver=resolver,
         values=["X"],
         to="iso3",
-        output="series",
         domain=None,
         context=None,
         from_system=None,
-        not_found="null",
+        on_no_match="null",
         fill_value="<unknown>",
         on_error="raise",
         on_ambiguous="null",
@@ -317,11 +306,10 @@ def test_not_found_raise():
             resolver=resolver,
             values=["X"],
             to="iso3",
-            output="series",
             domain=None,
             context=None,
             from_system=None,
-            not_found="raise",
+            on_no_match="raise",
             on_error="raise",
             on_ambiguous="null",
         )
@@ -329,16 +317,18 @@ def test_not_found_raise():
 
 @pytest.mark.parametrize(
     "options",
-    [{"not_found": "rasie"}, {"not_found": "raise", "fill_value": "?"}],
+    [
+        {"to": "iso3", "on_no_match": "rasie"},
+        {"to": None, "fill_value": "?"},
+        {"to": None, "on_no_value": "null"},
+    ],
 )
-def test_bad_not_found_options_raise_before_any_row(options):
+def test_options_that_cannot_apply_raise_before_any_row(options):
     resolver = _mock_resolver({})
-    with pytest.raises(ValueError, match="fill_value="):
+    with pytest.raises(ValueError):
         _bulk_dispatch(
             resolver=resolver,
             values=["X"],
-            to="iso3",
-            output="series",
             domain=None,
             context=None,
             from_system=None,
@@ -366,11 +356,10 @@ def test_on_ambiguous_null_returns_none():
         resolver=resolver,
         values=["EU"],
         to="iso3",
-        output="series",
         domain=None,
         context=None,
         from_system=None,
-        not_found="null",
+        on_no_match="null",
         on_error="raise",
         on_ambiguous="null",
     )
@@ -396,113 +385,12 @@ def test_on_ambiguous_raise():
             resolver=resolver,
             values=["European Union"],
             to="iso3",
-            output="series",
             domain=None,
             context=None,
             from_system=None,
-            not_found="null",
+            on_no_match="null",
             on_error="raise",
             on_ambiguous="raise",
-        )
-
-
-def test_output_record_returns_bulk_result_with_struct_records():
-    """output='record' wraps a series-of-dict in BulkResult."""
-    entity = _make_entity()
-    result_obj = _make_result().model_copy(update={"entity": entity})
-    resolver = _mock_resolver({"United States": result_obj})
-
-    out = _bulk_dispatch(
-        resolver=resolver,
-        values=["United States"],
-        to="iso3",
-        output="record",
-        domain=None,
-        context=None,
-        from_system=None,
-        not_found="null",
-        on_error="raise",
-        on_ambiguous="null",
-    )
-
-    from resolvekit.core.model.bulk_result import BulkResult
-
-    assert isinstance(out, BulkResult)
-    record = next(iter(out.values))
-    assert record["status"] == "resolved"
-    assert record["entity_id"] == "country/USA"
-    assert record["value"] == "USA"
-
-
-def test_output_frame_returns_bulk_result_with_records_for_list_kind():
-    """output='frame' on list/tuple/numpy input returns a list of dicts."""
-    entity = _make_entity()
-    result_obj = _make_result().model_copy(update={"entity": entity})
-    resolver = _mock_resolver({"United States": result_obj})
-
-    out = _bulk_dispatch(
-        resolver=resolver,
-        values=["United States"],
-        to="iso3",
-        output="frame",
-        domain=None,
-        context=None,
-        from_system=None,
-        not_found="null",
-        on_error="raise",
-        on_ambiguous="null",
-    )
-
-    from resolvekit.core.model.bulk_result import BulkResult
-
-    assert isinstance(out, BulkResult)
-    records = out.values
-    assert isinstance(records, list)
-    assert records[0]["entity_id"] == "country/USA"
-
-
-def test_output_frame_returns_pandas_dataframe_for_pandas_input():
-    """output='frame' on a pd.Series input materializes a pd.DataFrame."""
-    pd = pytest.importorskip("pandas")
-    entity = _make_entity()
-    result_obj = _make_result().model_copy(update={"entity": entity})
-    resolver = _mock_resolver({"United States": result_obj})
-
-    out = _bulk_dispatch(
-        resolver=resolver,
-        values=pd.Series(["United States"], name="country"),
-        to="iso3",
-        output="frame",
-        domain=None,
-        context=None,
-        from_system=None,
-        not_found="null",
-        on_error="raise",
-        on_ambiguous="null",
-    )
-
-    from resolvekit.core.model.bulk_result import BulkResult
-
-    assert isinstance(out, BulkResult)
-    assert isinstance(out.values, pd.DataFrame)
-    assert "entity_id" in out.values.columns
-
-
-def test_output_invalid_value_raises_value_error():
-    """Unknown ``output=`` values are rejected with a clear error."""
-    resolver = _mock_resolver({})
-    with pytest.raises(ValueError, match="output="):
-        _bulk_dispatch(
-            resolver=resolver,
-            values=["United States"],
-            to=None,
-            output="bogus",
-            domain=None,
-            context=None,
-            from_system=None,
-            not_found="null",
-            on_error="raise",
-            on_ambiguous="null",
         )
 
 
@@ -518,11 +406,10 @@ def test_bulk_result_to_list_returns_pivot_values():
         resolver=resolver,
         values=["US", "DE"],
         to=None,
-        output="series",
         domain=None,
         context=None,
         from_system=None,
-        not_found="null",
+        on_no_match="null",
         on_error="raise",
         on_ambiguous="null",
     )
@@ -530,8 +417,7 @@ def test_bulk_result_to_list_returns_pivot_values():
     assert len(out.to_list()) == 2
 
 
-@pytest.mark.parametrize("output", ["record", "frame"])
-def test_kept_error_value_is_not_inspected_again(output, geo_test_datapack):
+def test_kept_error_value_is_not_inspected_again(geo_test_datapack):
     from resolvekit import Resolver
 
     class InvalidInput:
@@ -543,25 +429,10 @@ def test_kept_error_value_is_not_inspected_again(output, geo_test_datapack):
     with Resolver.from_datapacks(
         datapack_paths=[geo_test_datapack], warm=False
     ) as resolver:
-        result = resolver.bulk(
-            values=[original], output=output, to=None, on_error="keep"
-        )
+        result = resolver.bulk(values=[original], on_error="keep")
+        assert result.to("iso3")[0] is original
+        assert resolver.bulk(values=[original], to="iso3", on_error="keep") == [
+            original
+        ]
     assert result.source[0].status is ResolutionStatus.ERROR
-    assert result.values[0]["value"] is original
-
-
-@pytest.mark.parametrize("output", ["record", "frame"])
-def test_repeated_rows_share_decisions_but_have_independent_records(
-    output, geo_test_datapack
-):
-    from resolvekit import Resolver
-
-    with Resolver.from_datapacks(
-        datapack_paths=[geo_test_datapack], warm=False
-    ) as resolver:
-        result = resolver.bulk(values=["United States"] * 2, output=output, to=None)
-    assert result.source[0] is result.source[1]
-    first, second = result.values
-    assert first == second
-    first["value"] = "changed"
-    assert second["value"] == "country/USA"
+    assert result.values[0] is original

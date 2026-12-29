@@ -11,11 +11,12 @@ from typing import TYPE_CHECKING, Any, NamedTuple, overload, override
 
 from resolvekit.core.api._pivot import validate_scalar_pivot
 from resolvekit.core.api.entities.containment import output_values
-from resolvekit.core.api.groups import listed, terms_of
+from resolvekit.core.api.groups import terms_of
 from resolvekit.core.api.query.match_policy import warn_caller
 from resolvekit.core.api.query.operation import Operation
 from resolvekit.core.errors import OutputMissingError, ResolverError
 from resolvekit.core.model._repr import escape, scoped_table
+from resolvekit.core.util.row_notes import listed
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
