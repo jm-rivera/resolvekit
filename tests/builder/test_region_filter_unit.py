@@ -171,8 +171,8 @@ def test_region_filter_returns_negative_and_cascades(tmp_path: Path) -> None:
     with connect_sqlite(db, busy_timeout_ms=30000) as conn, transaction(conn):
         deltas = apply_contribution(conn=conn, contribution=contrib)
 
-    # Each removed entity owns one names row.
-    assert deltas["names"] == -3
+    # Each removed entity owns one row in names and codes and two relations.
+    assert deltas == {"entities": -3, "names": -3, "codes": -3, "relations": -6}
 
     kept_ids = _query_entity_ids(db)
     assert kept_ids == {"region/EU", "undata-geo/G00001020"}

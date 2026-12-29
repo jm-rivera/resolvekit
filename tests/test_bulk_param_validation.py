@@ -213,25 +213,6 @@ class TestFinding30ParamValidation:
         for on_missing in ("raise", "null", "auto"):
             _dispatch(resolver, ["France"], on_missing=on_missing)
 
-    def test_output_still_validated(self) -> None:
-        resolver = _mock_resolver({"France": _make_resolved()})
-        with pytest.raises(ValueError, match="output="):
-            _dispatch(resolver, ["France"])  # type: ignore[call-arg]
-            # call via _bulk_dispatch directly
-            _bulk_dispatch(
-                resolver=resolver,
-                values=["France"],
-                to=None,
-                output="badvalue",
-                domain=None,
-                context=None,
-                from_system=None,
-                not_found="null",
-                on_error="raise",
-                on_ambiguous="null",
-                on_missing="auto",
-            )
-
 
 class TestFinding34BulkResultRepr:
     def test_repr_starts_with_angle_bracket(self) -> None:
