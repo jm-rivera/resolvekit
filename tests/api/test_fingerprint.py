@@ -62,9 +62,10 @@ def test_fingerprint_rejects_custom_normalizer():
             warm=False,
             normalizer=CustomNormalizer(),
         ) as resolver,
-        pytest.raises(FingerprintError, match="normalizer"),
+        pytest.raises(FingerprintError, match="normalizer") as raised,
     ):
         resolver.fingerprint()
+    assert raised.value.hint
 
 
 def test_fingerprint_rejects_overridden_resolver_behavior(monkeypatch):
@@ -77,9 +78,10 @@ def test_fingerprint_rejects_overridden_resolver_behavior(monkeypatch):
         CustomResolver.from_records(
             records, name="name", cache=False, warm=False
         ) as customized,
-        pytest.raises(FingerprintError, match="_sentinel_result"),
+        pytest.raises(FingerprintError, match="_sentinel_result") as raised,
     ):
         customized.fingerprint()
+    assert raised.value.hint
 
     with Resolver.from_records(
         records, name="name", cache=False, warm=False
@@ -102,9 +104,10 @@ def test_fingerprint_rejects_caller_supplied_trace_sink():
             cache=False,
             warm=False,
         ) as resolver,
-        pytest.raises(FingerprintError, match="caller-supplied trace sink"),
+        pytest.raises(FingerprintError, match="caller-supplied trace sink") as raised,
     ):
         resolver.fingerprint()
+    assert raised.value.hint
 
 
 @pytest.mark.parametrize(("minor", "same"), [(0, True), (1, False)])
