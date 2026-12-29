@@ -530,6 +530,11 @@ class PipelineRunner:
         """Return all code systems available in this pack's store."""
         return self._view.available_code_systems()
 
+    @cached_property
+    def available_attributes(self) -> frozenset[str]:
+        """Return the names of all entity attributes in this pack's store."""
+        return self._view.available_attributes()
+
     def get_reverse_relations(
         self,
         *,

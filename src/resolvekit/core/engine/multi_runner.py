@@ -1597,6 +1597,13 @@ class MultiPackRunner:
             *(runner.available_code_systems for runner in self._runners.values())
         )
 
+    @cached_property
+    def available_attributes(self) -> frozenset[str]:
+        """Return the names of all entity attributes in the loaded stores."""
+        return frozenset().union(
+            *(runner.available_attributes for runner in self._runners.values())
+        )
+
     def get_reverse_relations(
         self,
         *,
