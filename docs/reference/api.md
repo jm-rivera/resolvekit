@@ -1396,6 +1396,63 @@ All of the above are also available via `resolvekit.errors`. The full catalogue 
 
 Base class for all resolvekit errors. Carries an optional `.hint` attribute (a `str | None`) surfaced as a PEP 678 `__notes__` entry — it appears in tracebacks automatically.
 
+`except ResolverError` also catches every data pack error (`DataPackError` and its subclasses) and the errors of `resolvekit.evals`. Errors keep their message, hint and attributes when they are pickled, for example between `multiprocessing` workers, or copied.
+
+### Error codes { #error-codes }
+
+Each public error class has a `code`, a string that does not change with the message. Use it in logs or API responses.
+
+```python
+try:
+    rk.resolve("Germany", to="ISO3")
+except ResolverError as e:
+    print(e.code)  # unknown_code_system
+```
+
+A subclass that does not set its own `code` has its parent's.
+
+| Class in `resolvekit.errors` | `code` |
+|---|---|
+| `ResolverError` | `resolver_error` |
+| `AmbiguousLinkError` | `ambiguous_link` |
+| `AmbiguousResolutionError` | `ambiguous_resolution` |
+| `BundleError` | `bundle_error` |
+| `CrosswalkError` | `crosswalk_error` |
+| `DataModuleNotFoundError` | `data_module_not_found` |
+| `DataPackError` | `datapack_error` |
+| `DataPackNormalizerVersionError` | `datapack_normalizer_version` |
+| `DataPackNotAvailableError` | `datapack_not_available` |
+| `DataPackRuntimeVersionError` | `datapack_runtime_version` |
+| `EntityNotFoundError` | `entity_not_found` |
+| `ExplainNotAvailableError` | `explain_not_available` |
+| `FingerprintError` | `fingerprint_error` |
+| `GroupNotFoundError` | `group_not_found` |
+| `IncompatibleFeatureSchemaError` | `incompatible_feature_schema` |
+| `IncompatibleVersionError` | `incompatible_version` |
+| `InvalidKeyError` | `invalid_key` |
+| `LinkError` | `link_error` |
+| `MissingModuleDependencyError` | `missing_module_dependency` |
+| `ModuleConflictError` | `module_conflict` |
+| `ModuleRegistryError` | `module_registry_error` |
+| `NoModulesInstalledError` | `no_modules_installed` |
+| `OutputMissingError` | `output_missing` |
+| `OverlayConstraintError` | `overlay_constraint` |
+| `RegistryError` | `registry_error` |
+| `ResolutionError` | `resolution_error` |
+| `UnknownCodeSystemError` | `unknown_code_system` |
+| `UnknownContextKeyError` | `unknown_context_key` |
+| `UnknownDomainError` | `unknown_domain` |
+| `UnknownOutputError` | `unknown_output` |
+| `UnsupportedStoreError` | `unsupported_store` |
+
+| Class in `resolvekit.evals` | `code` |
+|---|---|
+| `EvaluationError` | `evaluation_error` |
+| `IncompleteEvidenceError` | `incomplete_evidence` |
+| `QualityError` | `quality_failure` |
+
+`BuildExecutionError` in `resolvekit.builder.pipeline` has the code `build_execution_error`.
+
 ### `ResolutionError(ResolverError)` { #resolutionerror }
 
 A resolution attempt did not produce a usable result.
@@ -1456,7 +1513,7 @@ from resolvekit import UnknownOutputError  # or: from resolvekit.errors import U
 | `.token` | `str` | The unrecognised token. |
 | `.available` | `list[str]` | Code and pivot names available in the relevant scope. |
 
-Carries `.hint` with difflib did-you-mean suggestions.
+Carries `.hint` with difflib did-you-mean suggestions, which ignore letter case: `"ISO3"` suggests `iso3`.
 
 ### `UnknownCodeSystemError(ValueError, ResolverError)` { #unknowncodesystemerror }
 
@@ -1471,7 +1528,7 @@ from resolvekit import UnknownCodeSystemError  # or: from resolvekit.errors impo
 | `.system` | `str` | The requested code system name. |
 | `.available` | `list[str]` | Code system names available in the relevant scope. |
 
-Carries `.hint` with difflib did-you-mean suggestions.
+Carries `.hint` with difflib did-you-mean suggestions, which ignore letter case: `"ISO3"` suggests `iso3`.
 
 ### `OutputMissingError(ResolverError)` { #outputmissingerror }
 

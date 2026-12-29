@@ -19,14 +19,14 @@ __all__ = [
 ]
 
 
-class DataPackError(Exception):
+class DataPackError(ResolverError):
     """Base exception for all datapack-related errors.
 
     All datapack modularity errors inherit from this class,
     allowing callers to catch all datapack errors with a single handler.
     """
 
-    pass
+    code = "datapack_error"
 
 
 class LinkError(DataPackError):
@@ -35,7 +35,7 @@ class LinkError(DataPackError):
     Link errors occur when attempting to resolve overlay rows to base entities.
     """
 
-    pass
+    code = "link_error"
 
 
 class AmbiguousLinkError(LinkError):
@@ -49,6 +49,8 @@ class AmbiguousLinkError(LinkError):
         candidates: Tuple of entity_ids that matched
         link_key: The link key that was tried
     """
+
+    code = "ambiguous_link"
 
     def __init__(
         self,
@@ -77,6 +79,8 @@ class InvalidKeyError(LinkError):
         value: The invalid value
     """
 
+    code = "invalid_key"
+
     def __init__(self, key: str, value: str, message: str | None = None) -> None:
         self.key = key
         self.value = value
@@ -95,6 +99,8 @@ class IncompatibleVersionError(DataPackError):
         overlay_version: The overlay pack's schema version
         field: Which schema field is incompatible (e.g., "entity_schema_version")
     """
+
+    code = "incompatible_version"
 
     def __init__(
         self,
@@ -123,6 +129,8 @@ class DataPackRuntimeVersionError(DataPackError):
         module_id: Module that triggered the error
     """
 
+    code = "datapack_runtime_version"
+
     def __init__(
         self,
         *,
@@ -143,6 +151,8 @@ class DataPackRuntimeVersionError(DataPackError):
 class DataPackNormalizerVersionError(DataPackError):
     """DataPack was built under a different code-normalizer than this runtime expects."""
 
+    code = "datapack_normalizer_version"
+
     def __init__(self, *, expected: str, found: str, module_id: str) -> None:
         self.expected = expected
         self.found = found
@@ -159,6 +169,8 @@ class DataPackNormalizerVersionError(DataPackError):
 
 class IncompatibleFeatureSchemaError(DataPackError):
     """Feature schema versions are incompatible."""
+
+    code = "incompatible_feature_schema"
 
     def __init__(
         self,
@@ -186,6 +198,8 @@ class UnsupportedStoreError(DataPackError):
         store_type: The unsupported store type name
     """
 
+    code = "unsupported_store"
+
     def __init__(self, store_type: str) -> None:
         self.store_type = store_type
         super().__init__(
@@ -196,7 +210,7 @@ class UnsupportedStoreError(DataPackError):
 class OverlayConstraintError(DataPackError):
     """Overlay violates its declared constraints."""
 
-    pass
+    code = "overlay_constraint"
 
 
 class RegistryError(DataPackError):
@@ -208,17 +222,19 @@ class RegistryError(DataPackError):
     - Permission errors
     """
 
-    pass
+    code = "registry_error"
 
 
 class ModuleRegistryError(RegistryError):
     """Module registry operation failed."""
 
-    pass
+    code = "module_registry_error"
 
 
 class DataModuleNotFoundError(ModuleRegistryError):
     """No installed or registered module was found for the requested module ID."""
+
+    code = "data_module_not_found"
 
     def __init__(self, module_id: str, searched: list[str] | None = None) -> None:
         self.module_id = module_id
@@ -229,7 +245,7 @@ class DataModuleNotFoundError(ModuleRegistryError):
         )
 
 
-class NoModulesInstalledError(ModuleRegistryError, ResolverError):
+class NoModulesInstalledError(ModuleRegistryError):
     """No resolution modules are installed.
 
     Raised when the resolver is asked to discover modules but none are
@@ -237,9 +253,10 @@ class NoModulesInstalledError(ModuleRegistryError, ResolverError):
     or ``resolvekit-*`` module package has been pip-installed.
     """
 
+    code = "no_modules_installed"
+
     def __init__(self) -> None:
-        ResolverError.__init__(
-            self,
+        super().__init__(
             "no resolution modules installed",
             hint="install at least one data module, e.g.: pip install 'resolvekit[geo]'",
         )
@@ -247,6 +264,8 @@ class NoModulesInstalledError(ModuleRegistryError, ResolverError):
 
 class MissingModuleDependencyError(DataPackError):
     """A datapack composition is missing one or more required modules."""
+
+    code = "missing_module_dependency"
 
     def __init__(self, module_id: str, missing_module_ids: list[str]) -> None:
         self.module_id = module_id
@@ -257,6 +276,8 @@ class MissingModuleDependencyError(DataPackError):
 
 class ModuleConflictError(DataPackError):
     """Loaded base modules for the same domain overlap on entity IDs."""
+
+    code = "module_conflict"
 
     def __init__(
         self,
@@ -278,7 +299,7 @@ class ModuleConflictError(DataPackError):
         )
 
 
-class DataPackNotAvailableError(DataPackError, ResolverError):
+class DataPackNotAvailableError(DataPackError):
     """Remote data pack is not available locally and auto-download is disabled.
 
     Raised when a resolver needs a remote module's SQLite data but it hasn't
@@ -288,6 +309,8 @@ class DataPackNotAvailableError(DataPackError, ResolverError):
         module_ids: Module IDs that are missing
         total_size_mb: Combined download size in MB
     """
+
+    code = "datapack_not_available"
 
     def __init__(
         self,
@@ -340,6 +363,8 @@ class CrosswalkError(ResolverError):
         offenders: The entity-id strings that could not be found in the loaded data.
     """
 
+    code = "crosswalk_error"
+
     def __init__(self, offenders: list[str]) -> None:
         self.offenders = list(offenders)
         preview = ", ".join(repr(o) for o in offenders[:10])
@@ -361,6 +386,8 @@ class ResolutionError(ResolverError):
         status: The resolution status that triggered the error
         candidates: Candidate summaries (if available)
     """
+
+    code = "resolution_error"
 
     def __init__(
         self,
@@ -461,6 +488,8 @@ class AmbiguousResolutionError(ResolutionError):
         candidates: The ambiguous candidate summaries
     """
 
+    code = "ambiguous_resolution"
+
     def __init__(
         self,
         candidates: Sequence[CandidateSummary] | None = None,
@@ -487,6 +516,8 @@ class AmbiguousResolutionError(ResolutionError):
 class GroupNotFoundError(ResolutionError):
     """Raised when a group string in members_of/is_member resolves to no entity."""
 
+    code = "group_not_found"
+
     def __init__(self, message: str, *, hint: str | None = None) -> None:
         super().__init__(
             status=ResolutionStatus.NO_MATCH,
@@ -498,6 +529,8 @@ class GroupNotFoundError(ResolutionError):
 class EntityNotFoundError(ResolutionError):
     """Raised when an entity_or_id string in related()/unresolved_relations()
     resolves to no entity."""
+
+    code = "entity_not_found"
 
     def __init__(self, message: str, *, hint: str | None = None) -> None:
         super().__init__(
@@ -514,6 +547,8 @@ class UnknownDomainError(ValueError, ResolverError):
         unknown: The unknown domain names
         available: The available domain names
     """
+
+    code = "unknown_domain"
 
     def __init__(self, unknown: list[str], available: list[str]) -> None:
         self.unknown = unknown
@@ -547,6 +582,8 @@ class UnknownContextKeyError(ValueError, ResolverError):
         valid: The full sorted list of valid keys.
     """
 
+    code = "unknown_context_key"
+
     def __init__(self, unknown: list[str], valid: list[str]) -> None:
         self.unknown = unknown
         self.valid = valid
@@ -568,6 +605,18 @@ class UnknownContextKeyError(ValueError, ResolverError):
         )
 
 
+def _available_hint(name: str, available: Sequence[str]) -> str:
+    """List *available*, led by the names closest to *name* in any letter case."""
+    by_folded: dict[str, list[str]] = {}
+    for candidate in available:
+        by_folded.setdefault(candidate.casefold(), []).append(candidate)
+    close = difflib.get_close_matches(name.casefold(), by_folded, n=3, cutoff=0.6)
+    suggestions = [candidate for folded in close for candidate in by_folded[folded]]
+    if not suggestions:
+        return f"available: {available}"
+    return f"did you mean: {suggestions}; available: {available}"
+
+
 class UnknownCodeSystemError(ValueError, ResolverError):
     """The requested code system is not available.
 
@@ -580,6 +629,8 @@ class UnknownCodeSystemError(ValueError, ResolverError):
         available: Code system names available in the relevant scope.
     """
 
+    code = "unknown_code_system"
+
     def __init__(
         self,
         system: str,
@@ -590,12 +641,7 @@ class UnknownCodeSystemError(ValueError, ResolverError):
         self.system = system
         self.available = available or []
         if hint is None and available:
-            suggestions = difflib.get_close_matches(system, available, n=3, cutoff=0.6)
-            hint = (
-                f"did you mean: {suggestions}; available: {available}"
-                if suggestions
-                else f"available: {available}"
-            )
+            hint = _available_hint(system, available)
         ResolverError.__init__(
             self,
             f"code system {system!r} not available",
@@ -611,6 +657,8 @@ class UnknownOutputError(ValueError, ResolverError):
         available: Code and pivot names available in the relevant scope.
     """
 
+    code = "unknown_output"
+
     def __init__(
         self,
         token: str,
@@ -621,12 +669,7 @@ class UnknownOutputError(ValueError, ResolverError):
         self.token = token
         self.available = available
         if hint is None:
-            suggestions = difflib.get_close_matches(token, available, n=3, cutoff=0.6)
-            hint = (
-                f"did you mean: {suggestions}; available: {available}"
-                if suggestions
-                else f"available: {available}"
-            )
+            hint = _available_hint(token, available)
         ResolverError.__init__(
             self,
             f"unknown output token {token!r}",
@@ -645,6 +688,8 @@ class OutputMissingError(ResolverError):
         requested: The output token that was requested (last in chain).
         available_codes: Code systems the entity does carry.
     """
+
+    code = "output_missing"
 
     def __init__(
         self,
