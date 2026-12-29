@@ -89,8 +89,6 @@ rk.configure(auto_download=True)
 
 With `auto_download=True`, any call that touches a remote module triggers a download transparently. Without it, accessing an unavailable module raises `DataPackNotAvailableError` from `resolvekit.errors`.
 
-`rk.configure()` also accepts `default_to` and `on_missing` to control output format and missing-entity behaviour process-wide — see the [API reference](../reference/api.md) for the full parameter list.
-
 !!! warning "Heads up"
     `RESOLVEKIT_AUTO_DOWNLOAD=1` enables auto-download for the current
     process. Useful in CI pipelines that should self-provision, but not

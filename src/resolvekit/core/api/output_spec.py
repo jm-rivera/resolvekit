@@ -12,7 +12,7 @@ parse_name_grammar  — parse a ``name[:<lang|kind>][:<script>]`` token (re-expo
 compile_output_spec — validate and compile a raw output spec
 apply_output        — walk a chain and apply miss policy
 apply_name          — resolve a name-kind target against entity.names (re-exported)
-_validate_grammar_only — grammar-only validation (used by configure())
+_validate_grammar_only — grammar-only validation (used by ResolverSpec)
 """
 
 from __future__ import annotations
@@ -167,13 +167,13 @@ def compile_output_spec(
 
 
 def _validate_grammar_only(output: str | list[str] | None) -> None:
-    """Grammar-only validation for configure(): None → no-op; str → one token; list → each token.
+    """Check the grammar of each token. ``None`` is accepted.
 
     Raises ``UnknownOutputError`` on malformed ``name:`` grammar.  Does NOT
     check code systems (deferred to resolver build time).
 
     Args:
-        output: The raw ``default_to=`` value passed to ``configure()``.
+        output: The raw ``default_to=`` value of a ``ResolverSpec``.
 
     Raises:
         UnknownOutputError: When a ``name:...`` token has invalid grammar.

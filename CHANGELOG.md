@@ -120,6 +120,8 @@ With admin or city packs loaded, an unaccented place name can be one typing erro
 
 **Changed behaviour.** `resolve()` with an output, from `to=`, `default_to` or a `Resolver.to()` view, raises `ResolutionError` when the lookup fails or times out. It used to return `None`. An `on_missing=` value other than `"raise"`, `"null"` or `"auto"` raises `ValueError`, as does an empty output list.
 
+**Changed behaviour.** `rk.configure()` no longer takes `default_to` or `on_missing`, and passing either raises `TypeError`. It changed the return type of `rk.resolve()` for the whole process, and `rk.reset()` did not undo it. Use `rk.to("iso3")`, which returns a view with that output and also takes `on_missing=`. `Resolver` constructors keep both arguments.
+
 **Changed behaviour.** `bulk(to=..., on_missing="raise")` raises `OutputMissingError` for the first resolved entity without the output. For outputs such as `iso3` and `flag` it used to return `None`, and for other code systems it raised `UnknownCodeSystemError`.
 
 **Added.** Rebuild records and ordered overlays with named `ResolverSpec` inputs.
