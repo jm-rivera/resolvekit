@@ -24,6 +24,7 @@ def lazy_exports(
     *,
     submodules: Sequence[str] = (),
     before: Callable[[], None] | None = None,
+    removed: Mapping[str, str] | None = None,
 ) -> tuple[Callable[[str], object], Callable[[], list[str]]]:
     """Return the ``__getattr__`` and ``__dir__`` of *package*.
 
@@ -32,10 +33,14 @@ def lazy_exports(
         exports: The exported names, by the module that defines them.
         submodules: Submodules to offer as attributes without an import statement.
         before: Called before a module is imported.
+        removed: What to use instead of each name that the package used to have.
     """
     sources = {name: module for module, names in exports.items() for name in names}
 
     def getattr_(name: str) -> object:
+        if removed is not None and name in removed:
+            # ``from package import name`` hides the text of an AttributeError.
+            raise ImportError(f"{package}.{name} is removed; use {removed[name]}")
         if name not in sources and name not in submodules:
             raise AttributeError(f"module {package!r} has no attribute {name!r}")
         if before is not None:

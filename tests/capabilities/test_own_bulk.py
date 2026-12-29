@@ -11,10 +11,9 @@ import resolvekit as rk
 import resolvekit.pandas
 import resolvekit.polars
 from resolvekit import Resolver
-from resolvekit.capabilities import DefaultMatching, Match, Reject
+from resolvekit.capabilities import Corrections, DefaultMatching, Match, Reject
 from resolvekit.core.errors import ResolutionError, UnknownCodeSystemError
 from resolvekit.core.model import MatchTier, ReasonCode, ResolutionStatus
-from resolvekit.core.model.crosswalk import Crosswalk
 from resolvekit.specs import Column
 from tests.capabilities.helpers import Exact, Function, Inexact, near
 
@@ -68,9 +67,9 @@ def test_distinct_texts_are_sent_in_batches(kind):
 def test_only_texts_that_need_an_answer_are_sent():
     certain, guess = Function({"seen": A17}), Function()
     values = ["", None, "n/a", "listed", "ignored", "Aster Marine", "seen", "new"]
-    crosswalk = Crosswalk.from_dict({"listed": "co/B28", "ignored": rk.IGNORE})
-    with catalogue(exact(certain), inexact(guess)) as resolver:
-        rows = resolver.bulk(values=values, crosswalk=crosswalk)
+    reviewed = Corrections({"listed": "co/B28", "ignored": Reject()})
+    with catalogue(reviewed, exact(certain), inexact(guess)) as resolver:
+        rows = resolver.bulk(values=values)
         assert ids(rows)[3:] == ["co/B28", None, "co/A17", "co/A17", None]
         assert certain.calls == [["Aster Marine", "seen", "new"]]
         assert guess.calls == [["new"]]
@@ -119,11 +118,9 @@ def test_a_rejected_value_goes_to_review_with_its_reason(tmp_path):
                 review = {row["value"]: row for row in csv.DictReader(file)}
             # A row that a person filled in would come first.
             assert list(review) == values
-            assert review["Aster Marine"]["note"] == "capability_rejected: closed"
+            assert review["Aster Marine"]["reason"] == "capability_rejected: closed"
             assert review["Aster Marine"]["cand_1_id"] == "co/A17"
-            assert review["zzqx"]["note"] == ""
-    with pytest.warns(UserWarning):
-        assert "Aster Marine" not in rows.to_crosswalk()
+            assert review["zzqx"]["reason"] == ""
 
 
 def test_a_text_is_stored_only_for_the_rows_whose_filters_allow_it():
@@ -298,7 +295,7 @@ def test_every_way_to_call_bulk():
             assert function.calls == [["zzqx", "Beetle Tools"]], name
 
 
-def test_suggestions_go_to_review_and_never_to_a_crosswalk(tmp_path):
+def test_every_suggestion_goes_to_review(tmp_path):
     guess = Function({"near": [near(1, id="co/A17")]})
     certain = Function({"sure": B28})
     with catalogue(exact(certain), inexact(guess)) as resolver:
@@ -309,10 +306,6 @@ def test_suggestions_go_to_review_and_never_to_a_crosswalk(tmp_path):
             rows.to_review(path, min_tier=min_tier)
             with path.open(newline="", encoding="utf-8-sig") as file:
                 assert [row["value"] for row in csv.DictReader(file)] == ["near"]
-            with pytest.warns(UserWarning):
-                crosswalk = rows.to_crosswalk(min_tier=min_tier)
-            assert "sure" in crosswalk
-            assert "near" not in crosswalk
 
 
 def test_an_explanation_uses_the_answers_of_the_batch():

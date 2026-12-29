@@ -33,7 +33,6 @@ if TYPE_CHECKING:
     from resolvekit.core.groups import PublishedList
     from resolvekit.core.model.bulk_result import BulkResult
     from resolvekit.core.model.capability_answers import RowAnswers
-    from resolvekit.core.model.crosswalk import Crosswalk
     from resolvekit.core.model.result import SuggestionResult
     from resolvekit.core.parse.result import ParseResult
     from resolvekit.core.registry import ParsePolicy
@@ -2558,6 +2557,7 @@ class Resolver:
                 domain=normalized_domain,
                 context=context,
                 timeout=timeout,
+                from_system=from_system,
                 source=source,
             )
         if (id_only and result.is_resolved) or (
@@ -2573,6 +2573,7 @@ class Resolver:
             domain=normalized_domain,
             context=context,
             timeout=timeout,
+            from_system=from_system,
             source=source,
         )
 
@@ -3065,7 +3066,6 @@ class Resolver:
         on_no_value: OnNoValue = "warn",
         on_error: OnError = "raise",
         fill_value: str | None = None,
-        crosswalk: "Crosswalk | None" = None,
         min_tier: MinTier | None = None,
         prefer_types: TypePreference = UNSET,
         timeout: float | None = None,
@@ -3109,12 +3109,8 @@ class Resolver:
             on_error: Policy for a row whose lookup failed. The default is
                 ``"raise"``. ``"keep"`` gives the input value.
             fill_value: Text for every row whose value would be ``None``, whatever
-                the cause. Empty inputs and ``rk.IGNORE`` rows stay ``None``. A
+                the cause. Empty inputs, and texts that ``Corrections`` ignores, stay ``None``. A
                 filled row is still counted in the warning. Needs ``to``.
-            crosswalk: Optional :class:`~resolvekit.Crosswalk` that short-circuits
-                resolution for matched values.  Values in the crosswalk bypass
-                code-detection, ``on_ambiguous`` and ``from_system``.
-                ``rk.IGNORE`` entries give ``None``, whatever the policies are.
             min_tier: Weakest kind of match to accept. ``"exact"`` accepts codes
                 and names, ``"acronym"`` adds acronym matches and ``"fts"`` adds
                 full-text matches. Fuzzy matches and spelling corrections never
@@ -3126,11 +3122,10 @@ class Resolver:
                 as a code or name has one of these types or a subtype.
                 Omit to use the resolver's ``PreferTypes`` capability. ``None``
                 leaves ties unbroken.
-                Neither rule applies to values in the crosswalk.
             timeout: Soft time budget in seconds, shared by all rows. Rows not
                 reached in time are errors with the reason ``timeout`` and follow
                 ``on_error``, so the default raises ``ResolutionTimeoutError``. Rows
-                finished in time, repeats of them and crosswalk entries are kept.
+                finished in time, and repeats of them, are kept.
                 Capabilities of your own are asked about all rows first, so if the
                 budget ends during those calls no row is matched. ``None`` gives each row the
                 resolver's ``default_timeout``, if it has one.
@@ -3159,7 +3154,6 @@ class Resolver:
                 on_no_value=on_no_value,
                 on_error=on_error,
                 fill_value=fill_value,
-                crosswalk=crosswalk,
                 ask_capabilities=partial(
                     self._ask_capabilities,
                     from_system=from_system,

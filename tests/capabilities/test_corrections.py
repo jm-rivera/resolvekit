@@ -1,0 +1,291 @@
+"""Corrections, the capability that holds the answers a person has checked."""
+
+import csv
+import warnings
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from resolvekit import Resolver, ResolverSpec
+from resolvekit.capabilities import (
+    Capability,
+    Corrections,
+    DefaultMatching,
+    ForDomain,
+    Match,
+    Reject,
+)
+from resolvekit.core.errors import CorrectionsError
+from resolvekit.core.model import ReasonCode, ResolutionStatus
+from resolvekit.specs import Modules
+
+COG, COD, FRANCE, KENYA = "country/COG", "country/COD", "country/FRA", "country/KEN"
+NO_MATCH = ResolutionStatus.NO_MATCH
+REJECTED = (ReasonCode.CAPABILITY_REJECTED,)
+
+
+@pytest.fixture(scope="module", params=["one domain", "several"])
+def base(request):
+    domains = ["geo"] if request.param == "one domain" else ["geo", "org"]
+    with Resolver.auto(domains=domains, warm=False) as resolver:
+        yield resolver
+
+
+def with_corrections(base: Resolver, *corrections: Capability) -> Resolver:
+    return base.variant(capabilities=[*base.capabilities, *corrections])
+
+
+def read(path: Path, text: str, **options: bool) -> Corrections:
+    file = path / "corrections.csv"
+    file.write_text(text, encoding="utf-8")
+    return Corrections.from_csv(file, **options)
+
+
+def test_every_method_follows_the_answers(base):
+    corrections = Corrections(
+        {"Congo": COG, "France": KENYA, "Kenya": Reject("a river"), "n/a": FRANCE}
+    )
+    with with_corrections(base, corrections) as resolver:
+        for text, entity_id in (("Congo", COG), ("France", KENYA), ("n/a", FRANCE)):
+            assert resolver.resolve_id(text) == entity_id
+            assert resolver.bulk(values=[text])[0].entity_id == entity_id
+        assert resolver.resolve_id("FR", from_system="iso2") == FRANCE
+        assert resolver.resolve_id("France", from_system="iso2") == KENYA
+
+        rejected = resolver.resolve("Kenya")
+        assert (rejected.status, rejected.reasons) == (NO_MATCH, REJECTED)
+        assert "a river" in rejected.explain().as_text()
+
+        [found] = resolver.parse("Grants to Congo and Kenya").entities
+        assert (found.surface, found.entity_id) == ("Congo", COG)
+        names = ["Congo", "Congo-Brazzaville"]
+        groups = resolver.group_of(names, source="OECD Non-DAC providers")
+        assert groups[0] == groups[1]
+
+
+def test_capitals_and_spaces_count_only_beside_an_exact_text(base):
+    corrections = Corrections({"Congo": COG, "CONGO": COD, "Côte  d'Or": FRANCE})
+    with with_corrections(base, corrections) as resolver:
+        answers = {"Congo": COG, "CONGO": COD, "COTE D'OR": None, " côte d'or": FRANCE}
+        for text, entity_id in answers.items():
+            assert resolver.resolve_id(text) == entity_id
+        # Two spellings disagree, so neither decides a third one.
+        assert resolver.resolve("congo").status is ResolutionStatus.AMBIGUOUS
+
+
+CONTEXTS = """\
+value,context.country,context.as_of,from_system,chosen
+Ministry,CZE,,,country/CZE
+Ministry,FR,,,country/FRA
+Ministry,FR,2020-01-01,,IGNORE
+Ministry,,,,country/KEN
+Congo,,,iso3,country/COG
+Twin,FR,,,country/FRA
+Twin,,2020-01-01,,country/DEU
+"""
+
+
+@pytest.mark.parametrize(
+    ("text", "options", "entity_id"),
+    [
+        ("Ministry", {}, KENYA),
+        ("Ministry", {"context": {"as_of": "2020-01-01"}}, KENYA),
+        ("Ministry", {"context": {"country": "CZ"}}, "country/CZE"),
+        ("Ministry", {"context": {"country": "FR"}}, FRANCE),
+        ("Ministry", {"context": {"country": "FR", "as_of": "2021-01-01"}}, FRANCE),
+        ("Ministry", {"context": {"country": "FR", "as_of": "2020-01-01"}}, None),
+        ("Congo", {"from_system": "iso3"}, COG),
+        ("Twin", {}, None),
+    ],
+)
+def test_the_answer_with_the_most_context_applies(
+    base, tmp_path, text, options, entity_id
+):
+    with with_corrections(base, read(tmp_path, CONTEXTS)) as resolver:
+        assert resolver.resolve_id(text, **options) == entity_id
+        assert resolver.resolve("Congo").status is ResolutionStatus.AMBIGUOUS
+
+
+def test_answers_with_different_contexts_can_both_apply(base, tmp_path):
+    context = {"country": "FR", "as_of": "2020-01-01"}
+    with with_corrections(base, read(tmp_path, CONTEXTS)) as resolver:
+        [row] = resolver.bulk(values=["Twin"], context=context, on_error="null").source
+    assert row.reasons == (ReasonCode.CAPABILITY_FAILED,)
+    assert "row 7 and row 8" in row.explain().as_text()
+
+
+def test_a_filter_of_the_call_still_applies(base):
+    with with_corrections(base, Corrections({"Congo": COG})) as resolver:
+        result = resolver.resolve("Congo", context={"parent_ids": ["Europe"]})
+    assert result.reasons == (ReasonCode.FILTERED_BY_CONSTRAINT,)
+
+
+def test_corrections_win_over_other_capabilities():
+    class Register(Capability):
+        def match(self, question):
+            return Match(id=KENYA)
+
+    with Resolver.auto(
+        domains=["geo", "org"],
+        warm=False,
+        capabilities=[
+            DefaultMatching(),
+            Register(),
+            ForDomain("geo", [Corrections({"Congo": COG})]),
+        ],
+    ) as resolver:
+        assert resolver.resolve_id("Congo") == COG
+        assert resolver.resolve_id("zzqx") == KENYA
+
+
+def test_unknown_ids_raise_when_the_resolver_opens(base, tmp_path):
+    text = "value,chosen\nA,COG\nB,\nC,Kenya\nD,country/KENN\nE,country/FRA\nF,zzqx\n"
+    with pytest.raises(CorrectionsError) as raised:
+        with_corrections(base, read(tmp_path, text))
+    assert raised.value.offenders == ["COG", "Kenya", "country/KENN", "zzqx"]
+    lines = str(raised.value).splitlines()
+    for place, nearest in (("row 2", COG), ("row 4", KENYA), ("row 5", KENYA)):
+        assert any(place in line and nearest in line for line in lines)
+
+    with with_corrections(base, read(tmp_path, text, strict=False)) as resolver:
+        assert resolver.resolve("A").status is NO_MATCH
+        assert resolver.resolve_id("E") == FRANCE
+
+
+@pytest.mark.parametrize(
+    ("text", "names"),
+    [
+        ("value,chosen\nX,a/1\nX,a/2\n", ["row 2", "row 3"]),
+        (
+            "value,context.country,chosen\nX,CZ,a/1\nY,,a/1\nX,cze,a/2\n",
+            ["row 2", "row 4"],
+        ),
+        ("value,context.county,chosen\nX,FR,a/1\n", ["row 2", "context.county"]),
+        ("value,context.country,chosen\nX,France,a/1\n", ["row 2", "France"]),
+        ("value,context.as_of,chosen\nX,31/12/2020,a/1\n", ["row 2", "31/12/2020"]),
+        ("value,chosen\n ,a/1\n", ["row 2"]),
+        ("name,chosen\nX,a/1\n", ["value"]),
+    ],
+)
+def test_a_file_that_cannot_be_followed_is_refused(tmp_path, text, names):
+    with pytest.raises(ValueError) as raised:
+        read(tmp_path, text)
+    assert all(name in str(raised.value) for name in names)
+
+
+def test_an_answer_is_an_id_or_a_reject():
+    with pytest.raises(TypeError):
+        Corrections({"X": None})  # type: ignore[dict-item]  # invalid
+    with pytest.raises(ValueError):
+        Corrections({"X": " "})
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "value,entity_id\nX,IGNORE\nY, country/FRA \n",
+        "value,entity_id\nX,\nY,country/FRA\n",
+        "value,action,entity_id\nX,ignore,\nY,map,country/FRA\n",
+        "value;chosen;owner\nX;ignore;Ana\nZ;;Ana\nY;country/FRA;\n",
+    ],
+)
+def test_older_files_and_other_columns_are_read(tmp_path, text):
+    found = read(tmp_path, text)
+    assert found == Corrections({"X": Reject(), "Y": FRANCE})
+    assert len(found) == 2
+
+
+def test_the_written_file_gives_the_same_answers(tmp_path):
+    first = read(tmp_path, CONTEXTS + "Côte,,,,ignore\n")
+    first.to_csv(tmp_path / "written.csv")
+    assert Corrections.from_csv(tmp_path / "written.csv") == first
+
+
+def test_a_recipe_and_a_bundle_keep_the_answers(tmp_path):
+    corrections = read(tmp_path, CONTEXTS + "Kenya,,,,IGNORE\n")
+    spec = ResolverSpec(
+        sources=[Modules("geo.countries")],
+        capabilities=[DefaultMatching(), corrections],
+    )
+    saved = ResolverSpec.model_validate_json(spec.model_dump_json())
+    with Resolver.from_spec(spec) as resolver:
+        fingerprint = resolver.fingerprint()
+        with resolver.snapshot() as snapshot:
+            snapshot.export(tmp_path / "bundle")
+    for opened in (
+        Resolver.from_spec(saved),
+        Resolver.from_bundle(tmp_path / "bundle", strict=True),
+    ):
+        with opened as resolver:
+            context = {"country": "CZ"}
+            assert resolver.resolve_id("Ministry", context=context) == "country/CZE"
+            assert resolver.resolve("Kenya").reasons == REJECTED
+            assert resolver.fingerprint() == fingerprint
+
+
+def test_the_removed_names_say_what_to_use(base):
+    options = {"crosswalk": {"Congo": COG}}
+    with pytest.raises(TypeError, match="Corrections"):
+        base.bulk(values=["Congo"], **options)
+    with pytest.raises(AttributeError, match="Corrections"):
+        base.bulk(values=["France"]).to_crosswalk()
+    with pytest.raises(ImportError, match="Corrections"):
+        from resolvekit import Crosswalk  # noqa: F401  # the import is the test
+
+
+# The review file
+
+
+def reviewed(path: Path) -> list[dict[str, str]]:
+    with path.open(newline="", encoding="utf-8-sig") as file:
+        return list(csv.DictReader(file))
+
+
+def fill_in(path: Path, *answers: str) -> None:
+    rows = reviewed(path)
+    for row, chosen in zip(rows, answers, strict=True):
+        row["chosen"] = chosen
+    pd.DataFrame(rows).to_csv(path, index=False, encoding="utf-8")
+
+
+def test_a_filled_review_answers_the_same_rows(tmp_path):
+    path, name = tmp_path / "review.csv", "Ministry of Health"
+    call = {
+        "values": [name] * 3,
+        "context": {"country": pd.Series(["KE", "FR", "KE"])},
+    }
+    chosen = "org/oecd:agency:AZE:8"
+    with Resolver.auto(domains=["org"], warm=False) as ministries:
+        ministries.bulk(**call).to_review(path)
+        assert [row["context.country"] for row in reviewed(path)] == ["KE", "FR"]
+
+        fill_in(path, chosen, "IGNORE")
+        corrections = Corrections.from_csv(path)
+        with with_corrections(ministries, corrections) as resolver:
+            rows = resolver.bulk(**call)
+            assert [row.entity_id for row in rows] == [chosen, None, chosen]
+            # Nobody has to be told about a text that a person has ruled out.
+            with warnings.catch_warnings(action="error"):
+                names = resolver.bulk(**call, to="name", fill_value="?")
+            assert names == [name, None, name]
+            assert resolver.bulk(**call, to="name", on_no_match="raise") == names
+            rows.to_review(tmp_path / "none.csv")
+            assert reviewed(tmp_path / "none.csv") == []
+            # A call without the country asks another question.
+            resolver.bulk(values=[name]).to_review(path)
+    assert [(row["context.country"], row["chosen"]) for row in reviewed(path)] == [
+        ("KE", chosen),
+        ("FR", "IGNORE"),
+        ("", ""),
+    ]
+
+
+def test_the_code_system_is_part_of_the_question(base, tmp_path):
+    path = tmp_path / "review.csv"
+    base.bulk(values=["UK"], from_system="iso2").to_review(path)
+    [row] = reviewed(path)
+    assert (row["value"], row["from_system"]) == ("UK", "iso2")
+    fill_in(path, "country/GBR")
+    with with_corrections(base, Corrections.from_csv(path)) as resolver:
+        assert resolver.bulk(values=["UK"], from_system="iso2", to="iso3") == ["GBR"]

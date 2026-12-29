@@ -11,7 +11,7 @@ import sqlite3
 import time
 import weakref
 from collections.abc import Callable, Hashable
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 from resolvekit.core.api.bulk.native import (
     _build_native,
@@ -42,7 +42,6 @@ from resolvekit.core.api.query.context import (
 )
 from resolvekit.core.api.query.match_policy import MatchPolicy
 from resolvekit.core.errors import (
-    CrosswalkError,
     GroupCoverageError,
     ResolutionError,
     ResolverError,
@@ -56,7 +55,6 @@ from resolvekit.core.model import (
     ResolutionStatus,
 )
 from resolvekit.core.model.bulk_result import BulkResult
-from resolvekit.core.model.crosswalk import _MISSING, Crosswalk
 from resolvekit.core.model.min_tier import winning_match
 from resolvekit.core.model.result import Cause, ReasonCode
 from resolvekit.core.util.lookup_input import coerce_lookup_input
@@ -80,7 +78,6 @@ def check_bulk_context(
     *,
     resolver: Any,
     domains: frozenset[str] | None,
-    crosswalk: Crosswalk | None,
 ) -> bool:
     """Check the context of a column before its first row.
 
@@ -89,8 +86,7 @@ def check_bulk_context(
 
     Raises:
         UnknownContextKeyError: For a key that does not exist or has no effect.
-        ValueError: For a list that looks like one value for each row, or a crosswalk
-            next to such a key.
+        ValueError: For a list that looks like one value for each row.
     """
     items = context.items() if isinstance(context, dict) else ()
     columns = [key for key, value in items if _varies(key, value)]
@@ -109,11 +105,6 @@ def check_bulk_context(
                 "for every row. To give one value for each row, pass a pandas or "
                 f"Polars Series, or a NumPy array: context[{name}] = pd.Series([...])"
             )
-    if columns and crosswalk is not None:
-        raise ValueError(
-            "crosswalk= is not supported together with per-row context; "
-            "remove either crosswalk= or the per-row context column(s)"
-        )
     return bool(columns)
 
 
@@ -235,60 +226,11 @@ def _settle(
     return None
 
 
-def _crosswalk_results(
-    items: list[Any], crosswalk: Crosswalk, resolver: Any
-) -> dict[str, ResolutionResult]:
-    results: dict[str, ResolutionResult] = {}
-    seen: set[str] = set()
-    offenders: list[str] = []
-    for item in items:
-        try:
-            text = coerce_lookup_input(item)
-        except TypeError:
-            continue
-        if text is None or text in seen:
-            continue
-        seen.add(text)
-        hit = crosswalk._get(text)
-        if hit is _MISSING:
-            continue
-        if hit is None:
-            results[text] = ResolutionResult(
-                status=ResolutionStatus.NO_MATCH,
-                query_text=text,
-                reasons=(ReasonCode.SENTINEL_BLOCKED,),
-            )
-            results[text]._explanation_source = "crosswalk_ignore"
-            continue
-        entity_id = cast("str", hit)
-        entity = resolver._runner.get_entity(entity_id)
-        if entity is None:
-            offenders.append(entity_id)
-            results[text] = ResolutionResult(
-                status=ResolutionStatus.NO_MATCH,
-                query_text=text,
-                reasons=(ReasonCode.SENTINEL_BLOCKED,),
-            )
-        else:
-            results[text] = ResolutionResult(
-                status=ResolutionStatus.RESOLVED,
-                entity_id=entity.entity_id,
-                entity=entity,
-                query_text=text,
-                reasons=(ReasonCode.EXACT_CODE_MATCH,),
-            )
-        results[text]._explanation_source = "crosswalk"
-    if crosswalk.strict and offenders:
-        raise CrosswalkError(offenders)
-    return results
-
-
 def _ask_ahead(
     ask: _AskCapabilities,
     items: list[Any],
     *,
     domains: frozenset[str] | None,
-    reviewed: dict[str, ResolutionResult],
     row_context: Callable[[int], _RowContext] | None,
     fixed_context: Any,
     deadline: float | None,
@@ -303,7 +245,7 @@ def _ask_ahead(
     for index, item in enumerate(items):
         try:
             text = coerce_lookup_input(item)
-            if text is None or text in reviewed:
+            if text is None:
                 continue
             if row_context is None:
                 rows.setdefault(text, (text, fixed_context, domains))
@@ -351,7 +293,6 @@ def _resolve_rows(
     columns: dict[str, list[Any]] | None,
     include_entity: bool,
     on_error: str,
-    crosswalk: Crosswalk | None,
     ask_capabilities: _AskCapabilities | None = None,
     policy: MatchPolicy | None = None,
     timeout: float | None = None,
@@ -391,9 +332,6 @@ def _resolve_rows(
     if error := _coverage_error(fixed_context, resolver):
         raise error
     typed_contexts: dict[Any, _RowContext] = {}
-    reviewed = (
-        _crosswalk_results(items, crosswalk, resolver) if crosswalk is not None else {}
-    )
     checked_contexts: set[Any] = set()
     checked_names: set[tuple[str, str]] = set()
     used_parents: dict[str, None] = {}  # In the order of the rows.
@@ -423,7 +361,6 @@ def _resolve_rows(
             ask_capabilities,
             items,
             domains=domains,
-            reviewed=reviewed,
             row_context=None
             if columns is None
             else lambda index: typed_context(index, shared_deadline),
@@ -474,8 +411,7 @@ def _resolve_rows(
             if prior is not None:
                 indexer.append(prior)
                 continue
-            review_result = reviewed.get(text) if reviewed else None
-            if deadline is not None and review_result is None:
+            if deadline is not None:
                 check_deadline(deadline)
             if uncovered is not None:
                 result = ResolutionResult(
@@ -492,10 +428,6 @@ def _resolve_rows(
                 )
                 result._cause = Cause(uncovered)
                 result._applied_rules = (f"{uncovered}.",)
-            elif review_result is not None:
-                result = review_result._bind_explanation(
-                    ref, source=review_result._explanation_source
-                )
             else:
                 if country_name is not None:
                     assert fixed_context is not None
@@ -681,7 +613,6 @@ def _bulk_dispatch(
     on_no_value: str = "warn",
     on_error: str = "raise",
     fill_value: str | None = None,
-    crosswalk: Crosswalk | None = None,
     ask_capabilities: _AskCapabilities | None = None,
     policy: MatchPolicy | None = None,
     timeout: float | None = None,
@@ -720,9 +651,7 @@ def _bulk_dispatch(
     target = None if to is None else _compile_target(to, resolver)
     columns = None
     # Before any row, so that on_error cannot hide a key that has no effect.
-    if check_bulk_context(
-        context, resolver=resolver, domains=domains, crosswalk=crosswalk
-    ):
+    if check_bulk_context(context, resolver=resolver, domains=domains):
         context, columns = _context_columns(context, len(batch.items))
 
     decisions, originals, indexer = _resolve_rows(
@@ -734,7 +663,6 @@ def _bulk_dispatch(
         columns=columns,
         include_entity=target is not None,
         on_error=on_error,
-        crosswalk=crosswalk,
         ask_capabilities=ask_capabilities,
         policy=policy,
         timeout=timeout,

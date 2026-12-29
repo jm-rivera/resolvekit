@@ -40,7 +40,7 @@ Bring-your-own-data:
 
 - `Resolver.from_records()` — standalone resolver from a list of dicts, DataFrame, or CSV/JSON.
 - `Resolver.augment()` — overlay that links user rows to base entities by code, optionally minting on miss.
-- `Crosswalk` and the `IGNORE` sentinel — short-circuit `bulk()` for caller-supplied overrides.
+- `Corrections` — answers that a person has checked, which win over every other match.
 
 Engineering surface:
 

@@ -7,6 +7,7 @@ from dataclasses import is_dataclass
 
 from pydantic import TypeAdapter, ValidationError
 
+from resolvekit.capabilities._corrections import Corrections
 from resolvekit.capabilities._declarations import (
     Capability,
     ForDomain,
@@ -55,7 +56,8 @@ def capability_classes(
     """
     if not isinstance(types, Sequence) or isinstance(types, str):
         raise TypeError("capability_types must be a sequence of Capability classes")
-    by_name: dict[str, type[Capability]] = {}
+    # A recipe needs no help to find the ones that ResolveKit has.
+    by_name: dict[str, type[Capability]] = {class_name(Corrections): Corrections}
     for index, kind in enumerate(types):
         if not isinstance(kind, type) or not issubclass(kind, Capability):
             raise TypeError(

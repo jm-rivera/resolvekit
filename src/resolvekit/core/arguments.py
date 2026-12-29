@@ -12,6 +12,10 @@ REMOVED_BULK_ARGUMENTS = {
     ),
     "not_found": "use on_no_match",
     "on_missing": "use on_no_value",
+    "crosswalk": (
+        "open the resolver with capabilities=[Corrections(...)], "
+        "from resolvekit.capabilities"
+    ),
 }
 
 

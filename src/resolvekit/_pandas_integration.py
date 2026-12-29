@@ -25,7 +25,6 @@ if TYPE_CHECKING:
     )
     from resolvekit.core.api.query.match_policy import MinTier, TypePreference
     from resolvekit.core.model import ResolutionContext
-    from resolvekit.core.model.crosswalk import Crosswalk
 
 _REGISTERED: bool = False
 
@@ -74,7 +73,6 @@ def register() -> None:
             on_no_value: OnNoValue = "warn",
             on_error: OnError = "raise",
             fill_value: str | None = None,
-            crosswalk: Crosswalk | None = None,
             min_tier: MinTier | None = None,
             prefer_types: TypePreference = UNSET,
             timeout: float | None = None,
@@ -95,7 +93,6 @@ def register() -> None:
                 on_no_value: Policy for a match without the output.
                 on_error: Policy for a row whose lookup failed.
                 fill_value: Text for the rows without a value.
-                crosswalk: Reviewed mappings that bypass resolution.
                 min_tier: Weakest kind of match to accept.
                 prefer_types: Entity types that break a tie.
                 timeout: Time budget in seconds shared by all rows.
@@ -113,7 +110,6 @@ def register() -> None:
                 on_no_value=on_no_value,
                 on_error=on_error,
                 fill_value=fill_value,
-                crosswalk=crosswalk,
                 min_tier=min_tier,
                 prefer_types=prefer_types,
                 timeout=timeout,
@@ -132,7 +128,6 @@ def register() -> None:
             on_no_value: OnNoValue = "warn",
             on_error: OnError = "raise",
             fill_value: str | None = None,
-            crosswalk: Crosswalk | None = None,
             min_tier: MinTier | None = None,
             prefer_types: TypePreference = UNSET,
             timeout: float | None = None,
@@ -152,7 +147,6 @@ def register() -> None:
                 on_no_value: Policy for a match without the output.
                 on_error: Policy for a row whose lookup failed.
                 fill_value: Text for the rows without a value.
-                crosswalk: Reviewed mappings that bypass resolution.
                 min_tier: Weakest kind of match to accept.
                 prefer_types: Entity types that break a tie.
                 timeout: Time budget in seconds shared by all rows.
@@ -174,7 +168,6 @@ def register() -> None:
                 on_no_value=on_no_value,
                 on_error=on_error,
                 fill_value=fill_value,
-                crosswalk=crosswalk,
                 min_tier=min_tier,
                 prefer_types=prefer_types,
                 timeout=timeout,

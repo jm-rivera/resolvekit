@@ -397,25 +397,30 @@ class DownloadError(DataPackError):
         super().__init__(f"cannot download module {module_id!r}{source}: {reason}")
 
 
-class CrosswalkError(ResolverError):
-    """Raised at apply time when a crosswalk maps values to unknown entity-ids.
+class CorrectionsError(ValueError, ResolverError):
+    """``Corrections`` name entity IDs that the loaded data does not have.
+
+    Raised when a resolver opens with them, unless they have ``strict=False``.
 
     Attributes:
-        offenders: The entity-id strings that could not be found in the loaded data.
+        offenders: The unknown IDs, one for each row that has one.
     """
 
-    code = "crosswalk_error"
+    code = "corrections_error"
 
-    def __init__(self, offenders: list[str]) -> None:
+    def __init__(self, offenders: Sequence[str], *, lines: Sequence[str]) -> None:
         self.offenders = list(offenders)
-        preview = ", ".join(repr(o) for o in offenders[:10])
-        super().__init__(
-            f"crosswalk references {len(offenders)} unknown entity-id(s): [{preview}]",
+        count = len(self.offenders)
+        text = "answer names an ID" if count == 1 else "answers name IDs"
+        shown = [f"  {line}" for line in lines]
+        if (left := count - len(shown)) > 0:
+            shown.append(f"  and {left} more")
+        ResolverError.__init__(
+            self,
+            "\n".join([f"{count} {text} that the loaded data does not have:", *shown]),
             hint=(
-                "use entity IDs such as 'country/COG' rather than codes, or "
-                "rebuild the crosswalk with strict=False "
-                "(Crosswalk.from_dict(..., strict=False) / from_csv(..., strict=False)) "
-                "to downgrade these to per-value misses, or regenerate it against the current data"
+                "write entity IDs such as 'country/COG', and load the data that holds "
+                "them. With strict=False, such a text has no match"
             ),
         )
 
@@ -497,7 +502,7 @@ def _ambiguous_resolution_hint(
             f"the text is a code in several systems; pass from_system= with one of "
             f"{', '.join(map(repr, systems))}"
         )
-    return "pass the ID of the one you mean to entity(), or for a column to crosswalk="
+    return "pass the ID of the one you mean to entity(), or for a column to Corrections"
 
 
 def _candidate_preview(

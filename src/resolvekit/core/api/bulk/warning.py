@@ -38,10 +38,10 @@ class _Rows:
 
 
 def _was_asked(decision: ResolutionResult) -> bool:
-    """Whether a row has text to look up, or a crosswalk gives its entity."""
+    """Whether a row has text whose entity nobody has settled as none."""
     if decision.is_resolved:
         return True
-    if decision._explanation_source in ("missing_input", "crosswalk_ignore"):
+    if decision._explanation_source == "missing_input" or decision._is_overruled:
         return False
     return decision.query_text is None or decision.query_text.strip() != ""
 

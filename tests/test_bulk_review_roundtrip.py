@@ -1,17 +1,16 @@
-"""Tests for BulkResult.to_review() and BulkResult.to_crosswalk()."""
+"""The file that ``BulkResult.to_review()`` writes for a person to fill in."""
 
 from __future__ import annotations
 
 import csv
 import pathlib
-import warnings
 from typing import Any
 
 import pytest
 
-from resolvekit.core.api.bulk import _bulk_dispatch
+from resolvekit.capabilities import Corrections
 from resolvekit.core.model.bulk_result import BulkResult
-from resolvekit.core.model.crosswalk import Crosswalk
+from resolvekit.core.model.query import ResolutionContext
 from resolvekit.core.model.result import (
     CandidateSummary,
     MatchTier,
@@ -19,8 +18,6 @@ from resolvekit.core.model.result import (
     ResolutionResult,
     ResolutionStatus,
 )
-from resolvekit.errors import ResolvekitWarning
-from tests.bulk_stub import mock_resolver
 
 
 def _make_resolved(
@@ -101,6 +98,7 @@ def test_to_review_writes_documented_columns(tmp_path: pathlib.Path) -> None:
             "value",
             "status",
             "match_tier",
+            "reason",
             "cand_1_id",
             "cand_1_name",
             "cand_1_score",
@@ -232,7 +230,7 @@ def _group_tie(query_text: str, tier: MatchTier) -> ResolutionResult:
         ),
     ],
 )
-def test_each_value_is_either_stored_or_reviewed(
+def test_every_value_that_is_not_certain_is_reviewed(
     tmp_path: pathlib.Path, min_tier: Any, certain: set[str]
 ) -> None:
     source = [
@@ -253,14 +251,11 @@ def test_each_value_is_either_stored_or_reviewed(
     br = _make_bulk_result(source)
     options = {} if min_tier == "exact" else {"min_tier": min_tier}
 
-    with pytest.warns(ResolvekitWarning, match="to_review"):
-        crosswalk = br.to_crosswalk(**options)
     reviewed = {
         row["value"] for row in _review_rows(br, tmp_path / "review.csv", **options)
     }
 
     values = {row.query_text for row in source}
-    assert {value for value in values if value in crosswalk} == certain
     assert reviewed == values - certain
 
 
@@ -271,56 +266,27 @@ def test_unknown_min_tier_is_rejected_before_the_file_is_opened(
     bad: Any = "exactt"
     with pytest.raises(ValueError, match="min_tier="):
         br.to_review(tmp_path / "review.csv", min_tier=bad)
-    with pytest.raises(ValueError, match="min_tier="):
-        br.to_crosswalk(min_tier=bad)
     assert not (tmp_path / "review.csv").exists()
 
 
-def test_to_crosswalk_warns_until_every_value_has_a_decision(
+def test_a_date_is_written_only_if_it_changes_the_answer(
     tmp_path: pathlib.Path,
 ) -> None:
-    ignored = _make_no_match("Skipped")
-    ignored._explanation_source = "crosswalk_ignore"
-    failed = ResolutionResult(status=ResolutionStatus.ERROR, query_text="Failed")
-    br = _make_bulk_result(
-        [
-            _make_resolved("France"),
-            _make_resolved("Frnace", match_tier=MatchTier.FUZZY),
-            _make_resolved("Frnace", match_tier=MatchTier.FUZZY),
-            _make_ambiguous("Congo"),
-            failed,
-            ignored,
-        ]
-    )
-    review = tmp_path / "review.csv"
-
-    def left_out(decisions: str) -> list[str]:
-        review.write_text(f"value,chosen\n{decisions}", encoding="utf-8")
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            br.to_crosswalk(review)
-        assert all(w.filename == __file__ for w in caught)
-        return [str(w.message) for w in caught]
-
-    [message] = left_out("Congo,\n")
-    assert "3 distinct" in message
-    [message] = left_out("Congo,country/COG\nFrnace,country/FRA\n")
-    assert "1 distinct" in message
-    decided = "Congo,country/COG\nFrnace,country/FRA\nFailed,IGNORE\n"
-    assert left_out(decided) == []
-    # An ignored value stays ignored in the next crosswalk.
-    assert br.to_crosswalk(review)._get("Skipped") is None
-
-
-def test_to_review_leaves_out_a_value_that_a_row_ignored(
-    tmp_path: pathlib.Path,
-) -> None:
-    ignored = _make_no_match("Ruritania")
-    ignored._explanation_source = "crosswalk_ignore"
-    result = _make_bulk_result([ignored, _make_no_match("Ruritania")])
-
-    with pytest.warns(ResolvekitWarning, match="1 value .*Ruritania"):
-        result.to_review(tmp_path / "review.csv")
+    other = [CandidateSummary(entity_id="river/Congo", score=0.7)]
+    rows = [
+        (_make_ambiguous("Congo"), "2005-01-01"),
+        (_make_ambiguous("Congo", other), "2015-01-01"),
+        (_make_ambiguous("Mali"), "2005-01-01"),
+        (_make_ambiguous("Mali"), "2015-01-01"),
+    ]
+    for row, day in rows:
+        row._bind_explanation(None, context=ResolutionContext(as_of=day))
+    written = _review_rows(_make_bulk_result([row for row, _ in rows]), tmp_path / "r")
+    assert [(row["value"], row["context.as_of"]) for row in written] == [
+        ("Congo", "2005-01-01"),
+        ("Congo", "2015-01-01"),
+        ("Mali", ""),
+    ]
 
 
 def test_to_review_zero_hard_cases_header_only(tmp_path: pathlib.Path) -> None:
@@ -337,259 +303,6 @@ def test_to_review_zero_hard_cases_header_only(tmp_path: pathlib.Path) -> None:
     assert "chosen" in lines[0]
 
 
-def test_to_crosswalk_no_review() -> None:
-    br = _make_bulk_result(
-        [
-            _make_resolved("France", "country/FRA"),
-            _make_resolved("Germany", "country/DEU"),
-            _make_no_match("Ruritania"),
-        ]
-    )
-    with pytest.warns(UserWarning, match="1 distinct"):
-        cw = br.to_crosswalk()
-
-    assert isinstance(cw, Crosswalk)
-    assert len(cw) == 2
-    assert "France" in cw
-    assert "Germany" in cw
-    assert "Ruritania" not in cw
-    assert cw._get("France") == "country/FRA"
-    assert cw._get("Germany") == "country/DEU"
-
-
-def test_to_crosswalk_merges_auto_and_manual(tmp_path: pathlib.Path) -> None:
-    br = _make_bulk_result(
-        [
-            _make_resolved("France", "country/FRA"),
-            _make_ambiguous("Congo"),
-        ]
-    )
-
-    review_path = tmp_path / "review.csv"
-    br.to_review(review_path)
-
-    rows: list[dict[str, str]] = []
-    with review_path.open(newline="", encoding="utf-8-sig") as fh:
-        reader = csv.DictReader(fh)
-        fieldnames = reader.fieldnames
-        for row in reader:
-            if row["value"] == "Congo":
-                row["chosen"] = "country/COD"
-            rows.append(row)
-
-    with review_path.open("w", newline="", encoding="utf-8") as fh:
-        writer = csv.DictWriter(fh, fieldnames=fieldnames)
-        writer.writeheader()
-        writer.writerows(rows)
-
-    cw = br.to_crosswalk(review=review_path)
-
-    assert "France" in cw
-    assert "Congo" in cw
-    assert cw._get("France") == "country/FRA"
-    assert cw._get("Congo") == "country/COD"
-
-
-def test_to_crosswalk_manual_overrides_auto(tmp_path: pathlib.Path) -> None:
-    # The auto map has country/FRA for France, and the review file overrides it.
-    br = _make_bulk_result([_make_resolved("France", "country/FRA")])
-
-    review_csv = tmp_path / "review.csv"
-    review_csv.write_text(
-        "value,chosen\nFrance,country/DEU\n",
-        encoding="utf-8",
-    )
-
-    cw = br.to_crosswalk(review=review_csv)
-    assert cw._get("France") == "country/DEU"
-
-
-def test_to_crosswalk_ignore_token(tmp_path: pathlib.Path) -> None:
-    br = _make_bulk_result([_make_ambiguous("Ruritania")])
-
-    review_path = tmp_path / "review.csv"
-    br.to_review(review_path)
-
-    rows: list[dict[str, str]] = []
-    with review_path.open(newline="", encoding="utf-8-sig") as fh:
-        reader = csv.DictReader(fh)
-        fieldnames = reader.fieldnames
-        for row in reader:
-            row["chosen"] = "IGNORE"
-            rows.append(row)
-
-    with review_path.open("w", newline="", encoding="utf-8") as fh:
-        writer = csv.DictWriter(fh, fieldnames=fieldnames)
-        writer.writeheader()
-        writer.writerows(rows)
-
-    cw = br.to_crosswalk(review=review_path, strict=False)
-    assert "Ruritania" in cw
-    # The crosswalk stores IGNORE as None
-    assert cw._get("Ruritania") is None
-
-
-def test_to_crosswalk_missing_columns_raises(tmp_path: pathlib.Path) -> None:
-    br = _make_bulk_result([_make_resolved("France", "country/FRA")])
-
-    bad_csv = tmp_path / "bad.csv"
-    bad_csv.write_text("name,decision\nFrance,country/FRA\n", encoding="utf-8")
-
-    with pytest.raises(ValueError, match="'value','chosen'"):
-        br.to_crosswalk(review=bad_csv)
-
-
-def test_review_roundtrip_e2e(tmp_path: pathlib.Path) -> None:
-    """The second bulk() call resolves "Congo" from the crosswalk alone."""
-    from resolvekit.core.model.entity import CodeRecord, EntityRecord
-
-    cod_entity = EntityRecord(
-        entity_id="country/COD",
-        entity_type="geo.country",
-        canonical_name="Congo",
-        canonical_name_norm="congo",
-        codes=[CodeRecord(system="iso3", value="COD", value_norm="cod")],
-    )
-
-    resolver1 = mock_resolver(
-        {"Congo": _make_ambiguous("Congo")}, {"country/COD": cod_entity}
-    )
-
-    br = _bulk_dispatch(
-        resolver=resolver1,
-        values=["Congo"],
-        to=None,
-        domain=None,
-        context=None,
-        from_system=None,
-        on_no_match="null",
-        on_error="raise",
-        on_ambiguous="null",
-    )
-    assert isinstance(br, BulkResult)
-
-    review_path = tmp_path / "review.csv"
-    br.to_review(review_path)
-
-    rows: list[dict[str, str]] = []
-    with review_path.open(newline="", encoding="utf-8-sig") as fh:
-        reader = csv.DictReader(fh)
-        fieldnames = reader.fieldnames
-        for row in reader:
-            if row["value"] == "Congo":
-                row["chosen"] = "country/COD"
-            rows.append(row)
-    with review_path.open("w", newline="", encoding="utf-8") as fh:
-        writer = csv.DictWriter(fh, fieldnames=fieldnames)
-        writer.writeheader()
-        writer.writerows(rows)
-
-    cw = br.to_crosswalk(review=review_path, strict=False)
-    assert cw._get("Congo") == "country/COD"
-
-    resolver2 = mock_resolver({}, {"country/COD": cod_entity})
-
-    result = _bulk_dispatch(
-        resolver=resolver2,
-        values=["Congo"],
-        to="iso3",
-        domain=None,
-        context=None,
-        from_system=None,
-        on_no_match="null",
-        on_error="raise",
-        on_ambiguous="null",
-        crosswalk=cw,
-    )
-    assert result == ["COD"]
-
-
-def test_pandas_absent_review_path(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
-) -> None:
-    import sys
-
-    monkeypatch.setitem(sys.modules, "pandas", None)  # type: ignore[arg-type]
-    monkeypatch.setitem(sys.modules, "polars", None)  # type: ignore[arg-type]
-
-    from resolvekit.core.model.entity import CodeRecord, EntityRecord
-
-    fra_entity = EntityRecord(
-        entity_id="country/FRA",
-        entity_type="geo.country",
-        canonical_name="France",
-        canonical_name_norm="france",
-        codes=[CodeRecord(system="iso3", value="FRA", value_norm="fra")],
-    )
-    fra_result = ResolutionResult(
-        status=ResolutionStatus.RESOLVED,
-        entity_id="country/FRA",
-        entity=fra_entity,
-        query_text="France",
-        match_tier=MatchTier.EXACT_NAME,
-        reasons=[ReasonCode.EXACT_NAME_MATCH],
-    )
-
-    resolver = mock_resolver({"France": fra_result}, {"country/FRA": fra_entity})
-
-    br = _bulk_dispatch(
-        resolver=resolver,
-        values=["France"],
-        to=None,
-        domain=None,
-        context=None,
-        from_system=None,
-        on_no_match="null",
-        on_error="raise",
-        on_ambiguous="null",
-    )
-    assert isinstance(br, BulkResult)
-
-    review_path = tmp_path / "review.csv"
-    br.to_review(review_path)
-
-    cw = br.to_crosswalk(review=None)
-    assert "France" in cw
-
-    result = _bulk_dispatch(
-        resolver=resolver,
-        values=["France"],
-        to="iso3",
-        domain=None,
-        context=None,
-        from_system=None,
-        on_no_match="null",
-        on_error="raise",
-        on_ambiguous="null",
-        crosswalk=cw,
-    )
-    assert result == ["FRA"]
-
-
-def test_review_rejects_disjoint_candidates_for_same_value(tmp_path: pathlib.Path):
-    first = _make_ambiguous("Congo")
-    second = _make_ambiguous("Congo", [CandidateSummary(entity_id="river/Congo")])
-    combined = _make_bulk_result([first, second, _make_no_match("Atlantis")])
-    review = tmp_path / "review.csv"
-    with pytest.warns(ResolvekitWarning, match="1 value .*Congo"):
-        combined.to_review(review)
-    with review.open(encoding="utf-8-sig", newline="") as file:
-        assert [row["value"] for row in csv.DictReader(file)] == ["Atlantis"]
-    review.write_text("value,chosen\nCongo,country/COD\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="conflicting"):
-        combined.to_crosswalk(review)
-
-
-def test_review_requires_consistent_duplicate_choices(tmp_path: pathlib.Path):
-    result = _make_bulk_result([_make_ambiguous("Congo")])
-    review = tmp_path / "review.csv"
-    review.write_text(
-        "value,chosen\nCongo,country/COD\nCongo,IGNORE\n", encoding="utf-8"
-    )
-    with pytest.raises(ValueError, match="Conflicting review decisions"):
-        result.to_crosswalk(review, strict=False)
-
-
 @pytest.mark.parametrize("delimiter", [",", ";"])
 def test_to_review_updates_a_file_that_a_person_filled_in(
     tmp_path: pathlib.Path, delimiter: str
@@ -603,15 +316,17 @@ def test_to_review_updates_a_file_that_a_person_filled_in(
     assert path.read_bytes().startswith(b"\xef\xbb\xbf")
     # Congo has a choice, Côte only an added column, and nobody filled in Guinea.
     rows[0] |= {"chosen": "country/COG", "note": "asked Marie", "cand_1_id": "old"}
-    rows[2] |= {"note": "capability_rejected"}
+    rows[2] |= {"reason": "capability_rejected"}
     rows = [row | {"owner; date": "" if row is rows[2] else "Ana"} for row in rows]
     with path.open("w", newline="", encoding="utf-8-sig") as fh:
         writer = csv.DictWriter(fh, rows[0], delimiter=delimiter)
         writer.writeheader()
         writer.writerows(rows[:3])
 
-    crosswalk = first.to_crosswalk(review=path)
-    assert crosswalk == Crosswalk.from_dict({"Congo": "country/COG"})
+    noted = Corrections.from_csv(path)
+    assert [(row["value"], row["note"]) for row in noted.rows] == [
+        ("Congo", "asked Marie")
+    ]
 
     second = _make_bulk_result(
         [_make_ambiguous("Mali"), _make_ambiguous("Congo"), _make_resolved("Guinea")]
@@ -648,8 +363,6 @@ def test_a_file_that_cannot_be_read_as_a_review_is_left_as_it_is(
     result = _make_bulk_result([_make_ambiguous("Congo")])
     with pytest.raises(ValueError):
         result.to_review(path)
-    with pytest.raises(ValueError):
-        result.to_crosswalk(review=path)
     assert path.read_text(encoding="utf-8") == text
 
 

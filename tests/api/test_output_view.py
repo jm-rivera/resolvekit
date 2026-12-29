@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from resolvekit import Crosswalk, OutputMissingError, Resolver
+from resolvekit import OutputMissingError, Resolver
 from resolvekit.core.api.output_view import OutputView
 from resolvekit.core.model import ResolutionResult
 from resolvekit.core.model.bulk_result import BulkResult
@@ -79,10 +79,7 @@ def test_bound_bulk_keeps_miss_precedence_and_warning_caller() -> None:
                 assert bound.bulk(values=values, on_no_value="null") == [None]
 
 
-def test_view_bulk_applies_a_crosswalk(r_geo: Resolver) -> None:
-    crosswalk = Crosswalk.from_dict({"Frogland": "country/FRA"})
-    values = ["Frogland", "Germany"]
-    assert r_geo.to("iso3").bulk(values=values, crosswalk=crosswalk) == ["FRA", "DEU"]
+def test_view_bulk_applies_the_fill_value(r_geo: Resolver) -> None:
     filled = r_geo.to("iso3").bulk(
         values=["zzznotacountry"], fill_value="?", on_no_match="null"
     )

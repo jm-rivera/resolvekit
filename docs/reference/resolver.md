@@ -328,9 +328,9 @@ Use this when a missing match should be treated as a pipeline error rather than 
 
 ---
 
-### `bulk(*, values, to=None, domain=None, context=None, from_system=None, on_no_match="warn", on_ambiguous="warn", on_no_value="warn", on_error="raise", fill_value=None, crosswalk=None, min_tier=None, prefer_types=UNSET, timeout=None)`
+### `bulk(*, values, to=None, domain=None, context=None, from_system=None, on_no_match="warn", on_ambiguous="warn", on_no_value="warn", on_error="raise", fill_value=None, min_tier=None, prefer_types=UNSET, timeout=None)`
 
-Resolves a collection of values. With `to=`, one `ResolvekitWarning` counts the rows without a value by cause, and names the texts that were read by correcting the spelling. In each policy, `"warn"` gives `None` and counts the row, and `"null"` gives `None` without counting it. Empty inputs and `IGNORE` entries of a crosswalk are never counted.
+Resolves a collection of values. With `to=`, one `ResolvekitWarning` counts the rows without a value by cause, and names the texts that were read by correcting the spelling. In each policy, `"warn"` gives `None` and counts the row, and `"null"` gives `None` without counting it. Empty inputs, and texts that [`Corrections`](api.md#corrections) ignores, are never counted.
 
 **Parameters**
 
@@ -344,9 +344,8 @@ Resolves a collection of values. With `to=`, one `ResolvekitWarning` counts the 
 - **`on_no_value`** (`"warn" | "null" | "raise"`, default: `"warn"`) — A match without the output. `"raise"` raises `OutputMissingError`. Needs `to=`.
 - **`fill_value`** (`str | None`, default: `None`) — Text for every row that has an input and would give `None`, whatever the cause. A filled row is still counted in the warning. Needs `to=`.
 - **`on_error`** (`"raise" | "warn" | "null" | "keep"`, default: `"raise"`) — A row whose lookup failed. `"keep"` gives the input value. Diagnostic results report `error` for these rows. Configuration errors always raise.
-- **`crosswalk`** (`Crosswalk | None`, default: `None`) — Reviewed mappings that bypass resolution. Not supported together with per-row context.
-- **`min_tier`**, **`prefer_types`** — Same as `resolve()`, applied to every row before `on_ambiguous`. A row below `min_tier` follows `on_no_match`. Entries in `crosswalk` are not checked.
-- **`timeout`** (`float | None`, default: `None`) — Soft time budget in seconds, shared by all rows. Must be positive if set. Rows not reached in time are errors with the reason `timeout` and follow `on_error`, so the default raises `ResolutionTimeoutError`. Rows finished in time, repeats of them and `crosswalk` entries are kept. Your own capabilities can be asked about all rows first, so if the budget ends during those calls no row is matched. `None` gives each row the resolver's `default_timeout`, if set.
+- **`min_tier`**, **`prefer_types`** — Same as `resolve()`, applied to every row before `on_ambiguous`. A row below `min_tier` follows `on_no_match`.
+- **`timeout`** (`float | None`, default: `None`) — Soft time budget in seconds, shared by all rows. Must be positive if set. Rows not reached in time are errors with the reason `timeout` and follow `on_error`, so the default raises `ResolutionTimeoutError`. Rows finished in time, and repeats of them, are kept. Your own capabilities can be asked about all rows first, so if the budget ends during those calls no row is matched. `None` gives each row the resolver's `default_timeout`, if set.
 
 **Returns** — Native shape (e.g. `pd.Series`) when `to=` is given; `BulkResult` otherwise.
 

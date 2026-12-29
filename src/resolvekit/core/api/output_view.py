@@ -22,7 +22,6 @@ from resolvekit.core.api.query.operation import Operation
 from resolvekit.core.api.resolver import Resolver
 from resolvekit.core.arguments import REMOVED_BULK_ARGUMENTS, refuse_arguments
 from resolvekit.core.model import ResolutionContext
-from resolvekit.core.model.crosswalk import Crosswalk
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,7 +141,6 @@ class OutputView:
         on_no_value: OnNoValue | None = None,
         on_error: OnError = "raise",
         fill_value: str | None = None,
-        crosswalk: Crosswalk | None = None,
         min_tier: MinTier | None = None,
         prefer_types: TypePreference = UNSET,
         timeout: float | None = None,
@@ -162,7 +160,6 @@ class OutputView:
                 uses the policy of the view, whose ``"auto"`` is ``"warn"`` here.
             on_error: Policy for a row whose lookup failed.
             fill_value: Text for the rows without a value.
-            crosswalk: Reviewed mappings that bypass resolution.
             min_tier: Weakest kind of match to accept.
             prefer_types: Entity types that break a tie.
             timeout: Time budget in seconds shared by all rows.
@@ -184,7 +181,6 @@ class OutputView:
             on_no_value=on_no_value,
             on_error=on_error,
             fill_value=fill_value,
-            crosswalk=crosswalk,
             min_tier=min_tier,
             prefer_types=prefer_types,
             timeout=timeout,

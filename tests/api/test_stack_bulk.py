@@ -2,18 +2,19 @@ import csv
 
 import pytest
 
-from resolvekit import Crosswalk, Resolver
+from resolvekit import Resolver
+from resolvekit.capabilities import Corrections, Reject
 from resolvekit.core.model import ReasonCode, ResolutionResult, ResolutionStatus
 
 
-def test_ignored_crosswalk_row_is_explained_but_not_queued_for_review(tmp_path):
-    with Resolver.auto(warm=False) as resolver:
+def test_a_rejected_text_is_explained_but_not_queued_for_review(tmp_path):
+    corrections = Corrections({"Ignore this": Reject("a heading")})
+    with Resolver.auto(warm=False, capabilities=[corrections]) as resolver:
         bulk = resolver.bulk(
             values=["Ignore this", "zzzzzzzzzzzzzzzz"],
             to=None,
-            crosswalk=Crosswalk.from_dict({"Ignore this": None}),
         )
-        assert bulk.explain()[0].primary_source == "crosswalk_ignore"
+        assert "a heading" in bulk.explain()[0].as_text()
         review = tmp_path / "review.csv"
         bulk.to_review(review)
         with review.open(newline="", encoding="utf-8-sig") as stream:

@@ -1,5 +1,6 @@
 """Choose which matching behaviors a resolver runs."""
 
+from resolvekit.capabilities._corrections import Corrections
 from resolvekit.capabilities._declarations import (
     Candidate,
     Capability,
@@ -28,6 +29,7 @@ __all__ = [
     "Capability",
     "CapabilityProfile",
     "Catalogue",
+    "Corrections",
     "DefaultMatching",
     "DomainProfile",
     "ExactMatching",

@@ -23,7 +23,6 @@ from resolvekit.core.api.groups import Group, GroupList
 from resolvekit.core.api.output_view import OutputView
 from resolvekit.core.api.query.match_policy import MinTier, TypePreference
 from resolvekit.core.model import EntityRecord, ResolutionContext
-from resolvekit.core.model.crosswalk import Crosswalk
 from resolvekit.core.parse.result import ParseResult
 from resolvekit.core.util.lookup_input import _LookupText
 
@@ -43,8 +42,7 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "AmbiguousResolutionError",
         "AugmentResult",
         "BulkResult",
-        "Crosswalk",
-        "CrosswalkError",
+        "CorrectionsError",
         "DataPackNotAvailableError",
         "DownloadError",
         "DroppedSpan",
@@ -56,7 +54,6 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "GroupList",
         "GroupNotFoundError",
         "GroupTermsWarning",
-        "IGNORE",
         "Membership",
         "NoModulesInstalledError",
         "OutputMissingError",
@@ -126,7 +123,7 @@ _EXPECTED: dict[str, tuple[str, ...]] = {
         "AmbiguousResolutionError",
         "BundleError",
         "CapabilityBindingError",
-        "CrosswalkError",
+        "CorrectionsError",
         "DataModuleNotFoundError",
         "DataPackError",
         "DataPackNormalizerVersionError",
@@ -304,7 +301,7 @@ def test_resolvekit_all() -> None:
 
 
 def test_resolvekit_all_count() -> None:
-    assert len(resolvekit.__all__) == 57
+    assert len(resolvekit.__all__) == 55
 
 
 def test_resolvekit_all_excludes_removed_names() -> None:
@@ -390,7 +387,6 @@ _INTENDED_OPTIONS = {
     ("Resolver.bulk", "fill_value"): _BATCH_POLICY,
     ("Resolver.bulk", "on_error"): _BATCH_POLICY,
     ("Resolver.bulk", "on_ambiguous"): _BATCH_POLICY,
-    ("Resolver.bulk", "crosswalk"): "a table of reviewed values for a column",
     ("Resolver.snap", "text"): "it takes a query",
     ("Resolver.snap", "query"): "it takes a query",
     ("Resolver.snap", "candidates"): "the choice that snap() is limited to",
@@ -419,7 +415,6 @@ _INTENDED_DIFFERENCES = {
 _ANNOTATION_NAMES = {
     "Any": Any,
     "Collection": Collection,
-    "Crosswalk": Crosswalk,
     "EntityRecord": EntityRecord,
     "Group": Group,
     "GroupList": GroupList,

@@ -18,14 +18,12 @@ import resolvekit as rk
 import resolvekit.pandas
 import resolvekit.polars
 from resolvekit import (
-    IGNORE,
     AmbiguousResolutionError,
-    Crosswalk,
     ExplainNotAvailableError,
     ResolutionContext,
     Resolver,
 )
-from resolvekit.capabilities import PreferTypes
+from resolvekit.capabilities import Corrections, PreferTypes, Reject
 from resolvekit.core.api import modules as modules_catalogue
 from resolvekit.core.api.query.match_policy import match_policy_options
 from resolvekit.core.model import (
@@ -523,15 +521,16 @@ def test_bulk_not_found_policy_sees_the_abstention(resolver):
     ) == ["?"]
 
 
-def test_crosswalk_entries_are_the_callers_own_decision(resolver):
-    crosswalk = Crosswalk.from_dict({TYPO: "country/FRA", "France": IGNORE})
-    out = resolver.bulk(
-        values=[TYPO, "France", FULL_TEXT],
-        to="iso3",
-        min_tier="exact",
-        crosswalk=crosswalk,
-        on_no_match="null",
-    )
+def test_corrections_need_no_certain_match(resolver):
+    corrections = Corrections({TYPO: "country/FRA", "France": Reject()})
+    selection = [*resolver.capabilities, corrections]
+    with resolver.variant(capabilities=selection) as corrected:
+        out = corrected.bulk(
+            values=[TYPO, "France", FULL_TEXT],
+            to="iso3",
+            min_tier="exact",
+            on_no_match="null",
+        )
     assert out == ["FRA", None, None]
 
 
