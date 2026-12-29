@@ -291,9 +291,7 @@ def test_no_match_keeps_recovery_candidates():
 
 class TestResolverFromDatapacks:
     def test_resolve_simple(self, geo_test_datapack):
-        resolver = Resolver.from_datapacks(
-            datapack_paths=[geo_test_datapack], domains=["geo"]
-        )
+        resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
 
         result = resolver.resolve("US")
 
@@ -305,9 +303,7 @@ class TestResolverFromDatapacks:
 
         from resolvekit.core.model import ResolutionContext
 
-        resolver = Resolver.from_datapacks(
-            datapack_paths=[geo_test_datapack], domains=["geo"]
-        )
+        resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
 
         result = resolver.resolve(
             "United States",
@@ -332,9 +328,7 @@ class TestResolverFromDatapacks:
         produce slightly out-of-order timestamps."""
         from resolvekit.core.explain import Verbosity
 
-        resolver = Resolver.from_datapacks(
-            datapack_paths=[geo_test_datapack], domains=["geo"]
-        )
+        resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
 
         explained = resolver.resolve_explained(query, verbosity=Verbosity.FULL)
 
@@ -352,9 +346,7 @@ class TestResolverFromDatapacks:
 
     def test_code_systems_returns_store_systems(self, geo_test_datapack):
         """code_systems() must reflect real code systems in the loaded stores."""
-        resolver = Resolver.from_datapacks(
-            datapack_paths=[geo_test_datapack], domains=["geo"]
-        )
+        resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
 
         systems = resolver.code_systems()
 
@@ -370,7 +362,6 @@ class TestResolverFromDatapacks:
 
         resolver = Resolver.from_datapacks(
             datapack_paths=[geo_test_datapack],
-            domains=["geo"],
             normalizer=TracingNormalizer(),
         )
 
@@ -379,43 +370,15 @@ class TestResolverFromDatapacks:
         assert "United States" in calls
 
     def test_default_normalization_is_casefold(self, geo_test_datapack):
-        resolver = Resolver.from_datapacks(
-            datapack_paths=[geo_test_datapack], domains=["geo"]
-        )
+        resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
 
         normalized = resolver._normalize("UNITED STATES")
 
         assert normalized.normalized == "united states"
 
-    def test_raises_on_no_valid_packs(self, tmp_path):
-        import json
-
-        # The only datapack is of a domain that was not selected.
-        (tmp_path / "metadata.json").write_text(
-            json.dumps(
-                {
-                    "datapack_id": "other_v1",
-                    "module_id": "other.entities",
-                    "domain_pack_id": "other",
-                    "entity_schema_version": "1.0",
-                    "feature_schema_version": "other.features.v1",
-                    "normalizer_version": NORMALIZER_VERSION,
-                    "build_timestamp": "2024-01-15T10:00:00Z",
-                }
-            )
-        )
-
-        import sqlite3
-
-        db_path = tmp_path / "entities.sqlite"
-        conn = sqlite3.connect(db_path)
-        conn.execute("CREATE TABLE entities (entity_id TEXT PRIMARY KEY)")
-        conn.close()
-
-        import pytest
-
+    def test_raises_without_a_datapack(self):
         with pytest.raises(ValueError, match="No valid packs found"):
-            Resolver.from_datapacks(datapack_paths=[tmp_path], domains=["geo"])
+            Resolver.from_datapacks(datapack_paths=[])
 
     def test_raises_on_feature_schema_mismatch(self, geo_test_datapack):
         import json
@@ -431,9 +394,7 @@ class TestResolverFromDatapacks:
         metadata_path.write_text(json.dumps(metadata))
         try:
             with pytest.raises(IncompatibleFeatureSchemaError):
-                Resolver.from_datapacks(
-                    datapack_paths=[geo_test_datapack], domains=["geo"]
-                )
+                Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
         finally:
             # Restore so the session-scoped fixture stays usable for the rest of the suite.
             metadata_path.write_text(original)
@@ -441,7 +402,6 @@ class TestResolverFromDatapacks:
     def test_domain_is_accepted(self, geo_test_datapack):
         resolver = Resolver.from_datapacks(
             datapack_paths=[geo_test_datapack],
-            domains=["geo"],
         )
 
         result = resolver.resolve("US", domain="geo")
@@ -455,7 +415,6 @@ class TestResolverFromDatapacks:
 
         resolver = Resolver.from_datapacks(
             datapack_paths=[geo_test_datapack],
-            domains=["geo"],
             max_query_length=10,
         )
 
@@ -564,14 +523,11 @@ class TestResolverFromDatapacks:
         )
 
         _ensure_builtin_factories()
-        base_packs, overlay_packs = _load_and_separate_datapacks(
-            [pack1_dir, pack2_dir], pack_filter={"geo"}
-        )
+        base_packs, overlay_packs = _load_and_separate_datapacks([pack1_dir, pack2_dir])
         with ExitStack() as cleanup:
             domains = _build_domain_stores(
                 base_packs,
                 overlay_packs,
-                pack_filter={"geo"},
                 cleanup=cleanup,
             )
             available_packs, _profiles, _normalizers = _create_pack_instances(domains)
@@ -599,32 +555,24 @@ class TestResolverFromDatapacks:
 
 class TestResolverIntrospection:
     def test_domains_property(self, geo_test_datapack):
-        resolver = Resolver.from_datapacks(
-            datapack_paths=[geo_test_datapack], domains=["geo"]
-        )
+        resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
         assert resolver.domains == ["geo"]
 
     def test_info_returns_resolver_info(self, geo_test_datapack):
-        resolver = Resolver.from_datapacks(
-            datapack_paths=[geo_test_datapack], domains=["geo"]
-        )
+        resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
         info = resolver.info
         assert "geo" in info.domains
         assert info.max_query_length is not None
         assert info.closed is False
 
     def test_info_after_close(self, geo_test_datapack):
-        resolver = Resolver.from_datapacks(
-            datapack_paths=[geo_test_datapack], domains=["geo"]
-        )
+        resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
         resolver.close()
         assert resolver.info.closed is True
 
     def test_info_includes_version_metadata(self, geo_test_datapack):
         """info must surface data_version, data_versions, resolvekit_version."""
-        resolver = Resolver.from_datapacks(
-            datapack_paths=[geo_test_datapack], domains=["geo"]
-        )
+        resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
         info = resolver.info
         assert info.data_versions is not None
         assert info.resolvekit_version
@@ -641,43 +589,33 @@ class TestResolverIntrospection:
         }
 
     def test_repr_open(self, geo_test_datapack):
-        resolver = Resolver.from_datapacks(
-            datapack_paths=[geo_test_datapack], domains=["geo"]
-        )
+        resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
         r = repr(resolver)
         assert "geo" in r
         assert "open" in r
 
     def test_repr_closed(self, geo_test_datapack):
-        resolver = Resolver.from_datapacks(
-            datapack_paths=[geo_test_datapack], domains=["geo"]
-        )
+        resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
         resolver.close()
         assert "closed" in repr(resolver)
 
 
 class TestResolutionResultRepr:
     def test_resolved_repr(self, geo_test_datapack):
-        resolver = Resolver.from_datapacks(
-            datapack_paths=[geo_test_datapack], domains=["geo"]
-        )
+        resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
         result = resolver.resolve("US")
         r = repr(result)
         assert "resolved" in r
         assert "country/USA" in r
 
     def test_no_match_repr(self, geo_test_datapack):
-        resolver = Resolver.from_datapacks(
-            datapack_paths=[geo_test_datapack], domains=["geo"]
-        )
+        resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
         result = resolver.resolve("   ")
         r = repr(result)
         assert "no_match" in r
 
     def test_resolved_repr_html(self, geo_test_datapack):
-        resolver = Resolver.from_datapacks(
-            datapack_paths=[geo_test_datapack], domains=["geo"]
-        )
+        resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
         result = resolver.resolve("US")
         html = result._repr_html_()
         assert "<table" in html
@@ -685,9 +623,7 @@ class TestResolutionResultRepr:
         assert "country/USA" in html
 
     def test_no_match_repr_html(self, geo_test_datapack):
-        resolver = Resolver.from_datapacks(
-            datapack_paths=[geo_test_datapack], domains=["geo"]
-        )
+        resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
         result = resolver.resolve("   ")
         html = result._repr_html_()
         assert "<table" in html
@@ -696,18 +632,14 @@ class TestResolutionResultRepr:
 
 class TestScorecardRepr:
     def test_scorecard_repr(self, geo_test_datapack):
-        resolver = Resolver.from_datapacks(
-            datapack_paths=[geo_test_datapack], domains=["geo"]
-        )
+        resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
         explained = resolver.resolve_explained("US")
         r = repr(explained.scorecard)
         assert "Scorecard" in r
         assert "resolved" in r
 
     def test_scorecard_repr_html(self, geo_test_datapack):
-        resolver = Resolver.from_datapacks(
-            datapack_paths=[geo_test_datapack], domains=["geo"]
-        )
+        resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
         explained = resolver.resolve_explained("US")
         html = explained.scorecard._repr_html_()
         assert "<table" in html
@@ -1029,7 +961,6 @@ class TestExplainedResolutionRepr:
 
         resolver = Resolver.from_datapacks(
             datapack_paths=[geo_test_datapack],
-            domains=["geo"],
         )
         explained = resolver.resolve_explained("US")
         r = repr(explained)
@@ -1041,7 +972,6 @@ class TestExplainedResolutionRepr:
 
         resolver = Resolver.from_datapacks(
             datapack_paths=[geo_test_datapack],
-            domains=["geo"],
         )
         explained = resolver.resolve_explained("xyzzy_no_entity")
         r = repr(explained)

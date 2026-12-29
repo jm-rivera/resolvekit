@@ -28,27 +28,3 @@ def test_module_bulk_does_not_raise_type_error() -> None:
     assert call_kwargs["fill_value"] == "?"
     # include_entity is not an option of Resolver.bulk().
     assert "include_entity" not in call_kwargs
-
-
-def test_module_bulk_output_record_dispatches() -> None:
-    import resolvekit as rk
-
-    mock_resolver = _make_resolver_mock()
-
-    with patch("resolvekit._convenience._get_default", return_value=mock_resolver):
-        rk.bulk(values=["United States"], output="record")
-
-    mock_resolver.bulk.assert_called_once()
-    assert mock_resolver.bulk.call_args.kwargs["output"] == "record"
-
-
-def test_module_bulk_output_frame_dispatches() -> None:
-    import resolvekit as rk
-
-    mock_resolver = _make_resolver_mock()
-
-    with patch("resolvekit._convenience._get_default", return_value=mock_resolver):
-        rk.bulk(values=["United States"], output="frame")
-
-    mock_resolver.bulk.assert_called_once()
-    assert mock_resolver.bulk.call_args.kwargs["output"] == "frame"

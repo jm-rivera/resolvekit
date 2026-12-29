@@ -184,9 +184,9 @@ class TestCompileOutputSpec:
                 "naem:en", "auto", known_systems=frozenset({"iso3", "naem"})
             )
 
-    def test_on_missing_stored(self) -> None:
+    def test_on_no_value_stored(self) -> None:
         spec = compile_output_spec("iso3", "raise", known_systems=frozenset({"iso3"}))
-        assert spec.on_missing == "raise"
+        assert spec.on_no_value == "raise"
 
     def test_name_grammar_token_classified_name(self) -> None:
         spec = compile_output_spec("name:fr", "auto", known_systems=frozenset())
@@ -275,9 +275,9 @@ class TestApplyOutput:
         entity = _make_entity(codes=[("iso3", "USA")])
         spec = OutputSpec(
             chain=(OutputTarget(raw="iso3", kind="code"),),
-            on_missing="auto",
+            on_no_value="auto",
         )
-        assert apply_output(entity, spec, scalar=True) == "USA"
+        assert apply_output(entity, spec) == "USA"
 
     def test_falls_through_to_second_target(self) -> None:
         """Entity lacking iso3 falls through to canonical_name via bare 'name'."""
@@ -287,57 +287,40 @@ class TestApplyOutput:
                 OutputTarget(raw="iso3", kind="code"),
                 OutputTarget(raw="name", kind="computed"),
             ),
-            on_missing="auto",
+            on_no_value="auto",
         )
-        result = apply_output(entity, spec, scalar=True)
+        result = apply_output(entity, spec)
         assert result == "European Union"
 
-    def test_whole_chain_miss_scalar_auto_raises(self) -> None:
+    def test_whole_chain_miss_auto_raises(self) -> None:
         entity = _make_entity()
         spec = OutputSpec(
             chain=(OutputTarget(raw="iso3", kind="code"),),
-            on_missing="auto",
+            on_no_value="auto",
         )
         with pytest.raises(OutputMissingError) as exc_info:
-            apply_output(entity, spec, scalar=True)
+            apply_output(entity, spec)
         err = exc_info.value
         assert err.entity_id == "country/USA"
         # available_codes is empty since no codes were set
         assert isinstance(err.available_codes, list)
 
-    def test_whole_chain_miss_bulk_auto_returns_none(self) -> None:
+    def test_on_no_value_null_returns_none(self) -> None:
         entity = _make_entity()
         spec = OutputSpec(
             chain=(OutputTarget(raw="iso3", kind="code"),),
-            on_missing="auto",
+            on_no_value="null",
         )
-        assert apply_output(entity, spec, scalar=False) is None
-
-    def test_on_missing_null_scalar_returns_none(self) -> None:
-        entity = _make_entity()
-        spec = OutputSpec(
-            chain=(OutputTarget(raw="iso3", kind="code"),),
-            on_missing="null",
-        )
-        assert apply_output(entity, spec, scalar=True) is None
-
-    def test_on_missing_raise_bulk_raises(self) -> None:
-        entity = _make_entity()
-        spec = OutputSpec(
-            chain=(OutputTarget(raw="iso3", kind="code"),),
-            on_missing="raise",
-        )
-        with pytest.raises(OutputMissingError):
-            apply_output(entity, spec, scalar=False)
+        assert apply_output(entity, spec) is None
 
     def test_output_missing_error_carries_entity_id(self) -> None:
         entity = _make_entity(entity_id="geo/EU", codes=[("wikidata", "Q458")])
         spec = OutputSpec(
             chain=(OutputTarget(raw="iso3", kind="code"),),
-            on_missing="raise",
+            on_no_value="raise",
         )
         with pytest.raises(OutputMissingError) as exc_info:
-            apply_output(entity, spec, scalar=True)
+            apply_output(entity, spec)
         err = exc_info.value
         assert err.entity_id == "geo/EU"
         assert "wikidata" in err.available_codes
@@ -348,9 +331,9 @@ class TestApplyOutput:
         )
         spec = OutputSpec(
             chain=(OutputTarget(raw="name:fr", kind="name", name_lang="fr"),),
-            on_missing="auto",
+            on_no_value="auto",
         )
-        assert apply_output(entity, spec, scalar=True) == "Allemagne"
+        assert apply_output(entity, spec) == "Allemagne"
 
     def test_name_lang_target_miss_falls_through(self) -> None:
         entity = _make_entity(
@@ -362,6 +345,6 @@ class TestApplyOutput:
                 OutputTarget(raw="name:zh", kind="name", name_lang="zh"),
                 OutputTarget(raw="name", kind="computed"),
             ),
-            on_missing="auto",
+            on_no_value="auto",
         )
-        assert apply_output(entity, spec, scalar=True) == "Germany"
+        assert apply_output(entity, spec) == "Germany"

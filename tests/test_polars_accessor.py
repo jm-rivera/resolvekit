@@ -77,7 +77,9 @@ def test_resolve_valid_call_returns_string_column():
     chain = df.select(pl.col("country").resolvekit.resolve(to=["iso3", "name"]))
     assert chain["country"].to_list() == ["FRA", "DEU", None]
     filled = pl.DataFrame({"country": ["zzznotacountry"]}).select(
-        pl.col("country").resolvekit.resolve(to="iso3", fill_value="?")
+        pl.col("country").resolvekit.resolve(
+            to="iso3", fill_value="?", on_no_match="null"
+        )
     )
     assert filled["country"].to_list() == ["?"]
 
@@ -100,7 +102,10 @@ def test_resolve_checks_attributes_and_context_keys_against_the_loaded_data():
         rk.override(resolver),
     ):
         resolve = pl.col("q").resolvekit.resolve
-        assert frame.select(resolve(to="fleet"))["q"].to_list() == ["7", None]
+        assert frame.select(resolve(to="fleet", on_no_value="null"))["q"].to_list() == [
+            "7",
+            None,
+        ]
         chain = frame.select(resolve(to=["fleet", "name"]))
         assert chain["q"].to_list() == ["7", "Birch Boats"]
         with pytest.raises(UnknownCodeSystemError):
@@ -137,8 +142,8 @@ def test_resolve_validates_policy_before_pivot_before_domain_and_context():
         resolve(to="aliases", on_error="typo", on_ambiguous="typo", **options)
     with pytest.raises(ValueError, match="on_ambiguous="):
         resolve(to="aliases", on_ambiguous="typo", **options)
-    with pytest.raises(ValueError, match="not_found="):
-        resolve(to="aliases", not_found="typo", **options)
+    with pytest.raises(ValueError, match="on_no_match="):
+        resolve(to="aliases", on_no_match="typo", **options)
     with pytest.raises(UnknownCodeSystemError):
         resolve(to="aliases", **options)
     with pytest.raises(UnknownDomainError):
@@ -287,7 +292,7 @@ def test_resolve_errors_keep_their_attributes():
         frame.select(resolve(to="iso3", crosswalk=unknown))
     assert crosswalk_error.value.offenders == ["country/ZZZ"]
     with pytest.raises(ResolutionError, match="Nope") as error:
-        frame.select(resolve(to="iso3", not_found="raise"))
+        frame.select(resolve(to="iso3", on_no_match="raise"))
     assert error.value.status is ResolutionStatus.NO_MATCH
     reloaded = pickle.loads(pickle.dumps(error.value))
     assert type(reloaded) is ResolutionError
@@ -307,7 +312,7 @@ def test_lazy_resolve_captures_scoped_resolver():
         rk.override(continents),
     ):
         without_countries = frame.select(
-            pl.col("country").resolvekit.resolve(to="name")
+            pl.col("country").resolvekit.resolve(to="name", on_no_match="null")
         )
         with rk.override(countries):
             with_countries = frame.select(
@@ -334,8 +339,7 @@ def test_lazy_context_keeps_source_name_and_broadcasts_scalar_expression():
         }
 
 
-@pytest.mark.parametrize("as_series", [False, True])
-def test_lazy_materialized_context_requires_exact_length(as_series):
+def test_lazy_materialized_context_requires_exact_length():
     import resolvekit as rk
     import resolvekit.polars
 
@@ -343,8 +347,7 @@ def test_lazy_materialized_context_requires_exact_length(as_series):
         rk.Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver,
         rk.override(resolver),
     ):
-        dates = ["2020-01-01"]
-        hint = pl.Series(dates) if as_series else dates
+        hint = pl.Series(["2020-01-01"])
         plan = pl.LazyFrame({"q": ["France", "Italy"]}).select(
             pl.col("q").resolvekit.resolve(to="iso3", context={"as_of": hint})
         )
@@ -361,7 +364,9 @@ def test_lazy_materialized_context_preserves_types_for_row_validation():
         rk.override(resolver),
     ):
         expr = pl.col("q").resolvekit.resolve(
-            to="iso3", context={"as_of": ["2020-01-01", False]}, on_error="null"
+            to="iso3",
+            context={"as_of": pl.Series(["2020-01-01", False], dtype=pl.Object)},
+            on_error="null",
         )
         plan = pl.LazyFrame({"q": ["France", "Italy"]}).select(expr.alias("q"))
         assert plan.collect()["q"].to_list() == ["FRA", None]
@@ -400,7 +405,7 @@ def test_lazy_materialized_context_matches_multi_chunk_input(monkeypatch):
 
     frame = pl.concat([pl.DataFrame({"q": ["France", "Italy"]})] * 2, rechunk=False)
     assert frame["q"].n_chunks() > 1
-    context = {"entity_types": [["geo.country"], ["geo.city"]] * 2}
+    context = {"entity_types": pl.Series([["geo.country"], ["geo.city"]] * 2)}
     with (
         rk.Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver,
         rk.override(resolver),
@@ -414,7 +419,9 @@ def test_lazy_materialized_context_matches_multi_chunk_input(monkeypatch):
 
         monkeypatch.setattr(resolver, "bulk", counted_bulk)
         plan = frame.lazy().select(
-            pl.col("q").resolvekit.resolve(to="iso3", context=context)
+            pl.col("q").resolvekit.resolve(
+                to="iso3", context=context, on_no_match="null"
+            )
         )
         assert plan.collect(engine="streaming")["q"].to_list() == ["FRA", None] * 2
         assert calls == [["France", "Italy"] * 2]
@@ -534,11 +541,9 @@ def test_lazy_context_rejects_multiple_input_columns():
     "as_of",
     [
         np.array(["2020-01-01", "NaT"], dtype="datetime64[ns]"),
-        list(np.array(["2020-01-01", "NaT"], dtype="datetime64[ns]")),
-        list(np.array(["2020-01-01", "NaT"], dtype="datetime64[D]")),
         np.array(list(np.array(["2020-01-01", "NaT"], "datetime64[ns]")), dtype=object),
     ],
-    ids=["ns-array", "ns-scalars", "day-scalars", "object-array"],
+    ids=["ns-array", "object-array"],
 )
 def test_numpy_datetime_context(as_of, surface):
     import resolvekit as rk
@@ -570,9 +575,15 @@ def test_two_dimensional_array_context(surface):
         rk.override(resolver),
     ):
         if surface == "bulk":
-            result = list(resolver.bulk(values=values, to="iso3", context=context))
+            result = list(
+                resolver.bulk(
+                    values=values, to="iso3", context=context, on_no_match="null"
+                )
+            )
         else:
-            expr = pl.col("q").resolvekit.resolve(to="iso3", context=context)
+            expr = pl.col("q").resolvekit.resolve(
+                to="iso3", context=context, on_no_match="null"
+            )
             result = pl.DataFrame({"q": values}).select(expr)["q"].to_list()
         assert result == ["FRA", None]
 
@@ -614,7 +625,9 @@ def test_resolver_preference_yields_to_the_call(rule, expected):
         rk.override(resolver),
     ):
         frame = pl.DataFrame({"name": ["Twin"]})
-        found = frame.select(pl.col("name").resolvekit.resolve(to="ref", **rule))
+        found = frame.select(
+            pl.col("name").resolvekit.resolve(to="ref", **rule, on_ambiguous="null")
+        )
         assert found["name"].to_list() == [expected]
 
 

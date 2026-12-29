@@ -25,6 +25,7 @@ from resolvekit.core.api.bulk.native import (
 )
 from resolvekit.core.api.query.context import check_day_unit, coerce_as_of
 from resolvekit.core.util.lookup_input import coerce_lookup_input
+from resolvekit.core.util.row_notes import counted
 
 # Rows that an array operation reads at a time. The buffers of NumPy and pandas grow
 # with this number and not with the column.
@@ -125,8 +126,7 @@ class Column(NamedTuple):
 
     def number(self, count: int) -> str:
         """Say a number of rows."""
-        noun = "value" if self.batch is None else "row"
-        return f"{count:,} {noun}{'' if count == 1 else 's'}"
+        return counted(count, "value" if self.batch is None else "row")
 
     def _build(self, answers: Iterable[Any], item: type[bool] | type[str]) -> Any:
         if self.batch is None:

@@ -22,17 +22,13 @@ class TestFromSystemValidation:
     def test_invalid_from_system_raises_unknown_code_system_error(
         self, geo_test_datapack
     ):
-        resolver = Resolver.from_datapacks(
-            datapack_paths=[geo_test_datapack], domains=["geo"]
-        )
+        resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
 
         with pytest.raises(UnknownCodeSystemError, match="isoo2"):
             resolver.resolve("FR", from_system="isoo2")
 
     def test_valid_from_system_resolves_correctly(self, geo_test_datapack):
-        resolver = Resolver.from_datapacks(
-            datapack_paths=[geo_test_datapack], domains=["geo"]
-        )
+        resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
 
         result = resolver.resolve("US", from_system="iso2")
 
@@ -40,9 +36,7 @@ class TestFromSystemValidation:
         assert result.entity_id == "country/USA"
 
     def test_valid_from_system_no_match_returns_no_match(self, geo_test_datapack):
-        resolver = Resolver.from_datapacks(
-            datapack_paths=[geo_test_datapack], domains=["geo"]
-        )
+        resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
 
         result = resolver.resolve("ZZ", from_system="iso2")
 
@@ -51,9 +45,7 @@ class TestFromSystemValidation:
 
 class TestCodeLookupExplainability:
     def test_code_lookup_result_has_query_text(self, geo_test_datapack):
-        resolver = Resolver.from_datapacks(
-            datapack_paths=[geo_test_datapack], domains=["geo"]
-        )
+        resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
 
         result = resolver.resolve("US", from_system="iso2")
 
@@ -62,9 +54,7 @@ class TestCodeLookupExplainability:
     def test_code_lookup_result_explain_does_not_raise(self, geo_test_datapack):
         from resolvekit.core.explain.scorecard import Scorecard
 
-        resolver = Resolver.from_datapacks(
-            datapack_paths=[geo_test_datapack], domains=["geo"]
-        )
+        resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
 
         result = resolver.resolve("US", from_system="iso2")
         scorecard = result.explain()
@@ -73,9 +63,7 @@ class TestCodeLookupExplainability:
 
     def test_auto_detect_code_result_has_query_text(self, geo_test_datapack):
         """Auto-detect path (no from_system) also sets query_text on code hits."""
-        resolver = Resolver.from_datapacks(
-            datapack_paths=[geo_test_datapack], domains=["geo"]
-        )
+        resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
 
         result = resolver.resolve("USA")
 
@@ -90,9 +78,7 @@ class TestExplainPreservesOptions:
     def test_explain_with_context_does_not_raise(self, geo_test_datapack):
         from resolvekit.core.explain.scorecard import Scorecard
 
-        resolver = Resolver.from_datapacks(
-            datapack_paths=[geo_test_datapack], domains=["geo"]
-        )
+        resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
         ctx = ResolutionContext()
 
         result = resolver.resolve("United States", context=ctx)
@@ -106,9 +92,7 @@ class TestBulkPivotErrorPropagation:
     def test_bulk_with_invalid_to_raises_unknown_code_system_error(
         self, geo_test_datapack
     ):
-        resolver = Resolver.from_datapacks(
-            datapack_paths=[geo_test_datapack], domains=["geo"]
-        )
+        resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
 
         with pytest.raises(UnknownCodeSystemError):
             resolver.bulk(
@@ -116,23 +100,19 @@ class TestBulkPivotErrorPropagation:
             )
 
     def test_bulk_with_valid_to_works(self, geo_test_datapack):
-        resolver = Resolver.from_datapacks(
-            datapack_paths=[geo_test_datapack], domains=["geo"]
-        )
+        resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
 
         result = resolver.bulk(values=["United States", "United Kingdom"], to="iso3")
 
         assert result == ["USA", "GBR"]
 
     def test_bulk_no_match_row_returns_none_not_raise(self, geo_test_datapack):
-        resolver = Resolver.from_datapacks(
-            datapack_paths=[geo_test_datapack], domains=["geo"]
-        )
+        resolver = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
 
         result = resolver.bulk(
             values=["United States", "zzz_not_a_country"],
             to="iso3",
-            not_found="null",
+            on_no_match="null",
         )
 
         assert result == ["USA", None]

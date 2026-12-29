@@ -202,7 +202,7 @@ rk.snap(query="Republic of Congo", candidates=candidate_ids)
 
 ## Handling ambiguity in bulk
 
-`rk.bulk` defaults to `on_ambiguous="null"` — ambiguous rows become `None` rather than raising:
+`rk.bulk` defaults to `on_ambiguous="warn"`. Ambiguous rows become `None`, and one warning counts them and names a few:
 
 ```python
 import pandas as pd
@@ -210,18 +210,20 @@ import resolvekit as rk
 
 countries = pd.Series(["United States", "Congo", "Germany"])
 iso3s = rk.bulk(values=countries, to="iso3")
+# ResolvekitWarning: to='iso3' gives no value for these:
+#   1 row ambiguous: 'Congo' (country/COD or country/COG).
 # 0     USA
 # 1    None
 # 2     DEU
 # dtype: object
 
-# Flag the rows that need attention
-ambiguous_mask = countries.notna() & iso3s.isna()
-print(countries[ambiguous_mask].to_list())
+# Find the rows that need attention
+detail = rk.bulk(values=countries).unnest()
+print(countries[detail["status"] == "ambiguous"].to_list())
 # ['Congo']
 ```
 
-Switch to `on_ambiguous="raise"` if you want the job to fail fast on any ambiguous input, or `"best"` to accept the top candidate throughout.
+Pass `on_ambiguous="null"` to accept these rows without the warning. Switch to `on_ambiguous="raise"` if you want the job to fail fast on any ambiguous input, or `"best"` to accept the top candidate throughout.
 
 !!! warning "Heads up"
     `"best"` in bulk commits to the top-ranked candidate for every ambiguous row, with no per-row review. It still raises `AmbiguousResolutionError` for a row whose exact-match evidence is incomplete, because no candidate can be ranked first. Use `rk.resolve(value).candidates` to inspect a sample of ambiguous inputs before enabling `"best"` on data where entity accuracy matters.

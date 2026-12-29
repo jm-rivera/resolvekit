@@ -25,6 +25,7 @@ from resolvekit import (
     ResolutionContext,
     Resolver,
 )
+from resolvekit.capabilities import PreferTypes
 from resolvekit.core.api import modules as modules_catalogue
 from resolvekit.core.api.query.match_policy import match_policy_options
 from resolvekit.core.model import (
@@ -447,7 +448,10 @@ def test_targets_and_views(resolver):
     assert view.resolve(TYPO, min_tier="exact") is None
     assert view.resolve("France", min_tier="exact") == "FRA"
     assert view.resolve_id(TYPO, min_tier="exact") is None
-    assert view.bulk(values=["France", TYPO], min_tier="exact") == ["FRA", None]
+    assert view.bulk(values=["France", TYPO], min_tier="exact", on_no_match="null") == [
+        "FRA",
+        None,
+    ]
 
 
 def test_explicit_code_is_exact(resolver):
@@ -482,39 +486,40 @@ def test_code_shared_by_several_entities_is_exact_for_each():
     ids=["list", "tuple", "pandas", "polars"],
 )
 def test_bulk_shapes_and_repeated_values(resolver, values):
-    assert list(resolver.bulk(values=values, to="iso3")) == ["FRA", "FRA", "FRA", "MLI"]
+    with pytest.warns(UserWarning, match="2 rows with a spelling correction"):
+        codes = resolver.bulk(values=values, to="iso3")
+    assert list(codes) == ["FRA", "FRA", "FRA", "MLI"]
     for policy in ("null", "best", "raise"):
         out = resolver.bulk(
-            values=values, to="iso3", min_tier="exact", on_ambiguous=policy
+            values=values,
+            to="iso3",
+            min_tier="exact",
+            on_ambiguous=policy,
+            on_no_match="null",
         )
         assert list(out) == ["FRA", None, None, None]
 
 
-@pytest.mark.parametrize("output", ["series", "record", "frame"])
-def test_bulk_results_report_the_abstention(resolver, output):
-    batch = resolver.bulk(
-        values=pd.Series(["France", TYPO]), to=None, output=output, min_tier="exact"
-    )
+def test_bulk_results_report_the_abstention(resolver):
+    batch = resolver.bulk(values=pd.Series(["France", TYPO]), min_tier="exact")
     assert [r.status.value for r in batch.source] == ["resolved", "no_match"]
-    if output == "frame":
-        assert batch.values["entity_id"].tolist() == ["country/FRA", None]
-        assert batch.values["value"].tolist() == ["country/FRA", None]
     assert batch.summary().no_match == 1
 
 
 def test_bulk_per_row_context(resolver):
     out = resolver.bulk(
         values=["France", TYPO, TYPO],
-        context={"entity_types": [["geo.country"], ["geo.country"], None]},
+        context={"entity_types": pd.Series([["geo.country"], ["geo.country"], None])},
         to="iso3",
         min_tier="exact",
+        on_no_match="null",
     )
     assert out == ["FRA", None, None]
 
 
 def test_bulk_not_found_policy_sees_the_abstention(resolver):
     assert resolver.bulk(
-        values=[TYPO], to="iso3", min_tier="exact", fill_value="?"
+        values=[TYPO], to="iso3", min_tier="exact", fill_value="?", on_no_match="null"
     ) == ["?"]
 
 
@@ -525,6 +530,7 @@ def test_crosswalk_entries_are_the_callers_own_decision(resolver):
         to="iso3",
         min_tier="exact",
         crosswalk=crosswalk,
+        on_no_match="null",
     )
     assert out == ["FRA", None, None]
 
@@ -533,18 +539,28 @@ def test_module_functions_and_accessors(resolver):
     with rk.override(resolver):
         assert rk.resolve(TYPO, to="iso3", min_tier="exact") is None
         assert rk.resolve_id(TYPO, min_tier="exact") is None
-        assert rk.bulk(values=[TYPO], to="iso3", min_tier="exact") == [None]
+        assert rk.bulk(
+            values=[TYPO], to="iso3", min_tier="exact", on_no_match="null"
+        ) == [None]
         column = pd.Series(["France", TYPO])
-        assert column.resolvekit.resolve(to="iso3", min_tier="exact").tolist() == [
+        assert column.resolvekit.resolve(
+            to="iso3", min_tier="exact", on_no_match="null"
+        ).tolist() == [
             "FRA",
             None,
         ]
-        assert column.resolvekit.bulk(to="iso3", min_tier="exact").tolist() == [
+        assert column.resolvekit.bulk(
+            to="iso3", min_tier="exact", on_no_match="null"
+        ).tolist() == [
             "FRA",
             None,
         ]
         frame = pl.DataFrame({"c": ["France", TYPO]})
-        out = frame.select(pl.col("c").resolvekit.resolve(to="iso3", min_tier="exact"))
+        out = frame.select(
+            pl.col("c").resolvekit.resolve(
+                to="iso3", min_tier="exact", on_no_match="null"
+            )
+        )
         assert out["c"].to_list() == ["FRA", None]
 
 
@@ -717,7 +733,13 @@ def test_unknown_preferred_type_warns(resolver):
 def test_known_preferred_types_do_not_warn(resolver):
     resolver.resolve("France", prefer_types=[PROVIDER, "org"])
     with Resolver.from_records([{"name": "Alpha"}], name="name", cache=False) as own:
-        assert own.resolve_id("Alpha", prefer_types="depot") is not None
+        assert own.resolve_id("Alpha", prefer_types="custom") == "custom/0"
+        with pytest.warns(UserWarning, match="depot"):
+            own.resolve_id("Alpha", prefer_types="depot")
+    with pytest.warns(UserWarning, match="depot"):
+        Resolver.from_records(
+            [{"name": "Alpha"}], name="name", capabilities=[PreferTypes("depot")]
+        ).close()
 
 
 # context: types and parents that no loaded module has
@@ -735,7 +757,8 @@ _SURFACES = {
     "resolve_id": lambda r, c: r.resolve_id("France", context=c),
     "bulk": lambda r, c: r.bulk(values=["France", "France", "Spain"], context=c),
     "bulk_per_row": lambda r, c: r.bulk(
-        values=["France", "France"], context=dict(c) | {"country": ["FR", "FR"]}
+        values=["France", "France"],
+        context=dict(c) | {"country": pd.Series(["FR", "FR"])},
     ),
     "parse": lambda r, c: r.parse("France and Spain", context=c),
     "snap": lambda r, c: r.snap(query="Frnace", candidates=["France"], context=c),
@@ -1010,12 +1033,15 @@ class TestUnmatchableContext:
 
             assert _context_warnings(query) == []
 
-    def test_types_are_unchecked_outside_the_catalogue(self) -> None:
+    def test_types_of_your_own_records_are_checked(self) -> None:
+        rows = [{"name": "Alpha", "kind": "depot"}, {"name": "Beta", "kind": "yard"}]
         with Resolver.from_records(
-            [{"name": "Alpha"}], name="name", cache=False
+            rows, name="name", entity_type="kind", cache=False
         ) as records:
-            context = {"entity_types": {"depot"}}
-            assert (
-                _context_warnings(lambda: records.resolve("Alpha", context=context))
-                == []
-            )
+            assert records.available_entity_types() == {"depot", "yard"}
+            for kind, warns in (("depot", False), ("depots", True)):
+                context = {"entity_types": {kind}}
+                found = _context_warnings(
+                    lambda context=context: records.resolve("Alpha", context=context)
+                )
+                assert bool(found) is warns

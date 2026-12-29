@@ -214,10 +214,12 @@ class TestMultiPackIntegration:
 
             assert resolver.resolve(text, **options).entity_id == expected
             assert resolver.resolve_id(text, **options) == expected
-            assert resolver.bulk(values=[text], to="name", **options) == [name]
+            assert resolver.bulk(
+                values=[text], to="name", **options, on_no_match="null"
+            ) == [name]
             assert view.resolve(text, **options) == name
             assert view.resolve_id(text, **options) == expected
-            assert view.bulk(values=[text], **options) == [name]
+            assert view.bulk(values=[text], **options, on_no_match="null") == [name]
 
     def test_us_code_routes_to_geo(self, multi_test_datapacks):
         from resolvekit.core.api import Resolver
@@ -227,23 +229,6 @@ class TestMultiPackIntegration:
 
         result = resolver.resolve("US")
 
-        assert result.status == ResolutionStatus.RESOLVED
-        assert result.entity_id == "country/USA"
-
-    def test_filter_to_single_pack(self, multi_test_datapacks):
-        from resolvekit.core.api import Resolver
-        from resolvekit.core.model import ResolutionStatus
-
-        resolver = Resolver.from_datapacks(
-            datapack_paths=multi_test_datapacks, domains=["geo"]
-        )
-
-        result = resolver.resolve("EU")
-        assert (
-            result.status != ResolutionStatus.RESOLVED or result.entity_id != "org/EU"
-        )
-
-        result = resolver.resolve("US")
         assert result.status == ResolutionStatus.RESOLVED
         assert result.entity_id == "country/USA"
 
@@ -370,9 +355,7 @@ class TestCustomPackFactory:
             )
             conn.close()
 
-            resolver = Resolver.from_datapacks(
-                datapack_paths=[custom_path], domains=["custom"]
-            )
+            resolver = Resolver.from_datapacks(datapack_paths=[custom_path])
             assert resolver is not None
 
         finally:

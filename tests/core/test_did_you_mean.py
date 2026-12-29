@@ -249,9 +249,7 @@ def test_no_match_with_typo_emits_did_you_mean_candidates(
 
     from resolvekit.core.api import Resolver
 
-    with Resolver.from_datapacks(
-        datapack_paths=[geo_test_datapack], domains=["geo"]
-    ) as resolver:
+    with Resolver.from_datapacks(datapack_paths=[geo_test_datapack]) as resolver:
         result = resolver.resolve("Untied Stats")
         # With no SymSpell dictionary in the test pack, no DID_YOU_MEAN is emitted.
         assert result.status in {ResolutionStatus.NO_MATCH, ResolutionStatus.RESOLVED}

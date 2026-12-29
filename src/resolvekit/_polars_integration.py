@@ -14,14 +14,21 @@ Call site::
 from __future__ import annotations
 
 from contextlib import contextmanager
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any
 
 from resolvekit.core.api.output_spec import UNSET
+from resolvekit.core.arguments import REMOVED_BULK_ARGUMENTS, refuse_arguments
 from resolvekit.core.errors import ResolverError
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
+    from resolvekit.core.api.policies import (
+        OnAmbiguous,
+        OnError,
+        OnNoMatch,
+        OnNoValue,
+    )
     from resolvekit.core.api.query.match_policy import MinTier, TypePreference
     from resolvekit.core.model import ResolutionContext
     from resolvekit.core.model.crosswalk import Crosswalk
@@ -97,6 +104,7 @@ def register() -> None:
         def __init__(self, expr: pl.Expr) -> None:
             self._expr = expr
 
+        @refuse_arguments(**REMOVED_BULK_ARGUMENTS)
         def resolve(
             self,
             *,
@@ -104,10 +112,11 @@ def register() -> None:
             domain: str | list[str] | None = None,
             context: ResolutionContext | dict | None = None,
             from_system: str | None = None,
-            not_found: Literal["null", "raise"] = "null",
+            on_no_match: OnNoMatch = "warn",
+            on_ambiguous: OnAmbiguous = "warn",
+            on_no_value: OnNoValue = "warn",
+            on_error: OnError = "raise",
             fill_value: str | None = None,
-            on_error: str = "raise",
-            on_ambiguous: str = "null",
             crosswalk: Crosswalk | None = None,
             min_tier: MinTier | None = None,
             prefer_types: TypePreference = UNSET,
@@ -117,21 +126,17 @@ def register() -> None:
 
             Evaluates the expression via ``map_batches`` (batched, not per-element)
             and returns an expression of the same shape.  For large batches, prefer
-            ``rk.bulk(values=series, to=to)`` directly.
+            ``rk.bulk(values=series, to=to)`` directly. The arguments are those of
+            :meth:`Resolver.bulk`. Each batch issues its own warning, at the line that
+            wrote the expression.
 
             Args:
-                to: Target pivot (e.g. ``"iso3"``, ``"flag"``, ``"name"``), or a
+                to: Output of each row (e.g. ``"iso3"``, ``"flag"``, ``"name"``), or a
                     fallback list such as ``["iso3", "name"]``.
                 domain: Optional domain filter.
-                context: Resolution hints, as a ``ResolutionContext`` or a plain ``dict``.
-                    Dict shorthand keys: ``country`` (ISO alpha-2/alpha-3 or a country
-                    name like ``"France"``), ``entity_types``, ``parent_ids``,
-                    ``attributes`` (values that stored attributes must have) and
-                    ``as_of``. An empty dict is treated as no context. Keys that
-                    do not exist or that no searched domain can apply raise
-                    ``UnknownContextKeyError``.
-                    Dict values may be a ``pl.Expr`` or a materialized column such as
-                    a ``pl.Series`` for per-row context. Expressions follow Polars
+                context: Resolution hints. A ``pl.Expr`` or a materialized column
+                    such as a ``pl.Series`` has one value for each row, and a list is
+                    one value for every row. Expressions follow Polars
                     broadcasting rules. Materialized columns must have the same
                     length as the input batch. Use a column expression for grouped
                     or windowed resolution.
@@ -139,24 +144,19 @@ def register() -> None:
                     entries at construction. It copies materialized columns. Mutable
                     objects inside hints remain shared.
                 from_system: Force code-system for lookup.
-                not_found: ``"null"`` (default) or ``"raise"``.
-                fill_value: String to write in rows without a match.
-                on_error: ``"raise"`` (default), ``"null"``, or ``"keep"``.
-                    Controls what happens when a per-row resolution raises an
-                    unexpected error.  ``"raise"`` propagates the exception;
-                    ``"null"`` silently returns ``None``; ``"keep"`` returns the
-                    original input string.
-                on_ambiguous: ``"null"`` (default), ``"raise"``, or ``"best"``.
+                on_no_match: Policy for a row without a match.
+                on_ambiguous: Policy for a row that could mean several entities.
+                on_no_value: Policy for a match without the output.
+                on_error: Policy for a row whose lookup failed. ``"keep"`` gives the
+                    input as text.
+                fill_value: Text for the rows without a value.
                 crosswalk: Reviewed mappings that bypass resolution. Not supported
-                    together with per-row context. See :func:`resolvekit.bulk`.
-                min_tier: Weakest kind of match to accept: ``"exact"``,
-                    ``"acronym"`` or ``"fts"``. See :func:`resolvekit.bulk`.
-                prefer_types: Entity types that break a tie. See
-                    :func:`resolvekit.bulk`.
+                    together with per-row context.
+                min_tier: Weakest kind of match to accept.
+                prefer_types: Entity types that break a tie.
                 timeout: Time budget in seconds for each batch that Polars passes
                     in. That is the whole column, or one group in a grouped or
                     windowed expression. The clock starts when the batch runs.
-                    See :func:`resolvekit.bulk`.
 
             Returns:
                 Polars ``Expr`` of pivot values.
@@ -168,16 +168,11 @@ def register() -> None:
             )
             from resolvekit.core.api.bulk.native import (
                 _is_per_row_value,
+                _RowValues,
                 _to_plain_list,
             )
-            from resolvekit.core.api.bulk.rows import (
-                _check_crosswalk_context,
-                _context_has_per_row_value,
-                _validate_row_policies,
-            )
-            from resolvekit.core.api.query.context import (
-                check_context_keys,
-            )
+            from resolvekit.core.api.bulk.rows import check_bulk_context
+            from resolvekit.core.api.policies import check_row_policies
             from resolvekit.core.api.query.match_policy import (
                 CallSite,
                 match_policy_options,
@@ -194,17 +189,15 @@ def register() -> None:
             )
 
             # Raise configuration errors directly, before Polars can wrap them.
-            _validate_row_policies(
-                on_error=on_error,
+            check_row_policies(
+                on_no_match=on_no_match,
                 on_ambiguous=on_ambiguous,
-                not_found=not_found,
-                fill_value=fill_value,
+                on_no_value=on_no_value,
+                on_error=on_error,
             )
             match_policy_options(min_tier, prefer_types)
             if timeout is not None:
                 check_timeout(timeout)
-            if _context_has_per_row_value(context):
-                _check_crosswalk_context(crosswalk)
             resolver = _get_default()
             if isinstance(to, list):
                 to = list(to)
@@ -231,17 +224,8 @@ def register() -> None:
             site = CallSite.of_caller()
             fields: dict[str, str] = {}
             bindings: dict[str, Any] = {}
-            check_context_keys(
-                context,
-                resolver=resolver,
-                domains=searched,
-                columns=[
-                    key
-                    for key, value in context.items()
-                    if isinstance(value, pl.Expr) or _is_per_row_value(value)
-                ]
-                if isinstance(context, dict)
-                else (),
+            check_bulk_context(
+                context, resolver=resolver, domains=searched, crosswalk=crosswalk
             )
             if isinstance(context, dict):
                 expressions: list[pl.Expr] = []
@@ -253,7 +237,7 @@ def register() -> None:
                     elif _is_per_row_value(value):
                         # A one-row Series must stay a column. Polars would
                         # broadcast it if it were wrapped in a literal expression.
-                        bindings[key] = list(_to_plain_list(value))
+                        bindings[key] = _RowValues(_to_plain_list(value))
                     else:
                         bindings[key] = value
                 context = bindings
@@ -280,14 +264,14 @@ def register() -> None:
                     result = resolver.bulk(
                         values=values.to_list(),
                         to=to,
-                        output="series",
                         domain=domains,
                         context=batch_context,
                         from_system=from_system,
-                        not_found=not_found,
-                        fill_value=fill_value,
-                        on_error=on_error,
+                        on_no_match=on_no_match,
                         on_ambiguous=on_ambiguous,
+                        on_no_value=on_no_value,
+                        on_error=on_error,
+                        fill_value=fill_value,
                         crosswalk=crosswalk,
                         min_tier=min_tier,
                         prefer_types=prefer_types,

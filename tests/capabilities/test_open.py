@@ -245,8 +245,8 @@ def test_resolver_preference_yields_to_the_call():
             "view id": lambda **rule: view.resolve_id(
                 "Twin", on_ambiguous="null", **rule
             ),
-            "view bulk": lambda **rule: (
-                view.bulk(values=["Twin"], output="record", **rule)[0].entity_id
+            "view bulk": lambda **rule: {"A": "twin/A", "B": "twin/B"}.get(
+                view.bulk(values=["Twin"], on_ambiguous="null", **rule)[0]
             ),
             "module resolve": lambda **rule: rk.resolve("Twin", **rule).entity_id,
             "module resolve_id": lambda **rule: rk.resolve_id(

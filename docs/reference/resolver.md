@@ -90,7 +90,7 @@ r = Resolver.from_datapacks(datapack_paths=["/data/custom-geo-pack"])
 
 Each path must point to a directory containing a `metadata.json` file.
 
-A domain other than `geo` and `org` uses the matching rules of `custom`, unless a pack is registered for it. Pass `domains=` to load only some domains.
+A domain other than `geo` and `org` uses the matching rules of `custom`, unless a pack is registered for it. To leave out a domain, leave out its paths.
 
 ---
 
@@ -109,19 +109,24 @@ print(resolver.resolve_id("Germany"))
 resolver.close()
 ```
 
-| `source` | Data selection |
-| --- | --- |
-| `"auto"` | Load the installed modules whose data ships with their package. Supply `domains` to filter by domain. |
-| `"lite"` | Use the curated country-level selection or supply `module_ids`. |
-| `"modules"` | Supply `module_ids` and an optional `domains` filter. |
-| `"datapacks"` | Supply `datapack_paths` and an optional `domains` filter. Relative paths start from the working directory. |
-| `"records"` | Supply a `RecordSource` and bind its named table through `inputs=`. |
+`sources` lists the data, and one resolver holds all of it. The classes are in `resolvekit.specs`.
 
-Python recipes can infer `source` from exactly one of `module_ids`, `datapack_paths`, or `records`. Set `source` explicitly for `"auto"` and `"lite"`. Put serializable settings in the spec. Pass a custom `trace` sink, `normalizer` or `sqlite_tuning` to `Resolver.from_spec()` in Python. `sentinel_blocklist` in the spec takes a `SentinelBlocklist` or `None`, and the same argument to `Resolver.from_spec()` replaces it.
+| Source | Data |
+| --- | --- |
+| `Modules()` | The modules that `auto()` loads. |
+| `Modules(["geo.countries", "geo.regions"])` | Installed modules by ID, as in `from_modules()`. One ID can be a string. |
+| `Datapacks(["packs/projects"])` | Datapack directories. Relative paths start from the working directory. |
+| `RecordSource("projects", name="title", ...)` | A table that you pass in `inputs={"projects": ...}`, with the options of [`from_records()`](../how-to/bring-your-own-data.md#column-mapping). |
+
+Sources can share a domain. Each `RecordSource` needs an input name and a namespace of its own. Two sources with the same entity ID in one domain raise `ModuleConflictError`. The modules load first, and the other sources follow in the order given.
+
+A recipe without overlays opens through `from_datapacks()`. A subclass that overrides `auto()`, `lite()`, `from_modules()` or `from_records()` does not change how it opens. A recipe with overlays raises `ValueError` if the subclass overrides `from_datapacks()`, `augment()` or `store_for_domain()`.
+
+Put serializable settings in the spec. Pass a custom `trace` sink, `normalizer` or `sqlite_tuning` to `Resolver.from_spec()` in Python. `sentinel_blocklist` in the spec takes a `SentinelBlocklist` or `None`, and the same argument to `Resolver.from_spec()` replaces it.
 
 `inputs` binds each named table. A recipe stores a custom `Matcher` without its function, so pass the same [matchers](api.md#matcher) again with `matchers=[...]`. Opening raises `MatcherBindingError`, also a `ValueError`, if one is missing, unknown or different from the saved one. `return_report=True` returns a dictionary with an [`AugmentResult`](api.md#augmentresult) for each overlay, and each one holds the opened resolver.
 
-See [Rebuild a resolver from a recipe](../how-to/rebuild-a-resolver.md) for versioned JSON, named records, and ordered overlays.
+See [Rebuild a resolver from a recipe](../how-to/rebuild-a-resolver.md) for versioned JSON, several sources, and ordered overlays.
 
 ---
 
@@ -226,7 +231,7 @@ With `to=`, no match gives `None`.
 **Raises**
 
 - **`AmbiguousResolutionError`** — When `to=` is set and the result is ambiguous.
-- **`OutputMissingError`** — When the entity has no value for `to=`, or for any name in a `to=` list. For `None` instead, use [`to(..., on_missing="null")`](#resolver-to).
+- **`OutputMissingError`** — When the entity has no value for `to=`, or for any name in a `to=` list. For `None` instead, use [`to(..., on_no_value="null")`](#resolver-to).
 - **`ResolutionError`** — When an output was requested and the lookup failed. Exceeding `timeout` raises its subclass `ResolutionTimeoutError`. With `to=None` the result has status `error` instead.
 - **`UnknownCodeSystemError`** — When the entity lacks `to=` and nothing loaded has a code system or attribute of that name. A list with such a name raises `UnknownOutputError`.
 - **`ValueError`** — When `timeout <= 0`, or when `min_tier` is not a known tier.
@@ -237,13 +242,13 @@ With `to=`, no match gives `None`.
 
 ---
 
-### `to(output, *, on_missing="auto")` { #resolver-to }
+### `to(output, *, on_no_value="auto")` { #resolver-to }
 
 ```python
 r.to(
     output: str | list[str],
     *,
-    on_missing: Literal["raise", "null", "auto"] = "auto",
+    on_no_value: Literal["auto", "null", "raise"] = "auto",
 ) -> OutputView
 ```
 
@@ -252,7 +257,7 @@ Return an `OutputView` bound to `output`. All resolution calls through the view 
 **Parameters**
 
 - **`output`** (`str | list[str]`) — Target code system, attribute or name variant (e.g. `"iso3"`, `["iso3", "name"]`, `"name:fr"`). The name grammar accepts `name`, `name:<lang>`, `name:<kind>`, and optionally `name:<kind>:<script>`. `<kind>` ∈ {`canonical`, `alias`, `endonym`, `exonym`, `acronym`} (`abbr` is accepted as an alias for `acronym`). Kind tokens resolve only for packs that carry the corresponding name kind; the bundled packs provide canonical names, per-language names (`en`, `fr`, `es`, `de`, `ru`, `ja`, `it`, `pt`, `zh`, `ar`), and aliases. Required.
-- **`on_missing`** (`"raise" | "null" | "auto"`, default: `"auto"`) — Miss policy. `"auto"` = raise for scalar, null + `ResolvekitWarning` for bulk; `"raise"` = always raise `OutputMissingError`; `"null"` = always return `None`.
+- **`on_no_value`** (`"auto" | "null" | "raise"`, default: `"auto"`) — What to do with a match that has no value for the output. `"auto"` = raise `OutputMissingError` for scalar, and `"warn"` for bulk; `"raise"` = always raise; `"null"` = always return `None`.
 
 **Returns** — `OutputView`.
 
@@ -323,25 +328,24 @@ Use this when a missing match should be treated as a pipeline error rather than 
 
 ---
 
-### `bulk(*, values, to=None, on_missing=UNSET, output="series", domain=None, context=None, from_system=None, not_found="null", fill_value=None, on_error="raise", on_ambiguous="null", crosswalk=None, min_tier=None, prefer_types=UNSET, timeout=None)`
+### `bulk(*, values, to=None, domain=None, context=None, from_system=None, on_no_match="warn", on_ambiguous="warn", on_no_value="warn", on_error="raise", fill_value=None, crosswalk=None, min_tier=None, prefer_types=UNSET, timeout=None)`
 
-Resolves a collection of values.
+Resolves a collection of values. With `to=`, one `ResolvekitWarning` counts the rows without a value by cause, and names the texts that were read by correcting the spelling. In each policy, `"warn"` gives `None` and counts the row, and `"null"` gives `None` without counting it. Empty inputs and `IGNORE` entries of a crosswalk are never counted.
 
 **Parameters**
 
 - **`values`** — Input collection: `pd.Series`, `pl.Series`, `numpy.ndarray`, `list`, or `tuple`. Required.
 - **`to`** — Output of each row. `None` (default) returns a `BulkResult`. A scalar code or attribute name returns the native shape directly, and so does a list of names, which is a fallback chain.
-- **`on_missing`** (`"raise" | "null" | "auto" | UNSET`, default: `UNSET`) — Miss policy of `to=`. `"raise"` aborts the batch on the first resolved-but-missing entity; `"null"` returns `None` per row silently; omitted or `"auto"` returns `None`, with a `ResolvekitWarning` when `to` is a list and no resolved row has a value.
-- **`output`** (`"series" | "record" | "frame"`, default: `"series"`) — Output shape when `to=None`. Ignored when `to=` is a scalar.
 - **`domain`** — Optional domain filter.
-- **`context`** (`ResolutionContext | dict | None`) — Resolution hints, broadcast to every row. Dict shorthand keys: `country` (ISO alpha-2/alpha-3 or a country name), `entity_types`, `parent_ids`, `attributes`, `as_of`. Dict values may be a `pd.Series` or `pl.Series` for per-row context. Each distinct parent and entity type is checked once for a call. A parent name that several groups share raises `AmbiguousGroupError` in any row, whatever `on_error` is, and a parent or type that nothing loaded has gives a `ResolvekitWarning`. Unknown keys, and keys that none of the searched domains can apply, raise `UnknownContextKeyError`, whatever `on_error` is.
+- **`context`** (`ResolutionContext | dict | None`) — Resolution hints, broadcast to every row. Dict shorthand keys: `country` (ISO alpha-2/alpha-3 or a country name), `entity_types`, `parent_ids`, `attributes`, `as_of`. A dict value that is a `pd.Series`, `pl.Series` or NumPy array has one value for each row. A list is one value for every row, and raises `ValueError` for a key that takes one value. Each distinct parent and entity type is checked once for a call. A parent name that several groups share raises `AmbiguousGroupError` in any row, whatever `on_error` is, and a parent or type that nothing loaded has gives a `ResolvekitWarning`. Unknown keys, and keys that none of the searched domains can apply, raise `UnknownContextKeyError`, whatever `on_error` is.
 - **`from_system`** — Force code-system interpretation for all inputs.
-- **`not_found`** (`"null" | "raise"`, default: `"null"`) — What to do when a value has no match. `"null"` → `None`. `"raise"` → `ResolutionError`. Any other value raises `ValueError`.
-- **`fill_value`** (`str | None`, default: `None`) — String to write in rows without a match. Cannot be combined with `not_found="raise"`.
-- **`on_error`** (`"raise" | "null" | "keep"`, default: `"raise"`) — Raise for a failed row, return `None`, or keep the original input value. Diagnostic results report `error` for these rows. Configuration errors always raise. A valid input with no match follows `not_found` and `fill_value`.
-- **`on_ambiguous`** (`"null" | "raise" | "best"`, default: `"null"`) — What to do on ambiguous inputs. `"best"` requires a ranked candidate and raises for an unranked exact-code tie. `BulkResult.source` retains the raw ambiguity for review.
+- **`on_no_match`** (`"warn" | "null" | "raise"`, default: `"warn"`) — A row without a match. `"raise"` raises `ResolutionError`.
+- **`on_ambiguous`** (`"warn" | "null" | "raise" | "best"`, default: `"warn"`) — A row that could mean several entities. `"raise"` raises `AmbiguousResolutionError`. `"best"` requires a ranked candidate and raises for an unranked exact-code tie. `BulkResult.source` retains the raw ambiguity for review.
+- **`on_no_value`** (`"warn" | "null" | "raise"`, default: `"warn"`) — A match without the output. `"raise"` raises `OutputMissingError`. Needs `to=`.
+- **`fill_value`** (`str | None`, default: `None`) — Text for every row that has an input and would give `None`, whatever the cause. A filled row is still counted in the warning. Needs `to=`.
+- **`on_error`** (`"raise" | "warn" | "null" | "keep"`, default: `"raise"`) — A row whose lookup failed. `"keep"` gives the input value. Diagnostic results report `error` for these rows. Configuration errors always raise.
 - **`crosswalk`** (`Crosswalk | None`, default: `None`) — Reviewed mappings that bypass resolution. Not supported together with per-row context.
-- **`min_tier`**, **`prefer_types`** — Same as `resolve()`, applied to every row before `on_ambiguous`. A row below `min_tier` follows `not_found` and `fill_value`. Entries in `crosswalk` are not checked.
+- **`min_tier`**, **`prefer_types`** — Same as `resolve()`, applied to every row before `on_ambiguous`. A row below `min_tier` follows `on_no_match`. Entries in `crosswalk` are not checked.
 - **`timeout`** (`float | None`, default: `None`) — Soft time budget in seconds, shared by all rows. Must be positive if set. Rows not reached in time are errors with the reason `timeout` and follow `on_error`, so the default raises `ResolutionTimeoutError`. Rows finished in time, repeats of them and `crosswalk` entries are kept. Custom matchers are asked about all rows first, so if the budget ends during those calls no row is matched. `None` gives each row the resolver's `default_timeout`, if set.
 
 **Returns** — Native shape (e.g. `pd.Series`) when `to=` is given; `BulkResult` otherwise.
@@ -802,7 +806,7 @@ r.diagnostics.cache.clear()
 
 ### `available_entity_types()`
 
-`frozenset[str]` — All entity type prefixes declared by the loaded packs.
+`frozenset[str]` — All entity types in the loaded data, such as `"geo.country"`. They include the types of your own records.
 
 ---
 

@@ -7,6 +7,7 @@ from collections.abc import Callable, Iterator
 from importlib.resources import as_file, files
 from typing import Any
 
+import pandas as pd
 import pytest
 
 from resolvekit import (
@@ -84,7 +85,7 @@ def test_output_format_does_not_change_input_meaning(countries: Resolver) -> Non
     assert countries.resolve("us").status is ResolutionStatus.NO_MATCH
     assert countries.resolve("us", to="iso3") is None
     assert countries.to("iso3").resolve("us") is None
-    assert countries.bulk(values=["us"], to="iso3") == [None]
+    assert countries.bulk(values=["us"], to="iso3", on_no_match="null") == [None]
 
 
 def test_views_coerce_input_and_context(countries: Resolver) -> None:
@@ -111,7 +112,7 @@ def test_explicit_bulk_applies_row_constraints_and_never_uses_names(
     bulk = countries.bulk(
         values=["FR", "French Republic", "FR"],
         from_system="iso2",
-        context={"entity_types": [None, None, {"geo.admin1"}]},
+        context={"entity_types": pd.Series([None, None, {"geo.admin1"}])},
     )
     assert [row.entity_id for row in bulk.source] == ["country/FRA", None, None]
     assert [row.status for row in bulk.source] == [
@@ -132,7 +133,7 @@ def test_typed_context_failures_are_row_local(
     values, contexts = zip(*rows, strict=True)
     options: dict[str, Any] = {
         "values": values,
-        "context": {"country": list(contexts)},
+        "context": {"country": pd.Series(contexts, dtype=object)},
         "on_error": on_error,
     }
     if on_error == "raise":
@@ -154,13 +155,11 @@ def test_keep_preserves_invalid_value_separately_from_missing_policy(
     result = countries.bulk(
         values=["France", True, "foobarbaz"],
         to="iso3",
-        output="record",
         on_error="keep",
+        on_no_match="null",
         fill_value="missing",
     )
-    assert [row["value"] for row in result.values] == ["FRA", True, "missing"]
-    assert result.source[1].status is ResolutionStatus.ERROR
-    assert result.source[2].status is ResolutionStatus.NO_MATCH
+    assert result == ["FRA", True, "missing"]
 
 
 def test_invalid_system_raises_even_with_no_rows_to_resolve(
@@ -298,12 +297,11 @@ def test_ranked_best_preserves_the_bulk_raw_decision(
     )
     assert display._raw_decision is decision
 
-    assert countries.bulk(
-        values=["ranked", "ranked"], on_ambiguous="best", to="iso3"
-    ) == [
-        "FRA",
-        "FRA",
-    ]
+    with pytest.warns(UserWarning, match="2 rows .* read as France"):
+        codes = countries.bulk(
+            values=["ranked", "ranked"], on_ambiguous="best", to="iso3"
+        )
+    assert codes == ["FRA", "FRA"]
     assert hydration == [("geo", "country/FRA")]
 
 
@@ -369,21 +367,21 @@ def test_diagnostics_respect_the_implicit_sentinel() -> None:
             assert result.reasons == (ReasonCode.SENTINEL_BLOCKED,)
 
 
-@pytest.mark.parametrize("output", ["record", "frame"])
-def test_polars_keeps_invalid_values_in_diagnostic_shapes(
-    countries: Resolver, output: str
-) -> None:
+def test_polars_keeps_invalid_values_with_their_type(countries: Resolver) -> None:
     pl = pytest.importorskip("polars")
     values = pl.Series(values=[True, "France"], dtype=pl.Object)
-    result = countries.bulk(values=values, to="iso3", output=output, on_error="keep")
-    rows = result.values.to_list() if output == "record" else result.values.to_dicts()
-    assert rows[0]["value"] is True
-    assert rows[0]["status"] == "error"
-    assert rows[1]["value"] == "FRA"
+    result = countries.bulk(values=values, on_error="keep")
+    for column in (
+        result.to("iso3"),
+        countries.bulk(values=values, to="iso3", on_error="keep"),
+    ):
+        assert column.dtype == pl.Object
+        assert column.to_list() == [True, "FRA"]
+    kept = countries.bulk(values=values[:1], to="iso3", on_error="keep")
+    assert kept.dtype == pl.Object
 
 
 def test_nullable_pandas_context_matches_null_context(countries: Resolver) -> None:
-    pd = pytest.importorskip("pandas")
     result = countries.bulk(
         values=["France", "Canada"],
         context={"country": pd.Series([pd.NA, "None"], dtype="string")},

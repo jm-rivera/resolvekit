@@ -18,10 +18,10 @@ def test_repeated_scalar_and_batch_exports_share_decisions():
             assert r.resolve("France", include_entity=True).entity.iso3 == "FRA"
             assert r.to("iso3").resolve("France") == "FRA"
             assert r.to("iso3").bulk(values=["France"] * 8) == ["FRA"] * 8
-            rows = r.bulk(values=["France"] * 8, to="iso3", output="record")
-            assert rows.source[0].entity.iso3 == "FRA"
+            rows = r.bulk(values=["France"] * 8, to=EntityRecord)
+            assert rows[0].iso3 == "FRA"
             assert decide.call_count == 1
-            rows.source[0].entity.codes.clear()
+            rows[0].codes.clear()
             assert r.resolve("France", to="iso3") == "FRA"
             assert r.resolve("France", to=None).entity is None
             with patch.object(store, "get_entity", wraps=store.get_entity) as read:
@@ -51,6 +51,9 @@ def test_export_reads_one_record_for_cached_aliases():
         with patch.object(store, "get_entity", wraps=store.get_entity) as read:
             assert r.bulk(values=names * 8, to="iso3") == ["FRA"] * 16
             assert read.call_count == 1
+            result = r.bulk(values=names * 8)
+            assert result.to(["iso3", "name"]) == ["FRA"] * 16
+            assert read.call_count == 2
 
 
 @pytest.mark.parametrize("cache_size", [0, 16])
@@ -69,9 +72,13 @@ def test_deadlines_still_run_on_warmed_results(cache_size):
 
 def test_alias_rows_have_independent_record_containers():
     with Resolver.from_modules(module_ids=["geo.countries"]) as r:
-        rows = r.bulk(values=["France", "French Republic"], to="iso3", output="record")
-        rows.source[0].entity.codes.clear()
-        assert rows.source[1].entity.iso3 == "FRA"
+        values = ["France", "French Republic"]
+        for first, second in (
+            r.bulk(values=values, to=EntityRecord),
+            r.bulk(values=values).to(EntityRecord),
+        ):
+            first.codes.clear()
+            assert second.iso3 == "FRA"
 
 
 def test_explicit_hydration_respects_store_timeout():

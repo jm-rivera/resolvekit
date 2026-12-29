@@ -1,4 +1,4 @@
-"""Throughput benchmarks for bulk resolution of pandas Series and diagnostic frames.
+"""Throughput benchmarks for bulk resolution of pandas Series.
 
 Each test is guarded by ``@pytest.mark.slow`` and skipped unless the
 ``--run-slow`` flag is passed to pytest.  Run with::
@@ -16,7 +16,7 @@ Run without parallel workers to avoid measuring contention.
 from pathlib import Path
 from statistics import quantiles
 from time import perf_counter
-from typing import Any, Literal
+from typing import Any
 
 import pandas as pd
 import pytest
@@ -26,15 +26,11 @@ from resolvekit.core.api import Resolver
 pytestmark = pytest.mark.benchmark(disable_gc=True)
 
 
-def _measure_bulk(
-    benchmark: Any, path: Path, series: pd.Series, output: Literal["series", "frame"]
-) -> Any:
-    kwargs = {"values": series, "to": None, "output": output}
+def _measure_bulk(benchmark: Any, path: Path, series: pd.Series) -> Any:
+    kwargs = {"values": series}
     # The default 1,024-entry LRU cannot hold either 5k-input workload.
     # Record that behaviour separately from the warm dispatch measurement.
-    with Resolver.from_datapacks(
-        datapack_paths=[path], domains=["geo"], warm=False
-    ) as default:
+    with Resolver.from_datapacks(datapack_paths=[path], warm=False) as default:
         for phase in ("first", "repeat"):
             start = perf_counter()
             baseline = default.bulk(**kwargs)
@@ -46,7 +42,7 @@ def _measure_bulk(
 
     # Start each case cold. Mixed input has 5,000 integers plus 160 strings.
     with Resolver.from_datapacks(
-        datapack_paths=[path], domains=["geo"], cache_size=6000, warm=False
+        datapack_paths=[path], cache_size=6000, warm=False
     ) as resolver:
         start = perf_counter()
         first = resolver.bulk(**kwargs)
@@ -63,19 +59,16 @@ def _measure_bulk(
     assert len(result.source) == len(result.values) == len(series)
     # Results from different resolvers have different private explainer
     # references. Compare every public field once per distinct result pair.
-    if output == "frame":
-        assert baseline.values.equals(first.values)
-    else:
-        assert baseline.values.index.equals(first.values.index)
-        seen = set()
-        for left, right in zip(baseline.values, first.values, strict=True):
-            pair = (id(left), id(right))
-            if pair not in seen:
-                seen.add(pair)
-                if left is None or right is None:
-                    assert left is right
-                else:
-                    assert left.model_dump() == right.model_dump()
+    assert baseline.values.index.equals(first.values.index)
+    seen = set()
+    for left, right in zip(baseline.values, first.values, strict=True):
+        pair = (id(left), id(right))
+        if pair not in seen:
+            seen.add(pair)
+            if left is None or right is None:
+                assert left is right
+            else:
+                assert left.model_dump() == right.model_dump()
     assert first.values.equals(result.values)
     if benchmark.stats is None:
         # --benchmark-disable still exercises the functional assertions.
@@ -123,7 +116,7 @@ def test_resolve_series_100k_rows_with_200_uniques(
     """100K-row Series with 200 unique values, so dedup makes 200 resolve calls."""
     series = _make_series(n=100_000, k=200)
 
-    result = _measure_bulk(benchmark, geo_test_datapack, series, "series")
+    result = _measure_bulk(benchmark, geo_test_datapack, series)
 
     assert len(result) == 100_000
     assert result.iloc[1].entity_id == "country/GBR"
@@ -136,7 +129,7 @@ def test_resolve_series_high_uniqueness_throughput(
     """20K-row Series with 5K unique values, which stresses the O(N) broadcast loop."""
     series = _make_series(n=20_000, k=5_000)
 
-    result = _measure_bulk(benchmark, geo_test_datapack, series, "series")
+    result = _measure_bulk(benchmark, geo_test_datapack, series)
 
     assert len(result) == 20_000
     assert [row.entity_id for row in result.iloc[:2]] == ["country/USA", "country/GBR"]
@@ -149,28 +142,7 @@ def test_resolve_series_mixed_input_throughput(
     """100K-row Series with ~10% NaN and ~5% non-string values, for the coerce paths."""
     series = _make_mixed_series(n=100_000, k=200)
 
-    result = _measure_bulk(benchmark, geo_test_datapack, series, "series")
+    result = _measure_bulk(benchmark, geo_test_datapack, series)
 
     assert len(result) == 100_000
     assert result.iloc[1].entity_id == "country/GBR"
-
-
-@pytest.mark.slow
-def test_resolve_series_explained_100k_rows_with_200_uniques(
-    benchmark: Any, geo_test_datapack: Path
-) -> None:
-    """100K-row Series with 200 unique values, in the explained DataFrame form."""
-    series = _make_series(n=100_000, k=200)
-
-    result = _measure_bulk(benchmark, geo_test_datapack, series, "frame")
-
-    assert len(result) == 100_000
-    assert list(result.columns) == [
-        "value",
-        "status",
-        "entity_id",
-        "score",
-        "pack_id",
-        "query_text",
-    ]
-    assert result["value"].iloc[:2].tolist() == ["country/USA", "country/GBR"]

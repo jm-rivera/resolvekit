@@ -62,8 +62,8 @@ def test_a_missing_input_with_an_output_gives_none(r: Resolver, to: Any) -> None
             assert r.resolve(text, to=to) is None
             assert rk.resolve(text, to=to) is None
             if to is not EntityRecord:
-                for on_missing in ("auto", "raise", "null"):
-                    assert r.to(to, on_missing=on_missing).resolve(text) is None
+                for on_no_value in ("auto", "raise", "null"):
+                    assert r.to(to, on_no_value=on_no_value).resolve(text) is None
 
 
 @pytest.mark.parametrize(
@@ -113,17 +113,17 @@ def test_snap_returns_the_entity_id_or_a_value(r: Resolver) -> None:
     assert r.to("iso3").snap(**call) == "USA"
 
 
-@pytest.mark.parametrize("on_missing", ["auto", "raise", "null"])
+@pytest.mark.parametrize("on_no_value", ["auto", "raise", "null"])
 def test_a_view_applies_its_miss_policy_to_one_value(
-    r: Resolver, on_missing: str
+    r: Resolver, on_no_value: str
 ) -> None:
-    view = r.to("iso3", on_missing=on_missing)
+    view = r.to("iso3", on_no_value=on_no_value)
     calls = [
         lambda: view.resolve("European Union"),
         lambda: view.snap(query="European Union", candidates=["EuropeanUnion"]),
     ]
     for call in calls:
-        if on_missing == "null":
+        if on_no_value == "null":
             assert call() is None
             continue
         with pytest.raises(OutputMissingError) as caught:
@@ -155,7 +155,7 @@ def test_a_view_of_a_closed_resolver_raises() -> None:
         lambda **kw: Resolver.from_modules(module_ids=["geo.countries"], **kw),
         lambda **kw: Resolver.from_datapacks(datapack_paths=["unused"], **kw),
         lambda **kw: Resolver.from_records([{"name": "A"}], name="name", **kw),
-        lambda **kw: Resolver.from_spec({"source": "lite"}, **kw),
+        lambda **kw: Resolver.from_spec({"sources": [{"type": "modules"}]}, **kw),
     ],
     ids=["init", "auto", "lite", "modules", "datapacks", "records", "spec"],
 )

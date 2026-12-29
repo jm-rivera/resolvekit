@@ -12,6 +12,8 @@ from dataclasses import dataclass, field
 from threading import Event
 from typing import Any
 
+import pandas as pd
+
 from resolvekit.core.api.cache import CacheInfo, _QueryCache
 from resolvekit.core.api.resolver import Resolver
 from resolvekit.core.engine.interfaces import PipelineResult
@@ -414,7 +416,9 @@ class TestBulkDedup:
         batch = resolver.bulk(
             values=["Italy"] * 4,
             to=None,
-            context={"attributes": [{"flag": value} for value in (True, 1, 1.0, True)]},
+            context={
+                "attributes": pd.Series([{"flag": v} for v in (True, 1, 1.0, True)])
+            },
         )
         assert backend.call_count == 3
         assert batch.source[0] is batch.source[3]

@@ -2,11 +2,11 @@
 
 Behaviour:
 - A *known* code system absent from a specific entity gives None under
-  on_missing "auto" (the bulk default) or "null", and raises under "raise".
+  on_no_value "warn" (the bulk default) or "null", and raises under "raise".
 - resolve(), snap() and views raise for one value under "auto".
 - An attribute that some loaded entity has follows the same rules.
 - A mistyped or unknown system raises UnknownCodeSystemError whatever
-  on_missing is.
+  on_no_value is.
 
 Test entity: ``EuropeanUnion`` (a continental union).  It resolves cleanly from
 ``geo.continental_unions`` but has no ``wikidata`` code.  ``wikidata`` is present
@@ -46,20 +46,17 @@ def _bulk(
     values: list[str],
     *,
     to: object = UNSET,
-    on_missing: str = "auto",
-    output: str = "series",
+    on_no_value: str = "warn",
 ) -> object:
     return _bulk_dispatch(
         resolver=resolver,
         values=values,
         to=to,
-        output_spec=None,
-        on_missing=on_missing,
-        output=output,
+        on_no_value=on_no_value,
         domain=None,
         context=None,
         from_system=None,
-        not_found="null",
+        on_no_match="null",
         on_error="raise",
         on_ambiguous="null",
     )
@@ -68,10 +65,10 @@ def _bulk(
 # ``EuropeanUnion`` has only dcid, oecd:provider and undata codes.
 
 
-def test_known_system_entity_lacks_it_default_on_missing_returns_none(
+def test_known_system_entity_lacks_it_default_returns_none(
     r_geo: Resolver,
 ) -> None:
-    """Default ``on_missing`` (``"auto"``) returns None for a known-but-absent code.
+    """Default ``on_no_value`` (``"warn"``) returns None for a known-but-absent code.
 
     pydeflate depends on this: it calls bulk with an explicit ``to=`` and keeps
     the bulk default.
@@ -81,15 +78,16 @@ def test_known_system_entity_lacks_it_default_on_missing_returns_none(
     assert eu.entity is not None
     assert "wikidata" not in eu.entity.codes_dict
 
-    result = _bulk(r_geo, ["European Union"], to="wikidata", on_missing="auto")
+    with pytest.warns(UserWarning, match="1 row"):
+        result = _bulk(r_geo, ["European Union"], to="wikidata")
     assert result == [None], f"Expected [None], got {result!r}"
 
 
 def test_known_system_entity_lacks_it_explicit_null_returns_none(
     r_geo: Resolver,
 ) -> None:
-    """Explicit ``on_missing='null'`` returns None for a known-but-absent code."""
-    result = _bulk(r_geo, ["European Union"], to="wikidata", on_missing="null")
+    """Explicit ``on_no_value='null'`` returns None for a known-but-absent code."""
+    result = _bulk(r_geo, ["European Union"], to="wikidata", on_no_value="null")
     assert result == [None], f"Expected [None], got {result!r}"
 
 
@@ -97,9 +95,9 @@ def test_known_system_entity_lacks_it_explicit_null_returns_none(
 def test_output_that_the_entity_lacks_follows_one_rule(r_geo: Resolver, to) -> None:
     """Every kind of output follows the same miss policy in every call."""
     bulk = partial(r_geo.bulk, values=["European Union"], to=to)
-    assert bulk(on_missing="null") == [None]
+    assert bulk(on_no_value="null") == [None]
     calls = [
-        lambda: bulk(on_missing="raise"),
+        lambda: bulk(on_no_value="raise"),
         lambda: r_geo.resolve("European Union", to=to),
         lambda: r_geo.to(to).resolve("European Union"),
     ]
@@ -120,21 +118,23 @@ def test_an_attribute_follows_the_same_rule_as_a_code(r_geo: Resolver) -> None:
         values = ["France", "Germany"]
         assert resolver.resolve("France", to="gdp") == 3.2
         assert resolver.resolve("France", to="eu") is False
-        assert resolver.bulk(values=values, to="gdp") == [3.2, None]
-        assert resolver.bulk(values=values, to="gdp", on_missing="null") == [3.2, None]
+        assert resolver.bulk(values=values, to="gdp", on_no_value="null") == [3.2, None]
         # A chain and a view return text.
         chain = ["gdp", "iso3"]
         assert resolver.bulk(values=values, to=chain) == ["3.2", "DEU"]
-        assert resolver.to("gdp").bulk(values=values) == ["3.2", None]
+        assert resolver.to("gdp", on_no_value="null").bulk(values=values) == [
+            "3.2",
+            None,
+        ]
         for call in (
-            lambda: resolver.bulk(values=values, to="gdp", on_missing="raise"),
+            lambda: resolver.bulk(values=values, to="gdp", on_no_value="raise"),
             lambda: resolver.resolve("Germany", to="gdp"),
             lambda: resolver.to("gdp").resolve("Germany"),
         ):
             with pytest.raises(OutputMissingError):
                 call()
         with pytest.raises(UnknownCodeSystemError) as unknown:
-            resolver.bulk(values=["Germany"], to="gpd", on_missing="null")
+            resolver.bulk(values=["Germany"], to="gpd", on_no_value="null")
         assert "gdp" in unknown.value.available
         with pytest.raises(UnknownOutputError):
             resolver.to("gpd")
@@ -160,13 +160,15 @@ def test_an_attribute_that_only_another_domain_has_is_known() -> None:
     ) as resolver:
         provider = {"values": ["959"], "from_system": "oecd:provider"}
         assert resolver.bulk(**provider, to="name") != [None]
-        assert resolver.bulk(**provider, to="centroid_lat") == [None]
+        assert resolver.bulk(**provider, to="centroid_lat", on_no_value="null") == [
+            None
+        ]
 
 
 def test_known_system_present_on_other_entity_still_resolves(
     r_geo: Resolver,
 ) -> None:
-    result = _bulk(r_geo, ["France"], to="wikidata", on_missing="auto")
+    result = _bulk(r_geo, ["France"], to="wikidata")
     assert result == ["Q142"], f"Expected ['Q142'], got {result!r}"
 
 
@@ -178,16 +180,16 @@ def test_mixed_batch_known_system_some_present_some_absent(
         r_geo,
         ["France", "European Union"],
         to="wikidata",
-        on_missing="auto",
+        on_no_value="null",
     )
     assert result == ["Q142", None], f"Expected ['Q142', None], got {result!r}"
 
 
-@pytest.mark.parametrize("on_missing", ["auto", "null", "raise"])
-def test_typo_system_always_raises(r_geo: Resolver, on_missing: str) -> None:
-    """A programmer error raises whatever ``on_missing`` is."""
+@pytest.mark.parametrize("on_no_value", ["warn", "null", "raise"])
+def test_typo_system_always_raises(r_geo: Resolver, on_no_value: str) -> None:
+    """A programmer error raises whatever ``on_no_value`` is."""
     assert "wikidataxxx" not in r_geo.code_systems(), (
         "test precondition: 'wikidataxxx' must not be a real code system"
     )
     with pytest.raises(UnknownCodeSystemError):
-        _bulk(r_geo, ["France"], to="wikidataxxx", on_missing=on_missing)
+        _bulk(r_geo, ["France"], to="wikidataxxx", on_no_value=on_no_value)

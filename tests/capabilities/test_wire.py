@@ -12,6 +12,7 @@ from resolvekit.capabilities import (
     ForDomain,
     PreferTypes,
 )
+from resolvekit.specs import Modules
 
 _EXACT = {"type": "exact_matching"}
 _SCOPE = {"type": "for_domain", "domain": "custom", "capabilities": [_EXACT]}
@@ -63,7 +64,11 @@ _SUGGEST = _MATCHER | {"evidence": "inexact", "accept_from": 0.8}
     ],
 )
 def test_capability_schema_matches_validation(declaration, valid):
-    payload = {"version": 1, "source": "auto", "capabilities": [_EXACT, declaration]}
+    payload = {
+        "version": 1,
+        "sources": [{"type": "modules"}],
+        "capabilities": [_EXACT, declaration],
+    }
     if valid:
         spec = ResolverSpec.model_validate_json(json.dumps(payload))
         assert spec.model_dump(mode="json")["capabilities"] == [_EXACT, declaration]
@@ -85,7 +90,7 @@ def test_capability_schema_matches_validation(declaration, valid):
 
 def test_json_preserves_symbolic_default_scopes():
     selection = (DefaultMatching(), ForDomain("org", [PreferTypes("org.a")]))
-    spec = ResolverSpec(source="auto", capabilities=selection)
+    spec = ResolverSpec(sources=[Modules()], capabilities=selection)
     assert spec.model_dump(mode="json")["capabilities"] == [
         {"type": "default_matching"},
         {
@@ -101,6 +106,6 @@ def test_json_preserves_symbolic_default_scopes():
 def test_python_wire_tuples_follow_the_same_ordered_sequence_rules():
     scoped = _SCOPE | {"capabilities": (_EXACT,)}
     spec = ResolverSpec.model_validate(
-        {"version": 1, "source": "auto", "capabilities": (scoped,)}
+        {"version": 1, "sources": [{"type": "modules"}], "capabilities": (scoped,)}
     )
     assert spec.capabilities == (ForDomain("custom", [ExactMatching()]),)

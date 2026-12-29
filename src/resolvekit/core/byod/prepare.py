@@ -302,7 +302,7 @@ def prepare_augment_pack(
     if len(loaded_domains) > 1:
         raise ValueError(
             f"resolver has multiple domains {loaded_domains!r}; augment requires "
-            "a single-domain base — pass a domain-filtered resolver"
+            "a single-domain base. Open one with the data of one domain"
         )
     domain = loaded_domains[0]
 

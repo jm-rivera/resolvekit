@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from resolvekit.core.catalogue.inputs import ArtifactUse
     from resolvekit.core.explain.protocol import Explainer
     from resolvekit.core.groups import PublishedList
+    from resolvekit.core.model.bulk_result import BulkResult
     from resolvekit.core.model.crosswalk import Crosswalk
     from resolvekit.core.model.matcher_answers import RowAnswers
     from resolvekit.core.model.result import SuggestionResult
@@ -74,6 +75,13 @@ from resolvekit.core.api.output_spec import (
     compile_output_spec,
     resolved_entity,
 )
+from resolvekit.core.api.policies import (
+    OnAmbiguous,
+    OnError,
+    OnNoMatch,
+    OnNoValue,
+    ViewOnNoValue,
+)
 from resolvekit.core.api.query.codes import (
     CodeLookup,
     code_collision_error,
@@ -103,7 +111,7 @@ from resolvekit.core.api.resolver_spec import (
     ResolverSpec,
 )
 from resolvekit.core.api.search.suggest import SuggestFlow
-from resolvekit.core.arguments import refuse_arguments
+from resolvekit.core.arguments import REMOVED_BULK_ARGUMENTS, refuse_arguments
 from resolvekit.core.catalogue.options import (
     REMOVED_OPTIONS,
     MatchingOptions,
@@ -820,14 +828,17 @@ class Resolver:
         :func:`resolvekit.modules` reports — so callers can feed the result
         straight into a refinement query.
 
-        Resolvers built from the bundled catalog (``lite()``, ``auto()``,
-        ``from_modules()``) report full types from the module manifest. A
-        resolver built from raw datapack paths that are absent from the
-        manifest falls back to the coarse domain prefixes the runner declares
-        (e.g. ``"geo"``).
+        The types of installed modules come from the module manifest. If the
+        resolver holds other data, such as your own records, the types are read
+        from the loaded records. A resolver built from your own runner gives the
+        prefixes that the runner declares.
+
+        Raises:
+            ResolverClosedError: If the resolver has been closed.
         """
-        full = self._full_entity_types
-        return full if full is not None else self._runner.available_entity_types
+        with Operation(self):
+            full = self._full_entity_types
+            return full if full is not None else self._runner.available_entity_types
 
     def _match_rules(
         self, min_tier: MinTier | None, prefer_types: TypePreference
@@ -887,10 +898,7 @@ class Resolver:
             for kind in context.entity_types
             if ("entity_types", kind) not in checked
         }
-        if kinds and (known := self._full_entity_types) is not None:
-            if self._loaded_overlays:
-                # augment() gives a new entity its domain as the type.
-                known |= self._loaded_modules.keys()
+        if kinds and (known := self._known_types()) is not None:
             warn_unknown_types(
                 self._unmatchable_types(frozenset(kinds), known),
                 available=known,
@@ -1081,33 +1089,32 @@ class Resolver:
         return self._compiled.preferred_types
 
     def _warn_unknown_types(self, kinds: Collection[str], name: str) -> None:
-        if kinds and (known := self._full_entity_types) is not None:
+        if kinds and (known := self._known_types()) is not None:
             warn_unknown_types(kinds, available=known, argument=name)
+
+    def _known_types(self) -> frozenset[str] | None:
+        """The entity types to check a call against, or None if they are unknown."""
+        try:
+            return self._full_entity_types
+        except sqlite3.Error:
+            return None  # The lookup reports a failing store.
 
     @cached_property
     def _full_entity_types(self) -> frozenset[str] | None:
-        """Map every loaded module to its manifest entity types.
-
-        Returns ``None`` when any loaded module is missing from the manifest
-        (e.g. raw ``from_datapacks`` paths), signalling the caller to fall back
-        to the runner's coarse prefixes rather than report mixed granularity.
-        """
+        """The entity types in the loaded data. None for an injected runner."""
         from resolvekit.core.api.modules import modules as _list_modules
 
-        loaded_ids = {
-            module.metadata.module_id
-            for modules in self._loaded_modules.values()
-            for module in modules
+        if not self._readers:
+            return None
+        loaded_ids = {pack.module_id for pack in self._selection.packs}
+        by_id = {
+            info.module_id: info.entity_types
+            for info in _list_modules()
+            if info.entity_types
         }
-        if not loaded_ids:
-            return None
-        by_id = {info.module_id: info.entity_types for info in _list_modules()}
-        if not loaded_ids <= by_id.keys():
-            return None
-        types: set[str] = set()
-        for module_id in loaded_ids:
-            types.update(by_id[module_id])
-        return frozenset(types) if types else None
+        if loaded_ids <= by_id.keys():
+            return frozenset(kind for key in loaded_ids for kind in by_id[key])
+        return frozenset().union(*(reader.entity_types() for reader in self._readers))
 
     def code_systems(self) -> frozenset[str]:
         """Return all code system names known to loaded packs."""
@@ -1121,11 +1128,11 @@ class Resolver:
         """
         return self._runner.available_attributes
 
-    def _compile_output(self, output: str | list[str], on_missing: str) -> OutputSpec:
+    def _compile_output(self, output: str | list[str], on_no_value: str) -> OutputSpec:
         """Compile an output chain against the names in the loaded data."""
         return compile_output_spec(
             output,
-            on_missing,
+            on_no_value,
             known_systems=self.code_systems(),
             known_attributes=self._attribute_names,
         )
@@ -1566,13 +1573,16 @@ class Resolver:
     ) -> "Resolver | dict[str, AugmentResult]":
         """Open a resolver from validated configuration or a mapping.
 
-        ``inputs`` supplies named tables for a record source or ordered overlays.
+        ``inputs`` supplies the table of each record source and overlay, by name.
         ``matchers`` supplies the custom matchers that the recipe names, because a
         recipe does not hold their functions.
         ``trace`` and ``sentinel_blocklist`` override the spec's settings when
         supplied. ``sentinel_blocklist=None`` disables the blocklist. Pass a custom
         ``normalizer`` or ``sqlite_tuning`` here, because a recipe holds neither.
-        The returned resolver owns its stores and supports context management.
+        The returned resolver owns its stores and supports context management. A
+        recipe without overlays opens through ``from_datapacks()``, so a subclass
+        that overrides ``auto()``, ``from_modules()`` or ``from_records()`` does not
+        change how a recipe opens.
 
         ``return_report=True`` returns an :class:`AugmentResult` for each overlay,
         by input name. All of them hold the same opened resolver.
@@ -1585,10 +1595,12 @@ class Resolver:
             ValueError: If ``return_report`` is set and the recipe has no overlays.
             ValueError: If ``matchers`` does not name the recipe's matchers, or one
                 differs from the saved one in a field.
-            ValueError: If the recipe has overlays and this class overrides the
-                base constructor, ``from_modules``, ``from_datapacks``,
-                ``augment`` or ``store_for_domain``. Open the base and call
-                ``augment()`` for each layer instead.
+            ValueError: If ``inputs`` does not name the recipe's tables.
+            ValueError: If the recipe has overlays and its sources hold several
+                domains.
+            ValueError: If the recipe has overlays and this class overrides
+                ``from_datapacks``, ``augment`` or ``store_for_domain``. Open the
+                base and call ``augment()`` for each layer instead.
         """
         spec = ResolverSpec.model_validate(spec)
         if return_report and not spec.overlays:
@@ -1609,34 +1621,10 @@ class Resolver:
             ),
         )
 
-        def open_base(load_options: _ResolverLoadOptions) -> Resolver:
-            domains = list(spec.domains) if spec.domains is not None else None
-            module_ids = list(spec.module_ids) if spec.module_ids is not None else None
-            match spec.source:
-                case "auto":
-                    return cls.auto(domains=domains, **load_options)
-                case "lite":
-                    return cls.lite(module_ids=module_ids, **load_options)
-                case "modules":
-                    return cls.from_modules(
-                        module_ids=module_ids, domains=domains, **load_options
-                    )
-                case "datapacks":
-                    assert spec.datapack_paths is not None
-                    return cls.from_datapacks(
-                        datapack_paths=list(spec.datapack_paths),
-                        domains=domains,
-                        **load_options,
-                    )
-                case "records":
-                    raise ValueError("A record source requires named inputs")
-
-        if spec.records is None and not spec.overlays and inputs is None:
-            return open_base(options.factory_kwargs())
-        from resolvekit.core.api._spec_inputs import open_with_inputs
+        from resolvekit.core.api._spec_inputs import open_recipe
         from resolvekit.core.byod.result import overlay_report
 
-        resolver, outcomes = open_with_inputs(cls, spec, inputs, options, open_base)
+        resolver, outcomes = open_recipe(cls, spec, inputs, options)
         if not return_report:
             return resolver
         return {
@@ -1645,12 +1633,14 @@ class Resolver:
         }
 
     @classmethod
-    @refuse_arguments(**REMOVED_OPTIONS)
+    @refuse_arguments(
+        **REMOVED_OPTIONS
+        | {"domains": "list only the wanted paths in datapack_paths=[...]"}
+    )
     def from_datapacks(
         cls,
         *,
         datapack_paths: list[str | Path],
-        domains: list[str] | None = None,
         trace: bool | TraceSink = False,
         normalizer: TextNormalizer | None = None,
         max_query_length: int = DEFAULT_MAX_QUERY_LENGTH,
@@ -1665,7 +1655,6 @@ class Resolver:
 
         Args:
             datapack_paths: Paths to DataPack directories (with metadata.json).
-            domains: Which domain packs to enable (default: all in datapacks).
             trace: Whether to collect trace events. Pass True for an in-memory
                 sink, or a TraceSink instance to use directly.
             normalizer: Custom text normalizer (see ``Resolver.__init__`` for full docs).
@@ -1688,7 +1677,6 @@ class Resolver:
         return _build_resolver_from_paths(
             cls=cls,
             datapack_paths=datapack_paths,
-            packs=domains,
             trace=trace,
             normalizer=normalizer,
             max_query_length=max_query_length,
@@ -1701,12 +1689,17 @@ class Resolver:
         )
 
     @classmethod
-    @refuse_arguments(**REMOVED_OPTIONS)
+    @refuse_arguments(
+        **REMOVED_OPTIONS
+        | {
+            "domains": "list only the wanted modules in module_ids=[...], or use "
+            "Resolver.auto(domains=[...])"
+        }
+    )
     def from_modules(
         cls,
         *,
         module_ids: list[str] | None = None,
-        domains: list[str] | None = None,
         trace: bool | TraceSink = False,
         normalizer: TextNormalizer | None = None,
         max_query_length: int = DEFAULT_MAX_QUERY_LENGTH,
@@ -1733,7 +1726,6 @@ class Resolver:
                 Overlay base modules are the one exception (an overlay is not a
                 standalone dataset, so its base is always pulled in). Pass
                 ``None`` to load the same modules as ``auto()``.
-            domains: Which domain packs to enable (default: all in modules).
             trace: Whether to collect trace events.
             normalizer: Custom text normalizer (see ``Resolver.__init__`` for full docs).
             max_query_length: Maximum query length before truncation (see
@@ -1757,7 +1749,6 @@ class Resolver:
         return _build_resolver_from_paths(
             cls=cls,
             datapack_paths=list(module_paths.values()),
-            packs=domains,
             trace=trace,
             normalizer=normalizer,
             max_query_length=max_query_length,
@@ -2758,7 +2749,7 @@ class Resolver:
     def _apply_chain(result: ResolutionResult, spec: OutputSpec) -> str | None:
         """Return the output of a single lookup, or raise the lookup's error."""
         entity = resolved_entity(result)
-        return None if entity is None else apply_output(entity, spec, scalar=True)
+        return None if entity is None else apply_output(entity, spec)
 
     def _resolve_output(
         self, result: ResolutionResult, *, to: str | type[EntityRecord]
@@ -2772,7 +2763,6 @@ class Resolver:
             apply_target(
                 entity,
                 to,
-                scalar=True,
                 known_systems=self.code_systems(),
                 known_attributes=self._attribute_names,
             ),
@@ -3021,20 +3011,20 @@ class Resolver:
             finally:
                 retrieval_failures.reset(token)
 
+    @refuse_arguments(**REMOVED_BULK_ARGUMENTS)
     def bulk(
         self,
         *,
         values: Any,
         to: Any = None,
-        on_missing: Any = UNSET,
-        output: "Literal['series', 'record', 'frame']" = "series",
         domain: str | list[str] | None = None,
         context: ResolutionContext | dict[str, Any] | None = None,
         from_system: str | None = None,
-        not_found: "Literal['null', 'raise']" = "null",
+        on_no_match: OnNoMatch = "warn",
+        on_ambiguous: OnAmbiguous = "warn",
+        on_no_value: OnNoValue = "warn",
+        on_error: OnError = "raise",
         fill_value: str | None = None,
-        on_error: "Literal['raise', 'null', 'keep']" = "raise",
-        on_ambiguous: "Literal['null', 'raise', 'best']" = "null",
         crosswalk: "Crosswalk | None" = None,
         min_tier: MinTier | None = None,
         prefer_types: TypePreference = UNSET,
@@ -3042,10 +3032,14 @@ class Resolver:
     ) -> Any:
         """Resolve a collection of values in bulk using this resolver.
 
-        Delegates to the shared
-        :func:`~resolvekit.core.api.bulk._bulk_dispatch` with ``self`` pinned
-        as the resolver — the same dispatch the convenience-layer
-        :func:`resolvekit.bulk` uses.
+        Without ``to`` the call returns a :class:`BulkResult`, which holds the result
+        of every row. With ``to`` it returns the values in the shape of the input, and
+        issues one ``ResolvekitWarning`` that counts the rows without a value by
+        cause, and names the texts that were read by correcting the spelling.
+
+        Each cause has a policy. ``"warn"`` gives ``None`` and counts the row in the
+        warning. ``"null"`` gives ``None`` and leaves the row out of the warning.
+        ``"raise"`` stops at the first such row.
 
         Custom matchers are asked about all distinct rows first, in groups of
         their ``batch_size``. That time counts towards ``timeout``, and not
@@ -3056,33 +3050,31 @@ class Resolver:
             values: Input collection — ``pd.Series``, ``pl.Series``,
                 ``numpy.ndarray``, ``list``, ``tuple``, or ``dict``
                 (resolves the values and returns a same-keyed dict).
-            to: Output of each row.  ``None`` (default) returns a
-                :class:`BulkResult`.  A scalar code/attribute returns native
-                shape directly.  A list of names is a fallback chain: each row
-                gets the first value its entity has, in the same shape as a
-                single name.
-            on_missing: Miss policy of ``to=``.  ``"raise"`` raises
-                :class:`~resolvekit.errors.OutputMissingError` on the first
-                resolved-but-missing entity, aborting the batch.  ``"null"``
-                forces null silently.
-                Omitted or ``"auto"`` = null for bulk rows.
-            output: ``"series"`` (default), ``"record"``, or ``"frame"``.
-                Ignored when ``to`` is a scalar.
+            to: Output of each row: a code system, an attribute, or
+                :class:`EntityRecord`. A list of names is a fallback chain: each row
+                gets the first value its entity has, as text.
             domain: Optional domain filter.
-            context: Optional resolution context broadcast to every row. A value can
-                be a column with one entry for each row. A parent name that several
-                groups share raises ``AmbiguousGroupError``, whatever ``on_error`` is.
+            context: Optional resolution context. Each value applies to every row,
+                and so does a list. A Series or a NumPy array has one value for each
+                row. A parent name that several groups share raises
+                ``AmbiguousGroupError``, whatever ``on_error`` is.
             from_system: Force code-system for lookup.
-            not_found: ``"null"`` (default) or ``"raise"``.
-            fill_value: String to write in rows without a match. Cannot be
-                combined with ``not_found="raise"``.
-            on_error: ``"raise"`` (default), ``"null"``, or ``"keep"``.
-            on_ambiguous: ``"null"`` (default), ``"raise"``, or ``"best"``.
+            on_no_match: Policy for a row without a match. ``"raise"`` raises
+                ``ResolutionError``.
+            on_ambiguous: Policy for a row that could mean several entities.
+                ``"best"`` takes the first candidate, and ``"raise"`` raises
+                ``AmbiguousResolutionError``.
+            on_no_value: Policy for a row that matched an entity without the output.
+                ``"raise"`` raises ``OutputMissingError``. Needs ``to``.
+            on_error: Policy for a row whose lookup failed. The default is
+                ``"raise"``. ``"keep"`` gives the input value.
+            fill_value: Text for every row whose value would be ``None``, whatever
+                the cause. Empty inputs and ``rk.IGNORE`` rows stay ``None``. A
+                filled row is still counted in the warning. Needs ``to``.
             crosswalk: Optional :class:`~resolvekit.Crosswalk` that short-circuits
                 resolution for matched values.  Values in the crosswalk bypass
-                code-detection, ``on_ambiguous``, ``not_found``, and
-                ``from_system`` entirely.  ``rk.IGNORE`` entries yield ``None``
-                unconditionally.
+                code-detection, ``on_ambiguous`` and ``from_system``.
+                ``rk.IGNORE`` entries give ``None``, whatever the policies are.
             min_tier: Weakest kind of match to accept. ``"exact"`` accepts codes
                 and names, ``"acronym"`` adds acronym matches and ``"fts"`` adds
                 full-text matches. Fuzzy matches and spelling corrections never
@@ -3104,26 +3096,52 @@ class Resolver:
                 resolver's ``default_timeout``, if it has one.
 
         Returns:
-            Native shape when ``to`` is given with ``output="series"``;
-            :class:`BulkResult` otherwise.
+            :class:`BulkResult` without ``to``. With ``to``, a column of values in the
+            shape of the input. A Polars column of text has the type ``String``.
+
+        Raises:
+            ValueError: For an unknown policy, for ``fill_value`` or ``on_no_value``
+                without ``to``, and for a list in ``context`` where the key takes one
+                value.
         """
-        return self._bulk_with_spec(
-            values=values,
-            on_missing=on_missing,
-            to=to,
-            output=output,
-            domain=domain,
-            context=context,
-            from_system=from_system,
-            not_found=not_found,
-            fill_value=fill_value,
-            on_error=on_error,
-            on_ambiguous=on_ambiguous,
-            crosswalk=crosswalk,
-            min_tier=min_tier,
-            prefer_types=prefer_types,
-            timeout=timeout,
-        )
+        with Operation(self):
+            from resolvekit.core.api.bulk import _bulk_dispatch
+
+            return _bulk_dispatch(
+                resolver=self,
+                values=values,
+                to=to,
+                domain=domain,
+                context=context,
+                from_system=from_system,
+                on_no_match=on_no_match,
+                on_ambiguous=on_ambiguous,
+                on_no_value=on_no_value,
+                on_error=on_error,
+                fill_value=fill_value,
+                crosswalk=crosswalk,
+                ask_matchers=partial(self._ask_matchers, suggestions=min_tier is None)
+                if from_system is None and self._resolve_flow.matchers is not None
+                else None,
+                timeout=timeout,
+                **self._match_rules(min_tier, prefer_types),
+            )
+
+    def _output_of(
+        self,
+        result: "BulkResult",
+        to: Any,
+        *,
+        on_no_value: str,
+        fill_value: str | None,
+    ) -> Any:
+        """Return the output of every row of a finished result."""
+        with Operation(self):
+            from resolvekit.core.api.bulk import _output_of
+
+            return _output_of(
+                self, result, to, on_no_value=on_no_value, fill_value=fill_value
+            )
 
     @refuse_arguments(confidence_threshold="use min_score=")
     def parse(
@@ -3490,60 +3508,6 @@ class Resolver:
             raise code_collision_error(result._explicit_candidates)
         return self._apply_chain(result, spec)
 
-    def _bulk_with_spec(
-        self,
-        *,
-        values: Any,
-        spec: "OutputSpec | None" = None,
-        on_missing: Any = UNSET,
-        to: Any = None,
-        output: str = "series",
-        domain: str | list[str] | None = None,
-        context: "ResolutionContext | dict | None" = None,
-        from_system: str | None = None,
-        not_found: str = "null",
-        fill_value: str | None = None,
-        on_error: str = "raise",
-        on_ambiguous: str = "null",
-        crosswalk: "Crosswalk | None" = None,
-        min_tier: MinTier | None = None,
-        prefer_types: TypePreference = UNSET,
-        timeout: float | None = None,
-    ) -> Any:
-        """Resolve *values* for ``bulk()``, or for a view with its *spec*.
-
-        ``on_missing=UNSET`` takes the policy of the view, or ``"auto"``.
-        """
-        with Operation(self):
-            from resolvekit.core.api.bulk import _bulk_dispatch
-
-            if isinstance(to, list):
-                spec = self._compile_output(to, "auto")
-            if on_missing is UNSET:
-                on_missing = "auto" if spec is None else spec.on_missing
-
-            return _bulk_dispatch(
-                resolver=self,
-                values=values,
-                to=to,
-                output_spec=spec,
-                on_missing=on_missing,
-                output=output,
-                domain=domain,
-                context=context,
-                from_system=from_system,
-                not_found=not_found,
-                fill_value=fill_value,
-                on_error=on_error,
-                on_ambiguous=on_ambiguous,
-                crosswalk=crosswalk,
-                ask_matchers=partial(self._ask_matchers, suggestions=min_tier is None)
-                if from_system is None and self._resolve_flow.matchers is not None
-                else None,
-                timeout=timeout,
-                **self._match_rules(min_tier, prefer_types),
-            )
-
     def _snap_with_spec(
         self,
         *,
@@ -3597,11 +3561,12 @@ class Resolver:
                 raise
             raise _resolution_error(query, _TIMEOUT_RESULT) from None
 
+    @refuse_arguments(on_missing="use on_no_value")
     def to(
         self,
         output: "str | list[str]",
         *,
-        on_missing: "Literal['raise','null','auto']" = "auto",
+        on_no_value: ViewOnNoValue = "auto",
     ) -> "OutputView":
         """Return an :class:`~resolvekit.core.api.output_view.OutputView` bound to *output*.
 
@@ -3612,10 +3577,10 @@ class Resolver:
             output: Code system, attribute or name variant, or a fallback chain
                 list (e.g. ``"iso3"`` or ``["iso3", "name"]``). The view returns
                 every value as text.
-            on_missing: Miss policy — ``"auto"`` (default) raises for one value and
-                gives null for ``bulk()``, with a ``ResolvekitWarning`` when no resolved
-                row has the output.  ``"raise"`` always raises
-                ``OutputMissingError``, and ``"null"`` always gives ``None``.
+            on_no_value: What to do with a match that lacks the output. ``"auto"``
+                (default) raises ``OutputMissingError`` for one value, and is
+                ``"warn"`` in ``bulk()``. ``"raise"`` always raises, and ``"null"``
+                always gives ``None``.
 
         Returns:
             An :class:`~resolvekit.core.api.output_view.OutputView` instance.
@@ -3626,7 +3591,7 @@ class Resolver:
 
         return OutputView(
             _resolver=self,
-            _spec=self._compile_output(output, on_missing),
+            _spec=self._compile_output(output, on_no_value),
         )
 
     def _describe_lookup(
@@ -3764,7 +3729,9 @@ class Resolver:
     # ------------------------------------------------------------------
 
     @classmethod
-    @refuse_arguments(**REMOVED_OPTIONS)
+    @refuse_arguments(
+        **REMOVED_OPTIONS | {"domains": "a table has one domain; set it with domain="}
+    )
     def from_records(
         cls,
         data: Any,
@@ -3845,37 +3812,29 @@ class Resolver:
             ValueError: If a code system or attribute has the name of a built-in
                 output that would hide it from ``to=``, such as ``"flag"``.
         """
-        from resolvekit.core.byod.prepare import (
-            cleanup_failed_open,
-            prepare_standalone_pack,
-        )
-        from resolvekit.core.catalogue.opening import finish_open
+        from resolvekit.core.api._spec_inputs import RecordTable, open_sources
 
-        matching = _matching_options(capabilities)
-        outcome = prepare_standalone_pack(
-            data=data,
-            domain=domain,
-            namespace=namespace,
-            name=name,
-            id=id,
-            aliases=aliases,
-            codes=codes,
-            attrs=attrs,
-            entity_type=entity_type,
-            cache=cache,
+        table = RecordTable(
+            data,
+            {
+                "domain": domain,
+                "namespace": namespace,
+                "name": name,
+                "id": id,
+                "aliases": aliases,
+                "codes": codes,
+                "attrs": attrs,
+                "entity_type": entity_type,
+                "cache": cache,
+            },
         )
-
-        with cleanup_failed_open(outcome.pack_dir, cache=cache):
-            # A failed open must be able to delete private files immediately.
-            resolver = cls.from_datapacks(
-                datapack_paths=[outcome.pack_dir],
-                domains=[domain],
-                warm=False,
-                **matching,
-                **resolver_kwargs,
-            )
-            directories = () if cache else (SharedDirectory(outcome.pack_dir),)
-            return finish_open(resolver, directories, warm=warm)
+        resolver, _ = open_sources(
+            cls,
+            [table],
+            {**_matching_options(capabilities), **resolver_kwargs},
+            warm=warm,
+        )
+        return resolver
 
     @overload
     def augment(
