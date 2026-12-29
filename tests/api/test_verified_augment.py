@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.errors import OverlayConstraintError
+from resolvekit.core.errors import OverlayConstraintError, RecordsError
 
 
 def _paths(resolver: Resolver, domain: str = "custom") -> list[Path]:
@@ -423,6 +423,27 @@ def test_repeated_explicit_id_counts_rows_and_keeps_one_creation():
                 "custom/shared",
             )
             assert child.resolve("B", from_system="sku", to="name") == "Crow"
+
+
+def test_an_output_code_wins_over_the_link_code_of_another_row():
+    row = {"key": "k", "name": "Crow", "previous": "P", "new": ""}
+    given = row | {"new": "N"}
+    options = {
+        "columns": {"id": "key", "sku": "previous"},
+        "link_on": ["sku"],
+        "add_codes": {"sku": "new"},
+        "on_miss": "mint",
+        "cache": False,
+    }
+    with Resolver.from_records(
+        [{"sku": "A", "name": "Rook"}], name="name", codes=["sku"], cache=False
+    ) as base:
+        for rows in ([row, given], [given, row]):
+            with base.augment(rows, **options) as own:
+                assert own.resolve("Crow", to="sku") == "N"
+        with pytest.raises(RecordsError) as caught:
+            base.augment([row, row | {"previous": "Q"}], **options)
+        assert [problem.row for problem in caught.value.problems] == [1]
 
 
 def test_invalid_collection_link_key_has_same_diagnostic_on_cache_hit(

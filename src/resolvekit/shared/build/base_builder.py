@@ -30,6 +30,7 @@ type ByodWriteMode = Literal["standalone", "verified"]
 
 class _RowWrite(NamedTuple):
     codes: dict[str, str]
+    looked_up: dict[str, str]
     canonical_name: str
     canonical_name_norm: str
     entity_type: str
@@ -179,14 +180,17 @@ class BaseDataPackBuilder:
         system: str,
         value: str,
         value_norm: str,
+        *,
+        replace: bool = True,
     ) -> None:
-        """Add a code identifier to the database."""
+        """Add a code, in place of the entity's code in *system* if *replace*."""
         if not self._conn:
             raise RuntimeError("Database not created. Call create_database first.")
 
         self._conn.execute(
-            """
-            INSERT OR REPLACE INTO codes (entity_id, system, value, value_norm)
+            f"""
+            INSERT OR {"REPLACE" if replace else "IGNORE"}
+            INTO codes (entity_id, system, value, value_norm)
             VALUES (?, ?, ?, ?)
             """,
             (entity_id, system, value, value_norm),
@@ -376,6 +380,7 @@ class BaseDataPackBuilder:
         self,
         entity_id: str,
         codes: dict[str, str],
+        looked_up: dict[str, str],
         names: list[dict] | None,
         attrs: dict[str, Any] | None,
         *,
@@ -394,7 +399,8 @@ class BaseDataPackBuilder:
         If *entity_id* was already written (two rows link to the same base
         entity, or repeat one explicit mint ID), skip the entity insert. The
         first occurrence's canonical name and type are preserved, attributes
-        merge first-value-wins, and codes and names accumulate from this row.
+        merge first-value-wins, and codes and names accumulate from this row. A
+        value of *looked_up* is stored only if the entity has no code in its system.
         """
         if entity_id not in self._written_entity_ids:
             self.add_entity(
@@ -426,6 +432,14 @@ class BaseDataPackBuilder:
                 system=system,
                 value=value,
                 value_norm=norm_value,
+            )
+        for system, value in looked_up.items():
+            self.add_code(
+                entity_id=entity_id,
+                system=system,
+                value=value,
+                value_norm=self._normalizer.normalize_code(system, value),
+                replace=False,
             )
 
         if names:
@@ -557,6 +571,7 @@ class BaseDataPackBuilder:
             self._write_row(
                 entity_id=result.entity_id,
                 codes=write.codes,
+                looked_up=write.looked_up,
                 names=names,
                 attrs=attrs,
                 canonical_name=write.canonical_name,
@@ -627,6 +642,7 @@ class BaseDataPackBuilder:
                 raise ValueError(f"Linked entity {entity_id!r} is no longer visible")
             return replace(result, action="link"), _RowWrite(
                 codes,
+                {},
                 base_entity.canonical_name,
                 base_entity.canonical_name_norm,
                 base_entity.entity_type,
@@ -667,7 +683,8 @@ class BaseDataPackBuilder:
                 mint_entity_id if isinstance(mint_entity_id, str) else mint_entity_id()
             )
             return replace(LinkResult.linked(entity_id), action="mint"), _RowWrite(
-                minted_codes(
+                codes,
+                looked_up_codes(
                     codes, lookup_codes, normalize=self._normalizer.normalize_code
                 ),
                 canonical_name,
@@ -699,23 +716,20 @@ class BaseDataPackBuilder:
         self.close()
 
 
-def minted_codes(
+def looked_up_codes(
     codes: dict[str, str],
     lookup_codes: Mapping[str, object] | None,
     *,
     normalize: Callable[[str, str], str],
 ) -> dict[str, str]:
-    """Return the codes that a new entity gets from one row.
-
-    They are the values it was looked up by, and *codes*, which win over those.
-    """
-    looked_up = {
+    """Return the values that a new entity was looked up by and *codes* lack."""
+    return {
         system: value
         for system, raw_value in (lookup_codes or {}).items()
-        if (value := coerce_lookup_input(raw_value)) is not None
+        if system not in codes
+        and (value := coerce_lookup_input(raw_value)) is not None
         and normalize(system, value)
     }
-    return looked_up | codes
 
 
 def _utc_now_iso() -> str:

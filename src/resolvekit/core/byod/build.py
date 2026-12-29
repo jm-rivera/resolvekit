@@ -32,7 +32,7 @@ from resolvekit.core.registry import (
     record_rules_for,
 )
 from resolvekit.core.util.normalization import NormalizationError, TextNormalizer
-from resolvekit.shared.build.base_builder import BaseDataPackBuilder, minted_codes
+from resolvekit.shared.build.base_builder import BaseDataPackBuilder, looked_up_codes
 
 if TYPE_CHECKING:
     from resolvekit.core.datapack import PackContent
@@ -49,7 +49,7 @@ class _CreatingRow(NamedTuple):
         record: The row.
         forms: The normalized forms of its name.
         aliases: The normalized aliases of the row.
-        codes: The codes that the entity gets from the row.
+        looked_up: The codes of the row that stand in for output codes.
         named: The row gives a name, and not only an alias or a code.
     """
 
@@ -57,8 +57,12 @@ class _CreatingRow(NamedTuple):
     record: ByodRecord
     forms: tuple[str, ...]
     aliases: frozenset[str]
-    codes: dict[str, str]
+    looked_up: dict[str, str]
     named: bool
+
+
+# The message about one row names this many of the values that it would lose.
+_LISTED_VALUES = 3
 
 
 def _lost_values(
@@ -70,38 +74,50 @@ def _lost_values(
     """Report the rows of one new entity with values that would not be stored.
 
     An entity has the name of its first row, the aliases of all, and one value for
-    each code system and attribute.
+    each code system and attribute. A looked-up code counts only in a system for
+    which no row gives an output code.
     """
     first = rows[0]
     stored = set(first.forms).union(*(row.aliases for row in rows))
-    codes: dict[str, str] = {}
-    attributes: dict[str, str | int | float | bool] = {}
+    given = set().union(*(row.record.codes for row in rows))
+    kept: dict[tuple[str, str], tuple[object, object, int]] = {}
     for row in rows:
         lost = []
-        advice = ""
         if row.named and row.forms and stored.isdisjoint(row.forms):
-            lost.append(f"the name {row.record.canonical_name!r}")
-            advice = (
-                f". The entity has the name {first.record.canonical_name!r}. Put the "
-                "other one in an alias column"
+            lost.append(
+                f"the name {row.record.canonical_name!r} (record {first.row} has "
+                f"{first.record.canonical_name!r}, so put it in an alias column)"
             )
-        lost += [
-            f"the {system!r} code {value!r}"
-            for system, value in row.codes.items()
-            if codes.setdefault(system, key := normalize(system, value)) != key
+        codes = row.record.codes | {
+            system: value
+            for system, value in row.looked_up.items()
+            if system not in given
+        }
+        values: list[tuple[str, str, object, object]] = [
+            ("code", system, value, normalize(system, value))
+            for system, value in codes.items()
         ]
-        lost += [
-            f"the attribute {name!r} with the value {value!r}"
+        values += [
+            # True equals 1, and is stored as another value.
+            ("attribute", name, value, (isinstance(value, bool), value))
             for name, value in row.record.attrs.items()
-            if attributes.setdefault(name, value) != value
         ]
+        for role, name, value, key in values:
+            held, shown, holder = kept.setdefault((role, name), (key, value, row.row))
+            if held != key:
+                lost.append(
+                    f"the {name!r} {role} {value!r} (record {holder} has {shown!r})"
+                )
         if lost:
+            listed = ", ".join(lost[:_LISTED_VALUES])
+            if (left := len(lost) - _LISTED_VALUES) > 0:
+                listed += f" and {left} more"
             yield RecordProblem(
                 row.row,
                 id_column,
                 "repeated_id",
-                f"{', '.join(lost)} would be lost, because an earlier record has "
-                f"another value for the ID {row.record.entity_id_seed!r}{advice}",
+                f"the ID {row.record.entity_id_seed!r} is repeated, and these values "
+                f"would be lost: {listed}",
                 same_as=first.row,
             )
 
@@ -458,7 +474,7 @@ def _run_build(
                             record,
                             forms,
                             frozenset(name["value_norm"] for name in names),
-                            minted_codes(
+                            looked_up_codes(
                                 record.codes,
                                 record.lookup_codes if verified else None,
                                 normalize=normalizer.normalize_code,
