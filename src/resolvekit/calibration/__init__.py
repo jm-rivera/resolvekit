@@ -40,8 +40,8 @@ if TYPE_CHECKING:
     )
     from resolvekit.calibration.train import run_adapters
 else:
-    # Loading a calibrator needs one of these modules. ``train`` needs NumPy, pandas
-    # and scikit-learn, which are not runtime dependencies.
+    # Loading a calibrator needs one of these modules. ``train`` needs NumPy and
+    # pandas, which are not runtime dependencies.
     __getattr__, __dir__ = lazy_exports(
         __name__,
         {
