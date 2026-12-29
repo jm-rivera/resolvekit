@@ -161,6 +161,8 @@ With admin or city packs loaded, an unaccented place name can be one typing erro
 
 **Changed behaviour.** `bulk(to=..., on_missing="raise")` raises `OutputMissingError` for the first resolved entity without the output. For outputs such as `iso3` and `flag` it used to return `None`, and for other code systems it raised `UnknownCodeSystemError`.
 
+**Changed behaviour.** `except ResolverError` now catches every public error. `DataPackError` and its subclasses, `EvaluationError` in `resolvekit.evals` and `BuildExecutionError` are now `ResolverError` subclasses and keep their earlier base classes. `DataPackError()` and `RegistryError()` without a message raise `TypeError`. If you handle `DataPackError` separately, put that clause before `except ResolverError`. Errors keep their message, hint and attributes when pickled or copied. `AmbiguousResolutionError`, `UnknownDomainError` and others used to fail in `pickle.loads()`, which broke `multiprocessing` workers. Each public error class has a stable `code`, such as `"unknown_code_system"`. `UnknownCodeSystemError` and `UnknownOutputError` suggest names in another letter case, so `to="ISO3"` suggests `iso3`.
+
 **Added.** Rebuild records and ordered overlays with named `ResolverSpec` inputs.
 Transfer verified catalogues using `snapshot.export()` and `Resolver.from_bundle()`.
 Opening a bundle always checks its data files and settings, and an invalid bundle raises
