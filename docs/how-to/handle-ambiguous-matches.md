@@ -60,20 +60,17 @@ print(repr(r))
 # AMBIGUOUS — candidates:
 #   Congo [DRC], CD: country/COD (score=0.94)
 #   Congo [Republic], CG: country/COG (score=0.93)
-#   .refinements() looks for a context= for each
+# Pass the ID of the one you mean to entity().
 ```
 
-`refinements()` returns a context for each candidate that one more filter selects, by entity ID:
+Pass the ID of the one you mean to [`entity()`](../reference/api.md#entity):
 
 ```python
-found = r.refinements()
-found["country/COG"].country
-# 'CG'
-rk.resolve("Congo", context=found["country/COG"]).entity_id
-# 'country/COG'
+rk.entity("country/COG").to("iso3")
+# 'COG'
 ```
 
-The filter is a country, an entity type, a parent or an attribute. Each context has been looked up and gave its candidate. A candidate that no such filter selects is left out. The lookups run when you call the method, and ask your own matchers again, so use it to help a person choose, and not on every row of a large table.
+To settle the same name in a whole column, record the choice in a [crosswalk](reconcile-a-column-with-review.md). When the rows have a column that tells the candidates apart, such as a country, pass it as [context](refine-resolution-with-context.md) instead. The repr shows three candidates, and `r.candidates` holds the others too.
 
 ## Inspecting ambiguity without resolving
 

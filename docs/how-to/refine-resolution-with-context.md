@@ -200,7 +200,7 @@ rk.resolve("South Sudan", context={"as_of": date(2020, 1, 1)}).entity_id
 
 ## Settle an ambiguous result
 
-When resolution stays `AMBIGUOUS`, the repr lists the candidates, and `refinements()` looks for a context that selects each one:
+When resolution stays `AMBIGUOUS`, the repr lists the candidates with their IDs:
 
 ```python
 r = rk.resolve("Congo")
@@ -208,15 +208,17 @@ print(repr(r))
 # AMBIGUOUS — candidates:
 #   Congo [DRC], CD: country/COD (score=0.94)
 #   Congo [Republic], CG: country/COG (score=0.93)
-#   .refinements() looks for a context= for each
+# Pass the ID of the one you mean to entity().
 ```
+
+If you know which one you mean, pass its ID to `entity()`. If you know something about it, such as its country, add that to the context:
 
 ```python
-{entity_id: context.country for entity_id, context in r.refinements().items()}
-# {'country/COD': 'CD', 'country/COG': 'CG'}
+rk.entity("country/COG").name
+# 'Congo [Republic]'
+rk.resolve("Congo", context={"country": "CG"}).entity_id
+# 'country/COG'
 ```
-
-Pass the context you choose to the next call. It keeps the filters of the first call and adds one: a country, an entity type, a parent or an attribute. A candidate that no such filter selects is left out.
 
 ## Next
 

@@ -1,6 +1,6 @@
 """Tests for the AmbiguousResolutionError hint and message.
 
-The error holds no resolver, so its hint names the method that checks a filter.
+The error holds no resolver, so its hint names the call that takes an ID.
 ``str(e)`` previews the top candidates and refers to ``.candidates``.
 """
 
@@ -22,7 +22,7 @@ class TestAmbiguousResolutionErrorHint:
         ]
         err = AmbiguousResolutionError(candidates=candidates)
         assert err.hint is not None
-        assert "refinements()" in err.hint
+        assert "entity()" in err.hint
         assert "entity_types" not in err.hint
 
     def test_caller_supplied_hint_wins(self) -> None:

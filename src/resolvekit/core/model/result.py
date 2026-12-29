@@ -437,7 +437,9 @@ class ResolutionResult(BaseModel):
             if name == "confidence":
                 raise AttributeError("confidence is now score")
             if name == "refinement_hints":
-                raise AttributeError("refinement_hints is now refinements()")
+                raise AttributeError(
+                    "refinement_hints was removed; pass the ID of a candidate to entity()"
+                )
             return super().__getattr__(name)
 
     # ------------------------------------------------------------------
@@ -647,41 +649,6 @@ class ResolutionResult(BaseModel):
             raise ExplainNotAvailableError(hint="replay produced a different decision")
         return explained.scorecard
 
-    def refinements(self) -> dict[str, ResolutionContext]:
-        """Return a context for each candidate that one more filter selects.
-
-        ``resolver.resolve(text, context=...)`` with the context gives the
-        candidate. Each one adds a country, an entity type, a parent or an
-        attribute to the context of the original call, and has been looked up in
-        its domains. The lookups ask custom matchers again, and do not use the
-        ``min_tier`` or ``prefer_types`` of the call. A candidate that no such filter
-        selects is left out.
-
-        Returns:
-            The contexts by entity ID, in the order of ``candidates``. Empty when
-            the result is not ambiguous, or when ``from_system`` was given.
-
-        Raises:
-            ResolutionError: If the resolver that gave the result is closed or no
-                longer referenced, or the result was loaded from JSON or a pickle.
-        """
-        from resolvekit.core.errors import ResolutionError
-        from resolvekit.core.errors_base import ResolverClosedError
-
-        resolver = self._explainer() if self._explainer is not None else None
-        cause: ResolverClosedError | None = None
-        if resolver is not None:
-            try:
-                return resolver._refine(self)
-            except ResolverClosedError as exc:
-                cause = exc
-        raise ResolutionError(
-            status=self.status,
-            candidates=self.candidates,
-            message="refinements() needs the resolver that gave the result",
-            hint="keep the resolver in a variable and open while you use the result",
-        ) from cause
-
     def _decision_signature(self) -> tuple[object, ...]:
         return (
             self.status,
@@ -725,15 +692,17 @@ class ResolutionResult(BaseModel):
         return result_repr_html(self)
 
     def _candidate_lines(self) -> Iterator[str]:
-        """Yield one line with the name, place, ID and score of each top candidate."""
+        """Yield one line for each top candidate, and the number of the others."""
         for c in self.candidates[:3]:
             place = c.parent_name or c.parent_country
             label = ", ".join(filter(None, (c.canonical_name, place)))
             score = f" (score={c.score:.2f})" if c.score is not None else ""
             yield "  " + (f"{label}: " if label else "") + f"{c.entity_id}{score}"
+        if (others := len(self.candidates) - 3) > 0:
+            yield f"  and {others} more in .candidates"
 
     def __repr__(self) -> str:  # explicit by design
-        from resolvekit.core.explain.result_html import code_system_choices
+        from resolvekit.core.explain.result_html import code_owners
 
         s = self.status.value
         if self.status == ResolutionStatus.RESOLVED:
@@ -743,16 +712,14 @@ class ResolutionResult(BaseModel):
             )
         if self.status == ResolutionStatus.AMBIGUOUS:
             if self.candidates:
-                lines = ["AMBIGUOUS — candidates:", *self._candidate_lines()]
-                if choices := code_system_choices(self):
-                    lines += (f"  {choice}" for choice in choices)
-                elif (
-                    self._explanation_source is None
-                    and self._explainer is not None
-                    and self._explainer() is not None
-                ):
-                    lines.append("  .refinements() looks for a context= for each")
-                return "\n".join(lines)
+                return "\n".join(
+                    [
+                        "AMBIGUOUS — candidates:",
+                        *self._candidate_lines(),
+                        *(f"  {line}" for line in code_owners(self)),
+                        "Pass the ID of the one you mean to entity().",
+                    ]
+                )
             return f"ResolutionResult(status='{s}', candidates=0)"
         if self.status == ResolutionStatus.NO_MATCH:
             if self.candidates:

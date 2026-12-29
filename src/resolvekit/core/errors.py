@@ -496,10 +496,7 @@ def _ambiguous_resolution_hint(
             f"the text is a code in several systems; pass from_system= with one of "
             f"{', '.join(map(repr, systems))}"
         )
-    return (
-        "call resolve() with the same arguments and without to=, then .refinements(), "
-        "for a context= that selects a candidate"
-    )
+    return "pass the ID of the one you mean to entity(), or for a column to crosswalk="
 
 
 def _candidate_preview(

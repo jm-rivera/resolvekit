@@ -34,13 +34,13 @@ def status_badge_html(status: ResolutionStatus) -> str:
     )
 
 
-def code_system_choices(result: ResolutionResult) -> list[str]:
-    """Return the ``from_system=`` that selects each candidate that owns the text."""
+def code_owners(result: ResolutionResult) -> list[str]:
+    """Return the code system in which each candidate alone owns the text."""
     from resolvekit.core.errors import separating_code_systems
 
     # There is one system for each candidate, or none at all.
     return [
-        f"from_system={system!r} selects {candidate.entity_id}"
+        f"{candidate.entity_id} has it as a code (from_system={system!r})"
         for candidate, system in zip(
             result.candidates, separating_code_systems(result.candidates), strict=False
         )
@@ -83,8 +83,8 @@ def result_repr_html(result: ResolutionResult) -> str:
         table_rows.append(f"<tr><th>reasons</th><td>{reasons}</td></tr>")
     if result.status == ResolutionStatus.AMBIGUOUS:
         table_rows.extend(
-            f"<tr><th>choice</th><td><code>{escape(choice)}</code></td></tr>"
-            for choice in code_system_choices(result)
+            f"<tr><th>code</th><td>{escape(line)}</td></tr>"
+            for line in code_owners(result)
         )
     rows_html = "\n".join(table_rows)
     return scoped_table(prefix="rk-result", rows_html=rows_html, css_class="rk-result")
