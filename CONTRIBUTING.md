@@ -72,6 +72,7 @@ The package is `src/resolvekit/`. Imports under `if TYPE_CHECKING:` are exempt f
 | `packs/` | the rules for one domain (`geo`, `org`, `custom`) | import another pack or `core/api/` |
 | `shared/` | stages and builders used by several packs | import a pack |
 | `core/engine/` | the pipeline, merging across domains and the decision | import a pack or `core/api/` |
+| `core/groups/` | country groups as their publishers define them | import a pack or `core/api/` |
 | `core/store/` | reading entities from SQLite | score or decide |
 | `core/model/` | results, entities, evidence and crosswalks | query a store |
 | `calibration/` | fitting and applying the curves behind scores | import `core/api/` |
@@ -80,6 +81,8 @@ The package is `src/resolvekit/`. Imports under `if TYPE_CHECKING:` are exempt f
 ## Data
 
 Packs in `src/resolvekit/_data/` are generated. To change one, edit the source data or the build script, rebuild, and run `scripts.release.verify_bundled_data`. Cite the source of each new code, name or relation next to it.
+
+Country groups are in `src/resolvekit/builder/data/groups/`, one file per published list. `uv run python -m scripts.data_maintenance.refresh_groups` reads the official sources again, and with `--check` it prints the lists that are due for a check. Edit a list kept by hand in its file, then run `scripts.build.compile_groups`, which also writes `docs/reference/country-groups.md`. The [guide to the list files](src/resolvekit/builder/data/groups/README.md) has the fields and the steps.
 
 Data releases are separate from package releases, and each package version downloads the data release it is pinned to. Do not rename or change published assets. Released versions must be able to read the metadata. The steps are in [data-releases.md](data-releases.md).
 

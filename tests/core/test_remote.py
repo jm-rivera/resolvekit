@@ -1001,7 +1001,7 @@ def test_published_path_opens_as_shipped_data_from_any_cache(
         monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(cache))
         loaded = DataPackLoader().load(published)
         assert loaded.base_path == published
-        assert store_builder._is_shipped(loaded)
+        assert store_builder.is_shipped(loaded)
 
     # Outside its own cache there is no second copy to fall back to.
     (published / "entities.sqlite").write_bytes(b"corrupt")
