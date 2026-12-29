@@ -254,7 +254,7 @@ Return the closest matching candidate from a caller-supplied list, or `None` whe
 
 **Returns** The best matching candidate (entity ID or pivot value), or `None` when below threshold.
 
-**Raises** [`OutputMissingError`](#outputmissingerror) when the matched entity has no value for `to`, [`ResolutionTimeoutError`](#resolutiontimeouterror) when `timeout` runs out, and [`ResolutionError`](#resolutionerror) when the lookup of a candidate label fails.
+**Raises** [`OutputMissingError`](#outputmissingerror) when the matched entity has no value for `to`, [`ResolutionTimeoutError`](#resolutiontimeouterror) when `timeout` runs out, and [`ResolutionError`](#resolutionerror) when the lookup of a candidate label fails, or when nothing matches and part of the search failed.
 
 **Example**
 
@@ -1293,7 +1293,7 @@ Represents a single entity mention extracted by [`parse()`](#parse) or [`parse_b
 | `RESOLVED` | `"resolved"` | A single entity matched above the threshold. |
 | `AMBIGUOUS` | `"ambiguous"` | Multiple plausible matches, none dominant. |
 | `NO_MATCH` | `"no_match"` | No candidates found, or all below threshold. |
-| `ERROR` | `"error"` | The lookup failed, for example by a timeout, an internal error or a failed custom matcher. A lookup that searches several domains fails when any of them fails, even if another found a match. |
+| `ERROR` | `"error"` | The lookup failed, for example by a timeout, an internal error or a failed custom matcher. A lookup that searches several domains fails when any of them fails, even if another found a match. If only part of a domain's search fails, such as the full-text search, a match stands and a text without a match is an error. |
 
 ---
 
@@ -1654,7 +1654,7 @@ A resolution attempt did not produce a usable result. `.iso2`, `.iso3`, `.name` 
 | `.status` | `ResolutionStatus` | The status that triggered the error. |
 | `.candidates` | `list[CandidateSummary]` | Available candidates (may be empty). |
 
-When the data of a domain cannot be read, `.__cause__` is the original exception, such as a `sqlite3.DatabaseError`.
+When data cannot be read, `.__cause__` is the original exception, such as a `sqlite3.DatabaseError`.
 
 ### `ResolutionTimeoutError(ResolutionError, TimeoutError)` { #resolutiontimeouterror }
 

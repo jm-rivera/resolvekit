@@ -1,0 +1,195 @@
+"""A search that failed in part is an error where nothing matched."""
+
+import pytest
+
+from resolvekit import Resolver
+from resolvekit.capabilities import DefaultMatching, FuzzyMatching, Match, Matcher
+from resolvekit.core._retrieval_health import record_retrieval_failure
+from resolvekit.core.model import ReasonCode, ResolutionStatus
+from resolvekit.core.store import sqlite as sqlite_store
+from resolvekit.errors import ResolutionError
+
+UNKNOWN = "Weather balloon"
+ASTER = "company/A17"
+
+
+@pytest.fixture
+def broken(monkeypatch):
+    _break(monkeypatch)
+
+
+def _break(monkeypatch):
+    """Make SQLite refuse every full-text search, as for a damaged index."""
+    for name in ("escape_fts5_query", "escape_fts5_query_tokens"):
+        monkeypatch.setattr(sqlite_store, name, lambda *_, **__: '"')
+
+
+@pytest.fixture
+def companies():
+    with _companies() as resolver:
+        yield resolver
+
+
+def _companies(*matchers, matching=None):
+    return Resolver.from_records(
+        [
+            {"key": "A17", "name": "Aster Marine"},
+            {"key": "B28", "name": "Beetle Tools"},
+        ],
+        id="key",
+        name="name",
+        namespace="company",
+        warm=False,
+        capabilities=[matching or DefaultMatching(), *matchers],
+    )
+
+
+def _answering(evidence, known):
+    return Matcher(
+        "register",
+        lambda questions: [known.get(question.text, []) for question in questions],
+        evidence=evidence,
+        accept_from=0.7 if evidence == "inexact" else None,
+    )
+
+
+def test_an_unmatched_text_is_an_error(companies, monkeypatch):
+    with monkeypatch.context() as patch:
+        _break(patch)
+        result = companies.resolve(UNKNOWN)
+        assert result.status is ResolutionStatus.ERROR
+        assert result.reasons == (ReasonCode.STORE_ERROR,)
+        assert result.explain().status is ResolutionStatus.ERROR
+        assert "store_error" in result._repr_html_()
+
+        for lookup in (
+            lambda: companies.resolve_id(UNKNOWN),
+            lambda: companies.resolve(UNKNOWN, to="name"),
+            lambda: companies.entity(UNKNOWN),
+            lambda: companies.bulk(values=[UNKNOWN], to="name"),
+            lambda: companies.snap(query=UNKNOWN, candidates=[ASTER]),
+        ):
+            with pytest.raises(ResolutionError, match="store_error") as raised:
+                lookup()
+            assert isinstance(raised.value.__cause__, sqlite_store.sqlite3.Error)
+        rows = ["Aster Marine", UNKNOWN]
+        for on_error, last in (("null", None), ("keep", UNKNOWN)):
+            assert companies.bulk(values=rows, to="name", on_error=on_error) == [
+                "Aster Marine",
+                last,
+            ]
+    # The failure was not cached.
+    assert companies.resolve(UNKNOWN).status is ResolutionStatus.NO_MATCH
+    assert companies.snap(query=UNKNOWN, candidates=[ASTER]) is None
+
+
+def test_a_match_keeps_its_status(companies, broken):
+    for text in ("Aster Marine", "Aster Marin"):
+        assert companies.resolve_id(text) == ASTER
+        assert companies.snap(query=text, candidates=[ASTER]) == ASTER
+    assert [hit.entity_id for hit in companies.parse("Aster Marine sails")] == [ASTER]
+
+
+def test_a_refused_match_is_an_error(companies, broken):
+    weak = companies.resolve("Astr Mxrin")
+    assert weak.status is ResolutionStatus.ERROR
+    assert weak.score is None
+    assert [candidate.entity_id for candidate in weak.candidates] == [ASTER]
+
+    assert companies.resolve_id("Aster Marin") == ASTER
+    refused = companies.resolve("Aster Marin", min_tier="exact")
+    assert refused.status is ResolutionStatus.ERROR
+    assert refused.explain().status is ResolutionStatus.ERROR
+
+
+def test_a_failure_in_one_domain(monkeypatch):
+    fault = OSError("disk")
+
+    def interrupted(*_, **__):
+        record_retrieval_failure(ReasonCode.STORE_ERROR, error=fault)
+        return []
+
+    with Resolver.from_modules(
+        module_ids=["geo.countries", "org.institutions"], warm=False
+    ) as resolver:
+        monkeypatch.setattr(resolver.store_for("org"), "search_fulltext", interrupted)
+        assert resolver.resolve_id("France") == "country/FRA"
+        assert resolver.resolve("Zzyzx").reasons == (ReasonCode.STORE_ERROR,)
+        with pytest.raises(ResolutionError) as raised:
+            resolver.resolve_id("Zzyzx")
+        assert raised.value.__cause__ is fault
+
+
+def test_an_answer_of_a_matcher_stands(broken):
+    for evidence, score in (("exact", None), ("inexact", 0.8)):
+        known = {
+            UNKNOWN: [Match(id=ASTER, score=score)],
+            "Paper kite": [Match(id="company/none", score=score)],
+        }
+        with _companies(_answering(evidence, known)) as resolver:
+            assert resolver.resolve_id(UNKNOWN) == ASTER
+            for text in ("Paper kite", "Tin drum"):
+                with pytest.raises(ResolutionError) as raised:
+                    resolver.resolve_id(text)
+                assert isinstance(raised.value.__cause__, sqlite_store.sqlite3.Error)
+
+
+@pytest.mark.parametrize(("evidence", "score"), [("exact", None), ("inexact", 0.8)])
+def test_a_failed_search_in_a_document(monkeypatch, evidence, score):
+    def fail(**_):
+        raise OSError("unavailable")
+
+    known = {
+        "Aster Marine": [Match(id=ASTER, score=score)],
+        "Beetle Tools": [Match(id="company/none", score=score)],
+    }
+    text = "Aster Marine and Beetle Tools"
+    with _companies(_answering(evidence, known), matching=FuzzyMatching()) as resolver:
+        store = resolver.store_for("custom")
+        monkeypatch.setattr(store, "iter_suggest_names", fail)
+        parsed = resolver.parse(text, include_nil=True)
+    assert [(hit.surface, hit.entity_id) for hit in parsed.entities] == [
+        ("Aster Marine", ASTER)
+    ]
+    assert [(span.surface, span.reason) for span in parsed.dropped_spans] == [
+        ("Beetle Tools", "lookup_failed")
+    ]
+    # One for each mention.
+    assert parsed._pack_failures == (("custom", (ReasonCode.INTERNAL_ERROR,)),) * 2
+
+
+def test_a_link_below_the_threshold_is_undecided(companies, broken):
+    parsed = companies.parse("Aster Marine sails", min_score=1.0, include_nil=True)
+    assert not parsed.entities
+    assert [span.reason for span in parsed.dropped_spans] == ["lookup_failed"]
+
+
+def test_failed_suggestions_leave_a_no_match(monkeypatch):
+    with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver:
+        asked = []
+
+        def fail(text):
+            asked.append(text)
+            record_retrieval_failure()
+            return []
+
+        for source in resolver._runner._runners["geo"]._sources:
+            if hasattr(source, "spelling_suggestions"):
+                monkeypatch.setattr(source, "spelling_suggestions", fail)
+        assert resolver.resolve("Zzyzx").status is ResolutionStatus.NO_MATCH
+        assert asked
+
+
+def test_a_failed_build_is_named_by_every_later_lookup(monkeypatch):
+    with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver:
+        for source in resolver._runner._runners["geo"]._sources:
+            if hasattr(source, "_do_build"):
+                monkeypatch.setattr(source, "_do_build", _fail_to_build)
+        for _ in range(2):
+            with pytest.raises(ResolutionError) as raised:
+                resolver.resolve_id("Zzyzx")
+            assert isinstance(raised.value.__cause__, OSError)
+
+
+def _fail_to_build():
+    raise OSError("the dictionary could not be read")

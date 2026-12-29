@@ -369,6 +369,7 @@ def _no_match(result: ResolutionResult, reason: ReasonCode) -> ResolutionResult:
 
 def _decision(built: ResolutionResult, decided: ResolutionResult) -> ResolutionResult:
     decided._pack_failures = built._pack_failures
+    decided._cause = built._cause
     return decided
 
 

@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from resolvekit.core.api.query.context import _normalize_domain
 from resolvekit.core.engine.enrichment import derive_parent_context
 from resolvekit.core.linking.exact_code import check_deadline
+from resolvekit.core.model import ResolutionStatus
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -19,6 +20,7 @@ if TYPE_CHECKING:
         CandidateSummary,
         EntityRecord,
         ResolutionContext,
+        ResolutionResult,
     )
 
 
@@ -33,11 +35,13 @@ def ranked_search(
     allowed_identities: frozenset[tuple[str | None, str]] | None = None,
     with_records: bool = True,
     deadline: float | None = None,
+    failed: list[ResolutionResult] | None = None,
 ) -> list[CandidateSummary]:
     """Return ranked evidence independently of the verdict's preview.
 
     ``with_records=False`` leaves names, types and parents out of the summaries,
-    which saves loading a record and its parents for every hit.
+    which saves loading a record and its parents for every hit. *failed* collects
+    the result of a search that failed, in whole or in part.
 
     Raises:
         TimeoutError: If *deadline* passes before the search is complete.
@@ -73,6 +77,7 @@ def ranked_search(
         )
     if details is not None:
         check_deadline(deadline)
+        _collect_failure(details.result, failed)
         candidates = (details.candidates or [])[:top_k]
         # Snap reads only the ID, pack, score, tier and spelling-correction flag
         # of each hit. Diagnostics also displays names, types and parents.
@@ -89,6 +94,7 @@ def ranked_search(
     # Any other backend knows only the public signature.
     details = runner.resolve_detailed(query, ctx, deadline=deadline)
     check_deadline(deadline)
+    _collect_failure(details.result, failed)
     summaries = list(details.result.candidates)
     seen = {summary.entity_id for summary in summaries}
     extras = [c for c in details.candidates or () if c.entity_id not in seen]
@@ -111,6 +117,14 @@ def ranked_search(
             or (None, summary.entity_id) in allowed_identities
         ]
     return summaries[:top_k]
+
+
+def _collect_failure(
+    result: ResolutionResult, failed: list[ResolutionResult] | None
+) -> None:
+    result = result._unless_undecided()
+    if failed is not None and result.status is ResolutionStatus.ERROR:
+        failed.append(result)
 
 
 class _HitRecord(NamedTuple):

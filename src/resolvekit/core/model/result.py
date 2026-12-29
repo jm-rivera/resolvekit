@@ -140,10 +140,8 @@ class ReasonCode(StrEnum):
     These codes explain WHY a particular status was returned.
     They're invaluable for debugging and monitoring resolution quality.
 
-    Note: ``ResolutionResult.reasons`` is currently always a single-element
-    tuple. Callers should treat the field as ``(reason,)`` and avoid logic that
-    assumes multiple codes per result; this invariant may relax in a future
-    minor version, with notice.
+    Note: ``ResolutionResult.reasons`` has one element, except on an error result
+    whose searches failed in different ways, which has one for each way.
     """
 
     # Match reasons
@@ -345,12 +343,12 @@ class ResolutionResult(BaseModel):
     _candidate_preview_complete: bool = PrivateAttr(default=False)
 
     # The packs that failed, and the packs that answered although a retrieval
-    # source failed. Evaluation reports both.
+    # source failed. Evaluation reports both. See ``_unless_undecided``.
     _pack_failures: tuple[tuple[str, tuple[ReasonCode, ...]], ...] = PrivateAttr(
         default=()
     )
 
-    # What failed, on an error result that came from an exception.
+    # The first exception, on an error result or beside ``_pack_failures``.
     _cause: Cause | None = PrivateAttr(default=None)
 
     # Strongest tier whose evidence was cut off, on an incomplete result. None
@@ -433,6 +431,26 @@ class ResolutionResult(BaseModel):
         )
         result._cause = Cause(error)
         return result
+
+    def _unless_undecided(self) -> ResolutionResult:
+        """Return an error in place of no match when part of the search failed.
+
+        The part that failed could have found the answer. The candidates stay in
+        view, and any other status stands.
+        """
+        if self.status is not ResolutionStatus.NO_MATCH or not self._pack_failures:
+            return self
+        reasons = (reason for _, reasons in self._pack_failures for reason in reasons)
+        return self.model_copy(
+            update={
+                "status": ResolutionStatus.ERROR,
+                "score": None,
+                "match_tier": None,
+                "is_spelling_correction": False,
+                "reasons": tuple(dict.fromkeys(reasons)),
+                "refinement_hints": (),
+            }
+        )
 
     # ------------------------------------------------------------------
     # Pickle support — drop the unpicklable weakref on serialization
@@ -622,7 +640,7 @@ class ResolutionResult(BaseModel):
 
         from resolvekit.core.explain.scorecard import ScorecardBuilder
 
-        if self._raw_decision is not None:
+        if self._raw_decision is not None and self.status is not ResolutionStatus.ERROR:
             card = self._raw_decision.explain(verbosity=verbosity)
             if not self._applied_rules:
                 return card

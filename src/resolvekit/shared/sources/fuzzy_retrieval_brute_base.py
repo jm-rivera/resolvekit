@@ -134,7 +134,7 @@ class FuzzyRetrievalBruteSource(CandidateSource):
                     self._names_cache = names
                     self._choices_cache = [row[0] for row in names]
             except Exception as exc:
-                record_retrieval_failure()
+                record_retrieval_failure(error=exc)
                 logger.debug(
                     "FuzzyRetrievalBruteSource '%s': iter_suggest_names failed: %s",
                     self._name,
@@ -157,7 +157,7 @@ class FuzzyRetrievalBruteSource(CandidateSource):
         try:
             return self._generate_inner(ctx)
         except Exception as exc:
-            record_retrieval_failure()
+            record_retrieval_failure(error=exc)
             logger.debug(
                 "FuzzyRetrievalBruteSource '%s': unexpected error for query '%s': %s",
                 self._name,

@@ -4,6 +4,7 @@ import pytest
 
 from resolvekit import Resolver
 from resolvekit.capabilities import DefaultMatching, FullTextSearch, FuzzyMatching
+from resolvekit.errors import ResolutionError
 from resolvekit.evals import (
     Case,
     Dataset,
@@ -55,12 +56,14 @@ def test_failed_fuzzy_name_read_is_retried_without_caching_a_no_match(monkeypatc
 
         with monkeypatch.context() as scoped:
             scoped.setattr(store, "iter_suggest_names", failed_names)
-            assert resolver.resolve_id("Weather balloon") is None
+            with pytest.raises(ResolutionError) as raised:
+                resolver.resolve_id("Weather balloon")
+            assert isinstance(raised.value.__cause__, OSError)
             report = checks.evaluate(resolver)
             assert attempts == 2
 
         row = report.rows[0]
-        assert row.observed.status is Status.NO_MATCH
+        assert row.observed.status is Status.ERROR
         assert row.observed.pack_failures == (("custom", ("internal_error",)),)
         with pytest.raises(
             IncompleteEvidenceError, match=r"masked.*custom.*internal_error"
@@ -76,7 +79,7 @@ def test_failed_fuzzy_name_read_is_retried_without_caching_a_no_match(monkeypatc
 @pytest.mark.parametrize(
     ("capability", "query", "expected", "status"),
     [
-        (FullTextSearch(), "Weather balloon", NoMatch(), Status.NO_MATCH),
+        (FullTextSearch(), "Weather balloon", NoMatch(), Status.ERROR),
         (
             DefaultMatching(),
             "Aster Marine",
@@ -85,7 +88,7 @@ def test_failed_fuzzy_name_read_is_retried_without_caching_a_no_match(monkeypatc
         ),
     ],
 )
-def test_interrupted_fts_preserves_visible_result_and_blocks_strict_gate(
+def test_interrupted_fts_preserves_a_match_and_blocks_strict_gate(
     monkeypatch, capability, query, expected, status
 ):
     with _companies([capability]) as resolver:
@@ -129,7 +132,7 @@ def test_geo_spelling_lookup_errors_remain_visible_to_the_gate(monkeypatch):
         report = checks.evaluate(resolver)
         # Both Geo sources use this shared spelling index.
         assert attempts >= 2
-    assert report.rows[0].observed.status is Status.NO_MATCH
+    assert report.rows[0].observed.status is Status.ERROR
     assert report.rows[0].observed.pack_failures == (("geo", ("internal_error",)),)
     with pytest.raises(IncompleteEvidenceError, match=r"spelling.*geo.*internal_error"):
         report.assert_passed()

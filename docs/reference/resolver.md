@@ -377,7 +377,7 @@ Returns the closest match among `candidates`, or `None` when nothing clears the 
 
 **Returns** — The matching candidate (entity ID or pivoted form), or `None`.
 
-**Raises** — `OutputMissingError` when the matched entity has no value for `to`, `ResolutionTimeoutError` when `timeout` runs out, and `ResolutionError` when the lookup of a candidate label fails.
+**Raises** — `OutputMissingError` when the matched entity has no value for `to`, `ResolutionTimeoutError` when `timeout` runs out, and `ResolutionError` when the lookup of a candidate label fails, or when nothing matches and part of the search failed.
 
 **Example**
 

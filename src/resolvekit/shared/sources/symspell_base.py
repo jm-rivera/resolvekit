@@ -272,6 +272,8 @@ class SymSpellSource(CandidateSource):
         # (success or failure).  Prevents retries; callers that see _sym_spell=None
         # after a failed build degrade gracefully via the None-guard in generate().
         self._build_attempted = False
+        # Why the build failed, for the lookups that come after it.
+        self._build_error: Exception | None = None
         # _built: set True inside the lock ONLY after _do_build() (or the
         # share_symspell_from borrow) completes successfully.  This is the flag
         # guarding the lock-free fast-path so no thread ever observes a half-built
@@ -359,7 +361,8 @@ class SymSpellSource(CandidateSource):
                 return
             if self._build_attempted:
                 # A previous attempt failed; degrade without retrying.
-                record_retrieval_failure()
+                failed = self if provider is None else provider
+                record_retrieval_failure(error=failed._build_error)
                 return
             self._build_attempted = True
             if provider is not None:
@@ -371,7 +374,8 @@ class SymSpellSource(CandidateSource):
             else:
                 try:
                     self._do_build()
-                except Exception:
+                except Exception as error:
+                    self._build_error = error
                     for file in self._observed_dicts.values():
                         file.mark_unverifiable()
                     raise
@@ -1062,7 +1066,7 @@ class SymSpellSource(CandidateSource):
                         )
                         evidence.extend(compound_ev)
                     except Exception as e:
-                        record_retrieval_failure()
+                        record_retrieval_failure(error=e)
                         logger.debug(
                             "SymSpell lookup_compound failed for query '%s': %s",
                             text_norm,
@@ -1072,7 +1076,7 @@ class SymSpellSource(CandidateSource):
             return evidence
 
         except Exception as e:
-            record_retrieval_failure()
+            record_retrieval_failure(error=e)
             logger.warning(
                 "SymSpell lookup failed for query '%s': %s",
                 text_norm,
