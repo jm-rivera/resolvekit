@@ -1123,7 +1123,7 @@ Frozen dataclass. Returned by `bulk()` when `to=None`.
 |---|---|---|
 | `.summary()` | `ResolutionSummary` | Per-status counts: `total`, `resolved`, `ambiguous`, `no_match`, `error`. |
 | `.failures` | `BulkResult` | Sub-result containing only non-RESOLVED rows. |
-| `.unnest()` | `pd.DataFrame | pl.DataFrame | list[dict]` | Flatten `source` into columns: `status`, `entity_id`, `confidence`, `pack_id`, `query_text`. |
+| `.unnest()` | `pd.DataFrame | pl.DataFrame | list[dict]` | Flatten `source` into columns: `status`, `entity_id`, `confidence`, `pack_id`, `query_text`. A pandas result keeps the index of `values`. |
 | `.to_list()` | `list` | Convert `values` to a plain Python list. |
 | `.to_pandas()` | `pd.Series` | Convert to pandas. Raises `ImportError` if pandas isn't installed. |
 | `.to_polars()` | `pl.Series` | Convert to polars. |

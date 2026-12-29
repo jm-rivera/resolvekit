@@ -114,7 +114,8 @@ summary = result.summary()
 # ResolutionSummary(total=5, resolved=4, ambiguous=0, no_match=1, error=0)
 
 detail = result.unnest()
-# pd.DataFrame with columns: status, entity_id, confidence, pack_id, query_text
+# pd.DataFrame with the index of df and the columns:
+# status, entity_id, confidence, pack_id, query_text
 ```
 
 `result.failures` gives a sub-result containing only the non-resolved rows, so you can inspect or re-attempt just the misses.
