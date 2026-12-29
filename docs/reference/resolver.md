@@ -121,7 +121,7 @@ See [Rebuild a resolver from a recipe](../how-to/rebuild-a-resolver.md) for vers
 | Method or property | Purpose |
 | --- | --- |
 | `resolver.capabilities` | Frozen matching declarations. |
-| `resolver.profile` | Effective matching, decision, and availability details. |
+| `resolver.profile` | Effective matching, decision, and availability details. `resolver.profile.settings` is a [`ResolverSettings`](api.md#resolversettings) with the output, timeout, routing and input options. |
 | `resolver.variant(capabilities=...)` | Independently open the same catalogue with a replacement capability selection. |
 | `resolver.fingerprint()` | Verify and identify the effective catalogue and plan. A custom `Matcher` needs a `version`. |
 | `resolver.snapshot()` | Retain verified data and options for independent opens or export. |

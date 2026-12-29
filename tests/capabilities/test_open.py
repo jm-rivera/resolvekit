@@ -9,7 +9,7 @@ from threading import Event
 import pytest
 
 import resolvekit as rk
-from resolvekit import Resolver
+from resolvekit import Resolver, SentinelBlocklist
 from resolvekit.capabilities import (
     ConfidenceThreshold,
     DefaultMatching,
@@ -18,8 +18,11 @@ from resolvekit.capabilities import (
     FullTextSearch,
     FuzzyMatching,
     PreferTypes,
+    ResolverSettings,
 )
+from resolvekit.core.engine.router import RoutingMode
 from resolvekit.core.model import ReasonCode
+from resolvekit.core.util.normalization import NormalizationProfile, TextNormalizer
 from resolvekit.packs.custom.sources import CustomExactCodeSource
 from resolvekit.specs import Column
 
@@ -27,6 +30,15 @@ ROWS = [
     {"key": "A17", "name": "Aster Marine", "alias": "Aster Boats", "reg": "777"},
     {"key": "B28", "name": "Aster Tools", "alias": "Beetle", "reg": "778"},
 ]
+
+
+class ShoutNormalizer(TextNormalizer):
+    pass
+
+
+class AllowAll(SentinelBlocklist):
+    def is_blocked(self, text):
+        return False
 
 
 def catalogue(**kwargs):
@@ -62,6 +74,46 @@ def test_direct_construction_and_independent_variant():
     assert not resolver._selection.bases[0].load_path.exists()
     with pytest.raises(RuntimeError, match="closed"):
         resolver.variant(capabilities=[ExactMatching()])
+
+
+def test_profile_shows_open_settings():
+    with catalogue() as resolver:
+        settings = resolver.profile.settings
+        assert settings.routing_mode == "auto"
+        assert settings.default_to is None
+        assert settings.default_timeout is None
+        assert settings.normalizer == NormalizationProfile()
+        assert settings.default_blocklist
+        assert settings.blocklist_size > 0
+        size = settings.blocklist_size
+    with (
+        catalogue(
+            routing_mode=RoutingMode.HYBRID,
+            max_query_length=50,
+            default_timeout=5,
+            default_to=["reg", "name"],
+            on_missing="null",
+            normalizer=ShoutNormalizer(),
+            sentinel_blocklist=SentinelBlocklist(extra={"nothing"}),
+        ) as resolver,
+        resolver.variant(capabilities=resolver.capabilities) as peer,
+    ):
+        for opened in (resolver, peer):
+            assert opened.profile.settings == ResolverSettings(
+                routing_mode=RoutingMode.HYBRID,
+                max_query_length=50,
+                default_timeout=5.0,
+                default_to=("reg", "name"),
+                on_missing="null",
+                normalizer="ShoutNormalizer",
+                blocklist_size=size + 1,
+                default_blocklist=False,
+            )
+    for blocklist, expected in ((None, 0), (AllowAll(), None)):
+        with catalogue(sentinel_blocklist=blocklist) as resolver:
+            settings = resolver.profile.settings
+            assert settings.blocklist_size == expected
+            assert not settings.default_blocklist
 
 
 def test_all_family_selections_and_thresholds():
