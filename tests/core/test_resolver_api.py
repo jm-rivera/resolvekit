@@ -395,14 +395,15 @@ class TestResolverFromDatapacks:
     def test_raises_on_no_valid_packs(self, tmp_path):
         import json
 
+        # The only datapack is of a domain that was not selected.
         (tmp_path / "metadata.json").write_text(
             json.dumps(
                 {
-                    "datapack_id": "unknown_v1",
-                    "module_id": "unknown.entities",
-                    "domain_pack_id": "unknown_domain",
+                    "datapack_id": "other_v1",
+                    "module_id": "other.entities",
+                    "domain_pack_id": "other",
                     "entity_schema_version": "1.0",
-                    "feature_schema_version": "unknown.features.v1",
+                    "feature_schema_version": "other.features.v1",
                     "normalizer_version": NORMALIZER_VERSION,
                     "build_timestamp": "2024-01-15T10:00:00Z",
                 }
@@ -419,7 +420,7 @@ class TestResolverFromDatapacks:
         import pytest
 
         with pytest.raises(ValueError, match="No valid packs found"):
-            Resolver.from_datapacks(datapack_paths=[tmp_path])
+            Resolver.from_datapacks(datapack_paths=[tmp_path], domains=["geo"])
 
     def test_raises_on_feature_schema_mismatch(self, geo_test_datapack):
         import json

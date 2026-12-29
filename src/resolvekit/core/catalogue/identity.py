@@ -109,18 +109,20 @@ def _code_digests(source: Path) -> dict[str, str]:
 def _code_parts(domains: Iterable[str]) -> set[str]:
     """Name the parts of the package that run for these domains."""
     pack_types = _builtin_pack_types()
-    parts = {"shared", *domains}
+    # A domain that is not built in runs the generic pack.
+    packs = {domain if domain in pack_types else "custom" for domain in domains}
+    parts = {"shared", *packs}
     # parse() applies the geo policy to a pack that does not declare its own.
     if any(
-        not isinstance(getattr(pack_types[domain], "parse_policy", None), ParsePolicy)
-        for domain in domains
+        not isinstance(getattr(pack_types[pack], "parse_policy", None), ParsePolicy)
+        for pack in packs
     ):
         parts.add("geo")
     return parts
 
 
 def implementation_identity(domains: Collection[str]) -> ImplementationIdentity:
-    """Identify the runtime and the code that these built-in domains use."""
+    """Identify the runtime and the code that these domains use."""
     from resolvekit.core.groups.catalogue import catalogue_identity
     from resolvekit.core.parse.denylist import denylist_identity
     from resolvekit.core.parse.spelling import spelling_exclusions_identity
@@ -147,14 +149,17 @@ def _builtin_pack_types() -> dict[str, type]:
 
 
 def verify_pack_types(pack_types: dict[str, type]) -> dict[str, str]:
-    """Require concrete built-ins until extension identities can be resolved."""
+    """Require concrete built-ins until extension identities can be resolved.
+
+    A domain that is not built in must use the generic pack.
+    """
     known = _builtin_pack_types()
     for domain, pack_type in pack_types.items():
-        if pack_type is not known.get(domain):
+        if pack_type is not known.get(domain, known["custom"]):
             raise FingerprintError(
                 f"Cannot identify the implementation of domain {domain!r}",
                 hint=(
-                    "only the built-in geo, org and custom packs can be identified. "
+                    "only the built-in geo, org and generic packs can be identified. "
                     "To use your own data or rules, load records with "
                     "Resolver.from_records() and add a Matcher with a version"
                 ),
@@ -167,13 +172,14 @@ def verify_registered_pack_types(domains: Sequence[str]) -> None:
     from resolvekit.core.registry import _ensure_builtin_factories, get_pack_factory
 
     _ensure_builtin_factories()
-    factories = {}
-    for domain in domains:
-        factory = get_pack_factory(domain)
-        if factory is None:
-            raise FingerprintError(f"Unknown catalogue domain {domain!r}")
-        factories[domain] = factory
-    verify_pack_types(factories)
+    # An unregistered domain opens with the generic pack, which needs no check.
+    verify_pack_types(
+        {
+            domain: factory
+            for domain in domains
+            if (factory := get_pack_factory(domain)) is not None
+        }
+    )
 
 
 _CUSTOM_RESOLVER_HINT = (
