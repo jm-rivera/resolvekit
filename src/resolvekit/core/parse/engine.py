@@ -347,7 +347,6 @@ def _find_misspelt(document: Document, pack_id: str, call: ParseCall) -> list[_M
     ``resolve()`` judges each one again, under the caller's context and
     threshold. A correction stands only when it leads to the same entity.
     """
-    from resolvekit.core.model.result import ReasonCode
     from resolvekit.core.parse.automaton import _RawHit
     from resolvekit.core.parse.link import names_an_entity
     from resolvekit.core.parse.spelling import build_or_get_index
