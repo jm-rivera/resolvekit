@@ -850,7 +850,7 @@ def _is_settled(mention: _Mention) -> bool:
 
 
 def _is_left_out(mention: _Mention) -> bool:
-    """Whether a mention is linked to a continent, which is not reported."""
+    """Whether a mention is linked to a type in ``ParsePolicy.excluded_types``."""
     from resolvekit.core.parse.result import DroppedSpan
 
     outcome = mention.outcome
