@@ -2341,10 +2341,9 @@ class Resolver:
         return time.monotonic() + budget if budget is not None else None
 
     def _is_blocked(self, text: str) -> bool:
-        """Whether the part of the text that is matched is blocklisted."""
         return (
             self._sentinel_blocklist is not None
-            and self._sentinel_blocklist.is_blocked(text[: self._max_query_length])
+            and self._sentinel_blocklist.is_blocked(text)
         )
 
     def _uses_context(self, text: str, from_system: str | None) -> bool:

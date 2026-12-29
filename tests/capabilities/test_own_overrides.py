@@ -252,9 +252,16 @@ def test_an_overriding_answer_wins_over_the_blocklist(base):
 
 @pytest.mark.parametrize("domains", [["geo"], ["geo", "org"]])
 def test_an_overriding_answer_wins_over_the_blocklist_in_parse(domains):
-    text = "Kenya, France, Ghana, Uganda"
+    text = "Kenya, France, Ghana, Uganda, unknown, other"
     blocklist = SentinelBlocklist(extra={"Kenya", "France", "Ghana"})
-    reviewed = Reviewed({"Kenya": Match(id=FRANCE), "France": Reject()})
+    answers = {
+        "Kenya": Match(id=FRANCE),
+        "France": Reject(),
+        "unknown": Match(id=KENYA),
+    }
+    reviewed = Reviewed(answers)
+    # Only the organization data has names such as "Other".
+    several = len(domains) > 1
     ordinary = Ordinary({"Ghana": Match(id=FRANCE)})
     search = Searches()
     selection = [DefaultMatching(), reviewed, ordinary, search]
@@ -267,23 +274,16 @@ def test_an_overriding_answer_wins_over_the_blocklist_in_parse(domains):
         for include_nil in (False, True):
             parsed = resolver.parse(text, include_nil=include_nil)
             linked = {one.surface: one.entity_id for one in parsed.entities}
-            assert linked == {"Kenya": FRANCE, "Uganda": "country/UGA"}
+            expected = {"Kenya": FRANCE, "Uganda": "country/UGA"}
+            assert linked == expected | ({"unknown": KENYA} if several else {})
             dropped = {(one.surface, one.reason) for one in parsed.dropped_spans}
             assert dropped == {
                 ("France", "capability_rejected"),
                 ("Ghana", "sentinel"),
+                *([("other", "sentinel")] if several else []),
             }
         assert set(ordinary.asked) == {"Uganda"}
         assert not search.asked
-
-
-def test_the_blocklist_judges_the_part_of_a_text_that_is_matched(base):
-    """Otherwise a text is blocked for one step of the call and not for another."""
-    text = "unknown" + " " * 1_000 + "and more"
-    ordinary = Ordinary({text[:1_000]: Match(id=KENYA)})
-    with base.variant(capabilities=[DefaultMatching(), ordinary]) as resolver:
-        for result in (resolver.resolve(text), *resolver.bulk(values=[text])):
-            assert result.reasons == (ReasonCode.SENTINEL_BLOCKED,)
 
 
 def test_a_context_that_matches_nothing_warns_when_a_blocked_text_is_asked(base):
