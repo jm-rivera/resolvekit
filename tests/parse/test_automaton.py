@@ -8,6 +8,7 @@ and offline-safe.
 from __future__ import annotations
 
 import sqlite3
+import tracemalloc
 import unicodedata
 from collections.abc import Callable, Iterator
 from contextlib import closing
@@ -285,6 +286,31 @@ def test_owners_keep_their_order_and_duplicates() -> None:
         ["geo/2", "geo/1", "geo/1", "geo/2"],
         ["geo/\u00e9"],
     ]
+
+
+def test_memory_for_each_name_is_bounded() -> None:
+    """A loaded name takes little more than its text and the ID of its entity."""
+    number = 20_000
+
+    def rows(**_: object) -> Iterator[tuple[str, str, str, str]]:
+        for i in range(number):
+            name = f"ville d\u00e9 {i}"
+            yield name, f"geo/{i}", "canonical", name
+
+    tracemalloc.start()
+    try:
+        automaton = PackAutomaton(
+            store=cast(EntityStore, SimpleNamespace(iter_names=rows)),
+            profile=GEO_NORMALIZATION_PROFILE,
+            pack_id="geo",
+            small_prefixes=None,
+        )
+        used, _ = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    # Each name has an unaccented spelling too.
+    assert automaton.pattern_count == 2 * number
+    assert used < 150 * number
 
 
 # ---------------------------------------------------------------------------

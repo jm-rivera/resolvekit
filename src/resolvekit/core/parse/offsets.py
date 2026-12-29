@@ -186,33 +186,22 @@ def _apply_markdown_strip(text: str, starts: list[int], ends: list[int]) -> _Sta
 
     # Inline emphasis: keep group(1) chars with per-char raw-start precision,
     # but set the last kept char's raw-end to absorb the closing markers.
-    out_chars: list[str] = []
+    out: list[str] = []
     out_starts: list[int] = []
     out_ends: list[int] = []
     cursor = 0
     for m in _MD_EMPHASIS_RE.finditer(text):
-        # Copy verbatim chars before this match.
-        for i in range(cursor, m.start()):
-            out_chars.append(text[i])
-            out_starts.append(starts[i])
-            out_ends.append(ends[i])
-
-        g1 = m.group(1)
-        g1_start_in_text = m.start(1)
-
-        for k, ch in enumerate(g1):
-            out_chars.append(ch)
-            out_starts.append(starts[g1_start_in_text + k])
-            out_ends.append(ends[g1_start_in_text + k])
-
+        # Copy the text before this match, and then what the markers enclose.
+        for first, last in ((cursor, m.start()), m.span(1)):
+            out.append(text[first:last])
+            out_starts += starts[first:last]
+            out_ends += ends[first:last]
         cursor = m.end()
 
-    for i in range(cursor, len(text)):
-        out_chars.append(text[i])
-        out_starts.append(starts[i])
-        out_ends.append(ends[i])
-
-    return "".join(out_chars), out_starts, out_ends
+    if not cursor:
+        return text, starts, ends
+    out.append(text[cursor:])
+    return "".join(out), out_starts + starts[cursor:], out_ends + ends[cursor:]
 
 
 def _apply_nfc(text: str, starts: list[int], ends: list[int]) -> _State:

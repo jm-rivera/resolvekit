@@ -129,9 +129,9 @@ def _get_all(
 class _BitSets:
     """Compares many words with a query at once. Bit *i* of each set is word *i*."""
 
-    def __init__(self, text: str, width: int, number: int) -> None:
-        # The words, each of *width* characters.
-        self._text = text
+    def __init__(self, texts: tuple[str, ...], width: int, number: int) -> None:
+        # The words, each of *width* characters, one after another.
+        self._texts = texts
         self._width = width
         self._chunks = range((number + 63) // 64)
         # The codes at each place that a query has used, apart for every eighth word.
@@ -166,7 +166,9 @@ class _BitSets:
         if 0 <= place < self._width:
             columns = self._columns.get(place)
             if columns is None:
-                codes = _codes(self._text[place :: self._width])
+                codes = b"".join(
+                    [_codes(text[place :: self._width]) for text in self._texts]
+                )
                 columns = self._columns[place] = [codes[bit::8] for bit in range(8)]
             # Every eighth word gives one bit of each byte.
             for bit, column in enumerate(columns):
@@ -238,8 +240,17 @@ def _lacking(having: Iterable[int], limit: int, among: int) -> list[int]:
     return [none, one, two]
 
 
+def _is_wide(word: str) -> bool:
+    """Tell whether Python takes more than one byte for each character of *word*."""
+    return max(word, default="") > "\xff"
+
+
 class _Words:
-    """The words of one length, sorted."""
+    """The words of one length, sorted, with the wide ones after the others.
+
+    One wide character doubles the size of the string that it is in, so the wide words
+    have a string of their own.
+    """
 
     def __init__(
         self, length: int, text: bytes, counts: memoryview, positions: memoryview
@@ -250,30 +261,51 @@ class _Words:
         self.positions = positions
         self.everything = (1 << len(counts)) - 1
         self._utf8: bytes | None = text
-        self._text = ""
+        self._narrow = self._wide = ""
+        self._first_wide = 0
 
     def _decode(self) -> None:
         if (utf8 := self._utf8) is not None:
-            self._text = utf8.decode("utf-8", "surrogatepass")
+            text, length = utf8.decode("utf-8", "surrogatepass"), self._length
+            first_wide = bisect_left(
+                range(len(self)),
+                True,
+                key=lambda i: _is_wide(text[i * length : (i + 1) * length]),
+            )
+            self._narrow = text[: first_wide * length]
+            self._wide = text[first_wide * length :]
+            self._first_wide = first_wide
             self._utf8 = None  # Last, because other threads check it first.
 
     def utf8(self) -> bytes:
         """Return the text of all words."""
         utf8 = self._utf8
-        return self._text.encode("utf-8", "surrogatepass") if utf8 is None else utf8
+        if utf8 is not None:
+            return utf8
+        return (self._narrow + self._wide).encode("utf-8", "surrogatepass")
 
     @cached_property
     def bit_sets(self) -> _BitSets:
         self._decode()
-        return _BitSets(self._text, self._length, len(self))
+        return _BitSets((self._narrow, self._wide), self._length, len(self))
 
     def at(self, numbers: list[int]) -> list[str]:
         """Return the words with these numbers. Decode the text first."""
-        text, length = self._text, self._length
-        return [text[i * length : (i + 1) * length] for i in numbers]
+        length, first_wide = self._length, self._first_wide
+        # The numbers rise, so those of the wide words are at the end.
+        split = bisect_left(numbers, first_wide)
+        text = self._narrow
+        words = [text[i * length : (i + 1) * length] for i in numbers[:split]]
+        text, start = self._wide, first_wide * length
+        for i in numbers[split:]:
+            words.append(text[i * length - start : (i + 1) * length - start])
+        return words
 
     def __getitem__(self, i: int) -> str:
-        return self._text[i * self._length : (i + 1) * self._length]
+        text = self._narrow
+        if i >= self._first_wide:
+            text, i = self._wide, i - self._first_wide
+        return text[i * self._length : (i + 1) * self._length]
 
     def __len__(self) -> int:
         return len(self.counts)
@@ -285,8 +317,11 @@ class _Words:
     def find(self, word: str) -> int | None:
         """Return the number of *word*, which has the right length."""
         self._decode()
-        i = bisect_left(self, word)
-        return i if i < len(self) and self[i] == word else None
+        first, end = 0, self._first_wide
+        if _is_wide(word):
+            first, end = end, len(self)
+        i = bisect_left(self, word, first, end)
+        return i if i < end and self[i] == word else None
 
 
 def _in_order(by_length: Mapping[int, _Words]) -> dict[str, int]:
@@ -330,7 +365,7 @@ class _SmallMatcher:
         ]
         width = _COMPARED_CHARS + max_distance
         text = "".join([word[:width].ljust(width, _PADDING) for word in self._words])
-        self._bit_sets = _BitSets(text, width, len(self._words))
+        self._bit_sets = _BitSets((text,), width, len(self._words))
         # The words that have a character at a possible place, by its key.
         self._having: dict[int, int] = {}
 
@@ -829,7 +864,10 @@ def _to_bytes(words: Mapping[str, int]) -> bytes:
         group[1].append(position)
     columns = []
     for length, (group_words, group_positions) in by_length.items():
-        order = sorted(range(len(group_words)), key=group_words.__getitem__)
+        order = sorted(
+            range(len(group_words)),
+            key=lambda i: (_is_wide(group_words[i]), group_words[i]),
+        )
         ordered = [group_words[i] for i in order]
         columns.append(
             (
