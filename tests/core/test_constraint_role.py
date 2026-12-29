@@ -20,7 +20,7 @@ class TestConstraintRole:
             "COUNTRY_SCOPE",
             "TYPE_SCOPE",
             "TEMPORAL_SCOPE",
-            "MEMBERSHIP_SCOPE",
+            "ATTRIBUTE_SCOPE",
             "CONTAINMENT_SCOPE",
         }
         assert {m.name for m in ConstraintRole} == expected

@@ -41,7 +41,7 @@ Resolve a text string or code against all loaded modules.
 | `text` | The string to resolve. Can be a name, spelling variant, or code. `None` is a text without a match. |
 | `to` | Pivot the resolved entity to a specific representation. `None` (default) returns a `ResolutionResult`. When set to a code system name (`"iso3"`, `"iso2"`, `"name"`, `"flag"`, `"aliases"`, `"dcid"`, etc.), or an attribute name, returns the pivot value directly. A list such as `["iso3", "name"]` is a fallback chain that returns the first value the entity has. Both forms raise [`OutputMissingError`](#outputmissingerror) when the entity has no value. For `None` instead, use [`rk.to(..., on_missing="null")`](#to). |
 | `domain` | Restrict resolution to one or more domains (`"geo"`, `"org"`, or a list). |
-| `context` | Resolution hints as a [`ResolutionContext`](#resolutioncontext) or a plain `dict`. Dict shorthand keys: `country` (ISO alpha-2/alpha-3 or a country name like `"France"`), `entity_types`, `parent_ids`, `languages`, `attributes`, `as_of`. Unknown keys raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
+| `context` | Resolution hints as a [`ResolutionContext`](#resolutioncontext) or a plain `dict`. Dict shorthand keys: `country` (ISO alpha-2/alpha-3 or a country name like `"France"`), `entity_types`, `parent_ids`, `attributes`, `as_of`. Unknown keys, and keys that none of the searched domains can apply, raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
 | `from_system` | Treat `text` as a code in this system (e.g. `"iso2"`, `"iso3"`, `"dcid"`, `"wikidata"`). Skips name-matching. |
 | `include_entity` | Populate `result.entity`. Defaults to `True` at the module level for notebook ergonomics. Set to `False` in pipelines where you don't need the full entity. `.iso2`, `.iso3`, `.name` and `.flag` then read it from the resolver when you use them. |
 | `timeout` | Maximum seconds before the pipeline is cut short. `None` = no limit. |
@@ -160,7 +160,7 @@ See [how to clean a DataFrame column](../how-to/clean-a-dataframe-column.md) for
 | `to` | Pivot each resolved entity. `None` (default) returns a [`BulkResult`](#bulkresult). When set to a code system name, returns the native input shape (e.g. `pd.Series`) of pivot values; unresolved rows become `None`. A list such as `["iso3", "name"]` is a fallback chain: each row gets the first value its entity has, in the same shape. |
 | `on_missing` | Miss policy of `to=`. Omitted or `"auto"` = null per row, with a `UserWarning` when `to` is a list and no resolved row has a value; `"raise"` = raises [`OutputMissingError`](#outputmissingerror) on the first resolved-but-missing entity; `"null"` = returns `None` per row silently. |
 | `domain` | Domain filter, broadcast to every row. |
-| `context` | Resolution hints as a [`ResolutionContext`](#resolutioncontext) or a plain `dict`, broadcast to every row. Dict values may be a `pd.Series` or `pl.Series` for per-row context. When `as_of` is such a column, a row before the first date of a group in `parent_ids` gives no match, with one `UserWarning` for the column. One `as_of` for the call raises [`GroupCoverageError`](#groupcoverageerror). A parent name that several groups share raises `AmbiguousGroupError` in any row, whatever `on_error` is. Dict shorthand keys: `country`, `entity_types`, `parent_ids`, `languages`, `attributes`, `as_of`. Unknown keys raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
+| `context` | Resolution hints as a [`ResolutionContext`](#resolutioncontext) or a plain `dict`, broadcast to every row. Dict values may be a `pd.Series` or `pl.Series` for per-row context. When `as_of` is such a column, a row before the first date of a group in `parent_ids` gives no match, with one `UserWarning` for the column. One `as_of` for the call raises [`GroupCoverageError`](#groupcoverageerror). A parent name that several groups share raises `AmbiguousGroupError` in any row, whatever `on_error` is. Dict shorthand keys: `country`, `entity_types`, `parent_ids`, `attributes`, `as_of`. Unknown keys, and keys that none of the searched domains can apply, raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
 | `output` | Shape of the returned object when `to=None`: `"series"` (default) — series of values; `"record"` — series of structs; `"frame"` — DataFrame. Ignored when `to` is set. |
 | `from_system` | Treat every value as a code in this system. |
 | `not_found` | What happens to a row without a match. `"null"` (default) → `None`; `"raise"` → raises [`ResolutionError`](#resolutionerror). Any other value raises `ValueError`. |
@@ -1083,10 +1083,9 @@ from resolvekit import ResolutionContext
 | `entity_types` | `frozenset[str] | None` | Restrict to specific entity types (e.g. `{"geo.country"}`). Must be a collection — a bare string raises `ValueError`. |
 | `parent_ids` | `list[str] | None` | Restrict to entities contained within these parent IDs, which leaves out the parents themselves, by the same rule as [`within()`](resolver.md): a territory is within its sovereign's country, but not within that country's regions, unions or statistical groups. Validity dates of containment links are ignored. The ID or the name of a group, such as `"EuropeanUnion"` or `"NATO"`, stands for its members on `as_of`, or today. The name of a region follows the rule of [`within()`](resolver.md#what-the-name-of-a-region-means), and its ID means the entity with that ID. An `as_of` before the published list starts raises `GroupCoverageError`, except in `suggest()`, which does not filter by context. A country ID such as `"country/KEN"` also excludes the national aid agencies of other donors. Multilateral agencies and other organizations are still matched. A group whose source does not allow every use gives a [`GroupTermsWarning`](#grouptermswarning), except in `suggest()`. |
 | `country` | `str | None` | ISO 3166-1 country code hint — alpha-2 (`"US"`) or alpha-3 (`"USA"`). Restricts places to the country itself and what is inside it. |
-| `languages` | `list[str] | None` | Preferred language codes for name matching. |
-| `attributes` | `dict` | Escape hatch for domain-specific hints. |
+| `attributes` | `dict` | Restrict to records whose stored attributes equal these values. A list accepts any of its values. A record without the attribute does not pass. |
 
-An entity type or parent ID that nothing loaded can match, or a country code that no loaded country has, raises a `UserWarning` when a resolver looks up text with the context. See [Refine resolution with context hints](../how-to/refine-resolution-with-context.md).
+An entity type, attribute name or parent ID that nothing loaded has, or a country code that no loaded country has, raises a `UserWarning` when a resolver looks up text with the context. See [Refine resolution with context hints](../how-to/refine-resolution-with-context.md).
 
 **Methods**
 
@@ -1101,7 +1100,7 @@ An entity type or parent ID that nothing loaded can match, or a country code tha
 >>> from resolvekit import ResolutionContext
 >>> ctx = ResolutionContext(country="US", entity_types={"geo.admin1"})
 >>> ctx.replace(as_of=date(2020, 1, 1))
-ResolutionContext(as_of=datetime.date(2020, 1, 1), entity_types=frozenset({'geo.admin1'}), parent_ids=None, country='US', languages=None, attributes={})
+ResolutionContext(as_of=datetime.date(2020, 1, 1), entity_types=frozenset({'geo.admin1'}), parent_ids=None, country='US', attributes={})
 ```
 
 ---
@@ -1741,7 +1740,7 @@ Carries `.hint` listing the available codes.
 
 *Added in v0.1.3.*
 
-Raised when a `context=` dict contains a key that is not a valid `ResolutionContext` field.
+Raised when a `context=` dict contains a key that is not a valid `ResolutionContext` field, or when none of the searched domains can apply a key.
 
 ```python
 from resolvekit.errors import UnknownContextKeyError
@@ -1749,8 +1748,9 @@ from resolvekit.errors import UnknownContextKeyError
 
 | Attribute | Type | Meaning |
 |---|---|---|
-| `.unknown` | `list[str]` | The unrecognised key(s). |
-| `.valid` | `list[str]` | Valid context keys: `['as_of', 'attributes', 'country', 'entity_types', 'languages', 'parent_ids']`. |
+| `.unknown` | `list[str]` | The keys that the call cannot use. |
+| `.valid` | `list[str]` | The keys that it can use. |
+| `.domains` | `list[str] | None` | The searched domains if none of them can apply the keys. `None` if the keys do not exist. |
 
 Carries `.hint` listing the valid keys.
 
@@ -1761,7 +1761,7 @@ try:
     rk.resolve("Germany", context={"region": "Europe"})
 except UnknownContextKeyError as e:
     print(e.unknown)   # ['region']
-    print(e.valid)     # ['as_of', 'attributes', 'country', 'entity_types', 'languages', 'parent_ids']
+    print(e.valid)     # ['as_of', 'attributes', 'country', 'entity_types', 'parent_ids']
 ```
 
 ---

@@ -74,6 +74,9 @@ class _StubRunner:
     def get_entity(self, entity_id: str) -> EntityRecord | None:
         return None
 
+    def context_keys(self, domains: frozenset[str] | None = None) -> frozenset[str]:
+        return frozenset({"country"})
+
     def store_for_domain(self, _domain: str) -> _StubRunner:
         return self
 

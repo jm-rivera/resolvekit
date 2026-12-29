@@ -23,6 +23,7 @@ def _enricher(
         candidate_ordering_key=None,
         country_scoped_type_prefixes=country_scoped_type_prefixes,
         country_relation_prefixes=country_relation_prefixes,
+        context_keys=frozenset({"country"}),
     )
 
 

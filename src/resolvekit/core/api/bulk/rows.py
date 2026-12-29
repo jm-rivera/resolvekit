@@ -36,8 +36,8 @@ from resolvekit.core.api.output_spec import (
 from resolvekit.core.api.query.codes import select_ambiguous_candidate
 from resolvekit.core.api.query.context import (
     _prepare_context,
-    _validate_context_keys,
     _with_resolved_country,
+    check_context_keys,
     coerce_context,
 )
 from resolvekit.core.api.query.match_policy import MatchPolicy, warn_caller
@@ -100,9 +100,14 @@ def _context_has_per_row_value(context: Any) -> bool:
     Such a context bypasses eager coercion and the uniform-context dedup path,
     using the per-row context keys in the resolver loop.
     """
-    return isinstance(context, dict) and any(
-        _is_per_row_value(v) for v in context.values()
-    )
+    return bool(per_row_keys(context))
+
+
+def per_row_keys(context: Any) -> list[str]:
+    """Return the context keys that have a value for each row."""
+    if not isinstance(context, dict):
+        return []
+    return [key for key, value in context.items() if _is_per_row_value(value)]
 
 
 def _check_crosswalk_context(crosswalk: Crosswalk | None) -> None:
@@ -128,7 +133,6 @@ def _extract_scalar_list(v: Any, n: int, key: str) -> list[Any]:
 def _context_columns(
     context: dict[str, Any], n: int
 ) -> tuple[dict[str, Any], dict[str, list[Any]]]:
-    _validate_context_keys(context)
     fixed = {}
     columns = {}
     for key, value in context.items():
@@ -385,7 +389,9 @@ def _resolve_rows(
     # The matchers need the context before any row has a time budget.
     shared_deadline = call_deadline if row_budget is None else math.inf
     fixed_context, country_name = (
-        _prepare_context(context) if columns is None else (None, None)
+        _prepare_context(context, resolver=resolver, domains=domains)
+        if columns is None
+        else (None, None)
     )
     if country_name is not None and (row_budget is None or ask_matchers is not None):
         assert fixed_context is not None
@@ -417,7 +423,7 @@ def _resolve_rows(
                 field: values[row_index] for field, values in columns.items()
             }
             validated = coerce_context(
-                raw_context, resolver=resolver, deadline=deadline
+                raw_context, resolver=resolver, domains=domains, deadline=deadline
             )
             check_deadline(deadline)
             validated_key = validated._cache_key() if validated is not None else ()
@@ -542,7 +548,7 @@ def _resolve_rows(
                     **({"matcher_answers": asked.get(key)} if asked else {}),
                 )
         except GroupCoverageError:
-            raise  # The call has one date, so this is no error of a row.
+            raise  # The call has one date. No row is at fault.
         except Exception as exc:
             if ask_matchers is not None and isinstance(exc, UnknownCodeSystemError):
                 raise  # The matcher names a code system that no domain has.
@@ -731,6 +737,13 @@ def _bulk_dispatch(
     if output_spec is None and to is not None:
         validate_pivot_target(to)
     columns = None
+    # Before any row, so that on_error cannot hide a key that has no effect.
+    check_context_keys(
+        context,
+        resolver=resolver,
+        domains=domains,
+        columns=per_row_keys(context),
+    )
     if _context_has_per_row_value(context):
         _check_crosswalk_context(crosswalk)
         context, columns = _context_columns(context, len(batch.items))

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import tempfile
 from collections import defaultdict
 from collections.abc import Callable
 from pathlib import Path
@@ -28,6 +29,7 @@ from benchmarks.build.sources import (
 )
 from benchmarks.build.spec import DATASET_NAMES, DATASET_SPECS, DatasetSpec
 from benchmarks.core.kernel import Query
+from resolvekit.calibration.adapters._cldr_source import CLDR_URL, CLDR_VERSION
 
 if TYPE_CHECKING:
     from resolvekit.core.store import EntityStore
@@ -83,30 +85,29 @@ def build_dataset(
 
 
 def build_all(*, data_dir: Path = DATA_DIR, seed: int = 42) -> None:
+    """Rebuild every dataset with a build function, and the provenance file.
+
+    The files in *data_dir* are replaced only when every dataset has been built.
+    """
     data_dir.mkdir(parents=True, exist_ok=True)
     store = _default_store()
     records: dict[str, BuildRecord] = {}
-    for name in DATASET_NAMES:
-        # Curated eval sets (build_fn is None) come from committed CSVs through
-        # convert_eval_csv. They have no build provenance, so skip them.
-        if DATASET_SPECS[name].build_fn is None:
-            continue
-        logger.info("building %s", name)
-        try:
-            _rows, record = build_dataset(
-                name=name, data_dir=data_dir, store=store, seed=seed
+    with tempfile.TemporaryDirectory(
+        dir=data_dir.parent, prefix=f".{data_dir.name}-"
+    ) as temp:
+        staging = Path(temp)
+        for name in DATASET_NAMES:
+            # Curated eval sets (build_fn is None) come from committed CSVs through
+            # convert_eval_csv. They have no build provenance, so skip them.
+            if DATASET_SPECS[name].build_fn is None:
+                continue
+            logger.info("building %s", name)
+            _rows, records[name] = build_dataset(
+                name=name, data_dir=staging, store=store, seed=seed
             )
-            records[name] = record
-        except Exception as exc:
-            logger.exception("build_dataset(%s) failed: %s", name, exc)
-            records[name] = BuildRecord(
-                dataset=name,
-                row_count=0,
-                sources=(),
-                seed=seed,
-                notes=f"build failed: {exc}",
-            )
-    write_provenance(data_dir=data_dir, datasets=records)
+        write_provenance(data_dir=staging, datasets=records)
+        for path in staging.iterdir():
+            path.replace(data_dir / path.name)
 
 
 def _default_store() -> EntityStore:
@@ -208,7 +209,7 @@ _MONO_SOURCES: tuple[tuple[str, _SourceCall, dict[str, str]], ...] = (
     (
         "cldr",
         _mono_cldr,
-        {"version": cldr.CLDR_VERSION, "url": cldr.CLDR_URL},
+        {"version": CLDR_VERSION, "url": CLDR_URL},
     ),
     (
         "geonames",
@@ -231,7 +232,7 @@ _MULTI_SOURCES: tuple[tuple[str, _SourceCall, dict[str, str]], ...] = (
     (
         "cldr",
         _multi_cldr,
-        {"version": cldr.CLDR_VERSION, "url": cldr.CLDR_URL},
+        {"version": CLDR_VERSION, "url": CLDR_URL},
     ),
     (
         "geonames",
@@ -258,6 +259,8 @@ def _build_from_sources(
     source_records: list[dict[str, str]] = []
     for source_name, call, meta in sources:
         chunk = call(store, seed)
+        if not chunk:
+            raise ValueError(f"Source {source_name!r} gave no rows for {name!r}")
         rows.extend(chunk)
         source_records.append({"source": source_name, "rows": str(len(chunk)), **meta})
     return _finalize(
@@ -278,6 +281,8 @@ def _finalize(
     seed: int,
     notes: str | None = None,
 ) -> tuple[list[Query], BuildRecord]:
+    if not rows:
+        raise ValueError(f"The sources gave no rows for {name!r}")
     deduped = _dedupe(_drop_synthetic_cross_source_collisions(rows))
     stamped = [_assign_id(row) for row in deduped]
     path = data_dir / f"{name}.parquet"

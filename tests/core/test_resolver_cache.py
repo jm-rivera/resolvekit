@@ -70,6 +70,13 @@ class _FakeBackend:
     def available_packs(self) -> frozenset[str]:
         return self._available
 
+    @property
+    def available_attributes(self) -> frozenset[str]:
+        return frozenset({"flag"})
+
+    def context_keys(self, domains: frozenset[str] | None = None) -> frozenset[str]:
+        return frozenset(ResolutionContext.model_fields)
+
 
 def _make_resolver(*, cache_size: int = 0) -> tuple[Resolver, _FakeBackend]:
     backend = _FakeBackend()

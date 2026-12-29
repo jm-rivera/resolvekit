@@ -26,7 +26,7 @@ class ConstraintRole(StrEnum):
     COUNTRY_SCOPE = "country_scope"  # Org country-relevance constraint
     TYPE_SCOPE = "type_scope"  # Entity type filter constraint
     TEMPORAL_SCOPE = "temporal_scope"  # Date-range / snapshot constraint
-    MEMBERSHIP_SCOPE = "membership_scope"  # Group membership constraint
+    ATTRIBUTE_SCOPE = "attribute_scope"  # Stored attribute filter
     CONTAINMENT_SCOPE = "containment_scope"  # Spatial containment constraint
 
 
