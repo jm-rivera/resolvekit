@@ -130,6 +130,18 @@ def test_open_must_yield_a_capability_that_answers(kind):
     assert log == ["open first", "close first"]
 
 
+def test_an_overriding_class_needs_a_match():
+    @dataclass(frozen=True, eq=False)
+    class OnlySearches(Capability):
+        overrides_stored = True
+
+        def search(self, question):
+            return []
+
+    with pytest.raises(TypeError, match="overrides_stored"):
+        companies(OnlySearches())
+
+
 def test_the_declared_object_describes_the_capability():
     @dataclass(frozen=True, eq=False)
     class Inner(Capability):
@@ -281,7 +293,8 @@ FORK = dedent(
 
     case = sys.argv[1]
     resolver = Resolver.from_records(
-        [{"id": "A17", "name": "Aster Marine"}], id="id", name="name",
+        [{"id": "A17", "name": "Aster Marine", "reg": "777"}],
+        id="id", name="name", codes=["reg"],
         capabilities=[Service()], cache=False, warm=False,
     )
     resolver.resolve_id("first text")
@@ -292,6 +305,10 @@ FORK = dedent(
                     resolver.resolve("second text")
                 except ConnectionError:
                     say("raised")
+        elif case == "not asked":
+            resolver.resolve("unknown")
+            resolver.resolve("777", from_system="reg")
+            resolver.bulk(values=["777"], from_system="reg")
         elif case != "unused":
             resolver.resolve_id("second text")
         if case != "used":
@@ -311,6 +328,7 @@ FORK = dedent(
     [
         ("closed", ["open", "asked", "close"]),
         ("unused", []),
+        ("not asked", []),
         ("fails", ["open", "raised"] * 2),
     ],
 )
