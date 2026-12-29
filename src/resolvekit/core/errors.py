@@ -799,17 +799,35 @@ class UnknownContextKeyError(ValueError, ResolverError):
         valid: The sorted list of keys that it can use.
         domains: The domains searched, if no domain can apply the keys. ``None`` if
             they are no context keys at all.
+
+    A hint has the name ``hints.<key>`` in both lists.
     """
 
     code = "unknown_context_key"
 
     def __init__(
-        self, unknown: list[str], valid: list[str], domains: list[str] | None = None
+        self,
+        unknown: list[str],
+        valid: list[str],
+        domains: list[str] | None = None,
+        *,
+        hints: bool = False,
     ) -> None:
         self.unknown = unknown
         self.valid = valid
         self.domains = domains
         unknown_str = ", ".join(f"'{u}'" for u in unknown)
+        if hints:
+            ResolverError.__init__(
+                self,
+                f"no capability in {', '.join(map(repr, domains or ()))} reads "
+                f"{unknown_str}",
+                hint=f"declared hints: {valid}"
+                if valid
+                else "no capability declares any. Name the keys in hint_keys of the "
+                "class that reads them",
+            )
+            return
         if domains is not None:
             ResolverError.__init__(
                 self,

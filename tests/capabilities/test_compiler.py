@@ -1,4 +1,4 @@
-"""Matcher selection compiles once and preserves the pack's source order."""
+"""A selection compiles once and preserves the pack's source order."""
 
 from itertools import combinations, permutations
 
@@ -57,7 +57,7 @@ def test_default_recipe_is_equivalent_to_explicit_families():
     assert (
         compiled.identity
         == compile_capabilities(
-            tuple(matcher for matcher, _ in _FAMILIES), _CUSTOM
+            tuple(method for method, _ in _FAMILIES), _CUSTOM
         ).identity
     )
     pack = GenericPack(plan=compiled.plans["custom"])
@@ -117,7 +117,7 @@ def test_compile_errors_explain_domain_and_conflicts():
         compile_capabilities((DefaultMatching(), ExactMatching()), _CUSTOM)
     with pytest.raises(TypeError, match=r"Unsupported capability at capabilities\[0\]"):
         compile_capabilities((Capability(),), _CUSTOM)
-    with pytest.raises(ValueError, match=r"custom.*no candidate generator"):
+    with pytest.raises(ValueError, match="DefaultMatching"):
         compile_capabilities((), _CUSTOM)
 
 
@@ -128,7 +128,7 @@ def test_compile_errors_explain_domain_and_conflicts():
         (ForDomain("custom", [PreferTypes("fund")]),),
     ],
 )
-def test_rules_without_a_matcher_imply_the_default(rules):
+def test_rules_without_a_method_imply_the_default(rules):
     compiled = compile_capabilities(rules, _CUSTOM)
     explicit = compile_capabilities((DefaultMatching(), *rules), _CUSTOM)
     assert compiled.identity == explicit.identity

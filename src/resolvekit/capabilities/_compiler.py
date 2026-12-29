@@ -352,7 +352,16 @@ def compile_capabilities(
     capabilities: tuple[Capability, ...],
     domains: Mapping[str, DomainAvailability],
 ) -> CompiledCapabilities:
-    """Validate matching against store facts before building sources or policies."""
+    """Validate matching against store facts before building sources or policies.
+
+    Raises:
+        ValueError: If the selection is empty or not valid for these domains.
+    """
+    if not capabilities:
+        raise ValueError(
+            "capabilities is empty. Leave it out for the default matching, or list at "
+            "least one capability, such as DefaultMatching()"
+        )
     selection = _locate_capabilities(capabilities, domains)
     custom = _bind_custom(selection, domains)
     plans = {}

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 import sys
-import threading
 import time
 from collections import defaultdict
 from collections.abc import Callable, Collection, Hashable
@@ -169,7 +168,6 @@ class PipelineRunner:
         )
         # The IDs that the filters of a context admit, with the filters still to apply.
         self._admitted_ids: dict[Hashable, tuple[frozenset[str], list[Constraint]]] = {}
-        self._admitted_lock = threading.Lock()
         self._feature_extractor = feature_extractor
         self._scorer = scorer
         self._decision_policy = decision_policy
@@ -533,10 +531,10 @@ class PipelineRunner:
                 else:
                     entity_ids = kept
             found = (frozenset(entity_ids), slow)
-            with self._admitted_lock:
-                while len(self._admitted_ids) >= _ADMITTED_CACHE_MAX:
-                    del self._admitted_ids[next(iter(self._admitted_ids))]
-                self._admitted_ids[key] = found
+            self._admitted_ids[key] = found
+            # Another thread may drop the same entries.
+            for oldest in list(self._admitted_ids)[:-_ADMITTED_CACHE_MAX]:
+                self._admitted_ids.pop(oldest, None)
         entity_ids, slow = found
         for constraint in filters:
             named = _stages.named(constraint, query, context, store)

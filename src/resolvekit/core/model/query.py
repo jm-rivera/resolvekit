@@ -73,6 +73,16 @@ def _attribute_value(value: Any) -> AttributeValue:
     return value
 
 
+def _hint_value(name: object, value: Any) -> AttributeValue:
+    value = _plain(value)
+    if not isinstance(value, AttributeValue):
+        raise ValueError(
+            f"hints[{name!r}] must be one text, number or boolean, "
+            f"got {type(value).__name__}"
+        )
+    return value
+
+
 def _typed(value: Any) -> tuple:
     """Return a key that tells ``1`` from ``True`` and ``1.0``."""
     if isinstance(value, tuple):
@@ -158,6 +168,18 @@ class ResolutionContext(BaseModel):
             else:
                 checked[name] = _attribute_value(wanted)
         return checked
+
+    @field_validator("hints", mode="before")
+    @classmethod
+    def _check_hints(cls, value: Any) -> Any:
+        if not isinstance(value, Mapping):
+            return value
+        # As for the other keys, None is no value.
+        return {
+            name: _hint_value(name, given)
+            for name, given in value.items()
+            if given is not None
+        }
 
     @field_validator("country", mode="before")
     @classmethod

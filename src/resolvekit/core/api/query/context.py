@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import sys
 import time
+from collections.abc import Mapping
 from datetime import date, datetime
 from numbers import Real
 from typing import TYPE_CHECKING, Any
@@ -131,7 +132,7 @@ def check_context_keys(
     hints = context.hints if isinstance(context, ResolutionContext) else None
     if isinstance(context, dict):
         hints = context.get("hints")
-    if isinstance(hints, dict) and hints:
+    if isinstance(hints, Mapping) and hints:
         compiled = resolver._compiled
         searched = domains or resolver._runner.available_packs
         read = compiled.hint_keys(searched) if compiled is not None else frozenset()
@@ -140,6 +141,7 @@ def check_context_keys(
                 [f"hints.{key}" for key in unread],
                 [f"hints.{key}" for key in sorted(read)],
                 sorted(searched),
+                hints=True,
             )
     if isinstance(context, ResolutionContext):
         keys |= context._keys_in_use()
