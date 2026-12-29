@@ -173,9 +173,25 @@ def test_bad_plan_fails_without_losing_baseline(selection):
         assert resolver.resolve_id("Aster Boats") == "company/A17"
 
 
-def test_legacy_threshold_is_not_a_second_override():
-    with pytest.raises(ValueError, match="ConfidenceThreshold"):
-        catalogue(confidence_threshold=None, capabilities=[ExactMatching()])
+@pytest.mark.parametrize(
+    "constructor",
+    [
+        Resolver.auto,
+        Resolver.lite,
+        Resolver.from_modules,
+        Resolver.from_datapacks,
+        Resolver.from_records,
+    ],
+)
+def test_threshold_argument_names_its_replacement(constructor):
+    with pytest.raises(TypeError, match=r"ConfidenceThreshold\(\.\.\.\)"):
+        constructor(confidence_threshold=None)
+    # Resolver() takes a runner and no capabilities.
+    with pytest.raises(TypeError, match="decision policy of the runner"):
+        Resolver(confidence_threshold=None)
+
+
+def test_capabilities_cannot_be_none():
     with pytest.raises(TypeError, match="capabilities"):
         catalogue(capabilities=None)
 
@@ -417,17 +433,12 @@ def test_registered_pack_on_another_domain(monkeypatch, tmp_path, subclassed):
             assert again.capabilities == candidate.capabilities
 
     if subclassed:
-        # A pack with its own policy type cannot honour a threshold. Declaring
-        # one fails, while confidence_threshold= keeps its warning.
+        # A pack with its own policy type cannot honour a threshold.
         monkeypatch.setattr(ProductPack, "decision_policy", object())
         with pytest.raises(ValueError, match="'products' has no decision policy"):
             Resolver.from_datapacks(
                 datapack_paths=[pack], capabilities=matching_and_threshold, warm=False
             )
-        with Resolver.from_datapacks(
-            datapack_paths=[pack], confidence_threshold=0.8, warm=False
-        ) as legacy:
-            assert legacy.profile.for_domain("products").code_systems is not None
 
 
 def test_truncated_exact_evidence_cannot_be_promoted_or_certify_ambiguity():

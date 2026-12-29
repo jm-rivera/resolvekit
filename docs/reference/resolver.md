@@ -133,14 +133,13 @@ See [Configure matching](../how-to/configure-matching.md) and [Deploy a verified
 
 ## Shared options
 
-The four data-loading constructors accept these keyword arguments. With `from_spec()`, put serializable settings in the spec and pass runtime objects separately. A spec sets its threshold with `ConfidenceThreshold` in `capabilities` and has no `confidence_threshold` field.
+The four data-loading constructors accept these keyword arguments. With `from_spec()`, put serializable settings in the spec and pass runtime objects separately.
 
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `routing_mode` | `RoutingMode` | `AUTO` | How queries without `domain=` are dispatched across packs. |
 | `cache_size` | `int` | `1024` | LRU result cache entries. `0` disables the cache. |
 | `capabilities` | `Sequence[Capability]` | Pack defaults | Select matching and decision behavior. See [Configure matching](../how-to/configure-matching.md). |
-| `confidence_threshold` | `float \| None` | `None` | Deprecated scalar threshold. Use a `ConfidenceThreshold` capability for new selections. |
 | `default_timeout` | `float | None` | `None` | Default per-call timeout in seconds. `None` means no limit. Zero, negative, infinite and NaN values raise `ValueError` when the resolver is built. `parse()` and `parse_bulk()` do not use it. |
 | `sentinel_blocklist` | `SentinelBlocklist | None` | `DEFAULT_BLOCKLIST` | Junk-input blocklist. `None` disables it. |
 | `default_to` | `str | list[str] | None` | `None` | Default output code system or name variant applied to every `resolve()`, `bulk()`, and `snap()` call. A string (`"iso3"`) or a list for a fallback chain (`["iso3", "name"]`). `None` = return raw `ResolutionResult` (default behavior). |
@@ -160,7 +159,7 @@ The four data-loading constructors accept these keyword arguments. With `from_sp
     r = Resolver.auto(cache_size=0)
     ```
 
-**`confidence_threshold`** — A `NO_MATCH` result caused by a score below the threshold still carries `result.confidence` equal to the top candidate's calibrated score. This lets you distinguish a near-miss (`confidence=0.66`) from a true no-candidate (`confidence=None`).
+**Threshold** — Set the minimum score with `capabilities=[ConfidenceThreshold(value)]`. A `NO_MATCH` result caused by a score below the threshold still carries `result.confidence` equal to the top candidate's calibrated score. This lets you distinguish a near-miss (`confidence=0.66`) from a true no-candidate (`confidence=None`).
 
 **`sentinel_blocklist`** — Inputs like `"unknown"`, `"n/a"`, and `"null"` return `NO_MATCH` without running the pipeline. Extend the defaults:
 

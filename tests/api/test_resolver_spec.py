@@ -167,10 +167,9 @@ def test_dispatch_reuses_subclass_constructors_and_defaults(
         for name, param in inspect.signature(original).parameters.items()
         if param.default is not inspect.Parameter.empty
     }
-    # from_spec passes capabilities only when the spec sets them and omits
-    # confidence_threshold, so a subclass override's own defaults apply.
+    # from_spec passes capabilities only when the spec sets them, so a subclass
+    # override's own default applies.
     expected.pop("capabilities")
-    expected.pop("confidence_threshold")
     expected.update(selection)
     with patch.object(LocalResolver, constructor) as open_resolver:
         assert (

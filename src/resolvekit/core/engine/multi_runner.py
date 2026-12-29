@@ -252,17 +252,6 @@ class MultiPackRunner:
         """Describe the same policy instances that make runtime decisions."""
         return {key: runner._decision_policy for key, runner in self._runners.items()}
 
-    def apply_confidence_threshold(
-        self, *, threshold: float, pack_ids: frozenset[str] | None = None
-    ) -> bool:
-        """Override supported policies in the selected packs, or all packs."""
-        results = [
-            runner.apply_confidence_threshold(threshold=threshold)
-            for key, runner in self._runners.items()
-            if pack_ids is None or key in pack_ids
-        ]
-        return any(results)
-
     @property
     def trace_sink(self) -> TraceSink:
         """Return the trace sink for event collection."""

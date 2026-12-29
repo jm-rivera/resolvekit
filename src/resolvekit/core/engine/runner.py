@@ -208,25 +208,6 @@ class PipelineRunner:
         if self._store is not None:
             self._store.close()
 
-    def apply_confidence_threshold(self, *, threshold: float) -> bool:
-        """Set confidence_threshold on the decision policy if it supports one.
-
-        Args:
-            threshold: New minimum calibrated score for RESOLVED results.
-
-        Returns:
-            True if the policy was updated, False if the policy does not
-            expose a confidence_threshold (caller may wish to warn).
-        """
-        from resolvekit.core.engine.decision import (
-            ThresholdDecisionPolicy,
-        )  # local to avoid circular
-
-        if isinstance(self._decision_policy, ThresholdDecisionPolicy):
-            self._decision_policy.confidence_threshold = threshold
-            return True
-        return False
-
     @property
     def trace_sink(self) -> TraceSink:
         """Return the trace sink for event collection."""

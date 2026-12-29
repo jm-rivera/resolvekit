@@ -3,7 +3,7 @@ import json
 import pytest
 
 from resolvekit import ResolverSpec
-from resolvekit.capabilities import DefaultMatching, Matcher
+from resolvekit.capabilities import ConfidenceThreshold, DefaultMatching, Matcher
 from resolvekit.evals import (
     Case,
     Dataset,
@@ -31,7 +31,10 @@ def test_cli_gates_full_reports_and_rejects_redacted_summaries(tmp_path):
     baseline, candidate, summary = [
         tmp_path / f"{name}.json" for name in ("before", "after", "summary")
     ]
-    with companies() as before, companies(confidence_threshold=0.90) as after:
+    with (
+        companies() as before,
+        companies(capabilities=[ConfidenceThreshold(0.90)]) as after,
+    ):
         first = dataset.evaluate(before)
         second = dataset.evaluate(after)
     baseline.write_text(first.to_json(full=True))

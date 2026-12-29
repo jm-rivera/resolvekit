@@ -38,6 +38,7 @@ from resolvekit.core.api._spec_fields import (
     require_ordered_items,
 )
 from resolvekit.core.api.output_spec import OnMissing, _validate_grammar_only
+from resolvekit.core.catalogue.options import THRESHOLD_REPLACEMENT
 from resolvekit.core.engine import RoutingMode
 from resolvekit.core.util.sentinel import DEFAULT_BLOCKLIST, SentinelBlocklist
 from resolvekit.specs import Overlay, RecordSource
@@ -244,8 +245,8 @@ class ResolverSpec(BaseModel):
         fields = dict(value)
         if "confidence_threshold" in fields:
             raise ValueError(
-                "a recipe has no confidence_threshold field; use "
-                "capabilities=[DefaultMatching(), ConfidenceThreshold(...)]"
+                "a recipe has no confidence_threshold field; "
+                f"use {THRESHOLD_REPLACEMENT}"
             )
         if "source" not in fields and info.mode != "json":
             selectors = [
