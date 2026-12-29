@@ -145,6 +145,10 @@ compare and check saved evidence with `python -m resolvekit.evals`. An expected
 entity that the catalogue lacks counts as a miss. `Case` accepts `min_tier` and
 `prefer_types`.
 
+**Added.** `Dataset.from_json()` loads the dataset JSON that
+`python -m resolvekit.evals run` reads. A case with a missing or unknown field
+now raises `ValueError`.
+
 **Changed.** Locally compiled spelling dictionaries are authenticated on reuse.
 Existing unsigned caches rebuild once. Set `RESOLVEKIT_KEY_DIR` where the home
 directory cannot hold the signing key. Missing declared record IDs or alias

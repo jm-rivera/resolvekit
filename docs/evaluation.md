@@ -150,6 +150,8 @@ object such as `{"kind": "no_match"}` for `expected`. Parse and suggestion rows
 set `operation` to `"parse"` or `"suggest"` and supply a list of expected spans
 or qualified identities. A scalar row can set `min_tier` and `prefer_types`,
 for example `"prefer_types": ["org.development_finance_provider"]`.
+A row can also set the other keyword arguments of `Case`, `ParseCase` or
+`SuggestCase`. An unknown field or operation raises `ValueError`.
 
 ```bash
 python -m resolvekit.evals run labels.json --bundle ./candidate --output candidate.json
@@ -163,6 +165,19 @@ with `--input name=path`, for example
 `--input companies=companies.csv --input updates=updates.jsonl`.
 
 The command line cannot open a recipe or bundle that has a custom matcher, because it cannot supply the matcher's function. Evaluate that resolver in Python.
+
+Load the same file in Python with `Dataset.from_json`, which takes the text:
+
+```python
+from pathlib import Path
+
+from resolvekit.evals import Dataset
+
+checks = Dataset.from_json(Path("labels.json").read_bytes())
+```
+
+The file cannot name evaluators. Add them with
+`Dataset(cases=checks.cases, pack_id=checks.pack_id, evaluators=[...])`.
 
 The run command prints a redacted summary and writes full local evidence when
 `--output` names a new file. Compare and check consume full evidence. A valid
