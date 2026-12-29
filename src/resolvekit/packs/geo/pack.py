@@ -30,7 +30,6 @@ from resolvekit.packs.geo.constraints.type_constraint import _GEO_TYPE_COMPATIBI
 from resolvekit.packs.geo.decision import GeoDecisionPolicy
 from resolvekit.packs.geo.extractor import GeoFeatureExtractor
 from resolvekit.packs.geo.normalizer import GeoNormalizer
-from resolvekit.packs.geo.routing import geo_scoring_fn
 from resolvekit.packs.geo.scoring import GeoScorer
 from resolvekit.packs.geo.sources import (
     GeoExactCodeSource,
@@ -286,8 +285,6 @@ class GeoPack:
 
         self._routing_hints = RoutingHints(
             type_prefixes=["geo"],
-            keywords=[],
-            scoring_fn=geo_scoring_fn,
             country_relation_prefixes=frozenset({"country/"}),
             country_scoped_type_prefixes=frozenset({"geo"}),
         )

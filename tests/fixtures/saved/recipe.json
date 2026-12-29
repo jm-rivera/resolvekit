@@ -33,7 +33,6 @@
     }
   ],
   "domains": null,
-  "routing_mode": "auto",
   "trace": false,
   "max_query_length": 1000,
   "cache_size": 1024,

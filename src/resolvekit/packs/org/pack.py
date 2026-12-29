@@ -27,7 +27,6 @@ from resolvekit.packs.org.constraints import (
 from resolvekit.packs.org.decision import OrgDecisionPolicy
 from resolvekit.packs.org.feature_extractor import OrgFeatureExtractor
 from resolvekit.packs.org.normalizer import OrgNormalizer
-from resolvekit.packs.org.routing import org_scoring_fn
 from resolvekit.packs.org.scoring import OrgScorer
 from resolvekit.packs.org.sources import (
     OrgAcronymSource,
@@ -136,17 +135,7 @@ class OrgPack:
 
         self._routing_hints = RoutingHints(
             type_prefixes=["org"],
-            keywords=[
-                "bank",
-                "union",
-                "organization",
-                "foundation",
-                "institute",
-                "fund",
-                "corporation",
-                "company",
-            ],
-            scoring_fn=org_scoring_fn,
+            abbreviations_in_capitals=True,
             # org has no country relation prefixes
         )
 

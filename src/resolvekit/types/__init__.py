@@ -5,14 +5,13 @@ pass as arguments.  Import from here rather than from internal paths.
 
 Example::
 
-    from resolvekit.types import ResolutionStatus, RoutingMode, BulkResult
+    from resolvekit.types import ResolutionStatus, BulkResult
 """
 
 from resolvekit.core.api.cache import CacheInfo
 from resolvekit.core.api.groups import Group, GroupList, Membership
 from resolvekit.core.api.info import ResolverInfo
 from resolvekit.core.api.modules import ModuleInfo
-from resolvekit.core.engine.router import RoutingMode
 from resolvekit.core.explain.scorecard import Scorecard, Verbosity
 from resolvekit.core.explain.sink import LoggingTraceSink
 from resolvekit.core.model import EntityRecord, ResolutionContext, ResolutionResult
@@ -46,7 +45,6 @@ __all__ = [
     "ResolutionResult",
     "ResolutionStatus",
     "ResolverInfo",
-    "RoutingMode",
     "SQLiteTuning",
     "Scorecard",
     "Verbosity",

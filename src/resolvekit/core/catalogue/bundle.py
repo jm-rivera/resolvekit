@@ -44,7 +44,6 @@ from resolvekit.core.catalogue.retained import (
     SQLITE_FILE,
 )
 from resolvekit.core.datapack import DataPackMetadata
-from resolvekit.core.engine import RoutingMode
 from resolvekit.core.errors import DataPackError
 from resolvekit.core.errors_base import BundleError, FingerprintError
 from resolvekit.core.store.sqlite import SQLiteTuning
@@ -69,7 +68,6 @@ class _BundleOptions(BaseModel):
 
     model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
 
-    routing_mode: RoutingMode
     max_query_length: int
     default_timeout: float | None
     default_to: str | list[str] | None
@@ -91,7 +89,6 @@ class _BundleOptions(BaseModel):
         sentinels = options.sentinel_blocklist
         tuning = options.sqlite_tuning
         return cls(
-            routing_mode=RoutingMode(options.routing_mode),
             max_query_length=options.max_query_length,
             default_timeout=options.default_timeout,
             default_to=list(options.default_to)
@@ -121,7 +118,6 @@ class _BundleOptions(BaseModel):
                 ConfidenceThreshold(self.confidence_threshold),
             )
         return OpenOptions(
-            routing_mode=self.routing_mode,
             max_query_length=self.max_query_length,
             default_timeout=self.default_timeout,
             default_to=tuple(self.default_to)

@@ -1,7 +1,6 @@
 """``is_acronym_like`` for the org pack.
 
-Routing, the acronym source, the feature extractor and the decision policy share
-it.
+The acronym source, the feature extractor and the decision policy share it.
 """
 
 from __future__ import annotations
