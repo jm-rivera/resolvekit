@@ -9,8 +9,8 @@ from pathlib import Path
 import pytest
 
 import resolvekit
-from resolvekit import Crosswalk, Resolver
-from resolvekit.capabilities import Capability, Match, Question
+from resolvekit import Resolver
+from resolvekit.capabilities import Capability, Corrections, Match, Question
 from resolvekit.core.errors import DataModuleNotFoundError, GroupNotFoundError
 from resolvekit.core.linking.retired import retired_ids
 from resolvekit.core.module_registry import get_module_path
@@ -76,10 +76,10 @@ def test_a_capability_can_answer_with_an_old_id(auto: Resolver) -> None:
         assert resolver.resolve_id("qqxzv") == UNICEF
 
 
-def test_a_crosswalk_can_name_an_old_id(auto: Resolver) -> None:
-    crosswalk = Crosswalk.from_dict({"Reviewed": "UN_Children_Fund"})
-    rows = auto.bulk(values=["Reviewed"], crosswalk=crosswalk, to=None)
-    assert [row.entity_id for row in rows.source] == [UNICEF]
+def test_a_correction_can_name_an_old_id(auto: Resolver) -> None:
+    corrections = Corrections({"Reviewed": "UN_Children_Fund"})
+    with auto.variant(capabilities=[*auto.capabilities, corrections]) as resolver:
+        assert resolver.resolve_id("Reviewed") == UNICEF
 
 
 def test_a_parent_can_be_an_old_id(auto: Resolver) -> None:

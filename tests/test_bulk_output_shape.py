@@ -17,6 +17,7 @@ import resolvekit as rk
 import resolvekit.pandas
 import resolvekit.polars
 from resolvekit import Resolver
+from resolvekit.capabilities import Corrections, DefaultMatching, Reject
 from resolvekit.errors import (
     AmbiguousResolutionError,
     OutputMissingError,
@@ -34,7 +35,7 @@ BIRDS = [
 ]
 # A match, a match without a code, a tie, no match, three empty inputs, an ignored one.
 ROWS = ["Copper Finch", "Indigo Wren", "Twin", "zzqq", None, "", " ", "skip", "zzqq"]
-IGNORED = rk.Crosswalk.from_dict({"skip": rk.IGNORE})
+IGNORED = Corrections({"skip": Reject()})
 SHAPES: dict[str, Callable[[list[Any]], Any]] = {
     "list": list,
     "tuple": tuple,
@@ -48,7 +49,13 @@ SHAPES: dict[str, Callable[[list[Any]], Any]] = {
 @pytest.fixture(scope="module")
 def birds() -> Iterator[Resolver]:
     with Resolver.from_records(
-        BIRDS, name="name", id="id", codes=["code"], attrs=["size"], cache=False
+        BIRDS,
+        name="name",
+        id="id",
+        codes=["code"],
+        attrs=["size"],
+        cache=False,
+        capabilities=[DefaultMatching(), IGNORED],
     ) as resolver:
         yield resolver
 
@@ -69,7 +76,7 @@ def _cells(column: Any) -> list[Any]:
 def test_one_warning_counts_the_rows_of_each_cause(birds: Resolver) -> None:
     rows = [*ROWS, True, "Coper Finch"]
     with pytest.warns(ResolvekitWarning) as caught:
-        column = birds.bulk(values=rows, to="code", on_error="warn", crosswalk=IGNORED)
+        column = birds.bulk(values=rows, to="code", on_error="warn")
     assert column == ["CF", *[None] * 9, "CF"]
     lines = _message(caught).splitlines()
     for text, count in (
@@ -117,16 +124,6 @@ def test_a_warning_names_each_reading_of_a_text() -> None:
     assert "'Twin' (custom/d or custom/e)" in line
 
 
-@pytest.mark.parametrize("text", ["", " "])
-def test_a_crosswalk_can_give_the_entity_of_blank_text(
-    birds: Resolver, text: str
-) -> None:
-    crosswalk = rk.Crosswalk.from_dict({text: "custom/finch"})
-    [found] = birds.bulk(values=[text], crosswalk=crosswalk).values
-    assert found.entity_id == "custom/finch"
-    assert birds.bulk(values=[text], to="code", crosswalk=crosswalk) == ["CF"]
-
-
 def test_an_accepted_cause_is_not_counted(birds: Resolver) -> None:
     accepted = {
         "on_no_match": "'zzqq'",
@@ -135,17 +132,15 @@ def test_an_accepted_cause_is_not_counted(birds: Resolver) -> None:
     }
     for policy, text in accepted.items():
         with pytest.warns(ResolvekitWarning) as caught:
-            birds.bulk(values=ROWS, to="code", crosswalk=IGNORED, **{policy: "null"})
+            birds.bulk(values=ROWS, to="code", **{policy: "null"})
         message = _message(caught)
         assert text not in message
         assert policy not in message
         assert all(other in message for other in {*accepted.values()} - {text})
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        birds.bulk(
-            values=ROWS, to="code", crosswalk=IGNORED, **dict.fromkeys(accepted, "null")
-        )
-        birds.bulk(values=[None, "", "skip"], to="code", crosswalk=IGNORED)
+        birds.bulk(values=ROWS, to="code", **dict.fromkeys(accepted, "null"))
+        birds.bulk(values=[None, "", "skip"], to="code")
         birds.bulk(values=[], to="code")
         birds.bulk(values=[*ROWS, "Coper Finch", True], on_error="warn")
 
@@ -183,12 +178,11 @@ def test_a_result_gives_the_column_that_bulk_gives(
             direct = birds.bulk(
                 values=values,
                 to=target,
-                crosswalk=IGNORED,
                 on_no_value="null",
                 **accept,
                 **options,
             )
-            result = birds.bulk(values=values, crosswalk=IGNORED, **accept)
+            result = birds.bulk(values=values, **accept)
             column = result.to(target, on_no_value="null", **options)
             assert type(column) is type(direct)
             assert _cells(column) == _cells(direct)
@@ -206,7 +200,7 @@ def test_a_result_gives_the_column_that_bulk_gives(
 def test_a_result_warns_only_about_matches_without_the_output(
     birds: Resolver,
 ) -> None:
-    result = birds.bulk(values=ROWS, crosswalk=IGNORED)
+    result = birds.bulk(values=ROWS)
     with pytest.warns(ResolvekitWarning) as caught:
         assert result.to("code") == ["CF", *[None] * 8]
     message = _message(caught)
@@ -261,7 +255,6 @@ def test_a_fill_value_takes_the_place_of_every_missing_output(
             column = birds.bulk(
                 values=rows,
                 to="code",
-                crosswalk=IGNORED,
                 fill_value="?",
                 on_error=policy,
             )

@@ -418,6 +418,7 @@ class ResolutionResult(BaseModel):
     _resolve_domain: tuple[str, ...] | None = PrivateAttr(default=None)
     _resolve_context: ResolutionContext | None = PrivateAttr(default=None)
     _resolve_timeout: float | None = PrivateAttr(default=None)
+    _resolve_from_system: str | None = PrivateAttr(default=None)
     _explanation_source: str | None = PrivateAttr(default=None)
     _raw_decision: ResolutionResult | None = PrivateAttr(default=None)
 
@@ -428,15 +429,15 @@ class ResolutionResult(BaseModel):
         domain: frozenset[str] | None = None,
         context: ResolutionContext | None = None,
         timeout: float | None = None,
+        from_system: str | None = None,
         source: str | None = None,
     ) -> ResolutionResult:
         self._explainer = ref
         self._resolve_domain = tuple(sorted(domain)) if domain is not None else None
         self._resolve_context = (
-            context.model_copy(deep=True)
-            if context is not None and source is None
-            else None
+            context.model_copy(deep=True) if context is not None else None
         )
+        self._resolve_from_system = from_system
         self._resolve_timeout = timeout
         self._explanation_source = source
         return self
@@ -708,6 +709,17 @@ class ResolutionResult(BaseModel):
         if self._decision_signature() != explained.result._decision_signature():
             raise ExplainNotAvailableError(hint="replay produced a different decision")
         return explained.scorecard
+
+    @property
+    def _is_overruled(self) -> bool:
+        """Whether an overriding capability says that the text names no entity."""
+        answers = self._capability_answers
+        return (
+            self.status is ResolutionStatus.NO_MATCH
+            and self._is_rejected
+            and answers is not None
+            and bool(answers.overruled)
+        )
 
     def _decision_signature(self) -> tuple[object, ...]:
         return (

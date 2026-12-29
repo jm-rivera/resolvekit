@@ -5,24 +5,28 @@ from __future__ import annotations
 import csv
 import shutil
 import tempfile
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
 
 class CsvTable(NamedTuple):
-    """The columns, rows and delimiter of a CSV file."""
+    """The columns, rows and delimiter of a CSV file.
+
+    ``numbers`` holds the number that a spreadsheet shows beside each row that was read.
+    """
 
     columns: list[str]
     rows: list[dict[str, str]]
     delimiter: str
+    numbers: Sequence[int] = ()
 
 
 def read_csv_table(path: Path, *, kind: str, required: Collection[str]) -> CsvTable:
     """Read a UTF-8 file, with or without a byte order mark.
 
     A spreadsheet saves with semicolons where the comma is the decimal mark, so
-    either may separate the columns.
+    either may separate the columns. Cells missing at the end of a row are empty.
 
     Args:
         path: File to read.
@@ -31,40 +35,41 @@ def read_csv_table(path: Path, *, kind: str, required: Collection[str]) -> CsvTa
 
     Raises:
         ValueError: A required column is missing, two columns have one name, or a
-            row lacks a required cell or has more cells than the header.
+            row has more cells than the header.
     """
     for delimiter in (",", ";"):
         with path.open(newline="", encoding="utf-8-sig") as fh:
-            reader = csv.DictReader(fh, delimiter=delimiter)
-            columns = list(reader.fieldnames or ())
+            reader = csv.reader(fh, delimiter=delimiter)
+            columns = next(reader, [])
             if set(required) <= set(columns):
-                rows = list(reader)
+                # An empty line has no cells.
+                found = {n: cells for n, cells in enumerate(reader, start=2) if cells}
                 break
     else:
         names = ",".join(map(repr, required))
         header = path.read_text(encoding="utf-8-sig").partition("\n")[0]
         raise ValueError(f"{kind} CSV must have columns {names}; got {header!r}")
+    width = len(columns)
+    # A spreadsheet saves columns at the end that once held something.
+    while not columns[-1].strip() and not any(
+        "".join(cells[len(columns) - 1 :]).strip() for cells in found.values()
+    ):
+        columns.pop()
     if repeated := {name for name in columns if columns.count(name) > 1}:
         raise ValueError(
             f"{kind} CSV has two columns with the same name: {sorted(repeated)}. "
             "Give each column its own name"
         )
-    for row in rows:
-        # DictReader puts the cells beyond the header under None.
-        if None in row:
+    rows = []
+    for number, cells in found.items():
+        row = dict(zip(columns, cells, strict=False))
+        if len(cells) > width:
             raise ValueError(
-                f"{kind} CSV row for {row['value']!r} has too many cells. "
+                f"{kind} CSV row {number} has too many cells. "
                 "Quote a cell that holds a comma"
             )
-        if missing := [name for name in required if row[name] is None]:
-            raise ValueError(
-                f"{kind} CSV row for {row['value']!r} has no cell for {missing[0]!r}"
-            )
-    return CsvTable(
-        columns,
-        [{name: cell or "" for name, cell in row.items()} for row in rows],
-        delimiter,
-    )
+        rows.append(dict.fromkeys(columns, "") | row)
+    return CsvTable(columns, rows, delimiter, tuple(found))
 
 
 def write_csv_table(path: Path, table: CsvTable) -> None:

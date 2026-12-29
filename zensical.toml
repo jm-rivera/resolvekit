@@ -40,6 +40,7 @@ nav = [
         { "Evaluate resolution" = "evaluation.md" },
         { "Deploy a verified resolver" = "how-to/deploy-a-resolver.md" },
         { "Work offline and manage data packs" = "how-to/work-offline-and-manage-data-packs.md" },
+        { "Upgrade to 1.0" = "how-to/upgrade-to-1.0.md" },
     ] },
     { "Reference" = [
         { "Module-level API" = "reference/api.md" },

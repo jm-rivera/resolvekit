@@ -158,7 +158,7 @@ df = df.with_columns(
 )
 ```
 
-The accessor accepts the same parameters as `rk.bulk()`, including `crosswalk=` and `timeout=`, except `values`. Invalid configuration such as an unknown `from_system` or domain raises even with `on_error="null"` or an empty input. Polars expressions also validate `to=` against their supported scalar targets.
+The accessor accepts the same parameters as `rk.bulk()`, including `timeout=`, except `values`. Invalid configuration such as an unknown `from_system` or domain raises even with `on_error="null"` or an empty input. Polars expressions also validate `to=` against their supported scalar targets.
 
 ### Limit the time spent
 

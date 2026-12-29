@@ -140,7 +140,6 @@ rk.bulk(
     on_no_value: Literal["warn", "null", "raise"] = "warn",
     on_error: Literal["raise", "warn", "null", "keep"] = "raise",
     fill_value: str | None = None,
-    crosswalk: Crosswalk | None = None,
     min_tier: Literal["exact", "acronym", "fts"] | None = None,
     prefer_types: str | Collection[str] | None = UNSET,
     timeout: float | None = None,
@@ -151,7 +150,7 @@ Resolve a collection of values. Identical inputs are deduplicated automatically 
 
 Without `to` the call returns a [`BulkResult`](#bulkresult), which holds the result of every row. With `to` it returns the values in the shape of the input. It then issues one `ResolvekitWarning` that counts the rows without a value by cause, and names the texts that were read by correcting the spelling.
 
-See [how to clean a DataFrame column](../how-to/clean-a-dataframe-column.md) for the automatic path, and [how to reconcile a column with a review](../how-to/reconcile-a-column-with-review.md) for the [`Crosswalk`](#crosswalk) round-trip.
+See [how to clean a DataFrame column](../how-to/clean-a-dataframe-column.md) for the automatic path, and [how to reconcile a column with a review](../how-to/reconcile-a-column-with-review.md) for the values that need a person.
 
 **Parameters**
 
@@ -163,11 +162,10 @@ See [how to clean a DataFrame column](../how-to/clean-a-dataframe-column.md) for
 | `domain` | Domain filter, broadcast to every row. |
 | `context` | Resolution hints as a [`ResolutionContext`](#resolutioncontext) or a plain `dict`, broadcast to every row. A dict value that is a `pd.Series`, `pl.Series` or NumPy array has one value for each row. A list is one value for every row, as in `resolve()`, and a list for a key that takes one value, such as `country`, raises `ValueError`. When `as_of` is a column, a row before the first date of a group in `parent_ids` has no match and follows `on_no_match`. One `as_of` for the call raises [`GroupCoverageError`](#groupcoverageerror). A parent name that several groups share raises `AmbiguousGroupError` in any row, whatever `on_error` is. Dict shorthand keys: `country`, `entity_types`, `parent_ids`, `attributes`, `as_of`, `hints`. Unknown keys, and keys that none of the searched domains can apply, raise [`UnknownContextKeyError`](#unknowncontextkeyerror). |
 | `from_system` | Treat every value as a code in this system. |
-| `fill_value` | Text for every row that has an input and would give `None`, whatever the cause, such as `"UNKNOWN"`. Empty inputs and `IGNORE` entries stay `None`. A filled row is still counted in the warning. Needs `to`. |
-| `crosswalk` | A [`Crosswalk`](#crosswalk) of pre-decided `value → entity_id` overrides. A value in the crosswalk short-circuits resolution — it bypasses `from_system` and `on_ambiguous`. An `IGNORE` entry yields `None`, whatever the policies are. Values absent from the crosswalk resolve normally. `Added in v0.1.` |
-| `min_tier` | Weakest kind of match to accept in every row, as in [`resolve`](#resolve). A row below it follows `on_no_match`. Entries in `crosswalk` are not checked. |
+| `fill_value` | Text for every row that has an input and would give `None`, whatever the cause, such as `"UNKNOWN"`. Empty inputs, and texts that [`Corrections`](#corrections) ignores, stay `None`. A filled row is still counted in the warning. Needs `to`. |
+| `min_tier` | Weakest kind of match to accept in every row, as in [`resolve`](#resolve). A row below it follows `on_no_match`. |
 | `prefer_types` | Entity types that break a tie in every row, as in [`resolve`](#resolve). Applied before `on_ambiguous`. |
-| `timeout` | Soft time budget in seconds, shared by all rows. Rows not reached in time are errors with the reason `timeout` and follow `on_error`, so the default raises [`ResolutionTimeoutError`](#resolutiontimeouterror). Rows finished in time, repeats of them and `crosswalk` entries are kept. Your own capabilities can be asked about all rows first, so if the budget ends during those calls no row is matched. `None` gives each row the resolver's `default_timeout`, if set. |
+| `timeout` | Soft time budget in seconds, shared by all rows. Rows not reached in time are errors with the reason `timeout` and follow `on_error`, so the default raises [`ResolutionTimeoutError`](#resolutiontimeouterror). Rows finished in time, and repeats of them, are kept. Your own capabilities can be asked about all rows first, so if the budget ends during those calls no row is matched. `None` gives each row the resolver's `default_timeout`, if set. |
 
 **Returns**
 
@@ -185,9 +183,7 @@ Each cause of a missing value has a policy. A column does not stop for one row u
 | A match without the output | `on_no_value` | [`OutputMissingError`](#outputmissingerror) | |
 | A lookup that failed | `on_error` | the error (default) | `"keep"` gives the input value |
 
-`"warn"` gives `None` and counts the row in the warning. `"null"` gives `None` and leaves the row out of the warning. Without `to`, nothing is counted and `"warn"` equals `"null"`. Empty inputs and `IGNORE` entries give `None` and are never counted.
-
-**Raises** [`CrosswalkError`](#crosswalkerror) when a `crosswalk` (built with `strict=True`, the default) maps a value to an entity ID that no loaded pack carries.
+`"warn"` gives `None` and counts the row in the warning. `"null"` gives `None` and leaves the row out of the warning. Without `to`, nothing is counted and `"warn"` equals `"null"`. Empty inputs, and texts that [`Corrections`](#corrections) ignores, give `None` and are never counted.
 
 **Example — pandas Series with pivot**
 
@@ -216,14 +212,6 @@ dtype: object
 ```python
 >>> rk.bulk(values={"hq": "France", "branch": "France", "other": "Germany"}, to="iso3")
 {'hq': 'FRA', 'branch': 'FRA', 'other': 'DEU'}
-```
-
-**Example — crosswalk overrides**
-
-```python
->>> cw = rk.Crosswalk.from_dict({"Congo": "country/COG", "Atlantis": rk.IGNORE})
->>> rk.bulk(values=["Congo", "Atlantis", "France"], to="iso3", crosswalk=cw)
-['COG', None, 'FRA']
 ```
 
 !!! note
@@ -1075,7 +1063,7 @@ view.bulk(values=["France", "Germany"])  # → ["FRA", "DEU"]
 |---|---|---|
 | `.resolve(text, *, domain=None, context=None, from_system=None, timeout=None, min_tier=None, prefer_types=UNSET)` | `str \| None` | Applies the bound spec. For a `ResolutionResult`, call `resolve()` on the resolver. |
 | `.resolve_id(text, *, on_ambiguous="raise", from_system=None, domain=None, context=None, timeout=None, min_tier=None, prefer_types=UNSET)` | `str \| None` | Always returns entity ID — the bound output spec has no effect here. |
-| `.bulk(*, values, domain=None, context=None, from_system=None, on_no_match="warn", on_ambiguous="warn", on_no_value=None, on_error="raise", fill_value=None, crosswalk=None, min_tier=None, prefer_types=UNSET, timeout=None)` | native shape | Applies the bound spec to every row. `on_no_value=None` uses the policy of the view. |
+| `.bulk(*, values, domain=None, context=None, from_system=None, on_no_match="warn", on_ambiguous="warn", on_no_value=None, on_error="raise", fill_value=None, min_tier=None, prefer_types=UNSET, timeout=None)` | native shape | Applies the bound spec to every row. `on_no_value=None` uses the policy of the view. |
 | `.snap(*, query, candidates, max_distance=0.5, domain=None, context=None, timeout=None)` | `str \| None` | Returns the closest match pivoted to the bound output. |
 
 `OutputView` is not exported from `resolvekit` directly; it is the return type of `rk.to()` and `Resolver.to()`.
@@ -1144,8 +1132,7 @@ Frozen dataclass. Returned by `bulk()` when `to=None`.
 | `.to_list()` | `list` | Convert `values` to a plain Python list. |
 | `.to_pandas()` | `pd.Series` | Convert to pandas. Raises `ImportError` if pandas isn't installed. |
 | `.to_polars()` | `pl.Series` | Convert to polars. |
-| `.to_review(path, *, top_n=3, min_tier="exact")` | `None` | Write each unique value that needs a decision to a CSV, with up to `top_n` candidates. These are the ambiguous values, the values with no match, and the resolved values whose match is weaker than `min_tier`. A resolved row lists its current match first and gives its tier in `match_tier`. If no value needs a decision, a new file holds only the header. If `path` is a review file already, its rows with a choice, a note, or text in an added column are kept. `Added in v0.1.` |
-| `.to_crosswalk(review=None, *, strict=True, min_tier="exact")` | [`Crosswalk`](#crosswalk) | Build a crosswalk from the resolved rows that need no review and the decisions in a filled review file (`review=` path). The `chosen` column overrides the resolved rows. Warns with the number of distinct values that have no entry. `Added in v0.1.` |
+| `.to_review(path, *, top_n=3, min_tier="exact")` | `None` | Write each value that needs a decision to a CSV, with up to `top_n` candidates. These are the ambiguous values, the values with no match, and the resolved values whose match is weaker than `min_tier`. A resolved row lists its current match first and gives its tier in `match_tier`. A value resolved under several contexts has a row for each. If no value needs a decision, a new file holds only the header. If `path` is a review file already, its rows with a choice, a note, or text in an added column are kept. `Added in v0.1.` |
 | `.explain(verbosity="standard")` | `list[Scorecard | None]` | Scorecards for every row; `None` for detached rows. |
 
 `BulkResult` supports `len()`, iteration, and integer/slice indexing (over `source`).
@@ -1153,19 +1140,18 @@ Frozen dataclass. Returned by `bulk()` when `to=None`.
 **Review round-trip**
 
 ```python
->>> result = rk.bulk(values=["France", "Congo", "Atlantis"], to=None)
+>>> from resolvekit.capabilities import Corrections
+>>> result = rk.bulk(values=["France", "Congo", "Atlantis"])
 >>> result.to_review("review.csv")          # writes Congo (ambiguous) + Atlantis (a fuzzy match)
 >>> # ... a human fills the `chosen` column ...
->>> crosswalk = result.to_crosswalk(review="review.csv")
->>> rk.bulk(values=["France", "Congo", "Atlantis"], to="iso3", crosswalk=crosswalk)
+>>> resolver = rk.Resolver.auto(capabilities=[Corrections.from_csv("review.csv")])
+>>> resolver.bulk(values=["France", "Congo", "Atlantis"], to="iso3")
 ['FRA', 'COG', None]
 ```
 
-`min_tier` has the same meaning in both methods as in [`resolve`](#resolve), so pass both the same value. `"exact"` (default) stores rows that matched a code or name as typed. `"acronym"` also stores acronym matches, and `"fts"` also stores full-text matches. Fuzzy matches and spelling corrections always go to review. `None` stores every resolved row except suggestions from a [`Capability`](#capability), which always go to review. A row decided by a crosswalk is stored at every `min_tier`.
+`min_tier` has the same meaning as in [`resolve`](#resolve). `"exact"` (default) leaves out rows that matched a code or name as typed. `"acronym"` also leaves out acronym matches, and `"fts"` also leaves out full-text matches. Fuzzy matches and spelling corrections go to review. `None` leaves out every resolved row except suggestions from a [`Capability`](#capability). A row that [`Corrections`](#corrections) decided is left out at every `min_tier`.
 
-A tie settled by `prefer_types` is stored, because only exact matches take part in it. A tie settled in favour of a group, such as `European Union`, has no tier of its own, so the group's own match is judged: it is stored when the group matched exactly.
-
-Review CSVs represent one choice per exact text value. Use the original `BulkResult` so resolved occurrences can be checked alongside ambiguous and no-match occurrences. Rows of one value conflict when their status, entity or candidates differ. Rows under different domains or contexts that gave the same outcome do not conflict, and ERROR rows do not count. `.to_review()` writes the other values, and warns with the number of conflicting values and a few examples. `.to_crosswalk()` leaves out conflicting values and raises `ValueError` when a filled CSV supplies a choice for one.
+A tie settled by `prefer_types` is left out, because only exact matches take part in it. A tie settled in favour of a group, such as `European Union`, has no tier of its own, so the group's own match is judged: it is left out when the group matched exactly.
 
 See [how to reconcile a column with a review](../how-to/reconcile-a-column-with-review.md) for the full workflow and CSV formats.
 
@@ -1183,74 +1169,6 @@ ResolutionSummary(total=3, resolved=2, ambiguous=0, no_match=1, error=0)
 0  resolved  country/DEU       ≈0.95
 1  resolved  country/FRA       ≈0.96
 2  no_match         None         NaN
-```
-
----
-
-### `Crosswalk` { #crosswalk }
-
-*Added in v0.1.*
-
-Frozen value-object: a complete `value → entity_id` table that overrides resolution when passed to [`bulk(crosswalk=…)`](#bulk). Build one by hand with `from_dict`, load a saved one with `from_csv`, or have [`BulkResult.to_crosswalk()`](#bulkresult) assemble it from a review round-trip.
-
-```python
-from resolvekit import Crosswalk, IGNORE
-# or: rk.Crosswalk, rk.IGNORE
-```
-
-**Constructors**
-
-- **`Crosswalk.from_dict(mapping, *, strict=True)`** — `mapping` is `dict[str, str | None]` mapping each input value to an entity ID (e.g. `"country/COG"`) or to `IGNORE` (equivalently `None`) to map it to no output. `bulk` checks that each entity ID exists.
-- **`Crosswalk.from_csv(path, *, strict=True)`** — load a crosswalk written by `to_csv`. The `action` is `map` or `ignore`, and the entity ID is read exactly as written. In a file without an `action` column, as earlier versions wrote, `IGNORE` or an empty `entity_id` cell is read as ignore.
-
-**Parameters**
-
-- **`strict`** (`bool`, default `True`) — carried on the instance and applied when the crosswalk is used. With `strict=True`, an entity ID that no loaded pack carries raises [`CrosswalkError`](#crosswalkerror) at `bulk` time. With `strict=False`, such a value becomes a per-value miss (follows `not_found` and `fill_value`).
-
-**Methods**
-
-| Method | Returns | Meaning |
-|---|---|---|
-| `.to_csv(path)` | `None` | Write the table to a `value,action,entity_id` CSV. `IGNORE` entries have the action `ignore` and no entity ID. |
-| `len(cw)` | `int` | Number of entries. |
-| `value in cw` | `bool` | Whether a value is in the table. |
-
-**Raises**
-
-- **`ValueError`** — from `from_csv`, when columns are missing, a value is duplicated, or an action is unknown or does not fit its entity ID.
-
-**Example**
-
-```python
->>> cw = rk.Crosswalk.from_dict({"Congo": "country/COG", "Atlantis": rk.IGNORE})
->>> len(cw), "Congo" in cw
-(2, True)
->>> cw.to_csv("crosswalk.csv")
->>> rk.Crosswalk.from_csv("crosswalk.csv")  # round-trips, including IGNORE
-```
-
-CSV format written by `to_csv`:
-
-```csv
-value,action,entity_id
-Congo,map,country/COG
-Atlantis,ignore,
-```
-
-**See also** — [`BulkResult.to_crosswalk`](#bulkresult), [`bulk`](#bulk), [how to reconcile a column with a review](../how-to/reconcile-a-column-with-review.md).
-
----
-
-### `IGNORE` { #ignore }
-
-*Added in v0.1.*
-
-Sentinel marking a [`Crosswalk`](#crosswalk) entry that maps a value to no output (`None`). Use it in `from_dict`; in a CSV it's the literal token `IGNORE`. Importable as `rk.IGNORE` or `from resolvekit import IGNORE`.
-
-```python
->>> cw = rk.Crosswalk.from_dict({"placeholder row": rk.IGNORE})
->>> rk.bulk(values=["placeholder row"], to="iso3", crosswalk=cw)
-[None]
 ```
 
 ---
@@ -1464,6 +1382,46 @@ These codes appear in `ResolutionResult.reasons`:
 
 ---
 
+### `Corrections` { #corrections }
+
+```python
+from resolvekit.capabilities import Corrections
+```
+
+A [`Capability`](#capability) that holds the answers a person has checked. Its answers win over stored names, over the built-in matching and over other capabilities, also for blocklisted texts and for codes given with `from_system=`. The filters of a call still apply. [How to reconcile a column with a review](../how-to/reconcile-a-column-with-review.md) has the steps.
+
+| Member | Meaning |
+|---|---|
+| `Corrections(answers, *, strict=True)` | Takes a dictionary from each text to an entity ID, or to [`Reject(reason)`](#reject) for a text that names no entity. |
+| `Corrections.from_csv(path, *, strict=True)` | Reads a file that [`BulkResult.to_review()`](#bulkresult) wrote and a person filled in. Raises `ValueError` for a file that it cannot follow, and names the row or the column. Files that `Crosswalk.to_csv()` wrote in earlier versions can be read too. |
+| `.to_csv(path)` | Writes the answers to a file that `from_csv` reads. |
+| `.rows` | The answers, as dictionaries with the columns of the file. |
+| `len(corrections)` | The number of answers. |
+
+With `strict=True`, an ID that the loaded data does not have raises [`CorrectionsError`](#correctionserror) when the resolver opens. With `strict=False`, its text has no match.
+
+`from_csv` reads these columns and ignores the others:
+
+| Column | Meaning |
+|---|---|
+| `value` | The text. Required. |
+| `chosen` | The entity ID, or `IGNORE` for a text that names no entity. Required. A row with an empty cell is skipped. |
+| `note` | The reason, which `explain()` shows. |
+| `from_system` | The code system that the call must give. |
+| `context.country`, `context.as_of`, `context.entity_types`, `context.parent_ids`, `context.attributes.<name>`, `context.hints.<name>` | What the context of the call must have. An empty cell asks for nothing. Separate several values with <code>&#124;</code>. |
+
+A row applies to a call that has at least its context. The exact text goes before the same text with other capitals or spaces, that goes before a text that differs by a leading "the", and then the row with the most context wins. If two rows with as much context disagree about an exact text, the result is an `error` with the reason `capability_failed`.
+
+```python
+>>> from resolvekit.capabilities import Corrections, Reject
+>>> corrections = Corrections({"Congo": "country/COG", "Atlantis": Reject("not a place")})
+>>> resolver = rk.Resolver.auto(capabilities=[corrections])
+>>> resolver.bulk(values=["Congo", "Atlantis", "France"], to="iso3")
+['COG', None, 'FRA']
+```
+
+---
+
 ### `Question` { #question }
 
 One text that a [`Capability`](#capability) is asked about. Import it from `resolvekit.capabilities`.
@@ -1641,7 +1599,7 @@ from resolvekit import (
     AmbiguousResolutionError,
     EntityNotFoundError,
     GroupNotFoundError,
-    CrosswalkError,
+    CorrectionsError,
     DataPackNotAvailableError,
     DownloadError,
     ExplainNotAvailableError,
@@ -1684,7 +1642,7 @@ A subclass that does not set its own `code` has its parent's.
 | `AmbiguousLinkError` | `ambiguous_link` |
 | `AmbiguousResolutionError` | `ambiguous_resolution` |
 | `BundleError` | `bundle_error` |
-| `CrosswalkError` | `crosswalk_error` |
+| `CorrectionsError` | `corrections_error` |
 | `DataModuleNotFoundError` | `data_module_not_found` |
 | `DataPackError` | `datapack_error` |
 | `DataPackNormalizerVersionError` | `datapack_normalizer_version` |
@@ -1943,21 +1901,15 @@ except UnknownContextKeyError as e:
 
 ---
 
-### `CrosswalkError(ResolverError)` { #crosswalkerror }
+### `CorrectionsError(ValueError, ResolverError)` { #correctionserror }
 
-*Added in v0.1.*
-
-Raised by [`bulk`](#bulk) when a [`Crosswalk`](#crosswalk) built with `strict=True` (the default) maps one or more values to entity IDs that no loaded pack carries — typically a crosswalk saved before a data rebuild that changed IDs.
-
-```python
-from resolvekit import CrosswalkError  # or: from resolvekit.errors import CrosswalkError
-```
+Raised when a resolver opens with [`Corrections`](#corrections) that name entity IDs the loaded data does not have. The message gives the row and the nearest ID of the first ten, and `offenders` lists every ID.
 
 | Attribute | Type | Meaning |
 |---|---|---|
-| `.offenders` | `list[str]` | The unknown entity IDs found in the crosswalk. |
+| `.offenders` | `list[str]` | The unknown entity IDs. |
 
-Carries `.hint` pointing to `strict=False` as the way to downgrade unknown IDs to per-value misses. Rebuild the crosswalk with `Crosswalk.from_dict(..., strict=False)` / `from_csv(..., strict=False)` to apply it.
+Correct the IDs, or pass `strict=False` to `Corrections`.
 
 ---
 

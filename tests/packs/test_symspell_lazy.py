@@ -1,10 +1,19 @@
 """Tests for lazy SymSpell index build, thread safety, and lite preset."""
 
 import contextlib
+import json
+import shutil
+import sqlite3
 import tempfile
 import threading
 from pathlib import Path
 
+import pytest
+
+import resolvekit
+from resolvekit import Resolver
+from resolvekit.core import registry
+from resolvekit.packs.geo import GeoPack
 from tests.packs.sources import find_source
 
 
@@ -448,10 +457,17 @@ class TestSymSpellPerTierLoaderWiring:
         assert sym_src._max_edit == 2
         assert find_source(pack, "geo_symspell_large") is None
 
-    def test_mixed_load_creates_separate_small_and_large_sources(self, tmp_path):
-        from resolvekit.core.api.loading.pack_loader import _create_pack_instance
-        from resolvekit.packs.geo import GeoPack
+    @pytest.mark.parametrize("subclassed", [False, True])
+    def test_mixed_load_creates_separate_small_and_large_sources(
+        self, tmp_path, monkeypatch, subclassed
+    ):
+        class GeoSubclass(GeoPack):
+            """Inherits the rules but is built without a plan."""
 
+        registry._ensure_builtin_factories()
+        monkeypatch.setitem(
+            registry._pack_factories, "geo", GeoSubclass if subclassed else GeoPack
+        )
         tiers = {
             "geo_symspell": ["geo.countries", "geo.admin1"],
             "geo_symspell_large": [
@@ -462,24 +478,30 @@ class TestSymSpellPerTierLoaderWiring:
                 "geo.cities",
             ],
         }
-        paths = {
-            module_id: tmp_path / f"{module_id}.txt"
-            for modules in tiers.values()
-            for module_id in modules
-        }
-        for path in paths.values():
-            path.write_text("paris\t1000\n")
-        all_loaded = [self._make_stub_loaded(*item) for item in paths.items()]
-        pack = _create_pack_instance(GeoPack, all_loaded[0], all_loaded=all_loaded)
+        bundled = Path(resolvekit.__file__).parent / "_data" / "geo" / "continents"
+        packs = []
+        for module_id in (module for modules in tiers.values() for module in modules):
+            pack = shutil.copytree(bundled, tmp_path / module_id)
+            metadata = json.loads((pack / "metadata.json").read_text())
+            metadata |= {"module_id": module_id, "datapack_id": module_id}
+            metadata.pop("checksums")
+            (pack / "metadata.json").write_text(json.dumps(metadata))
+            # Two modules of a domain cannot hold the same entity.
+            with contextlib.closing(sqlite3.connect(pack / "entities.sqlite")) as db:
+                db.execute("DELETE FROM entities")
+                db.commit()
+            packs.append(pack)
 
-        for name, modules in tiers.items():
-            source = find_source(pack, name)
-            assert source is not None
-            assert source._prefix_len == 7
-            assert source._max_edit == 2
-            assert [source._dict_path, *source._extra_dict_paths] == [
-                str(paths[module_id]) for module_id in modules
-            ]
+        with Resolver.from_datapacks(datapack_paths=packs, warm=False) as resolver:
+            for name, modules in tiers.items():
+                source = find_source(resolver._runner._packs["geo"], name)
+                assert source is not None
+                assert source._prefix_len == 7
+                assert source._max_edit == 2
+                assert sorted([source._dict_path, *source._extra_dict_paths]) == [
+                    str(tmp_path / module_id / "symspell.dict")
+                    for module_id in sorted(modules)
+                ]
 
     def test_large_only_load_routes_to_large_source(self):
         from resolvekit.core.api.loading.pack_loader import _create_pack_instance

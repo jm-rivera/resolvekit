@@ -700,8 +700,7 @@ def test_a_name_from_a_capability_is_not_cut():
         capabilities=[DefaultMatching(), capability],
     ) as resolver:
         assert resolver.resolve_id("zzqx") == "custom/long"
-        crosswalk = resolver.bulk(values=["zzqx"]).to_crosswalk()
-        assert crosswalk._get("zzqx") == "custom/long"
+        assert resolver.bulk(values=["zzqx"])[0].entity_id == "custom/long"
 
 
 def test_without_exact_matching_no_text_is_stored():
@@ -862,7 +861,7 @@ def test_scope_of_a_capability():
         assert len(calls) == 1
 
 
-# Policies, review and crosswalks
+# Policies and review
 
 
 def test_min_tier_asks_for_no_suggestion(world):
@@ -900,7 +899,7 @@ def test_preferences_do_not_settle_a_conflict(world):
     assert result.status is AMBIGUOUS
 
 
-def test_crosswalk_takes_exact_answers_and_reviews_suggestions(world, tmp_path):
+def test_a_suggestion_is_reviewed_and_an_exact_answer_is_not(world, tmp_path):
     owner = world.stored[1]
     certain = ask(world.base, "one", exact(Match(id=owner)))
     suggested = ask(world.base, UNKNOWN, inexact(near(1, id=owner)))
@@ -913,10 +912,6 @@ def test_crosswalk_takes_exact_answers_and_reviews_suggestions(world, tmp_path):
         review = path.read_text()
         assert UNKNOWN in review
         assert "one," not in review
-        with pytest.warns(UserWarning):
-            crosswalk = rows.to_crosswalk(min_tier=min_tier)
-        assert crosswalk._get("one") == owner
-        assert UNKNOWN not in crosswalk
 
 
 # Failure, time, cache and explanation

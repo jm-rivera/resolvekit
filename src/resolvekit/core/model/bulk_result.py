@@ -3,17 +3,15 @@
 from __future__ import annotations
 
 import re
-import warnings
 import weakref
-from collections.abc import Sequence
+from collections import defaultdict
+from collections.abc import Hashable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple, overload
 
-from resolvekit.core.errors_base import ResolvekitWarning, ResolverClosedError
+from resolvekit.core.errors_base import ResolverClosedError
 from resolvekit.core.model._repr import escape, next_container_id, scoped_table
-from resolvekit.core.model.crosswalk import IGNORE as _IGNORE_SENTINEL
-from resolvekit.core.model.crosswalk import Crosswalk
 from resolvekit.core.model.min_tier import (
     MinTier,
     reaches_tier,
@@ -28,12 +26,17 @@ from resolvekit.core.model.result import (
     ResolutionResult,
     ResolutionStatus,
 )
+from resolvekit.core.model.review_cells import (
+    DATE,
+    is_question_column,
+    question_cells,
+    read_cells,
+)
 from resolvekit.core.util.decision_csv import (
     CsvTable,
     read_csv_table,
     write_csv_table,
 )
-from resolvekit.core.util.row_notes import counted, listed
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -43,15 +46,10 @@ if TYPE_CHECKING:
     from resolvekit.core.model.entity import EntityRecord
 
 
-class _TextOutcome(NamedTuple):
-    status: ResolutionStatus
-    entity_id: str | None
-    ignored: bool
-    pack_id: str | None
-    candidates: tuple[tuple[str | None, str], ...]
+# A text, and the cells that say what the call gave beside it.
+type _Question = tuple[str, frozenset[tuple[str, str]]]
 
-
-_CANDIDATE_COLUMN = re.compile(r"cand_\d+_(id|name|score)")
+_CANDIDATE_COLUMN = re.compile(r"cand_\d+_(id|name|score|conf)")
 
 
 def _read_review(path: Path) -> CsvTable:
@@ -61,46 +59,61 @@ def _read_review(path: Path) -> CsvTable:
     return read_csv_table(path, kind="review", required=("value", "chosen"))
 
 
+def _key(row: Mapping[str, str]) -> Hashable:
+    """Return what makes the question of a row distinct, as ``Corrections`` reads it.
+
+    Raises:
+        ValueError: If a cell of the context cannot be read.
+    """
+    cells = {
+        name: cell.strip()
+        for name, cell in row.items()
+        if is_question_column(name) and cell.strip()
+    }
+    return row["value"], frozenset(read_cells(cells).items())
+
+
 def _with_filled_rows(earlier: CsvTable, new: CsvTable) -> CsvTable:
     """Put the rows that a person filled in before the new ones."""
+    asked = [name for name in earlier.columns if is_question_column(name)]
+    asked = sorted({*asked, *filter(is_question_column, new.columns)})
+    written = [name for name in new.columns if name not in ("value", *asked)]
     added = [
         name
         for name in earlier.columns
-        if name not in new.columns and not _CANDIDATE_COLUMN.fullmatch(name)
+        if name not in ("value", *asked, *written)
+        and not _CANDIDATE_COLUMN.fullmatch(name)
     ]
-    fresh = {row["value"]: row for row in new.rows}
+    fresh = {_key(row): row for row in new.rows}
     kept: list[dict[str, str]] = []
+    done = set()
     for row in earlier.rows:
         filled = {
             name: row[name]
             for name in ("chosen", "note", *added)
             if row.get(name, "").strip()
         }
-        # to_review() writes these notes itself.
-        written = (
-            ReasonCode.CAPABILITY_REJECTED.value,
-            fresh.get(row["value"], {}).get("note"),
-        )
-        if "note" in filled and filled["note"] in written:
-            del filled["note"]
         if filled:
-            kept.append({**fresh.get(row["value"], row), **filled})
-    columns = [*new.columns, *added]
-    done = {row["value"] for row in kept}
+            done.add(key := _key(row))
+            found = {
+                name: cell
+                for name, cell in fresh.get(key, {}).items()
+                if name in written
+            }
+            kept.append({**row, **found, **filled})
+    columns = ["value", *asked, *written, *added]
     return CsvTable(
         columns,
         [{name: row.get(name, "") for name in columns} for row in kept]
-        + [row for row in new.rows if row["value"] not in done],
+        + [row for key, row in fresh.items() if key not in done],
         earlier.delimiter,
     )
 
 
 def _is_certain(row: ResolutionResult, weakest: MatchTier | None) -> bool:
-    """Whether a row needs no review: it was already decided or reaches the tier."""
+    """Whether the match of a row reaches the tier that needs no review."""
     if not row.is_resolved or row.entity_id is None:
         return False
-    if row._explanation_source == "crosswalk":
-        return True
     match = winning_match(row)
     if match.match_tier is MatchTier.SUGGESTED:
         return False
@@ -188,7 +201,7 @@ class BulkResult:
                 gives ``None`` and counts the row in a warning, ``"null"`` gives
                 ``None``, and ``"raise"`` raises ``OutputMissingError``.
             fill_value: Text for every row whose value would be ``None``. Empty
-                inputs and ``rk.IGNORE`` rows stay ``None``.
+                inputs and texts that ``Corrections`` ignores stay ``None``.
 
         Returns:
             A column of values in the shape of the input.
@@ -378,49 +391,32 @@ class BulkResult:
     # Review round-trip
     # ------------------------------------------------------------------
 
-    def _text_outcomes(
-        self, *, values: set[str] | None = None
-    ) -> tuple[dict[str, _TextOutcome], set[str]]:
-        """Find values whose rows gave answers that one choice per text cannot hold.
+    def _questions(self) -> Iterator[tuple[_Question, ResolutionResult]]:
+        """Return each row that has an answer, with what it asked.
 
-        An ERROR row gives no answer, so it is left out.
+        A date is part of the question only if another date gave another answer. The
+        blocklist uses only the text.
         """
-        outcomes: dict[str, _TextOutcome] = {}
-        conflicts: set[str] = set()
+        outcomes: defaultdict[_Question, set[Hashable]] = defaultdict(set)
+        asked = []
         for row in self.source:
-            value = row.query_text
-            if (
-                value is None
-                or (values is not None and value not in values)
-                or row.status is ResolutionStatus.ERROR
-            ):
+            text = row.query_text
+            if not (text and text.strip()) or row.status is ResolutionStatus.ERROR:
                 continue
-            outcome = _TextOutcome(
-                row.status,
-                row.entity_id,
-                row._explanation_source == "crosswalk_ignore",
-                row.pack_id,
-                tuple((c.pack_id, c.entity_id) for c in row.candidates)
-                if row.candidates and not row.is_resolved
-                else (),
+            cells = (
+                {}
+                if ReasonCode.SENTINEL_BLOCKED in row.reasons
+                else question_cells(row._resolve_context, row._resolve_from_system)
             )
-            if outcomes.setdefault(value, outcome) != outcome:
-                conflicts.add(value)
-        return outcomes, conflicts
-
-    def _rows_to_review(self, weakest: MatchTier | None) -> dict[str, ResolutionResult]:
-        """Return the first row of each value that needs a person's decision."""
-        rows: dict[str, ResolutionResult] = {}
-        for row in self.source:
-            if (
-                row.query_text is None
-                or row.status is ResolutionStatus.ERROR
-                or row._explanation_source == "crosswalk_ignore"
-                or _is_certain(row, weakest)
-            ):
-                continue
-            rows.setdefault(row.query_text, row)
-        return rows
+            dated = text, frozenset(cells.items())
+            cells.pop(DATE, None)
+            undated = text, frozenset(cells.items())
+            outcomes[undated].add(
+                (row.status, *(c.entity_id for c in _review_candidates(row)))
+            )
+            asked.append((row, dated, undated))
+        for row, dated, undated in asked:
+            yield (undated if len(outcomes[undated]) == 1 else dated), row
 
     def to_review(
         self,
@@ -429,230 +425,93 @@ class BulkResult:
         top_n: int = 3,
         min_tier: MinTier | None = "exact",
     ) -> None:
-        """Write the values that need a decision to a CSV for human review.
+        """Write the values that need a decision to a CSV for a person to fill in.
 
-        Each unique ``query_text`` gets one row when it is AMBIGUOUS, NO_MATCH,
-        or resolved by a match weaker than *min_tier*. These are the values that
-        ``to_crosswalk`` leaves out for the same *min_tier*. ERROR rows, rows
-        decided by a crosswalk and rows with ``query_text=None`` are omitted.
+        Each distinct text gets one row when it is ambiguous, has no match, or was
+        resolved by a match weaker than *min_tier*. With a context, each distinct
+        text and context gets one. Rows with an error, without text, or answered by
+        :class:`~resolvekit.capabilities.Corrections` are left out.
+
+        The person writes an entity ID in ``chosen``, or ``IGNORE`` for a text that
+        names no entity. ``Corrections.from_csv()`` reads the file.
 
         If *path* is a review file already, rows with a choice, a note or text in a
-        column that a person added stay. When one of these values still needs a
-        decision, only its status and candidates are updated. Rows that nobody
-        filled in are replaced.
+        column that a person added stay. When one of them still needs a decision,
+        only its status and candidates are updated. Rows that nobody filled in are
+        replaced. The file has the header even when no value needs a decision.
 
-        The file always includes the header, even when no value needs a decision.
+        The columns are:
 
-        Columns: ``value``, ``status``, ``match_tier``, then for k in 1..top_n:
-        ``cand_k_id``, ``cand_k_name``, ``cand_k_score``, then
-        ``chosen`` (empty), ``note`` (empty, or ``capability_rejected`` for a value that
-        a capability rejected, with its reasons). For a resolved row the first
-        candidate is the current match and ``match_tier`` is its tier. Copy
-        ``cand_1_id`` to ``chosen`` to accept it. ``match_tier`` is empty for
-        other rows.
+        - ``value``: the text.
+        - ``context.country``, ``context.as_of`` and so on, and ``from_system``: what
+          the call gave beside the text. Only those in use are there. A date is left
+          out if it made no difference.
+        - ``status`` and ``match_tier``: the result. ``match_tier`` is empty if there
+          is no match.
+        - ``match_reason``: ``capability_rejected`` with the reasons, if a capability
+          rejected the text, or ``filtered_by_constraint``, if the filters of the call
+          left no match.
+        - ``cand_1_id``, ``cand_1_name``, ``cand_1_score`` and so on: the candidates.
+          For a resolved row the first is the current match, so copy ``cand_1_id``
+          to ``chosen`` to accept it.
+        - ``chosen`` and ``note``: empty, for the person.
 
-        Parameters
-        ----------
-        path:
-            Review file to create or update, as UTF-8 with a byte order mark.
-        top_n:
-            Number of candidate columns to include.  Defaults to 3.
-        min_tier:
-            Weakest kind of match that needs no review, as in ``resolve``.
-            ``"exact"`` (default) accepts codes and names. ``"acronym"`` adds
-            acronym matches and ``"fts"`` adds full-text matches. Spelling
-            corrections always need review. ``None`` accepts every resolved row
-            except a capability's suggestion, which always needs review.
+        Args:
+            path: Review file to create or update, as UTF-8 with a byte order mark.
+            top_n: Number of candidates to write.
+            min_tier: Weakest kind of match that needs no review, as in ``resolve``.
+                ``"exact"`` (default) accepts codes and names. ``"acronym"`` adds
+                acronym matches and ``"fts"`` adds full-text matches. Spelling
+                corrections always need review. ``None`` accepts every resolved row
+                except a capability's suggestion, which always needs review.
 
-        Warns
-        -----
-        ResolvekitWarning
-            When rows with the same value have different outcomes. The file has one
-            decision for each value, so it leaves these values out. Review their
-            rows separately.
-
-        Raises
-        ------
-        ValueError
-            When *min_tier* is not a known tier, or *path* holds a file without
-            the columns ``value`` and ``chosen``, or that cannot be read. The file
-            is then left as it is.
+        Raises:
+            ValueError: If *min_tier* is not a known tier, or *path* holds a file
+                without the columns ``value`` and ``chosen``, or that cannot be read.
+                The file is then left as it is.
         """
         path = Path(path)
         earlier = _read_review(path)
+        weakest = weakest_accepted(min_tier)
 
-        fieldnames = ["value", "status", "match_tier"]
-        for k in range(1, top_n + 1):
-            fieldnames += [f"cand_{k}_id", f"cand_{k}_name", f"cand_{k}_score"]
-        fieldnames += ["chosen", "note"]
-
-        pending = self._rows_to_review(weakest_accepted(min_tier))
-        _, conflicts = self._text_outcomes(values=set(pending))
-        rows: list[dict[str, str]] = []
-        for value, r in pending.items():
-            if value in conflicts:
+        rows: dict[_Question, dict[str, str]] = {}
+        for question, result in self._questions():
+            if question in rows or result._is_overruled or _is_certain(result, weakest):
                 continue
-            tier = winning_match(r).match_tier if r.is_resolved else None
+            tier = winning_match(result).match_tier if result.is_resolved else None
+            text, cells = question
             row = {
-                "value": value,
-                "status": r.status.value,
+                "value": text,
+                **dict(cells),
+                "status": result.status.value,
                 "match_tier": tier.value if tier is not None else "",
+                "match_reason": _review_reason(result),
             }
-            candidates = _review_candidates(r)
-            for k in range(1, top_n + 1):
-                idx = k - 1
-                if idx < len(candidates):
-                    cand = candidates[idx]
-                    row[f"cand_{k}_id"] = cand.entity_id
-                    row[f"cand_{k}_name"] = cand.canonical_name or ""
-                    score = cand.score
-                    row[f"cand_{k}_score"] = f"{score:.4f}" if score is not None else ""
-                else:
-                    row[f"cand_{k}_id"] = ""
-                    row[f"cand_{k}_name"] = ""
-                    row[f"cand_{k}_score"] = ""
-            row["chosen"] = ""
-            row["note"] = _rejection_note(r)
-            rows.append(row)
+            for k, candidate in enumerate(_review_candidates(result)[:top_n], start=1):
+                score = candidate.score
+                row[f"cand_{k}_id"] = candidate.entity_id
+                row[f"cand_{k}_name"] = candidate.canonical_name or ""
+                row[f"cand_{k}_score"] = f"{score:.4f}" if score is not None else ""
+            rows[question] = row
 
-        write_csv_table(
-            path, _with_filled_rows(earlier, CsvTable(fieldnames, rows, ","))
-        )
-        if left_out := [value for value in pending if value in conflicts]:
-            warnings.warn(
-                f"to_review() left out {counted(len(left_out), 'value')} whose rows "
-                f"have different outcomes: {listed(left_out, repr)}. Review these "
-                "rows separately.",
-                ResolvekitWarning,
-                stacklevel=2,
-            )
+        columns = ["value", *sorted({name for _, cells in rows for name, _ in cells})]
+        columns += ["status", "match_tier", "match_reason"]
+        for k in range(1, top_n + 1):
+            columns += [f"cand_{k}_id", f"cand_{k}_name", f"cand_{k}_score"]
+        columns += ["chosen", "note"]
+        table = CsvTable(columns, list(rows.values()), ",")
+        write_csv_table(path, _with_filled_rows(earlier, table))
 
-    def to_crosswalk(
-        self,
-        review: str | Path | None = None,
-        *,
-        strict: bool = True,
-        min_tier: MinTier | None = "exact",
-    ) -> Crosswalk:
-        """Merge certain matches with a filled review file into a Crosswalk.
-
-        A resolved row is certain when its match reaches *min_tier* or when a
-        crosswalk decided it. Certain rows are stored when every row of the
-        value gave the same outcome, whatever its domain or context. ERROR rows
-        do not count. Values that a crosswalk ignored stay ignored.
-
-        If *review* is given, each row with a non-empty ``chosen`` column
-        overrides (or adds to) these entries: ``chosen == "IGNORE"`` maps the
-        value to the IGNORE sentinel; any other non-empty value is treated as an
-        entity-id.  The review file's ``value`` and ``chosen`` columns are the
-        only ones read.
-
-        Parameters
-        ----------
-        review:
-            Optional path to a CSV produced by ``to_review`` and filled in
-            by a human.  Missing ``value`` or ``chosen`` columns raise
-            ``ValueError``.
-        strict:
-            Forwarded to :meth:`Crosswalk.from_dict`.  When ``True`` (default),
-            ``bulk(crosswalk=...)`` raises ``CrosswalkError`` for unknown ids at
-            apply time.
-        min_tier:
-            Weakest kind of match to store without review, as in ``resolve``.
-            ``"exact"`` (default) accepts codes and names. ``"acronym"`` adds
-            acronym matches and ``"fts"`` adds full-text matches. Spelling
-            corrections are never stored without review. ``None`` stores every
-            resolved row except a capability's suggestion. Pass the same
-            value to ``to_review``.
-
-        Returns
-        -------
-        Crosswalk
-            Ready for use as ``crosswalk=`` in the next ``bulk()`` call.
-
-        Warns
-        -----
-        ResolvekitWarning
-            When some values have no entry, with the number of distinct values.
-
-        Raises
-        ------
-        ValueError
-            When *min_tier* is not a known tier, or *review* lacks required
-            columns (``value``, ``chosen``), contains conflicting choices for one
-            value, or supplies a decision for a value with conflicting outcomes,
-            targets, or candidate IDs. Also when a choice is ``IGNORE`` and a
-            candidate of that value has this ID.
-        """
-        pending = self._rows_to_review(weakest_accepted(min_tier))
-        outcomes, conflicts = self._text_outcomes()
-        # Values: str (entity-id) or _Ignore sentinel; typed as Any to keep
-        # Crosswalk.from_dict happy (it accepts str | _Ignore | None).
-        auto: dict[str, Any] = {
-            value: _IGNORE_SENTINEL if outcome.ignored else outcome.entity_id
-            for value, outcome in outcomes.items()
-            if (outcome.ignored or outcome.entity_id is not None)
-            and value not in conflicts
-            and value not in pending
-        }
-
-        # Overlay manual decisions from the review file.
-        manual: dict[str, Any] = {}
-        if review is not None:
-            table = read_csv_table(
-                Path(review), kind="review", required=("value", "chosen")
-            )
-            for row in table.rows:
-                chosen = row["chosen"]
-                if not chosen.strip():
-                    continue  # still pending
-                value = row["value"]
-                listed = (
-                    {c.entity_id for c in _review_candidates(pending[value])}
-                    if value in pending
-                    else set()
+    if not TYPE_CHECKING:
+        # Hidden from type checkers, which would accept every name because of it.
+        def __getattr__(self, name: str) -> object:
+            if name == "to_crosswalk":
+                raise AttributeError(
+                    "BulkResult.to_crosswalk() is removed; use to_review(), and "
+                    "Corrections.from_csv() on the file that it wrote"
                 )
-                if chosen not in listed:
-                    chosen = chosen.strip()
-                if value in conflicts:
-                    raise ValueError(
-                        f"Cannot apply review decision for {value!r}: rows with "
-                        "this value have conflicting resolution outcomes. "
-                        "Review the rows separately."
-                    )
-                if chosen == "IGNORE" and chosen in listed:
-                    raise ValueError(
-                        f"The choice 'IGNORE' for {value!r} is unclear, because a "
-                        "candidate has that ID. Remove it from the file and add "
-                        "the decision with Crosswalk.from_dict()."
-                    )
-                decision = _IGNORE_SENTINEL if chosen == "IGNORE" else chosen
-                if manual.setdefault(value, decision) != decision:
-                    raise ValueError(f"Conflicting review decisions for {value!r}")
-
-        # Manual overrides auto on key collision (human decided).
-        merged: dict[str, Any] = {**auto, **manual}
-        undecided = {
-            row.query_text for row in self.source if row.query_text is not None
-        } - merged.keys()
-        if undecided:
-            message = (
-                f"to_crosswalk() left out {len(undecided)} distinct value(s) with "
-                "no certain match and no review decision."
-            )
-            writable = len(undecided & (pending.keys() - conflicts))
-            if writable:
-                message += (
-                    f" Write {writable} to a file with to_review(), fill in "
-                    "'chosen' and pass the file as review=."
-                )
-            if blocked := len(undecided) - writable:
-                message += (
-                    f" to_review() cannot write {blocked}, because the rows failed "
-                    "or have conflicting outcomes."
-                )
-            warnings.warn(message, ResolvekitWarning, stacklevel=2)
-        return Crosswalk.from_dict(merged, strict=strict)
+            # Raises the usual error, or the one that a property raised.
+            return object.__getattribute__(self, name)
 
     # ------------------------------------------------------------------
     # Collection protocol
@@ -791,8 +650,10 @@ class BulkResult:
         return f"{summary_html}\n{table_block}\n{hint_html}"
 
 
-def _rejection_note(result: ResolutionResult) -> str:
-    """Return the review note of a rejected value, or an empty string."""
+def _review_reason(result: ResolutionResult) -> str:
+    """Say what excluded a match, or return an empty string."""
+    if ReasonCode.FILTERED_BY_CONSTRAINT in result.reasons:
+        return ReasonCode.FILTERED_BY_CONSTRAINT.value
     if ReasonCode.CAPABILITY_REJECTED not in result.reasons:
         return ""
     answers = result._capability_answers

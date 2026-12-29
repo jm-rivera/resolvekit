@@ -66,7 +66,7 @@ _EXAMPLES: dict[str, Callable[[type], ResolverError]] = {
     "UnknownGroupSourceError": lambda cls: cls("UNN", available=["UN"]),
     "AmbiguousLinkError": lambda cls: cls({"iso3": "USA"}, ("a/1", "a/2"), "iso3"),
     "AmbiguousResolutionError": lambda cls: cls(_CANDIDATES),
-    "CrosswalkError": lambda cls: cls(["country/XXX"]),
+    "CorrectionsError": lambda cls: cls(["country/XXX"], lines=["row 2"]),
     "DataModuleNotFoundError": lambda cls: cls("geo.cities", ["geo.countries"]),
     "DataPackNormalizerVersionError": lambda cls: cls(
         expected="2", found="1", module_id="geo.countries"

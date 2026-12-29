@@ -132,7 +132,7 @@ class Pause:
 
 sys.meta_path.insert(0, Pause())
 uses = [
-    lambda: rk.Crosswalk,
+    lambda: rk.BulkResult,
     lambda: rk.ParseResult,
     lambda: rk.ResolutionContext,
     lambda: rk.AmbiguousResolutionError,

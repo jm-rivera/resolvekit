@@ -8,7 +8,7 @@ import pytest
 
 import resolvekit as rk
 import resolvekit.pandas
-from resolvekit import Crosswalk, ResolutionTimeoutError, Resolver
+from resolvekit import ResolutionTimeoutError, Resolver
 from resolvekit.core.api import resolver as resolver_module
 from resolvekit.core.model import ReasonCode, ResolutionStatus
 
@@ -207,19 +207,6 @@ def test_bulk_rows_share_one_budget(resolver, clock, monkeypatch, context):
     ]
     with pytest.raises(ResolutionTimeoutError):
         bulk()
-
-
-@pytest.mark.parametrize("context", [None, {"country": "Kenya"}])
-def test_bulk_keeps_reviewed_values_when_the_budget_is_spent(resolver, context):
-    rows = resolver.bulk(
-        values=["Reviewed", "France"],
-        context=context,
-        crosswalk=Crosswalk.from_dict({"Reviewed": "country/PER"}),
-        on_error="null",
-        timeout=1e-12,
-    ).source
-    assert rows[0].entity_id == "country/PER"
-    assert rows[1].reasons == (ReasonCode.TIMEOUT,)
 
 
 def test_a_call_budget_replaces_the_default_timeout():

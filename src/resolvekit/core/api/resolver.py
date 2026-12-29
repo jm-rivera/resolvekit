@@ -27,11 +27,9 @@ if TYPE_CHECKING:
     from resolvekit.core.byod.prepare import AugmentPrep
     from resolvekit.core.byod.result import AugmentResult
     from resolvekit.core.catalogue import Snapshot
-    from resolvekit.core.catalogue.inputs import ArtifactUse
     from resolvekit.core.explain.protocol import Explainer
     from resolvekit.core.model.bulk_result import BulkResult
     from resolvekit.core.model.capability_answers import RowAnswers
-    from resolvekit.core.model.crosswalk import Crosswalk
     from resolvekit.core.model.result import SuggestionResult
     from resolvekit.core.parse.result import ParseResult
     from resolvekit.core.registry import ParsePolicy
@@ -46,7 +44,6 @@ from resolvekit.capabilities import (
 )
 from resolvekit.capabilities._compiler import (
     BoundCapability,
-    CompiledCapabilities,
     freeze_capabilities,
 )
 from resolvekit.capabilities._saved import (
@@ -116,6 +113,7 @@ from resolvekit.core.api.resolver_spec import (
 )
 from resolvekit.core.api.search.suggest import SuggestFlow
 from resolvekit.core.arguments import REMOVED_BULK_ARGUMENTS, refuse_arguments
+from resolvekit.core.catalogue.opened import OpenedCatalogue
 from resolvekit.core.catalogue.options import (
     REMOVED_OPTIONS,
     MatchingOptions,
@@ -167,7 +165,7 @@ from resolvekit.core.model.entity_attributes import (
     validate_pivot_target,
 )
 from resolvekit.core.renamed import reject_renamed_types
-from resolvekit.core.store.sqlite import SQLiteEntityStore, SQLiteTuning
+from resolvekit.core.store.sqlite import SQLiteTuning
 from resolvekit.core.util.lookup_input import _LookupText, coerce_lookup_input
 from resolvekit.core.util.normalization import (
     NormalizationError,
@@ -388,15 +386,13 @@ class Resolver:
         self._leases = ExitStack()
         # What the open() methods of custom capabilities returned.
         self._open_capabilities: OpenCapabilities | None = None
-        self._readers: tuple[SQLiteEntityStore, ...] = ()
         self._pack_profiles = pack_profiles or {}
         self._max_query_length = max_query_length
         self._loaded_modules = loaded_modules or {}
         self._loaded_overlays: list[LoadedDataPack] = loaded_overlays or []
-        self._compiled: CompiledCapabilities | None = None
+        # The loader replaces it. An injected runner has none of this.
+        self._opened = OpenedCatalogue()
         self._profile: ResolverProfile | None = None
-        self._pack_types: dict[str, type] = {}
-        self._artifact_uses: tuple[ArtifactUse, ...] = ()
         from resolvekit.core.datapack import retained_composition_cache
 
         self._retained_composition_cache = retained_composition_cache()
@@ -463,10 +459,47 @@ class Resolver:
         if warm:
             self._start_background_warmup()
 
+    def _bind_catalogue(
+        self,
+        opened: OpenedCatalogue,
+        *,
+        runner: MultiPackRunner,
+        options: OpenOptions,
+    ) -> None:
+        """Take over what the loader opened. The loader calls this once.
+
+        The caller gets the resolver only afterwards, so an error here stops the
+        opening.
+        """
+        compiled = opened.compiled
+        assert compiled is not None
+        self._opened = opened
+        methods: dict[str, tuple[str, ...]] = {}
+        with ExitStack() as undo:
+            if compiled.custom:
+                capabilities = self._use_capabilities(compiled.custom, runner)
+                undo.callback(capabilities.close)
+                for method in capabilities.methods():
+                    methods[method.name] = (*methods.get(method.name, ()), method.kind)
+            self._profile = compiled.profile_for(
+                opened.packs,
+                settings=self._profile_settings(),
+                decision_policies=runner._decision_policies(),
+                methods=methods,
+            )
+            self._context_checks.warn_unknown(
+                {kind for _, kind in self._preferred_types}, "PreferTypes"
+            )
+            # A subclass can change the other settings in its constructor.
+            self._options = replace(
+                self._options, trace=options.trace, capabilities=options.capabilities
+            )
+            undo.pop_all()
+
     def _use_capabilities(
         self, declared: tuple[BoundCapability, ...], runner: MultiPackRunner
     ) -> "OpenCapabilities":
-        """Ask the *declared* capabilities in resolve(). The loader calls this once."""
+        """Open the *declared* capabilities and ask them in resolve()."""
         from resolvekit.core.api.loading.capabilities import OpenCapabilities
         from resolvekit.core.api.query.capabilities import CapabilityStep
 
@@ -595,7 +628,7 @@ class Resolver:
                 return
             self._closed = True
             active = self._active_calls
-        for reader in self._readers:
+        for reader in self._opened.readers:
             reader.stop_waiting()
         # Warm-up and query callbacks can depend on one another. The last
         # operation owns cleanup, so close never waits for application code.
@@ -635,9 +668,9 @@ class Resolver:
 
     def _retain_directory(self, directory: SharedDirectory) -> None:
         # Store iterators can outlive close(). The last pool to drain owns cleanup.
-        for reader in self._readers:
+        for reader in self._opened.readers:
             reader.on_drained(directory.acquire())
-        if not self._readers:
+        if not self._opened.readers:
             # An injected runner exposes no pools, so close() frees the files.
             self._leases.callback(directory.acquire())
         self._directories.append(directory)
@@ -877,16 +910,16 @@ class Resolver:
     @cached_property
     def _preferred_types(self) -> frozenset[tuple[str, str]]:
         """The types that ``PreferTypes`` selects, each with its domain."""
-        if self._compiled is None:
+        if self._opened.compiled is None:
             return frozenset()
-        return self._compiled.preferred_types
+        return self._opened.compiled.preferred_types
 
     @cached_property
     def _full_entity_types(self) -> frozenset[str] | None:
         """The entity types in the loaded data. None for an injected runner."""
         from resolvekit.core.api.modules import modules as _list_modules
 
-        if not self._readers:
+        if not self._opened.readers:
             return None
         loaded_ids = {pack.module_id for pack in self._selection.packs}
         by_id = {
@@ -896,7 +929,9 @@ class Resolver:
         }
         if loaded_ids <= by_id.keys():
             return frozenset(kind for key in loaded_ids for kind in by_id[key])
-        return frozenset().union(*(reader.entity_types() for reader in self._readers))
+        return frozenset().union(
+            *(reader.entity_types() for reader in self._opened.readers)
+        )
 
     def code_systems(self) -> frozenset[str]:
         """Return all code system names known to loaded packs."""
@@ -1263,12 +1298,12 @@ class Resolver:
     @property
     def capabilities(self) -> tuple[Capability, ...]:
         """Frozen declarations, suitable for extending a selection on a variant."""
-        if self._compiled is None:
+        if self._opened.compiled is None:
             raise ValueError("An injected runner has no declared capabilities")
         return self._options.capabilities or (DefaultMatching(),)
 
     def _profile_settings(self) -> ResolverSettings:
-        """Describe the open options. The loader calls this once, on opening."""
+        """Describe the open options."""
         options = self._options
         normalizer = self._normalizer
         blocklist = options.sentinel_blocklist
@@ -1326,7 +1361,7 @@ class Resolver:
         Close the returned resolver explicitly or use it as a context manager.
         """
         with Operation(self), self._reserve_files():
-            if not self._selection.bases or self._compiled is None:
+            if not self._selection.bases or self._opened.compiled is None:
                 raise ValueError("A variant requires a resolver loaded from data")
             options = replace(
                 self._open_options(),
@@ -2327,6 +2362,7 @@ class Resolver:
                 domain=normalized_domain,
                 context=context,
                 timeout=timeout,
+                from_system=from_system,
                 source=source,
             )
         if (id_only and result.is_resolved) or (
@@ -2342,6 +2378,7 @@ class Resolver:
             domain=normalized_domain,
             context=context,
             timeout=timeout,
+            from_system=from_system,
             source=source,
         )
 
@@ -2845,7 +2882,6 @@ class Resolver:
         on_no_value: OnNoValue = "warn",
         on_error: OnError = "raise",
         fill_value: str | None = None,
-        crosswalk: "Crosswalk | None" = None,
         min_tier: MinTier | None = None,
         prefer_types: TypePreference = UNSET,
         timeout: float | None = None,
@@ -2889,12 +2925,8 @@ class Resolver:
             on_error: Policy for a row whose lookup failed. The default is
                 ``"raise"``. ``"keep"`` gives the input value.
             fill_value: Text for every row whose value would be ``None``, whatever
-                the cause. Empty inputs and ``rk.IGNORE`` rows stay ``None``. A
+                the cause. Empty inputs, and texts that ``Corrections`` ignores, stay ``None``. A
                 filled row is still counted in the warning. Needs ``to``.
-            crosswalk: Optional :class:`~resolvekit.Crosswalk` that short-circuits
-                resolution for matched values.  Values in the crosswalk bypass
-                code-detection, ``on_ambiguous`` and ``from_system``.
-                ``rk.IGNORE`` entries give ``None``, whatever the policies are.
             min_tier: Weakest kind of match to accept. ``"exact"`` accepts codes
                 and names, ``"acronym"`` adds acronym matches and ``"fts"`` adds
                 full-text matches. Fuzzy matches and spelling corrections never
@@ -2906,11 +2938,10 @@ class Resolver:
                 as a code or name has one of these types or a subtype.
                 Omit to use the resolver's ``PreferTypes`` capability. ``None``
                 leaves ties unbroken.
-                Neither rule applies to values in the crosswalk.
             timeout: Soft time budget in seconds, shared by all rows. Rows not
                 reached in time are errors with the reason ``timeout`` and follow
                 ``on_error``, so the default raises ``ResolutionTimeoutError``. Rows
-                finished in time, repeats of them and crosswalk entries are kept.
+                finished in time, and repeats of them, are kept.
                 Capabilities of your own are asked about all rows first, so if the
                 budget ends during those calls no row is matched. ``None`` gives each row the
                 resolver's ``default_timeout``, if it has one.
@@ -2940,7 +2971,6 @@ class Resolver:
                 on_no_value=on_no_value,
                 on_error=on_error,
                 fill_value=fill_value,
-                crosswalk=crosswalk,
                 ask_capabilities=partial(
                     self._ask_capabilities,
                     from_system=from_system,
@@ -3803,7 +3833,7 @@ class Resolver:
             cache = (
                 cache
                 and type(self) is Resolver
-                and self._compiled is not None
+                and self._opened.compiled is not None
                 and type(self._runner) is MultiPackRunner
                 and getattr_static(self, "store_for_domain")
                 is Resolver.store_for_domain

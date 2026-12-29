@@ -102,6 +102,7 @@ class BoundCapability:
         return {
             one.name: getattr(self.capability, one.name)
             for one in fields(self.capability)
+            if one.init
         }
 
 

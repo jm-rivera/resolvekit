@@ -12,7 +12,6 @@ import pytest
 
 from resolvekit import (
     AmbiguousResolutionError,
-    Crosswalk,
     ResolutionError,
     ResolutionStatus,
     Resolver,
@@ -165,16 +164,11 @@ def test_keep_preserves_invalid_value_separately_from_missing_policy(
 def test_invalid_system_raises_even_with_no_rows_to_resolve(
     countries: Resolver,
 ) -> None:
-    for values, crosswalk in (
-        ([], None),
-        ([None], None),
-        (["France"], Crosswalk.from_dict({"France": "country/FRA"})),
-    ):
+    for values in ([], [None]):
         with pytest.raises(UnknownCodeSystemError):
             countries.bulk(
                 values=values,
                 from_system="unknown-system",
-                crosswalk=crosswalk,
                 on_error="null",
             )
 

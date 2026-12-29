@@ -241,7 +241,7 @@ def _policy_identity(resolver: Resolver) -> dict[str, Any]:
 
 def _store_identity(resolver: Resolver) -> list[str]:
     """Verify actual store bytes, including any composed SQLite generation."""
-    readers = resolver._readers
+    readers = resolver._opened.readers
     if not readers:
         raise FingerprintError("Cannot verify the stores used by this resolver")
     digests = []
@@ -291,7 +291,7 @@ def fingerprint(resolver: Resolver) -> str:
     if resolver._closed:
         raise ResolverClosedError("Cannot identify a closed resolver")
     selection = resolver._selection
-    compiled = resolver._compiled
+    compiled = resolver._opened.compiled
     if not selection.bases or compiled is None:
         raise FingerprintError(
             "Cannot identify a resolver opened from an injected runner"
@@ -304,7 +304,7 @@ def fingerprint(resolver: Resolver) -> str:
             if pack.metadata.byod_missing_declared_id:
                 raise FingerprintError("The catalogue has missing or null declared IDs")
         artifacts = []
-        for use in resolver._artifact_uses:
+        for use in resolver._opened.artifact_uses:
             file = use.file
             file.assert_attested()
             artifacts.append((use.pack.module_id, use.role, use.parameter, file.digest))
@@ -325,10 +325,10 @@ def fingerprint(resolver: Resolver) -> str:
             },
             "policies": _policy_identity(resolver),
             "stores": _store_identity(resolver),
-            "packs": verify_pack_types(resolver._pack_types),
-            "implementation": implementation_identity(resolver._pack_types).model_dump(
-                mode="json"
-            ),
+            "packs": verify_pack_types(resolver._opened.pack_types),
+            "implementation": implementation_identity(
+                resolver._opened.pack_types
+            ).model_dump(mode="json"),
         }
         return "sha256:" + hashlib.sha256(canonical_json(value)).hexdigest()
     except (OSError, ValueError, TypeError) as exc:
