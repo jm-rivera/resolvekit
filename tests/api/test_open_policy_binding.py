@@ -14,56 +14,16 @@ from resolvekit.calibration.scoring_model import (
     load_scoring_model,
     save_scoring_model,
 )
-from resolvekit.capabilities import ConfidenceThreshold, DefaultMatching
-from resolvekit.core.registry import _pack_factories
+from resolvekit.capabilities import ExactMatching
 from resolvekit.packs.geo import GeoPack
 from resolvekit.packs.geo.extractor import GeoFeatureExtractor
 from resolvekit.packs.org import OrgPack
 
 
-def test_reopening_opaque_catalogue_preserves_its_threshold(monkeypatch):
-    class OwnedGeo(GeoPack):
-        pass
-
-    monkeypatch.setitem(_pack_factories, "geo", OwnedGeo)
-    with rk.Resolver.from_modules(
-        module_ids=["geo.countries"],
-        capabilities=[ConfidenceThreshold(0.82)],
-        warm=False,
-    ) as resolver:
-        assert resolver.profile.domains["geo"].confidence_threshold == 0.82
-        with resolver.variant(capabilities=resolver.capabilities) as peer:
-            assert peer.profile.domains["geo"].confidence_threshold == 0.82
-            assert (
-                peer.resolve("France").to_json() == resolver.resolve("France").to_json()
-            )
-        with resolver.variant(capabilities=[DefaultMatching()]) as default:
-            assert default.profile.domains["geo"].confidence_threshold != 0.82
-
-
-def test_threshold_updates_the_bound_opaque_policy(monkeypatch):
-    from resolvekit.packs.geo.decision import GeoDecisionPolicy
-
-    class FreshPolicyGeo(GeoPack):
-        @property
-        def decision_policy(self):
-            return GeoDecisionPolicy()
-
-    monkeypatch.setitem(_pack_factories, "geo", FreshPolicyGeo)
-    with rk.Resolver.from_modules(
-        module_ids=["geo.countries"],
-        capabilities=[ConfidenceThreshold(1.0)],
-        warm=False,
-    ) as resolver:
-        actual = resolver._runner._runners["geo"]._decision_policy
-        assert actual.confidence_threshold == 1.0
-        assert resolver.profile.domains["geo"].confidence_threshold == 1.0
-
-
-def test_threshold_options_roundtrip_through_a_retained_bundle(tmp_path):
+def test_options_roundtrip_through_a_retained_bundle(tmp_path):
     spec = rk.ResolverSpec(
         module_ids=["geo.countries"],
-        capabilities=[DefaultMatching(), ConfidenceThreshold(0.0)],
+        capabilities=[ExactMatching()],
         warm=False,
     )
     spec = rk.ResolverSpec.model_validate_json(spec.model_dump_json())
@@ -71,7 +31,7 @@ def test_threshold_options_roundtrip_through_a_retained_bundle(tmp_path):
         rk.Resolver.from_spec(spec) as from_spec,
         rk.Resolver.from_modules(
             module_ids=["geo.countries"],
-            capabilities=[ConfidenceThreshold(0.0)],
+            capabilities=[ExactMatching()],
             warm=False,
         ) as from_factory,
         from_factory.snapshot() as snapshot,
@@ -86,7 +46,7 @@ def test_threshold_options_roundtrip_through_a_retained_bundle(tmp_path):
             for resolver in (from_spec, from_factory, retained, imported, variant):
                 assert resolver.resolve("France").entity_id == "country/FRA"
                 assert resolver.fingerprint() == snapshot.id
-                assert resolver.profile.domains["geo"].confidence_threshold == 0.0
+                assert resolver.capabilities == (ExactMatching(),)
 
 
 @pytest.fixture
@@ -199,8 +159,8 @@ def test_stratified_calibrator_uses_validated_domain_for_each_stratum(geo_pack):
     }
     target = _write_artifact(geo_pack, "calibrator", payload)
     with rk.Resolver.from_datapacks(datapack_paths=[target], warm=False) as resolver:
-        assert resolver.resolve("France").confidence == pytest.approx(0.91)
-        assert resolver.resolve("Germany").confidence == pytest.approx(0.81)
+        assert resolver.resolve("France").score == pytest.approx(0.91)
+        assert resolver.resolve("Germany").score == pytest.approx(0.81)
 
     payload["long_calibrator"] = _isotonic(domain="org")
     _write_artifact(geo_pack, "calibrator", payload)
@@ -238,18 +198,18 @@ def test_org_model_saved_with_the_geo_schema_still_loads(tmp_path):
     OrgPack(model_path=str(path))
 
 
-def test_reopening_keeps_default_threshold_over_a_factory_override():
+def test_reopening_keeps_default_matching_over_a_factory_override():
     class StricterDefault(rk.Resolver):
         @classmethod
         def from_datapacks(cls, **kwargs):
-            kwargs.setdefault("capabilities", [ConfidenceThreshold(0.95)])
+            kwargs.setdefault("capabilities", [ExactMatching()])
             return super().from_datapacks(**kwargs)
 
     with StricterDefault.from_modules(
         module_ids=["geo.countries"], warm=False
     ) as resolver:
-        expected = resolver.profile.domains["geo"].confidence_threshold
-        assert expected != 0.95
+        expected = resolver.capabilities
+        assert expected != (ExactMatching(),)
         with (
             resolver.augment(
                 [{"iso3": "FRA", "nick": "Hexagone"}],
@@ -261,7 +221,7 @@ def test_reopening_keeps_default_threshold_over_a_factory_override():
             snapshot.open() as retained,
         ):
             for opened in (child, retained):
-                assert opened.profile.domains["geo"].confidence_threshold == expected
+                assert opened.capabilities == expected
 
 
 def test_pack_subclass_validates_artifacts_against_its_own_id(tmp_path):

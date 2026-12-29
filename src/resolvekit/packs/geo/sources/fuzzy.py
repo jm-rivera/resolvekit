@@ -38,7 +38,7 @@ class GeoFuzzySource(FuzzySource):
 
     @override
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
-        # A noise token like "#N/A" must not gain confidence from a rerank.
+        # A noise token like "#N/A" must not score higher after a rerank.
         if short_input_blocked(ctx.query.raw_text, ctx.text_norm, ctx.context):
             return []
         return super().generate(ctx)

@@ -114,8 +114,10 @@
       "domain": "custom",
       "capabilities": [
         {
-          "type": "confidence_threshold",
-          "value": 0.8
+          "type": "fuzzy_matching"
+        },
+        {
+          "type": "exact_matching"
         }
       ]
     },

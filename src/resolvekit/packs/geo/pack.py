@@ -274,11 +274,7 @@ class GeoPack:
 
         t = self._scorer.decision_thresholds
         self._decision_policy: DecisionPolicy = GeoDecisionPolicy(
-            confidence_threshold=(
-                plan.threshold
-                if plan is not None and plan.threshold is not None
-                else t.confidence_threshold
-            ),
+            score_threshold=t.score_threshold,
             min_gap=t.min_gap,
             exact_code_min_score=t.exact_code_min_score,
         )

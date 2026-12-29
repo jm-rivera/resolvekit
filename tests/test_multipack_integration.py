@@ -309,7 +309,7 @@ class TestCustomPackFactory:
             def decision_policy(self):
                 # PipelineRunner requires decision_policy.
                 return ThresholdDecisionPolicy(
-                    confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
+                    score_threshold=0.8, min_gap=0.1, gap_inclusive=True
                 )
 
             @property

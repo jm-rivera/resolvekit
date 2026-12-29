@@ -102,7 +102,7 @@ rk.bulk(
 ```
 
 !!! info "Why"
-    Context doesn't lower confidence thresholds or force a match. It prunes candidates that fail a hard constraint before scoring. If two candidates both pass, resolution stays `AMBIGUOUS`.
+    Context doesn't lower score thresholds or force a match. It prunes candidates that fail a hard constraint before scoring. If two candidates both pass, resolution stays `AMBIGUOUS`.
 
 ## Limit aid agencies to one donor
 
@@ -186,7 +186,7 @@ With several attributes, a record must pass all of them. Values are compared exa
 
 ## Point-in-time filtering with `as_of`
 
-Pass a date to restrict candidates to entities valid on that date. This is a hard filter — an entity outside its `[valid_from, valid_until)` window is dropped before scoring, regardless of confidence:
+Pass a date to restrict candidates to entities valid on that date. This is a hard filter — an entity outside its `[valid_from, valid_until)` window is dropped before scoring, regardless of score:
 
 ```python
 from datetime import date
@@ -206,8 +206,8 @@ When resolution stays `AMBIGUOUS`, the repr tells you which inputs to try next a
 r = rk.resolve("Congo")
 print(repr(r))
 # AMBIGUOUS — candidates:
-#   Congo [DRC], CD (conf=0.94)
-#   Congo [Republic], CG (conf=0.93)
+#   Congo [DRC], CD (score=0.94)
+#   Congo [Republic], CG (score=0.93)
 #   try:
 #     resolvekit.resolve(text='Congo [DRC]')
 #   resolvekit.resolve(text='Congo [Republic]')

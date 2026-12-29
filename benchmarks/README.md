@@ -120,7 +120,7 @@ Each tool is scored only on rows whose `entity_type` falls within its declared `
 
 | name | offline | supports | notes |
 |---|---|---|---|
-| `resolvekit` | yes | country, country_region, admin1–5, city, continent, continental_union, world_region, org | `from_modules(...)` with every module on disk, downloaded ones included; emits confidence scores. |
+| `resolvekit` | yes | country, country_region, admin1–5, city, continent, continental_union, world_region, org | `from_modules(...)` with every module on disk, downloaded ones included; emits scores. |
 | `resolvekit_typed` | yes | (same as resolvekit) | Passes `entity_type` + language hints from the dataset row. A `city` hint admits places at any admin level. Improves accuracy and substantially lowers wrong-match rate. |
 | `pycountry` | yes | country | Exact-only ISO lookups. |
 | `country_converter` | yes | country | Alias table + regex; a staple of the data-science stack. |
@@ -197,7 +197,7 @@ Per (tool, dataset) the runner records:
 - **Cold-start (ms)** — fresh subprocess: import, construct, warmup, one resolve. Measured once per tool (not per dataset) via `measure_profile`.
 - **Memory (RSS MB)** — subprocess peak RSS (`resource.getrusage(RUSAGE_SELF).ru_maxrss`) captured in an isolated process per tool, so each tool's footprint is independent of measurement order.
 - **Install size (MB)** — sum of files reported by `importlib.metadata.distribution(...).files`.
-- **Calibration** — ECE, Brier score, and reliability-bin data; resolvekit only (the only adapter emitting confidence scores).
+- **Calibration** — ECE, Brier score, and reliability-bin data; resolvekit only (the only adapter emitting scores).
 
 See `benchmarks/core/metrics.py` for the exact definitions.
 
@@ -253,7 +253,7 @@ resolvekit's footprint scales with use case. Numbers below come from a run on ma
 - **Online tools are cached, not live.** DC `/resolve` and ROR `/affiliation` results reflect the moment the cache was primed. Live refresh is supported (`refresh_online_cache=True`) but rate limits make it a manual operation, not a CI step. Cached latency numbers encode the runner's network distance to the endpoints and aren't portable between hosts.
 - **Multilingual coverage is es/fr/de only.** `geo_countries_multilingual` covers those three languages; RU/ZH/AR is future scope. The `eval_geo` set is predominantly English — per-language breakdowns for de/fr/es there reflect very small sample counts and aren't yet statistically meaningful.
 - **Install footprint is approximate.** The runner sums `importlib.metadata.distribution().files`. Tools that download data outside the wheel (resolvekit's ~807 MB geo pack, some GeoNames variants) understate disk usage in that figure. resolvekit reports `wheel_size_mb` (~9 MB) and `data_size_mb` (~807 MB) separately.
-- **Calibrated confidence is a resolvekit-only signal.** No other adapter emits confidence scores today, so the calibration table only lists resolvekit.
+- **Calibrated score is a resolvekit-only signal.** No other adapter emits scores today, so the calibration table only lists resolvekit.
 - **Ranking quality isn't measured.** Top-1 accuracy only; nDCG and MRR aren't comparable across tools with different corpora.
 - **Parse precision is data-tier dependent.** CI installs the bundled data only, which is what `Resolver.auto()` loads. There, `python -m benchmarks.parse` gives precision **1.0**, recall **0.9306** and F1 **0.9640** on 50 rows (67 true positives, no false positives, 5 false negatives). `parse_eval_gate.json` requires precision of at least 0.95 (`min_precision`), recall of at least 0.88 (`min_recall`) and at least 50 scored rows (`min_rows`). With the deep geo tiers loaded by name, a resolver matches common English words (`"deal"`, `"energy"`, `"long"`) against obscure admin/city names, dropping parse precision to ~0.86. Closing that gap is the deferred Phase-3 coherence work; until then, callers using deep tiers with `parse()` should expect lower precision than the bundled-only gate reports.
 - **Misspelt names are scored apart.** The rows of `eval_parse` in the categories `misspelling` and `spelling_near_miss` test `parse(correct_spelling=True)` and fill the `spelling` block of `parse_latest.json`. The other scores there leave them out. The gate fails when a near-miss word links to a country or when recall on misspelt names drops below its floor.

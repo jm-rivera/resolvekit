@@ -25,7 +25,7 @@ class GeoExactNameSource(CandidateSource):
     """Exact name lookup for geo entities.
 
     Searches canonical names and high-quality aliases.
-    Returns high confidence (1.0) for exact canonical matches.
+    Returns the highest score (1.0) for exact canonical matches.
     """
 
     tier = MatchTier.EXACT_NAME

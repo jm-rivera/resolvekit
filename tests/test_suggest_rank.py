@@ -158,7 +158,7 @@ def _make_runner(db_path: Path, pack_id: str = "geo"):
         store=store,
         pack_id=pack_id,
         decision_policy=ThresholdDecisionPolicy(
-            confidence_threshold=0.7, min_gap=0.1, gap_inclusive=True
+            score_threshold=0.7, min_gap=0.1, gap_inclusive=True
         ),
     )
 
@@ -774,7 +774,7 @@ class TestPipelineRunnerSuggestPrefix:
         runner = PipelineRunner(
             store=None,
             decision_policy=ThresholdDecisionPolicy(
-                confidence_threshold=0.7, min_gap=0.1, gap_inclusive=True
+                score_threshold=0.7, min_gap=0.1, gap_inclusive=True
             ),
         )
         results = runner.suggest_prefix(query_norm="france", top_k=5)

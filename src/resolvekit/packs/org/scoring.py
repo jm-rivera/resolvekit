@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import override
 
-from resolvekit.core.engine.interfaces import ConfidenceBand
+from resolvekit.core.engine.interfaces import ScoreBand
 from resolvekit.core.model import FeatureVector
 from resolvekit.packs.org.features import OrgFeaturesV1
 from resolvekit.shared.scoring_base import PackScorer
@@ -60,12 +60,12 @@ class OrgScorer(PackScorer):
 
     @property
     @override
-    def confidence_band(self) -> ConfidenceBand | None:
+    def score_band(self) -> ScoreBand | None:
         # Org suppresses the band only for calibrator (model path not suppressed here).
         if self._calibrator is not None:
             return None  # Calibrated scores are probabilities; skip band normalization
-        return ConfidenceBand(
-            high_confidence_floor=0.85,
-            medium_confidence_floor=0.65,
-            low_confidence_floor=0.40,
+        return ScoreBand(
+            high_floor=0.85,
+            medium_floor=0.65,
+            low_floor=0.40,
         )

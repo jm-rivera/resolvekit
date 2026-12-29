@@ -10,9 +10,10 @@ from pathlib import Path
 
 from resolvekit import Resolver, ResolverSpec, SentinelBlocklist
 from resolvekit.capabilities import (
-    ConfidenceThreshold,
     DefaultMatching,
+    ExactMatching,
     ForDomain,
+    FuzzyMatching,
     PreferTypes,
 )
 from resolvekit.evals import Dataset
@@ -77,7 +78,7 @@ def main() -> None:
         ],
         capabilities=[
             DefaultMatching(),
-            ForDomain("custom", [ConfidenceThreshold(0.8)]),
+            ForDomain("custom", [FuzzyMatching(), ExactMatching()]),
             PreferTypes(["fund", "company"]),
         ],
         sentinel_blocklist=SentinelBlocklist(extra={"mystery"}),

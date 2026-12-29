@@ -31,7 +31,7 @@ Existing code does not meet all of these. New code should.
 
 - Return no match when the evidence is weak, and include the closest candidates in the result.
 - Score inexact matches below exact ones, and label spelling corrections.
-- Describe `confidence` as a score. It has not been validated as a probability.
+- Do not describe `score` as a probability. It has not been validated as one.
 - Test every matching change on names that should match and names that should not.
 
 ### Implementation

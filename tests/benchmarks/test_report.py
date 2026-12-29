@@ -33,7 +33,7 @@ def _make_reliability_bins(
                     lower=i / 10.0,
                     upper=(i + 1) / 10.0,
                     count=20,
-                    mean_confidence=0.95,
+                    mean_score=0.95,
                     observed_accuracy=0.9,
                 )
             )
@@ -43,7 +43,7 @@ def _make_reliability_bins(
                     lower=i / 10.0,
                     upper=(i + 1) / 10.0,
                     count=0,
-                    mean_confidence=0.0,
+                    mean_score=0.0,
                     observed_accuracy=0.0,
                 )
             )
@@ -55,7 +55,7 @@ def _make_calibration(
 ) -> CalibrationResult:
     bins = _make_reliability_bins(populated_index=9 if ece is not None else None)
     return CalibrationResult(
-        n_with_confidence=20,
+        n_with_score=20,
         ece=ece,
         brier=brier,
         reliability_bins=bins,

@@ -34,7 +34,7 @@ _BAD_INPUTS = [
     ("TBD", "to-be-determined"),
     ("--", "punctuation-only sentinel"),
     # Lowercase ISO codes are also common English/data stopwords and must not
-    # silently resolve at high confidence without an explicit geo hint.
+    # silently resolve at high score without an explicit geo hint.
     ("us", "common English word and ISO2 for USA"),
     ("in", "common English preposition and ISO2 for India"),
     ("is", "common English verb and ISO2 for Iceland"),
@@ -84,7 +84,7 @@ def test_bad_inputs_return_no_match(resolver, query, reason):
     assert result.status.value == "no_match", (
         f"{query!r} ({reason}) silently resolved to "
         f"{result.candidates[0].entity_id if result.candidates else None} "
-        f"with confidence {result.confidence}"
+        f"with score {result.score}"
     )
 
 

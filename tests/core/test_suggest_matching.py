@@ -186,9 +186,7 @@ def test_damaged_overlay_index_keeps_suggestions(tmp_path):
         runner = PipelineRunner(
             store=MergingCompositeStore([base, overlay], BaseNormalizer()),
             pack_id="custom",
-            decision_policy=ThresholdDecisionPolicy(
-                confidence_threshold=0.7, min_gap=0.1
-            ),
+            decision_policy=ThresholdDecisionPolicy(score_threshold=0.7, min_gap=0.1),
         )
         token = retrieval_failures.set(())
         try:
@@ -210,9 +208,7 @@ def test_damaged_index_is_reported_once(tmp_path):
         runner = PipelineRunner(
             store=store,
             pack_id="custom",
-            decision_policy=ThresholdDecisionPolicy(
-                confidence_threshold=0.7, min_gap=0.1
-            ),
+            decision_policy=ThresholdDecisionPolicy(score_threshold=0.7, min_gap=0.1),
         )
         token = retrieval_failures.set(())
         try:

@@ -333,9 +333,7 @@ def test_review_allows_unrelated_decisions_when_resolved_values_conflict(
     assert crosswalk._get("Frnace") == "country/FRA"
 
 
-@pytest.mark.parametrize(
-    "difference", [{"entity_id": "country/ITA"}, {"confidence": 0.51}]
-)
+@pytest.mark.parametrize("difference", [{"entity_id": "country/ITA"}, {"score": 0.51}])
 def test_explain_rejects_a_contradictory_replay(resolver, monkeypatch, difference):
     result = resolver.resolve("France")
     resolver.diagnostics.cache.clear()
