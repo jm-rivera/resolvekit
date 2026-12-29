@@ -2130,7 +2130,7 @@ class Resolver:
 
         Args:
             entity_or_id: An EntityRecord, an entity ID string (e.g.
-                ``"country/FRA"`` or ``"AfricanDevelopmentBank"``), or an exact
+                ``"country/FRA"`` or ``"EuropeanUnion"``), or an exact
                 canonical name/alias string (e.g. ``"France"``).
             relation: When given, only follow edges of this type (e.g.
                 ``"contained_in"``).  ``None`` follows all edge types.

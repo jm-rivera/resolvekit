@@ -50,7 +50,7 @@ resolvekit ships two kinds of data modules.
 **Bundled** modules are included in the wheel. They work offline immediately after install:
 
 - `geo.countries`, `geo.regions`, `geo.continents`, `geo.continental_unions`
-- `org.companies`, `org.governments`, `org.lenders`, `org.political_parties`, `org.providers`, `org.data_sources`, `org.channels`
+- `org.companies`, `org.governments`, `org.institutions`, `org.political_parties`, `org.data_sources`, `org.channels`
 
 **Remote** modules are downloaded on first use from the GitHub Release tag `data-v2026.12`, verified by checksum:
 
@@ -102,9 +102,8 @@ org.channels bundled True
 org.companies bundled True
 org.data_sources bundled True
 org.governments bundled True
-org.lenders bundled True
+org.institutions bundled True
 org.political_parties bundled True
-org.providers bundled True
 ```
 
 Remote modules show `is_available=False` on a fresh install. Bundled modules are ready immediately.

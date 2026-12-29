@@ -149,7 +149,7 @@ A scalar case requires `input` and `expected`. Use a canonical ID string or an
 object such as `{"kind": "no_match"}` for `expected`. Parse and suggestion rows
 set `operation` to `"parse"` or `"suggest"` and supply a list of expected spans
 or qualified identities. A scalar row can set `min_tier` and `prefer_types`,
-for example `"prefer_types": ["org.development_finance_provider"]`.
+for example `"prefer_types": ["org.institution"]`.
 A row can also set the other keyword arguments of `Case`, `ParseCase` or
 `SuggestCase`. An unknown field or operation raises `ValueError`.
 

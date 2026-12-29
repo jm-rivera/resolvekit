@@ -76,7 +76,7 @@ with httpx.Client(base_url="https://register.internal", timeout=5) as client:
         ],
     ) as resolver:
         print(resolver.resolve_id("KE-77-X"))  # country/KEN
-        print(resolver.resolve_id("WB-1"))  # dc/s/WorldBank
+        print(resolver.resolve_id("WB-1"))  # undata-geo/G00700300
 ```
 
 You open and close the client. Set its timeout too, because ResolveKit cannot interrupt a function that is running. A `timeout=` on `resolve()` or `parse()` includes the time spent in the function, but takes effect only after the function returns. `parse()` keeps the links made from replies that arrived in time, and lists the undecided mentions in `dropped_spans` with the reason `lookup_failed`. `bulk(timeout=)` counts that time too. The resolver's `default_timeout`, which `bulk()` applies to each row, does not.
