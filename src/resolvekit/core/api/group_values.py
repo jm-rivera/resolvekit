@@ -147,7 +147,7 @@ class TextMatcher:
     """Matches texts as ``bulk()`` does, and remembers what it found.
 
     A column is often compared with several groups, one call after the other. What a
-    text means does not depend on the group. A resolver keeps one capability.
+    text means does not depend on the group. A resolver keeps one ``TextMatcher``.
     """
 
     def __init__(self, resolver: Resolver) -> None:
