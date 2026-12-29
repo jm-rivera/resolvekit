@@ -81,7 +81,7 @@ Four results differ from those of the removed methods. The lists of the DAC, the
 
 **Removed.** The helpers of `OrgDataPackBuilder`, such as `add_org()` and `add_acronym()`. Use `add_entity()`, `add_name()`, `add_code()` and `add_relation()`. `set_base_modules()` on `GeoDataPackBuilder`, `OrgDataPackBuilder` and `GenericDataPackBuilder` is also removed. To link rows in a builder, call `configure_byod("verified", normalizer=GeoNormalizer())`, with the normalizer of the domain, and pass `borrowed_store=resolver.store_for_domain("geo")` to `link_and_add()`. So are the functions `type_constraint()` and `temporal_constraint()` in `resolvekit.shared`. Use `TypeConstraint` and `TemporalConstraint`. `resolvekit.core.store.CompositeStore` is removed too.
 
-**Changed behaviour.** A row that `augment()` adds as a new entity, and that has no ID of its own, gets an ID such as `my_data/<hash>-0`. It used to be `my_data/0`, which a second table could take as well. The hash changes with the rows, the options and the base data, so give the rows an ID column when you store the IDs.
+**Changed behaviour.** A row that `augment()` adds as a new entity, and that has no ID of its own, gets an ID such as `my_data/<hash>-0`. It used to be `my_data/0`, which a second table could take as well. The hash changes with the rows, the options and the base data, so name an ID column with `columns={"id": ...}` when you store the IDs.
 
 **Added.** `explain(verbosity="full")` gives the reason `short_input`, in `Scorecard.trace_events` and `as_json()`, when the exact geographic sources skip a text as a missing value or as too short.
 
