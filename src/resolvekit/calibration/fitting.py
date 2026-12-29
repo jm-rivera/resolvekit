@@ -7,13 +7,11 @@ go into Pydantic models, which predict without scikit-learn.
 from __future__ import annotations
 
 import math
-from typing import Literal
 
 from resolvekit.calibration.dataset import LabeledExample
 from resolvekit.calibration.models import (
     IsotonicCalibrator,
     PlattCalibrator,
-    StratifiedCalibrator,
 )
 from resolvekit.calibration.scoring_model import LogisticScoringModel
 from resolvekit.calibration.vectorize import (
@@ -117,68 +115,6 @@ def fit_isotonic(
     ys = [float(y) for y in ir.y_thresholds_]
 
     return IsotonicCalibrator(xs=xs, ys=ys, domain=domain, fit_n_samples=len(scores))
-
-
-def fit_stratified(
-    scores: list[float],
-    labels: list[int],
-    query_lens: list[int],
-    domain: str,
-    *,
-    short_query_threshold: int = 6,
-    sub_method: Literal["platt", "isotonic"] = "platt",
-) -> StratifiedCalibrator:
-    """Fit separate calibrators for short and long queries.
-
-    Splits examples by query length and fits independent sub-calibrators
-    for each group. Falls back to fitting on the full dataset when a
-    group has too few examples or lacks class diversity.
-
-    Args:
-        scores: Raw heuristic scores.
-        labels: Binary labels (1=correct, 0=incorrect).
-        query_lens: Length of each query string.
-        domain: Domain identifier (e.g., "geo").
-        short_query_threshold: Queries with len <= this use short_calibrator.
-        sub_method: "platt" or "isotonic" for sub-calibrators.
-
-    Returns:
-        A StratifiedCalibrator with two fitted sub-calibrators.
-
-    Requires scikit-learn: pip install resolvekit[calibration]
-    """
-    short_scores: list[float] = []
-    short_labels: list[int] = []
-    long_scores: list[float] = []
-    long_labels: list[int] = []
-
-    for s, label, ql in zip(scores, labels, query_lens, strict=False):
-        if ql <= short_query_threshold:
-            short_scores.append(s)
-            short_labels.append(label)
-        else:
-            long_scores.append(s)
-            long_labels.append(label)
-
-    fit_fn = fit_platt if sub_method == "platt" else fit_isotonic
-
-    if len(set(short_labels)) >= 2 and len(short_scores) >= 10:
-        short_cal = fit_fn(short_scores, short_labels, domain=domain)
-    else:
-        short_cal = fit_fn(scores, labels, domain=domain)
-
-    if len(set(long_labels)) >= 2 and len(long_scores) >= 10:
-        long_cal = fit_fn(long_scores, long_labels, domain=domain)
-    else:
-        long_cal = fit_fn(scores, labels, domain=domain)
-
-    return StratifiedCalibrator(
-        short_query_threshold=short_query_threshold,
-        short_calibrator=short_cal,
-        long_calibrator=long_cal,
-        domain=domain,
-        fit_n_samples=len(scores),
-    )
 
 
 def fit_scoring_model(

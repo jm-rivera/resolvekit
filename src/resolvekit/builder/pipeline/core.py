@@ -125,10 +125,6 @@ def build_adapter_registry(plan: BuildPlan) -> dict[str, SourceAdapter]:
     return {domain: ADAPTER_FACTORIES[domain](plan.options) for domain in domains}
 
 
-# Public name for the same function.
-build_inspection_adapter_registry = build_adapter_registry
-
-
 def execute_build(context: BuildContext) -> BuildOutcome:
     """Execute all fixed pipeline stages and return build outcome."""
     stage = "prepare"
