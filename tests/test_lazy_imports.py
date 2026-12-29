@@ -138,7 +138,7 @@ uses = [
     lambda: rk.AmbiguousResolutionError,
     lambda: rk.Snapshot,
     lambda: rk.catalogues,
-    lambda: rk.configure(default_to=["iso3"]),
+    lambda: rk.configure(),
     lambda: rk.resolve_id("France"),
     lambda: rk.modules(),
 ]

@@ -1,12 +1,9 @@
-"""Tests for 3A: NO_MATCH-by-threshold carries calibrated confidence.
-Tests for 3B: confidence_threshold is a public lever on Resolver / classmethods.
-"""
+"""A NO_MATCH caused by the threshold carries the calibrated confidence."""
 
 from __future__ import annotations
 
 import pytest
 
-from resolvekit.core.api import Resolver
 from resolvekit.core.engine import PipelineRunner
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
 from resolvekit.core.engine.interfaces import CandidateSource
@@ -24,7 +21,6 @@ from resolvekit.core.model import (
     RetrievalSummary,
     ScoreSummary,
 )
-from resolvekit.core.util import TextNormalizer
 from tests.conftest import MockEntityStore
 
 # ---------------------------------------------------------------------------
@@ -211,95 +207,15 @@ class TestNoMatchBelowThresholdCarriesConfidence:
         assert result.confidence is None
 
 
-# ---------------------------------------------------------------------------
-# 3B: confidence_threshold as a public lever on Resolver
-# ---------------------------------------------------------------------------
-
-
-class MockScoreSource(CandidateSource):
-    """Source that always returns a candidate with a fixed score."""
-
-    tier = MatchTier.FTS
-
-    def __init__(self, entity_id: str, score: float) -> None:
-        self._entity_id = entity_id
-        self._score = score
-
-    @property
-    def name(self) -> str:
-        return "mock_fts"
-
-    def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
-        return [
-            CandidateEvidence(
-                entity_id=self._entity_id,
-                source_name=self.name,
-                raw_score=self._score,
-                rank=1,
-                match_tier=self.tier,
-            )
-        ]
-
-
-def _make_resolver(
-    source_score: float, *, confidence_threshold: float | None = None
-) -> Resolver:
-    """Build a minimal Resolver with a single source returning *source_score*."""
-    store = MockEntityStore()
+def test_confidence_threshold_property_on_policy():
+    """ThresholdDecisionPolicy.confidence_threshold is readable and settable."""
     policy = ThresholdDecisionPolicy(confidence_threshold=0.70, min_gap=0.1)
-    runner = PipelineRunner(
-        trace_sink=NullTraceSink(),
-        store=store,
-        sources=[MockScoreSource("country/USA", source_score)],
-        decision_policy=policy,
-    )
-    return Resolver(
-        runner=runner,
-        normalizer=TextNormalizer(),
-        confidence_threshold=confidence_threshold,
-        sentinel_blocklist=None,  # not under test here
-    )
+    assert policy.confidence_threshold == pytest.approx(0.70)
 
+    policy.confidence_threshold = 0.55
+    assert policy.confidence_threshold == pytest.approx(0.55)
 
-class TestConfidenceThresholdKwarg:
-    """confidence_threshold kwarg on Resolver changes the accept/reject boundary."""
-
-    def test_default_threshold_rejects_below_070(self):
-        """With default threshold (0.70), score 0.65 → NO_MATCH."""
-        resolver = _make_resolver(0.65)
-        result = resolver.resolve("test")
-        assert result.status == ResolutionStatus.NO_MATCH
-
-    def test_lower_threshold_accepts_near_miss(self):
-        """Setting threshold=0.55 promotes a 0.65-score result to RESOLVED."""
-        resolver = _make_resolver(0.65, confidence_threshold=0.55)
-        result = resolver.resolve("test")
-        assert result.status == ResolutionStatus.RESOLVED
-        assert result.entity_id == "country/USA"
-
-    def test_higher_threshold_rejects_previously_accepted(self):
-        """Setting threshold=0.85 rejects a 0.75-score result that default would accept."""
-        resolver = _make_resolver(0.75, confidence_threshold=0.85)
-        result = resolver.resolve("test")
-        assert result.status == ResolutionStatus.NO_MATCH
-        assert result.confidence == pytest.approx(0.75)
-
-    def test_none_threshold_uses_pack_default(self):
-        """confidence_threshold=None (default) leaves pack threshold unchanged."""
-        # Pack default is 0.70; score 0.80 should resolve.
-        resolver = _make_resolver(0.80, confidence_threshold=None)
-        result = resolver.resolve("test")
-        assert result.status == ResolutionStatus.RESOLVED
-
-    def test_confidence_threshold_property_on_policy(self):
-        """ThresholdDecisionPolicy.confidence_threshold is readable and settable."""
-        policy = ThresholdDecisionPolicy(confidence_threshold=0.70, min_gap=0.1)
-        assert policy.confidence_threshold == pytest.approx(0.70)
-
-        policy.confidence_threshold = 0.55
-        assert policy.confidence_threshold == pytest.approx(0.55)
-
-        # After lowering, a score that was previously below threshold now resolves.
-        candidates = [_cand("country/USA", 0.62)]
-        result = policy.decide(_query(), _ctx(), candidates, _trace())
-        assert result.status == ResolutionStatus.RESOLVED
+    # After lowering, a score that was previously below threshold now resolves.
+    candidates = [_cand("country/USA", 0.62)]
+    result = policy.decide(_query(), _ctx(), candidates, _trace())
+    assert result.status == ResolutionStatus.RESOLVED

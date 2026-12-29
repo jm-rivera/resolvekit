@@ -18,6 +18,10 @@ if TYPE_CHECKING:
     from resolvekit.core.util.sentinel import SentinelBlocklist
 
 
+# Replaces the removed confidence_threshold argument and recipe field.
+THRESHOLD_REPLACEMENT = "capabilities=[DefaultMatching(), ConfidenceThreshold(...)]"
+
+
 def check_timeout(value: object, *, name: str = "timeout") -> float:
     """Return a time budget as a float, or raise if it is not usable."""
     if (
@@ -35,7 +39,6 @@ def check_timeout(value: object, *, name: str = "timeout") -> float:
 
 class MatchingOptions(TypedDict, total=False):
     capabilities: Sequence[Capability]
-    confidence_threshold: float | None
 
 
 class ResolverLoadOptions(MatchingOptions):
@@ -69,10 +72,8 @@ class OpenOptions:
     default_to: str | tuple[str, ...] | None
     on_missing: Literal["raise", "null", "auto"]
     warm: bool
-    # None selects pack defaults. The confidence_threshold= argument is kept
-    # separate from declared capabilities.
+    # None selects pack defaults.
     capabilities: tuple[Capability, ...] | None = None
-    confidence_threshold: float | None = None
 
     def __post_init__(self) -> None:
         if self.default_timeout is not None:
@@ -98,10 +99,12 @@ class OpenOptions:
             on_missing=self.on_missing,
             warm=self.warm,
         )
-        if self.capabilities is not None:
-            options["capabilities"] = self.capabilities
-        elif reopening or self.confidence_threshold is not None:
-            # A reopen passes None too, so a from_datapacks override cannot
-            # substitute its own default.
-            options["confidence_threshold"] = self.confidence_threshold
+        if reopening or self.capabilities is not None:
+            # A reopen always names its selection, so a from_datapacks override
+            # cannot substitute its own default.
+            from resolvekit.capabilities import DefaultMatching
+
+            options["capabilities"] = (
+                (DefaultMatching(),) if self.capabilities is None else self.capabilities
+            )
         return options

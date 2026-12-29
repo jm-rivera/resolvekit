@@ -134,7 +134,7 @@ def prepare_standalone_pack(
             f"{invalid_declared_id}. Resolver.from_records will require a valid "
             "ID in every row when id= is specified in a future release.",
             DeprecationWarning,
-            stacklevel=3,
+            skip_file_prefixes=(_PACKAGE,),
         )
     if aliases:
         alias_columns = [aliases] if isinstance(aliases, str) else aliases
@@ -152,7 +152,7 @@ def prepare_standalone_pack(
                 "schema. Resolver.from_records will require declared alias "
                 "columns in a future release.",
                 DeprecationWarning,
-                stacklevel=3,
+                skip_file_prefixes=(_PACKAGE,),
             )
 
     entity_type_is_literal = None

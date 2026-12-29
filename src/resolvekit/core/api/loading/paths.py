@@ -77,7 +77,6 @@ def _build_resolver_from_paths(
     sqlite_tuning: SQLiteTuning | None = None,
     default_timeout: float | None = None,
     capabilities: Sequence[Capability] | None = None,
-    confidence_threshold: float | None = None,
     sentinel_blocklist: SentinelBlocklist | None = None,
     default_to: str | list[str] | None = None,
     on_missing: Literal["raise", "null", "auto"] = "auto",
@@ -102,7 +101,6 @@ def _build_resolver_from_paths(
         _build_domain_stores,
         _build_final_stores,
     )
-    from resolvekit.core.api.resolver import Resolver
     from resolvekit.core.engine.decision import ThresholdDecisionPolicy
     from resolvekit.core.registry import _ensure_builtin_factories
 
@@ -121,7 +119,6 @@ def _build_resolver_from_paths(
         capabilities=freeze_capabilities(capabilities)
         if capabilities is not None
         else None,
-        confidence_threshold=confidence_threshold,
     )
     _ensure_builtin_factories()
     pack_filter = set(packs or [])
@@ -150,7 +147,6 @@ def _build_resolver_from_paths(
             if options.capabilities is not None
             else (DefaultMatching(),),
             _domain_availability(domains, factories),
-            legacy_threshold=options.confidence_threshold,
         )
         artifacts: list[ArtifactUse] = []
         available_packs, pack_profiles, pack_normalizers_for_merge = (
@@ -158,9 +154,6 @@ def _build_resolver_from_paths(
                 domains,
                 factories=factories,
                 compiled=compiled,
-                # confidence_threshold= is applied separately, with a warning
-                # when no pack accepts it.
-                apply_threshold=confidence_threshold is None,
                 artifacts=artifacts,
             )
         )
@@ -213,26 +206,19 @@ def _build_resolver_from_paths(
             },
         )
 
-        standard_init = cls.__init__ is Resolver.__init__
-        if options.confidence_threshold is not None and standard_init:
-            # Built-ins receive the threshold through DomainPlan. Opaque packs
-            # get a best-effort override of the policy bound to their runner.
-            opaque = frozenset(
-                domain for domain, plan in compiled.plans.items() if plan.opaque_default
-            )
-            applied = runner.apply_confidence_threshold(
-                threshold=options.confidence_threshold, pack_ids=opaque
-            )
-            if not applied and not any(
-                domain not in opaque and isinstance(policy, ThresholdDecisionPolicy)
-                for domain, policy in runner._decision_policies().items()
-            ):
-                logger.warning(
-                    "confidence_threshold=%.4f was passed but no ThresholdDecisionPolicy "
-                    "was found on any runner — the override had no effect. "
-                    "Check that the resolver was built with a compatible runner type.",
-                    options.confidence_threshold,
+        # A pack that does not take the plan gets the threshold on the policy
+        # its runner bound.
+        policies = runner._decision_policies()
+        for domain, plan in compiled.plans.items():
+            if not plan.opaque_default or plan.threshold is None:
+                continue
+            policy = policies[domain]
+            if not isinstance(policy, ThresholdDecisionPolicy):
+                raise ValueError(
+                    f"Domain {domain!r} has no decision policy that accepts a "
+                    "ConfidenceThreshold"
                 )
+            policy.confidence_threshold = plan.threshold
 
         loaded_modules = {
             pack_id: list(domains[pack_id].bases) for pack_id in available_packs
@@ -256,10 +242,6 @@ def _build_resolver_from_paths(
             cache_size=options.cache_size,
             sqlite_tuning=options.sqlite_tuning,
             default_timeout=options.default_timeout,
-            # Preserve the arguments received by customised constructors.
-            confidence_threshold=None
-            if standard_init
-            else options.confidence_threshold,
             sentinel_blocklist=options.sentinel_blocklist,
             default_to=list(target) if isinstance(target, tuple) else target,
             on_missing=options.on_missing,
@@ -273,20 +255,19 @@ def _build_resolver_from_paths(
         if compiled.matchers:
             resolver._use_matchers(compiled.matchers, runner)
         resolver._profile = compiled.profile_for(
-            available_packs, decision_policies=runner._decision_policies()
+            available_packs,
+            settings=resolver._profile_settings(),
+            decision_policies=runner._decision_policies(),
         )
         resolver._warn_unknown_types(
             {kind for _, kind in resolver._preferred_types}, "PreferTypes"
         )
         # Keep constructor customisation of runtime settings while preserving
-        # the matching, tracing and legacy choices bound by this loader.
+        # the matching and tracing choices bound by this loader.
         resolver._options = replace(
             resolver._options,
             trace=options.trace,
             capabilities=options.capabilities,
-            confidence_threshold=options.confidence_threshold
-            if standard_init
-            else resolver._options.confidence_threshold,
         )
         resolver._readers = tuple(
             reader for pack_id in available_packs for reader in domains[pack_id].readers

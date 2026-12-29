@@ -315,15 +315,15 @@ def test_crosswalk_unknown_id_nonstrict_raise():
         _dispatch(resolver, ["X"], to="iso3", crosswalk=cw, not_found="raise")
 
 
-def test_crosswalk_unknown_id_nonstrict_sentinel():
-    """Unknown entity-id under strict=False + not_found literal → that literal."""
+def test_crosswalk_unknown_id_nonstrict_fill_value():
+    """Unknown entity-id under strict=False + fill_value → that string."""
     resolver = _mock_resolver_with_entity(
         results_by_text={},
         entities_by_id={},
     )
 
     cw = Crosswalk.from_dict({"X": "country/ZZZ"}, strict=False)
-    result = _dispatch(resolver, ["X"], to="iso3", crosswalk=cw, not_found="MISS")
+    result = _dispatch(resolver, ["X"], to="iso3", crosswalk=cw, fill_value="MISS")
     assert result == ["MISS"]
 
 

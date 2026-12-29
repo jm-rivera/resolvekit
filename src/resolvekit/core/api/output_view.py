@@ -174,12 +174,14 @@ class OutputView:
         domain: str | list[str] | None = None,
         context: Any = None,
         from_system: str | None = None,
-        not_found: str = "null",
+        not_found: Literal["null", "raise"] = "null",
+        fill_value: str | None = None,
         on_error: str = "raise",
         on_ambiguous: str = "null",
         crosswalk: Crosswalk | None = None,
         min_tier: MinTier | None = None,
         prefer_types: TypePreference = UNSET,
+        timeout: float | None = None,
     ) -> Any:
         """Resolve *values* in bulk applying the bound output spec.
 
@@ -192,13 +194,17 @@ class OutputView:
             domain: Optional domain(s) to route to.
             context: Optional resolution context.
             from_system: Force-disambiguate inputs as a code system.
-            not_found: How to handle unresolved inputs.
+            not_found: ``"null"`` (default) or ``"raise"``.
+            fill_value: String to write in rows without a match. See
+                :meth:`Resolver.bulk`.
             on_error: How to handle pipeline errors.
             on_ambiguous: How to handle ambiguous inputs.
             crosswalk: Reviewed mappings that bypass resolution. See
                 :meth:`Resolver.bulk`.
             min_tier: Weakest kind of match to accept. See :meth:`Resolver.bulk`.
             prefer_types: Entity types that break a tie. See :meth:`Resolver.bulk`.
+            timeout: Time budget in seconds shared by all rows. See
+                :meth:`Resolver.bulk`.
 
         Returns:
             A native series when ``output="series"`` and spec is active;
@@ -213,11 +219,13 @@ class OutputView:
             context=context,
             from_system=from_system,
             not_found=not_found,
+            fill_value=fill_value,
             on_error=on_error,
             on_ambiguous=on_ambiguous,
             crosswalk=crosswalk,
             min_tier=min_tier,
             prefer_types=prefer_types,
+            timeout=timeout,
         )
 
     def snap(
@@ -228,6 +236,7 @@ class OutputView:
         max_distance: float = 0.5,
         domain: str | list[str] | None = None,
         context: Any = None,
+        timeout: float | None = None,
     ) -> str | None:
         """Snap *query* to the closest candidate and return the configured output.
 
@@ -237,6 +246,8 @@ class OutputView:
             max_distance: Confidence floor (0-1). See :meth:`Resolver.snap`.
             domain: Optional domain(s) to route to.
             context: Optional resolution context.
+            timeout: Time budget in seconds for the whole call. See
+                :meth:`Resolver.snap`.
 
         Returns:
             The configured output value for the best-matching candidate, or
@@ -252,4 +263,5 @@ class OutputView:
                 max_distance=max_distance,
                 domain=domain,
                 context=context,
+                timeout=timeout,
             )
