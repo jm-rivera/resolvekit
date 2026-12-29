@@ -179,14 +179,8 @@ class MultiPackRunner:
         for pack_id, pack in packs.items():
             if pack_id not in stores:
                 raise ValueError(f"No store configured for pack '{pack_id}'")
+            # No check at registration requires a pack to have this method.
             ordering_fn = getattr(pack, "candidate_ordering_key", None)
-            hints = pack.routing_hints
-            type_prefixes: frozenset[str] = (
-                frozenset(hints.type_prefixes) if hints is not None else frozenset()
-            )
-            group_entity_types: frozenset[str] = getattr(
-                pack, "group_entity_types", frozenset()
-            )
             self._runners[pack_id] = PipelineRunner(
                 trace_sink=self._trace,
                 store=stores[pack_id],
@@ -199,8 +193,6 @@ class MultiPackRunner:
                 pack_id=pack_id,
                 candidate_ordering_key=ordering_fn if callable(ordering_fn) else None,
                 code_normalizer=self._pack_code_normalizers.get(pack_id),
-                group_entity_types=group_entity_types,
-                type_prefixes=type_prefixes,
                 groups=self.groups,
                 retired=self._view.retired,
                 find_parent=self._view.get_entity,
@@ -1652,6 +1644,7 @@ class MultiPackRunner:
         pack = self._packs.get(pack_id)
         if pack is None:
             return frozenset()
+        # No check at registration requires a pack to have this property.
         return getattr(pack, "group_entity_types", frozenset())
 
     def lookup_pack_id(self) -> str | None:

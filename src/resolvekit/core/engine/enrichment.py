@@ -400,11 +400,8 @@ class ResultEnricher:
         seen: set[str] = set()
         candidates: list[CandidateSummary] = []
         for source in self._sources:
-            suggest = getattr(source, "spelling_suggestions", None)
-            if not callable(suggest):
-                continue
             try:
-                suggestions = suggest(query_text)
+                suggestions = source.spelling_suggestions(query_text)
             except Exception:
                 logger.warning(
                     "Spelling suggestions of source %r failed",
@@ -420,7 +417,7 @@ class ResultEnricher:
                     suggestion.term,
                     store.lookup_name_exact(
                         suggestion.term,
-                        name_kinds=getattr(source, "_name_kinds", None),
+                        name_kinds=source._name_kinds,
                     ),
                     store,
                 )
