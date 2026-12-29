@@ -8,7 +8,7 @@ Covers four contract points:
 (c) Resolver._runner.normalize_code_value routes through the domain's
     normalizer (GeoNormalizer for geo, OrgNormalizer for org).
 (d) resolve("FRA", from_system="iso3") on Resolver.lite() resolves the same
-    entity as entity(iso3="FRA") and entity(iso3="fra").
+    entity as entity("FRA", from_system="iso3"), in either case.
 """
 
 from __future__ import annotations
@@ -145,7 +145,7 @@ class TestNormalizeCodeValueAccessor:
 
 
 class TestResolveParity:
-    """resolve("FRA", from_system="iso3") resolves the same entity as entity(iso3="FRA")."""
+    """resolve("FRA", from_system="iso3") resolves the same entity as entity()."""
 
     @pytest.fixture(scope="class")
     def lite_resolver(self):
@@ -153,13 +153,31 @@ class TestResolveParity:
 
         return Resolver.lite()
 
-    def test_resolve_from_system_matches_entity_lookup(self, lite_resolver) -> None:
-        via_entity = lite_resolver.entity(iso3="FRA")
-        via_resolve = lite_resolver.resolve("FRA", from_system="iso3")
+    @pytest.mark.parametrize(
+        ("code", "system", "entity_id"),
+        [
+            ("FRA", "iso3", "country/FRA"),
+            ("ZZZ", "iso3", None),
+            (4, "iso_numeric", "country/AFG"),
+            (840.0, "iso_numeric", "country/USA"),
+            (None, "iso3", None),
+            ("", "iso3", None),
+        ],
+    )
+    def test_resolve_from_system_matches_entity_lookup(
+        self, lite_resolver, code, system, entity_id
+    ) -> None:
+        entity = lite_resolver.entity(code, from_system=system)
+        result = lite_resolver.resolve(code, from_system=system)
 
-        assert via_entity is not None, "entity(iso3='FRA') must not be None"
-        assert via_resolve.entity_id is not None, "resolve must not be NIL"
-        assert via_entity.entity_id == via_resolve.entity_id
+        assert result.entity_id == entity_id
+        assert (entity and entity.entity_id) == entity_id
+
+    def test_entity_of_nothing_is_none(self, lite_resolver) -> None:
+        for text in (None, "", " "):
+            assert lite_resolver.entity(text) is None
+        with pytest.raises(TypeError):
+            lite_resolver.entity(True, from_system="iso_numeric")
 
     def test_resolve_from_system_lowercase_matches(self, lite_resolver) -> None:
         via_upper = lite_resolver.resolve("FRA", from_system="iso3")
@@ -170,8 +188,8 @@ class TestResolveParity:
         assert via_upper.entity_id == via_lower.entity_id
 
     def test_entity_lookup_case_insensitive(self, lite_resolver) -> None:
-        via_upper = lite_resolver.entity(iso3="FRA")
-        via_lower = lite_resolver.entity(iso3="fra")
+        via_upper = lite_resolver.entity("FRA", from_system="iso3")
+        via_lower = lite_resolver.entity("fra", from_system="iso3")
 
         assert via_upper is not None
         assert via_lower is not None

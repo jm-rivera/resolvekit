@@ -96,6 +96,8 @@ resolver = Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])
 | `resolver.members_of("EU", as_of=day, as_codes="iso3")` | `resolver.group("EU", as_of=day).countries(to="iso3")` |
 | `resolver.is_member("France", "EU")` | `resolver.group("EU").contains("France")` |
 | `resolver.known_groups()` | `[group.name for group in resolver.groups()]` |
+| `entity(iso3="FRA")`, `entity(wikidata="Q142")` | `entity("FRA", from_system="iso3")`, `entity("Q142", from_system="wikidata")` |
+| `entity(alpha_2=...)`, `entity(alpha_3=...)`, `entity(numeric=...)` | `from_system="iso2"`, `"iso3"` or `"iso_numeric"` |
 | The modules `org.providers` and `org.lenders` | `org.institutions` |
 | The types `org.development_finance_provider` and `org.lending_entity` in `context=` or `entity_type=` | `org.institution` |
 | `Resolver.from_modules(domains=...)` | `module_ids=` with only the modules that you want |

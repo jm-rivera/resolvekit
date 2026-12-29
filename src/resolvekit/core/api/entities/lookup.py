@@ -2,7 +2,8 @@
 
 Supports three lookup modes (in precedence order):
 
-1. Code-system kwarg dispatch (``iso2=``, ``alpha_2=``, ``dcid=``, etc.)
+1. Code lookup, as in :meth:`Resolver.resolve` (when the call names a code system
+   with ``from_system=``)
 2. Entity-ID direct lookup (when *text_or_id* contains a ``/``,
    e.g. ``"country/USA"``)
 3. Free-text resolution (full pipeline) with entity fetch
@@ -31,12 +32,8 @@ from resolvekit.core.errors import (
     _ambiguous_error,
     _resolution_error,
 )
-from resolvekit.core.model import (
-    CandidateSummary,
-    EntityRecord,
-    ResolutionContext,
-    ResolutionStatus,
-)
+from resolvekit.core.model import EntityRecord, ResolutionStatus
+from resolvekit.core.util.lookup_input import coerce_lookup_input
 from resolvekit.core.util.normalization import NormalizationError, TextNormalizer
 
 if TYPE_CHECKING:
@@ -44,94 +41,26 @@ if TYPE_CHECKING:
 
     from resolvekit.core.api.resolver import Resolver
     from resolvekit.core.engine.interfaces import ResolverBackend
+    from resolvekit.core.util.lookup_input import _LookupText
 
 
 def _entity_dispatch(
     *,
     resolver: Resolver,
-    text_or_id: str | None,
-    alpha_2: str | None,
-    alpha_3: str | None,
-    numeric: str | None,
-    iso2: str | None,
-    iso3: str | None,
-    dcid: str | None,
+    text_or_id: _LookupText | None,
     domain: str | list[str] | None,
-    code_kwargs: dict[str, str],
+    from_system: str | None,
 ) -> EntityRecord | None:
     """Core implementation shared with ``Resolver.entity()``."""
-    from resolvekit.core.api.query.context import _normalize_domain
-
-    # Reject conflicting alias values for the same canonical system before
-    # collapsing the kwargs into a single code-system map (otherwise the second
-    # write would silently win and a typo'd `entity(alpha_2="US", iso2="GB")`
-    # would resolve to "GB" with no warning).
-    if alpha_2 is not None and iso2 is not None and alpha_2 != iso2:
-        raise ValueError(
-            f"entity() received conflicting iso2 aliases: "
-            f"alpha_2={alpha_2!r} vs iso2={iso2!r}"
-        )
-    if alpha_3 is not None and iso3 is not None and alpha_3 != iso3:
-        raise ValueError(
-            f"entity() received conflicting iso3 aliases: "
-            f"alpha_3={alpha_3!r} vs iso3={iso3!r}"
-        )
-
-    # Build a flat mapping of (canonical_system, value) from all kwarg paths.
-    named_codes: dict[str, str] = {}
-    if alpha_2 is not None:
-        named_codes["iso2"] = alpha_2
-    if alpha_3 is not None:
-        named_codes["iso3"] = alpha_3
-    if numeric is not None:
-        named_codes["iso_numeric"] = numeric
-    if iso2 is not None:
-        named_codes["iso2"] = iso2
-    if iso3 is not None:
-        named_codes["iso3"] = iso3
-    if dcid is not None:
-        named_codes["dcid"] = dcid
-    named_codes.update(code_kwargs)
-
-    if len(named_codes) > 1:
-        raise ValueError(
-            f"entity() accepts one code-system kwarg at a time; "
-            f"got {sorted(named_codes)}"
-        )
-    if named_codes and text_or_id is not None:
-        raise ValueError(
-            f"entity() takes text_or_id or a code-system kwarg, not both; "
-            f"got text_or_id={text_or_id!r} and {next(iter(named_codes))}"
-        )
-
-    pack_filter = _normalize_domain(domain)
-    resolver._query_preparer.validate_domains(pack_filter)
-
-    if named_codes:
-        system, value = next(iter(named_codes.items()))
-        resolver._code_lookup.validate_system(system)
-        matches, _ = resolver._code_lookup._matches(
-            system, value, ResolutionContext(), domains=pack_filter, deadline=None
-        )
-        if not matches:
-            return None
-        if len(matches) > 1:
-            raise code_collision_error(
-                [
-                    CandidateSummary(entity_id=eid, pack_id=pack_id)
-                    for pack_id, eid in matches
-                ]
-            )
-        pack_id, entity_id = matches[0]
-        return resolver._code_lookup.get_entity(pack_id, entity_id)
-
-    if text_or_id is None:
+    pack_filter = resolver._resolve_flow.check_options(domain, from_system)
+    value = coerce_lookup_input(text_or_id)
+    if value is None:
         return None
 
-    # Entity-ID direct lookup: contains "/" like "country/USA"
-    if "/" in text_or_id:
+    # Entity-ID direct lookup: contains "/" like "country/USA". Codes can too.
+    if from_system is None and "/" in value:
         owners, failure = entity_owners(
-            text_or_id, runner=resolver._runner, domains=pack_filter
+            value, runner=resolver._runner, domains=pack_filter
         )
         if not owners and failure is not None:
             raise failure
@@ -139,16 +68,19 @@ def _entity_dispatch(
             raise ambiguous_owners_error(owners)
         return owners[0].record if owners else None
 
-    # Full free-text resolution.  Raise on AMBIGUOUS for parity with the
-    # code-system path — both should signal "we cannot return one entity"
-    # rather than swallow the ambiguity into a silent None.
+    # Ambiguity raises for a code as for free text. None would hide it.
     result = resolver._resolve_flow.resolve_row(
-        text_or_id, normalized_domain=pack_filter, include_entity=True
+        value,
+        normalized_domain=pack_filter,
+        from_system=from_system,
+        include_entity=True,
     )
+    if result._explicit_candidates:
+        raise code_collision_error(result._explicit_candidates)
     if result.is_ambiguous:
         raise _ambiguous_error(result)
     if result.status is ResolutionStatus.ERROR:
-        raise _resolution_error(text_or_id, result)
+        raise _resolution_error(value, result)
     return result.entity
 
 

@@ -90,7 +90,7 @@ def check_answers(resolver: Resolver) -> None:
     entity = resolver.entity("currency/ZLD", domain="currency")
     assert entity is not None
     assert entity.entity_type == "currency"
-    assert resolver.entity(sign="Zd") == entity
+    assert resolver.entity("Zd", from_system="sign") == entity
 
 
 def test_every_verb_works_under_the_given_name(resolver: Resolver) -> None:
