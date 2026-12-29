@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict
 
-from resolvekit.capabilities._declarations import settings_of
+from resolvekit.capabilities._declarations import check_class_names, settings_of
 from resolvekit.core.errors_base import FingerprintError, ResolverClosedError
 from resolvekit.core.registry import ParsePolicy
 from resolvekit.core.util.normalization import TextNormalizer
@@ -276,6 +276,7 @@ def _capability_identity(compiled: CompiledCapabilities) -> list[dict[str, objec
             "Set version in its class"
         )
     try:
+        check_class_names(bound.capability for bound in compiled.custom)
         settings = [settings_of(bound.capability) for bound in compiled.custom]
     except ValueError as error:
         raise FingerprintError(f"Cannot identify the resolver: {error}") from error

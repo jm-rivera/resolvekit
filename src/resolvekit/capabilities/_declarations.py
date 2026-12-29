@@ -2,10 +2,20 @@
 
 from __future__ import annotations
 
+import json
 import math
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import (
+    Callable,
+    Collection,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+    Set,
+)
 from contextlib import AbstractContextManager, nullcontext
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields, is_dataclass
+from inspect import signature
 from numbers import Real
 from pathlib import Path
 from typing import Annotated, Any, ClassVar, Literal, Protocol
@@ -17,6 +27,7 @@ from pydantic import (
     GetCoreSchemaHandler,
     PlainSerializer,
     PydanticUserError,
+    RootModel,
     TypeAdapter,
     ValidatorFunctionWrapHandler,
     WrapValidator,
@@ -474,13 +485,12 @@ class SavedCapability(Capability):
     Attributes:
         name: The name of the class. An object that sets its own name has that one
             in its settings.
-        settings: The fields of the dataclass, as JSON values.
+        settings: The fields that the constructor takes, as JSON values.
     """
 
     type: Literal["custom"] = field(default="custom", init=False, repr=False)
     name: Annotated[str, Field(strict=True, pattern=r"\S")]
     version: Annotated[str, Field(strict=True, pattern=r"\S")] | None = None
-    batch_size: Annotated[int, Field(strict=True, ge=1)] = 256
     # Sorted, so that equal selections have equal files.
     hint_keys: Annotated[
         frozenset[_HintKey], PlainSerializer(sorted, return_type=list[_HintKey])
@@ -503,26 +513,118 @@ def is_custom(value: object) -> bool:
 def settings_of(capability: Capability) -> dict[str, Any]:
     """Return the settings of a custom capability as JSON values.
 
+    These are the fields that the constructor takes. Equal settings give equal values
+    in every process.
+
     Raises:
-        ValueError: If a setting is a live object, or the class is not a dataclass.
+        ValueError: If a setting is a live object or a number that JSON does not have,
+            or the class is not a dataclass.
     """
-    fields = getattr(type(capability), "__dataclass_fields__", {})
-    if loose := sorted(getattr(capability, "__dict__", {}).keys() - fields.keys()):
+    kind = type(capability)
+    held = {one.name: one for one in fields(kind)} if is_dataclass(kind) else {}
+    if loose := sorted(getattr(capability, "__dict__", {}).keys() - held.keys()):
         raise ValueError(
             f"Capability {capability.name!r} cannot be saved: {', '.join(loose)} is not "
             "a field of a frozen dataclass"
         )
-    if not fields:
+    # The object does not keep the value of an InitVar.
+    not_held = getattr(kind, "__dataclass_fields__", {}).keys() - held.keys()
+    if passed := sorted(not_held & signature(kind).parameters.keys()):
+        raise ValueError(
+            f"Capability {capability.name!r} cannot be saved, because "
+            f"{', '.join(passed)} is an InitVar. Make it a field"
+        )
+    if not held:
         return {}
     try:
-        return TypeAdapter(type(capability)).dump_python(
-            capability, mode="json", warnings="error"
+        saved = TypeAdapter(kind).dump_python(
+            capability,
+            mode="json",
+            exclude={name for name, one in held.items() if not one.init},
+            warnings="error",
         )
     except (PydanticUserError, PydanticSerializationError) as error:
         raise ValueError(
             f"Capability {capability.name!r} cannot be saved, because a field holds a "
             "live object. Give it settings, and create the object in open()"
         ) from error
+    return _canonical(capability, saved, capability.name)
+
+
+def _canonical(value: object, saved: Any, path: str) -> Any:
+    """Return *saved*, the JSON form of *value*, in a form that can be read again.
+
+    Sets are sorted, because their order differs between processes. Fields that the
+    constructor of a dataclass does not take are left out.
+
+    Raises:
+        ValueError: If *value* holds an infinite number or NaN, which JSON lacks.
+    """
+    # An author can choose to save such a number as text.
+    if (
+        isinstance(value, float)
+        and not math.isfinite(value)
+        and not isinstance(saved, str)
+    ):
+        raise ValueError(
+            f"Capability setting {path} cannot be saved, because {value!r} is not a "
+            "finite number"
+        )
+    if isinstance(value, RootModel):
+        return _canonical(value.root, saved, path)
+    if isinstance(saved, dict):
+        # JSON keys are text, so the values are paired by their order.
+        held = (
+            value.values()
+            if isinstance(value, Mapping)
+            else [getattr(value, name, None) for name in saved]
+        )
+        left_out = (
+            {one.name for one in fields(value) if not one.init}
+            if is_dataclass(value) and not isinstance(value, type)
+            else ()
+        )
+        return {
+            name: _canonical(one, inner, f"{path}.{name}")
+            for (name, inner), one in _paired(saved.items(), held)
+            if name not in left_out
+        }
+    if isinstance(saved, list):
+        held = value if isinstance(value, Collection) else ()
+        items = [_canonical(one, inner, path) for inner, one in _paired(saved, held)]
+        if isinstance(value, Set):
+            items.sort(key=lambda item: json.dumps(item, sort_keys=True))
+        return items
+    return saved
+
+
+def _paired(
+    saved: Collection[Any], held: Collection[object]
+) -> Iterable[tuple[Any, object]]:
+    """Pair each saved item with what it stands for, or None if that is unknown."""
+    if len(saved) != len(held):  # A serializer of the author changed the items.
+        return ((item, None) for item in saved)
+    return zip(saved, held, strict=True)
+
+
+def check_class_names(capabilities: Iterable[object]) -> None:
+    """Refuse different classes with one name, which a saved file could not tell apart.
+
+    Raises:
+        ValueError: If two custom capabilities have different classes with one name.
+    """
+    by_name: dict[str, type[Capability]] = {}
+    for declared in capabilities:
+        scoped = declared.capabilities if isinstance(declared, ForDomain) else ()
+        for one in scoped or (declared,):
+            if not isinstance(one, Capability) or not is_custom(one):
+                continue
+            kind = type(one)
+            if by_name.setdefault(class_name(kind), kind) is not kind:
+                raise ValueError(
+                    f"Two capabilities have different classes named "
+                    f"{class_name(kind)!r}, so they cannot be saved. Rename one class"
+                )
 
 
 def _saved_form(value: object) -> object:
@@ -532,7 +634,6 @@ def _saved_form(value: object) -> object:
         return SavedCapability(
             name=class_name(type(value)),
             version=value.version,
-            batch_size=value.batch_size,
             hint_keys=frozenset(value.hint_keys),
             overrides_stored=value.overrides_stored,
             settings=settings_of(value),
@@ -604,10 +705,17 @@ BUILT_IN: frozenset[type] = frozenset(
 )
 
 
+def _with_distinct_classes(value: object) -> object:
+    if isinstance(value, Sequence):
+        check_class_names(value)
+    return value
+
+
 # The selection a recipe or bundle stores.
 Selection = Annotated[
     tuple[Annotated[_Unscoped | ForDomain, *_BY_TYPE], ...],
     *_NONEMPTY,
+    BeforeValidator(_with_distinct_classes),
 ]
 
 

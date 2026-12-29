@@ -124,7 +124,7 @@ A recipe without overlays opens through `from_datapacks()`. A subclass that over
 
 Put serializable settings in the spec. Pass a custom `trace` sink, `normalizer` or `sqlite_tuning` to `Resolver.from_spec()` in Python. `sentinel_blocklist` in the spec takes a `SentinelBlocklist` or `None`, and the same argument to `Resolver.from_spec()` replaces it.
 
-`inputs` binds each named table. A recipe stores the name, version and settings of a [capability](api.md#capability) of your own, so pass its class with `capability_types=[...]`. Opening raises `CapabilityBindingError`, also a `ValueError`, if a class is missing, does not accept the saved settings, or has another `version`, `batch_size`, `hint_keys` or `overrides_stored`. `return_report=True` returns a dictionary with an [`AugmentResult`](api.md#augmentresult) for each overlay, and each one holds the opened resolver.
+`inputs` binds each named table. A recipe stores the name, version and settings of a [capability](api.md#capability) of your own, so pass its class with `capability_types=[...]`. Opening raises `CapabilityBindingError`, also a `ValueError`, if a class is missing, does not accept the saved settings, or has another `version`, `hint_keys` or `overrides_stored`. Other classes in `capability_types` are ignored. `return_report=True` returns a dictionary with an [`AugmentResult`](api.md#augmentresult) for each overlay, and each one holds the opened resolver.
 
 See [Rebuild a resolver from a recipe](../how-to/rebuild-a-resolver.md) for versioned JSON, several sources, and ordered overlays.
 

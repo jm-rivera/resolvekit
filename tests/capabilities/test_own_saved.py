@@ -1,7 +1,8 @@
 """Recipes, bundles and fingerprints of resolvers with capabilities of your own."""
 
 import json
-from dataclasses import dataclass, field, replace
+import math
+from dataclasses import InitVar, dataclass, field, replace
 
 import pytest
 
@@ -54,7 +55,6 @@ SAVED = [
         "type": "custom",
         "name": "Register",
         "version": "2",
-        "batch_size": 8,
         "hint_keys": ["country", "year"],
         "overrides_stored": True,
         "settings": {},
@@ -67,7 +67,6 @@ SAVED = [
                 "type": "custom",
                 "name": "Model",
                 "version": "m/1",
-                "batch_size": 256,
                 "hint_keys": [],
                 "overrides_stored": False,
                 "settings": {
@@ -150,6 +149,11 @@ def changed(kind, **attributes):
     return type(kind.__name__, (kind,), attributes)
 
 
+def test_another_batch_size_opens_what_was_saved(reopen):
+    with reopen([changed(Register, batch_size=9), Model]) as resolver:
+        assert resolver.resolve_id("KX-1") == "custom/A17"
+
+
 @dataclass(frozen=True)
 class NarrowModel(Capability):
     name: str
@@ -164,7 +168,6 @@ class NarrowModel(Capability):
         ([Register], "Model"),
         ([Register, Model, changed(Model)], "Model"),
         ([changed(Register, version="3"), Model], "Register.*version"),
-        ([changed(Register, batch_size=9), Model], "Register.*batch_size"),
         ([changed(Register, hint_keys=frozenset()), Model], "Register.*hint_keys"),
         (
             [changed(Register, overrides_stored=False), Model],
@@ -185,23 +188,117 @@ def test_capability_types_must_be_capability_classes(reopen, classes):
         reopen(classes)
 
 
-def test_a_live_object_cannot_be_saved():
-    @dataclass(frozen=True)
-    class Live(Capability):
-        version = "1"
-        client: object
+@dataclass(frozen=True)
+class Pattern:
+    words: frozenset[str]
+    count: int = field(init=False)
 
-        def match(self, question):
-            return None
+    def __post_init__(self):
+        object.__setattr__(self, "count", len(self.words))
 
-    live = Live(object())
+
+@dataclass(frozen=True)
+class Sets(Capability):
+    """Holds sets at every depth, and values that it computes from them."""
+
+    version = "1"
+    words: frozenset[str]
+    groups: frozenset[frozenset[str]]
+    by_key: dict[str, tuple[Pattern, ...]]
+    untyped: object
+    longest: str = field(init=False)
+    client: object = field(init=False, default_factory=object, compare=False)
+
+    def __post_init__(self):
+        object.__setattr__(self, "longest", max(self.words, key=len))
+
+    def match(self, question):
+        return None
+
+
+def test_settings_are_the_same_in_every_process_and_open_again(tmp_path):
+    # The order of a set of texts differs between processes, so check that each is
+    # sorted. One that is not has a chance of 1 in 40,320 to pass.
+    words = [f"word {letter}" for letter in "abcdefgh"]
+    pairs = [[f"{letter}1", f"{letter}2"] for letter in "abcdefgh"]
+    capability = Sets(
+        frozenset(words),
+        frozenset(map(frozenset, pairs)),
+        {"z": (Pattern(frozenset(words)),), "a": ()},
+        [{"known": frozenset(words)}],
+    )
+    spec = ResolverSpec(
+        sources=[RecordSource("companies", id="key", name="name", cache=False)],
+        capabilities=[capability],
+        warm=False,
+    )
+    text = spec.model_dump_json()
+    [saved] = json.loads(text)["capabilities"]
+    assert saved["settings"] == {
+        "words": words,
+        "groups": pairs,
+        "by_key": {"z": [{"words": words}], "a": []},
+        "untyped": [{"known": words}],
+    }
+    plain = replace(capability, untyped=None)
+    with companies(plain) as resolver, resolver.snapshot() as snapshot:
+        path = snapshot.export(tmp_path / "bundle")
+        with Resolver.from_bundle(path, capability_types=[Sets]) as opened:
+            assert opened.capabilities == (plain,)
+            assert opened.fingerprint() == snapshot.id
+
+
+@dataclass(frozen=True)
+class Passed(Capability):
+    version = "1"
+    raw: InitVar[str]
+
+    def match(self, question):
+        return None
+
+
+@dataclass(frozen=True)
+class Live(Capability):
+    version = "1"
+    client: object
+
+    def match(self, question):
+        return None
+
+
+@pytest.mark.parametrize(
+    "live",
+    [
+        Live(object()),
+        Live(math.inf),
+        Live({"a": [math.nan]}),
+        Passed("a"),
+    ],
+    ids=["object", "infinite", "nan", "init_var"],
+)
+def test_what_json_cannot_hold_is_not_saved(live):
+    name = type(live).__name__
     with companies(DefaultMatching(), live) as resolver:
-        # It can be used, but not identified or saved.
+        # It can be used and shown, but not identified or saved.
+        assert resolver.profile.for_domain("custom").custom[0].name == name
         assert resolver.resolve_id("Aster Marine") == "custom/A17"
-        with pytest.raises(FingerprintError, match="Live"):
+        with pytest.raises(FingerprintError, match=name):
             resolver.fingerprint()
-    with pytest.raises(ValueError, match="Live"):
+    with pytest.raises(ValueError, match=name):
         ResolverSpec(sources=[Modules()], capabilities=[live])
+
+
+@pytest.mark.parametrize("scoped", [False, True])
+def test_different_classes_with_one_name_cannot_be_saved(scoped):
+    other = changed(Model)("other")
+    if scoped:
+        other = ForDomain("custom", [other])
+    with companies(MODEL, other) as resolver:
+        assert resolver.resolve_id("zzqx") == "custom/B28"
+        with pytest.raises(FingerprintError, match="Model"):
+            resolver.fingerprint()
+    with pytest.raises(ValueError, match="Model"):
+        ResolverSpec(sources=[Modules()], capabilities=[MODEL, other])
 
 
 def test_fingerprint_covers_what_changes_an_answer():

@@ -287,7 +287,7 @@ A hint that no capability names in `hint_keys` raises `UnknownContextKeyError`. 
 
 If `search()` accepts another entity than an inexact built-in match, the result is ambiguous in this version. That rule may change in a later release. The order of the capabilities in the list does not affect the result. An ambiguity that a capability causes has the reason `capability_conflict`. `result.explain()` lists what each capability answered.
 
-If the filters of the row exclude the entity that `match()` names, the answer does not count, and a stored name can still match. If nothing else matches, the reason is `filtered_by_constraint`. An excluded answer from a class with `overrides_stored` always gives no match with that reason.
+If the filters of the row exclude the entity that `match()` names, the answer does not count, and a stored name can still match. If nothing else matches, the reason is `filtered_by_constraint`. For classes with `overrides_stored`, a stored name cannot match instead. If the filters exclude every entity that these classes name, the result is no match with that reason.
 
 ## When a method fails
 
@@ -341,9 +341,9 @@ with Resolver.from_spec(
     print(resolver.resolve_id("Congo"))  # country/COD
 ```
 
-`Resolver.from_bundle(path, capability_types=[...])` works the same way. Opening raises `CapabilityBindingError` if a class is missing, if it does not accept the saved settings, or if one of its [class attributes](#add-settings), such as `version`, differs from the saved one.
+`Resolver.from_bundle(path, capability_types=[...])` works the same way. Opening raises `CapabilityBindingError` if a class is missing, if it does not accept the saved settings, or if its `version`, `hint_keys` or `overrides_stored` differs from the saved one. You can pass classes that the file does not use.
 
-A field can hold a live object such as a client, but that resolver cannot be saved and has no fingerprint. Fields must hold values that JSON can store for both. Keep an open client or an index in the object that `open()` yields.
+A field can hold a live object such as a client, but that resolver cannot be saved and has no fingerprint. Fields must hold values that JSON can store for both, so an infinite number or NaN is refused too. A field with `init=False` is not saved, because the class computes it again. Two different classes in one selection need different names. Keep an open client or an index in the object that `open()` yields.
 
 ## Test it
 

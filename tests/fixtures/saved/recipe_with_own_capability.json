@@ -24,7 +24,6 @@
           "type": "custom",
           "name": "saved.prefixed",
           "version": "1",
-          "batch_size": 8,
           "hint_keys": [
             "sector",
             "year"

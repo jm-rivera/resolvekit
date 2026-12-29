@@ -15,8 +15,8 @@ from resolvekit.capabilities._declarations import (
 )
 from resolvekit.core.errors_base import CapabilityBindingError
 
-# The attributes that a class sets outside its settings.
-_COMPARED = ("version", "batch_size", "hint_keys", "overrides_stored")
+# The attributes outside the settings that change answers. The batch size does not.
+_COMPARED = ("version", "hint_keys", "overrides_stored")
 
 
 def restore_capabilities(
