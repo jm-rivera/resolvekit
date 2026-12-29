@@ -181,4 +181,4 @@ class TestOrgFeatureNames:
         assert model_keys == ORG_FEATURE_NAMES
 
     def test_feature_names_length(self):
-        assert len(ORG_FEATURE_NAMES) == 16
+        assert len(ORG_FEATURE_NAMES) == 15
