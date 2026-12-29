@@ -8,6 +8,8 @@
 
 **Geography and groups** now include 86 World Bank high-income economies and 43 least developed countries after Lao PDR's graduation. Czechoslovakia, East Germany and Yugoslavia have dated regional and UN memberships. M49 searches ignore political links between countries to avoid counting overseas territories in two regions. The OECD DAC source lists, government names, geographic regions and data sources have been refreshed.
 
+**Changed.** The package metadata names the licences of the bundled data beside the MIT licence of the code, and a wheel carries `NOTICE.md` with its licence files. A tool that allows only MIT will now report resolvekit. The terms themselves are unchanged.
+
 **Changed behaviour.** An unknown name in `to=` raises `UnknownOutputError` before any lookup, in every call that takes `to=`. `resolve()`, `bulk()` and `snap()` used to raise `UnknownCodeSystemError`, and only when something matched, so `resolve("Atlantis", to="is03")` returned `None`. `related()`, `within()` and the methods of `Group` raise the new type too. `from_system=` and the code keywords of `entity()` still raise `UnknownCodeSystemError`. Both are `ValueError`. The hint lists the nearest names only, and `available` has all of them.
 
 **Added.** `parse()`, `parse_bulk()`, `suggest()`, `related()`, `within()` and `Group` methods accept attributes in `to=`, as `resolve()` does, and `snap()` accepts a fallback list. In `related()` and `within()`, an entity without the code or attribute gives `None`. It used to raise `UnknownCodeSystemError`. `Group` methods return the values of attributes as text.
