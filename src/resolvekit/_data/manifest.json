@@ -8,9 +8,9 @@
       "entity_types": [
         "geo.country"
       ],
-      "size_mb": 2.5,
+      "size_mb": 2.52,
       "checksums": {
-        "sqlite": "529617b96d003620a418d74babd86abb84ecd04b9f30ed63ff2703819ec82cbb"
+        "sqlite": "1f9de1740b98101250eff265fcf924e01d41dabc6d537db70969209427f1c9c0"
       }
     },
     {
@@ -159,9 +159,9 @@
         "geo.region",
         "geo.subregion"
       ],
-      "size_mb": 1.21,
+      "size_mb": 1.08,
       "checksums": {
-        "sqlite": "4196335a7209b779735a594ed22e57b4aa9054a6d22f69007f3b28bc18a4a4a2"
+        "sqlite": "fdcd8d9c5909c10b36d629807fccc222c907d45f51a713af84704d759a4ddaf7"
       }
     },
     {
@@ -172,9 +172,9 @@
         "geo.continental_union",
         "geo.organization"
       ],
-      "size_mb": 0.13,
+      "size_mb": 0.12,
       "checksums": {
-        "sqlite": "e9fae67eafdabadb89759f28b5d68b38ef7fb01767363ee7dfcee3959b3b89b1"
+        "sqlite": "8ae9daf7fbeff293cc9545435660335f59dae2134238c4ac9093a8e673461aa9"
       }
     },
     {
@@ -190,27 +190,15 @@
       }
     },
     {
-      "module_id": "org.providers",
+      "module_id": "org.institutions",
       "distribution": "bundled",
       "domain": "org",
       "entity_types": [
-        "org.development_finance_provider"
+        "org.institution"
       ],
-      "size_mb": 0.44,
+      "size_mb": 0.43,
       "checksums": {
-        "sqlite": "782a04a94113abf47374d55180e32bce1e8263a6b16384b2435ae5b20249bc25"
-      }
-    },
-    {
-      "module_id": "org.lenders",
-      "distribution": "bundled",
-      "domain": "org",
-      "entity_types": [
-        "org.lending_entity"
-      ],
-      "size_mb": 0.17,
-      "checksums": {
-        "sqlite": "9703871367e4b41667b33aeb4b4ab8cbe4049e28aa1c8b37c075ff10e39881e1"
+        "sqlite": "75618630c347ee8e5507181a77d84a42ed451d6ad1a84dceb5b1c786741b1c2e"
       }
     },
     {
@@ -246,9 +234,9 @@
       "entity_types": [
         "org.government_organization"
       ],
-      "size_mb": 1.96,
+      "size_mb": 1.75,
       "checksums": {
-        "sqlite": "6881b7dc57a4d2031075d0f1cf59b8bb22ab722bf4b7957acda23c635e666bc5"
+        "sqlite": "606dcdce4af83b16d83dc2d1336235aca750f5aeb4706b181c9b076e68cc5470"
       }
     },
     {
@@ -258,9 +246,9 @@
       "entity_types": [
         "org.data_source"
       ],
-      "size_mb": 0.21,
+      "size_mb": 0.2,
       "checksums": {
-        "sqlite": "6d343d8cf7e6b6afeb93e2f210f266e3184de842a7149bf1e4efa98095477a4c"
+        "sqlite": "65d5cc275b37a8ec07c76a021f2db830bc84a36471d66b0f23286d80614f37f6"
       }
     },
     {
@@ -272,7 +260,7 @@
       ],
       "size_mb": 0.86,
       "checksums": {
-        "sqlite": "1c8812012e95dbeb2bb3e63a556f6e6619ad8a11c79066407f0f5abc9c7d96b3"
+        "sqlite": "98363bdd0d1189dcabe9963b3bb0edbfd4c8377e6ec64a849c4cc52a12ab8ee8"
       }
     }
   ]

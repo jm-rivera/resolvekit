@@ -274,7 +274,7 @@ class AutoRouter(Router):
     def _packs_from_types(self, entity_types: Iterable[str]) -> list[str]:
         """Extract pack IDs from type hints.
 
-        Maps type hints like "geo.city" or "org.igo" to their pack prefixes.
+        Maps type hints like "geo.city" or "org.institution" to their pack prefixes.
         Uses pack_hints type_prefixes for matching, with fallback to prefix
         matching against available packs.
         """

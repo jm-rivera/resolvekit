@@ -557,7 +557,7 @@ def bundled():
         ("Brazilian", None, "country/BRA"),
         ("Portuguese", None, "country/PRT"),
         # Geo reads this as an ambiguous region, with less confidence.
-        ("East African Community", None, "East_African_Community"),
+        ("East African Community", None, "EastAfricanCommunity"),
         # Geo's scoped full-text and fuzzy lookups are cut off for these.
         ("JSF", {"country": "US"}, "org/oecd:agency:915:5"),
         ("AFD", {"country": "US"}, "org/oecd:agency:FRA:3"),

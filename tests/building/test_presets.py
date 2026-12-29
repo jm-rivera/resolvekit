@@ -70,12 +70,10 @@ def test_all_modules_preset_appends_explicit_org_modules(tmp_path: Path) -> None
         "geo.regions",
         "geo.continental_unions",
         "geo.continents",
-        "org.providers",
-        "org.lenders",
+        "org.institutions",
         "org.political_parties",
         "org.companies",
         "org.governments",
-        "org.igos",
         "org.data_sources",
         "org.channels",
     ]
@@ -91,19 +89,15 @@ def test_org_preset_returns_explicit_org_module_split(tmp_path: Path) -> None:
     plan = org(options)
 
     assert [recipe.module_id for recipe in plan.recipes] == [
-        "org.providers",
-        "org.lenders",
+        "org.institutions",
         "org.political_parties",
         "org.companies",
         "org.governments",
-        "org.igos",
         "org.data_sources",
         "org.channels",
     ]
     assert plan.options == options
-    assert plan.recipes[0].entity_filter.include_entity_types == [
-        "org.development_finance_provider"
-    ]
+    assert plan.recipes[0].entity_filter.include_entity_types == ["org.institution"]
     assert plan.recipes[0].entity_filter.include_relation_targets is False
     assert all(recipe.module_dependencies == [] for recipe in plan.recipes)
     assert plan.recipes[3].entity_filter.include_entity_types == [

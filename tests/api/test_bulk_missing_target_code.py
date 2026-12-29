@@ -175,7 +175,7 @@ def test_default_output_can_be_an_attribute_of_your_records() -> None:
 
 def test_an_attribute_that_only_another_domain_has_is_known() -> None:
     with Resolver.from_modules(
-        module_ids=["geo.countries", "org.providers"], warm=False
+        module_ids=["geo.countries", "org.institutions"], warm=False
     ) as resolver:
         provider = {"values": ["959"], "from_system": "oecd:provider"}
         assert resolver.bulk(**provider, to="name") != [None]

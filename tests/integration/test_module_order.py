@@ -14,8 +14,7 @@ def test_org_resolution_is_independent_of_module_order(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     modules = [
-        "org.providers",
-        "org.lenders",
+        "org.institutions",
         "org.political_parties",
         "org.companies",
         "org.governments",
@@ -24,7 +23,7 @@ def test_org_resolution_is_independent_of_module_order(
     ]
     permutations = [
         (modules, "shared-cache"),
-        (modules[3:] + modules[:3], "shared-cache"),
+        (modules[2:] + modules[:2], "shared-cache"),
         (modules[1:] + modules[:1], "fresh-cache"),
     ]
 
@@ -34,52 +33,50 @@ def test_org_resolution_is_independent_of_module_order(
         with Resolver.from_modules(
             module_ids=module_ids, routing_mode=RoutingMode.EXPLICIT, warm=False
         ) as resolver:
-            foundation = resolver.resolve(
-                "H&M Foundation", as_result=True, domain="org"
-            )
+            shared = resolver.resolve("OSCE", as_result=True, domain="org")
             company = resolver.resolve(
                 "Abbott Laboratoris", as_result=True, domain="org"
             )
 
-        assert foundation.status is ResolutionStatus.AMBIGUOUS
-        # The duplicate record "HMFoundation" folds into the OECD provider.
-        assert {candidate.entity_id for candidate in foundation.candidates} == {
-            "org/oecd:agency:1612:1",
-            "org/oecd:provider:1612",
+        assert shared.status is ResolutionStatus.AMBIGUOUS
+        assert {candidate.entity_id for candidate in shared.candidates} == {
+            "org/oecd:agency:PER:10",
+            "org/oecd:provider:978",
         }
         assert company.status is ResolutionStatus.RESOLVED
         assert company.entity_id == "figi/BBG001S5N9M6"
-        results.append((foundation.to_dict(), company.to_dict()))
+        results.append((shared.to_dict(), company.to_dict()))
 
     assert results[0] == results[1] == results[2]
 
 
 @pytest.mark.integration
 def test_closer_spelling_in_another_type_does_not_hide_lender() -> None:
-    for modules in (["org.providers", "org.lenders"], ["org.lenders", "org.providers"]):
+    channels, institutions = "org.channels", "org.institutions"
+    for modules in ([channels, institutions], [institutions, channels]):
         with Resolver.from_modules(
             module_ids=modules, routing_mode=RoutingMode.EXPLICIT
         ) as resolver:
             result = resolver.resolve(
                 "world trade rganisation",
                 domain="org",
-                context={"entity_types": ["org.lending_entity"]},
+                context={"entity_types": ["org.institution"]},
                 as_result=True,
             )
-            assert result.entity_id == "World_Trade_Organization"
+            assert result.entity_id == "org/oecd:provider:1404"
 
 
 def test_closest_eligible_spelling_excludes_farther_competitors() -> None:
     with Resolver.from_modules(
-        module_ids=["org.lenders"], routing_mode=RoutingMode.EXPLICIT
+        module_ids=["org.institutions"], routing_mode=RoutingMode.EXPLICIT
     ) as resolver:
         result = resolver.resolve(
             "world bank ibr",
             domain="org",
-            context={"entity_types": ["org.lending_entity"]},
+            context={"entity_types": ["org.institution"]},
             as_result=True,
         )
-        assert result.entity_id == "World_Bank_IBRD"
+        assert result.entity_id == "org/oecd:provider:901"
 
 
 @pytest.mark.parametrize(

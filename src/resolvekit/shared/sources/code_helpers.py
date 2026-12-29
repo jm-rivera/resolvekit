@@ -1,12 +1,33 @@
 """Shared helpers for exact code sources."""
 
+from resolvekit.core.linking.retired import replacement_for_code
 from resolvekit.core.model import CandidateEvidence, GenerationContext, MatchTier
+from resolvekit.core.store import EntityStore
 
 # The shipped modules hold publisher codes in these systems that are also
-# countries, agencies or common words ("COM", "948"). Their shipped rows
-# resolve only when the caller names the system; user data in the same
-# systems still matches bare text.
-EXPLICIT_CODE_SYSTEMS = frozenset({"wb:ids:counterpart", "fec:party", "elstat"})
+# countries, agencies or common words: "807" is North Macedonia's ISO number and
+# UNEP's donor code. Their shipped rows resolve only when the caller names the
+# system; user data in the same systems still matches bare text.
+EXPLICIT_CODE_SYSTEMS = frozenset(
+    {"oecd:provider", "wb:ids:counterpart", "fec:party", "elstat"}
+)
+
+
+def identifier_hits(text: str, store: EntityStore) -> list[tuple[str, str]]:
+    """Return the records with *text* as an identifier, and its code system.
+
+    Name normalization removes the punctuation of identifiers such as
+    ``dc/s/WorldBank``, so they are looked up as typed. A Data Commons ID that only a
+    retired record had finds the record that replaced it.
+    """
+    identifier = text.strip().lower()
+    for system in ("dcid", "undata"):
+        if owners := store.lookup_code(system, identifier):
+            return [(entity_id, system) for entity_id in owners]
+    replacement = replacement_for_code("dcid", identifier)
+    if replacement is None or store.get_entity(replacement) is None:
+        return []
+    return [(replacement, "dcid")]
 
 
 def evidence_from_code_hits(

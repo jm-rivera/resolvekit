@@ -18,6 +18,8 @@ from pydantic import (
 )
 from pydantic_core import CoreSchema
 
+from resolvekit.core.renamed import reject_renamed_types
+
 
 class Capability:
     """A declaration of matching behavior or decision policy."""
@@ -121,17 +123,18 @@ def preferred_types(
         name: What the caller set, for the error message.
 
     Raises:
-        ValueError: If there is no type or a blank one.
+        ValueError: If there is no type, a blank one, or one that has a new name.
         TypeError: If *value* is not a string or a collection of strings.
     """
     kinds = [value] if isinstance(value, str) else value
     if not isinstance(kinds, Collection) or not all(isinstance(k, str) for k in kinds):
         raise TypeError(
             f"{name} must be an entity type or a collection of them, such as "
-            f"['org.development_finance_provider']; got {value!r}"
+            f"['org.institution']; got {value!r}"
         )
     if not kinds or not all(kind.strip() for kind in kinds):
         raise ValueError(f"{name} must name at least one entity type, and none blank")
+    reject_renamed_types(kinds, argument=name)
     return frozenset(kinds)
 
 

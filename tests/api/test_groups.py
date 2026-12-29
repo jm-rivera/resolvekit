@@ -960,7 +960,7 @@ def test_members_of_a_parent_group_are_those_of_the_day_of_the_call(monkeypatch)
 
 
 def test_within_a_group_without_its_countries_warns():
-    providers = Resolver.from_modules(module_ids=["org.providers"])
+    providers = Resolver.from_modules(module_ids=["org.institutions"])
     with providers as resolver, pytest.warns(UserWarning):
         assert resolver.within("groups/NATO") == []
 

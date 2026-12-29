@@ -11,7 +11,7 @@ from resolvekit.core.engine.router import RoutingMode
 OPIC = "org/oecd:agency:USA:22"
 DFC = "org/oecd:agency:USA:34"
 IFU = "org/oecd:agency:DNK:3"
-IFC = "InternationalFinanceCorporation"
+IFC = "org/oecd:provider:903"
 
 
 @pytest.fixture(scope="module")

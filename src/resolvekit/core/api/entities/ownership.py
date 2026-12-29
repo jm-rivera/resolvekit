@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, NamedTuple
 
 from resolvekit.core.errors import AmbiguousResolutionError
+from resolvekit.core.linking.retired import replacement_of
 from resolvekit.core.model import CandidateSummary
 
 if TYPE_CHECKING:
@@ -36,6 +37,7 @@ def entity_owners(
 ) -> tuple[list[OwnedEntity], Exception | None]:
     """Return every entity with this exact ID, and the first store error met.
 
+    A retired ID that no pack holds stands for the entity that replaced it.
     A failing store does not hide the entity another pack holds. The caller must
     not report "not found" when an error is returned. *domains* limits the packs
     that are read.
@@ -58,6 +60,11 @@ def entity_owners(
             continue
         if record is not None:
             owners.append(OwnedEntity(pack_id, record))
+    if not owners and (replacement := replacement_of(entity_id)) is not None:
+        owners, later_failure = entity_owners(
+            replacement, runner=runner, domains=domains
+        )
+        failure = failure or later_failure
     return owners, failure
 
 

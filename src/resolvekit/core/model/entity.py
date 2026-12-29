@@ -136,7 +136,7 @@ class EntityRecord(_Record):
 
     Attributes:
         entity_id: Unique identifier (e.g., DCID)
-        entity_type: Type string (e.g., "geo.country", "org.igo")
+        entity_type: Type string (e.g., "geo.country", "org.institution")
         canonical_name: Primary display name
         canonical_name_norm: Normalized canonical name for matching
         names: Alternative names/aliases

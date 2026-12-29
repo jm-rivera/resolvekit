@@ -1,0 +1,275 @@
+"""One record for each organization, from the several that the sources have.
+
+Data Commons, the OECD, the World Bank and UN statistics each list the same
+organizations. ``core/linking/data/retired_ids.json`` says which record stands for
+each one. This step copies the names, codes and links of the others to it.
+Packaging then leaves out the retired records.
+
+It runs after the OECD enricher, over all the databases of a build together,
+because the records of one organization can sit in different domains.
+"""
+
+from __future__ import annotations
+
+import re
+from collections import defaultdict
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from resolvekit.builder.module_catalog import UN_STATISTICS_INSTITUTIONS
+from resolvekit.builder.oecd_dac import (
+    INSTITUTION_ENTITY_TYPE,
+    _load_yaml,
+    _normalizer,
+)
+from resolvekit.builder.pipeline.contribution import GraphContribution
+from resolvekit.builder.sqlite.context import connect_sqlite
+from resolvekit.core.linking.record_links import SHARES_CODE_PREFIX
+from resolvekit.core.linking.retired import retired_ids
+from resolvekit.core.util.normalization import TextNormalizer
+from resolvekit.packs.org.pack import ORG_NORMALIZATION_PROFILE
+
+_INSTITUTIONS_YAML = Path(__file__).parent / "data" / "institutions.yaml"
+
+# "World Food Programme (WFP)"
+_ACRONYM_IN_BRACKETS = re.compile(
+    r"(?P<name>[^()]+?) \((?P<acronym>[A-Z][\w-]*[A-Z][\w-]*)\)"
+)
+
+
+@dataclass
+class _Record:
+    """One entity as a database holds it, with the IDs of the records linked to it."""
+
+    domain: str
+    canonical_name: str
+    attrs_json: str
+    names: list[dict[str, Any]] = field(default_factory=list)
+    codes: dict[str, str] = field(default_factory=dict)
+    incoming: list[tuple[str, str, str | None, str | None]] = field(
+        default_factory=list
+    )
+
+
+def _read_records(
+    databases: Mapping[str, Path], *, named: Iterable[str]
+) -> dict[str, _Record]:
+    """Read the records that this step merges or moves, and the *named* ones."""
+    retired = retired_ids()
+    wanted = (
+        retired.keys()
+        | set(named)
+        | {row.replacement for row in retired.values()}
+        | set(UN_STATISTICS_INSTITUTIONS)
+    )
+    records: dict[str, _Record] = {}
+    incoming: dict[str, list[tuple[str, str, str | None, str | None]]] = defaultdict(
+        list
+    )
+    for domain, database in databases.items():
+        with connect_sqlite(database) as conn:
+            present = set()
+            for entity_id, name, attrs in conn.execute(
+                "SELECT entity_id, canonical_name, attrs_json FROM entities"
+            ):
+                if entity_id in wanted and entity_id not in records:
+                    records[entity_id] = _Record(domain, name, attrs or "{}")
+                    present.add(entity_id)
+            for entity_id in sorted(present):
+                record = records[entity_id]
+                keys = ("name_kind", "value", "value_norm", "lang", "script")
+                record.names = [
+                    dict(zip(keys, row, strict=True))
+                    for row in conn.execute(
+                        f"SELECT {', '.join(keys)} FROM names WHERE entity_id = ?"
+                        " ORDER BY name_kind <> 'canonical', value_norm, lang",
+                        (entity_id,),
+                    )
+                ]
+                record.codes = dict(
+                    conn.execute(
+                        "SELECT system, value FROM codes WHERE entity_id = ?"
+                        " ORDER BY system",
+                        (entity_id,),
+                    )
+                )
+            for entity_id, relation, target, start, end in conn.execute(
+                "SELECT entity_id, relation_type, target_id, valid_from, valid_until"
+                " FROM relations ORDER BY entity_id, relation_type"
+            ):
+                if target in wanted:
+                    incoming[target].append((entity_id, relation, start, end))
+    for entity_id, record in records.items():
+        record.incoming = incoming[entity_id]
+    return records
+
+
+def _with_acronym(name: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return a name and, for "World Food Programme (WFP)", its two parts."""
+    match = _ACRONYM_IN_BRACKETS.fullmatch(name["value"])
+    if match is None:
+        return [name]
+    parts = [
+        {**name, "value": value, "value_norm": _normalizer.normalize(value)}
+        for value in (match["name"], match["acronym"])
+    ]
+    return [name, *parts]
+
+
+def _add_names(
+    contribution: GraphContribution,
+    entity_id: str,
+    names: list[dict[str, Any]],
+    known: set[str],
+) -> None:
+    """Add the *names* whose text is not among the *known* ones, as aliases."""
+    normalize = TextNormalizer(ORG_NORMALIZATION_PROFILE).normalize
+    for name in names:
+        # Data Commons built a few names from an ID ("Council_of Europe").
+        if "_" in name["value"] or (key := normalize(name["value"])) in known:
+            continue
+        known.add(key)
+        kind = "alias" if name["name_kind"] == "canonical" else name["name_kind"]
+        contribution.names.append({**name, "entity_id": entity_id, "name_kind": kind})
+
+
+def _add_code(
+    contribution: GraphContribution, entity_id: str, system: str, value: str
+) -> None:
+    contribution.codes.append(
+        {
+            "entity_id": entity_id,
+            "system": system,
+            "value": value,
+            "value_norm": value.lower(),
+        }
+    )
+
+
+def _move(contribution: GraphContribution, entity_id: str, record: _Record) -> None:
+    """Add the institution that a UN statistics record describes."""
+    match = _ACRONYM_IN_BRACKETS.fullmatch(record.canonical_name)
+    name = match["name"] if match else record.canonical_name
+    norm = _normalizer.normalize(name)
+    contribution.entities.append(
+        {
+            "entity_id": entity_id,
+            "entity_type": INSTITUTION_ENTITY_TYPE,
+            "canonical_name": name,
+            "canonical_name_norm": norm,
+            "attrs_json": record.attrs_json,
+        }
+    )
+    contribution.names.append(
+        {
+            "entity_id": entity_id,
+            "name_kind": "canonical",
+            "value": name,
+            "value_norm": norm,
+            "lang": "en",
+            "is_preferred": 1,
+        }
+    )
+    known = {TextNormalizer(ORG_NORMALIZATION_PROFILE).normalize(name)}
+    record.names = [part for row in record.names for part in _with_acronym(row)]
+    _add_names(contribution, entity_id, record.names, known)
+    for system, value in record.codes.items():
+        _add_code(contribution, entity_id, system, value)
+
+
+def build_institution_contributions(
+    databases: Mapping[str, Path],
+) -> dict[str, GraphContribution]:
+    """Compute the rows that give each organization one record (pure read).
+
+    Args:
+        databases: The staging database of each domain in the build.
+
+    Returns:
+        The rows for each domain. A record whose replacement is in no database
+        adds none.
+    """
+    curated: dict[str, list[str]] = _load_yaml(_INSTITUTIONS_YAML)["names"]
+    records = _read_records(databases, named=curated)
+    contributions = {domain: GraphContribution() for domain in databases}
+    normalize = TextNormalizer(ORG_NORMALIZATION_PROFILE).normalize
+
+    if "org" in databases:
+        for entity_id in UN_STATISTICS_INSTITUTIONS:
+            record = records.get(entity_id)
+            if record is not None and record.domain != "org":
+                _move(contributions["org"], entity_id, record)
+                record.domain = "org"
+
+    names = {
+        entity_id: {normalize(name["value"]) for name in record.names}
+        for entity_id, record in records.items()
+    }
+    retired = retired_ids()
+    for old_id, row in retired.items():
+        old, new = records.get(old_id), records.get(row.replacement)
+        if old is None or new is None:
+            continue
+        contribution = contributions[new.domain]
+        parts = [part for name in old.names for part in _with_acronym(name)]
+        _add_names(contribution, row.replacement, parts, names[row.replacement])
+        for system, value in old.codes.items():
+            if system not in new.codes:
+                new.codes[system] = value
+                _add_code(contribution, row.replacement, system, value)
+
+    for entity_id, values in curated.items():
+        if (record := records.get(entity_id)) is not None:
+            aliases = [
+                {
+                    "name_kind": "alias",
+                    "value": value,
+                    "value_norm": _normalizer.normalize(value),
+                    "lang": "en",
+                }
+                for value in values
+            ]
+            _add_names(
+                contributions[record.domain], entity_id, aliases, names[entity_id]
+            )
+
+    _retarget(contributions, databases, records)
+    return contributions
+
+
+def _retarget(
+    contributions: dict[str, GraphContribution],
+    databases: Mapping[str, Path],
+    records: Mapping[str, _Record],
+) -> None:
+    """Point the links to a retired record at its replacement."""
+    retired = retired_ids()
+    ids = {}
+    for domain, database in databases.items():
+        with connect_sqlite(database) as conn:
+            ids[domain] = {
+                row[0] for row in conn.execute("SELECT entity_id FROM entities")
+            }
+    for old_id, row in retired.items():
+        if old_id not in records:
+            continue
+        for source, relation, start, end in records[old_id].incoming:
+            if (
+                source in retired
+                or source == row.replacement
+                or relation.startswith(SHARES_CODE_PREFIX)
+            ):
+                continue
+            for domain, present in ids.items():
+                if source in present:
+                    contributions[domain].relations.append(
+                        {
+                            "entity_id": source,
+                            "relation_type": relation,
+                            "target_id": row.replacement,
+                            "valid_from": start,
+                            "valid_until": end,
+                        }
+                    )

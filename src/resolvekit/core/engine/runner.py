@@ -326,7 +326,7 @@ class PipelineRunner:
             system,
             value,
             normalize=self._code_normalizer.normalize_code,
-            lookup=store.lookup_code,
+            lookup=self._view.lookup_code,
             deadline=deadline,
             pad=pad,
         )

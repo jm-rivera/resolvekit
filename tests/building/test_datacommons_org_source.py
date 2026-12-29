@@ -265,11 +265,11 @@ def test_filtered_org_discovery_uses_requested_canonical_types() -> None:
     discovered = discover_entities_filtered(
         dc_api=cast(OrgDcApi, api),
         with_retries=lambda fn, **kwargs: fn(**kwargs),
-        include_entity_types=["org.development_finance_provider"],
+        include_entity_types=["org.institution"],
         include_relation_targets=False,
     )
 
-    assert discovered == ["provider/BMGF", "provider/IMF"]
+    assert discovered == ["lender/World_Bank_IBRD", "provider/BMGF", "provider/IMF"]
 
 
 def test_filtered_org_discovery_can_include_relation_targets() -> None:
@@ -278,11 +278,16 @@ def test_filtered_org_discovery_can_include_relation_targets() -> None:
     discovered = discover_entities_filtered(
         dc_api=cast(OrgDcApi, api),
         with_retries=lambda fn, **kwargs: fn(**kwargs),
-        include_entity_types=["org.development_finance_provider"],
+        include_entity_types=["org.institution"],
         include_relation_targets=True,
     )
 
-    assert discovered == ["org/UNSystem", "provider/BMGF", "provider/IMF"]
+    assert discovered == [
+        "lender/World_Bank_IBRD",
+        "org/UNSystem",
+        "provider/BMGF",
+        "provider/IMF",
+    ]
 
 
 def test_filtered_org_discovery_retries_supported_type_enumeration() -> None:
@@ -299,11 +304,11 @@ def test_filtered_org_discovery_retries_supported_type_enumeration() -> None:
     discovered = discover_entities_filtered(
         dc_api=cast(OrgDcApi, api),
         with_retries=with_retries,
-        include_entity_types=["org.development_finance_provider"],
+        include_entity_types=["org.institution"],
         include_relation_targets=False,
     )
 
-    assert discovered == ["provider/BMGF", "provider/IMF"]
+    assert discovered == ["lender/World_Bank_IBRD", "provider/BMGF", "provider/IMF"]
     assert api.schema_attempts == 2
 
 
@@ -313,7 +318,7 @@ def test_filtered_org_discovery_returns_empty_for_unmapped_requested_type() -> N
     discovered = discover_entities_filtered(
         dc_api=cast(OrgDcApi, api),
         with_retries=lambda fn, **kwargs: fn(**kwargs),
-        include_entity_types=["org.igo"],
+        include_entity_types=["org.unknown"],
         include_relation_targets=False,
     )
 
@@ -327,7 +332,7 @@ def test_org_adapter_filters_discovered_entities_by_canonical_type() -> None:
         _ = entity_ids
         return {
             "provider/BMGF": "DevelopmentFinanceProviderEnum",
-            "lender/World_Bank_IBRD": "LendingEntityEnum",
+            "party/Demo": "PoliticalParty",
         }
 
     adapter._dc_api.get_entity_types = MethodType(
@@ -336,8 +341,8 @@ def test_org_adapter_filters_discovered_entities_by_canonical_type() -> None:
 
     filtered = adapter.filter_discovered_entities(
         "org",
-        ["provider/BMGF", "lender/World_Bank_IBRD"],
-        ["org.lending_entity"],
+        ["provider/BMGF", "party/Demo"],
+        ["org.institution"],
     )
 
-    assert filtered == ["lender/World_Bank_IBRD"]
+    assert filtered == ["provider/BMGF"]

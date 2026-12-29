@@ -646,3 +646,12 @@ class TestPackSkipRelationIndex:
             entity_id="E", relation_type="contained_in", as_of=date(2024, 1, 1)
         )
         assert "country/FROM_NONE" in result
+
+
+def test_a_record_that_still_has_a_retired_id_is_not_replaced():
+    own = _make_entity("UN_Children_Fund", "org.institution")
+    current = _make_entity("org/oecd:provider:963", "org.institution")
+    store = MockEntityStore({own.entity_id: own, current.entity_id: current})
+    view = StoreView([("org", store)])
+    assert view.get_entity("UN_Children_Fund") == own
+    assert view.bulk_get_entities(["UN_Children_Fund"]) == {"UN_Children_Fund": own}

@@ -111,17 +111,17 @@ def world(request):
             base,
             stored=("France", "country/FRA"),
             typo="Frnace",
-            other="dc/s/WorldBank",
-            third="AfricanDevelopmentBank",
-            shared=("European Union", {"EuropeanUnion", "European_Union"}),
+            other="undata-geo/G00700300",
+            third="org/oecd:provider:913",
+            shared=("Palestinian Authority", {"country/PSE", "org/oecd:provider:551"}),
             unclear="Central American Bank",
             code=("iso3", "FRA"),
             only={"entity_types": frozenset({"geo.country"})},
             tie=(
-                "African Development Bank",
+                "Palestinian Authority",
                 {
-                    "geo.region": "undata-geo/G00700400",
-                    "org.development_finance_provider": "AfricanDevelopmentBank",
+                    "geo.country": "country/PSE",
+                    "org.institution": "org/oecd:provider:551",
                 },
             ),
         )

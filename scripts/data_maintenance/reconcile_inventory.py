@@ -50,7 +50,7 @@ def validate_plan(
                 raise ValueError(f"Invalid coordinates for {key}")
             if row["op"] in {"add", "org"}:
                 if row["op"] == "org" and (module, row["entity_type"]) not in {
-                    ("org.lenders", "org.lending_entity"),
+                    ("org.institutions", "org.institution"),
                     ("org.political_parties", "org.political_party"),
                 }:
                     raise ValueError(f"Unknown organization type for {key}")

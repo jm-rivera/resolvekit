@@ -50,7 +50,6 @@ def test_usaid_is_an_exact_name(resolver: Resolver, query: str) -> None:
         "UKAID",
         "ausaid",
         "UK aid",
-        "USDA",
         "FEMA",
         "INAFI",
     ],

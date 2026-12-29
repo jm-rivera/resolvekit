@@ -278,7 +278,7 @@ def _crosswalk_results(
         else:
             results[text] = ResolutionResult(
                 status=ResolutionStatus.RESOLVED,
-                entity_id=entity_id,
+                entity_id=entity.entity_id,
                 entity=entity,
                 query_text=text,
                 reasons=(ReasonCode.EXACT_CODE_MATCH,),

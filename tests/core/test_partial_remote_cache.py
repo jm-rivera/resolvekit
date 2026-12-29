@@ -171,15 +171,15 @@ class TestValidateModuleDependencies:
     def test_bundled_dependency_not_loaded_is_soft(self, fake_registry, tmp_path):
         meta = fake_registry(
             "org.governments",
-            module_dependencies=["org.providers"],
+            module_dependencies=["org.institutions"],
         )
-        fake_registry("org.providers")
+        fake_registry("org.institutions")
 
         base_packs = {
             "org.governments": _loaded_pack(meta, tmp_path / "org_governments")
         }
         # module_dependencies are advisory, so a selection without the declared
-        # org.providers is accepted although the registry has that module.
+        # org.institutions is accepted although the registry has that module.
         module_catalog._validate_module_dependencies(base_packs, {}, set())
 
     def test_uninstalled_dependency_is_soft(self, fake_registry, tmp_path):

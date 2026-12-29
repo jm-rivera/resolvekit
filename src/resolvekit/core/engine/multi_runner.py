@@ -38,6 +38,7 @@ from resolvekit.core.explain.events import EventType, TraceEvent
 from resolvekit.core.explain.helpers import emit_pipeline_error, trace_enabled
 from resolvekit.core.linking import BaseNormalizer, Normalizer
 from resolvekit.core.linking.exact_code import check_deadline
+from resolvekit.core.linking.retired import replacement_of
 from resolvekit.core.model import (
     Candidate,
     CandidateSummary,
@@ -859,6 +860,8 @@ class MultiPackRunner:
     ) -> list[tuple[str, str]]:
         """Return each of *packs* that holds the entity, paired with its ID.
 
+        A retired ID that none of them holds stands for its replacement.
+
         Raises:
             TimeoutError: If a lookup has to start after *deadline*.
         """
@@ -869,6 +872,8 @@ class MultiPackRunner:
             check_deadline(deadline)
             if store.get_entity(entity_id) is not None:
                 found.append((pack_id, entity_id))
+        if not found and (replacement := replacement_of(entity_id)) is not None:
+            return self.find_id(replacement, packs, deadline=deadline)
         return found
 
     def find_name(
@@ -1688,7 +1693,7 @@ class MultiPackRunner:
         """Return all entities with the given entity_type across loaded stores.
 
         Args:
-            entity_type: Entity type string to filter by (e.g. "org.igo").
+            entity_type: Entity type string to filter by (e.g. "org.institution").
         """
         return self._view.list_entities_by_type(entity_type=entity_type)
 

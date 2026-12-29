@@ -50,9 +50,8 @@ _GEO_MODULES = [
 _ORG_MODULES = [
     "org.governments",
     "org.companies",
-    "org.providers",
+    "org.institutions",
     "org.political_parties",
-    "org.lenders",
     "org.data_sources",
 ]
 MODULE_SETS = {"geo": _GEO_MODULES, "geo_and_org": _GEO_MODULES + _ORG_MODULES}

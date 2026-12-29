@@ -1,6 +1,9 @@
 """Shared source implementations."""
 
-from resolvekit.shared.sources.code_helpers import evidence_from_code_hits
+from resolvekit.shared.sources.code_helpers import (
+    evidence_from_code_hits,
+    identifier_hits,
+)
 from resolvekit.shared.sources.fts_base import BM25ScoreTiers, FTSSource
 from resolvekit.shared.sources.fuzzy_base import FuzzySource
 from resolvekit.shared.sources.fuzzy_retrieval_base import FuzzyRetrievalSource
@@ -17,4 +20,5 @@ __all__ = [
     "FuzzySource",
     "SymSpellSource",
     "evidence_from_code_hits",
+    "identifier_hits",
 ]

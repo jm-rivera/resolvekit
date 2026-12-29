@@ -51,10 +51,10 @@ def org_test_db(tmp_path):
 
         -- Test orgs
         INSERT INTO entities VALUES
-            ('org/EU', 'org.igo', 'European Union', 'european union', NULL, NULL),
-            ('org/WorldBank', 'org.igo', 'World Bank', 'world bank', NULL, NULL),
-            ('org/IDA', 'org.igo', 'International Development Association', 'international development association', NULL, NULL),
-            ('org/IBRD', 'org.igo', 'International Bank for Reconstruction and Development', 'international bank for reconstruction and development', NULL, NULL);
+            ('org/EU', 'org.institution', 'European Union', 'european union', NULL, NULL),
+            ('org/WorldBank', 'org.institution', 'World Bank', 'world bank', NULL, NULL),
+            ('org/IDA', 'org.institution', 'International Development Association', 'international development association', NULL, NULL),
+            ('org/IBRD', 'org.institution', 'International Bank for Reconstruction and Development', 'international bank for reconstruction and development', NULL, NULL);
 
         INSERT INTO names VALUES
             ('org/EU', 'canonical', 'European Union', 'european union', 'en', 1),
@@ -266,7 +266,7 @@ class TestOrgIntegration:
         pack = OrgPack()
         assert pack.pack_id == "org"
         assert len(pack.sources) == 7
-        assert len(pack.constraints) == 6
+        assert len(pack.constraints) == 5
         assert pack.decision_policy is not None
 
     def test_acronym_query_resolves_through_source(self, org_test_db):

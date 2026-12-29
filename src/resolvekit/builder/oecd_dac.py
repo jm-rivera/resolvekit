@@ -34,6 +34,7 @@ _OECD_CHANNELS_YAML = Path(__file__).parent / "data" / "oecd_channels.yaml"
 _OECD_CROSSWALK_YAML = Path(__file__).parent / "data" / "oecd_crosswalk.yaml"
 
 CHANNEL_ENTITY_TYPE = "org.channel"
+INSTITUTION_ENTITY_TYPE = "org.institution"
 
 _normalizer = TextNormalizer()
 
@@ -422,20 +423,10 @@ def _upsert_multilateral_providers(
             # if target DB is unavailable, skip gracefully
         elif org_contrib is not None:
             entity_id = f"org/oecd:provider:{code}"
-            # No module ships org.organization, so such a provider would be
-            # pruned at packaging and any subsidiary_of edge pointing at it
-            # (multilateral agency -> provider) would dangle. Route non-IGO
-            # providers to org.development_finance_provider (org.providers
-            # module); multilateral IGOs ship via the org.igos module.
-            entity_type = (
-                "org.igo"
-                if row.get("type") == "Multilateral"
-                else "org.development_finance_provider"
-            )
             _insert_entity(
                 org_contrib,
                 entity_id=entity_id,
-                entity_type=entity_type,
+                entity_type=INSTITUTION_ENTITY_TYPE,
                 canonical_name=name_en or code,
             )
             _attach_names_and_code(
