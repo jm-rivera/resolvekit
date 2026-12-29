@@ -54,12 +54,6 @@ def validate_input_bindings(
         raise ValueError(
             f"Invalid record input bindings (missing {missing!r}, extra {extra!r})"
         )
-    if spec.records is not None:
-        from resolvekit.core.registry import _ensure_builtin_factories, get_pack_factory
-
-        _ensure_builtin_factories()
-        if get_pack_factory(spec.records.domain) is None:
-            raise ValueError(f"No registered pack for domain {spec.records.domain!r}")
     return bound
 
 
