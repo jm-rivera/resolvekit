@@ -655,7 +655,7 @@ def _open_scope(mention: _Mention) -> MentionScope:
     scope = mention.scope.for_matchers
     if mention.answers is None or not mention.answers.rejections:
         return scope
-    return replace(scope, domains=scope.domains - mention.answers.rejected_domains)
+    return replace(scope, domains=mention.answers.open_domains(scope.domains))
 
 
 def _combine(

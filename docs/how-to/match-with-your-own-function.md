@@ -60,37 +60,30 @@ A code system that no loaded domain has raises `UnknownCodeSystemError`.
 The same text can mean different entities in different rows. This function reads the country of each row:
 
 ```python
-banks = [
-    {"key": "CBK", "name": "Central Bank of Kenya"},
-    {"key": "BOG", "name": "Bank of Ghana"},
-]
-by_country = {"KE": "Central Bank of Kenya", "GH": "Bank of Ghana"}
-
-
-def central_bank(questions: list[Question]) -> list[list[Match]]:
+def government(questions: list[Question]) -> list[list[Match]]:
     answers = []
     for question in questions:
-        name = by_country.get(question.context.country)
-        known = name is not None and question.text.lower() == "the central bank"
-        answers.append([Match(name=name)] if known else [])
+        country = question.context.country
+        known = country is not None and question.text.lower() == "the government"
+        answers.append([Match(code=("iso2", country))] if known else [])
     return answers
 
 
-with Resolver.from_records(
-    banks,
-    name="name",
-    id="key",
+with Resolver.auto(
+    domains=["geo"],
     capabilities=[
         DefaultMatching(),
-        Matcher("central-bank", central_bank, evidence="exact"),
+        Matcher("government", government, evidence="exact"),
     ],
 ) as resolver:
     rows = resolver.bulk(
-        values=["the central bank", "the central bank"],
+        values=["the government", "the government"],
         context={"country": ["KE", "GH"]},
     )
-    print([row.entity_id for row in rows])  # ['custom/CBK', 'custom/BOG']
+    print([row.entity_id for row in rows])  # ['country/KEN', 'country/GHA']
 ```
+
+A key that none of the searched data can apply raises `UnknownContextKeyError` before the function is asked. A resolver with only your own records therefore accepts `entity_types` and `attributes`, and refuses `country`.
 
 `context.country` is the two- or three-letter code that the caller gave, in capitals. A country name arrives as its two-letter code. In `parse()`, the context is that of the call.
 

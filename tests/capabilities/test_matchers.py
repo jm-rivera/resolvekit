@@ -454,10 +454,19 @@ def test_a_question_holds_the_context_and_the_domains_of_its_row(world):
 
     matcher = Matcher("register", record, evidence="exact")
     domain = world.base.domains[0]
-    ask(world.base, UNKNOWN, matcher, context={"languages": ["fr"]}, domain=domain)
+    ask(
+        world.base,
+        UNKNOWN,
+        matcher,
+        context={"entity_types": {"geo.country"}},
+        domain=domain,
+    )
     ask(world.base, UNKNOWN, ForDomain(domain, [matcher]))
     ask(world.base, UNKNOWN, matcher)
-    contexts = [ResolutionContext(languages=["fr"]), *[ResolutionContext()] * 2]
+    contexts = [
+        ResolutionContext(entity_types={"geo.country"}),
+        *[ResolutionContext()] * 2,
+    ]
     assert [question.context for question in asked] == contexts
     assert [question.domains for question in asked] == [
         {domain},

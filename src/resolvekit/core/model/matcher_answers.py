@@ -110,6 +110,10 @@ class RowAnswers:
         """The domains in which the text names no entity, by a matcher's answer."""
         return frozenset().union(*(reply.domains for reply in self.rejections))
 
+    def open_domains(self, domains: frozenset[str]) -> frozenset[str]:
+        """Return the *domains* in which no matcher rejects the text."""
+        return domains - self.rejected_domains
+
     def after_rejections(self, earlier: RowAnswers | None) -> RowAnswers:
         """Return these answers of inexact matchers with the *earlier* rejections."""
         if earlier is None or not earlier.rejections:

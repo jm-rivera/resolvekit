@@ -282,7 +282,7 @@ class MatcherStep:
                 for index, scope in scopes.items()
                 if not answers[index].answers
                 and answers[index].failed is None
-                and (domains := scope - answers[index].rejected_domains)
+                and (domains := answers[index].open_domains(scope))
             }
             for index in open_scopes:
                 row = (self.open_query(rows[index], answers[index]), rows[index][1])
@@ -310,7 +310,7 @@ class MatcherStep:
         if not answers.rejections:
             return query
         scope = self._runner.packs_in_scope(query, context)
-        left = scope - answers.rejected_domains
+        left = answers.open_domains(scope)
         if not left or left == scope:
             return query
         return query.model_copy(update={"domains": left})
@@ -346,8 +346,8 @@ class MatcherStep:
         wide, filters = (
             (scope, context) if mention is None else (mention.domains, mention.context)
         )
-        rejected = answers.rejected_domains
-        some_rejected, all_rejected = bool(scope & rejected), scope <= rejected
+        open_scope = answers.open_domains(scope)
+        some_rejected, all_rejected = open_scope != scope, not open_scope
         if mention is not None and all_rejected:
             # Detection is no evidence in a domain that is ruled out, so the text is
             # read as resolve() reads it.
@@ -355,7 +355,7 @@ class MatcherStep:
             scope, context, mention = wide, filters, None
         if not answers.exact:
             # Suggestions count only where the text is not rejected.
-            scope, wide = scope - rejected, wide - rejected
+            scope, wide = answers.open_domains(scope), answers.open_domains(wide)
         chosen: dict[str | None, tuple[str, ...]] = {}
 
         def prefer_owner(owners: ResolutionResult) -> ResolutionResult:
@@ -417,7 +417,7 @@ class MatcherStep:
                 hits=tuple(hits),
                 unknown=unknown,
                 filtered=filtered,
-                rejected_domains=rejected,
+                rejected_domains=answers.rejected_domains,
                 some_rejected=some_rejected,
                 all_rejected=all_rejected,
             ),
