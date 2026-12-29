@@ -113,7 +113,9 @@ def test_default_timeout_does_not_limit_parsing():
         default_timeout=1e-13,
     ) as resolver:
         with patch.object(
-            resolver, "_resolve_inner", wraps=resolver._resolve_inner
+            resolver._resolve_flow,
+            "resolve_row",
+            wraps=resolver._resolve_flow.resolve_row,
         ) as observe:
             parsed = resolver.parse("Amber Field and France")
             batch = resolver.parse_bulk(values=["Amber Field", "France"])
@@ -199,7 +201,7 @@ def test_repeated_mentions_reuse_decisions_under_a_timeout():
 def test_numpy_scalar_timeouts(kind):
     timeout = getattr(pytest.importorskip("numpy"), kind)(60)
     with documents() as resolver:
-        assert type(resolver._lookup_timeout(timeout)) is float
+        assert type(resolver._resolve_flow.budget(timeout)) is float
         assert resolver.resolve("Alps Xavier", timeout=timeout).entity_id == "custom/2"
         assert len(resolver.parse("Amber Field", timeout=timeout).entities) == 1
         assert resolver.suggest("Amber", timeout=timeout)
@@ -304,7 +306,9 @@ def test_bulk_parse_spans_share_deadline():
     with (
         documents() as resolver,
         patch.object(
-            resolver, "_resolve_inner", wraps=resolver._resolve_inner
+            resolver._resolve_flow,
+            "resolve_row",
+            wraps=resolver._resolve_flow.resolve_row,
         ) as observe,
     ):
         resolver.parse_bulk(values=["Amber Field", "Alps Xavier"], timeout=10)

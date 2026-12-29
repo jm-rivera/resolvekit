@@ -88,9 +88,9 @@ def test_dict_repeated_values_dedup():
 
     out = _dispatch(resolver, {"a": "France", "b": "France"}, to="iso3")
 
-    assert [call.args[0] for call in resolver._resolve_inner.call_args_list] == [
-        "France"
-    ]
+    assert [
+        call.args[0] for call in resolver._resolve_flow.resolve_row.call_args_list
+    ] == ["France"]
 
     assert isinstance(out, dict)
     assert out["a"] == "FRA"

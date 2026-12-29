@@ -142,12 +142,8 @@ def _entity_dispatch(
     # Full free-text resolution.  Raise on AMBIGUOUS for parity with the
     # code-system path — both should signal "we cannot return one entity"
     # rather than swallow the ambiguity into a silent None.
-    result = resolver._resolve_inner(
-        text_or_id,
-        normalized_domain=pack_filter,
-        context=None,
-        include_entity=True,
-        timeout=None,
+    result = resolver._resolve_flow.resolve_row(
+        text_or_id, normalized_domain=pack_filter, include_entity=True
     )
     if result.is_ambiguous:
         raise _ambiguous_error(result)

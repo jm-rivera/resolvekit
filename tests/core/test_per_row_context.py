@@ -129,17 +129,17 @@ def _make_mock_resolver(
     """Build a minimal mock resolver that records distinct typed rows."""
     resolver = MagicMock()
     resolver._runner.available_packs = frozenset()
-    resolver._lookup_timeout.return_value = None
+    resolver._resolve_flow.budget.return_value = None
     call_log: list[tuple[str, ResolutionContext | None]] = []
 
-    def _resolve_inner(text, *, context=None, **options):
+    def resolve_row(text, *, context=None, **options):
         call_log.append((text, context))
         if results_by_pair is None:
             return _resolved()
         country = context.country if context is not None else None
         return results_by_pair.get((text, country), _no_match())
 
-    resolver._resolve_inner = _resolve_inner
+    resolver._resolve_flow.resolve_row = resolve_row
     resolver._call_log = call_log
     return resolver
 

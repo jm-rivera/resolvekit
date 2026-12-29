@@ -341,7 +341,7 @@ class ResolutionResult(BaseModel):
     is_spelling_correction: bool = Field(default=False)
 
     # Weakref back to the Explainer (Resolver) that produced this result.
-    # Set by Resolver._resolve_inner post-finalize; None on detached results
+    # Set by ResolveFlow.resolve_row post-finalize; None on detached results
     # (deserialized from JSON, constructed in tests, etc.).
     # Typed as Explainer (protocol) so model/ has no import from api/.
     _explainer: weakref.ref[Explainer] | None = PrivateAttr(default=None)

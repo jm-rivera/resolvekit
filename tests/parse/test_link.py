@@ -1,7 +1,7 @@
 """Tests for link_span, which links a detected span with the resolution engine.
 
 The tests wrap a real Resolver in a small ParseBackend adapter over the private
-``_resolve_inner``. The datapacks are minimal ones without a calibrator.
+``ResolveFlow.resolve_row``. The datapacks are minimal ones without a calibrator.
 """
 
 from __future__ import annotations
@@ -37,23 +37,9 @@ class _ResolverAdapter:
         *,
         context: ResolutionContext | None = None,
     ) -> ResolutionResult:
-        """Delegate to _resolve_inner with a live weakref for explain()."""
-        import weakref as _weakref
-
-        from resolvekit.core.explain.protocol import Explainer
-
-        # Cast to Explainer so ty accepts weakref.ref[Explainer].
-        resolver_as_explainer: Explainer = self._resolver  # type: ignore[assignment]
-        ref: _weakref.ref[Explainer] = _weakref.ref(resolver_as_explainer)
         self._resolve_calls.append({"text": text, "context": context})
-        return self._resolver._resolve_inner(
-            text,
-            normalized_domain=None,  # context.entity_types selects the packs
-            context=context,
-            include_entity=False,
-            timeout=None,
-            _self_ref=ref,
-        )
+        # context.entity_types selects the packs.
+        return self._resolver._resolve_flow.resolve_row(text, context=context)
 
     @property
     def pack_normalizers(self) -> dict:

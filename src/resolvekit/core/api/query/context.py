@@ -235,7 +235,7 @@ def _resolve_country_name(
 
     timeout = deadline - time.monotonic() if deadline is not None else None
     check_deadline(deadline)
-    result = resolver._resolve_label(
+    result = resolver._resolve_flow.resolve_label(
         name,
         context=ResolutionContext(entity_types=frozenset({"geo.country"})),
         timeout=timeout,

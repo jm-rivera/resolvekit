@@ -19,6 +19,7 @@ from collections.abc import (
     Sequence,
     Set,
 )
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from functools import cached_property, partial
 from itertools import batched, islice
@@ -619,31 +620,57 @@ class CapabilityStep:
 
     def ask_ahead(
         self,
-        rows: Sequence[Row],
+        rows: Sequence[tuple[str, ResolutionContext | None, frozenset[str] | None]],
         *,
         from_system: str | None = None,
         policy: MatchPolicy | None = None,
         deadline: float | None = None,
         call: CapabilityCall | None = None,
-    ) -> list[RowAnswers]:
-        """Ask every method about the rows, before the caller decides any of them.
+    ) -> list[RowAnswers | None]:
+        """Ask every method about many rows before the caller decides any of them.
 
-        The rerankers need the candidates of each row, so the rows are matched here.
-        Their answers then hold the decision, which :meth:`decide` uses.
+        Pass each item as ``capability_answers=`` to ``ResolveFlow`` for its row, which
+        then asks nothing. The rerankers need the candidates of each row, so the rows
+        are matched here. Their answers then hold the decision, which :meth:`decide`
+        uses.
+
+        Args:
+            rows: Text, context and domains of each row.
+            from_system: The code system of the texts, or None.
+            policy: The rules of the call. With ``min_tier``, only match() is
+                asked, because the call refuses every suggestion.
+            deadline: Monotonic time after which no further call starts.
+            call: Earlier questions to continue, whose replies are used again.
+
+        Returns:
+            The answers in row order. The item is None for a row that is decided
+            without matching, such as blank text.
 
         Raises:
             TimeoutError: If *deadline* passes.
         """
+        prepared: dict[int, Row] = {}
+        for index, (text, context, domains) in enumerate(rows):
+            if text.strip():
+                with suppress(NormalizationError):
+                    prepared[index] = self._query_preparer.prepare_query(
+                        text, context, domains
+                    )
         call = call or self.start()
-        answers = self.ask(
-            rows, from_system=from_system, policy=policy, deadline=deadline, call=call
+        replies = self.ask(
+            list(prepared.values()),
+            from_system=from_system,
+            policy=policy,
+            deadline=deadline,
+            call=call,
         )
-        if from_system is not None or not self.reranks(policy):
-            return answers
+        answers = dict(zip(prepared, replies, strict=True))
         preferred = policy.preferred if policy is not None else frozenset()
+        asked: list[int] = []
 
         def settled() -> Iterator[Settled]:
-            for index, (row, answer) in enumerate(zip(rows, answers, strict=True)):
+            for index, row in prepared.items():
+                answer = answers[index]
                 if answer.failed is not None or answer.unreadable is not None:
                     continue
                 if self._is_blocked(row[0].raw_text):
@@ -662,11 +689,13 @@ class CapabilityStep:
                 asked.append(index)
                 yield self.settled(row, known, details)
 
-        asked: list[int] = []
-        reranked = self.rerank(settled(), policy=policy, deadline=deadline, call=call)
-        for place, reply in enumerate(reranked):
-            answers[asked[place]] = reply
-        return answers
+        if from_system is None and self.reranks(policy):
+            reranked = self.rerank(
+                settled(), policy=policy, deadline=deadline, call=call
+            )
+            for place, reply in enumerate(reranked):
+                answers[asked[place]] = reply
+        return [answers.get(index) for index in range(len(rows))]
 
     def settled(
         self, row: Row, answers: RowAnswers, details: PipelineResult

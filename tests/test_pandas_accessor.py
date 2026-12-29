@@ -148,14 +148,14 @@ def test_accessor_admits_the_whole_batch_before_close(monkeypatch):
         rk.Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver,
         rk.override(resolver),
     ):
-        resolve_inner = resolver._resolve_inner
+        resolve_inner = resolver._resolve_flow.resolve_row
 
         def close_on_first_row(text, **options):
             if text == "France":
                 resolver.close()
             return resolve_inner(text, **options)
 
-        monkeypatch.setattr(resolver, "_resolve_inner", close_on_first_row)
+        monkeypatch.setattr(resolver._resolve_flow, "resolve_row", close_on_first_row)
         series = pd.Series(["France", "Italy"])
         assert series.resolvekit.resolve(to="iso3").tolist() == ["FRA", "ITA"]
         for later in (series, pd.Series(["Germany"]), series.iloc[:0]):

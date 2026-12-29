@@ -89,12 +89,9 @@ def _candidate_identity(
             entity = resolver._runner.get_entity(candidate)
             candidate = candidate if entity is None else entity.entity_id
         return None, candidate
-    if domains is None and context is None and deadline is None:
-        result = resolver._resolve_label(candidate)
-    else:
-        result = resolver._resolve_label(
-            candidate, normalized_domain=domains, context=context, deadline=deadline
-        )
+    result = resolver._resolve_flow.resolve_label(
+        candidate, normalized_domain=domains, context=context, deadline=deadline
+    )
     if result.status == ResolutionStatus.ERROR:
         raise _resolution_error(candidate, result)
     if result.is_resolved and result.entity_id is not None:

@@ -4,6 +4,7 @@ from functools import partial
 from unittest.mock import MagicMock
 
 from resolvekit import Resolver
+from resolvekit.core.api.query.flow import ResolveFlow
 from resolvekit.core.model.result import ReasonCode, ResolutionResult, ResolutionStatus
 
 
@@ -21,12 +22,13 @@ def mock_resolver(
         )
 
     resolver = MagicMock()
-    resolver._lookup_timeout.return_value = None
-    resolver._validate_lookup_options.return_value = None
+    resolver._resolve_flow.budget.return_value = None
+    resolver._resolve_flow.check_options.return_value = None
     resolver._declared_names = frozenset({"iso3"})
     resolver._output_target = partial(Resolver._output_target, resolver)
     resolver._runner.available_packs = frozenset({"geo"})
     resolver._runner.get_entity.side_effect = (entities_by_id or {}).get
-    resolver._resolve_inner.side_effect = decide
-    resolver._hydrate = partial(Resolver._hydrate, resolver)
+    resolver._resolve_flow.resolve_row.side_effect = decide
+    flow = resolver._resolve_flow
+    flow.hydrate = partial(ResolveFlow.hydrate, flow)
     return resolver

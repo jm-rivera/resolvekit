@@ -504,7 +504,7 @@ class GroupFinder:
             line = self._index.own_line(text)
             if line is None and self._index.holding(text):
                 return text  # An entity that the lists hold and no loaded pack does.
-        result = self._resolver._resolve_label(text)
+        result = self._resolver._resolve_flow.resolve_label(text)
         found = result.entity_id if result.is_resolved else None
         exact = found is not None and winning_match(result).match_tier in EXACT_TIERS
         if line is not None:

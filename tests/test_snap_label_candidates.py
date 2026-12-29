@@ -47,13 +47,13 @@ def _make_resolver(
 
     ``resolve_id_map`` maps label strings to entity IDs (or None for
     unresolvable labels). Strings containing '/' are never passed to
-    _resolve_label; they pass through _resolve_candidate_to_id unchanged.
+    resolve_label; they pass through _resolve_candidate_to_id unchanged.
     """
     resolver = MagicMock()
     resolver._search_internal.return_value = search_results
     resolver._runner.get_entity.return_value = entity
 
-    def _resolve_label(text: str) -> ResolutionResult:
+    def resolve_label(text: str, **_options: object) -> ResolutionResult:
         entity_id = (resolve_id_map or {}).get(text)
         return ResolutionResult(
             entity_id=entity_id,
@@ -62,7 +62,7 @@ def _make_resolver(
             else ResolutionStatus.NO_MATCH,
         )
 
-    resolver._resolve_label.side_effect = _resolve_label
+    resolver._resolve_flow.resolve_label.side_effect = resolve_label
     return resolver
 
 
@@ -143,7 +143,7 @@ def test_entity_id_candidates_unchanged():
         domain=None,
         context=None,
     )
-    resolver._resolve_label.assert_not_called()
+    resolver._resolve_flow.resolve_label.assert_not_called()
     assert result == "country/FRA"
 
 
@@ -167,7 +167,8 @@ def test_mixed_candidates_label_and_entity_id():
         context=None,
     )
     assert result == "country/FRA"
-    resolver._resolve_label.assert_called_once_with("Spain")
+    labels = [call.args for call in resolver._resolve_flow.resolve_label.mock_calls]
+    assert labels == [("Spain",)]
 
 
 def test_label_candidates_with_to_pivot():
