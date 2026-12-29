@@ -31,7 +31,7 @@ from resolvekit.specs import Datapacks, Modules, Overlay, RecordSource
 DEFAULT_MAX_QUERY_LENGTH = 1000
 DEFAULT_CACHE_SIZE = 1024
 
-type Source = Modules | Datapacks | RecordSource
+Source = Modules | Datapacks | RecordSource
 
 # What to write instead of each removed recipe field.
 _REMOVED_FIELDS = REMOVED_OPTIONS | {
