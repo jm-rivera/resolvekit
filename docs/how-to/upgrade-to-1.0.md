@@ -120,6 +120,7 @@ resolver = Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])
 - An attribute column called `flag` or `numeric` in your data is what `to=` returns. It used to return the built-in value or `None`.
 - `attributes` in `context=` filters your own records. It used to be ignored.
 - A new entity from `augment()` gets another ID. With an ID column it is `my_data/<your ID>`, and without one `my_data/<hash>-0`. Both used to be `my_data/0`. Name an ID column if you store the IDs.
+- `suggest()` corrects misspelt names of your own cities and of `geo.admin2` to `geo.admin5`, unless you load them with `domain="geo"`. These names count towards the limit of 25,000 names, above which `fuzzy="auto"` corrects none.
 
 ### Data to change
 
