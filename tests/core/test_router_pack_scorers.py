@@ -10,7 +10,7 @@ from pathlib import Path
 
 
 class TestPackDeclaredScorers:
-    """AutoRouter wires scoring_fn from RoutingHints, not from pack-ID strings."""
+    """AutoRouter takes scoring_fn from RoutingHints."""
 
     def _make_router(self, scoring_fn=None):
         from resolvekit.core.engine import AutoRouter
@@ -27,7 +27,6 @@ class TestPackDeclaredScorers:
         )
 
     def test_pack_declared_scorer_is_called(self):
-        """A pack that declares scoring_fn should have it invoked by AutoRouter."""
         calls: list[tuple[str, str]] = []
 
         def my_scorer(text: str, text_lower: str) -> float:
@@ -53,7 +52,6 @@ class TestPackDeclaredScorers:
         from resolvekit.core.model import NormalizedText, Query, ResolutionContext
         from resolvekit.core.registry import RoutingHints
 
-        # alpha always wins; beta always loses
         alpha_hints = RoutingHints(
             type_prefixes=["alpha"], scoring_fn=lambda t, tl: 0.95
         )
@@ -73,7 +71,6 @@ class TestPackDeclaredScorers:
         )
 
     def test_explicit_pack_scorers_override_pack_declared(self):
-        """Constructor pack_scorers arg must override RoutingHints.scoring_fn."""
         from resolvekit.core.engine import AutoRouter
         from resolvekit.core.model import NormalizedText, Query, ResolutionContext
         from resolvekit.core.registry import RoutingHints
@@ -110,13 +107,12 @@ class TestPackDeclaredScorers:
         from resolvekit.core.model import NormalizedText, Query, ResolutionContext
         from resolvekit.core.registry import RoutingHints
 
-        # keyword-only hints; no scoring_fn
         hints = RoutingHints(type_prefixes=["kw"], keywords=["foundation"])
         router = AutoRouter(
             available_packs=["kw"],
             pack_hints={"kw": hints},
         )
-        # "foundation" is in the query → keyword hit adds 0.2 over base 0.4 = 0.6
+        # "foundation" is a keyword hit, which adds 0.2 to the 0.4 base.
         query = Query(
             raw_text="Gates Foundation",
             normalized=NormalizedText(
@@ -133,7 +129,6 @@ class TestNoPackIdLiteralsInRouter:
     """Guard: router.py must contain no pack-ID-literal scorer dispatch."""
 
     def test_no_geo_org_hardcoded_dispatch(self):
-        """router.py must not contain pack_id == 'geo' / 'org' branches."""
         router_src = (
             Path(__file__).parent.parent.parent
             / "src"

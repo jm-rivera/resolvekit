@@ -125,7 +125,6 @@ class TestGeoExactCodeSource:
     def test_source_prefers_prioritized_system_over_fallback(
         self, null_trace, empty_context
     ):
-        """Known systems take priority — fallback doesn't fire when iso2 matches."""
         store = MockEntityStore(
             codes={
                 ("iso2", "us"): ["country/USA"],
@@ -172,12 +171,10 @@ class TestGeoPack:
         assert len(pack.sources) >= 1
 
     def test_symspell_dict_paths_plural_loads_all_dicts(self, tmp_path):
-        """GeoPack with symspell_dict_paths loads terms from every dictionary."""
         import pytest
 
         pytest.importorskip("symspellpy")
 
-        # Two separate dictionaries, each with a unique term
         dict1 = tmp_path / "dict1.txt"
         dict1.write_text("france\t100\n")
         dict2 = tmp_path / "dict2.txt"
@@ -187,7 +184,7 @@ class TestGeoPack:
         symspell_source = pack.get_source("geo_symspell")
         assert symspell_source is not None
 
-        # Trigger lazy build; both dicts merged into a single SymSpell instance.
+        # The lazy build merges both dictionaries into one SymSpell instance.
         symspell_source._ensure_built()
         sym = symspell_source._sym_spell
         assert sym is not None, "SymSpell not initialised after _ensure_built()"
@@ -236,7 +233,7 @@ class TestGeoPack:
         )
 
     def test_legacy_scalar_symspell_dict_path_still_works(self, tmp_path):
-        """Existing callers using symspell_dict_path= (singular) are unaffected."""
+        """``symspell_dict_path=`` loads one dictionary."""
         import pytest
 
         pytest.importorskip("symspellpy")
@@ -247,7 +244,7 @@ class TestGeoPack:
         pack = GeoPack(symspell_dict_path=str(dict_path))
         symspell_source = pack.get_source("geo_symspell")
         assert symspell_source is not None
-        # Index is lazy — trigger the build before inspecting _sym_spell.
+        # The index is built lazily.
         symspell_source._ensure_built()
         assert symspell_source._sym_spell is not None
 
@@ -261,7 +258,6 @@ class TestGeoPack:
 
 class TestSymSpellLoadAdditionalDictionary:
     def test_merges_terms_from_second_dict(self, tmp_path):
-        """Terms from a second dictionary are findable after merging."""
         import pytest
 
         pytest.importorskip("symspellpy")
@@ -276,7 +272,6 @@ class TestSymSpellLoadAdditionalDictionary:
         source = GeoSymSpellSource(dictionary_path=str(dict1))
         source.load_additional_dictionary(str(dict2))
 
-        # Trigger the lazy build so both dicts are merged.
         source._ensure_built()
 
         from symspellpy import Verbosity  # type: ignore[import-untyped]
@@ -290,7 +285,6 @@ class TestSymSpellLoadAdditionalDictionary:
         )
 
     def test_no_op_for_missing_file(self, tmp_path):
-        """load_additional_dictionary() silently ignores non-existent paths."""
         import pytest
 
         pytest.importorskip("symspellpy")
@@ -301,13 +295,10 @@ class TestSymSpellLoadAdditionalDictionary:
         dict1.write_text("chad\t100\n")
 
         source = GeoSymSpellSource(dictionary_path=str(dict1))
-        # Should not raise even when the extra path doesn't exist
         source.load_additional_dictionary(str(tmp_path / "does_not_exist.txt"))
 
-        # Trigger lazy build; missing path is silently ignored.
         source._ensure_built()
 
-        # Original dictionary still works
         from symspellpy import Verbosity  # type: ignore[import-untyped]
 
         suggestions = source._sym_spell.lookup(
@@ -316,7 +307,6 @@ class TestSymSpellLoadAdditionalDictionary:
         assert any(s.term == "chad" for s in suggestions)
 
     def test_bootstraps_from_additional_when_no_primary(self, tmp_path):
-        """load_additional_dictionary() queues path; index built on first use."""
         import pytest
 
         pytest.importorskip("symspellpy")
@@ -327,14 +317,12 @@ class TestSymSpellLoadAdditionalDictionary:
         extra.write_text("senegal\t100\n")
 
         source = GeoSymSpellSource(dictionary_path=None)
-        # Index not built yet (lazy).
         assert not source._build_attempted
 
         source.load_additional_dictionary(str(extra))
-        # Still not built — path is queued.
+        # The path is queued.
         assert not source._build_attempted
 
-        # Trigger the lazy build.
         source._ensure_built()
         assert source._sym_spell is not None
 

@@ -1,7 +1,4 @@
-"""Tests for EntityRecord attribute access and dispatch_pivot.
-
-Covers attribute access, scoped CSS, and _repr_html_.
-"""
+"""Tests for EntityRecord attributes, dispatch_pivot, and _repr_html_."""
 
 from __future__ import annotations
 
@@ -22,10 +19,6 @@ from resolvekit.core.model.entity_attributes import (
     dispatch_pivot,
 )
 
-# ---------------------------------------------------------------------------
-# Fixtures — five canonical countries
-# ---------------------------------------------------------------------------
-
 
 def _make_entity(
     *,
@@ -38,7 +31,6 @@ def _make_entity(
     extra_codes: dict[str, str] | None = None,
     aliases: list[str] | None = None,
 ) -> EntityRecord:
-    """Build a minimal ``EntityRecord`` for testing."""
     codes: list[CodeRecord] = []
     for system, value in (("iso2", iso2), ("iso3", iso3), ("iso_numeric", numeric)):
         if value is not None:
@@ -126,13 +118,8 @@ ZA = _make_entity(
 
 _ALL_FIVE = [US, DE, FR, JP, ZA]
 
-# ---------------------------------------------------------------------------
-# ISO / attribute round-trips for 5 canonical countries
-# ---------------------------------------------------------------------------
-
 
 def test_entity_iso2_iso3_for_us_de_fr_jp_za() -> None:
-    """All five entities expose correct iso2, iso3, numeric, name, continent."""
     expected = [
         ("US", "USA", "840", "United States", "Americas"),
         ("DE", "DEU", "276", "Germany", "Europe"),
@@ -148,18 +135,11 @@ def test_entity_iso2_iso3_for_us_de_fr_jp_za() -> None:
         assert entity.continent == cont
 
 
-# ---------------------------------------------------------------------------
-# Flag emoji via Unicode regional indicator symbols
-# ---------------------------------------------------------------------------
-
-
 def test_entity_flag_unicode_regional_indicator() -> None:
-    """US flag is 🇺🇸 (two regional indicator letters U+1F1FA, U+1F1F8)."""
-    assert US.flag == "\U0001f1fa\U0001f1f8"  # 🇺🇸
+    assert US.flag == "\U0001f1fa\U0001f1f8"
 
 
 def test_flag_from_iso2_all_five() -> None:
-    """_flag_from_iso2 produces the correct emoji for each country."""
     pairs = [
         ("US", "\U0001f1fa\U0001f1f8"),
         ("DE", "\U0001f1e9\U0001f1ea"),
@@ -172,24 +152,16 @@ def test_flag_from_iso2_all_five() -> None:
 
 
 def test_flag_from_iso2_invalid_raises() -> None:
-    """_flag_from_iso2 raises ValueError for non-two-letter inputs."""
     with pytest.raises(ValueError, match="two-letter"):
         _flag_from_iso2("USA")
 
 
-# ---------------------------------------------------------------------------
-# continent read from attributes
-# ---------------------------------------------------------------------------
-
-
 def test_entity_continent_from_attributes() -> None:
-    """continent property reads from entity.attributes['continent']."""
     assert US.continent == "Americas"
     assert DE.continent == "Europe"
 
 
 def test_entity_continent_none_when_absent() -> None:
-    """continent is None when the attribute is not set."""
     entity = _make_entity(
         entity_id="test/X",
         canonical_name="No Continent",
@@ -198,13 +170,7 @@ def test_entity_continent_none_when_absent() -> None:
     assert entity.continent is None
 
 
-# ---------------------------------------------------------------------------
-# codes_dict and code() helper
-# ---------------------------------------------------------------------------
-
-
 def test_entity_codes_dict_round_trips_via_code_system() -> None:
-    """codes_dict and code() return the same values for all systems."""
     for entity in _ALL_FIVE:
         cd = entity.codes_dict
         for system, value in cd.items():
@@ -212,13 +178,7 @@ def test_entity_codes_dict_round_trips_via_code_system() -> None:
 
 
 def test_entity_code_returns_none_for_missing_system() -> None:
-    """code() returns None for an unknown code system."""
     assert US.code("wikidata") is None
-
-
-# ---------------------------------------------------------------------------
-# aliases
-# ---------------------------------------------------------------------------
 
 
 def test_entity_aliases_list() -> None:
@@ -227,13 +187,7 @@ def test_entity_aliases_list() -> None:
     assert "Deutschland" in DE.aliases
 
 
-# ---------------------------------------------------------------------------
-# to() pivot method
-# ---------------------------------------------------------------------------
-
-
 def test_entity_to_system_pivot() -> None:
-    """entity.to() delegates to dispatch_pivot for known pivots."""
     assert US.to("iso2") == "US"
     assert US.to("iso3") == "USA"
     assert US.to("name") == "United States"
@@ -242,18 +196,11 @@ def test_entity_to_system_pivot() -> None:
 
 
 def test_entity_to_unknown_system_raises_with_hint() -> None:
-    """entity.to() with an unknown system raises UnknownCodeSystemError."""
     with pytest.raises(UnknownCodeSystemError):
         US.to("nonexistent_system_xyz")
 
 
-# ---------------------------------------------------------------------------
-# _repr_html_ scoped CSS
-# ---------------------------------------------------------------------------
-
-
 def test_entity_repr_html_contains_entity_id() -> None:
-    """Rendered HTML contains the entity_id and canonical_name."""
     html = US._repr_html_()
     assert "country/USA" in html
     assert "United States" in html
@@ -264,7 +211,6 @@ def test_entity_repr_html_scoped_no_style_leak() -> None:
     html1 = US._repr_html_()
     html2 = DE._repr_html_()
 
-    # Extract container IDs — both must be present and different
     import re
 
     ids1 = re.findall(r'id="(rk-[a-z]+-\d+)"', html1)
@@ -274,7 +220,7 @@ def test_entity_repr_html_scoped_no_style_leak() -> None:
     assert ids2, "DE HTML has no rk-* container id"
     assert ids1[0] != ids2[0], "Two renders must get distinct container IDs"
 
-    # Scoping: every CSS selector must start with the container scope
+    # Every CSS selector must start with the container scope
     container_id = ids1[0]
     style_block = re.search(r"<style>(.*?)</style>", html1, re.DOTALL)
     assert style_block is not None
@@ -286,26 +232,18 @@ def test_entity_repr_html_scoped_no_style_leak() -> None:
             )
 
 
-# ---------------------------------------------------------------------------
-# dispatch_pivot — isolated unit tests
-# ---------------------------------------------------------------------------
-
-
 def test_dispatch_pivot_entity_record_type() -> None:
-    """dispatch_pivot(entity, EntityRecord) returns the entity itself."""
     result = dispatch_pivot(US, EntityRecord)
     assert result is US
 
 
 def test_dispatch_pivot_isolated_known_pivots() -> None:
-    """dispatch_pivot returns correct values for every KNOWN_PIVOT."""
     for pivot in KNOWN_PIVOTS:
         result = dispatch_pivot(US, pivot)
         assert result == getattr(US, pivot)
 
 
 def test_dispatch_pivot_code_system_branch() -> None:
-    """dispatch_pivot routes to codes_dict when target is a code system name."""
     entity = _make_entity(
         entity_id="test/T",
         canonical_name="Test",
@@ -316,8 +254,7 @@ def test_dispatch_pivot_code_system_branch() -> None:
 
 
 def test_dispatch_pivot_attribute_branch() -> None:
-    """dispatch_pivot routes to entity.attributes for attribute keys."""
-    # continent is a KNOWN_PIVOT — test a non-KNOWN_PIVOT attribute instead
+    # continent is in KNOWN_PIVOTS, so this uses another attribute
     entity2 = EntityRecord(
         entity_id="test/T2",
         entity_type="geo.country",
@@ -329,13 +266,11 @@ def test_dispatch_pivot_attribute_branch() -> None:
 
 
 def test_dispatch_pivot_unknown_raises() -> None:
-    """dispatch_pivot raises UnknownCodeSystemError for unknown targets."""
     with pytest.raises(UnknownCodeSystemError):
         dispatch_pivot(US, "completely_unknown_pivot_xyz")
 
 
 def test_dispatch_pivot_wrong_type_raises() -> None:
-    """dispatch_pivot raises TypeError for non-str, non-EntityRecord targets."""
     with pytest.raises(TypeError, match="to= must be str"):
         dispatch_pivot(US, 42)  # type: ignore[arg-type]
 

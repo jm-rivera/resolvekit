@@ -168,17 +168,14 @@ class TestManifestPropagation:
     def test_download_triggers_when_manifest_flips_bundled_to_remote(
         self, tmp_path: Path
     ) -> None:
-        """``resolvekit.download('geo.cities')`` must NOT no-op when the
-        on-disk metadata.json still records ``"distribution": "bundled"`` but
-        the manifest lists it as ``"remote"``.
+        """``resolvekit.download('geo.cities')`` downloads when the manifest says
+        "remote" but the on-disk metadata.json says "bundled".
         """
-        # On-disk metadata says bundled
         on_disk = _make_metadata("geo.cities", distribution="bundled")
         pkg_dir = tmp_path / "geo.cities"
         pkg_dir.mkdir()
         on_disk.to_file(pkg_dir / "metadata.json")
 
-        # Manifest says remote
         remote_overrides = {
             "geo.cities": {
                 "distribution": "remote",
@@ -214,7 +211,6 @@ class TestManifestPropagation:
         ):
             result = download("geo.cities")
 
-            # MUST have invoked the download path (no-op would skip this)
             mock_dl.assert_called_once()
             assert "geo.cities" in result
 

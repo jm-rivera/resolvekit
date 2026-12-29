@@ -1,14 +1,8 @@
-"""Shared short-input gates for geo candidate sources.
+"""Gates that stop geo sources from resolving degenerate inputs.
 
-A user typing a degenerate input ("us", "i", "NULL", "#N/A", "NA") into a
-notebook should not get back a high-confidence country resolution. The
-heuristics in this module identify those degenerate shapes so each source
-can suppress itself when no opt-in context is supplied.
-
-The principle: short alpha inputs are only treated as country codes when
-the raw text is all-uppercase ASCII (the conventional ISO/UIC casing) OR
-the caller has explicitly asked for a geo resolution via
-``ResolutionContext.entity_types``.
+Inputs such as "us", "i", "NULL", "#N/A" and "NA" should not give a confident
+country. A short alpha input is read as a country code only when typed in
+uppercase ASCII, or when ``ResolutionContext.entity_types`` asks for a geo type.
 """
 
 from __future__ import annotations
@@ -185,25 +179,19 @@ def short_input_blocked(
     the source should run as normal.
 
     Precedence (earlier checks win):
-      1. Degenerate missing-value markers (``NA``, ``#N/A``, ``--``, …) — blocked
+      1. Degenerate missing-value markers (``NA``, ``#N/A``, ``--``, …), blocked
          even with a geo entity-type hint; they never represent real geo entities.
-      2. Single lowercase letter — blocked even with a hint.  A bare ``"i"`` or
+      2. Single lowercase letter, blocked even with a hint.  A bare ``"i"`` or
          ``"a"`` is too ambiguous regardless of caller intent.  Uppercase single
          letters (``"I"``, ``"A"``) remain admitted under a hint because they are
          the conventional ITU/UIC casing for those codes.
-         Why ``"chad"`` is unaffected: it is 4 chars, not a single letter.
-         Why ``"AND"`` is unaffected: it is uppercase — handled upstream by the
-         case channel before this gate is even reached.
-      3. Geo entity-type hint present — admits ≥2-char inputs (including lowercase
-         ISO codes like ``"us"`` and uppercase codes like ``"US"``).
-      4. Short lowercase / mixed-case alpha — blocked without a hint.
+      3. Geo entity-type hint present. Admits inputs of 2 characters or more,
+         including lowercase ISO codes like ``"us"``.
+      4. Short lowercase or mixed-case alpha, blocked without a hint.
       5. Punctuation-noise tokens.
     """
     if is_degenerate_token(raw_text):
         return True
-    # Block single lowercase letters even when the caller supplied a geo hint.
-    # A bare "i" or "a" is never unambiguous enough to auto-resolve; uppercase
-    # single letters ("I" → Italy, "F" → France) retain the hint unlock below.
     raw = raw_text.strip()
     if len(raw) == 1 and raw.isascii() and raw.isalpha() and raw.islower():
         return True

@@ -4,8 +4,6 @@ from datetime import date
 
 
 class TestTypeConstraint:
-    """Tests for GeoTypeConstraint."""
-
     def test_constraint_properties(self):
         from resolvekit.packs.geo.constraints.type_constraint import (
             GeoTypeConstraint,
@@ -52,7 +50,7 @@ class TestTypeConstraint:
             raw_text="Test",
             normalized=NormalizedText(original="Test", normalized="test"),
         )
-        context = ResolutionContext()  # No entity_types
+        context = ResolutionContext()
 
         candidates = [
             Candidate(
@@ -74,7 +72,6 @@ class TestTypeConstraint:
             query, context, candidates, MockStore(), NullTraceSink()
         )
 
-        # Should pass through all candidates when no entity_types
         assert len(result) == 1
 
     def test_filters_wrong_type(self):
@@ -127,13 +124,11 @@ class TestTypeConstraint:
             raw_text="Test",
             normalized=NormalizedText(original="Test", normalized="test"),
         )
-        context = ResolutionContext(
-            entity_types={"geo.country"}
-        )  # Looking for countries
+        context = ResolutionContext(entity_types={"geo.country"})
 
         candidates = [
             Candidate(
-                entity_id="state/California",  # This is a state, not country
+                entity_id="state/California",
                 sources=[
                     CandidateEvidence(
                         entity_id="state/California",
@@ -151,7 +146,7 @@ class TestTypeConstraint:
             query, context, candidates, MockStore(), NullTraceSink()
         )
 
-        # Should be filtered (hard constraint)
+        # Hard constraint
         assert len(result) == 0
 
     def test_keeps_correct_type(self):
@@ -226,14 +221,11 @@ class TestTypeConstraint:
             query, context, candidates, MockStore(), NullTraceSink()
         )
 
-        # Should keep the country
         assert len(result) == 1
         assert result[0].constraint_outcomes[0].passed is True
 
 
 class TestTemporalConstraint:
-    """Tests for GeoTemporalConstraint."""
-
     def test_constraint_properties(self):
         from resolvekit.packs.geo.constraints.temporal import (
             GeoTemporalConstraint,
@@ -282,7 +274,7 @@ class TestTemporalConstraint:
                 original="Soviet Union", normalized="soviet union"
             ),
         )
-        context = ResolutionContext()  # No as_of
+        context = ResolutionContext()
 
         candidates = [
             Candidate(
@@ -304,7 +296,6 @@ class TestTemporalConstraint:
             query, context, candidates, MockStore(), NullTraceSink()
         )
 
-        # Should pass through unchanged
         assert len(result) == 1
 
     def test_drops_invalid_at_date(self):
@@ -382,7 +373,7 @@ class TestTemporalConstraint:
             query, context, candidates, MockStore(), NullTraceSink()
         )
 
-        # Hard constraint - an expired entity is dropped when as_of is set.
+        # A hard constraint drops an expired entity when as_of is set.
         assert len(result) == 0
 
     def test_marks_valid_at_date(self):
@@ -460,7 +451,6 @@ class TestTemporalConstraint:
             query, context, candidates, MockStore(), NullTraceSink()
         )
 
-        # Should pass
         assert len(result) == 1
         assert any(
             co.constraint_name == "geo_temporal_constraint" and co.passed is True
@@ -469,8 +459,6 @@ class TestTemporalConstraint:
 
 
 class TestContainmentConstraint:
-    """Tests for GeoContainmentConstraint."""
-
     def test_constraint_properties(self):
         from resolvekit.packs.geo.constraints.containment import (
             GeoContainmentConstraint,
@@ -517,7 +505,7 @@ class TestContainmentConstraint:
             raw_text="California",
             normalized=NormalizedText(original="California", normalized="california"),
         )
-        context = ResolutionContext()  # No parent_ids
+        context = ResolutionContext()
 
         candidates = [
             Candidate(
@@ -539,7 +527,6 @@ class TestContainmentConstraint:
             query, context, candidates, MockStore(), NullTraceSink()
         )
 
-        # Should pass through unchanged
         assert len(result) == 1
 
     def test_uses_country_as_parent_filter(self):
@@ -813,7 +800,6 @@ class TestContainmentConstraint:
                 return {}
 
             def get_relations(self, entity_id, relation_type=None):
-                # California is contained in USA
                 if entity_id == "state/California" and relation_type == "contained_in":
                     return ["country/USA"]
                 return []
@@ -823,7 +809,6 @@ class TestContainmentConstraint:
             raw_text="California",
             normalized=NormalizedText(original="California", normalized="california"),
         )
-        # Looking for places in Canada
         context = ResolutionContext(parent_ids=["country/CAN"])
 
         candidates = [
@@ -846,7 +831,7 @@ class TestContainmentConstraint:
             query, context, candidates, MockStore(), NullTraceSink()
         )
 
-        # Should be filtered (hard constraint)
+        # Hard constraint
         assert len(result) == 0
 
     def test_keeps_contained(self):
@@ -883,7 +868,6 @@ class TestContainmentConstraint:
                 return {}
 
             def get_relations(self, entity_id, relation_type=None):
-                # California is contained in USA
                 if entity_id == "state/California" and relation_type == "contained_in":
                     return ["country/USA"]
                 return []
@@ -893,7 +877,6 @@ class TestContainmentConstraint:
             raw_text="California",
             normalized=NormalizedText(original="California", normalized="california"),
         )
-        # Looking for places in USA
         context = ResolutionContext(parent_ids=["country/USA"])
 
         candidates = [
@@ -916,12 +899,11 @@ class TestContainmentConstraint:
             query, context, candidates, MockStore(), NullTraceSink()
         )
 
-        # Should keep the state
         assert len(result) == 1
         assert result[0].constraint_outcomes[0].passed is True
 
     def test_multi_parent_bfs_traversal(self):
-        """Test that BFS explores all parent paths, not just the first."""
+        """The search follows every parent path."""
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
             Candidate,
@@ -955,15 +937,12 @@ class TestContainmentConstraint:
                 return {}
 
             def get_relations(self, entity_id, relation_type=None):
-                # City has two parent paths:
-                # 1. city -> region/A -> country/WRONG
-                # 2. city -> region/B -> country/CORRECT
                 if entity_id == "city/MultiParent" and relation_type == "contained_in":
-                    return ["region/A", "region/B"]  # Two parents
+                    return ["region/A", "region/B"]
                 if entity_id == "region/A" and relation_type == "contained_in":
-                    return ["country/WRONG"]  # First path leads to wrong country
+                    return ["country/WRONG"]
                 if entity_id == "region/B" and relation_type == "contained_in":
-                    return ["country/CORRECT"]  # Second path leads to correct country
+                    return ["country/CORRECT"]
                 return []
 
         constraint = GeoContainmentConstraint()
@@ -996,14 +975,11 @@ class TestContainmentConstraint:
             query, context, candidates, MockStore(), NullTraceSink()
         )
 
-        # Should keep the city - BFS must explore both parent paths
         assert len(result) == 1
         assert result[0].constraint_outcomes[0].passed is True
 
 
 class TestMembershipConstraint:
-    """Tests for GeoMembershipConstraint."""
-
     def test_constraint_properties(self):
         from resolvekit.packs.geo.constraints.membership import (
             GeoMembershipConstraint,
@@ -1050,7 +1026,7 @@ class TestMembershipConstraint:
             raw_text="Germany",
             normalized=NormalizedText(original="Germany", normalized="germany"),
         )
-        context = ResolutionContext()  # No membership_org
+        context = ResolutionContext()
 
         candidates = [
             Candidate(
@@ -1072,7 +1048,6 @@ class TestMembershipConstraint:
             query, context, candidates, MockStore(), NullTraceSink()
         )
 
-        # Should pass through unchanged (no outcomes added)
         assert len(result) == 1
         assert len(result[0].constraint_outcomes) == 0
 
@@ -1110,7 +1085,6 @@ class TestMembershipConstraint:
                 return {}
 
             def get_relations(self, entity_id, relation_type=None):
-                # Germany is member of EU
                 if entity_id == "country/DEU" and relation_type == "member_of":
                     return ["org/EU"]
                 return []
@@ -1142,7 +1116,7 @@ class TestMembershipConstraint:
             query, context, candidates, MockStore(), NullTraceSink()
         )
 
-        # Soft constraint - should keep candidate and mark as member
+        # Soft constraint
         assert len(result) == 1
         assert any(
             co.constraint_name == "geo_membership_constraint" and co.passed is True
@@ -1213,7 +1187,7 @@ class TestMembershipConstraint:
             query, context, candidates, MockStore(), NullTraceSink()
         )
 
-        # Soft constraint - should keep candidate but mark as non-member
+        # Soft constraint
         assert len(result) == 1
         assert any(
             co.constraint_name == "geo_membership_constraint" and co.passed is False

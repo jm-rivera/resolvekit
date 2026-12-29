@@ -24,19 +24,16 @@ except ImportError:
 @pytest.mark.skipif(not _has_sklearn, reason="scikit-learn required for Platt fitting")
 class TestFitPlatt:
     def test_fit_platt_separable(self):
-        # High scores -> label 1, low scores -> label 0
         scores = [0.8, 0.9, 0.85, 0.95, 0.1, 0.2, 0.15, 0.05]
         labels = [1, 1, 1, 1, 0, 0, 0, 0]
         cal = fit_platt(scores, labels, domain="geo")
 
         assert isinstance(cal, PlattCalibrator)
-        # A should be negative (higher raw score -> higher probability)
+        # A negative `a` means a higher raw score gives a higher probability
         assert cal.a < 0
-        # Prediction should be monotone: high score -> higher prob
         assert cal.predict(0.9) > cal.predict(0.1)
 
     def test_fit_platt_small_dataset(self):
-        # 20 examples should work without crashing
         scores = [float(i) / 20 for i in range(20)]
         labels = [1 if i >= 10 else 0 for i in range(20)]
         cal = fit_platt(scores, labels, domain="org")
@@ -54,7 +51,6 @@ class TestFitPlatt:
             fit_platt([0.5], [1], domain="geo")
 
     def test_fit_roundtrip_platt(self):
-        # Fit on separable data, check Brier score is reasonable
         scores = [0.9, 0.85, 0.8, 0.75, 0.2, 0.15, 0.1, 0.05] * 5
         labels = [1, 1, 1, 1, 0, 0, 0, 0] * 5
         cal = fit_platt(scores, labels, domain="geo")
@@ -76,7 +72,6 @@ class TestFitIsotonic:
         cal = fit_isotonic(scores, labels, domain="geo")
 
         assert isinstance(cal, IsotonicCalibrator)
-        # ys should be non-decreasing
         for y1, y2 in zip(cal.ys, cal.ys[1:], strict=False):
             assert y2 >= y1 - 1e-12
 
@@ -85,7 +80,6 @@ class TestFitIsotonic:
         labels = [1, 0, 1, 0, 1]
         cal = fit_isotonic(scores, labels, domain="org")
 
-        # xs should be sorted ascending
         for x1, x2 in zip(cal.xs, cal.xs[1:], strict=False):
             assert x2 >= x1 - 1e-12
 
@@ -123,7 +117,7 @@ class TestFitStratified:
         assert isinstance(cal.long_calibrator, PlattCalibrator)
 
     def test_fit_stratified_fallback_small_group(self):
-        # Only 2 short examples (too few) — should fall back to full dataset
+        # Two short examples are too few, so that group falls back to the full dataset
         scores = [0.8, 0.2] + [0.9, 0.85, 0.1, 0.2, 0.15, 0.05] * 5
         labels = [1, 0] + [1, 1, 0, 0, 0, 0] * 5
         query_lens = [3, 3] + [12] * 30
@@ -131,7 +125,6 @@ class TestFitStratified:
         cal = fit_stratified(scores, labels, query_lens, domain="geo")
 
         assert isinstance(cal, StratifiedCalibrator)
-        # short_calibrator should still be valid (fell back to full dataset)
         assert isinstance(cal.short_calibrator, PlattCalibrator)
 
     def test_fit_stratified_isotonic_sub_method(self):

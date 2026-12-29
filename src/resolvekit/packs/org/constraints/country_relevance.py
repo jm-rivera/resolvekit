@@ -19,9 +19,9 @@ class CountryRelevanceConstraint(Constraint):
     """Soft constraint boosting orgs matching hint country.
 
     Unlike GeoPack containment (hard), org country relevance is
-    a soft signal - orgs can operate globally.
+    a soft signal, because orgs can operate globally.
 
-    Example: Searching "Red Cross" with country_hint="CH" should
+    Example: Searching "Red Cross" with ``country="CH"`` should
     boost "ICRC" but not exclude "American Red Cross".
     """
 
@@ -78,4 +78,4 @@ class CountryRelevanceConstraint(Constraint):
                 hint_countries=list(hint_countries),
             )
 
-        return candidates  # Soft constraint - never filters
+        return candidates  # Soft constraint, never filters

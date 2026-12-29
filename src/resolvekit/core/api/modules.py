@@ -1,4 +1,4 @@
-"""Catalog discovery surface — what modules ship with resolvekit."""
+"""The catalog of installed modules."""
 
 from __future__ import annotations
 
@@ -71,8 +71,7 @@ def modules() -> list[ModuleInfo]:
 
     Returns the full catalog: bundled modules (always available) plus
     remote modules (``is_available=True`` only when their data is on
-    disk). Reads the manifest and on-disk cache state — never the
-    network.
+    disk). Reads the manifest and the on-disk cache, without network access.
 
     Returns:
         List of :class:`ModuleInfo`, sorted by ``module_id``.

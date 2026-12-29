@@ -5,10 +5,10 @@ Covers four contract points:
 (a) GeoNormalizer and OrgNormalizer casefold all code systems.
 (b) DataPackLoader.load raises DataPackNormalizerVersionError for packs
     whose metadata omits or mismatches normalizer_version.
-(c) Resolver._runner.normalize_code_value routes through the correct
-    domain normalizer (geo→GeoNormalizer, org→OrgNormalizer).
-(d) F10 parity — resolve("FRA", from_system="iso3") resolves to the same
-    entity as entity(iso3="FRA") and entity(iso3="fra") on Resolver.lite().
+(c) Resolver._runner.normalize_code_value routes through the domain's
+    normalizer (GeoNormalizer for geo, OrgNormalizer for org).
+(d) resolve("FRA", from_system="iso3") on Resolver.lite() resolves the same
+    entity as entity(iso3="FRA") and entity(iso3="fra").
 """
 
 from __future__ import annotations
@@ -21,10 +21,6 @@ import pytest
 
 from resolvekit.core.datapack import NORMALIZER_VERSION, DataPackLoader
 from resolvekit.core.errors import DataPackNormalizerVersionError
-
-# ---------------------------------------------------------------------------
-# Helpers shared across tests
-# ---------------------------------------------------------------------------
 
 
 def _write_sqlite(path: Path) -> None:
@@ -47,14 +43,7 @@ def _base_metadata(**overrides: object) -> dict[str, object]:
     return payload
 
 
-# ---------------------------------------------------------------------------
-# (a) Normalizer output tests
-# ---------------------------------------------------------------------------
-
-
 class TestNormalizerCasefolds:
-    """GeoNormalizer and OrgNormalizer casefold every code system."""
-
     def test_geo_iso3_casefolds(self) -> None:
         from resolvekit.packs.geo.normalizer import GeoNormalizer
 
@@ -76,14 +65,7 @@ class TestNormalizerCasefolds:
         assert OrgNormalizer().normalize_code("lei", "ABC") == "abc"
 
 
-# ---------------------------------------------------------------------------
-# (b) Load gate raises DataPackNormalizerVersionError for legacy packs
-# ---------------------------------------------------------------------------
-
-
 class TestNormalizerVersionGate:
-    """DataPackLoader.load raises on packs with absent or mismatched normalizer_version."""
-
     def test_raises_when_normalizer_version_absent(self, tmp_path: Path) -> None:
         """Absent normalizer_version defaults to 'legacy', which the gate rejects."""
         meta = _base_metadata()
@@ -95,7 +77,7 @@ class TestNormalizerVersionGate:
             DataPackLoader().load(tmp_path)
 
     def test_raises_when_normalizer_version_is_legacy(self, tmp_path: Path) -> None:
-        """Explicit 'legacy' value is the sentinel for pre-contract packs."""
+        """'legacy' is the sentinel for packs written without a normalizer_version."""
         meta = _base_metadata(normalizer_version="legacy")
         (tmp_path / "metadata.json").write_text(json.dumps(meta))
         _write_sqlite(tmp_path / "entities.sqlite")
@@ -119,7 +101,6 @@ class TestNormalizerVersionGate:
         assert exc_info.value.found == "casefold.2"
 
     def test_passes_with_correct_normalizer_version(self, tmp_path: Path) -> None:
-        """Packs with the current NORMALIZER_VERSION load without error."""
         (tmp_path / "metadata.json").write_text(json.dumps(_base_metadata()))
         _write_sqlite(tmp_path / "entities.sqlite")
 
@@ -127,14 +108,7 @@ class TestNormalizerVersionGate:
         assert pack.metadata.normalizer_version == NORMALIZER_VERSION
 
 
-# ---------------------------------------------------------------------------
-# (c) normalize_code_value accessor parity via Resolver._runner
-# ---------------------------------------------------------------------------
-
-
 class TestNormalizeCodeValueAccessor:
-    """Resolver._runner.normalize_code_value routes through pack normalizers."""
-
     @pytest.fixture(scope="class")
     def lite_resolver(self):
         from resolvekit.core.api.resolver import Resolver
@@ -150,11 +124,9 @@ class TestNormalizeCodeValueAccessor:
         assert result == "fra"
 
     def test_org_duns_strips_dashes_via_runner(self, lite_resolver) -> None:
-        # Resolver.lite() loads geo-only; DUNS is an org system, falls back to
-        # BaseNormalizer which casefolds.  Contract: must not crash and must
-        # return something consistent (strip whitespace at minimum).
+        # Resolver.lite() loads geo only, so the org system DUNS falls back to
+        # BaseNormalizer, which strips whitespace and keeps the dashes.
         result = lite_resolver._runner.normalize_code_value("duns", "12-345-6789")
-        # BaseNormalizer fallback strips whitespace but not dashes — verify type
         assert isinstance(result, str)
 
     def test_accepts_pack_filter_kwarg(self, lite_resolver) -> None:
@@ -162,11 +134,6 @@ class TestNormalizeCodeValueAccessor:
             "iso3", "FRA", pack_filter=frozenset({"geo"})
         )
         assert result == "fra"
-
-
-# ---------------------------------------------------------------------------
-# (d) Resolve parity — resolve(from_system=) == entity() for both cases
-# ---------------------------------------------------------------------------
 
 
 class TestResolveParity:

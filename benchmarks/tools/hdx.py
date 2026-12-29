@@ -1,4 +1,4 @@
-"""hdx-python-country adapter - multilingual country lookup.
+"""hdx-python-country adapter, a multilingual country lookup.
 
 Supports: entity_type={"country"}, language={"en", "es", "fr", "de"}.
 """

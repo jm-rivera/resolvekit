@@ -2,8 +2,8 @@
 
 Fetches four OECD DAC codelists (Recipients, Providers, Channels, Agencies)
 via the two-step ASPX POST endpoint and prints a unified diff against the
-checked-in snapshot at src/resolvekit/builder/data/oecd_dac.yaml. Does NOT
-auto-write.
+checked-in snapshot at src/resolvekit/builder/data/oecd_dac.yaml. Does not
+write the file.
 """
 
 from __future__ import annotations
@@ -133,7 +133,7 @@ def _acronym_en(row: dict[str, Any]) -> str | None:
 def _project_country_like(
     row: dict[str, Any], *, name_en: str, name_fr: str | None
 ) -> dict[str, Any]:
-    """Shape for recipients (id 13) and providers (id 5) — identical column set."""
+    """Shape for recipients (id 13) and providers (id 5), which share columns."""
     return {
         "code": str(row["code"]),
         "name_en": name_en,
@@ -219,12 +219,9 @@ def _regenerate_text(
     )
 
 
-# Codelists merged additively (keyed by unique ``code``). Recipients and
-# providers are the only codelists where the OECD app drops retired codes
-# (graduated territories, dissolved states) that old ODA data still references,
-# and the only ones whose ``code`` is unique. Channels and agencies carry
-# duplicate rows in the OECD feed (no unique key) and have no historical-
-# preservation need, so they pass through from the live fetch unchanged.
+# Codelists merged additively by ``code``. The OECD app drops retired recipient
+# and provider codes that old ODA data still uses. Channels and agencies have
+# duplicate codes and no need to keep old ones, so they are taken as fetched.
 _ADDITIVE_CODELISTS = frozenset(
     {_CODELIST_IDS["recipients"], _CODELIST_IDS["providers"]}
 )
@@ -238,14 +235,10 @@ def _merge_codelist(
 ) -> tuple[list[dict[str, Any]], dict[str, list[Any]]]:
     """Additively merge committed rows with a freshly fetched live codelist.
 
-    The OECD app publishes only currently-active codes, but old ODA data
-    references retired codes (graduated territories, dissolved states). A
-    wholesale regenerate would drop every committed code absent from the live
-    feed. This merge instead preserves committed-only rows (historical), adds
-    live-only rows (new active codes), and adopts live values for shared codes
-    while reporting any value change so it is reviewed, not applied silently.
+    Committed-only rows are kept, live-only rows are added, and shared codes take
+    the live values. Changed values are reported for review.
 
-    Keyed by ``code`` — valid only for recipients and providers (see
+    Keyed by ``code``, which is valid only for recipients and providers (see
     ``_ADDITIVE_CODELISTS``).
     """
     _, sort_key = _PROJECTORS[codelist_id]
@@ -311,11 +304,8 @@ def run(*, settings: OecdRefreshSettings) -> None:
             _yaml.safe_load(_OECD_DAC_YAML.read_text(encoding="utf-8")) or {}
         )
 
-    # Merge each codelist against the committed snapshot. Recipients and
-    # providers merge additively (preserve historical, add new, report changes);
-    # channels and agencies pass through from the live fetch. A codelist not
-    # fetched this run (single-codelist refresh, or a fetch error) keeps its
-    # committed rows untouched rather than being dropped.
+    # A codelist not fetched this run (single refresh or fetch error) keeps its
+    # committed rows.
     merged: dict[str, list[dict[str, Any]]] = {}
     for name, cid in _CODELIST_IDS.items():
         committed_rows = committed_doc.get(name) or []

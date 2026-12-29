@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_OUTPUT_DIR = Path(".calibration_output")
 DEFAULT_CACHE_DIR = Path(".calibration_cache")
-# Canonical v1 layout — ``src/resolvekit/_data/<domain>/<subpath>/``.
+# Layout: ``src/resolvekit/_data/<domain>/<subpath>/``.
 DEFAULT_DATAPACKS_ROOT = Path("src/resolvekit/_data")
 DEFAULT_SCORE_BINS: tuple[float, ...] = (
     0.50,
@@ -47,9 +47,8 @@ DEFAULT_SCORE_BINS: tuple[float, ...] = (
 )
 
 
-# Callable type for a domain-specific fitting loop. Receives the split products
-# by keyword — train (training split), eval (eval split), rng (seeded Random),
-# domain (e.g. "geo") — and returns {method enum: (calibrator, metrics)}.
+# A domain's fitting loop. It takes the keywords train, eval, rng and domain
+# (see run_calibration) and returns {method enum: (calibrator, metrics)}.
 type FitMethodsFn[M: StrEnum] = Callable[
     ..., dict[M, tuple[Calibrator, CalibrationMetrics]]
 ]
@@ -59,8 +58,7 @@ type FitMethodsFn[M: StrEnum] = Callable[
 class CalibrationRunConfig:
     """Orchestrator configuration for a single calibration run.
 
-    Passed into :func:`run_calibration`; distinct from per-script entry
-    settings objects (those are ``{Verb}Settings`` by convention).
+    Passed into :func:`run_calibration`.
     """
 
     domain: str
@@ -94,21 +92,16 @@ def run_calibration[M: StrEnum](
 ) -> Path:
     """Run the shared calibration workflow for a domain.
 
-    Orchestrates: resolver build → store fetch → adapter run / JSONL reload
-    → label → valid filter → score-distribution render →
-    optional extra_diagnostics → train/eval split →
-    fit_methods → comparison render → pick_best_and_save.
-
     Args:
         config: Orchestrator configuration (domain, builders, fit callable, etc.).
         datapacks_root: Root directory containing datapack modules.
         adapters: Adapter names to run. Defaults to all registered for the domain.
 
     The ``config.fit_methods`` callable receives these kwargs:
-        train  (list[LabeledExample]) — training split
-        eval   (list[LabeledExample]) — eval split
-        rng    (random.Random)        — seeded RNG instance
-        domain (str)                  — domain name (e.g. "geo")
+        train  (list[LabeledExample]):  training split
+        eval   (list[LabeledExample]):  eval split
+        rng    (random.Random):         seeded RNG instance
+        domain (str):                   domain name (e.g. "geo")
     and returns ``dict[M, tuple[Calibrator, CalibrationMetrics]]``.
 
     Returns:
@@ -118,11 +111,9 @@ def run_calibration[M: StrEnum](
     domain_output_dir = config.output_dir / config.output_subdir
     domain_output_dir.mkdir(parents=True, exist_ok=True)
 
-    # ── 0. Build resolver and fetch store ────────────────────────────
     resolver = config.build_resolver(datapacks_root=datapacks_root)
     store = resolver.store_for_domain(config.domain)
 
-    # ── 1. Generate or reload labeled examples ────────────────────────
     if config.examples_jsonl is not None and config.examples_jsonl.exists():
         labeled: list[LabeledExample] = load_examples_jsonl(config.examples_jsonl)
         logger.info(
@@ -153,18 +144,14 @@ def run_calibration[M: StrEnum](
             save_examples_jsonl(labeled, examples_path)
             logger.info("Examples saved to %s", examples_path)
 
-    # ── 2. Filter to valid examples ───────────────────────────────────
     valid = [e for e in labeled if e.raw_score is not None and e.label is not None]
 
-    # ── 3. Score distribution ─────────────────────────────────────────
     dist_rows = format_score_distribution(labeled=valid)
     print(render_score_distribution(rows=dist_rows))
 
-    # ── 4. Optional per-domain diagnostics ───────────────────────────
     if config.extra_diagnostics is not None:
         config.extra_diagnostics(labeled)
 
-    # ── 5. Train / eval split ─────────────────────────────────────────
     rng = random.Random(config.seed)
     train, eval_ = query_stratified_split(
         examples=valid, eval_split=config.eval_split, rng=rng
@@ -175,16 +162,13 @@ def run_calibration[M: StrEnum](
         len(eval_),
     )
 
-    # ── 6. Fit calibrators ────────────────────────────────────────────
     results: dict[M, tuple[Calibrator, CalibrationMetrics]] = config.fit_methods(
         train=train, eval=eval_, rng=rng, domain=config.domain
     )
 
-    # ── 7. Comparison summary ─────────────────────────────────────────
     comparison_rows = format_calibrator_comparison(results=results)
     print(render_calibrator_comparison(rows=comparison_rows))
 
-    # ── 8. Save best calibrator ───────────────────────────────────────
     output_path = domain_output_dir / f"{config.domain}_calibrator_best.json"
     best_key, _ = pick_best_and_save(
         results=results,
@@ -345,14 +329,12 @@ def pick_best_and_save[M: StrEnum](
 ) -> tuple[M, Calibrator]:
     """Select the best calibrator by *metric* and persist it to *output_path*.
 
-    Before selecting by *metric*, filters out inverted variants — those where
-    ``predict(0.9) <= predict(0.1)``. If every variant is inverted, raises
-    ``ValueError`` rather than persisting a directionally-wrong calibrator.
+    Inverted variants, where ``predict(0.9) <= predict(0.1)``, are left out.
 
     Args:
         results: Mapping from method enum value to ``(calibrator, metrics)``.
         output_path: Destination JSON file.
-        metric: Which :class:`CalibrationMetricKey` to minimise. Defaults to
+        metric: Which :class:`CalibrationMetricKey` to minimize. Defaults to
             ``ADAPTIVE_ECE``.
 
     Returns:
@@ -383,11 +365,6 @@ def build_calibration_resolver(
 ) -> Resolver:
     """Build a Resolver from the datapack root directory.
 
-    Supports the v1 flat layout (``<root>/<domain>/<subpath>/metadata.json``)
-    as well as the legacy versioned layout
-    (``<root>/<module_id>/<version>/metadata.json``). For the legacy layout,
-    the highest-versioned subdir wins per module.
-
     Args:
         datapacks_root: Root directory containing datapack modules.
         packs: Optional pack filter forwarded to :meth:`Resolver.from_datapacks`.
@@ -416,7 +393,7 @@ def build_countries_resolver(
     """Build a Resolver scoped to the geo.countries pack and adjacent geo packs.
 
     Loads ``geo/countries``, ``geo/continental_unions``, and ``geo/regions``
-    from *datapacks_root* — the minimal set needed for countries-only calibration
+    from *datapacks_root*, the minimal set needed for countries-only calibration
     without pulling in the large admin/cities downloads.
 
     Args:

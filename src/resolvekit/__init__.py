@@ -1,7 +1,4 @@
-"""ResolveKit
-
-Resolve free-text strings to canonical entity IDs - fast, deterministic
-resolution.
+"""Resolve free-text strings to canonical entity IDs.
 
 Quick start (module-level)::
 
@@ -57,8 +54,8 @@ from resolvekit._convenience import (
     warm,
 )
 
-# Re-exports excluded from __all__ — importable but not surfaced via star-import.
-# The ``x as x`` form is ruff's idiom for "intentional re-export, keep silent".
+# Importable but left out of ``__all__``. The ``x as x`` form marks them as
+# intended re-exports.
 from resolvekit._convenience import clear_cache as clear_cache
 from resolvekit._convenience import default as default
 from resolvekit._convenience import download_all as download_all
@@ -160,8 +157,6 @@ else:
         before=_load_core,
     )
 
-# ``default``, ``download_all``, ``clear_cache``, and ``reset`` are importable
-# but excluded from star-imports.
 __all__ = [
     "IGNORE",
     "AmbiguousGroupError",

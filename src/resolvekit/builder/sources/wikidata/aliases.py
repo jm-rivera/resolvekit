@@ -1,9 +1,8 @@
 """Fetch Wikidata English alt-labels for country entities via VALUES queries.
 
-Builds a batched VALUES-over-QIDs SPARQL query from the ``wikidataId`` codes
-already present in the chunk, fetches English alt-labels directly (no
-transitive entity-type walk), applies an English-precision heuristic filter,
-and returns alias rows keyed by entity id with ``source='wikidata'``.
+Queries the QIDs in the chunk's ``wikidataId`` codes in batches, filters the
+alt-labels for English precision and returns alias rows keyed by entity id with
+``source='wikidata'``.
 """
 
 from __future__ import annotations
@@ -45,22 +44,16 @@ def fetch_wikidata_en_aliases(
 ) -> dict[str, list[dict[str, Any]]]:
     """Fetch English Wikidata alt-labels for the countries in this chunk.
 
-    Builds a VALUES query from the ``wikidataId`` codes in
-    ``codes_by_entity``, fetches English alt-labels in batches (mirroring
-    :func:`~resolvekit.builder.sources.wikidata.sitelinks.fetch_sitelinks_by_qid`),
-    applies the English-precision filter, and returns alias rows keyed by
-    entity id with ``source='wikidata'``.
+    Returns alias rows keyed by entity id, with ``source='wikidata'``, after the
+    English-precision filter. Returns ``{}`` when the chunk has no ``wikidataId``
+    codes. An empty WDQS result is cached as "no aliases".
 
-    Returns ``{}`` immediately when no ``wikidataId`` codes are found in the
-    chunk (legitimate no-op — not a failure). A genuine empty WDQS result (HTTP
-    200, zero rows) is treated as "no aliases" and cached. Raises ``RuntimeError``
-    only when a batch hits a transport/HTTP failure after retries, so the chunk
-    is retried — successful batches are already cached and are not re-fetched.
+    With ``cache_dir``, results are cached per chunk and per batch, so a failed
+    batch does not discard the others.
 
-    Cache: when ``cache_dir`` is given, results are staged at two levels — a
-    chunk-level file keyed on the full sorted QID set (fast path) and a per-batch
-    file keyed on each batch's QID subset. Per-batch caching means a transient
-    failure on one batch never discards the batches that already succeeded.
+    Raises:
+        RuntimeError: If a batch fails in transport after retries, so that the
+            chunk is retried.
     """
     qid_to_dcid = _qid_to_dcid(codes_by_entity)
     if not qid_to_dcid:
@@ -111,11 +104,8 @@ def _fetch_or_load(
 ) -> list[dict[str, Any]]:
     """Return bindings from cache if available, else fetch and optionally cache.
 
-    Caches at two levels. The chunk-level file (keyed on the full QID set) is the
-    fast path and stays compatible with previously-staged caches. Below it, each
-    batch is cached on its own QID subset so a transient WDQS failure on one batch
-    never discards the batches that already succeeded — a re-run resumes from the
-    per-batch caches and re-fetches only the failed batches.
+    A chunk-level file keyed on the full QID set sits above per-batch files, so a
+    re-run fetches only the failed batches.
     """
     if cache_dir is not None:
         cache_file = _cache_path(cache_dir, qids)
@@ -131,10 +121,7 @@ def _fetch_or_load(
         request_delay=request_delay,
     )
 
-    # Promote to the chunk-level cache only when every batch succeeded. A
-    # partially-failed chunk is left without a chunk file so the next run
-    # re-enters here, loads the cached successful batches, and retries just the
-    # failed ones — rather than freezing an incomplete result.
+    # A chunk file for a partial result would stop the failed batches being retried.
     if cache_dir is not None and all_ok:
         cache_dir.mkdir(parents=True, exist_ok=True)
         cache_file = _cache_path(cache_dir, qids)
@@ -170,12 +157,10 @@ def _fetch_batched(
 ) -> tuple[list[dict[str, Any]], bool]:
     """Fetch alt-label bindings batch by batch.
 
-    Returns ``(bindings, all_ok)``. ``all_ok`` is False when any batch hit a
-    transport/HTTP failure (distinct from a genuine empty result); the caller
-    raises in that case so the chunk is retried, with successful batches already
-    cached per-batch.
+    Returns ``(bindings, all_ok)``. ``all_ok`` is False when any batch failed in
+    transport. An empty result is not a failure.
     """
-    # QIDs stored lower-case; SPARQL VALUES needs canonical upper-case form.
+    # QIDs are stored lower-case. SPARQL VALUES needs upper-case.
     canonical = [q.upper() for q in qids]
 
     out: list[dict[str, Any]] = []
@@ -189,8 +174,7 @@ def _fetch_batched(
             batch=batch, cache_dir=cache_dir, user_agent=user_agent
         )
         if not ok:
-            # Transport failure (not a genuine empty): leave it uncached so the
-            # next run retries this batch, and keep going to fetch what we can.
+            # Fetch the remaining batches anyway.
             logger.warning(
                 "Wikidata alias fetch: batch %d (%d QIDs) failed transport — "
                 "will retry on re-run",
@@ -215,9 +199,8 @@ def _load_or_fetch_batch(
 ) -> tuple[list[dict[str, Any]], bool]:
     """Load one batch from its per-batch cache, else fetch and cache it.
 
-    Returns ``(bindings, ok)``. A genuine empty result (HTTP 200, zero rows) is a
-    success and is cached as ``[]`` so it is not re-fetched. A transport/HTTP
-    failure returns ``ok=False`` and is NOT cached.
+    Returns ``(bindings, ok)``. An empty result is cached as ``[]``. A transport
+    failure returns ``ok=False`` and is not cached.
     """
     if cache_dir is not None:
         batch_file = _batch_cache_path(cache_dir, batch)
@@ -232,9 +215,8 @@ def _load_or_fetch_batch(
         )
     except urllib.error.HTTPError as exc:
         if 400 <= exc.code < 500 and exc.code != 429:
-            # Permanent client error (e.g. a VALUES token WDQS rejects): retrying
-            # cannot fix it, so skip this batch loudly rather than failing the whole
-            # chunk. Not cached, so a later data/code fix re-attempts it.
+            # Retrying cannot fix a client error, so warn and skip the batch. It is
+            # not cached, so a later fix tries it again.
             logger.warning(
                 "Wikidata alias fetch: skipping batch on permanent HTTP %d "
                 "(%d QIDs) — %s",
@@ -272,13 +254,10 @@ def _batch_cache_path(cache_dir: Path, batch: list[str]) -> Path:
 def _qid_to_dcid(
     codes_by_entity: dict[str, list[dict[str, Any]]],
 ) -> dict[str, str]:
-    """Build a lower-cased QID → dcid map from the chunk's code rows.
+    """Build a lower-cased QID to dcid map from the chunk's code rows.
 
-    Drops values that are not clean ``Q``-form QIDs (e.g. bare numerics missing
-    the ``Q`` prefix, or path-form codes mislabelled as ``wikidataId``). Such a
-    value would render as ``wd:<garbage>`` in the VALUES clause and make WDQS
-    reject the whole batch with HTTP 400 — and it could never match a Wikidata
-    item anyway, so dropping it loses no real alias.
+    Drops values that are not ``Q``-form QIDs. One such value in the VALUES clause
+    makes WDQS reject the whole batch with HTTP 400.
     """
     out: dict[str, str] = {}
     skipped = 0
@@ -306,7 +285,7 @@ def _is_precise_en_alias(text: str, *, endonyms: set[str]) -> bool:
 
     Drops:
     (a) ≤3-char pure-alpha strings (ISO-2 codes, IOC codes: ``UK``, ``US``);
-    (b) dotted or abbreviated forms — any ``.`` present (``S. Korea``, ``St.``);
+    (b) dotted or abbreviated forms, with any ``.`` (``S. Korea``, ``St.``);
     (c) text whose casefolded form equals an endonym in ``endonyms``
         (catches native-language names: ``Suomi`` for Finland, ``Misr``
         for Egypt).

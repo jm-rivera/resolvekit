@@ -1,8 +1,7 @@
 """Integration tests for the short-input gate across all geo sources.
 
-These exercise the full Resolver pipeline (not just GeoExactCodeSource) to
-confirm that degenerate inputs cannot leak through any source path. The
-module-level fixtures avoid rebuilding the resolver per test.
+They run the full Resolver pipeline, so a degenerate input cannot reach a match
+through any source.
 """
 
 import pytest
@@ -16,8 +15,7 @@ def resolver() -> Resolver:
     return Resolver.auto()
 
 
-# Inputs that must NOT silently resolve.
-# Format: (query, why_it_should_be_blocked)
+# (query, why it must not resolve)
 _BAD_INPUTS = [
     ("A", "single-letter ITU code"),
     ("i", "lowercase single letter"),
@@ -63,9 +61,8 @@ _BAD_INPUTS = [
 ]
 
 
-# Inputs that must continue to resolve correctly (uppercase ISO codes and full
-# names). Lowercase ISO codes require a geo entity_type hint (see
-# TestContextHintBehavior).
+# These resolve without a hint. Lowercase ISO codes need a geo entity_type hint,
+# see TestContextHintBehavior.
 _GOOD_INPUTS = [
     ("US", "country/USA"),
     ("GB", "country/GBR"),
@@ -83,7 +80,6 @@ _GOOD_INPUTS = [
 
 @pytest.mark.parametrize("query,reason", _BAD_INPUTS)
 def test_bad_inputs_return_no_match(resolver, query, reason):
-    """Every degenerate input must produce no_match without context."""
     result = resolver.resolve(query)
     assert result.status.value == "no_match", (
         f"{query!r} ({reason}) silently resolved to "
@@ -94,7 +90,6 @@ def test_bad_inputs_return_no_match(resolver, query, reason):
 
 @pytest.mark.parametrize("query,expected", _GOOD_INPUTS)
 def test_good_inputs_still_resolve(resolver, query, expected):
-    """Legitimate uppercase ISO codes and full names must still resolve."""
     result = resolver.resolve(query)
     assert result.status.value == "resolved", (
         f"{query!r} regressed to {result.status.value}"
@@ -113,15 +108,14 @@ class TestContextHintBehavior:
             ("us", "country/USA"),
             ("in", "country/IND"),
             ("no", "country/NOR"),
-            # Uppercase single letters use the ITU/UIC convention; hint unlock kept.
+            # A hint admits uppercase single letters, the ITU/UIC casing.
             ("A", "country/AUT"),
             ("I", "country/ITA"),
             ("F", "country/FRA"),
-            # "US" (caps) — canonical form, admits with or without a hint.
+            # Capitals resolve with or without a hint.
             ("US", "country/USA"),
-            # "chad" (4 chars, real canonical name) is the recall-floor canary.
-            # short_input_blocked never fires: len > 1, len > _SHORT_ALPHA_MAX_LEN=3,
-            # so short_alpha_code_allowed returns True and the name source resolves it.
+            # "chad" has 4 characters, above the short-alpha limit of 3, so the
+            # name source resolves it.
             ("chad", "country/TCD"),
         ],
     )
@@ -148,18 +142,16 @@ class TestContextHintBehavior:
     @pytest.mark.parametrize(
         "query",
         [
-            "i",  # single lowercase letter — now blocked even with a geo hint
-            "a",  # single lowercase letter — now blocked even with a geo hint
+            "i",
+            "a",
         ],
     )
     def test_single_lowercase_letter_blocked_even_with_hint(
         self, resolver, country_ctx, query
     ):
-        """A bare single lowercase letter must not resolve even with a geo hint.
+        """A geo hint does not admit a single lowercase letter.
 
-        A single-lowercase-letter check must run before the geo-hint unlock,
-        ensuring "i" and "a" remain blocked.  Uppercase single letters ("I", "A")
-        use the ITU/UIC all-caps convention and are unaffected.
+        Uppercase "I" and "A" follow the ITU/UIC casing and are admitted.
         """
         result = resolver.resolve(query, context=country_ctx)
         assert result.status.value == "no_match", (

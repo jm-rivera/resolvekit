@@ -13,12 +13,6 @@ from resolvekit.builder.pipeline.geo_staging import (
     _geo_coverage_status,
     _set_geo_coverage_meta,
 )
-
-# Geo discovery short-circuits when shared coverage is already ready,
-# and seeds the streaming adapter with cached parent IDs from the
-# shared store. These helpers live in geo_staging.py because they
-# also drive packaging-time DB resolution; importing them here is
-# the only cross-module dependency in the new pipeline split.
 from resolvekit.builder.sources.discovery_events import (
     BatchComplete,
     DiscoverProgress,
@@ -93,8 +87,7 @@ def _discovery_entity_type_allowlist(
 ) -> set[str] | None:
     """Return a safe discovery-time type allowlist for a domain, if any."""
     domain_filters = _domain_filters_for_domain(context, domain)
-    # Keep behavior unchanged unless every recipe is explicit about entity types
-    # and none depend on relation-target expansion during packaging.
+    # Relation-target expansion at packaging needs types outside the allowlist.
     if any(domain_filter.include_relation_targets for domain_filter in domain_filters):
         return None
     return _merged_entity_types(domain_filters)
@@ -116,7 +109,7 @@ def _filter_discovered_entities(
         entity_ids,
         include_entity_types,
     )
-    # Preserve stable order and de-duplicate in case an adapter returns duplicates.
+    # De-duplicate, keeping order.
     return list(dict.fromkeys(filtered))
 
 

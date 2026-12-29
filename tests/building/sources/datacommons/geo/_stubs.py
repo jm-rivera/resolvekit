@@ -1,4 +1,4 @@
-"""Shared fakes and helpers for geo discovery characterization tests."""
+"""Fakes and helpers for the geo discovery tests."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from resolvekit.builder.utils import chunk_list
 
 
 def noop_with_retries[T](fn: Callable[..., T], **kwargs: Any) -> T:
-    """RetryFn implementation that calls fn(**kwargs) exactly once."""
+    """RetryFn that calls fn(**kwargs) once."""
     return fn(**kwargs)
 
 
@@ -147,12 +147,12 @@ class StubGeoDcApiNoCallback(_StubGeoDcApiBase):
 
 
 # Fixture topology:
-#   root → Country: country/USA; GeoRegion: region/Americas
-#   country/USA → AdministrativeArea1: admin1/CA, admin1/NY; BoroughNYCType: borough/Manhattan
-#   admin1/CA → AdministrativeArea2: admin2/SF, admin2/LA
-#   admin1/NY → AdministrativeArea2: admin2/NYC
-#   admin2/SF → City: city/SanFrancisco
-#   admin2/NYC → City: city/NewYork
+#   root has Country: country/USA; GeoRegion: region/Americas
+#   country/USA has AdministrativeArea1: admin1/CA, admin1/NY; BoroughNYCType: borough/Manhattan
+#   admin1/CA has AdministrativeArea2: admin2/SF, admin2/LA
+#   admin1/NY has AdministrativeArea2: admin2/NYC
+#   admin2/SF has City: city/SanFrancisco
+#   admin2/NYC has City: city/NewYork
 
 
 PLACE_TYPES_SPECIFIC = [

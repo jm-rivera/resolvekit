@@ -1,4 +1,4 @@
-"""geo_admin builder — admin1/admin2/admin3 rows sampled from the shipped store."""
+"""geo_admin builder: admin1/admin2/admin3 rows sampled from the shipped store."""
 
 from __future__ import annotations
 
@@ -19,11 +19,8 @@ logger = logging.getLogger(__name__)
 
 
 _ADMIN_TYPES: tuple[str, ...] = ("geo.admin1", "geo.admin2", "geo.admin3")
-# Per-entity-type sample sizes for the admin builder. These are builder-internal
-# defaults and are not lifted to DatasetSpec.source_limits; they control how many
-# entity IDs are sampled from the shared SQLite store before synthetic rows are
-# generated. Tune here if you want a different admin1/admin2/admin3 mix in
-# geo_admin.
+# Entity IDs sampled per type before synthetic rows are generated. These limits
+# are not recorded in DatasetSpec.source_limits.
 _PER_TYPE_SAMPLE: dict[str, int] = {
     "geo.admin1": 500,
     "geo.admin2": 700,

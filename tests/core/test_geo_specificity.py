@@ -1,4 +1,4 @@
-"""Tests for M9 geo candidate re-ordering (specificity ranking)."""
+"""Tests for geo candidate re-ordering (specificity ranking)."""
 
 from resolvekit.packs.geo._specificity import (
     _GEO_SPECIFICITY,
@@ -49,7 +49,7 @@ class TestOrgPackReturnsNoneOrdering:
 
 
 class TestRunnerReordering:
-    """Integration tests for the M9 sort inside ResultEnricher._enrich_result_candidates."""
+    """Integration tests for the sort inside ResultEnricher._enrich_result_candidates."""
 
     def _make_runner(self, entities_by_id: dict, ordering_key=None):
         from resolvekit.core.engine.decision import ThresholdDecisionPolicy
@@ -105,7 +105,7 @@ class TestRunnerReordering:
         }
         runner = self._make_runner(entities, geo_candidate_ordering_key)
 
-        # Region appears first in raw candidates; tied confidence -> reorder fires
+        # Region appears first in raw candidates. Tied confidence makes reorder fire.
         candidates = [
             self._make_summary("region/A", 0.75),
             self._make_summary("country/B", 0.75),
@@ -142,7 +142,7 @@ class TestRunnerReordering:
         result = self._make_result(candidates)
         enriched = runner._enricher._enrich_result_candidates(result, entities, {})
 
-        # No aggregating type present -> guard doesn't fire -> original order kept
+        # No aggregating type present, so the guard keeps the original order.
         assert enriched.candidates[0].entity_id == "admin1/B"
 
     def test_runner_no_reorder_when_only_aggregating(self):
@@ -172,7 +172,7 @@ class TestRunnerReordering:
         result = self._make_result(candidates)
         enriched = runner._enricher._enrich_result_candidates(result, entities, {})
 
-        # No specific type present -> guard doesn't fire -> original order kept
+        # No specific type present, so the guard keeps the original order.
         assert enriched.candidates[0].entity_id == "continental_union/B"
 
     def test_runner_no_reorder_when_no_ordering_key(self):
@@ -202,7 +202,7 @@ class TestRunnerReordering:
         result = self._make_result(candidates)
         enriched = runner._enricher._enrich_result_candidates(result, entities, {})
 
-        # No ordering hook -> region remains first
+        # No ordering hook, so region remains first.
         assert enriched.candidates[0].entity_id == "region/A"
 
     def test_runner_reorders_preserves_confidence_order_across_buckets(self):
@@ -233,7 +233,7 @@ class TestRunnerReordering:
         runner = self._make_runner(entities, geo_candidate_ordering_key)
 
         # region/X (0.75) has higher confidence than country/high (0.74);
-        # confidence buckets differ so specificity tie-break doesn't apply there.
+        # confidence buckets differ, so the specificity tie-break does not apply there.
         # country/low (0.60) must always sort last.
         candidates = [
             self._make_summary("region/X", 0.75),

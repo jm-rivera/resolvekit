@@ -1,8 +1,4 @@
-"""Tests for the eval regression gate.
-
-Verifies exit codes for: accuracy above/below threshold, missing tool entry,
-and pending gate (fail regardless of accuracy).
-"""
+"""Tests for the eval regression gate exit codes."""
 
 from __future__ import annotations
 
@@ -38,7 +34,6 @@ def _write_gate(
     dataset: str = "eval_geo",
     tool: str = "resolvekit",
 ) -> Path:
-    """Write a gate JSON file."""
     data: dict = {
         "dataset": dataset,
         "tool": tool,
@@ -52,7 +47,6 @@ def _write_gate(
 
 
 def test_check_gate_passes_when_above_threshold(tmp_path: Path) -> None:
-    """Returns 0 when resolvekit accuracy exceeds min_accuracy."""
     results = _write_results(
         tmp_path, accuracy=0.80, dataset="eval_geo", tool="resolvekit"
     )
@@ -62,7 +56,6 @@ def test_check_gate_passes_when_above_threshold(tmp_path: Path) -> None:
 
 
 def test_check_gate_passes_when_exactly_at_threshold(tmp_path: Path) -> None:
-    """Returns 0 when accuracy equals min_accuracy (inclusive lower bound)."""
     results = _write_results(
         tmp_path, accuracy=0.70, dataset="eval_geo", tool="resolvekit"
     )
@@ -72,7 +65,6 @@ def test_check_gate_passes_when_exactly_at_threshold(tmp_path: Path) -> None:
 
 
 def test_check_gate_fails_when_below_threshold(tmp_path: Path) -> None:
-    """Returns 1 when resolvekit accuracy is below min_accuracy."""
     results = _write_results(
         tmp_path, accuracy=0.65, dataset="eval_geo", tool="resolvekit"
     )
@@ -82,7 +74,6 @@ def test_check_gate_fails_when_below_threshold(tmp_path: Path) -> None:
 
 
 def test_check_gate_fails_when_tool_missing(tmp_path: Path) -> None:
-    """Returns 1 with a clear message when the tool entry is absent from results."""
     results_data = {"tools": []}
     results = tmp_path / "latest.json"
     results.write_text(json.dumps(results_data))
@@ -92,7 +83,6 @@ def test_check_gate_fails_when_tool_missing(tmp_path: Path) -> None:
 
 
 def test_check_gate_fails_when_pending_with_low_accuracy(tmp_path: Path) -> None:
-    """Returns 1 when gate is pending, even when accuracy is 0.0 (below any real threshold)."""
     results = _write_results(
         tmp_path, accuracy=0.0, dataset="eval_geo", tool="resolvekit"
     )
@@ -102,10 +92,7 @@ def test_check_gate_fails_when_pending_with_low_accuracy(tmp_path: Path) -> None
 
 
 def test_check_gate_fails_when_pending_even_with_high_accuracy(tmp_path: Path) -> None:
-    """Returns 1 when gate is pending, regardless of accuracy.
-
-    Pending gate signals an unpinned threshold; accuracy cannot override this.
-    """
+    """A pending gate has no pinned threshold, so no accuracy passes it."""
     results = _write_results(
         tmp_path, accuracy=0.99, dataset="eval_geo", tool="resolvekit"
     )
@@ -115,7 +102,6 @@ def test_check_gate_fails_when_pending_even_with_high_accuracy(tmp_path: Path) -
 
 
 def test_check_gate_fails_when_accuracy_missing(tmp_path: Path) -> None:
-    """Returns 1 when the accuracy.overall field is absent from the tool result."""
     results_data = {
         "tools": [
             {
@@ -133,7 +119,6 @@ def test_check_gate_fails_when_accuracy_missing(tmp_path: Path) -> None:
 
 
 def test_gate_config_defaults_to_repo_paths() -> None:
-    """GateConfig default paths point into the repo (not /tmp or tests)."""
     config = GateConfig()
     assert "benchmarks" in str(config.results_json)
     assert "benchmarks" in str(config.gate_json)

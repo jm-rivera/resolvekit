@@ -102,7 +102,6 @@ def _child_resolve(
 
 @pytest.mark.skipif(sys.platform == "win32", reason="fork not available on Windows")
 def test_resolver_works_post_fork(tmp_path: Path) -> None:
-    """A Resolver constructed after fork in the child must resolve correctly."""
     datapack_path = _build_datapack(tmp_path)
     ctx = multiprocessing.get_context("fork")
     q: multiprocessing.Queue[int] = ctx.Queue()

@@ -32,13 +32,13 @@ def _reconcile_domain_targets(
     batch_size = context.options.reconcile_batch_size
     adapter = context.adapters[domain]
 
-    # When reconcile already targets the shared store, relation targets are
-    # present — no cross-DB copy needed.
+    # Copy targets from the shared cache only when reconcile writes elsewhere.
+    # The shared store already holds its own.
     geo_cache_ready = (
         domain == "geo"
         and context.geo_shared.db_path.exists()
         and bool(context.geo_shared.ready_units())
-        and db_path != context.geo_shared.db_path  # reconcile writes shared directly
+        and db_path != context.geo_shared.db_path
     )
 
     hydrated_entities_total = 0

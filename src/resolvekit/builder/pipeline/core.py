@@ -31,16 +31,9 @@ from resolvekit.builder.sources.protocol import SourceAdapter
 from resolvekit.builder.state import RunStateStore
 from resolvekit.builder.utils import utc_now_iso
 
-# Registering a new domain source adapter requires updating BOTH dicts:
-#   • ``ADAPTER_FACTORIES`` — used by ``build_adapter_registry`` for full
-#     (mutating) builds.
-#   • ``INSPECTION_ADAPTER_FACTORIES`` — used by
-#     ``build_inspection_adapter_registry`` for read-only inspection.
-#
-# Both dicts map domain name → factory callable matching the
-# ``SourceAdapter`` protocol defined in
-# ``resolvekit/builder/sources/protocol.py``.  The built-in geo/org entries
-# (added below) show the expected shape.
+# A new domain source adapter must be added to both dicts. Builds use
+# ADAPTER_FACTORIES and read-only inspection uses INSPECTION_ADAPTER_FACTORIES.
+# Each maps a domain name to a factory for a SourceAdapter.
 ADAPTER_FACTORIES: dict[str, Callable[[BuildOptions], SourceAdapter]] = {}
 INSPECTION_ADAPTER_FACTORIES: dict[str, Callable[[BuildOptions], SourceAdapter]] = {}
 UNAVAILABLE_BUILTIN_DOMAINS: dict[str, str] = {}
@@ -82,10 +75,8 @@ class BuildContext:
         self.geo_shared = GeoSharedStore(self.options.shared_geo_root)
 
 
-# Stage name → implementation callable.  Must stay in sync with ``STAGES``
-# in ``types.py`` (which owns execution order) and the ``stage_*`` functions
-# in ``stages.py`` (which own the implementations).  See ``STAGES`` for the
-# full stage-addition checklist.
+# Keep in sync with ``STAGES`` in ``types.py``, which sets the order and has the
+# checklist for adding a stage.
 STAGE_FUNCTIONS: dict[str, Callable[[BuildContext], None]] = {
     "prepare": stage_module.stage_prepare,
     "discover": stage_module.stage_discover,
@@ -142,7 +133,6 @@ def build_inspection_adapter_registry(plan: BuildPlan) -> dict[str, SourceAdapte
 
 
 def _build_datacommons_geo_adapter(options: BuildOptions) -> SourceAdapter:
-    """Create the built-in geo adapter from build options."""
     return DataCommonsGeoSourceAdapter(
         dc_instance=options.datacommons_instance,
         api_key=options.datacommons_api_key,
@@ -153,7 +143,6 @@ def _build_datacommons_geo_adapter(options: BuildOptions) -> SourceAdapter:
 
 
 def _build_datacommons_org_adapter(options: BuildOptions) -> SourceAdapter:
-    """Create the built-in org adapter from build options."""
     return DataCommonsOrgSourceAdapter(
         dc_instance=options.datacommons_instance,
         api_key=options.datacommons_api_key,
@@ -184,9 +173,8 @@ def execute_build(context: BuildContext) -> BuildOutcome:
     try:
         for stage in STAGES:
             run_stage(context, stage)
-        # In-place rebuild: the outcome reports what this build produced, read
-        # straight from the candidates. Publishing to the release ledger is a
-        # separate, explicit step (scripts/release/release_data.py).
+        # Publishing to the release ledger is a separate step
+        # (scripts/release/release_data.py).
         releases = build_release_records(
             load_release_candidates(context), run_id=context.run_id
         )

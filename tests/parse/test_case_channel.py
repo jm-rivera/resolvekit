@@ -1,12 +1,8 @@
 """Tests for the case-sensitive code channel.
 
-Verifies that code-shaped alias patterns (single-case, alias name_kind,
-length ≤ _SHORT_ALPHA_MAX_LEN) only link when the raw surface is itself
-all-uppercase ASCII.  Non-code-shaped patterns (canonical names, mixed-case
-aliases) are unaffected — recall is preserved.
-
-Tests cover both geo (country/AND) and org (GAP) to confirm the gate is
-pack-agnostic, not geo-only.
+Code-shaped alias patterns (single-case, alias name_kind,
+length ≤ _SHORT_ALPHA_MAX_LEN) link only when the raw surface is all-uppercase
+ASCII. Canonical names and mixed-case aliases are unaffected.
 
 An organization name that is also an ordinary word ("Found") links only in its
 stored capitals.
@@ -25,18 +21,14 @@ from resolvekit.core.api.resolver import Resolver
 from resolvekit.core.datapack import NORMALIZER_VERSION
 from resolvekit.core.parse.automaton import PackAutomaton
 
-# ---------------------------------------------------------------------------
-# Synthetic store builders
-# ---------------------------------------------------------------------------
-
 
 def _build_geo_and_store(tmp_path: Path) -> Path:
     """Minimal geo DataPack with Andorra (AND alias) and a short real name.
 
     Entities:
-      country/AND  geo.country  Andorra — alias 'AND' (code-shaped)
-      country/ALT  geo.country  Alt     — canonical 'alt' (3-char lowercase,
-                                          NOT code-shaped — recall canary)
+      country/AND  geo.country  Andorra, alias 'AND' (code-shaped)
+      country/ALT  geo.country  Alt, canonical 'alt' (3-char lowercase,
+                                not code-shaped)
     """
     db_path = tmp_path / "entities.sqlite"
     conn = sqlite3.connect(db_path)
@@ -113,10 +105,10 @@ def _build_geo_and_store(tmp_path: Path) -> Path:
 
 
 def _build_org_gap_store(tmp_path: Path) -> Path:
-    """Minimal org DataPack with GAP (code-shaped alias) for pack-agnostic canary.
+    """Minimal org DataPack with GAP (code-shaped alias).
 
     Entity:
-      org/gap_test  org.government_organization  GAP Test — alias 'GAP' (code-shaped)
+      org/gap_test  org.government_organization  GAP Test, alias 'GAP'
     """
     db_path = tmp_path / "entities.sqlite"
     conn = sqlite3.connect(db_path)
@@ -186,11 +178,6 @@ def _build_org_gap_store(tmp_path: Path) -> Path:
     return tmp_path
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture(scope="module")
 def geo_and_resolver(tmp_path_factory: pytest.TempPathFactory) -> Resolver:
     """Resolver backed by the Andorra+Alt geo fixture."""
@@ -205,13 +192,7 @@ def org_gap_resolver(tmp_path_factory: pytest.TempPathFactory) -> Resolver:
     return Resolver.from_datapacks(datapack_paths=[pack_dir])
 
 
-# ---------------------------------------------------------------------------
-# Geo case channel — AND / and / And
-# ---------------------------------------------------------------------------
-
-
 def test_geo_and_uppercase_links(geo_and_resolver: Resolver) -> None:
-    """'AND' (all-caps) links to country/AND — admitted by the case channel."""
     result = geo_and_resolver.parse("AND")
     entity_ids = [e.entity_id for e in result.entities]
     assert "country/AND" in entity_ids, (
@@ -221,18 +202,13 @@ def test_geo_and_uppercase_links(geo_and_resolver: Resolver) -> None:
 
 
 def test_geo_and_lowercase_dropped(geo_and_resolver: Resolver) -> None:
-    """'and' (lowercase) is dropped with reason='code_case_mismatch', no Andorra."""
     result = geo_and_resolver.parse("Kenya and Somalia")
     entity_ids = [e.entity_id for e in result.entities]
     assert "country/AND" not in entity_ids, (
         f"'and' must not resolve to country/AND; entities={entity_ids}"
     )
-    # The dropped-spans channel must record the reason.
     and_dropped = [d for d in result.dropped_spans if d.surface.lower() == "and"]
-    # There may be no 'and' hit at all (deny-list or word-boundary), OR it should
-    # be dropped as code_case_mismatch.  Regardless, no Andorra link is the contract.
-    # But when the deny-list is absent for 'and' (it must not contain ISO codes),
-    # the code channel owns the drop — verify if a drop exists.
+    # 'and' may produce no hit. Any drop must come from one of these two gates.
     for d in and_dropped:
         assert d.reason in ("deny_list", "code_case_mismatch"), (
             f"'and' dropped for unexpected reason: {d.reason}"
@@ -242,9 +218,8 @@ def test_geo_and_lowercase_dropped(geo_and_resolver: Resolver) -> None:
 def test_geo_and_bare_lowercase_dropped_with_code_case_mismatch(
     geo_and_resolver: Resolver,
 ) -> None:
-    """Bare 'and' token (isolated, after deny-list) → code_case_mismatch drop."""
-    # Note: 'and' IS on the deny-list, so it will be caught there first.
-    # This test verifies the end result: no Andorra link regardless of which gate fires.
+    """A bare 'and' is dropped and never links to Andorra."""
+    # Either gate, deny-list or case channel, may be the one that drops it.
     result = geo_and_resolver.parse("and")
     entity_ids = [e.entity_id for e in result.entities]
     assert "country/AND" not in entity_ids, (
@@ -260,7 +235,6 @@ def test_geo_and_bare_lowercase_dropped_with_code_case_mismatch(
 
 
 def test_geo_and_mixed_case_dropped(geo_and_resolver: Resolver) -> None:
-    """'And' (title-case) is dropped — not all-uppercase ASCII."""
     result = geo_and_resolver.parse("And")
     entity_ids = [e.entity_id for e in result.entities]
     assert "country/AND" not in entity_ids, (
@@ -269,15 +243,12 @@ def test_geo_and_mixed_case_dropped(geo_and_resolver: Resolver) -> None:
 
 
 def test_geo_recall_canonical_3char_not_gated(geo_and_resolver: Resolver) -> None:
-    """A lowercase canonical name of 3 chars is NOT dropped by the code channel.
+    """A 3-letter lowercase canonical name is not dropped by the code channel.
 
-    'alt' is a canonical name (not an alias), so it is not code-shaped and
-    the case channel never fires for it — recall is preserved.
+    'alt' is not an alias, so it is not code-shaped.
     """
     result = geo_and_resolver.parse("alt")
-    # The case channel must not drop 'alt' (it's a canonical, not an alias).
-    # The span may still fail to resolve for other reasons (threshold, etc.)
-    # but it must NOT be dropped with code_case_mismatch.
+    # The span may still fail to resolve for another reason, such as the threshold.
     alt_dropped_by_case = [
         d
         for d in result.dropped_spans
@@ -289,13 +260,7 @@ def test_geo_recall_canonical_3char_not_gated(geo_and_resolver: Resolver) -> Non
     )
 
 
-# ---------------------------------------------------------------------------
-# Org case channel — pack-agnostic canary
-# ---------------------------------------------------------------------------
-
-
 def test_org_gap_uppercase_links(org_gap_resolver: Resolver) -> None:
-    """'GAP' (all-caps) links to the org entity — pack-agnostic channel works."""
     result = org_gap_resolver.parse("GAP")
     entity_ids = [e.entity_id for e in result.entities]
     assert "org/gap_test" in entity_ids, (
@@ -305,10 +270,6 @@ def test_org_gap_uppercase_links(org_gap_resolver: Resolver) -> None:
 
 
 def test_org_gap_lowercase_dropped(org_gap_resolver: Resolver) -> None:
-    """'gap' (lowercase) is dropped with code_case_mismatch, no org link.
-
-    This is the pack-agnostic canary: confirms the gate is not geo-only.
-    """
     result = org_gap_resolver.parse("gap")
     entity_ids = [e.entity_id for e in result.entities]
     assert "org/gap_test" not in entity_ids, (
@@ -323,17 +284,12 @@ def test_org_gap_lowercase_dropped(org_gap_resolver: Resolver) -> None:
     )
 
 
-# ---------------------------------------------------------------------------
-# Bundled data e2e — Kenya and Somalia (automaton-level, no full Resolver)
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture(scope="module")
 def bundled_countries_automaton(countries_store) -> object:
-    """PackAutomaton built from the bundled countries store (offline-safe).
+    """PackAutomaton built from the bundled countries store.
 
-    Uses the store directly to avoid the multi-pack dependency check that
-    `Resolver.from_datapacks` enforces.  Returns the automaton object.
+    It uses the store directly to avoid the multi-pack dependency check in
+    `Resolver.from_datapacks`.
     """
     from resolvekit.core.parse.automaton import PackAutomaton
     from resolvekit.packs.geo.pack import GEO_NORMALIZATION_PROFILE
@@ -351,19 +307,16 @@ def bundled_countries_automaton(countries_store) -> object:
 def test_bundled_and_lowercase_is_not_code_shaped_hit_or_dropped(
     bundled_countries_automaton: object,
 ) -> None:
-    """At automaton level: 'and' hit carries code_shaped=True (it is the AND alias).
+    """The bundled 'and' hit has code_shaped=True, as it is the AND alias.
 
-    This confirms the predicate fires on bundled data.  The case channel in
-    gate_span will subsequently drop the span — tested at resolver level in the
-    synthetic fixtures above.
+    The resolver-level drop is covered by the synthetic fixtures above.
     """
     from resolvekit.core.parse.automaton import PackAutomaton
 
     assert isinstance(bundled_countries_automaton, PackAutomaton)
     hits = bundled_countries_automaton.find("Kenya and Somalia")
     and_hits = [h for h in hits if h.surface.lower() == "and"]
-    # 'and' may or may not produce a hit depending on word-boundary;
-    # if it does, it must be code_shaped=True (the AND alias is code-shaped).
+    # 'and' may produce no hit, depending on word boundaries.
     for h in and_hits:
         assert h.code_shaped, (
             f"'and' hit in bundled data must have code_shaped=True; hit={h}"
@@ -373,7 +326,6 @@ def test_bundled_and_lowercase_is_not_code_shaped_hit_or_dropped(
 def test_bundled_and_uppercase_is_code_shaped_hit(
     bundled_countries_automaton: object,
 ) -> None:
-    """At automaton level: bare 'AND' produces a hit with code_shaped=True."""
     from resolvekit.core.parse.automaton import PackAutomaton
 
     assert isinstance(bundled_countries_automaton, PackAutomaton)
@@ -406,11 +358,6 @@ def test_bundled_alias_stored_in_lowercase_is_code_shaped(
     """Codes the countries pack stores in lower case go through the case channel."""
     hits = {h.surface: h.code_shaped for h in bundled_countries_automaton.find(text)}
     assert hits == {surface: code_shaped}
-
-
-# ---------------------------------------------------------------------------
-# Organization names that are ordinary words
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture(scope="module")

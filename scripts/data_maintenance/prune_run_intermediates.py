@@ -1,10 +1,9 @@
 """Prune old build run intermediates under ``data/build/runs/``.
 
 This standalone maintenance step keeps the *N* most-recently-modified run
-directories and deletes the rest. Recency is determined by directory mtime,
-independent of the release ledger. Run directories are resumable build state,
-not releases — pruning them only discards the ability to ``resume()`` those
-specific runs.
+directories by mtime and deletes the rest, without reading the release ledger.
+Run directories hold resumable build state, so pruning one only means that the
+run can no longer be passed to ``resume()``.
 """
 
 from __future__ import annotations
@@ -36,7 +35,7 @@ def prune_run_intermediates(
     """Delete all but the *keep* most-recently-modified run dirs under *runs_root*.
 
     Returns the run directories selected for deletion (deleted unless
-    *dry_run*). Recency is by directory mtime — independent of the ledger.
+    *dry_run*).
     """
     if keep < 0:
         raise ValueError(f"keep must be >= 0, got {keep}")

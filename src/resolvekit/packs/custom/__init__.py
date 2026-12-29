@@ -1,10 +1,7 @@
-"""Custom domain pack.
+"""Custom domain pack, for user-supplied record sets (``domain="custom"``).
 
-Exports ``GenericPack`` — the domain-agnostic pack for user-supplied record
-sets (``domain="custom"``).
-
-NOTE: factory registration is done in ``core.registry``, not here, to keep
-import-time side-effects out of the package init.
+``core.registry`` registers ``GenericPack``, so that importing this package has
+no side effects.
 """
 
 from resolvekit.packs.custom.pack import GenericPack

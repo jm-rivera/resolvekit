@@ -1,18 +1,10 @@
-"""Characterization tests for benchmarks.build.synthetic.build().
-
-Pure-Python and offline — no network or download mocking needed. Pins behavior
-for a fixed seed with a small mock store.
-"""
+"""Tests for benchmarks.build.synthetic.build() with a fixed seed and a mock store."""
 
 from __future__ import annotations
 
 from unittest.mock import MagicMock
 
 from benchmarks.build.sources.synthetic import build
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def _make_mock_store(entities: dict[str, str]) -> MagicMock:
@@ -38,13 +30,7 @@ def _make_mock_store(entities: dict[str, str]) -> MagicMock:
     return store
 
 
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
-
-
 def test_build_returns_benchmark_rows() -> None:
-    """build() returns Query objects with correct fixed fields."""
     store = _make_mock_store(
         {
             "country/USA": "United States of America",
@@ -64,7 +50,6 @@ def test_build_returns_benchmark_rows() -> None:
 
 
 def test_build_deterministic() -> None:
-    """Two calls with same seed produce identical rows."""
     store = _make_mock_store(
         {
             "country/USA": "United States of America",
@@ -78,7 +63,6 @@ def test_build_deterministic() -> None:
 
 
 def test_build_different_seed_different_output() -> None:
-    """Different seeds produce different query text orderings."""
     store = _make_mock_store(
         {
             "country/USA": "United States of America",
@@ -93,7 +77,6 @@ def test_build_different_seed_different_output() -> None:
 
 
 def test_build_respects_limit() -> None:
-    """limit=2 → at most 2 rows returned."""
     store = _make_mock_store(
         {
             "country/USA": "United States of America",
@@ -106,7 +89,6 @@ def test_build_respects_limit() -> None:
 
 
 def test_build_filters_by_id_prefix() -> None:
-    """id_prefix filters out entities that don't start with it."""
     store = _make_mock_store(
         {
             "country/USA": "United States of America",
@@ -119,7 +101,6 @@ def test_build_filters_by_id_prefix() -> None:
 
 
 def test_build_classifies_mutations() -> None:
-    """Rows carry one of the expected difficulty/category values."""
     store = _make_mock_store(
         {
             "country/USA": "United States of America",
@@ -142,7 +123,6 @@ def test_build_classifies_mutations() -> None:
 
 
 def test_build_empty_store() -> None:
-    """Empty store returns no rows."""
     store = _make_mock_store({})
     rows = build(store=store, seed=42)
     assert rows == []

@@ -135,7 +135,6 @@ def run_adapters(
 
         logger.info("Running adapter '%s'...", name)
         try:
-            # Every adapter shares the uniform kwargs-only signature.
             pairs = fn(
                 store=store, cache_dir=resolved_cache_dir, limit=limit_per_adapter
             )
@@ -148,7 +147,6 @@ def run_adapters(
     if not all_pairs:
         raise ValueError("No pairs generated. Check adapter names and store.")
 
-    # Cross-adapter dedup before labeling
     n_before = len(all_pairs)
     all_pairs = _deduplicate_examples(all_pairs)
     logger.info("Cross-adapter dedup: %d → %d pairs", n_before, len(all_pairs))
@@ -192,11 +190,9 @@ def query_stratified_split(
 
     rng.shuffle(train_examples)
 
-    # Verify both splits have both classes
     if len({e.label for e in train_examples}) < 2 or (
         eval_examples and len({e.label for e in eval_examples}) < 2
     ):
-        # Fallback to class-stratified split
         positives = [e for e in examples if e.label == 1]
         negatives = [e for e in examples if e.label == 0]
         rng.shuffle(positives)
@@ -235,18 +231,18 @@ def train_calibrator(
     examples_output: str | Path | None = None,
     seed: int = 42,
 ) -> TrainResult:
-    """Train a calibrator end-to-end: adapters -> label -> fit -> evaluate.
+    """Train a calibrator end-to-end: run adapters, label, fit and evaluate.
 
     Args:
         resolver: A loaded Resolver instance.
         domain: Domain to calibrate ("geo" or "org").
         adapter_names: Which data adapters to run (default: all for domain).
-        method: "platt" or "isotonic".
+        method: "platt", "isotonic" or "stratified".
         limit_per_adapter: Max examples per adapter.
         eval_split: Fraction held out for evaluation (0-1).
         cache_dir: Directory for caching adapter downloads.
         output_path: Save fitted calibrator JSON to this path.
-        examples_output: Save labeled examples as JSONL.
+        examples_output: Save labelled examples as JSONL.
         seed: Random seed for reproducibility.
 
     Returns:
@@ -266,7 +262,6 @@ def train_calibrator(
         cache_dir=cache_dir,
     )
 
-    # Label through resolver
     logger.info("Labeling %d pairs via resolver...", len(all_pairs))
     labeled = label_examples(all_pairs, resolver)
     labeled_valid = [
@@ -281,7 +276,6 @@ def train_calibrator(
         100.0 * n_correct / max(1, len(labeled_valid)),
     )
 
-    # Score distribution by class
     pos_scores = sorted([e.raw_score for e in labeled_valid if e.label == 1])  # type: ignore[misc]
     neg_scores = sorted([e.raw_score for e in labeled_valid if e.label == 0])  # type: ignore[misc]
     if pos_scores:
@@ -318,7 +312,6 @@ def train_calibrator(
     train_scores = [e.raw_score for e in train_examples]  # type: ignore[misc]
     train_labels = [e.label for e in train_examples]  # type: ignore[misc]
 
-    # Fit
     logger.info("Fitting '%s' calibrator...", method)
     if method == "platt":
         calibrator = fit_platt(train_scores, train_labels, domain=domain)
@@ -332,7 +325,6 @@ def train_calibrator(
     else:
         raise ValueError(f"Unknown method: {method!r}")
 
-    # Evaluate
     metrics = None
     if eval_examples:
         eval_scores = [e.raw_score for e in eval_examples]  # type: ignore[misc]
@@ -350,7 +342,6 @@ def train_calibrator(
             metrics.adaptive_ece,
         )
 
-    # Save
     saved_path = None
     if output_path:
         saved_path = Path(output_path)
@@ -366,11 +357,6 @@ def train_calibrator(
         n_eval=len(eval_examples),
         output_path=saved_path,
     )
-
-
-# ---------------------------------------------------------------------------
-# ML scoring model training
-# ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -414,7 +400,7 @@ def train_model(
         eval_split: Fraction held out for evaluation (0-1).
         cache_dir: Directory for caching adapter downloads.
         output_path: Save fitted model JSON to this path.
-        examples_output: Save labeled examples as JSONL.
+        examples_output: Save labelled examples as JSONL.
         seed: Random seed for reproducibility.
 
     Returns:
@@ -434,10 +420,8 @@ def train_model(
         cache_dir=cache_dir,
     )
 
-    # Label through resolver, capturing feature vectors.
-    # ~10% of examples are enriched with the correct country hint so the model
-    # can learn from containment_pass features (which only fire when a country
-    # context is present).
+    # About 10% of examples get the correct country hint, so that the model learns
+    # from containment_pass features, which need a country in the context.
     logger.info(
         "Labeling %d pairs via resolver (include_features=True)...", len(all_pairs)
     )
@@ -473,11 +457,9 @@ def train_model(
 
     logger.info("Train: %d  Eval: %d", len(train_examples), len(eval_examples))
 
-    # Fit
     logger.info("Fitting logistic scoring model...")
     model = fit_scoring_model(train_examples, domain, regularization=regularization)
 
-    # Evaluate
     metrics = None
     confidence_threshold = None
     exact_code_min_score = None
@@ -496,14 +478,12 @@ def train_model(
             metrics.adaptive_ece,
         )
 
-        # Find threshold that maximizes F1
         confidence_threshold = find_f1_threshold(predicted, eval_labels)
         logger.info(
             "Optimal confidence threshold: %.2f",
             confidence_threshold,
         )
 
-        # Find exact_code_min_score: 5th percentile of model scores for correct exact-code examples
         exact_code_min_score = find_exact_code_min_score(predicted, eval_examples)
         if exact_code_min_score is not None:
             logger.info("Exact code min score (5th pct): %.3f", exact_code_min_score)
@@ -518,7 +498,6 @@ def train_model(
             }
         )
 
-    # Save
     saved_path = None
     if output_path:
         saved_path = Path(output_path)

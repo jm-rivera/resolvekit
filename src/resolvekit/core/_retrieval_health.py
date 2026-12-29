@@ -12,7 +12,7 @@ retrieval_failures: ContextVar[tuple[ReasonCode, ...] | None] = ContextVar(
 
 
 def record_retrieval_failure(reason: ReasonCode = ReasonCode.INTERNAL_ERROR) -> None:
-    """Record lost evidence while retaining a caller's graceful fallback."""
+    """Record lost evidence while the caller keeps its fallback."""
     current = retrieval_failures.get()
     if current is not None and reason not in current:
         retrieval_failures.set((*current, reason))

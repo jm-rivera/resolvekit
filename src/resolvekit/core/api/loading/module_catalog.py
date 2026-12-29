@@ -1,7 +1,7 @@
 """Module discovery, dependency resolution, and remote-data availability checks.
 
-These helpers are called during ``Resolver.from_modules`` / ``auto``
-construction to find, filter, and validate the set of datapacks to load.
+``Resolver.from_modules`` and ``auto`` use these to find, filter and check the
+datapacks to load.
 """
 
 from __future__ import annotations
@@ -38,7 +38,6 @@ def _resolve_datapack_path(path_or_name: str | Path) -> Path:
     """Resolve an explicit datapack path to a filesystem path."""
     p = Path(path_or_name)
 
-    # Path objects are always treated as filesystem paths
     if isinstance(path_or_name, Path):
         return p
 
@@ -106,7 +105,6 @@ def _ensure_remote_data_available(
             total_size_mb=total_mb or None,
         )
 
-    # Auto-download all missing
     logger.info(
         "Auto-downloading %d remote module(s): %s",
         len(missing),
@@ -135,8 +133,7 @@ def _load_and_separate_datapacks(
 
     for path_or_name in datapack_paths:
         for resolved_path in _expand_datapack_input(path_or_name):
-            # Check filter BEFORE loading to avoid triggering downloads
-            # for excluded remote packs
+            # Filter before loading, so that excluded remote packs are not downloaded.
             if pack_filter:
                 meta_path = resolved_path / "metadata.json"
                 if meta_path.exists():
@@ -169,17 +166,13 @@ def _validate_module_dependencies(
 ) -> None:
     """Log any declared ``module_dependencies`` absent from the load set.
 
-    ``module_dependencies`` are advisory cross-reference links, not hard load
-    requirements. An explicit selection is authoritative and ``auto()`` loads
-    whatever is locally available, so a declared dependency not being in the
-    load set is expected — partial loads are first-class, a deployed image may
-    ship a subset, and a dependency may simply not be installed in this
-    environment. None of that is an error here; it is logged for diagnostics.
+    ``module_dependencies`` are advisory cross-reference links. An explicit
+    selection is final and ``auto()`` loads what is available locally, so a
+    missing dependency is not an error.
 
-    (Naming an unknown module in the *request* is a different matter — that
-    raises ``DataModuleNotFoundError`` from :func:`_resolve_requested_module_paths`.
-    Hard structural requirements, overlay → base, are enforced separately by
-    :func:`_validate_overlay_relationships`.)
+    An unknown module in the request raises ``DataModuleNotFoundError`` in
+    :func:`_resolve_requested_module_paths`. The requirement of an overlay for
+    its base is checked by :func:`_validate_overlay_relationships`.
     """
     available_module_ids = set(base_packs) | set(overlay_packs)
     for loaded in [*base_packs.values(), *overlay_packs.values()]:
@@ -205,7 +198,7 @@ def _validate_overlay_relationships(
     base_packs: dict[str, LoadedDataPack],
     pack_filter: set[str],
 ) -> None:
-    """Validate overlay → base relationships exist and are compatible.
+    """Check that each overlay has its base, and that the two are compatible.
 
     Only validates overlays whose domain is in pack_filter (if specified).
     """
@@ -280,13 +273,9 @@ def _resolve_requested_module_paths(
     if auto_mode:
         if not available:
             raise NoModulesInstalledError()
-        # For ``Resolver.auto()`` / ``from_modules(None)`` we only pick up
-        # modules whose data is actually present locally: bundled (sqlite
-        # shipped in the wheel) or remote packs already cached under
-        # ``~/.cache/resolvekit/``. Remote modules the user hasn't
-        # explicitly opted into are silently skipped — per v1-scope §225,
-        # auto() never triggers a network fetch. Modules that load only on
-        # request are skipped too.
+        # ``auto()`` and ``from_modules(None)`` never fetch from the network. They
+        # take modules whose data is bundled in the wheel or already cached, and
+        # skip those that load only on request.
         requested = [
             module_id
             for module_id in available
@@ -313,14 +302,10 @@ def _resolve_requested_module_paths(
         resolved[module_id] = path
 
         metadata = load_module_metadata(module_id, path, overrides=manifest_overrides)
-        # ``module_dependencies`` are advisory cross-reference links, not load
-        # requirements. Expand them only in auto() mode, where the load set is
-        # "everything locally available" anyway (silently skipping remote packs
-        # the user hasn't downloaded — see v1-scope §225). Explicit ``module_ids``
-        # are AUTHORITATIVE: the load set is exactly what the caller named (plus
-        # overlay bases, which are structural), independent of cache or on-disk
-        # state — so resolution is identical on a dev box with extra packs
-        # downloaded and on a lean deployment that bakes only the named modules.
+        # Only auto mode follows the advisory ``module_dependencies``. With explicit
+        # ``module_ids`` the load set is the named modules and the bases of
+        # overlays, whatever is cached, so that resolution is the same on every
+        # machine.
         if auto_mode:
             for dependency in metadata.module_dependencies:
                 if dependency in resolved:

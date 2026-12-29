@@ -1,13 +1,9 @@
-"""Tests for Resolver.search() (M7)."""
+"""Tests for Resolver.search()."""
 
 import pytest
 
 from resolvekit.core.api import Resolver
 from resolvekit.core.model import CandidateSummary
-
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture
@@ -17,14 +13,7 @@ def geo_resolver(geo_test_datapack):
         yield r
 
 
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
-
-
 class TestSearchTopK:
-    """search() respects the top_k cap and returns plausible candidates."""
-
     def test_search_returns_top_k_candidates(self, geo_resolver):
         # Fixture has USA and GBR; top_k=1 must return at most 1 CandidateSummary.
         results = geo_resolver.diagnostics.search("United", top_k=1)
@@ -43,8 +32,6 @@ class TestSearchTopK:
 
 
 class TestSearchEdgeInputs:
-    """search() returns [] for empty or invalid inputs — no exceptions."""
-
     def test_search_empty_string_returns_empty(self, geo_resolver):
         assert geo_resolver.diagnostics.search("") == []
 
@@ -91,11 +78,10 @@ class TestSearchBelowThreshold:
     """search() returns candidates even when resolve() would NO_MATCH."""
 
     def test_search_typo_still_returns_candidates(self, geo_resolver):
-        # "Untied Stats" is a typo — resolve() typically returns NO_MATCH,
-        # but search() bypasses the decision threshold and returns raw candidates.
+        # "Untied Stats" is a typo. search() skips the decision threshold that
+        # would make resolve() return NO_MATCH.
         candidates = geo_resolver.diagnostics.search("Untied Stats", top_k=5)
-        # The search result may or may not have candidates depending on the
-        # pipeline; we assert no exception is raised and result is a list.
+        # The pipeline may return no candidates, so only the types are checked.
         assert isinstance(candidates, list)
         assert all(isinstance(c, CandidateSummary) for c in candidates)
 
@@ -106,8 +92,6 @@ class TestSearchBelowThreshold:
 
 
 class TestSearchClosed:
-    """search() raises RuntimeError when the resolver has been closed."""
-
     def test_search_raises_on_closed_resolver(self, geo_test_datapack):
         r = Resolver.from_datapacks(datapack_paths=[geo_test_datapack])
         r.close()

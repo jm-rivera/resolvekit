@@ -2,8 +2,6 @@
 
 
 class TestGeoFuzzySource:
-    """Tests for GeoFuzzySource."""
-
     def test_source_properties(self):
         from resolvekit.extensions import SourcePhase
         from resolvekit.packs.geo.sources.fuzzy import GeoFuzzySource
@@ -58,13 +56,12 @@ class TestGeoFuzzySource:
 
         source = GeoFuzzySource()
         query = Query(
-            raw_text="Untied States",  # Typo
+            raw_text="Untied States",
             normalized=NormalizedText(
                 original="Untied States", normalized="untied states"
             ),
         )
 
-        # Existing candidates from other sources
         existing_candidates = [
             Candidate(
                 entity_id="country/USA",
@@ -91,10 +88,9 @@ class TestGeoFuzzySource:
         )
         evidence = source.generate(ctx)
 
-        # Should produce fuzzy evidence for USA
         assert len(evidence) >= 1
         assert evidence[0].source_name == "geo_fuzzy"
-        assert evidence[0].raw_score > 0  # Has a fuzzy similarity score
+        assert evidence[0].raw_score > 0
 
     def test_returns_empty_without_existing_candidates(self):
         from resolvekit.core.explain import NullTraceSink
@@ -129,7 +125,6 @@ class TestGeoFuzzySource:
             normalized=NormalizedText(original="test", normalized="test"),
         )
 
-        # No existing candidates
         ctx = GenerationContext(
             query=query,
             context=ResolutionContext(),
@@ -195,7 +190,7 @@ class TestGeoFuzzySource:
         source = GeoFuzzySource()
         # Query closer to "united states" than "united kingdom"
         query = Query(
-            raw_text="United Staets",  # Typo in "States"
+            raw_text="United Staets",
             normalized=NormalizedText(
                 original="United Staets", normalized="united staets"
             ),
@@ -240,11 +235,9 @@ class TestGeoFuzzySource:
         )
         evidence = source.generate(ctx)
 
-        # Find scores for USA and GBR
         usa_score = next(e.raw_score for e in evidence if e.entity_id == "country/USA")
         gbr_score = next(e.raw_score for e in evidence if e.entity_id == "country/GBR")
 
-        # USA should have higher score (closer match)
         assert usa_score > gbr_score
 
     def test_scores_against_all_name_variants(self):
@@ -334,13 +327,11 @@ class TestGeoFuzzySource:
         assert len(evidence) == 1
         ev = evidence[0]
 
-        # The alias "america" should be the best match, not the canonical
+        # The alias "america" is the best match.
         assert ev.matched_value == "america"
 
-        # edit_sim against "america" vs "america" should be perfect (1.0)
         assert ev.signals["fuzzy_edit_sim"] == 1.0
 
-        # Overall score should be very high (near 1.0)
         assert ev.raw_score > 0.9
 
     def test_identical_name_wins_over_names_with_the_same_words(self):

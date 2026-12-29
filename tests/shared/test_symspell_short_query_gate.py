@@ -1,8 +1,8 @@
-"""Length-scaled edit-distance gate for SymSpell typo corrections.
+"""Edit-distance limit for SymSpell corrections, by query length.
 
-Two edits in a short query rewrite too much of it to be a typo fix —
-"paris" → "moris" (Mauritius) was surfacing as a candidate. Short queries
-accept distance 1 only; longer queries keep the configured max distance.
+Two edits change too much of a short query, for example "paris" to "moris"
+(Mauritius). Short queries accept distance 1, and longer ones keep the
+configured maximum.
 """
 
 from __future__ import annotations
@@ -56,7 +56,6 @@ def _evidence_for(query: str, term: str, distance: int) -> list:
 
 
 def test_short_query_rejects_distance_two() -> None:
-    """'paris' must not correct to 'moris' — 2 edits in 5 chars."""
     assert _evidence_for("paris", "moris", 2) == []
 
 

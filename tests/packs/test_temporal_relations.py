@@ -1,10 +1,4 @@
-"""Unit tests for RelationRecord temporal fields and temporal store methods.
-
-Tests:
-- RelationRecord round-trip for valid_from/valid_until (str | None)
-- SQLiteEntityStore.get_relations_as_of boundary cases (left-closed, half-open right)
-- GeoMembershipConstraint dispatches to get_relations_as_of vs get_relations
-"""
+"""RelationRecord temporal fields and the temporal store methods."""
 
 import sqlite3
 from datetime import date
@@ -13,10 +7,6 @@ from pathlib import Path
 import pytest
 
 from resolvekit.core.model.entity import RelationRecord
-
-# ---------------------------------------------------------------------------
-# RelationRecord field tests
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.unit
@@ -34,15 +24,10 @@ def test_relation_record_temporal_fields() -> None:
 
 @pytest.mark.unit
 def test_relation_record_null_temporal_fields() -> None:
-    """Null temporal fields default to None."""
     r = RelationRecord(relation_type="member_of", target_id="g/X")
     assert r.valid_from is None
     assert r.valid_until is None
 
-
-# ---------------------------------------------------------------------------
-# Helpers: minimal SQLite DB for store tests
-# ---------------------------------------------------------------------------
 
 _MINIMAL_SCHEMA = """
 CREATE TABLE IF NOT EXISTS entities (
@@ -106,11 +91,6 @@ def _build_test_db(
     return db_path
 
 
-# ---------------------------------------------------------------------------
-# get_relations_as_of boundary tests
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.unit
 def test_get_relations_as_of_in_range(tmp_path: Path) -> None:
     """Date inside [valid_from, valid_until) returns the target."""
@@ -127,7 +107,7 @@ def test_get_relations_as_of_in_range(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 def test_get_relations_as_of_at_valid_from(tmp_path: Path) -> None:
-    """Boundary: as_of == valid_from returns target (left-closed)."""
+    """The interval includes valid_from."""
     from resolvekit.core.store.sqlite import SQLiteEntityStore
 
     db_path = _build_test_db(tmp_path, "2020-01-01", "2025-01-01")
@@ -141,7 +121,6 @@ def test_get_relations_as_of_at_valid_from(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 def test_get_relations_as_of_before_valid_from(tmp_path: Path) -> None:
-    """Date before valid_from returns empty list."""
     from resolvekit.core.store.sqlite import SQLiteEntityStore
 
     db_path = _build_test_db(tmp_path, "2020-01-01", "2025-01-01")
@@ -157,13 +136,12 @@ def test_get_relations_as_of_before_valid_from(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 def test_get_relations_as_of_at_valid_until(tmp_path: Path) -> None:
-    """Boundary: as_of == valid_until returns empty (half-open right)."""
+    """The interval excludes valid_until."""
     from resolvekit.core.store.sqlite import SQLiteEntityStore
 
     db_path = _build_test_db(tmp_path, "2020-01-01", "2025-01-01")
     store = SQLiteEntityStore(db_path)
     try:
-        # valid_until > ? is False when as_of == valid_until
         result = store.get_relations_as_of("country/SRC", "member_of", date(2025, 1, 1))
         assert result == []
     finally:
@@ -172,7 +150,6 @@ def test_get_relations_as_of_at_valid_until(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 def test_get_relations_as_of_after_valid_until(tmp_path: Path) -> None:
-    """Date after valid_until returns empty list."""
     from resolvekit.core.store.sqlite import SQLiteEntityStore
 
     db_path = _build_test_db(tmp_path, "2020-01-01", "2025-01-01")
@@ -186,7 +163,7 @@ def test_get_relations_as_of_after_valid_until(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 def test_get_relations_as_of_null_bounds(tmp_path: Path) -> None:
-    """Null valid_from and valid_until means always-valid: any as_of returns target."""
+    """Null bounds mean the relation holds on any date."""
     from resolvekit.core.store.sqlite import SQLiteEntityStore
 
     db_path = _build_test_db(tmp_path, None, None)
@@ -197,11 +174,6 @@ def test_get_relations_as_of_null_bounds(tmp_path: Path) -> None:
             assert "group/TARGET" in result, f"Expected target for as_of={check_date}"
     finally:
         store.close()
-
-
-# ---------------------------------------------------------------------------
-# GeoMembershipConstraint dispatch tests
-# ---------------------------------------------------------------------------
 
 
 def _make_candidate(entity_id: str):  # type: ignore[no-untyped-def]

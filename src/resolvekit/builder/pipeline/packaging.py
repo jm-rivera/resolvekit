@@ -53,10 +53,9 @@ def package_domain(
 ) -> DomainArtifacts:
     """Package one domain datapack and enforce domain QA gates.
 
-    The pack is built into a run-scoped work directory and only published to
-    *output_path* once every gate passes, so a failed structural or
-    suspicious-drop check never overwrites the on-disk (published) pack — the
-    invariant that makes in-place rebuild safe.
+    The pack is built in a run-scoped work directory and published to
+    *output_path* only once every gate passes. A failed check never overwrites the
+    published pack, which makes in-place rebuild safe.
     """
     if not source_db.exists():
         raise BuildExecutionError(f"Missing staging database for domain '{domain}'.")
@@ -66,9 +65,8 @@ def package_domain(
         shutil.rmtree(work_dir)
     ensure_dir(work_dir)
 
-    # Resolve data_version: prefer an explicitly set caller value; fall back to
-    # the existing on-disk pack's data_version so a plain rebuild doesn't reset
-    # a CalVer that release_data.py already stamped.
+    # Without an explicit value, keep the on-disk data_version, so that a rebuild
+    # does not reset the CalVer that release_data.py stamped.
     if "data_version" in context.options.model_fields_set:
         resolved_data_version = context.options.data_version
     else:
@@ -146,39 +144,29 @@ def package_domain(
 
 
 def _publish_pack(*, work_dir: Path, output_path: Path) -> None:
-    """Crash-safe publish: stage new pack then atomically swap it in.
+    """Crash-safe publish: stage the new pack, then atomically swap it in.
 
-    The slow cross-filesystem copy lands on a sibling staging dir
-    (``.<name>.incoming``) which is on the same filesystem as *output_path*,
-    so the final swap-in is an atomic ``os.replace``.  The previous pack is
-    moved aside (``.<name>.prev``) before the swap, giving a rollback target
-    if the swap fails.  On success the backup is removed; on failure the
-    backup is restored and the exception re-raised.
+    The slow cross-filesystem copy goes to ``.<name>.incoming`` beside
+    *output_path*, so the swap is an atomic ``os.replace``. The previous pack is
+    moved to ``.<name>.prev`` first and restored if the swap fails.
 
-    The ``.<name>.incoming`` / ``.<name>.prev`` staging dirs are full packs
-    (they do contain ``metadata.json``), but ``iter_datapack_dirs`` skips
-    dot-prefixed directories, so neither in-flight nor crash-leftover staging
-    dirs are mistaken for live datapacks. ``find_latest_datapack_dir`` is only
-    ever called with a canonical (non-dotted) module dir, so it is unaffected.
+    Both dirs contain ``metadata.json``. ``iter_datapack_dirs`` skips
+    dot-prefixed directories, so neither is taken for a live pack.
     """
     ensure_dir(output_path.parent)
     staging = output_path.with_name(f".{output_path.name}.incoming")
     backup = output_path.with_name(f".{output_path.name}.prev")
 
     shutil.rmtree(staging, ignore_errors=True)
-    # Copy work_dir → staging (may cross filesystems; that's fine here).
     shutil.move(str(work_dir), str(staging))
 
-    # Move aside existing published pack (atomic on same fs).
     shutil.rmtree(backup, ignore_errors=True)
     if output_path.exists():
         os.replace(output_path, backup)
 
-    # Swap staging into the live location (atomic on same fs).
     try:
         os.replace(str(staging), str(output_path))
     except OSError:
-        # Rollback: restore the backup if we have it.
         if backup.exists():
             os.replace(backup, output_path)
         raise

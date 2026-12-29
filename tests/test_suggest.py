@@ -1,9 +1,6 @@
-"""End-to-end tests for Resolver.suggest() against real bundled data.
+"""End-to-end tests for Resolver.suggest() on the data from Resolver.auto().
 
-All tests use ``Resolver.auto()`` so they exercise the full stack:
-normalization → suggest_prefix fan-out → candidate promotion → display render.
-These tests run against the bundled tiers (countries, regions, continental
-unions, orgs) that ship inside the wheel.
+Tests marked requires_remote_data need tiers that the wheel does not ship.
 """
 
 from __future__ import annotations
@@ -13,20 +10,10 @@ import pytest
 from resolvekit import Resolver
 from resolvekit.core.model import MatchClass, SuggestionResult
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
 
 @pytest.fixture(scope="module")
 def resolver() -> Resolver:
-    """Single auto-loaded resolver shared across all tests in this module."""
     return Resolver.auto()
-
-
-# ---------------------------------------------------------------------------
-# Basic ranked-list assertions
-# ---------------------------------------------------------------------------
 
 
 def test_suggest_unit_returns_ranked_list_including_usa(resolver: Resolver) -> None:
@@ -49,14 +36,9 @@ def test_suggest_whitespace_returns_empty_list(resolver: Resolver) -> None:
 
 
 def test_suggest_single_char_prefix_does_not_error(resolver: Resolver) -> None:
-    # Single-char prefix is at the floor and should return a list (possibly empty).
+    # One character is the shortest accepted prefix
     result = resolver.suggest("u", top_k=5)
     assert isinstance(result, list)
-
-
-# ---------------------------------------------------------------------------
-# Fuzzy matching
-# ---------------------------------------------------------------------------
 
 
 def test_suggest_typo_fuzzy_always_surfaces_usa(resolver: Resolver) -> None:
@@ -91,22 +73,12 @@ def test_suggest_non_fuzzy_results_have_none_fuzzy_score(resolver: Resolver) -> 
         assert r.fuzzy_score is None
 
 
-# ---------------------------------------------------------------------------
-# Diacritic fold
-# ---------------------------------------------------------------------------
-
-
 def test_suggest_cote_finds_cote_divoire(resolver: Resolver) -> None:
     results = resolver.suggest("cote", top_k=10)
     entity_ids = [r.entity_id for r in results]
     assert "country/CIV" in entity_ids, (
         f"Expected country/CIV in suggest('cote') via diacritic fold; got: {entity_ids}"
     )
-
-
-# ---------------------------------------------------------------------------
-# Token-infix
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.requires_remote_data
@@ -126,11 +98,6 @@ def test_suggest_matches_punctuated_country_name(resolver: Resolver) -> None:
     )
 
 
-# ---------------------------------------------------------------------------
-# to= rendering
-# ---------------------------------------------------------------------------
-
-
 def test_suggest_to_iso3_sets_display(resolver: Resolver) -> None:
     results = resolver.suggest("unit", top_k=10, to="iso3", entity_type="geo.country")
     usa = next((r for r in results if r.entity_id == "country/USA"), None)
@@ -142,15 +109,14 @@ def test_suggest_default_display_is_canonical_name(resolver: Resolver) -> None:
     results = resolver.suggest("unit", top_k=10, entity_type="geo.country")
     usa = next((r for r in results if r.entity_id == "country/USA"), None)
     assert usa is not None
-    # No to= → display should be the canonical_name of the entity
     assert usa.display is not None
 
 
 @pytest.mark.requires_remote_data
 def test_suggest_default_to_with_on_missing_raise_does_not_raise() -> None:
     """A resolver configured ``default_to=..., on_missing='raise'`` must not
-    raise from suggest() when a result lacks that code — the suggest contract
-    coerces display misses to None regardless of the resolver's miss policy."""
+    raise from suggest() when a result lacks that code. suggest() turns display
+    misses into None whatever the resolver's miss policy."""
     with Resolver.auto(default_to="iso3", on_missing="raise") as resolver:
         results = resolver.suggest("new yor")
     ny = next((s for s in results if s.entity_id == "geoId/36"), None)
@@ -159,13 +125,7 @@ def test_suggest_default_to_with_on_missing_raise_does_not_raise() -> None:
     assert ny.display is None, f"expected None display on iso3 miss; got {ny.display!r}"
 
 
-# ---------------------------------------------------------------------------
-# highlight_ranges
-# ---------------------------------------------------------------------------
-
-
 def test_suggest_highlight_ranges_correct_for_prefix_hit(resolver: Resolver) -> None:
-    """For a prefix match, highlight_ranges should cover the query span in display."""
     # Use "unit" (longer prefix) with a large top_k so USA / GBR surface as exact_prefix.
     results = resolver.suggest("unit", top_k=50)
     prefix_results = [
@@ -180,7 +140,6 @@ def test_suggest_highlight_ranges_correct_for_prefix_hit(resolver: Resolver) -> 
         start, end = r.highlight_ranges[0]
         assert r.display is not None
         snippet = r.display[start:end]
-        # The highlighted span should fold to something starting with the query "unit"
         from resolvekit.core.util.normalization import fold_for_match
 
         assert fold_for_match(snippet).startswith(fold_for_match("unit")), (
@@ -211,7 +170,7 @@ def test_suggest_highlights_across_punctuation() -> None:
 
 
 def test_suggest_fuzzy_highlight_ranges_are_empty(resolver: Resolver) -> None:
-    """Fuzzy matches have no reliable literal span — highlight_ranges must be empty."""
+    """Fuzzy matches have no literal span, so highlight_ranges is empty."""
     results = resolver.suggest("untied stat", top_k=10, fuzzy="always")
     for r in results:
         if r.match_class == MatchClass.FUZZY:
@@ -219,11 +178,6 @@ def test_suggest_fuzzy_highlight_ranges_are_empty(resolver: Resolver) -> None:
                 f"Fuzzy result {r.entity_id} should have empty highlight_ranges; "
                 f"got: {r.highlight_ranges}"
             )
-
-
-# ---------------------------------------------------------------------------
-# Determinism
-# ---------------------------------------------------------------------------
 
 
 def test_suggest_two_identical_calls_produce_identical_lists(
@@ -236,11 +190,6 @@ def test_suggest_two_identical_calls_produce_identical_lists(
     )
 
 
-# ---------------------------------------------------------------------------
-# Closed resolver
-# ---------------------------------------------------------------------------
-
-
 def test_suggest_raises_runtime_error_when_closed() -> None:
     r = Resolver.auto()
     r.close()
@@ -248,13 +197,7 @@ def test_suggest_raises_runtime_error_when_closed() -> None:
         r.suggest("test")
 
 
-# ---------------------------------------------------------------------------
-# Cache bypass
-# ---------------------------------------------------------------------------
-
-
 def test_suggest_does_not_update_query_cache(resolver: Resolver) -> None:
-    """suggest() must bypass _QueryCache; hit/miss counters must not change."""
     cache = resolver._query_cache
     if cache is None:
         pytest.skip("cache disabled on this resolver")
@@ -269,11 +212,6 @@ def test_suggest_does_not_update_query_cache(resolver: Resolver) -> None:
     assert before.misses == after.misses, (
         f"Cache misses changed after suggest(): {before.misses} → {after.misses}"
     )
-
-
-# ---------------------------------------------------------------------------
-# ranking_quality
-# ---------------------------------------------------------------------------
 
 
 def test_suggest_geo_country_results_ranked(resolver: Resolver) -> None:
@@ -300,7 +238,7 @@ def test_suggest_continent_results_unranked(resolver: Resolver) -> None:
 
 
 def test_suggest_subregion_results_ranked(resolver: Resolver) -> None:
-    """Region tiers carry containment-derived prominence → ranking_quality='ranked'."""
+    """Region tiers carry containment-derived prominence, so they are 'ranked'."""
     results = resolver.suggest("afri", top_k=20, entity_type="geo.subregion")
     assert results, "expected a subregion result for 'afri'"
     for r in results:
@@ -308,11 +246,6 @@ def test_suggest_subregion_results_ranked(resolver: Resolver) -> None:
             f"geo.subregion result {r.entity_id} should have ranking_quality='ranked'; "
             f"got: {r.ranking_quality}"
         )
-
-
-# ---------------------------------------------------------------------------
-# top_k clamping
-# ---------------------------------------------------------------------------
 
 
 def test_suggest_top_k_clamped_to_100(resolver: Resolver) -> None:
@@ -325,11 +258,6 @@ def test_suggest_top_k_clamped_to_1(resolver: Resolver) -> None:
     assert len(results) <= 1
 
 
-# ---------------------------------------------------------------------------
-# entity_type filter
-# ---------------------------------------------------------------------------
-
-
 def test_suggest_entity_type_filter_restricts_results(resolver: Resolver) -> None:
     results = resolver.suggest("unit", top_k=20, entity_type="geo.country")
     for r in results:
@@ -339,13 +267,7 @@ def test_suggest_entity_type_filter_restricts_results(resolver: Resolver) -> Non
         )
 
 
-# ---------------------------------------------------------------------------
-# domain= pack routing
-# ---------------------------------------------------------------------------
-
-
 def test_suggest_domain_geo_returns_no_org_entities(resolver: Resolver) -> None:
-    """domain='geo' must route only to the geo pack; no org entities should surface."""
     results = resolver.suggest("un", top_k=30, domain="geo")
     org_results = [
         r
@@ -358,7 +280,6 @@ def test_suggest_domain_geo_returns_no_org_entities(resolver: Resolver) -> None:
 
 
 def test_suggest_domain_org_returns_no_geo_entities(resolver: Resolver) -> None:
-    """domain='org' must route only to the org pack; no geo entities should surface."""
     results = resolver.suggest("un", top_k=30, domain="org")
     geo_results = [
         r
@@ -370,17 +291,11 @@ def test_suggest_domain_org_returns_no_geo_entities(resolver: Resolver) -> None:
     )
 
 
-# ---------------------------------------------------------------------------
-# Exact-match acronym / short-name boosting
-# ---------------------------------------------------------------------------
-
-
 def test_suggest_eu_surfaces_european_union_at_rank1(resolver: Resolver) -> None:
-    """An exact query for 'EU' must surface the European Union entity at rank 1.
+    """A query for 'EU' puts the European Union first.
 
-    Without exact-match boosting, high-prominence cities/countries whose names
-    merely *start with* 'eu' (e.g. United States via alias 'EUA') outrank the
-    European Union even though the user typed the complete short name.
+    Without exact-match boosting, prominent places whose names start with 'eu'
+    (such as the United States, alias 'EUA') outrank it.
     """
     results = resolver.suggest("EU", top_k=5)
     assert results, "expected at least one result for 'EU'"
@@ -391,7 +306,6 @@ def test_suggest_eu_surfaces_european_union_at_rank1(resolver: Resolver) -> None
 
 
 def test_suggest_nato_surfaces_nato_at_rank1(resolver: Resolver) -> None:
-    """Typing 'NATO' must surface the NATO entity at rank 1."""
     results = resolver.suggest("NATO", top_k=5)
     assert results, "expected at least one result for 'NATO'"
     assert results[0].entity_id == "groups/NATO", (
@@ -401,7 +315,6 @@ def test_suggest_nato_surfaces_nato_at_rank1(resolver: Resolver) -> None:
 
 
 def test_suggest_un_surfaces_united_nations_at_rank1(resolver: Resolver) -> None:
-    """Typing 'UN' must surface the United Nations entity at rank 1."""
     results = resolver.suggest("UN", top_k=5)
     assert results, "expected at least one result for 'UN'"
     assert results[0].entity_id == "groups/UN", (
@@ -411,7 +324,6 @@ def test_suggest_un_surfaces_united_nations_at_rank1(resolver: Resolver) -> None
 
 
 def test_suggest_oecd_surfaces_oecd_at_rank1(resolver: Resolver) -> None:
-    """Typing 'OECD' must surface the OECD entity at rank 1."""
     results = resolver.suggest("OECD", top_k=5)
     assert results, "expected at least one result for 'OECD'"
     assert results[0].entity_id == "groups/OECD", (
@@ -423,12 +335,7 @@ def test_suggest_oecd_surfaces_oecd_at_rank1(resolver: Resolver) -> None:
 def test_suggest_exact_acronym_does_not_perturb_country_ordering(
     resolver: Resolver,
 ) -> None:
-    """Country results must not be displaced by the exact-match boost.
-
-    'germny' (with a typo) should still surface Germany first via fuzzy, and
-    'germany' (exact) should still surface Germany at rank 1.
-    """
-    # Exact canonical name prefix — Germany must be first.
+    """Country results must not be displaced by the exact-match boost."""
     results_exact = resolver.suggest("germany", top_k=5)
     assert results_exact, "expected results for 'germany'"
     assert results_exact[0].entity_id == "country/DEU", (
@@ -436,7 +343,6 @@ def test_suggest_exact_acronym_does_not_perturb_country_ordering(
         f"got: {[r.entity_id for r in results_exact]}"
     )
 
-    # Typo variant — fuzzy must still find Germany first.
     results_typo = resolver.suggest("germny", top_k=5, fuzzy="always")
     assert results_typo, "expected results for 'germny'"
     assert results_typo[0].entity_id == "country/DEU", (

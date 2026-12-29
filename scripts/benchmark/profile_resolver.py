@@ -2,7 +2,7 @@
 """Profile resolvekit hot paths on a representative geo query mix.
 
 In-process, single-threaded diagnostic using cProfile or wall-clock
-measurements. Reuses benchmark helpers but does not join the worker framework.
+measurements.
 
 Usage:
     uv run python -m scripts.benchmark.profile_resolver

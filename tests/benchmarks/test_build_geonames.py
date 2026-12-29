@@ -1,9 +1,6 @@
-"""Characterization tests for benchmarks.build.geonames.build().
+"""Tests for benchmarks.build.geonames.build().
 
-Network/pooch is mocked at benchmarks.build.sources.geonames._download via a url-keyed
-side_effect; real zipfile/CSV parsing runs against fixture data to characterize
-actual parse logic. Uses conftest.MockEntityStore with EntityRecord instances
-for entity lookups.
+The download is mocked by URL. Zip and CSV parsing run against fixture data.
 """
 
 from __future__ import annotations
@@ -17,10 +14,6 @@ from unittest.mock import patch
 from benchmarks.build.sources.geonames import COUNTRY_INFO_URL, GEONAMES_URL, build
 from resolvekit.core.model import EntityRecord
 from tests.conftest import MockEntityStore
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def _build_geonames_zip(tmp_path: Path, tsv_rows: list[list[str]]) -> Path:
@@ -42,7 +35,6 @@ def _build_country_info_file(tmp_path: Path, rows: list[tuple[str, str]]) -> Pat
     path = tmp_path / "countryInfo.txt"
     lines = ["# comment line\n"]
     for iso2, geoname_id in rows:
-        # Build a 19-column row; only positions 0 and 16 matter.
         cols = [""] * 19
         cols[0] = iso2
         cols[16] = geoname_id
@@ -52,7 +44,7 @@ def _build_country_info_file(tmp_path: Path, rows: list[tuple[str, str]]) -> Pat
 
 
 def _make_download_side_effect(alt_zip: Path, country_info: Path):
-    """Return a side_effect function keyed on the ``url`` keyword argument."""
+    """Return a download stub keyed on the ``url`` argument."""
 
     def _download(*, url: str, cache_dir: Path | None) -> Path:
         if url == GEONAMES_URL:
@@ -65,7 +57,7 @@ def _make_download_side_effect(alt_zip: Path, country_info: Path):
 
 
 def _make_gbr_store() -> MockEntityStore:
-    """MockEntityStore: iso2 'gb' → country/GBR with canonical_name='United Kingdom'."""
+    """MockEntityStore where iso2 'gb' is country/GBR, 'United Kingdom'."""
     return MockEntityStore(
         entities={
             "country/GBR": EntityRecord(
@@ -79,17 +71,9 @@ def _make_gbr_store() -> MockEntityStore:
     )
 
 
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
-
-
 def test_build_canonical_alias_casenoise(tmp_path: Path) -> None:
-    """Three rows for geonameId 2635167 (GBR): canonical, alias, case_noise.
-
-    Pins _parse_row categories and capabilities (geonames.py:109-120).
-    """
-    # geonameId 2635167 → iso2 'gb'
+    """Category, difficulty and capabilities for a canonical, alias and case-noise row."""
+    # geonameId 2635167 is iso2 'gb'
     # alternateNames TSV: [altNameId, geonameId, isolanguage, alternateName, isPreferredName, ...]
     tsv_rows = [
         [
@@ -103,7 +87,7 @@ def test_build_canonical_alias_casenoise(tmp_path: Path) -> None:
             "",
             "",
             "",
-        ],  # canonical (isShort or matches)
+        ],  # canonical
         ["2", "2635167", "en", "Great Britain", "", "", "", "", "", ""],  # alias
         [
             "3",
@@ -116,7 +100,7 @@ def test_build_canonical_alias_casenoise(tmp_path: Path) -> None:
             "",
             "",
             "",
-        ],  # case_noise (all upper)
+        ],  # case_noise
     ]
     zip_path = _build_geonames_zip(tmp_path, tsv_rows)
     country_info = _build_country_info_file(tmp_path, [("GB", "2635167")])
@@ -146,7 +130,6 @@ def test_build_canonical_alias_casenoise(tmp_path: Path) -> None:
 
 
 def test_build_skips_isolanguages(tmp_path: Path) -> None:
-    """Rows with isolanguage in _SKIP_ISOLANGUAGES produce no rows."""
     tsv_rows = [
         [
             "1",
@@ -174,10 +157,7 @@ def test_build_skips_isolanguages(tmp_path: Path) -> None:
 
 
 def test_build_language_filter(tmp_path: Path) -> None:
-    """Default languages=('en','es','fr','de'): 'zh' row excluded, 'en' row included.
-
-    Pins the benchmark's 4-lang default (differs from calibration's 10-lang set).
-    """
+    """The benchmark defaults to four languages, fewer than calibration uses."""
     tsv_rows = [
         ["1", "2635167", "en", "United Kingdom", "1", "", "", "", "", ""],
         ["2", "2635167", "zh", "英国", "", "", "", "", "", ""],
@@ -187,7 +167,6 @@ def test_build_language_filter(tmp_path: Path) -> None:
     store = _make_gbr_store()
 
     side_effect = _make_download_side_effect(zip_path, country_info)
-    # Use default languages (not passing languages= → uses DEFAULT_LANGUAGES = ('en','es','fr','de'))
     with patch("benchmarks.build.sources.geonames._download", side_effect=side_effect):
         rows = build(store=store)
 
@@ -197,13 +176,9 @@ def test_build_language_filter(tmp_path: Path) -> None:
 
 
 def test_build_returns_empty_when_countryinfo_missing(tmp_path: Path) -> None:
-    """countryInfo fetch yielding empty mapping → build() returns [].
-
-    Pins geonames.py:43-45: if geoname_to_iso2 is empty, skip with warning.
-    """
     tsv_rows = [["1", "2635167", "en", "United Kingdom", "", "", "", "", "", ""]]
     zip_path = _build_geonames_zip(tmp_path, tsv_rows)
-    # Write an empty (comment-only) countryInfo file → empty mapping
+    # A comment-only countryInfo file gives an empty mapping.
     country_info = tmp_path / "countryInfo.txt"
     country_info.write_text("# no data\n", encoding="utf-8")
     store = _make_gbr_store()
@@ -216,7 +191,6 @@ def test_build_returns_empty_when_countryinfo_missing(tmp_path: Path) -> None:
 
 
 def test_build_respects_limit(tmp_path: Path) -> None:
-    """limit=1 with multiple rows returns exactly 1 row."""
     tsv_rows = [
         ["1", "2635167", "en", "United Kingdom", "", "", "", "", "", ""],
         ["2", "2635167", "en", "Great Britain", "", "", "", "", "", ""],
@@ -233,7 +207,6 @@ def test_build_respects_limit(tmp_path: Path) -> None:
 
 
 def test_build_returns_empty_on_download_failure() -> None:
-    """alternateNames _download raising → build() logs warning and returns []."""
     store = _make_gbr_store()
 
     with patch(

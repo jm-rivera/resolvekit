@@ -1,7 +1,7 @@
 """Shared type constraint implementation.
 
 Filters candidates by entity type matching context.entity_types.
-This is a HARD constraint - non-matching candidates are removed.
+This is a hard constraint, so non-matching candidates are removed.
 """
 
 from resolvekit.core.engine import Constraint
@@ -25,9 +25,9 @@ class TypeConstraint(Constraint):
 
     When a compatibility map is supplied, each requested type is expanded to
     include the stored types listed for it.  Only the mapped types are widened;
-    types absent from the map remain strict.  This lets packs express semantic
-    equivalences (e.g. geo.city → geo.admin1…5) without globally softening the
-    filter for types that must stay strict (e.g. geo.country).
+    types absent from the map remain strict.  A pack can thus widen one
+    type (geo.city accepts geo.admin1 to admin5) while another (geo.country)
+    stays strict.
     """
 
     def __init__(
@@ -88,7 +88,7 @@ class TypeConstraint(Constraint):
         for candidate in candidates:
             entity_type = entity_types.get(candidate.entity_id)
             if entity_type is None:
-                # Can't verify - keep but mark as unknown
+                # Can't verify, so keep and mark as unknown
                 candidate.constraint_outcomes.append(
                     ConstraintOutcome(
                         constraint_name=self.name,
@@ -136,8 +136,6 @@ def type_constraint(
     compatibility: dict[str, frozenset[str]] | None = None,
 ) -> Constraint:
     """Create a type constraint with the given name.
-
-    This is a convenience factory for creating TypeConstraint instances.
 
     Args:
         name: Unique name for the constraint

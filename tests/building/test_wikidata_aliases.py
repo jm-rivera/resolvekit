@@ -17,10 +17,6 @@ from resolvekit.builder.sources.wikidata.aliases import (
     fetch_wikidata_en_aliases,
 )
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 _QID_URI_BASE = "http://www.wikidata.org/entity/"
 
 
@@ -36,13 +32,8 @@ def _codes_entry(qid: str, dcid: str) -> tuple[str, list[dict[str, Any]]]:
     return dcid, [{"code_system": "wikidataId", "code_value": qid, "source": "test"}]
 
 
-# ---------------------------------------------------------------------------
-# Empty-QID-list → {} (no-op, not a failure)
-# ---------------------------------------------------------------------------
-
-
 def test_empty_qid_list_returns_empty_dict() -> None:
-    """No wikidataId codes in the chunk → {} without touching the network."""
+    """A chunk with no wikidataId codes returns {} without touching the network."""
     with patch(
         "resolvekit.builder.sources.wikidata.aliases.sparql_request",
         side_effect=AssertionError("network called with empty QID list"),
@@ -69,11 +60,6 @@ def test_no_wikidataid_codes_returns_empty_dict() -> None:
     assert result == {}
 
 
-# ---------------------------------------------------------------------------
-# VALUES-clause construction from QIDs
-# ---------------------------------------------------------------------------
-
-
 def test_values_clause_built_from_qids() -> None:
     """sparql_request receives a VALUES clause containing the chunk's QIDs."""
     codes_by_entity = dict([_codes_entry("Q30", "country/USA")])
@@ -93,7 +79,7 @@ def test_values_clause_built_from_qids() -> None:
     assert "wd:Q30" in query_arg
     assert "skos:altLabel" in query_arg
     assert 'FILTER(LANG(?altLabel) = "en")' in query_arg
-    # No transitive walk in the VALUES approach
+    # No transitive subclass walk.
     assert "P279" not in query_arg
 
 
@@ -113,11 +99,6 @@ def test_values_clause_uses_uppercase_qids() -> None:
 
     query_arg = mock_sparql.call_args.kwargs["query"]
     assert "wd:Q142" in query_arg
-
-
-# ---------------------------------------------------------------------------
-# Batching
-# ---------------------------------------------------------------------------
 
 
 def test_batching_splits_large_qid_sets() -> None:
@@ -174,11 +155,6 @@ def test_single_batch_no_sleep() -> None:
     mock_sleep.assert_not_called()
 
 
-# ---------------------------------------------------------------------------
-# QID→dcid join — wikidataId code rows, non-country dcids excluded
-# ---------------------------------------------------------------------------
-
-
 def test_qid_to_dcid_map_uses_wikidataid_rows() -> None:
     codes_by_entity: dict[str, list[dict[str, Any]]] = {
         "country/FRA": [
@@ -194,7 +170,6 @@ def test_qid_to_dcid_map_uses_wikidataid_rows() -> None:
 
     assert result["q142"] == "country/FRA"
     assert result["q458"] == "geo/region/EU"
-    # iso2 is ignored
     assert "fr" not in result
 
 
@@ -217,11 +192,6 @@ def test_non_country_dcids_excluded_from_output() -> None:
         )
 
     assert result == {}
-
-
-# ---------------------------------------------------------------------------
-# Precision filter
-# ---------------------------------------------------------------------------
 
 
 def test_precision_filter_drops_short_alpha() -> None:
@@ -250,7 +220,7 @@ def test_precision_filter_keeps_valid_aliases() -> None:
 
 
 def test_precision_filter_applied_per_entity() -> None:
-    """Suomi is Finland's endonym — dropped for FIN, irrelevant for GBR."""
+    """Suomi is Finland's endonym, so it is dropped for FIN."""
     bindings = [
         _make_binding("Q33", "Suomi"),
         _make_binding("Q145", "United Kingdom"),
@@ -283,19 +253,12 @@ def test_precision_filter_applied_per_entity() -> None:
     assert "United Kingdom" in gbr_texts
 
 
-# ---------------------------------------------------------------------------
-# Empty vs transport failure: a genuine empty (HTTP 200, zero rows) is a cached
-# success; only a transport/HTTP failure raises so the chunk is retried.
-# ---------------------------------------------------------------------------
+# A genuine empty result (HTTP 200, zero rows) is cached as a success. Only a
+# transport or HTTP failure raises, so the chunk is retried.
 
 
 def test_genuine_empty_batch_is_silent_success() -> None:
-    """An empty WDQS result (no en altLabels) is a success, not a failure.
-
-    ``sparql_request`` returning ``[]`` (with ``raise_on_failure=True``) means a
-    genuine empty result — the entity simply has no English alt-labels. No raise,
-    no transport warning; the entity just gets no aliases.
-    """
+    """An empty WDQS result means no English altLabels. It does not raise or warn."""
     codes_by_entity = dict([_codes_entry("Q30", "country/USA")])
 
     with patch(
@@ -311,7 +274,6 @@ def test_genuine_empty_batch_is_silent_success() -> None:
 
 
 def test_genuine_empty_batch_is_cached_and_not_refetched(tmp_path: Path) -> None:
-    """A genuine empty result is cached as ``[]`` so a re-run does not re-fetch."""
     codes_by_entity = dict([_codes_entry("Q142", "country/FRA")])
 
     with patch(
@@ -324,7 +286,6 @@ def test_genuine_empty_batch_is_cached_and_not_refetched(tmp_path: Path) -> None
     assert result == {}
     assert mock_sparql.call_count == 1
 
-    # Second run: the cached empty short-circuits — no network call.
     with patch(
         "resolvekit.builder.sources.wikidata.aliases.sparql_request",
         side_effect=AssertionError("network called despite cached empty"),
@@ -338,13 +299,7 @@ def test_genuine_empty_batch_is_cached_and_not_refetched(tmp_path: Path) -> None
 def test_transport_failure_raises_after_caching_successful_batches(
     tmp_path: Path,
 ) -> None:
-    """A transport failure on one batch raises, but successful batches are cached.
-
-    The first batch succeeds and is cached per-batch; the second fails transport
-    (``sparql_request`` raising under ``raise_on_failure=True``). The chunk raises
-    so it is retried, but the successful batch's cache survives — progress is not
-    lost.
-    """
+    """A transport failure raises for a retry, and successful batches stay cached."""
     from resolvekit.builder.sources.wikidata.aliases import _batch_cache_path
 
     codes_by_entity = dict(
@@ -363,18 +318,15 @@ def test_transport_failure_raises_after_caching_successful_batches(
             codes_by_entity=codes_by_entity, cache_dir=tmp_path, batch_size=1
         )
 
-    # Successful batch cached; failed batch left uncached for the retry.
     assert _batch_cache_path(tmp_path, ["Q1"]).exists()
     assert not _batch_cache_path(tmp_path, ["Q2"]).exists()
 
 
 def test_retry_resumes_from_per_batch_cache(tmp_path: Path) -> None:
-    """After a partial failure, a re-run loads cached batches and retries only the rest."""
     codes_by_entity = dict(
         [_codes_entry("Q1", "country/AA"), _codes_entry("Q2", "country/BB")]
     )
 
-    # First run: Q1 ok (cached), Q2 fails transport → raises.
     with (
         patch(
             "resolvekit.builder.sources.wikidata.aliases.sparql_request",
@@ -387,7 +339,6 @@ def test_retry_resumes_from_per_batch_cache(tmp_path: Path) -> None:
             codes_by_entity=codes_by_entity, cache_dir=tmp_path, batch_size=1
         )
 
-    # Re-run: Q1 served from per-batch cache (no network), Q2 now succeeds → one call.
     with (
         patch(
             "resolvekit.builder.sources.wikidata.aliases.sparql_request",
@@ -399,14 +350,9 @@ def test_retry_resumes_from_per_batch_cache(tmp_path: Path) -> None:
             codes_by_entity=codes_by_entity, cache_dir=tmp_path, batch_size=1
         )
 
-    assert mock_sparql.call_count == 1  # only Q2 re-fetched
-    assert "country/AA" in result  # Q1 recovered from cache
-    assert "country/BB" in result  # Q2 fetched on the retry
-
-
-# ---------------------------------------------------------------------------
-# Malformed-QID filtering + permanent-vs-transient HTTP handling
-# ---------------------------------------------------------------------------
+    assert mock_sparql.call_count == 1
+    assert "country/AA" in result
+    assert "country/BB" in result
 
 
 def test_malformed_qids_dropped_before_query() -> None:
@@ -414,8 +360,8 @@ def test_malformed_qids_dropped_before_query() -> None:
     codes_by_entity = dict(
         [
             _codes_entry("Q142", "country/FRA"),  # valid
-            _codes_entry("130045", "country/XX"),  # bad: missing Q prefix
-            _codes_entry("sgcCode/1101052", "country/YY"),  # bad: path form
+            _codes_entry("130045", "country/XX"),  # no Q prefix
+            _codes_entry("sgcCode/1101052", "country/YY"),  # path form
         ]
     )
     captured: dict[str, str] = {}
@@ -439,7 +385,7 @@ def test_malformed_qids_dropped_before_query() -> None:
 
 
 def test_permanent_400_skips_batch_without_failing(tmp_path: Path) -> None:
-    """A permanent HTTP 400 on one batch skips it loudly — the chunk does NOT fail."""
+    """An HTTP 400 is permanent, so its batch is skipped and the chunk succeeds."""
     codes_by_entity = dict(
         [_codes_entry("Q1", "country/AA"), _codes_entry("Q2", "country/BB")]
     )
@@ -456,13 +402,12 @@ def test_permanent_400_skips_batch_without_failing(tmp_path: Path) -> None:
             codes_by_entity=codes_by_entity, cache_dir=tmp_path, batch_size=1
         )
 
-    # No raise; the 400 batch is skipped, the good one survives.
     assert "country/AA" in result
     assert "country/BB" not in result
 
 
 def test_transient_5xx_raises_for_retry(tmp_path: Path) -> None:
-    """A 5xx (transient) raises so the chunk is retried — distinct from a 400 skip."""
+    """A 5xx is transient, so it raises and the chunk is retried."""
     codes_by_entity = dict(
         [_codes_entry("Q1", "country/AA"), _codes_entry("Q2", "country/BB")]
     )
@@ -479,11 +424,6 @@ def test_transient_5xx_raises_for_retry(tmp_path: Path) -> None:
         fetch_wikidata_en_aliases(
             codes_by_entity=codes_by_entity, cache_dir=tmp_path, batch_size=1
         )
-
-
-# ---------------------------------------------------------------------------
-# Cache: write on first call, read on second without hitting network
-# ---------------------------------------------------------------------------
 
 
 def test_cache_write_then_read(tmp_path: Path) -> None:
@@ -508,7 +448,6 @@ def test_cache_write_then_read(tmp_path: Path) -> None:
     assert call_count == 1
     assert "country/ESP" in result1
 
-    # Second call: sparql_request must NOT fire again
     with patch(
         "resolvekit.builder.sources.wikidata.aliases.sparql_request",
         side_effect=AssertionError("network called on second run"),
@@ -534,7 +473,6 @@ def test_cache_read_on_existing_file(tmp_path: Path) -> None:
     cached_bindings = [_make_binding("Q142", "French Republic")]
     codes_by_entity = dict([_codes_entry("Q142", "country/FRA")])
 
-    # Pre-write the cache file at the expected path
     cache_file = _cache_path(tmp_path, ["q142"])
     cache_file.write_text(
         json.dumps(cached_bindings, ensure_ascii=True), encoding="utf-8"
@@ -551,11 +489,6 @@ def test_cache_read_on_existing_file(tmp_path: Path) -> None:
 
     fra_texts = {r["alias_text"] for r in result.get("country/FRA", [])}
     assert "French Republic" in fra_texts
-
-
-# ---------------------------------------------------------------------------
-# source='wikidata' on all rows
-# ---------------------------------------------------------------------------
 
 
 def test_alias_rows_carry_wikidata_source() -> None:

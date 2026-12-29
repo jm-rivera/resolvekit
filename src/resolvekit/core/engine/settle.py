@@ -248,11 +248,6 @@ def _settle_suggestions(
     return result
 
 
-# ---------------------------------------------------------------------------
-# Results
-# ---------------------------------------------------------------------------
-
-
 def _resolved(
     result: ResolutionResult,
     hit: MatcherHit,
@@ -323,11 +318,6 @@ def _no_match(result: ResolutionResult, reason: ReasonCode) -> ResolutionResult:
 def _decision(built: ResolutionResult, decided: ResolutionResult) -> ResolutionResult:
     decided._pack_failures = built._pack_failures
     return decided
-
-
-# ---------------------------------------------------------------------------
-# Candidates
-# ---------------------------------------------------------------------------
 
 
 def _listing(

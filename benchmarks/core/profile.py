@@ -24,7 +24,7 @@ from benchmarks.core.metrics import data_size_mb_from_manifest, wheel_size_mb
 if TYPE_CHECKING:
     from benchmarks.tools.protocol import ResolverAdapter
 
-# One subprocess per tool: import → construct → warmup → one resolve().
+# One subprocess per tool: import, construct, warm up, then one resolve().
 # Prints a single JSON line: {"cold_start_ms": float, "peak_rss_mb": float | null,
 #                             "version": str | null}
 _PROFILE_SCRIPT = """
@@ -109,8 +109,6 @@ def measure_profile(
     w_mb = wheel_size_mb(dist_name=distribution)
     d_mb = _resolvekit_data_size_mb() if distribution == "resolvekit" else None
 
-    # All subprocess fields are None when the profiling run fails; only
-    # wheel_size_mb / data_size_mb (measured in-process) survive.
     def _failed() -> ToolProfile:
         return ToolProfile(
             version=None,

@@ -6,8 +6,6 @@ from resolvekit.core.model import MatchTier
 
 
 class TestOrgDecisionPolicy:
-    """Tests for ambiguity-aware org decision policy."""
-
     def test_acronym_requires_higher_gap(self):
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
@@ -89,9 +87,8 @@ class TestOrgDecisionPolicy:
         )
         context = ResolutionContext(parent_ids=["org/WorldBankGroup"])
 
-        # IDA with parent match should win via tiebreak
-        # Gap: 0.88 - 0.80 = 0.08 < required 0.15 → would be ambiguous
-        # But parent context tiebreak picks the one with parent match
+        # The gap, 0.88 - 0.80 = 0.08, is below the required 0.15. The parent
+        # context tiebreak picks the candidate with the matching parent.
         candidates = [
             Candidate(
                 entity_id="org/IDA_WorldBank",
@@ -139,7 +136,6 @@ class TestOrgDecisionPolicy:
 
         result = policy.decide(query, context, candidates, NullTraceSink())
 
-        # Should resolve to World Bank IDA due to parent context tiebreak
         assert result.status == ResolutionStatus.RESOLVED
         assert result.entity_id == "org/IDA_WorldBank"
         from resolvekit.core.model import ReasonCode
@@ -215,16 +211,12 @@ class TestOrgDecisionPolicy:
 
 
 class TestOrgDecisionGapBoundaries:
-    """Characterization: pin exact acronym vs default gap boundaries (B5).
+    """Exact gap boundaries for acronym and other queries.
 
-    ``_is_acronym_like`` reads ``query.normalized.original`` (NOT ``.normalized``),
-    so acronym queries use ``original="IDA"`` (uppercase) to trigger the 0.15 gap.
-    ``context.parent_ids=None`` ensures the parent tiebreak never fires and masks
-    the gap behavior being tested.
-
-    Candidate construction follows the existing file's style: the evidence
-    tier determines the resolved reason code (ACRONYM → ACRONYM_MATCH,
-    FTS → FTS_MATCH).
+    ``_is_acronym_like`` reads ``query.normalized.original``, so acronym queries
+    set ``original="IDA"`` to require the 0.15 gap. ``context.parent_ids`` stays
+    None, so the parent tiebreak cannot hide the gap. The evidence tier sets the
+    reason code.
     """
 
     def _make_cand(
@@ -271,10 +263,9 @@ class TestOrgDecisionGapBoundaries:
         )
 
     def test_acronym_gap_below_acronym_min_is_ambiguous(self) -> None:
-        """Acronym query, gap=0.14 (< ACRONYM_MIN_GAP=0.15) → AMBIGUOUS.
+        """A gap of 0.14, below ACRONYM_MIN_GAP=0.15, is AMBIGUOUS.
 
-        Sanity check: reason is ACRONYM_MATCH_AMBIGUOUS (not AMBIGUOUS_LOW_GAP),
-        confirming the acronym branch was taken.
+        The reason ACRONYM_MATCH_AMBIGUOUS shows that the acronym branch ran.
         """
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
@@ -301,9 +292,9 @@ class TestOrgDecisionGapBoundaries:
         assert ReasonCode.ACRONYM_MATCH_AMBIGUOUS in result.reasons
 
     def test_acronym_gap_at_acronym_min_resolves(self) -> None:
-        """Acronym query, gap=0.15 (== ACRONYM_MIN_GAP, gap < required_gap is False) → RESOLVED.
+        """A gap equal to ACRONYM_MIN_GAP=0.15 resolves.
 
-        Reason is ACRONYM_MATCH because the top candidate's evidence is an acronym.
+        The check is ``gap < required_gap``.
         """
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
@@ -314,7 +305,6 @@ class TestOrgDecisionGapBoundaries:
         from resolvekit.packs.org.decision import OrgDecisionPolicy
 
         policy = OrgDecisionPolicy()
-        # top=0.85, second=0.70, gap=0.15 == 0.15 → gap < required_gap is False → RESOLVED
         candidates = [
             self._make_cand("org/A", 0.85, MatchTier.ACRONYM),
             self._make_cand("org/B", 0.70, MatchTier.ACRONYM),
@@ -331,11 +321,10 @@ class TestOrgDecisionGapBoundaries:
         assert ReasonCode.ACRONYM_MATCH in result.reasons
 
     def test_non_acronym_gap_at_default_min_resolves(self) -> None:
-        """Non-acronym query, gap >= DEFAULT_MIN_GAP (strict < is False) → RESOLVED.
+        """A gap of at least DEFAULT_MIN_GAP=0.10 resolves.
 
-        Uses 0.80/0.70: float subtraction gives 0.10000000000000009 which satisfies
-        ``gap < 0.10`` as False → RESOLVED.  Note 0.85 - 0.75 = 0.09999... (float
-        rounding) would be AMBIGUOUS; 0.80/0.70 is the float-safe boundary case.
+        0.80 - 0.70 is 0.10000000000000009 in floats. 0.85 - 0.75 is just under
+        0.10 and would be AMBIGUOUS.
         """
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
@@ -346,7 +335,6 @@ class TestOrgDecisionGapBoundaries:
         from resolvekit.packs.org.decision import OrgDecisionPolicy
 
         policy = OrgDecisionPolicy()
-        # top=0.80, second=0.70, float gap=0.10000000000000009 → gap < 0.10 is False → RESOLVED
         candidates = [
             self._make_cand("org/A", 0.80, MatchTier.FTS),
             self._make_cand("org/B", 0.70, MatchTier.FTS),
@@ -363,9 +351,9 @@ class TestOrgDecisionGapBoundaries:
         assert ReasonCode.FTS_MATCH in result.reasons
 
     def test_non_acronym_gap_below_default_min_is_ambiguous(self) -> None:
-        """Non-acronym query, float gap < DEFAULT_MIN_GAP=0.10 → AMBIGUOUS.
+        """A gap below DEFAULT_MIN_GAP=0.10 is AMBIGUOUS.
 
-        0.85 - 0.76 = 0.08999... in float, clearly below 0.10.
+        0.85 - 0.76 is 0.08999... in floats.
         """
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
@@ -376,7 +364,6 @@ class TestOrgDecisionGapBoundaries:
         from resolvekit.packs.org.decision import OrgDecisionPolicy
 
         policy = OrgDecisionPolicy()
-        # top=0.85, second=0.76, float gap=0.08999... < 0.10 → AMBIGUOUS
         candidates = [
             self._make_cand("org/A", 0.85, MatchTier.FTS),
             self._make_cand("org/B", 0.76, MatchTier.FTS),
@@ -394,11 +381,11 @@ class TestOrgDecisionGapBoundaries:
     @pytest.mark.parametrize(
         ("exact_id", "rival_tier", "country", "expected"),
         [
-            # The rival came only from search: the sole exact match wins.
+            # The rival came only from search, so the sole exact match wins.
             ("org/A", MatchTier.FUZZY, None, "org/A"),
             ("org/A", MatchTier.FTS, None, "org/A"),
             ("org/oecd:agency:1014:6", MatchTier.FTS, None, "org/oecd:agency:1014:6"),
-            # The rival also matched exactly or by acronym: the tie stands.
+            # The rival also matched exactly or by acronym, so the tie stands.
             ("org/A", MatchTier.EXACT_NAME, None, None),
             ("org/A", MatchTier.ACRONYM, None, None),
             # A national agency's name ("Government") needs its donor in context.

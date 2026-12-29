@@ -1,17 +1,8 @@
-"""Regression test: OECD→geo FTS rebuild ordering in stage_enrich.
+"""stage_enrich rebuilds FTS after both the per-domain and the OECD passes.
 
-This file pins the per-domain→OECD→deferred-rebuild ordering. The primary
-test drives the real ``stage_enrich(context)`` through a ``SimpleNamespace``
-stub so it exercises ``stage_enrich``'s ``dbs_needing_fts`` accumulation —
-the actual bug site. A seam-level test against ``_enrich_database`` /
-``enrich_oecd_dac`` / ``rebuild_fts`` directly would not catch a reordering
-regression there.
-
-The bug: under the old eager-rebuild-in-per-domain-loop logic, FTS was
-rebuilt after per-domain enrichers ran, and any names the OECD pass then
-added to the DB were never re-indexed. ``MATCH 'turkiye'`` (the OECD
-recipient alias) would return empty. The current deferred-rebuild code
-indexes both passes before rebuilding FTS.
+The tests drive stage_enrich through a ``SimpleNamespace`` context, because it is
+what collects the databases that need a rebuild. A rebuild before the OECD pass
+would leave the names that pass adds out of the index.
 """
 
 from __future__ import annotations
@@ -27,9 +18,7 @@ from resolvekit.builder.pipeline.contribution import GraphContribution
 from resolvekit.builder.pipeline.enrich import stage_enrich
 from resolvekit.core.util.normalization import TextNormalizer
 
-# ---------------------------------------------------------------------------
-# Schema — matches the shape used by test_oecd_dac.py and the real geo DB
-# ---------------------------------------------------------------------------
+# Schema as in test_oecd_dac.py and the geo DB
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS entities (
@@ -75,7 +64,6 @@ CREATE VIRTUAL TABLE IF NOT EXISTS names_fts USING fts5(
 );
 """
 
-# Zero-deltas shape reused in no-op fake OECD contributions.
 _ZERO_DOMAIN_DELTA: dict[str, int] = {
     "entities": 0,
     "names": 0,
@@ -95,9 +83,8 @@ def _build_geo_db(tmp_path: Path) -> Path:
         "INSERT OR IGNORE INTO entities VALUES (?, ?, ?, ?, NULL, NULL, '{}')",
         ("country/TUR", "geo.country", canonical, normalizer.normalize(canonical)),
     )
-    # iso3 code row — _iso3_to_entity_id in oecd_dac.py looks up value='TUR'
-    # (uppercase) so this seed lets the OECD pass resolve to the existing entity
-    # rather than creating a fresh geo.region/oecd:* one.
+    # _iso3_to_entity_id in oecd_dac.py looks up uppercase 'TUR'. With this row the
+    # OECD pass resolves to country/TUR instead of creating a geo.region/oecd:* one.
     conn.execute(
         "INSERT OR IGNORE INTO codes VALUES (?, 'iso3', ?, ?)",
         ("country/TUR", "TUR", "tur"),
@@ -108,7 +95,6 @@ def _build_geo_db(tmp_path: Path) -> Path:
 
 
 def _query_fts(db: Path, match_token: str) -> list[tuple[str]]:
-    """Return all (entity_id,) rows from names_fts matching the token."""
     conn = sqlite3.connect(db)
     try:
         return conn.execute(
@@ -120,8 +106,7 @@ def _query_fts(db: Path, match_token: str) -> list[tuple[str]]:
 
 
 def _geo_only_context() -> SimpleNamespace:
-    """Stub BuildContext exposing only what stage_enrich reads: a single geo
-    recipe and a no-op state.set_meta."""
+    """Stub BuildContext with one geo recipe and a no-op state.set_meta."""
     return SimpleNamespace(
         plan=SimpleNamespace(recipes=[SimpleNamespace(domain="geo")]),
         state=SimpleNamespace(set_meta=lambda *a, **k: None),
@@ -129,9 +114,10 @@ def _geo_only_context() -> SimpleNamespace:
 
 
 def _patch_enrich_for_geo(monkeypatch: pytest.MonkeyPatch, geo_db: Path) -> None:
-    """Route stage_enrich's geo enrichment at the seeded DB with a single
-    hermetic per-domain adder. The caller patches ``enrich_oecd_dac`` itself —
-    that patch is the meaningful per-test variation."""
+    """Point geo enrichment at the seeded DB with one per-domain adder.
+
+    The caller patches the OECD pass.
+    """
     import resolvekit.builder.pipeline.enrich as enrich_mod
 
     monkeypatch.setattr(
@@ -146,16 +132,10 @@ def _patch_enrich_for_geo(monkeypatch: pytest.MonkeyPatch, geo_db: Path) -> None
     )
 
 
-# ---------------------------------------------------------------------------
-# Fake enrichers — hermetic, no pycountry/CLDR/groups/OECD-YAML imports
-# ---------------------------------------------------------------------------
-
 _normalizer = TextNormalizer()
 
-# Per-domain fake: returns "Republic of Türkiye" as a name contribution.
-# Must NOT write to the DB — enrichers are pure; the pipeline calls
-# apply_contribution. Must NOT call rebuild_fts (FTS rebuild is the stage's
-# responsibility, deferred after all passes).
+# Like a real enricher, the fake writes nothing and does not rebuild FTS. The stage
+# applies contributions and rebuilds after all passes.
 _PER_DOMAIN_VALUE = "Republic of Türkiye"
 _PER_DOMAIN_VALUE_NORM = _normalizer.normalize(_PER_DOMAIN_VALUE)
 
@@ -176,9 +156,8 @@ def _fake_per_domain_adder(db_path: Path) -> GraphContribution:
     )
 
 
-# OECD fake: returns "Türkiye" recipient alias as a geo contribution.
-# stage_enrich gates the OECD FTS rebuild on deltas["names"] != 0 — returning
-# a contribution with one name row triggers it.
+# The OECD recipient alias. stage_enrich rebuilds FTS for the OECD pass only when
+# deltas["names"] != 0.
 _OECD_VALUE = "Türkiye"
 _OECD_VALUE_NORM = _normalizer.normalize(_OECD_VALUE)
 
@@ -186,7 +165,6 @@ _OECD_VALUE_NORM = _normalizer.normalize(_OECD_VALUE)
 def _fake_oecd(
     *, geo_db: Path | None, org_db: Path | None
 ) -> dict[str, GraphContribution]:
-    """Return a geo contribution with one name row; write nothing."""
     return {
         "geo": GraphContribution(
             names=[
@@ -205,22 +183,11 @@ def _fake_oecd(
     }
 
 
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.unit
 def test_oecd_name_indexed_after_stage_enrich(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """OECD-injected geo name is queryable in names_fts after stage_enrich.
-
-    This is the primary regression guard for the deferred-FTS-rebuild fix.
-    Under the old eager-rebuild logic, stage_enrich would rebuild FTS after the
-    per-domain pass, then the OECD pass would add more names — but FTS would
-    never be rebuilt again, so 'MATCH turkiye' returned empty.
-    """
+    """A name added by the OECD pass is in names_fts after stage_enrich."""
     geo_db = _build_geo_db(tmp_path)
     context = _geo_only_context()
     _patch_enrich_for_geo(monkeypatch, geo_db)
@@ -230,16 +197,9 @@ def test_oecd_name_indexed_after_stage_enrich(
 
     stage_enrich(context)
 
-    # PRIMARY assertion (regression guard): both the per-domain name and the
-    # OECD recipient alias are indexed after the deferred rebuild.
-    #
-    # The FTS tokenizer uses 'unicode61 remove_diacritics 1', so value_norm
-    # 'türkiye' and 'republic of türkiye' both contain the token 'turkiye'.
-    # Under the old eager-rebuild ordering, FTS was rebuilt after the
-    # per-domain pass — the OECD pass then wrote 'türkiye' to names but the
-    # index was never updated, so 'MATCH turkiye' returned only 1 row (the
-    # per-domain one). The deferred rebuild indexes both passes, yielding 2
-    # rows. The row count difference signals a regression.
+    # The tokenizer is 'unicode61 remove_diacritics 1', so 'türkiye' and 'republic
+    # of türkiye' both hold the token 'turkiye'. One row means the OECD name was
+    # written after the rebuild.
     oecd_hits = _query_fts(geo_db, _OECD_VALUE_NORM)
     assert len(oecd_hits) == 2, (
         f"Expected 2 rows in names_fts matching '{_OECD_VALUE_NORM}' (per-domain + OECD); "
@@ -250,8 +210,7 @@ def test_oecd_name_indexed_after_stage_enrich(
         f"Unexpected entity_id in names_fts MATCH hits: {oecd_hits!r}"
     )
 
-    # Per-domain name must be independently queryable via a phrase query
-    # (multi-word; phrase form avoids FTS5 parsing as AND of three tokens).
+    # A phrase query, so FTS5 does not read it as an AND of three tokens.
     per_domain_phrase = f'"{_PER_DOMAIN_VALUE_NORM}"'
     domain_hits = _query_fts(geo_db, per_domain_phrase)
     assert domain_hits == [("country/TUR",)], (
@@ -264,17 +223,14 @@ def test_oecd_name_indexed_after_stage_enrich(
 def test_per_domain_name_indexed_without_oecd(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Per-domain enricher name is queryable in names_fts without the OECD pass.
+    """A per-domain name is indexed with no OECD pass.
 
-    Isolates failures: if test_oecd_name_indexed_after_stage_enrich fails but
-    this test passes, the fault is in the OECD→FTS ordering, not per-domain
-    indexing itself.
+    If this passes and the test above fails, the fault is in the OECD ordering.
     """
     geo_db = _build_geo_db(tmp_path)
     context = _geo_only_context()
     _patch_enrich_for_geo(monkeypatch, geo_db)
-    # No-op OECD pass — empty contributions, no DB writes, no FTS rebuild triggered
-    # by OECD path (stage_enrich still rebuilds via dbs_needing_fts from per-domain).
+    # An empty OECD pass triggers no rebuild of its own.
     monkeypatch.setattr(
         "resolvekit.builder.pipeline.enrich.build_oecd_contributions",
         lambda *, geo_db, org_db: {

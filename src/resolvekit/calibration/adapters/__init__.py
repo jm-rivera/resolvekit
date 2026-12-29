@@ -1,7 +1,7 @@
 """Calibration data source adapters.
 
-Each adapter is a kwargs-only free function returning ``list[LabeledExample]``
-labeled training pairs read from an entity store already built by
+Each adapter is a kwargs-only function that returns labelled training pairs
+(``list[LabeledExample]``) read from an entity store built by
 ``resolvekit.builder``.
 """
 

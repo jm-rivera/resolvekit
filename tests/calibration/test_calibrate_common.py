@@ -1,4 +1,4 @@
-"""Tests for pick_best_and_save in calibrate_common — monotonicity guard."""
+"""Tests for the monotonicity guard in ``pick_best_and_save``."""
 
 from __future__ import annotations
 
@@ -17,11 +17,6 @@ from scripts.calibrate.calibrate_common import (
 pytestmark = pytest.mark.calibration
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
 class _Method(StrEnum):
     INVERTED = "inverted"
     MONOTONE = "monotone"
@@ -29,7 +24,6 @@ class _Method(StrEnum):
 
 
 def _metrics(adaptive_ece: float) -> CalibrationMetrics:
-    """Minimal CalibrationMetrics for use in pick_best_and_save results."""
     return CalibrationMetrics(
         brier_score=0.2,
         log_loss=0.3,
@@ -40,17 +34,12 @@ def _metrics(adaptive_ece: float) -> CalibrationMetrics:
 
 
 # PlattCalibrator(a=+5, b=-2) is inverted: predict(0.9) < predict(0.1)
-# sigmoid(5*0.9 - 2) ≈ 0.076  <  sigmoid(5*0.1 - 2) ≈ 0.818
+# 1 / (1 + exp(5*0.9 - 2)) ≈ 0.076  <  1 / (1 + exp(5*0.1 - 2)) ≈ 0.818
 _INVERTED_CAL = PlattCalibrator(a=5, b=-2, domain="geo", fit_n_samples=10)
 
 # PlattCalibrator(a=-5, b=2) is monotone: predict(0.9) > predict(0.1)
-# sigmoid(-5*0.9 + 2) ≈ 0.924  >  sigmoid(-5*0.1 + 2) ≈ 0.182
+# 1 / (1 + exp(-5*0.9 + 2)) ≈ 0.924  >  1 / (1 + exp(-5*0.1 + 2)) ≈ 0.182
 _MONOTONE_CAL = PlattCalibrator(a=-5, b=2, domain="geo", fit_n_samples=10)
-
-
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
 
 
 def test_inverted_calibrator_direction() -> None:
@@ -90,7 +79,7 @@ def test_pick_best_filters_inverted_keeps_monotone(tmp_path: Path) -> None:
     """Monotone variant is selected even when the inverted one has lower ECE."""
     output_path = tmp_path / "best.json"
 
-    # The inverted variant has better (lower) ECE — without the guard it would win.
+    # The inverted variant has the lower ECE, so only the guard rejects it.
     results: dict[_Method, tuple[Calibrator, CalibrationMetrics]] = {
         _Method.INVERTED: (_INVERTED_CAL, _metrics(adaptive_ece=0.01)),
         _Method.MONOTONE: (_MONOTONE_CAL, _metrics(adaptive_ece=0.10)),

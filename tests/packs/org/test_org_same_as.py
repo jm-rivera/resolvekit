@@ -43,7 +43,7 @@ def _candidate(entity_id: str, tier: MatchTier) -> Candidate:
             MatchTier.EXACT_NAME,
             ["org/oecd:provider:1024"],
         ),
-        # Target absent: nothing to collapse onto.
+        # The target is absent, so nothing collapses.
         (
             ["AdaptationFund", "org/oecd:provider:1024"],
             MatchTier.EXACT_NAME,
@@ -99,7 +99,7 @@ def test_every_committed_pair_shares_a_name() -> None:
         ("AIIB", "org/oecd:agency:1024:1"),
         ("EBRD", "org/oecd:agency:990:1"),
         # "IsDB" also finds org/oecd:agency:976:7, IsDB's Science, Technology
-        # and Innovation unit, by fuzzy search; the bank's exact alias wins.
+        # and Innovation unit, by fuzzy search. The bank's exact alias wins.
         ("IsDB", "IslamicDevelopmentBank"),
         ("Islamic Development Bank", "IslamicDevelopmentBank"),
     ],

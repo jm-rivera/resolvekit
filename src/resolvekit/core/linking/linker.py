@@ -16,12 +16,6 @@ if TYPE_CHECKING:
 class LinkResult:
     """Result of attempting to link an overlay row to a base entity.
 
-    This is a structured result that can express:
-    - Success (linked): Single match found
-    - Failure (not_found): No match for any key
-    - Ambiguity (ambiguous): Multiple matches, tie-break failed
-    - Invalid input (invalid_key): Key format invalid or unsupported
-
     Attributes:
         status: One of "linked", "not_found", "ambiguous", "invalid_key"
         entity_id: The matched entity ID (set when status == "linked")
@@ -103,10 +97,6 @@ class Linker(Protocol):
 
     Each domain pack provides a Linker that understands its link keys
     and implements domain-specific tie-breaking rules.
-
-    Example implementations:
-    - GeoLinker: Understands dcid, iso3, iso2, geonameid
-    - OrgLinker: Understands dcid, lei, duns, permid
     """
 
     def resolve_link(

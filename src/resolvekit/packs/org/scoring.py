@@ -9,7 +9,7 @@ from resolvekit.core.model import FeatureVector
 from resolvekit.packs.org.features import OrgFeaturesV1
 from resolvekit.shared.scoring_base import PackScorer
 
-# Org scoring thresholds (tuned via internal testing)
+# Tuned by internal testing.
 EXACT_CODE_SCORE = 0.95
 EXACT_NAME_SCORE = 0.92
 ACRONYM_EXACT_SCORE = 0.88

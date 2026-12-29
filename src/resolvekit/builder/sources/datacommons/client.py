@@ -31,23 +31,17 @@ T = TypeVar("T")
 
 logger = logging.getLogger(__name__)
 
-# Transient-failure handling for requests through the concurrency limiter. The
-# public Data Commons instances are fronted by a WAF that throttles bursty
-# clients (429) and a mixer backend that intermittently returns 5xx ("remote
-# mixer response not ok: 503"); on either we wait the server's Retry-After (when
-# present) or an exponential backoff and retry, rather than failing the chunk —
-# and a whole build stage — after a few fast attempts.
+# Public Data Commons instances have a WAF that throttles bursts (429) and a
+# mixer that sometimes returns 5xx ("remote mixer response not ok: 503"). Both
+# are retried, so that one blip does not fail a whole build stage.
 _RATE_LIMIT_STATUS = 429
 _RATE_LIMIT_MAX_RETRIES = 6
-# Backoff tuned for intermittent, fast-recovering failures (the DC mixer's
-# momentary 5xx clears within a second or two): start low and cap modestly so a
-# transient blip costs ~1-2s, not a multi-minute sleep, while still riding out a
-# brief throttle across several attempts (1, 2, 4, 8, 16, 16s).
+# The mixer's 5xx usually clears within a second or two, so start low and cap
+# modestly. Six retries still ride out a short throttle.
 _RATE_LIMIT_BASE_DELAY_SEC = 1.0
 _RATE_LIMIT_MAX_DELAY_SEC = 20.0
 
-# Substrings that mark a transient server-side failure when no status_code is
-# exposed on the exception (the DC client wraps the mixer status in its message).
+# The DC client may give no status_code and put the mixer status in the message.
 _TRANSIENT_SERVER_MARKERS = (
     "Service Unavailable",
     "remote mixer response not ok",
@@ -70,11 +64,11 @@ def _is_rate_limited(exc: BaseException) -> bool:
 def _is_transient_server_error(exc: BaseException) -> bool:
     """Return True for a transient 5xx server error worth retrying.
 
-    Covers both the structured form (a ``status_code`` / ``response.status_code``
-    in the 5xx range) and the DC client's wrapped form, where the API status is
-    500 but the body reports ``remote mixer response not ok: 503``. A 4xx client
-    error (e.g. a malformed or oversized request) is NOT transient and propagates
-    immediately so the place-children splitter can halve the chunk.
+    Covers a 5xx ``status_code`` or ``response.status_code``, and the DC client's
+    wrapped form, where the status is 500 and the body reports
+    ``remote mixer response not ok: 503``. A 4xx error (e.g. an oversized
+    request) propagates at once, so the place-children splitter can halve the
+    chunk.
     """
     for status in (
         getattr(exc, "status_code", None),
@@ -91,9 +85,8 @@ def _is_transient_server_error(exc: BaseException) -> bool:
 def _retry_after_seconds(exc: BaseException) -> float | None:
     """Return the Retry-After delay (seconds) from a 429 response, if given.
 
-    Honors both the integer-seconds and HTTP-date forms of the header. Returns
-    None when the header is absent or unparseable, signalling the caller to fall
-    back to its own backoff schedule.
+    Reads both the seconds and HTTP-date forms. Returns None when the header is
+    absent or unparseable.
     """
     headers = getattr(getattr(exc, "response", None), "headers", None)
     if not headers:
@@ -172,11 +165,10 @@ class DataCommons:
             return None
 
     def _cache_write(self, name: str, value: Any) -> None:
-        """Persist a payload atomically (write-temp + rename) under the cache dir.
+        """Write a payload to the cache dir atomically (temp file, then rename).
 
-        Distinct requests hash to distinct names, so concurrent discovery
-        workers never contend on the same file; the temp+rename keeps a reader
-        from ever seeing a half-written file.
+        A reader never sees a half-written file. The temp file is named after
+        *name*, so concurrent callers must not write the same name.
         """
         if self._cache_dir is None:
             return
@@ -225,11 +217,9 @@ class DataCommons:
     ) -> T:
         """Run one request under the concurrency limiter, retrying transient failures.
 
-        Retries HTTP 429 (rate limit) and transient 5xx server errors (including
-        the wrapped "remote mixer response not ok: 503" form) with backoff —
-        honoring the server's Retry-After header when present. Other errors (4xx
-        client errors, an oversized-request failure) propagate immediately, which
-        callers such as the place-children splitter depend on to halve the chunk.
+        Retries 429 and transient 5xx errors with backoff, honoring Retry-After.
+        Other errors propagate at once. The place-children splitter relies on
+        that to halve an oversized chunk.
         """
         delay = _RATE_LIMIT_BASE_DELAY_SEC
         for attempt in range(_RATE_LIMIT_MAX_RETRIES + 1):
@@ -465,11 +455,8 @@ class DataCommons:
     ) -> dict[str, list[str]]:
         """Fetch (or load from cache) the children of one parent chunk.
 
-        The chunk is the resumption unit: a chunk that fully succeeds is cached,
-        so a re-run after a transient failure mid-walk replays the completed
-        chunks from disk and re-fetches only the ones that never finished. The
-        oversized-split recursion stays inside ``_fetch_place_children_with_split``
-        and is not separately cached — only the merged chunk result is.
+        A chunk that succeeds is cached, so a re-run fetches only unfinished
+        chunks. Splits of an oversized chunk are not cached separately.
 
         ``omission_confirms_absence`` marks a single-parent replay of a parent
         that a multi-parent query already left out. A second omission is

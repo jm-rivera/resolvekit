@@ -26,11 +26,6 @@ def _make_event(
     )
 
 
-# ---------------------------------------------------------------------------
-# Text format
-# ---------------------------------------------------------------------------
-
-
 def test_logging_sink_text_format(caplog: pytest.LogCaptureFixture) -> None:
     sink = LoggingTraceSink(logger_name="resolvekit.resolution", output_format="text")
     event = _make_event()
@@ -55,11 +50,6 @@ def test_logging_sink_text_format_no_source(caplog: pytest.LogCaptureFixture) ->
     msg = caplog.records[0].message
     assert "[?]" in msg
     assert "candidates=5" in msg
-
-
-# ---------------------------------------------------------------------------
-# JSON format
-# ---------------------------------------------------------------------------
 
 
 def test_logging_sink_json_format(caplog: pytest.LogCaptureFixture) -> None:
@@ -90,11 +80,6 @@ def test_logging_sink_json_format_null_source(caplog: pytest.LogCaptureFixture) 
     assert parsed["source"] is None
 
 
-# ---------------------------------------------------------------------------
-# Level control
-# ---------------------------------------------------------------------------
-
-
 def test_logging_sink_respects_level(caplog: pytest.LogCaptureFixture) -> None:
     sink = LoggingTraceSink(logger_name="resolvekit.resolution", level=logging.WARNING)
     event = _make_event()
@@ -118,15 +103,9 @@ def test_logging_sink_debug_records_not_captured_at_warning(
     assert len(caplog.records) == 0
 
 
-# ---------------------------------------------------------------------------
-# Resolver integration
-# ---------------------------------------------------------------------------
-
-
 def test_resolver_trace_sink_kwarg(
     geo_test_datapack: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Resolver.from_datapacks(trace=LoggingTraceSink()) emits log records."""
     sink = LoggingTraceSink(logger_name="resolvekit.resolution", output_format="text")
 
     with (
@@ -141,7 +120,6 @@ def test_resolver_trace_sink_kwarg(
 
 
 def test_resolver_trace_true_still_uses_memory_sink(geo_test_datapack: Path) -> None:
-    """Passing trace=True installs a MemoryTraceSink (backward-compat)."""
     with Resolver.from_datapacks(
         datapack_paths=[geo_test_datapack], trace=True
     ) as resolver:
@@ -151,7 +129,6 @@ def test_resolver_trace_true_still_uses_memory_sink(geo_test_datapack: Path) -> 
 
 
 def test_resolver_trace_false_uses_null_sink(geo_test_datapack: Path) -> None:
-    """Default trace=False installs NullTraceSink."""
     with Resolver.from_datapacks(datapack_paths=[geo_test_datapack]) as resolver:
         runner = resolver._runner
         sink = getattr(runner, "_trace", None)

@@ -141,9 +141,8 @@ def _foreign_names_from_aliases(
 ) -> dict[str, set[str]]:
     """Collect non-English alias texts keyed by entity id.
 
-    Used to populate the ``foreign_names_by_entity`` endonym set passed to
-    the Wikidata precision filter — any text that equals a non-English name
-    fetched during the build is treated as an endonym and dropped.
+    The Wikidata precision filter drops any alias equal to one of these, as an
+    endonym.
     """
     out: dict[str, set[str]] = {}
     for entity_id, rows in aliases.items():

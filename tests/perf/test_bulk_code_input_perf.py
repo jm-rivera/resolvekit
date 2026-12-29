@@ -1,20 +1,10 @@
-"""Perf test: bulk() code-input fast path vs full name-resolution.
+"""Perf test: bulk() with declared ISO 2-letter codes against name resolution.
 
-This is an informational micro-benchmark — not enforced as a hard CI gate.
-Compares the cost of resolving declared ISO 2-letter codes with resolving
-country names using the pack pipeline.
+The query cache is disabled, or both paths take near zero time after warmup and
+the speedup cannot be measured.
 
-Note: the resolver's LRU query cache is disabled for this benchmark so that
-name-resolution times reflect actual pipeline cost rather than cache hits.
-Without this, both paths become near-zero after warmup and the speedup ratio
-is unmeasurable.
-
-Assertion: code-input path is at least 2x faster than name-resolution.
-The >=2x target is aspirational; whether it holds depends on hardware and
-the FTS pipeline cost relative to the short-circuit savings (e.g. does not
-hold on Apple Silicon where the FTS path is unexpectedly fast). The test is
-marked xfail(strict=False) so a pass is reported as xpass rather than
-flipping the suite red.
+The 2x target depends on hardware and does not hold on Apple Silicon, where the
+full-text search path is fast. The test is marked xfail(strict=False).
 """
 
 from __future__ import annotations
@@ -65,10 +55,8 @@ def _measure(fn: Callable[[], None], runs: int) -> list[float]:
     strict=False,
 )
 def test_bulk_code_input_speedup() -> None:
-    """Code-input path is >= MIN_SPEEDUP faster than name-resolution at 100K rows."""
     from resolvekit.core.api.resolver import Resolver
 
-    # Disable query cache so measured times reflect pipeline cost, not cache hits.
     resolver = Resolver.auto(cache_size=0)
 
     codes = _make_list(ISO2_CODES, N_ROWS)

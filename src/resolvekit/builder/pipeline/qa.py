@@ -26,7 +26,7 @@ def suspicious_drift_issues(
     """Return suspicious-drop findings vs the datapack this build replaced.
 
     *previous_db* is a snapshot of the prior on-disk pack, taken before this
-    build overwrote it. ``None`` (first build) means no baseline → no findings.
+    build overwrote it. ``None`` (first build) means no baseline and no findings.
     """
     if previous_db is None or not previous_db.exists():
         return []

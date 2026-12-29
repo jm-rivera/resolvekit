@@ -1,7 +1,7 @@
-"""resolvekit.errors — public error exports.
+"""Public exceptions.
 
-All exception classes that resolvekit can raise are re-exported here.
-Catch from this namespace for stable, version-proof exception handling.
+Every exception class that resolvekit raises is re-exported here. Catch from
+this namespace to stay independent of internal paths.
 
 Example::
 

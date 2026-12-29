@@ -20,7 +20,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Single source of truth; imported by build/__init__.py.
 SHARED_SQLITE_PATH = Path("data/build/shared/geo/entities.sqlite")
 
 
@@ -51,10 +50,8 @@ BENCHMARK_TYPE_BY_STORE: dict[str, str] = {
 def store_db_path(store: EntityStore) -> Path | None:
     """Return the backing sqlite path of a sqlite-backed store, else ``None``.
 
-    Lets the admin/city builders sample entity ids directly from the *shipped*
-    resolver store (the composed sqlite ``Resolver.auto()`` loads) rather than
-    the gitignored DC staging cache — so sampling and scoring use the same
-    entity set and no row can reference an entity that does not ship.
+    The admin/city builders sample IDs from the store ``Resolver.auto()`` loads,
+    so no row can reference an entity that does not ship.
     """
     raw = getattr(store, "_db_path", None)
     return Path(raw) if raw is not None else None

@@ -1,4 +1,4 @@
-"""Unit tests for the OECD DAC refresh script (scripts/data_maintenance/refresh_oecd_dac.py)."""
+"""Tests for scripts/data_maintenance/refresh_oecd_dac.py."""
 
 from __future__ import annotations
 
@@ -20,11 +20,6 @@ def _load_fixture(filename: str) -> bytes:
             f"Fixture {filename} not yet captured — run --capture-fixtures first"
         )
     return path.read_bytes()
-
-
-# ---------------------------------------------------------------------------
-# Parse-shape tests (depend on captured fixtures)
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.unit
@@ -105,11 +100,6 @@ def test_parse_agencies_shape() -> None:
         assert "name_en" in row
         assert "name_fr" in row
         assert "acronym" in row
-
-
-# ---------------------------------------------------------------------------
-# Main function tests (monkey-patched, no fixtures needed)
-# ---------------------------------------------------------------------------
 
 
 def _envelope(name: str, item: dict[str, Any]) -> bytes:
@@ -223,10 +213,9 @@ def test_main_prints_diff_when_yaml_differs(
 
 @pytest.mark.unit
 def test_parse_provider_preserves_dotstatcode() -> None:
-    """Inline-envelope: provider with dotstatcode round-trips the value; absent → None."""
+    """A provider keeps its dotstatcode, and an absent one is None."""
     from scripts.data_maintenance.refresh_oecd_dac import parse_codelist
 
-    # Case 1: dotstatcode present — value preserved
     with_code = _envelope(
         "Providers",
         {
@@ -247,7 +236,6 @@ def test_parse_provider_preserves_dotstatcode() -> None:
     assert len(rows) == 1
     assert rows[0]["dotstatcode"] == "USA"
 
-    # Case 2: dotstatcode absent — projected as None
     without_code = _envelope(
         "Providers",
         {
@@ -265,7 +253,6 @@ def test_parse_provider_preserves_dotstatcode() -> None:
 
 @pytest.mark.unit
 def test_parse_recipient_dotstatcode_present_and_null() -> None:
-    """Inline-envelope: recipient with dotstatcode present, and one with it omitted."""
     from scripts.data_maintenance.refresh_oecd_dac import parse_codelist
 
     present = _envelope(
@@ -341,11 +328,8 @@ def test_main_no_changes_when_yaml_matches(
     assert "No changes detected." in captured_second.err
 
 
-# ---------------------------------------------------------------------------
-# Additive merge: the live OECD app publishes only active codes, so the refresh
-# must preserve committed historical codes (graduated territories) rather than
-# wholesale-replacing the snapshot with the live feed.
-# ---------------------------------------------------------------------------
+# The live OECD app publishes only active codes, so the refresh keeps committed
+# historical codes (graduated territories).
 
 
 @pytest.mark.unit
@@ -363,7 +347,7 @@ def test_merge_codelist_preserves_historical_adds_new_reports_changes() -> None:
         }
 
     committed = [
-        row("376", "Anguilla", "AIA", "AIA"),  # historical — absent from live
+        row("376", "Anguilla", "AIA", "AIA"),  # historical, absent from live
         row("302", "United States", "USA", "USA"),  # shared, unchanged
         row("57", "Kosovo", "XKX", "XKV"),  # shared, dotstat changes upstream
     ]
@@ -376,17 +360,14 @@ def test_merge_codelist_preserves_historical_adds_new_reports_changes() -> None:
     merged, report = _merge_codelist(committed, live, codelist_id="13")
     by = {r["code"]: r for r in merged}
 
-    # historical preserved, new added, union complete
     assert set(by) == {"376", "302", "57", "1"}
     assert by["376"]["name_en"] == "Anguilla"
     assert report["historical"] == ["376"]
     assert report["new"] == ["1"]
 
-    # value change adopts the live value and is reported (not silently dropped)
     assert by["57"]["dotstatcode"] == "XKX"
     assert [c for c, _old, _new in report["changed"]] == ["57"]
 
-    # output sorted by the codelist's sort key (string code)
     assert [r["code"] for r in merged] == sorted(by, key=str)
 
 
@@ -394,7 +375,6 @@ def test_merge_codelist_preserves_historical_adds_new_reports_changes() -> None:
 def test_main_preserves_committed_historical_recipient(
     tmp_path: Path, capsys: pytest.CaptureFixture
 ) -> None:
-    """A committed historical recipient absent from the live feed is preserved."""
     import scripts.data_maintenance.refresh_oecd_dac as mod
 
     stub_yaml = tmp_path / "oecd_dac.yaml"
@@ -420,9 +400,6 @@ def test_main_preserves_committed_historical_recipient(
         mod._OECD_DAC_YAML = orig_yaml
 
     captured = capsys.readouterr()
-    # The merge reports the historical recipient as preserved...
     assert "preserved historical" in captured.err
-    # ...and the diff never deletes Anguilla (it survives into the proposed text).
     assert "-  name_en: Anguilla" not in captured.out
-    # the live recipient (Türkiye, code 5) is added
     assert "+  name_en: Türkiye" in captured.out or "Türkiye" in captured.out

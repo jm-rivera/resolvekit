@@ -1,8 +1,4 @@
-"""Explained-resolution result type.
-
-Canonical home for ``ExplainedResolution``.  ``api/resolver.py`` re-exports it
-from here for backward compatibility with existing importers.
-"""
+"""Explained-resolution result type."""
 
 from typing import NamedTuple
 
@@ -16,7 +12,7 @@ class ExplainedResolution(NamedTuple):
     result: ResolutionResult
     scorecard: Scorecard
 
-    def __repr__(self) -> str:  # explicit by design
+    def __repr__(self) -> str:
         status = self.result.status.value
         entity = self.result.entity_id or "(no match)"
         conf_str = (

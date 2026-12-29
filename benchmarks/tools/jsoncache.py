@@ -1,13 +1,8 @@
 """Shared JSON response cache for online adapters.
 
-Both ``data_commons`` and ``ror`` adapters use an identical cache layout:
-SHA256 of ``"{query}|{language}"`` as the filename, JSON payload written
-with ``indent=2, sort_keys=True``. This module centralises that logic so
-the two adapters compose a ``JsonCache`` instead of duplicating ~40 lines.
-
-**Cache compatibility guarantee:** the key scheme and on-disk format are
-byte-identical within a directory. Data Commons uses one directory per
-graph to avoid reusing results from a different instance.
+The ``data_commons`` and ``ror`` adapters share this layout. The key scheme and
+on-disk format must not change, or committed caches stop matching. Data Commons
+uses one directory per graph so that instances do not share results.
 """
 
 from __future__ import annotations

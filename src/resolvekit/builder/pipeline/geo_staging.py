@@ -1,18 +1,8 @@
 """Geo-specific helpers used by stage_prepare/discover/materialize/package.
 
-Two related concerns coexist here because they share state and run
-in tight succession during a build:
-
-* Coverage policy — what units are required, ready, missing
-  (_geo_required_units, _geo_coverage_status, _set_geo_coverage_meta,
-  _has_geo_recipes).
-* Staging routing — which DB to read/write, how shared/run-local
-  layers merge (canonical_staging_db, _staging_db_candidates,
-  _geo_merge_to_shared_store, _compute_geo_seed_frontier).
-
-Both touch context.geo_shared and the geo_shared_coverage meta, so
-splitting them across modules would introduce import cycles for
-marginal clarity gain.
+Covers both coverage policy (which units are required, ready or missing) and
+staging routing (which DB to read or write, and how run-local data merges into
+the shared store). Both use context.geo_shared and the geo_shared_coverage meta.
 """
 
 from __future__ import annotations
@@ -37,7 +27,6 @@ from resolvekit.builder.pipeline.types import BuildExecutionError
 
 
 def _has_geo_recipes(context: BuildContext) -> bool:
-    """Check if any recipe in the plan is for the geo domain."""
     return any(recipe.domain == "geo" for recipe in context.plan.recipes)
 
 
@@ -75,7 +64,7 @@ def _geo_required_units(context: BuildContext) -> set[str]:
         if recipe.entity_filter.include_entity_types:
             entity_types.update(recipe.entity_filter.include_entity_types)
         else:
-            # Open filter — all coverage units are required.
+            # An open filter requires every coverage unit.
             return set(COVERAGE_UNITS)
     return required_units_for_entity_types(entity_types)
 
@@ -104,7 +93,7 @@ def _compute_geo_seed_frontier(
             if ids:
                 frontier[unit_name] = ids
         else:
-            break  # Stop at first gap — can't skip non-consecutive levels.
+            break  # A level cannot be seeded past a gap.
 
     return frontier if frontier else None
 
@@ -112,9 +101,8 @@ def _compute_geo_seed_frontier(
 def _geo_merge_to_shared_store(context: BuildContext) -> None:
     """Merge run-local geo staging into the shared geo store.
 
-    Uses the interruption-safe temp-DB merge flow from the design:
-    for each coverage unit being refreshed, data is validated in a
-    temporary DB, then atomically merged into the shared store.
+    Each refreshed coverage unit is validated in a temporary DB, then merged
+    atomically, so an interruption cannot leave a unit half written.
     """
     run_staging_db = staging_db_path(context.staging_dir, "geo")
     if not run_staging_db.exists():
@@ -125,7 +113,6 @@ def _geo_merge_to_shared_store(context: BuildContext) -> None:
     )
     missing_units = set(geo_coverage_meta.missing_units)
     if not missing_units:
-        # Nothing was refreshed — no merge needed.
         return
 
     shared = context.geo_shared
@@ -149,7 +136,6 @@ def _geo_merge_to_shared_store(context: BuildContext) -> None:
                 "state": "ready",
             }
 
-        # Rebuild FTS on the shared store after all merges.
         if merge_report:
             rebuild_fts(shared.db_path)
 
@@ -194,13 +180,11 @@ def canonical_staging_db(
 
     Returns ``None`` for a domain with no staging data. Raises
     ``BuildExecutionError`` for geo when required coverage is incomplete but a
-    run-local slice exists — refusing to build a datapack from a partial geo
-    set (preserves ``_resolve_staging_db``'s gate for every phase).
+    run-local slice exists, to avoid building a datapack from a partial geo set.
 
-    ``phase`` is accepted for call-site self-documentation and forward
-    compatibility; all phases share the same resolution logic today.
+    ``phase`` documents the call site and does not change the result.
     """
-    _ = phase  # reserved for forward-compat; resolution is uniform across phases
+    _ = phase
     cand = _staging_db_candidates(context, domain)
     if cand.shared_db is None:
         # Non-geo: run-local if it exists, else None.

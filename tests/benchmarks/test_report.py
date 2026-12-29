@@ -1,10 +1,4 @@
-"""Characterization tests for benchmarks.report.
-
-Pins the behavior of BenchmarkReport.to_markdown() and to_json():
-section structure, conditional blocks (Calibration, Caveats), warmup line,
-JSON round-trip, and skipped-tool rendering. Hand-built fixtures;
-no runner, network, or parquet — offline only.
-"""
+"""Tests for BenchmarkReport.to_markdown() and to_json() with hand-built results."""
 
 from __future__ import annotations
 
@@ -165,7 +159,6 @@ def _minimal_report(
 
 
 def test_markdown_structure() -> None:
-    """to_markdown() emits H1 with date, Hardware, Datasets table, Results section."""
     report = _minimal_report()
     text = report.to_markdown()
 
@@ -180,7 +173,7 @@ def test_markdown_structure() -> None:
 
 
 def test_markdown_results_columns() -> None:
-    """Pins the 13-column main table header (wheel MB + data MB replace install MB)."""
+    """The main table has 13 columns."""
     report = _minimal_report()
     text = report.to_markdown()
     expected_header = (
@@ -191,14 +184,13 @@ def test_markdown_results_columns() -> None:
 
 
 def test_markdown_warmup_line_pins_nominal() -> None:
-    """Exact warmup/seed line."""
     report = _minimal_report(warmup=100, seed=42)
     text = report.to_markdown()
     assert "Warmup: 100 queries discarded. Seed: 42." in text
 
 
 def test_markdown_skipped_row_render() -> None:
-    """Skipped tool renders *skipped (<reason>)* with 11 trailing dashes."""
+    """A skipped tool renders its reason and 11 dashes for the other columns."""
     skipped = ToolResult(
         name="pycountry",
         version=None,
@@ -211,12 +203,11 @@ def test_markdown_skipped_row_render() -> None:
     report = _minimal_report(tools=(skipped,))
     text = report.to_markdown()
     assert "*skipped (not installed)*" in text
-    # 11 trailing "—" after the skipped-reason cell (13 columns - tool - skipped-reason)
     assert text.count("—") >= 11
 
 
 def test_markdown_skipped_coverage_renders_dash() -> None:
-    """Skipped tool (coverage=None) renders '—' for coverage cell (A4)."""
+    """A skipped tool has coverage=None and renders '—' for that cell."""
     skipped = ToolResult(
         name="pycountry",
         version=None,
@@ -228,27 +219,22 @@ def test_markdown_skipped_coverage_renders_dash() -> None:
     )
     report = _minimal_report(tools=(skipped,))
     text = report.to_markdown()
-    # In the skipped row, all 10 dash-cells are "—" (including coverage position).
     assert "—" in text
 
 
 def test_markdown_acc_ci_column_renders() -> None:
-    """acc CI column renders bracketed interval from AccuracyResult CI fields."""
     report = _minimal_report()
     text = report.to_markdown()
     assert "[0.77, 0.91]" in text
 
 
 def test_markdown_coverage_column_renders() -> None:
-    """coverage column renders as a percentage."""
     report = _minimal_report()
     text = report.to_markdown()
-    # coverage=1.0 should render as 100.0%
     assert "100.0%" in text
 
 
 def test_markdown_recall_metrics_subtable_present() -> None:
-    """Secondary '#### recall metrics' sub-table includes abst R and amb recall."""
     report = _minimal_report()
     text = report.to_markdown()
     assert "#### recall metrics" in text
@@ -257,15 +243,12 @@ def test_markdown_recall_metrics_subtable_present() -> None:
 
 
 def test_markdown_amb_recall_value_rendered() -> None:
-    """amb recall value from ToolMetrics.ambiguity_recall appears in recall sub-table."""
     report = _minimal_report()
     text = report.to_markdown()
-    # ambiguity_recall=0.6 → "0.600"
     assert "0.600" in text
 
 
 def test_markdown_p95_none_renders_na() -> None:
-    """When LatencyResult.p95 is None (small n), p95 column shows 'n/a'."""
     tool = ToolResult(
         name="resolvekit",
         version="1.0",
@@ -280,7 +263,6 @@ def test_markdown_p95_none_renders_na() -> None:
 
 
 def test_markdown_typed_variant_note_present_when_typed_tool() -> None:
-    """Typed-variant note appears when resolvekit_typed is in the result set."""
     typed_tool = ToolResult(
         name="resolvekit_typed",
         version="1.0",
@@ -295,21 +277,18 @@ def test_markdown_typed_variant_note_present_when_typed_tool() -> None:
 
 
 def test_markdown_typed_variant_note_absent_without_typed_tool() -> None:
-    """Typed-variant note absent when resolvekit_typed is not in the result set."""
     report = _minimal_report()  # only "resolvekit", not "resolvekit_typed"
     text = report.to_markdown()
     assert "resolvekit_typed passes entity_type" not in text
 
 
 def test_fmt_float_symbol_exists() -> None:
-    """_fmt_float is the formatting helper in report module."""
     import benchmarks.core.report as report_module
 
     assert hasattr(report_module, "_fmt_float")
 
 
 def test_hardware_info_is_frozen_dataclass() -> None:
-    """HardwareInfo is a frozen dataclass with expected fields."""
     hw = _make_hardware()
     assert hw.cpu == "TestCPU"
     assert hw.cores == 8
@@ -320,7 +299,6 @@ def test_hardware_info_is_frozen_dataclass() -> None:
 
 
 def test_dataset_meta_is_frozen_dataclass() -> None:
-    """DatasetMeta is a frozen dataclass with expected fields."""
     meta = _make_dataset_meta()
     assert meta.sha256 == "abc123def4567890abcdef"
     assert meta.row_count == 100
@@ -329,7 +307,6 @@ def test_dataset_meta_is_frozen_dataclass() -> None:
 
 
 def test_markdown_calibration_present() -> None:
-    """'## Calibration' appears when a tool has ece != None."""
     tool = ToolResult(
         name="resolvekit",
         version="1.0",
@@ -345,7 +322,6 @@ def test_markdown_calibration_present() -> None:
 
 
 def test_markdown_calibration_absent() -> None:
-    """'## Calibration' absent when calibration is None or ece is None."""
     tool_none = ToolResult(
         name="resolvekit",
         version="1.0",
@@ -370,7 +346,6 @@ def test_markdown_calibration_absent() -> None:
 
 
 def test_markdown_caveats_present() -> None:
-    """'## Caveats' appears when a skipped tool exists."""
     skipped = ToolResult(
         name="pycountry",
         version=None,
@@ -387,13 +362,11 @@ def test_markdown_caveats_present() -> None:
 
 
 def test_markdown_caveats_absent() -> None:
-    """'## Caveats' absent when no skipped tools exist."""
     report = _minimal_report()
     assert "## Caveats" not in report.to_markdown()
 
 
 def test_markdown_per_capability_table() -> None:
-    """'#### per-capability accuracy' appears when by_capability is non-empty."""
     metrics = _base_metrics()
     new_accuracy = dataclasses.replace(
         metrics.accuracy, by_capability={"multilingual": 0.75}
@@ -414,7 +387,6 @@ def test_markdown_per_capability_table() -> None:
 
 
 def test_markdown_per_entity_type_table() -> None:
-    """'#### per-entity-type accuracy' appears when by_entity_type is non-empty."""
     metrics = _base_metrics()  # fixture already sets by_entity_type={"country": 0.85}
     tool = ToolResult(
         name="resolvekit",
@@ -431,7 +403,6 @@ def test_markdown_per_entity_type_table() -> None:
 
 
 def test_json_round_trips_key_paths() -> None:
-    """to_json() is valid JSON and round-trips name, accuracy.overall, sha256."""
     report = _minimal_report()
     payload = json.loads(report.to_json())
 
@@ -441,7 +412,6 @@ def test_json_round_trips_key_paths() -> None:
 
 
 def test_json_hardware_keys_stable() -> None:
-    """to_json() hardware dict has expected keys via dataclasses.asdict."""
     report = _minimal_report()
     payload = json.loads(report.to_json())
     hw = payload["hardware"]
@@ -453,7 +423,6 @@ def test_json_hardware_keys_stable() -> None:
 
 
 def test_json_datasets_keys_stable() -> None:
-    """to_json() datasets dict has expected keys via dataclasses.asdict."""
     report = _minimal_report()
     payload = json.loads(report.to_json())
     meta = payload["datasets"]["geo_countries_en"]
@@ -463,7 +432,6 @@ def test_json_datasets_keys_stable() -> None:
 
 
 def test_json_tools_sorted_by_dataset_then_name() -> None:
-    """to_json() tools list is sorted by (dataset, name)."""
     tool_b = ToolResult(
         name="b_tool",
         version="1",
@@ -507,21 +475,13 @@ def test_json_tools_sorted_by_dataset_then_name() -> None:
     assert names == ["a_tool", "b_tool", "z_tool"]
 
 
-# ---------------------------------------------------------------------------
-# by_entity_type_n rendering and comparison section
-# ---------------------------------------------------------------------------
-
-
 def test_per_entity_type_table_shows_n_count() -> None:
-    """per-entity-type accuracy cells include (n=…) when by_entity_type_n is populated."""
     report = _minimal_report()  # fixture has by_entity_type_n={"country": 100}
     text = report.to_markdown()
-    # The cell should contain both accuracy and row count
     assert "n=100" in text
 
 
 def test_per_entity_type_table_no_n_when_empty() -> None:
-    """per-entity-type accuracy cells show plain accuracy when by_entity_type_n is empty."""
     metrics = _base_metrics()
     new_accuracy = dataclasses.replace(
         metrics.accuracy,
@@ -546,7 +506,6 @@ def test_per_entity_type_table_no_n_when_empty() -> None:
 
 
 def _make_multi_tool_report(*, same_dataset: bool = True) -> BenchmarkReport:
-    """Create a report with two tools that both have 'country' entity_type data."""
     metrics_a = dataclasses.replace(
         _base_metrics(),
         accuracy=dataclasses.replace(
@@ -599,53 +558,42 @@ def _make_multi_tool_report(*, same_dataset: bool = True) -> BenchmarkReport:
 
 
 def test_comparison_section_present_for_multi_tool() -> None:
-    """'## Comparison by entity type' appears when multiple tools share an entity_type+dataset."""
     report = _make_multi_tool_report(same_dataset=True)
     text = report.to_markdown()
     assert "## Comparison by entity type" in text
 
 
 def test_comparison_section_absent_for_single_tool() -> None:
-    """'## Comparison by entity type' is absent when no entity_type has ≥2 tools."""
     report = _minimal_report()  # single tool
     text = report.to_markdown()
     assert "## Comparison by entity type" not in text
 
 
 def test_comparison_section_groups_by_entity_type() -> None:
-    """The comparison section renders '### country' as a sub-heading."""
     report = _make_multi_tool_report(same_dataset=True)
     text = report.to_markdown()
-    # The entity_type 'country' should appear as a third-level heading in the section
     assert "### country" in text
 
 
 def test_comparison_section_lists_both_tools_in_table() -> None:
-    """Both tools appear in the comparison table rows when they share a dataset+type."""
     report = _make_multi_tool_report(same_dataset=True)
     text = report.to_markdown()
     assert "resolvekit" in text
     assert "hdx_python_country" in text
-    # Both accuracy values should appear
     assert "0.690" in text
     assert "0.590" in text
 
 
 def test_comparison_section_shows_n_and_wrong_match() -> None:
-    """Comparison table includes n column and wrong-match column."""
     report = _make_multi_tool_report(same_dataset=True)
     text = report.to_markdown()
-    # The comparison table header
     assert "| tool | accuracy | n | wrong-match |" in text
-    # Row counts appear
     assert "200" in text
-    # Wrong match rates appear
     assert "0.020" in text
     assert "0.080" in text
 
 
 def test_comparison_section_omitted_when_tools_on_different_datasets() -> None:
-    """Comparison section skips slices where only one tool ran on a dataset."""
     report = _make_multi_tool_report(same_dataset=False)
     text = report.to_markdown()
     # Each dataset only has one tool for 'country', so the comparison table is skipped.
@@ -653,14 +601,12 @@ def test_comparison_section_omitted_when_tools_on_different_datasets() -> None:
 
 
 def test_comparison_section_includes_dataset_label() -> None:
-    """The dataset name appears as a bold label before each comparison sub-table."""
     report = _make_multi_tool_report(same_dataset=True)
     text = report.to_markdown()
     assert "**geo_countries_en**" in text
 
 
 def test_json_includes_by_entity_type_n() -> None:
-    """to_json() serializes by_entity_type_n into the accuracy payload."""
     report = _minimal_report()
     payload = json.loads(report.to_json())
     accuracy = payload["tools"][0]["metrics"]["accuracy"]
@@ -669,7 +615,6 @@ def test_json_includes_by_entity_type_n() -> None:
 
 
 def test_json_includes_by_entity_type_wrong_match() -> None:
-    """to_json() serializes by_entity_type_wrong_match into the accuracy payload."""
     report = _minimal_report()
     payload = json.loads(report.to_json())
     accuracy = payload["tools"][0]["metrics"]["accuracy"]

@@ -57,7 +57,7 @@ class GeoFuzzyRetrievalSource(FuzzyRetrievalSource):
         if short_input_blocked(ctx.query.raw_text, ctx.text_norm, ctx.context):
             return []
         # Text and typo search handle hyphenated names of this shape. Fuzzy
-        # matching would turn an unknown code into its country (us-ca -> USA).
+        # matching would turn an unknown code into its country (us-ca would match USA).
         if SUBDIVISION_PATTERN.fullmatch(ctx.text_norm):
             return []
         return super().generate(ctx)

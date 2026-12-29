@@ -1,14 +1,13 @@
-"""Parse eval regression gate — checks resolvekit precision and latency against committed thresholds.
+"""Parse eval regression gate for resolvekit precision and latency.
 
 Reads ``benchmarks/results/parse_latest.json`` (produced by ``python -m benchmarks.parse``)
 and ``benchmarks/parse_eval_gate.json`` (committed threshold). Exits non-zero if the gate
 is pending or if resolvekit's mention-level precision falls below the threshold.
 
-Latency gate (when ``max_p99_ms`` is pinned): presence-based.  If the results carry a
-latency block with a non-null ``parse_p99_ms``, the ceiling is enforced (hard fail on
-local-dev).  If the latency block is absent or ``parse_p99_ms`` is null — as happens when
-``benchmarks.parse`` runs with ``measure_latency=False`` (the CI default) — the gate
-emits a WARNING to stderr and passes (exit 0).  Precision is always blocking.
+Latency gate (when ``max_p99_ms`` is pinned): the ceiling is enforced only when the
+results have a non-null ``parse_p99_ms``. ``benchmarks.parse`` runs with
+``measure_latency=False`` by default, as in CI, and then the gate warns on stderr and
+passes. Precision is always blocking.
 
 Spelling gate (when the gate file has a ``spelling`` block): blocking. It covers
 ``parse(correct_spelling=True)`` and fails when a word that is only close to a
@@ -49,18 +48,12 @@ def _fail(msg: str) -> int:
 
 
 def _check_latency(*, gate_data: dict, results: dict) -> int:
-    """Enforce numeric latency ceiling when max_p99_ms is pinned in the gate.
+    """Enforce the latency ceiling when max_p99_ms is pinned in the gate.
 
-    Presence-based: only enforces the ceiling when a measured value is actually present.
+    A non-numeric or absent ``max_p99_ms`` skips the check. A missing measurement
+    warns on stderr and passes, because CI does not measure latency.
 
-    - ``max_p99_ms`` absent or non-numeric → skip (back-compat with ``latency_gate: "pending"``).
-    - ``max_p99_ms`` numeric, latency block absent or ``parse_p99_ms`` null → WARNING to
-      stderr, return 0 (CI runs ``measure_latency=False`` and produces no latency block;
-      the missing measurement is not treated as a failure).
-    - ``max_p99_ms`` numeric, measured present and above ceiling → fail (return 1).
-    - ``max_p99_ms`` numeric, measured present and within ceiling → pass (return 0).
-
-    Returns 0 when the check passes, is warned-and-passed, or is skipped; 1 on failure.
+    Returns 1 when the measured p99 is above the ceiling, else 0.
     """
     max_p99 = gate_data.get("max_p99_ms")
     if not isinstance(max_p99, (int, float)):

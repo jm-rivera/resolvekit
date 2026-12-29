@@ -81,13 +81,10 @@ CODE_SYSTEMS: list[CodeSystemSpec] = [
 # identifiers (ISO / FIPS / IOC / ITU / UN M49 / GS1 / UIC / WIPO / dcid /
 # wikidata) whose values never collide with ordinary name queries.
 #
-# The exclusion is the point: the geo store also carries dozens of catalog
-# cross-reference identifiers (library, encyclopedia, and wiki authority IDs
-# such as viafId, gndId, whosOnFirstId, quoraTopicId,
-# swedishNationalEncyclopediaId). Those hold word-like slugs — e.g.
-# swedishNationalEncyclopediaId "georgia" on the US state geoId/13 — that
-# otherwise produce a spurious EXACT_CODE-tier hit, short-circuiting the
-# pipeline before exact-name runs and shadowing the real match (country/GEO).
+# The geo store also carries catalogue cross-reference IDs (viafId, gndId,
+# whosOnFirstId, quoraTopicId, swedishNationalEncyclopediaId) with word-like
+# values. swedishNationalEncyclopediaId "georgia" is on the US state geoId/13, and
+# matching it would stop the pipeline before exact-name finds country/GEO.
 # Keep this set in sync with the resolution-worthy systems in
 # builder/sources/datacommons/geo/mappings.py.
 _MATCHABLE_CATCHALL_SYSTEMS: frozenset[str] = frozenset(
@@ -157,9 +154,6 @@ class GeoExactCodeSource(CandidateSource):
         norm_text = ctx.text_norm
         evidence: list[CandidateEvidence] = []
 
-        # See packs/geo/sources/_short_input.py — blocks single letters,
-        # lowercase short alpha, and punctuation-noise tokens unless the
-        # caller passed a geo entity_type hint.
         if short_input_blocked(raw_text, norm_text, ctx.context):
             emit_candidate_evidence(
                 ctx.trace,

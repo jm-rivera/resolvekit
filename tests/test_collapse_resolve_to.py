@@ -1,13 +1,4 @@
-"""Tests for Resolver.resolve(to=) pivot collapse.
-
-Verifies that:
-- ``resolve("US", to="iso3")`` auto-detects iso2 and returns "USA"
-- ``resolve("United States", to="iso3")`` returns "USA"
-- ``resolve(["US"])`` raises TypeError with hint
-- ``resolve(text, to="iso3")`` returns None for NO_MATCH
-- AMBIGUOUS + to= raises AmbiguousResolutionError
-- get_entity removed, translate removed, resolve_many removed
-"""
+"""Tests for Resolver.resolve(to=) and the other single-value lookups."""
 
 from __future__ import annotations
 
@@ -23,10 +14,6 @@ from resolvekit.core.model.result import (
     ResolutionResult,
     ResolutionStatus,
 )
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def _make_entity(
@@ -63,13 +50,7 @@ def _make_resolver_with_result(result: ResolutionResult) -> Resolver:
     return resolver
 
 
-# ---------------------------------------------------------------------------
-# Collapse: resolve("United States", to="iso3") -> "USA"
-# ---------------------------------------------------------------------------
-
-
 def test_resolve_to_iso3_returns_string() -> None:
-    """``resolve("United States", to="iso3")`` returns the ISO 3 string."""
     entity = _make_entity()
     result = _resolved_result(entity)
     resolver = _make_resolver_with_result(result)
@@ -78,7 +59,6 @@ def test_resolve_to_iso3_returns_string() -> None:
 
 
 def test_resolve_to_iso2_returns_string() -> None:
-    """``resolve("United States", to="iso2")`` returns the ISO 2 string."""
     entity = _make_entity()
     result = _resolved_result(entity)
     resolver = _make_resolver_with_result(result)
@@ -87,7 +67,6 @@ def test_resolve_to_iso2_returns_string() -> None:
 
 
 def test_resolve_to_none_returns_result_object() -> None:
-    """``resolve("United States")`` returns a :class:`ResolutionResult`."""
     entity = _make_entity()
     result = _resolved_result(entity)
     resolver = _make_resolver_with_result(result)
@@ -95,13 +74,7 @@ def test_resolve_to_none_returns_result_object() -> None:
     assert isinstance(value, ResolutionResult)
 
 
-# ---------------------------------------------------------------------------
-# resolve(text, to=) on non-match: returns None
-# ---------------------------------------------------------------------------
-
-
 def test_resolve_to_iso3_no_match_returns_none() -> None:
-    """``resolve("Atlantis", to="iso3")`` returns None for NO_MATCH."""
     no_match = ResolutionResult(
         status=ResolutionStatus.NO_MATCH,
         reasons=[ReasonCode.NO_CANDIDATES],
@@ -110,13 +83,7 @@ def test_resolve_to_iso3_no_match_returns_none() -> None:
     assert resolver.resolve("Atlantis", to="iso3") is None
 
 
-# ---------------------------------------------------------------------------
-# TypeError on list input
-# ---------------------------------------------------------------------------
-
-
 def test_resolve_with_list_input_raises_typeerror_with_hint() -> None:
-    """``resolve(["US"])`` raises ``TypeError`` with a `.hint`."""
     runner = MagicMock()
     runner.available_packs = frozenset({"geo"})
     resolver = Resolver(runner=runner, cache_size=0)
@@ -127,13 +94,7 @@ def test_resolve_with_list_input_raises_typeerror_with_hint() -> None:
     assert "bulk" in err.hint  # type: ignore[attr-defined]
 
 
-# ---------------------------------------------------------------------------
-# AMBIGUOUS + to= raises
-# ---------------------------------------------------------------------------
-
-
 def test_resolve_to_iso3_ambiguous_raises() -> None:
-    """``resolve("EU", to="iso3")`` raises ``AmbiguousResolutionError``."""
     from resolvekit.core.errors import AmbiguousResolutionError
 
     ambiguous = ResolutionResult(
@@ -149,24 +110,13 @@ def test_resolve_to_iso3_ambiguous_raises() -> None:
         resolver.resolve("EU", to="iso3")
 
 
-# ---------------------------------------------------------------------------
-# Implicit pack policy is independent of projection.
-# ---------------------------------------------------------------------------
-
-
 def test_resolve_code_input_auto_detect_iso2_to_iso3() -> None:
     with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver:
         assert resolver.resolve("US", to=None).entity_id == "country/USA"
         assert resolver.resolve("US", to="iso3") == "USA"
 
 
-# ---------------------------------------------------------------------------
-# Removed API assertions
-# ---------------------------------------------------------------------------
-
-
 def test_resolver_get_entity_removed() -> None:
-    """``resolver.get_entity`` must NOT exist."""
     runner = MagicMock()
     resolver = Resolver(runner=runner, cache_size=0)
     assert not hasattr(resolver, "get_entity"), (
@@ -175,7 +125,6 @@ def test_resolver_get_entity_removed() -> None:
 
 
 def test_resolver_translate_removed() -> None:
-    """``resolver.translate`` must NOT exist."""
     runner = MagicMock()
     resolver = Resolver(runner=runner, cache_size=0)
     assert not hasattr(resolver, "translate"), (
@@ -184,7 +133,6 @@ def test_resolver_translate_removed() -> None:
 
 
 def test_resolver_resolve_many_removed() -> None:
-    """``resolver.resolve_many`` must NOT exist as public API."""
     runner = MagicMock()
     resolver = Resolver(runner=runner, cache_size=0)
     public_methods = {name for name in dir(resolver) if not name.startswith("_")}
@@ -194,14 +142,13 @@ def test_resolver_resolve_many_removed() -> None:
 
 
 def test_resolver_resolve_explained_exists_and_backs_explainer() -> None:
-    """``resolver.resolve_explained`` exists and is documented as backing result.explain()."""
     runner = MagicMock()
     resolver = Resolver(runner=runner, cache_size=0)
     assert hasattr(resolver, "resolve_explained"), (
         "resolve_explained must exist — result.explain() calls it internally"
     )
     doc = getattr(resolver.resolve_explained, "__doc__", "") or ""
-    # AX2: docstring must acknowledge it backs result.explain() AND the Explainer protocol.
+    # The docstring must tie the method to result.explain()
     assert "result.explain()" in doc, (
         "resolve_explained docstring must reference result.explain() — "
         "callers should use that instead of calling this directly"
@@ -212,7 +159,6 @@ def test_resolver_resolve_explained_exists_and_backs_explainer() -> None:
 
 
 def test_resolver_resolve_series_removed() -> None:
-    """``resolver.resolve_series`` must NOT exist."""
     runner = MagicMock()
     resolver = Resolver(runner=runner, cache_size=0)
     assert not hasattr(resolver, "resolve_series"), (
@@ -221,7 +167,6 @@ def test_resolver_resolve_series_removed() -> None:
 
 
 def test_resolver_resolve_series_explained_removed() -> None:
-    """``resolver.resolve_series_explained`` must NOT exist."""
     runner = MagicMock()
     resolver = Resolver(runner=runner, cache_size=0)
     assert not hasattr(resolver, "resolve_series_explained"), (
@@ -229,13 +174,7 @@ def test_resolver_resolve_series_explained_removed() -> None:
     )
 
 
-# ---------------------------------------------------------------------------
-# resolve_id with on_ambiguous
-# ---------------------------------------------------------------------------
-
-
 def test_resolve_id_on_ambiguous_null_returns_none() -> None:
-    """``resolve_id(text, on_ambiguous='null')`` returns ``None`` on AMBIGUOUS."""
     ambiguous = ResolutionResult(
         status=ResolutionStatus.AMBIGUOUS,
         candidates=[CandidateSummary(entity_id="country/EU")],
@@ -247,7 +186,6 @@ def test_resolve_id_on_ambiguous_null_returns_none() -> None:
 
 
 def test_resolve_id_on_ambiguous_best_returns_top_entity_id() -> None:
-    """``resolve_id(text, on_ambiguous='best')`` returns top candidate's ID."""
     ambiguous = ResolutionResult(
         status=ResolutionStatus.AMBIGUOUS,
         candidates=[
@@ -262,7 +200,6 @@ def test_resolve_id_on_ambiguous_best_returns_top_entity_id() -> None:
 
 
 def test_resolve_id_on_ambiguous_raise_default() -> None:
-    """``resolve_id(text)`` (default) raises ``AmbiguousResolutionError``."""
     from resolvekit.core.errors import AmbiguousResolutionError
 
     ambiguous = ResolutionResult(

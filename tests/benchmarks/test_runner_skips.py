@@ -1,11 +1,4 @@
-"""Characterization tests for unit-testable skip/dispatch behaviors in benchmarks.runner.
-
-Pins three behaviors without network, subprocess, or real parquet:
-  1. _run_combo entity-type skip → ToolResult(skipped_reason="scope:...")
-  2. _construct_adapter refresh=True dispatch for online adapters
-  3. _load_datasets zero-row skip (datasets=None) vs. keep (datasets=[name])
-  4. Scoped-row coverage assertion: partial-overlap dataset returns correct coverage
-"""
+"""Tests for skip and dispatch behaviour in the benchmark runner, run offline."""
 
 from __future__ import annotations
 
@@ -17,10 +10,6 @@ from benchmarks.core.engine import _construct_adapter, _load_datasets, _run_comb
 from benchmarks.core.kernel import Query, Response
 from benchmarks.core.loader import DATASET_NAMES
 from benchmarks.core.toolspec import ToolSpec
-
-# ---------------------------------------------------------------------------
-# Stub adapters
-# ---------------------------------------------------------------------------
 
 
 class _StubOfflineAdapter:
@@ -104,13 +93,7 @@ def _make_row(*, entity_type: str = "country") -> Query:
     )
 
 
-# ---------------------------------------------------------------------------
-# _run_combo entity-type skip
-# ---------------------------------------------------------------------------
-
-
 def test_run_combo_skips_on_entity_type_mismatch() -> None:
-    """_run_combo returns skipped_reason starting 'scope:' when no entity type overlap."""
     rows = [_make_row(entity_type="org")]  # stub supports {"country"}, not "org"
     result = _run_combo(
         tool_name="stub_offline",
@@ -147,13 +130,7 @@ def test_run_combo_skips_when_warmup_fails() -> None:
     assert result.metrics is None
 
 
-# ---------------------------------------------------------------------------
-# _construct_adapter refresh dispatch
-# ---------------------------------------------------------------------------
-
-
 def test_construct_adapter_passes_refresh_when_online() -> None:
-    """Online adapter + refresh_online_cache=True → constructed with refresh=True."""
     instance = _construct_adapter(
         adapter_cls=_StubOnlineAdapter,  # type: ignore[arg-type]
         refresh_online_cache=True,
@@ -163,7 +140,6 @@ def test_construct_adapter_passes_refresh_when_online() -> None:
 
 
 def test_construct_adapter_no_refresh_when_offline() -> None:
-    """Offline adapter + refresh_online_cache=True → no refresh kwarg passed."""
     instance = _construct_adapter(
         adapter_cls=_StubOfflineAdapter,  # type: ignore[arg-type]
         refresh_online_cache=True,
@@ -173,7 +149,6 @@ def test_construct_adapter_no_refresh_when_offline() -> None:
 
 
 def test_construct_adapter_no_refresh_flag_off() -> None:
-    """Online adapter + refresh_online_cache=False → no refresh kwarg passed."""
     instance = _construct_adapter(
         adapter_cls=_StubOnlineAdapter,  # type: ignore[arg-type]
         refresh_online_cache=False,
@@ -182,17 +157,11 @@ def test_construct_adapter_no_refresh_flag_off() -> None:
     assert "refresh" not in instance.kwargs
 
 
-# ---------------------------------------------------------------------------
-# _load_datasets zero-row skip
-# ---------------------------------------------------------------------------
-
-# Use the first two known dataset names for the monkeypatch fixture.
 _EMPTY_NAME = DATASET_NAMES[0]
 _FULL_NAME = DATASET_NAMES[1]
 
 
 def _stub_load_dataset(name: str, *, data_dir: Path | None = None) -> list[Query]:
-    """Return zero rows for _EMPTY_NAME, one row for _FULL_NAME."""
     if name == _EMPTY_NAME:
         return []
     if name == _FULL_NAME:
@@ -207,11 +176,10 @@ def _stub_sha256(path: Path) -> str:
 def test_load_datasets_skips_zero_row_on_default(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """datasets=None → empty-row dataset is dropped from result."""
     monkeypatch.setattr("benchmarks.core.engine.load_dataset", _stub_load_dataset)
     monkeypatch.setattr("benchmarks.core.engine._sha256_file", _stub_sha256)
 
-    # Create stub parquet files so _sha256_file can resolve a path
+    # _sha256_file needs a path for each dataset.
     (tmp_path / f"{_EMPTY_NAME}.parquet").touch()
     (tmp_path / f"{_FULL_NAME}.parquet").touch()
 
@@ -225,7 +193,7 @@ def test_load_datasets_skips_zero_row_on_default(
 def test_load_datasets_keeps_zero_row_when_explicit(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """datasets=[empty_name] → zero-row dataset kept (explicit request)."""
+    """A dataset named explicitly is kept even with zero rows."""
     monkeypatch.setattr("benchmarks.core.engine.load_dataset", _stub_load_dataset)
     monkeypatch.setattr("benchmarks.core.engine._sha256_file", _stub_sha256)
 
@@ -237,13 +205,7 @@ def test_load_datasets_keeps_zero_row_when_explicit(
     assert result[_EMPTY_NAME]["row_count"] == 0
 
 
-# ---------------------------------------------------------------------------
-# Scoped-row coverage assertion
-# ---------------------------------------------------------------------------
-
-
 def test_run_combo_coverage_partial_overlap() -> None:
-    """Country-only tool on 1-country + 1-city dataset: coverage==0.5, row_count==1."""
     rows = [
         _make_row(entity_type="country"),
         _make_row(entity_type="city"),
@@ -265,7 +227,6 @@ def test_run_combo_coverage_partial_overlap() -> None:
 
 
 def test_run_combo_coverage_full_overlap() -> None:
-    """All-country dataset with country-only tool: coverage==1.0."""
     rows = [_make_row(entity_type="country") for _ in range(5)]
     result = _run_combo(
         tool_name="stub_offline",

@@ -1,9 +1,4 @@
-"""Unit tests for the DC relation-target canonicalization pass.
-
-Each test builds a tiny SQLite fixture via the schema helper and
-``insert_normalized_payload``, then exercises one branch of
-``canonicalize_relation_targets``.
-"""
+"""Tests for canonicalize_relation_targets, one branch per test."""
 
 from __future__ import annotations
 
@@ -21,10 +16,6 @@ from resolvekit.builder.sqlite import (
     insert_normalized_payload,
 )
 
-# ---------------------------------------------------------------------------
-# Fixture helpers
-# ---------------------------------------------------------------------------
-
 
 def _make_db(tmp_path: Path, *, name: str = "test.sqlite") -> Path:
     db_path = tmp_path / name
@@ -39,7 +30,6 @@ def _seed(
     codes: list[dict] | None = None,
     relations: list[dict] | None = None,
 ) -> None:
-    """Insert rows into a fixture DB."""
     insert_normalized_payload(
         db_path,
         {
@@ -69,16 +59,10 @@ def _count_relations(db_path: Path) -> int:
         return int(conn.execute("SELECT COUNT(*) FROM relations").fetchone()[0])
 
 
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
-
-
 def test_lookup_hit_rewrites_target_id(tmp_path: Path) -> None:
-    """A target whose raw dcid maps to a known entity_id is rewritten."""
     db_path = _make_db(tmp_path)
 
-    # The canonical target entity; its dcid code maps raw "country/US" → "country/USA".
+    # The dcid code maps the raw target country/US to country/USA.
     _seed(
         db_path,
         entities=[
@@ -96,14 +80,12 @@ def test_lookup_hit_rewrites_target_id(tmp_path: Path) -> None:
             {
                 "entity_id": "country/USA",
                 "system": "dcid",
-                "value": "country/US",  # raw dcid that DC emits as parent target
+                "value": "country/US",  # DC emits this as the parent
                 "value_norm": "country/us",
             }
         ],
     )
 
-    # A child entity whose relation points at the raw dcid "country/US".
-    # The canonical entity_id is "country/USA" — the pass should rewrite it.
     _seed(
         db_path,
         entities=[
@@ -121,7 +103,7 @@ def test_lookup_hit_rewrites_target_id(tmp_path: Path) -> None:
             {
                 "entity_id": "geoId/06",
                 "relation_type": "contained_in",
-                "target_id": "country/US",  # raw dcid — must be rewritten
+                "target_id": "country/US",
                 "valid_from": None,
                 "valid_until": None,
             }
@@ -138,7 +120,6 @@ def test_lookup_hit_rewrites_target_id(tmp_path: Path) -> None:
 
 
 def test_already_canonical_unchanged(tmp_path: Path) -> None:
-    """A target already present in entities is left untouched."""
     db_path = _make_db(tmp_path)
 
     _seed(
@@ -175,7 +156,7 @@ def test_already_canonical_unchanged(tmp_path: Path) -> None:
             {
                 "entity_id": "country/CAN",
                 "relation_type": "contained_in",
-                "target_id": "country/USA",  # already a valid entity_id
+                "target_id": "country/USA",
                 "valid_from": None,
                 "valid_until": None,
             }
@@ -190,7 +171,6 @@ def test_already_canonical_unchanged(tmp_path: Path) -> None:
 
 
 def test_resolvable_prefix_miss_kept(tmp_path: Path) -> None:
-    """A target with a resolvable prefix and no map hit is kept verbatim."""
     db_path = _make_db(tmp_path)
 
     _seed(
@@ -218,7 +198,7 @@ def test_resolvable_prefix_miss_kept(tmp_path: Path) -> None:
             {
                 "entity_id": "country/CAN",
                 "relation_type": "contained_in",
-                # geoId/9999 has a resolvable prefix but no map hit — keep for reconcile.
+                # Resolvable prefix with no map hit, kept for reconcile.
                 "target_id": "geoId/9999",
                 "valid_from": None,
                 "valid_until": None,
@@ -235,7 +215,6 @@ def test_resolvable_prefix_miss_kept(tmp_path: Path) -> None:
 
 
 def test_unmodeled_prefix_dropped_with_metric(tmp_path: Path) -> None:
-    """A target with an unmodeled prefix is deleted and counted in the report."""
     db_path = _make_db(tmp_path)
 
     _seed(
@@ -263,7 +242,7 @@ def test_unmodeled_prefix_dropped_with_metric(tmp_path: Path) -> None:
             {
                 "entity_id": "country/USA",
                 "relation_type": "contained_in",
-                "target_id": "zip/94103",  # unmodeled prefix — must be dropped
+                "target_id": "zip/94103",  # unmodeled prefix
                 "valid_from": None,
                 "valid_until": None,
             }
@@ -285,7 +264,6 @@ def test_mixed_targets_classified_correctly(tmp_path: Path) -> None:
     """Multiple target types are handled in one pass without per-edge round-trips."""
     db_path = _make_db(tmp_path)
 
-    # Canonical target entity
     _seed(
         db_path,
         entities=[
@@ -309,8 +287,6 @@ def test_mixed_targets_classified_correctly(tmp_path: Path) -> None:
             },
         ],
         codes=[
-            # country/USA's raw dcid is "country/US"; the map resolves it to
-            # the canonical entity_id "country/USA".
             {
                 "entity_id": "country/USA",
                 "system": "dcid",
@@ -323,7 +299,6 @@ def test_mixed_targets_classified_correctly(tmp_path: Path) -> None:
     from resolvekit.builder.sqlite.context import connect_sqlite
 
     with connect_sqlite(db_path) as conn:
-        # Entity with four different relation target shapes in one pass
         conn.execute(
             "INSERT OR IGNORE INTO entities"
             "(entity_id, entity_type, canonical_name, canonical_name_norm) "
@@ -331,10 +306,10 @@ def test_mixed_targets_classified_correctly(tmp_path: Path) -> None:
             ("geoId/06", "geo.admin1", "California", "california"),
         )
         rows = [
-            ("geoId/06", "contained_in", "country/US"),  # dcid hit → rewrite
-            ("geoId/06", "contained_in", "region/NAM"),  # already canonical → keep
-            ("geoId/06", "contained_in", "geoId/9999"),  # resolvable miss → keep
-            ("geoId/06", "contained_in", "zip/94103"),  # unmodeled → drop
+            ("geoId/06", "contained_in", "country/US"),  # dcid hit, rewritten
+            ("geoId/06", "contained_in", "region/NAM"),  # already canonical, kept
+            ("geoId/06", "contained_in", "geoId/9999"),  # resolvable miss, kept
+            ("geoId/06", "contained_in", "zip/94103"),  # unmodeled, dropped
         ]
         conn.executemany(
             "INSERT OR IGNORE INTO relations(entity_id, relation_type, target_id) "
@@ -358,7 +333,6 @@ def test_mixed_targets_classified_correctly(tmp_path: Path) -> None:
 
 
 def test_report_is_frozen_dataclass() -> None:
-    """CanonicalizationReport is a frozen dataclass (immutable)."""
     r = CanonicalizationReport(rewritten=5, kept=3, dropped_by_prefix={"zip": 2})
     assert r.rewritten == 5
     assert r.kept == 3
@@ -368,7 +342,6 @@ def test_report_is_frozen_dataclass() -> None:
 
 
 def test_idempotent_rerun(tmp_path: Path) -> None:
-    """Running canonicalize twice on the same DB produces the same result."""
     db_path = _make_db(tmp_path)
 
     _seed(
@@ -407,17 +380,15 @@ def test_idempotent_rerun(tmp_path: Path) -> None:
     report2 = canonicalize_relation_targets(db_path=db_path)
 
     assert report1.rewritten == 1
-    # Second run: target is already canonical; NOT EXISTS guard skips it.
+    # The NOT EXISTS guard skips a canonical target.
     assert report2.rewritten == 0
     assert report2.kept == 0
     assert report2.dropped_by_prefix == {}
 
 
 def test_resolvable_prefixes_allowlist() -> None:
-    """RESOLVABLE_PREFIXES is a frozenset and contains the expected values."""
     assert isinstance(RESOLVABLE_PREFIXES, frozenset)
     for prefix in ("country", "continent", "region", "geoId", "wikidataId", "org"):
         assert prefix in RESOLVABLE_PREFIXES
-    # Unmodeled prefixes must NOT be in the allowlist
     for prefix in ("zip", "county", "tract"):
         assert prefix not in RESOLVABLE_PREFIXES

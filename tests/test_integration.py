@@ -16,10 +16,7 @@ _DEFAULT_POLICY = ThresholdDecisionPolicy(
 
 
 class TestEndToEndResolution:
-    """End-to-end integration tests."""
-
     def test_resolve_usa_by_iso2_code(self, usa_store, memory_trace, empty_context):
-        """Test resolving 'US' returns United States."""
         runner = PipelineRunner(
             trace_sink=memory_trace,
             store=usa_store,
@@ -30,20 +27,17 @@ class TestEndToEndResolution:
         query = make_query("US")
         result = runner.resolve(query, empty_context)
 
-        # Assertions
         assert result.status == ResolutionStatus.RESOLVED
         assert result.entity_id == "country/USA"
         assert result.confidence is not None
         assert result.confidence >= 0.8
 
-        # Check trace recorded events
         events = memory_trace.get_events()
         assert any(e.source == "geo_exact_code" for e in events)
 
     def test_resolve_no_match_returns_explicit_status(
         self, empty_store, null_trace, empty_context
     ):
-        """Test that unknown queries return NO_MATCH, not None."""
         runner = PipelineRunner(
             trace_sink=null_trace,
             store=empty_store,
@@ -54,7 +48,6 @@ class TestEndToEndResolution:
         query = make_query("ZZZZZ")
         result = runner.resolve(query, empty_context)
 
-        # CRITICAL: status is NEVER None
         assert result.status is not None
         assert result.status == ResolutionStatus.NO_MATCH
         assert ReasonCode.NO_CANDIDATES in result.reasons
@@ -62,7 +55,6 @@ class TestEndToEndResolution:
     def test_trace_shows_sources_that_ran(
         self, empty_store, memory_trace, empty_context
     ):
-        """Acceptance criteria: trace shows which sources ran."""
         runner = PipelineRunner(
             trace_sink=memory_trace,
             store=empty_store,
@@ -73,7 +65,6 @@ class TestEndToEndResolution:
         query = make_query("FR")
         runner.resolve(query, empty_context)
 
-        # Check trace shows the source ran
         events = memory_trace.get_events()
         source_events = [
             e for e in events if e.event_type == EventType.CANDIDATES_GENERATED
