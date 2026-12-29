@@ -3,8 +3,10 @@
 from typing import override
 
 from resolvekit.core.model import GenerationContext
+from resolvekit.core.util.name_words import without_legal_form
 from resolvekit.packs.org._donor import agency_donor, context_names_donor
 from resolvekit.shared import BM25ScoreTiers, FTSSource
+from resolvekit.shared.sources.fts_base import retrieve_fulltext
 
 # Org-specific score tiers (slightly lower than geo due to more ambiguous names)
 _ORG_SCORE_TIERS = BM25ScoreTiers(
@@ -42,6 +44,9 @@ class OrgFTSSource(FTSSource):
         named, and names the caller added.
         """
         hits = super()._retrieve(ctx, text_norm)
+        if not hits and (name := without_legal_form(text_norm)) != text_norm:
+            # "Danone Ltd" may be stored as "Danone SAS".
+            hits = retrieve_fulltext(ctx, name)
         if not hits or len(text_norm) > _LONGEST_ABBREVIATION:
             return hits
         named = set(ctx.store.lookup_name_exact(text_norm))

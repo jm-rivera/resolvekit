@@ -18,7 +18,11 @@ from resolvekit.core.engine.interfaces import (
     PipelineResult,
 )
 from resolvekit.core.engine.loaded_groups import LoadedGroups
-from resolvekit.core.engine.name_lookup import has_user_alias_hit, holds_exact_name
+from resolvekit.core.engine.name_lookup import (
+    has_user_alias_hit,
+    holds_exact_name,
+    is_short_word,
+)
 from resolvekit.core.engine.router import AutoRouter, Router, RoutingDecision
 from resolvekit.core.engine.runner import PipelineRunner
 from resolvekit.core.engine.settle import StoredText
@@ -545,7 +549,13 @@ class MultiPackRunner:
             pack_normalizations: list[tuple[str, str]] = []
 
             for pack_id in (
-                self._packs_to_run(target_packs, candidates_by_pack, query, context)
+                self._packs_to_run(
+                    target_packs,
+                    candidates_by_pack,
+                    query,
+                    context,
+                    ranked=_ranked,
+                )
                 if _names_in is None
                 else target_packs
             ):
@@ -619,7 +629,9 @@ class MultiPackRunner:
                         trace_sink=trace,
                         deadline=deadline,
                     )
-                if pack_id not in target_packs:
+                if pack_id not in target_packs and (
+                    _ranked or not candidates_by_pack.keys().isdisjoint(target_packs)
+                ):
                     run_result = _literal_matches(run_result, ranked=_ranked)
                     if run_result is None:
                         continue
@@ -728,16 +740,21 @@ class MultiPackRunner:
         found: dict[str, list[Candidate]],
         query: Query,
         context: ResolutionContext,
+        *,
+        ranked: bool,
     ) -> Iterator[str]:
-        """Yield the routed packs, then the skipped ones that a place asks for.
+        """Yield the routed packs, then the skipped ones when they are needed.
 
+        The shape of the text says which packs to ask first. When they find
+        nothing, the others may: "FSD Africa" looks like a place and is an agency.
         A place in capitals gives way to a code, name or acronym in any other
         pack, so every pack has to be asked. *found* fills up while the routed
         packs run.
         """
         yield from target_packs
-        if self._router_guessed(query, context) and any(
-            hits[0]._place_in_capitals for hits in found.values()
+        nothing_found = not (found or ranked or is_short_word(query.raw_text))
+        if self._router_guessed(query, context) and (
+            nothing_found or any(hits[0]._place_in_capitals for hits in found.values())
         ):
             yield from sorted(self._runners.keys() - set(target_packs))
 

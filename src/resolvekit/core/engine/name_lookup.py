@@ -33,6 +33,12 @@ def legacy_name_key(query: Query) -> str | None:
     return legacy if legacy != key else None
 
 
+def name_keys(query: Query) -> list[str]:
+    """Return the keys under which packs may have stored the text of *query*."""
+    key, legacy = query.normalized.normalized, legacy_name_key(query)
+    return [key] if legacy is None else [key, legacy]
+
+
 def holds_exact_name(store: EntityStore, query: Query) -> bool:
     """Return whether *store* holds *query*, normalized for its pack, as a name.
 
@@ -41,12 +47,9 @@ def holds_exact_name(store: EntityStore, query: Query) -> bool:
     "AUS" must not claim the words "in" and "Aus".
     """
     key = query.normalized.normalized
-    if _is_short_word(query.raw_text):
+    if is_short_word(query.raw_text):
         return bool(store.lookup_user_name_exact(key))
-    if store.lookup_name_exact(key):
-        return True
-    legacy = legacy_name_key(query)
-    return legacy is not None and bool(store.lookup_name_exact(legacy))
+    return any(map(store.lookup_name_exact, name_keys(query)))
 
 
 def has_user_alias_hit(candidate: CandidateSummary, store: EntityStore) -> bool:
@@ -159,7 +162,8 @@ def _spellings(text: str, run: list[tuple[int, int]]) -> list[str]:
     return list(dict.fromkeys(spellings))
 
 
-def _is_short_word(text: str) -> bool:
+def is_short_word(text: str) -> bool:
+    """Whether *text* is up to three letters in lowercase or title case."""
     letters = "".join(char for char in text if char.isalnum())
     return len(letters) <= _SHORT_NAME_LENGTH and (
         letters.islower() or (letters.istitle() and not letters.isupper())

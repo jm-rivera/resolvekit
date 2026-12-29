@@ -8,6 +8,7 @@ import time
 from dataclasses import dataclass
 
 from resolvekit.core.engine import CandidateSource
+from resolvekit.core.engine.name_lookup import name_keys
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
     CandidateEvidence,
@@ -198,5 +199,12 @@ class FTSSource(CandidateSource):
     def _retrieve(
         self, ctx: GenerationContext, text_norm: str
     ) -> list[tuple[str, float, int]]:
-        """Return ``(entity_id, bm25_score, rank)`` hits for the query."""
-        return retrieve_fulltext(ctx, text_norm) or retrieve_labelled(ctx, text_norm)
+        """Return ``(entity_id, bm25_score, rank)`` hits for the query.
+
+        The index splits "u.s. census bureau" at its full stops, so it does not hold
+        the word "us" that a normalizer without punctuation makes of them.
+        """
+        for key in name_keys(ctx.query):
+            if hits := retrieve_fulltext(ctx, key):
+                return hits
+        return retrieve_labelled(ctx, text_norm)

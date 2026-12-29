@@ -27,6 +27,9 @@ class TestOrgNormalizer:
         assert normalizer.normalize_name("Siemens AG") == "siemens"
         assert normalizer.normalize_name("BMW GmbH") == "bmw"
         assert normalizer.normalize_name("LVMH SA") == "lvmh"
+        assert normalizer.normalize_name("Danone S.A.S.") == "danone"
+        assert normalizer.normalize_name("Canon Co., Ltd.") == "canon"
+        assert normalizer.normalize_name("The Company") == "the company"
         assert normalizer.normalize_name("Toyota Ltd") == "toyota"
         assert normalizer.normalize_name("Samsung LLC") == "samsung"
 

@@ -185,8 +185,11 @@ organization is found even when its name reads like a place:
 rk.resolve_id("Bank of Thailand")  # -> "org/oecd:agency:THA:22"
 ```
 
+When the chosen domains find nothing, the router asks the others. "FSD Africa"
+reads like a place, and finds the agency FSD Africa (FSDA).
+
 Lowercase and title-case text of up to three letters, such as "in" or "Aus",
-adds a domain this way only when the name comes from your own data.
+adds a domain in these two ways only when it is a name in your own data.
 
 Some donors report aid under the name of the country itself. `"Russia"` resolves
 to the country, and the agency follows it in `candidates`.

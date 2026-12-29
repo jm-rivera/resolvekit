@@ -1,5 +1,6 @@
 """Org decision policy - ambiguity-aware."""
 
+from collections.abc import Sequence
 from typing import override
 
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
@@ -20,8 +21,8 @@ from resolvekit.core.model import (
     ResolutionStatus,
 )
 from resolvekit.core.util.name_words import (
+    adds_legal_form,
     identifies_owner,
-    is_whole_name,
     starts_name,
     without_end_bracket,
 )
@@ -32,6 +33,9 @@ DEFAULT_CONFIDENCE_THRESHOLD = 0.7
 DEFAULT_MIN_GAP = 0.1
 ACRONYM_MIN_GAP = 0.15  # Stricter gap for acronym queries
 DEFAULT_MAX_CANDIDATES = 5
+
+# A record of the general type "org" may be a company.
+_COMPANY_TYPES = frozenset({"org", "org.company"})
 
 _SEARCH_TIERS = frozenset({MatchTier.FTS, MatchTier.FUZZY, MatchTier.FALLBACK})
 
@@ -69,17 +73,24 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
         return super()._effective_gap(query, candidates)
 
     @override
-    def _text_identifies(self, text: str, name: str, entity_type: str) -> bool:
+    def _text_identifies(
+        self, text: str, names: Sequence[str], entity_type: str, *, runner_up: bool
+    ) -> bool:
         """Refuse "Aviation" for an aviation agency, and accept "Samsung".
 
-        A company is known by the first words of its name, and a record of the
-        general type "org" may be a company. A bracket at the end of a name holds an
-        acronym or a remark, and may be left out.
+        A company is known by the first words of its name. "Canon Ltd" may be Canon,
+        but "World Bank Ltd" is not the World Bank. A bracket at the end of a name
+        holds an acronym or a remark, and may be left out.
         """
-        return (
-            identifies_owner(text, name)
-            or is_whole_name(text, without_end_bracket(name))
-            or (entity_type in {"org", "org.company"} and starts_name(text, name))
+        if entity_type in _COMPANY_TYPES:
+            if any(starts_name(text, name) for name in names):
+                return True
+        elif all(adds_legal_form(text, name) for name in names):
+            return False
+        return any(
+            identifies_owner(text, form)
+            for name in names
+            for form in (name, without_end_bracket(name))
         )
 
     @override

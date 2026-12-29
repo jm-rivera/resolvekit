@@ -1,5 +1,6 @@
 """Geo decision policy."""
 
+from collections.abc import Sequence
 from typing import override
 
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
@@ -167,13 +168,19 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
         return super()._effective_gap(query, candidates)
 
     @override
-    def _text_identifies(self, text: str, name: str, entity_type: str) -> bool:
+    def _text_identifies(
+        self, text: str, names: Sequence[str], entity_type: str, *, runner_up: bool
+    ) -> bool:
         """Refuse part of a group's name, but not of a country's or place's.
+
+        "Czech" is the Czech Republic. "African" leads to the African Union first, so
+        it does not name the Central African Republic either.
 
         A bracket is part of the name, because the group "Middle East (DAC)" has
         other members than the region "Middle East".
         """
-        return entity_type not in _WHOLE_NAME_TYPES or identifies_owner(text, name)
+        part_is_enough = entity_type not in _WHOLE_NAME_TYPES and not runner_up
+        return part_is_enough or any(identifies_owner(text, name) for name in names)
 
     def _ambiguous(self, ranked: list[Candidate], trace: TraceSink) -> ResolutionResult:
         result = ResolutionResult(
