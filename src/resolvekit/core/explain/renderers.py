@@ -68,7 +68,7 @@ def _markdown(value: str, *, code: bool = False) -> str:
     value = re.sub(r"\s*[\r\n]+\s*", " ", value)
     if not code:
         # An underscore inside a word is already literal.
-        return re.sub(r"[\\`*\[\]<>|~&]|(?<!\w)_|_(?!\w)", r"\\\g<0>", value)
+        return re.sub(r"[\\`*\[\]<>|~&]|(?<![^\W_])_|_(?![^\W_])", r"\\\g<0>", value)
     fence = "`" * (max(map(len, re.findall("`+", value)), default=0) + 1)
     pad = " " if value.startswith("`") or value.endswith("`") else ""
     return f"{fence}{pad}{value}{pad}{fence}"

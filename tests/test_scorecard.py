@@ -670,8 +670,8 @@ class TestGetRenderer:
 @pytest.mark.parametrize("entity_id", [None, "country/DEU"])
 @pytest.mark.parametrize("sources", [[], [SourceContribution(name="geo_fts")]])
 def test_every_readable_form_has_the_same_header(sources, entity_id):
-    # The confidence of a near miss is that of a candidate, not of the answer. The source that decided the
-    # match need not be the first one listed.
+    # The confidence of a near miss is that of a candidate, not of the answer.
+    # The source that decided the match need not be the first one listed.
     card = Scorecard(
         query_text="Germny",
         normalized_text="germny",
@@ -712,7 +712,7 @@ def test_every_readable_form_has_the_same_header(sources, entity_id):
 
 
 def test_markdown_escapes_stored_and_typed_text():
-    name = "a <b>*x*</b>"
+    name = "a <b>*x*</b> __y__ z_z"
     card = Scorecard(
         query_text=name,
         normalized_text="tick ` tock",
@@ -726,7 +726,7 @@ def test_markdown_escapes_stored_and_typed_text():
         ),
     )
     lines = card.as_markdown().splitlines()
-    escaped = r"a \<b\>\*x\*\</b\>"
+    escaped = r"a \<b\>\*x\*\</b\> \_\_y\_\_ z_z"
     assert f'- **Query:** "{escaped}"' in lines
     assert r'- **Normalized:** "tick \` tock"' in lines
     assert "- **Entity:** `` own/`1` ``" in lines
