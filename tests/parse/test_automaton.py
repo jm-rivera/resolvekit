@@ -315,7 +315,7 @@ def test_memory_for_each_name_is_bounded() -> None:
 
 
 def test_many_owners_of_an_accented_name_load_in_linear_time() -> None:
-    """Loading compares each row with one other row, not with every owner's."""
+    """Loading a row does not read every other row of the same name."""
     number = 5_000
     rows = [
         ("\u00e9cole primaire", f"geo/{i}", "canonical", "x") for i in range(number)
