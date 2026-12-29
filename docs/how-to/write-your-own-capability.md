@@ -1,13 +1,16 @@
 # How to write your own capability
 
-A capability adds your own matching to a resolver. Write a class that inherits from `Capability` and give it one or both of these methods:
+A capability adds your own matching to a resolver. Write a class that inherits from `Capability` and give it one or more of these methods:
 
 | Method | Answers | Asked about |
 | --- | --- | --- |
 | `match(question)` | Which entity the text names, for certain | Every text that is not blocklisted or a code given with `from_system=` |
 | `search(question)` | Which entities the text may mean, with scores | Texts that are not a stored name or code, and that no `match()` answered |
+| `rerank(question)` | In which order to list the candidates, or which one is the answer | Texts that are still open and have candidates, and every text in `suggest()` |
 
-ResolveKit looks each answer up in the loaded data, applies the filters of the row and combines it with its own matching. `resolve()`, `bulk()`, `parse()`, `parse_bulk()` and the methods built on them ask capabilities. `suggest()` and `snap()` do not. Only a class with [`overrides_stored`](#add-settings) is asked about a code given with `from_system=`, or about a blocklisted text such as "unknown".
+ResolveKit looks each answer up in the loaded data, applies the filters of the row and combines it with its own matching. `resolve()`, `bulk()`, `parse()`, `parse_bulk()` and the methods built on them ask capabilities. `suggest()` asks only `rerank()`, and `snap()` asks none of them. Only a class with [`overrides_stored`](#add-settings) is asked about a code given with `from_system=`, or about a blocklisted text such as "unknown".
+
+This page covers `match()` and `search()`. [Rerank candidates](rerank-candidates.md) covers `rerank()`.
 
 The examples on this page build on each other. Run them in order.
 
@@ -90,6 +93,7 @@ These class attributes describe the capability. Set them in the class body, with
 | `name` | The class name | Identifies the capability in results, profiles and saved files. |
 | `version` | `None` | Identifies the rules, model or data. Change it when they change. A [bundle](deploy-a-resolver.md) needs it. |
 | `batch_size` | `256` | Most questions in one call of a `_bulk` method. |
+| `candidate_limit` | `100` | Most inexact candidates that `rerank()` receives. |
 | `hint_keys` | `frozenset()` | [Hints](#read-hints-from-the-context) that the class reads. |
 | `overrides_stored` | `False` | Whether answers from `match()` win over stored names. |
 
@@ -171,7 +175,7 @@ A nearest-neighbour search always finds something. Two checks remove many wrong 
 
 ## Ask a service
 
-Give a class the `_bulk` form of a method when one call can answer many texts. It receives a list of at most `batch_size` questions, and returns a dictionary from questions to answers. A question that you leave out counts as `None`. Write one form or the other: `match()` or `match_bulk()`, `search()` or `search_bulk()`.
+Give a class the `_bulk` form of a method when one call can answer many texts. It receives a list of at most `batch_size` questions, and returns a dictionary from questions to answers. A question that you leave out counts as `None`. Write one form or the other: `match()` or `match_bulk()`, `search()` or `search_bulk()`, `rerank()` or `rerank_bulk()`.
 
 ```python
 import httpx
@@ -285,19 +289,21 @@ A hint that no capability names in `hint_keys` raises `UnknownContextKeyError`. 
 | `search()` accepts one entity, and built-in matching finds nothing | That entity, tier `suggested` |
 | `search()` accepts several entities | Ambiguous |
 
-If `search()` accepts another entity than an inexact built-in match, the result is ambiguous in this version. That rule may change in a later release. The order of the capabilities in the list does not affect the result. An ambiguity that a capability causes has the reason `capability_conflict`. `result.explain()` lists what each capability answered.
+If `search()` accepts another entity than an inexact built-in match, the result is ambiguous in this version. That rule may change in a later release. The order of the capabilities in the list does not affect these answers. [Rerankers](rerank-candidates.md#use-several-rerankers) run in the order of the list. An ambiguity that a capability causes has the reason `capability_conflict`. `result.explain()` lists what each capability answered.
 
 If the filters of the row exclude the entity that `match()` names, the answer does not count, and a stored name can still match. If nothing else matches, the reason is `filtered_by_constraint`. For classes with `overrides_stored`, a stored name cannot match instead. If the filters exclude every entity that these classes name, the result is no match with that reason.
 
 ## When a method fails
 
-An exception in `match()` or `search()` fails that text. In a `_bulk` method it fails every text of the call. To fail one of them, return `Fail(reason)` for it. ResolveKit does not retry, and a failed text does not fall back to built-in matching:
+An exception in `match()`, `search()` or `rerank()` fails that text. In a `_bulk` method it fails every text of the call. To fail one of them, return `Fail(reason)` for it. ResolveKit does not retry, and a failed text does not fall back to built-in matching:
 
 - `resolve()` returns a result with the status `error` and the reason `capability_failed`. It raises `ResolutionError` if you asked for an output such as `to="iso3"`, and so does `resolve_id()`.
 - `bulk()` treats the rows as errors, and [`on_error=`](../reference/api.md#bulk) decides what happens next.
 - `parse()` and `parse_bulk()` move the mentions to `dropped_spans` with the reason `capability_failed`, and warn once with their number.
 
 An answer of the wrong kind counts as a failure. The log says what was wrong, without the texts. The error that your own code raised is logged with its message and traceback, which can contain texts.
+
+In `suggest()`, a reranker that fails changes nothing. The error is logged.
 
 An error in `open()` is raised when the resolver opens.
 
@@ -341,7 +347,7 @@ with Resolver.from_spec(
     print(resolver.resolve_id("Congo"))  # country/COD
 ```
 
-`Resolver.from_bundle(path, capability_types=[...])` works the same way. Opening raises `CapabilityBindingError` if a class is missing, if it does not accept the saved settings, or if its `version`, `hint_keys` or `overrides_stored` differs from the saved one. You can pass classes that the file does not use.
+`Resolver.from_bundle(path, capability_types=[...])` works the same way. Opening raises `CapabilityBindingError` if a class is missing, if it does not accept the saved settings, or if its `version`, `hint_keys`, `candidate_limit` or `overrides_stored` differs from the saved one. You can pass classes that the file does not use.
 
 A field can hold a live object such as a client, but that resolver cannot be saved and has no fingerprint. Fields must hold values that JSON can store for both, so an infinite number or NaN is refused too. A field of the capability with `init=False` is not saved, because the class computes it again. Annotate it as `object` if Pydantic does not know its type. Two different classes in one selection need different names. Keep an open client or an index in the object that `open()` yields.
 

@@ -29,6 +29,7 @@
             "year"
           ],
           "overrides_stored": true,
+          "candidate_limit": 100,
           "settings": {
             "prefix": "code "
           }

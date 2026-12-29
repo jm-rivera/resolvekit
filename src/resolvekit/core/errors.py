@@ -1070,7 +1070,7 @@ def _capability_hint(result: ResolutionResult) -> str | None:
             f"check the answers ({said})"
         )
     if ReasonCode.CAPABILITY_REJECTED in result.reasons:
-        return f"a capability said that the text names no entity ({said})"
+        return f"a capability rejected the text or its candidates ({said})"
     if ReasonCode.CAPABILITY_CONFLICT in result.reasons:
         return (
             f"capabilities answered ({said}); an answer missing from .candidates "

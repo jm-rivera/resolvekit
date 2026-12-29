@@ -47,7 +47,7 @@ finally:
 | `PreferTypes(types)` | Break ties between exact matches in favour of one or more entity types. |
 | A class of your own | Ask your own code as well. See [Write your own capability](write-your-own-capability.md). |
 
-Exact matching applies the pack's normalization, context constraints, and decision policy. A stored alias can resolve, and multiple eligible entities for a code or name can still produce ambiguity. The candidate matching selection also governs linking after span detection in `parse()`. Explicit code lookup with `from_system=` uses the stored code index. `suggest()` uses its own prefix, token, and optional fuzzy retrieval over stored names.
+Exact matching applies the pack's normalization, context constraints, and decision policy. A stored alias can resolve, and multiple eligible entities for a code or name can still produce ambiguity. The candidate matching selection also governs linking after span detection in `parse()`. Explicit code lookup with `from_system=` uses the stored code index. `suggest()` uses its own prefix, token, and optional fuzzy retrieval over stored names, and asks your own [rerankers](rerank-candidates.md).
 
 ## Choose between `ExactMatching()` and `min_tier="exact"`
 

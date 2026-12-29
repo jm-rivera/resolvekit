@@ -2,33 +2,54 @@
 
 The engine never calls a user's method. ``ask`` runs before matching and takes
 any number of rows. ``settle`` then combines the answers of one row with its
-built-in result.
+built-in result. ``rerank`` runs last, on the candidates of the settled rows.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Hashable, Iterator, Mapping, Sequence
+import math
+from collections import defaultdict
+from collections.abc import (
+    Callable,
+    Hashable,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+    Set,
+)
 from dataclasses import dataclass, replace
-from functools import partial
-from typing import TYPE_CHECKING, Literal
+from functools import cached_property, partial
+from itertools import batched, islice
+from typing import TYPE_CHECKING, Literal, NamedTuple, cast
 
 from resolvekit.capabilities import Candidate, Fail, Match, Question, Reject
 from resolvekit.capabilities._declarations import Raised
 from resolvekit.core.api.query.match_policy import MatchPolicy
+from resolvekit.core.api.query.rerank import Ranking, match_levels
 from resolvekit.core.engine.interfaces import PipelineResult
 from resolvekit.core.engine.settle import (
     CapabilityEvidence,
     CapabilityHit,
     GetEntity,
     StoredText,
+    is_open,
     list_guesses,
+    owner_summary,
     settle,
 )
+from resolvekit.core.engine.tier_utils import EXACT_TIERS, build_candidate_summary
+from resolvekit.core.errors import UnknownCodeSystemError
 from resolvekit.core.explain.events import EventType, TraceEvent
 from resolvekit.core.explain.helpers import emit_pipeline_error, trace_enabled
+from resolvekit.core.explain.sink import NullTraceSink
 from resolvekit.core.linking.exact_code import check_deadline
 from resolvekit.core.model import (
+    Candidate as FoundCandidate,
+)
+from resolvekit.core.model import (
+    CandidateSummary,
     EntityRecord,
     Query,
     ReasonCode,
@@ -58,23 +79,27 @@ _CAPABILITY_REASONS = (
 # the filters are the query's domains and the context.
 type Row = tuple[Query, ResolutionContext]
 
-type MethodName = Literal["match", "search"]
+type MethodName = Literal["match", "search", "rerank"]
 
-# What a method said about one question. An empty tuple is no opinion.
-type Reply = tuple[Match | Candidate, ...] | Reject | Fail
+# What match() or search() said about one question. An empty tuple is no opinion.
+type Answered = tuple[Match | Candidate, ...] | Reject | Fail
+
+# What rerank() said: a score for each candidate, or None in place of one that it
+# takes out.
+type Judged = tuple[float | None, ...] | Match | Reject | Fail
+
+type Reply = Answered | Judged
 
 # A question about a row, with the answers that it has so far.
 type _Asked = tuple[Question, RowAnswers]
 
+# Matches one row in some domains, or in all of them for None.
+type BuiltIn = Callable[[frozenset[str] | None, TraceSink | None], PipelineResult]
+
 
 def question_key(question: Question) -> Hashable:
-    """Return what makes a question distinct: every field of it."""
-    return (
-        question.text,
-        question.context._cache_key(),
-        question.domains,
-        question.from_system,
-    )
+    """Return what makes a question distinct."""
+    return question._key()
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,7 +151,12 @@ def read_replies(
         raise ValueError(
             f"{len(strangers)} keys of the reply of {kind}_bulk() are not questions"
         )
-    replies = [_checked(kind, answered.get(q)) for q in questions]
+    replies = [
+        _checked_scores(q, answered.get(q))
+        if kind == "rerank"
+        else _checked(kind, answered.get(q))
+        for q in questions
+    ]
     if raised := [reply for reply in replies if isinstance(reply, Raised)]:
         logger.warning(
             "Capability %r failed on %d of %d texts",
@@ -146,7 +176,7 @@ class _Invalid(Fail):
     """An answer that the author did not mean as a failure."""
 
 
-def _checked(kind: MethodName, answer: object) -> Reply:  # noqa: PLR0911 - one return for each kind of answer
+def _checked(kind: MethodName, answer: object) -> Answered:  # noqa: PLR0911 - one return for each kind of answer
     """Return the engine's form of one answer."""
     if answer is None:
         return ()
@@ -163,6 +193,51 @@ def _checked(kind: MethodName, answer: object) -> Reply:  # noqa: PLR0911 - one 
         others = next(item for item in answer if not isinstance(item, Candidate))
         return _invalid(kind, others, "Candidate objects, in its list")
     return candidates
+
+
+def _checked_scores(question: Question, answer: object) -> Judged:  # noqa: PLR0911 - one return for each kind of answer
+    """Return the engine's form of one answer of rerank()."""
+    if answer is None:
+        return ()
+    if isinstance(answer, (Fail, Reject)):
+        return answer
+    if isinstance(answer, Match):
+        if any(c.entity_id == answer.id for c in question.candidates):
+            return answer
+        given = " and ".join(filter(None, (answer.id, answer.name)))
+        return _Invalid(
+            f"rerank() returned a Match for {given or answer.code!r}; "
+            "set id to the entity_id of one of question.candidates"
+        )
+    expected = (
+        "a score for each candidate, a Match with the ID of a candidate, "
+        "a Reject, a Fail or None"
+    )
+    if isinstance(answer, (str, bytes, Set, Mapping)) or not isinstance(
+        answer, Iterable
+    ):
+        return _invalid("rerank", answer, expected)
+    scores: list[float | None] = []
+    # One more than fits shows that there are too many, also in an endless iterator.
+    for item in islice(answer, len(question.candidates) + 1):
+        if isinstance(item, (str, bytes)):  # float() would read a number in it.
+            return _invalid("rerank", item, "numbers or None, in its list")
+        try:
+            score = None if item is None else float(cast(float, item))
+        except (TypeError, ValueError, OverflowError):
+            return _invalid("rerank", item, "numbers or None, in its list")
+        if score is not None and math.isnan(score):
+            return _Invalid(
+                "rerank() returned NaN; return None to take a candidate out"
+            )
+        scores.append(score)
+    if len(scores) != len(question.candidates):
+        given = "more" if len(scores) > len(question.candidates) else str(len(scores))
+        return _Invalid(
+            f"rerank() returned {given} scores for "
+            f"{len(question.candidates)} candidates; return one for each, in order"
+        )
+    return tuple(scores)
 
 
 def _invalid(kind: MethodName, answer: object, expected: str) -> _Invalid:
@@ -264,6 +339,37 @@ class CapabilityCall:
         for _, answers in asked:
             yield answers
 
+    def rerank(
+        self, rankings: Sequence[Ranking], *, deadline: float | None = None
+    ) -> None:
+        """Ask each reranker in turn, and apply its replies to *rankings*.
+
+        Raises:
+            TimeoutError: If a call has to start after *deadline*.
+        """
+        for method in self._methods:
+            if method.kind != "rerank":
+                continue
+            capability = method.declared.capability
+            replies = self._replies.setdefault((method.name, method.kind), {})
+            asked = [
+                (ranking, question, question_key(question))
+                for ranking in rankings
+                if ranking.failed is None
+                and (
+                    question := ranking.question_for(
+                        method.declared.domains, capability.candidate_limit
+                    )
+                )
+            ]
+            new = {key: question for _, question, key in asked if key not in replies}
+            for batch in batched(new.items(), capability.batch_size):
+                check_deadline(deadline)
+                keys, questions = zip(*batch, strict=True)
+                replies.update(zip(keys, _call(method, list(questions)), strict=True))
+            for ranking, question, key in asked:
+                ranking.apply(method.name, question, cast(Judged, replies[key]))
+
     def _add_answers(
         self, method: BoundMethod, questions: Iterator[_Asked], deadline: float | None
     ) -> Iterator[_Asked]:
@@ -283,7 +389,8 @@ class CapabilityCall:
                 if key is None:
                     yield question, known
                 else:
-                    yield question, _with_reply(known, method, replies[key])
+                    reply = cast(Answered, replies[key])
+                    yield question, _with_reply(known, method, reply)
             waiting.clear()
 
         for question, known in questions:
@@ -306,7 +413,7 @@ class CapabilityCall:
         yield from answered()
 
 
-def _with_reply(known: RowAnswers, method: BoundMethod, reply: Reply) -> RowAnswers:
+def _with_reply(known: RowAnswers, method: BoundMethod, reply: Answered) -> RowAnswers:
     """Add what one method said about a row to its answers."""
     domains = method.declared.domains
     if isinstance(reply, Fail):
@@ -321,6 +428,24 @@ def _with_reply(known: RowAnswers, method: BoundMethod, reply: Reply) -> RowAnsw
         for named in reply
     )
     return replace(known, answers=known.answers + new)
+
+
+class Settled(NamedTuple):
+    """A row whose decision the rerankers may change.
+
+    Attributes:
+        row: The query and context that found the candidates.
+        answers: What match() and search() said about it.
+        details: The decision, with all candidates of search().
+        context: The filters and hints that the rerankers read.
+        domains: The domains that the row may match.
+    """
+
+    row: Row
+    answers: RowAnswers
+    details: PipelineResult
+    context: ResolutionContext
+    domains: frozenset[str]
 
 
 class CapabilityStep:
@@ -372,6 +497,29 @@ class CapabilityStep:
         """Whether any capability has a search method."""
         return any(method.kind == "search" for method in self.methods)
 
+    @cached_property
+    def candidate_limit(self) -> int:
+        """The most candidates that any reranker receives, or 0 without rerankers."""
+        return max(
+            (
+                method.declared.capability.candidate_limit
+                for method in self.methods
+                if method.kind == "rerank"
+            ),
+            default=0,
+        )
+
+    def reranks(self, policy: MatchPolicy | None) -> bool:
+        """Whether a call with *policy* asks any rerank method."""
+        return self.candidate_limit > 0 and _accepts_suggestions(policy)
+
+    def cache_key(self, policy: MatchPolicy | None) -> Hashable:
+        """Return what a decision depends on besides the text and its context."""
+        suggestions = (self.suggests and _accepts_suggestions(policy)) or self.reranks(
+            policy
+        )
+        return suggestions, (policy.preferred or None) if policy is not None else None
+
     def prepare(self) -> None:
         """Open the capabilities if this process has not, and raise their errors."""
         self._methods()
@@ -390,7 +538,7 @@ class CapabilityStep:
         rows: Sequence[Row],
         *,
         from_system: str | None = None,
-        suggestions: bool = True,
+        policy: MatchPolicy | None = None,
         deadline: float | None = None,
         trace: TraceSink | None = None,
         call: CapabilityCall | None = None,
@@ -403,8 +551,8 @@ class CapabilityStep:
         only the overriding capabilities are asked. Rows with the same text and context
         share a question. A row whose stored data cannot be read is reported as
         unreadable and does not stop the others.
-        *call* continues earlier questions, whose replies are used again. Without
-        *suggestions*, search() is not asked.
+        *call* continues earlier questions, whose replies are used again. No tier
+        admits a suggestion, so a *policy* with one asks no search().
 
         Raises:
             TimeoutError: If *deadline* passes.
@@ -445,7 +593,7 @@ class CapabilityStep:
                 )
 
         put(scopes, exact=True)
-        if suggestions and self.suggests:
+        if self.suggests and _accepts_suggestions(policy):
             open_scopes = {
                 index: domains
                 for index, scope in scopes.items()
@@ -464,6 +612,229 @@ class CapabilityStep:
         for index, cause in unreadable.items():
             answers[index] = RowAnswers(unreadable=cause)
         return list(answers.values())
+
+    def ask_ahead(
+        self,
+        rows: Sequence[Row],
+        *,
+        from_system: str | None = None,
+        policy: MatchPolicy | None = None,
+        deadline: float | None = None,
+        call: CapabilityCall | None = None,
+    ) -> list[RowAnswers]:
+        """Ask every method about the rows, before the caller decides any of them.
+
+        The rerankers need the candidates of each row, so the rows are matched here.
+        Their answers then hold the decision, which :meth:`decide` uses.
+
+        Raises:
+            TimeoutError: If *deadline* passes.
+        """
+        call = call or self.start()
+        answers = self.ask(
+            rows, from_system=from_system, policy=policy, deadline=deadline, call=call
+        )
+        if from_system is not None or not self.reranks(policy):
+            return answers
+        preferred = policy.preferred if policy is not None else frozenset()
+
+        def settled() -> Iterator[Settled]:
+            for index, (row, answer) in enumerate(zip(rows, answers, strict=True)):
+                if answer.failed is not None or answer.unreadable is not None:
+                    continue
+                if self._is_blocked(row[0].raw_text):
+                    continue
+                known = replace(answer, preferred=preferred)
+                try:
+                    details = self.decide(row, known, deadline=deadline)
+                except TimeoutError:
+                    raise
+                except UnknownCodeSystemError:
+                    continue  # The row is matched again, which raises it.
+                except Exception as error:
+                    emit_pipeline_error(self.trace_sink, error)
+                    answers[index] = RowAnswers(unreadable=Cause(error))
+                    continue
+                asked.append(index)
+                yield self.settled(row, known, details)
+
+        asked: list[int] = []
+        reranked = self.rerank(settled(), policy=policy, deadline=deadline, call=call)
+        for place, reply in enumerate(reranked):
+            answers[asked[place]] = reply
+        return answers
+
+    def settled(
+        self, row: Row, answers: RowAnswers, details: PipelineResult
+    ) -> Settled:
+        """Return what the rerankers are asked about for a whole value."""
+        return Settled(row, answers, details, row[1], self._runner.packs_in_scope(*row))
+
+    def rerank(
+        self,
+        rows: Iterable[Settled],
+        *,
+        policy: MatchPolicy | None = None,
+        deadline: float | None = None,
+        call: CapabilityCall,
+    ) -> Iterator[RowAnswers]:
+        """Ask the rerankers, and yield the answers for each row, in order.
+
+        A row is asked about if it has candidates, and no stored name, no stored code
+        and no match() settles it. *policy* can settle a tie between stored names. The
+        rows are read as the batches need them, so that the candidates of only one
+        batch are kept.
+
+        Raises:
+            TimeoutError: If *deadline* passes.
+        """
+        most = max((m.declared.capability.batch_size for m in self.methods), default=1)
+        waiting: list[tuple[RowAnswers, Ranking | None]] = []
+
+        def finished() -> Iterator[RowAnswers]:
+            call.rerank([r for _, r in waiting if r is not None], deadline=deadline)
+            for known, ranking in waiting:
+                if ranking is None:
+                    yield known
+                elif ranking.failed is not None:
+                    yield replace(known, failed=ranking.failed, failure=ranking.failure)
+                else:
+                    yield replace(known, reranking=ranking.finish())
+            waiting.clear()
+
+        open_rows = 0
+        for one in rows:
+            ranking = None
+            answers = one.answers
+            if self._is_open(one, policy):
+                try:
+                    ranking = self._ranking(one, deadline=deadline)
+                    open_rows += 1
+                except TimeoutError:
+                    raise
+                except Exception as error:
+                    emit_pipeline_error(self.trace_sink, error)
+                    answers = replace(answers, unreadable=Cause(error))
+            settled = replace(answers, settled=one.details.result)
+            waiting.append((settled, ranking))
+            if open_rows == most:
+                yield from finished()
+                open_rows = 0
+        yield from finished()
+
+    def _is_open(self, one: Settled, policy: MatchPolicy | None) -> bool:
+        answers, result = one.answers, one.details.result
+        if (answers.exact and answers.answers) or not answers.open_domains(one.domains):
+            return False
+        if policy is not None:
+            result = policy.apply(result, get_entity=self._code_lookup.get_entity)
+        return is_open(result)
+
+    def _ranking(self, one: Settled, *, deadline: float | None) -> Ranking:
+        """Collect the candidates of a row for the rerankers."""
+        result = one.details.result
+        candidates = tuple(self._readable(self._pool(one, deadline=deadline)))
+        answer = next(
+            (
+                c
+                for c in candidates
+                if result.is_resolved and c.entity_id == result.entity_id
+            ),
+            None,
+        )
+        question = Question(
+            one.row[0].raw_text,
+            one.context,
+            one.answers.open_domains(one.domains),
+            candidates=candidates,
+            answer=answer,
+        )
+        return Ranking(question, match_levels(question))
+
+    def _pool(self, one: Settled, *, deadline: float | None) -> list[CandidateSummary]:
+        """Return the listed candidates of a row, then the others, best first.
+
+        The others come from a wider search, because the budget of the matching is
+        small. The decision does not depend on them.
+        """
+        _, context = one.row
+        query = self.open_query(one.row, one.answers)
+        found = self._runner.resolve_detailed(
+            query,
+            context,
+            deadline=deadline,
+            trace_sink=NullTraceSink(),
+            _ranked=True,
+            _budget=self.candidate_limit,
+        )
+        check_deadline(deadline)
+        wider = {c.entity_id: _summarized(c) for c in found.candidates or ()}
+        pool = {c.entity_id: c for c in one.details.result.candidates}
+        if any(c.match_tier in EXACT_TIERS for c in pool.values()):
+            # No budget limits these, so none is missing.
+            read = partial(self._get_entity, deadline=deadline)
+            stored = self._runner.stored_text(query, context, deadline=deadline)
+            for owner in stored.owners:
+                if owner.entity_id not in pool:
+                    pool[owner.entity_id] = wider.get(owner.entity_id) or owner_summary(
+                        owner, read
+                    )
+        names = {answer.capability for answer in one.answers.answers}
+        searched = [
+            _summarized(c)
+            for c in one.details.candidates or ()
+            if c.sources and c.sources[0].source_name in names
+        ]
+        searched.sort(key=lambda c: c.score or 0.0, reverse=True)
+        for candidate in (*searched, *wider.values()):
+            pool.setdefault(candidate.entity_id, candidate)
+        return list(pool.values())
+
+    def _readable(
+        self, candidates: Sequence[CandidateSummary]
+    ) -> Iterator[CandidateSummary]:
+        """Add the name and type of each candidate, and let it read its record."""
+        by_pack: dict[str, set[str]] = defaultdict(set)
+        for candidate in candidates:
+            if candidate.canonical_name is None or candidate.entity_type is None:
+                by_pack[candidate.pack_id or ""].add(candidate.entity_id)
+        names: dict[tuple[str | None, str], dict[str, str]] = defaultdict(dict)
+        for pack_id, ids in by_pack.items():
+            store = self._runner.store_for_domain(pack_id)
+            for entity_id, name in store.canonical_names_by_id(ids).items():
+                names[pack_id, entity_id]["canonical_name"] = name
+            for entity_id, kind in store.entity_types_by_id(ids).items():
+                names[pack_id, entity_id]["entity_type"] = kind
+        for candidate in candidates:
+            key = candidate.pack_id, candidate.entity_id
+            named = (
+                candidate.model_copy(update=names[key]) if key in names else candidate
+            )
+            yield named._readable(partial(self._code_lookup.get_entity, *key))
+
+    def rerank_suggestions(
+        self,
+        text: str,
+        candidates: Sequence[CandidateSummary],
+        levels: Mapping[str, int],
+        *,
+        context: ResolutionContext,
+        domains: frozenset[str],
+        deadline: float | None,
+    ) -> Ranking:
+        """Ask the rerankers about the suggestions for a text that may be half typed.
+
+        Raises:
+            TimeoutError: If *deadline* passes.
+        """
+        found = tuple(self._readable(candidates))
+        ranking = Ranking(
+            Question(text, context, domains, candidates=found, is_prefix=True),
+            levels,
+        )
+        self.start().rerank([ranking], deadline=deadline)
+        check_deadline(deadline)
+        return ranking
 
     def _is_stored(self, row: Row, deadline: float | None) -> bool:
         stored = self._runner.stored_text(*row, deadline=deadline)
@@ -484,6 +855,60 @@ class CapabilityStep:
         if not left or left == scope:
             return query
         return query.model_copy(update={"domains": left})
+
+    def match(
+        self,
+        row: Row,
+        domains: frozenset[str] | None,
+        trace_sink: TraceSink | None,
+        *,
+        deadline: float | None = None,
+    ) -> PipelineResult:
+        """Return the built-in match of a row in *domains*."""
+        query, context = row
+        details = self._runner.resolve_detailed(
+            query.model_copy(update={"domains": domains}),
+            context,
+            deadline=deadline,
+            trace_sink=trace_sink,
+        )
+        details.result = self._prefer_group(details.result)
+        return details
+
+    def decide(
+        self,
+        row: Row,
+        answers: RowAnswers,
+        *,
+        match: BuiltIn | None = None,
+        built: ResolutionResult | None = None,
+        trace_sink: TraceSink | None = None,
+        deadline: float | None = None,
+    ) -> PipelineResult:
+        """Match one row, unless *built* gives its match, and settle its answers.
+
+        *match* returns what decides the row without capabilities, in some domains.
+        The default is :meth:`match`.
+
+        Raises:
+            TimeoutError: If a lookup has to start after *deadline*.
+            UnknownCodeSystemError: If an answer uses a code system that no loaded
+                domain has.
+        """
+        match = match or partial(self.match, row, deadline=deadline)
+        details = (
+            PipelineResult(result=built)
+            if built is not None
+            else match(self.open_query(row, answers).domains, trace_sink)
+        )
+        return self.settle(
+            row,
+            answers,
+            details,
+            guess=partial(match, row[0].domains, NullTraceSink()),
+            trace=trace_sink if trace_sink is not None else self.trace_sink,
+            deadline=deadline,
+        )
 
     def settle(
         self,
@@ -657,6 +1082,17 @@ class CapabilityStep:
         return self._runner.find_name(
             query, context, packs, break_tie=prefer, deadline=deadline
         )
+
+
+def _accepts_suggestions(policy: MatchPolicy | None) -> bool:
+    """Whether a call accepts what search() and rerank() suggest. No tier does."""
+    return policy is None or policy.weakest is None
+
+
+def _summarized(candidate: FoundCandidate) -> CandidateSummary:
+    return build_candidate_summary(candidate).model_copy(
+        update={"pack_id": candidate._origin_pack_id}
+    )
 
 
 def _hit(
