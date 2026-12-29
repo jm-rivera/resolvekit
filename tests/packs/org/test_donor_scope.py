@@ -49,6 +49,24 @@ def test_country_stays_a_hint(auto):
     assert auto.resolve_id(MINISTRY, context=context) == CZECH_MINISTRY
 
 
+@pytest.mark.parametrize(
+    ("name", "country", "entity_id"),
+    [
+        ("Ministry of Finance", "CZ", "org/oecd:agency:CZE:3"),
+        # More donors have this name than one lookup returns.
+        ("Ministry of Foreign Affairs", "CZE", "org/oecd:agency:CZE:2"),
+        ("Ministry of Finance", "KE", None),
+    ],
+)
+def test_country_chooses_between_agencies_with_the_same_name(
+    auto, org, name, country, entity_id
+):
+    for resolver in (auto, org):
+        result = resolver.resolve(name, context={"country": country})
+        assert result.entity_id == entity_id
+        assert result.is_ambiguous is (entity_id is None)
+
+
 def test_donor_scope_picks_the_ministry_of_a_shared_name(org):
     name = "Ministry of Foreign Affairs"
     assert org.resolve(name).is_ambiguous

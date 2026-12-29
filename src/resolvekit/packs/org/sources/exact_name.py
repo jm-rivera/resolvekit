@@ -1,6 +1,6 @@
 """Exact name source for org entities."""
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 
 from rapidfuzz.distance import OSA
 
@@ -95,7 +95,7 @@ def _evidence(
     corrected: bool = False,
 ) -> list[CandidateEvidence]:
     evidence: list[CandidateEvidence] = []
-    for rank, eid in enumerate(ctx.limit_exact(list(owners)), start=1):
+    for rank, eid in enumerate(_within_budget(ctx, owners), start=1):
         kind, score, name = owners[eid]
         signals: dict[str, float] = {}
         if corrected:
@@ -115,6 +115,28 @@ def _evidence(
         )
     emit_candidate_evidence(ctx.trace, source_name, evidence, query=ctx.text_norm)
     return evidence
+
+
+def _within_budget(ctx: GenerationContext, owners: Iterable[str]) -> list[str]:
+    """Return as many owners as the budget allows, best kind of name first.
+
+    "Ministry of Foreign Affairs" has more owners than the budget. When the caller's
+    country has an agency of the name, those of other donors are left out, because
+    they would lose the tie to it.
+    """
+    ids = list(owners)
+    if len(ids) > ctx.budget:
+        donors = {eid: agency_donor(eid) for eid in ids}
+        named = {
+            d for d in donors.values() if d and context_names_donor(d, ctx.context)
+        }
+        if named:
+            ids = [
+                eid
+                for eid, donor in donors.items()
+                if donor is None or not donor.isalpha() or donor in named
+            ]
+    return ctx.limit_exact(ids)
 
 
 def _owners(ctx: GenerationContext, key: str) -> dict[str, tuple[str, float]] | None:

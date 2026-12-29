@@ -101,10 +101,13 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
         context: ResolutionContext,
         gap: float,
     ) -> tuple[Candidate, ReasonCode] | None:
-        """Break a tie by parent org context, then by match tier.
+        """Break a tie by parent org context, then by country, then by match tier.
 
         Parent context: the only close candidate with a passing PARENT_SCOPE
         constraint wins with PARENT_CONTEXT_TIEBREAK.
+
+        Country: the only close candidate that is in the caller's country and
+        matched a code or name exactly wins with its own match reason.
 
         Match tier: when exactly one close candidate matched a code or name
         exactly and every other close candidate came only from full-text or
@@ -127,6 +130,14 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
             ]
             if len(with_parent) == 1:
                 return with_parent[0], ReasonCode.PARENT_CONTEXT_TIEBREAK
+
+        in_country = [
+            c
+            for c in close_candidates
+            if _has_country_match(c) and derive_candidate_match_tier(c) in EXACT_TIERS
+        ]
+        if len(in_country) == 1:
+            return in_country[0], self._resolved_reason(in_country[0])
 
         winner = _sole_exact_match(close_candidates, context)
         if winner is None:
@@ -179,6 +190,13 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
 
     def _is_acronym_like(self, text: str) -> bool:
         return is_acronym_like(text)
+
+
+def _has_country_match(candidate: Candidate) -> bool:
+    return any(
+        outcome.role == ConstraintRole.COUNTRY_SCOPE and outcome.passed is True
+        for outcome in candidate.constraint_outcomes
+    )
 
 
 def _sole_donor(candidates: list[Candidate]) -> str | None:
