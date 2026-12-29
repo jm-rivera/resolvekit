@@ -1778,9 +1778,10 @@ class Resolver:
         Resolution order:
         1. If any code-system kwarg is set (``alpha_2``, ``iso2``, etc.),
            look up via that code system.
-        2. Else if ``text_or_id`` looks like an entity ID
-           (e.g. ``"country/USA"``), look up that exact ID.
-        3. Else resolve ``text_or_id`` as free text and return the entity.
+        2. Else if ``text_or_id`` is an entity ID, or a retired one, return
+           that entity, also when the text is a name of another entity too.
+        3. Else resolve ``text_or_id`` as free text and return the entity. Text
+           with a ``/`` is always read as an ID.
 
         Ambiguous matches raise :class:`AmbiguousResolutionError` from every
         path (code-lookup and free-text alike) — there's no silent path that

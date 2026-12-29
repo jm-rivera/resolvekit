@@ -59,6 +59,14 @@ def test_an_old_id_finds_the_record_that_replaced_it(
     assert auto.resolve_id(old_id, from_system="dcid") == entity_id
 
 
+def test_an_old_id_wins_over_a_name_with_the_same_text(auto: Resolver) -> None:
+    assert auto.resolve("OSCE").is_ambiguous  # An agency in Peru has the name.
+    for domain in (None, "org"):
+        entity = auto.entity("OSCE", domain=domain)
+        assert entity is not None
+        assert entity.entity_id == "org/oecd:provider:978"
+
+
 def test_the_code_of_an_old_record_finds_its_replacement(auto: Resolver) -> None:
     # The provider record has the agency code 963:1 of UNICEF.
     assert auto.resolve_id("1022:4", from_system="oecd:agency") == UNICEF

@@ -128,16 +128,19 @@ def _entity_dispatch(
     if text_or_id is None:
         return None
 
-    # Entity-ID direct lookup: contains "/" like "country/USA"
-    if "/" in text_or_id:
-        owners, failure = entity_owners(
-            text_or_id, runner=resolver._runner, domains=pack_filter
-        )
-        if not owners and failure is not None:
+    # An entity ID wins over a name with the same text. The retired ID "OSCE" is also
+    # the name of an agency in Peru.
+    owners, failure = entity_owners(
+        text_or_id, runner=resolver._runner, domains=pack_filter
+    )
+    if len(owners) > 1:
+        raise ambiguous_owners_error(owners)
+    if owners:
+        return owners[0].record
+    if "/" in text_or_id:  # Always an ID, such as "country/USA".
+        if failure is not None:
             raise failure
-        if len(owners) > 1:
-            raise ambiguous_owners_error(owners)
-        return owners[0].record if owners else None
+        return None
 
     # Full free-text resolution.  Raise on AMBIGUOUS for parity with the
     # code-system path — both should signal "we cannot return one entity"

@@ -485,7 +485,7 @@ See [How to build typeahead autocomplete](../how-to/build-typeahead-autocomplete
 
 Looks up a fully hydrated `EntityRecord` by text, entity ID, or code.
 
-Resolution order: (1) code kwarg if provided, (2) entity ID if `text_or_id` looks like `"domain/Value"`, (3) free-text resolution. `domain=` limits all three to the domains you name. When two domains hold the same entity ID, pass it to select one.
+Resolution order: (1) code kwarg if provided, (2) the entity with the ID `text_or_id`, current or retired, also when the text is a name of another entity too, (3) free-text resolution, unless the text has a `/`, which only IDs have. `domain=` limits all three to the domains you name. When two domains hold the same entity ID, pass it to select one.
 
 **Returns** — `EntityRecord | None`.
 
