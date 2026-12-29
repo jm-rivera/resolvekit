@@ -170,6 +170,12 @@ def catalog_entries() -> tuple[ModuleCatalogEntry, ...]:
             domain="org",
             include_entity_types=("org.political_party",),
             include_in_org=True,
+            # Values for a missing party in the FEC code list.
+            exclude_entity_ids=(
+                "politicalParty/None",
+                "politicalParty/Other",
+                "politicalParty/Unknown",
+            ),
         ),
         ModuleCatalogEntry(
             module_id="org.companies",

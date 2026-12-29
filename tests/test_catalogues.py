@@ -151,6 +151,19 @@ def test_registry_codes_require_a_system_for_colliding_values():
         )
 
 
+def test_no_party_stands_for_a_missing_value():
+    with resolvekit.Resolver.from_modules(
+        module_ids=["org.political_parties"], warm=False
+    ) as resolver:
+        # "None" itself is on the blocklist, and a misspelt "Unknown" is not.
+        assert not resolver.resolve("Unknow").is_resolved
+        for code in ("NNE", "OTH", "UNK"):
+            assert not resolver.resolve(code, from_system="fec:party").is_resolved
+        for text in ("None", "Other", "Unknown"):
+            hits = resolver.suggest(text)
+            assert text not in {hit.canonical_name for hit in hits}
+
+
 def test_custom_registry_collision_preserved_on_code_conversion():
     with resolvekit.Resolver.from_records(
         [
