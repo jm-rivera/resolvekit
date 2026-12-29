@@ -356,3 +356,9 @@ def test_suggest_prefers_typed_punctuation_in_bundled_data():
         groups = {hit.entity_id for hit in resolver.suggest("G-", fuzzy="never")[:4]}
         assert groups == {"groups/G7", "groups/G8", "groups/G20", "groups/G77"}
         assert resolver.suggest("U.", fuzzy="never")[0].entity_id == "country/USA"
+
+
+def test_suggest_puts_an_institution_before_longer_names(resolver: Resolver) -> None:
+    # The OECD's record holds its own name as an alias.
+    results = resolver.suggest("World Health", top_k=1)
+    assert [result.entity_id for result in results] == ["org/oecd:provider:928"]

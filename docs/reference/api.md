@@ -48,7 +48,7 @@ Resolve a text string or code against all loaded modules.
 | `include_entity` | Populate `result.entity`. Defaults to `True` at the module level for notebook ergonomics. Set to `False` in pipelines where you don't need the full entity. `.iso2`, `.iso3`, `.name` and `.flag` then read it from the resolver when you use them. |
 | `timeout` | Maximum seconds before the pipeline is cut short. `None` = no limit. |
 | `min_tier` | Weakest kind of match to accept. `"exact"` accepts codes and names, including aliases. `"acronym"` adds acronym matches and `"fts"` adds full-text matches. Fuzzy matches, spelling corrections and [suggestions](#matcher) never qualify, even when a weaker full-text match supports them. A national agency's abbreviation of up to three letters, such as `"KFW"`, counts as a name only when `country` or `parent_ids` gives its donor. Weaker candidates are dropped, and an input with none left returns no match with the reason `below_min_tier`. `None` (default) accepts every match. Any other value raises `ValueError`. |
-| `prefer_types` | Entity type, or a collection of them, that breaks a tie, such as `"org.institution"`. An ambiguous result resolves when exactly one entity that carries the query as a code or name has one of these types or a subtype. Duplicate records of one institution are merged first, so use `entity_types` to reach a merged one. A type that no loaded module has does nothing and raises a `UserWarning`. Other results do not change. When omitted, the resolver's [`PreferTypes`](../how-to/configure-matching.md#prefer-an-entity-type) capability applies. `None` leaves ties unbroken. |
+| `prefer_types` | Entity type, or a collection of them, that breaks a tie, such as `"org.institution"`. An ambiguous result resolves when exactly one entity that carries the query as a code or name has one of these types or a subtype. A type that no loaded module has does nothing and raises a `UserWarning`. Other results do not change. When omitted, the resolver's [`PreferTypes`](../how-to/configure-matching.md#prefer-an-entity-type) capability applies. `None` leaves ties unbroken. |
 
 **Returns**
 
@@ -1474,7 +1474,6 @@ The options a resolver was opened with that apply to all its domains. `resolver.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `routing_mode` | `RoutingMode` | How queries are dispatched across domains. |
 | `max_query_length` | `int` | Length at which a query is truncated. |
 | `default_timeout` | `float \| None` | Time budget of a call without `timeout=`, in seconds. |
 | `default_to` | `str \| tuple[str, ...] \| None` | Output of a call without `to=`. A tuple is a fallback chain. |

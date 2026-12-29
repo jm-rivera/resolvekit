@@ -14,6 +14,7 @@ from resolvekit.shared.sources.code_helpers import (
     EXPLICIT_CODE_SYSTEMS,
     evidence_from_code_hits,
     identifier_hits,
+    retired_identifier_hits,
 )
 
 WIKIDATA_PATTERN = re.compile(r"^q\d+$", re.IGNORECASE)
@@ -55,11 +56,15 @@ class OrgExactCodeSource(CandidateSource):
 
         # Catch-all fallback when prioritized lookups miss
         if not evidence:
-            hits = [
-                hit
-                for hit in ctx.store.lookup_code_any(text)
-                if _matches_bare_text(*hit, ctx)
-            ] or identifier_hits(ctx.query.raw_text, ctx.store)
+            hits = (
+                [
+                    hit
+                    for hit in ctx.store.lookup_code_any(text)
+                    if _matches_bare_text(*hit, ctx)
+                ]
+                or identifier_hits(ctx.query.raw_text, ctx.store)
+                or retired_identifier_hits(ctx)
+            )
             evidence = evidence_from_code_hits(
                 hits,
                 source_name=self.name,

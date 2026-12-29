@@ -15,6 +15,7 @@ from resolvekit.core.linking.containment import (
     PLACE_TYPES,
     REGION_TYPES,
 )
+from resolvekit.core.linking.retired import RetiredRecords
 from resolvekit.core.store import EntityStore
 from resolvekit.core.util.normalization import NormalizationError, TextNormalizer
 
@@ -77,6 +78,7 @@ class LoadedGroups:
                 None gives the pack IDs.
         """
         self._stores = stores
+        self._retired = RetiredRecords(stores.values())
         self._publishers = publishers or {}
         self._containers: dict[str, Container] = {}
         self._members: dict[
@@ -179,7 +181,7 @@ class LoadedGroups:
     def _own_places(self) -> frozenset[str]:
         """The IDs to which a ``contained_in`` link in the user's own data points."""
         return frozenset(
-            link.target_id
+            self._retired.replacement_of(link.target_id) or link.target_id
             for store in self._stores.values()
             for _, link in store.user_relations("contained_in")
         )
@@ -297,6 +299,7 @@ class LoadedGroups:
         self, targets: set[str], relation_type: str, as_of: date | None = None
     ) -> set[str]:
         """Return the IDs that any store links to one of the targets."""
+        targets = targets.union(*map(self._retired.former_ids, targets))
         return {
             source
             for store in self._stores.values()

@@ -426,6 +426,11 @@ class PackAutomaton:
             self._matches(raw, normalized, raw_starts, raw_ends)
         ):
             end = -neg_end
+            # A name may be stored without the bracket that closes its acronym.
+            if raw[end : end + 1] == ")" and raw.rfind("(", start, end) > raw.rfind(
+                ")", start, end
+            ):
+                end += 1
             entity_ids = self._owners[pat_idx]
             surface = raw[start:end]
             spellings = self._spellings.get(pat_idx)

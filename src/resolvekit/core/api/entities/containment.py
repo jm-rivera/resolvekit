@@ -18,6 +18,7 @@ from resolvekit.core.linking.containment import (
     COUNTRY_TYPE,
     counts_country_links,
 )
+from resolvekit.core.linking.retired import retired_records
 from resolvekit.core.model.entity_attributes import KNOWN_PIVOTS
 
 if TYPE_CHECKING:
@@ -216,13 +217,14 @@ class ContainmentAPI:
         if level is None:
             return None
         found = set(level)
+        retired = retired_records(self._runner)
         while level:
             above: set[str] = set()
             for store in self._stores():
                 targets = store.relation_targets(level, _RELATION)
                 if targets is None:
                     return None
-                above |= targets
+                above |= {retired.replacement_of(one) or one for one in targets}
             level = above - found
             found |= level
         return frozenset(found)

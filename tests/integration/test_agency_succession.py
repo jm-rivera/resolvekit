@@ -6,7 +6,6 @@ from itertools import product
 import pytest
 
 from resolvekit import Resolver
-from resolvekit.core.engine.router import RoutingMode
 
 OPIC = "org/oecd:agency:USA:22"
 DFC = "org/oecd:agency:USA:34"
@@ -102,8 +101,7 @@ def test_three_letters_inside_an_agency_name_need_its_donor(
     assert auto.resolve_id(text, context=context) == expected
 
 
-@pytest.mark.parametrize("mode", list(RoutingMode))
-def test_ifu_is_never_the_international_finance_corporation(mode: RoutingMode) -> None:
+def test_ifu_is_never_the_international_finance_corporation() -> None:
     contexts = [
         None,
         {"country": "US"},
@@ -113,7 +111,7 @@ def test_ifu_is_never_the_international_finance_corporation(mode: RoutingMode) -
         {"as_of": "2030-01-01"},
     ]
     domains = [None, "org", ["geo", "org"]]
-    with Resolver.auto(routing_mode=mode, warm=False) as resolver:
+    with Resolver.auto(warm=False) as resolver:
         for text, context, domain in product(
             ["IFU", "ifu", "Ifu", "I.F.U.", "(IFU)", "IFU Denmark"], contexts, domains
         ):

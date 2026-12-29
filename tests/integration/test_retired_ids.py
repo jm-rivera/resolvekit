@@ -1,7 +1,8 @@
 """IDs of records that joined another record of the same organization."""
 
+import shutil
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import closing
 from pathlib import Path
 
@@ -11,6 +12,7 @@ import resolvekit
 from resolvekit import Crosswalk, Resolver
 from resolvekit.core.errors import DataModuleNotFoundError
 from resolvekit.core.linking.retired import retired_ids
+from resolvekit.core.module_registry import get_module_path
 from resolvekit.evals import Case, Dataset
 
 DATA = Path(resolvekit.__file__).parent / "_data"
@@ -42,6 +44,7 @@ def test_every_replacement_ships_and_no_retired_id_does() -> None:
         ("dc/s/WorldBank", "undata-geo/G00700300"),
         ("c/s/2", "groups/OECD.DAC"),
         ("East_African_Community", "EastAfricanCommunity"),
+        ("UNAGENCIES", "org/oecd:provider:992"),
     ],
 )
 def test_an_old_id_finds_the_record_that_replaced_it(
@@ -79,6 +82,97 @@ def test_a_parent_can_be_an_old_id(auto: Resolver) -> None:
 def test_a_candidate_can_be_an_old_id(auto: Resolver) -> None:
     candidates = ["country/FRA", "undata-geo/G00601300"]
     assert auto.snap(query="UNICEF", candidates=candidates) == UNICEF
+
+
+def test_a_group_can_be_an_old_id(auto: Resolver) -> None:
+    old = auto.group("undata-geo/G00500210")
+    assert old.members() == auto.group("EastAfricanCommunity").members()
+
+
+@pytest.mark.parametrize(
+    ("system", "value"), [("dcid", "UN_Children_Fund"), ("oecd:agency", "1022:4")]
+)
+def test_augment_links_to_the_replacement_of_an_old_record(
+    system: str, value: str
+) -> None:
+    with Resolver.auto(domains=["org"], warm=False) as org:
+        report = org.augment(
+            [{system: value, "mine": "m1"}],
+            link_on=[system],
+            add_codes=["mine"],
+            return_report=True,
+            cache=False,
+        )
+        with report.resolver as resolver:
+            assert resolver.resolve_id("m1", from_system="mine") == UNICEF
+
+
+def _with_pack(
+    path: Path,
+    *,
+    domain: str,
+    names: dict[str, str],
+    links: Sequence[tuple[str, str, str]] = (),
+    codes: Sequence[tuple[str, str]] = (),
+) -> Resolver:
+    """Open the bundled modules with a pack of the given entities and links."""
+    records = [{"id": f"x{n}", "name": name} for n, name in enumerate(names.values())]
+    with Resolver.from_records(
+        records, domain=domain, namespace="mine", id="id", name="name", cache=False
+    ) as built:
+        shutil.copytree(built._selection.bases[0].load_path, path)
+    with closing(sqlite3.connect(path / "entities.sqlite")) as db, db:
+        for n, entity_id in enumerate(names):
+            for table in ("entities", "names", "codes"):
+                db.execute(
+                    f"UPDATE {table} SET entity_id = ? WHERE entity_id = ?",
+                    (entity_id, f"mine/x{n}"),
+                )
+        db.executemany(
+            "INSERT INTO relations (entity_id, relation_type, target_id)"
+            " VALUES (?, ?, ?)",
+            links,
+        )
+        db.executemany(
+            "INSERT INTO codes (entity_id, system, value, value_norm)"
+            " VALUES (?, 'dcid', ?, ?)",
+            [(entity_id, value, value.lower()) for entity_id, value in codes],
+        )
+    modules = ["geo.countries", "geo.regions", "geo.continental_unions"]
+    paths = [get_module_path(m) for m in (*modules, "org.institutions")]
+    return Resolver.from_datapacks(datapack_paths=[*paths, path], warm=False)
+
+
+def test_links_of_your_own_to_old_ids_mean_the_replacement(tmp_path: Path) -> None:
+    links = [
+        ("mine/a", "subsidiary_of", "UN_Children_Fund"),
+        ("mine/b", "subsidiary_of", "World_Bank_IBRD"),
+        ("mine/a", "contained_in", "undata-geo/G00500210"),
+        ("mine/b", "member_of", "undata-geo/G00500210"),
+    ]
+    names = {"mine/a": "Field Office", "mine/b": "Field Office"}
+    with _with_pack(tmp_path / "p", domain="org", names=names, links=links) as own:
+        for parent in ("UN_Children_Fund", UNICEF):
+            context = {"parent_ids": [parent]}
+            assert own.resolve_id("Field Office", context=context) == "mine/a"
+        for container in ("undata-geo/G00500210", "EastAfricanCommunity"):
+            inside = {entity.entity_id for entity in own.within(container)}
+            assert {"mine/a", "country/KEN"} <= inside
+            assert "mine/b" in own.group(container).members()
+
+
+@pytest.mark.parametrize("domain", ["custom", "org"])
+def test_a_record_of_your_own_keeps_a_retired_id(tmp_path: Path, domain: str) -> None:
+    for old_id in ("UN_Children_Fund", "dc/s/WorldBank"):
+        path = tmp_path / old_id.replace("/", "-")
+        with _with_pack(
+            path, domain=domain, names={old_id: "Zed Fund"}, codes=[(old_id, old_id)]
+        ) as own:
+            entity = own.entity(old_id)
+            assert entity is not None
+            assert entity.canonical_name == "Zed Fund"
+            assert own.resolve_id(old_id) == old_id
+            assert own.resolve_id(old_id, from_system="dcid") == old_id
 
 
 def test_an_evaluation_names_the_replacement_of_an_expected_id(auto: Resolver) -> None:

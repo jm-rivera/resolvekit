@@ -40,7 +40,6 @@ def test_resolver_info_has_expected_fields() -> None:
     r = _make_resolver()
     info = r.info
     assert hasattr(info, "domains")
-    assert hasattr(info, "routing_mode")
     assert hasattr(info, "max_query_length")
     assert hasattr(info, "closed")
     assert hasattr(info, "resolvekit_version")
@@ -91,7 +90,6 @@ def test_resolver_info_repr() -> None:
     r = _make_resolver()
     rep = repr(r.info)
     assert "ResolverInfo" in rep
-    assert "routing_mode" in rep
 
 
 def test_build_resolver_info_without_resolver() -> None:
@@ -107,7 +105,6 @@ def test_build_resolver_info_without_resolver() -> None:
 
     info = build_resolver_info(
         domains=("geo",),
-        routing_mode="auto",
         max_query_length=1000,
         closed=False,
         resolvekit_version="0.1.0",
@@ -119,7 +116,6 @@ def test_build_resolver_info_without_resolver() -> None:
 
     assert isinstance(info, ResolverInfo)
     assert info.domains == ("geo",)
-    assert info.routing_mode == "auto"
     assert info.data_version == "2024.01"
     assert info.cache is None
     assert "geo" in info.data_versions

@@ -3,7 +3,6 @@
 import pytest
 
 from resolvekit.core.api.query.codes import CodeLookup
-from resolvekit.core.engine import HybridRouter
 from resolvekit.core.engine.multi_runner import MultiPackRunner
 from resolvekit.core.explain import NullTraceSink
 from resolvekit.core.model import ResolutionContext
@@ -38,7 +37,6 @@ class _CodeStore(EntityStore):
 
 def _runner(first: dict[str, str], second: dict[str, str]) -> MultiPackRunner:
     return MultiPackRunner(
-        router=HybridRouter(packs=["org_a", "org_b"]),
         packs={"org_a": OrgPack(), "org_b": OrgPack()},
         stores={"org_a": _CodeStore(first), "org_b": _CodeStore(second)},
         trace_sink=NullTraceSink(),

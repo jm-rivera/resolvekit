@@ -1,6 +1,5 @@
 """Shared helpers for exact code sources."""
 
-from resolvekit.core.linking.retired import replacement_for_code
 from resolvekit.core.model import CandidateEvidence, GenerationContext, MatchTier
 from resolvekit.core.store import EntityStore
 
@@ -17,17 +16,21 @@ def identifier_hits(text: str, store: EntityStore) -> list[tuple[str, str]]:
     """Return the records with *text* as an identifier, and its code system.
 
     Name normalization removes the punctuation of identifiers such as
-    ``dc/s/WorldBank``, so they are looked up as typed. A Data Commons ID that only a
-    retired record had finds the record that replaced it.
+    ``dc/s/WorldBank``, so they are looked up as typed.
     """
     identifier = text.strip().lower()
     for system in ("dcid", "undata"):
         if owners := store.lookup_code(system, identifier):
             return [(entity_id, system) for entity_id in owners]
-    replacement = replacement_for_code("dcid", identifier)
-    if replacement is None or store.get_entity(replacement) is None:
-        return []
-    return [(replacement, "dcid")]
+    return []
+
+
+def retired_identifier_hits(ctx: GenerationContext) -> list[tuple[str, str]]:
+    """Return the record that replaced the one with the query as its Data Commons ID."""
+    identifier = ctx.query.raw_text.strip().lower()
+    return [
+        (entity_id, "dcid") for entity_id in ctx._replaced_owners("dcid", identifier)
+    ]
 
 
 def evidence_from_code_hits(

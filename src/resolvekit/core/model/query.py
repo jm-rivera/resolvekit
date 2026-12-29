@@ -157,7 +157,7 @@ class _SpanContext(ResolutionContext):
     """The detecting pack owns a mention, even when its types overlap another pack.
 
     Keep that scope through caching and explanation replay without exposing
-    an extra public routing option.
+    an extra public option.
     """
 
     detected_pack: str = Field(exclude=True)

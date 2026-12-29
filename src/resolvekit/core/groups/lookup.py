@@ -27,6 +27,7 @@ from resolvekit.core.groups.catalogue import (
     Publisher,
     load_catalogue,
 )
+from resolvekit.core.linking.retired import replacement_of
 from resolvekit.core.util.normalization import NormalizationError, TextNormalizer
 
 _SUGGESTIONS = 3
@@ -124,9 +125,13 @@ class GroupIndex:
         """Return the group that a record in the packs stands for.
 
         A region that a group only gives a definition of does not count. There can be
-        several groups only when several packs of the user hold the ID.
+        several groups only when several packs of the user hold the ID. A retired ID
+        stands for its replacement, unless a group of the user has it.
         """
-        return self._by_entity.get(entity_id, ())
+        found = self._by_entity.get(entity_id)
+        if found is None and (replacement := replacement_of(entity_id)) is not None:
+            found = self._by_entity.get(replacement)
+        return found or ()
 
     def named(self, name: str) -> tuple[GroupDefinition, ...]:
         """Return the groups with this ID, or else with this name."""

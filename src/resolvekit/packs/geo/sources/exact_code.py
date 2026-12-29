@@ -16,7 +16,11 @@ from resolvekit.core.model import (
 from resolvekit.core.store import EntityStore
 from resolvekit.packs.geo.sources._short_input import short_input_blocked
 from resolvekit.packs.geo.sources.query_shapes import wikidata_lookup_values
-from resolvekit.shared.sources import evidence_from_code_hits, identifier_hits
+from resolvekit.shared.sources import (
+    evidence_from_code_hits,
+    identifier_hits,
+    retired_identifier_hits,
+)
 
 
 class CodeSystemSpec(BaseModel):
@@ -183,7 +187,7 @@ class GeoExactCodeSource(CandidateSource):
                 ctx._mark_code_out_of_scope()
         else:
             evidence = evidence_from_code_hits(
-                hits,
+                hits or retired_identifier_hits(ctx),
                 source_name=self.name,
                 matched_value=raw_text,
                 budget=ctx.budget,

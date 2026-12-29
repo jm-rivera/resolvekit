@@ -15,7 +15,7 @@ from numbers import Real
 from typing import TYPE_CHECKING, Any
 
 from resolvekit.core.linking.exact_code import check_deadline
-from resolvekit.core.linking.retired import replacement_of
+from resolvekit.core.linking.retired import retired_records
 from resolvekit.core.model.query import ResolutionContext
 from resolvekit.core.model.result import ReasonCode, ResolutionStatus
 from resolvekit.core.util.lookup_input import coerce_lookup_input
@@ -232,7 +232,7 @@ def coerce_context(
     """
     context, country_name = _prepare_context(value)
     if context is not None and context.parent_ids:
-        context = _with_current_parents(context, resolver)
+        context = _with_retired_parents(context, resolver)
     if country_name is None:
         return context
     assert context is not None
@@ -267,20 +267,21 @@ def _prepare_context(
     return ResolutionContext.model_validate(coerced), None
 
 
-def _with_current_parents(
+def _with_retired_parents(
     context: ResolutionContext, resolver: Resolver
 ) -> ResolutionContext:
-    """Return the context with the replacement of each retired parent ID."""
-    retired = [p for p in context.parent_ids or () if replacement_of(p) is not None]
-    if not retired:
+    """Return the context with the current ID of each parent and its retired ones.
+
+    The user's own data can link to a parent by an ID that is now retired.
+    """
+    retired = retired_records(resolver._runner)
+    parents: dict[str, None] = {}
+    for parent in context.parent_ids or ():
+        current = retired.replacement_of(parent) or parent
+        parents.update(dict.fromkeys((current, *retired.former_ids(current))))
+    if parents.keys() == set(context.parent_ids or ()):
         return context
-    records = resolver._runner.bulk_get_entities(retired)
-    return context.replace(
-        parent_ids=[
-            records[parent].entity_id if parent in records else parent
-            for parent in context.parent_ids or ()
-        ]
-    )
+    return context.replace(parent_ids=[*parents])
 
 
 def _with_resolved_country(

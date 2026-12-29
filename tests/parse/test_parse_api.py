@@ -1,7 +1,7 @@
 """Tests for Resolver.parse() and the module-level rk.parse() wrapper.
 
 Uses the ``parse_geo_resolver`` fixture (Kenya, Somalia, USA, GBR) to verify
-that parse() works on a normally-constructed resolver with AUTO routing.
+that parse() works on a normally-constructed resolver.
 """
 
 from __future__ import annotations
@@ -173,3 +173,19 @@ def test_parse_offsets_correct_after_casefold_expansion_token(
     assert kenya_hit.start > text.index("Weiß"), (
         "Kenya entity must start after the Weiß token"
     )
+
+
+def test_parse_finds_whole_names_of_institutions() -> None:
+    from resolvekit.core.api.resolver import Resolver
+
+    text = (
+        "The European Union funds the African Development Bank (AfDB)"
+        " and the Caribbean Community."
+    )
+    with Resolver.auto(warm=False) as resolver:
+        found = [(e.surface, e.entity_id) for e in resolver.parse(text)]
+    assert found == [
+        ("European Union", "EuropeanUnion"),
+        ("African Development Bank (AfDB)", "org/oecd:provider:913"),
+        ("Caribbean Community", "undata-geo/G00500130"),
+    ]

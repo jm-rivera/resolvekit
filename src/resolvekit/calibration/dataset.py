@@ -116,9 +116,8 @@ def label_examples(
     """Resolve unlabelled examples and label each by whether the top candidate is right.
 
     The raw score is taken from the runner, before calibration, so that a loaded
-    calibrator does not train on its own output. Each example runs on the pack of
-    its declared domain, bypassing the router, so that AUTO routing cannot mix
-    domains.
+    calibrator does not train on its own output. Each example runs only on the
+    pack of its declared domain.
 
     Args:
         examples: Unlabelled examples.

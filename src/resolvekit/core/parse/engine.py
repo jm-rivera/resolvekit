@@ -309,9 +309,18 @@ def detect(
 
 
 def _stored_names(hits: Iterable[_RawHit]) -> Iterator[_RawHit]:
-    """Yield the stored names that do not overlap, longest first at each offset."""
+    """Yield the stored names that do not overlap, longest first at each offset.
+
+    A leading "the" does not count, so that "the Caribbean" gives way to the longer
+    "Caribbean Community" and not to "Caribbean".
+    """
+
+    def order(hit: _RawHit) -> tuple[int, int, int]:
+        article = hit.surface[:4].casefold() == "the "
+        return hit.start + 4 * article, -hit.end, hit.start
+
     end = 0
-    for hit in hits:
+    for hit in sorted(hits, key=order):
         if not hit.folded and hit.start >= end:
             yield hit
             end = hit.end

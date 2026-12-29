@@ -3,6 +3,7 @@
 from resolvekit.shared.sources.code_helpers import (
     evidence_from_code_hits,
     identifier_hits,
+    retired_identifier_hits,
 )
 from resolvekit.shared.sources.fts_base import BM25ScoreTiers, FTSSource
 from resolvekit.shared.sources.fuzzy_base import FuzzySource
@@ -21,4 +22,5 @@ __all__ = [
     "SymSpellSource",
     "evidence_from_code_hits",
     "identifier_hits",
+    "retired_identifier_hits",
 ]

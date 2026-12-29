@@ -52,6 +52,7 @@ from resolvekit.core.explain.helpers import (
 from resolvekit.core.linking import BaseNormalizer, Normalizer
 from resolvekit.core.linking.exact_code import check_deadline, lookup_exact_code
 from resolvekit.core.linking.record_links import follow_successors
+from resolvekit.core.linking.retired import RetiredRecords
 from resolvekit.core.model import (
     Candidate,
     CandidateEvidence,
@@ -138,6 +139,7 @@ class PipelineRunner:
         country_relation_prefixes: frozenset[str] = frozenset(),
         country_scoped_type_prefixes: frozenset[str] = frozenset(),
         groups: LoadedGroups | None = None,
+        retired: RetiredRecords | None = None,
     ) -> None:
         self._trace = trace_sink if trace_sink is not None else NullTraceSink()
         self._store = store
@@ -181,7 +183,9 @@ class PipelineRunner:
             country_scoped_type_prefixes=country_scoped_type_prefixes,
             country_relation_prefixes=country_relation_prefixes,
         )
-        self._view = StoreView([(pack_id, store)] if store is not None else [])
+        self._view = StoreView(
+            [(pack_id, store)] if store is not None else [], retired=retired
+        )
 
     def warm(self) -> None:
         """Eagerly build all lazily-constructed source indexes.
@@ -429,6 +433,7 @@ class PipelineRunner:
                 budget=sys.maxsize,
                 deadline=deadline,
                 retain_eligible=retain,
+                after_retirement=self._view.owners_after_retirement,
             )
             if len(found) > before:
                 if source.should_stop(found):
@@ -1060,6 +1065,7 @@ class PipelineRunner:
                 retain_eligible=retain_eligible,
                 defer_stops=scope is not None and scope.has_unchecked,
                 eligible_ids=_allowed,
+                after_retirement=self._view.owners_after_retirement,
             )
 
             if deadline is not None and time.monotonic() >= deadline:
