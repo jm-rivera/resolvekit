@@ -1140,7 +1140,7 @@ Frozen dataclass. Returned by `bulk()` when `to=None`.
 | `.to_list()` | `list` | Convert `values` to a plain Python list. |
 | `.to_pandas()` | `pd.Series` | Convert to pandas. Raises `ImportError` if pandas isn't installed. |
 | `.to_polars()` | `pl.Series` | Convert to polars. |
-| `.to_review(path, *, top_n=3, min_tier="exact")` | `None` | Write each unique value that needs a decision to a CSV, with up to `top_n` candidates. These are the ambiguous values, the values with no match, and the resolved values whose match is weaker than `min_tier`. A resolved row lists its current match first and gives its tier in `match_tier`. If no value needs a decision, the file holds only the header. `Added in v0.1.` |
+| `.to_review(path, *, top_n=3, min_tier="exact")` | `None` | Write each unique value that needs a decision to a CSV, with up to `top_n` candidates. These are the ambiguous values, the values with no match, and the resolved values whose match is weaker than `min_tier`. A resolved row lists its current match first and gives its tier in `match_tier`. If no value needs a decision, a new file holds only the header. If `path` is a review file already, its rows with a choice or a note are kept. `Added in v0.1.` |
 | `.to_crosswalk(review=None, *, strict=True, min_tier="exact")` | [`Crosswalk`](#crosswalk) | Build a crosswalk from the resolved rows that need no review and the decisions in a filled review file (`review=` path). The `chosen` column overrides the resolved rows. Warns with the number of distinct values that have no entry. `Added in v0.1.` |
 | `.explain(verbosity="standard")` | `list[Scorecard | None]` | Scorecards for every row; `None` for detached rows. |
 
