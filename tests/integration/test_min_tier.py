@@ -3,6 +3,7 @@
 A type that no loaded module has, in ``prefer_types`` or ``context``, warns.
 """
 
+import json
 import re
 import sqlite3
 import warnings
@@ -275,6 +276,13 @@ def _decision(status, *candidates, **fields):
     return ResolutionResult(status=status, candidates=candidates, **fields)
 
 
+def _assert_refused(result, tier, *entity_ids):
+    [rule] = result._applied_rules
+    assert 'min_tier="exact"' in rule
+    assert f"was {tier}" in rule
+    assert all(entity_id in rule for entity_id in entity_ids)
+
+
 def _apply(result, **rules):
     policy = match_policy_options(rules.get("min_tier"), rules.get("prefer_types"))[
         "policy"
@@ -300,18 +308,20 @@ def test_ambiguous_result_keeps_only_accepted_candidates(tier, left):
     assert result.is_ambiguous, "a single survivor must not be promoted"
     assert [c.entity_id for c in result.candidates] == left
     assert result.match_tier is MatchTier.EXACT_NAME
+    assert result._applied_rules == (), "the outcome is still ambiguous"
 
 
 def test_ambiguous_result_without_accepted_candidates_is_no_match():
     decision = _decision(
         ResolutionStatus.AMBIGUOUS,
-        _candidate("c", MatchTier.FTS),
-        _candidate("d", MatchTier.FUZZY),
+        _candidate("org/d", MatchTier.FUZZY),
+        _candidate("org/c", MatchTier.FTS),
         reasons=(ReasonCode.AMBIGUOUS_LOW_GAP,),
     )
     result = _apply(decision, min_tier="exact")
     assert result.status is ResolutionStatus.NO_MATCH
     assert result.reasons == (ReasonCode.BELOW_MIN_TIER,)
+    _assert_refused(result, "fts", "org/c", "org/d")
 
 
 @pytest.mark.parametrize(
@@ -333,14 +343,15 @@ def test_cut_off_evidence_that_could_hold_a_match_stays_open(cut_off, tier, stat
     result = _apply(decision, min_tier=tier)
     assert result.status is status
     assert result.candidates == ()
+    assert bool(result._applied_rules) is (status is ResolutionStatus.NO_MATCH)
 
 
 def test_dropped_winner_does_not_hand_over_to_a_runner_up():
     decision = _decision(
         ResolutionStatus.RESOLVED,
-        _candidate("d", MatchTier.FUZZY),
+        _candidate("org/d", MatchTier.FUZZY),
         _candidate("a", MatchTier.EXACT_NAME),
-        entity_id="d",
+        entity_id="org/d",
         confidence=0.9,
         reasons=(ReasonCode.FUZZY_MATCH,),
     )
@@ -348,6 +359,7 @@ def test_dropped_winner_does_not_hand_over_to_a_runner_up():
     assert result.is_ambiguous
     assert result.entity_id is None
     assert [c.entity_id for c in result.candidates] == ["a"]
+    _assert_refused(result, "fuzzy", "org/d")
 
 
 @pytest.mark.parametrize(
@@ -382,6 +394,7 @@ def test_near_miss_suggestions_below_the_tier_are_dropped():
     result = _apply(decision, min_tier="exact")
     assert (result.candidates, result.confidence) == ((), None)
     assert result.reasons == decision.reasons
+    assert result._applied_rules == ()
 
 
 # ----------------------------------------------------------------------
@@ -526,8 +539,16 @@ def test_module_functions_and_accessors(resolver):
         assert out["c"].to_list() == ["FRA", None]
 
 
-@pytest.mark.parametrize("text", [TYPO, FULL_TEXT, "France", "Congo"])
-def test_explain_describes_the_underlying_decision(resolver, text):
+@pytest.mark.parametrize(
+    ("text", "refused"),
+    [
+        (TYPO, ("country/FRA", "fuzzy")),
+        (FULL_TEXT, ("country/MLI", "fts")),
+        ("France", None),
+        ("Congo", None),
+    ],
+)
+def test_explain_describes_the_underlying_decision(resolver, text, refused):
     default = resolver.resolve(text, as_result=True)
     results = [
         resolver.resolve(text, as_result=True, min_tier="exact"),
@@ -541,6 +562,17 @@ def test_explain_describes_the_underlying_decision(resolver, text):
             pytest.fail(str(error))
         assert card.entity_id == default.entity_id
         assert card.status == default.status
+        if refused is None:
+            assert card.applied_rules == []
+            continue
+        [rule] = card.applied_rules
+        for part in ('min_tier="exact"', *refused):
+            assert part in rule
+            assert part in card.as_text()
+            assert part in card.as_markdown()
+        assert refused[0] in card._repr_html_()
+        assert json.loads(card.as_json())["applied_rules"] == [rule]
+    assert default.explain().applied_rules == []
 
 
 @pytest.mark.parametrize(
@@ -578,7 +610,10 @@ def test_invalid_tier_raises_on_every_entry_point(resolver, value, hint):
     ],
 )
 def test_preferred_type_resolves_provider_and_agency_tie(resolver, name, provider):
-    assert resolver.resolve(name, as_result=True).is_ambiguous
+    tied = resolver.resolve(name, as_result=True)
+    assert tied.is_ambiguous
+    assert tied.explain().applied_rules == []
+    beaten = {c.entity_id for c in tied.candidates} - {provider}
     for types in (PROVIDER, [PROVIDER], {PROVIDER}):
         result = resolver.resolve(
             name, as_result=True, prefer_types=types, min_tier="exact"
@@ -587,7 +622,13 @@ def test_preferred_type_resolves_provider_and_agency_tie(resolver, name, provide
         assert result.reasons == (ReasonCode.TYPE_PREFERENCE_TIEBREAK,)
         assert result.match_tier is MatchTier.EXACT_NAME
         assert provider in {c.entity_id for c in result.candidates}
-        assert result.explain().status is ResolutionStatus.AMBIGUOUS
+        card = result.explain()
+        assert card.status is ResolutionStatus.AMBIGUOUS
+        [rule] = card.applied_rules
+        for part in (f'prefer_types="{PROVIDER}"', provider, *beaten):
+            assert part in rule
+    [row] = resolver.bulk(values=[name], to=None, prefer_types=PROVIDER).source
+    assert row.explain().applied_rules == [rule]
     assert resolver.resolve_id(name, prefer_types=[PROVIDER]) == provider
     assert resolver.bulk(
         values=[name], to="oecd:provider", prefer_types=[PROVIDER]

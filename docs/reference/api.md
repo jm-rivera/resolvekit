@@ -806,6 +806,17 @@ Pack: geo
 Match Tier: exact_name
 ```
 
+When `min_tier`, `prefer_types` or `PreferTypes` changed the outcome, the scorecard describes the decision before the rule. `Scorecard.applied_rules` lists what the rule did, and the text, Markdown and HTML forms show it as "Rule Applied". The list is empty when no rule changed the status or the entity.
+
+```python
+>>> r = rk.resolve("Frnace", as_result=True, min_tier="exact")
+>>> r.explain().applied_rules
+['min_tier="exact" refused country/FRA. The strongest tier found was fuzzy, by correcting the spelling. The result is no match.']
+>>> r = rk.resolve("UNAIDS", as_result=True, prefer_types="org.development_finance_provider")
+>>> r.explain().applied_rules
+['prefer_types="org.development_finance_provider" chose org/oecd:provider:971 over org/oecd:agency:971:1.']
+```
+
 ---
 
 ### `EntityRecord` { #entityrecord }

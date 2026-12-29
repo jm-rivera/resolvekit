@@ -324,6 +324,10 @@ class ResolutionResult(BaseModel):
     # What the custom matchers answered, so that explain() does not ask again.
     _matcher_answers: RowAnswers | None = PrivateAttr(default=None)
 
+    # How ``min_tier`` or a type preference changed the outcome, one sentence or
+    # two for each change. explain() shows them.
+    _applied_rules: tuple[str, ...] = PrivateAttr(default=())
+
     # True when the query is in capitals and this pack read it as the name of a
     # place. The match yields when another pack has the text as a name or acronym.
     _place_in_capitals: bool = PrivateAttr(default=False)
@@ -449,8 +453,9 @@ class ResolutionResult(BaseModel):
         except that a timed call replays without a time budget. Custom matchers
         are not asked again, because the result keeps their answers.
         A bulk display value selected by ``on_ambiguous="best"`` explains the
-        underlying ambiguous decision. A result changed by ``min_tier`` or
-        ``prefer_types`` explains the decision those rules were applied to.
+        underlying ambiguous decision. When ``min_tier``, ``prefer_types`` or
+        ``PreferTypes`` changed the outcome, the scorecard describes the decision
+        the rule was applied to, and ``applied_rules`` says what the rule did.
 
         Args:
             verbosity: Scorecard detail level.  Accepts the ``Verbosity`` enum
@@ -480,7 +485,10 @@ class ResolutionResult(BaseModel):
         from resolvekit.core.explain.scorecard import ScorecardBuilder
 
         if self._raw_decision is not None:
-            return self._raw_decision.explain(verbosity=verbosity)
+            card = self._raw_decision.explain(verbosity=verbosity)
+            if not self._applied_rules:
+                return card
+            return card.model_copy(update={"applied_rules": list(self._applied_rules)})
         if isinstance(verbosity, str):
             verbosity = _Verbosity(verbosity)
 
