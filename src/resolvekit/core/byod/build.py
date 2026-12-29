@@ -325,10 +325,13 @@ def _run_build(
             raise RuntimeError("Entity ID allocator exhausted")
 
         query_normalizer = None
+        may_link = None
         if domain == "org":
+            from resolvekit.packs.org._company import may_name
             from resolvekit.packs.org.pack import ORG_NORMALIZATION_PROFILE
 
             query_normalizer = TextNormalizer(ORG_NORMALIZATION_PROFILE)
+            may_link = may_name
 
         def name_forms(name: str) -> tuple[str, ...]:
             stored = normalizer.normalize_name(name)
@@ -364,7 +367,12 @@ def _run_build(
             name_value_norm: tuple[str, ...] | NameLinkKey = forms
             if canonical_name is not None and len(forms) == 2:
                 name_value_norm = NameLinkKey(
-                    current=forms[0], legacy=forms[1], original=canonical_name
+                    current=forms[0],
+                    legacy=forms[1],
+                    original=canonical_name,
+                    may_link=partial(may_link, canonical_name)
+                    if may_link is not None
+                    else None,
                 )
             link_keys = resolved_link_on
             if not verified:

@@ -5,9 +5,11 @@ Uses FTS5 BM25 for ranked candidate retrieval.
 
 import re
 import time
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from resolvekit.core.engine import CandidateSource
+from resolvekit.core.engine.name_lookup import name_keys
 from resolvekit.core.explain.helpers import emit_candidate_evidence
 from resolvekit.core.model import (
     CandidateEvidence,
@@ -63,6 +65,13 @@ def retrieve_fulltext(
     if not complete:
         ctx.mark_incomplete()
     return results
+
+
+def retrieve_first(
+    ctx: GenerationContext, texts: Iterable[str]
+) -> list[tuple[str, float, int]]:
+    """Return the hits of the first of *texts* that has any."""
+    return next(filter(None, (retrieve_fulltext(ctx, text) for text in texts)), [])
 
 
 def _may_identify(word: str, typed: str) -> bool:
@@ -198,5 +207,11 @@ class FTSSource(CandidateSource):
     def _retrieve(
         self, ctx: GenerationContext, text_norm: str
     ) -> list[tuple[str, float, int]]:
-        """Return ``(entity_id, bm25_score, rank)`` hits for the query."""
-        return retrieve_fulltext(ctx, text_norm) or retrieve_labelled(ctx, text_norm)
+        """Return ``(entity_id, bm25_score, rank)`` hits for the query.
+
+        The index splits "u.s. census bureau" at its full stops, so it does not hold
+        the word "us" that a normalizer without punctuation makes of them.
+        """
+        return retrieve_first(ctx, name_keys(ctx.query)) or retrieve_labelled(
+            ctx, text_norm
+        )

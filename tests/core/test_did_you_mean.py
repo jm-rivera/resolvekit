@@ -90,6 +90,30 @@ class TestDidYouMeanCandidatePopulation:
 
         assert len(result_obj) == 3
 
+    def test_a_source_that_fails_does_not_stop_the_others(self) -> None:
+        class FailingSource(_MockSpellSource):
+            def spelling_suggestions(self, text: str) -> list[_SpellingSuggestion]:
+                raise RuntimeError("lookup failed")
+
+        store = MockEntityStore(
+            entities={"country/USA": _make_entity("country/USA", "United States")},
+            names={"united states": ["country/USA"]},
+        )
+        runner = PipelineRunner(
+            store=store,
+            sources=[
+                FailingSource("failing", []),
+                _MockSpellSource("working", [_SpellingSuggestion("united states")]),
+            ],
+            decision_policy=ThresholdDecisionPolicy(
+                score_threshold=0.8, min_gap=0.1, gap_inclusive=True
+            ),
+        )
+
+        candidates = runner._enricher._spelling_suggestions(query_text="untied stats")
+
+        assert [c.entity_id for c in candidates] == ["country/USA"]
+
     def test_did_you_mean_dedups_by_entity_id(self) -> None:
         store = MockEntityStore(
             entities={"country/USA": _make_entity("country/USA", "United States")},

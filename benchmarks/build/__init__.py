@@ -117,13 +117,7 @@ def _default_store() -> EntityStore:
     from resolvekit import Resolver
 
     resolver = Resolver.from_modules(module_ids=_modules_on_disk())
-    stores: dict[str, EntityStore] = getattr(resolver._runner, "_stores", {})
-    if not stores:
-        raise RuntimeError("Resolver has no loaded pack stores")
-    for pack_id, store in stores.items():
-        if pack_id.startswith("geo"):
-            return store
-    return next(iter(stores.values()))
+    return resolver.store_for_domain("geo")
 
 
 _SourceCall = Callable[["EntityStore", int], list[Query]]
