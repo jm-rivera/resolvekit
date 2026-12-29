@@ -211,12 +211,7 @@ class GeoFeatureExtractor(FeatureExtractor):
         if entity is not None:
             hierarchy_rank = GEO_HIERARCHY_RANK.get(entity.entity_type)
 
-        prominence_raw = (
-            entity.attributes.get("prominence") if entity is not None else None
-        )
-        candidate_prominence: float | None = (
-            float(prominence_raw) if isinstance(prominence_raw, int | float) else None
-        )
+        candidate_prominence = entity.prominence if entity is not None else None
 
         # FTS name overlap: max Jaccard between query tokens and any name token set.
         fts_name_overlap = None

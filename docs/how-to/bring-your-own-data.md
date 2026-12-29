@@ -73,6 +73,11 @@ as ISO-formatted strings. `Decimal` values are stored as floats, so supply text
 to keep more than about 15 significant digits. Encode a list or object as text before supplying it
 as an attribute.
 
+The name of an attribute column does not change how names match. A column called
+`prominence` or `country_code` is stored like any other, and `to=` returns your value.
+The fields `EntityRecord.prominence` and `EntityRecord.country_code` come only from
+resolvekit's own data.
+
 Standalone builds reserve explicit IDs before assigning sequential IDs. For
 example, if any row supplies ID `0`, the first row without an ID receives `1`.
 

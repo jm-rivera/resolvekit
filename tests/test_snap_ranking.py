@@ -158,7 +158,7 @@ def _springfields():
                 entity_type="geo.city",
                 canonical_name="Springfield",
                 canonical_name_norm="springfield",
-                attributes={"country_code": country},
+                country_code=country,
             )
             for entity_id, country in (("x/1", "US"), ("x/2", "CA"))
         },

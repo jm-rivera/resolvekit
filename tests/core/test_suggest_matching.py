@@ -158,7 +158,7 @@ def test_narrow_read_agrees_with_full_records(tmp_path, monkeypatch, legacy):
         {"a": ["Apple Cross", "Pomme"], "b": ["North Apple", "Nord"]},
         legacy=legacy,
     )
-    with closing(SQLiteEntityStore(path)) as store:
+    with closing(SQLiteEntityStore(path, shipped=True)) as store:
 
         def read(reader):
             return {

@@ -128,7 +128,7 @@ class SpringfieldStore(ScopedStore):
                 entity_type="geo.city",
                 canonical_name="Springfield",
                 canonical_name_norm="springfield",
-                attributes={"prominence": prominence},
+                prominence=prominence,
             )
             for i, prominence in enumerate(prominences)
         }

@@ -1,7 +1,7 @@
 """Entity merging for overlay composition.
 
 Implements the merge semantics for combining base and overlay entities:
-- Scalars: Later pack wins
+- Scalars: Later pack wins, except for the prominence and country code
 - Lists (names, codes, relations): Union with deduplication
 - Dicts (attributes): Deep merge, later wins on conflict
 """
@@ -47,6 +47,7 @@ class EntityMerger:
         - relations: Union with deduplication (relation_type + target_id)
         - valid_from, valid_until: Overlay wins if not None
         - attributes: Deep merge, overlay wins on conflict
+        - prominence, country_code: Base wins if not None
         """
         return EntityRecord(
             entity_id=base.entity_id,
@@ -85,6 +86,12 @@ class EntityMerger:
             if overlay.valid_until
             else base.valid_until,
             attributes={**base.attributes, **overlay.attributes},
+            prominence=overlay.prominence
+            if base.prominence is None
+            else base.prominence,
+            country_code=overlay.country_code
+            if base.country_code is None
+            else base.country_code,
         )
 
     def _merge_with_key(

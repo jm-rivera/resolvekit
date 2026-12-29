@@ -724,7 +724,7 @@ def test_a_country_hint_means_the_place_and_no_group(tmp_path):
         assert resolver.resolve("Canada", context={"country": "FR"}).entity_id is None
 
 
-def test_your_own_frozen_group_ignores_the_date(tmp_path):
+def test_a_column_of_yours_does_not_freeze_a_group(tmp_path):
     link = ("country/CAN", "teams/alliance", None, "2020-01-01")
     path = _pack(tmp_path, [link])
     with closing(sqlite3.connect(path / "entities.sqlite")) as db, db:
@@ -733,10 +733,9 @@ def test_your_own_frozen_group_ignores_the_date(tmp_path):
             " WHERE entity_id = 'teams/alliance'"
         )
     with _open(path) as resolver:
-        with pytest.warns(UserWarning):
-            group = resolver.group("Northern Alliance", as_of="2025-01-01")
-        assert group.members() == ["country/CAN"]
-        assert group.as_of is None
+        for as_of, members in (("2019-01-01", ["country/CAN"]), ("2025-01-01", [])):
+            group = resolver.group("Northern Alliance", as_of=as_of)
+            assert group.members() == members
 
 
 def test_a_stored_name_of_two_groups_is_ambiguous(tmp_path):

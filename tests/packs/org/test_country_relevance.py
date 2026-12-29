@@ -29,7 +29,7 @@ class TestCountryRelevanceConstraint:
                     entity_type="org.ngo",
                     canonical_name="Test Org",
                     canonical_name_norm="test org",
-                    attributes={"country_code": "US" if "US" in entity_id else "DE"},
+                    country_code="US" if "US" in entity_id else "DE",
                 )
 
             def lookup_code(self, system, value_norm):
@@ -128,7 +128,7 @@ class TestCountryRelevanceConstraint:
                     entity_type="org.ngo",
                     canonical_name="Test Org",
                     canonical_name_norm="test org",
-                    attributes={"country_code": "US" if "US" in entity_id else "DE"},
+                    country_code="US" if "US" in entity_id else "DE",
                 )
 
             def lookup_code(self, system, value_norm):

@@ -8,6 +8,10 @@
 
 **Fixed.** `BulkResult.to_review()` keeps the rows that a person filled in when the review file exists. It used to replace the file and lose every choice. New values are added below the filled rows, and columns that a person added stay. The old file is replaced only when the new one is complete. A CSV without the columns `value` and `chosen` is no longer overwritten, and raises `ValueError`.
 
+**Fixed.** The name of a column in your own data no longer changes matching. Columns called `prominence` and `country_code` used to change scores, the order of suggestions and the country of a candidate, and `snapshot` made a group ignore `as_of`. They are now attributes like any other.
+
+**Changed behaviour.** `EntityRecord` has the fields `prominence` and `country_code`, which only resolvekit's own data sets. Read `entity.prominence` in place of `entity.attributes["prominence"]`. The build fields `source`, `source_reference`, `raw_entity_type`, `source_class_family` and `snapshot` of resolvekit's own data are no longer in `attributes`, and have no replacement. `to=` and `attributes` in `context=` no longer accept any of the seven names unless your own data has a column with that name. `centroid_lat` and `centroid_lon` stay.
+
 **Changed behaviour.** Review files start with a byte order mark, so Excel shows accents correctly. To read one with the `csv` module, use `encoding="utf-8-sig"`. `to_crosswalk()` and `Crosswalk.from_csv()` read files that Excel saved, with a byte order mark or with semicolons. They used to raise `ValueError`. Both raise `ValueError` for a row with more cells than the header, because an unquoted comma moves the choice to another column, and for two columns with the same name.
 
 **Changed behaviour.** `Resolver.from_records()` and recipes with records refuse a table in which two records have the same ID. They used to become one entity with the first name and a mix of the attributes, so the second name was not found. To give an entity several aliases, put a list in the alias column of one record. `augment()` still accepts several rows for one entity.

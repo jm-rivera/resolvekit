@@ -162,7 +162,6 @@ def _own_group(
             publisher=publisher,
             name="",
             names=(),
-            fixed=record is not None and bool(record.attributes.get("snapshot")),
             shipped=False,
         ),
         code=None,

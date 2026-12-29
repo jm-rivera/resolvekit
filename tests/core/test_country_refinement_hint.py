@@ -1,7 +1,7 @@
 """Country refinement hint fires only for country-scoped entities.
 
 The hint is offered when an entity carries explicit country metadata (a
-``country_code`` attribute or a country relation) or when its type is in the
+``country_code`` or a country relation) or when its type is in the
 pack-declared ``country_scoped_type_prefixes``. Non-geographic domains (e.g.
 orgs) that declare no country-scoped prefixes are not offered a country hint
 they cannot act on.
@@ -27,13 +27,13 @@ def _enricher(
     )
 
 
-def _entity(entity_type: str, **attributes: str) -> EntityRecord:
+def _entity(entity_type: str, **fields: object) -> EntityRecord:
     return EntityRecord(
         entity_id="e/1",
         entity_type=entity_type,
         canonical_name="Example",
         canonical_name_norm="example",
-        attributes=attributes,
+        **fields,
     )
 
 
@@ -50,9 +50,12 @@ def test_geo_entity_triggers_hint_by_type():
     assert enricher._should_hint_country([geo_entity]) is True
 
 
-def test_country_code_attribute_triggers_hint_regardless_of_type():
-    # The country_code attribute is a domain-neutral trigger that fires even
+def test_country_code_triggers_hint_regardless_of_type():
+    # The country_code is a domain-neutral trigger that fires even
     # when no country-scoped type prefixes are declared.
     enricher = _enricher(country_scoped_type_prefixes=frozenset())
     org_entity = _entity("org.ngo", country_code="US")
     assert enricher._should_hint_country([org_entity]) is True
+    # A user's column of that name says nothing about the country.
+    own_column = _entity("org.ngo", attributes={"country_code": "US"})
+    assert enricher._should_hint_country([own_column]) is False

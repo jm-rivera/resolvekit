@@ -56,7 +56,7 @@ class RoutingHints(BaseModel):
             "Entity-type prefixes for which a COUNTRY refinement hint is "
             "meaningful (e.g. geographic types). Empty (the default) means a "
             "country hint is only offered when an entity carries explicit "
-            "country metadata (a country_code attribute or a country relation)."
+            "country metadata (a country_code or a country relation)."
         ),
     )
 

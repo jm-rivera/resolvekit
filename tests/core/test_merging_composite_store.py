@@ -12,6 +12,7 @@ from resolvekit.core.model.entity import (
     CodeRecord,
     EntityRecord,
     NameRecord,
+    RelationRecord,
 )
 from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
 from resolvekit.core.store import EntityStore, SQLiteEntityStore
@@ -530,11 +531,25 @@ def test_overlay_relation_precedence_and_visible_endpoints(tmp_path: Path) -> No
 
         overlaid = ("member", "group", "2025-01-01")
         assert user_links() == [overlaid, ("member", "missing", None)]
-        base.mark_shipped()
-        assert user_links() == [overlaid]
         assert store.user_relations("part_of") == []
     finally:
         store.close()
+    shipped = MergingCompositeStore(
+        [
+            SQLiteEntityStore(base_path, shipped=True),
+            SQLiteEntityStore(overlay_path),
+        ],
+        BaseNormalizer(),
+        [None, OverlayPolicy()],
+    )
+    try:
+        assert [link for _, link in shipped.user_relations("member_of")] == [
+            RelationRecord(
+                relation_type="member_of", target_id="group", valid_until="2025-01-01"
+            )
+        ]
+    finally:
+        shipped.close()
 
     # A snapshot cannot change. Another store sees a type that is added later.
     snapshot = SQLiteEntityStore(base_path, snapshot=SQLiteSnapshot.capture(base_path))

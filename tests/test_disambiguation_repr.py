@@ -431,6 +431,7 @@ class TestTwoLevelEnrichmentParentName:
         entity.iso2 = iso2
         entity.canonical_name = canonical_name
         entity.attributes = attributes or {}
+        entity.country_code = None
         entity.relations = relations or []
         return entity
 
