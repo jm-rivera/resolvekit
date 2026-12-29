@@ -417,7 +417,7 @@ def test_unaccented_name_is_a_correction(places, typed, stored, expected):
     assert result.match_tier is MatchTier.FUZZY
     assert places.resolve_id(typed, min_tier="exact") is None
     assert places.resolve_id(typed, min_tier="fts") is None
-    bulk = places.bulk(values=[typed, stored], to=None, output="record")
+    bulk = places.bulk(values=[typed, stored], to=None)
     assert [(r.entity_id, r.is_spelling_correction) for r in bulk.source] == [
         (expected, True),
         (expected, False),
@@ -590,7 +590,7 @@ def test_country_one_typo_away_competes_with_an_unaccented_place(near_countries)
     assert result.is_ambiguous
     assert [c.entity_id for c in result.candidates] == ["country/DEU", "geo/cermany"]
     assert all(c.is_spelling_correction for c in result.candidates)
-    [row] = near_countries.bulk(values=["Cermany"], to=None, output="record").source
+    [row] = near_countries.bulk(values=["Cermany"], to=None).source
     assert row.is_ambiguous
 
     # Capitals refuse the village as an acronym, which does not favour the country.

@@ -64,18 +64,30 @@ The `apply` path also returns entity IDs (`country/USA`), not code values, which
 
 ## Handle unresolved rows
 
-By default, unresolved rows get `None`. Use `fill_value` to write a string in the rows without a match. Ambiguous and empty rows keep `None`:
+Rows without a value get `None`, and one warning says how many there are and why:
+
+```text
+ResolvekitWarning: to='iso3' gives no value for these:
+  1 row without a match: 'n/a'.
+Check how these were read:
+  1 row with a spelling correction: 'Cote dIvoire' read as Côte d'Ivoire.
+bulk() without to= gives the result of each row. To accept rows without a value, pass on_no_match="null".
+```
+
+Each cause has its own policy: `on_no_match`, `on_ambiguous`, `on_no_value` (a match without the code) and `on_error`. Pass `"null"` for a cause that you accept, and it is no longer counted. Empty cells are never counted.
+
+Use `fill_value` to write a string in every row without a value. Empty cells keep `None`:
 
 ```python
 df["iso3"] = rk.bulk(values=df["country"], to="iso3", fill_value="???")
 # n/a -> "???" instead of None
 ```
 
-Any string works. `not_found="raise"` raises `ResolutionError` on the first miss — useful when your input is supposed to be clean.
+Any string works, and the warning still counts the filled rows. `on_no_match="raise"` raises `ResolutionError` on the first miss — useful when your input is supposed to be clean.
 
 ## Handle ambiguous names
 
-Some names match multiple entities. `Congo` is a name of both the Democratic Republic of the Congo and the Republic of the Congo. The default `on_ambiguous="null"` returns `None` for these rows. Use `"best"` to take the top-ranked candidate:
+Some names match multiple entities. `Congo` is a name of both the Democratic Republic of the Congo and the Republic of the Congo. The default `on_ambiguous="warn"` returns `None` for these rows and counts them in the warning. Use `"best"` to take the top-ranked candidate:
 
 ```python
 df["iso3"] = rk.bulk(values=df["country"], to="iso3", on_ambiguous="best")
@@ -98,7 +110,7 @@ rk.bulk(values=names, to="iso3", min_tier="exact")
 # ['FRA', None, None]
 ```
 
-`min_tier="acronym"` also accepts acronym matches, and `min_tier="fts"` adds full-text matches such as `Mali Republic`. A corrected typo never qualifies. The dropped rows follow `not_found` and `fill_value`. They list no candidates below the tier, so run them again without `min_tier` to see what they would have matched.
+`min_tier="acronym"` also accepts acronym matches, and `min_tier="fts"` adds full-text matches such as `Mali Republic`. A corrected typo never qualifies. The dropped rows follow `on_no_match`. They list no candidates below the tier, so run them again without `min_tier` to see what they would have matched.
 
 A national agency's abbreviation of up to three letters, such as `"KFW"`, matches exactly only when the context gives its donor, for example `context={"country": "DE"}`.
 
@@ -120,6 +132,12 @@ detail = result.unnest()
 
 `result.failures` gives a sub-result containing only the non-resolved rows, so you can inspect or re-attempt just the misses.
 
+When you have looked at the result, `to` reads the column from it without resolving again:
+
+```python
+df["iso3"] = result.to("iso3")
+```
+
 ## Use the Series accessor
 
 Install the extras (`resolvekit[pandas]` or `resolvekit[polars]`) to get a `.resolvekit` accessor directly on Series and Expr objects:
@@ -140,7 +158,7 @@ df = df.with_columns(
 )
 ```
 
-The accessor accepts the same parameters as `rk.bulk()`, including `crosswalk=` and `timeout=`, except `values` and `on_missing`. The `resolve` methods have no `output` either. Invalid configuration such as an unknown `from_system` or domain raises even with `on_error="null"` or an empty input. Polars expressions also validate `to=` against their supported scalar targets.
+The accessor accepts the same parameters as `rk.bulk()`, including `crosswalk=` and `timeout=`, except `values`. Invalid configuration such as an unknown `from_system` or domain raises even with `on_error="null"` or an empty input. Polars expressions also validate `to=` against their supported scalar targets.
 
 ### Limit the time spent
 
@@ -159,6 +177,7 @@ With `to=None`, each unfinished row in `.source` has the reason `timeout`. In a 
 | value | behaviour |
 |-------|-----------|
 | `"raise"` (default) | propagate the exception |
+| `"warn"` | return `None` for that row and count it in the warning |
 | `"null"` | return `None` for that row |
 | `"keep"` | return the original input value |
 
@@ -167,13 +186,13 @@ With `to=None`, each unfinished row in `.source` has the reason `timeout`. In a 
 df["iso3"] = df["country"].resolvekit.resolve(to="iso3", on_error="null")
 ```
 
-A missing match follows `not_found` and `fill_value`. A failed row follows `on_error`. Polars expressions use a String output column, so `"keep"` represents a retained non-string input as text there.
+A missing match follows `on_no_match`. Polars expressions use a String output column, so `"keep"` represents a retained non-string input as text there.
 
 ## Per-row context
 
 *Added in v0.1.3.*
 
-Pass a column as a context value to resolve each row under its own constraint. A common use: you have a city column and an ISO country column, and you want each city resolved against its own country rather than globally.
+Pass a column as a context value to resolve each row under its own constraint. A common use: you have a city column and an ISO country column, and you want each city resolved against its own country rather than globally. The column is a Series or a NumPy array. A list is one value for every row, as in `resolve()`.
 
 ```python
 import pandas as pd

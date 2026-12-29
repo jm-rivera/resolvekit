@@ -11,11 +11,18 @@ Call site::
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
 from resolvekit.core.api.output_spec import UNSET
+from resolvekit.core.arguments import REMOVED_BULK_ARGUMENTS, refuse_arguments
 
 if TYPE_CHECKING:
+    from resolvekit.core.api.policies import (
+        OnAmbiguous,
+        OnError,
+        OnNoMatch,
+        OnNoValue,
+    )
     from resolvekit.core.api.query.match_policy import MinTier, TypePreference
     from resolvekit.core.model import ResolutionContext
     from resolvekit.core.model.crosswalk import Crosswalk
@@ -54,6 +61,7 @@ def register() -> None:
         def __init__(self, series: pd.Series) -> None:
             self._series = series
 
+        @refuse_arguments(**REMOVED_BULK_ARGUMENTS)
         def resolve(
             self,
             *,
@@ -61,139 +69,111 @@ def register() -> None:
             domain: str | list[str] | None = None,
             context: ResolutionContext | dict | None = None,
             from_system: str | None = None,
-            not_found: Literal["null", "raise"] = "null",
+            on_no_match: OnNoMatch = "warn",
+            on_ambiguous: OnAmbiguous = "warn",
+            on_no_value: OnNoValue = "warn",
+            on_error: OnError = "raise",
             fill_value: str | None = None,
-            on_error: str = "raise",
-            on_ambiguous: str = "null",
             crosswalk: Crosswalk | None = None,
             min_tier: MinTier | None = None,
             prefer_types: TypePreference = UNSET,
             timeout: float | None = None,
         ) -> pd.Series:
-            """Resolve the Series and pivot to a code or attribute.
+            """Return an output of each row, as ``.bulk(to=to)`` does.
 
-            Shorthand for ``.bulk(to=to, ...)``.  Returns a ``pd.Series`` of
-            pivoted values in the same index/name as the original.
+            The arguments are those of :meth:`Resolver.bulk`.
 
             Args:
-                to: Target pivot (e.g. ``"iso3"``, ``"flag"``, ``"name"``), or a
+                to: Output of each row (e.g. ``"iso3"``, ``"flag"``, ``"name"``), or a
                     fallback list such as ``["iso3", "name"]``.
                 domain: Optional domain filter.
-                context: Resolution hints, as a ``ResolutionContext`` or a plain ``dict``.
-                    Dict shorthand keys: ``country`` (ISO alpha-2/alpha-3 or a country
-                    name like ``"France"``), ``entity_types``, ``parent_ids``,
-                    ``attributes`` (values that stored attributes must have) and
-                    ``as_of``. An empty dict is treated as no context. Keys that
-                    do not exist or that no searched domain can apply raise
-                    ``UnknownContextKeyError``.
-                    Dict values may be a ``pd.Series`` for per-row context.
+                context: Resolution hints. A Series has one value for each row, and a
+                    list is one value for every row.
                 from_system: Force code-system for lookup.
-                not_found: ``"null"`` (default) or ``"raise"``.
-                fill_value: String to write in rows without a match.
-                on_error: ``"raise"`` (default), ``"null"``, or ``"keep"``.
-                    Controls what happens when a per-row resolution raises an
-                    unexpected error.  ``"raise"`` propagates the exception;
-                    ``"null"`` silently returns ``None``; ``"keep"`` returns the
-                    original input value.
-                on_ambiguous: ``"null"`` (default), ``"raise"``, or ``"best"``.
-                crosswalk: Reviewed mappings that bypass resolution. See
-                    :func:`resolvekit.bulk`.
-                min_tier: Weakest kind of match to accept: ``"exact"``,
-                    ``"acronym"`` or ``"fts"``. See :func:`resolvekit.bulk`.
-                prefer_types: Entity types that break a tie. See
-                    :func:`resolvekit.bulk`.
-                timeout: Time budget in seconds shared by all rows. See
-                    :func:`resolvekit.bulk`.
+                on_no_match: Policy for a row without a match.
+                on_ambiguous: Policy for a row that could mean several entities.
+                on_no_value: Policy for a match without the output.
+                on_error: Policy for a row whose lookup failed.
+                fill_value: Text for the rows without a value.
+                crosswalk: Reviewed mappings that bypass resolution.
+                min_tier: Weakest kind of match to accept.
+                prefer_types: Entity types that break a tie.
+                timeout: Time budget in seconds shared by all rows.
 
             Returns:
-                ``pd.Series`` of pivot values, aligned to the input Series.
+                ``pd.Series`` of values with the index and name of the input.
             """
             return self.bulk(  # type: ignore[return-value]  # ty: ignore[invalid-return-type]
                 to=to,
                 domain=domain,
                 context=context,
                 from_system=from_system,
-                not_found=not_found,
-                fill_value=fill_value,
-                on_error=on_error,
+                on_no_match=on_no_match,
                 on_ambiguous=on_ambiguous,
+                on_no_value=on_no_value,
+                on_error=on_error,
+                fill_value=fill_value,
                 crosswalk=crosswalk,
                 min_tier=min_tier,
                 prefer_types=prefer_types,
                 timeout=timeout,
             )
 
+        @refuse_arguments(**REMOVED_BULK_ARGUMENTS)
         def bulk(
             self,
             *,
             to: str | list[str] | None = None,
-            output: str = "series",
             domain: str | list[str] | None = None,
             context: ResolutionContext | dict | None = None,
             from_system: str | None = None,
-            not_found: Literal["null", "raise"] = "null",
+            on_no_match: OnNoMatch = "warn",
+            on_ambiguous: OnAmbiguous = "warn",
+            on_no_value: OnNoValue = "warn",
+            on_error: OnError = "raise",
             fill_value: str | None = None,
-            on_error: str = "raise",
-            on_ambiguous: str = "null",
             crosswalk: Crosswalk | None = None,
             min_tier: MinTier | None = None,
             prefer_types: TypePreference = UNSET,
             timeout: float | None = None,
         ) -> object:
-            """Run bulk resolution on the Series.
+            """Resolve the Series with the active resolver.
 
-            Delegates to :func:`resolvekit.bulk` with ``values=self._series``.
+            The arguments are those of :meth:`Resolver.bulk`.
 
             Args:
-                to: Optional pivot target, or a fallback list.
-                output: ``"series"`` (default), ``"record"`` (Series-of-struct),
-                    or ``"frame"`` (DataFrame).  Forwarded straight through to
-                    the underlying dispatch.
+                to: Output of each row, or a fallback list of names.
                 domain: Optional domain filter.
-                context: Resolution hints, as a ``ResolutionContext`` or a plain ``dict``.
-                    Dict shorthand keys: ``country`` (ISO alpha-2/alpha-3 or a country
-                    name like ``"France"``), ``entity_types``, ``parent_ids``,
-                    ``attributes`` (values that stored attributes must have) and
-                    ``as_of``. An empty dict is treated as no context. Keys that
-                    do not exist or that no searched domain can apply raise
-                    ``UnknownContextKeyError``.
-                    Dict values may be a ``pd.Series`` for per-row context.
+                context: Resolution hints. A Series has one value for each row, and a
+                    list is one value for every row.
                 from_system: Force code-system for lookup.
-                not_found: ``"null"`` (default) or ``"raise"``.
-                fill_value: String to write in rows without a match.
-                on_error: ``"raise"`` (default), ``"null"``, or ``"keep"``.
-                    Controls what happens when a per-row resolution raises an
-                    unexpected error.  ``"raise"`` propagates the exception;
-                    ``"null"`` silently returns ``None``; ``"keep"`` returns the
-                    original input value.
-                on_ambiguous: ``"null"`` (default), ``"raise"``, or ``"best"``.
-                crosswalk: Reviewed mappings that bypass resolution. See
-                    :func:`resolvekit.bulk`.
-                min_tier: Weakest kind of match to accept: ``"exact"``,
-                    ``"acronym"`` or ``"fts"``. See :func:`resolvekit.bulk`.
-                prefer_types: Entity types that break a tie. See
-                    :func:`resolvekit.bulk`.
-                timeout: Time budget in seconds shared by all rows. See
-                    :func:`resolvekit.bulk`.
+                on_no_match: Policy for a row without a match.
+                on_ambiguous: Policy for a row that could mean several entities.
+                on_no_value: Policy for a match without the output.
+                on_error: Policy for a row whose lookup failed.
+                fill_value: Text for the rows without a value.
+                crosswalk: Reviewed mappings that bypass resolution.
+                min_tier: Weakest kind of match to accept.
+                prefer_types: Entity types that break a tie.
+                timeout: Time budget in seconds shared by all rows.
 
             Returns:
-                Native ``pd.Series`` when ``to`` is a scalar, or
-                :class:`~resolvekit.core.model.bulk_result.BulkResult`
-                otherwise.
+                :class:`~resolvekit.BulkResult`, or with ``to`` a ``pd.Series`` of
+                values.
             """
             from resolvekit._convenience import _get_default
 
             return _get_default().bulk(
                 values=self._series,
                 to=to,
-                output=output,
                 domain=domain,
                 context=context,
                 from_system=from_system,
-                not_found=not_found,
-                fill_value=fill_value,
-                on_error=on_error,
+                on_no_match=on_no_match,
                 on_ambiguous=on_ambiguous,
+                on_no_value=on_no_value,
+                on_error=on_error,
+                fill_value=fill_value,
                 crosswalk=crosswalk,
                 min_tier=min_tier,
                 prefer_types=prefer_types,

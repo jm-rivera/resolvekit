@@ -1524,7 +1524,8 @@ def test_within_tells_a_group_from_the_region_it_defines(  # type: ignore[no-unt
             values=[text],
             context=ResolutionContext(**context),
             to="iso3",
-            on_missing="null",
+            on_no_value="null",
+            on_no_match="null",
         )[0],
         lambda r, text, context: next(
             (e.entity_id for e in r.parse(text, context=context).entities), None

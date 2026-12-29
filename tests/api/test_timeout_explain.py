@@ -165,7 +165,7 @@ def clock(monkeypatch):
 
 @pytest.mark.parametrize(
     "context",
-    [None, {"entity_types": [["geo.country"]] * 6}],
+    [None, {"entity_types": pd.Series([["geo.country"]] * 6)}],
     ids=["none", "per row"],
 )
 def test_bulk_rows_share_one_budget(resolver, clock, monkeypatch, context):

@@ -13,7 +13,7 @@ from __future__ import annotations
 import sqlite3
 import weakref
 from collections import defaultdict
-from collections.abc import Iterable, Sequence, Set
+from collections.abc import Iterable, Set
 from datetime import date
 from functools import cached_property
 from itertools import combinations
@@ -47,6 +47,7 @@ from resolvekit.core.errors import (
 from resolvekit.core.linking.containment import COUNTRY_TYPE
 from resolvekit.core.model import CandidateSummary, EntityRecord, ResolutionStatus
 from resolvekit.core.model.min_tier import winning_match
+from resolvekit.core.util.row_notes import listed
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -69,16 +70,8 @@ else:
 
 __all__ = ["Group", "GroupFinder", "GroupList", "Membership", "warn_terms"]
 
-# How many names a message lists before it counts the rest.
-_LISTED = 3
 # How many entity types a resolver remembers. The shipped groups have 288 members.
 _TYPES_KEPT = 1024
-
-
-def listed(names: Sequence[str]) -> str:
-    """Join the first few names, and count the rest."""
-    rest = len(names) - _LISTED
-    return "; ".join(names[:_LISTED]) + (f"; and {rest} more" if rest > 0 else "")
 
 
 def terms_of(published: PublishedList) -> str:

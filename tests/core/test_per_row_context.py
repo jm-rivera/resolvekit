@@ -2,7 +2,7 @@
 
 Covers:
 - Scalar context broadcasts correctly across all rows
-- Per-row context dict (list values) disambiguates each row independently
+- Per-row context dict (Series values) disambiguates each row independently
 - Mixed scalar + per-row dict works
 - Per-row column length != values length raises ValueError
 - crosswalk= + per-row context raises ValueError
@@ -19,6 +19,7 @@ from collections.abc import Iterator
 from typing import Any
 from unittest.mock import MagicMock
 
+import pandas as pd
 import pytest
 
 from resolvekit import Resolver, override
@@ -155,11 +156,10 @@ class TestBulkDispatchPerRowContext:
             resolver=resolver,
             values=["Paris", "Lyon"],
             to=None,
-            output="series",
             domain=None,
             context=ctx_fr,
             from_system=None,
-            not_found="null",
+            on_no_match="null",
             on_error="null",
             on_ambiguous="null",
         )
@@ -179,11 +179,10 @@ class TestBulkDispatchPerRowContext:
             resolver=resolver,
             values=["Paris", "Paris"],
             to=None,
-            output="series",
             domain=None,
-            context={"country": ["FR", "US"]},
+            context={"country": pd.Series(["FR", "US"], dtype=object)},
             from_system=None,
-            not_found="null",
+            on_no_match="null",
             on_error="null",
             on_ambiguous="null",
         )
@@ -201,11 +200,10 @@ class TestBulkDispatchPerRowContext:
             resolver=resolver,
             values=["Paris", "Paris", "Paris", "Paris"],
             to=None,
-            output="series",
             domain=None,
-            context={"country": ["FR", "US", "FR", "US"]},
+            context={"country": pd.Series(["FR", "US", "FR", "US"], dtype=object)},
             from_system=None,
-            not_found="null",
+            on_no_match="null",
             on_error="null",
             on_ambiguous="null",
         )
@@ -223,11 +221,12 @@ class TestBulkDispatchPerRowContext:
                 resolver=resolver,
                 values=["Paris", "Lyon", "Berlin"],
                 to=None,
-                output="series",
                 domain=None,
-                context={"country": ["FR", "DE"]},  # length 2 != 3
+                context={
+                    "country": pd.Series(["FR", "DE"], dtype=object)
+                },  # length 2 != 3
                 from_system=None,
-                not_found="null",
+                on_no_match="null",
                 on_error="null",
                 on_ambiguous="null",
             )
@@ -243,11 +242,10 @@ class TestBulkDispatchPerRowContext:
                 resolver=resolver,
                 values=["Paris"],
                 to=None,
-                output="series",
                 domain=None,
-                context={"country": ["FR"]},
+                context={"country": pd.Series(["FR"], dtype=object)},
                 from_system=None,
-                not_found="null",
+                on_no_match="null",
                 on_error="null",
                 on_ambiguous="null",
                 crosswalk=cw,
@@ -261,14 +259,13 @@ class TestBulkDispatchPerRowContext:
             resolver=resolver,
             values=["Paris", "Lyon"],
             to=None,
-            output="series",
             domain=None,
             context={
-                "country": ["FR", "FR"],
+                "country": pd.Series(["FR", "FR"]),
                 "entity_types": frozenset({"geo.city"}),  # scalar broadcast
             },
             from_system=None,
-            not_found="null",
+            on_no_match="null",
             on_error="null",
             on_ambiguous="null",
         )
@@ -286,14 +283,13 @@ class TestBulkDispatchPerRowContext:
             resolver=resolver,
             values=["Paris", "Paris"],
             to=None,
-            output="series",
             domain=None,
             context={
-                "country": ["FR", "US"],
+                "country": pd.Series(["FR", "US"]),
                 "entity_types": {"geo.city"},
             },
             from_system=None,
-            not_found="null",
+            on_no_match="null",
             on_error="null",
             on_ambiguous="null",
         )
@@ -308,20 +304,19 @@ class TestBulkDispatchPerRowContext:
             resolver=resolver,
             values=["Paris", "Lyon"],
             to=None,
-            output="series",
             domain=None,
             context={
-                "country": ["FR", "FR"],
+                "country": pd.Series(["FR", "FR"]),
                 "attributes": {"geo_level": "city"},
             },
             from_system=None,
-            not_found="null",
+            on_no_match="null",
             on_error="null",
             on_ambiguous="null",
         )
         assert len(result.values) == 2
 
-    def test_empty_per_row_context_list_allowed(self) -> None:
+    def test_empty_per_row_context_allowed(self) -> None:
         from resolvekit.core.api.bulk import _bulk_dispatch
 
         resolver = _make_mock_resolver()
@@ -329,11 +324,10 @@ class TestBulkDispatchPerRowContext:
             resolver=resolver,
             values=[],
             to=None,
-            output="series",
             domain=None,
-            context={"country": []},
+            context={"country": pd.Series([], dtype=object)},
             from_system=None,
-            not_found="null",
+            on_no_match="null",
             on_error="null",
             on_ambiguous="null",
         )
@@ -348,7 +342,6 @@ def countries() -> Iterator[Resolver]:
 
 class TestPandasAccessorPerRowContext:
     def test_bulk_applies_labels_in_each_row(self, countries: Resolver) -> None:
-        pd = pytest.importorskip("pandas")
         import resolvekit.pandas  # noqa: F401
 
         with override(countries):
@@ -360,13 +353,14 @@ class TestPandasAccessorPerRowContext:
         assert [row.entity_id for row in result.source] == ["country/FRA", None]
 
     def test_resolve_broadcasts_scalar_context(self, countries: Resolver) -> None:
-        pd = pytest.importorskip("pandas")
         import resolvekit.pandas  # noqa: F401
 
         with override(countries):
             values = pd.Series(["France", "Italy"])
             ctx = ResolutionContext(entity_types={"geo.city"})
-            assert values.resolvekit.resolve(to="iso3", context=ctx).tolist() == [
+            assert values.resolvekit.resolve(
+                to="iso3", context=ctx, on_no_match="null"
+            ).tolist() == [
                 None,
                 None,
             ]
@@ -379,7 +373,9 @@ class TestPolarsAccessorPerRowContext:
 
         with override(countries):
             ctx = ResolutionContext(entity_types={"geo.city"})
-            expr = pl.col("name").resolvekit.resolve(to="iso3", context=ctx)
+            expr = pl.col("name").resolvekit.resolve(
+                to="iso3", context=ctx, on_no_match="null"
+            )
         frame = pl.DataFrame({"name": ["France", "Italy"]})
         assert frame.with_columns(expr)["name"].to_list() == [None, None]
 
@@ -394,6 +390,6 @@ class TestPolarsAccessorPerRowContext:
         )
         with override(countries):
             expr = pl.col("name").resolvekit.resolve(
-                to="iso3", context={"entity_types": pl.col("kind")}
+                to="iso3", context={"entity_types": pl.col("kind")}, on_no_match="null"
             )
         assert frame.with_columns(expr)["name"].to_list() == ["FRA", None]

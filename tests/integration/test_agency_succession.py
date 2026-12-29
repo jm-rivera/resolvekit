@@ -57,7 +57,12 @@ def test_dfc_is_the_same_on_every_date(auto: Resolver) -> None:
 def test_bulk_follows_the_successor(auto: Resolver) -> None:
     names = ["OPIC", "IFU", "NA"]
     assert list(
-        auto.bulk(values=names, context={"as_of": "2025-12-31"}, to="oecd:agency")
+        auto.bulk(
+            values=names,
+            context={"as_of": "2025-12-31"},
+            to="oecd:agency",
+            on_no_match="null",
+        )
     ) == [
         "USA:34",
         "DNK:3",
