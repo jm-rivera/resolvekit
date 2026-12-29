@@ -2740,8 +2740,8 @@ class Resolver:
           ``"infix"``, ``"fuzzy"``).
         - ``fuzzy_score``: raw ``partial_ratio`` score (0-100) from RapidFuzz;
           ``None`` unless ``match_class == "fuzzy"``.
-        - ``ranking_quality``: ``"ranked"`` when the tier has live prominence
-          data (currently ``geo.country``); ``"unranked"`` otherwise.
+        - ``ranking_quality``: ``"ranked"`` when the entity type has prominence
+          data, as most places do; ``"unranked"`` otherwise.
         - ``display``: ``to=``-rendered output string; ``None`` on miss.
         - ``highlight_ranges``: Unicode **code-point** offsets (NOT UTF-16),
           end-exclusive, into ``display``; JS/browser callers must convert.

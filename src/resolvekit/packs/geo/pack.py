@@ -19,6 +19,7 @@ from resolvekit.core.registry import (
     ParsePolicy,
     RecordRules,
     RoutingHints,
+    SuggestRules,
 )
 from resolvekit.core.util.normalization import NormalizationProfile
 from resolvekit.packs._artifacts import load_scoring_artifacts
@@ -127,6 +128,27 @@ _GEO_ARTIFACT_RULES = ArtifactRules(
 )
 
 
+# Fuzzy matches on these types rank poorly.
+_SKIP_FUZZY_TYPES = frozenset(
+    {"geo.city", "geo.admin2", "geo.admin3", "geo.admin4", "geo.admin5"}
+)
+
+_GEO_SUGGEST_RULES = SuggestRules(
+    # The prominence of a region is the sum over its member countries, normalized per
+    # tier. Cities and admin tiers use Data Commons population, or else Wikidata
+    # sitelinks.
+    ranked_types=_SKIP_FUZZY_TYPES
+    | {
+        "geo.country",
+        "geo.subregion",
+        "geo.region",
+        "geo.continental_union",
+        "geo.admin1",
+    },
+    skip_fuzzy_types=_SKIP_FUZZY_TYPES,
+)
+
+
 def _build_symspell_pair(
     *,
     paths: list[str],
@@ -212,6 +234,7 @@ class GeoPack:
     parse_policy = _GEO_PARSE_POLICY
     record_rules = _GEO_RECORD_RULES
     artifact_rules = _GEO_ARTIFACT_RULES
+    suggest_rules = _GEO_SUGGEST_RULES
     GROUP_ENTITY_TYPES: frozenset[str] = frozenset(
         {"geo.organization", "geo.continental_union"}
     )

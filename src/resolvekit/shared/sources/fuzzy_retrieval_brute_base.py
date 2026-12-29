@@ -237,8 +237,7 @@ class FuzzyRetrievalBruteSource(CandidateSource):
             )
             return []
 
-        # Keep the best hit per entity: fewest typos, then highest match_score,
-        # as runner.suggest_prefix does.
+        # Keep the best hit per entity: fewest typos, then highest match_score.
         best: dict[str, Any] = {}
         for cand in raw:
             eid = cand.entity_id

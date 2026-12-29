@@ -473,7 +473,7 @@ for s in r.suggest("united", top_k=3, entity_type="geo.country", to="iso3"):
 ```
 
 !!! note
-    `suggest()` ranks by a cascade — `match_class`, then whole-name matches (the query equals the name in full, so typing an acronym like `"EU"` or `"NATO"` surfaces that entity first), then typo count, then prominence (where the tier carries it), then name length. `SuggestionResult.ranking_quality` reports `"ranked"` for tiers with prominence data — `geo.country` and the region tiers (`geo.subregion`, `geo.region`, `geo.continental_union`); continents, organizations, and the admin/city tiers are `"unranked"` (match-class + alphabetical order). See [`SuggestionResult`](api.md#suggestionresult) and [`MatchClass`](api.md#matchclass).
+    `suggest()` ranks by a cascade — `match_class`, then whole-name matches (the query equals the name in full, so typing an acronym like `"EU"` or `"NATO"` surfaces that entity first), then typo count, then prominence (where the tier carries it), then name length. `SuggestionResult.ranking_quality` reports `"ranked"` for entity types with prominence data, which are all types of the `geo` domain except continents, and `"unranked"` for the others. See [`SuggestionResult`](api.md#suggestionresult) and [`MatchClass`](api.md#matchclass).
 
 !!! warning "Heads up"
     `highlight_ranges` offsets are Unicode **code-point** offsets into `display`, not UTF-16. JavaScript strings are UTF-16; convert before slicing in the browser, or a span past a non-BMP character lands wrong. Fuzzy matches and alias-only matches return an empty `highlight_ranges`.

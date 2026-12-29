@@ -179,7 +179,8 @@ class MultiPackRunner:
         for pack_id, pack in packs.items():
             if pack_id not in stores:
                 raise ValueError(f"No store configured for pack '{pack_id}'")
-            # No check at registration requires a pack to have this method.
+            # No check at registration requires a pack to have this method
+            # or suggest_rules.
             ordering_fn = getattr(pack, "candidate_ordering_key", None)
             self._runners[pack_id] = PipelineRunner(
                 trace_sink=self._trace,
@@ -196,6 +197,7 @@ class MultiPackRunner:
                 groups=self.groups,
                 retired=self._view.retired,
                 find_parent=self._view.get_entity,
+                suggest_rules=getattr(pack, "suggest_rules", None),
             )
             scorer = pack.scorer
             if scorer is not None and scorer.score_band is not None:
