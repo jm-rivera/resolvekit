@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from enum import Enum
 from pathlib import Path
 from typing import Any
 
@@ -108,6 +109,9 @@ def test_a_number_as_a_column_name_is_read_as_text(attrs: Any) -> None:
         assert own.resolve("Jasper Mine", to="site") == "North"
         with own.augment([row], link_on=["name"], add_attrs="rest", cache=False) as new:
             assert new.resolve("Jasper Mine", to="2020") == 3.5
+    column = Enum("column", {"SITE": "site"}, type=str)
+    with Resolver.from_records([row], **options | {"attrs": [column.SITE]}) as named:
+        assert named.resolve("Jasper Mine", to="site") == "North"
     with Resolver.from_records([row | {2020: None}], **options) as empty:
         assert empty.resolve(UNKNOWN, to="2020") is None
     with pytest.raises(ValueError, match="2020"):

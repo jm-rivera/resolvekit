@@ -683,7 +683,7 @@ class RecordSchema:
             columns = row.keys() - self._assigned_columns
             try:
                 return sorted(columns)
-            except TypeError:  # Names of several types. A key slows every other row.
+            except TypeError:  # Names of several types. Sorting by a key is slower.
                 return sorted(columns, key=_as_text)
         return self._listed_attrs
 
