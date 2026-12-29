@@ -1,12 +1,7 @@
 """Tests for the entity_validity enricher (builder/entity_validity.py).
 
-Verifies that build_entity_validity_contribution + apply_contribution correctly
-UPDATE existing entities' valid_from / valid_until columns, skip (with a warning)
-entity_ids that are absent from the DB, and are idempotent on re-run.
-
-This test uses a real temporary SQLite DB with the production entities schema —
-it proves the UPDATE path is wired end-to-end and that the INSERT OR IGNORE
-blocker is bypassed for validity columns.
+The enricher sets valid_from and valid_until on existing rows. It needs an UPDATE
+because INSERT OR IGNORE leaves existing rows unchanged.
 """
 
 from __future__ import annotations
@@ -19,9 +14,7 @@ from typing import Any
 import pytest
 import yaml
 
-# ---------------------------------------------------------------------------
-# Helpers: minimal staging DB (matches production entities schema)
-# ---------------------------------------------------------------------------
+# Minimal staging DB with the production entities schema
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS entities (
@@ -67,11 +60,7 @@ def _build_staging_db(
     *,
     seed_entities: list[tuple[str, str]],
 ) -> Path:
-    """Create a minimal staging DB seeded with (entity_id, canonical_name) pairs.
-
-    All rows are inserted with NULL valid_from / valid_until so the UPDATE
-    path has something to set.
-    """
+    """Create a staging DB of (entity_id, canonical_name) rows with NULL validity."""
     db_path = tmp_path / "geo.sqlite"
     conn = sqlite3.connect(db_path)
     conn.executescript(_SCHEMA)
@@ -89,7 +78,6 @@ def _minimal_validity_yaml(
     tmp_path: Path,
     entries: list[dict[str, Any]],
 ) -> Path:
-    """Write a minimal entity_validity.yaml and return its path."""
     data = {"version": 1, "entities": entries}
     path = tmp_path / "entity_validity.yaml"
     path.write_text(yaml.dump(data, allow_unicode=True))
@@ -97,7 +85,7 @@ def _minimal_validity_yaml(
 
 
 def _run_enricher(db_path: Path, yaml_path: Path) -> None:
-    """Run build_entity_validity_contribution + apply_contribution with a patched YAML path."""
+    """Build and apply the contribution with the YAML path patched."""
     from resolvekit.builder import entity_validity as ev_module
     from resolvekit.builder.pipeline.contribution import apply_contribution
     from resolvekit.builder.sqlite.context import connect_sqlite, transaction
@@ -113,7 +101,6 @@ def _run_enricher(db_path: Path, yaml_path: Path) -> None:
 
 
 def _fetch_validity(db_path: Path, entity_id: str) -> tuple[str | None, str | None]:
-    """Return (valid_from, valid_until) for the given entity_id."""
     conn = sqlite3.connect(db_path)
     try:
         row = conn.execute(
@@ -126,14 +113,8 @@ def _fetch_validity(db_path: Path, entity_id: str) -> tuple[str | None, str | No
     return (row[0], row[1])
 
 
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.unit
 def test_entity_validity_sets_valid_from_only(tmp_path: Path) -> None:
-    """A new state (valid_from only) has valid_from set and valid_until remains NULL."""
     db_path = _build_staging_db(
         tmp_path,
         seed_entities=[("country/SSD", "South Sudan")],
@@ -152,7 +133,6 @@ def test_entity_validity_sets_valid_from_only(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 def test_entity_validity_sets_both_dates(tmp_path: Path) -> None:
-    """A dissolved state (valid_from + valid_until) has both columns populated."""
     db_path = _build_staging_db(
         tmp_path,
         seed_entities=[("country/CSK", "Czechoslovakia")],
@@ -177,7 +157,6 @@ def test_entity_validity_sets_both_dates(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 def test_entity_validity_sets_valid_until_only(tmp_path: Path) -> None:
-    """An entity with valid_until only (valid_from absent) sets valid_until, valid_from NULL."""
     db_path = _build_staging_db(
         tmp_path,
         seed_entities=[("country/CTE", "Canton and Enderbury Islands")],
@@ -198,7 +177,6 @@ def test_entity_validity_sets_valid_until_only(tmp_path: Path) -> None:
 def test_entity_validity_missing_entity_id_warns_and_skips(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """An entity_id absent from the DB is counted, logged as a warning, and skipped without error."""
     db_path = _build_staging_db(
         tmp_path,
         seed_entities=[("country/SSD", "South Sudan")],
@@ -207,7 +185,7 @@ def test_entity_validity_missing_entity_id_warns_and_skips(
         tmp_path,
         [
             {"entity_id": "country/SSD", "valid_from": "2011-07-09"},
-            # This entity is NOT in the DB — should warn and skip.
+            # Not in the DB.
             {"entity_id": "country/DOESNOTEXIST", "valid_from": "2000-01-01"},
         ],
     )
@@ -215,17 +193,14 @@ def test_entity_validity_missing_entity_id_warns_and_skips(
     with caplog.at_level(logging.WARNING):
         _run_enricher(db_path, yaml_path)
 
-    # The valid entity was still updated.
     vf, _ = _fetch_validity(db_path, "country/SSD")
     assert vf == "2011-07-09"
 
-    # A warning was logged for the absent entity_id.
     assert any("DOESNOTEXIST" in msg for msg in caplog.messages)
 
 
 @pytest.mark.unit
 def test_entity_validity_multiple_entities(tmp_path: Path) -> None:
-    """Multiple entities in one YAML are each updated correctly."""
     db_path = _build_staging_db(
         tmp_path,
         seed_entities=[
@@ -258,7 +233,6 @@ def test_entity_validity_multiple_entities(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 def test_entity_validity_idempotent(tmp_path: Path) -> None:
-    """Running the enricher twice produces the same column values (idempotent)."""
     db_path = _build_staging_db(
         tmp_path,
         seed_entities=[("country/CSK", "Czechoslovakia")],
@@ -284,7 +258,6 @@ def test_entity_validity_idempotent(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 def test_entity_validity_existing_entities_unaffected(tmp_path: Path) -> None:
-    """Entities NOT in the YAML retain their original (NULL) validity columns."""
     db_path = _build_staging_db(
         tmp_path,
         seed_entities=[
@@ -306,7 +279,6 @@ def test_entity_validity_existing_entities_unaffected(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 def test_entity_validity_does_not_overwrite_other_columns(tmp_path: Path) -> None:
-    """The UPDATE only touches valid_from / valid_until; canonical_name is preserved."""
     db_path = _build_staging_db(
         tmp_path,
         seed_entities=[("country/SSD", "South Sudan")],

@@ -1,7 +1,4 @@
-"""Tests for English-purity benchmark filter and collision widening.
-
-Offline — no network or external data required.
-"""
+"""Tests for the English-purity filter and the cross-source collision drop."""
 
 from __future__ import annotations
 
@@ -10,10 +7,6 @@ from unittest.mock import MagicMock
 from benchmarks.build.sources.synthetic import _PrefixFilteredStore
 from benchmarks.core.kernel import Query
 from resolvekit.core.model.entity import EntityRecord, NameRecord
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def _make_name(value: str, lang: str | None, kind: str = "alias") -> NameRecord:
@@ -56,13 +49,7 @@ def _make_query(
     )
 
 
-# ---------------------------------------------------------------------------
-# _PrefixFilteredStore.bulk_get_entities
-# ---------------------------------------------------------------------------
-
-
 def test_bulk_get_entities_drops_fr_keeps_en_and_none() -> None:
-    """bulk_get_entities strips lang='fr' names, keeps lang='en' and lang=None."""
     fr_name = _make_name("Guinée", lang="fr")
     en_name = _make_name("Guinea", lang="en")
     null_name = _make_name("GN", lang=None)
@@ -85,7 +72,6 @@ def test_bulk_get_entities_drops_fr_keeps_en_and_none() -> None:
 
 
 def test_bulk_get_entities_canonical_name_preserved() -> None:
-    """canonical_name is never filtered regardless of names content."""
     fr_name = _make_name("Guinée", lang="fr")
     rec = _make_record("country/GIN", "Guinea", names=[fr_name])
 
@@ -100,7 +86,6 @@ def test_bulk_get_entities_canonical_name_preserved() -> None:
 
 
 def test_bulk_get_entities_only_foreign_names_all_stripped() -> None:
-    """An entity with only foreign-language names ends up with empty names list."""
     rec = _make_record(
         "country/GIN",
         "Guinea",
@@ -120,7 +105,6 @@ def test_bulk_get_entities_only_foreign_names_all_stripped() -> None:
 
 
 def test_bulk_get_entities_empty_input() -> None:
-    """Empty entity_ids list returns empty dict."""
     inner = MagicMock()
     inner.bulk_get_entities.return_value = {}
 
@@ -130,10 +114,6 @@ def test_bulk_get_entities_empty_input() -> None:
     assert result == {}
 
 
-# ---------------------------------------------------------------------------
-# _drop_synthetic_cross_source_collisions
-# ---------------------------------------------------------------------------
-
 # Import after the module-under-test is clear
 from benchmarks.build import _drop_synthetic_cross_source_collisions  # noqa: E402
 
@@ -141,15 +121,13 @@ from benchmarks.build import _drop_synthetic_cross_source_collisions  # noqa: E4
 def test_collision_drops_synthetic_row_colliding_with_alias_for_different_entity() -> (
     None
 ):
-    """Synthetic→CHN row dropped when 'Republic of China' is a wikidata alias for TWN."""
-    # Non-synthetic alias row: "Republic of China" → TWN, source='wikidata', category='alias'
+    """'Republic of China' is a wikidata alias for TWN, so the synthetic CHN row goes."""
     roc_wikidata = _make_query(
         "Republic of China",
         ("country/TWN",),
         source="wikidata",
         category="alias",
     )
-    # Synthetic row: "Republic of China" → CHN (different entity)
     roc_synthetic = _make_query(
         "Republic of China",
         ("country/CHN",),
@@ -166,7 +144,6 @@ def test_collision_drops_synthetic_row_colliding_with_alias_for_different_entity
 
 
 def test_collision_keeps_synthetic_row_when_expected_ids_match() -> None:
-    """Synthetic row kept when expected_ids match the non-synthetic row."""
     cldr_row = _make_query(
         "Taiwan", ("country/TWN",), source="cldr", category="canonical"
     )
@@ -181,7 +158,6 @@ def test_collision_keeps_synthetic_row_when_expected_ids_match() -> None:
 
 
 def test_collision_also_drops_on_non_canonical_alias_rows() -> None:
-    """Non-canonical (alias) non-synthetic rows seed the collision dict."""
     alias_row = _make_query(
         "Netherlands",
         ("country/NLD",),
@@ -204,7 +180,6 @@ def test_collision_also_drops_on_non_canonical_alias_rows() -> None:
 
 
 def test_no_collision_no_rows_dropped() -> None:
-    """Rows without any collision are preserved unchanged."""
     cldr_row = _make_query(
         "France", ("country/FRA",), source="cldr", category="canonical"
     )

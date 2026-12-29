@@ -37,11 +37,6 @@ def store(shared_root: Path) -> GeoSharedStore:
     return s
 
 
-# ------------------------------------------------------------------
-# Initialization
-# ------------------------------------------------------------------
-
-
 class TestInitialization:
     def test_ensure_paths_creates_directory_and_files(self, store: GeoSharedStore):
         assert store.root.exists()
@@ -61,11 +56,6 @@ class TestInitialization:
         store.ensure_paths()
         manifest = json_read(store.manifest_path)
         assert manifest["schema_version"] == SCHEMA_VERSION
-
-
-# ------------------------------------------------------------------
-# Coverage queries
-# ------------------------------------------------------------------
 
 
 class TestCoverageQueries:
@@ -88,11 +78,6 @@ class TestCoverageQueries:
         assert store.missing_units(required) == {"admin1"}
 
 
-# ------------------------------------------------------------------
-# Coverage-unit type mapping
-# ------------------------------------------------------------------
-
-
 class TestTypeMapping:
     def test_entity_types_to_units(self):
         types = {"geo.country", "geo.admin1", "geo.city"}
@@ -112,11 +97,6 @@ class TestTypeMapping:
         types = GeoSharedStore.units_to_entity_types(units)
         back = GeoSharedStore.entity_types_to_units(types)
         assert back == units
-
-
-# ------------------------------------------------------------------
-# Refresh lifecycle
-# ------------------------------------------------------------------
 
 
 class TestRefreshLifecycle:
@@ -148,17 +128,12 @@ class TestRefreshLifecycle:
 
     def test_can_claim_stale_refreshing(self, store: GeoSharedStore):
         store.mark_refreshing("admin1", "run-1")
-        # Different run can claim stale ownership
+        # Another run can claim a stale refresh.
         assert store.can_claim_refresh("admin1", "run-2") is True
 
     def test_can_claim_own_refreshing(self, store: GeoSharedStore):
         store.mark_refreshing("admin1", "run-1")
         assert store.can_claim_refresh("admin1", "run-1") is True
-
-
-# ------------------------------------------------------------------
-# Source instance tracking
-# ------------------------------------------------------------------
 
 
 class TestSourceInstance:
@@ -172,7 +147,6 @@ class TestSourceInstance:
         store.mark_ready("countries", "run-1", entity_count=200)
         assert store.unit_state("countries") == UNIT_STATE_READY
 
-        # Switching instance invalidates all coverage.
         store.set_source_instance("instance-b")
         assert store.unit_state("countries") == UNIT_STATE_INVALID
 
@@ -181,11 +155,6 @@ class TestSourceInstance:
         store.mark_ready("countries", "run-1", entity_count=200)
         store.set_source_instance("instance-a")
         assert store.unit_state("countries") == UNIT_STATE_READY
-
-
-# ------------------------------------------------------------------
-# Interruption-safe merge
-# ------------------------------------------------------------------
 
 
 def _make_payload(entity_id: str, entity_type: str) -> dict[str, list[dict[str, Any]]]:
@@ -226,18 +195,15 @@ class TestMergeTempDb:
         count = store.merge_temp_db(temp_db, "countries")
         assert count == 1
         assert store.entity_count_for_unit("countries") == 1
-        # admin1 should not have been merged.
         assert store.entity_count_for_unit("admin1") == 0
 
     def test_merge_replaces_existing_data(self, store: GeoSharedStore, tmp_path: Path):
-        # First merge
         temp1 = tmp_path / "temp1.sqlite"
         ensure_sqlite_schema(temp1)
         insert_normalized_payload(temp1, _make_payload("country/USA", "geo.country"))
         store.merge_temp_db(temp1, "countries")
         assert store.entity_count_for_unit("countries") == 1
 
-        # Second merge replaces
         temp2 = tmp_path / "temp2.sqlite"
         ensure_sqlite_schema(temp2)
         insert_normalized_payload(temp2, _make_payload("country/USA", "geo.country"))
@@ -366,7 +332,6 @@ class TestMergeTempDb:
     def test_merge_removes_cross_unit_dangling_relations(
         self, store: GeoSharedStore, tmp_path: Path
     ):
-        # Merge admin1 with a relation targeting country/USA.
         admin_db = tmp_path / "admin.sqlite"
         ensure_sqlite_schema(admin_db)
         insert_normalized_payload(
@@ -401,7 +366,6 @@ class TestMergeTempDb:
                 ],
             },
         )
-        # Merge country/USA so the target exists.
         country_db = tmp_path / "country.sqlite"
         ensure_sqlite_schema(country_db)
         insert_normalized_payload(
@@ -410,7 +374,6 @@ class TestMergeTempDb:
         store.merge_temp_db(country_db, "countries")
         store.merge_temp_db(admin_db, "admin1")
 
-        # Verify the relation exists.
         with sqlite3.connect(store.db_path) as conn:
             assert (
                 conn.execute(
@@ -419,7 +382,7 @@ class TestMergeTempDb:
                 == 1
             )
 
-        # Refresh countries WITHOUT country/USA — the target is dropped.
+        # Refresh countries without country/USA, which drops the target.
         country_db2 = tmp_path / "country2.sqlite"
         ensure_sqlite_schema(country_db2)
         insert_normalized_payload(
@@ -427,7 +390,6 @@ class TestMergeTempDb:
         )
         store.merge_temp_db(country_db2, "countries")
 
-        # The dangling relation in admin1 should have been cleaned up.
         with sqlite3.connect(store.db_path) as conn:
             assert (
                 conn.execute(
@@ -447,17 +409,10 @@ class TestMergeTempDb:
 class TestTempStagingDb:
     def test_temp_db_created_and_cleaned_up(self, store: GeoSharedStore):
         with store.temp_staging_db() as temp_path:
-            # Caller is responsible for populating the temp file.
             temp_path.touch()
             assert temp_path.exists()
             temp_name = temp_path.name
-        # After context exit, temp files should be cleaned up.
         assert not (store.root / temp_name).exists()
-
-
-# ------------------------------------------------------------------
-# CoverageUnit model
-# ------------------------------------------------------------------
 
 
 class TestCoverageUnitModel:

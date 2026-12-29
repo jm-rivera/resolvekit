@@ -1,4 +1,4 @@
-"""Architecture guards: import limits between parts and private reach-ins in api/."""
+"""Architecture tests for import limits between parts and private reach-ins in api/."""
 
 import ast
 import re

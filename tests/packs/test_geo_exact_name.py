@@ -24,10 +24,6 @@ from resolvekit.packs.geo.sources.exact_name import GeoExactNameSource
 from resolvekit.packs.geo.sources.folded_name import GeoFoldedNameSource
 from resolvekit.packs.geo.sources.optional_phrase import GeoOptionalPhraseSource
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 
 def _make_entity(
     entity_id: str,
@@ -64,11 +60,6 @@ def _make_ctx(
         budget=budget,
         trace=NullTraceSink(),
     )
-
-
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
 
 
 class TestGeoExactNameSource:
@@ -113,7 +104,6 @@ class TestGeoExactNameSource:
         assert evidence[0].raw_score == 1.0
 
     def test_finds_by_alias_name(self):
-        """An entity matched only via alias still surfaces in the merged result set."""
         usa = _make_entity("country/USA", "geo.country", prominence=0.99)
 
         class MockStore(EntityStore):
@@ -168,7 +158,7 @@ class TestGeoExactNameSource:
         assert len(evidence) == 0
 
     def test_canonical_wins_on_collision(self):
-        """Same entity_id returned by both lookups — one evidence, canonical wins."""
+        """Both lookups return one entity_id, which gives one canonical evidence."""
         usa = _make_entity("country/USA", "geo.country", prominence=0.99)
 
         class MockStore(EntityStore):
@@ -179,7 +169,6 @@ class TestGeoExactNameSource:
                 return []
 
             def lookup_name_exact(self, value_norm, name_kinds=None):
-                # Both canonical and alias lookups return the same id
                 return ["country/USA"]
 
             def search_fulltext(self, query_norm, fields=None, limit=10):
@@ -198,15 +187,15 @@ class TestGeoExactNameSource:
         assert evidence[0].matched_field == "name.canonical"
 
     def test_prominent_entity_survives_budget(self):
-        """High-prominence country survives budget cap via type-specificity-first ordering.
+        """A high-prominence country survives the budget cap.
 
-        Even when placed last alphabetically by entity_id, type-specificity-first
-        ordering ensures a high-prominence country ranks above filler cities.
+        Candidates are ordered by type specificity first, so a country that
+        sorts last by entity_id ranks above the filler cities.
         """
         budget = 5
-        # N+1 ids where N == budget; country is the last one alphabetically
+        # One more id than the budget, with the country last alphabetically
         country_id = "country/ZZZ"
-        filler_ids = [f"geoId/{i:04d}" for i in range(budget)]  # 5 fillers
+        filler_ids = [f"geoId/{i:04d}" for i in range(budget)]
 
         country = _make_entity(country_id, "geo.country", prominence=0.9)
         fillers = {eid: _make_entity(eid, "geo.city") for eid in filler_ids}
@@ -221,7 +210,6 @@ class TestGeoExactNameSource:
                 return []
 
             def lookup_name_exact(self, value_norm, name_kinds=None):
-                # All returned via canonical; country sorts last by entity_id
                 if name_kinds and "canonical" in name_kinds:
                     return [*filler_ids, country_id]
                 return []
@@ -239,19 +227,17 @@ class TestGeoExactNameSource:
         assert len(evidence) == budget
         entity_ids_out = {e.entity_id for e in evidence}
         assert country_id in entity_ids_out, "country must survive the budget cap"
-        # At least one filler is dropped (N+1 candidates → N kept)
         dropped = set(filler_ids) - entity_ids_out
         assert len(dropped) >= 1, "a low-prominence filler must be dropped"
 
     def test_country_survives_many_junk_canonical_collisions(self):
-        """geo.country alias survives when N==budget canonical junk admin2 owners collide.
+        """A country alias survives ``budget`` canonical admin2 owners of the name.
 
-        Type-specificity-first ordering (country=0 < admin=99) ensures the country
-        alias sorts ahead of budget canonical admins with the same name.
+        Type-specificity order (country 0, admin 99) puts the country first.
         """
         budget = 10
         country_id = "country/CPV"
-        # N==budget junk canonical admin2 owners
+        # As many admin2 owners as the budget
         junk_ids = [f"wikidataId/Q{i:05d}" for i in range(budget)]
 
         country = _make_entity(country_id, "geo.country", prominence=0.85)
@@ -268,7 +254,7 @@ class TestGeoExactNameSource:
 
             def lookup_name_exact(self, value_norm, name_kinds=None):
                 if name_kinds and "canonical" in name_kinds:
-                    return list(junk_ids)  # N==budget junk canonical owners
+                    return list(junk_ids)
                 # alias path returns the country
                 return [country_id]
 
@@ -287,18 +273,15 @@ class TestGeoExactNameSource:
         assert country_id in entity_ids_out, (
             "geo.country must survive the cap ahead of rank-99 junk canonical owners"
         )
-        # Country is first (type_rank=0 beats all rank-99 junks)
         assert evidence[0].entity_id == country_id
 
     def test_alias_country_does_not_displace_canonical_owner(self):
-        """Both canonical admin2 and alias country surface; country sorts AHEAD.
+        """A country found by alias sorts ahead of a canonical admin2 owner.
 
-        Type-specificity-first ordering: country (rank 0) sorts before admin2
-        (rank 99) regardless of name_kind. Both reach the scorer. The country
-        carries alias scores (0.95/name.alias), admin carries canonical scores
-        (1.0/name.canonical).
+        Type-specificity order puts rank 0 before rank 99 whatever the
+        name_kind. Both reach the scorer with their own scores.
         """
-        admin_id = "wikidataId/Q22062741"  # junk admin2
+        admin_id = "wikidataId/Q22062741"
         country_id = "country/ISL"
 
         admin = _make_entity(admin_id, "geo.admin2", prominence=0.3)
@@ -348,15 +331,12 @@ class TestGeoExactNameSource:
         assert country_ev.raw_score == 0.95
         assert country_ev.matched_field == "name.alias"
 
-        # type-specificity-first: country (rank 0) sorts AHEAD of admin (rank 99)
         assert evidence[0].entity_id == country_id, (
             "country must sort ahead of junk canonical admin2 (type-specificity-first)"
         )
 
 
-# ---------------------------------------------------------------------------
 # Names typed without their accents
-# ---------------------------------------------------------------------------
 
 _PLACES = [
     ("lodz", "Łódź", "geo.city"),
@@ -628,9 +608,7 @@ def test_country_one_typo_away_competes_with_an_unaccented_place(near_countries)
     assert near_countries.resolve_id("Lodz") == "geo/lodz"
 
 
-# ---------------------------------------------------------------------------
 # Countries behind a phrase such as "republic of"
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture(scope="module")

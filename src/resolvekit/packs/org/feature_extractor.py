@@ -96,9 +96,8 @@ class OrgFeatureExtractor(FeatureExtractor):
             query_len=len(query.normalized.normalized),
             query_all_caps=query_text.isupper(),
             query_is_acronym_like=query_is_acronym,
-            top1_top2_gap=None,  # Set later during scoring
-            # candidate_prominence=None for v1; org enrichment deferred.
-            # When org prominence lands (v1.1+), populate via entity.attributes["prominence"].
+            top1_top2_gap=None,  # Nothing sets this
+            # Org prominence is not extracted.
             candidate_prominence=None,
         )
 

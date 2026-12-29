@@ -7,10 +7,6 @@ from pathlib import Path
 
 import pytest
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 
 def _make_suggest_db(db_path: Path, *, with_prominence: bool = True) -> None:
     """Minimal FTS5-enabled DB for suggest tests.
@@ -165,11 +161,6 @@ def _make_runner(db_path: Path, pack_id: str = "geo"):
             confidence_threshold=0.7, min_gap=0.1, gap_inclusive=True
         ),
     )
-
-
-# ---------------------------------------------------------------------------
-# suggest_rank module tests
-# ---------------------------------------------------------------------------
 
 
 class TestSuggestCandidateDataclass:
@@ -363,7 +354,6 @@ class TestSortKey:
         a = self._make_candidate(entity_id="aaa")
         b = self._make_candidate(entity_id="bbb")
         assert sort_key(a) < sort_key(b)
-        # Identical inputs produce identical keys.
         assert sort_key(a) == sort_key(a)
 
     def test_sorted_list_is_deterministic(self) -> None:
@@ -388,7 +378,7 @@ class TestRankingQuality:
     def test_geo_country_subtype_is_ranked(self) -> None:
         from resolvekit.core.engine.suggest_rank import ranking_quality
 
-        # Sub-type of a live-prominence prefix still gets "ranked".
+        # A subtype of a ranked prefix is also ranked
         assert ranking_quality("geo.country.overseas") == "ranked"
 
     def test_region_tiers_are_ranked(self) -> None:
@@ -406,7 +396,7 @@ class TestRankingQuality:
         assert ranking_quality("geo.continent") == "unranked"
 
     def test_geo_admin_tiers_are_ranked(self) -> None:
-        """All sub-country admin tiers carry live prominence in the shipped packs."""
+        """All sub-country admin tiers carry prominence in the shipped packs."""
         from resolvekit.core.engine.suggest_rank import ranking_quality
 
         for tier in ("geo.admin1", "geo.admin3", "geo.admin4", "geo.admin5"):
@@ -490,9 +480,6 @@ class TestExactMatchSortKey:
         )
 
     def test_exact_match_beats_high_prominence_prefix(self) -> None:
-        """An entity with exact_match=True ranks ahead of one with exact_match=False
-        even when the latter has a higher prominence score.
-        """
         from resolvekit.core.engine.suggest_rank import sort_key
 
         acronym_org = self._make_candidate(
@@ -510,7 +497,6 @@ class TestExactMatchSortKey:
         )
 
     def test_within_exact_match_prominence_still_applies(self) -> None:
-        """When two candidates both have exact_match=True, prominence breaks the tie."""
         from resolvekit.core.engine.suggest_rank import sort_key
 
         high = self._make_candidate(entity_id="a", exact_match=True, prominence=0.9)
@@ -518,7 +504,6 @@ class TestExactMatchSortKey:
         assert sort_key(high) < sort_key(low)
 
     def test_exact_match_false_candidates_still_sorted_by_prominence(self) -> None:
-        """Non-exact candidates maintain prominence ordering among themselves."""
         from resolvekit.core.engine.suggest_rank import sort_key
 
         high = self._make_candidate(entity_id="a", exact_match=False, prominence=0.9)
@@ -538,7 +523,6 @@ class TestFuzzyCandidates:
         assert isinstance(result, list)
 
     def test_typo_surfaces_usa(self) -> None:
-        """'untied stat' should surface USA via fuzzy matching with typo_count > 0."""
         from resolvekit.core.engine.suggest_rank import MatchClass, fuzzy_candidates
 
         names = [
@@ -632,14 +616,12 @@ class TestFuzzyCandidates:
 
         runner = _make_runner(db, pack_id="geo")
         try:
-            # fuzzy="auto" with entity_type_prefixes={"geo.city"} should skip fuzzy.
             results = runner.suggest_prefix(
                 query_norm="nuw york",  # typo that only fuzzy would catch
                 top_k=5,
                 entity_type_prefixes=frozenset({"geo.city"}),
                 fuzzy="auto",
             )
-            # All returned candidates must be non-FUZZY under auto+city denylist.
             from resolvekit.core.engine.suggest_rank import MatchClass
 
             for r in results:
@@ -648,11 +630,6 @@ class TestFuzzyCandidates:
                 )
         finally:
             runner.close()
-
-
-# ---------------------------------------------------------------------------
-# PipelineRunner.suggest_prefix tests
-# ---------------------------------------------------------------------------
 
 
 class TestPipelineRunnerSuggestPrefix:
@@ -688,19 +665,32 @@ class TestPipelineRunnerSuggestPrefix:
             runner.close()
 
     def test_prominence_breaks_ties(self, tmp_path: Path) -> None:
-        """USA (prominence=0.9) should rank before FRA (prominence=0.7) for 'united'."""
+        """The more prominent of two prefix matches comes first."""
         db = tmp_path / "test.db"
         _make_suggest_db(db, with_prominence=True)
+        # GBR has the shorter name and sorts first by entity_id, so only
+        # prominence puts USA first.
+        conn = sqlite3.connect(db)
+        conn.executescript(
+            """
+            INSERT INTO entities VALUES
+                ('country/GBR', 'geo.country', 'United Isles', 'united isles',
+                 NULL, NULL, '{"prominence": 0.3}');
+            INSERT INTO names VALUES
+                ('country/GBR', 'canonical', 'United Isles', 'united isles',
+                 'en', 1);
+            INSERT INTO names_fts(rowid, entity_id, value_norm)
+                SELECT rowid, entity_id, value_norm FROM names
+                WHERE entity_id = 'country/GBR';
+            """
+        )
+        conn.commit()
+        conn.close()
         runner = _make_runner(db)
         try:
             results = runner.suggest_prefix(query_norm="united", top_k=5)
             entity_ids = [r.entity_id for r in results]
-            assert "country/USA" in entity_ids
-            # USA must appear before any lower-prominence entity with same prefix.
-            usa_idx = entity_ids.index("country/USA")
-            # FRA won't match "united" prefix but verify ordering is by prominence
-            # for USA vs any USA alias hit.
-            assert usa_idx == 0 or results[0].entity_id == "country/USA"
+            assert entity_ids == ["country/USA", "country/GBR"]
         finally:
             runner.close()
 
@@ -734,7 +724,6 @@ class TestPipelineRunnerSuggestPrefix:
                 fuzzy="always",
             )
             fuzzy_results = [r for r in results if r.match_class == MatchClass.FUZZY]
-            # At least one fuzzy result should be returned.
             assert len(fuzzy_results) > 0
         finally:
             runner.close()
@@ -760,7 +749,7 @@ class TestPipelineRunnerSuggestPrefix:
                 top_k=5,
                 entity_type_prefixes=frozenset({"geo.country"}),
             )
-            # New York is geo.admin1, not geo.country — should be excluded.
+            # New York is geo.admin1
             entity_ids = [r.entity_id for r in results]
             assert "region/NewYork" not in entity_ids
         finally:
@@ -792,11 +781,9 @@ class TestPipelineRunnerSuggestPrefix:
         assert results == []
 
     def test_exact_match_alias_beats_prominence_prefix(self, tmp_path: Path) -> None:
-        """An entity with a name exactly equal to the query ranks first even when
-        a higher-prominence entity whose name only *starts with* that query exists.
+        """A name equal to the query ranks above a more prominent prefix match.
 
-        This models the EU/city scenario: 'un' should surface the 'UN' org
-        alias above high-prominence names that merely start with 'un'.
+        This is the case where 'un' should put the 'UN' org alias first.
         """
         db = tmp_path / "exact_alias.db"
         conn = sqlite3.connect(db)
@@ -874,11 +861,6 @@ class TestPipelineRunnerSuggestPrefix:
             runner.close()
 
 
-# ---------------------------------------------------------------------------
-# MultiPackRunner.suggest_prefix tests
-# ---------------------------------------------------------------------------
-
-
 def _make_multi_runner(geo_db: Path, org_db: Path):
     """Build a minimal MultiPackRunner with geo + org packs."""
     import json
@@ -933,25 +915,23 @@ class TestMultiPackRunnerSuggestPrefix:
             runner = resolver._runner
             results = runner.suggest_prefix(query_norm="united", top_k=10)
             entity_ids = [r.entity_id for r in results]
-            # Should include both USA and UN (United Nations) from different packs.
-            assert "country/USA" in entity_ids or "org/UN" in entity_ids
+            assert "country/USA" in entity_ids
+            assert "org/UN" in entity_ids
         finally:
             resolver.close()
 
     def test_dedup_by_entity_id(self, tmp_path: Path) -> None:
-        """When the same entity appears in multiple packs, it should appear once."""
         geo_db = tmp_path / "geo.db"
         org_db = tmp_path / "org.db"
         _make_suggest_db(geo_db)
-        _make_suggest_db_org(org_db)
+        _make_suggest_db(org_db)  # both packs hold country/USA
 
         resolver, _, _ = _make_multi_runner(geo_db, org_db)
         try:
             runner = resolver._runner
             results = runner.suggest_prefix(query_norm="united", top_k=10)
             entity_ids = [r.entity_id for r in results]
-            # No duplicate entity_ids.
-            assert len(entity_ids) == len(set(entity_ids))
+            assert entity_ids == ["country/USA"]
         finally:
             resolver.close()
 

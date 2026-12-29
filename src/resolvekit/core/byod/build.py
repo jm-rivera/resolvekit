@@ -1,7 +1,7 @@
-"""BYOD build orchestrator.
+"""Build BYOD packs.
 
-``build_byod_pack`` is the entry point for both pure-mint (``Resolver.from_records``)
-and base-linked overlay (``Resolver.augment``) construction."""
+``build_byod_pack`` serves both ``Resolver.from_records``, which mints every row,
+and ``Resolver.augment``, which builds an overlay linked to a base."""
 
 from __future__ import annotations
 
@@ -56,11 +56,6 @@ def _builder_for_domain(domain: str) -> tuple[type[BaseDataPackBuilder], Normali
     return GenericDataPackBuilder, _CustomBuildNormalizer()
 
 
-# ---------------------------------------------------------------------------
-# Build outcome
-# ---------------------------------------------------------------------------
-
-
 class ByodBuildOutcome(NamedTuple):
     """Result of a ``build_byod_pack`` call.
 
@@ -80,11 +75,6 @@ class ByodBuildOutcome(NamedTuple):
     ambiguous: int
     errors: list[str]
     verified_pack: LoadedDataPack | None = None
-
-
-# ---------------------------------------------------------------------------
-# Public API
-# ---------------------------------------------------------------------------
 
 
 def build_byod_pack(
@@ -114,17 +104,17 @@ def build_byod_pack(
     Args:
         records: Raw row dicts from ``read_records``.
         schema: Resolved ``RecordSchema`` for the row set.
-        domain: Domain string — selects the builder and normalizer.
+        domain: Domain string. Selects the builder and normalizer.
         namespace: Entity-ID prefix (e.g. ``"my_cities"``).
         pack_type: ``"base"`` or ``"overlay"``.
         base_paths: Datapack directories forming the base composition (overlay
-            only; ``None`` for base packs).
+            only, ``None`` for base packs).
         base_module_ids: Module IDs in the base composition (written into
             overlay metadata).
         link_on: Ordered list of systems to try for linking.  ``None`` or
             ``[]`` means pure-mint (all rows become new entities).
-        on_miss: ``"mint"`` | ``"skip"`` | ``"error"`` — behaviour for rows
-            that don't link.
+        on_miss: What to do with a row that does not link: ``"mint"``, ``"skip"``
+            or ``"error"``.
         cache: Whether to cache the built pack.  ``False`` builds to a fresh
             temp dir kept for the resolver's lifetime.
         base_packs: Already loaded base artifact snapshots, in lookup order.
@@ -263,11 +253,6 @@ def _report_fields(tally: BuildTally) -> tuple[int, int, int, int, list[str]]:
     return tally.linked, tally.minted, tally.skipped, tally.ambiguous, tally.errors
 
 
-# ---------------------------------------------------------------------------
-# Internal build runner
-# ---------------------------------------------------------------------------
-
-
 def _run_build(
     *,
     records: list[ByodRecord],
@@ -359,9 +344,8 @@ def _run_build(
             return (stored,) if stored else ()
 
         for row_index, record in enumerate(records):
-            # Guard: minting requires a non-empty name. Raise early so the error
-            # message names the row and column rather than surfacing an opaque
-            # RuntimeError from the builder internals.
+            # Minting needs a name. Raising here names the row and column, which the
+            # builder's RuntimeError does not.
             canonical_name = record.canonical_name
             if canonical_name is None and not resolved_link_on:
                 col_hint = (
@@ -388,7 +372,6 @@ def _run_build(
                     s for s in resolved_link_on if s == "name" or s in record.codes
                 ]
 
-            # Build the alias names list.
             names: list[dict[str, Any]] = [
                 {
                     "name_kind": "alias",
@@ -400,8 +383,8 @@ def _run_build(
                 if (alias_forms := name_forms(alias))
             ]
 
-            # A row's name stands in for a name only on a minted entity; a
-            # linked row keeps the base entity's name and type.
+            # A row's name stands in for a name only on a minted entity. A linked
+            # row keeps the base entity's name and type.
             try:
                 result = builder.link_and_add(
                     codes=record.codes,

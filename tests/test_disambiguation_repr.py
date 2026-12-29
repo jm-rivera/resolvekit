@@ -1,13 +1,4 @@
-"""Tests for Layer 3: result teaches the fix.
-
-Covers:
-- CandidateSummary.parent_name / parent_country fields exist and default to None.
-- AMBIGUOUS __repr__ lists candidates with parent context, with a dict hint.
-- NO_MATCH refinement hints use dict form (no ResolutionContext( substring).
-- RESOLVED path leaves parent_name/parent_country as None (no extra lookups).
-- _resolve_parent_context populates parent context for AMBIGUOUS candidates.
-- dict-form hint is copy-pasteable (can be evaluated as a valid Python literal).
-"""
+"""Tests that ambiguous and no-match results tell the caller how to fix the query."""
 
 from __future__ import annotations
 
@@ -24,10 +15,6 @@ from resolvekit.core.model.result import (
     ResolutionResult,
     ResolutionStatus,
 )
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def _ambiguous(
@@ -79,11 +66,6 @@ def _no_match(
     )
 
 
-# ---------------------------------------------------------------------------
-# CandidateSummary new fields
-# ---------------------------------------------------------------------------
-
-
 class TestCandidateSummaryParentFields:
     def test_default_none(self) -> None:
         cand = CandidateSummary(entity_id="city/paris-fr", confidence=0.9)
@@ -102,13 +84,8 @@ class TestCandidateSummaryParentFields:
 
     def test_frozen_model(self) -> None:
         cand = CandidateSummary(entity_id="city/X", confidence=0.9)
-        with pytest.raises(Exception):  # pydantic frozen model raises on assignment
+        with pytest.raises(Exception):
             cand.parent_name = "foo"  # type: ignore[misc]
-
-
-# ---------------------------------------------------------------------------
-# AMBIGUOUS __repr__ with parent context
-# ---------------------------------------------------------------------------
 
 
 class TestAmbiguousReprWithParentContext:
@@ -146,7 +123,7 @@ class TestAmbiguousReprWithParentContext:
         assert "conf=0.82" in r
 
     def test_repr_includes_try_hint_when_did_you_mean_available(self) -> None:
-        # Different canonical names (not equal to query_text) → did_you_mean fires
+        # The canonical names differ from query_text, so did_you_mean fires
         candidates = [
             CandidateSummary(
                 entity_id="city/paris-fr",
@@ -168,9 +145,8 @@ class TestAmbiguousReprWithParentContext:
         assert "resolvekit.resolve(text='Paris, France')" in r
 
     def test_repr_try_hint_uses_parent_country_for_same_name_same_type(self) -> None:
-        # Same canonical name as query_text → did_you_mean returns None;
-        # same entity_type → type fallback also returns None;
-        # but top candidate has parent_country → country hint is emitted.
+        # The canonical names equal query_text and the types match, so only
+        # parent_country yields a hint.
         r = repr(_ambiguous())
         assert "AMBIGUOUS — candidates:" in r
         assert "try:" in r
@@ -178,11 +154,10 @@ class TestAmbiguousReprWithParentContext:
 
     def test_repr_does_not_include_try_hint_when_no_query_text(self) -> None:
         r = repr(_ambiguous(query_text=None))
-        # No query_text means disambiguate_hint returns None — "try:" block absent
+        # Without query_text, disambiguate_hint returns None
         assert "try:" not in r
 
     def test_repr_no_hint_when_no_parent_country_and_same_name_same_type(self) -> None:
-        # Same canonical name + same type + NO parent_country → still no hint
         candidates = [
             CandidateSummary(
                 entity_id="city/paris-a",
@@ -201,8 +176,8 @@ class TestAmbiguousReprWithParentContext:
         assert "try:" not in r
 
     def test_repr_no_hint_when_all_candidates_share_same_country(self) -> None:
-        # All candidates in the same country (e.g. Springfield, VT vs Springfield, NJ)
-        # → a country hint cannot disambiguate; must not emit one.
+        # A country hint cannot separate candidates from one country, such as
+        # Springfield, VT and Springfield, NJ.
         candidates = [
             CandidateSummary(
                 entity_id="city/springfield-vt",
@@ -239,21 +214,20 @@ class TestAmbiguousReprWithParentContext:
         assert "try:" not in r
 
     def test_repr_hint_fires_when_candidates_span_different_countries(self) -> None:
-        # Candidates in different countries → hint is useful, must be emitted.
-        r = repr(_ambiguous())  # fixture has FR + US
+        r = repr(_ambiguous())  # candidates are in FR and US
         assert "try:" in r
         assert "context={'country': 'FR'}" in r
 
     def test_parent_country_never_contains_hyphen(self) -> None:
-        # Subdivision codes (e.g. "US-VT") must be normalized to alpha-2 ("US")
-        # before being stored in parent_country.
+        # parent_country must hold alpha-2 ("US"), and a subdivision code ("US-VT")
+        # must not reach the hint.
         candidates = [
             CandidateSummary(
                 entity_id="city/springfield-vt",
                 confidence=0.90,
                 canonical_name="Springfield",
                 entity_type="geo.city",
-                parent_country="US-VT",  # raw subdivision code — should never appear
+                parent_country="US-VT",  # subdivision code
             ),
         ]
         from resolvekit.core.explain.result_html import disambiguate_hint
@@ -265,8 +239,7 @@ class TestAmbiguousReprWithParentContext:
             query_text="Springfield",
         )
         hint = disambiguate_hint(result)
-        # With only one candidate and one country, no hint should fire.
-        # The important thing is no "US-VT" leaks if a hint were produced.
+        # One candidate may give no hint. Any hint must not contain "US-VT".
         if hint is not None:
             assert "US-VT" not in hint, "Subdivision code leaked into hint"
 
@@ -289,7 +262,6 @@ class TestAmbiguousReprWithParentContext:
         assert "ResolutionContext(" not in r
 
     def test_repr_hint_country_dict_form(self) -> None:
-        # When disambiguate_hint generates a COUNTRY hint, it must be dict form
         candidates = [
             CandidateSummary(
                 entity_id="city/paris-fr",
@@ -306,7 +278,6 @@ class TestAmbiguousReprWithParentContext:
             candidates=candidates,
             query_text="Paris",
         )
-        # Use render_refinement_hint directly to test the dict form
         hint = rh.render_refinement_hint(result, RefinementHint.COUNTRY)
         assert hint is not None
         assert "ResolutionContext(" not in hint
@@ -316,11 +287,6 @@ class TestAmbiguousReprWithParentContext:
     def test_repr_no_match_in_ambiguous(self) -> None:
         r = repr(_ambiguous())
         assert "NO_MATCH" not in r
-
-
-# ---------------------------------------------------------------------------
-# NO_MATCH refinement hints use dict form
-# ---------------------------------------------------------------------------
 
 
 class TestNoMatchHintDictForm:
@@ -375,11 +341,6 @@ class TestNoMatchHintDictForm:
         assert "languages" in hint
 
 
-# ---------------------------------------------------------------------------
-# RESOLVED path leaves parent fields as None (no extra lookups)
-# ---------------------------------------------------------------------------
-
-
 class TestResolvedPathNoParentLookup:
     def test_resolved_candidate_parent_fields_are_none(self) -> None:
         cand = CandidateSummary(
@@ -400,11 +361,6 @@ class TestResolvedPathNoParentLookup:
             assert c.parent_country is None
 
 
-# ---------------------------------------------------------------------------
-# Dict-form hint is a valid Python literal (copy-pasteable)
-# ---------------------------------------------------------------------------
-
-
 class TestHintIsCopyPasteable:
     def test_country_hint_evaluates_as_python_literal(self) -> None:
         result = _no_match(
@@ -418,13 +374,11 @@ class TestHintIsCopyPasteable:
         )
         hint = rh.render_refinement_hint(result, RefinementHint.COUNTRY)
         assert hint is not None
-        # Extract the dict literal from the hint string:
-        # hint looks like: "resolvekit.resolve(text='Paris', context={'country': 'FR'})"
+        # The hint looks like
+        # resolvekit.resolve(text='Paris', context={'country': 'FR'})
         start = hint.index("context=") + len("context=")
-        # Find matching closing paren for the outer resolve() call
         end = hint.rfind(")")
         dict_str = hint[start:end]
-        # Should parse as a valid Python dict literal
         parsed = ast.literal_eval(dict_str)
         assert isinstance(parsed, dict)
         assert "country" in parsed
@@ -449,14 +403,8 @@ class TestHintIsCopyPasteable:
         assert "entity_types" in parsed
 
 
-# ---------------------------------------------------------------------------
-# parent_country is preferred over entity_id inference in COUNTRY hint
-# ---------------------------------------------------------------------------
-
-
 class TestCountryHintPrefersParentCountry:
     def test_parent_country_takes_priority_over_entity_id_inference(self) -> None:
-        # parent_country="FR" is set directly — no pack_id / entity_id inference needed
         result = _no_match(
             refinement_hints=[RefinementHint.COUNTRY],
             candidates=[
@@ -471,16 +419,10 @@ class TestCountryHintPrefersParentCountry:
         assert "'FR'" in hint
 
 
-# ---------------------------------------------------------------------------
-# Two-level enrichment: city → region → country (F2 regression guard)
-# ---------------------------------------------------------------------------
-
-
 class TestTwoLevelEnrichmentParentName:
-    """_resolve_parent_context uses the direct container (region) as parent_name.
+    """With city, region, and country levels, parent_name is the region.
 
-    In the two-level path (city → region → country), parent_name is the direct
-    container and parent_country is the ISO-2 of the grandparent.
+    parent_country is the ISO 2 code of the country.
     """
 
     def _make_mock_entity(
@@ -543,9 +485,8 @@ class TestTwoLevelEnrichmentParentName:
         )
 
     def test_subdivision_iso2_is_normalized_to_alpha2(self) -> None:
-        # When the grandparent entity carries a subdivision code (e.g. "US-VT"),
-        # _resolve_parent_context must strip the subdivision suffix so that
-        # parent_country is "US", never "US-VT".
+        # A grandparent iso2 can be a subdivision code such as "US-VT".
+        # parent_country must then be "US".
         from resolvekit.core.engine.enrichment import ResultEnricher
         from resolvekit.core.model.result import CandidateSummary
 
@@ -554,7 +495,6 @@ class TestTwoLevelEnrichmentParentName:
             canonical_name="Vermont",
             relations=[self._make_mock_relation("contained_in", "country/USA")],
         )
-        # Grandparent carries a subdivision-style iso2 code
         usa = self._make_mock_entity(iso2="US-VT", canonical_name="United States")
 
         store = MagicMock()

@@ -70,7 +70,6 @@ def test_prefix_len_bucket_groups_ranges() -> None:
 
 
 def test_record_result_counts_hit_when_any_expected_id_surfaced() -> None:
-    """A multi-id QueryCase counts as a returned_hit when any expected id is surfaced."""
     case = QueryCase(
         query="Tokyo",
         expected_ids=("geo.admin1/JPN-13", "geo.city/Q1490"),
@@ -94,11 +93,6 @@ def test_record_result_counts_hit_when_any_expected_id_surfaced() -> None:
     assert flags.returned_hit is True
     assert accumulator.returned_hit_count == 1
     assert accumulator.expected_prefix_count == 1
-
-
-# ---------------------------------------------------------------------------
-# suggest_surfaced_entity_ids
-# ---------------------------------------------------------------------------
 
 
 def _make_suggestion(entity_id: str) -> SuggestionResult:
@@ -131,7 +125,7 @@ def test_suggest_surfaced_entity_ids_deduplicates_first_seen_wins() -> None:
     suggestions = [
         _make_suggestion("country/USA"),
         _make_suggestion("country/GBR"),
-        _make_suggestion("country/USA"),  # duplicate — should be dropped
+        _make_suggestion("country/USA"),  # duplicate
     ]
     assert suggest_surfaced_entity_ids(suggestions) == ["country/USA", "country/GBR"]
 
@@ -140,13 +134,7 @@ def test_suggest_surfaced_entity_ids_returns_empty_for_no_suggestions() -> None:
     assert suggest_surfaced_entity_ids([]) == []
 
 
-# ---------------------------------------------------------------------------
-# WorkerAccumulator.record_mrr — MRR and success@k
-# ---------------------------------------------------------------------------
-
-
 def test_record_mrr_exact_top1_hit() -> None:
-    """Expected id at rank 1 → RR=1.0, success@1=1, success@5=1."""
     acc = WorkerAccumulator()
     acc.record_mrr(
         surfaced_ids=["country/USA", "country/GBR"],
@@ -159,7 +147,6 @@ def test_record_mrr_exact_top1_hit() -> None:
 
 
 def test_record_mrr_hit_at_rank_2() -> None:
-    """Expected id at rank 2 → RR=0.5, success@1=0, success@5=1."""
     acc = WorkerAccumulator()
     acc.record_mrr(
         surfaced_ids=["country/GBR", "country/USA"],
@@ -172,7 +159,6 @@ def test_record_mrr_hit_at_rank_2() -> None:
 
 
 def test_record_mrr_hit_at_rank_6() -> None:
-    """Expected id at rank 6 → RR=1/6, success@1=0, success@5=0."""
     acc = WorkerAccumulator()
     surfaced = [f"country/X{i}" for i in range(5)] + ["country/USA"]
     acc.record_mrr(
@@ -186,7 +172,6 @@ def test_record_mrr_hit_at_rank_6() -> None:
 
 
 def test_record_mrr_miss_contributes_zero() -> None:
-    """Expected id not in results → RR=0, counts not incremented."""
     acc = WorkerAccumulator()
     acc.record_mrr(
         surfaced_ids=["country/GBR", "country/FRA"],
@@ -199,7 +184,6 @@ def test_record_mrr_miss_contributes_zero() -> None:
 
 
 def test_record_mrr_no_expected_ids_skips_query() -> None:
-    """Empty expected_ids → query not counted in MRR."""
     acc = WorkerAccumulator()
     acc.record_mrr(surfaced_ids=["country/USA"], expected_ids=())
     assert acc.mrr_query_count == 0
@@ -207,11 +191,8 @@ def test_record_mrr_no_expected_ids_skips_query() -> None:
 
 
 def test_record_mrr_accumulates_across_multiple_calls() -> None:
-    """MRR sums correctly across multiple queries."""
     acc = WorkerAccumulator()
-    # Query 1: hit at rank 1 → RR=1.0
     acc.record_mrr(surfaced_ids=["country/USA"], expected_ids=("country/USA",))
-    # Query 2: hit at rank 2 → RR=0.5
     acc.record_mrr(
         surfaced_ids=["country/GBR", "country/DEU"],
         expected_ids=("country/DEU",),
@@ -225,21 +206,15 @@ def test_record_mrr_accumulates_across_multiple_calls() -> None:
 def test_record_mrr_first_expected_id_matched_stops_search() -> None:
     """When multiple expected ids, the first match in surfaced_ids wins."""
     acc = WorkerAccumulator()
-    # USA at rank 2, GBR at rank 1 — GBR is also expected; rank 1 wins
     acc.record_mrr(
         surfaced_ids=["country/GBR", "country/USA"],
         expected_ids=("country/USA", "country/GBR"),
     )
-    assert acc.mrr_sum == pytest.approx(1.0)  # GBR at rank 1 wins
-
-
-# ---------------------------------------------------------------------------
-# suggest-mode worker: hits read from SuggestionResult.entity_id
-# ---------------------------------------------------------------------------
+    assert acc.mrr_sum == pytest.approx(1.0)
 
 
 def test_suggest_mode_worker_records_hit_from_suggestion_entity_id() -> None:
-    """suggest-mode run_worker reads entity IDs from SuggestionResult, not ResolutionResult."""
+    """suggest-mode run_worker reads entity IDs from SuggestionResult.entity_id."""
     from resolvekit import Resolver
     from scripts.benchmark.benchmark_autocomplete import run_worker
 
@@ -259,8 +234,6 @@ def test_suggest_mode_worker_records_hit_from_suggestion_entity_id() -> None:
         mode="suggest",
         suggest_top_k=20,
     )
-    # In suggest mode the worker should surface country/USA and record at least
-    # one returned_hit.
     assert result.returned_hit_count >= 1, (
         f"suggest-mode worker did not record a returned_hit for 'unit' → country/USA; "
         f"returned_hit_count={result.returned_hit_count}"

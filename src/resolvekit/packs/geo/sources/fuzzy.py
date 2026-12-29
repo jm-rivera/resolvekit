@@ -17,7 +17,7 @@ class GeoFuzzySource(FuzzySource):
     """Fuzzy matching source for geo entities.
 
     Uses edit distance and token similarity to rerank existing candidates.
-    This is a "lazy" source - it only refines candidates from other sources.
+    It only reranks candidates from other sources.
     """
 
     def __init__(self, edit_weight: float = 0.6, token_weight: float = 0.4):

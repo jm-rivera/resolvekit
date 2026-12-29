@@ -1,16 +1,4 @@
-"""Shared helpers for ``_repr_html_`` rendering across model classes.
-
-Provides:
-
-- ``escape``: ``html.escape`` re-export (bound for hot-path use).
-- ``next_container_id(prefix)``: thread-safe unique container id under a
-  caller-chosen prefix (e.g. ``rk-entity``, ``rk-result``, ``rk-bulk``).
-- ``scoped_table(...)``: self-scoped ``<div><style>…</style><table>…</table></div>``
-  with shared rk-table CSS parametrized by ``css_class``.
-
-Distinct prefixes prevent CSS-id collisions when multiple repr types render
-on the same notebook page.
-"""
+"""Shared helpers for ``_repr_html_`` rendering across model classes."""
 
 from __future__ import annotations
 
@@ -54,8 +42,8 @@ def scoped_table(
         extra_style: Additional CSS rules appended verbatim inside the
             ``<style>`` block (use to carry per-site quirks such as scoped
             status-color selectors or per-section borders).
-        _container_id: Internal — caller-supplied container id for sites that
-            must pre-compute the id to build scoped ``extra_style`` rules.
+        _container_id: Container id from a caller that needs it in advance to
+            build scoped ``extra_style`` rules.
             When ``None`` (the default), a new id is generated via
             ``next_container_id(prefix)``.
     """

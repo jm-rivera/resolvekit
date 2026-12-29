@@ -1,8 +1,6 @@
-"""Shared CLDR zip download and territory-read helpers.
+"""CLDR version constants, zip download and territory reading.
 
-This module owns the CLDR version constants and the two functions used by
-both ``cldr.py`` and ``multilingual_names.py`` to fetch and read territory
-names from the CLDR JSON archive.
+Used by ``cldr.py`` and ``multilingual_names.py``.
 """
 
 from __future__ import annotations

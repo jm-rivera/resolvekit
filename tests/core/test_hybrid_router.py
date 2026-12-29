@@ -2,8 +2,6 @@
 
 
 class TestHybridRouter:
-    """Tests for hybrid routing mode."""
-
     def test_always_routes_to_all_packs(self):
         from resolvekit.core.engine import HybridRouter
         from resolvekit.core.model import NormalizedText, Query, ResolutionContext

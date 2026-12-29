@@ -212,9 +212,7 @@ def parse_documents(
     )
 
 
-# ---------------------------------------------------------------------------
 # Detection
-# ---------------------------------------------------------------------------
 
 
 def detect(
@@ -410,9 +408,7 @@ def _with_compatible(
     return frozenset(entity_types).union(*map(policy.compatible_types, entity_types))
 
 
-# ---------------------------------------------------------------------------
 # Linking
-# ---------------------------------------------------------------------------
 
 
 def link_documents(documents: Sequence[Document], call: ParseCall) -> None:
@@ -827,9 +823,7 @@ def _shares_name(hit: _RawHit, result: ResolutionResult) -> bool:
     return len(listed.intersection(hit.entity_ids)) > 1
 
 
-# ---------------------------------------------------------------------------
 # Output
-# ---------------------------------------------------------------------------
 
 
 def _assemble(document: Document) -> tuple[list[ParsedEntity], list[DroppedSpan]]:
@@ -874,11 +868,6 @@ def _warn_lost(documents: Iterable[list[DroppedSpan]]) -> None:
             UserWarning,
             skip_file_prefixes=(_PACKAGE,),
         )
-
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def coerce_to_str_list(values: Any) -> list[str]:

@@ -1,4 +1,4 @@
-"""geonamescache adapter - offline country + city name lookup.
+"""geonamescache adapter, an offline country and city name lookup.
 
 Supports: entity_type={"country", "city"}, language={"en"}.
 """

@@ -1,4 +1,4 @@
-"""Logistic scoring model: dot product + sigmoid, serialisable to JSON.
+"""Logistic scoring model: dot product + sigmoid, serializable to JSON.
 
 The model is trained with sklearn at training time, but at runtime it
 uses pure-Python arithmetic so sklearn is not required.
@@ -24,10 +24,10 @@ class LogisticScoringModel(BaseModel):
 
     Stores feature names, weights, and bias extracted from a fitted
     sklearn LogisticRegression. At predict time it applies the dot
-    product + sigmoid in pure Python — no sklearn dependency.
+    product + sigmoid in pure Python, without sklearn.
 
-    Sigmoid convention: ``1 / (1 + exp(-logit))`` — identical to
-    sklearn's default, not the negated Platt convention.
+    Sigmoid convention: ``1 / (1 + exp(-logit))``, as in sklearn.
+    ``PlattCalibrator`` uses the negated form.
     """
 
     model_config = ConfigDict(frozen=True, allow_inf_nan=False)

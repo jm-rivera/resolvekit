@@ -49,7 +49,7 @@ def lookup_exact_code(
         check_deadline(deadline)
         matches.update(dict.fromkeys(lookup(system, key)))
         check_deadline(deadline)
-    # A stored short CIK stays authoritative; the padded form is a fallback.
+    # A stored short CIK stays authoritative. The padded form is a fallback.
     if pad and not matches and (padded := padded_cik(system, normalized)):
         matches.update(dict.fromkeys(lookup(system, padded)))
         check_deadline(deadline)

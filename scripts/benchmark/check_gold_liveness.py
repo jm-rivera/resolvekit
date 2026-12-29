@@ -1,20 +1,20 @@
-"""Gold-liveness sweep — finds benchmark rows whose answer can never be scored correct.
+"""Find benchmark rows whose answer can never be scored correct.
 
 For every committed benchmark dataset, checks that each row's gold answer set
 (``expected_ids`` plus, for ``eval_parse``, the ``expected_id`` inside
 ``expected_spans``) still points to a live entity in the loaded packs.
 
 The scoring contract (``benchmarks/core/metrics.py``) marks a row correct only when
-``expected_ids`` intersects the resolver's ``match_ids`` — and the resolvekit adapter
-emits ``match_ids = (result.entity_id,)``, always a live entity id. So a row whose
-gold ids are *all* dead (no entity exists for any of them) is a guaranteed miss that
-looks like a model weakness but is really benchmark drift: an entity id that changed
-or was removed when the packs were rebuilt, or a gold written in the wrong id-space.
+``expected_ids`` intersects the resolver's ``match_ids``, and the resolvekit adapter
+emits ``match_ids = (result.entity_id,)``, always a live entity id. A row whose
+gold ids are all dead is therefore always a miss. The cause is an entity id that
+changed or was removed when the packs were rebuilt, or a gold ID from the wrong
+ID space.
 
-Liveness is checked against ``Resolver.auto()`` — the same store the committed
+Liveness is checked against ``Resolver.auto()``, the same store the committed
 ``latest.json`` was scored against, including any locally-cached remote tiers. A
-dataset that comes back ~100% dead means its deep tier is not loaded locally (a tier
-artifact, not bad golds); the report flags that case instead of crying wolf.
+dataset that comes back mostly dead probably needs a deep tier that is not loaded
+locally, and the report flags it as such.
 
 Configuration: edit LivenessConfig in __main__ (no argparse).
 Run: uv run python -m scripts.benchmark.check_gold_liveness
@@ -32,8 +32,8 @@ from resolvekit import Resolver
 
 _REPO_ROOT = Path(__file__).parent.parent.parent
 
-# A dataset coming back more dead than this is treated as a missing-tier artifact
-# (its deep entities aren't loaded locally), not a wall of bad golds.
+# Above this dead fraction, the dataset's deep entities are assumed not to be
+# loaded locally, and the golds are not reported as bad.
 _TIER_ARTIFACT_THRESHOLD = 0.80
 
 
@@ -91,14 +91,14 @@ def _check_dataset(
 
     frame = pl.read_parquet(path)
     columns = set(frame.columns)
-    # Read only the columns we need, tolerating eval_parse's extra span column.
+    # Only eval_parse has expected_spans.
     wanted = [c for c in ("query", "expected_ids", "expected_spans") if c in columns]
 
     for row in frame.select(wanted).iter_rows(named=True):
         report.total_rows += 1
         gold = _gold_ids(row)
         if not gold:
-            continue  # no answer set → metrics skip it; not a liveness failure
+            continue  # metrics skip rows with no answer set
         report.scored_rows += 1
 
         live = [gid for gid in gold if get_entity(gid) is not None]

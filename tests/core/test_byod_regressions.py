@@ -1,11 +1,10 @@
-"""Regression tests for BYOD bugs #18 and #19.
+"""Regression tests for BYOD name cells and NFKC-compatibility characters.
 
-#18: from_records with an empty/whitespace name cell must raise a clear
-     ValueError naming the record index and column, not an opaque RuntimeError.
+from_records with an empty or whitespace name cell raises a ValueError naming
+the record index and column.
 
-#19: BYOD custom packs must be reachable by labels containing NFKC-
-     compatibility characters (™, ℠, №, ²) because both build-time and
-     query-time normalization now use NFC + casefold.
+Labels containing NFKC-compatibility characters (™, ℠, №, ²) are reachable
+because build time and query time both normalize with NFC and casefold.
 """
 
 from __future__ import annotations
@@ -13,10 +12,6 @@ from __future__ import annotations
 import pytest
 
 from resolvekit.core.api.resolver import Resolver
-
-# ---------------------------------------------------------------------------
-# #18 — empty/whitespace name raises clear ValueError
-# ---------------------------------------------------------------------------
 
 
 class TestEmptyNameCell:
@@ -79,11 +74,6 @@ class TestEmptyNameCell:
         _ = exc_info  # accessed above via match=
 
 
-# ---------------------------------------------------------------------------
-# #19 — NFKC-compatibility characters round-trip correctly
-# ---------------------------------------------------------------------------
-
-
 class TestNfkcCompatibilityRoundtrip:
     def test_trademark_symbol_exact_label_resolves(self) -> None:
         """Resolver built with 'Acme™ Corp' resolves the exact stored label."""
@@ -114,7 +104,7 @@ class TestNfkcCompatibilityRoundtrip:
         )
 
     def test_plain_ascii_name_still_resolves(self) -> None:
-        """Existing round-trips for plain ASCII names are unchanged."""
+        """A plain ASCII name round-trips."""
         r = Resolver.from_records(
             [{"id": "p1", "label": "Plain Name"}],
             domain="custom",
@@ -126,7 +116,7 @@ class TestNfkcCompatibilityRoundtrip:
         assert result.entity_id == "custom/p1"
 
     def test_diacritic_name_still_resolves(self) -> None:
-        """Names with diacritics (á, é, ü) are unaffected by the NFC fix."""
+        """Names with diacritics (á, é, ü) are unaffected by NFC."""
         r = Resolver.from_records(
             [{"id": "d1", "label": "Café Résumé"}],
             domain="custom",
@@ -138,7 +128,7 @@ class TestNfkcCompatibilityRoundtrip:
         assert result.entity_id == "custom/d1"
 
     def test_case_insensitive_resolve_still_works(self) -> None:
-        """Case-insensitive resolution is preserved after the NFC normalizer change."""
+        """Case-insensitive resolution is preserved under NFC."""
         r = Resolver.from_records(
             [{"id": "c1", "label": "Widget"}],
             domain="custom",

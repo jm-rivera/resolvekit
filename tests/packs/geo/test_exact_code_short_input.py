@@ -28,7 +28,7 @@ def code_store() -> MockEntityStore:
             ("iso3", "usa"): ["country/USA"],
             ("iso3", "gbr"): ["country/GBR"],
             ("iso3", "ita"): ["country/ITA"],
-            # Length-1 ITU codes — historically real, but a footgun.
+            # Short inputs can hit these real length-1 ITU codes by accident.
             ("uicalphabeticalcountrycode", "a"): ["country/AUT"],
             ("uicalphabeticalcountrycode", "i"): ["country/ITA"],
             ("uicalphabeticalcountrycode", "f"): ["country/FRA"],
@@ -57,8 +57,8 @@ class TestUppercaseShortInputsStillResolve:
             ("GB", "country/GBR"),
             ("IT", "country/ITA"),
             ("IN", "country/IND"),
-            # "NA" deliberately omitted — it's the iconic spreadsheet
-            # missing-value sentinel; see TestDegenerateTokensAlwaysBlocked.
+            # "NA" is left out. It marks a missing value, see
+            # TestDegenerateTokensAlwaysBlocked.
             ("NO", "country/NOR"),
             ("NU", "country/NIU"),
             ("USA", "country/USA"),
@@ -133,16 +133,12 @@ class TestContextHintOptsIn:
             ("us", "country/USA"),
             ("in", "country/IND"),
             ("no", "country/NOR"),
-            # Uppercase single letters retain the hint unlock: "I" → Italy uses
-            # the conventional ITU/UIC all-caps casing and is unambiguous as a code.
+            # A hint admits uppercase single letters. All-caps is the ITU/UIC
+            # casing, so "I" reads as the code for Italy.
             ("A", "country/AUT"),
             ("I", "country/ITA"),
             ("F", "country/FRA"),
-            # "US" (caps) with a geo hint still admits — this is the canonical form.
             ("US", "country/USA"),
-            # "chad" (4 chars, real canonical name) must still resolve with a hint —
-            # it is the recall-floor canary.  4 chars > 1, so the single-letter block
-            # does not fire; short_alpha_code_allowed also passes (len > 3).
         ],
     )
     def test_with_country_context_resolves(self, raw, expected, code_store, null_trace):
@@ -156,25 +152,18 @@ class TestContextHintOptsIn:
     @pytest.mark.parametrize(
         "raw",
         [
-            "i",  # single lowercase letter — blocked even with a geo hint
-            "a",  # single lowercase letter — blocked even with a geo hint
-            "f",  # single lowercase letter — blocked even with a geo hint
+            "i",
+            "a",
+            "f",
         ],
     )
     def test_single_lowercase_letter_blocked_even_with_hint(
         self, raw, code_store, null_trace
     ):
-        """A bare single lowercase letter must be rejected regardless of the
-        geo entity_type hint.
+        """A geo entity_type hint does not admit a single lowercase letter.
 
-        "i"/"a"/"f" are too ambiguous to auto-resolve (they are also ordinary
-        English words).  Uppercase counterparts ("I", "A", "F") retain the hint
-        unlock because they follow the ITU/UIC all-caps convention.
-
-        Why "chad" (4 chars) is not tested here: it is a real canonical name,
-        not a single-letter code, so the single-letter block never fires.
-        Why "AND" is not tested here: it is uppercase — it is handled upstream
-        by the case channel before short_input_blocked is reached.
+        "i", "a" and "f" are also English words. Capitals follow the ITU/UIC
+        code casing, so the hint admits "I", "A" and "F".
         """
         source = GeoExactCodeSource()
         ctx = ResolutionContext(entity_types=frozenset({"geo.country"}))
@@ -184,10 +173,9 @@ class TestContextHintOptsIn:
         )
 
     def test_degenerate_blocked_even_with_hint(self, code_store, null_trace):
-        """Degenerate tokens (e.g. "NA") must be blocked regardless of the hint.
+        """A geo hint does not admit a degenerate token such as "NA".
 
-        This is unchanged behavior — the degenerate check runs first in
-        short_input_blocked and the hint never overrides it.
+        The degenerate check runs first in short_input_blocked.
         """
         source = GeoExactCodeSource()
         ctx = ResolutionContext(entity_types=frozenset({"geo.country"}))
@@ -227,9 +215,7 @@ class TestNonShortInputsUnaffected:
         assert evidence[0].entity_id == "country/USA"
 
     def test_long_lowercase_name_unaffected(self, null_trace):
-        """A lowercase input longer than 3 chars goes through; it just won't
-        match because there's no ISO code 'germany'. The guard must not
-        short-circuit before the regular lookup runs."""
+        """A lowercase input of more than 3 characters reaches the code lookup."""
         store = MockEntityStore(codes={("iso2", "de"): ["country/DEU"]})
         source = GeoExactCodeSource()
         evidence = _generate(source, store, "germany", null_trace)

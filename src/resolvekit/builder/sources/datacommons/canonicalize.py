@@ -7,9 +7,9 @@ stores canonical IDs (e.g. ``country/USA``).  Without this pass every
 ``contained_in``/``subsidiary_of`` edge produces a dangling reference that
 ``get_entity(target_id)`` cannot resolve.
 
-Performance contract (required — O(1) statements, not O(edges)):
-  1. Build a TEMPORARY TABLE ``_dcid_map`` keyed on the dcid value for O(log n)
-     probes — avoids a full-scan of the ``system='dcid'`` codes per row.
+The number of SQL statements must not grow with the number of edges:
+  1. Build a TEMPORARY TABLE ``_dcid_map`` keyed on the dcid value, so no row
+     scans the ``system='dcid'`` codes.
   2. Bulk-UPDATE via a JOIN-style subquery; two EXISTS guards keep it idempotent.
   3. Classify the remaining non-canonical targets by prefix in Python over the
      small DISTINCT set.
@@ -17,16 +17,11 @@ Performance contract (required — O(1) statements, not O(edges)):
   All four steps share a single ``BEGIN IMMEDIATE … COMMIT`` transaction.
 
 Lookup-miss policy:
-  - Already canonical (entity_id present in entities) → keep.
-  - Maps via dcid → entity_id → rewrite.
-  - No map hit, resolvable prefix (``RESOLVABLE_PREFIXES``) → keep verbatim;
-    the reconcile stage will hydrate these cross-pack referents.
-  - No map hit, unmodeled prefix → DELETE; count recorded in the report.
-
-``RESOLVABLE_PREFIXES`` is the explicit allowlist of prefixes whose targets are
-expected to be hydrated at reconcile time or live in another pack.  Everything
-else with no map hit is unmodeled (e.g. ``zip``, aggregated DC datasets) and
-is dropped with a per-prefix metric.
+  - Already canonical (entity_id present in entities): keep.
+  - Maps from a dcid to an entity_id: rewrite.
+  - No map hit, prefix in ``RESOLVABLE_PREFIXES``: keep. Reconcile hydrates it,
+    or it lives in another pack.
+  - No map hit, any other prefix (e.g. ``zip``): delete and count per prefix.
 """
 
 from __future__ import annotations
@@ -41,9 +36,7 @@ logger = logging.getLogger(__name__)
 # Relation types that carry DC-sourced targets requiring canonicalization.
 _RELATION_TYPES = ("contained_in", "subsidiary_of")
 
-# Prefixes whose unresolved targets are kept for reconcile to hydrate.  The
-# set is intentionally small and explicit — anything outside it with no dcid
-# map hit is considered unmodeled and is dropped.
+# Unresolved targets with these prefixes are kept for reconcile to hydrate.
 RESOLVABLE_PREFIXES: frozenset[str] = frozenset(
     {
         "country",
@@ -74,27 +67,18 @@ class CanonicalizationReport:
 def canonicalize_relation_targets(*, db_path: Path) -> CanonicalizationReport:
     """Rewrite DC relation target_ids to canonical entity_ids in one staging DB.
 
-    Builds the dcid->entity_id map once, bulk-rewrites resolvable targets,
-    drops rows whose target maps to no modeled entity under an unmodeled
-    prefix, and returns per-prefix counts. Reads and writes on its own
-    connection.
-
-    The pass is idempotent: already-canonical rows no longer match the NOT
-    EXISTS guard; already-deleted rows are gone.  Safe to re-run after a
-    mid-stage crash.
+    Rewrites targets that have a dcid, drops those with an unmodeled prefix and
+    returns per-prefix counts. Uses its own connection. Idempotent, so it is safe
+    to re-run after a crash.
     """
     _placeholders = ",".join("?" for _ in _RELATION_TYPES)
     _relation_type_filter = f"relation_type IN ({_placeholders})"
 
-    # isolation_level=None puts Python's sqlite3 in autocommit mode so it
-    # never opens an implicit transaction that would conflict with our
-    # explicit BEGIN IMMEDIATE below.
+    # Autocommit mode, so no implicit transaction conflicts with BEGIN IMMEDIATE.
     conn = sqlite3.connect(str(db_path), timeout=30.0, isolation_level=None)
     conn.execute(f"PRAGMA busy_timeout={30_000}")
     try:
-        # Step 1 — Build the dcid→entity_id map in a temporary table keyed on
-        # the lookup column so every JOIN probe is O(log n) via the PK index.
-        # The temp table is connection-scoped and auto-dropped on close.
+        # Keyed on the dcid so that joins use the primary key index.
         conn.execute("""
             CREATE TEMPORARY TABLE _dcid_map (
                 dcid_value TEXT PRIMARY KEY,
@@ -106,12 +90,10 @@ def canonicalize_relation_targets(*, db_path: Path) -> CanonicalizationReport:
             SELECT value, entity_id FROM codes WHERE system = 'dcid'
         """)
 
-        # Steps 2-4 run inside one write transaction so they are atomic and
-        # the database is never in a partial state after a crash.
+        # One transaction, so a crash leaves no partial state.
         conn.execute("BEGIN IMMEDIATE")
         try:
-            # Step 2 — Rewrite targets that have a dcid map hit and are not yet
-            # canonical.  NOT EXISTS (not NOT IN) is NULL-safe and index-backed.
+            # NOT EXISTS is NULL-safe and index-backed, unlike NOT IN.
             cursor = conn.execute(
                 f"""
                 UPDATE relations
@@ -134,8 +116,6 @@ def canonicalize_relation_targets(*, db_path: Path) -> CanonicalizationReport:
             )
             rewritten = cursor.rowcount
 
-            # Step 3 — Classify the still-non-canonical remainder by prefix.
-            # Runs over the DISTINCT set (small) in Python; no per-edge loop.
             remaining_rows = conn.execute(
                 f"""
                 SELECT DISTINCT target_id
@@ -158,16 +138,13 @@ def canonicalize_relation_targets(*, db_path: Path) -> CanonicalizationReport:
                 else:
                     unmodeled.append(target_id)
 
-            # Step 4 — One bulk DELETE for the unmodeled set (not per-edge).
             dropped_by_prefix: dict[str, int] = {}
             if unmodeled:
-                # Count per prefix before deletion for the report.
                 for target_id in unmodeled:
                     prefix = _target_prefix(target_id)
                     dropped_by_prefix[prefix] = dropped_by_prefix.get(prefix, 0) + 1
 
-                # Use a temp table join for the DELETE to avoid hitting SQLite's
-                # SQLITE_MAX_VARIABLE_NUMBER limit on large unmodeled sets.
+                # A temp table avoids SQLITE_MAX_VARIABLE_NUMBER on large sets.
                 conn.execute("""
                     CREATE TEMPORARY TABLE _unmodeled (
                         target_id TEXT PRIMARY KEY

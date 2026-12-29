@@ -1,7 +1,6 @@
-"""Tests for the _verify_yaml_freshness helper in verify_bundled_data.py.
+"""Tests for _verify_yaml_freshness in verify_bundled_data.py.
 
-Pins: fresh → [], stale → message, bare date.date object handled,
-missing key → message (no exception).  Injects `today` for determinism.
+``today`` is injected for determinism.
 """
 
 from __future__ import annotations
@@ -13,10 +12,6 @@ import yaml
 
 from scripts.release.verify_bundled_data import _verify_yaml_freshness
 
-# ---------------------------------------------------------------------------
-# Helper: write a minimal YAML with generated_from
-# ---------------------------------------------------------------------------
-
 
 def _write_yaml(path: Path, date_key: str, date_value: object) -> None:
     """Write a YAML with generated_from[date_key] = date_value."""
@@ -24,13 +19,7 @@ def _write_yaml(path: Path, date_key: str, date_value: object) -> None:
     path.write_text(yaml.dump(payload))
 
 
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
-
-
 def test_fresh_yaml_returns_no_messages(tmp_path) -> None:
-    """A date well within the window produces an empty list."""
     yaml_file = tmp_path / "data.yaml"
     today = date(2026, 5, 26)
     recent = date(2026, 4, 1)  # 55 days old, limit 365
@@ -44,7 +33,6 @@ def test_fresh_yaml_returns_no_messages(tmp_path) -> None:
 
 
 def test_stale_yaml_returns_message(tmp_path) -> None:
-    """A date older than max_age_days produces exactly one message."""
     yaml_file = tmp_path / "data.yaml"
     today = date(2026, 5, 26)
     stale = date(2023, 1, 1)  # >3 years old, limit 1095 days
@@ -60,11 +48,9 @@ def test_stale_yaml_returns_message(tmp_path) -> None:
 
 
 def test_stale_date_object_handled(tmp_path) -> None:
-    """A bare datetime.date (as PyYAML parses groups.yaml) is accepted."""
+    """PyYAML reads an unquoted date as datetime.date, as in groups.yaml."""
     yaml_file = tmp_path / "groups.yaml"
     today = date(2026, 5, 26)
-    # PyYAML writes bare dates without quotes — round-trip via yaml.dump
-    # to confirm we exercise the datetime.date branch.
     bare_date = date(2024, 1, 1)  # >365 days old
     payload = {"generated_from": {"wikidata_query_date": bare_date}}
     yaml_file.write_text(yaml.dump(payload))
@@ -81,7 +67,6 @@ def test_stale_date_object_handled(tmp_path) -> None:
 
 
 def test_missing_date_key_returns_message(tmp_path) -> None:
-    """A YAML without the expected key produces a message, not an exception."""
     yaml_file = tmp_path / "data.yaml"
     payload = {"generated_from": {"some_other_key": "2026-01-01"}}
     yaml_file.write_text(yaml.dump(payload))
@@ -99,7 +84,6 @@ def test_missing_date_key_returns_message(tmp_path) -> None:
 
 
 def test_missing_yaml_returns_message(tmp_path) -> None:
-    """A non-existent YAML produces a message, not an exception."""
     missing = tmp_path / "nonexistent.yaml"
 
     result = _verify_yaml_freshness(
@@ -111,7 +95,6 @@ def test_missing_yaml_returns_message(tmp_path) -> None:
 
 
 def test_exactly_at_age_limit_is_fresh(tmp_path) -> None:
-    """A date exactly max_age_days old is still considered fresh (boundary)."""
     yaml_file = tmp_path / "data.yaml"
     today = date(2026, 5, 26)
     max_age_days = 365
@@ -126,7 +109,6 @@ def test_exactly_at_age_limit_is_fresh(tmp_path) -> None:
 
 
 def test_one_day_over_limit_is_stale(tmp_path) -> None:
-    """A date max_age_days+1 old crosses into stale territory."""
     yaml_file = tmp_path / "data.yaml"
     today = date(2026, 5, 26)
     max_age_days = 365

@@ -22,10 +22,9 @@ def empty_manifest(
 ) -> Generator[None, None, None]:
     """Isolate local tests while keeping the real registry for remote data tests.
 
-    Tests that exercise the real manifest restore the iterators explicitly
-    (see ``TestManifestDiscovery`` in ``test_module_registry``).  The LRU
-    cache is cleared at fixture teardown so the next test starts with a
-    fresh parser state regardless of how the current one mutated it.
+    Tests that use the real manifest restore the iterators explicitly
+    (see ``TestManifestDiscovery`` in ``test_module_registry``). Teardown
+    clears the LRU cache so the next test parses afresh.
     """
     if request.node.get_closest_marker("requires_remote_data"):
         _reset_manifest_cache()

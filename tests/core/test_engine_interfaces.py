@@ -5,7 +5,6 @@ class TestCandidateSourceInterface:
     def test_interface_defines_required_methods(self):
         from resolvekit.core.engine.interfaces import CandidateSource
 
-        # Check required attributes/methods
         assert hasattr(CandidateSource, "name")
         assert hasattr(CandidateSource, "generate")
 

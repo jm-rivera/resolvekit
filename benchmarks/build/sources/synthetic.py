@@ -69,8 +69,8 @@ def build(
         )
 
     # Drop rows whose lowercased stem maps to more than one distinct expected_id
-    # (e.g. "United" → dozens of countries) — unanswerable queries that inflate
-    # error counts and obscure genuine capability signal.
+    # (e.g. "United" matches dozens of countries). They are unanswerable and
+    # inflate error counts.
     stem_to_ids: dict[tuple[str, str], set[str]] = defaultdict(set)
     for r in rows:
         stem_to_ids[(r.text.lower(), r.entity_type)].update(r.expected_ids)
@@ -121,7 +121,7 @@ class _PrefixFilteredStore:
         """Return prefix-filtered entities with non-English names stripped.
 
         Each EntityRecord is copied keeping only names whose ``lang`` is
-        ``None`` or ``'en'``. ``canonical_name`` is not filtered — it is
+        ``None`` or ``'en'``. ``canonical_name`` is not filtered, as it is
         always the English primary name.
         """
         raw = self._inner.bulk_get_entities(entity_ids)

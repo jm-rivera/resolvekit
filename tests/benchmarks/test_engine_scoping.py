@@ -8,10 +8,6 @@ from benchmarks.core.engine import _run_combo
 from benchmarks.core.kernel import Query, Response
 from benchmarks.core.toolspec import ToolSpec
 
-# ---------------------------------------------------------------------------
-# Stub adapters
-# ---------------------------------------------------------------------------
-
 
 class _CountryOnlyAdapter:
     """Offline adapter that supports country only, returning no_match always."""
@@ -73,11 +69,6 @@ class _CompetitorAdapter:
         return "0"
 
 
-# ---------------------------------------------------------------------------
-# Helper: build rows
-# ---------------------------------------------------------------------------
-
-
 def _make_row(
     *,
     entity_type: str,
@@ -99,13 +90,7 @@ def _make_row(
     )
 
 
-# ---------------------------------------------------------------------------
-# Scoped accuracy and coverage
-# ---------------------------------------------------------------------------
-
-
 def test_scoped_accuracy_country_only_on_mixed_dataset() -> None:
-    """Country-only tool on a 2-country + 2-city dataset: coverage == 0.5."""
     rows = [
         _make_row(
             entity_type="country", text="France", expected="country/FRA", query_id="q1"
@@ -139,7 +124,6 @@ def test_scoped_accuracy_country_only_on_mixed_dataset() -> None:
 
 
 def test_scoped_accuracy_does_not_include_city_rows() -> None:
-    """Accuracy.row_count equals number of scoped rows, not total dataset rows."""
     rows = [
         _make_row(entity_type="country", text="France", query_id="q1"),
         _make_row(entity_type="city", text="Paris", query_id="q2"),
@@ -161,14 +145,8 @@ def test_scoped_accuracy_does_not_include_city_rows() -> None:
     assert result.metrics.accuracy.row_count == 1
 
 
-# ---------------------------------------------------------------------------
-# Measured latency count from scoped subset
-# ---------------------------------------------------------------------------
-
-
 def test_measured_latency_count_from_scoped_subset() -> None:
-    """Small scoped subset of size k: measured count == k - k//5 (warmup fallback)."""
-    # 5 country rows + many city rows → scoped k=5
+    """A warmup larger than the k scoped rows falls back to k // 5."""
     rows = [_make_row(entity_type="country", query_id=f"c{i}") for i in range(5)]
     rows += [_make_row(entity_type="city", query_id=f"city{i}") for i in range(20)]
 
@@ -177,7 +155,7 @@ def test_measured_latency_count_from_scoped_subset() -> None:
         adapter_cls=_CountryOnlyAdapter,  # type: ignore[arg-type]
         dataset_name="ambiguous",
         rows=rows,
-        warmup=100,  # warmup > len(scoped), so fallback triggers
+        warmup=100,
         seed=42,
         refresh_online_cache=False,
         measure_cold_start=False,
@@ -185,21 +163,15 @@ def test_measured_latency_count_from_scoped_subset() -> None:
     )
     assert result.metrics is not None
     k = 5
-    expected_warmup = k // 5  # fallback: len(scoped) // 5 = 1
-    expected_measured = k - expected_warmup  # 5 - 1 = 4
+    expected_warmup = k // 5
+    expected_measured = k - expected_warmup
     assert result.metrics.latency_ms.sample_count == expected_measured
     assert result.metrics.accuracy.row_count == k
     assert result.metrics.accuracy.correct_abstention == 0
 
 
-# ---------------------------------------------------------------------------
-# Eval restriction
-# ---------------------------------------------------------------------------
-
-
 def test_competitor_runs_on_eval_dataset(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Competitors are no longer barred from eval datasets — they run, scoped to
-    the entity types they support, so the eval tables show a per-type comparison."""
+    """Competitors run on eval datasets, scoped to the entity types they support."""
     from benchmarks.build import spec as spec_module
     from benchmarks.build.spec import DatasetSpec
 
@@ -222,13 +194,11 @@ def test_competitor_runs_on_eval_dataset(monkeypatch: pytest.MonkeyPatch) -> Non
         measure_cold_start=False,
         profile_cache={},
     )
-    # Competitor supports "country", so it runs on the country row — not skipped.
     assert result.skipped_reason is None
     assert result.metrics is not None
 
 
 def test_eval_restriction_allows_resolvekit(monkeypatch: pytest.MonkeyPatch) -> None:
-    """resolvekit tool on eval=True dataset is NOT skipped by the eval gate."""
     from benchmarks.build import spec as spec_module
     from benchmarks.build.spec import DatasetSpec
     from benchmarks.tools.resolvekit import ResolvekitAdapter
@@ -241,8 +211,7 @@ def test_eval_restriction_allows_resolvekit(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setitem(spec_module.DATASET_SPECS, "eval_geo", fake_spec)
 
     rows = [_make_row(entity_type="country")]
-    # resolvekit must run on eval datasets (it is the system under test).
-    # We only verify it doesn't return an eval skip reason (may skip for scope or import).
+    # It may still be skipped for scope or a missing import.
     result = _run_combo(
         tool_name="resolvekit",
         adapter_cls=ResolvekitAdapter,  # type: ignore[arg-type]
@@ -258,13 +227,7 @@ def test_eval_restriction_allows_resolvekit(monkeypatch: pytest.MonkeyPatch) -> 
         assert not result.skipped_reason.startswith("eval:")
 
 
-# ---------------------------------------------------------------------------
-# Calibration gate: supports_calibration flag
-# ---------------------------------------------------------------------------
-
-
 def test_calibration_present_when_supports_calibration_true() -> None:
-    """Tool with supports_calibration=True gets calibration metrics."""
     rows = [_make_row(entity_type="country", query_id=f"q{i}") for i in range(30)]
     result = _run_combo(
         tool_name="calibration_stub",
@@ -282,7 +245,6 @@ def test_calibration_present_when_supports_calibration_true() -> None:
 
 
 def test_calibration_absent_when_supports_calibration_false() -> None:
-    """Tool with supports_calibration=False gets no calibration metrics."""
     rows = [_make_row(entity_type="country", query_id=f"q{i}") for i in range(30)]
     result = _run_combo(
         tool_name="country_only_stub",
@@ -299,13 +261,7 @@ def test_calibration_absent_when_supports_calibration_false() -> None:
     assert result.metrics.calibration is None
 
 
-# ---------------------------------------------------------------------------
-# Coverage is None for skipped results
-# ---------------------------------------------------------------------------
-
-
 def test_coverage_none_for_scope_skipped() -> None:
-    """Zero-overlap skip → coverage=None."""
     rows = [
         _make_row(entity_type="org")
     ]  # country_only supports {"country"}, not "org"

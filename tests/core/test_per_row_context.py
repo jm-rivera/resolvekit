@@ -1,4 +1,4 @@
-"""Tests for per-row bulk context (Layer 2).
+"""Tests for per-row bulk context.
 
 Covers:
 - Scalar context broadcasts correctly across all rows
@@ -7,7 +7,6 @@ Covers:
 - Per-row column length != values length raises ValueError
 - crosswalk= + per-row context raises ValueError
 - _cache_key equal for two structurally-equal ResolutionContext objects
-  (regression: old id() behavior intentionally changed — content-based keying)
 - Per-row context does not thrash: two rows, two contexts, both correct
 - Bulk deduplicates by value and typed context content
 
@@ -27,10 +26,6 @@ from resolvekit.core.api.cache import _QueryCache
 from resolvekit.core.model import ResolutionContext, ResolutionResult, ResolutionStatus
 from resolvekit.core.model.result import ReasonCode
 
-# ---------------------------------------------------------------------------
-# Helpers / stubs
-# ---------------------------------------------------------------------------
-
 
 def _resolved(entity_id: str = "country/FRA") -> ResolutionResult:
     return ResolutionResult(
@@ -46,11 +41,6 @@ def _no_match() -> ResolutionResult:
         status=ResolutionStatus.NO_MATCH,
         reasons=(ReasonCode.NO_CANDIDATES,),
     )
-
-
-# ---------------------------------------------------------------------------
-# ResolutionContext._cache_key — content-based identity
-# ---------------------------------------------------------------------------
 
 
 class TestCacheKey:
@@ -86,11 +76,6 @@ class TestCacheKey:
         _ = {key: "value"}  # usable as dict key
 
 
-# ---------------------------------------------------------------------------
-# _QueryCache — content-based key replaces id()
-# ---------------------------------------------------------------------------
-
-
 class TestQueryCacheContentKey:
     def test_equal_contexts_share_cache_entry(self) -> None:
         cache = _QueryCache(maxsize=8)
@@ -107,7 +92,6 @@ class TestQueryCacheContentKey:
 
         cache.get_or_call(raw_text="Paris", context=ctx_a, domains=None, inner=_inner)
         cache.get_or_call(raw_text="Paris", context=ctx_b, domains=None, inner=_inner)
-        # Two structurally-equal contexts must share the cache entry.
         assert call_count == 1
 
     def test_distinct_contexts_produce_distinct_entries(self) -> None:
@@ -139,11 +123,6 @@ class TestQueryCacheContentKey:
         assert call_count == 1
 
 
-# ---------------------------------------------------------------------------
-# _bulk_dispatch — per-row context with mocked resolver
-# ---------------------------------------------------------------------------
-
-
 def _make_mock_resolver(
     results_by_pair: dict[tuple[str, str | None], ResolutionResult] | None = None,
 ) -> Any:
@@ -166,8 +145,6 @@ def _make_mock_resolver(
 
 
 class TestBulkDispatchPerRowContext:
-    """Tests for the per-row context path in _bulk_dispatch."""
-
     def test_scalar_context_broadcasts(self) -> None:
         from resolvekit.core.api.bulk import _bulk_dispatch
 
@@ -186,7 +163,7 @@ class TestBulkDispatchPerRowContext:
             on_error="null",
             on_ambiguous="null",
         )
-        # Scalar context — existing uniform path, no per-row expansion.
+        # Scalar context takes the uniform path, with no per-row expansion.
         assert len(result.values) == 2
 
     def test_per_row_list_context_disambiguates(self) -> None:
@@ -215,7 +192,7 @@ class TestBulkDispatchPerRowContext:
         assert values[1].entity_id == "city/PAR_TX"
 
     def test_per_row_context_deduplicates_resolve_calls(self) -> None:
-        """A frame with N rows but K unique pairs triggers ≤ K underlying resolve calls."""
+        """N rows with K unique (text, context) pairs make at most K resolve calls."""
         from resolvekit.core.api.bulk import _bulk_dispatch
 
         resolver = _make_mock_resolver()
@@ -296,7 +273,6 @@ class TestBulkDispatchPerRowContext:
             on_ambiguous="null",
         )
         assert len(result.values) == 2
-        # Each row context must carry both country and entity_types.
         for _, ctx in resolver._call_log:
             assert ctx.country == "FR"
             assert ctx.entity_types == frozenset({"geo.city"})
@@ -306,7 +282,6 @@ class TestBulkDispatchPerRowContext:
         from resolvekit.core.api.bulk import _bulk_dispatch
 
         resolver = _make_mock_resolver()
-        # entity_types is a set (scalar broadcast) alongside per-row country column.
         result = _bulk_dispatch(
             resolver=resolver,
             values=["Paris", "Paris"],
@@ -347,7 +322,6 @@ class TestBulkDispatchPerRowContext:
         assert len(result.values) == 2
 
     def test_empty_per_row_context_list_allowed(self) -> None:
-        """An empty list context value for an empty values list is valid."""
         from resolvekit.core.api.bulk import _bulk_dispatch
 
         resolver = _make_mock_resolver()

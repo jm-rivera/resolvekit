@@ -17,7 +17,7 @@ from resolvekit.core.module_registry import get_module_path
 # Codes outside iso2/iso3, or with a named reason to differ from the sweep.
 _EXTRA_CODES = {"AC": "country/ATG"}  # FIPS code for Antigua and Barbuda
 _SKIPPED_CODES = {
-    # "NA" is a missing-value marker; no index holds Namibia under it.
+    # "NA" is a missing-value marker, and no index holds Namibia under it.
     "NA",
 }
 
@@ -66,7 +66,7 @@ def _user_overlay_pack(alias: str) -> Iterator[Path]:
             on_miss="error",
         ) as augmented,
     ):
-        # augment() serves one domain; reuse its overlay beside a geo module.
+        # augment() serves one domain, so reuse its overlay beside a geo module.
         # Its private directory lives only while the resolver is open.
         yield augmented._loaded_overlays[-1].base_path
 

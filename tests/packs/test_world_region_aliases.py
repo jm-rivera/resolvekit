@@ -1,15 +1,9 @@
-"""Tests for world_region alias resolution against the bundled geo.regions pack.
+"""world_region aliases in the bundled geo.regions pack.
 
-Covers the 9 eval queries from the v4 geo eval world_region category.  Several
-target undata-geo entities whose canonical name does not match the plain
-user-facing label (e.g. "MDG Region: Sub-Saharan Africa", "Latin America: Low
-and middle income"), pinning the alias-injection fix in
-builder/data/region_aliases.yaml + enrich.py.
-
-Since the M.49 sub-region promotion (commit 78be69e), labels that match a UN
-M.49 geo.subregion canonical name (or close alias) now resolve to that m49/
-entity instead of the undata-geo aggregate — the m49 sub-region is the more
-precise target.  Those cases are pinned to their m49/ IDs below.
+Several of these entities have canonical names that differ from the common
+label, such as "MDG Region: Sub-Saharan Africa".
+builder/data/region_aliases.yaml and enrich.py add the aliases. A label that
+names an M.49 geo.subregion resolves to that m49/ entity.
 """
 
 from __future__ import annotations
@@ -44,10 +38,6 @@ def regions_resolver():
     resolver.close()
 
 
-# ---------------------------------------------------------------------------
-# Parametrized baseline: all 9 world_region eval queries must resolve
-# ---------------------------------------------------------------------------
-
 _WORLD_REGION_CASES = [
     # (query_text, expected_entity_id, description)
     ("Sub-Saharan Africa", "m49/202", "M.49 sub-region (exact canonical name)"),
@@ -78,7 +68,6 @@ _WORLD_REGION_CASES = [
 def test_world_region_resolves_to_expected_entity(
     regions_resolver, text: str, expected_id: str, desc: str
 ) -> None:
-    """Each world_region query must resolve to the expected undata-geo entity."""
     result = regions_resolver.resolve(text)
     assert result.is_resolved, (
         f"{text!r} ({desc}): expected RESOLVED to {expected_id}, "
@@ -89,19 +78,14 @@ def test_world_region_resolves_to_expected_entity(
     )
 
 
-# ---------------------------------------------------------------------------
-# Unit: region_aliases enricher produces the expected rows
-# ---------------------------------------------------------------------------
-
-
 @_requires_builder_deps
 def test_build_region_aliases_contribution_produces_expected_names(
     tmp_path: Path,
 ) -> None:
-    """_build_region_aliases_contribution returns the correct alias rows.
+    """The contribution has the alias rows for the target entities.
 
-    Uses a minimal SQLite with just the 6 target entities so the test
-    is deterministic and independent of the bundled pack state.
+    The database holds only the 6 target entities, so the result does not depend
+    on the bundled pack.
     """
     import sqlite3
 
@@ -145,7 +129,7 @@ def test_build_region_aliases_contribution_produces_expected_names(
     assert "Western Europe" in alias_map.get("undata-geo/G00130000", [])
     assert "Northern Africa" in alias_map.get("undata-geo/G01100210", [])
 
-    # No spurious aliases for South Asia (already has canonical name; not in YAML)
+    # South Asia already has its canonical name and is not in the YAML.
     assert "undata-geo/G00158000" not in alias_map
 
 

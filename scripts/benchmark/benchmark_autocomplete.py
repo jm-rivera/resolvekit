@@ -40,7 +40,7 @@ class AutocompleteRunInputs(BenchmarkRunInputs):
 
     Attributes:
         min_prefix_len: Minimum prefix length to evaluate.  Defaults to 2.
-        mode: ``"resolve"`` (default, back-compat) calls ``resolver.resolve()``;
+        mode: ``"resolve"`` (default) calls ``resolver.resolve()``.
             ``"suggest"`` calls ``resolver.suggest()``.
         suggest_top_k: ``top_k`` passed to ``resolver.suggest()`` when
             ``mode == "suggest"``.
@@ -212,9 +212,7 @@ class WorkerAccumulator:
     ) -> None:
         """Record MRR and success@k for one full-query suggest result.
 
-        Finds the first expected_id in ``surfaced_ids`` and accumulates the
-        reciprocal rank.  success@1 and success@5 are updated accordingly.
-        Called once per full-query (not per prefix).
+        Called once per full query, not per prefix.
 
         Args:
             surfaced_ids: Ordered list of entity IDs from ``resolver.suggest()``.
@@ -232,7 +230,6 @@ class WorkerAccumulator:
                 if rank_0 < 5:
                     self.success_at_5_count += 1
                 return
-        # Expected id not found — contributes 0 to MRR.
 
     def to_result(self, *, query_count: int, expected_query_count: int) -> WorkerResult:
         return WorkerResult(
@@ -360,9 +357,8 @@ def run_worker(
                     suggestions = resolver.suggest(prefix, top_k=suggest_top_k)
                     latency_ms = (time.perf_counter() - start) * 1000.0
                     surfaced_ids = suggest_surfaced_entity_ids(suggestions)
-                    # Adapt to the existing record_result shape by synthesising a
-                    # minimal ResolutionResult-like structure.  We bypass that and
-                    # record directly into the accumulator fields.
+                    # record_result takes a ResolutionResult, so suggest results
+                    # are counted here.
                     accumulator.prefix_count += 1
                     accumulator.latencies_ms.append(latency_ms)
                     accumulator.status_counts["surfaced"] = (
@@ -436,7 +432,6 @@ def run_worker(
             first_top1_hit=first_top1_hit,
         )
 
-        # MRR is computed at full-query level for suggest mode.
         if (
             mode == "suggest"
             and case.expected_ids
@@ -532,7 +527,7 @@ def _aggregate_worker_results(
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AutocompleteLatencyBlock:
-    """Per-prefix latency summary (5 keys: min, mean, p50, p95, max — no p99)."""
+    """Per-prefix latency summary (min, mean, p50, p95 and max)."""
 
     min: float
     mean: float
@@ -757,7 +752,7 @@ def _build_metrics(
         benchmark_queries=agg.query_count,
         resolver_init_seconds=round(outcome.init_seconds, 6),
         elapsed_seconds=round(elapsed_seconds, 6),
-        # latencies_ms is used for internal stats; excluded from JSON output.
+        # Excluded from JSON output.
         latencies_ms=agg.latencies_ms,
         statuses=agg.status_counts,
         exceptions=agg.error_count,
@@ -794,9 +789,7 @@ def _print_metrics(metrics: AutocompleteBenchmarkMetrics) -> None:
         f"{metrics.throughput_query_sequences_per_sec:.2f} query-seq/s"
     )
     latency = metrics.latency_ms
-    # Inline latency formatting: autocomplete's 5-key block (min/mean/p50/p95/max)
-    # differs from the resolver's 6-key block (adds p99). Wire-format stability
-    # precludes adopting the shared renderer here.
+    # The shared renderer expects p99, which this JSON format does not have.
     print(
         "Latency (ms): "
         f"min={latency.min:.2f}, "
@@ -894,7 +887,6 @@ def main(*, inputs: AutocompleteRunInputs) -> None:
     )
     benchmark_chunks = chunk_evenly(benchmark_queries, inputs.workers)
 
-    # functools.partial is picklable when the wrapped function is module-level.
     worker_fn = functools.partial(
         run_worker,
         domains=domains,
@@ -925,9 +917,8 @@ if __name__ == "__main__":
     main(
         inputs=AutocompleteRunInputs(
             csv=Path("scripts/benchmark/fixtures/autocomplete_country_typos.csv"),
-            # Bundled packs only: this trio satisfies its own module
-            # dependencies. admin1+ are remote and not materialized locally
-            # (and drag in admin2/3/cities), so they are not in the default set.
+            # Bundled packs that satisfy each other's dependencies. admin1 and
+            # below are remote and pull in more remote packs.
             datapacks=[
                 Path("src/resolvekit/_data/geo/countries"),
                 Path("src/resolvekit/_data/geo/continental_unions"),

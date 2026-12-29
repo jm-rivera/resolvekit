@@ -2,8 +2,7 @@
 
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
 
-# Threshold defaults: conservative enough to avoid false positives on
-# programmatically-built packs where names may be ambiguous.
+# Conservative, because names in packs built from user records may be ambiguous.
 _CONFIDENCE_THRESHOLD = 0.7
 _MIN_GAP = 0.1
 

@@ -16,9 +16,8 @@ class OrderedBatchEmitter:
     """Buffer parallel-arrival batch results and emit unit_batch events in
     monotonic batch_index order.
 
-    Construction is kwargs-only. The emitter takes ownership of a ``seen_ids``
-    set if one is passed in (mutated in place to share dedup state across
-    sibling emitters); when None, an internal set is created.
+    A ``seen_ids`` set passed in is mutated, to share dedup state between
+    emitters.
     """
 
     def __init__(

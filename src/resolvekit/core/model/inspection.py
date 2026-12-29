@@ -56,13 +56,8 @@ class InspectionReport(BaseModel):
 
         return "inspect: " + "; ".join(parts)
 
-    def _repr_html_(self) -> str:  # explicit by design
-        """Rich HTML rendering for Jupyter notebooks.
-
-        Mirrors the table styling used by ResolutionResult._repr_html_.
-        Renders three small tables (one per match category); empty
-        categories are omitted.
-        """
+    def _repr_html_(self) -> str:
+        """Jupyter HTML rendering, one table for each category with matches."""
         q = html.escape(self.query)
         n = html.escape(self.normalized)
 

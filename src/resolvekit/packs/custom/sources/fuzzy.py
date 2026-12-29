@@ -7,8 +7,7 @@ class CustomFuzzySource(FuzzySource):
     """Fuzzy matching for custom entities.
 
     Reranks candidates already collected by FTS/exact sources.
-    Uses equal weights (0.5, 0.5) — no domain-specific preference for
-    character vs word-level similarity in programmatically-built packs.
+    Weighs character and word-level similarity equally (0.5, 0.5).
     """
 
     def __init__(self) -> None:

@@ -14,10 +14,6 @@ from resolvekit.core.model.result import (
     ResolutionStatus,
 )
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 
 def _resolved(
     entity_id: str = "country/US",
@@ -69,11 +65,6 @@ def _no_match(hints: list[RefinementHint] | None = None) -> ResolutionResult:
     )
 
 
-# ---------------------------------------------------------------------------
-# status_badge_html
-# ---------------------------------------------------------------------------
-
-
 class TestStatusBadgeHtml:
     def test_resolved_color(self) -> None:
         badge = rh.status_badge_html(ResolutionStatus.RESOLVED)
@@ -93,11 +84,6 @@ class TestStatusBadgeHtml:
     def test_error_color(self) -> None:
         badge = rh.status_badge_html(ResolutionStatus.ERROR)
         assert "#ef4444" in badge
-
-
-# ---------------------------------------------------------------------------
-# did_you_mean_lines
-# ---------------------------------------------------------------------------
 
 
 class TestDidYouMeanLines:
@@ -142,11 +128,6 @@ class TestDidYouMeanLines:
         assert lines.count("Foo") == 1
 
 
-# ---------------------------------------------------------------------------
-# disambiguate_hint
-# ---------------------------------------------------------------------------
-
-
 class TestDisambiguateHint:
     def test_returns_none_when_no_query_text(self) -> None:
         result = ResolutionResult(
@@ -163,8 +144,8 @@ class TestDisambiguateHint:
         assert "United States" in hint
 
     def test_falls_back_to_type_narrowing(self) -> None:
-        # Candidate without canonical_name → did_you_mean_lines returns None
-        # Only one candidate has entity_type geo.country → type narrowing fires
+        # Without canonical_name, did_you_mean_lines returns None.
+        # One candidate with entity_type geo.country triggers type narrowing.
         cand = CandidateSummary(
             entity_id="country/US",
             confidence=0.85,
@@ -180,11 +161,6 @@ class TestDisambiguateHint:
         hint = rh.disambiguate_hint(result)
         assert hint is not None
         assert "geo.country" in hint
-
-
-# ---------------------------------------------------------------------------
-# refinement_hint
-# ---------------------------------------------------------------------------
 
 
 class TestRefinementHint:
@@ -228,11 +204,6 @@ class TestRefinementHint:
         assert "United States" in hint
 
 
-# ---------------------------------------------------------------------------
-# result_repr_html — RESOLVED
-# ---------------------------------------------------------------------------
-
-
 class TestResultReprHtmlResolved:
     def test_contains_status_badge(self) -> None:
         html = rh.result_repr_html(_resolved())
@@ -257,7 +228,6 @@ class TestResultReprHtmlResolved:
         assert "table.rk-result" in html
 
     def test_html_escaping_in_entity_id(self) -> None:
-        """entity_id with < > must be HTML-escaped: raw < never appears verbatim."""
         result = ResolutionResult(
             status=ResolutionStatus.RESOLVED,
             entity_id="bad<script>id",
@@ -265,14 +235,8 @@ class TestResultReprHtmlResolved:
             reasons=[ReasonCode.FTS_MATCH],
         )
         html = rh.result_repr_html(result)
-        # The literal <script> tag must not appear — it should be &lt;script&gt;
         assert "<script>" not in html
         assert "&lt;script&gt;" in html
-
-
-# ---------------------------------------------------------------------------
-# result_repr_html — AMBIGUOUS
-# ---------------------------------------------------------------------------
 
 
 class TestResultReprHtmlAmbiguous:
@@ -285,7 +249,6 @@ class TestResultReprHtmlAmbiguous:
         assert "candidates" in html
 
     def test_hint_escaped(self) -> None:
-        """Hints rendered inside <code> must be escaped."""
         cand = CandidateSummary(
             entity_id="country/US",
             confidence=0.85,
@@ -302,11 +265,6 @@ class TestResultReprHtmlAmbiguous:
         assert "<script>" not in html
 
 
-# ---------------------------------------------------------------------------
-# result_repr_html — NO_MATCH
-# ---------------------------------------------------------------------------
-
-
 class TestResultReprHtmlNoMatch:
     def test_no_disambiguate_row(self) -> None:
         html = rh.result_repr_html(_no_match())
@@ -316,11 +274,6 @@ class TestResultReprHtmlNoMatch:
         html = rh.result_repr_html(_no_match())
         assert "no_match" in html
         assert "#ef4444" in html
-
-
-# ---------------------------------------------------------------------------
-# result_list_repr_html
-# ---------------------------------------------------------------------------
 
 
 class TestResultListReprHtml:
@@ -349,20 +302,14 @@ class TestResultListReprHtml:
         assert "<tbody></tbody>" in html or "<tbody>\n</tbody>" in html
 
 
-# ---------------------------------------------------------------------------
-# Delegation: ResolutionResult methods call through to result_html
-# ---------------------------------------------------------------------------
-
-
 class TestDelegation:
     """Verify ResolutionResult delegators call through to result_html functions.
 
-    Container IDs are unique by design (incremented per call), so content is
-    compared with IDs stripped; non-HTML delegators are compared directly.
+    Container IDs are unique per call, so HTML is compared with the IDs stripped.
+    Non-HTML delegators are compared directly.
     """
 
     def _strip_ids(self, html: str) -> str:
-        """Remove unique container IDs so two successive renders can be compared."""
         import re
 
         return re.sub(r'(id="|#)(rk-[a-z]+-)\d+', r"\1\2N", html)

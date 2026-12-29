@@ -5,12 +5,11 @@ Runs ``resolver.suggest()`` on the committed fixture
 country success@1, success@5, and MRR against committed thresholds.
 
 Accuracy (success@1, success@5, MRR) is always blocking and deterministic.
-Latency is **measured and printed for observability but NOT gated here** —
-wall-clock timing on shared CI runners is too variable to hard-assert (cold
-first-call swings 250 ms-1.2 s under load; warm p95 8-25 ms), and this repo
-keeps real perf benchmarking in ``benchmark.yml``.  The ``max_*_ms`` ceilings
-default to ``None`` (advisory); set a float to opt into a hard latency gate
-locally, but do not wire one into ``test.yml``.
+Latency is measured and printed but not gated, because wall-clock timing on
+shared CI runners varies too much (cold first call 250 ms to 1.2 s under load,
+warm p95 8-25 ms). Performance benchmarks run in ``benchmark.yml``. Set a
+``max_*_ms`` field to a float to gate latency locally. Do not set one in
+``test.yml``.
 
 Configuration: edit ``GateConfig`` directly in ``__main__`` (no argparse).
 Run: uv run python -m scripts.benchmark.check_autocomplete_eval_gate
@@ -38,12 +37,12 @@ class GateConfig:
         fixture_csv: Path to the ``query,expected_ids`` fixture CSV.
         top_k: ``top_k`` passed to ``resolver.suggest()``.
         min_success_at_1: Minimum fraction (0-1) of queries with the expected
-            entity at rank 1.  Conservative floor; triggers a hard fail.
+            entity at rank 1.
         min_success_at_5: Minimum fraction (0-1) of queries with the expected
-            entity in the top 5.  Primary quality gate.
+            entity in the top 5.
         min_mrr: Minimum MRR over the fixture.
         max_warm_p95_ms: Warm p95 latency ceiling in ms; ``None`` (default)
-            measures and prints but does NOT gate — too flaky on CI runners.
+            measures and prints without gating.
         max_cold_ms: Cold first-call latency ceiling in ms; ``None`` (default)
             measures and prints but does NOT gate.
         warm_reps: Number of warm calls per query used to measure p95.
@@ -54,7 +53,6 @@ class GateConfig:
     min_success_at_1: float = 0.67
     min_success_at_5: float = 0.83
     min_mrr: float = 0.75
-    # Latency advisory-only by default (see module docstring). Local opt-in: set a float.
     max_warm_p95_ms: float | None = None
     max_cold_ms: float | None = None
     warm_reps: int = 5
@@ -90,21 +88,16 @@ def check_gate(*, config: GateConfig) -> int:
     if not fixture:
         return _fail("suggest eval gate: fixture is empty")
 
-    # Import here so import errors are surfaced at gate runtime, not at module
-    # load time (mirrors check_parse_eval_gate style).
     from resolvekit import Resolver
 
-    # -- Cold-start measurement -----------------------------------------------
-    # Resolver.auto() init is separate from the suggest SLO.  Cold measurement
-    # (≤ max_cold_ms) covers the first suggest() call only, which triggers
-    # lazy name-list materialization on top of a live resolver.
+    # Cold time covers only the first suggest() call, which builds the name
+    # lists. Resolver.auto() is not timed.
     resolver = Resolver.auto()
     first_query = fixture[0][0]
     cold_start = time.perf_counter()
     _ = resolver.suggest(first_query, top_k=config.top_k, fuzzy="auto")
     cold_ms = (time.perf_counter() - cold_start) * 1000.0
 
-    # -- Warm-run latency measurement (before eval loop) ----------------------
     warm_latencies: list[float] = []
     for q, _ in fixture:
         for _ in range(config.warm_reps):
@@ -114,7 +107,6 @@ def check_gate(*, config: GateConfig) -> int:
     warm_latencies.sort()
     warm_p95 = warm_latencies[int(len(warm_latencies) * 0.95)]
 
-    # -- Quality eval (re-run so latency noise doesn't affect rank) -----------
     n = len(fixture)
     success_at_1 = 0
     success_at_5 = 0
@@ -138,7 +130,6 @@ def check_gate(*, config: GateConfig) -> int:
     frac_at_5 = success_at_5 / n
     mrr = mrr_sum / n
 
-    # -- Report ---------------------------------------------------------------
     print(f"suggest eval gate: {n} fixture queries")
     print(f"  success@1 = {success_at_1}/{n} ({frac_at_1:.2%})")
     print(f"  success@5 = {success_at_5}/{n} ({frac_at_5:.2%})")
@@ -146,7 +137,6 @@ def check_gate(*, config: GateConfig) -> int:
     print(f"  cold ms   = {cold_ms:.1f}")
     print(f"  warm p95  = {warm_p95:.1f} ms ({len(warm_latencies)} samples)")
 
-    # -- Gates (precision first, then latency) --------------------------------
     exit_code = 0
 
     if frac_at_1 < config.min_success_at_1:

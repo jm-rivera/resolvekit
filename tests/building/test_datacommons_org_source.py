@@ -1,4 +1,4 @@
-"""Tests for schema-driven Data Commons org source behavior."""
+"""Tests for schema-driven Data Commons org source behaviour."""
 
 from __future__ import annotations
 

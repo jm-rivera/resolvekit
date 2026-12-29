@@ -26,8 +26,6 @@ def _make_resolver() -> Resolver:
 
 
 class TestResolverClose:
-    """Tests for Resolver.close() and context manager."""
-
     def test_close_is_idempotent(self):
         resolver = _make_resolver()
         resolver.close()

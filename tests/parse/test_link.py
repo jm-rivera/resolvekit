@@ -1,16 +1,7 @@
-"""Tests for link_span — span linking against the resolution engine.
+"""Tests for link_span, which links a detected span with the resolution engine.
 
-All tests use a real bundled-geo Resolver via a small in-test ParseBackend
-adapter. The adapter delegates directly to the private seams (``_resolve_inner``
-etc.) and satisfies the ``ParseBackend`` protocol structurally (duck-typing).
-
-The resolver is built from ``geo_test_datapack`` (the session-scoped
-conftest fixture) to avoid calibrator-checksum issues with the bundled
-production data. It has two entities: ``country/USA`` (United States) and
-``country/GBR`` (United Kingdom).
-
-Covers short-input gating, domain routing via entity_types context, NIL surfacing
-with near-miss confidence, sentinel filtering, and explain() survival on resolved spans.
+The tests wrap a real Resolver in a small ParseBackend adapter over the private
+``_resolve_inner``. The datapacks are minimal ones without a calibrator.
 """
 
 from __future__ import annotations
@@ -30,17 +21,8 @@ if TYPE_CHECKING:
     from resolvekit.core.api.resolver import Resolver
 
 
-# ---------------------------------------------------------------------------
-# In-test ParseBackend adapter wrapping a real Resolver
-# ---------------------------------------------------------------------------
-
-
 class _ResolverAdapter:
-    """Minimal ParseBackend adapter over a real Resolver.
-
-    Delegates to private seams and satisfies the ParseBackend protocol
-    structurally (duck-typing).
-    """
+    """Minimal ParseBackend adapter over a real Resolver."""
 
     def __init__(self, resolver: Resolver) -> None:
         self._resolver = resolver
@@ -85,18 +67,9 @@ class _ResolverAdapter:
         return self._resolver._summary_data_version() or ""
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture(scope="module")
 def geo_resolver(geo_test_datapack: Any) -> Resolver:
-    """Resolver backed by the minimal geo test fixture (no calibrator checksums).
-
-    Uses RoutingMode.EXPLICIT so link_span can pin domain='geo' without the
-    AUTO mode rejection ("Cannot specify domains with AUTO routing mode").
-    """
+    """Resolver backed by the minimal geo test fixture."""
     from resolvekit.core.api.resolver import Resolver
     from resolvekit.core.engine.router import RoutingMode
 
@@ -128,27 +101,16 @@ def _make_hit(
     )
 
 
-# ---------------------------------------------------------------------------
-# Short-input unlock via entity_types hint
-# ---------------------------------------------------------------------------
-
-
 def test_short_input_unlocked_with_entity_type_hint(
     geo_backend: _ResolverAdapter,
 ) -> None:
-    """Entity_types from the hit payload unlock the short-input gate.
+    """entity_types derived from the hit's entity_ids bypass the short-input gate.
 
-    Entity_types come from the automaton side-table and are supplied to the
-    context before the short-input gate runs. Both uppercase and lowercase
-    short inputs are unlocked when the entity_ids in the hit resolve to geo
-    entity types.
-
-    All-caps 'US' is always allowed. Lowercase 'us' is normally blocked, but
-    when entity_types includes 'geo.country', the gate is bypassed.
+    All-caps 'US' is always allowed. Lowercase 'us' is blocked unless the
+    entity_types include 'geo.country'.
     """
     entity_ids = ["country/USA"]
 
-    # Uppercase 'US' — should not be short-input-dropped (all-caps is always allowed).
     hit_upper = _make_hit("US", entity_ids=entity_ids, pack_id="geo")
     outcome_upper = link_span(
         hit_upper,
@@ -162,7 +124,6 @@ def test_short_input_unlocked_with_entity_type_hint(
         isinstance(outcome_upper, DroppedSpan) and outcome_upper.reason == "short_input"
     ), f"All-caps 'US' should not be short-input-dropped: {outcome_upper}"
 
-    # Lowercase 'us' — entity_types from side-table unlock the gate.
     hit_lower = _make_hit("us", entity_ids=entity_ids, pack_id="geo")
     outcome_lower = link_span(
         hit_lower,
@@ -183,13 +144,7 @@ def test_short_input_unlocked_with_entity_type_hint(
 def test_short_input_blocked_when_no_entity_ids_in_payload(
     geo_backend: _ResolverAdapter,
 ) -> None:
-    """A hit with no entity_ids in the side-table cannot derive entity_types.
-
-    When entity_ids is empty, _entity_types_from_ids returns frozenset(), which
-    means the interned context has entity_types=frozenset() → the short-input
-    gate is NOT bypassed for lowercase short alpha inputs like 'us'.
-    """
-    # Hit with no entity_ids → can't derive types.
+    """With no entity_ids there are no entity_types, so lowercase 'us' is dropped."""
     hit = _make_hit("us", entity_ids=[], pack_id="geo")
     outcome = link_span(
         hit,
@@ -199,23 +154,14 @@ def test_short_input_blocked_when_no_entity_ids_in_payload(
         ctx_cache={},
         include_nil=True,
     )
-    # Without entity_types, 'us' (lowercase) should be dropped by short_input.
     assert isinstance(outcome, DroppedSpan), (
         f"'us' with empty entity_ids should be short-input-dropped, got: {outcome}"
     )
     assert outcome.reason == "short_input"
 
 
-# ---------------------------------------------------------------------------
-# Domain pinning spy
-# ---------------------------------------------------------------------------
-
-
 def test_resolve_one_called_with_entity_types_context(geo_resolver: Resolver) -> None:
-    """_resolve_one routes via context.entity_types, not a domain= arg.
-
-    This avoids AutoRouter fan-out without tripping the AUTO-mode guard.
-    """
+    """link_span passes _resolve_one a context that carries entity_types."""
     spy_calls: list[dict] = []
 
     class _SpyAdapter(_ResolverAdapter):
@@ -248,17 +194,10 @@ def test_resolve_one_called_with_entity_types_context(geo_resolver: Resolver) ->
     assert "geo.country" in (call["context"].entity_types or frozenset())
 
 
-# ---------------------------------------------------------------------------
-# NIL surfacing
-# ---------------------------------------------------------------------------
-
-
 def test_nil_surfacing_appear_only_with_include_nil(
     geo_backend: _ResolverAdapter,
 ) -> None:
-    """With include_nil=True and high threshold, a NIL span is a _LinkedSpan.
-    With include_nil=False, it is a DroppedSpan.
-    """
+    """A rejected span is a _LinkedSpan with include_nil, else a DroppedSpan."""
     from resolvekit.core.parse.detect import _LinkedSpan
 
     entity_ids = ["country/USA"]
@@ -298,7 +237,6 @@ def test_near_miss_confidence_is_float(geo_backend: _ResolverAdapter) -> None:
 
     entity_ids = ["country/USA"]
     context = ResolutionContext(entity_types=frozenset({"geo.country"}))
-    # Use a surface that the engine will score (United States) but force reject.
     hit = _make_hit("United States", entity_ids=entity_ids, pack_id="geo")
 
     outcome = link_span(
@@ -318,13 +256,7 @@ def test_near_miss_confidence_is_float(geo_backend: _ResolverAdapter) -> None:
         assert 0.0 <= outcome.confidence <= 1.0
 
 
-# ---------------------------------------------------------------------------
-# DroppedSpan via sentinel
-# ---------------------------------------------------------------------------
-
-
 def test_sentinel_blocked_surface_drops(geo_backend: _ResolverAdapter) -> None:
-    """A sentinel token ('unknown') → DroppedSpan(reason='sentinel')."""
     entity_ids = ["country/UNKNOWN"]
     hit = _make_hit("unknown", entity_ids=entity_ids, pack_id="geo")
 
@@ -343,7 +275,6 @@ def test_sentinel_blocked_surface_drops(geo_backend: _ResolverAdapter) -> None:
 
 
 def test_null_surface_drops_as_sentinel(geo_backend: _ResolverAdapter) -> None:
-    """'null' is a sentinel token → DroppedSpan."""
     hit = _make_hit("null", entity_ids=[], pack_id="geo")
     outcome = link_span(
         hit,
@@ -358,10 +289,7 @@ def test_null_surface_drops_as_sentinel(geo_backend: _ResolverAdapter) -> None:
 
 
 def test_unknown_surface_drops_as_sentinel(geo_backend: _ResolverAdapter) -> None:
-    """'unknown' is a sentinel token → DroppedSpan(reason='sentinel').
-
-    Note: 'NA' is intentionally NOT in the blocklist (it is Namibia's ISO-2 code).
-    """
+    """'NA' is not a sentinel, as it is Namibia's ISO-2 code."""
     hit = _make_hit("unknown", entity_ids=[], pack_id="geo")
     outcome = link_span(
         hit,
@@ -375,13 +303,7 @@ def test_unknown_surface_drops_as_sentinel(geo_backend: _ResolverAdapter) -> Non
     assert outcome.reason == "sentinel"
 
 
-# ---------------------------------------------------------------------------
-# explain() survival
-# ---------------------------------------------------------------------------
-
-
 def test_explain_survives_on_resolved_span(geo_backend: _ResolverAdapter) -> None:
-    """linked.resolution.explain() returns a Scorecard."""
     from resolvekit.core.explain.scorecard import Scorecard
     from resolvekit.core.parse.detect import _LinkedSpan
 
@@ -409,7 +331,6 @@ def test_explain_survives_on_resolved_span(geo_backend: _ResolverAdapter) -> Non
 
 
 def test_explain_weakref_is_live_resolver(geo_backend: _ResolverAdapter) -> None:
-    """The _explainer weakref resolves to the live Resolver."""
     from resolvekit.core.parse.detect import _LinkedSpan
 
     entity_ids = ["country/USA"]
@@ -432,13 +353,7 @@ def test_explain_weakref_is_live_resolver(geo_backend: _ResolverAdapter) -> None
         assert live is not None
 
 
-# ---------------------------------------------------------------------------
-# Context interning (same-type spans reuse one context object)
-# ---------------------------------------------------------------------------
-
-
 def test_context_interning_same_typed_spans() -> None:
-    """Same entity_type → same context object id from ctx_cache."""
     from resolvekit.core.parse.link import _intern_context
 
     entity_types = frozenset({"geo.country"})
@@ -462,7 +377,6 @@ def test_context_interning_same_typed_spans() -> None:
 
 
 def test_context_interning_different_types_different_objects() -> None:
-    """Different entity_types → distinct context objects."""
     from resolvekit.core.parse.link import _intern_context
 
     ctx_cache: dict = {}
@@ -480,7 +394,6 @@ def test_context_interning_different_types_different_objects() -> None:
 
 
 def test_context_interning_different_country_different_objects() -> None:
-    """Different country → distinct context objects even with same entity_types."""
     from resolvekit.core.parse.link import _intern_context
 
     entity_types = frozenset({"geo.country"})
@@ -499,17 +412,9 @@ def test_context_interning_different_country_different_objects() -> None:
     assert ctx_us is not ctx_gb
 
 
-# ---------------------------------------------------------------------------
-# Continent exclusion gate
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture(scope="session")
 def geo_continent_datapack(tmp_path_factory: pytest.TempPathFactory) -> Any:
-    """Minimal geo DataPack containing a continent entity and a country entity.
-
-    Session-scoped; no calibrator so no checksum mismatch.
-    """
+    """Minimal geo DataPack with a continent and a country, without a calibrator."""
     import json
     import sqlite3
 
@@ -604,11 +509,7 @@ def continent_backend(continent_resolver: Resolver) -> _ResolverAdapter:
 
 
 def test_continent_excluded(continent_backend: _ResolverAdapter) -> None:
-    """A span resolved to geo.continent → DroppedSpan(reason='continent_excluded').
-
-    'South America' resolves to the continent entity (type geo.continent).
-    The _EXCLUDE_CONTINENTS gate must drop it before it becomes a linked span.
-    """
+    """'South America' is a geo.continent entity, which the continent gate drops."""
     hit = _make_hit("South America", entity_ids=["continent/SAM"], pack_id="geo")
 
     outcome = link_span(
@@ -627,11 +528,7 @@ def test_continent_excluded(continent_backend: _ResolverAdapter) -> None:
 
 
 def test_country_span_untouched(continent_backend: _ResolverAdapter) -> None:
-    """A span resolved to geo.country is unaffected by the continent gate.
-
-    'Brazil' resolves to country/BRA (type geo.country), which must pass
-    through the continent gate intact and be returned as a _LinkedSpan.
-    """
+    """A geo.country span ('Brazil') passes the continent gate."""
     from resolvekit.core.parse.detect import _LinkedSpan
 
     hit = _make_hit("Brazil", entity_ids=["country/BRA"], pack_id="geo")

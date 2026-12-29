@@ -6,8 +6,6 @@ from resolvekit.core.util.sentinel import DEFAULT_BLOCKLIST, SentinelBlocklist
 
 
 class TestSentinelBlocklistDefaults:
-    """DEFAULT_BLOCKLIST blocks all expected junk forms."""
-
     @pytest.mark.parametrize(
         "text",
         [
@@ -67,7 +65,7 @@ class TestSentinelBlocklistDefaults:
             "FR",
             "CN",
             # ISO 2-letter that looks like a placeholder
-            "NA",  # Namibia — must NOT be blocked
+            "NA",  # Namibia, must not be blocked
             # ISO country codes (3-letter)
             "USA",
             "DEU",
@@ -122,13 +120,10 @@ class TestSentinelBlocklistDefaults:
 
 
 class TestSentinelBlocklistCustomisation:
-    """API for extending and replacing the blocklist."""
-
     def test_extra_merges_with_defaults(self) -> None:
         bl = SentinelBlocklist(extra={"custom_junk", "ALSO_JUNK"})
         assert bl.is_blocked("custom_junk")
         assert bl.is_blocked("also_junk")  # extra is casefolded
-        # Defaults still apply.
         assert bl.is_blocked("unknown")
 
     def test_replace_overrides_defaults(self) -> None:
@@ -138,10 +133,8 @@ class TestSentinelBlocklistCustomisation:
         assert not bl.is_blocked("unknown")
         assert not bl.is_blocked("null")
 
-    def test_none_blocklist_disables(self) -> None:
-        """Passing sentinel_blocklist=None to Resolver disables the guard."""
-        # We test this at the SentinelBlocklist level: None is handled in Resolver.
-        # Here just verify that a replace= with an empty set blocks nothing.
+    def test_empty_replace_blocks_nothing(self) -> None:
+        """A replace= with an empty set blocks nothing."""
         bl = SentinelBlocklist(replace=set())
         assert not bl.is_blocked("unknown")
         assert not bl.is_blocked("null")
@@ -153,8 +146,6 @@ class TestSentinelBlocklistCustomisation:
 
 
 class TestReasonCode:
-    """SENTINEL_BLOCKED is a valid ReasonCode."""
-
     def test_sentinel_blocked_exists(self) -> None:
         from resolvekit.core.model import ReasonCode
 
@@ -174,8 +165,7 @@ class TestResolverSentinelIntegration:
         from resolvekit.core.model import ResolutionResult, ResolutionStatus
 
         backend = MagicMock(spec=ResolverBackend)
-        # resolve() on the backend should never be called for sentinel inputs;
-        # configure a clear sentinel on any unexpected call.
+        # Sentinel inputs must not reach the backend. Any call gets a plain NO_MATCH.
         backend.resolve.return_value = ResolutionResult(
             status=ResolutionStatus.NO_MATCH
         )
@@ -226,11 +216,9 @@ class TestResolverSentinelIntegration:
         from resolvekit.core.model import ReasonCode
 
         result = resolver.resolve(text)
-        # These should NOT be blocked — they reached the (mocked) backend.
         assert ReasonCode.SENTINEL_BLOCKED not in result.reasons
 
     def test_disabled_blocklist_passes_through(self) -> None:
-        """sentinel_blocklist=None disables the guard entirely."""
         from unittest.mock import MagicMock
 
         from resolvekit.core.api.resolver import Resolver
@@ -248,7 +236,6 @@ class TestResolverSentinelIntegration:
         resolver = Resolver(runner=backend, sentinel_blocklist=None)
         result = resolver.resolve("unknown")
         assert ReasonCode.SENTINEL_BLOCKED not in result.reasons
-        # Backend was called (not short-circuited).
         backend.resolve.assert_called_once()
 
     def test_custom_extra_blocklist(self) -> None:

@@ -2,8 +2,6 @@
 
 
 class TestRoutingMode:
-    """Tests for RoutingMode enum."""
-
     def test_routing_modes(self):
         from resolvekit.core.engine import RoutingMode
 
@@ -13,8 +11,6 @@ class TestRoutingMode:
 
 
 class TestRoutingDecision:
-    """Tests for RoutingDecision."""
-
     def test_single_pack_decision(self):
         from resolvekit.core.engine import RoutingDecision
 
@@ -40,8 +36,6 @@ class TestRoutingDecision:
 
 
 class TestRouter:
-    """Tests for Router interface."""
-
     def test_explicit_router(self):
         from resolvekit.core.engine import ExplicitRouter
         from resolvekit.core.model import NormalizedText, Query, ResolutionContext
@@ -72,5 +66,5 @@ class TestRouter:
 
         decision = router.route(query, ResolutionContext())
 
-        # No explicit request → all packs
+        # No explicit request, so all packs.
         assert set(decision.target_packs) == {"geo", "org"}

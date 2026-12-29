@@ -24,9 +24,7 @@ def validate_scalar_pivot(
 ) -> None:
     """Raise ``UnknownCodeSystemError`` if *to* is not a scalar pivot.
 
-    Mirrors the validation in ``Resolver.related()``: rejects non-scalar
-    KNOWN_PIVOTS (e.g. ``"aliases"``), validates
-    ``name:<...>`` grammar, and rejects unknown code systems.
+    The rules match ``Resolver.related()``.
 
     Args:
         to: The requested pivot target (e.g. ``"iso3"``, ``"name:fr"``).
@@ -64,8 +62,8 @@ def pivot_entities(
             :func:`validate_scalar_pivot`).
 
     Returns:
-        ``list[str | None]`` — one entry per input entity; ``None`` when the
-        entity lacks the requested code or attribute.
+        One entry for each entity, ``None`` where the entity lacks the requested
+        code or attribute.
     """
     return cast(
         "list[str | None]",
@@ -82,14 +80,8 @@ def apply_to_pivot(
 ) -> list[ParsedEntity]:
     """Apply a ``to=`` output pivot to each RESOLVED entity in *entities*.
 
-    Hydrates distinct entities within their own pack and applies
-    the compiled ``OutputSpec``.  NIL spans (``status != RESOLVED``) get
-    ``output=None`` regardless.  When ``to`` is ``None``, returns *entities*
-    unchanged.
-
-    The bulk-fetch path uses ``runner.store_for_domain``; the ``except
-    (ValueError, AttributeError)`` fallback handles packs where the store
-    seam is unavailable and falls back to per-entity ``runner.get_entity``.
+    Entities are read from their own pack. If ``runner.store_for_domain`` cannot
+    serve a pack, they are read one at a time with ``runner.get_entity``.
 
     Args:
         entities: List of ``ParsedEntity`` objects from the engine.
@@ -100,7 +92,8 @@ def apply_to_pivot(
             used to validate the output spec.
 
     Returns:
-        Same list with ``output`` field populated via ``dataclasses.replace``.
+        *entities* itself if ``to`` is None. Otherwise a new list, in which each
+        resolved entity whose record is found is a copy with ``output`` set.
     """
     if to is None:
         return entities
@@ -112,21 +105,18 @@ def apply_to_pivot(
 
     spec = compile_output_spec(to, "null", known_systems=code_systems)
 
-    # Collect all resolved entity_ids that need hydration, keyed by pack_id.
     ids_by_pack: dict[str, dict[str, None]] = {}
     for e in entities:
         if e.status == ResolutionStatus.RESOLVED and e.entity_id is not None:
             pack = e.pack_id or ""
             ids_by_pack.setdefault(pack, {})[e.entity_id] = None
 
-    # Bulk-fetch per pack using the public store_for_domain seam.
     records: dict[str, dict[str, EntityRecord]] = {}
     for pack, eids in ids_by_pack.items():
         try:
             store = runner.store_for_domain(pack)
             records[pack] = store.bulk_get_entities(list(eids))
         except (ValueError, AttributeError):
-            # Pack not found via store_for_domain — fall back per-entity.
             records[pack] = {}
             for eid in eids:
                 rec = runner.get_entity(eid)

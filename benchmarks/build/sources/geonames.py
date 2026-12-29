@@ -1,4 +1,4 @@
-"""GeoNames builder — country aliases from the alternateNames dump."""
+"""GeoNames builder for country aliases from the alternateNames dump."""
 
 from __future__ import annotations
 

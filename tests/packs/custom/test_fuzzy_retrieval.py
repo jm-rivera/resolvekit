@@ -1,7 +1,7 @@
-"""End-to-end tests for CustomFuzzyRetrievalSource via the custom pack pipeline.
+"""End-to-end tests for CustomFuzzyRetrievalSource in the custom pack pipeline.
 
-All tests build a resolver from two records (the reference repro fixture) and
-exercise the full pipeline so ordering and rerank interactions are validated.
+The tests run the full pipeline over two records, so ordering and rerank
+interactions are covered.
 """
 
 from __future__ import annotations
@@ -13,10 +13,6 @@ import pytest
 
 from resolvekit import Resolver
 from resolvekit.core.model import ResolutionStatus
-
-# ---------------------------------------------------------------------------
-# Shared fixture
-# ---------------------------------------------------------------------------
 
 _RECS = [
     {
@@ -47,11 +43,6 @@ def resolver() -> Resolver:
     )
 
 
-# ---------------------------------------------------------------------------
-# Core correctness tests
-# ---------------------------------------------------------------------------
-
-
 class TestCustomFuzzyRetrieval:
     def test_typo_resolves(self, resolver: Resolver) -> None:
         """Within-token typo 'Watr' must resolve to A5."""
@@ -61,7 +52,6 @@ class TestCustomFuzzyRetrieval:
         assert r.confidence is not None and r.confidence >= 0.7, r
 
     def test_degenerate_inputs_abstain(self, resolver: Resolver) -> None:
-        """Degenerate / short tokens must NOT resolve to A2 or A5."""
         for q in ["NA", "#N/A", "--", "x", "ab"]:
             r = resolver.resolve(q)
             assert r.entity_id not in {"custom/A2", "custom/A5"}, (
@@ -69,11 +59,10 @@ class TestCustomFuzzyRetrieval:
             )
 
     def test_code_only_not_displaced(self, resolver: Resolver) -> None:
-        """'AWT' resolves via the EXACT_CODE path at ≥ 0.9, not the 0.89 FUZZY cap.
+        """'AWT' resolves by exact code at 0.9 or more, above the 0.89 FUZZY cap.
 
-        The fuzzy-skip guard does NOT cover EXACT_CODE evidence, so
-        CustomFuzzyRetrievalSource still runs — assert it does NOT displace the
-        exact-code match.
+        CustomFuzzyRetrievalSource still runs on this query, because the
+        fuzzy-skip guard does not cover EXACT_CODE evidence.
         """
         r = resolver.resolve("AWT")
         assert r.status == ResolutionStatus.RESOLVED, r
@@ -83,18 +72,13 @@ class TestCustomFuzzyRetrieval:
         )
 
     def test_exact_still_exact(self, resolver: Resolver) -> None:
-        """Canonical name resolves via exact path; fuzzy source must not displace it."""
         r = resolver.resolve("Andean Water Trust")
         assert r.status == ResolutionStatus.RESOLVED, r
         assert r.entity_id == "custom/A5", r
         assert r.confidence is not None and r.confidence >= 0.9, r
 
     def test_new_source_surfaces(self, resolver: Resolver) -> None:
-        """'custom_fuzzy_retrieval' must appear in resolve_detailed candidates.
-
-        PipelineResult.candidates is list[Candidate]; each Candidate.sources is
-        list[CandidateEvidence] with a source_name field.
-        """
+        """``custom_fuzzy_retrieval`` is among the sources of a candidate."""
         det = resolver.resolve_detailed("Andean Watr Trust")
         assert det.candidates is not None, "resolve_detailed returned no candidates"
         source_names = {ev.source_name for c in det.candidates for ev in c.sources}
@@ -103,11 +87,10 @@ class TestCustomFuzzyRetrieval:
         )
 
     def test_perf_code_only_residual(self, resolver: Resolver) -> None:
-        """'AWT' code-only resolve median latency must be < 5 ms on 2-record pack.
+        """Median 'AWT' resolve time stays under 5 ms on the two-record pack.
 
-        The generating source runs on code-only queries (not skip-guarded for
-        EXACT_CODE).  With a cached name list and RapidFuzz's C++ score_cutoff=70
-        the residual brute-force must remain negligible.
+        The fuzzy source runs on code-only queries too. With a cached name list
+        and RapidFuzz's score_cutoff=70, its brute-force pass is negligible.
         """
         iterations = 500
         times: list[float] = []
@@ -117,8 +100,7 @@ class TestCustomFuzzyRetrieval:
             times.append(time.perf_counter() - t0)
 
         median_ms = statistics.median(times) * 1000
-        # Ceiling is generous (5 ms) — the intent is to catch accidental
-        # re-materialization or quadratic behaviour, not micro-benchmark.
+        # The ceiling is loose. It catches re-materialization or quadratic work.
         assert median_ms < 5.0, (
             f"Median resolve('AWT') latency {median_ms:.2f} ms exceeded 5 ms ceiling"
         )

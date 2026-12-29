@@ -31,7 +31,7 @@ def _measure_bulk(
 ) -> Any:
     kwargs = {"values": series, "to": None, "output": output}
     # The default 1,024-entry LRU cannot hold either 5k-input workload.
-    # Record that behavior separately from the warm dispatch measurement.
+    # Record that behaviour separately from the warm dispatch measurement.
     with Resolver.from_datapacks(
         datapack_paths=[path], domains=["geo"], warm=False
     ) as default:
@@ -120,7 +120,7 @@ def _make_mixed_series(n: int, k: int) -> pd.Series:
 def test_resolve_series_100k_rows_with_200_uniques(
     benchmark: Any, geo_test_datapack: Path
 ) -> None:
-    """100K-row Series, 200 unique values — dedup path (200 resolve calls)."""
+    """100K-row Series with 200 unique values, so dedup makes 200 resolve calls."""
     series = _make_series(n=100_000, k=200)
 
     result = _measure_bulk(benchmark, geo_test_datapack, series, "series")
@@ -133,7 +133,7 @@ def test_resolve_series_100k_rows_with_200_uniques(
 def test_resolve_series_high_uniqueness_throughput(
     benchmark: Any, geo_test_datapack: Path
 ) -> None:
-    """20K-row Series, 5K unique values — stresses broadcast loop O(N) path."""
+    """20K-row Series with 5K unique values, which stresses the O(N) broadcast loop."""
     series = _make_series(n=20_000, k=5_000)
 
     result = _measure_bulk(benchmark, geo_test_datapack, series, "series")
@@ -146,7 +146,7 @@ def test_resolve_series_high_uniqueness_throughput(
 def test_resolve_series_mixed_input_throughput(
     benchmark: Any, geo_test_datapack: Path
 ) -> None:
-    """100K-row Series with ~10% NaN and ~5% non-string — exercises coerce paths."""
+    """100K-row Series with ~10% NaN and ~5% non-string values, for the coerce paths."""
     series = _make_mixed_series(n=100_000, k=200)
 
     result = _measure_bulk(benchmark, geo_test_datapack, series, "series")
@@ -159,7 +159,7 @@ def test_resolve_series_mixed_input_throughput(
 def test_resolve_series_explained_100k_rows_with_200_uniques(
     benchmark: Any, geo_test_datapack: Path
 ) -> None:
-    """100K-row Series, 200 unique values — explained (DataFrame) form."""
+    """100K-row Series with 200 unique values, in the explained DataFrame form."""
     series = _make_series(n=100_000, k=200)
 
     result = _measure_bulk(benchmark, geo_test_datapack, series, "frame")

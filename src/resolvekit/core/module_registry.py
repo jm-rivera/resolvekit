@@ -40,11 +40,9 @@ logger = logging.getLogger(__name__)
 
 _MODULE_ENTRYPOINT_GROUP = "resolvekit.modules"
 _MANIFEST_FILENAME = "manifest.json"
-# Manifest fields authoritative over on-disk metadata.json. The manifest
-# at _data/manifest.json may reclassify packs after they were built;
-# on-disk metadata may lag. Distribution-state fields always override.
-# Checksums only override for packs the manifest calls remote — bundled
-# packs' on-disk metadata + sqlite agree by construction at build time.
+# Fields where the manifest overrides metadata.json, because it may reclassify a
+# pack after the build. Checksums override only for remote packs. A bundled
+# pack's metadata.json is built together with its sqlite file.
 _MANIFEST_DISTRIBUTION_FIELDS: tuple[str, ...] = (
     "distribution",
     "remote_artifacts",
@@ -54,11 +52,10 @@ _registered: dict[str, Path] = {}
 
 
 def module_id_to_suffix(module_id: str) -> str | None:
-    """Convert ``geo.admin1`` -> ``admin1``; ``geo.sub.thing`` -> ``sub_thing``.
+    """Return the directory name under ``_data/<domain>/`` for a module ID.
 
-    Returns ``None`` when the module id has no ``.`` separator or a trailing
-    empty component — signals to the caller that the id cannot be mapped to
-    an on-disk layout under ``_data/<domain>/<suffix>/``.
+    ``geo.admin1`` gives ``admin1`` and ``geo.sub.thing`` gives ``sub_thing``.
+    None if the ID has no ``.`` or nothing after it.
     """
     parts = module_id.split(".", 1)
     if len(parts) != 2 or not parts[1]:
@@ -89,9 +86,9 @@ def list_available_modules() -> dict[str, Path]:
 
     Precedence order (first occurrence wins on ``module_id`` conflict):
 
-    1. Entries in the bundled ``_data/manifest.json`` — authoritative.
-    2. Explicitly registered modules (:func:`register_module`) — additive.
-    3. ``resolvekit.modules`` entry points — additive, for third-party packs.
+    1. Entries in the bundled ``_data/manifest.json``.
+    2. Modules registered with :func:`register_module`.
+    3. ``resolvekit.modules`` entry points, for third-party packs.
     """
     available: dict[str, Path] = {}
 
@@ -126,16 +123,7 @@ def list_available_modules() -> dict[str, Path]:
 
 
 def _iter_manifest_modules() -> Iterator[tuple[str, Path]]:
-    """Yield ``(module_id, path)`` for every module listed in the bundled manifest.
-
-    The manifest lives at ``resolvekit/_data/manifest.json``. Each ``modules``
-    entry is expected to have ``module_id`` and ``domain`` fields; the on-disk
-    directory is resolved as ``_data/<domain>/<suffix>/`` where
-    ``suffix = module_id.split(".", 1)[1].replace(".", "_")``.
-
-    A missing manifest is tolerated (returns nothing). Malformed entries are
-    logged and skipped so one bad entry doesn't poison the whole registry.
-    """
+    """Yield ``(module_id, path)`` for every module listed in the bundled manifest."""
     for module_id, path, _entry in iter_manifest_entries():
         yield module_id, path
 
@@ -143,10 +131,7 @@ def _iter_manifest_modules() -> Iterator[tuple[str, Path]]:
 def iter_manifest_entries() -> Iterator[tuple[str, Path, dict[str, Any]]]:
     """Iterate ``(module_id, path, raw_entry)`` tuples from the bundled manifest.
 
-    Backed by a process-lifetime cache (:func:`_load_manifest_entries`) so the
-    JSON file is read and validated once, not on every discovery / override /
-    metadata call.  Tests that need a fresh read monkeypatch this function
-    directly, bypassing the cache.
+    Tests that need a fresh read replace this function.
     """
     yield from _load_manifest_entries()
 
@@ -155,9 +140,8 @@ def iter_manifest_entries() -> Iterator[tuple[str, Path, dict[str, Any]]]:
 def _load_manifest_entries() -> tuple[tuple[str, Path, dict[str, Any]], ...]:
     """Parse and validate ``_data/manifest.json`` once per process.
 
-    The manifest is a static artifact shipped inside the wheel; its contents
-    do not change at runtime.  Returns an empty tuple on missing or malformed
-    manifest.  Individual malformed entries are logged and skipped.
+    Returns an empty tuple for a missing or malformed manifest. Logs and skips
+    a malformed entry.
     """
     data_root = _locate_data_root()
     if data_root is None:
@@ -209,20 +193,12 @@ def _load_manifest_entries() -> tuple[tuple[str, Path, dict[str, Any]], ...]:
 
 
 def get_manifest_overrides() -> dict[str, dict[str, Any]]:
-    """Return per-module field overrides sourced from the bundled manifest.
+    """Return ``{module_id: {field: value}}`` overrides from the bundled manifest.
 
-    The manifest at ``_data/manifest.json`` is authoritative for
-    distribution-state fields (``distribution``, ``remote_artifacts``). For
-    remote packs, ``checksums`` is also authoritative — the release asset is
-    the canonical binary. For bundled packs, ``checksums`` is NOT overridden:
-    the on-disk metadata.json was written by the builder together with the
-    in-wheel sqlite, so they agree by construction, and taking the manifest's
-    checksum would break verification whenever the manifest is a step behind
-    a rebuild.
-
-    Returns ``{module_id: {field: value}}``. Absent fields are omitted from
-    each module's inner dict. A missing or malformed manifest returns an
-    empty dict (not an error).
+    ``distribution`` and ``remote_artifacts`` always override. ``checksums``
+    override only for remote packs, whose release asset the manifest describes.
+    A bundled pack's own checksums stay, because a manifest older than a rebuild
+    would fail verification.
     """
     overrides: dict[str, dict[str, Any]] = {}
     for module_id, _path, entry in iter_manifest_entries():
@@ -230,7 +206,6 @@ def get_manifest_overrides() -> dict[str, dict[str, Any]]:
         for field in _MANIFEST_DISTRIBUTION_FIELDS:
             if field in entry:
                 module_overrides[field] = entry[field]
-        # Checksums only propagate for modules the manifest calls remote.
         if entry.get("distribution") == "remote":
             for field in _MANIFEST_REMOTE_ONLY_FIELDS:
                 if field in entry:
@@ -246,30 +221,18 @@ def load_module_metadata(
     *,
     overrides: dict[str, dict[str, Any]] | None = None,
 ) -> DataPackMetadata:
-    """Load metadata.json and overlay manifest-sourced overrides.
+    """Load metadata.json with the manifest overrides applied.
 
-    The bundled manifest at ``_data/manifest.json`` is authoritative for the
-    fields listed in :data:`_MANIFEST_DISTRIBUTION_FIELDS` (``distribution``,
-    ``remote_artifacts``) and, for remote packs only, ``checksums``. The
-    on-disk ``metadata.json`` may lag the manifest when a pack is
-    reclassified to remote distribution.
-
-    Use this helper (not ``DataPackMetadata.from_file``) whenever a caller
-    intends to act on distribution state — downloads, cache lookups, the
-    ``cache_status`` report.
+    Use this, not ``DataPackMetadata.from_file``, before acting on distribution
+    state, as for downloads, cache lookups and ``cache_status``.
 
     Args:
-        module_id: Logical module identifier used as the manifest key.
-        path: Datapack directory on disk (contains ``metadata.json``).
-        overrides: Optional pre-computed manifest overrides. When ``None``
-            the manifest is read on every call — pass a cached dict in hot
-            paths to amortize the file read.
+        module_id: Module ID, the manifest key.
+        path: Datapack directory that holds ``metadata.json``.
+        overrides: Result of ``get_manifest_overrides()``, if the caller has it.
 
     Returns:
-        A :class:`DataPackMetadata` instance with any manifest-authoritative
-        fields already merged in. Structural override values (e.g.
-        ``remote_artifacts`` as nested dicts in the manifest) are re-validated
-        so they become proper Pydantic submodels rather than raw dicts.
+        The validated metadata.
     """
     metadata = DataPackMetadata.from_file(path / "metadata.json")
     effective_overrides = (
@@ -286,16 +249,14 @@ def load_module_metadata(
 def is_module_remote(module_id: str) -> bool:
     """Return True if *module_id* is a remote-distribution module.
 
-    Consults the manifest first (authoritative). Falls back to the on-disk
-    ``metadata.json`` when the manifest is absent or does not list the
-    module. Unknown modules return ``False`` (treated as bundled).
+    Reads the manifest, then ``metadata.json`` if the manifest does not say.
+    Unknown modules count as bundled.
     """
     overrides = get_manifest_overrides()
     override = overrides.get(module_id)
     if override and "distribution" in override:
         return bool(override["distribution"] == "remote")
 
-    # Fallback: look up via the live module registry + on-disk metadata
     try:
         available = list_available_modules()
     except Exception:  # pragma: no cover - defensive
@@ -313,27 +274,18 @@ def is_module_remote(module_id: str) -> bool:
 def get_canonical_manifest_paths() -> dict[str, Path]:
     """Return ``{module_id: canonical_on_disk_path}`` for every manifest entry.
 
-    The path points into the bundled ``src/resolvekit/_data/`` tree.  Callers
-    use this to gate manifest-authoritative overrides to packs loaded from
-    the canonical location — ad-hoc paths (tmp fixtures, third-party clones)
-    keep their on-disk distribution verbatim.
+    Manifest overrides apply only to packs loaded from these paths.
     """
     return {module_id: path for module_id, path, _ in iter_manifest_entries()}
 
 
 def _locate_data_root() -> Path | None:
-    """Return the filesystem path to resolvekit/_data/ if available.
-
-    Uses importlib.resources for compatibility across wheel, editable,
-    and source installations. Returns None if the directory can't be
-    located or the package isn't importable in this runtime.
-    """
+    """Return the path of resolvekit/_data/, or None if it is not a directory."""
     try:
         traversable = resources.files("resolvekit") / "_data"
     except (ModuleNotFoundError, FileNotFoundError):  # pragma: no cover - defensive
         return None
 
-    # Happy path: importlib.resources backed by a real filesystem directory.
     try:
         candidate = Path(str(traversable))
     except TypeError:  # pragma: no cover - zipimport / non-path loader

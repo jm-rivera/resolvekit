@@ -1,8 +1,7 @@
 """Containment enricher: mint M.49 sub-regions and emit ``contained_in`` edges.
 
-Reads from ``builder/sources/seed/m49.py`` (a typed Python constant module,
-not a network fetch) and writes into the geo staging SQLite DB.  Idempotent
-on PKs: re-running produces zero net changes.
+Reads ``builder/sources/seed/m49.py`` and writes into the geo staging SQLite DB.
+Re-running produces zero net changes.
 
 Registered as an enricher under COUNTRY_ENTITY_TYPE in pipeline/enrich.py
 (countries are always present in geo DBs; sub-region entities are minted here).
@@ -12,13 +11,12 @@ Design:
   ``m49/<code>``, a canonical ``names`` row (so ``lookup_name_exact``
   resolves it), an ``m49`` code row, alias ``names`` rows, and a
   ``contained_in`` relation pointing at its parent.
-- Country-sourced ``contained_in`` edges (country → leaf node) are derived
-  from ``M49_COUNTRY_ASSIGNMENTS`` by looking up iso3 in the DB.
+- ``contained_in`` edges from each country to its leaf node are derived from
+  ``M49_COUNTRY_ASSIGNMENTS`` by looking up iso3 in the DB.
 - ``HISTORICAL_ASSIGNMENTS`` and ``SUPPLEMENTARY_ASSIGNMENTS`` cover the
   countries that the current M.49 table does not place.
-- The two continent-sourced reuse edges (``Q18→m49/419``, ``Q49→Q828``) are
-  NOT emitted here — those live in ``geo.continents`` and are written by
-  ``build_continents.py``.
+- The two edges from continents (Q18 to ``m49/419``, Q49 to Q828) are not
+  emitted here. ``build_continents.py`` writes them into ``geo.continents``.
 """
 
 from __future__ import annotations
@@ -67,28 +65,25 @@ SUPPLEMENTARY_ASSIGNMENTS = {
 def build_containment_contribution(db_path: Path) -> GraphContribution:
     """Compute M.49 region entities, names, codes, and ``contained_in`` relations.
 
-    Returns a ``GraphContribution`` with all rows to insert.  The caller
-    (pipeline) writes them via ``apply_contribution``.  Idempotent on re-run.
+    Returns a ``GraphContribution`` of rows to insert and stale edges to delete.
+    The pipeline writes it with ``apply_contribution``. Idempotent on re-run.
 
     Emits:
     - One ``entities`` row per ``M49Region`` (type ``geo.subregion``).
     - One canonical ``names`` row per region (lang ``en``, is_preferred 1).
     - Alias ``names`` rows for each declared alias.
     - One ``codes`` row per region (system ``m49``).
-    - One region-sourced ``contained_in`` relation per region (region → parent).
-    - One country-sourced ``contained_in`` relation per ``M49_COUNTRY_ASSIGNMENTS``
-      entry where the iso3 is found in the DB.
+    - One ``contained_in`` relation from each region to its parent.
+    - One ``contained_in`` relation per ``M49_COUNTRY_ASSIGNMENTS`` entry whose
+      iso3 is found in the DB.
     - One ``contained_in`` relation per former country (dated) and per
       supplementary assignment found in the DB. Existing M.49 edges of former
       countries are deleted first.
 
-    Does NOT emit the two continent-sourced reuse edges (``CONTINENT_REUSE_EDGES``)
-    — those are owned by ``geo.continents`` and written by ``build_continents.py``.
+    Does not emit ``CONTINENT_REUSE_EDGES``. ``build_continents.py`` writes them.
     """
     normalizer = TextNormalizer()
 
-    # Read the iso3→entity_id map from a separate read connection before building
-    # rows.  Same pattern as groups.py.
     with connect_sqlite(db_path) as conn:
         iso3_map: dict[str, str] = {
             str(row[1]).upper(): str(row[0])
@@ -140,11 +135,9 @@ def build_containment_contribution(db_path: Path) -> GraphContribution:
         relations_to_delete=stale_edges,
     )
 
-    # ── Mint each M49Region ──────────────────────────────────────────────────
     for region in M49_REGIONS:
         name_norm = normalizer.normalize(region.canonical_name)
 
-        # entities row
         contribution.entities.append(
             {
                 "entity_id": region.entity_id,
@@ -157,7 +150,7 @@ def build_containment_contribution(db_path: Path) -> GraphContribution:
             }
         )
 
-        # Canonical names row (lookup_name_exact reads the names table)
+        # lookup_name_exact reads the names table.
         contribution.names.append(
             {
                 "entity_id": region.entity_id,
@@ -170,7 +163,6 @@ def build_containment_contribution(db_path: Path) -> GraphContribution:
             }
         )
 
-        # Alias names rows
         for alias in region.aliases:
             contribution.names.append(
                 {
@@ -184,7 +176,6 @@ def build_containment_contribution(db_path: Path) -> GraphContribution:
                 }
             )
 
-        # m49 code row
         contribution.codes.append(
             {
                 "entity_id": region.entity_id,
@@ -194,9 +185,6 @@ def build_containment_contribution(db_path: Path) -> GraphContribution:
             }
         )
 
-        # Region-sourced contained_in edge (region → parent)
-        # parent_id may be another m49/* or a continent wikidataId/Q<n> — both
-        # are valid because the *source* is the minted region.
         contribution.relations.append(
             {
                 "entity_id": region.entity_id,
@@ -207,7 +195,6 @@ def build_containment_contribution(db_path: Path) -> GraphContribution:
             }
         )
 
-    # ── Country-sourced contained_in edges ──────────────────────────────────
     unknown_iso3: list[str] = []
     for iso3, leaf_id in M49_COUNTRY_ASSIGNMENTS.items():
         country_entity_id = iso3_map.get(iso3.upper())

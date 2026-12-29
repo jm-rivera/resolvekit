@@ -32,18 +32,15 @@ def copy_subset_to_datapack(
     """Copy selected rows from staging DB into datapack DB.
 
     When *allowed_targets* is given, relation edges are copied only when their
-    ``target_id`` is in that set — dropping edges that point at entities no
-    pack ships (e.g. geo ``contained_in`` targets of unshipped place types, or
-    provider links to a module that is not in the build). Pass the union of every
-    shipped entity id across all packs (this build plus other domains already
-    on disk) so cross-pack and cross-domain edges are preserved. ``None``
+    ``target_id`` is in that set, which drops edges to entities that no pack
+    ships. Pass every shipped entity id across all packs (this build plus other
+    domains on disk) so cross-pack and cross-domain edges are kept. ``None``
     copies every edge from a selected entity regardless of target.
 
     *schema_sql* creates the target. Pass an earlier schema to reproduce a pack
     that was published with it.
     """
-    # Ensure schema exists before opening the write transaction.
-    # ``executescript`` autocommits, so schema bootstrap must happen outside.
+    # ``executescript`` autocommits, so create the schema outside the transaction.
     ensure_sqlite_schema(target_db, schema_sql=schema_sql)
 
     with (
@@ -124,9 +121,8 @@ def build_symspell_dictionary(sqlite_path: Path, output_path: Path) -> None:
             ORDER BY c DESC, value_norm ASC
             """
         ).fetchall()
-        # Build a single merged dictionary: compound phrases + individual
-        # words (for lookup_compound support). Individual word frequencies
-        # are summed from the multi-word phrases they appear in.
+        # Phrases and single words share one dictionary, for lookup_compound. A
+        # word's frequency is summed over the phrases that contain it.
         all_terms: dict[str, int] = {}
         word_counts: dict[str, int] = defaultdict(int)
 
@@ -142,8 +138,7 @@ def build_symspell_dictionary(sqlite_path: Path, output_path: Path) -> None:
                     if len(word) >= 2:
                         word_counts[word] += count
 
-        # Merge individual words, preferring the higher count when a
-        # word already exists as a standalone compound term.
+        # A word that is also a whole term keeps the higher count.
         for word, count in word_counts.items():
             all_terms[word] = max(all_terms.get(word, 0), count)
 

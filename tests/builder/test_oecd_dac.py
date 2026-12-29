@@ -1,4 +1,4 @@
-"""Unit tests for the OECD DAC enricher (src/resolvekit/builder/oecd_dac.py)."""
+"""Tests for the OECD DAC enricher (builder/oecd_dac.py)."""
 
 from __future__ import annotations
 
@@ -8,10 +8,6 @@ from typing import Any
 
 import pytest
 import yaml
-
-# ---------------------------------------------------------------------------
-# Schema and DB helpers
-# ---------------------------------------------------------------------------
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS entities (
@@ -183,21 +179,14 @@ def _query_one(db: Path, sql: str, params: tuple = ()) -> tuple | None:
         conn.close()
 
 
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.unit
 def test_eu_institutions_donor_label_deleted_from_european_union(
     tmp_path: Path,
 ) -> None:
-    """The OECD 'EU Institutions' donor label is removed from EuropeanUnion.
+    """'EU Institutions' is dropped as a EuropeanUnion alias, so it names the DAC entity.
 
-    A prior build injected it as an alias (it survives in the reused staging
-    store); the enricher must both suppress the re-insert and delete the stale
-    row so the name resolves to the dedicated DAC entity. The oecd:provider code
-    is still attached for crosswalk coverage.
+    A reused staging store can already hold the alias row, so the enricher deletes it
+    as well as not inserting it. The oecd:provider code stays on EuropeanUnion.
     """
     geo_db = _build_geo_db(tmp_path)
     conn = sqlite3.connect(geo_db)
@@ -617,11 +606,9 @@ def test_country_as_both_recipient_and_provider(tmp_path: Path) -> None:
 def test_crosswalk_missing_entity_logs_warning(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """A non-null crosswalk target absent from all DBs should log a warning, not raise.
+    """A crosswalk target absent from all DBs logs a warning.
 
-    Raising ValueError was too strict: partial or filtered builds don't contain
-    the full entity corpus, so a missing target just means we skip attaching the
-    OECD code for this run rather than failing the entire build.
+    A partial or filtered build lacks some entities, so only the OECD code is skipped.
     """
     import logging
 
@@ -833,7 +820,7 @@ def test_crosswalk_null_value_is_skipped(tmp_path: Path) -> None:
             }
         ],
     )
-    # crosswalk has null for 901 — should be treated as no mapping
+    # A null target means no mapping.
     cw_path = _minimal_crosswalk_yaml(tmp_path, providers={"901": None})
     _run_enricher(geo_db, org_db, yaml_path, cw_path)
 
@@ -849,7 +836,7 @@ def test_crosswalk_null_value_is_skipped(tmp_path: Path) -> None:
 def test_crosswalk_skips_org_entries_when_org_db_none(tmp_path: Path) -> None:
     geo_db = _build_geo_db(tmp_path)
     yaml_path = _minimal_oecd_yaml(tmp_path)
-    # crosswalk has an org-prefixed target but org_db=None — should not raise
+    # The target is in org, and there is no org DB.
     cw_path = _minimal_crosswalk_yaml(tmp_path, providers={"901": "org/some-entity"})
 
     _run_enricher(geo_db, None, yaml_path, cw_path)  # must not raise
@@ -949,11 +936,10 @@ def test_agency_crosswalk_key_case_normalized(tmp_path: Path) -> None:
             }
         ],
     )
-    # crosswalk uses lowercase iso3 — should still match
+    # The crosswalk key uses a lowercase iso3.
     cw_path = _minimal_crosswalk_yaml(tmp_path, agencies={"aut:1": "org/dc/BMF"})
     _run_enricher(geo_db, org_db, yaml_path, cw_path)
 
-    # No new entity created — crosswalk hit despite lowercase key
     new_entity = _query_one(
         org_db, "SELECT 1 FROM entities WHERE entity_id='org/oecd:agency:AUT:1'"
     )
@@ -973,7 +959,7 @@ def test_agency_crosswalk_key_case_normalized(tmp_path: Path) -> None:
 def test_recipient_unknown_iso3_creates_region(tmp_path: Path) -> None:
     geo_db = _build_geo_db(tmp_path)
     org_db = _build_org_db(tmp_path)
-    # XKX (Kosovo) is not in our seed countries
+    # XKX (Kosovo) is not among the seeded countries.
     yaml_path = _minimal_oecd_yaml(
         tmp_path,
         recipients=[
@@ -1102,10 +1088,9 @@ def test_provider_country_null_dotstat_emits_no_code(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 def test_recipient_kosovo_dotstat_mismatch(tmp_path: Path) -> None:
-    """Kosovo: iso3=XKX (not in geo DB → creates region), dotstatcode=XKV.
+    """Kosovo has iso3 XKX and dotstatcode XKV, and oecd:dotstat takes XKV.
 
-    The oecd:dotstat value must be exactly XKV — the iso3/dotstat mismatch is
-    the point of this test.
+    XKX is not in the geo DB, so a region is created.
     """
     geo_db = _build_geo_db(tmp_path)
     org_db = _build_org_db(tmp_path)
@@ -1170,11 +1155,7 @@ def test_multilateral_provider_attaches_dotstat_org_fallback(tmp_path: Path) -> 
 
 @pytest.mark.unit
 def test_multilateral_provider_dotstat_via_crosswalk_org(tmp_path: Path) -> None:
-    """Crosswalk-mapped org entity inherits the oecd:dotstat code.
-
-    Exercises the `elif db_label == 'org' and org_contrib is not None:` branch
-    of _upsert_multilateral_providers with a non-null dotstatcode.
-    """
+    """A crosswalk-mapped org entity takes the oecd:dotstat code."""
     geo_db = _build_geo_db(tmp_path)
     org_db = _build_org_db(tmp_path)
 
@@ -1254,10 +1235,7 @@ def test_multilateral_provider_dotstat_via_crosswalk_geo(tmp_path: Path) -> None
 def test_eu_institutions_dotstat_attached_despite_name_suppression(
     tmp_path: Path,
 ) -> None:
-    """EU Institutions: name suppressed on EuropeanUnion but oecd:dotstat still attached.
-
-    The dotstat code is crosswalk coverage; suppression only concerns the alias.
-    """
+    """EuropeanUnion takes the oecd:dotstat code though its name is suppressed."""
     geo_db = _build_geo_db(tmp_path)
     conn = sqlite3.connect(geo_db)
     conn.execute(
@@ -1283,7 +1261,6 @@ def test_eu_institutions_dotstat_attached_despite_name_suppression(
     cw_path = _minimal_crosswalk_yaml(tmp_path, providers={"918": "EuropeanUnion"})
     _run_enricher(geo_db, None, yaml_path, cw_path)
 
-    # Name is suppressed
     name_row = _query_one(
         geo_db,
         "SELECT 1 FROM names WHERE entity_id='EuropeanUnion' "
@@ -1291,14 +1268,12 @@ def test_eu_institutions_dotstat_attached_despite_name_suppression(
     )
     assert name_row is None
 
-    # oecd:provider code still attached
     provider_code = _query_one(
         geo_db,
         "SELECT value FROM codes WHERE entity_id='EuropeanUnion' AND system='oecd:provider'",
     )
     assert provider_code == ("918",)
 
-    # oecd:dotstat code also attached despite name suppression
     dotstat_code = _query_one(
         geo_db,
         "SELECT value FROM codes WHERE entity_id='EuropeanUnion' AND system='oecd:dotstat'",
@@ -1543,7 +1518,7 @@ def test_agency_multilateral_donor_with_crosswalk_uses_geo_target(
         org_db,
         "SELECT 1 FROM relations WHERE entity_id='org/oecd:agency:909:1' AND relation_type='subsidiary_of' AND target_id='org/oecd:provider:909'",
     )
-    # Provider went via crosswalk — no org/oecd:provider:909 entity created
+    # The provider went through the crosswalk, so org/oecd:provider:909 is absent
     provider_entity = _query_one(
         org_db, "SELECT 1 FROM entities WHERE entity_id='org/oecd:provider:909'"
     )
@@ -1670,12 +1645,6 @@ def test_idempotent_rerun_with_multilateral_agencies(tmp_path: Path) -> None:
     }
 
 
-# ---------------------------------------------------------------------------
-# Parametrized DB-combination tests (exercises the unified write path for all
-# three combos: geo+org, geo-only, org-only)
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.unit
 @pytest.mark.parametrize(
     "use_geo,use_org",
@@ -1689,12 +1658,10 @@ def test_idempotent_rerun_with_multilateral_agencies(tmp_path: Path) -> None:
 def test_unified_write_path_all_db_combos(
     tmp_path: Path, use_geo: bool, use_org: bool
 ) -> None:
-    """The unified ExitStack write path must produce correct results for every
-    combination of present/absent DBs.
+    """The write path handles each combination of present and absent DBs.
 
-    geo+org: recipients & providers in geo, multilateral orgs & channels & agencies in org.
-    geo-only: same geo writes; org entities (multilaterals, channels, agencies) skipped.
-    org-only: recipients/country-providers skipped (no geo); org entities created.
+    Without geo, recipients and country providers are skipped. Without org,
+    multilaterals, channels and agencies are skipped.
     """
     geo_db = _build_geo_db(tmp_path) if use_geo else None
     org_db = _build_org_db(tmp_path) if use_org else None
@@ -1749,13 +1716,11 @@ def test_unified_write_path_all_db_combos(
 
     result = _run_enricher(geo_db, org_db, yaml_path, cw_path)
 
-    # Deltas must always be present for both keys regardless of which DBs are used.
     assert set(result.keys()) == {"geo", "org"}
     assert set(result["geo"].keys()) == {"entities", "names", "codes", "relations"}
     assert set(result["org"].keys()) == {"entities", "names", "codes", "relations"}
 
     if use_geo and geo_db is not None:
-        # Recipient code attached to geo entity
         recipient_code = _query_one(
             geo_db,
             "SELECT value FROM codes WHERE entity_id='country/TUR' AND system='oecd:recipient'",
@@ -1765,7 +1730,6 @@ def test_unified_write_path_all_db_combos(
         )
         assert recipient_code[0] == "55"
 
-        # Country-provider code attached to geo entity
         provider_code = _query_one(
             geo_db,
             "SELECT value FROM codes WHERE entity_id='country/AUT' AND system='oecd:provider'",
@@ -1775,14 +1739,11 @@ def test_unified_write_path_all_db_combos(
         )
         assert provider_code[0] == "1"
 
-        # Deltas must be positive for geo
         assert result["geo"]["codes"] > 0, "geo delta codes should be > 0"
     else:
-        # geo absent — zero deltas
         assert result["geo"] == {"entities": 0, "names": 0, "codes": 0, "relations": 0}
 
     if use_org and org_db is not None:
-        # Multilateral org entity created in org DB
         org_entity = _query_one(
             org_db,
             "SELECT entity_id, entity_type FROM entities WHERE entity_id='org/oecd:provider:901'",
@@ -1790,24 +1751,21 @@ def test_unified_write_path_all_db_combos(
         assert org_entity is not None, "org: multilateral provider entity missing"
         assert org_entity[1] == "org.igo"
 
-        # Channel entity created in org DB
         channel_entity = _query_one(
             org_db,
             "SELECT 1 FROM entities WHERE entity_id='org/oecd:channel:10000'",
         )
         assert channel_entity is not None, "org: channel entity missing"
 
-        # Agency entity created in org DB
         agency_entity = _query_one(
             org_db,
             "SELECT 1 FROM entities WHERE entity_id='org/oecd:agency:AUT:1'",
         )
         assert agency_entity is not None, "org: agency entity missing"
 
-        # Deltas must be positive for org
         assert result["org"]["entities"] > 0, "org delta entities should be > 0"
     else:
-        # org absent — zero deltas; org entities must not appear in geo DB
+        # Org entities must not land in the geo DB.
         assert result["org"] == {"entities": 0, "names": 0, "codes": 0, "relations": 0}
         if use_geo and geo_db is not None:
             org_in_geo = _query_one(
@@ -1819,24 +1777,12 @@ def test_unified_write_path_all_db_combos(
             )
 
 
-# ---------------------------------------------------------------------------
-# Characterization test: exact per-table delta values on a first run
-# ---------------------------------------------------------------------------
-
-# All-zero delta shape — reused in the idempotency assertion below.
 _Z: dict[str, int] = {"entities": 0, "names": 0, "codes": 0, "relations": 0}
 
 
 @pytest.mark.unit
 def test_first_run_deltas_pin_exact_per_table_counts(tmp_path: Path) -> None:
-    """Pin exact per-table delta values returned by enrich_oecd_dac on a
-    known first-run geo+org input.
-
-    These are *characterization* literals captured from HEAD — they pin the
-    current behavior so that a later delta-counting refactor can be verified
-    for preservation. Provenance comment on each integer explains which upsert
-    produced it.
-    """
+    """A first geo+org run returns these per-table deltas, and a second returns zeros."""
     geo_db = _build_geo_db(tmp_path)
     org_db = _build_org_db(tmp_path)
 
@@ -1894,7 +1840,7 @@ def test_first_run_deltas_pin_exact_per_table_counts(tmp_path: Path) -> None:
         result
         == {
             "geo": {
-                "entities": 0,  # Türkiye→country/TUR (existing), Austria→country/AUT (existing): no new entities
+                "entities": 0,  # country/TUR and country/AUT already exist
                 "names": 2,  # name_en "Türkiye" on country/TUR + name_en "Austria" on country/AUT
                 "codes": 2,  # oecd:recipient=55 on country/TUR + oecd:provider=1 on country/AUT
                 "relations": 0,  # no new geo relations from recipients/country-providers
@@ -1903,11 +1849,10 @@ def test_first_run_deltas_pin_exact_per_table_counts(tmp_path: Path) -> None:
                 "entities": 3,  # org/oecd:provider:901 (World Bank, igo) + org/oecd:channel:10000 (Public Sector) + org/oecd:agency:AUT:1 (Austrian Ministry)
                 "names": 3,  # one name_en per entity (World Bank Group, Public Sector, Austrian Ministry)
                 "codes": 3,  # oecd:provider=901 + oecd:channel=10000 + oecd:agency=AUT:1
-                "relations": 1,  # subsidiary_of → country/AUT for org/oecd:agency:AUT:1; category==code for channel → no part_of
+                "relations": 1,  # subsidiary_of country/AUT. The channel's category is its code, so no part_of.
             },
         }
     )
 
-    # Idempotency: second run must produce all-zero deltas for both domains.
     second = _run_enricher(geo_db, org_db, yaml_path, cw_path)
     assert second == {"geo": _Z, "org": _Z}

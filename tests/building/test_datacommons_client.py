@@ -354,7 +354,6 @@ def test_call_limited_retries_on_429_then_succeeds(
 
     assert runtime._call_limited(flaky) == "ok"
     assert attempts["n"] == 3
-    # Two backoff sleeps, exponential from the base delay.
     assert slept == [
         client_module._RATE_LIMIT_BASE_DELAY_SEC,
         client_module._RATE_LIMIT_BASE_DELAY_SEC * 2.0,
@@ -364,7 +363,7 @@ def test_call_limited_retries_on_429_then_succeeds(
 def test_call_limited_does_not_retry_4xx_client_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A 4xx client error is permanent — propagate immediately (e.g. for the splitter)."""
+    """A 4xx is permanent and propagates at once, for example to the splitter."""
     slept: list[float] = []
     monkeypatch.setattr(client_module.time, "sleep", slept.append)
     runtime = DataCommons(dc_instance="test")
@@ -406,14 +405,14 @@ def test_call_limited_retries_on_5xx_then_succeeds(
 def test_call_limited_retries_on_wrapped_mixer_503(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The DC client wraps the mixer status (HTTP 500, body says 503) — still retried."""
+    """The DC client raises HTTP 500 with the mixer's 503 in the body. It is retried."""
     slept: list[float] = []
     monkeypatch.setattr(client_module.time, "sleep", slept.append)
     runtime = DataCommons(dc_instance="test")
     attempts = {"n": 0}
 
     class _MixerError(RuntimeError):
-        # No status_code attribute — only the wrapped message, as seen in prod.
+        # No status_code attribute, only the wrapped message.
         pass
 
     def flaky() -> str:
@@ -465,7 +464,6 @@ def test_place_children_cache_hit_avoids_second_request(tmp_path: Path) -> None:
     second = runtime.fetch_place_children(place_type="Country", parent_place="Earth")
 
     assert first == second == ["Earth/child-1", "Earth/child-2"]
-    # The second call is served entirely from disk — the node is hit only once.
     assert node.calls == [("Earth",)]
 
 
@@ -475,7 +473,7 @@ def test_place_children_cache_persists_across_runtimes(tmp_path: Path) -> None:
         place_type="Country", parent_place="Earth"
     )
 
-    # A fresh runtime (new build process) over the same cache dir re-fetches nothing.
+    # A new runtime stands for a new build process.
     fresh_node = _FakeNode()
     result = _runtime_with_cache(
         _FakeClient(fresh_node), cache_dir=tmp_path
@@ -512,7 +510,7 @@ def test_genuine_empty_children_cached_and_not_refetched(tmp_path: Path) -> None
     runtime = _runtime_with_cache(_FakeClient(node), cache_dir=tmp_path)
 
     assert runtime.fetch_place_children(place_type="City", parent_place="p") == []
-    # An empty result is a cached hit, not a perpetual miss.
+    # An empty result is cached too.
     assert runtime.fetch_place_children(place_type="City", parent_place="p") == []
     assert node.calls == [("p",)]
 
@@ -530,8 +528,7 @@ def test_corrupt_cache_file_is_treated_as_miss(tmp_path: Path) -> None:
 
 
 def test_for_parents_resumes_completed_chunks_after_failure(tmp_path: Path) -> None:
-    """A transient failure mid-walk leaves completed chunks cached; the re-run
-    re-fetches only the chunks that never finished."""
+    """Chunks completed before a failure stay cached and are not fetched again."""
 
     class _FailOnNode:
         def __init__(self, fail_parents: set[str]) -> None:
@@ -554,7 +551,6 @@ def test_for_parents_resumes_completed_chunks_after_failure(tmp_path: Path) -> N
         runtime1.fetch_place_children_for_parents(
             place_type="Admin1", parent_places=parents, chunk_size=1
         )
-    # p1 completed and is cached before p2 raised.
     assert ("p1",) in node1.calls
 
     node2 = _FailOnNode(fail_parents=set())
@@ -564,7 +560,6 @@ def test_for_parents_resumes_completed_chunks_after_failure(tmp_path: Path) -> N
     )
 
     assert rows == {"p1": ["p1/c"], "p2": ["p2/c"], "p3": ["p3/c"]}
-    # The completed chunk (p1) is served from cache; only p2 and p3 re-fetch.
     assert ("p1",) not in node2.calls
     assert ("p2",) in node2.calls and ("p3",) in node2.calls
 

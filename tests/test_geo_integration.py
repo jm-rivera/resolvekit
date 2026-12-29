@@ -10,7 +10,6 @@ from resolvekit.core.datapack import NORMALIZER_VERSION
 
 @pytest.fixture
 def geo_test_datapack(tmp_path):
-    """Create test DataPack with geo data."""
     db_path = tmp_path / "entities.sqlite"
     conn = sqlite3.connect(db_path)
 
@@ -89,7 +88,6 @@ def geo_test_datapack(tmp_path):
     conn.commit()
     conn.close()
 
-    # Write metadata.json
     (tmp_path / "metadata.json").write_text(
         json.dumps(
             {
@@ -110,8 +108,6 @@ def geo_test_datapack(tmp_path):
 
 
 class TestGeoIntegration:
-    """Full pipeline integration tests."""
-
     def test_resolve_by_code(self, geo_test_datapack):
         from resolvekit.core.engine import PipelineRunner
         from resolvekit.core.explain import MemoryTraceSink
@@ -235,8 +231,7 @@ class TestGeoIntegration:
             decision_policy=pack.decision_policy,
         )
 
-        # Use a query that won't match exact code or exact name
-        # but will match via FTS
+        # No exact code or name matches, so the match comes through FTS
         query = Query(
             raw_text="California state",
             normalized=NormalizedText(
@@ -319,7 +314,6 @@ class TestGeoIntegration:
         assert result.entity_id == "country/USA"
 
     def test_type_constraint_filters_wrong_type(self, geo_test_datapack):
-        """Test that type constraint filters candidates of wrong type."""
         from resolvekit.core.engine import PipelineRunner
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
@@ -341,12 +335,11 @@ class TestGeoIntegration:
             decision_policy=pack.decision_policy,
         )
 
-        # Query "California" but looking for countries only
         query = Query(
             raw_text="California",
             normalized=NormalizedText(original="California", normalized="california"),
         )
-        # Only looking for countries - California is a state
+        # California is a state, so a countries-only context excludes it
         context = ResolutionContext(entity_types={"geo.country"})
 
         result = runner.resolve(query, context)
@@ -355,7 +348,6 @@ class TestGeoIntegration:
             assert result.entity_id != "state/California"
 
     def test_containment_constraint_filters_outside_parent(self, geo_test_datapack):
-        """Test that containment constraint filters candidates outside parent."""
         from resolvekit.core.engine import PipelineRunner
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import NormalizedText, Query, ResolutionContext
@@ -373,12 +365,11 @@ class TestGeoIntegration:
             decision_policy=pack.decision_policy,
         )
 
-        # Query "California" but looking for places in UK only
         query = Query(
             raw_text="California",
             normalized=NormalizedText(original="California", normalized="california"),
         )
-        # Looking for places in UK - California is in USA
+        # California is in the USA, so a GBR parent excludes it
         context = ResolutionContext(parent_ids=["country/GBR"])
 
         result = runner.resolve(query, context)
@@ -387,7 +378,6 @@ class TestGeoIntegration:
             assert result.entity_id != "state/California"
 
     def test_containment_constraint_keeps_contained(self, geo_test_datapack):
-        """Test that containment constraint keeps candidates within parent."""
         from resolvekit.core.engine import PipelineRunner
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
@@ -410,12 +400,10 @@ class TestGeoIntegration:
             decision_policy=pack.decision_policy,
         )
 
-        # Query "California" looking for places in USA
         query = Query(
             raw_text="California",
             normalized=NormalizedText(original="California", normalized="california"),
         )
-        # Looking for places in USA - California is in USA
         context = ResolutionContext(parent_ids=["country/USA"])
 
         result = runner.resolve(query, context)
@@ -424,7 +412,6 @@ class TestGeoIntegration:
         assert result.entity_id == "state/California"
 
     def test_fuzzy_source_reranks_candidates(self, geo_test_datapack):
-        """Test that fuzzy source provides evidence for candidates."""
         from resolvekit.core.engine import PipelineRunner
         from resolvekit.core.explain import MemoryTraceSink
         from resolvekit.core.model import NormalizedText, Query, ResolutionContext
@@ -443,9 +430,8 @@ class TestGeoIntegration:
             decision_policy=pack.decision_policy,
         )
 
-        # Query with typo
         query = Query(
-            raw_text="United Kingdum",  # Typo
+            raw_text="United Kingdum",
             normalized=NormalizedText(
                 original="United Kingdum", normalized="united kingdum"
             ),

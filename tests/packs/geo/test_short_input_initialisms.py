@@ -1,10 +1,4 @@
-"""Regression tests for the short-input gate (dotted-abbreviation handling).
-
-The punctuation-noise gate used to classify dotted abbreviations ("U.S.A.",
-"U.K.", "D.C.") as missing-value noise and suppress every geo source. These
-unit tests pin the gate-level predicates so a dotted initialism passes the
-gate while genuine null markers stay blocked.
-"""
+"""Gate predicates pass dotted initialisms and block missing-value markers."""
 
 from __future__ import annotations
 
@@ -19,7 +13,7 @@ from resolvekit.packs.geo.sources._short_input import (
 # Dotted letter initialisms must pass the punctuation-noise gate.
 _DOTTED_INITIALISMS = ["u.s.a.", "u.s.a", "u.k.", "d.c.", "e.u.", "n.z."]
 
-# Genuine null markers / punctuation noise must stay blocked.
+# Missing-value markers and punctuation noise must stay blocked.
 _NULL_MARKERS = ["#n/a", "n/a", "--", "---", ".", "?", "-", ""]
 
 
@@ -45,10 +39,10 @@ def test_null_marker_stays_blocked_by_punctuation_gate(text: str) -> None:
 
 @pytest.mark.parametrize("text", ["n.a.", "n.a", "N.A.", "N.A"])
 def test_dotted_na_still_caught_by_degenerate_token(text: str) -> None:
-    """'N.A.' reads as a dotted initialism but is an explicit null marker.
+    """'N.A.' reads as a dotted initialism and is also a null marker.
 
-    ``is_degenerate_token`` runs ahead of the punctuation gate in
-    ``short_input_blocked``, so the null-marker classification still wins.
+    ``short_input_blocked`` runs ``is_degenerate_token`` before the punctuation
+    gate, so it is blocked.
     """
     assert is_degenerate_token(text) is True
 

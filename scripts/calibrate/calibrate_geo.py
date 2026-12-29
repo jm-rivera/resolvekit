@@ -86,7 +86,6 @@ def _geo_fit_methods(
         metrics = evaluate_calibration(calibrated, eval_labels)
         results[key] = (cal, metrics)
 
-    # Platt on raw (unbalanced) training data
     raw_train = train_pos + train_neg
     rng.shuffle(raw_train)
     raw_scores = [e.raw_score for e in raw_train if e.raw_score is not None]
@@ -94,7 +93,6 @@ def _geo_fit_methods(
 
     fit_and_eval(GeoCalibrationMethod.PLATT_RAW, raw_scores, raw_labels, "platt")
 
-    # Platt / Isotonic on 2:1 downsampled negatives
     max_neg = min(len(train_neg), 2 * len(train_pos))
     bal_neg = train_neg[:max_neg]
     bal_train = train_pos + bal_neg
@@ -107,7 +105,6 @@ def _geo_fit_methods(
         GeoCalibrationMethod.ISOTONIC_BALANCED, bal_scores, bal_labels, "isotonic"
     )
 
-    # Platt / Isotonic on 1:1 balanced
     max_neg_11 = min(len(train_neg), len(train_pos))
     bal11_train = train_pos + train_neg[:max_neg_11]
     rng.shuffle(bal11_train)
@@ -124,7 +121,6 @@ def _geo_fit_methods(
 
 def _geo_extra_diagnostics(labeled: list[LabeledExample]) -> None:
     """Print per-adapter and per-mutation-type breakdowns (geo-only)."""
-    # Per-adapter breakdown
     print("\n" + "=" * 70)
     print("PER-ADAPTER BREAKDOWN")
     print("=" * 70)
@@ -163,7 +159,6 @@ def _geo_extra_diagnostics(labeled: list[LabeledExample]) -> None:
                 f"max={scores_neg[-1]:.3f}"
             )
 
-    # Per-mutation-type breakdown (synthetic only)
     mutation_examples = [e for e in labeled if e.mutation_type]
     if mutation_examples:
         print("\n" + "=" * 70)
@@ -200,10 +195,8 @@ CONFIG = CalibrationRunConfig(
 def _refresh_calibrator_checksum(calibrator_path: Path) -> None:
     """Re-stamp the pack's metadata.json with the installed calibrator's checksum.
 
-    Packaging records the calibrator checksum at build time; recalibrating in
-    place replaces the file, so without this the loader rejects the pack on a
-    calibrator checksum mismatch. Only the one checksum field changes — key order
-    and the rest of the metadata are preserved.
+    The loader rejects a pack whose calibrator does not match the checksum
+    recorded at build time. Only that field changes, and key order is kept.
     """
     metadata_path = calibrator_path.parent / "metadata.json"
     if not metadata_path.exists():

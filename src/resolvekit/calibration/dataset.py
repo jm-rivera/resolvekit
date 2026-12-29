@@ -1,4 +1,4 @@
-"""Calibration dataset models and labeling."""
+"""Calibration dataset models and labelling."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
 
 class LabeledExample(BaseModel):
-    """One labeled example for calibration training."""
+    """One labelled example for calibration training."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -35,7 +35,7 @@ class LabeledExample(BaseModel):
 
 
 class CalibrationDataset(BaseModel):
-    """Collection of labeled examples."""
+    """Collection of labelled examples."""
 
     model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
 
@@ -76,10 +76,7 @@ def load_examples_jsonl(path: str | Path) -> list[LabeledExample]:
 
 
 def _get_pack_runner(resolver: Resolver, domain: str) -> PipelineRunner | None:
-    """Get the domain-specific PipelineRunner from a multi-pack resolver.
-
-    Returns None for single-pack resolvers (where routing isn't an issue).
-    """
+    """Return the runner for *domain*, or None for a single-pack resolver."""
     from resolvekit.core.engine.multi_runner import MultiPackRunner
 
     runner = resolver._runner
@@ -89,26 +86,14 @@ def _get_pack_runner(resolver: Resolver, domain: str) -> PipelineRunner | None:
 
 
 def _get_iso2_for_entity(entity_id: str, store: EntityStore) -> str | None:
-    """Return a country ISO 3166-1 alpha-2 code usable as a containment hint.
+    """Return the alpha-2 code of the country that contains *entity_id*, in lowercase.
 
-    Only returns a code when this entity can be VERIFIED as sub-national via
-    the store's ``contained_in`` relations — i.e. a BFS over those relations
-    reaches an entity that carries an exactly-2-character ``iso2`` code.
+    Only ``contained_in`` relations are followed. ISO 3166-2 prefixes are not used,
+    because many stores hold such a code without the relation, and the containment
+    constraint would then filter the entity out.
 
-    Country-level entities (those whose own ``iso2`` code is exactly 2
-    characters) return ``None`` — passing ``country=self`` would cause the
-    containment constraint to filter the entity out (a country is not
-    "contained in" itself).
-
-    The approach does NOT use ISO 3166-2 subdivision prefixes (e.g. "US-CA")
-    to infer the country, because many stores record those codes without a
-    corresponding ``contained_in`` relation edge to the country entity.
-    Without that edge the containment BFS can't verify containment and would
-    filter the candidate out during resolution.
-
-    Returns the lowercase 2-letter ISO 3166-1 code of the containing country,
-    or None if the entity is a country itself, has no ``contained_in`` path to
-    a country, or cannot be found.
+    Returns None for a country (which is not contained in itself), for an entity
+    with no path to a country, and for an unknown id.
     """
     entity = store.get_entity(entity_id)
     if entity is None:
@@ -119,9 +104,6 @@ def _get_iso2_for_entity(entity_id: str, store: EntityStore) -> str | None:
         if code.system == "iso2" and len(code.value.strip()) == 2:
             return None
 
-    # BFS over "contained_in" relations looking for a country parent.
-    # Only return a code when the BFS actually finds a country, so we know
-    # the containment constraint will pass for this entity.
     visited: set[str] = {entity_id}
     queue: list[str] = [entity_id]
     depth = 0
@@ -155,33 +137,20 @@ def label_examples(
     include_features: bool = False,
     context_enrichment_rate: float = 0.0,
 ) -> list[LabeledExample]:
-    """Run unlabeled examples through ResolveKit and auto-label.
+    """Resolve unlabelled examples and label each by whether the top candidate is right.
 
-    For each example:
-    1. Run through the resolver pipeline via resolve_detailed() to get candidates
-    2. Extract raw (pre-calibration) score from the top candidate
-    3. label = 1 if top_entity_id == expected_entity_id, else 0
-
-    Uses the runner directly to access scores.raw_score (pre-calibration).
-    If the resolver has a calibrator loaded, result.confidence would be
-    the calibrated score — using raw_score avoids training on
-    already-calibrated data.
-
-    Each example is resolved against its declared domain's pack runner
-    directly, bypassing the router. This prevents AUTO-mode routing
-    from sending examples to the wrong pack and contaminating
-    domain-specific calibration data.
+    The raw score is taken from the runner, before calibration, so that a loaded
+    calibrator does not train on its own output. Each example runs on the pack of
+    its declared domain, bypassing the router, so that AUTO routing cannot mix
+    domains.
 
     Args:
-        examples: Unlabeled examples to label.
+        examples: Unlabelled examples.
         resolver: Loaded Resolver instance.
-        include_features: If True, capture raw feature dicts from candidates.
-        context_enrichment_rate: Fraction of examples (0.0-1.0) that will
-            receive geographic context (country hint) derived from the
-            expected entity's country.  Defaults to 0.0 (no enrichment).
-            When > 0 a seeded RNG (seed=42) deterministically selects which
-            examples are enriched.  Enrichment is best-effort: examples
-            whose country cannot be determined are resolved without context.
+        include_features: Whether to record the top candidate's raw features.
+        context_enrichment_rate: Fraction of examples (0.0 to 1.0) resolved with
+            the expected entity's country as a hint. A seeded RNG (seed=42)
+            picks them. An example with no known country gets no hint.
     """
     logger = logging.getLogger(__name__)
     labeled: list[LabeledExample] = []
@@ -190,19 +159,14 @@ def label_examples(
     n_exceptions = 0
     n_enriched = 0
 
-    # Cache pack runners per domain to avoid repeated lookups
     pack_runners: dict[str, PipelineRunner | None] = {}
 
-    # Provide as_of=today so temporal constraints fire during labeling.
-    # Other context fields (entity_types, parent_ids, country) are left
-    # empty because they depend on caller-provided hints that aren't
-    # available during training.
+    # ``as_of`` makes temporal constraints run. The other context fields are caller
+    # hints, which training does not have.
     from resolvekit.core.model import ResolutionContext
 
     default_context = ResolutionContext(as_of=date.today())
 
-    # Pre-build the enrichment selection set when needed.
-    # Use a seeded RNG for reproducibility across runs.
     enrichment_rng = random.Random(42)
     should_enrich: list[bool] = []
     if context_enrichment_rate > 0.0:
@@ -212,9 +176,8 @@ def label_examples(
 
     for idx, ex in enumerate(examples):
         try:
-            # Optionally enrich the context with a country hint derived from
-            # the expected entity.  This fires containment constraints and
-            # lets the model learn from containment_pass features.
+            # A country hint runs the containment constraint, so that the model learns
+            # from containment_pass.
             context = default_context
             if should_enrich and should_enrich[idx]:
                 if ex.domain not in pack_runners:
@@ -237,10 +200,6 @@ def label_examples(
                 None,
             )
 
-            # Resolve against the example's declared domain pack directly,
-            # bypassing the router.  For single-pack resolvers (where
-            # _get_pack_runner returns None) we fall back to the top-level
-            # runner which doesn't have a routing concern.
             if ex.domain not in pack_runners:
                 pack_runners[ex.domain] = _get_pack_runner(resolver, ex.domain)
 
@@ -259,11 +218,9 @@ def label_examples(
             result = pipeline_result.result
             candidates = pipeline_result.candidates
 
-            # Extract top entity from candidates (sorted by score), not from
-            # result.entity_id which is only set for RESOLVED status.
-            # AMBIGUOUS / below-threshold NO_MATCH results may still have the
-            # correct entity ranked first — labeling those as 0 would bias
-            # the calibrator downward around the decision boundary.
+            # ``result.entity_id`` is set only when RESOLVED. Using it would label a
+            # correct top candidate 0 on AMBIGUOUS or NO_MATCH and bias the calibrator
+            # low near the threshold.
             top_id: str | None = None
             if candidates:
                 top_id = candidates[0].entity_id
@@ -283,7 +240,6 @@ def label_examples(
 
             label = 1 if top_id == ex.expected_entity_id else 0
 
-            # Optionally capture the raw feature dict from the top candidate
             features_dict = None
             if include_features and candidates:
                 feat = getattr(candidates[0], "features", None)
@@ -307,7 +263,7 @@ def label_examples(
                 ex.query_text,
                 exc_info=True,
             )
-            labeled.append(ex)  # keep unlabeled
+            labeled.append(ex)  # keep unlabelled
 
     logger.info(
         "Label stats: %d labeled, %d no-candidates, %d exceptions, "

@@ -1,8 +1,7 @@
-"""Tests for auto-unique overlay datapack ids.
+"""Two overlays in one namespace get distinct module_ids.
 
-Verifies that two overlays built in the same namespace produce distinct
-module_ids (so neither shadows the other in _load_and_separate_datapacks)
-and that both load together without collision.
+Both then load together, and neither shadows the other in
+_load_and_separate_datapacks.
 """
 
 from __future__ import annotations
@@ -13,10 +12,6 @@ from pathlib import Path
 from resolvekit.core.api.resolver import Resolver
 from resolvekit.core.datapack import NORMALIZER_VERSION
 from resolvekit.shared import BaseDataPackBuilder
-
-# ---------------------------------------------------------------------------
-# Fixture helpers (copied from test_byod_integration.py pattern)
-# ---------------------------------------------------------------------------
 
 
 def _write_geo_base(path: Path, name: str = "geo.base") -> Path:
@@ -66,21 +61,13 @@ def _write_geo_base(path: Path, name: str = "geo.base") -> Path:
     return pack_dir
 
 
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
-
-
 class TestOverlayUniqueIds:
     def test_two_overlays_have_distinct_module_ids(self, tmp_path: Path) -> None:
-        """Two overlays with different content in the same namespace get distinct module_ids."""
         base_dir = _write_geo_base(tmp_path)
         r0 = Resolver.from_datapacks(datapack_paths=[base_dir], domains=["geo"])
 
-        # Build ov1: adds alias for FRA; build ov2: adds alias for DEU.
-        # Both use the default namespace ("geo"), so without unique-id suffix
-        # they would both produce module_id="geo-byod" and the second would
-        # overwrite the first in overlay_packs.
+        # Both overlays use the default namespace ("geo"), so only the id suffix
+        # keeps the second from overwriting the first in overlay_packs.
         r1 = r0.augment(
             [{"iso3": "FRA", "local": "Frankreich"}],
             link_on=["iso3"],
@@ -94,7 +81,6 @@ class TestOverlayUniqueIds:
             cache=False,
         )
 
-        # Extract the overlay module_id from each resolver's _loaded_overlays.
         assert len(r1._loaded_overlays) == 1
         assert len(r2._loaded_overlays) == 1
         id1 = r1._loaded_overlays[0].module_id
@@ -103,7 +89,7 @@ class TestOverlayUniqueIds:
         assert id1 != id2, (
             f"Expected distinct overlay module_ids, got id1={id1!r} == id2={id2!r}"
         )
-        # Both should start with "geo-byod-" (namespace-byod-<hash>).
+        # The format is <namespace>-byod-<hash>.
         assert id1.startswith("geo-byod-"), f"Unexpected overlay id format: {id1!r}"
         assert id2.startswith("geo-byod-"), f"Unexpected overlay id format: {id2!r}"
 
@@ -124,7 +110,6 @@ class TestOverlayUniqueIds:
         )
 
     def test_two_overlays_coexist_via_from_datapacks(self, tmp_path: Path) -> None:
-        """Two overlays loaded together via from_datapacks don't shadow each other."""
         base_dir = _write_geo_base(tmp_path)
         r0 = Resolver.from_datapacks(datapack_paths=[base_dir], domains=["geo"])
 
@@ -150,7 +135,6 @@ class TestOverlayUniqueIds:
             domains=["geo"],
         )
 
-        # Both aliases must resolve — neither overlay should shadow the other.
         result_fra = combined.resolve("Frankreich")
         assert result_fra.entity_id == "geo/FRA", (
             f"Expected geo/FRA for 'Frankreich', got {result_fra.entity_id!r}"

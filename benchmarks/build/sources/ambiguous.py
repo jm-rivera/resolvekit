@@ -1,4 +1,4 @@
-"""Curated ambiguous queries — each row has 2+ plausible expected IDs."""
+"""Curated ambiguous queries, each with 2+ plausible expected IDs."""
 
 from __future__ import annotations
 

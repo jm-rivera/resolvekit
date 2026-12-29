@@ -87,7 +87,6 @@ def countries_datapack(tmp_path: Path) -> Path:
 
 
 def test_concurrent_resolve_is_consistent(countries_datapack: Path) -> None:
-    """16 threads each doing 200 resolves must all agree and raise no exceptions."""
     n_threads = 16
     n_calls = 200
     results: list[str | None] = []

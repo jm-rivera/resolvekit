@@ -18,11 +18,7 @@ if TYPE_CHECKING:
 
 @dataclass
 class GenerationContext:
-    """Bundled context for candidate generation.
-
-    Groups the parameters that are always passed together to
-    CandidateSource.generate() methods. This reduces parameter
-    passing boilerplate and makes the API easier to extend.
+    """The arguments of ``CandidateSource.generate()``.
 
     Attributes:
         query: The resolution query
@@ -99,5 +95,5 @@ class GenerationContext:
 
     @property
     def text_norm(self) -> str:
-        """Convenience accessor for normalized query text."""
+        """Normalized query text."""
         return self.query.normalized.normalized

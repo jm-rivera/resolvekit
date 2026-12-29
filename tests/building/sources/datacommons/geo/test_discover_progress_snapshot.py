@@ -1,4 +1,4 @@
-"""Verify the typed accumulator's JSON dump matches today's dict-shape verbatim."""
+"""The typed discover-progress accumulator dumps to the expected dict shape."""
 
 from __future__ import annotations
 
@@ -13,7 +13,6 @@ from resolvekit.builder.sources.discovery_events import (
 
 
 def test_typed_accumulator_matches_legacy_dict_shape() -> None:
-    # Build up the accumulator via the typed path:
     progress = DiscoverProgress()
     domain_progress = progress.domains.setdefault("geo", DomainProgress())
     _merge_discover_progress_event(
@@ -46,9 +45,7 @@ def test_typed_accumulator_matches_legacy_dict_shape() -> None:
             discovered_entities=2,
         ),
     )
-    # Dump with exclude_none=True:
     dumped = progress.model_dump(mode="json", exclude_none=True)
-    # Snapshot the expected dict-shape (matches today's accumulator output):
     expected = {
         "domains": {
             "geo": {

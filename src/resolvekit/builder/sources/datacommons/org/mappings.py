@@ -45,9 +45,8 @@ ORG_UNFILTERED_ENTITY_TYPES: tuple[str, ...] = (
     "org.organization",
     "org.company",
     "org.corporation",
-    # Dormant: the DC `NGO` class exists and is correctly rooted but is
-    # unpopulated on the One.org instance. No catalog module ships for it; the
-    # mapping is retained so it is recognised if upstream ever populates it.
+    # The DC `NGO` class is empty on the One.org instance, so no module ships it.
+    # The mapping is kept in case upstream fills it.
     "org.ngo",
     "org.government_organization",
     "org.political_party",
@@ -61,7 +60,7 @@ ORG_UNFILTERED_ENTITY_TYPES: tuple[str, ...] = (
 _ORG_TYPE_MAPPING = {
     "IntergovernmentalOrganization": "org.igo",
     "InternationalOrganization": "org.igo",
-    # Dormant — see ORG_UNFILTERED_ENTITY_TYPES note above.
+    # Empty upstream. See ORG_UNFILTERED_ENTITY_TYPES above.
     "NonGovernmentalOrganization": "org.ngo",
     "NGO": "org.ngo",
     "Corporation": "org.corporation",

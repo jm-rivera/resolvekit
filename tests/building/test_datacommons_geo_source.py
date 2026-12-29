@@ -1,4 +1,4 @@
-"""Tests for Data Commons geo source adapter normalization behavior."""
+"""Tests for Data Commons geo source adapter normalization behaviour."""
 
 from __future__ import annotations
 

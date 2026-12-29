@@ -63,7 +63,6 @@ def _parse_row(
     geonameid_to_iso2: dict[str, str],
     languages: frozenset[str] | None,
 ) -> LabeledExample | None:
-    """Parse a TSV row and return a LabeledExample or None."""
 
     # Expected columns: alternateNameId, geonameId, isolanguage,
     # alternateName, isPreferredName, isShortName, isColloquial,
@@ -104,7 +103,7 @@ def _parse_row(
 
 
 def _load_country_info(cache_dir: Path | None) -> dict[str, str]:
-    """Download countryInfo.txt and build geonameId → iso2 mapping."""
+    """Download countryInfo.txt and build a geonameId to iso2 mapping."""
     try:
         path = _download(COUNTRY_INFO_URL, cache_dir)
     except Exception as exc:
@@ -158,8 +157,8 @@ def geonames_generate_geo_pairs(
         logger.warning("GeoNames alternateNames download failed: %s", exc)
         return []
 
-    # Build geonameId → ISO2 mapping from countryInfo.txt so we can
-    # bridge to stores that have ISO2 codes but not geonames codes.
+    # Some stores have ISO2 codes but no GeoNames codes. countryInfo.txt maps one
+    # to the other.
     geonameid_to_iso2 = _load_country_info(cache_path)
 
     examples: list[LabeledExample] = []

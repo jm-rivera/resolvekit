@@ -1,11 +1,4 @@
-"""Unit tests for GraphContribution and apply_contribution.
-
-Tests:
-- apply_contribution inserts all four tables and returns correct deltas.
-- apply_contribution uses INSERT OR IGNORE (not OR REPLACE) for all tables.
-- apply_contribution cascades deletes for entity_ids_to_delete.
-- apply_contribution is idempotent on re-run.
-"""
+"""Tests for GraphContribution and apply_contribution."""
 
 from __future__ import annotations
 
@@ -93,9 +86,7 @@ def _run(db: Path, contrib: GraphContribution) -> dict[str, int]:
 
 @pytest.mark.unit
 def test_apply_contribution_inserts_all_tables(tmp_path: Path) -> None:
-    """One row per table → deltas {entities:1, names:1, codes:1, relations:1}."""
     db = _make_db(tmp_path)
-    # seed a target entity for the relation
     _seed_entity(db, "country/DEU", "Germany")
 
     contrib = GraphContribution(
@@ -146,8 +137,7 @@ def test_apply_contribution_inserts_all_tables(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 def test_apply_contribution_uses_or_ignore_not_replace(tmp_path: Path) -> None:
-    """INSERT OR IGNORE: applying a contribution with the same entity_id but a
-    different canonical_name must NOT overwrite the existing canonical_name."""
+    """A second canonical_name for an existing entity_id does not overwrite it."""
     db = _make_db(tmp_path)
     _seed_entity(db, "country/X", "Original")
 
@@ -178,9 +168,8 @@ def test_apply_contribution_uses_or_ignore_not_replace(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 def test_apply_contribution_removal_cascades(tmp_path: Path) -> None:
-    """entity_ids_to_delete cascades across names/codes/relations/entities."""
+    """entity_ids_to_delete cascades to names, codes and relations in both directions."""
     db = _make_db(tmp_path)
-    # Seed entity with dependent rows
     _seed_entity(db, "country/X", "X")
     _seed_entity(db, "country/Y", "Y")
     conn = sqlite3.connect(db)
@@ -191,7 +180,6 @@ def test_apply_contribution_removal_cascades(tmp_path: Path) -> None:
     conn.execute(
         "INSERT OR IGNORE INTO relations VALUES ('country/X','part_of','country/Y',NULL,NULL)"
     )
-    # relation where country/X is the TARGET
     conn.execute(
         "INSERT OR IGNORE INTO relations VALUES ('country/Y','part_of','country/X',NULL,NULL)"
     )
@@ -201,21 +189,14 @@ def test_apply_contribution_removal_cascades(tmp_path: Path) -> None:
     contrib = GraphContribution(entity_ids_to_delete=["country/X"])
     deltas = _run(db, contrib)
 
-    # entity gone
     assert _query_one(db, "SELECT 1 FROM entities WHERE entity_id='country/X'") is None
-    # names gone
     assert _query_one(db, "SELECT 1 FROM names WHERE entity_id='country/X'") is None
-    # codes gone
     assert _query_one(db, "SELECT 1 FROM codes WHERE entity_id='country/X'") is None
-    # relation where entity_id was country/X gone
     assert _query_one(db, "SELECT 1 FROM relations WHERE entity_id='country/X'") is None
-    # relation where target_id was country/X gone
     assert _query_one(db, "SELECT 1 FROM relations WHERE target_id='country/X'") is None
-    # country/Y untouched
     assert (
         _query_one(db, "SELECT 1 FROM entities WHERE entity_id='country/Y'") is not None
     )
-    # names delta is negative (1 name row removed)
     assert deltas["names"] == -1
     assert deltas["entities"] == -1
 
@@ -224,7 +205,6 @@ def test_apply_contribution_removal_cascades(tmp_path: Path) -> None:
 def test_apply_contribution_names_to_delete_removes_only_named_alias(
     tmp_path: Path,
 ) -> None:
-    """names_to_delete drops the matching alias row, keeps the entity + other names."""
     db = _make_db(tmp_path)
     _seed_entity(db, "EuropeanUnion", "European Union")
     conn = sqlite3.connect(db)
@@ -246,11 +226,9 @@ def test_apply_contribution_names_to_delete_removes_only_named_alias(
     )
     deltas = _run(db, contrib)
 
-    # The donor-label alias is gone …
     assert (
         _query_one(db, "SELECT 1 FROM names WHERE value_norm='eu institutions'") is None
     )
-    # … the canonical name and the entity itself survive.
     assert (
         _query_one(db, "SELECT 1 FROM names WHERE value_norm='european union'")
         is not None
@@ -382,10 +360,8 @@ def test_apply_contribution_deletes_relations_before_inserting(
 
 @pytest.mark.unit
 def test_apply_contribution_entity_attrs_merges(tmp_path: Path) -> None:
-    """entity_attrs rows merge into existing attrs_json without overwriting other keys."""
     db = _make_db(tmp_path)
     _seed_entity(db, "country/USA", "United States")
-    # Pre-set an existing attrs key
     conn = sqlite3.connect(db)
     conn.execute(
         "UPDATE entities SET attrs_json = ? WHERE entity_id = ?",
@@ -425,7 +401,6 @@ def test_apply_contribution_entity_attrs_merges(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 def test_apply_contribution_idempotent(tmp_path: Path) -> None:
-    """Applying the same contribution twice → second run returns all-zero deltas."""
     db = _make_db(tmp_path)
 
     contrib = GraphContribution(

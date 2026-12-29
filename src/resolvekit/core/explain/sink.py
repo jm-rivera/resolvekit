@@ -68,7 +68,7 @@ class NullTraceSink(TraceSink):
     """
 
     def emit(self, event: TraceEvent) -> None:
-        pass  # Discard
+        pass
 
     def get_events(self) -> list[TraceEvent]:
         return []

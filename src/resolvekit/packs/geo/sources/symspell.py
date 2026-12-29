@@ -15,15 +15,12 @@ from resolvekit.packs.geo.sources.query_shapes import (
 )
 from resolvekit.shared.sources import SymSpellSource
 
-# When SymSpell corrects a typo to an indexed exact-name term within this many
-# edits, we treat it as an exact_name hit (with the same raw score the symspell
-# evidence would carry). This rescues short obvious typos like "Mexco"->"Mexico"
-# from being scored via the weaker fuzzy heuristic.
+# A SymSpell correction within this many edits also counts as an exact_name hit,
+# so that "Mexco" is not scored by the weaker fuzzy heuristic.
 SYMSPELL_EXACT_NAME_MAX_EDIT_DISTANCE = 1
 
-# Queries shorter than this get ambiguous edit-1 corrections too easily
-# (e.g. "Pers"->"Peru", "Turk"->"Turkey"/"Turks", "Neth"->"Niger") — abstain
-# from promoting their SymSpell hits to exact_name.
+# Shorter queries have ambiguous one-edit corrections ("Pers" to Peru, "Turk" to
+# Turkey or Turks, "Neth" to Niger), so their hits are not promoted to exact_name.
 SYMSPELL_EXACT_NAME_MIN_QUERY_LEN = 5
 
 # Entity-type prefixes that belong to the SMALL index group (countries, admin1,
@@ -102,7 +99,6 @@ class GeoSymSpellSource(SymSpellSource):
         results = store.search_prefix(prefix, "name", limit=budget)
 
         for entity_id, score, rank in results:
-            # Apply discount to prefix matches (less confident than exact)
             edit_score = score * self._discount
 
             evidence.append(
@@ -129,12 +125,11 @@ class GeoSymSpellSource(SymSpellSource):
         text_norm: str,
         rank: int,
     ) -> list[CandidateEvidence]:
-        """Emit tier-stamped evidence; promote near-distance corrections to exact_name tier.
+        """Emit evidence for a correction, adding an exact_name record for a close one.
 
-        When the SymSpell-corrected term is within SYMSPELL_EXACT_NAME_MAX_EDIT_DISTANCE
-        edits and the query is at least SYMSPELL_EXACT_NAME_MIN_QUERY_LEN characters,
-        an additional synthetic evidence record is emitted with match_tier=EXACT_NAME.
-        This rescues short obvious typos like "Mexco"->"Mexico" from the weaker fuzzy path.
+        A second record with ``match_tier=EXACT_NAME`` is added when the correction is
+        within SYMSPELL_EXACT_NAME_MAX_EDIT_DISTANCE edits and the query has at least
+        SYMSPELL_EXACT_NAME_MIN_QUERY_LEN characters.
         """
         records = [
             record.model_copy(update={"match_tier": self.tier})
@@ -176,7 +171,7 @@ class GeoSymSpellSource(SymSpellSource):
         short/noise inputs (single letters, ``#N/A``).
 
         When this is the LARGE-tier source, also skip if the query context
-        declares only SMALL-group entity types — the LARGE index is never built
+        declares only SMALL-group entity types, so that the LARGE index is never built
         for country/admin1-only resolvers.
         """
         if self._large_tier and _is_small_only_entity_types(ctx.context.entity_types):

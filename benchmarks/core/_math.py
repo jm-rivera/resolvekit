@@ -1,7 +1,7 @@
 """Shared numeric primitives with no upward dependencies.
 
-Importing this module from both ``benchmarks/`` and ``scripts/benchmark/``
-is safe — it pulls in nothing from the rest of the benchmarks package.
+``benchmarks/`` and ``scripts/benchmark/`` both import this module, so it must
+not import from the rest of the benchmarks package.
 """
 
 from __future__ import annotations
