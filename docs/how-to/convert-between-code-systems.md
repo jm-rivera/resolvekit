@@ -33,7 +33,7 @@ rk.resolve("Germany", to="flag")   # "🇩🇪"
 rk.resolve("Tanzania", to="dcid")  # "country/TZA"
 ```
 
-The `to` parameter accepts any code system the loaded packs carry — the same open-ended set as `from_system` — and any attribute in the loaded data. Common values: `"iso3"`, `"iso2"`, `"name"`, `"flag"`, `"aliases"`, `"dcid"`, `"iso_numeric"`, `"wikidata"`. Pass an unknown one and it raises `UnknownCodeSystemError`. (The same typo in `rk.to(...)` or in a list raises the sibling `UnknownOutputError` instead, before any lookup. Catch `ResolverError` to cover both.)
+The `to` parameter accepts any code system the loaded packs carry — the same open-ended set as `from_system` — and any attribute in the loaded data. Common values: `"iso3"`, `"iso2"`, `"name"`, `"flag"`, `"aliases"`, `"dcid"`, `"iso_numeric"`, `"wikidata"`. An unknown name raises `UnknownOutputError` before any lookup, in every call that takes `to=`, and the hint gives the nearest name.
 
 `"aliases"` returns a list of multilingual names:
 

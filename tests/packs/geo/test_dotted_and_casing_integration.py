@@ -472,7 +472,7 @@ def test_place_does_not_yield_when_the_caller_gave_it_the_name(paths):
         assert _verdict(result) == _verdict(resolver.resolve("Halo"))
         ids = ["org/halo", "geo/irena"]
         snapped = [resolver.snap(query=q, candidates=ids) for q in ("HALO", "Halo")]
-        assert snapped == ["geo/irena"] * 2
+        assert snapped == [None] * 2
 
 
 def test_parse_reads_capitals_as_an_acronym(places):

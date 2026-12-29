@@ -1,6 +1,7 @@
 """Snap acceptance and the ranked search path it shares with diagnostics."""
 
 from resolvekit import Resolver
+from resolvekit.capabilities import PreferTypes
 
 
 def test_default_snap_rejects_one_shared_word():
@@ -52,6 +53,40 @@ def test_default_snap_accepts_a_candidates_own_name_shared_with_another_entity()
             ("MFA", "org/oecd:agency:ISL:1"),
         ):
             assert resolver.snap(query=query, candidates=[candidate]) == candidate
+
+
+def test_snap_decides_among_candidates_that_share_a_name_as_resolve_does():
+    with Resolver.auto(warm=False) as resolver:
+        for query, candidates, expected in (
+            ("Congo", ["Congo-Brazzaville", "Congo-Kinshasa"], None),
+            ("Congo", ["country/COD", "country/FRA"], "country/COD"),
+            (
+                "Federal Ministry of Finance",
+                ["org/oecd:agency:AUT:1", "org/oecd:agency:DEU:5"],
+                None,
+            ),
+            ("BMF", ["org/oecd:agency:AUT:1", "org/oecd:agency:DEU:5"], None),
+            ("Cyprus", ["org/oecd:agency:CYP:1", "country/CYP"], "country/CYP"),
+        ):
+            assert resolver.snap(query=query, candidates=candidates) == expected
+
+
+def test_snap_applies_the_type_preference_to_candidates_that_share_a_name():
+    candidates = ["country/PSE", "org/oecd:provider:551"]
+    for preferred, expected in (
+        ("org.institution", "org/oecd:provider:551"),
+        ("geo.country", "country/PSE"),
+    ):
+        with Resolver.auto(
+            warm=False, capabilities=[PreferTypes(preferred)]
+        ) as resolver:
+            query = "Palestinian Authority"
+            assert resolver.snap(query=query, candidates=candidates) == expected
+            # The country scores just under 0.92, and the organization has 0.92.
+            strict = resolver.snap(
+                query=query, candidates=candidates, max_distance=0.08
+            )
+            assert strict == (None if expected == "country/PSE" else expected)
 
 
 def test_snap_searches_without_restriction_only_for_inexact_hits(monkeypatch):

@@ -23,6 +23,7 @@ def mock_resolver(
     resolver = MagicMock()
     resolver._lookup_timeout.return_value = None
     resolver._validate_lookup_options.return_value = None
+    resolver._output_target.side_effect = lambda to: to
     resolver._runner.available_packs = frozenset({"geo"})
     resolver._runner.get_entity.side_effect = (entities_by_id or {}).get
     resolver._resolve_inner.side_effect = decide

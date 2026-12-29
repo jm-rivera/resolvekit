@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 from resolvekit.core.api._pivot import apply_to_pivot
+from resolvekit.core.api.output_spec import compile_output_spec
 from resolvekit.core.model import (
     EntityRecord,
     ResolutionResult,
@@ -122,6 +123,9 @@ def _make_parsed_entity(
     )
 
 
+_ISO3 = compile_output_spec("iso3", "null", known_names=frozenset())
+
+
 class TestApplyToPivotFallback:
     """When store_for_domain raises ValueError, get_entity is used per entity."""
 
@@ -130,9 +134,7 @@ class TestApplyToPivotFallback:
         runner = _MockRunner(entities={"country/USA": entity}, store_raises=True)
 
         entities = [_make_parsed_entity(entity_id="country/USA", pack_id="geo")]
-        result = apply_to_pivot(
-            entities, "iso3", runner=runner, code_systems=frozenset({"iso3"})
-        )
+        result = apply_to_pivot(entities, _ISO3, runner=runner)
 
         assert len(result) == 1
         assert result[0].output == "USA"
@@ -141,9 +143,7 @@ class TestApplyToPivotFallback:
         runner = _MockRunner(entities={}, store_raises=True)
 
         entities = [_make_parsed_entity(entity_id="country/USA", pack_id="geo")]
-        result = apply_to_pivot(
-            entities, "iso3", runner=runner, code_systems=frozenset({"iso3"})
-        )
+        result = apply_to_pivot(entities, _ISO3, runner=runner)
 
         assert len(result) == 1
         assert result[0].output is None
@@ -156,9 +156,7 @@ class TestApplyToPivotFallback:
             pack_id="geo",
             status=ResolutionStatus.NO_MATCH,
         )
-        result = apply_to_pivot(
-            [nil_entity], "iso3", runner=runner, code_systems=frozenset({"iso3"})
-        )
+        result = apply_to_pivot([nil_entity], _ISO3, runner=runner)
 
         assert len(result) == 1
         assert result[0].output is None
@@ -197,9 +195,7 @@ class TestApplyToPivotFallback:
             _make_parsed_entity(pack_id="other"),
             _make_parsed_entity(entity_id=missing_id, pack_id="geo"),
         ]
-        result = apply_to_pivot(
-            entities, "iso3", runner=runner, code_systems=frozenset({"iso3"})
-        )
+        result = apply_to_pivot(entities, _ISO3, runner=runner)
 
         assert [entity.output for entity in result] == ["ALT", "USA", "ALT", None]
         assert result[3] is entities[3]
@@ -217,10 +213,7 @@ class TestApplyToPivotFallback:
         entity = _make_entity()
         runner = _UnavailableRunner(entities={entity.entity_id: entity})
         result = apply_to_pivot(
-            [_make_parsed_entity(pack_id=None)],
-            "iso3",
-            runner=runner,
-            code_systems=frozenset({"iso3"}),
+            [_make_parsed_entity(pack_id=None)], _ISO3, runner=runner
         )
 
         assert result[0].output == "USA"
@@ -228,9 +221,7 @@ class TestApplyToPivotFallback:
     def test_to_none_returns_unchanged(self) -> None:
         runner = _MockRunner()
         entities = [_make_parsed_entity()]
-        result = apply_to_pivot(
-            entities, None, runner=runner, code_systems=frozenset({"iso3"})
-        )
+        result = apply_to_pivot(entities, None, runner=runner)
         assert result is entities
 
 
