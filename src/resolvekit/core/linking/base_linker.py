@@ -10,6 +10,7 @@ from resolvekit.core.linking.retired import RetiredRecords
 from resolvekit.core.util.lookup_input import coerce_lookup_input
 
 if TYPE_CHECKING:
+    from resolvekit.core.model import EntityRecord
     from resolvekit.core.store import EntityStore
 
 
@@ -20,11 +21,14 @@ class NameLinkKey(NamedTuple):
         current: Name normalized with the current query profile.
         legacy: Name normalized with the older deduplication normalizer.
         original: The display text as the caller supplied it.
+        may_link: Tells whether the row may link to an entity that only the legacy key
+            finds. None allows every entity.
     """
 
     current: str
     legacy: str
     original: str
+    may_link: "Callable[[EntityRecord], bool] | None" = None
 
 
 def _link_name(key: NameLinkKey, base_store: "EntityStore") -> list[str]:
@@ -32,13 +36,13 @@ def _link_name(key: NameLinkKey, base_store: "EntityStore") -> list[str]:
 
     A display name equal (casefolded) to the original text wins first, since
     the current and legacy keys can point at different owners. Without such a
-    match, current-key hits win, and legacy-key hits count only when the
-    current key misses.
+    match, current-key hits win, and legacy-key hits that ``may_link`` allows
+    count only when the current key misses.
     """
     current_hits = base_store.lookup_name_exact(key.current)
     legacy_hits = base_store.lookup_name_exact(key.legacy)
     matches = list(dict.fromkeys([*current_hits, *legacy_hits]))
-    if len(matches) <= 1:
+    if current_hits and len(matches) == 1:
         return matches
     original = key.original.casefold()
     entities = base_store.bulk_get_entities(matches)
@@ -51,7 +55,16 @@ def _link_name(key: NameLinkKey, base_store: "EntityStore") -> list[str]:
             or any(name.value.casefold() == original for name in entity.names)
         )
     ]
-    return exact or list(current_hits) or list(legacy_hits)
+    return (
+        exact
+        or list(current_hits)
+        or [
+            eid
+            for eid in legacy_hits
+            if key.may_link is None
+            or ((found := entities.get(eid)) and key.may_link(found))
+        ]
+    )
 
 
 def _replaced_owner(system: str, value: str, base_store: "EntityStore") -> list[str]:

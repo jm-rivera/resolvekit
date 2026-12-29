@@ -602,3 +602,12 @@ def test_missing_names_with_a_later_dictionary_are_not_kept(tmp_path, monkeypatc
 
     assert not _may_find(source, "zzz qqqq", _Store("france", "peru"))
     assert not list(cache_dir.glob("compiled/*-gap-*"))
+
+
+def test_a_failed_spelling_lookup_is_raised(tmp_path):
+    dictionary = tmp_path / "dict.txt"
+    _make_dict(dictionary, [("france", 100)])
+    source = _make_source(dictionary)
+
+    with pytest.raises(ValueError):
+        source.spelling_suggestions("frannce", max_edit_distance=9)
