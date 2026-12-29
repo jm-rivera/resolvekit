@@ -1,0 +1,106 @@
+id: UN.LLDC
+publisher: UN
+name: Landlocked developing countries
+names: [LLDC]
+read: 2026-12-25
+url: https://unctadstat.unctad.org/EN/Classifications/Dim_Countries_Hierarchy_UnctadStat_All_Flat.csv
+via: UNCTAD
+licence: CC BY 3.0 IGO
+reuse: open
+history_from: 2026-12-24
+check_after: 2027-12-25
+default: true
+groups:
+- id: groups/UN.LLDC
+  code: '432'
+  name: Landlocked developing countries
+  entities: [undata-geo/G00403000]
+  members:
+  - {iso3: AFG}
+  - {iso3: ARM}
+  - {iso3: AZE}
+  - {iso3: BDI}
+  - {iso3: BFA}
+  - {iso3: BOL, label: Bolivia (Plurinational State of)}
+  - {iso3: BTN}
+  - {iso3: BWA}
+  - {iso3: CAF}
+  - {iso3: ETH}
+  - {iso3: KAZ}
+  - {iso3: KGZ}
+  - {iso3: LAO, label: Lao People's Democratic Republic}
+  - {iso3: LSO}
+  - {iso3: MDA, label: Republic of Moldova}
+  - {iso3: MKD, label: North Macedonia}
+  - {iso3: MLI}
+  - {iso3: MNG}
+  - {iso3: MWI}
+  - {iso3: NER}
+  - {iso3: NPL}
+  - {iso3: PRY}
+  - {iso3: RWA}
+  - {iso3: SSD}
+  - {iso3: SWZ}
+  - {iso3: TCD}
+  - {iso3: TJK}
+  - {iso3: TKM}
+  - {iso3: UGA}
+  - {iso3: UZB}
+  - {iso3: ZMB}
+  - {iso3: ZWE}
+- id: groups/UN.LLDC.Africa
+  code: '923'
+  name: LLDC Africa
+  names: ['Landlocked developing countries (LLDCs): Africa', LLDCs in Africa]
+  entities: [undata-geo/G00403100]
+  members:
+  - {iso3: BDI}
+  - {iso3: BFA}
+  - {iso3: BWA}
+  - {iso3: CAF}
+  - {iso3: ETH}
+  - {iso3: LSO}
+  - {iso3: MLI}
+  - {iso3: MWI}
+  - {iso3: NER}
+  - {iso3: RWA}
+  - {iso3: SSD}
+  - {iso3: SWZ}
+  - {iso3: TCD}
+  - {iso3: UGA}
+  - {iso3: ZMB}
+  - {iso3: ZWE}
+- id: groups/UN.LLDC.Americas
+  code: '924'
+  name: LLDC Americas
+  names: ['Landlocked developing countries (LLDCs): Americas', LLDCs in the Americas]
+  entities: [undata-geo/G00403200]
+  members:
+  - {iso3: BOL, label: Bolivia (Plurinational State of)}
+  - {iso3: PRY}
+- id: groups/UN.LLDC.Asia
+  code: '925'
+  name: LLDC Asia
+  names: ['Landlocked developing countries (LLDCs): Asia', LLDCs in Asia]
+  entities: [undata-geo/G00403300]
+  members:
+  - {iso3: AFG}
+  - {iso3: ARM}
+  - {iso3: AZE}
+  - {iso3: BTN}
+  - {iso3: KAZ}
+  - {iso3: KGZ}
+  - {iso3: LAO, label: Lao People's Democratic Republic}
+  - {iso3: MNG}
+  - {iso3: NPL}
+  - {iso3: TJK}
+  - {iso3: TKM}
+  - {iso3: UZB}
+- id: groups/UN.LLDC.Europe
+  code: '926'
+  name: LLDC Europe
+  names: ['Landlocked developing countries (LLDCs): Europe', LLDCs in Europe]
+  entities: [undata-geo/G00403500]
+  members:
+  - {iso3: MDA, label: Republic of Moldova}
+  - {iso3: MKD, label: North Macedonia}

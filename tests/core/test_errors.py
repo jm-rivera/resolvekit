@@ -5,6 +5,7 @@ import importlib
 import importlib.util
 import pickle
 from collections.abc import Callable
+from datetime import date
 
 import pytest
 
@@ -35,7 +36,9 @@ _PUBLIC_ERRORS: list[type[ResolverError]] = [
     value
     for module in map(importlib.import_module, _ERROR_MODULES)
     for name in module.__all__
-    if isinstance(value := getattr(module, name), type) and issubclass(value, Exception)
+    if isinstance(value := getattr(module, name), type)
+    and issubclass(value, Exception)
+    and not issubclass(value, Warning)
 ]
 
 
@@ -53,6 +56,13 @@ _CANDIDATES = [CandidateSummary(entity_id="country/USA", confidence=0.9)]
 
 # Classes that are not listed take a message and a hint.
 _EXAMPLES: dict[str, Callable[[type], ResolverError]] = {
+    "AmbiguousGroupError": lambda cls: cls(
+        "EU", choices=[("groups/EU", "EU", "Members")], calls=["group('groups/EU')"]
+    ),
+    "GroupCoverageError": lambda cls: cls(
+        "LDC", publisher="UN", as_of=date(1950, 1, 1), history_from=date(1971, 11, 18)
+    ),
+    "UnknownGroupSourceError": lambda cls: cls("UNN", available=["UN"]),
     "AmbiguousLinkError": lambda cls: cls({"iso3": "USA"}, ("a/1", "a/2"), "iso3"),
     "AmbiguousResolutionError": lambda cls: cls(_CANDIDATES),
     "CrosswalkError": lambda cls: cls(["country/XXX"]),
