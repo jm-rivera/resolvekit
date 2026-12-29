@@ -545,6 +545,12 @@ def entity(
 
     Returns:
         :class:`~resolvekit.EntityRecord` if found, ``None`` otherwise.
+
+    Raises:
+        ValueError: If more than one code-system kwarg is provided, or both
+            ``text_or_id`` and a code-system kwarg.
+        UnknownCodeSystemError: If no loaded pack has the code system of the
+            kwarg.
     """
     return _get_default().entity(
         text_or_id,
@@ -764,10 +770,6 @@ def parse(
     Returns:
         :class:`~resolvekit.core.parse.result.ParseResult` with entities
         sorted by start offset and a ``dropped_spans`` debug channel.
-
-    Raises:
-        ImportError: If ``ahocorasick_rs`` is not installed; install with
-            ``pip install 'resolvekit[parsing]'``.
     """
     return _get_default().parse(
         text,
@@ -903,8 +905,6 @@ def parse_bulk(
 
     Raises:
         TypeError: If ``values`` is an unsupported type.
-        ImportError: If ``ahocorasick_rs`` is not installed; install with
-            ``pip install 'resolvekit[parsing]'``.
     """
     return _get_default().parse_bulk(
         values=values,
