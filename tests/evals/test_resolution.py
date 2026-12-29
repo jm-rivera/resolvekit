@@ -84,18 +84,25 @@ def test_same_accuracy_still_contains_a_regression():
         Comparison.model_validate_json(json.dumps(paired))
 
 
-def test_projected_default_and_raw_status_from_one_execution():
+def test_projection_and_raw_status_from_one_execution():
     checks = Dataset(
         pack_id="custom",
-        cases=[Case("Aster Boats", expected="company/A17", expected_projection="777")],
+        cases=[
+            Case(
+                "Aster Boats",
+                expected="company/A17",
+                to="reg",
+                expected_projection="777",
+            )
+        ],
     )
-    with companies(default_to="reg") as resolver:
+    with companies() as resolver:
         with patch.object(
             resolver._runner, "resolve", wraps=resolver._runner.resolve
         ) as run:
             report = checks.evaluate(resolver)
         assert run.call_count == 1
-        assert resolver.resolve("Aster Boats") == "777"
+        assert resolver.resolve("Aster Boats", to="reg") == "777"
     report.assert_passed()
     assert report.rows[0].observed.projection == "777"
     assert report.rows[0].observed.identity == Resolved(
@@ -106,9 +113,13 @@ def test_projected_default_and_raw_status_from_one_execution():
 def test_matched_quality_judges_the_entity_alone():
     checks = Dataset(
         pack_id="custom",
-        cases=[Case("Aster Boats", expected="company/A17", expected_projection="x")],
+        cases=[
+            Case(
+                "Aster Boats", expected="company/A17", to="reg", expected_projection="x"
+            )
+        ],
     )
-    with companies(default_to="reg") as resolver:
+    with companies() as resolver:
         comparison = checks.compare(baseline=resolver, candidate=resolver)
     metrics = comparison.candidate.metrics
     assert (metrics.correct, metrics.false_assignments) == (0, 0)
@@ -272,7 +283,6 @@ def test_missing_gold_and_engine_errors_are_independent():
 
 
 def test_failed_domain_leaves_the_case_unverified_despite_another_answer():
-    from resolvekit.core.engine import HybridRouter
     from resolvekit.core.engine.interfaces import PipelineResult
     from resolvekit.core.model import EntityRecord
     from resolvekit.packs.geo import GeoPack
@@ -286,7 +296,6 @@ def test_failed_domain_leaves_the_case_unverified_despite_another_answer():
         entity_type="org.agreement",
     )
     runner = MultiPackRunner(
-        router=HybridRouter(packs=["geo", "org"]),
         packs={"geo": GeoPack(), "org": OrgPack()},
         stores={
             "geo": MockEntityStore(),
@@ -349,14 +358,15 @@ def test_contract_and_provenance_reject_incomparable_or_empty_evidence(monkeypat
         Dataset(cases=[case])
 
 
-def test_expected_null_projection_requires_configured_projection():
-    case = Case("weather balloon", expected=NoMatch(), expected_projection=None)
-    dataset = Dataset(cases=[case])
-    with companies() as unprojected, companies(default_to="reg") as projected:
-        missing = dataset.evaluate(unprojected)
-        report = dataset.evaluate(projected)
+def test_expected_null_projection_requires_an_output():
+    balloon = {"expected": NoMatch(), "expected_projection": None}
+    with companies() as resolver:
+        missing = Dataset(cases=[Case("weather balloon", **balloon)]).evaluate(resolver)
+        report = Dataset(cases=[Case("weather balloon", to="reg", **balloon)]).evaluate(
+            resolver
+        )
     report.assert_passed()
-    with pytest.raises(IncompleteEvidenceError, match="no default projection"):
+    with pytest.raises(IncompleteEvidenceError, match="to="):
         missing.assert_passed()
 
 
@@ -365,7 +375,6 @@ def test_an_output_that_the_match_lacks_is_a_null_projection():
     expected = "company/B28"
     cases = [
         Case("Tern Tools", expected=expected, to="reg", expected_projection=None),
-        Case("Tern Tools", expected=expected, expected_projection=None, id="default"),
         Case(
             "Tern Tools",
             expected=expected,
@@ -374,9 +383,9 @@ def test_an_output_that_the_match_lacks_is_a_null_projection():
             id="wrong",
         ),
     ]
-    with companies(records, default_to="reg") as resolver:
+    with companies(records) as resolver:
         report = Dataset(pack_id="custom", cases=cases).evaluate(resolver)
-    assert [row.passed for row in report.rows] == [True, True, False]
+    assert [row.passed for row in report.rows] == [True, False]
 
 
 def test_override_of_public_resolution_is_not_graded_as_standard_dispatch():
@@ -429,7 +438,7 @@ def test_tag_slices_preserve_scalar_types():
     assert groups[0].baseline_success == 0
 
 
-def test_null_input_stays_raw_with_explicit_projection():
+def test_a_null_input_projects_to_none():
     checks = Dataset(
         cases=[
             Case(None, expected=InvalidInput(), to="reg", expected_projection=None),
@@ -437,11 +446,7 @@ def test_null_input_stays_raw_with_explicit_projection():
     )
     with companies() as resolver:
         report = checks.evaluate(resolver)
-    assert report.metrics.errors == 1
-    with pytest.raises(
-        IncompleteEvidenceError, match="null input returned a raw decision"
-    ):
-        report.assert_passed()
+    report.assert_passed()
 
 
 def test_subclass_cannot_self_attest_an_unverified_resolver():
@@ -507,7 +512,7 @@ def test_blank_entity_ids_are_rejected(blank):
 def test_invalid_projection_uses_the_same_dispatch_as_resolve():
     from resolvekit.core.errors import UnknownCodeSystemError
 
-    with companies(default_to="reg") as resolver:
+    with companies() as resolver:
         with pytest.raises(UnknownCodeSystemError) as error:
             resolver.resolve("Aster Boats", to="")
         report = Dataset(

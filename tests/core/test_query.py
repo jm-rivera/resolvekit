@@ -68,7 +68,6 @@ class TestContext:
         assert ctx.entity_types is None
         assert ctx.parent_ids is None
         assert ctx.country is None
-        assert ctx.languages is None
         assert ctx.attributes == {}
 
     def test_create_context_with_values(self):
@@ -79,14 +78,12 @@ class TestContext:
             entity_types={"geo.country"},
             parent_ids=["country/USA"],
             country="US",
-            languages=["en", "es"],
             attributes={"custom_key": "custom_value"},
         )
         assert ctx.as_of == date(2024, 1, 15)
         assert ctx.entity_types == {"geo.country"}
         assert ctx.parent_ids == ["country/USA"]
         assert ctx.country == "US"
-        assert ctx.languages == ["en", "es"]
         assert ctx.attributes == {"custom_key": "custom_value"}
 
     def test_context_attributes_type_restricted(self):
@@ -126,9 +123,9 @@ class TestContext:
     def test_replace_preserves_other_fields(self):
         from resolvekit.core.model.query import ResolutionContext
 
-        ctx = ResolutionContext(country="US", languages=["en"])
+        ctx = ResolutionContext(country="US", parent_ids=["Earth"])
         ctx2 = ctx.replace(country="GB")
-        assert ctx2.languages == ["en"]
+        assert ctx2.parent_ids == ["Earth"]
 
     def test_replace_with_entity_types(self):
         from resolvekit.core.model.query import ResolutionContext
@@ -163,18 +160,15 @@ class TestContext:
 
         ctx = ResolutionContext(
             parent_ids=["country/USA"],
-            languages=["en"],
             attributes={"source": "crm"},
         )
         ctx2 = ctx.replace(country="GB")
 
-        assert ctx2.parent_ids is not None and ctx2.languages is not None
+        assert ctx2.parent_ids is not None
         ctx2.parent_ids.append("country/GBR")
-        ctx2.languages.append("fr")
         ctx2.attributes["source"] = "api"
 
         assert ctx.parent_ids == ["country/USA"]
-        assert ctx.languages == ["en"]
         assert ctx.attributes == {"source": "crm"}
 
     def test_country_alpha2_accepted(self):

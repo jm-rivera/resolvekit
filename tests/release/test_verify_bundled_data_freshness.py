@@ -8,6 +8,7 @@ from __future__ import annotations
 from datetime import date
 from pathlib import Path
 
+import pytest
 import yaml
 
 from scripts.release.verify_bundled_data import _verify_yaml_freshness
@@ -19,7 +20,7 @@ def _write_yaml(path: Path, date_key: str, date_value: object) -> None:
     path.write_text(yaml.dump(payload))
 
 
-def test_fresh_yaml_returns_no_messages(tmp_path) -> None:
+def test_fresh_yaml_returns_no_message(tmp_path) -> None:
     yaml_file = tmp_path / "data.yaml"
     today = date(2026, 5, 26)
     recent = date(2026, 4, 1)  # 55 days old, limit 365
@@ -29,7 +30,7 @@ def test_fresh_yaml_returns_no_messages(tmp_path) -> None:
         yaml_file, date_key="my_date", max_age_days=365, today=today
     )
 
-    assert result == []
+    assert result is None
 
 
 def test_stale_yaml_returns_message(tmp_path) -> None:
@@ -42,9 +43,8 @@ def test_stale_yaml_returns_message(tmp_path) -> None:
         yaml_file, date_key="oecd_query_date", max_age_days=1095, today=today
     )
 
-    assert len(result) == 1
-    assert "oecd_query_date" in result[0]
-    assert "please refresh" in result[0]
+    assert result is not None
+    assert "oecd_query_date" in result
 
 
 def test_stale_date_object_handled(tmp_path) -> None:
@@ -62,36 +62,28 @@ def test_stale_date_object_handled(tmp_path) -> None:
         yaml_file, date_key="wikidata_query_date", max_age_days=365, today=today
     )
 
-    assert len(result) == 1
-    assert "wikidata_query_date" in result[0]
+    assert result is not None
+    assert "wikidata_query_date" in result
 
 
-def test_missing_date_key_returns_message(tmp_path) -> None:
+@pytest.mark.parametrize(
+    "content",
+    [
+        pytest.param(None, id="missing-file"),
+        pytest.param("generated_from: [", id="unreadable-yaml"),
+        pytest.param("generated_from: {other: 2026-01-01}", id="missing-key"),
+        pytest.param("generated_from: {query_date: soon}", id="invalid-date"),
+    ],
+)
+def test_file_without_a_date_raises(tmp_path: Path, content: str | None) -> None:
     yaml_file = tmp_path / "data.yaml"
-    payload = {"generated_from": {"some_other_key": "2026-01-01"}}
-    yaml_file.write_text(yaml.dump(payload))
+    if content is not None:
+        yaml_file.write_text(content)
 
-    result = _verify_yaml_freshness(
-        yaml_file,
-        date_key="oecd_query_date",
-        max_age_days=1095,
-        today=date(2026, 5, 26),
-    )
-
-    assert len(result) == 1
-    assert "oecd_query_date" in result[0]
-    assert "not found" in result[0]
-
-
-def test_missing_yaml_returns_message(tmp_path) -> None:
-    missing = tmp_path / "nonexistent.yaml"
-
-    result = _verify_yaml_freshness(
-        missing, date_key="oecd_query_date", max_age_days=1095, today=date(2026, 5, 26)
-    )
-
-    assert len(result) == 1
-    assert "not found" in result[0]
+    with pytest.raises(ValueError, match=r"data\.yaml"):
+        _verify_yaml_freshness(
+            yaml_file, date_key="query_date", max_age_days=1095, today=date(2026, 5, 26)
+        )
 
 
 def test_exactly_at_age_limit_is_fresh(tmp_path) -> None:
@@ -105,7 +97,7 @@ def test_exactly_at_age_limit_is_fresh(tmp_path) -> None:
         yaml_file, date_key="query_date", max_age_days=max_age_days, today=today
     )
 
-    assert result == []
+    assert result is None
 
 
 def test_one_day_over_limit_is_stale(tmp_path) -> None:
@@ -120,4 +112,4 @@ def test_one_day_over_limit_is_stale(tmp_path) -> None:
         yaml_file, date_key="query_date", max_age_days=max_age_days, today=today
     )
 
-    assert len(result) == 1
+    assert result is not None

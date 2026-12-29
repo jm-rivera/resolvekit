@@ -82,10 +82,14 @@ def test_resolve_valid_call_returns_string_column():
     assert filled["country"].to_list() == ["?"]
 
 
-def test_resolve_accepts_attributes_of_the_loaded_data():
+def test_resolve_checks_attributes_and_context_keys_against_the_loaded_data():
     import resolvekit as rk
     import resolvekit.polars
-    from resolvekit.core.errors import UnknownCodeSystemError, UnknownOutputError
+    from resolvekit.core.errors import (
+        UnknownCodeSystemError,
+        UnknownContextKeyError,
+        UnknownOutputError,
+    )
 
     records = [{"name": "Aster Boats", "fleet": 7}, {"name": "Birch Boats"}]
     frame = pl.DataFrame({"q": ["Aster Boats", "Birch Boats"]})
@@ -104,6 +108,13 @@ def test_resolve_accepts_attributes_of_the_loaded_data():
         for to in (["fleat"], "name:"):
             with pytest.raises(UnknownOutputError):
                 resolve(to=to)
+        for context in (
+            {"country": "GB"},
+            {"country": pl.col("q")},
+            rk.ResolutionContext(country="GB"),
+        ):
+            with pytest.raises(UnknownContextKeyError):
+                resolve(to="fleet", context=context)
 
 
 def test_resolve_bad_to_raises_unknown_code_system():
@@ -202,16 +213,13 @@ def test_resolve_on_error_default_is_raise():
 def test_lazy_expression_captures_context_and_domains(mode, monkeypatch):
     import resolvekit.polars  # noqa: F401
     from resolvekit import Resolver
-    from resolvekit.types import RoutingMode
 
     context = {} if mode == "empty" else {"entity_types": {"geo.country"}}
     if mode == "mixed":
         context["as_of"] = pl.col("when")
         context["country"] = pl.col("hint")
 
-    with Resolver.from_modules(
-        module_ids=["geo.countries"], routing_mode=RoutingMode.EXPLICIT, warm=False
-    ) as resolver:
+    with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver:
         monkeypatch.setattr("resolvekit._convenience._get_default", lambda: resolver)
         domains = ["geo"]
         frame = pl.LazyFrame(

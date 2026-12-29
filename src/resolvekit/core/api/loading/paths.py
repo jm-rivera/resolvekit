@@ -1,4 +1,4 @@
-"""Router construction and resolver assembly.
+"""Resolver assembly.
 
 This is the top-level module in the loading subpackage — it imports from its
 siblings (pack_loader, store_builder, module_catalog) and orchestrates the
@@ -11,18 +11,14 @@ import logging
 from collections.abc import Callable, Iterable, Sequence
 from contextlib import ExitStack
 from dataclasses import replace
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING
 
 from resolvekit.capabilities import Capability, DefaultMatching
 from resolvekit.capabilities._compiler import compile_capabilities, freeze_capabilities
 from resolvekit.core.api.loading.store_builder import is_shipped
 from resolvekit.core.catalogue.options import OpenOptions
 from resolvekit.core.engine import (
-    AutoRouter,
-    ExplicitRouter,
-    HybridRouter,
     MultiPackRunner,
-    RoutingMode,
 )
 from resolvekit.core.explain import MemoryTraceSink, NullTraceSink, TraceSink
 from resolvekit.core.util.normalization import TextNormalizer
@@ -40,20 +36,6 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def _build_router(
-    mode: RoutingMode,
-    available_packs: list[str],
-    pack_hints: dict[str, Any] | None = None,
-) -> ExplicitRouter | AutoRouter | HybridRouter:
-    """Build router based on routing mode."""
-    if mode == RoutingMode.EXPLICIT:
-        return ExplicitRouter(available_packs=available_packs)
-    elif mode == RoutingMode.HYBRID:
-        return HybridRouter(packs=available_packs)
-    else:
-        return AutoRouter(available_packs=available_packs, pack_hints=pack_hints)
-
-
 def _user_publisher(pack_id: str, loaded_packs: Iterable[LoadedDataPack]) -> str:
     """Name the module that holds the user's data in a pack, if there is one."""
     modules = {
@@ -69,7 +51,6 @@ def _build_resolver_from_paths(
     cls: type[Resolver],
     datapack_paths: list[str | Path],
     packs: list[str] | None,
-    routing_mode: RoutingMode,
     trace: bool | TraceSink,
     normalizer: TextNormalizer | None,
     max_query_length: int,
@@ -78,8 +59,6 @@ def _build_resolver_from_paths(
     default_timeout: float | None = None,
     capabilities: Sequence[Capability] | None = None,
     sentinel_blocklist: SentinelBlocklist | None = None,
-    default_to: str | list[str] | None = None,
-    on_missing: Literal["raise", "null", "auto"] = "auto",
     warm: bool = True,
     prepare_overlays: Callable[
         [dict[str, _DomainStores], dict[str, LoadedDataPack]], None
@@ -105,7 +84,6 @@ def _build_resolver_from_paths(
     from resolvekit.core.registry import _ensure_builtin_factories
 
     options = OpenOptions(
-        routing_mode=routing_mode,
         trace=trace,
         normalizer=normalizer,
         max_query_length=max_query_length,
@@ -113,8 +91,6 @@ def _build_resolver_from_paths(
         sqlite_tuning=sqlite_tuning,
         default_timeout=default_timeout,
         sentinel_blocklist=sentinel_blocklist,
-        default_to=tuple(default_to) if isinstance(default_to, list) else default_to,
-        on_missing=on_missing,
         warm=warm,
         capabilities=freeze_capabilities(capabilities)
         if capabilities is not None
@@ -141,7 +117,7 @@ def _build_resolver_from_paths(
         )
         factories = _factories(domains)
         if prepare_overlays is not None:
-            prepare_overlays({key: domains[key] for key in factories}, overlay_packs)
+            prepare_overlays(domains, overlay_packs)
         compiled = compile_capabilities(
             options.capabilities
             if options.capabilities is not None
@@ -164,21 +140,10 @@ def _build_resolver_from_paths(
                 f"Filter: {pack_filter or 'none'}, paths: {datapack_paths}"
             )
 
-        for pack_id in domains.keys() - available_packs.keys():
-            domains[pack_id].cleanup.close()
-
         stores = _build_final_stores(
             domains, available_packs, pack_normalizers_for_merge
         )
 
-        pack_hints = {}
-        for pack_id, pack in available_packs.items():
-            if pack.routing_hints is not None:
-                pack_hints[pack_id] = pack.routing_hints
-
-        router = _build_router(
-            options.routing_mode, list(available_packs.keys()), pack_hints=pack_hints
-        )
         if isinstance(options.trace, TraceSink):
             trace_sink: TraceSink = options.trace
         elif options.trace:
@@ -191,7 +156,6 @@ def _build_resolver_from_paths(
         }
 
         runner = MultiPackRunner(
-            router=router,
             packs=available_packs,
             stores=stores,
             trace_sink=trace_sink,
@@ -230,21 +194,17 @@ def _build_resolver_from_paths(
             pack for pack in overlay_packs.values() if pack.pack_id in available_packs
         ]
 
-        target = options.default_to
         resolver = cls(
             runner=runner,
             normalizer=options.normalizer,
             pack_profiles=pack_profiles,
             max_query_length=options.max_query_length,
-            routing_mode=options.routing_mode,
             loaded_modules=loaded_modules,
             loaded_overlays=loaded_overlays,
             cache_size=options.cache_size,
             sqlite_tuning=options.sqlite_tuning,
             default_timeout=options.default_timeout,
             sentinel_blocklist=options.sentinel_blocklist,
-            default_to=list(target) if isinstance(target, tuple) else target,
-            on_missing=options.on_missing,
             warm=options.warm,
         )
         resolver._pack_types = {

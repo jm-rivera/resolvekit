@@ -262,6 +262,30 @@ class TextNormalizer:
         self._cached_normalize.cache_clear()
 
 
+class _WithoutMarks(dict[int, int | str | None]):
+    """A table for ``str.translate`` that drops marks of the category ``Mn``.
+
+    It holds the characters seen so far. The size limit bounds the memory that
+    unusual text can take.
+    """
+
+    _MAX_SIZE = 4096
+
+    def __missing__(self, code: int) -> int | str | None:
+        kept = None if unicodedata.category(chr(code)) == "Mn" else code
+        if len(self) < self._MAX_SIZE:
+            self[code] = kept
+        return kept
+
+
+_WITHOUT_MARKS: Final = _WithoutMarks()
+
+
+def _casefold_and_decompose(text: str) -> str:
+    casefolded = unicodedata.normalize("NFC", text).casefold()
+    return unicodedata.normalize("NFD", casefolded)
+
+
 def fold_for_match(text: str) -> str:
     """Fold ``text`` for diacritic-insensitive matching.
 
@@ -283,10 +307,7 @@ def fold_for_match(text: str) -> str:
     if text.isascii():
         # ASCII has no accents and is already in every normal form.
         return text.casefold()
-    nfc = unicodedata.normalize("NFC", text)
-    casefolded = nfc.casefold()
-    decomposed = unicodedata.normalize("NFD", casefolded)
-    return "".join(c for c in decomposed if unicodedata.category(c) != "Mn")
+    return _casefold_and_decompose(text).translate(_WITHOUT_MARKS)
 
 
 # Latin letters that Unicode does not split into a base letter and a mark.
@@ -320,6 +341,9 @@ def straighten_punctuation(text: str) -> str:
     return text.translate(_TYPED_PUNCTUATION)
 
 
+_TO_ASCII: Final = _WithoutMarks({**_UNDECOMPOSED_LATIN, **_TYPED_PUNCTUATION})
+
+
 def fold_to_ascii(text: str) -> str | None:
     """Return ``text`` as typed on a keyboard without accents.
 
@@ -338,7 +362,7 @@ def fold_to_ascii(text: str) -> str | None:
     Returns:
         Folded ASCII string, or None when another script or symbol remains.
     """
-    folded = straighten_punctuation(fold_for_match(text)).translate(_UNDECOMPOSED_LATIN)
+    folded = _casefold_and_decompose(text).translate(_TO_ASCII)
     return folded if folded.isascii() else None
 
 

@@ -1,6 +1,7 @@
 """Verify bundled data integrity against the module manifest.
 
-Checks that every bundled module in src/resolvekit/_data/manifest.json has:
+Checks that src/resolvekit/_data/manifest.json lists every catalogue module, except
+those in ``UNBUILT_MODULE_IDS``, and that every bundled module has:
 - Its SQLite file present at the expected path.
 - A SHA-256 checksum matching checksums["sqlite"] in the manifest.
 
@@ -13,8 +14,8 @@ Recompiles the group snapshots and compares the result with
 
 Also checks that curated YAML data files are not stale (i.e. were refreshed
 within a policy window), and that no group list is past its ``check_after`` date.
-Staleness warnings are printed by default; under
-``strict`` they are treated as hard failures.
+Staleness is a warning by default and a failure under ``strict``. A YAML file that is
+missing, unreadable or without its date always fails.
 
 Exit 0 on success. Exit 1 on any failure with a descriptive message.
 
@@ -43,9 +44,11 @@ from resolvekit.builder.group_snapshots import (
     load_lists,
     overdue_lists,
 )
+from resolvekit.builder.module_catalog import catalog_entries
 from resolvekit.builder.utils import sha256_file
 from resolvekit.core.module_registry import module_id_to_suffix
 from scripts.release._common import PROJECT_ROOT
+from scripts.release.sync_manifest import UNBUILT_MODULE_IDS
 
 MANIFEST_PATH = PROJECT_ROOT / "src" / "resolvekit" / "_data" / "manifest.json"
 DATA_ROOT = PROJECT_ROOT / "src" / "resolvekit" / "_data"
@@ -54,6 +57,7 @@ BUILDER_DATA = PROJECT_ROOT / "src" / "resolvekit" / "builder" / "data"
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class VerifySettings:
+    # Fail, in place of warning, when a source list is out of date.
     strict: bool = False
 
 
@@ -63,25 +67,28 @@ def _verify_yaml_freshness(
     date_key: str,
     max_age_days: int,
     today: date | None = None,
-) -> list[str]:
-    """Return staleness messages for one curated YAML (empty list = fresh).
+) -> str | None:
+    """Return a message if one curated YAML is out of date, else None.
 
     Reads ``generated_from[date_key]`` and compares it against ``today``
-    (defaults to ``date.today()``). A missing YAML or key produces a message.
+    (defaults to ``date.today()``).
+
+    Raises:
+        ValueError: If the file is missing or unreadable, or has no valid date.
     """
     today = today or date.today()
     if not yaml_path.exists():
-        return [f"{yaml_path.name}: file not found — cannot check freshness"]
+        raise ValueError(f"{yaml_path.name}: file not found")
 
     try:
         data = yaml.safe_load(yaml_path.read_text(encoding="utf-8"))
-    except Exception as exc:
-        return [f"{yaml_path.name}: failed to parse YAML — {exc}"]
+    except yaml.YAMLError as exc:
+        raise ValueError(f"{yaml_path.name}: failed to parse YAML — {exc}") from exc
 
     generated_from = (data or {}).get("generated_from", {}) or {}
     raw = generated_from.get(date_key)
     if raw is None:
-        return [f"{yaml_path.name}: 'generated_from.{date_key}' not found"]
+        raise ValueError(f"{yaml_path.name}: 'generated_from.{date_key}' not found")
 
     # PyYAML parses a bare date as datetime.date and a quoted date as str.
     if isinstance(raw, date):
@@ -89,16 +96,18 @@ def _verify_yaml_freshness(
     else:
         try:
             query_date = date.fromisoformat(str(raw))
-        except ValueError:
-            return [f"{yaml_path.name}: '{date_key}' is not a valid ISO date: {raw!r}"]
+        except ValueError as exc:
+            raise ValueError(
+                f"{yaml_path.name}: '{date_key}' is not a valid ISO date: {raw!r}"
+            ) from exc
 
     age_days = (today - query_date).days
     if age_days > max_age_days:
-        return [
+        return (
             f"{yaml_path.name}: '{date_key}' is {age_days} days old"
             f" (limit {max_age_days}); please refresh the data"
-        ]
-    return []
+        )
+    return None
 
 
 def _module_dir(module_id: str, domain: str) -> Path:
@@ -137,9 +146,7 @@ def _verify_bundled(module_id: str, entry: dict) -> list[str]:
                 f"  actual:   {actual}"
             )
     else:
-        print(
-            f"WARNING [{module_id}] no checksums.sqlite in manifest — skipping hash check"
-        )
+        errors.append(f"[{module_id}] no checksums.sqlite in the manifest")
 
     return errors
 
@@ -195,31 +202,33 @@ def _verify_groups() -> list[str]:
 def run(*, settings: VerifySettings) -> None:
     """Verify bundled data integrity; sys.exit(1) on any failure."""
     if not MANIFEST_PATH.exists():
-        if settings.strict:
-            print(f"ERROR: manifest not found at {MANIFEST_PATH}", file=sys.stderr)
-            sys.exit(1)
-        print(f"WARNING: no manifest yet at {MANIFEST_PATH}; skipping verification")
-        sys.exit(0)
+        print(f"FAIL: manifest not found at {MANIFEST_PATH}", file=sys.stderr)
+        sys.exit(1)
 
     manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
     modules = manifest.get("modules", [])
 
-    if not modules:
-        print("WARNING: manifest contains no modules; skipping verification")
-        sys.exit(0)
-
-    all_errors: list[str] = []
+    listed = {entry.get("module_id") for entry in modules} | UNBUILT_MODULE_IDS
+    all_errors = [
+        f"[{entry.module_id}] in the module catalogue but not in the manifest"
+        for entry in catalog_entries()
+        if entry.module_id not in listed
+    ]
 
     freshness_checks = [
         (BUILDER_DATA / "oecd_dac.yaml", "oecd_query_date", 1095),
     ]
     freshness_messages: list[str] = []
     for yaml_path, date_key, max_age_days in freshness_checks:
-        freshness_messages.extend(
-            _verify_yaml_freshness(
+        try:
+            message = _verify_yaml_freshness(
                 yaml_path, date_key=date_key, max_age_days=max_age_days
             )
-        )
+        except ValueError as exc:
+            all_errors.append(str(exc))
+        else:
+            if message:
+                freshness_messages.append(message)
     freshness_messages.extend(
         f"{snapshot.id}: 'check_after' was {snapshot.check_after}; "
         "please refresh the group list"
@@ -241,9 +250,7 @@ def run(*, settings: VerifySettings) -> None:
         elif distribution == "remote":
             all_errors.extend(_verify_remote(module_id, entry))
         else:
-            print(
-                f"WARNING [{module_id}] unknown distribution '{distribution}' — skipping"
-            )
+            all_errors.append(f"[{module_id}] unknown distribution '{distribution}'")
 
     all_errors.extend(_verify_groups())
 

@@ -16,14 +16,14 @@ def test_no_match_results_are_independent() -> None:
         namespace="company",
         warm=False,
     ) as resolver:
-        first = resolver.resolve("qqzzxxvv", as_result=True)
+        first = resolver.resolve("qqzzxxvv")
         assert first.status is ResolutionStatus.NO_MATCH
         assert first.reasons == (ReasonCode.NO_CANDIDATES,)
         first._pack_failures = (("custom", (ReasonCode.STORE_ERROR,)),)
         first.__dict__["reasons"] = ()
 
         for query in ("qqzzxxvv", "xxvvqqzz"):
-            later = resolver.resolve(query, as_result=True)
+            later = resolver.resolve(query)
             assert isinstance(later, ResolutionResult)
             assert later.reasons == (ReasonCode.NO_CANDIDATES,)
             assert later._pack_failures == ()

@@ -45,7 +45,7 @@ def test_table_labels_do_not_resolve(resolvers: dict[str, Resolver]) -> None:
     labels = rows.filter(pl.col("notes") == "table label")["query"].to_list()
     assert labels
     labels += [label.strip() for label in HELD_OUT.split(";")]
-    results = {t: resolvers["both"].resolve(t, as_result=True) for t in labels}
+    results = {t: resolvers["both"].resolve(t) for t in labels}
     assert {t: r.entity_id for t, r in results.items() if r.is_resolved} == {}
 
 
@@ -75,7 +75,7 @@ def test_a_partial_name_is_listed_and_does_not_match(
     resolvers: dict[str, Resolver], domains: str, text: str, entity_id: str
 ) -> None:
     for name in (domains, "both"):
-        result = resolvers[name].resolve(text, as_result=True)
+        result = resolvers[name].resolve(text)
         assert result.status is ResolutionStatus.NO_MATCH
         assert result.reasons == (ReasonCode.PARTIAL_NAME,)
         assert result.candidates[0].entity_id == entity_id
@@ -137,7 +137,7 @@ def test_spaced_initials_match_a_group(resolvers: dict[str, Resolver]) -> None:
 def test_first_word_of_several_companies_is_ambiguous(
     resolvers: dict[str, Resolver],
 ) -> None:
-    result = resolvers["org"].resolve("Toyota", as_result=True)
+    result = resolvers["org"].resolve("Toyota")
     assert result.is_ambiguous
     assert all("TOYOTA" in c.canonical_name for c in result.candidates)
 
@@ -146,7 +146,7 @@ def test_a_whole_name_comes_before_a_partial_one(
     resolvers: dict[str, Resolver],
 ) -> None:
     """The DAC group is called "Eastern Africa, Total", and the M49 region is not."""
-    result = resolvers["geo"].resolve("Eastern Africa,", as_result=True)
+    result = resolvers["geo"].resolve("Eastern Africa,")
     assert result.entity_id == "m49/014"
     assert "groups/OECD.DAC.Region.EasternAfrica" in {
         c.entity_id for c in result.candidates
@@ -158,7 +158,7 @@ def test_a_partial_name_keeps_a_rival_from_matching(
 ) -> None:
     """The Congo has "Belgian" in a former name, and so has a Belgian agency."""
     assert resolvers["geo"].resolve_id("Belgian") == "country/COD"
-    assert resolvers["both"].resolve("Belgian", as_result=True).is_ambiguous
+    assert resolvers["both"].resolve("Belgian").is_ambiguous
 
 
 def test_a_company_keeps_a_corrected_country_from_matching(
@@ -166,14 +166,14 @@ def test_a_company_keeps_a_corrected_country_from_matching(
 ) -> None:
     """The first word of "Canara Bank" is not a misspelt Canada."""
     assert resolvers["geo"].resolve_id("Canara") == "country/CAN"
-    assert resolvers["both"].resolve("Canara", as_result=True).is_ambiguous
+    assert resolvers["both"].resolve("Canara").is_ambiguous
 
 
 def test_a_group_does_not_win_a_tie_on_part_of_its_name(
     resolvers: dict[str, Resolver],
 ) -> None:
     """ "Middle East" is the whole name of two regions and part of a DAC group's."""
-    result = resolvers["geo"].resolve("Middle East", as_result=True)
+    result = resolvers["geo"].resolve("Middle East")
     assert result.is_ambiguous
     assert result.candidates[0].entity_id == "m49/145"
 
@@ -182,15 +182,15 @@ def test_the_best_match_is_never_a_partial_name(
     resolvers: dict[str, Resolver],
 ) -> None:
     """Many names contain "Energy", and one company's name starts with it."""
-    result = resolvers["org"].resolve("Energy", as_result=True)
+    result = resolvers["org"].resolve("Energy")
     assert result.is_ambiguous
     assert result.candidates[0].canonical_name.lower().startswith("energy")
     best = resolvers["both"].resolve_id("Energy", on_ambiguous="best")
     assert best == result.candidates[0].entity_id
     # Only a corrected country ties with this one, and the tier drops the country.
-    farmer = resolvers["both"].resolve("Farmer", as_result=True)
+    farmer = resolvers["both"].resolve("Farmer")
     assert farmer.is_ambiguous
-    strict = resolvers["both"].resolve("Farmer", as_result=True, min_tier="fts")
+    strict = resolvers["both"].resolve("Farmer", min_tier="fts")
     assert strict.status is ResolutionStatus.NO_MATCH
     assert strict.reasons == (ReasonCode.BELOW_MIN_TIER,)
 

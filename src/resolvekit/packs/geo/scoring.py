@@ -49,12 +49,11 @@ HIERARCHY_TIEBREAK_FACTOR = 0.009  # must be < min inter-tier gap (0.01)
 # an obscure namesake. Equal prominence adds no gap, so the pair stays AMBIGUOUS.
 PROMINENCE_TIEBREAK_FACTOR = 0.12
 
-# Text of 4 to 10 characters in capitals may be an acronym. Routing sends it to
-# geo so that groups such as NATO, ASEAN and OPEC can resolve, but a place that
-# only resembles it must not win (NASA and the admin4 "Nasa", FIFA and a fuzzy
-# match on the region IFAD). Regions on an inexact match, and cities and admin
-# areas on any match except a code, are clamped to FALLBACK_SCORE, below the
-# confidence threshold.
+# Text of 4 to 10 characters in capitals may be an acronym. Groups such as NATO,
+# ASEAN and OPEC can resolve, but a place that only resembles it must not win (NASA
+# and the admin4 "Nasa", FIFA and a fuzzy match on the region IFAD). Regions on an
+# inexact match, and cities and admin areas on any match except a code, are clamped
+# to FALLBACK_SCORE, below the confidence threshold.
 #
 # Text that is the name of a city, admin1 or admin2 is read as that name instead:
 # the extractor leaves ``query_is_upper`` unset for it (see ``names_place``).
@@ -116,8 +115,7 @@ class GeoScorer(PackScorer):
                 base += features.fuzzy_token_sim * FUZZY_TOKEN_SIM_BONUS * sym_quality
             base = min(base, FUZZY_MAX_SCORE)
             score = self._apply_constraint_penalties(features, base)
-            # Routing lets groups compete for bare acronyms. A fuzzy match below group
-            # rank ("FIFA" on IFAD) is clamped under the confidence threshold.
+            # Groups compete for bare acronyms. A fuzzy match below group rank ("FIFA" on IFAD) is clamped under the confidence threshold.
             if self._is_acronym_admin_mismatch(features):
                 score = FALLBACK_SCORE
         # Tier 3: FTS

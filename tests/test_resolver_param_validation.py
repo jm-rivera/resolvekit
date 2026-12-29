@@ -158,7 +158,7 @@ class TestAvailableEntityTypes:
         try:
             types = r.available_entity_types()
             ctx = ResolutionContext(entity_types=list(types))
-            result = r.resolve("France", context=ctx, as_result=True)
+            result = r.resolve("France", context=ctx)
             assert result.status.value == "resolved"
         finally:
             r.close()

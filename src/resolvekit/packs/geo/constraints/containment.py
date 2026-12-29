@@ -58,6 +58,8 @@ class GeoContainmentConstraint(GroupConstraint):
     be the United Mexican States.
     """
 
+    context_keys = frozenset({"country", "parent_ids"})
+
     def __init__(self, max_depth: int | None = None) -> None:
         """Create the constraint.
 

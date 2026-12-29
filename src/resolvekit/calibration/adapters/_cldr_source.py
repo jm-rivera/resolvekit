@@ -6,12 +6,9 @@ Used by ``cldr.py`` and ``multilingual_names.py``.
 from __future__ import annotations
 
 import json
-import logging
 import zipfile
 from pathlib import Path
 from typing import Any
-
-logger = logging.getLogger(__name__)
 
 CLDR_VERSION = "49.0.0"
 CLDR_URL = (
@@ -28,48 +25,29 @@ _CLDR_ZIP_SHA256 = (
 DEFAULT_LANGUAGES = ["en", "es", "fr", "de", "ru", "zh", "ar", "pt", "it", "ja"]
 
 
-def download_cldr_zip(cache_dir: Path | None) -> Path | None:
-    """Download and cache the CLDR zip via pooch; return None on failure.
+def download_cldr_zip(cache_dir: Path | None) -> Path:
+    """Download the pinned CLDR zip, or reuse the cached copy."""
+    import pooch
 
-    On import or retrieve failure, logs a warning and returns None so callers
-    can fall back to Babel.
+    kwargs: dict[str, Any] = {"url": CLDR_URL, "known_hash": _CLDR_ZIP_SHA256}
+    if cache_dir is not None:
+        kwargs["path"] = cache_dir
+    path = pooch.retrieve(**kwargs)
+    if isinstance(path, list):
+        path = path[0]
+    return Path(path)
+
+
+def read_cldr_territories(zip_path: Path, lang: str) -> dict[str, str]:
+    """Read {code: name} from territories.json for *lang*.
+
+    Raises:
+        KeyError: If the zip has no territory names for *lang*.
     """
-    try:
-        import pooch
-    except ImportError:
-        return None
-    try:
-        kwargs: dict[str, Any] = {"url": CLDR_URL, "known_hash": _CLDR_ZIP_SHA256}
-        if cache_dir is not None:
-            kwargs["path"] = cache_dir
-        path = pooch.retrieve(**kwargs)
-        if isinstance(path, list):
-            path = path[0]
-        return Path(path)
-    except Exception as exc:
-        logger.warning("CLDR download failed, falling back to Babel: %s", exc)
-        return None
-
-
-def read_cldr_territories(zip_path: Path, lang: str) -> dict[str, str] | None:
-    """Read {code: name} from territories.json for *lang*; None if missing/unreadable."""
     territory_path = (
         f"cldr-json-{CLDR_VERSION}/cldr-json/cldr-localenames-full/"
         f"main/{lang}/territories.json"
     )
-    try:
-        with zipfile.ZipFile(zip_path) as zf:
-            data = json.loads(zf.read(territory_path))
-    except KeyError:
-        logger.debug("CLDR zip: no territories.json for lang=%s", lang)
-        return None
-    except Exception as exc:
-        logger.warning("CLDR zip: error reading %s: %s", territory_path, exc)
-        return None
-    territories = (
-        data.get("main", {})
-        .get(lang, {})
-        .get("localeDisplayNames", {})
-        .get("territories", {})
-    )
-    return dict(territories) if territories else None
+    with zipfile.ZipFile(zip_path) as zf:
+        data = json.loads(zf.read(territory_path))
+    return data["main"][lang]["localeDisplayNames"]["territories"]

@@ -409,10 +409,10 @@ def _fold(store: EntityStore, text: str, **fields) -> GenerationContext:
     ],
 )
 def test_unaccented_name_is_a_correction(places, typed, stored, expected):
-    literal = places.resolve(stored, as_result=True)
+    literal = places.resolve(stored)
     assert (literal.entity_id, literal.is_spelling_correction) == (expected, False)
 
-    result = places.resolve(typed, as_result=True)
+    result = places.resolve(typed)
     assert (result.entity_id, result.is_spelling_correction) == (expected, True)
     assert result.match_tier is MatchTier.FUZZY
     assert places.resolve_id(typed, min_tier="exact") is None
@@ -428,19 +428,17 @@ def test_unaccented_name_is_a_correction(places, typed, stored, expected):
 
 def test_names_that_differ_only_in_accents_keep_their_owners(places):
     for typed, expected in (("Källby", "geo/accented"), ("Kallby", "geo/plain")):
-        result = places.resolve(typed, as_result=True)
+        result = places.resolve(typed)
         assert (result.entity_id, result.is_spelling_correction) == (expected, False)
 
 
 def test_literal_name_out_of_scope_does_not_hide_the_accented_one(places):
-    result = places.resolve(
-        "Sable", context={"entity_types": {"geo.admin2"}}, as_result=True
-    )
+    result = places.resolve("Sable", context={"entity_types": {"geo.admin2"}})
     assert (result.entity_id, result.is_spelling_correction) == ("geo/sablé", True)
 
 
 def test_shared_accented_name_stays_ambiguous(places):
-    result = places.resolve("Pena", as_result=True)
+    result = places.resolve("Pena")
     assert result.is_ambiguous
     assert {c.entity_id for c in result.candidates} == {"geo/pena1", "geo/pena2"}
 
@@ -477,7 +475,7 @@ def test_alias_added_by_augment_is_found_without_accents(places):
         add_aliases="alias",
         cache=False,
     ) as augmented:
-        result = augmented.resolve("Pariz severu", as_result=True)
+        result = augmented.resolve("Pariz severu")
         assert (result.entity_id, result.is_spelling_correction) == ("geo/tromso", True)
         assert augmented.resolve_id("Lodz") == "geo/lodz"
 
@@ -588,7 +586,7 @@ def near_countries() -> Iterator[Resolver]:
 
 
 def test_country_one_typo_away_competes_with_an_unaccented_place(near_countries):
-    result = near_countries.resolve("Cermany", as_result=True)
+    result = near_countries.resolve("Cermany")
     assert result.is_ambiguous
     assert [c.entity_id for c in result.candidates] == ["country/DEU", "geo/cermany"]
     assert all(c.is_spelling_correction for c in result.candidates)
@@ -596,7 +594,7 @@ def test_country_one_typo_away_competes_with_an_unaccented_place(near_countries)
     assert row.is_ambiguous
 
     # Capitals refuse the village as an acronym, which does not favour the country.
-    capitals = near_countries.resolve("CERMANY", as_result=True)
+    capitals = near_countries.resolve("CERMANY")
     assert capitals.status is ResolutionStatus.NO_MATCH
     assert [c.entity_id for c in capitals.candidates] == ["geo/cermany", "country/DEU"]
     assert near_countries.resolve_id("TURKIYE") == "country/TUR"
@@ -666,7 +664,7 @@ def republics() -> Iterator[Resolver]:
 )
 def test_phrase_leads_only_to_the_sole_country(republics, text, types, expected):
     context = ResolutionContext(entity_types=frozenset(types) or None)
-    result = republics.resolve(text, context=context, as_result=True)
+    result = republics.resolve(text, context=context)
     by_phrase = [
         candidate.entity_id
         for candidate in result.candidates

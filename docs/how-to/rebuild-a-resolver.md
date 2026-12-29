@@ -11,13 +11,12 @@ from resolvekit.capabilities import ExactMatching
 spec = ResolverSpec(
     module_ids=["geo.countries"],
     capabilities=[ExactMatching()],
-    default_to="iso3",
 )
 recipe_path = Path("countries.json")
 recipe_path.write_text(spec.model_dump_json(indent=2), encoding="utf-8")
 
 resolver = Resolver.from_spec(ResolverSpec.model_validate_json(recipe_path.read_bytes()))
-print(resolver.resolve("France"))  # FRA
+print(resolver.resolve("France", to="iso3"))  # FRA
 resolver.close()
 ```
 
@@ -31,7 +30,7 @@ A recipe also stores the texts that never match in `resolve()`, `bulk()`, `parse
 
 ## Rebind named tables
 
-Use `RecordSource` to name a base input and `Overlay` to name each update table. Every overlay links against the preceding catalogue. ResolveKit binds matching capabilities and output fields once, after applying the last overlay. A default output can therefore use a code system added by an overlay. Overlays require one selected domain, so filter a multi-domain base to one domain in the recipe.
+Use `RecordSource` to name a base input and `Overlay` to name each update table. Every overlay links against the preceding catalogue. ResolveKit binds matching capabilities once, after applying the last overlay. Overlays require one selected domain, so filter a multi-domain base to one domain in the recipe.
 
 ```python
 from resolvekit import Resolver, ResolverSpec

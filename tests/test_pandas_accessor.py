@@ -146,20 +146,6 @@ def test_resolve_uses_scoped_resolver():
         assert series.resolvekit.resolve(to="name").tolist() == [None]
 
 
-def test_accessor_preserves_raw_default_with_configured_output():
-    import resolvekit as rk
-    import resolvekit.pandas
-
-    with (
-        rk.Resolver.from_modules(
-            module_ids=["geo.countries"], default_to="iso3", warm=False
-        ) as resolver,
-        rk.override(resolver),
-    ):
-        result = pd.Series(["France"]).resolvekit.bulk()
-        assert result.source[0].entity_id == "country/FRA"
-
-
 def test_accessor_admits_the_whole_batch_before_close(monkeypatch):
     import resolvekit as rk
     import resolvekit.pandas

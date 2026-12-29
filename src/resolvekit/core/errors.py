@@ -90,31 +90,28 @@ class InvalidKeyError(LinkError):
 
 
 class IncompatibleVersionError(DataPackError):
-    """Schema versions are incompatible.
-
-    Raised when overlay and base packs have incompatible schema versions
-    (major version mismatch).
+    """A datapack has a schema that this resolvekit cannot read.
 
     Attributes:
-        base_version: The base pack's schema version
-        overlay_version: The overlay pack's schema version
-        field: Which schema field is incompatible (e.g., "entity_schema_version")
+        module_id: The module of the datapack
+        field: The metadata field with the version (e.g., "entity_schema_version")
+        found: The version in the datapack
+        supported: The version that this resolvekit reads
     """
 
     code = "incompatible_version"
 
     def __init__(
-        self,
-        base_version: str,
-        overlay_version: str,
-        field: str,
+        self, *, module_id: str, field: str, found: str, supported: str
     ) -> None:
-        self.base_version = base_version
-        self.overlay_version = overlay_version
+        self.module_id = module_id
         self.field = field
+        self.found = found
+        self.supported = supported
         super().__init__(
-            f"incompatible {field}: base has {base_version}, "
-            f"overlay has {overlay_version} (major version mismatch)"
+            f"datapack '{module_id}' has {field} {found}, and this resolvekit reads "
+            f"{supported}. Install a resolvekit version that reads {found}, or "
+            "rebuild the datapack with this one."
         )
 
 
@@ -738,27 +735,42 @@ class UnknownDomainError(ValueError, ResolverError):
 
 
 class UnknownContextKeyError(ValueError, ResolverError):
-    """A context dict contains one or more unrecognised keys.
+    """A context has keys that the call cannot use.
 
     Raised when a ``dict`` passed as ``context=`` carries keys that are not
-    fields of :class:`~resolvekit.core.model.ResolutionContext`.
+    fields of :class:`~resolvekit.core.model.ResolutionContext`, or when none of
+    the domains searched can apply a key.
 
     Attributes:
-        unknown: The unrecognised key names.
-        valid: The full sorted list of valid keys.
+        unknown: The key names that the call cannot use.
+        valid: The sorted list of keys that it can use.
+        domains: The domains searched, if no domain can apply the keys. ``None`` if
+            they are no context keys at all.
     """
 
     code = "unknown_context_key"
 
-    def __init__(self, unknown: list[str], valid: list[str]) -> None:
+    def __init__(
+        self, unknown: list[str], valid: list[str], domains: list[str] | None = None
+    ) -> None:
         self.unknown = unknown
         self.valid = valid
+        self.domains = domains
+        unknown_str = ", ".join(f"'{u}'" for u in unknown)
+        if domains is not None:
+            ResolverError.__init__(
+                self,
+                f"no data in {', '.join(map(repr, domains))} can apply context "
+                f"key(s): {unknown_str}",
+                hint=f"valid keys: {valid}. To filter on a stored attribute, use "
+                "attributes={name: value}",
+            )
+            return
         close_matches = []
         for name in unknown:
             close = difflib.get_close_matches(name, valid, n=1, cutoff=0.5)
             if close:
                 close_matches.append(f"'{name}' → did you mean '{close[0]}'?")
-        unknown_str = ", ".join(f"'{u}'" for u in unknown)
         hint = (
             "; ".join(close_matches) + f"; valid keys: {valid}"
             if close_matches
@@ -815,7 +827,7 @@ class UnknownCodeSystemError(ValueError, ResolverError):
 
 
 class UnknownOutputError(ValueError, ResolverError):
-    """A default_to / to= token is an unknown code system or malformed name grammar.
+    """A ``to=`` token is an unknown code system or malformed name grammar.
 
     Attributes:
         token: The unrecognised token.

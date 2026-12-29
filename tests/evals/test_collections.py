@@ -316,7 +316,7 @@ def test_suggestion_absence_requires_an_active_domain():
         report.assert_passed()
 
 
-def test_parse_and_suggest_capture_context_from_their_actual_lookup(monkeypatch):
+def test_parse_captures_context_from_its_actual_lookup(monkeypatch):
     from datetime import date
 
     from resolvekit import Resolver
@@ -331,9 +331,6 @@ def test_parse_and_suggest_capture_context_from_their_actual_lookup(monkeypatch)
                 expected=[Span(start=0, end=6, identity=france)],
                 context=supplied,
             ),
-            SuggestCase(
-                "Fran", expected=[france], k=1, context=supplied, fuzzy="never"
-            ),
         ]
     )
     calls = []
@@ -347,11 +344,11 @@ def test_parse_and_suggest_capture_context_from_their_actual_lookup(monkeypatch)
     with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver:
         report = checks.evaluate(resolver)
     report.assert_passed()
-    assert calls == ["France", "France"]
-    for row in report.rows:
-        assert row.supplied_context == supplied
-        assert row.observed.effective_context["country"] == "FR"
-        assert row.observed.effective_context["as_of"] == date(2022, 10, 1)
+    assert calls == ["France"]
+    [row] = report.rows
+    assert row.supplied_context == supplied
+    assert row.observed.effective_context["country"] == "FR"
+    assert row.observed.effective_context["as_of"] == date(2022, 10, 1)
 
 
 def test_suggestion_deadline_distinguishes_latency_from_truncated_retrieval(
@@ -459,7 +456,7 @@ def test_parse_warm_up_ignores_the_default_timeout(monkeypatch):
     report.assert_passed()
 
 
-def test_nested_suggestion_isolates_context_and_retrieval_failures(monkeypatch):
+def test_nested_suggestion_isolates_retrieval_failures(monkeypatch):
     from resolvekit.core._retrieval_health import record_retrieval_failure
 
     with companies() as resolver:
@@ -467,22 +464,18 @@ def test_nested_suggestion_isolates_context_and_retrieval_failures(monkeypatch):
 
         def nested(prefix, **kwargs):
             if prefix == "Aster B":
-                resolver.suggest("Tern", context={"country": "DE"}, fuzzy="never")
+                resolver.suggest("Tern", fuzzy="never")
             else:
                 record_retrieval_failure(ReasonCode.STORE_ERROR)
             return suggest(prefix, **kwargs)
 
         monkeypatch.setattr(resolver._suggest_flow, "suggest", nested)
-        case = SuggestCase(
-            "Aster B", expected=[ASTER], context={"country": "FR"}, fuzzy="never"
-        )
+        case = SuggestCase("Aster B", expected=[ASTER], fuzzy="never")
         report = Dataset(cases=[case]).evaluate(resolver)
     report.assert_passed()
-    assert report.rows[0].observed.effective_context["country"] == "FR"
 
 
-@pytest.mark.parametrize("operation", ["parse", "suggest"])
-def test_collection_call_keeps_admission_during_country_lookup(monkeypatch, operation):
+def test_collection_call_keeps_admission_during_country_lookup(monkeypatch):
     from resolvekit import Resolver
     from resolvekit.core.api.query import context as core_context
 
@@ -494,17 +487,13 @@ def test_collection_call_keeps_admission_during_country_lookup(monkeypatch, oper
 
     monkeypatch.setattr(core_context, "_resolve_country_name", close_during_lookup)
     context = {"country": "France"}
-    case = (
-        ParseCase("France", expected=[], context=context)
-        if operation == "parse"
-        else SuggestCase("Fran", expected=[], context=context, fuzzy="never")
-    )
+    case = ParseCase("France", expected=[], context=context)
     with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as resolver:
         report = Dataset(cases=[case]).evaluate(resolver)
     observed = report.rows[0].observed
     assert observed.error_detail is None
     assert observed.effective_context["country"] == "FR"
-    assert observed.spans if operation == "parse" else observed.suggestions
+    assert observed.spans
     # The admitted call completes. A later provenance check correctly fails.
     assert report.provenance_issue is not None
 

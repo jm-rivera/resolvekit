@@ -45,8 +45,7 @@ def fetch_sitelinks_by_qid(
     """Return ``{qid: sitelinks_count}`` for QIDs that have a sitelinks count.
 
     QIDs are upper-cased (``q123`` to ``Q123``). Malformed
-    entries are silently skipped. Batches that fail (network / parse error)
-    log a warning and contribute no rows, mirroring the failure-tolerance of
+    entries are silently skipped. A batch that fails raises the error from
     :func:`sparql_request`.
     """
     valid = sorted({q.upper() for q in qids if _QID_RE.match(q.upper())})

@@ -131,7 +131,7 @@ import resolvekit as rk
 with rk.catalogues.development_finance() as finance:
     finance.resolve("AfDB", to="dac")                # "913"
     finance.entity(dac="915").canonical_name        # "Asian Development Bank"
-    finance.resolve("World Bank", as_result=True).is_ambiguous  # True
+    finance.resolve("World Bank").is_ambiguous  # True
     imf = finance.entity(**{"undata:org": "undata/INTERNATIONAL_ORGANIZATION-ORG200010"})
     imf.codes_dict["dcid"]                          # "InternationalMonetaryFund"
 
@@ -149,8 +149,8 @@ Use `from_system` for FEC party codes, World Bank IDS counterpart codes and Gree
 ```python
 import resolvekit as rk
 
-rk.resolve("COM", from_system="fec:party", as_result=True).entity_id  # politicalParty/CommunistParty
-rk.resolve("948", from_system="wb:ids:counterpart", as_result=True).entity_id  # Entente_Council
+rk.resolve("COM", from_system="fec:party").entity_id  # politicalParty/CommunistParty
+rk.resolve("948", from_system="wb:ids:counterpart").entity_id  # Entente_Council
 
 with rk.catalogues.china_statistical_areas_2023() as areas:
     area = areas.entity(**{"cn:nbs:2023": "150702008008"})
@@ -170,10 +170,9 @@ from resolvekit.capabilities import ExactMatching
 spec = ResolverSpec(
     module_ids=["geo.countries"],
     capabilities=[ExactMatching()],
-    default_to="iso3",
 )
 resolver = Resolver.from_spec(spec)
-print(resolver.resolve("Germany"))  # DEU
+print(resolver.resolve("Germany", to="iso3"))  # DEU
 resolver.close()
 ```
 
