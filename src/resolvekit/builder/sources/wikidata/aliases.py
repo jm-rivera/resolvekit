@@ -54,6 +54,8 @@ def fetch_wikidata_en_aliases(
     Raises:
         RuntimeError: If a batch fails in transport after retries, so that the
             chunk is retried.
+        urllib.error.HTTPError: If Wikidata rejects a query with a 4xx other than
+            429.
     """
     qid_to_dcid = _qid_to_dcid(codes_by_entity)
     if not qid_to_dcid:
@@ -200,7 +202,7 @@ def _load_or_fetch_batch(
     """Load one batch from its per-batch cache, else fetch and cache it.
 
     Returns ``(bindings, ok)``. An empty result is cached as ``[]``. A transport
-    failure returns ``ok=False`` and is not cached.
+    failure returns ``ok=False`` and is not cached. A 4xx other than 429 raises.
     """
     if cache_dir is not None:
         batch_file = _batch_cache_path(cache_dir, batch)
@@ -213,16 +215,8 @@ def _load_or_fetch_batch(
         bindings = sparql_request(query=query, user_agent=user_agent, timeout=60)
     except urllib.error.HTTPError as exc:
         if 400 <= exc.code < 500 and exc.code != 429:
-            # Retrying cannot fix a client error, so warn and skip the batch. It is
-            # not cached, so a later fix tries it again.
-            logger.warning(
-                "Wikidata alias fetch: skipping batch on permanent HTTP %d "
-                "(%d QIDs) — %s",
-                exc.code,
-                len(batch),
-                exc,
-            )
-            return [], True
+            # Retrying cannot fix a client error.
+            raise
         logger.warning("Wikidata alias fetch: batch transport failure: %s", exc)
         return [], False
     except Exception as exc:

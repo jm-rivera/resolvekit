@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import math
+import sqlite3
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -12,6 +15,7 @@ from resolvekit.builder.sources.datacommons.geo.prominence import (
     fetch_population,
 )
 from resolvekit.builder.sources.wikidata.sitelinks import fetch_sitelinks_by_qid
+from scripts.build import enrich_prominence
 
 
 def test_sitelinks_only_normalization() -> None:
@@ -169,3 +173,47 @@ def test_fetch_population_delegates_to_fetch_observations() -> None:
         ["country/USA"], variable_dcid="Count_Person"
     )
     assert result == {"country/USA": 331_000_000.0}
+
+
+def test_enrichment_stops_at_a_failed_bucket_and_keeps_the_others(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db_path = tmp_path / "entities.sqlite"
+    conn = sqlite3.connect(db_path)
+    conn.executescript(
+        """
+        CREATE TABLE entities (entity_id TEXT, entity_type TEXT, attrs_json TEXT);
+        CREATE TABLE codes (entity_id TEXT, system TEXT, value TEXT);
+        INSERT INTO entities VALUES ('city/A', 'geo.city', '{}');
+        INSERT INTO entities VALUES ('country/AAA', 'geo.country', '{}');
+        INSERT INTO codes VALUES ('country/AAA', 'wikidata', 'Q1');
+        """
+    )
+    conn.close()
+
+    def sitelinks_are_down(**_: object) -> dict[str, int]:
+        raise ConnectionError("Wikidata is down")
+
+    monkeypatch.setattr(enrich_prominence, "DataCommons", MagicMock())
+    monkeypatch.setattr(
+        enrich_prominence,
+        "fetch_population",
+        lambda *, dc, entity_ids: dict.fromkeys(entity_ids, 10.0),
+    )
+    monkeypatch.setattr(
+        enrich_prominence.wd_sitelinks, "fetch_sitelinks_by_qid", sitelinks_are_down
+    )
+    cache_path = tmp_path / "cache.json"
+
+    with pytest.raises(ConnectionError):
+        enrich_prominence.run(
+            settings=enrich_prominence.EnrichProminenceSettings(
+                shared_geo_root=tmp_path, prominence_cache_path=cache_path
+            )
+        )
+
+    assert json.loads(cache_path.read_text()) == {"geo.city": {"city/A": 0.5}}
+    conn = sqlite3.connect(db_path)
+    stored = {row[0] for row in conn.execute("SELECT attrs_json FROM entities")}
+    conn.close()
+    assert stored == {"{}"}

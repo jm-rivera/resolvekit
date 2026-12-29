@@ -86,8 +86,7 @@ def check_gate(*, config: GateConfig) -> int:
         )
         return 1
 
-    # ``coverage`` is the share of the dataset's rows that the tool was scored on.
-    rows = round(entry["coverage"] * results["datasets"][expected_dataset]["row_count"])
+    rows: int = entry["metrics"]["accuracy"]["row_count"]
     if rows < min_rows:
         print(
             f"eval gate FAILED: {expected_tool} was scored on {rows} rows of "

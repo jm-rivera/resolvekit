@@ -3,55 +3,46 @@
 from __future__ import annotations
 
 import csv
+import functools
+import hashlib
+import logging
 import zipfile
 from io import TextIOWrapper
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from resolvekit.calibration.dataset import LabeledExample
 
 if TYPE_CHECKING:
     from resolvekit.core.store import EntityStore
 
+logger = logging.getLogger(__name__)
+
 GEONAMES_URL = "https://download.geonames.org/export/dump/alternateNames.zip"
 COUNTRY_INFO_URL = "https://download.geonames.org/export/dump/countryInfo.txt"
-
-# Snapshot hashes for the GeoNames dumps above.
-# These URLs are mutable (no version pin): refresh these constants whenever
-# a fresh dump is intentionally pulled and the calibration data is rebuilt.
-# Recompute with: shasum -a 256 <cached-file>
-_GEONAMES_ALTNAMES_SHA256 = (
-    "sha256:93bf4316dc45df81e883ad8d31dd6e73cb3c228a26881ac8689e2d3b4944988e"
-)
-_GEONAMES_COUNTRYINFO_SHA256 = (
-    "sha256:79f8f59ea01cbb40438bf1856dd6c2ff201f03f8fc72d0530b2646aaf603ef04"
-)
 
 # Non-name isolanguage codes to skip
 _SKIP_ISOLANGUAGES = frozenset(["link", "post", "iata", "icao", "faac", "wkdt", "unlc"])
 
 
-_KNOWN_HASHES: dict[str, str] = {
-    GEONAMES_URL: _GEONAMES_ALTNAMES_SHA256,
-    COUNTRY_INFO_URL: _GEONAMES_COUNTRYINFO_SHA256,
-}
-
-
 def download_geonames(url: str, cache_dir: Path | None) -> Path:
-    """Download one of the two pinned GeoNames files, or reuse the cached copy."""
+    """Download one of the two GeoNames files, or reuse the cached copy.
+
+    GeoNames replaces both files at the same URL, so no hash is pinned.
+    """
     import pooch
 
-    kwargs: dict[str, Any] = {
-        "url": url,
-        "known_hash": _KNOWN_HASHES[url],
-    }
-    if cache_dir is not None:
-        kwargs["path"] = cache_dir
+    path = Path(pooch.retrieve(url=url, known_hash=None, path=cache_dir))
+    _log_sha256(path)
+    return path
 
-    path = pooch.retrieve(**kwargs)
-    if isinstance(path, list):
-        path = path[0]
-    return Path(path)
+
+@functools.cache
+def _log_sha256(path: Path) -> None:
+    """Log the SHA-256 of *path*, once per process."""
+    with path.open("rb") as file:
+        digest = hashlib.file_digest(file, "sha256").hexdigest()
+    logger.info("GeoNames file %s has SHA-256 %s", path, digest)
 
 
 def _parse_row(

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import tempfile
 from collections import defaultdict
 from collections.abc import Callable
 from pathlib import Path
@@ -83,19 +84,29 @@ def build_dataset(
 
 
 def build_all(*, data_dir: Path = DATA_DIR, seed: int = 42) -> None:
+    """Rebuild every dataset with a build function, and the provenance file.
+
+    The files in *data_dir* are replaced only when every dataset has been built.
+    """
     data_dir.mkdir(parents=True, exist_ok=True)
     store = _default_store()
     records: dict[str, BuildRecord] = {}
-    for name in DATASET_NAMES:
-        # Curated eval sets (build_fn is None) come from committed CSVs through
-        # convert_eval_csv. They have no build provenance, so skip them.
-        if DATASET_SPECS[name].build_fn is None:
-            continue
-        logger.info("building %s", name)
-        _rows, records[name] = build_dataset(
-            name=name, data_dir=data_dir, store=store, seed=seed
-        )
-    write_provenance(data_dir=data_dir, datasets=records)
+    with tempfile.TemporaryDirectory(
+        dir=data_dir.parent, prefix=f".{data_dir.name}-"
+    ) as temp:
+        staging = Path(temp)
+        for name in DATASET_NAMES:
+            # Curated eval sets (build_fn is None) come from committed CSVs through
+            # convert_eval_csv. They have no build provenance, so skip them.
+            if DATASET_SPECS[name].build_fn is None:
+                continue
+            logger.info("building %s", name)
+            _rows, records[name] = build_dataset(
+                name=name, data_dir=staging, store=store, seed=seed
+            )
+        write_provenance(data_dir=staging, datasets=records)
+        for path in staging.iterdir():
+            path.replace(data_dir / path.name)
 
 
 def _default_store() -> EntityStore:

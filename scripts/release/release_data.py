@@ -11,8 +11,10 @@ Run via::
 
     RESOLVEKIT_RELEASE_CALVER=2026.1 uv run python -m scripts.release.release_data
 
-Dry run by default (safe to invoke locally). Set ``RESOLVEKIT_RELEASE_EXECUTE=1``
-to perform an actual release.
+The default is a dry run, which writes nothing. Set ``RESOLVEKIT_RELEASE_EXECUTE=1``
+to perform an actual release. Both need every catalogue pack in the data directory,
+with the databases of the remote packs, which are not in Git. Only the modules in
+``UNBUILT_MODULE_IDS`` may be absent.
 """
 
 from __future__ import annotations
@@ -39,6 +41,7 @@ from resolvekit.builder.registry import append_releases
 from resolvekit.builder.utils import sha256_file
 from resolvekit.core.datapack import DataPackMetadata, RemoteArtifactSpec
 from scripts.release._common import PROJECT_ROOT
+from scripts.release.sync_manifest import UNBUILT_MODULE_IDS
 
 logger = logging.getLogger(__name__)
 
@@ -219,8 +222,8 @@ def run(
     Returns a manifest dict suitable for writing to JSON.
 
     Raises:
-        FileNotFoundError: If a pack lacks its metadata, its database or an
-            artifact. Nothing has been written for any module then.
+        FileNotFoundError: If a pack is absent, or lacks its metadata, its database
+            or an artifact. Nothing has been written for any module then.
         RuntimeError: If the release tag already exists.
     """
     release_tag = f"data-v{calver}"
@@ -250,7 +253,10 @@ def run(
             module_id=entry.module_id, datapacks_root=DATAPACKS_ROOT
         )
         if not module_dir.exists():
-            logger.info("SKIP %s (no datapack at %s)", entry.module_id, module_dir)
+            if entry.module_id in UNBUILT_MODULE_IDS:
+                logger.info("SKIP %s (no datapack at %s)", entry.module_id, module_dir)
+            else:
+                missing.append(str(module_dir))
             continue
 
         metadata = DataPackMetadata.from_file(module_dir / "metadata.json")

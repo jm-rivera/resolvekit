@@ -1,15 +1,20 @@
 from __future__ import annotations
 
+import hashlib
 import json
+import logging
 import zipfile
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import pooch
 import pytest
 
 from resolvekit.calibration.adapters.cldr import CLDR_VERSION, cldr_generate_geo_pairs
 from resolvekit.calibration.adapters.geonames import (
+    COUNTRY_INFO_URL,
     _parse_row,
+    download_geonames,
 )
 from resolvekit.calibration.adapters.multilingual_names import (
     EXTENDED_LANGUAGES,
@@ -376,3 +381,20 @@ def test_cldr_missing_language_raises(tmp_path: Path, generate) -> None:
         pytest.raises(KeyError, match="main/it/"),
     ):
         generate(store=_make_mock_store({}), languages=["de", "it"])
+
+
+def test_download_geonames_reuses_the_cached_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def no_network(*_: object, **__: object) -> None:
+        raise OSError("no network in this test")
+
+    monkeypatch.setattr("pooch.core.stream_download", no_network)
+    cached = tmp_path / pooch.utils.unique_file_name(COUNTRY_INFO_URL)
+    cached.write_text("any content")
+
+    with caplog.at_level(logging.INFO):
+        paths = [download_geonames(COUNTRY_INFO_URL, tmp_path) for _ in range(2)]
+
+    assert paths == [cached, cached]
+    assert caplog.text.count(hashlib.sha256(b"any content").hexdigest()) == 1

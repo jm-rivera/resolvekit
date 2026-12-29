@@ -180,6 +180,11 @@ uv run python -m scripts.data_maintenance.check_dfo_geography ../apis
     `metadata.remote_artifacts`. For bundled modules it just stamps
     `data_version` and `datapack_id`.
 
+    Every remote pack must have its database and `symspell.dict` in
+    `src/resolvekit/_data/geo/`, which step 7 of an earlier release removes and
+    step 1 builds again, and `release_data` stops before writing anything if one
+    is missing.
+
     Side effects:
 
     - `src/resolvekit/_data/{...}/geo-{module}-{artifact}.gz` — the prefixed
@@ -191,7 +196,7 @@ uv run python -m scripts.data_maintenance.check_dfo_geography ../apis
       Gitignored.
 
     Drop `RESOLVEKIT_RELEASE_EXECUTE=1` for a dry run that prints the
-    planned actions without writing anything.
+    planned actions without writing anything. It needs the same packs.
 
 3. **Sync the aggregate manifest.**
 

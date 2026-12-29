@@ -29,6 +29,7 @@ from resolvekit.builder.models import (
     ModuleRecipe,
     QualityPolicy,
 )
+from resolvekit.builder.module_catalog import module_entry
 from resolvekit.builder.pipeline import validate_packaged_artifacts
 from resolvekit.builder.pipeline.reconcile import _filter_payload_by_entity_ids
 from resolvekit.builder.sources.datacommons.models import (
@@ -397,6 +398,14 @@ def make_options(tmp_path: Path, **kwargs: Any) -> BuildOptions:
     return BuildOptions(**payload)
 
 
+def set_release_catalogue(monkeypatch: pytest.MonkeyPatch, *module_ids: str) -> None:
+    """Limit the modules that release_data expects to *module_ids*."""
+    from scripts.release import release_data
+
+    entries = tuple(module_entry(module_id) for module_id in module_ids)
+    monkeypatch.setattr(release_data, "catalog_entries", lambda: entries)
+
+
 def make_geo_entities(*, include_canada: bool = True) -> dict[str, dict[str, Any]]:
     """Create synthetic geo graph with region and countries."""
     rows: dict[str, dict[str, Any]] = {
@@ -656,6 +665,7 @@ def test_release_data_stamps_calver_records_ledger_and_freezes(
     assert build(plan).status.value == "success"
 
     monkeypatch.setattr(release_data, "DATAPACKS_ROOT", options.datapacks_root)
+    set_release_catalogue(monkeypatch, "geo.countries")
     monkeypatch.setattr(release_data, "BUILD_ROOT", options.build_root)
     # The manifest is written under PROJECT_ROOT, so point it at tmp.
     monkeypatch.setattr(release_data, "PROJECT_ROOT", tmp_path)
@@ -1982,6 +1992,7 @@ def test_inplace_rebuild_preserves_stamped_data_version(
     assert first.status.value == "success"
 
     monkeypatch.setattr(release_data, "DATAPACKS_ROOT", options.datapacks_root)
+    set_release_catalogue(monkeypatch, "geo.countries")
     monkeypatch.setattr(release_data, "BUILD_ROOT", options.build_root)
     monkeypatch.setattr(release_data, "PROJECT_ROOT", tmp_path)
     release_data.run("2026.5", dry_run=False)
@@ -2018,6 +2029,7 @@ def test_unreadable_pack_metadata_stops_the_build(monkeypatch, tmp_path: Path) -
     outcome = build(BuildPlan(recipes=[recipe], options=options))
 
     assert outcome.status.value == "failed"
+    assert str(meta_path) in outcome.errors[0]
     assert meta_path.read_text(encoding="utf-8") == "{"
 
 
@@ -2090,6 +2102,7 @@ def test_release_data_records_first_module_in_ledger_on_partial_failure(
     assert outcome.status.value == "success"
 
     monkeypatch.setattr(release_data, "DATAPACKS_ROOT", options.datapacks_root)
+    set_release_catalogue(monkeypatch, "geo.countries", "org.igos")
     monkeypatch.setattr(release_data, "BUILD_ROOT", options.build_root)
     monkeypatch.setattr(release_data, "PROJECT_ROOT", tmp_path)
 
@@ -2144,6 +2157,7 @@ def test_release_data_writes_nothing_when_an_artifact_is_missing(
     assert build(plan).status.value == "success"
 
     monkeypatch.setattr(release_data, "DATAPACKS_ROOT", options.datapacks_root)
+    set_release_catalogue(monkeypatch, "geo.countries", "geo.admin1", "org.igos")
     monkeypatch.setattr(release_data, "BUILD_ROOT", options.build_root)
     monkeypatch.setattr(release_data, "PROJECT_ROOT", tmp_path)
     monkeypatch.setattr(release_data, "_release_tag_exists", lambda _tag: False)
@@ -2158,6 +2172,24 @@ def test_release_data_writes_nothing_when_an_artifact_is_missing(
 
     assert {path: path.read_bytes() for path in before} == before
     assert list_releases(options=options) == []
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_release_data_stops_when_a_released_pack_is_absent(
+    monkeypatch, tmp_path: Path, dry_run: bool
+) -> None:
+    """Only a module that no release has contained may lack its folder."""
+    from scripts.release import release_data
+
+    monkeypatch.setattr(release_data, "DATAPACKS_ROOT", tmp_path)
+    monkeypatch.setattr(release_data, "_release_tag_exists", lambda _tag: False)
+    set_release_catalogue(monkeypatch, "geo.admin1", "geo.admin6")
+
+    with pytest.raises(FileNotFoundError) as exc_info:
+        release_data.run("2026.5", dry_run=dry_run)
+
+    assert "admin1" in str(exc_info.value)
+    assert "admin6" not in str(exc_info.value)
 
 
 def test_release_gzip_has_stable_header(tmp_path: Path) -> None:

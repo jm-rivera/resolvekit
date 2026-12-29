@@ -14,8 +14,8 @@ Recompiles the group snapshots and compares the result with
 
 Also checks that curated YAML data files are not stale (i.e. were refreshed
 within a policy window), and that no group list is past its ``check_after`` date.
-Staleness warnings are printed by default; under
-``strict`` they are treated as hard failures.
+Staleness is a warning by default and a failure under ``strict``. A YAML file that is
+missing, unreadable or without its date always fails.
 
 Exit 0 on success. Exit 1 on any failure with a descriptive message.
 
@@ -67,25 +67,28 @@ def _verify_yaml_freshness(
     date_key: str,
     max_age_days: int,
     today: date | None = None,
-) -> list[str]:
-    """Return staleness messages for one curated YAML (empty list = fresh).
+) -> str | None:
+    """Return a message if one curated YAML is out of date, else None.
 
     Reads ``generated_from[date_key]`` and compares it against ``today``
-    (defaults to ``date.today()``). A missing YAML or key produces a message.
+    (defaults to ``date.today()``).
+
+    Raises:
+        ValueError: If the file is missing or unreadable, or has no valid date.
     """
     today = today or date.today()
     if not yaml_path.exists():
-        return [f"{yaml_path.name}: file not found — cannot check freshness"]
+        raise ValueError(f"{yaml_path.name}: file not found")
 
     try:
         data = yaml.safe_load(yaml_path.read_text(encoding="utf-8"))
-    except Exception as exc:
-        return [f"{yaml_path.name}: failed to parse YAML — {exc}"]
+    except yaml.YAMLError as exc:
+        raise ValueError(f"{yaml_path.name}: failed to parse YAML — {exc}") from exc
 
     generated_from = (data or {}).get("generated_from", {}) or {}
     raw = generated_from.get(date_key)
     if raw is None:
-        return [f"{yaml_path.name}: 'generated_from.{date_key}' not found"]
+        raise ValueError(f"{yaml_path.name}: 'generated_from.{date_key}' not found")
 
     # PyYAML parses a bare date as datetime.date and a quoted date as str.
     if isinstance(raw, date):
@@ -93,16 +96,18 @@ def _verify_yaml_freshness(
     else:
         try:
             query_date = date.fromisoformat(str(raw))
-        except ValueError:
-            return [f"{yaml_path.name}: '{date_key}' is not a valid ISO date: {raw!r}"]
+        except ValueError as exc:
+            raise ValueError(
+                f"{yaml_path.name}: '{date_key}' is not a valid ISO date: {raw!r}"
+            ) from exc
 
     age_days = (today - query_date).days
     if age_days > max_age_days:
-        return [
+        return (
             f"{yaml_path.name}: '{date_key}' is {age_days} days old"
             f" (limit {max_age_days}); please refresh the data"
-        ]
-    return []
+        )
+    return None
 
 
 def _module_dir(module_id: str, domain: str) -> Path:
@@ -215,11 +220,15 @@ def run(*, settings: VerifySettings) -> None:
     ]
     freshness_messages: list[str] = []
     for yaml_path, date_key, max_age_days in freshness_checks:
-        freshness_messages.extend(
-            _verify_yaml_freshness(
+        try:
+            message = _verify_yaml_freshness(
                 yaml_path, date_key=date_key, max_age_days=max_age_days
             )
-        )
+        except ValueError as exc:
+            all_errors.append(str(exc))
+        else:
+            if message:
+                freshness_messages.append(message)
     freshness_messages.extend(
         f"{snapshot.id}: 'check_after' was {snapshot.check_after}; "
         "please refresh the group list"

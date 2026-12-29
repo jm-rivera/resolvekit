@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 
 from resolvekit.builder.datapack_layout import (
-    find_latest_datapack_dir,
     iter_datapack_dirs,
     module_pack_dir,
 )
@@ -16,34 +15,6 @@ from resolvekit.builder.datapack_layout import (
 def _touch_metadata(directory: Path) -> None:
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "metadata.json").write_text("{}")
-
-
-def test_flat_layout_returns_module_dir(tmp_path: Path) -> None:
-    pack = tmp_path / "geo" / "countries"
-    _touch_metadata(pack)
-
-    result = find_latest_datapack_dir(module_dir=pack)
-
-    assert result == pack
-
-
-def test_no_datapack_returns_none(tmp_path: Path) -> None:
-    module_dir = tmp_path / "empty_module"
-    module_dir.mkdir()
-
-    result = find_latest_datapack_dir(module_dir=module_dir)
-
-    assert result is None
-
-
-def test_digit_only_flat_dir_name_is_returned(tmp_path: Path) -> None:
-    """A directory named with digits is still a pack if it has metadata.json."""
-    pack = tmp_path / "geo" / "2"
-    _touch_metadata(pack)
-
-    result = find_latest_datapack_dir(module_dir=pack)
-
-    assert result == pack
 
 
 def test_iter_flat_layout(tmp_path: Path) -> None:

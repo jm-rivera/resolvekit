@@ -17,18 +17,15 @@ def _write_results(
     dataset: str,
     tool: str,
     row_count: int = 40,
-    coverage: float = 1.0,
 ) -> Path:
     """Write a minimal latest.json with one tool result."""
     results = {
-        "datasets": {dataset: {"row_count": row_count}},
         "tools": [
             {
                 "dataset": dataset,
                 "name": tool,
-                "coverage": coverage,
                 "metrics": {
-                    "accuracy": {"overall": accuracy},
+                    "accuracy": {"overall": accuracy, "row_count": row_count},
                 },
             }
         ],
@@ -131,14 +128,9 @@ def test_check_gate_fails_when_accuracy_missing(tmp_path: Path) -> None:
     assert check_gate(config=config) == 1
 
 
-@pytest.mark.parametrize(
-    "measured", [{"row_count": 39}, {"row_count": 80, "coverage": 0.4875}]
-)
-def test_check_gate_fails_when_too_few_rows_are_scored(
-    tmp_path: Path, measured: dict
-) -> None:
+def test_check_gate_fails_when_too_few_rows_are_scored(tmp_path: Path) -> None:
     results = _write_results(
-        tmp_path, accuracy=1.0, dataset="eval_geo", tool="resolvekit", **measured
+        tmp_path, accuracy=1.0, dataset="eval_geo", tool="resolvekit", row_count=39
     )
     gate = _write_gate(tmp_path, min_accuracy=0.70)
     config = GateConfig(results_json=results, gate_json=gate)

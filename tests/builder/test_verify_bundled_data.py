@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -25,8 +26,8 @@ def entry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
 
     monkeypatch.setattr(mod, "MANIFEST_PATH", tmp_path / "manifest.json")
     monkeypatch.setattr(mod, "DATA_ROOT", tmp_path)
-    # Without strict, the missing source lists here only print a warning.
-    monkeypatch.setattr(mod, "BUILDER_DATA", tmp_path / "no_yamls")
+    monkeypatch.setattr(mod, "BUILDER_DATA", tmp_path)
+    _write_source_date(date.today().isoformat())
     monkeypatch.setattr(
         mod, "catalog_entries", lambda: (module_entry("geo.countries"),)
     )
@@ -43,6 +44,12 @@ def _write_manifest(*entries: dict[str, Any]) -> None:
     mod.MANIFEST_PATH.write_text(json.dumps({"modules": entries}), encoding="utf-8")
 
 
+def _write_source_date(value: str) -> None:
+    (mod.BUILDER_DATA / "oecd_dac.yaml").write_text(
+        f"generated_from: {{oecd_query_date: {value}}}", encoding="utf-8"
+    )
+
+
 def _exit_code() -> int | str | None:
     with pytest.raises(SystemExit) as exc_info:
         run(settings=VerifySettings(strict=False))
@@ -52,6 +59,22 @@ def _exit_code() -> int | str | None:
 def test_run_passes_for_a_valid_manifest(entry: dict[str, Any]) -> None:
     _write_manifest(entry)
     run(settings=VerifySettings(strict=False))
+
+
+def test_run_fails_for_an_old_source_list_only_when_strict(
+    entry: dict[str, Any],
+) -> None:
+    _write_manifest(entry)
+    _write_source_date("2000-01-01")
+    run(settings=VerifySettings(strict=False))
+    with pytest.raises(SystemExit):
+        run(settings=VerifySettings(strict=True))
+
+
+def test_run_fails_without_a_source_list(entry: dict[str, Any]) -> None:
+    _write_manifest(entry)
+    (mod.BUILDER_DATA / "oecd_dac.yaml").unlink()
+    assert _exit_code() == 1
 
 
 def test_run_fails_when_the_group_file_differs(
