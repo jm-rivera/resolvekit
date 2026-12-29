@@ -5924,8 +5924,8 @@
         "org/oecd:channel:44001"
       ],
       "bis": [
-        "Bank_for_International_Settlements",
-        "org/oecd:agency:GBR:11"
+        "org/oecd:agency:GBR:11",
+        "undata-geo/G00700100"
       ],
       "bits": [
         "org/oecd:agency:SWE:5"
@@ -6035,7 +6035,6 @@
         "org/oecd:channel:46003"
       ],
       "fades": [
-        "ArabFundAFESD",
         "org/oecd:channel:47152",
         "org/oecd:provider:921"
       ],
@@ -6257,7 +6256,8 @@
         "org/oecd:channel:21030"
       ],
       "pam": [
-        "org/oecd:channel:41140"
+        "org/oecd:channel:41140",
+        "org/oecd:provider:966"
       ],
       "peace": [
         "org/oecd:agency:USA:10"
@@ -6312,10 +6312,11 @@
         "org/oecd:agency:GBR:22"
       ],
       "who": [
-        "org/oecd:agency:928:1"
+        "org/oecd:provider:928"
       ],
       "woah": [
-        "org/oecd:channel:47148"
+        "org/oecd:channel:47148",
+        "org/oecd:provider:1054"
       ]
     }
   }

@@ -15,7 +15,7 @@ groups:
 - id: groups/WTO
   name: World Trade Organization
   names: [WTO, WTO members]
-  entities: [undata-geo/G00600700]
+  entities: ['org/oecd:provider:1404']
   members:
   - {iso3: AFG, from: 2016-07-29}
   - {iso3: AGO, from: 1996-11-23}

@@ -2,7 +2,7 @@
 
 resolvekit ships with two classes of modules:
 
-**Bundled** — packaged inside the wheel, available immediately with no network access. Eleven modules across geo and org:
+**Bundled** — packaged inside the wheel, available immediately with no network access. Ten modules across geo and org:
 
 | Module | Domain |
 |---|---|
@@ -14,9 +14,8 @@ resolvekit ships with two classes of modules:
 | `org.companies` | Companies |
 | `org.data_sources` | Data sources |
 | `org.governments` | National governments |
-| `org.lenders` | Lending institutions |
+| `org.institutions` | Development finance institutions, such as donors and lenders, and UN bodies |
 | `org.political_parties` | Political parties |
-| `org.providers` | Data providers |
 
 **Remote** — not bundled. Fetched on demand from GitHub Release `data-v2026.12` and verified by checksum. All six are in the `geo` domain:
 
@@ -70,9 +69,8 @@ org.channels: bundled, ready
 org.companies: bundled, ready
 org.data_sources: bundled, ready
 org.governments: bundled, ready
-org.lenders: bundled, ready
+org.institutions: bundled, ready
 org.political_parties: bundled, ready
-org.providers: bundled, ready
 ```
 
 Each `ModuleInfo` object also carries `download_size_mb` for remote modules, so you can tally the download cost before committing:

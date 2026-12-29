@@ -403,6 +403,11 @@ class PackAutomaton:
             self._matches(raw, normalized, raw_starts, raw_ends)
         ):
             end = -neg_end
+            # A name may be stored without the bracket that closes its acronym.
+            if raw[end : end + 1] == ")" and raw.rfind("(", start, end) > raw.rfind(
+                ")", start, end
+            ):
+                end += 1
             surface = raw[start:end]
             name = normalized[ns:ne]
             stored_names: tuple[str, ...] = ()

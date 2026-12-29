@@ -3,7 +3,7 @@
   "module_id": "geo.countries",
   "domain_pack_id": "geo",
   "module_dependencies": [
-    "geo.continental_unions",
+    "geo.continents",
     "geo.regions"
   ],
   "entity_schema_version": "1.0",
@@ -13,16 +13,9 @@
     "fts": "fts5",
     "symspell": "symspell.dict"
   },
-  "build_timestamp": "2026-12-24T21:15:18.679151+00:00",
+  "build_timestamp": "2026-12-29T17:27:09.875543+00:00",
   "source_datasets": [
-    "datacommons",
-    "wikidata",
-    "cldr",
-    "geonames",
-    "oecd_dac",
-    "un_system",
-    "dfo",
-    "groups"
+    "datacommons"
   ],
   "artifacts": {
     "symspell": "symspell.dict",
@@ -30,8 +23,8 @@
   },
   "description": null,
   "checksums": {
-    "sqlite": "529617b96d003620a418d74babd86abb84ecd04b9f30ed63ff2703819ec82cbb",
-    "symspell": "d4fc7c36182a321abe60234d82c259c8e9de735af2778af2a3ea41635c4e5f24",
+    "sqlite": "1f9de1740b98101250eff265fcf924e01d41dabc6d537db70969209427f1c9c0",
+    "symspell": "59701b6288f862f8fb098b3c49f6e1e0049ec0bb5916c878a71c657eea6985c6",
     "calibrator": "900c09348742718985f3236f270d0cdc2d4941cc38fade9b7310185d6cf845a7"
   },
   "distribution": "bundled",
@@ -46,9 +39,9 @@
   "allow_new_entities": false,
   "quality_metrics": {
     "entity_count": 260,
-    "names_count": 5117,
+    "names_count": 5119,
     "canonical_placeholder_count": 0,
-    "codes_count": 10289,
+    "codes_count": 10291,
     "relations_count": 349,
     "names_coverage": 1.0,
     "codes_coverage": 1.0,

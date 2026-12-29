@@ -22,6 +22,7 @@ Overlap arbitration is a greedy sweep, ``O(m log m)``.
 from __future__ import annotations
 
 import math
+import re
 import time
 import warnings
 from bisect import bisect_left, bisect_right
@@ -47,6 +48,7 @@ if TYPE_CHECKING:
     from resolvekit.core.registry import ParsePolicy
 
 _PACKAGE = str(Path(__file__).parents[2])
+_ARTICLE = re.compile(r"the\s+", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -311,9 +313,18 @@ def detect(
 
 
 def _stored_names(hits: Iterable[_RawHit]) -> Iterator[_RawHit]:
-    """Yield the stored names that do not overlap, longest first at each offset."""
+    """Yield the stored names that do not overlap, longest first at each offset.
+
+    A leading "the" does not count, so that "the Caribbean" gives way to the longer
+    "Caribbean Community" and not to "Caribbean".
+    """
+
+    def order(hit: _RawHit) -> tuple[int, int, int]:
+        article = _ARTICLE.match(hit.surface)
+        return hit.start + (article.end() if article else 0), -hit.end, hit.start
+
     end = 0
-    for hit in hits:
+    for hit in sorted(hits, key=order):
         if not hit.folded and hit.start >= end:
             yield hit
             end = hit.end

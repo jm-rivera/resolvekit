@@ -117,17 +117,17 @@ def world(request):
             base,
             stored=("France", "country/FRA"),
             typo="Frnace",
-            other="dc/s/WorldBank",
-            third="AfricanDevelopmentBank",
-            shared=("European Union", {"EuropeanUnion", "European_Union"}),
+            other="undata-geo/G00700300",
+            third="org/oecd:provider:913",
+            shared=("Palestinian Authority", {"country/PSE", "org/oecd:provider:551"}),
             unclear="Central American Bank",
             code=("iso3", "FRA"),
             only={"entity_types": frozenset({"geo.country"})},
             tie=(
-                "African Development Bank",
+                "Palestinian Authority",
                 {
-                    "geo.region": "undata-geo/G00700400",
-                    "org.development_finance_provider": "AfricanDevelopmentBank",
+                    "geo.country": "country/PSE",
+                    "org.institution": "org/oecd:provider:551",
                 },
             ),
         )
@@ -367,7 +367,7 @@ def test_a_rejection_against_another_exact_answer(world):
 def test_a_rejection_counts_only_in_the_domains_of_the_matcher():
     with Resolver.auto(domains=["geo", "org"], warm=False) as base:
         in_org = ForDomain("org", [rejects()])
-        tied = "African Development Bank"
+        tied = "Palestinian Authority"
         assert base.resolve(tied).status is AMBIGUOUS
         result = ask(base, tied, in_org)
         assert result.entity_id == base.resolve_id(tied, domain="geo")
@@ -375,7 +375,7 @@ def test_a_rejection_counts_only_in_the_domains_of_the_matcher():
         result = ask(base, "World Bank", in_org)
         assert result.reasons == (ReasonCode.MATCHER_REJECTED,)
         # An answer in another domain does not contradict the rejection.
-        kenya, bank = Match(id="country/KEN"), Match(id="dc/s/WorldBank")
+        kenya, bank = Match(id="country/KEN"), Match(id="undata-geo/G00700300")
         assert ask(base, UNKNOWN, in_org, exact(kenya)).entity_id == kenya.id
         result = ask(base, UNKNOWN, in_org, exact(bank))
         assert result.reasons == (ReasonCode.MATCHER_CONFLICT,)
@@ -400,7 +400,7 @@ def test_a_rejection_counts_only_in_the_domains_of_the_matcher():
             result = guess(near, text, in_org)
             assert (result.entity_id, calls[-1]) == ("country/KEN", [{"geo"}])
             assert result.match_tier is MatchTier.SUGGESTED
-            assert "dc/s/WorldBank" not in ids(result)
+            assert "undata-geo/G00700300" not in ids(result)
         selection = [*base.capabilities, in_org, inexact(near)]
         with base.variant(capabilities=selection) as resolver:
             card = resolver.resolve("World Bank").explain()
@@ -410,18 +410,18 @@ def test_a_rejection_counts_only_in_the_domains_of_the_matcher():
         assert guess(near, "France", in_org).entity_id == "country/FRA"
         assert calls[-1] == []
         for match in (
-            Match(id="dc/s/WorldBank", score=0.85),
+            Match(id="undata-geo/G00700300", score=0.85),
             Match(id="country/KEN", score=0.5),
         ):
             result = guess(match, "World Bank", in_org)
             assert result.reasons == (ReasonCode.MATCHER_REJECTED,)
             # What the text would have matched is still in view.
-            assert ids(result)[0] == "dc/s/WorldBank"
+            assert ids(result)[0] == "undata-geo/G00700300"
         assert ids(result)[-1] == "country/KEN"
 
 
 def test_an_owner_in_a_rejected_domain_is_a_candidate_only_of_no_match():
-    bank = Match(id="dc/s/WorldBank")
+    bank = Match(id="undata-geo/G00700300")
     with Resolver.auto(domains=["geo", "org"], warm=False) as base:
         in_geo = ForDomain("geo", [rejects()])
         result = ask(base, "Georgia", in_geo)

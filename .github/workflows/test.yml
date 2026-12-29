@@ -138,6 +138,14 @@ jobs:
       - name: Verify bundled data
         run: uv run python -m scripts.release.verify_bundled_data
 
+      # An ID that is gone needs a row in core/linking/data/retired_ids.json.
+      - name: Check the IDs of the last release
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
+        run: |
+          uv pip install --no-deps --target "$RUNNER_TEMP/release" resolvekit
+          uv run python -m scripts.release.check_retention \
+            "$RUNNER_TEMP/release/resolvekit/_data" src/resolvekit/_data --bundled-ids
+
   wheel-smoke:
     name: Wheel smoke test
     runs-on: ubuntu-latest

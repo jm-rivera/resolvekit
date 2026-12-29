@@ -15,6 +15,7 @@ from numbers import Real
 from typing import TYPE_CHECKING, Any
 
 from resolvekit.core.linking.exact_code import check_deadline
+from resolvekit.core.linking.retired import retired_records
 from resolvekit.core.model.query import ResolutionContext
 from resolvekit.core.model.result import ResolutionStatus
 from resolvekit.core.util.lookup_input import coerce_lookup_input
@@ -263,6 +264,8 @@ def coerce_context(
             an ISO code (unresolvable or ambiguous name).
     """
     context, country_name = _prepare_context(value, resolver=resolver, domains=domains)
+    if context is not None and context.parent_ids:
+        context = _with_retired_parents(context, resolver)
     if country_name is None:
         return context
     assert context is not None
@@ -304,6 +307,23 @@ def _read_context(
         return ResolutionContext.model_validate(coerced), raw_country
 
     return ResolutionContext.model_validate(coerced), None
+
+
+def _with_retired_parents(
+    context: ResolutionContext, resolver: Resolver
+) -> ResolutionContext:
+    """Return the context with the current ID of each parent and its retired ones.
+
+    The user's own data can link to a parent by an ID that is now retired.
+    """
+    retired = retired_records(resolver._runner)
+    parents: dict[str, None] = {}
+    for parent in context.parent_ids or ():
+        current = retired.replacement_of(parent) or parent
+        parents.update(dict.fromkeys((current, *retired.former_ids(current))))
+    if parents.keys() == set(context.parent_ids or ()):
+        return context
+    return context.replace(parent_ids=[*parents])
 
 
 def _with_resolved_country(
