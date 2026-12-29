@@ -284,6 +284,17 @@ def _read_file(path: Path, *, strict_columns: bool = False) -> list[dict[str, An
     )
 
 
+def _code_remedy(system: str, column: str) -> str:
+    """Say what to do about a code whose name ``to=`` reads as something else."""
+    if hidden_outputs(attributes=[system]):
+        other = f"my_{system.replace(':', '_')}"
+        return f"use another name, such as {{{other!r}: {column!r}}}"
+    remedy = "declare the column as an attribute"
+    if system == "numeric":
+        remedy += ", or call the code 'iso_numeric' if it holds ISO 3166-1 numbers"
+    return remedy
+
+
 # ---------------------------------------------------------------------------
 # RecordSchema
 # ---------------------------------------------------------------------------
@@ -541,23 +552,18 @@ class RecordSchema:
         return schema
 
     def _check_output_names(self, available: set[str], *, link_on: list[str]) -> None:
-        """Raise ``ValueError`` for a stored name that ``to=`` could not return."""
-        if hidden := hidden_outputs(codes=self.codes):
-            system = hidden[0]
-            remedy = (
-                f"Give the system another name, such as "
-                f"{{'my_{system}': {self.codes[system]!r}}}"
-                if hidden_outputs(attributes=[system])
-                else "Declare the column as an attribute"
-            )
-            raise ValueError(
-                f"code system {system!r} has the name of a built-in output, so "
-                f"to={system!r} would not return it. {remedy}"
-            )
+        """Refuse a code or attribute that ``to=`` could not return, by its name.
+
+        ``attrs="rest"`` takes whatever the table holds, so it warns instead.
+        """
+        hidden = hidden_outputs(codes=self.codes)
+        problems = [
+            f"code system {system!r}: {_code_remedy(system, self.codes[system])}"
+            for system in hidden
+        ]
+        rest = self.attrs == "rest"
         attributes = (
-            available - self._assigned_columns
-            if self.attrs == "rest"
-            else set(self._listed_attrs)
+            available - self._assigned_columns if rest else set(self._listed_attrs)
         )
         # An attribute that repeats a stored code, or the only link column, has the
         # value that to= returns. With several link columns, a row can link by another.
@@ -566,16 +572,30 @@ class RecordSchema:
             codes = (self.lookup_codes or {}) | codes
         repeated = {system for system, column in codes.items() if system == column}
         repeated.difference_update(hidden_outputs(codes=repeated))
-        if hidden := hidden_outputs(attributes=attributes - repeated):
-            column = hidden[0]
-            remedy = (
-                "Rename the column in the data, or leave it out of the attributes"
-                if hidden_outputs(codes=[column])
-                else "Declare the column as a code"
-            )
+        names = {name for name in attributes - repeated if isinstance(name, str)}
+        hidden = hidden_outputs(attributes=names)
+        if not rest:
+            problems += [
+                f"attribute column {column!r}: "
+                + (
+                    "rename it in the data, or leave it out of the attributes"
+                    if hidden_outputs(codes=[column]) or column in codes
+                    else "declare it as a code"
+                )
+                for column in hidden
+            ]
+        if problems:
             raise ValueError(
-                f"attribute column {column!r} has the name of a built-in output, "
-                f"so to={column!r} would not return it. {remedy}"
+                "to= would return a built-in output for these names. "
+                + "; ".join(problems)
+            )
+        if rest and hidden:
+            from resolvekit.core.byod.prepare import warn_user
+
+            warn_user(
+                f"the columns {hidden!r} have the names of built-in outputs, which "
+                "to= returns. The columns are loaded as attributes. Rename them in "
+                "the data to read them with to="
             )
 
     @cached_property

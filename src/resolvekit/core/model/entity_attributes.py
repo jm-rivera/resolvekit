@@ -21,6 +21,10 @@ KNOWN_PIVOTS: frozenset[str] = frozenset(
     {"name", "flag", "continent", "iso2", "iso3", "numeric", "aliases"}
 )
 
+# Outputs worked out from a code. A code or attribute of the same name in the loaded
+# data replaces them.
+DERIVED_OUTPUTS: frozenset[str] = frozenset({"flag", "numeric"})
+
 # Outputs that are read from the stored code or attribute of the same name.
 _PIVOTS_FROM_CODES = frozenset({"iso2", "iso3"})
 _PIVOTS_FROM_ATTRIBUTES = frozenset({"continent"})
@@ -124,12 +128,12 @@ def read_output(
 
     Routing order:
     1. ``target is EntityRecord`` returns the entity itself.
-    2. ``target in KNOWN_PIVOTS`` returns ``getattr(entity, target)``. Bare
-       ``"name"`` returns ``entity.canonical_name``.
+    2. A name in ``KNOWN_PIVOTS`` returns ``getattr(entity, target)``. Bare
+       ``"name"`` returns ``entity.canonical_name``. For ``DERIVED_OUTPUTS`` the
+       stored code or attribute comes first.
     3. ``target.startswith("name:")`` returns the name that the grammar token
        selects.
-    4. ``target`` in ``entity.codes_dict`` returns that code value.
-    5. ``target`` in ``entity.attributes`` returns that attribute value.
+    4. Any other name returns what :func:`read_stored` finds.
 
     Raises:
         UnknownOutputError: When ``target`` is a malformed name-grammar token.
@@ -141,13 +145,23 @@ def read_output(
         return entity
     if not isinstance(target, str):
         raise _invalid_pivot_type(target)
+    if (
+        target in DERIVED_OUTPUTS
+        and (stored := read_stored(entity, target)) is not None
+    ):
+        return stored
     if target in KNOWN_PIVOTS:
         return getattr(entity, target)
     if target.startswith("name:"):
         return apply_name(entity, parse_name_grammar(target))
-    if (code := entity.codes_dict.get(target)) is not None:
+    return read_stored(entity, target)
+
+
+def read_stored(entity: EntityRecord, name: str) -> object | None:
+    """Return the code of this name, else the attribute, else ``None``."""
+    if (code := entity.codes_dict.get(name)) is not None:
         return code
-    return entity.attributes.get(target)
+    return entity.attributes.get(name)
 
 
 def is_fixed_output(target: str) -> bool:
@@ -161,17 +175,20 @@ def hidden_outputs(
     """Return the stored names that ``to=`` cannot read, in sorted order.
 
     :func:`read_output` reads a fixed output first, so a stored code or attribute
-    of the same name is hidden unless the output is read from it.
+    of the same name is hidden, unless the output is read from it or gives way to it.
+    ``numeric`` is refused as a code, because ``entity(numeric=...)`` and
+    ``context=`` read the ISO numeric code.
     """
     hidden = {
         name
         for name in codes
-        if is_fixed_output(name) and name not in _PIVOTS_FROM_CODES
+        if is_fixed_output(name) and name not in _PIVOTS_FROM_CODES | {"flag"}
     }
     hidden.update(
         name
         for name in attributes
-        if is_fixed_output(name) and name not in _PIVOTS_FROM_ATTRIBUTES
+        if is_fixed_output(name)
+        and name not in _PIVOTS_FROM_ATTRIBUTES | DERIVED_OUTPUTS
     )
     return sorted(hidden)
 

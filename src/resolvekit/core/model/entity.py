@@ -440,7 +440,10 @@ class EntityRecord(_Record):
             system: Target pivot, which is a known computed property (``"iso2"``,
                 ``"iso3"``, ``"name"``, ``"flag"``, ``"continent"``,
                 ``"numeric"``, ``"aliases"``), a loaded code-system name
-                (e.g. ``"wikidata"``), or an attribute key.
+                (e.g. ``"wikidata"``), or an attribute key. A stored code or
+                attribute called ``flag`` or ``numeric`` comes before the
+                computed one. Without one, the entity gives the computed value,
+                also when other loaded entities have their own.
 
         Raises:
             UnknownCodeSystemError: When *system* doesn't match any routing branch.

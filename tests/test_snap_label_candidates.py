@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
+from resolvekit.core.api.output_spec import OutputTarget
 from resolvekit.core.api.search.snap import _apply_to, _snap_dispatch
 from resolvekit.core.model.entity import CodeRecord, EntityRecord
 from resolvekit.core.model.result import (
@@ -185,7 +186,7 @@ def test_label_candidates_with_to_pivot():
         query="France",
         candidates=["France", "Spain"],
         max_distance=0.5,
-        to="iso3",
+        to=OutputTarget(raw="iso3", kind="computed"),
         domain=None,
         context=None,
     )
@@ -195,7 +196,9 @@ def test_label_candidates_with_to_pivot():
 def test_apply_to_returns_none_when_entity_missing():
     resolver = _make_resolver([], entity=None)
 
-    result = _apply_to(resolver, "country/FRA", "iso3")
+    result = _apply_to(
+        resolver, "country/FRA", OutputTarget(raw="iso3", kind="computed")
+    )
     assert result is None
 
 

@@ -9,7 +9,7 @@ UNSET               — sentinel distinguishing "omitted" from explicit None
 OutputTarget        — one link in an output chain (re-exported from name_grammar)
 OutputSpec          — compiled chain + on_no_value policy
 parse_name_grammar  — parse a ``name[:<lang|kind>][:<script>]`` token (re-exported)
-check_output_name   — reject a name that nothing loaded has
+compile_target      — decide what one output name reads, or reject it
 compile_output_spec — validate and compile a raw output spec
 read_chain          — walk a chain
 read_target         — read a single ``to=`` output
@@ -37,9 +37,9 @@ from resolvekit.core.errors import (
     _resolution_error,
 )
 from resolvekit.core.model.entity_attributes import (
+    DERIVED_OUTPUTS,
     KNOWN_PIVOTS,
-    is_fixed_output,
-    read_output,
+    read_stored,
 )
 from resolvekit.core.model.name_grammar import (
     KNOWN_KINDS,  # noqa: F401 — re-export; tests import KNOWN_KINDS from here
@@ -77,27 +77,37 @@ class OutputSpec:
 # ---------------------------------------------------------------------------
 
 
-def check_output_name(
+def compile_target(
     name: str,
     *,
     known_names: frozenset[str],
     known_attributes: Callable[[], frozenset[str]],
-) -> None:
-    """Raise if *name* is neither a fixed output nor a name in the loaded data.
+) -> OutputTarget:
+    """Decide what one output name reads, from the names in the loaded data.
+
+    A derived output, such as ``flag``, applies only where nothing loaded has a code
+    or attribute of that name. An entity without the user's value then gives nothing,
+    so one column never holds both.
 
     Args:
-        name: One output name. The grammar of a ``name:`` token is not checked.
+        name: One output name.
         known_names: Code systems and declared columns in the resolver scope.
         known_attributes: Returns the attribute names in the resolver scope.
             Called only for a name that is not in *known_names*.
 
     Raises:
-        UnknownOutputError: When nothing loaded has an output of this name.
+        UnknownOutputError: When nothing loaded has an output of this name, or a
+            ``name:`` token is malformed.
     """
-    if is_fixed_output(name) or name in known_names:
-        return
-    if name not in (attributes := known_attributes()):
-        raise UnknownOutputError(name, sorted(known_names | attributes | KNOWN_PIVOTS))
+    if name == "name" or name.startswith("name:"):
+        return parse_name_grammar(name)
+    if name in KNOWN_PIVOTS - DERIVED_OUTPUTS:
+        return OutputTarget(raw=name, kind="computed")
+    if name in known_names or name in (attributes := known_attributes()):
+        return OutputTarget(raw=name, kind="code")
+    if name in DERIVED_OUTPUTS:
+        return OutputTarget(raw=name, kind="computed")
+    raise UnknownOutputError(name, sorted(known_names | attributes | KNOWN_PIVOTS))
 
 
 def list_output_error(name: str) -> UnknownOutputError:
@@ -114,19 +124,14 @@ def compile_output_spec(
 ) -> OutputSpec:
     """Normalize, parse, classify, and validate a raw output spec.
 
-    ``output`` is normalised to a list (single string → one-element list).
-    Each token is classified as ``"computed"``, ``"code"``, or ``"name"``:
-
-    - ``"name"`` or ``"name:..."`` tokens → ``parse_name_grammar``.
-    - Token in ``KNOWN_PIVOTS`` → ``kind="computed"``.
-    - Otherwise → ``kind="code"``, a code system or an attribute. A name in
-      neither raises ``UnknownOutputError`` with did-you-mean.
+    ``output`` is normalised to a list (single string → one-element list), and
+    :func:`compile_target` classifies each token.
 
     Args:
         output: One token or a list of tokens.
         on_no_value: ``"raise"``, ``"null"`` or ``"auto"``.
-        known_names: See :func:`check_output_name`.
-        known_attributes: See :func:`check_output_name`.
+        known_names: See :func:`compile_target`.
+        known_attributes: See :func:`compile_target`.
 
     Returns:
         A frozen ``OutputSpec``.
@@ -152,15 +157,11 @@ def compile_output_spec(
     for raw in tokens:
         if not isinstance(raw, str):
             raise TypeError(f"output names must be strings; got {type(raw).__name__!r}")
-        if raw == "name" or raw.startswith("name:"):
-            targets.append(parse_name_grammar(raw))
-        elif raw in KNOWN_PIVOTS:
-            targets.append(OutputTarget(raw=raw, kind="computed"))
-        else:
-            check_output_name(
+        targets.append(
+            compile_target(
                 raw, known_names=known_names, known_attributes=known_attributes
             )
-            targets.append(OutputTarget(raw=raw, kind="code"))
+        )
 
     return OutputSpec(
         chain=tuple(targets), on_no_value=cast(ViewOnNoValue, on_no_value)
@@ -173,12 +174,12 @@ def compile_output_spec(
 
 
 def missing_output(
-    entity: EntityRecord, target: OutputSpec | str
+    entity: EntityRecord, target: OutputSpec | OutputTarget
 ) -> OutputMissingError:
     """Build the error for an entity that lacks an output."""
     return OutputMissingError(
         entity_id=entity.entity_id,
-        requested=target if isinstance(target, str) else target.chain[-1].raw,
+        requested=(target.chain[-1] if isinstance(target, OutputSpec) else target).raw,
         available_codes=sorted(entity.codes_dict),
     )
 
@@ -189,27 +190,31 @@ def read_chain(entity: EntityRecord, spec: OutputSpec) -> str | None:
     An empty string counts as no value.
     """
     for target in spec.chain:
-        value = (
-            apply_name(entity, target)
-            if target.kind == "name"
-            else read_output(entity, target.raw)
-        )
-        if value is not None and value != "":
+        value = read_target(entity, target)
+        if value is not None:
             return str(value)
     return None
 
 
-def read_target(entity: EntityRecord, to: str | type[EntityRecord]) -> object:
+def read_target(
+    entity: EntityRecord, target: OutputTarget | type[EntityRecord]
+) -> object:
     """Return the value of a single ``to=`` output, in its stored type, or ``None``.
 
     An empty string counts as no value.
 
     Args:
         entity: The entity to read.
-        to: One output name that was checked before the lookup, or ``EntityRecord``
-            for the entity itself.
+        target: A compiled output, or ``EntityRecord`` for the entity itself.
     """
-    value = read_output(entity, to)
+    if isinstance(target, type):
+        return entity
+    if target.kind == "name":
+        value = apply_name(entity, target)
+    elif target.kind == "code":
+        value = read_stored(entity, target.raw)
+    else:
+        value = getattr(entity, target.raw)
     return None if value == "" else value
 
 
@@ -226,15 +231,17 @@ def apply_output(entity: EntityRecord, spec: OutputSpec) -> str | None:
     return value
 
 
-def apply_target(entity: EntityRecord, to: str | type[EntityRecord]) -> object:
+def apply_target(
+    entity: EntityRecord, target: OutputTarget | type[EntityRecord]
+) -> object:
     """Return a single ``to=`` output of one entity. See :func:`read_target`.
 
     Raises:
         OutputMissingError: When the entity lacks the output.
     """
-    value = read_target(entity, to)
-    if value is None and isinstance(to, str):
-        raise missing_output(entity, to)
+    value = read_target(entity, target)
+    if value is None and isinstance(target, OutputTarget):
+        raise missing_output(entity, target)
     return value
 
 

@@ -14,12 +14,12 @@ from itertools import batched
 from typing import TYPE_CHECKING, NamedTuple, cast
 
 from resolvekit.core.api.entities.ownership import OwnedEntity, incoming_by_target
+from resolvekit.core.api.output_spec import OutputTarget, read_target
 from resolvekit.core.linking.containment import (
     COUNTRY_TYPE,
     counts_country_links,
 )
 from resolvekit.core.linking.retired import retired_records
-from resolvekit.core.model.entity_attributes import KNOWN_PIVOTS, read_output
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -235,41 +235,43 @@ class ContainmentAPI:
 
 
 def output_values(
-    entity_ids: list[str], to: str, *, runner: ResolverBackend
+    entity_ids: list[str], target: OutputTarget, *, runner: ResolverBackend
 ) -> list[str | int | float | bool | None]:
-    """Return the output *to* for each ID that a store holds, or ``None``.
+    """Return the output for each ID that a store holds, or ``None``.
 
     Records are loaded only where the names and codes tables do not hold the value.
 
     Args:
         entity_ids: IDs to read.
-        to: Scalar pivot, already validated.
+        target: Compiled output that is one value.
         runner: Backend to read from.
     """
     output: list[str | int | float | bool | None] = []
     for i in range(0, len(entity_ids), _VALUE_BATCH_SIZE):
         batch = entity_ids[i : i + _VALUE_BATCH_SIZE]
-        values = _read_values(set(batch), to, runner=runner)
+        values = _read_values(set(batch), target, runner=runner)
         output += [values[eid] for eid in batch if eid in values]
     return output
 
 
 def _read_values(
-    entity_ids: set[str], to: str, *, runner: ResolverBackend
+    entity_ids: set[str], target: OutputTarget, *, runner: ResolverBackend
 ) -> dict[str, str | int | float | bool | None]:
-    if to == "name":
+    if target.raw == "name":
         return {**runner.canonical_names_by_id(entity_ids)}
 
-    if system := _CODE_PIVOTS.get(to):
+    if target.kind == "computed" and (system := _CODE_PIVOTS.get(target.raw)):
         codes = runner.codes_by_id(entity_ids, system)
         holes = runner.entity_types_by_id(entity_ids - codes.keys())
         return {**codes, **dict.fromkeys(holes)}
 
     values: dict[str, object] = {}
-    if to not in KNOWN_PIVOTS and not to.startswith("name:"):
+    if target.kind == "code":
         # An entity without the code can have an attribute of the same name.
-        values.update(runner.codes_by_id(entity_ids, to))
+        values.update(runner.codes_by_id(entity_ids, target.raw))
     for batch in batched(sorted(entity_ids - values.keys()), _HOLE_BATCH_SIZE):
         records = runner.bulk_get_entities(list(batch))
-        values.update((eid, read_output(record, to)) for eid, record in records.items())
+        values.update(
+            (eid, read_target(record, target)) for eid, record in records.items()
+        )
     return cast("dict[str, str | int | float | bool | None]", values)
