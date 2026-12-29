@@ -128,6 +128,7 @@ from resolvekit.core.engine import (
     PipelineRunner,
 )
 from resolvekit.core.engine.interfaces import _TIMEOUT_RESULT, ResolverBackend
+from resolvekit.core.entity_types import check_entity_types
 from resolvekit.core.errors import (
     UnknownDomainError,
     _ambiguous_error,
@@ -159,7 +160,6 @@ from resolvekit.core.model.entity_attributes import (
     _BundledCodeSystem,
     validate_pivot_target,
 )
-from resolvekit.core.renamed import reject_renamed_types
 from resolvekit.core.store.sqlite import SQLiteTuning
 from resolvekit.core.util.lookup_input import _LookupText
 from resolvekit.core.util.normalization import (
@@ -1935,7 +1935,9 @@ class Resolver:
                 does not inherit that country's regions, unions or statistical
                 groups. ``within("EU", entity_type="geo.country")`` returns the
                 27 member states.
-                Accepts a single string or a list of strings.
+                Accepts a single string or a list of strings, each a full type. A
+                type that no loaded module has matches nothing, with a
+                ``ResolvekitWarning``.
             recursive: Walk transitively (default). False ⇒ direct children only.
             max_depth: Bound the descent in hops (1 = direct children). None =
                 unbounded.
@@ -1959,6 +1961,8 @@ class Resolver:
             GroupCoverageError: *container* is a group whose list does not go
                 back to *as_of*.
             UnknownOutputError: *to* is unknown or a list.
+            ValueError: *entity_type* is empty, blank or a name that has changed.
+            TypeError: *entity_type* is not a string or a collection of strings.
             ResolverClosedError: Resolver is closed.
 
         Examples:
@@ -1970,25 +1974,22 @@ class Resolver:
 
         with Operation(self):
             target = None if to is None else self._scalar_target(to)
+            kinds = None
+            if entity_type is not None:
+                kinds = check_entity_types(entity_type, argument="entity_type")
+                self._context_checks.warn_unknown(
+                    kinds, "entity_type", allow_prefix=False
+                )
 
             as_of = coerce_as_of(as_of)
             start = self._group_finder.containment_start(container, as_of)
-
-            # Normalize entity_type to frozenset for the collaborator.
-            entity_type_set: frozenset[str] | None = None
-            if entity_type is not None:
-                if isinstance(entity_type, str):
-                    entity_type_set = frozenset({entity_type})
-                else:
-                    entity_type_set = frozenset(entity_type)
-                reject_renamed_types(entity_type_set, argument="entity_type")
 
             if not recursive:
                 max_depth = 1 if max_depth is None else min(max_depth, 1)
             entity_ids = self._containment_api.contained_ids(
                 start.nodes,
                 members=start.members,
-                entity_type=entity_type_set,
+                entity_type=kinds,
                 max_depth=max_depth,
                 as_of=start.as_of,
                 exclude_nested_countries=not any(
@@ -2400,8 +2401,9 @@ class Resolver:
                 Default 10.
             domain: Domain pack filter (e.g. ``"geo"``).  Same validation as
                 :meth:`resolve`.
-            entity_type: Sub-type filter within a domain (e.g.
-                ``"geo.country"``).  Accepts a single string or list.
+            entity_type: Entity types to return (e.g. ``"geo.country"``), with
+                their subtypes.  Accepts a single string or list.  A type that no
+                loaded module has matches nothing, with a ``ResolvekitWarning``.
             to: Output code system, attribute or name variant for ``display``
                 (e.g. ``"iso3"``, ``"name"``), or a fallback list.  ``None`` (default) gives
                 ``canonical_name``.
@@ -2424,8 +2426,10 @@ class Resolver:
         Raises:
             ResolverClosedError: If the resolver has been closed.
             ValueError: If *domain* contains dotted names (use *entity_type*
-                instead) or nothing loaded has an output named in *to*.
-            TypeError: If *context* holds a filter.
+                instead), nothing loaded has an output named in *to*, or
+                *entity_type* is empty, blank or a name that has changed.
+            TypeError: If *context* holds a filter, or *entity_type* is not a string
+                or a collection of strings.
             UnknownContextKeyError: If no capability reads one of the hints.
         """
         hits, _ = self._suggest_with_evidence(
@@ -2454,6 +2458,9 @@ class Resolver:
     ) -> tuple[list["SuggestionResult"], tuple[ReasonCode, ...]]:
         """Keep validation and retrieval inside one admitted suggestion call."""
         with Operation(self):
+            kinds = None
+            if entity_type is not None:
+                kinds = check_entity_types(entity_type, argument="entity_type")
             hints = hints_only(
                 context, resolver=self, domains=_normalize_domain(domain)
             )
@@ -2466,11 +2473,14 @@ class Resolver:
                 deadline = (
                     time.monotonic() if spent else self._resolve_flow.deadline(timeout)
                 )
+                # The check can read the store, and these calls find nothing.
+                if kinds and not spent and isinstance(prefix, str) and prefix.strip():
+                    self._context_checks.warn_unknown(kinds, "entity_type")
                 hits = self._suggest_flow.suggest(
                     prefix,
                     top_k=top_k,
                     domain=domain,
-                    entity_type=entity_type,
+                    entity_types=kinds,
                     spec=None if to is None else self._compile_output(to, "null"),
                     fuzzy=fuzzy,
                     deadline=deadline,

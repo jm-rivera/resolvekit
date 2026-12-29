@@ -93,12 +93,10 @@ class ContextChecks:
             if ("entity_types", kind) not in checked
         }
         if kinds and (known := self.known_types()) is not None:
-            warn_unknown_types(
+            self.warn_unknown(
                 self._unmatchable_types(frozenset(kinds), known),
-                available=known,
-                argument="entity_types",
+                "entity_types",
                 allow_prefix=False,
-                catalogue=lambda: self._catalogue_modules_by_type,
             )
             checked.update(("entity_types", kind) for kind in kinds)
         names = {
@@ -262,10 +260,21 @@ class ContextChecks:
             )
         )
 
-    def warn_unknown(self, kinds: Collection[str], name: str) -> None:
-        """Warn about the types in the argument *name* that no loaded module has."""
+    def warn_unknown(
+        self, kinds: Collection[str], argument: str, *, allow_prefix: bool = True
+    ) -> None:
+        """Warn about the types in *argument* that no loaded module has.
+
+        A prefix such as ``"org"`` stands for its subtypes if *allow_prefix* is true.
+        """
         if kinds and (known := self.known_types()) is not None:
-            warn_unknown_types(kinds, available=known, argument=name)
+            warn_unknown_types(
+                kinds,
+                available=known,
+                argument=argument,
+                allow_prefix=allow_prefix,
+                catalogue=lambda: self._catalogue_modules_by_type,
+            )
 
     def known_types(self) -> frozenset[str] | None:
         """The entity types to check a call against, or None if they are unknown."""
