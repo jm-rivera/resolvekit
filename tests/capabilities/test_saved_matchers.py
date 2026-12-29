@@ -204,7 +204,7 @@ def test_selections_without_matchers_are_saved_as_before(tmp_path):
     ]
     assert ResolverSpec(source="auto", capabilities=selection).model_dump_json() == (
         '{"version":1,"source":"auto","module_ids":null,"datapack_paths":null,'
-        '"domains":null,"routing_mode":"auto","trace":false,"max_query_length":1000,'
+        '"domains":null,"trace":false,"max_query_length":1000,'
         '"cache_size":1024,"default_timeout":null,"capabilities":['
         '{"type":"default_matching"},{"type":"confidence_threshold","value":0.6},'
         '{"type":"for_domain","domain":"custom","capabilities":['
@@ -225,5 +225,5 @@ def test_selections_without_matchers_are_saved_as_before(tmp_path):
         manifest = snapshot.export(tmp_path / "bundle") / "manifest.json"
     # The digest covers every byte of the saved options.
     assert json.loads(manifest.read_bytes())["options_digest"] == (
-        "806f92237312080c3becb4a7f612f77a387018e10c2192e4cea7a16be994132a"
+        "791299e20774fbd7fe2d8704f2fa6bda21915c0b19dbd34bf1eedf211408794a"
     )

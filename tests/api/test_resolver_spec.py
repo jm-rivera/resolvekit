@@ -11,7 +11,6 @@ from pydantic import ValidationError
 
 from resolvekit import Resolver, ResolverSpec, SentinelBlocklist
 from resolvekit.capabilities import ConfidenceThreshold, DefaultMatching
-from resolvekit.core.engine import RoutingMode
 from resolvekit.core.explain import MemoryTraceSink
 from resolvekit.core.model import ReasonCode
 from resolvekit.core.store.sqlite import SQLiteTuning
@@ -28,14 +27,12 @@ def test_json_round_trip_preserves_order_and_values() -> None:
         "source": "datapacks",
         "datapack_paths": [Path("./base pack"), "overlay"],
         "domains": domains,
-        "routing_mode": "explicit",
         "cache_size": 0,
         "warm": False,
     }
     spec = ResolverSpec.model_validate(source)
     domains.reverse()
 
-    assert spec.routing_mode is RoutingMode.EXPLICIT
     assert spec.domains == ("geo", "org")
     assert spec.datapack_paths == (Path("base pack"), Path("overlay"))
     assert ResolverSpec.model_validate_json(spec.model_dump_json()) == spec
@@ -62,7 +59,7 @@ def test_json_round_trip_preserves_order_and_values() -> None:
         ({"source": "datapacks", "datapack_paths": [""]}, "datapack path"),
         ({"source": "auto", "datapack_paths": ["pack"]}, "datapack_paths"),
         ({"source": "auto", "module_ids": ["geo.countries"]}, "module_ids"),
-        ({"source": "auto", "routing_mode": "invalid"}, "routing_mode"),
+        ({"source": "auto", "routing_mode": "auto"}, "domain="),
         ({"source": "auto", "on_missing": "auto"}, r"Resolver\.to\("),
         ({"source": "auto", "default_to": None}, r"Resolver\.to\("),
         ({"source": "auto", "default_timeout": float("inf")}, "default_timeout"),
@@ -186,7 +183,6 @@ def test_opens_datapack_with_runtime_dependencies(
         {
             "source": "datapacks",
             "datapack_paths": [geo_test_datapack.name],
-            "routing_mode": "explicit",
             "cache_size": 0,
             "max_query_length": 80,
             "default_timeout": 10,

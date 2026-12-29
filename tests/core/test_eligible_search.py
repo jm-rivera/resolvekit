@@ -233,7 +233,6 @@ def test_leading_name_prefix_enters_pool_before_better_bm25_token_hits():
 
 def test_snap_keeps_pack_qualification_from_resolved_labels():
     from resolvekit.core.engine.multi_runner import MultiPackRunner
-    from resolvekit.core.engine.router import HybridRouter
     from resolvekit.core.model import EntityRecord, NameRecord
     from resolvekit.core.store import EntityStore
     from resolvekit.packs.geo.pack import GeoPack
@@ -275,7 +274,6 @@ def test_snap_keeps_pack_qualification_from_resolved_labels():
             return []
 
     runner = MultiPackRunner(
-        HybridRouter(["geo", "org"]),
         {"geo": GeoPack(), "org": OrgPack()},
         {
             "geo": SingleRecordStore("Canada", "geo.country"),

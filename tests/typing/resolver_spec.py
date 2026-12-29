@@ -4,14 +4,12 @@ from pathlib import Path
 from typing import assert_type
 
 from resolvekit import Resolver, ResolverSpec
-from resolvekit.core.engine import RoutingMode
 
 
 def check_resolver_spec(path: Path, payload: str) -> None:
     spec = ResolverSpec(
         source="datapacks",
         datapack_paths=(path,),
-        routing_mode=RoutingMode.EXPLICIT,
     )
     assert_type(spec.datapack_paths, tuple[Path, ...] | None)
     assert_type(ResolverSpec.model_validate_json(payload), ResolverSpec)

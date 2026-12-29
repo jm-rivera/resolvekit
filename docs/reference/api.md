@@ -1472,7 +1472,6 @@ The options a resolver was opened with that apply to all its domains. `resolver.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `routing_mode` | `RoutingMode` | How queries are dispatched across domains. |
 | `max_query_length` | `int` | Length at which a query is truncated. |
 | `default_timeout` | `float \| None` | Time budget of a call without `timeout=`, in seconds. |
 | `normalizer` | `NormalizationProfile \| str` | Normalization profile of a `TextNormalizer`, or the class name of a custom normalizer. Each domain also applies its own normalization. |

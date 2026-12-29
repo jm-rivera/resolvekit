@@ -74,7 +74,6 @@ class InjectedOpenError(Exception):
         ("second store", InjectedOpenError, 1),
         ("overlay policy", InjectedOpenError, 3),
         ("merge", InjectedOpenError, 3),
-        ("router", InjectedOpenError, 3),
         ("runner", InjectedOpenError, 3),
         ("resolver", InjectedOpenError, 3),
     ],
@@ -111,8 +110,6 @@ def test_failed_open_closes_each_store_once(
 
         init_merge = store_builder.MergingCompositeStore.__init__
         monkeypatch.setattr(store_builder.MergingCompositeStore, "__init__", fail_merge)
-    elif stage == "router":
-        monkeypatch.setattr(paths, "_build_router", fail)
     elif stage == "runner":
         monkeypatch.setattr(paths, "MultiPackRunner", fail)
 
@@ -254,12 +251,12 @@ def test_failed_augmentation_preserves_parent_and_cache_ownership(
         published = set((cache_dir / "byod").iterdir())
         rows = [{"sku": "CF17", "alias": "Sunbird"}]
 
-        def fail_router(*args, **kwargs):
-            raise InjectedOpenError("child router")
+        def fail_runner(*args, **kwargs):
+            raise InjectedOpenError("child runner")
 
         with monkeypatch.context() as patch:
-            patch.setattr(paths, "_build_router", fail_router)
-            with pytest.raises(InjectedOpenError, match="child router") as caught:
+            patch.setattr(paths, "MultiPackRunner", fail_runner)
+            with pytest.raises(InjectedOpenError, match="child runner") as caught:
                 parent.augment(rows, link_on=["sku"], add_aliases="alias", cache=cache)
 
         assert parent.resolve_id("CF17", from_system="sku") == "custom/0"

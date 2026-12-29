@@ -182,7 +182,6 @@ class TestMultiPackIntegration:
             assert len(result.candidates) > 0
             assert result.candidates[0].entity_id == "city/Paris"
 
-    @pytest.mark.parametrize("routing_mode", ["auto", "explicit", "hybrid"])
     @pytest.mark.parametrize(
         ("text", "domain", "entity_type", "expected"),
         [
@@ -198,7 +197,7 @@ class TestMultiPackIntegration:
         ],
     )
     def test_domain_searches_only_the_named_packs(
-        self, multi_test_datapacks, routing_mode, text, domain, entity_type, expected
+        self, multi_test_datapacks, text, domain, entity_type, expected
     ):
         from resolvekit.core.api import Resolver
         from resolvekit.core.model import ResolutionContext
@@ -209,9 +208,7 @@ class TestMultiPackIntegration:
             "context": ResolutionContext(entity_types=types),
         }
 
-        with Resolver.from_datapacks(
-            datapack_paths=multi_test_datapacks, routing_mode=routing_mode
-        ) as resolver:
+        with Resolver.from_datapacks(datapack_paths=multi_test_datapacks) as resolver:
             view = resolver.to("name")
             name = text if expected else None
 
@@ -244,19 +241,6 @@ class TestMultiPackIntegration:
         result = resolver.resolve("EU")
         assert (
             result.status != ResolutionStatus.RESOLVED or result.entity_id != "org/EU"
-        )
-
-        result = resolver.resolve("US")
-        assert result.status == ResolutionStatus.RESOLVED
-        assert result.entity_id == "country/USA"
-
-    def test_hybrid_routing_mode(self, multi_test_datapacks):
-        from resolvekit.core.api import Resolver, RoutingMode
-        from resolvekit.core.model import ResolutionStatus
-
-        resolver = Resolver.from_datapacks(
-            datapack_paths=multi_test_datapacks,
-            routing_mode=RoutingMode.HYBRID,
         )
 
         result = resolver.resolve("US")

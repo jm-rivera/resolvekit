@@ -12,7 +12,6 @@ from resolvekit.core.util.normalization import TextNormalizer
 
 if TYPE_CHECKING:
     from resolvekit.capabilities import Capability
-    from resolvekit.core.engine.router import RoutingMode
     from resolvekit.core.explain.sink import TraceSink
     from resolvekit.core.store.sqlite import SQLiteTuning
     from resolvekit.core.util.sentinel import SentinelBlocklist
@@ -25,6 +24,7 @@ REMOVED_OPTIONS = {
     ),
     "default_to": 'use Resolver.to("iso3"), which returns a view with that output',
     "on_missing": "pass it to Resolver.to()",
+    "routing_mode": "every loaded domain is searched, and domain= limits a call",
 }
 
 
@@ -50,7 +50,6 @@ class MatchingOptions(TypedDict, total=False):
 class ResolverLoadOptions(MatchingOptions):
     """Keyword arguments at the public factory dispatch boundary."""
 
-    routing_mode: RoutingMode
     trace: bool | TraceSink
     normalizer: TextNormalizer | None
     max_query_length: int
@@ -65,7 +64,6 @@ class ResolverLoadOptions(MatchingOptions):
 class OpenOptions:
     """Own values across opens while preserving explicitly supplied collaborators."""
 
-    routing_mode: RoutingMode
     trace: bool | TraceSink
     normalizer: TextNormalizer | None
     max_query_length: int
@@ -88,7 +86,6 @@ class OpenOptions:
         if reopening and type(normalizer) is TextNormalizer:
             normalizer = TextNormalizer(normalizer._profile)
         options = ResolverLoadOptions(
-            routing_mode=self.routing_mode,
             trace=self.trace,
             normalizer=normalizer,
             max_query_length=self.max_query_length,

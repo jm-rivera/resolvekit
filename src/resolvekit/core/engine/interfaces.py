@@ -190,7 +190,7 @@ class ResolverBackend(Protocol):
 
     @property
     def available_packs(self) -> frozenset[str]:
-        """Return the set of valid pack identifiers for explicit routing."""
+        """Return the set of valid pack identifiers for ``domain=``."""
         ...
 
     @property

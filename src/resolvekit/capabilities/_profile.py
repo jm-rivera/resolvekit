@@ -8,7 +8,6 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
-    from resolvekit.core.engine.router import RoutingMode
     from resolvekit.core.util.normalization import NormalizationProfile
 
 type Availability = Literal[
@@ -67,7 +66,6 @@ class ResolverSettings:
     """The options a resolver was opened with that apply to all its domains.
 
     Attributes:
-        routing_mode: How queries are dispatched across domains.
         max_query_length: Length at which a query is truncated.
         default_timeout: Time budget of a call without ``timeout=``, in seconds.
         normalizer: Normalization profile of a ``TextNormalizer``, or the class
@@ -79,7 +77,6 @@ class ResolverSettings:
         default_blocklist: Whether the blocked forms are the default ones.
     """
 
-    routing_mode: RoutingMode
     max_query_length: int
     default_timeout: float | None
     normalizer: NormalizationProfile | str

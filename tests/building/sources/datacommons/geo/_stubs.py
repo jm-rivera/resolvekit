@@ -47,13 +47,10 @@ class EventCapture:
         ]
 
 
-# _supports_on_chunk_complete is @lru_cache'd on the class type, so two distinct
-# classes are required to exercise both the parallel-callback path and the
-# sync-fallback path in the same test process.
+class StubGeoDcApi:
+    """Deterministic in-memory GeoDcApi fake."""
 
-
-class _StubGeoDcApiBase:
-    """Shared state and simple query methods for both stub variants."""
+    supports_typed_descendants = False
 
     def __init__(
         self,
@@ -87,10 +84,6 @@ class _StubGeoDcApiBase:
     def _children_for(self, *, place_type: str, parent_id: str) -> list[str]:
         return list(self._children_by_parent.get((place_type, parent_id), []))
 
-
-class StubGeoDcApiWithCallback(_StubGeoDcApiBase):
-    """Deterministic in-memory GeoDcApi fake with on_chunk_complete support."""
-
     def get_places_by_parents(
         self,
         *,
@@ -118,32 +111,6 @@ class StubGeoDcApiWithCallback(_StubGeoDcApiBase):
             if on_chunk_complete is not None:
                 on_chunk_complete(batch_index, list(parent_chunk), batch_result)
         return result
-
-
-class StubGeoDcApiNoCallback(_StubGeoDcApiBase):
-    """Deterministic in-memory GeoDcApi fake WITHOUT on_chunk_complete.
-
-    Drives the sync-fallback path in _call_get_places_by_parents_with_progress
-    because _supports_on_chunk_complete returns False for this class.
-    """
-
-    def get_places_by_parents(
-        self,
-        *,
-        place_type: str,
-        parent_places: list[str],
-        chunk_size: int = 500,
-        max_workers: int = 1,
-    ) -> dict[str, list[str]]:
-        return {
-            parent_id: children
-            for parent_id in parent_places
-            if (
-                children := self._children_for(
-                    place_type=place_type, parent_id=parent_id
-                )
-            )
-        }
 
 
 # Fixture topology:
@@ -200,22 +167,9 @@ _CHILDREN_BY_PARENT: dict[tuple[str, str], list[str]] = {
 def make_geo_fixture(
     *,
     use_generic_types: bool = False,
-) -> StubGeoDcApiWithCallback:
+) -> StubGeoDcApi:
     place_types = PLACE_TYPES_GENERIC if use_generic_types else PLACE_TYPES_SPECIFIC
-    return StubGeoDcApiWithCallback(
-        place_types=place_types,
-        geo_region_types=_GEO_REGION_TYPES,
-        root_children=_ROOT_CHILDREN,
-        children_by_parent=_CHILDREN_BY_PARENT,
-    )
-
-
-def make_geo_fixture_no_callback(
-    *,
-    use_generic_types: bool = False,
-) -> StubGeoDcApiNoCallback:
-    place_types = PLACE_TYPES_GENERIC if use_generic_types else PLACE_TYPES_SPECIFIC
-    return StubGeoDcApiNoCallback(
+    return StubGeoDcApi(
         place_types=place_types,
         geo_region_types=_GEO_REGION_TYPES,
         root_children=_ROOT_CHILDREN,

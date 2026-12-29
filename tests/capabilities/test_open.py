@@ -20,7 +20,6 @@ from resolvekit.capabilities import (
     PreferTypes,
     ResolverSettings,
 )
-from resolvekit.core.engine.router import RoutingMode
 from resolvekit.core.model import ReasonCode
 from resolvekit.core.util.normalization import NormalizationProfile, TextNormalizer
 from resolvekit.packs.custom.sources import CustomExactCodeSource
@@ -79,7 +78,6 @@ def test_direct_construction_and_independent_variant():
 def test_profile_shows_open_settings():
     with catalogue() as resolver:
         settings = resolver.profile.settings
-        assert settings.routing_mode == "auto"
         assert settings.default_timeout is None
         assert settings.normalizer == NormalizationProfile()
         assert settings.default_blocklist
@@ -87,7 +85,6 @@ def test_profile_shows_open_settings():
         size = settings.blocklist_size
     with (
         catalogue(
-            routing_mode=RoutingMode.HYBRID,
             max_query_length=50,
             default_timeout=5,
             normalizer=ShoutNormalizer(),
@@ -97,7 +94,6 @@ def test_profile_shows_open_settings():
     ):
         for opened in (resolver, peer):
             assert opened.profile.settings == ResolverSettings(
-                routing_mode=RoutingMode.HYBRID,
                 max_query_length=50,
                 default_timeout=5.0,
                 normalizer="ShoutNormalizer",
@@ -178,12 +174,15 @@ def test_bad_plan_fails_without_losing_baseline(selection):
         Resolver.from_records,
     ],
 )
-def test_threshold_argument_names_its_replacement(constructor):
+def test_removed_argument_names_its_replacement(constructor):
     with pytest.raises(TypeError, match=r"ConfidenceThreshold\(\.\.\.\)"):
         constructor(confidence_threshold=None)
     # Resolver() takes a runner and no capabilities.
     with pytest.raises(TypeError, match="decision policy of the runner"):
         Resolver(confidence_threshold=None)
+    for opened in (constructor, Resolver):
+        with pytest.raises(TypeError, match="domain="):
+            opened(routing_mode="auto")
 
 
 def test_capabilities_cannot_be_none():
