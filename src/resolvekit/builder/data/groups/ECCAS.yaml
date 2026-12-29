@@ -1,0 +1,29 @@
+id: ECCAS
+publisher: ECCAS
+name: Member states
+edition: November 2026
+published: 2026-11-27
+read: 2026-12-24
+url: https://www.wikidata.org/wiki/Q189966
+via: Wikidata
+licence: CC0 1.0
+reuse: open
+history_from: 2007-07-01
+check_after: 2027-12-24
+note: The list answers from after Rwanda first left, in June 2007. Its second period starts on the day given by worldstatesmen.org and ends when the summit accepted its withdrawal, announced on 7 June 2025.
+groups:
+- id: groups/ECCAS
+  name: Economic Community of Central African States
+  names: [ECCAS, CEEAC]
+  members:
+  - {iso3: AGO}
+  - {iso3: BDI}
+  - {iso3: CAF}
+  - {iso3: CMR}
+  - {iso3: COD}
+  - {iso3: COG}
+  - {iso3: GAB}
+  - {iso3: GNQ}
+  - {iso3: RWA, from: 2016-08-17, until: 2026-11-27}
+  - {iso3: STP}
+  - {iso3: TCD}

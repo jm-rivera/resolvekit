@@ -1,0 +1,260 @@
+# Reads the official sources of the country group lists once a month. Changes go to
+# a pull request. While that pull request is open, later runs add commits to its
+# branch and rewrite its description, which gives the whole difference from main.
+# Losses are counted from main too. A failed source, a differing or due list, a
+# failed check or a merge conflict opens the issue "Country groups need attention",
+# which the next clean run closes. Needs the repository setting "Allow GitHub Actions
+# to create and approve pull requests".
+name: Refresh country groups
+
+on:
+  schedule:
+    - cron: "17 6 3 * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: refresh-groups
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PREFIX: automation/refresh-groups-
+  ISSUE_TITLE: Country groups need attention
+  # The files that the compiler writes from the list files.
+  CATALOGUE: src/resolvekit/_data/groups/groups.json
+  PAGE: docs/reference/country-groups.md
+  LIST_FILES: src/resolvekit/builder/data/groups
+
+jobs:
+  refresh:
+    name: Refresh the country group lists
+    runs-on: ubuntu-latest
+    permissions:
+      # To start test.yml.
+      actions: write
+      contents: write
+      issues: write
+      pull-requests: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 0
+          # The token is given only to the steps that call GitHub.
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v8.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Start from the open pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # A fork can use any branch name, so only branches of this repository count.
+          found=$(gh pr list --base main --state open --limit 500 \
+            --json number,headRefName,isCrossRepository \
+            --jq 'map(select((.isCrossRepository | not) and (.headRefName | startswith(env.PREFIX))))[:1][] | "\(.number) \(.headRefName)"')
+          read -r number branch <<< "$found"
+          if [ -z "$number" ]; then
+            branch="$PREFIX$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            git switch --create "$branch"
+            start=$(git rev-parse HEAD)
+          else
+            git switch --create "$branch" "origin/$branch"
+            start=$(git rev-parse HEAD)
+            if ! git merge --no-edit origin/main; then
+              # The generated files are compiled again below. Other conflicts need a person.
+              conflicts=$(git diff --name-only --diff-filter=U -- . ":(exclude)$CATALOGUE" ":(exclude)$PAGE")
+              if [ -n "$conflicts" ]; then
+                {
+                  echo "Pull request #$number and \`main\` changed the same lines of:"
+                  echo
+                  while read -r file; do echo "- \`$file\`"; done <<< "$conflicts"
+                  echo
+                  echo "Nothing was refreshed. On \`$branch\`, merge \`main\`, resolve these files, run \`uv run python -m scripts.build.compile_groups\`, commit and push. Or close the pull request, which drops its changes."
+                } >> "$RUNNER_TEMP/reasons.md"
+                exit 1
+              fi
+              # Fails if the merge stopped for a reason other than a conflict.
+              git rev-parse --verify --quiet MERGE_HEAD
+            fi
+          fi
+          {
+            echo "PR=$number"
+            echo "BRANCH=$branch"
+            echo "START=$start"
+          } >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: uv sync --group data --group test
+
+      - name: Compile the merged lists
+        if: env.PR != ''
+        run: |
+          if ! uv run python -m scripts.build.compile_groups 2> "$RUNNER_TEMP/compile.txt"; then
+            cat "$RUNNER_TEMP/compile.txt" >&2
+            {
+              echo "Pull request #$PR does not compile with \`main\`, and nothing was refreshed. Correct the list on \`$BRANCH\`:"
+              echo
+              tail -n 20 "$RUNNER_TEMP/compile.txt" | sed 's/^/    /'
+            } >> "$RUNNER_TEMP/reasons.md"
+            exit 1
+          fi
+          git add -- "$LIST_FILES" "$CATALOGUE" "$PAGE"
+          if git rev-parse --verify --quiet MERGE_HEAD || ! git diff --cached --quiet; then
+            git commit -m "chore(data): merge main and compile the country groups"
+          fi
+
+      - name: Refresh the lists
+        id: refresh
+        run: |
+          # The branch can hold changes that nobody has reviewed yet, so losses and the
+          # summary are measured from the lists on main.
+          mkdir "$RUNNER_TEMP/main"
+          git archive origin/main -- "$LIST_FILES" | tar -x -C "$RUNNER_TEMP/main"
+          status=0
+          uv run python -m scripts.data_maintenance.refresh_groups \
+            --baseline "$RUNNER_TEMP/main/$LIST_FILES" \
+            > "$RUNNER_TEMP/summary.md" || status=$?
+          # The summary is printed last, so an empty one means the command crashed.
+          if [ ! -s "$RUNNER_TEMP/summary.md" ]; then
+            echo "The refresh stopped before it wrote a summary (exit $status)." >> "$RUNNER_TEMP/reasons.md"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          # GitHub refuses a body over 65,536 characters.
+          if [ "$(wc -c < "$RUNNER_TEMP/summary.md")" -gt 60000 ]; then
+            {
+              # Whole lines only, so that no code span is left open.
+              head -c 60000 "$RUNNER_TEMP/summary.md" | sed '$d'
+              echo
+              echo "The summary is cut here. [This run]($RUN_URL) has all of it."
+            } > "$RUNNER_TEMP/short.md"
+          else
+            cp "$RUNNER_TEMP/summary.md" "$RUNNER_TEMP/short.md"
+          fi
+          if [ "$status" != 0 ]; then
+            echo "A source failed, a list kept by hand differs, or a list is due. See the summary below." >> "$RUNNER_TEMP/reasons.md"
+          fi
+
+          # Committed before the checks, so that nothing they write is included.
+          git add -- "$LIST_FILES" "$CATALOGUE" "$PAGE"
+          if ! git diff --cached --quiet; then
+            git commit -m "feat(data): refresh country groups"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The checks that most often find a wrong list. test.yml runs everything.
+      - name: Check the lists
+        id: checks
+        run: |
+          : > "$RUNNER_TEMP/failed.md"
+          : > "$RUNNER_TEMP/passed.md"
+          check() {
+            local result=passed
+            "$@" || result=failed
+            echo "- \`$*\`" >> "$RUNNER_TEMP/$result.md"
+          }
+          check uv run python -m scripts.build.compile_groups --check
+          check uv run python -m scripts.release.verify_bundled_data
+          check uv run pytest -n auto --benchmark-disable tests/builder tests/api/test_groups.py
+          if [ -s "$RUNNER_TEMP/failed.md" ]; then
+            echo "failed=true" >> "$GITHUB_OUTPUT"
+            { echo "Failed checks:"; echo; cat "$RUNNER_TEMP/failed.md"; echo; } > "$RUNNER_TEMP/checks.md"
+            cat "$RUNNER_TEMP/checks.md" >> "$RUNNER_TEMP/reasons.md"
+          else
+            { echo "Passed in this run:"; echo; cat "$RUNNER_TEMP/passed.md"; echo; } > "$RUNNER_TEMP/checks.md"
+          fi
+          cat "$RUNNER_TEMP/checks.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Push, and open or update the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANGED: ${{ steps.refresh.outputs.changed }}
+          CHECKS_FAILED: ${{ steps.checks.outputs.failed }}
+        run: |
+          moved=false
+          if [ "$(git rev-parse HEAD)" != "$START" ]; then
+            moved=true
+            gh auth setup-git
+            git push origin "$BRANCH"
+          fi
+          {
+            cat "$RUNNER_TEMP/checks.md"
+            echo "The whole test suite is in the [Tests workflow of this branch](${RUN_URL%/runs/*}/workflows/test.yml?query=branch%3A$BRANCH), which each run starts when it adds commits. Wait for it before merging."
+            echo
+            echo "Written by [this run]($RUN_URL). Later runs add commits to this branch and rewrite this description. The summary gives the whole difference from \`main\` in the lists that a refresh reads."
+            echo
+            echo "Where the summary says \"Dates to replace\", put the real day in the list file on this branch. Later runs keep a day that is earlier than the one they wrote. They replace the members, so correct those in \`scripts/data_maintenance/refresh_groups/\`."
+            echo
+            cat "$RUNNER_TEMP/short.md"
+          } > "$RUNNER_TEMP/body.md"
+          if [ -z "$PR" ]; then
+            if [ "$moved" = true ]; then
+              gh pr create --head "$BRANCH" --base main \
+                --title "feat(data): refresh country groups" \
+                --body-file "$RUNNER_TEMP/body.md"
+            fi
+          else
+            gh pr edit "$PR" --body-file "$RUNNER_TEMP/body.md"
+            note="Still open, so \`main\` does not have these changes. [This run]($RUN_URL) found nothing new."
+            if [ "$CHANGED" = true ]; then
+              note="[This run]($RUN_URL) changed the lists. The description has the new summary."
+            fi
+            if [ "$CHECKS_FAILED" = true ]; then
+              note+=" Checks failed, and the description names them."
+            fi
+            gh pr comment "$PR" --body "$note"
+          fi
+          # A push with this token starts no workflow, but the token may start one.
+          if [ "$moved" = true ]; then
+            gh workflow run test.yml --ref "$BRANCH"
+          fi
+
+      - name: Open, update or close the issue
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          issue=$(gh issue list --state open --limit 500 --json number,title,author \
+            --jq 'map(select(.author.is_bot and .title == env.ISSUE_TITLE))[:1][].number')
+          if [ "$JOB_STATUS" = success ] && [ ! -s "$RUNNER_TEMP/reasons.md" ]; then
+            if [ -n "$issue" ]; then
+              gh issue close "$issue" --comment "[This run]($RUN_URL) was clean."
+            fi
+            exit 0
+          fi
+          {
+            echo "[This run]($RUN_URL) needs a person."
+            echo
+            if [ -s "$RUNNER_TEMP/reasons.md" ]; then
+              cat "$RUNNER_TEMP/reasons.md"
+            else
+              echo "A step failed. See the run."
+            fi
+            if [ -s "$RUNNER_TEMP/short.md" ]; then
+              echo
+              cat "$RUNNER_TEMP/short.md"
+            fi
+          } > "$RUNNER_TEMP/issue.md"
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --body-file "$RUNNER_TEMP/issue.md"
+          else
+            gh issue create --title "$ISSUE_TITLE" --body-file "$RUNNER_TEMP/issue.md"
+          fi
+          exit 1
