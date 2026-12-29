@@ -334,8 +334,8 @@ class BulkResult:
         """Flatten ``self.source`` into columns: status, entity_id, confidence, pack_id, query_text.
 
         Returns:
-            ``pd.DataFrame`` when ``kind == "pandas"``; ``pl.DataFrame`` when
-            ``kind == "polars"``; otherwise a list of dicts (one per row).
+            ``pd.DataFrame`` with the index of ``values`` when
+            ``kind == "pandas"``; ``pl.DataFrame`` when ``kind == "polars"``; otherwise a list of dicts (one per row).
         """
         records = [
             {
@@ -355,7 +355,7 @@ class BulkResult:
                     "unnest() with kind='pandas' requires pandas. "
                     "Install with: pip install 'resolvekit[pandas]'"
                 ) from exc
-            return pd.DataFrame.from_records(records)
+            return pd.DataFrame(records, index=self.values.index)
         if self.kind == "polars":
             try:
                 import polars as pl

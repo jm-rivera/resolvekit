@@ -112,6 +112,8 @@ With admin or city packs loaded, an unaccented place name can be one typing erro
 
 **Changed behaviour.** With `output="frame"`, the `value` column of a pandas result has a numeric dtype only when every value fits it exactly. Integers above `2**53` next to nulls or fractions stay in an `object` column, where they used to be rounded.
 
+**Fixed.** `BulkResult.unnest()` keeps the index of the pandas Series passed to `bulk()`. It used to return rows numbered from 0, so `df.join(result.unnest())` gave rows the result of another row when `df` had been filtered or sorted.
+
 **Changed behaviour.** An unusable `default_timeout`, such as `math.inf` or `0`, raises `ValueError` when the resolver is built. When `parse()` is limited by `entity_types`, a match inside a longer name of another type is left out, such as "Ireland" in "Northern Ireland". `suggest()` falls back to the resolver's `default_timeout` when you give no `timeout=`. In every method, `timeout=math.inf` raises `ValueError`.
 
 **Faster.** `suggest()` runs fuzzy matching only when literal matches leave room for it. The background warm-up gives way to queries, so building the typo index no longer slows a first call that does not need it. `resolve()` measures edit distance with RapidFuzz, and reopening cached records takes less time. Results are unchanged. With `timeout=`, a misspelled prefix can now time out before fuzzy matching starts.

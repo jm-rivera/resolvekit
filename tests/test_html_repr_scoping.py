@@ -312,13 +312,20 @@ def test_bulk_result_unnest_returns_records_for_list_kind() -> None:
     assert records[0]["status"] == "resolved"
 
 
-def test_bulk_result_unnest_returns_pandas_dataframe_when_kind_pandas() -> None:
-    """BulkResult.unnest() returns a pd.DataFrame when kind='pandas'."""
+@pytest.mark.parametrize("as_frame", [False, True])
+def test_bulk_result_unnest_keeps_the_pandas_index(as_frame: bool) -> None:
+    """BulkResult.unnest() returns a pd.DataFrame on the index of ``values``."""
     pd = pytest.importorskip("pandas")
-    bulk = _make_bulk([_resolved_result()], kind="pandas")
+    values = pd.Series(["country/USA", None], index=[7, 3])
+    bulk = BulkResult(
+        values=values.to_frame("entity_id") if as_frame else values,
+        source=(_resolved_result(), _no_match_result()),
+        kind="pandas",
+    )
     df = bulk.unnest()
     assert isinstance(df, pd.DataFrame)
-    assert "entity_id" in df.columns
+    assert df.index.tolist() == [7, 3]
+    assert df["status"].to_dict() == {7: "resolved", 3: "no_match"}
 
 
 def test_bulk_result_unnest_returns_polars_dataframe_when_kind_polars() -> None:
