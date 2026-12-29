@@ -766,7 +766,19 @@ def test_types_that_are_not_loaded_give_the_same_warning(countries):
     for argument, takes_prefix, call in calls:
         silent = _context_warnings(lambda c=call: c("geo")) == []
         assert silent is takes_prefix, argument
-    assert _context_warnings(lambda: countries.suggest(" ", entity_type="x")) == []
+    # Nothing is looked up for these calls, and data without records has no types.
+    for text, timeout in ((" ", None), ("fra", 0), ("fra", 1e-12)):
+        call = lambda t=text, s=timeout: countries.suggest(  # noqa: E731 - one call
+            t, entity_type="x", timeout=s
+        )
+        assert _context_warnings(call) == []
+    with Resolver.from_records([], name="name", domain="fund", cache=False) as empty:
+        for call in (
+            lambda: empty.suggest("fra", entity_type="fund"),
+            lambda: empty.resolve("fra", prefer_types="fund"),
+            lambda: empty.resolve("fra", context={"entity_types": ["fund"]}),
+        ):
+            assert _context_warnings(call) == []
 
 
 @pytest.mark.filterwarnings("error::UserWarning")

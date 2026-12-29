@@ -84,7 +84,7 @@ class ContextChecks:
             or context.country
         ):
             return True
-        if self._answers_without_data(text, deadline):
+        if self.answers_without_data(text, deadline):
             return False
         checked = set() if checked is None else checked
         kinds = context.entity_types and {
@@ -208,7 +208,7 @@ class ContextChecks:
             self._limited_lists[parent] = lists
         return lists
 
-    def _answers_without_data(self, text: str, deadline: float | None) -> bool:
+    def answers_without_data(self, text: str, deadline: float | None) -> bool:
         """Whether the budget is spent, or no pack has anything left to look up."""
         if not text.strip() or (deadline is not None and time.monotonic() >= deadline):
             return True
@@ -277,8 +277,11 @@ class ContextChecks:
             )
 
     def known_types(self) -> frozenset[str] | None:
-        """The entity types to check a call against, or None if they are unknown."""
+        """The entity types to check a call against, or None to check nothing.
+
+        They are None when the types are unknown, and when the data has no records.
+        """
         try:
-            return self._resolver._full_entity_types
+            return self._resolver._full_entity_types or None
         except sqlite3.Error:
             return None  # The lookup reports a failing store.

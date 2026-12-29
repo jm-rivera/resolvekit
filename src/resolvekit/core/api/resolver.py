@@ -1977,12 +1977,13 @@ class Resolver:
             kinds = None
             if entity_type is not None:
                 kinds = check_entity_types(entity_type, argument="entity_type")
-                self._context_checks.warn_unknown(
-                    kinds, "entity_type", allow_prefix=False
-                )
 
             as_of = coerce_as_of(as_of)
             start = self._group_finder.containment_start(container, as_of)
+            if kinds:
+                self._context_checks.warn_unknown(
+                    kinds, "entity_type", allow_prefix=False
+                )
 
             if not recursive:
                 max_depth = 1 if max_depth is None else min(max_depth, 1)
@@ -2473,15 +2474,20 @@ class Resolver:
                 deadline = (
                     time.monotonic() if spent else self._resolve_flow.deadline(timeout)
                 )
-                # The check can read the store, and these calls find nothing.
-                if kinds and not spent and isinstance(prefix, str) and prefix.strip():
-                    self._context_checks.warn_unknown(kinds, "entity_type")
+                spec = None if to is None else self._compile_output(to, "null")
+                checks = self._context_checks
+                if (
+                    kinds
+                    and isinstance(prefix, str)
+                    and not checks.answers_without_data(prefix, deadline)
+                ):
+                    checks.warn_unknown(kinds, "entity_type")
                 hits = self._suggest_flow.suggest(
                     prefix,
                     top_k=top_k,
                     domain=domain,
                     entity_types=kinds,
-                    spec=None if to is None else self._compile_output(to, "null"),
+                    spec=spec,
                     fuzzy=fuzzy,
                     deadline=deadline,
                     context=hints,
