@@ -1,4 +1,4 @@
-"""Tests for resolvekit.builder.api — error contract and cache inspection."""
+"""Tests for resolvekit.builder.api error contract and cache inspection."""
 
 from __future__ import annotations
 
@@ -8,13 +8,9 @@ from resolvekit.builder.api import _inspect_geo_from_cache
 from resolvekit.builder.geo_shared import GeoSharedStore
 from resolvekit.builder.models import BuildOptions, BuildPlan, ModuleRecipe
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 
 def _make_plan(tmp_path: Path) -> BuildPlan:
-    """Construct a minimal BuildPlan pointing at tmp_path as the build root."""
+    """Minimal BuildPlan with tmp_path as the build root."""
     options = BuildOptions(build_root=tmp_path)
     return BuildPlan(
         recipes=[ModuleRecipe(module_id="geo.countries", domain="geo")],
@@ -22,20 +18,13 @@ def _make_plan(tmp_path: Path) -> BuildPlan:
     )
 
 
-# ---------------------------------------------------------------------------
-# _inspect_geo_from_cache — cache miss paths
-# ---------------------------------------------------------------------------
-
-
 def test_cache_miss_when_shared_root_absent(tmp_path: Path) -> None:
-    """Returns None when shared_geo_root does not exist."""
     plan = _make_plan(tmp_path)
     result = _inspect_geo_from_cache(plan, [], True)
     assert result is None
 
 
 def test_cache_miss_when_manifest_absent(tmp_path: Path) -> None:
-    """Returns None when shared_geo_root exists but manifest.json is missing."""
     plan = _make_plan(tmp_path)
     shared_root = plan.options.shared_geo_root
     shared_root.mkdir(parents=True)
@@ -45,7 +34,7 @@ def test_cache_miss_when_manifest_absent(tmp_path: Path) -> None:
 
 
 def test_cache_miss_on_corrupt_manifest_json(tmp_path: Path) -> None:
-    """Returns None (not an exception) when manifest.json contains invalid JSON."""
+    """Invalid JSON in manifest.json is a cache miss, not an error."""
     plan = _make_plan(tmp_path)
     store = GeoSharedStore(plan.options.shared_geo_root)
     store.ensure_paths()
@@ -56,7 +45,6 @@ def test_cache_miss_on_corrupt_manifest_json(tmp_path: Path) -> None:
 
 
 def test_cache_miss_on_schema_invalid_manifest(tmp_path: Path) -> None:
-    """Returns None when manifest.json fails pydantic validation."""
     plan = _make_plan(tmp_path)
     store = GeoSharedStore(plan.options.shared_geo_root)
     store.ensure_paths()
@@ -66,13 +54,7 @@ def test_cache_miss_on_schema_invalid_manifest(tmp_path: Path) -> None:
     assert result is None
 
 
-# ---------------------------------------------------------------------------
-# _inspect_geo_from_cache — normal cache miss (no ready units)
-# ---------------------------------------------------------------------------
-
-
 def test_cache_miss_when_no_units_ready(tmp_path: Path) -> None:
-    """Returns None when the cache store exists but all units are invalid."""
     plan = _make_plan(tmp_path)
     store = GeoSharedStore(plan.options.shared_geo_root)
     store.ensure_paths()

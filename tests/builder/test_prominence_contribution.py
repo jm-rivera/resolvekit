@@ -1,10 +1,4 @@
-"""Tests for the entity_attrs apply path on GraphContribution.
-
-Covers:
-- Merging prominence into an existing attrs_json (preserving other keys).
-- Idempotency: applying the same entity_attrs twice yields identical output.
-- Unknown entity_id is a no-op (no rows changed, no exception).
-"""
+"""Tests for applying entity_attrs from a GraphContribution."""
 
 from __future__ import annotations
 
@@ -98,8 +92,6 @@ def _run(db: Path, contrib: GraphContribution) -> dict[str, int]:
 
 @pytest.mark.unit
 def test_entity_attrs_merges_prominence(tmp_path: Path) -> None:
-    """Applying entity_attrs merges prominence into existing attrs_json without
-    disturbing other keys."""
     db = _make_db(tmp_path)
     _seed_entity(db, "country/USA", '{"latitude": "39.8"}')
 
@@ -114,7 +106,6 @@ def test_entity_attrs_merges_prominence(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 def test_entity_attrs_idempotent(tmp_path: Path) -> None:
-    """Applying the same entity_attrs twice yields byte-for-byte identical attrs_json."""
     db = _make_db(tmp_path)
     _seed_entity(db, "country/USA", '{"latitude": "39.8"}')
 
@@ -132,8 +123,7 @@ def test_entity_attrs_idempotent(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 def test_entity_attrs_null_attrs_json(tmp_path: Path) -> None:
-    """Applying entity_attrs to an entity with NULL attrs_json produces a clean
-    JSON object containing the new key (no KeyError / json.loads failure)."""
+    """A NULL attrs_json becomes an object holding the new key."""
     db = _make_db(tmp_path)
     _seed_entity(db, "country/USA", None)  # type: ignore[arg-type]
 
@@ -148,8 +138,6 @@ def test_entity_attrs_null_attrs_json(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 def test_entity_attrs_unknown_entity_id_is_noop(tmp_path: Path) -> None:
-    """entity_attrs rows referencing a non-existent entity_id raise no exception
-    and leave the DB unchanged."""
     db = _make_db(tmp_path)
     _seed_entity(db, "country/USA", "{}")
 
@@ -158,7 +146,6 @@ def test_entity_attrs_unknown_entity_id_is_noop(tmp_path: Path) -> None:
             {"entity_id": "country/DOES_NOT_EXIST", "attrs": {"prominence": 0.5}}
         ]
     )
-    # Must not raise
     _run(db, contrib)
 
     conn = sqlite3.connect(db)

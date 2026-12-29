@@ -8,7 +8,7 @@ A match here means domain logic leaked into the generic engine.
 import re
 from pathlib import Path
 
-# Forbidden literals — exact patterns the CI grep gate looks for
+# Literals that encode domain knowledge.
 FORBIDDEN_PATTERNS = [
     r"geo\.",
     r"country/",

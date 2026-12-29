@@ -1,4 +1,4 @@
-"""Tests for Data Commons geo discovery behavior."""
+"""Tests for Data Commons geo discovery behaviour."""
 
 from __future__ import annotations
 
@@ -306,7 +306,7 @@ def test_discovery_recurses_admin_hierarchy_and_collects_nested_cities() -> None
         "get_place_types",
         "get_geo_region_types",
         "get_places",
-        "get_places_by_parents",  # second-level GeoRegion subregion call (UN M.49 fix)
+        "get_places_by_parents",  # second-level UN M.49 subregions
         "get_places",
         "get_places_by_parents",
         "get_places_by_parents",
@@ -507,7 +507,6 @@ def test_ordered_discovery_batches_emits_in_order_when_completed_out_of_order() 
         progress=StreamProgressContext(raw_type="AdministrativeArea1"),
     )
 
-    # Complete batches out of order: 2, 0, 1
     ordered.record(2, {"country/c": ["admin/c1", "admin/c2"]})
     assert emitted == [], "batch 2 should be held until 0 and 1 complete"
 
@@ -516,12 +515,10 @@ def test_ordered_discovery_batches_emits_in_order_when_completed_out_of_order() 
     assert emitted[0] == ("admin1", ["admin/a1"])
 
     ordered.record(1, {"country/b": ["admin/b1", "admin/b2"]})
-    # Now batch 1 and 2 should both flush
     assert len(emitted) == 3
     assert emitted[1] == ("admin1", ["admin/b1", "admin/b2"])
     assert emitted[2] == ("admin1", ["admin/c1", "admin/c2"])
 
-    # Final ordered_ids should be in batch order
     assert ordered.ordered_ids == [
         "admin/a1",
         "admin/b1",

@@ -1,9 +1,7 @@
-"""Tests that the LARGE-tier geo SymSpell/fuzzy-retrieval indexes stay lazy under warm().
+"""warm() leaves the LARGE-tier geo SymSpell index unbuilt until it is needed.
 
-The LARGE tier covers admin2-5 / cities (~764k terms, ~800 MB heap).  Warming it
-eagerly defeats the lazy-by-design contract and hurts country-only workloads that
-never need it.  These tests guard that warm() on a large_tier=True source is a
-no-op, while the index is still built on demand when generate() reaches it.
+The tier covers admin2-5 and cities (about 764k terms, 800 MB of heap), which
+country-only workloads never use.
 """
 
 import tempfile
@@ -30,7 +28,7 @@ class MockStore:
         return []
 
     def lookup_name_exact(self, value_norm, name_kinds=None):
-        # Return a dummy entity so generate() actually produces evidence
+        # A match makes generate() produce evidence.
         return ["geo/test_entity"]
 
     def search_fulltext(self, query_norm, fields=None, limit=10):
@@ -45,7 +43,6 @@ class MockStore:
 
 class TestGeoSymSpellLargeTierLazyWarm:
     def test_large_tier_warm_does_not_build_index(self):
-        """warm() on large_tier=True must NOT build the SymSpell index."""
         pytest = __import__("pytest")
         try:
             import symspellpy  # noqa: F401
@@ -57,20 +54,17 @@ class TestGeoSymSpellLargeTierLazyWarm:
         dict_path = _make_dict_file(["united states", "canada"])
         try:
             source = GeoSymSpellSource(dictionary_path=dict_path, large_tier=True)
-            # Precondition: nothing built yet
             assert source._built is False
             assert source._sym_spell is None
 
             source.warm()
 
-            # warm() must be a no-op for LARGE tier
             assert source._built is False
             assert source._sym_spell is None
         finally:
             Path(dict_path).unlink()
 
     def test_small_tier_warm_does_build_index(self):
-        """warm() on large_tier=False (SMALL tier) MUST build the index (regression guard)."""
         pytest = __import__("pytest")
         try:
             import symspellpy  # noqa: F401
@@ -86,14 +80,12 @@ class TestGeoSymSpellLargeTierLazyWarm:
 
             source.warm()
 
-            # SMALL tier warms normally
             assert source._built is True
             assert source._sym_spell is not None
         finally:
             Path(dict_path).unlink()
 
     def test_large_tier_index_built_lazily_on_generate(self):
-        """The LARGE index must still be built on the first generate() that needs it."""
         pytest = __import__("pytest")
         try:
             import symspellpy  # noqa: F401
@@ -113,7 +105,6 @@ class TestGeoSymSpellLargeTierLazyWarm:
         try:
             source = GeoSymSpellSource(dictionary_path=dict_path, large_tier=True)
             source.warm()
-            # Still unbuilt after warm
             assert source._built is False
 
             # A query with entity_types=None passes the LARGE-tier guard
@@ -132,7 +123,6 @@ class TestGeoSymSpellLargeTierLazyWarm:
             )
             source.generate(ctx)
 
-            # Index must have been built during generate()
             assert source._built is True
             assert source._sym_spell is not None
         finally:
@@ -141,8 +131,6 @@ class TestGeoSymSpellLargeTierLazyWarm:
 
 class TestGeoFuzzyRetrievalLargeTierLazyWarm:
     def test_large_tier_warm_does_not_build_shared_index(self):
-        """warm() on a LARGE-tier GeoFuzzyRetrievalSource sharing a SymSpell instance
-        must NOT trigger the index build."""
         pytest = __import__("pytest")
         try:
             import symspellpy  # noqa: F401
@@ -165,14 +153,12 @@ class TestGeoFuzzyRetrievalLargeTierLazyWarm:
 
             fuzzy_source.warm()
 
-            # Neither the fuzzy source nor the shared symspell source should be built
             assert symspell_source._built is False
             assert symspell_source._sym_spell is None
         finally:
             Path(dict_path).unlink()
 
     def test_small_tier_fuzzy_warm_builds_index(self):
-        """warm() on a SMALL-tier GeoFuzzyRetrievalSource must build the index."""
         pytest = __import__("pytest")
         try:
             import symspellpy  # noqa: F401
@@ -196,7 +182,6 @@ class TestGeoFuzzyRetrievalLargeTierLazyWarm:
             Path(dict_path).unlink()
 
     def test_large_tier_fuzzy_index_built_lazily_on_generate(self):
-        """The shared LARGE index must still be built on generate() for non-small queries."""
         pytest = __import__("pytest")
         try:
             import symspellpy  # noqa: F401
@@ -222,7 +207,6 @@ class TestGeoFuzzyRetrievalLargeTierLazyWarm:
             fuzzy_source.share_symspell_from(symspell_source)
 
             fuzzy_source.warm()
-            # Still unbuilt after warm
             assert symspell_source._built is False
 
             # generate() with entity_types=None passes the LARGE-tier guard
@@ -241,7 +225,6 @@ class TestGeoFuzzyRetrievalLargeTierLazyWarm:
             )
             fuzzy_source.generate(ctx)
 
-            # Shared index built on first real query
             assert symspell_source._built is True
             assert symspell_source._sym_spell is not None
         finally:

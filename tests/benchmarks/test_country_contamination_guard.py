@@ -1,15 +1,8 @@
-"""Guard test: country benchmark datasets must not contain subnational entities.
+"""Country benchmark datasets must not contain subnational entities.
 
-For every row in geo_countries_en and geo_countries_multilingual, the
-expected entity must be either:
-
-  (a) in the ``country/`` namespace (ISO 3166-1 alpha-3 country codes and
-      dependent territories — retained even if the entity store stores them
-      as geo.admin1), or
-  (b) stored as ``geo.country`` in the shared entity store.
-
-Any other entity type (geo.admin1 / admin2 / admin3 / admin4 / admin5 /
-geo.city) is contamination and must not appear.
+Every expected entity in geo_countries_en and geo_countries_multilingual is in
+the ``country/`` namespace or stored as ``geo.country``. ``country/`` IDs
+(ISO 3166-1 countries and territories) pass even when stored as geo.admin1.
 """
 
 from __future__ import annotations
@@ -35,7 +28,6 @@ _SUBNATIONAL_TYPES = frozenset(
 
 
 def _load_store_types() -> dict[str, str]:
-    """Return {entity_id: entity_type} for the shared SQLite store."""
     if not _SQLITE_PATH.exists():
         return {}
     conn = sqlite3.connect(str(_SQLITE_PATH))
@@ -50,12 +42,7 @@ def _check_contamination(
     parquet_path: Path,
     store_types: dict[str, str],
 ) -> list[str]:
-    """Return a list of contamination violation descriptions.
-
-    A row is contaminated when its first expected_id:
-    - is NOT in the ``country/`` namespace, AND
-    - is stored in the entity store with a subnational entity_type.
-    """
+    """Describe each row whose first expected_id is a subnational non-``country/`` entity."""
     try:
         import polars as pl
     except ImportError:
@@ -69,7 +56,6 @@ def _check_contamination(
             continue
         eid = eids[0]
         if eid.startswith("country/"):
-            # country/ namespace is always legitimate (ISO 3166-1 territories).
             continue
         stype = store_types.get(eid, "")
         if stype in _SUBNATIONAL_TYPES:
@@ -77,11 +63,6 @@ def _check_contamination(
                 f"query={row['query']!r} expected_id={eid!r} store_type={stype!r}"
             )
     return violations
-
-
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture(scope="module")
@@ -96,9 +77,6 @@ def store_types() -> dict[str, str]:
 def test_geo_countries_en_has_no_subnational_contamination(
     store_types: dict[str, str],
 ) -> None:
-    """Every entity_type=country row in geo_countries_en resolves to a country/ ID
-    or is stored as geo.country; no subnational entities must appear.
-    """
     path = _DATA_DIR / "geo_countries_en.parquet"
     violations = _check_contamination(path, store_types)
     assert violations == [], (
@@ -115,9 +93,6 @@ def test_geo_countries_en_has_no_subnational_contamination(
 def test_geo_countries_multilingual_has_no_subnational_contamination(
     store_types: dict[str, str],
 ) -> None:
-    """Every entity_type=country row in geo_countries_multilingual resolves to a
-    country/ ID or is stored as geo.country; no subnational entities must appear.
-    """
     path = _DATA_DIR / "geo_countries_multilingual.parquet"
     violations = _check_contamination(path, store_types)
     assert violations == [], (
@@ -134,11 +109,10 @@ def test_geo_countries_multilingual_has_no_subnational_contamination(
 def test_geo_countries_en_retains_iso_territories(
     store_types: dict[str, str],
 ) -> None:
-    """ISO 3166-1 dependent territories stored as geo.admin1 must be retained.
+    """ISO 3166-1 territories stored as geo.admin1 stay in the EN dataset.
 
-    American Samoa (ASM), Guam (GUM), Guadeloupe (GLP), and Christmas Island
-    (CXR) are ISO 3166-1 entries that the entity store stores as geo.admin1.
-    They must appear in the EN dataset via their country/ IDs.
+    These are American Samoa (ASM), Guam (GUM), Guadeloupe (GLP) and Christmas
+    Island (CXR).
     """
     try:
         import polars as pl
@@ -161,24 +135,21 @@ def test_geo_countries_en_retains_iso_territories(
     reason="geo_countries_en.parquet not found",
 )
 def test_wikidata_builder_drops_non_country_namespace_ids() -> None:
-    """The wikidata builder must not emit rows whose expected_id is not country/.
+    """The wikidata builder drops rows whose expected_id is not ``country/``.
 
-    This test exercises the builder with a mock store that returns a non-country/
-    entity for a Wikidata QID — simulating what happens when Q10864048 (admin1)
-    or Q515 (city) bindings resolve to geo.admin1 entities in the store.
-    The builder's ``country/``-prefix guard must silently drop them.
+    Bindings for Q10864048 (admin1) or Q515 (city) can resolve to geo.admin1
+    entities in the store.
     """
     from unittest.mock import MagicMock, patch
 
     from benchmarks.build.sources.wikidata import build
 
-    # Store where Q999 resolves to a non-country/ entity (as a contaminated admin1 would)
     store = MagicMock()
 
     def lookup_code(system: str, value: str) -> list[str]:
         mapping = {
-            ("wikidata", "q999"): ["wikidataId/Q999"],  # non-country/ (would be admin1)
-            ("wikidata", "q30"): ["country/USA"],  # legit country
+            ("wikidata", "q999"): ["wikidataId/Q999"],  # stands for an admin1
+            ("wikidata", "q30"): ["country/USA"],
         }
         return mapping.get((system, value), [])
 

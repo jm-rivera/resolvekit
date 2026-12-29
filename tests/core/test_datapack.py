@@ -322,7 +322,7 @@ class TestPep440VersionCompare:
         assert _is_version_below("1.0", "1.0.post1") is True
 
     def test_invalid_version_falls_back_to_lex(self) -> None:
-        # Garbage still compares lexicographically so the gate still fires
+        # Invalid versions compare lexicographically, so the version gate still applies.
         assert _is_version_below("not-a-version-a", "not-a-version-b") is True
         assert _is_version_below("not-a-version-b", "not-a-version-a") is False
 

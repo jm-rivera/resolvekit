@@ -1,7 +1,7 @@
 """Tests for the compiled-index cache in SymSpellSource.
 
-All tests use small synthetic tab-separated dict files in tmp_path — never real data.
-The cache dir is redirected via monkeypatching so tests are fully isolated.
+The tests use small synthetic dictionaries and redirect the cache directory to
+tmp_path.
 """
 
 import os
@@ -50,7 +50,6 @@ def _make_source(dict_path, name="test_ss", use_compiled_cache=True):
 
 class TestCompiledCacheCreate:
     def test_build_creates_exactly_one_file(self, tmp_path, monkeypatch):
-        """Warming a source with use_compiled_cache=True creates one cache file."""
         cache_dir = _patch_cache_dir(monkeypatch, tmp_path)
         d = tmp_path / "dict.txt"
         _make_dict(d, [("france", 100), ("germany", 80)])
@@ -63,7 +62,6 @@ class TestCompiledCacheCreate:
         assert len(files) == 1, f"Expected 1 cache file, found: {files}"
 
     def test_no_file_when_cache_disabled(self, tmp_path, monkeypatch):
-        """use_compiled_cache=False (default) must not create any artifacts."""
         cache_dir = _patch_cache_dir(monkeypatch, tmp_path)
         d = tmp_path / "dict.txt"
         _make_dict(d, [("france", 100)])
@@ -79,16 +77,14 @@ class TestCompiledCacheCreate:
 
 class TestCompiledCacheLoad:
     def test_second_instance_loads_from_cache_not_text(self, tmp_path, monkeypatch):
-        """A fresh instance with identical paths loads from the cache, not text."""
         _patch_cache_dir(monkeypatch, tmp_path)
         d = tmp_path / "dict.txt"
         _make_dict(d, [("france", 100), ("germany", 80)])
 
-        # Warm first instance to populate the cache.
         source1 = _make_source(d)
         source1.warm()
 
-        # Now patch _load_dictionary_from_path to raise — it must NOT be called.
+        # A text load fails the test.
         monkeypatch.setattr(
             "resolvekit.shared.sources.symspell_base.SymSpellSource._load_dictionary_from_path",
             lambda *args, **kwargs: (_ for _ in ()).throw(
@@ -97,9 +93,8 @@ class TestCompiledCacheLoad:
         )
 
         source2 = _make_source(d)
-        source2.warm()  # Must come from cache
+        source2.warm()
 
-        # Verify it actually works: lookup a corrected term.
         from symspellpy import Verbosity
 
         suggestions = source2._sym_spell.lookup(
@@ -109,22 +104,19 @@ class TestCompiledCacheLoad:
         assert "france" in terms, f"Expected 'france' in suggestions, got: {terms}"
 
     def test_cache_hit_same_lookup_results(self, tmp_path, monkeypatch):
-        """A cache-loaded index produces the same lookup results as a text-built one."""
         _patch_cache_dir(monkeypatch, tmp_path)
         d = tmp_path / "dict.txt"
         _make_dict(d, [("france", 100), ("nigeria", 60)])
 
         from symspellpy import Verbosity
 
-        # Text-built reference.
         source_text = _make_source(d, name="ref_ss", use_compiled_cache=False)
         source_text.warm()
 
-        # Cached build (first build).
         source_cached1 = _make_source(d, name="cache_ss")
         source_cached1.warm()
 
-        # Cache-loaded instance (second build with same params).
+        # Loads from the cache.
         source_cached2 = _make_source(d, name="cache_ss")
         source_cached2.warm()
 
@@ -148,12 +140,11 @@ class TestCompiledCacheLoad:
 
 class TestCompiledCacheInvalidation:
     def test_modified_dict_triggers_rebuild_and_evicts_old(self, tmp_path, monkeypatch):
-        """Modifying a dict file (size/mtime change) → new key, rebuild, old file removed."""
+        """A change of size or mtime gives a new key and removes the old file."""
         cache_dir = _patch_cache_dir(monkeypatch, tmp_path)
         d = tmp_path / "dict.txt"
         _make_dict(d, [("france", 100)])
 
-        # First build — creates cache entry.
         source1 = _make_source(d)
         source1.warm()
         compiled_dir = cache_dir / "compiled"
@@ -161,13 +152,11 @@ class TestCompiledCacheInvalidation:
         assert len(files_before) == 1
         first_file = files_before[0]
 
-        # Modify the dict file (content + mtime change).
         _make_dict(d, [("france", 100), ("germany", 80), ("italy", 60)])
-        # Ensure mtime changes even if the filesystem has coarse resolution.
+        # Some filesystems have coarse mtime resolution.
         new_mtime = d.stat().st_mtime + 2
         os.utime(d, (new_mtime, new_mtime))
 
-        # Second build — must detect the change, rebuild, and evict the old file.
         source2 = _make_source(d)
         source2.warm()
 
@@ -183,21 +172,18 @@ class TestCompiledCacheInvalidation:
 
 class TestCompiledCacheCorruptFile:
     def test_corrupt_cache_falls_back_to_text_build(self, tmp_path, monkeypatch):
-        """A corrupt cache file → graceful fallback to text build, query still works."""
         cache_dir = _patch_cache_dir(monkeypatch, tmp_path)
         d = tmp_path / "dict.txt"
         _make_dict(d, [("france", 100)])
 
-        # Warm once to create the cache file, then corrupt it.
         source1 = _make_source(d)
         source1.warm()
         compiled_dir = cache_dir / "compiled"
         file = next(compiled_dir.glob("symspell-test_ss-*.bin"))
         file.write_bytes(b"not a valid cache at all!!!")
 
-        # A new instance must survive the corrupt file and fall back to text build.
         source2 = _make_source(d)
-        source2.warm()  # Must not raise
+        source2.warm()
 
         assert source2._sym_spell is not None, (
             "After corrupt-cache fallback, _sym_spell must be set"
@@ -212,7 +198,7 @@ class TestCompiledCacheCorruptFile:
 
 class TestCompiledCacheSaveFailure:
     def test_cache_write_failure_does_not_raise(self, tmp_path, monkeypatch):
-        """A failing os.replace (e.g. read-only dir) → build still succeeds, no exception."""
+        """A failing os.replace, as in a read-only directory, keeps the build."""
         _patch_cache_dir(monkeypatch, tmp_path)
         d = tmp_path / "dict.txt"
         _make_dict(d, [("france", 100)])
@@ -225,12 +211,12 @@ class TestCompiledCacheSaveFailure:
         )
 
         source = _make_source(d)
-        source.warm()  # Must not raise
+        source.warm()
 
         assert source._sym_spell is not None, (
             "Build must succeed even when cache write fails"
         )
-        # No file file should exist (the temp file might linger but the target won't).
+        # The temp file may remain, but the target must not exist.
         cache_dir = tmp_path / "cache"
         compiled_dir = cache_dir / "compiled"
         files = (
@@ -258,7 +244,7 @@ class TestCompiledCacheSaveFailure:
         monkeypatch.setattr(SymSpellIndex, "to_bytes", _failing_save)
 
         source = _make_source(d)
-        source.warm()  # Must not raise
+        source.warm()
 
         assert source._built is True, "Build must be marked successful"
         assert source._sym_spell is not None, (
@@ -268,10 +254,10 @@ class TestCompiledCacheSaveFailure:
 
 class TestCompiledCacheTempEviction:
     def test_aged_temp_reaped_fresh_temp_kept(self, tmp_path, monkeypatch):
-        """Eviction reaps leaked temp files past the age threshold only.
+        """Eviction removes leaked temp files past the age threshold only.
 
         A fresh temp file may belong to a concurrent writer mid-save and must
-        survive; an hours-old one is a leak from a crashed writer.
+        survive, and an hours-old one is a leak from a crashed writer.
         """
         import time as time_mod
 
@@ -296,7 +282,6 @@ class TestCompiledCacheTempEviction:
 
 class TestCompiledCacheIdempotent:
     def test_warm_is_idempotent(self, tmp_path, monkeypatch):
-        """Calling warm() twice must not trigger a second build."""
         _patch_cache_dir(monkeypatch, tmp_path)
         d = tmp_path / "dict.txt"
         _make_dict(d, [("france", 100)])
@@ -307,7 +292,6 @@ class TestCompiledCacheIdempotent:
         assert source._built is True
         first_instance = source._sym_spell
 
-        # Track any invocation of _load_dictionary_from_path on the second call.
         load_calls: list[int] = []
         orig_load = source._load_dictionary_from_path
 
@@ -317,7 +301,7 @@ class TestCompiledCacheIdempotent:
 
         source._load_dictionary_from_path = tracked_load  # type: ignore[method-assign]
 
-        source.warm()  # Second call — must be a no-op.
+        source.warm()
 
         assert source._built is True
         assert source._sym_spell is first_instance, (

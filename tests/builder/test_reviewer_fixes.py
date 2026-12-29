@@ -1,11 +1,4 @@
-"""Focused unit tests for reviewer findings 1, 4, 5, 6, 8.
-
-Finding 1  — resolve_datapacks resolves from disk with an empty ledger
-Finding 4  — _snapshot_previous_datapack is idempotent within the same run
-Finding 5  — ReleaseCandidate serialize/deserialize round-trip; load_release_candidates
-Finding 6  — _ondisk_version returns None for ids lacking "-v"
-Finding 8  — distinct snapshot paths for modules sharing a suffix across domains
-"""
+"""Tests for release snapshots, release candidates and datapack resolution."""
 
 from __future__ import annotations
 
@@ -26,19 +19,15 @@ from resolvekit.builder.pipeline.types import (
     serialize_release_candidate,
 )
 
-# ---------------------------------------------------------------------------
-# Finding 6 — _ondisk_version
-# ---------------------------------------------------------------------------
-
 
 def test_ondisk_version_no_hyphen_v_returns_none(tmp_path: Path) -> None:
-    """When datapack_id has no '-v', rpartition must return None (not the whole id)."""
+    """An id with no '-v' has no version, so the whole id must not be returned."""
     from resolvekit.builder.pipeline.stages import _ondisk_version
 
     pack_dir = tmp_path / "pack"
     pack_dir.mkdir()
     meta = {
-        "datapack_id": "geo.countries",  # no "-v" at all
+        "datapack_id": "geo.countries",
         "module_id": "geo.countries",
         "domain_pack_id": "geo",
         "entity_schema_version": "1.0",
@@ -57,7 +46,7 @@ def test_ondisk_version_no_hyphen_v_returns_none(tmp_path: Path) -> None:
 
 
 def test_ondisk_version_trailing_hyphen_v_returns_none(tmp_path: Path) -> None:
-    """'some-id-v' has sep but empty version part → must return None."""
+    """An id ending in '-v' has an empty version."""
     from resolvekit.builder.pipeline.stages import _ondisk_version
 
     pack_dir = tmp_path / "pack"
@@ -82,7 +71,6 @@ def test_ondisk_version_trailing_hyphen_v_returns_none(tmp_path: Path) -> None:
 
 
 def test_ondisk_version_normal_id_returns_version(tmp_path: Path) -> None:
-    """Normal datapack_id like 'geo.countries-v2026.5' → version is '2026.5'."""
     from resolvekit.builder.pipeline.stages import _ondisk_version
 
     pack_dir = tmp_path / "pack"
@@ -106,13 +94,7 @@ def test_ondisk_version_normal_id_returns_version(tmp_path: Path) -> None:
     assert _ondisk_version(pack_dir) == "2026.5"
 
 
-# ---------------------------------------------------------------------------
-# Finding 8 — distinct snapshot paths for modules sharing a suffix
-# ---------------------------------------------------------------------------
-
-
 def _fake_context(tmp_path: Path) -> Any:
-    """Return a minimal fake BuildContext with run_dir and state."""
     run_dir = tmp_path / "run"
     run_dir.mkdir(parents=True)
     ctx = MagicMock()
@@ -123,12 +105,10 @@ def _fake_context(tmp_path: Path) -> Any:
 def test_snapshot_path_distinct_for_same_suffix_different_domains(
     tmp_path: Path,
 ) -> None:
-    """geo.countries and org.countries must produce different snapshot paths."""
     from resolvekit.builder.pipeline.stages import _snapshot_previous_datapack
 
     context = _fake_context(tmp_path)
 
-    # Create two fake output_path directories with entities.sqlite
     geo_output = tmp_path / "geo" / "countries"
     geo_output.mkdir(parents=True)
     (geo_output / "entities.sqlite").write_bytes(b"geo")
@@ -147,13 +127,7 @@ def test_snapshot_path_distinct_for_same_suffix_different_domains(
     )
 
 
-# ---------------------------------------------------------------------------
-# Finding 4 — snapshot idempotency within the same run
-# ---------------------------------------------------------------------------
-
-
 def test_snapshot_idempotent_within_same_run(tmp_path: Path) -> None:
-    """A second call with the same run_dir reuses the existing snapshot."""
     from resolvekit.builder.pipeline.stages import _snapshot_previous_datapack
 
     context = _fake_context(tmp_path)
@@ -167,16 +141,14 @@ def test_snapshot_idempotent_within_same_run(tmp_path: Path) -> None:
     assert snap1 is not None
     first_mtime = snap1.stat().st_mtime
 
-    # Overwrite the on-disk pack (simulating a publish)
+    # A publish overwrites the pack.
     (output / "entities.sqlite").write_bytes(b"new-data-after-first-publish")
 
     snap2 = _snapshot_previous_datapack(context, "geo.countries", output)
     assert snap2 == snap1, "Second call must return the same path"
-    # Snapshot content must be the original, not the overwritten bytes
     assert snap1.read_bytes() == original_bytes, (
         "Snapshot content must be from the first capture, not the re-snapshot"
     )
-    # Modification time must not change (file was not re-copied)
     assert snap2.stat().st_mtime == first_mtime
 
 
@@ -193,11 +165,6 @@ def test_snapshot_returns_none_for_zero_byte_placeholder(tmp_path: Path) -> None
     (output / "entities.sqlite").write_bytes(b"")
 
     assert _snapshot_previous_datapack(context, "geo.admin1", output) is None
-
-
-# ---------------------------------------------------------------------------
-# Finding 5 — ReleaseCandidate serialize/deserialize round-trip
-# ---------------------------------------------------------------------------
 
 
 def _make_candidate(tmp_path: Path) -> ReleaseCandidate:
@@ -277,63 +244,48 @@ def _fake_context_with_state(tmp_path: Path) -> Any:
 
 
 def test_load_release_candidates_from_persisted_state(tmp_path: Path) -> None:
-    """load_release_candidates reads from state when in-memory list is empty."""
     candidate = _make_candidate(tmp_path)
     ctx = _fake_context_with_state(tmp_path)
 
-    # Persist to state (simulating what stage_package does)
+    # As stage_package does.
     ctx.state.set_meta(
         "release_candidates",
         [serialize_release_candidate(candidate)],
     )
 
-    # In-memory is empty (resume scenario)
+    # Empty in memory, as on resume.
     assert ctx.release_candidates == []
 
     loaded = load_release_candidates(ctx)
 
     assert len(loaded) == 1
     assert loaded[0].recipe.module_id == "geo.countries"
-    # Also check it was written back onto context
     assert ctx.release_candidates == loaded
 
 
 def test_load_release_candidates_prefers_in_memory(tmp_path: Path) -> None:
-    """load_release_candidates returns in-memory candidates without reading state."""
     candidate = _make_candidate(tmp_path)
     ctx = _fake_context_with_state(tmp_path)
     ctx.release_candidates = [candidate]
 
-    # Put something different in state to verify it's NOT read
     ctx.state.set_meta("release_candidates", [])
 
     loaded = load_release_candidates(ctx)
     assert loaded == [candidate]
 
 
-# ---------------------------------------------------------------------------
-# Finding 1 — resolve_datapacks from disk with an empty ledger
-# ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
-# _external_shipped_ids — 0-byte placeholder guard
-# ---------------------------------------------------------------------------
-
-
 def test_external_shipped_ids_tolerates_zero_byte_sqlite(tmp_path: Path) -> None:
-    """A 0-byte entities.sqlite must not raise; the pack is treated as not-shipped."""
+    """A 0-byte entities.sqlite counts as not shipped."""
     from resolvekit.builder.pipeline.stages import _external_shipped_ids
 
     pack_dir = tmp_path / "geo" / "countries"
     pack_dir.mkdir(parents=True)
-    # metadata.json so iter_datapack_dirs picks this directory up as a pack.
+    # iter_datapack_dirs needs metadata.json to see a pack.
     (pack_dir / "metadata.json").write_text(
         json.dumps(
             {"datapack_id": "geo.countries-v0.0.0", "module_id": "geo.countries"}
         )
     )
-    # 0-byte placeholder — no SQLite header, no tables.
     (pack_dir / "entities.sqlite").write_bytes(b"")
 
     result = _external_shipped_ids(datapacks_root=tmp_path, exclude_module_ids=set())
@@ -346,10 +298,8 @@ def test_external_shipped_ids_tolerates_zero_byte_sqlite(tmp_path: Path) -> None
 def test_resolve_datapacks_resolves_from_disk_with_empty_ledger(
     tmp_path: Path,
 ) -> None:
-    """Module resolves from the on-disk pack even when the release ledger is empty."""
     from scripts.benchmark.benchmark_common import resolve_datapacks
 
-    # Create a fake on-disk pack
     datapacks_root = tmp_path / "src" / "resolvekit" / "_data"
     pack_dir = datapacks_root / "geo" / "countries"
     pack_dir.mkdir(parents=True)
@@ -361,8 +311,7 @@ def test_resolve_datapacks_resolves_from_disk_with_empty_ledger(
     build_root = tmp_path / "build"
     build_root.mkdir(parents=True)
 
-    # Patch BuildOptions to use our isolated datapacks_root
-    # (the ledger file doesn't exist at all — simulates a plain build())
+    # There is no ledger file, as after a plain build().
     from unittest.mock import patch
 
     def _fake_options(build_root: Path) -> BuildOptions:

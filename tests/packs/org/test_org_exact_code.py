@@ -6,8 +6,6 @@ from tests.conftest import MockEntityStore, make_query
 
 
 class TestOrgExactCodeSource:
-    """Tests for OrgExactCodeSource."""
-
     def test_source_properties(self):
         source = OrgExactCodeSource()
         assert source.name == "org_exact_code"

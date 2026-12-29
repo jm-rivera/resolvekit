@@ -1,11 +1,8 @@
-"""Regression tests for snap() label-candidate support (regression) and
-_apply_to error propagation (regression).
+"""Tests for label candidates in snap() and for errors from _apply_to.
 
-Finding #5: snap() must resolve free-text candidate labels to entity IDs before
-filtering, so candidates=['France','Spain'] works as documented.
-
-Finding #13: _apply_to must propagate TypeError (list to=) and
-UnknownCodeSystemError instead of swallowing them as None.
+snap() resolves free-text candidates such as 'France' to entity IDs before
+filtering. _apply_to raises TypeError for a list ``to=`` and
+UnknownCodeSystemError for an unknown code system.
 """
 
 from __future__ import annotations
@@ -22,10 +19,6 @@ from resolvekit.core.model.result import (
     ResolutionResult,
     ResolutionStatus,
 )
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def _make_entity(
@@ -76,13 +69,7 @@ def _make_resolver(
     return resolver
 
 
-# ---------------------------------------------------------------------------
-# Finding #5 — label candidates are resolved to entity IDs before filtering
-# ---------------------------------------------------------------------------
-
-
 def test_label_candidates_resolve_to_entity_ids():
-    """snap() with free-text labels in candidates matches correctly."""
     search_results = [
         CandidateSummary(entity_id="country/FRA", confidence=0.9),
         CandidateSummary(entity_id="country/ESP", confidence=0.5),
@@ -105,7 +92,6 @@ def test_label_candidates_resolve_to_entity_ids():
 
 
 def test_label_candidates_unresolvable_label_skipped():
-    """A label that cannot be resolved is silently skipped (does not prevent other matches)."""
     search_results = [
         CandidateSummary(entity_id="country/FRA", confidence=0.9),
     ]
@@ -127,7 +113,6 @@ def test_label_candidates_unresolvable_label_skipped():
 
 
 def test_label_candidates_all_unresolvable_returns_none():
-    """When every label candidate fails resolution, snap() returns None."""
     resolver = _make_resolver(
         [],
         resolve_id_map={"NotACountry": None, "AlsoNothing": None},
@@ -145,7 +130,6 @@ def test_label_candidates_all_unresolvable_returns_none():
 
 
 def test_entity_id_candidates_unchanged():
-    """Entity-ID candidates still work after the label-resolution refactor."""
     search_results = [
         CandidateSummary(entity_id="country/FRA", confidence=0.9),
     ]
@@ -162,13 +146,11 @@ def test_entity_id_candidates_unchanged():
         domain=None,
         context=None,
     )
-    # _resolve_label should NOT be called for entity IDs (strings with '/')
     resolver._resolve_label.assert_not_called()
     assert result == "country/FRA"
 
 
 def test_mixed_candidates_label_and_entity_id():
-    """Mixed list: one entity ID and one free-text label both work."""
     search_results = [
         CandidateSummary(entity_id="country/FRA", confidence=0.9),
         CandidateSummary(entity_id="country/ESP", confidence=0.7),
@@ -188,12 +170,10 @@ def test_mixed_candidates_label_and_entity_id():
         context=None,
     )
     assert result == "country/FRA"
-    # _resolve_label called only for the label, not the entity ID
     resolver._resolve_label.assert_called_once_with("Spain")
 
 
 def test_label_candidates_with_to_pivot():
-    """Label candidates + to= pivot returns the pivoted value."""
     search_results = [
         CandidateSummary(entity_id="country/FRA", confidence=0.9),
     ]
@@ -216,13 +196,7 @@ def test_label_candidates_with_to_pivot():
     assert result == "FRA"
 
 
-# ---------------------------------------------------------------------------
-# Finding #13 — _apply_to propagates TypeError and UnknownCodeSystemError
-# ---------------------------------------------------------------------------
-
-
 def test_apply_to_list_raises_type_error():
-    """snap() with to=['iso3','name'] raises TypeError, not silently returns None."""
     search_results = [
         CandidateSummary(entity_id="country/FRA", confidence=0.9),
     ]
@@ -242,7 +216,6 @@ def test_apply_to_list_raises_type_error():
 
 
 def test_apply_to_unknown_code_system_raises():
-    """snap() with an unknown to= system raises UnknownCodeSystemError."""
     search_results = [
         CandidateSummary(entity_id="country/FRA", confidence=0.9),
     ]
@@ -262,7 +235,6 @@ def test_apply_to_unknown_code_system_raises():
 
 
 def test_apply_to_returns_none_when_entity_missing():
-    """_apply_to still returns None when the entity cannot be fetched (legitimate miss)."""
     resolver = _make_resolver([], entity=None)
 
     result = _apply_to(resolver, "country/FRA", "iso3")
@@ -270,7 +242,6 @@ def test_apply_to_returns_none_when_entity_missing():
 
 
 def test_apply_to_returns_entity_id_when_to_is_none():
-    """_apply_to(to=None) returns the entity_id directly."""
     resolver = _make_resolver([])
     result = _apply_to(resolver, "country/FRA", None)
     assert result == "country/FRA"

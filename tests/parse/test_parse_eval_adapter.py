@@ -1,11 +1,4 @@
-"""Tests for ParseAdapter protocol and run_parse_eval_adapter.
-
-Covers:
-- A stub adapter with fixed PredSpan output is correctly scored by
-  run_parse_eval_adapter.
-- ResolverParseAdapter scoring over a fixture Resolver matches a direct
-  run_parse_eval call with latency=False.
-"""
+"""Tests for the ParseAdapter protocol and run_parse_eval_adapter."""
 
 from __future__ import annotations
 
@@ -19,10 +12,6 @@ from benchmarks.parse.runner import (
     run_parse_eval,
     run_parse_eval_adapter,
 )
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def _gold(start: int, end: int, eid: str | None = "country/KEN") -> GoldSpan:
@@ -42,11 +31,6 @@ def _row(text: str, *gold_spans: GoldSpan, row_id: str = "r0") -> ParseEvalRow:
     )
 
 
-# ---------------------------------------------------------------------------
-# Stub adapter
-# ---------------------------------------------------------------------------
-
-
 class _FixedAdapter:
     """Adapter that returns a preset prediction regardless of input text."""
 
@@ -57,23 +41,11 @@ class _FixedAdapter:
         return list(self._preds)
 
 
-# ---------------------------------------------------------------------------
-# Protocol structural conformance
-# ---------------------------------------------------------------------------
-
-
 def test_stub_adapter_conforms_to_protocol():
-    """_FixedAdapter satisfies ParseAdapter structurally (no subclassing)."""
     assert isinstance(_FixedAdapter([]), ParseAdapter)
 
 
-# ---------------------------------------------------------------------------
-# Stub adapter scored correctly by run_parse_eval_adapter
-# ---------------------------------------------------------------------------
-
-
 def test_adapter_exact_match():
-    """A stub adapter returning the gold span earns TP=1, FP=0, FN=0."""
     rows = [_row("Kenya", _gold(0, 5, "country/KEN"))]
     adapter = _FixedAdapter([_pred(0, 5, "country/KEN")])
 
@@ -86,12 +58,11 @@ def test_adapter_exact_match():
     assert report.metrics.recall == pytest.approx(1.0)
     assert report.metrics.f1 == pytest.approx(1.0)
     assert report.row_count == 1
-    # Latency is always None from run_parse_eval_adapter.
+    # run_parse_eval_adapter never records latency
     assert report.latency is None
 
 
 def test_adapter_false_positive():
-    """A stub returning a span that doesn't match any gold span is an FP."""
     rows = [_row("no mentions here")]
     adapter = _FixedAdapter([_pred(0, 5, "country/NGA")])
 
@@ -103,9 +74,8 @@ def test_adapter_false_positive():
 
 
 def test_adapter_false_negative():
-    """A stub returning no predictions for a gold span is an FN."""
     rows = [_row("Kenya", _gold(0, 5, "country/KEN"))]
-    adapter = _FixedAdapter([])  # predicts nothing
+    adapter = _FixedAdapter([])
 
     report = run_parse_eval_adapter(adapter=adapter, rows=rows)
 
@@ -115,7 +85,6 @@ def test_adapter_false_negative():
 
 
 def test_adapter_multi_row_aggregation():
-    """Scoring two rows aggregates counts correctly."""
     row1 = _row("Kenya", _gold(0, 5, "country/KEN"), row_id="r1")
     row2 = _row("Somalia", _gold(0, 7, "country/SOM"), row_id="r2")
 
@@ -133,22 +102,15 @@ def test_adapter_multi_row_aggregation():
     assert report.row_count == 2
 
 
-# ---------------------------------------------------------------------------
-# ResolverParseAdapter parity with run_parse_eval
-# ---------------------------------------------------------------------------
-
-
 def test_resolver_adapter_scores_identically_to_run_parse_eval(
     parse_geo_resolver,
 ):
-    """ResolverParseAdapter scoring matches direct run_parse_eval (latency=None).
+    """ResolverParseAdapter scores match a direct run_parse_eval.
 
-    Both paths call resolver.parse() under the hood; the scores must be
-    bit-identical (same TP/FP/FN/precision/recall/F1).
+    Both call resolver.parse(), so the metrics must be identical.
     """
     from benchmarks.parse.loader import GoldSpan, ParseEvalRow
 
-    # Build a small gold set from the fixture resolver's known entities.
     rows = [
         ParseEvalRow(
             row_id="r0",
@@ -168,14 +130,12 @@ def test_resolver_adapter_scores_identically_to_run_parse_eval(
         ),
     ]
 
-    # run_parse_eval path (latency=False so latency block is None).
     report_direct = run_parse_eval(
         resolver=parse_geo_resolver,
         rows=rows,
         measure_latency=False,
     )
 
-    # run_parse_eval_adapter path via ResolverParseAdapter.
     adapter = ResolverParseAdapter(parse_geo_resolver)
     report_adapter = run_parse_eval_adapter(adapter=adapter, rows=rows)
 
@@ -191,7 +151,5 @@ def test_resolver_adapter_scores_identically_to_run_parse_eval(
     assert m_direct.nil_correct == m_adapter.nil_correct
     assert m_direct.nil_total == m_adapter.nil_total
 
-    # run_parse_eval with measure_latency=False returns latency=None.
     assert report_direct.latency is None
-    # run_parse_eval_adapter always returns latency=None.
     assert report_adapter.latency is None

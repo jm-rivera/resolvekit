@@ -1,16 +1,4 @@
-"""Unit tests for compute_containment_prominence.
-
-Covers:
-- Basic normalization: two-region bucket produces [0, 1] range.
-- Per-bucket isolation: subregions and continental_unions are normalized
-  separately and do not interfere with each other.
-- Degenerate single-region bucket emits 0.5.
-- Empty inputs return empty output.
-- Ordering guarantee: a region with heavier/more members outranks one with
-  fewer/lighter members.
-- Missing country signal is silently ignored (non-country member IDs).
-- Region absent from region_types is skipped.
-"""
+"""Tests for compute_containment_prominence."""
 
 from __future__ import annotations
 
@@ -19,10 +7,6 @@ import pytest
 from resolvekit.builder.sources.datacommons.geo.prominence import (
     compute_containment_prominence,
 )
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def _run(
@@ -37,11 +21,6 @@ def _run(
     )
 
 
-# ---------------------------------------------------------------------------
-# Empty input
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.unit
 def test_empty_region_members_returns_empty() -> None:
     result = _run(
@@ -54,31 +33,20 @@ def test_empty_region_members_returns_empty() -> None:
 
 @pytest.mark.unit
 def test_empty_country_prominence_returns_zero_scores_normalized() -> None:
-    """Regions with no country coverage get raw score 0.0.
-
-    A bucket of two regions both scoring 0.0 has lo == hi → denom rounds to
-    1e-9 → both get clipped to 0.0.  The degenerate single-region case emits
-    0.5.
-    """
+    """Regions with no country coverage have raw score 0.0."""
     result = _run(
         region_members={"r/A": ["country/X", "country/Y"], "r/B": ["country/Z"]},
         country_prominence={},  # no country has prominence
         region_types={"r/A": "geo.subregion", "r/B": "geo.subregion"},
     )
-    # Both have raw score 0; min-max normalization over identical values → 0.0.
+    # Min-max normalization over identical values gives 0.0.
     assert set(result.keys()) == {"r/A", "r/B"}
     for v in result.values():
         assert 0.0 <= v <= 1.0
 
 
-# ---------------------------------------------------------------------------
-# Basic normalization
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.unit
 def test_two_regions_span_full_range() -> None:
-    """With two regions in the same bucket, scores are exactly 0.0 and 1.0."""
     result = _run(
         region_members={
             "r/heavy": ["country/A", "country/B"],
@@ -95,8 +63,6 @@ def test_two_regions_span_full_range() -> None:
 
 @pytest.mark.unit
 def test_heavier_region_ranks_higher() -> None:
-    """A region with more/heavier members must have a higher prominence than one
-    with fewer/lighter members."""
     result = _run(
         region_members={
             "r/big": ["country/A", "country/B", "country/C"],
@@ -115,7 +81,6 @@ def test_heavier_region_ranks_higher() -> None:
 
 @pytest.mark.unit
 def test_output_clipped_to_unit_interval() -> None:
-    """All prominence values must be in [0, 1]."""
     result = _run(
         region_members={
             "r/A": ["c/1", "c/2", "c/3"],
@@ -140,14 +105,9 @@ def test_output_clipped_to_unit_interval() -> None:
         assert 0.0 <= v <= 1.0
 
 
-# ---------------------------------------------------------------------------
-# Degenerate bucket
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.unit
 def test_single_region_bucket_emits_half() -> None:
-    """A single-entity bucket must produce exactly 0.5 (no-op centering point)."""
+    """A single-region bucket has no range and takes the midpoint, 0.5."""
     result = _run(
         region_members={"r/only": ["country/A"]},
         country_prominence={"country/A": 0.75},
@@ -156,18 +116,9 @@ def test_single_region_bucket_emits_half() -> None:
     assert result == {"r/only": pytest.approx(0.5)}
 
 
-# ---------------------------------------------------------------------------
-# Per-bucket isolation
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.unit
 def test_per_bucket_normalization_is_independent() -> None:
-    """geo.subregion and geo.continental_union buckets are normalized separately.
-
-    A continental union with a very high raw score must not push subregion
-    scores down, and vice versa.  Each bucket spans exactly [0, 1].
-    """
+    """Each region type is normalized to [0, 1] on its own."""
     result = _run(
         region_members={
             "sub/A": ["c/1", "c/2"],  # raw = 1.8 (subregion bucket)
@@ -191,21 +142,14 @@ def test_per_bucket_normalization_is_independent() -> None:
             "union/AU": "geo.continental_union",
         },
     )
-    # Each bucket independently spans [0, 1].
     assert result["sub/A"] == pytest.approx(1.0)
     assert result["sub/B"] == pytest.approx(0.0)
     assert result["union/EU"] == pytest.approx(1.0)
     assert result["union/AU"] == pytest.approx(0.0)
 
 
-# ---------------------------------------------------------------------------
-# Unknown / missing member IDs
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.unit
 def test_non_country_member_ids_are_ignored() -> None:
-    """Member IDs absent from country_prominence do not raise errors."""
     result = _run(
         region_members={
             "r/A": ["country/X", "sub/nested_sub", "country/Y"],
@@ -213,14 +157,12 @@ def test_non_country_member_ids_are_ignored() -> None:
         country_prominence={"country/X": 0.6, "country/Y": 0.4},
         region_types={"r/A": "geo.subregion"},
     )
-    # Only X and Y contribute; sub/nested_sub is ignored.
-    # Single-region bucket → 0.5.
+    # Only X and Y contribute, and a single-region bucket gives 0.5.
     assert result == {"r/A": pytest.approx(0.5)}
 
 
 @pytest.mark.unit
 def test_region_absent_from_region_types_is_skipped() -> None:
-    """Regions not in region_types are silently excluded from output."""
     result = _run(
         region_members={
             "r/known": ["country/A"],
@@ -233,23 +175,13 @@ def test_region_absent_from_region_types_is_skipped() -> None:
     assert "r/known" in result
 
 
-# ---------------------------------------------------------------------------
-# Realistic scenario: Sub-Saharan Africa (indirect membership)
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.unit
 def test_indirect_country_membership_via_transitive_resolution() -> None:
-    """Simulate Sub-Saharan Africa whose direct members are leaf subregions.
+    """The function takes members already resolved to countries.
 
-    The caller (enrich_prominence._load_region_members) must resolve the
-    transitive country list before calling compute_containment_prominence.
-    This test confirms the function handles the pre-resolved list correctly
-    and that a region with transitive members outranks one with fewer.
+    enrich_prominence._load_region_members resolves subregions transitively before
+    the call.
     """
-    # Sub-Saharan Africa: its members are already resolved to countries by the
-    # caller (Eastern Africa + Western Africa + ... → ~55 countries).
-    # We simulate with 3 proxy countries.
     result = _run(
         region_members={
             "m49/202": ["country/KEN", "country/NGA", "country/ZAF"],  # Sub-Saharan (3)
@@ -263,7 +195,7 @@ def test_indirect_country_membership_via_transitive_resolution() -> None:
         },
         region_types={"m49/202": "geo.subregion", "m49/015": "geo.subregion"},
     )
-    # m49/202 raw = 0.6+0.9+0.7 = 2.2 (max → 1.0)
-    # m49/015 raw = 0.8           (min → 0.0)
+    # m49/202 raw = 0.6+0.9+0.7 = 2.2 (max, 1.0)
+    # m49/015 raw = 0.8           (min, 0.0)
     assert result["m49/202"] == pytest.approx(1.0)
     assert result["m49/015"] == pytest.approx(0.0)

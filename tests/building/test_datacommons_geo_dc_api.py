@@ -1,4 +1,4 @@
-"""Tests for GeoDcApi node-value parsing behavior."""
+"""Tests for GeoDcApi node-value parsing behaviour."""
 
 from __future__ import annotations
 

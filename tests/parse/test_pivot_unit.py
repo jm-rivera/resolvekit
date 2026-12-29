@@ -1,9 +1,4 @@
-"""Unit tests for parser row coercion and API output projection.
-
-Tests apply_to_pivot and coerce_to_str_list helpers without constructing
-a full Resolver. apply_to_pivot covers both the store_for_domain path and
-the per-entity fallback; coerce_to_str_list covers None, NaN, int, and str.
-"""
+"""Unit tests for apply_to_pivot and coerce_to_str_list, without a Resolver."""
 
 from __future__ import annotations
 
@@ -22,15 +17,9 @@ from resolvekit.core.model import (
 from resolvekit.core.parse.engine import coerce_to_str_list
 from resolvekit.core.parse.result import ParsedEntity
 
-# ---------------------------------------------------------------------------
-# Minimal mock runner
-# ---------------------------------------------------------------------------
-
 
 @dataclass
 class _MockRunner:
-    """Minimal runner stub for pivot tests."""
-
     entities: dict[str, EntityRecord] = field(default_factory=dict)
     store_raises: bool = False
 
@@ -91,11 +80,6 @@ class _MockRunner:
         return []
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
 def _make_entity(
     entity_id: str = "country/USA",
     canonical_name: str = "United States",
@@ -138,16 +122,10 @@ def _make_parsed_entity(
     )
 
 
-# ---------------------------------------------------------------------------
-# gap 1: apply_to_pivot fallback branch
-# ---------------------------------------------------------------------------
-
-
 class TestApplyToPivotFallback:
-    """store_for_domain raises ValueError → fallback to per-entity get_entity."""
+    """When store_for_domain raises ValueError, get_entity is used per entity."""
 
     def test_fallback_populates_output(self) -> None:
-        """When store_for_domain raises, get_entity is used and output is set."""
         entity = _make_entity()
         runner = _MockRunner(entities={"country/USA": entity}, store_raises=True)
 
@@ -160,7 +138,6 @@ class TestApplyToPivotFallback:
         assert result[0].output == "USA"
 
     def test_fallback_per_entity_miss_leaves_output_none(self) -> None:
-        """Fallback get_entity returning None → entity not in map → output stays None."""
         runner = _MockRunner(entities={}, store_raises=True)
 
         entities = [_make_parsed_entity(entity_id="country/USA", pack_id="geo")]
@@ -169,11 +146,9 @@ class TestApplyToPivotFallback:
         )
 
         assert len(result) == 1
-        # Entity not in entity_map → output stays None.
         assert result[0].output is None
 
     def test_nil_span_skipped_by_fallback(self) -> None:
-        """NO_MATCH spans are not looked up and output stays None."""
         runner = _MockRunner(store_raises=True)
 
         nil_entity = _make_parsed_entity(
@@ -251,18 +226,12 @@ class TestApplyToPivotFallback:
         assert result[0].output == "USA"
 
     def test_to_none_returns_unchanged(self) -> None:
-        """to=None returns the input list unchanged."""
         runner = _MockRunner()
         entities = [_make_parsed_entity()]
         result = apply_to_pivot(
             entities, None, runner=runner, code_systems=frozenset({"iso3"})
         )
         assert result is entities
-
-
-# ---------------------------------------------------------------------------
-# gap 2: coerce_to_str_list NaN handling
-# ---------------------------------------------------------------------------
 
 
 class TestCoerceToStrList:

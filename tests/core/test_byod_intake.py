@@ -24,10 +24,6 @@ from resolvekit.core.byod.intake import (
     validate_namespace,
 )
 
-# ---------------------------------------------------------------------------
-# validate_namespace
-# ---------------------------------------------------------------------------
-
 
 class TestValidateNamespace:
     def test_simple_alphanumeric(self):
@@ -64,11 +60,6 @@ class TestValidateNamespace:
             validate_namespace("foo:bar")
 
 
-# ---------------------------------------------------------------------------
-# read_records — list input
-# ---------------------------------------------------------------------------
-
-
 class TestReadRecordsList:
     def test_empty_list(self):
         assert read_records([]) == []
@@ -82,11 +73,6 @@ class TestReadRecordsList:
         rows = [{"a": 1}]
         result = read_records(rows)
         assert result is not rows
-
-
-# ---------------------------------------------------------------------------
-# read_records — dict (id→record) input
-# ---------------------------------------------------------------------------
 
 
 class TestReadRecordsDict:
@@ -103,11 +89,6 @@ class TestReadRecordsDict:
         assert rows[0]["name"] == "Widget"
         assert rows[0]["sku"] == "ABC"
         assert rows[0]["__id__"] == "key1"
-
-
-# ---------------------------------------------------------------------------
-# read_records — file paths
-# ---------------------------------------------------------------------------
 
 
 class TestReadRecordsCSV:
@@ -182,11 +163,6 @@ class TestReadRecordsBadExtension:
             read_records(bad_file)
 
 
-# ---------------------------------------------------------------------------
-# read_records — pandas DataFrame
-# ---------------------------------------------------------------------------
-
-
 class TestReadRecordsPandas:
     def test_pandas_dataframe(self):
         pd = pytest.importorskip("pandas")
@@ -196,17 +172,10 @@ class TestReadRecordsPandas:
         assert rows[0]["name"] == "France"
 
     def test_pandas_nan_preserved(self):
-        """NaN cells in the DataFrame are preserved; empty-cell skip is in row_to_record."""
         pd = pytest.importorskip("pandas")
         df = pd.DataFrame([{"name": "France", "code": float("nan")}])
         rows = read_records(df)
-        # NaN survives read_records; row_to_record will filter it
         assert math.isnan(rows[0]["code"])
-
-
-# ---------------------------------------------------------------------------
-# read_records — polars DataFrame
-# ---------------------------------------------------------------------------
 
 
 class TestReadRecordsPolars:
@@ -221,11 +190,6 @@ class TestReadRecordsPolars:
         df = pl.DataFrame({"name": ["France"], "code": [None]})
         rows = read_records(df)
         assert rows[0]["code"] is None
-
-
-# ---------------------------------------------------------------------------
-# RecordSchema.resolve — basic cases
-# ---------------------------------------------------------------------------
 
 
 _SAMPLE_ROWS = [{"label": "Widget", "sku": "ABC", "price": 9.99}]
@@ -259,13 +223,11 @@ class TestRecordSchemaResolve:
         assert schema.codes == {"iso3": "country_code"}
 
     def test_codes_dict_missing_column_raises(self):
-        """dict-form codes with a column absent from rows → ValueError."""
         rows = [{"name": "France", "iso3": "FRA"}]
         with pytest.raises(ValueError, match="country_code"):
             RecordSchema.resolve(rows, name="name", codes={"iso3": "country_code"})
 
     def test_codes_list_missing_column_raises(self):
-        """list-form codes with a missing column → ValueError."""
         rows = [{"name": "France"}]
         with pytest.raises(ValueError, match="iso3"):
             RecordSchema.resolve(rows, name="name", codes=["iso3"])
@@ -291,7 +253,6 @@ class TestRecordSchemaResolve:
         assert "wikidata" in schema.codes
 
     def test_known_systems_not_inferred_when_codes_explicit(self):
-        """When codes is supplied explicitly, known_systems inference is skipped."""
         rows = [{"name": "France", "iso3": "FRA", "wikidata": "Q142"}]
         schema = RecordSchema.resolve(
             rows,
@@ -299,7 +260,6 @@ class TestRecordSchemaResolve:
             codes=["iso3"],
             known_systems=frozenset({"wikidata"}),
         )
-        # wikidata should NOT appear — explicit codes= was given
         assert "wikidata" not in schema.codes
         assert schema.codes == {"iso3": "iso3"}
 
@@ -310,7 +270,6 @@ class TestRecordSchemaResolve:
         assert "label" not in record.attrs
 
     def test_entity_type_literal(self):
-        """entity_type value absent from columns → treated as a literal."""
         rows = [{"name": "France"}]
         schema = RecordSchema.resolve(rows, name="name", entity_type="geo.country")
         assert schema.entity_type_is_literal is True
@@ -321,14 +280,8 @@ class TestRecordSchemaResolve:
         assert schema.entity_type_is_literal is False
 
 
-# ---------------------------------------------------------------------------
-# RecordSchema.resolve — columns= rename
-# ---------------------------------------------------------------------------
-
-
 class TestRecordSchemaColumnsRename:
     def test_name_column_renamed(self):
-        """columns={"name": "country_name"} remaps the name role to the actual column."""
         rows = [{"country_name": "France"}]
         schema = RecordSchema.resolve(
             rows, name="name", columns={"name": "country_name"}
@@ -336,26 +289,19 @@ class TestRecordSchemaColumnsRename:
         assert schema.names == ["country_name"]
 
     def test_list_form_codes_system_key_preserved(self):
-        """list-form codes rename: system key stays logical token; column is renamed."""
+        """list-form codes rename: the system key stays the logical token and the column is renamed."""
         rows = [{"name": "France", "iso3_col": "FRA"}]
         schema = RecordSchema.resolve(
             rows, name="name", codes=["iso3"], columns={"iso3": "iso3_col"}
         )
-        # System key must remain "iso3", column renamed to "iso3_col".
         assert schema.codes == {"iso3": "iso3_col"}
 
     def test_list_form_codes_renamed_target_absent_raises(self):
-        """list-form codes rename where the target column is absent → ValueError."""
         rows = [{"name": "France"}]
         with pytest.raises(ValueError, match="iso3_col"):
             RecordSchema.resolve(
                 rows, name="name", codes=["iso3"], columns={"iso3": "iso3_col"}
             )
-
-
-# ---------------------------------------------------------------------------
-# RecordSchema.row_to_record — empty-cell skipping
-# ---------------------------------------------------------------------------
 
 
 class TestRowToRecord:
@@ -443,11 +389,6 @@ class TestRowToRecord:
         schema = RecordSchema.resolve(rows, name="name", aliases="local")
         record = schema.row_to_record(rows[0])
         assert record.aliases == ["République française"]
-
-
-# ---------------------------------------------------------------------------
-# Full round-trip — all formats produce equivalent records
-# ---------------------------------------------------------------------------
 
 
 class TestRoundTrip:

@@ -1,14 +1,4 @@
-"""Tests for the parse eval dataset: loader, convert round-trip, and engine exclusion.
-
-Covers:
-- convert() round-trip: CSV with expected_spans → Parquet → ParseEvalRow
-- load_parse_dataset() returns expected rows with decoded GoldSpan tuples
-- set(DATASET_SPECS) == set(DATASET_NAMES) invariant for eval_parse
-- eval_parse has eval=True flag in DATASET_SPECS
-- _load_datasets(None, ...) excludes eval_parse (default run)
-- _load_datasets(["eval_parse"], ...) includes eval_parse (explicit)
-- convert() raises ValueError on span surface mismatch
-"""
+"""Tests for the parse eval dataset: conversion, loading, and engine exclusion."""
 
 from __future__ import annotations
 
@@ -23,10 +13,7 @@ import pytest
 from benchmarks.parse.loader import GoldSpan, ParseEvalRow, load_parse_dataset
 from scripts.data_maintenance.convert_eval_csv import EvalConvertConfig, convert
 
-# ---------------------------------------------------------------------------
-# Helpers for writing fixture CSVs with correct JSON-in-CSV quoting.
-# csv.writer doubles interior quotes; csv.DictReader undoes that on read.
-# ---------------------------------------------------------------------------
+# csv.writer doubles the quotes in JSON cells, and csv.DictReader undoes it.
 
 _HEADER = [
     "query_id",
@@ -132,16 +119,10 @@ def fixture_parquet(tmp_path: Path) -> Path:
 
 @pytest.fixture()
 def converted_parquet(fixture_csv: Path, fixture_parquet: Path) -> Path:
-    """Run convert() once and return the output path."""
     convert(
         config=EvalConvertConfig(csv_path=fixture_csv, parquet_path=fixture_parquet)
     )
     return fixture_parquet
-
-
-# ---------------------------------------------------------------------------
-# convert() — round-trip basics
-# ---------------------------------------------------------------------------
 
 
 def test_convert_returns_row_count(fixture_csv: Path, fixture_parquet: Path) -> None:
@@ -174,7 +155,6 @@ def test_converted_parquet_has_standard_columns(converted_parquet: Path) -> None
 
 
 def test_convert_raises_on_surface_mismatch(tmp_path: Path) -> None:
-    """convert() must raise ValueError when text[start:end] != surface."""
     bad_csv = tmp_path / "bad.csv"
     # text = "Hello world", span says surface="World" but text[0:3]=="Hel"
     _write_fixture_csv(
@@ -215,11 +195,6 @@ def test_convert_nil_row_gets_empty_spans(converted_parquet: Path) -> None:
     assert json.loads(raw) == []
 
 
-# ---------------------------------------------------------------------------
-# load_parse_dataset() — decoding
-# ---------------------------------------------------------------------------
-
-
 def test_load_parse_dataset_returns_list(converted_parquet: Path) -> None:
     rows = load_parse_dataset(data_dir=converted_parquet.parent)
     assert isinstance(rows, list)
@@ -233,7 +208,6 @@ def test_load_parse_dataset_row_types(converted_parquet: Path) -> None:
 
 
 def test_load_parse_dataset_preserves_spans(converted_parquet: Path) -> None:
-    """Kenya-and-Somalia row must decode to two GoldSpan entries with correct offsets."""
     rows = load_parse_dataset(data_dir=converted_parquet.parent)
     kenya_row = next(r for r in rows if r.row_id == "parse0000000000001")
 
@@ -245,7 +219,6 @@ def test_load_parse_dataset_preserves_spans(converted_parquet: Path) -> None:
     assert kenya_span.end == 5
     assert kenya_span.expected_id == "country/KEN"
     assert kenya_span.entity_type == "country"
-    # Offset round-trip: text[start:end] must equal "Kenya"
     assert kenya_row.text[kenya_span.start : kenya_span.end] == "Kenya"
 
     somalia_span = kenya_row.gold_spans[1]
@@ -262,7 +235,6 @@ def test_load_parse_dataset_nil_row_empty_spans(converted_parquet: Path) -> None
 
 
 def test_load_parse_dataset_expected_id_none_for_nil(tmp_path: Path) -> None:
-    """A span with null expected_id decodes to GoldSpan(expected_id=None)."""
     nil_span_csv = tmp_path / "eval_parse.csv"
     _write_fixture_csv(
         nil_span_csv,
@@ -309,13 +281,7 @@ def test_load_parse_dataset_raises_for_unknown_name() -> None:
         load_parse_dataset(name="nonexistent_parse_set")
 
 
-# ---------------------------------------------------------------------------
-# Registry invariant: DATASET_SPECS == DATASET_NAMES (includes eval_parse)
-# ---------------------------------------------------------------------------
-
-
 def test_dataset_specs_equals_dataset_names_with_eval_parse() -> None:
-    """set(DATASET_SPECS) == set(DATASET_NAMES) must hold after eval_parse addition."""
     from benchmarks.build import DATASET_SPECS
     from benchmarks.build.spec import DATASET_NAMES
 
@@ -339,22 +305,16 @@ def test_eval_parse_spec_has_eval_flag() -> None:
 
 
 def test_eval_parse_spec_has_no_build_fn() -> None:
-    """eval_parse is a committed eval set; it has no builder function."""
+    """eval_parse is a committed eval set, so it has no builder function."""
     from benchmarks.build import DATASET_SPECS
 
     spec = DATASET_SPECS["eval_parse"]
     assert spec.build_fn is None
 
 
-# ---------------------------------------------------------------------------
-# Engine exclusion: default run excludes eval_parse; explicit includes it
-# ---------------------------------------------------------------------------
-
-
 def test_load_datasets_default_excludes_eval_parse(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """_load_datasets(None, ...) must not include eval_parse."""
     from benchmarks.core import engine as eng
 
     # Return [] for any name so no real parquet is needed.
@@ -372,10 +332,9 @@ def test_load_datasets_explicit_includes_eval_parse(
     monkeypatch: pytest.MonkeyPatch,
     converted_parquet: Path,
 ) -> None:
-    """_load_datasets(['eval_parse'], ...) must include eval_parse."""
     from benchmarks.core import engine as eng
 
-    # Provide the fixture parquet in data_dir; skip hash computation.
+    # Use the fixture parquet and skip hash computation
     data_dir = converted_parquet.parent
     monkeypatch.setattr(eng, "_sha256_file", lambda p: "deadbeef")
 

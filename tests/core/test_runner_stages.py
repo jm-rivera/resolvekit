@@ -1,8 +1,6 @@
 """Tests for pipeline stage module functions in core.engine._stages.
 
-Each test calls a stage function directly with constructed inputs to verify
-its behavior. All tests MUST pass against the current code: a failure means
-the test mis-states what the code does — fix the test, not _stages.py.
+Each test calls a stage function directly with constructed inputs.
 """
 
 import time
@@ -35,14 +33,10 @@ from resolvekit.packs.geo.sources import (
 )
 from tests.conftest import MockEntityStore, make_query
 
-# ---------------------------------------------------------------------------
-# Module-level helpers
-# ---------------------------------------------------------------------------
-
 
 class _MockStore(EntityStore):
-    """Minimal store: stage functions under test don't read entity data; only
-    the store reference itself is needed for GenerationContext."""
+    """Stub store. The stage functions read no entity data and GenerationContext
+    needs only the reference."""
 
     def get_entity(self, entity_id):
         return None
@@ -61,8 +55,8 @@ class _MockStore(EntityStore):
 
 
 def _make_runner(*, sources=None, store=None):
-    """Build a minimal PipelineRunner — used only for its config/budget attributes
-    when constructing explicit stage-function arguments."""
+    """Build a PipelineRunner for the config and budget attributes that the stage
+    functions take as arguments."""
     from resolvekit.core.engine.runner import PipelineRunner
 
     return PipelineRunner(
@@ -86,7 +80,6 @@ def _ev(
     signals=None,
     match_tier=MatchTier.FTS,
 ) -> CandidateEvidence:
-    """Build a CandidateEvidence for test inputs."""
     return CandidateEvidence(
         entity_id=entity_id,
         source_name=source_name,
@@ -106,7 +99,6 @@ def _candidate(
     best_rank=None,
     signals=None,
 ) -> Candidate:
-    """Build a Candidate with a minimal valid shape."""
     placeholder = (
         best_raw_score if best_raw_score is not None else DEFAULT_FALLBACK_SCORE
     )
@@ -134,7 +126,7 @@ _CONTEXT = ResolutionContext()
 
 
 class _StaticSource(CandidateSource):
-    """Returns a fixed evidence list; supports configuring phase and tier."""
+    """Returns a fixed evidence list; with a configurable phase and tier."""
 
     def __init__(
         self, name, evidence, *, phase=SourcePhase.RETRIEVE, tier=MatchTier.FTS
@@ -208,16 +200,10 @@ def recording_fuzzy(request, monkeypatch):
     return build
 
 
-# ---------------------------------------------------------------------------
-# run_primary_sources
-# ---------------------------------------------------------------------------
-
-
 class TestRunPrimarySources:
-    """Behaviors 1-5: run_primary_sources accumulation, guards, and deadline."""
+    """run_primary_sources accumulation, guards, and deadline."""
 
     def test_evidence_accumulated_grouped_by_entity_id(self):
-        """Behavior 1: non-reranker source emitting two entities populates all_evidence."""
         store = _MockStore()
         evidence = [
             _ev("geo/USA", source_name="src_a", raw_score=0.9),
@@ -241,7 +227,6 @@ class TestRunPrimarySources:
         assert all_evidence["geo/USA"][0].raw_score == pytest.approx(0.9)
 
     def test_reranker_sources_skipped_in_primary_phase(self):
-        """Behavior 2: rerank-phase source does not run."""
         store = _MockStore()
         calls = []
         sources = [
@@ -265,7 +250,6 @@ class TestRunPrimarySources:
     def test_fuzzy_source_skipped_when_exactly_one_exact_name_entity(
         self, recording_fuzzy
     ):
-        """Behavior 3 (skip case): fuzzy source skipped with exactly one EXACT_NAME entity."""
         store = _MockStore()
         pre_evidence = [_ev("geo/USA", match_tier=MatchTier.EXACT_NAME)]
         calls = []
@@ -288,7 +272,6 @@ class TestRunPrimarySources:
         )
 
     def test_fuzzy_source_runs_when_zero_exact_name_entities(self, recording_fuzzy):
-        """Behavior 3 (control: zero): fuzzy source DOES run with no EXACT_NAME evidence."""
         store = _MockStore()
         calls = []
         sources = [recording_fuzzy(calls)]
@@ -306,7 +289,6 @@ class TestRunPrimarySources:
         assert "fuzzy_src" in calls
 
     def test_fuzzy_source_runs_when_two_exact_name_entities(self, recording_fuzzy):
-        """Behavior 3 (control: two): fuzzy source DOES run with two EXACT_NAME entities."""
         store = _MockStore()
         calls = []
         sources = [recording_fuzzy(calls)]
@@ -359,7 +341,7 @@ class TestRunPrimarySources:
         ],
     )
     def test_exact_geo_match_stops_later_sources(self, source, store, text, later_runs):
-        """Behavior 4: a decisive exact match leaves out the sources after it."""
+        """A decisive exact match leaves out the sources after it."""
         calls = []
         _stages.run_primary_sources(
             make_query(text),
@@ -374,7 +356,6 @@ class TestRunPrimarySources:
         assert calls == (["later"] if later_runs else [])
 
     def test_expired_deadline_runs_no_sources(self):
-        """Behavior 5: already-expired deadline causes no source to run."""
         store = _MockStore()
         calls = []
         sources = [_RecordingSource("src", calls)]
@@ -468,16 +449,10 @@ def test_retrieval_scope_retains_nothing_after_the_deadline(seconds_left, expect
     assert scope.retain(["geo/USA", "geo/CAN"]) == expected
 
 
-# ---------------------------------------------------------------------------
-# run_reranker_sources
-# ---------------------------------------------------------------------------
-
-
 class TestRunRerankerSources:
-    """Behaviors 6-8: run_reranker_sources guards, injection, and deadline."""
+    """run_reranker_sources guards, injection, and deadline."""
 
     def test_only_reranker_sources_run(self):
-        """Behavior 6: non-reranker source is skipped; reranker source runs."""
         store = _MockStore()
         calls = []
         sources = [
@@ -501,7 +476,7 @@ class TestRunRerankerSources:
         assert "primary_src" not in calls
 
     def test_reranker_evidence_appended_to_existing_candidate(self):
-        """Behavior 7 (known entity): reranker evidence appended; unknown entity silently dropped."""
+        """Evidence is appended for a known entity and dropped for an unknown one."""
         store = _MockStore()
         reranker_ev_known = _ev("geo/USA", source_name="reranker_src", raw_score=0.95)
         reranker_ev_unknown = _ev("geo/ZZZ", source_name="reranker_src", raw_score=0.7)
@@ -526,14 +501,11 @@ class TestRunRerankerSources:
             budget=50,
         )
 
-        # Candidate list length unchanged (no new candidate for unknown entity)
         assert len(candidates) == 1
-        # Reranker evidence was appended to the existing candidate
         assert len(candidates[0].sources) == 2
         assert candidates[0].sources[-1].source_name == "reranker_src"
 
     def test_reranker_unknown_entity_silently_dropped(self):
-        """Behavior 7 (unknown entity only): candidate list stays the same length."""
         store = _MockStore()
         sources = [
             _StaticSource(
@@ -560,7 +532,6 @@ class TestRunRerankerSources:
         assert len(candidates[0].sources) == original_sources_count
 
     def test_expired_deadline_runs_no_rerankers(self):
-        """Behavior 8: already-expired deadline skips reranker sources."""
         store = _MockStore()
         calls = []
         sources = [_RecordingSource("reranker_src", calls, phase=SourcePhase.RERANK)]
@@ -583,16 +554,10 @@ class TestRunRerankerSources:
         assert not calls, "no reranker should run with an already-expired deadline"
 
 
-# ---------------------------------------------------------------------------
-# merge_candidates
-# ---------------------------------------------------------------------------
-
-
 class TestMergeCandidates:
-    """Behaviors 9-13: merge_candidates dedup, best-score, signal aggregation, scores."""
+    """merge_candidates dedup, best score, signal aggregation and scores."""
 
     def test_dedup_by_entity_id_into_one_candidate(self):
-        """Behavior 9: three evidence entries for same entity_id → exactly one Candidate."""
         evidence_by_entity = {
             "geo/USA": [
                 _ev("geo/USA", source_name="src1", raw_score=0.9),
@@ -607,7 +572,6 @@ class TestMergeCandidates:
         assert len(candidates[0].sources) == 3
 
     def test_best_fields_from_highest_raw_score_evidence(self):
-        """Behavior 10: best_source / best_rank / best_raw_score come from max-score evidence."""
         evidence_by_entity = {
             "geo/USA": [
                 _ev("geo/USA", source_name="low_src", raw_score=0.5, rank=3),
@@ -623,7 +587,6 @@ class TestMergeCandidates:
         assert retrieval.best_raw_score == pytest.approx(0.95)
 
     def test_signals_aggregate_last_writer_wins(self):
-        """Behavior 11: overlapping signal keys resolve to the last evidence in iteration order."""
         evidence_by_entity = {
             "geo/USA": [
                 _ev(
@@ -641,14 +604,12 @@ class TestMergeCandidates:
         candidates = _stages.merge_candidates(evidence_by_entity)
 
         signals = candidates[0].retrieval.signals
-        # Last writer wins for overlap
         assert signals["overlap"] == pytest.approx(0.9)
-        # Non-overlapping keys both survive
         assert signals["only_a"] == pytest.approx(0.5)
         assert signals["only_b"] == pytest.approx(0.3)
 
     def test_placeholder_score_when_best_raw_score_is_none(self):
-        """Behavior 12 (None path): all raw_score None → placeholder DEFAULT_FALLBACK_SCORE."""
+        """With every raw_score None, the score is DEFAULT_FALLBACK_SCORE."""
         evidence_by_entity = {
             "geo/USA": [
                 _ev("geo/USA", source_name="src1", raw_score=None),
@@ -661,7 +622,7 @@ class TestMergeCandidates:
         assert scores.calibrated_score == pytest.approx(DEFAULT_FALLBACK_SCORE)
 
     def test_placeholder_score_when_raw_score_above_one(self):
-        """Behavior 12 (>1.0 path): raw_score > 1.0 is preserved; calibrated capped at 1.0."""
+        """raw_score above 1.0 is preserved and the calibrated score is capped at 1.0."""
         evidence_by_entity = {
             "geo/USA": [
                 _ev("geo/USA", source_name="src1", raw_score=2.5),
@@ -674,22 +635,15 @@ class TestMergeCandidates:
         assert scores.calibrated_score == pytest.approx(1.0)
 
     def test_empty_input_returns_empty_list(self):
-        """Behavior 13: empty evidence dict → empty candidate list."""
         candidates = _stages.merge_candidates({})
 
         assert candidates == []
 
 
-# ---------------------------------------------------------------------------
-# add_evidence_to_candidates
-# ---------------------------------------------------------------------------
-
-
 class TestAddEvidenceToCandidates:
-    """Behaviors 14-17: add_evidence_to_candidates injection and guards."""
+    """add_evidence_to_candidates injection and guards."""
 
     def test_unknown_entity_id_silently_dropped(self):
-        """Behavior 14: evidence for an unknown entity_id does not create a new candidate."""
         initial_ev = _ev("geo/USA", source_name="src", raw_score=0.8)
         candidates = [_candidate("geo/USA", sources=[initial_ev])]
 
@@ -700,7 +654,6 @@ class TestAddEvidenceToCandidates:
         assert len(candidates[0].sources) == 1
 
     def test_evidence_appended_to_matching_candidate(self):
-        """Behavior 15: evidence for a known entity_id is appended; original preserved."""
         initial_ev = _ev("geo/USA", source_name="primary_src", raw_score=0.8)
         candidates = [_candidate("geo/USA", sources=[initial_ev])]
 
@@ -712,7 +665,7 @@ class TestAddEvidenceToCandidates:
         assert candidates[0].sources[1].source_name == "reranker"
 
     def test_signals_merge_new_over_old(self):
-        """Behavior 16: signals = {**old, **new_ev.signals} — new values override old."""
+        """signals = {**old, **new_ev.signals}, so new values override old."""
         initial_ev = _ev(
             "geo/USA",
             source_name="src",
@@ -741,7 +694,6 @@ class TestAddEvidenceToCandidates:
         assert merged["only_new"] == pytest.approx(0.3)  # new survives
 
     def test_best_score_updated_when_strictly_better(self):
-        """Behavior 17 (better): ev.raw_score > current_best → best_* switches to new evidence."""
         initial_ev = _ev("geo/USA", source_name="primary_src", raw_score=0.7, rank=2)
         candidates = [
             _candidate(
@@ -762,7 +714,6 @@ class TestAddEvidenceToCandidates:
         assert retrieval.best_raw_score == pytest.approx(0.95)
 
     def test_best_score_not_updated_when_not_better(self):
-        """Behavior 17 (not better): ev.raw_score <= current_best → prior best_* preserved."""
         initial_ev = _ev("geo/USA", source_name="primary_src", raw_score=0.9, rank=1)
         candidates = [
             _candidate(
@@ -783,7 +734,7 @@ class TestAddEvidenceToCandidates:
         assert retrieval.best_raw_score == pytest.approx(0.9)
 
     def test_best_score_not_updated_when_new_raw_score_is_none(self):
-        """Behavior 17 (None path): ev.raw_score=None → prior best_* preserved; signals still merge."""
+        """ev.raw_score=None keeps the prior best_* fields and still merges signals."""
         initial_ev = _ev(
             "geo/USA",
             source_name="primary_src",
@@ -811,9 +762,7 @@ class TestAddEvidenceToCandidates:
         _stages.add_evidence_to_candidates([none_ev], candidates)
 
         retrieval = candidates[0].retrieval
-        # best_* unchanged
         assert retrieval.best_source == "primary_src"
         assert retrieval.best_rank == 1
         assert retrieval.best_raw_score == pytest.approx(0.8)
-        # signals still merged
         assert retrieval.signals["new_sig"] == pytest.approx(0.7)

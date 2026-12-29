@@ -66,7 +66,7 @@ def test_character_edits_preserve_gecko_064_seeded_queries() -> None:
 def _make_store(
     entities: dict[str, str], aliases: dict[str, list[str]] | None = None
 ) -> MockEntityStore:
-    """Helper: build a MockEntityStore from {entity_id: canonical_name}."""
+    """Build a MockEntityStore from {entity_id: canonical_name}."""
     aliases = aliases or {}
     records: dict[str, EntityRecord] = {}
     for eid, cname in entities.items():
@@ -82,11 +82,6 @@ def _make_store(
             names=name_records,
         )
     return MockEntityStore(entities=records)
-
-
-# ---------------------------------------------------------------------------
-# Word-level function unit tests
-# ---------------------------------------------------------------------------
 
 
 class TestDropWord:
@@ -108,7 +103,7 @@ class TestReorderWords:
         # With enough words, at least one seed should reorder
         name = "United States of America"
         results = {_reorder_words(name, random.Random(s)) for s in range(20)}
-        assert len(results) > 1  # at least one reordering differs
+        assert len(results) > 1
 
     def test_unchanged_for_single_word(self):
         rng = random.Random(42)
@@ -125,11 +120,6 @@ class TestTruncateWord:
     def test_unchanged_when_all_words_short(self):
         rng = random.Random(42)
         assert _truncate_word("A B C D", rng) == "A B C D"
-
-
-# ---------------------------------------------------------------------------
-# Geo adapter integration tests
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture

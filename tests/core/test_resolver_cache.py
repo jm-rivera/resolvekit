@@ -1,4 +1,4 @@
-"""Tests for the Resolver query cache (M1).
+"""Tests for the Resolver query cache.
 
 All tests use a minimal fake runner so they run offline with no installed
 modules.
@@ -24,10 +24,6 @@ from resolvekit.core.model import (
     ResolutionStatus,
 )
 
-# ---------------------------------------------------------------------------
-# Minimal fake backend
-# ---------------------------------------------------------------------------
-
 
 @dataclass
 class _FakeBackend:
@@ -38,8 +34,6 @@ class _FakeBackend:
         default_factory=lambda: ResolutionResult(status=ResolutionStatus.NO_MATCH)
     )
     _available: frozenset[str] = field(default_factory=frozenset)
-
-    # -- ResolverBackend protocol --
 
     def resolve(
         self,
@@ -83,11 +77,6 @@ def _make_resolver(*, cache_size: int = 0) -> tuple[Resolver, _FakeBackend]:
     return resolver, backend
 
 
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
-
-
 class TestCacheOff:
     def test_default_cache_off(self) -> None:
         resolver, _ = _make_resolver(cache_size=0)
@@ -116,7 +105,6 @@ class TestCacheOn:
         assert info.misses == 1
 
     def test_cache_equal_contexts_share_entry(self) -> None:
-        # Content-based keying: two structurally-equal contexts share one cache entry.
         resolver, backend = _make_resolver(cache_size=128)
         ctx1 = ResolutionContext(country="FR")
         ctx2 = ResolutionContext(country="FR")
@@ -129,7 +117,6 @@ class TestCacheOn:
         assert info.hits == 1
 
     def test_cache_different_contexts_produce_distinct_entries(self) -> None:
-        # Content-based keying: structurally different contexts produce distinct entries.
         resolver, backend = _make_resolver(cache_size=128)
         ctx_fr = ResolutionContext(country="FR")
         ctx_de = ResolutionContext(country="DE")
@@ -338,14 +325,11 @@ class TestResolveExplainedNotCached:
         assert info.misses == 1
         initial_call_count = backend.call_count
 
-        # resolve_explained bypasses the cache entirely.
         resolver.resolve_explained("hello")
-        # Cache hits/misses must be unchanged (resolve_explained doesn't touch cache).
         info = resolver.diagnostics.cache.info()
         assert info is not None
         assert info.hits == 0  # no new hits
         assert info.misses == 1  # no new misses
-        # The backend must be called (resolve_explained always goes to runner).
         assert backend.call_count > initial_call_count
 
 
@@ -380,18 +364,16 @@ class TestCacheKeyPostNormalization:
         assert resolver.diagnostics.cache.info() == CacheInfo(2, 2, 128, 2)
 
     def test_case_variants_get_distinct_cache_entries(self) -> None:
-        """Cache key preserves case so source decisions on raw casing don't collide.
+        """The cache key preserves case.
 
-        Regression test: the geo short-input gate treats lowercase ``us`` as a
-        degenerate spreadsheet sentinel (no_match) and uppercase ``US`` as a
-        valid ISO2 code. A case-folded cache key would let the first call
-        poison the second.
+        The geo short-input gate treats lowercase ``us`` as a spreadsheet sentinel
+        (no_match) and ``US`` as an ISO2 code. A case-folded key would let the
+        first call poison the second.
         """
         backend = _FakeBackend()
         resolver = Resolver(backend, cache_size=128)
         resolver.resolve("us")
         resolver.resolve("US")
-        # Different cases must produce different cache entries.
         assert backend.call_count == 2
         info = resolver.diagnostics.cache.info()
         assert info is not None
@@ -415,7 +397,7 @@ class TestBulkDedup:
     """Count runner calls for repeated text and context with the cache off."""
 
     def test_repeat_text_same_context_resolves_once(self) -> None:
-        resolver, backend = _make_resolver(cache_size=0)  # cache OFF — isolate dedup
+        resolver, backend = _make_resolver(cache_size=0)  # cache off, to isolate dedup
         ctx = ResolutionContext()
         results = resolver.bulk(
             values=["Italy", "Italy", "Germany"], to=None, context=ctx
@@ -464,7 +446,7 @@ class TestQueryCacheUnit:
             raw_text="c", context=ctx, domains=None, inner=lambda: next(it)
         )
         assert cache.info().currsize == 2
-        # "b" and "c" remain; "a" was evicted — re-fetching "a" is a miss.
+        # "b" and "c" remain. "a" was evicted, so fetching it again is a miss.
         misses_before = cache.info().misses
         cache.get_or_call(
             raw_text="a",

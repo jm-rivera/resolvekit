@@ -1,17 +1,8 @@
 """Tests for the deny-list gate.
 
-Covers:
-- Unit-level ``is_denied()`` predicate (membership, casefold, non-members).
-- Packaging smoke: the JSON data file ships in the wheel and is loadable.
-- Parse-level integration: a span matching a deny-listed term produces a
-  ``DroppedSpan(reason="deny_list")`` before any resolution attempt.
-
-NOTE on "and" / "AND":
-``"and"`` is deliberately NOT in the deny-list because ``"AND"`` is Andorra's
-ISO alpha-3 code — casefolded matching would block ``"and".casefold() == "and"``
-and therefore also drop the all-caps ``"AND"`` form before the case channel
-can admit it.  The ``"and"``-as-conjunction suppression is the case channel's
-responsibility (``reason="code_case_mismatch"``).
+"and" is not in the deny-list. Matching is casefolded, so listing it would also
+drop "AND", Andorra's alpha-3 code. The case channel drops the conjunction with
+``reason="code_case_mismatch"``.
 """
 
 from __future__ import annotations
@@ -19,16 +10,10 @@ from __future__ import annotations
 import importlib.resources
 import json
 
-# ---------------------------------------------------------------------------
-# Unit-level predicate tests
-# ---------------------------------------------------------------------------
-
 
 def test_common_stopwords_are_denied() -> None:
-    """Stopwords that carry no entity meaning are denied regardless of casing."""
     from resolvekit.core.parse.denylist import is_denied
 
-    # Core English function words in the list
     assert is_denied("of")
     assert is_denied("the")
     assert is_denied("or")
@@ -44,7 +29,6 @@ def test_common_stopwords_are_denied() -> None:
 
 
 def test_multilingual_stopwords_are_denied() -> None:
-    """Multi-language function words in the list are denied."""
     from resolvekit.core.parse.denylist import is_denied
 
     assert is_denied("et")  # French/Latin "and"
@@ -66,7 +50,6 @@ def test_common_noun_place_alias_homographs_are_denied() -> None:
 
     assert is_denied("island")
     assert is_denied("islands")
-    # Mixed-case variants are also denied (casefolded matching)
     assert is_denied("Island")
     assert is_denied("Islands")
 
@@ -78,10 +61,8 @@ def test_common_noun_place_alias_homographs_are_denied() -> None:
 
 
 def test_entity_names_are_not_denied() -> None:
-    """Legitimate entity names must not be in the deny-list."""
     from resolvekit.core.parse.denylist import is_denied
 
-    # Recall canary: "chad" must never be blocked
     assert not is_denied("chad")
     assert not is_denied("kenya")
     assert not is_denied("somalia")
@@ -91,14 +72,11 @@ def test_entity_names_are_not_denied() -> None:
 def test_iso_codes_are_not_denied() -> None:
     """ISO country codes must never appear in the deny-list.
 
-    The deny-list uses casefolded matching, so including any string whose
-    casefolded form equals an ISO code would silently block that code's
-    all-caps form too.  This test guards the invariant.
+    Matching is casefolded, so a term equal to a casefolded ISO code would also
+    block the all-caps code.
     """
     from resolvekit.core.parse.denylist import is_denied
 
-    # "and" casefolds to the normalized form of "AND" (Andorra alpha-3).
-    # It must NOT be in the deny-list — the case channel handles it.
     assert not is_denied("and"), (
         "'and' must not be denied: its casefolded form matches the ISO alpha-3 "
         "code 'AND' (Andorra), which should still resolve via the case channel"
@@ -110,15 +88,12 @@ def test_iso_codes_are_not_denied() -> None:
 
 
 def test_casefold_normalization() -> None:
-    """Deny-list matching is case-insensitive (casefolded)."""
     from resolvekit.core.parse.denylist import is_denied
 
-    # "the" in various casings — all denied
     assert is_denied("The")
     assert is_denied("THE")
     assert is_denied("tHe")
 
-    # "of" in various casings — all denied
     assert is_denied("Of")
     assert is_denied("OF")
 
@@ -133,17 +108,8 @@ def test_deny_set_module_constant_is_frozenset() -> None:
         assert term == term.casefold(), f"Term {term!r} is not casefolded"
 
 
-# ---------------------------------------------------------------------------
-# Packaging smoke test
-# ---------------------------------------------------------------------------
-
-
 def test_deny_list_json_ships_in_wheel() -> None:
-    """The deny_list.json data file is accessible via importlib.resources.
-
-    This asserts that the file ships inside the installed package and is not
-    accidentally excluded by wheel-exclude rules in pyproject.toml.
-    """
+    """The deny_list.json data file ships inside the installed package."""
     path = importlib.resources.files("resolvekit").joinpath(
         "_data/parse/deny_list.json"
     )
@@ -159,25 +125,17 @@ def test_deny_list_json_ships_in_wheel() -> None:
     assert len(content["terms"]) > 0
 
 
-# ---------------------------------------------------------------------------
-# Parse-level integration test
-# ---------------------------------------------------------------------------
-
-
 def test_all_caps_forms_bypass_deny_gate() -> None:
     """All-caps ASCII surfaces skip the deny-list and reach the code channel.
 
-    'LA' and 'IN' are all-caps forms of deny-listed terms ('la', 'in') whose
-    uppercase form is a wanted org/geo code.  The gate must NOT fire for them.
-    The predicate is_denied() still returns True (the predicate is unchanged);
-    only the gate in link_span is case-aware.
+    'LA' and 'IN' are wanted codes, while 'la' and 'in' are deny-listed. Only the
+    gate in link_span is case-aware. is_denied() ignores case.
     """
     from resolvekit.core.parse.automaton import _RawHit
     from resolvekit.core.parse.denylist import is_denied
     from resolvekit.core.parse.result import DroppedSpan
     from tests.parse.linking import link_span
 
-    # Predicate still matches all casings — the gate is what's case-aware
     assert is_denied("la")
     assert is_denied("La")
     assert is_denied("LA")
@@ -185,11 +143,8 @@ def test_all_caps_forms_bypass_deny_gate() -> None:
     assert is_denied("In")
     assert is_denied("IN")
 
-    # But lowercase/mixed ARE dropped by the gate
-    # (tested here at predicate level; parse-level coverage is below)
-
     class _StubBackend:
-        """Minimal stub that always returns NO_MATCH so we can observe gate order."""
+        """Always returns NO_MATCH, so the drop reason shows which gate fired."""
 
         def _resolve_one(self, text, *, context=None):
             from resolvekit.core.model.result import (
@@ -221,7 +176,6 @@ def test_all_caps_forms_bypass_deny_gate() -> None:
 
     stub = _StubBackend()
 
-    # "la" and "La" → denied by the gate
     for lower_surface in ("la", "La"):
         hit = _RawHit(
             start=0,
@@ -243,7 +197,7 @@ def test_all_caps_forms_bypass_deny_gate() -> None:
             f"Expected deny_list drop for {lower_surface!r}, got {outcome!r}"
         )
 
-    # "LA" → NOT dropped by the deny-list gate (falls through to code channel / resolve)
+    # "LA" and "IN" pass the deny-list gate
     for caps_surface in ("LA", "IN"):
         hit = _RawHit(
             start=0,
@@ -268,7 +222,6 @@ def test_all_caps_forms_bypass_deny_gate() -> None:
             f"got {outcome!r}"
         )
 
-    # "in" and "In" → denied by the gate
     for lower_surface in ("in", "In"):
         hit = _RawHit(
             start=0,
@@ -292,14 +245,10 @@ def test_all_caps_forms_bypass_deny_gate() -> None:
 
 
 def test_deny_list_gate_fires_in_parse_pipeline(parse_geo_resolver) -> None:
-    """A deny-listed surface produces DroppedSpan(reason='deny_list').
+    """A deny-listed surface is dropped before resolution.
 
-    Uses a sentence where "the" would otherwise be matched as a surface form
-    (if any entity has a name normalized to "the") or appears as a detected
-    span, to verify the deny-list gate short-circuits before resolution.
-
-    We test by injecting "of" directly through link_span so the test is
-    independent of whether the automaton actually detects "of" in bundled data.
+    The hit goes straight into link_span, so the test does not depend on the
+    automaton detecting "of".
     """
     from resolvekit.core.parse.automaton import _RawHit
     from resolvekit.core.parse.result import DroppedSpan
@@ -341,12 +290,11 @@ def test_deny_list_gate_fires_in_parse_pipeline(parse_geo_resolver) -> None:
 
     adapter = _Adapter(parse_geo_resolver)
 
-    # Inject a hit with a deny-listed surface ("of") directly into link_span.
     hit = _RawHit(
         start=10,
         end=12,
         surface="of",
-        entity_ids=["country/KEN"],  # pretend the automaton matched it
+        entity_ids=["country/KEN"],  # as if the automaton had matched it
         pack_id="geo",
     )
 
@@ -369,7 +317,6 @@ def test_deny_list_gate_fires_in_parse_pipeline(parse_geo_resolver) -> None:
 
 
 def test_deny_list_gate_fires_for_the(parse_geo_resolver) -> None:
-    """'the' with any entity_ids in the hit → DroppedSpan(reason='deny_list')."""
     from resolvekit.core.parse.automaton import _RawHit
     from resolvekit.core.parse.result import DroppedSpan
     from tests.parse.linking import link_span
@@ -432,7 +379,6 @@ def test_deny_list_gate_fires_for_the(parse_geo_resolver) -> None:
 
 
 def test_entity_names_pass_deny_gate(parse_geo_resolver) -> None:
-    """Legitimate entity name surfaces are not dropped by the deny-list gate."""
     from resolvekit.core.parse.automaton import _RawHit
     from resolvekit.core.parse.result import DroppedSpan
     from tests.parse.linking import link_span

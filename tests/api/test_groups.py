@@ -53,7 +53,7 @@ def geo() -> Iterator[Resolver]:
         yield resolver
 
 
-# --- Finding a group ---------------------------------------------------------
+# Finding a group
 
 
 @pytest.mark.parametrize(
@@ -100,7 +100,7 @@ def test_every_printed_call_opens_its_group(geo):
         assert geo.group(group.id, as_of=group.as_of) == group
 
 
-# --- Members -----------------------------------------------------------------
+# Members
 
 
 @pytest.mark.parametrize(
@@ -216,7 +216,7 @@ def test_a_resolver_without_countries_says_so():
             group.countries()
 
 
-# --- Lists of groups ---------------------------------------------------------
+# Lists of groups
 
 
 def test_groups_by_name_source_and_member(geo):
@@ -450,7 +450,7 @@ def test_printed_forms(geo):
     assert len(repr(everything[:2]).splitlines()) == 5
 
 
-# --- Module level and removed names ------------------------------------------
+# Module level and removed names
 
 
 def test_module_functions_outlive_the_default_resolver():
@@ -488,7 +488,7 @@ def test_removed_methods_name_their_replacement(geo, name, replacement):
     assert not hasattr(geo, "never_a_method")
 
 
-# --- The user's own groups ---------------------------------------------------
+# The user's own groups
 
 
 def _pack(
@@ -1065,7 +1065,7 @@ def test_members_come_from_every_pack(tmp_path):
         assert group.members(to="name") == ["Germany", "United States"]
 
 
-# --- A group as a parent -----------------------------------------------------
+# A group as a parent
 
 
 def test_a_link_that_puts_a_country_in_two_groups_of_a_list_is_named(tmp_path):

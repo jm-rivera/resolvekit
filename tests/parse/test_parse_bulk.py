@@ -1,6 +1,4 @@
-"""Tests for Resolver.parse_bulk() — ragged explode, row_idx tagging,
-input kinds, and no cross-row deduplication.
-"""
+"""Tests for Resolver.parse_bulk()."""
 
 from __future__ import annotations
 
@@ -10,11 +8,6 @@ import pytest
 
 if TYPE_CHECKING:
     from resolvekit.core.api.resolver import Resolver
-
-
-# ---------------------------------------------------------------------------
-# Ragged explode + exact column set
-# ---------------------------------------------------------------------------
 
 
 def test_parse_bulk_ragged_explode(parse_geo_resolver: Resolver) -> None:
@@ -30,14 +23,12 @@ def test_parse_bulk_ragged_explode(parse_geo_resolver: Resolver) -> None:
     assert "Kenya" in surfaces0, f"Expected 'Kenya' in row 0, got: {surfaces0}"
     assert "Somalia" in surfaces0, f"Expected 'Somalia' in row 0, got: {surfaces0}"
 
-    # Row 1 has no known entities.
     assert len(row1_entities) == 0, (
         f"Expected 0 entities in row 1, got: {[e.surface for e in row1_entities]}"
     )
 
 
 def test_parse_bulk_to_dataframe_exact_columns(parse_geo_resolver: Resolver) -> None:
-    """to_dataframe() yields the exact expected column set including row_idx."""
     pytest.importorskip("pandas")
     result = parse_geo_resolver.parse_bulk(
         values=["Kenya and Somalia", "no entities here"]
@@ -62,25 +53,17 @@ def test_parse_bulk_to_dataframe_exact_columns(parse_geo_resolver: Resolver) -> 
 
 
 def test_parse_bulk_row_idx_tagged(parse_geo_resolver: Resolver) -> None:
-    """Every entity carries its source row_idx."""
     result = parse_geo_resolver.parse_bulk(values=["Kenya", "Somalia"])
     for e in result:
         assert e.row_idx is not None, f"row_idx must be set for bulk entities: {e}"
 
 
-# ---------------------------------------------------------------------------
-# Input kinds
-# ---------------------------------------------------------------------------
-
-
 def test_parse_bulk_accepts_list(parse_geo_resolver: Resolver) -> None:
-    """parse_bulk accepts a plain list."""
     result = parse_geo_resolver.parse_bulk(values=["Kenya", "Somalia"])
     assert len(result) >= 2
 
 
 def test_parse_bulk_accepts_pandas_series(parse_geo_resolver: Resolver) -> None:
-    """parse_bulk accepts a pandas Series (gated with importorskip)."""
     pd = pytest.importorskip("pandas")
     series = pd.Series(["Kenya", "Somalia"])
     result = parse_geo_resolver.parse_bulk(values=series)
@@ -95,13 +78,11 @@ def test_parse_bulk_nan_cell_no_crash(parse_geo_resolver: Resolver) -> None:
     series = pd.Series(["Kenya", None, float("nan"), "Somalia"])
     result = parse_geo_resolver.parse_bulk(values=series)
 
-    # Rows 1 and 2 (None/NaN) must contribute zero entities.
     null_entities = [e for e in result if e.row_idx in (1, 2)]
     assert len(null_entities) == 0, (
         f"None/NaN rows should produce no entities, got: {null_entities}"
     )
 
-    # Rows 0 and 3 must still work.
     surfaces = {e.surface for e in result}
     assert "Kenya" in surfaces
     assert "Somalia" in surfaces
@@ -116,13 +97,7 @@ def test_parse_bulk_none_list_cell_no_crash(parse_geo_resolver: Resolver) -> Non
     assert "Kenya" in surfaces
 
 
-# ---------------------------------------------------------------------------
-# No cross-row deduplication
-# ---------------------------------------------------------------------------
-
-
 def test_parse_bulk_no_cross_row_dedup(parse_geo_resolver: Resolver) -> None:
-    """The same entity in two rows yields two ParsedEntity objects with distinct row_idx."""
     result = parse_geo_resolver.parse_bulk(values=["Kenya", "Kenya"])
 
     kenya_entities = [e for e in result if e.surface == "Kenya"]
@@ -133,13 +108,7 @@ def test_parse_bulk_no_cross_row_dedup(parse_geo_resolver: Resolver) -> None:
     assert row_idxs == {0, 1}, f"Expected row_idxs {{0, 1}}, got {row_idxs}"
 
 
-# ---------------------------------------------------------------------------
-# Closed resolver guard
-# ---------------------------------------------------------------------------
-
-
 def test_parse_bulk_closed_resolver_raises(parse_geo_datapack: Any) -> None:
-    """Calling parse_bulk() on a closed resolver raises RuntimeError."""
     from resolvekit.core.api.resolver import Resolver
 
     r = Resolver.from_datapacks(datapack_paths=[parse_geo_datapack])

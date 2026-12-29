@@ -2,8 +2,6 @@
 
 
 class TestCandidateEvidence:
-    """Tests for CandidateEvidence model."""
-
     def test_create_evidence(self):
         from resolvekit.core.model import MatchTier
         from resolvekit.core.model.candidate import CandidateEvidence
@@ -36,8 +34,6 @@ class TestCandidateEvidence:
 
 
 class TestRetrievalSummary:
-    """Tests for RetrievalSummary model."""
-
     def test_create_retrieval_summary(self):
         from resolvekit.core.model.candidate import RetrievalSummary
 
@@ -53,8 +49,6 @@ class TestRetrievalSummary:
 
 
 class TestConstraintOutcome:
-    """Tests for ConstraintOutcome model."""
-
     def test_create_constraint_outcome_passed(self):
         from resolvekit.core.model.candidate import ConstraintOutcome, Severity
 
@@ -82,8 +76,6 @@ class TestConstraintOutcome:
 
 
 class TestScoreSummary:
-    """Tests for ScoreSummary model."""
-
     def test_create_score_summary(self):
         from resolvekit.core.model.candidate import ScoreSummary
 
@@ -96,8 +88,6 @@ class TestScoreSummary:
 
 
 class TestCandidate:
-    """Tests for Candidate model."""
-
     def test_create_candidate_minimal(self):
         from resolvekit.core.model import MatchTier
         from resolvekit.core.model.candidate import (

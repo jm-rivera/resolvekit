@@ -1,4 +1,4 @@
-"""Tests for snap() — closest-match operator.
+"""Tests for snap(), the closest-match operator.
 
 Verifies that snap() resolves a query, post-filters to the candidate set,
 and applies the max_distance threshold and optional ``to=`` pivot.
@@ -13,10 +13,6 @@ from resolvekit.core.model.entity import CodeRecord, EntityRecord
 from resolvekit.core.model.result import (
     CandidateSummary,
 )
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def _make_entity(entity_id: str = "country/USA") -> EntityRecord:
@@ -42,11 +38,6 @@ def _make_resolver(
     return resolver
 
 
-# ---------------------------------------------------------------------------
-# Basic snap tests
-# ---------------------------------------------------------------------------
-
-
 def test_snap_returns_entity_id_from_candidates():
     candidates_input = ["country/USA", "country/DEU"]
     search_results = [
@@ -68,7 +59,6 @@ def test_snap_returns_entity_id_from_candidates():
 
 
 def test_snap_filters_to_candidates_only():
-    """snap() must ignore results not in the candidates list."""
     candidates_input = ["country/DEU"]
     search_results = [
         CandidateSummary(entity_id="country/USA", confidence=0.95),  # not in candidates
@@ -89,7 +79,6 @@ def test_snap_filters_to_candidates_only():
 
 
 def test_snap_returns_none_when_below_threshold():
-    """If the best candidate's confidence is below 1 - max_distance, return None."""
     candidates_input = ["country/DEU"]
     search_results = [
         CandidateSummary(entity_id="country/DEU", confidence=0.3),  # below 0.5 floor
@@ -136,11 +125,6 @@ def test_snap_returns_none_when_no_search_results():
     assert result is None
 
 
-# ---------------------------------------------------------------------------
-# snap with to= pivot
-# ---------------------------------------------------------------------------
-
-
 def test_snap_with_to_returns_pivoted_value():
     entity = _make_entity("country/USA")
     candidates_input = ["country/USA"]
@@ -180,13 +164,7 @@ def test_snap_with_to_returns_none_when_entity_missing():
     assert result is None
 
 
-# ---------------------------------------------------------------------------
-# max_distance boundary conditions
-# ---------------------------------------------------------------------------
-
-
 def test_snap_exact_threshold():
-    """A candidate exactly at 1 - max_distance should pass the filter."""
     candidates_input = ["country/USA"]
     search_results = [
         CandidateSummary(entity_id="country/USA", confidence=0.5),  # exactly at floor
@@ -206,7 +184,6 @@ def test_snap_exact_threshold():
 
 
 def test_snap_strict_threshold_zero():
-    """max_distance=0.0 → only confidence=1.0 passes."""
     candidates_input = ["country/USA"]
     search_results = [
         CandidateSummary(entity_id="country/USA", confidence=0.99),
@@ -225,13 +202,7 @@ def test_snap_strict_threshold_zero():
     assert result is None  # 0.99 < 1.0 required
 
 
-# ---------------------------------------------------------------------------
-# Module-level snap() delegates to default resolver
-# ---------------------------------------------------------------------------
-
-
 def test_snap_module_level_delegates_to_default():
-    """resolvekit.snap() should resolve via the singleton default resolver."""
     from resolvekit._convenience import snap as convenience_snap
 
     mock_resolver = _make_resolver(

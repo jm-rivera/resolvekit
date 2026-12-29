@@ -47,12 +47,10 @@ class TestCalibrationCurveData:
         bins = calibration_curve_data(predicted, actual, n_bins=10)
 
         assert len(bins) == 10
-        # Check structure
         for b in bins:
             assert b.bin_lower < b.bin_upper
             assert b.count >= 0
 
-        # Bins with data
         bins_with_data = [b for b in bins if b.count > 0]
         assert len(bins_with_data) >= 2
 
@@ -77,7 +75,7 @@ class TestLogLoss:
         assert log_loss([], []) == 0.0
 
     def test_log_loss_midpoint(self):
-        # All predictions at 0.5 → log loss = -log(0.5) ≈ 0.693
+        # All predictions at 0.5 give a log loss of -log(0.5), about 0.693
         predicted = [0.5, 0.5, 0.5, 0.5]
         actual = [0, 1, 0, 1]
         assert abs(log_loss(predicted, actual) - 0.6931) < 0.001
@@ -93,7 +91,7 @@ class TestAdaptiveECE:
         assert adaptive_expected_calibration_error([], []) == 0.0
 
     def test_adaptive_ece_uses_equal_mass(self):
-        # 8 examples, 4 bins → 2 per bin
+        # 8 examples in 4 bins give 2 per bin
         predicted = [0.1, 0.2, 0.3, 0.4, 0.7, 0.8, 0.9, 0.95]
         actual = [0, 0, 0, 0, 1, 1, 1, 1]
         result = adaptive_expected_calibration_error(predicted, actual, n_bins=4)

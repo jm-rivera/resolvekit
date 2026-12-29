@@ -10,18 +10,14 @@ from resolvekit import Crosswalk, CrosswalkError
 from resolvekit.core.api.resolver import ExplainedResolution
 from resolvekit.core.model.result import ReasonCode, ResolutionStatus
 
-# ---------------------------------------------------------------------------
-# Parametrized resolution tests
-# ---------------------------------------------------------------------------
-
 _RESOLUTION_CASES = [
     # (input_string, expected_entity_id)
-    # EU reuses the existing DC entity (EuropeanUnion, no prefix).
+    # EU is the Data Commons entity EuropeanUnion, which has no prefix.
     ("EU", "EuropeanUnion"),
     ("European Union", "EuropeanUnion"),
     ("NATO", "groups/NATO"),
     ("N.A.T.O.", "groups/NATO"),
-    # OECD reuses the existing DC entity (groups/OECD).
+    # OECD is the Data Commons entity groups/OECD.
     ("OECD", "groups/OECD"),
     ("G7", "groups/G7"),
     ("G20", "groups/G20"),
@@ -42,7 +38,6 @@ def test_group_resolves_to_expected_entity(
     query: str,
     expected_id: str,
 ) -> None:
-    """Each group alias resolves to its expected entity_id."""
     result = group_resolver.resolve(query)
     assert result.is_resolved, (
         f"{query!r}: expected RESOLVED but got status={result.status.value!r}"
@@ -54,14 +49,12 @@ def test_group_resolves_to_expected_entity(
 
 @pytest.mark.integration
 def test_g7_members(group_resolver) -> None:  # type: ignore[no-untyped-def]
-    """The G7 group has seven members."""
     members = group_resolver.group("G7").countries(to="iso3")
     assert sorted(members) == ["CAN", "DEU", "FRA", "GBR", "ITA", "JPN", "USA"]
 
 
 @pytest.mark.integration
 def test_oecd_does_not_resolve_to_country_starting_oec(group_resolver) -> None:  # type: ignore[no-untyped-def]
-    """OECD must not resolve to any country whose code starts with OEC."""
     result = group_resolver.resolve("OECD")
     assert result.is_resolved
     eid = result.entity_id or ""
@@ -86,7 +79,6 @@ def test_g7_exact_name_and_hydration(group_resolver) -> None:  # type: ignore[no
 
 @pytest.mark.integration
 def test_g7_via_resolve_explained(group_resolver) -> None:  # type: ignore[no-untyped-def]
-    """resolve_explained("G7") reflects RESOLVED status in both result and scorecard."""
     explained = group_resolver.resolve_explained("G7")
     assert isinstance(explained, ExplainedResolution)
     assert explained.result.is_resolved, (

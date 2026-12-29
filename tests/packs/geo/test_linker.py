@@ -6,8 +6,6 @@ from resolvekit.core.store.interface import EntityStore
 
 
 class MockGeoStore(EntityStore):
-    """Minimal EntityStore stub for testing GeoLinker."""
-
     def __init__(self):
         self._entities_by_code: dict[str, list[str]] = {}
         self._entities: dict[str, dict] = {}
@@ -18,7 +16,6 @@ class MockGeoStore(EntityStore):
         codes: dict[str, str] | None = None,
         entity_type: str = "Country",
     ) -> None:
-        """Add an entity to the mock store."""
         self._entities[entity_id] = {"entity_type": entity_type}
         if codes:
             for system, value in codes.items():
@@ -52,17 +49,13 @@ class MockGeoStore(EntityStore):
 
 
 class TestGeoLinker:
-    """Tests for GeoLinker protocol compliance and behavior."""
-
     def test_satisfies_linker_protocol(self):
-        """GeoLinker satisfies the Linker protocol."""
         from resolvekit.packs.geo.linker import GeoLinker
 
         linker = GeoLinker()
         assert isinstance(linker, Linker)
 
     def test_resolve_by_dcid_single_match(self):
-        """Resolves link when dcid matches exactly one entity."""
         from resolvekit.packs.geo.linker import GeoLinker
 
         store = MockGeoStore()
@@ -79,7 +72,6 @@ class TestGeoLinker:
         assert result.entity_id == "geo/FRA"
 
     def test_resolve_by_iso3_single_match(self):
-        """Resolves link when iso3 matches exactly one entity."""
         from resolvekit.packs.geo.linker import GeoLinker
 
         store = MockGeoStore()
@@ -96,7 +88,6 @@ class TestGeoLinker:
         assert result.entity_id == "geo/DEU"
 
     def test_resolve_tries_keys_in_order(self):
-        """Tries link keys in order until one succeeds."""
         from resolvekit.packs.geo.linker import GeoLinker
 
         store = MockGeoStore()
@@ -114,7 +105,6 @@ class TestGeoLinker:
         assert result.entity_id == "geo/GBR"
 
     def test_not_found_when_no_keys_match(self):
-        """Returns not_found when no link keys produce a match."""
         from resolvekit.packs.geo.linker import GeoLinker
 
         store = MockGeoStore()
@@ -122,7 +112,7 @@ class TestGeoLinker:
 
         linker = GeoLinker()
         result = linker.resolve_link(
-            overlay_row={"iso3": "XXX"},  # Non-existent code
+            overlay_row={"iso3": "XXX"},
             link_keys=["dcid", "iso3"],
             base_store=store,
         )
@@ -130,7 +120,6 @@ class TestGeoLinker:
         assert result.status == "not_found"
 
     def test_ambiguous_when_multiple_matches(self):
-        """Returns ambiguous when multiple entities match."""
         from resolvekit.packs.geo.linker import GeoLinker
 
         store = MockGeoStore()
@@ -151,7 +140,6 @@ class TestGeoLinker:
         assert set(result.candidates) == {"geo/USA", "geo/USA-historical"}
 
     def test_not_found_when_key_missing_from_row(self):
-        """Returns not_found when all link keys are missing from row."""
         from resolvekit.packs.geo.linker import GeoLinker
 
         store = MockGeoStore()
@@ -167,7 +155,6 @@ class TestGeoLinker:
         assert result.status == "not_found"
 
     def test_invalid_key_for_unknown_system(self):
-        """Returns invalid_key for unknown code systems."""
         from resolvekit.packs.geo.linker import GeoLinker
 
         store = MockGeoStore()
@@ -184,7 +171,6 @@ class TestGeoLinker:
         assert "unknown_code" in result.message
 
     def test_resolve_by_geonameid(self):
-        """Resolves link by geonameid."""
         from resolvekit.packs.geo.linker import GeoLinker
 
         store = MockGeoStore()
@@ -201,7 +187,6 @@ class TestGeoLinker:
         assert result.entity_id == "geo/FRA"
 
     def test_resolve_by_iso2(self):
-        """Resolves link by iso2."""
         from resolvekit.packs.geo.linker import GeoLinker
 
         store = MockGeoStore()

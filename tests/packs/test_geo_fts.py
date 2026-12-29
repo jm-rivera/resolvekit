@@ -2,8 +2,6 @@
 
 
 class TestGeoFTSSource:
-    """Tests for GeoFTSSource."""
-
     def test_source_properties(self):
         from resolvekit.packs.geo.sources.fts import GeoFTSSource
 

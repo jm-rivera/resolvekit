@@ -17,8 +17,6 @@ def _geo_org_router(available_packs=("geo", "org")):
 
 
 class TestAutoRouter:
-    """Tests for heuristic-based routing."""
-
     def test_routes_acronym_to_org(self):
         from resolvekit.core.model import NormalizedText, Query, ResolutionContext
 
@@ -95,14 +93,12 @@ class TestAutoRouter:
         assert "org" in decision.target_packs
 
     def test_respects_available_packs_constraint(self):
-        """AutoRouter should only return packs that are available."""
         from resolvekit.core.engine import AutoRouter
         from resolvekit.core.model import NormalizedText, Query, ResolutionContext
 
-        # Only geo pack available
         router = AutoRouter(available_packs=["geo"])
 
-        # EU looks like an org acronym, but only geo is available
+        # EU looks like an org acronym, but only geo is available.
         query = Query(
             raw_text="EU",
             normalized=NormalizedText(original="EU", normalized="eu"),
@@ -114,11 +110,9 @@ class TestAutoRouter:
         assert "org" not in decision.target_packs
 
     def test_context_hint_respects_available_packs(self):
-        """ResolutionContext hints should be constrained to available packs."""
         from resolvekit.core.engine import AutoRouter
         from resolvekit.core.model import NormalizedText, Query, ResolutionContext
 
-        # Only geo pack available
         router = AutoRouter(available_packs=["geo"])
 
         query = Query(
@@ -134,7 +128,6 @@ class TestAutoRouter:
         assert "org" not in decision.target_packs
 
     def test_deterministic_routing_order(self):
-        """Routing should produce deterministic pack ordering."""
         from resolvekit.core.engine import AutoRouter
         from resolvekit.core.model import NormalizedText, Query, ResolutionContext
 
@@ -144,13 +137,10 @@ class TestAutoRouter:
             raw_text="Paris",
             normalized=NormalizedText(original="Paris", normalized="paris"),
         )
-        # Multiple hint types
         context = ResolutionContext(entity_types={"org.ngo", "geo.city"})
 
-        # Run multiple times to check determinism
         decisions = [router.route(query, context) for _ in range(10)]
 
-        # All decisions should have the same pack order
         first_packs = decisions[0].target_packs
         for decision in decisions[1:]:
             assert decision.target_packs == first_packs

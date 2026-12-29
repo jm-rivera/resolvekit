@@ -14,7 +14,6 @@ def test_db(tmp_path):
     db_path = tmp_path / "test.db"
     conn = sqlite3.connect(db_path)
 
-    # Create schema
     conn.executescript("""
         CREATE TABLE entities (
             entity_id TEXT PRIMARY KEY,
@@ -64,7 +63,6 @@ def test_db(tmp_path):
         );
     """)
 
-    # Insert test data
     conn.execute("""
         INSERT INTO entities VALUES
         ('country/USA', 'geo.country', 'United States of America', 'united states of america', NULL, NULL, NULL)
@@ -94,8 +92,6 @@ def test_db(tmp_path):
 
 
 class TestSQLiteEntityStore:
-    """Tests for SQLiteEntityStore."""
-
     def test_get_entity(self, test_db):
         from resolvekit.core.store.sqlite import SQLiteEntityStore
 
@@ -162,12 +158,10 @@ class TestSQLiteEntityStore:
         assert "country/NONEXISTENT" not in entities
 
     def test_get_entity_loads_attrs_json(self, test_db):
-        """Test that attrs_json is parsed and loaded into EntityRecord.attributes."""
         import json
 
         from resolvekit.core.store.sqlite import SQLiteEntityStore
 
-        # Insert an entity with attrs_json
         conn = sqlite3.connect(test_db)
         attrs = {"country_code": "DE", "population": 83000000, "is_eu_member": True}
         conn.execute(
@@ -195,7 +189,6 @@ class TestSQLiteEntityStore:
         assert entity.attributes["is_eu_member"] is True
 
     def test_get_entity_handles_null_attrs_json(self, test_db):
-        """Test that NULL attrs_json results in empty attributes dict."""
         from resolvekit.core.store.sqlite import SQLiteEntityStore
 
         # USA entity already has NULL attrs_json from fixture
@@ -206,10 +199,8 @@ class TestSQLiteEntityStore:
         assert entity.attributes == {}
 
     def test_get_entity_handles_invalid_attrs_json(self, test_db):
-        """Test that invalid JSON in attrs_json results in empty attributes dict."""
         from resolvekit.core.store.sqlite import SQLiteEntityStore
 
-        # Insert an entity with invalid JSON
         conn = sqlite3.connect(test_db)
         conn.execute(
             """
@@ -234,21 +225,18 @@ class TestSQLiteEntityStore:
         assert entity.attributes == {}
 
     def test_pool_size_zero_raises(self, test_db):
-        """Test that pool_size=0 raises ValueError."""
         from resolvekit.core.store.sqlite import SQLiteTuning
 
         with pytest.raises(ValueError, match="pool_size must be >= 1"):
             SQLiteTuning(pool_size=0)
 
     def test_pool_size_negative_raises(self, test_db):
-        """Test that negative pool_size raises ValueError."""
         from resolvekit.core.store.sqlite import SQLiteTuning
 
         with pytest.raises(ValueError, match="pool_size must be >= 1"):
             SQLiteTuning(pool_size=-1)
 
     def test_pool_size_valid(self, test_db):
-        """Test that valid pool_size works correctly."""
         from resolvekit.core.store.sqlite import SQLiteEntityStore, SQLiteTuning
 
         store = SQLiteEntityStore(test_db, tuning=SQLiteTuning(pool_size=1))
@@ -256,7 +244,6 @@ class TestSQLiteEntityStore:
         assert entity is not None
 
     def test_read_only_datapack_opens_without_wal(self, tmp_path):
-        """Read-only datapacks should remain readable."""
         from resolvekit.core.store.sqlite import SQLiteEntityStore
 
         db_path = tmp_path / "readonly.db"
@@ -373,13 +360,12 @@ class TestSQLiteEntityStore:
         conn.close()
 
         store = SQLiteEntityStore(db_path)
-        # "states united" is a word-reordered form — phrase match fails, AND fallback finds it
+        # "states united" is reordered. Phrase match fails and the AND fallback finds it.
         results = store.search_fulltext("states united")
         assert len(results) >= 1
         assert results[0][0] == "country/USA"
 
     def test_search_fulltext_partial_no_false_positive(self, tmp_path):
-        """Partial-match query should NOT resolve — only one token overlaps."""
         import sqlite3
 
         from resolvekit.core.store.sqlite import SQLiteEntityStore
@@ -430,13 +416,11 @@ class TestSQLiteEntityStore:
         conn.close()
 
         store = SQLiteEntityStore(db_path)
-        # "united foobar": only one token matches — should NOT return results
-        # (AND fallback requires ALL tokens present)
+        # Only "united" matches, and the AND fallback requires all tokens.
         results = store.search_fulltext("united foobar")
         assert results == []
 
     def test_search_fulltext_single_word_no_extra_fallback(self, tmp_path):
-        """Single-word query that misses should return empty — no unnecessary fallback."""
         import sqlite3
 
         from resolvekit.core.store.sqlite import SQLiteEntityStore
@@ -487,12 +471,11 @@ class TestSQLiteEntityStore:
         conn.close()
 
         store = SQLiteEntityStore(db_path)
-        # Single word that doesn't exist at all — no fallback should inflate results
+        # Single word that doesn't exist at all. No fallback should inflate results
         results = store.search_fulltext("zzznomatch")
         assert results == []
 
     def test_relation_types_returns_distinct_set(self, tmp_path):
-        """relation_types() returns the frozenset of DISTINCT relation_type values present."""
         import sqlite3
 
         from resolvekit.core.store.sqlite import SQLiteEntityStore
@@ -551,14 +534,13 @@ class TestSQLiteEntityStore:
         assert result == frozenset({"contained_in", "member_of"})
 
     def test_relation_types_returns_empty_frozenset_when_table_absent(self, tmp_path):
-        """relation_types() returns frozenset() for a DB with no relations table."""
         import sqlite3
 
         from resolvekit.core.store.sqlite import SQLiteEntityStore
 
         db_path = tmp_path / "no_relations.db"
         conn = sqlite3.connect(db_path)
-        # Minimal schema without a relations table; migration will fail gracefully
+        # Minimal schema without a relations table. Migration will fail gracefully
         # because the DB is written before SQLiteEntityStore opens it.
         conn.executescript("""
             CREATE TABLE entities (

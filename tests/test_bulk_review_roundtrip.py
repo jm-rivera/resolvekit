@@ -1,19 +1,4 @@
-"""Tests for BulkResult.to_review() and BulkResult.to_crosswalk().
-
-Covers:
-- to_review: documented column headers
-- to_review: dedup by query_text
-- to_review: exact matches absent from review file, weaker matches present
-- to_review: zero hard cases → header-only file (no error)
-- min_tier: every value is either stored by to_crosswalk or written by to_review
-- to_crosswalk: warns about values without a decision
-- to_crosswalk: merges auto (exact matches) and manual (review chosen)
-- to_crosswalk: IGNORE token in review chosen → IGNORE entry
-- to_crosswalk: no review → auto-only
-- to_crosswalk: missing required columns raises ValueError
-- End-to-end round-trip: bulk → to_review → fill chosen → to_crosswalk → bulk(crosswalk=)
-- pandas-absent: monkeypatch sys.modules → no ImportError
-"""
+"""Tests for BulkResult.to_review() and BulkResult.to_crosswalk()."""
 
 from __future__ import annotations
 
@@ -35,10 +20,6 @@ from resolvekit.core.model.result import (
     ResolutionStatus,
 )
 from tests.bulk_stub import mock_resolver
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def _make_resolved(
@@ -106,11 +87,6 @@ def _make_bulk_result(
     return BulkResult(values=values, source=source, kind="list")
 
 
-# ---------------------------------------------------------------------------
-# to_review: documented columns
-# ---------------------------------------------------------------------------
-
-
 def test_to_review_writes_documented_columns(tmp_path: pathlib.Path) -> None:
     """Header has value,status,cand_1_id,cand_1_name,cand_1_conf,...,chosen,note."""
     br = _make_bulk_result([_make_ambiguous("Congo")])
@@ -150,7 +126,6 @@ def test_to_review_writes_documented_columns(tmp_path: pathlib.Path) -> None:
 
 
 def test_to_review_candidates_from_source(tmp_path: pathlib.Path) -> None:
-    """Candidates pulled from source[i].candidates."""
     cands = [
         CandidateSummary(
             entity_id="country/COD", canonical_name="Congo", confidence=0.8
@@ -171,17 +146,10 @@ def test_to_review_candidates_from_source(tmp_path: pathlib.Path) -> None:
     assert rows[0]["cand_1_name"] == "Congo"
     assert rows[0]["cand_2_id"] == "country/COG"
     assert rows[0]["cand_2_name"] == "Congo-Brazzaville"
-    # Confidence formatted as float string
     assert float(rows[0]["cand_1_conf"]) == pytest.approx(0.8, abs=1e-4)
 
 
-# ---------------------------------------------------------------------------
-# to_review: dedup
-# ---------------------------------------------------------------------------
-
-
 def test_to_review_dedups(tmp_path: pathlib.Path) -> None:
-    """Repeated ambiguous query_text → single review row."""
     br = _make_bulk_result(
         [
             _make_ambiguous("Congo"),
@@ -200,11 +168,6 @@ def test_to_review_dedups(tmp_path: pathlib.Path) -> None:
     values = [r["value"] for r in rows]
     assert "Congo" in values
     assert "France" in values
-
-
-# ---------------------------------------------------------------------------
-# to_review: skips resolved
-# ---------------------------------------------------------------------------
 
 
 def _review_rows(result: BulkResult, path: pathlib.Path, **options: Any) -> list[dict]:
@@ -363,16 +326,10 @@ def test_to_review_refuses_conflict_with_previously_ignored_row(
         result.to_review(tmp_path / "review.csv")
 
 
-# ---------------------------------------------------------------------------
-# to_review: zero hard cases → header-only
-# ---------------------------------------------------------------------------
-
-
 def test_to_review_zero_hard_cases_header_only(tmp_path: pathlib.Path) -> None:
-    """All RESOLVED → header-only file; no error raised."""
     br = _make_bulk_result([_make_resolved("France"), _make_resolved("Germany")])
     review_path = tmp_path / "review.csv"
-    br.to_review(review_path)  # must not raise
+    br.to_review(review_path)
 
     with review_path.open(newline="", encoding="utf-8") as fh:
         content = fh.read()
@@ -383,13 +340,7 @@ def test_to_review_zero_hard_cases_header_only(tmp_path: pathlib.Path) -> None:
     assert "chosen" in lines[0]
 
 
-# ---------------------------------------------------------------------------
-# to_crosswalk: auto-only
-# ---------------------------------------------------------------------------
-
-
 def test_to_crosswalk_no_review() -> None:
-    """to_crosswalk() with no file → auto map from RESOLVED rows only."""
     br = _make_bulk_result(
         [
             _make_resolved("France", "country/FRA"),
@@ -409,13 +360,7 @@ def test_to_crosswalk_no_review() -> None:
     assert cw._get("Germany") == "country/DEU"
 
 
-# ---------------------------------------------------------------------------
-# to_crosswalk: merges auto and manual
-# ---------------------------------------------------------------------------
-
-
 def test_to_crosswalk_merges_auto_and_manual(tmp_path: pathlib.Path) -> None:
-    """Auto RESOLVED entries + filled review chosen → merged; manual overrides auto."""
     br = _make_bulk_result(
         [
             _make_resolved("France", "country/FRA"),
@@ -426,7 +371,6 @@ def test_to_crosswalk_merges_auto_and_manual(tmp_path: pathlib.Path) -> None:
     review_path = tmp_path / "review.csv"
     br.to_review(review_path)
 
-    # Fill in the chosen column for Congo.
     rows: list[dict[str, str]] = []
     with review_path.open(newline="", encoding="utf-8") as fh:
         reader = csv.DictReader(fh)
@@ -450,9 +394,7 @@ def test_to_crosswalk_merges_auto_and_manual(tmp_path: pathlib.Path) -> None:
 
 
 def test_to_crosswalk_manual_overrides_auto(tmp_path: pathlib.Path) -> None:
-    """If a value appears in both auto (RESOLVED) and review, manual wins."""
-    # France is RESOLVED → auto map has France→country/FRA.
-    # Review file overrides France→country/DEU (human decision).
+    # The auto map has country/FRA for France, and the review file overrides it.
     br = _make_bulk_result([_make_resolved("France", "country/FRA")])
 
     review_csv = tmp_path / "review.csv"
@@ -465,19 +407,12 @@ def test_to_crosswalk_manual_overrides_auto(tmp_path: pathlib.Path) -> None:
     assert cw._get("France") == "country/DEU"
 
 
-# ---------------------------------------------------------------------------
-# to_crosswalk: IGNORE token
-# ---------------------------------------------------------------------------
-
-
 def test_to_crosswalk_ignore_token(tmp_path: pathlib.Path) -> None:
-    """Review chosen='IGNORE' → IGNORE entry in the resulting Crosswalk."""
     br = _make_bulk_result([_make_ambiguous("Ruritania")])
 
     review_path = tmp_path / "review.csv"
     br.to_review(review_path)
 
-    # Fill chosen with IGNORE for Ruritania.
     rows: list[dict[str, str]] = []
     with review_path.open(newline="", encoding="utf-8") as fh:
         reader = csv.DictReader(fh)
@@ -493,17 +428,11 @@ def test_to_crosswalk_ignore_token(tmp_path: pathlib.Path) -> None:
 
     cw = br.to_crosswalk(review=review_path, strict=False)
     assert "Ruritania" in cw
-    # IGNORE maps to internal None.
+    # The crosswalk stores IGNORE as None
     assert cw._get("Ruritania") is None
 
 
-# ---------------------------------------------------------------------------
-# to_crosswalk: missing columns raises
-# ---------------------------------------------------------------------------
-
-
 def test_to_crosswalk_missing_columns_raises(tmp_path: pathlib.Path) -> None:
-    """review CSV missing value or chosen raises ValueError."""
     br = _make_bulk_result([_make_resolved("France", "country/FRA")])
 
     bad_csv = tmp_path / "bad.csv"
@@ -513,17 +442,8 @@ def test_to_crosswalk_missing_columns_raises(tmp_path: pathlib.Path) -> None:
         br.to_crosswalk(review=bad_csv)
 
 
-# ---------------------------------------------------------------------------
-# End-to-end round-trip
-# ---------------------------------------------------------------------------
-
-
 def test_review_roundtrip_e2e(tmp_path: pathlib.Path) -> None:
-    """build → to_review → fill chosen → to_crosswalk → bulk(crosswalk=) resolves.
-
-    The value ("Congo") ends up in the crosswalk and resolves on the second
-    bulk() call without touching the normal resolution path.
-    """
+    """The second bulk() call resolves "Congo" from the crosswalk alone."""
     from resolvekit.core.model.entity import CodeRecord, EntityRecord
 
     cod_entity = EntityRecord(
@@ -534,7 +454,6 @@ def test_review_roundtrip_e2e(tmp_path: pathlib.Path) -> None:
         codes=[CodeRecord(system="iso3", value="COD", value_norm="cod")],
     )
 
-    # First resolver returns ambiguous for Congo.
     resolver1 = mock_resolver(
         {"Congo": _make_ambiguous("Congo")}, {"country/COD": cod_entity}
     )
@@ -553,11 +472,9 @@ def test_review_roundtrip_e2e(tmp_path: pathlib.Path) -> None:
     )
     assert isinstance(br, BulkResult)
 
-    # Write review.
     review_path = tmp_path / "review.csv"
     br.to_review(review_path)
 
-    # Fill in chosen.
     rows: list[dict[str, str]] = []
     with review_path.open(newline="", encoding="utf-8") as fh:
         reader = csv.DictReader(fh)
@@ -574,7 +491,6 @@ def test_review_roundtrip_e2e(tmp_path: pathlib.Path) -> None:
     cw = br.to_crosswalk(review=review_path, strict=False)
     assert cw._get("Congo") == "country/COD"
 
-    # Second bulk() call with the crosswalk resolves Congo.
     resolver2 = mock_resolver({}, {"country/COD": cod_entity})
 
     result = _bulk_dispatch(
@@ -593,15 +509,9 @@ def test_review_roundtrip_e2e(tmp_path: pathlib.Path) -> None:
     assert result == ["COD"]
 
 
-# ---------------------------------------------------------------------------
-# pandas-absent path
-# ---------------------------------------------------------------------------
-
-
 def test_pandas_absent_review_path(
     monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
 ) -> None:
-    """Entire round-trip works with pandas and polars absent (no ImportError)."""
     import sys
 
     monkeypatch.setitem(sys.modules, "pandas", None)  # type: ignore[arg-type]
@@ -627,7 +537,6 @@ def test_pandas_absent_review_path(
 
     resolver = mock_resolver({"France": fra_result}, {"country/FRA": fra_entity})
 
-    # Run bulk with a list input (not pandas/polars).
     br = _bulk_dispatch(
         resolver=resolver,
         values=["France"],
@@ -643,12 +552,11 @@ def test_pandas_absent_review_path(
     assert isinstance(br, BulkResult)
 
     review_path = tmp_path / "review.csv"
-    br.to_review(review_path)  # no pandas needed
+    br.to_review(review_path)
 
-    cw = br.to_crosswalk(review=None)  # no pandas needed
+    cw = br.to_crosswalk(review=None)
     assert "France" in cw
 
-    # Second bulk with crosswalk.
     result = _bulk_dispatch(
         resolver=resolver,
         values=["France"],

@@ -37,10 +37,8 @@ MEASURED_RUNS = 50
 
 @pytest.mark.slow
 def test_result_explain_overhead() -> None:
-    """result.explain() per-call overhead is <= MAX_OVERHEAD_RATIO vs fresh resolve()."""
     from resolvekit.core.api.resolver import Resolver
 
-    # Disable query cache so resolve() times reflect pipeline cost.
     with Resolver.from_modules(
         module_ids=["geo.countries"], cache_size=0, warm=False
     ) as resolver:

@@ -2,8 +2,7 @@
 
 from resolvekit.core.model import RetrievalSummary
 
-# The heuristic scorer does not read retrieval, but the base Scorer.score
-# signature requires it — use a minimal stub so tests type-check.
+# The heuristic scorer ignores retrieval, and Scorer.score requires it.
 _STUB_RETRIEVAL = RetrievalSummary(best_source="test")
 
 
@@ -50,7 +49,7 @@ class TestGeoScorer:
 
     def test_fuzzy_short_query_penalized_when_similarity_low(self):
         # When fuzzy_edit_sim is below the trust threshold, short noisy queries
-        # get a length-based discount; long queries do not.
+        # get a length-based discount. Long queries do not.
         from resolvekit.packs.geo.features import GeoFeaturesV1
         from resolvekit.packs.geo.scoring import GeoScorer
 
@@ -65,8 +64,8 @@ class TestGeoScorer:
         assert short_score < 0.75
 
     def test_fuzzy_high_similarity_trusted_regardless_of_length(self):
-        # Strong fuzzy matches (e.g. obvious typos like "Italiy" -> "Italy") must
-        # not be crushed by the length penalty: short country names are valid.
+        # The length penalty must not sink strong fuzzy matches such as "Italiy"
+        # for "Italy". Short country names are valid.
         from resolvekit.packs.geo.features import GeoFeaturesV1
         from resolvekit.packs.geo.scoring import GeoScorer
 
@@ -154,7 +153,7 @@ class TestGeoScorer:
         from resolvekit.packs.geo.scoring import GeoScorer
 
         scorer = GeoScorer()
-        # Country (0.85) vs city (0.4) — same base score via FTS
+        # Country (0.85) and city (0.4) have the same FTS score.
         country = GeoFeaturesV1(fts_bm25_norm=0.8, hierarchy_rank=0.85)
         city = GeoFeaturesV1(fts_bm25_norm=0.8, hierarchy_rank=0.4)
 
@@ -179,7 +178,7 @@ class TestGeoScorer:
         from resolvekit.packs.geo.scoring import GeoScorer
 
         scorer = GeoScorer()
-        # Calibration currently returns raw score
+        # calibrate() returns the raw score.
         calibrated = scorer.calibrate(0.85, None, None)
         assert calibrated == 0.85
 
@@ -331,7 +330,7 @@ class TestAcronymAdminBlock:
         )
 
     def test_fuzzy_admin4_blocked_on_uppercase_acronym(self):
-        # "NASA" → geo.admin4 "Nasa" fuzzy match must be suppressed.
+        # "NASA" must not fuzzy-match the geo.admin4 "Nasa".
         from resolvekit.packs.geo.scoring import FALLBACK_SCORE, GeoScorer
 
         scorer = GeoScorer()
@@ -345,7 +344,7 @@ class TestAcronymAdminBlock:
         assert score <= FALLBACK_SCORE + 0.01  # clamped, cannot clear 0.7 threshold
 
     def test_fuzzy_city_blocked_on_uppercase_acronym(self):
-        # "SWIFT" → geo.city "Swift" fuzzy match must be suppressed.
+        # "SWIFT" must not fuzzy-match the geo.city "Swift".
         from resolvekit.packs.geo.scoring import FALLBACK_SCORE, GeoScorer
 
         scorer = GeoScorer()
@@ -359,7 +358,7 @@ class TestAcronymAdminBlock:
         assert score <= FALLBACK_SCORE + 0.01
 
     def test_fuzzy_region_blocked_on_uppercase_acronym(self):
-        # "FIFA" → fuzzy geo.region IFAD must be suppressed.
+        # "FIFA" must not fuzzy-match the geo.region IFAD.
         from resolvekit.packs.geo.scoring import FALLBACK_SCORE, GeoScorer
 
         scorer = GeoScorer()
@@ -373,7 +372,7 @@ class TestAcronymAdminBlock:
         assert score <= FALLBACK_SCORE + 0.01
 
     def test_exact_name_region_allowed_on_uppercase_acronym(self):
-        # "MENA" → exact_name geo.region (world_region) is a legitimate target.
+        # "MENA" may match a geo.region (world_region) by exact name.
         from resolvekit.packs.geo.scoring import FALLBACK_SCORE, GeoScorer
 
         scorer = GeoScorer()
@@ -384,10 +383,10 @@ class TestAcronymAdminBlock:
             hierarchy_rank=0.75,  # geo.region / world_region
         )
         score = scorer.score(features, _STUB_RETRIEVAL)
-        assert score > FALLBACK_SCORE + 0.01  # NOT clamped — allowed through
+        assert score > FALLBACK_SCORE + 0.01  # not clamped
 
     def test_exact_name_admin_blocked_on_uppercase_acronym(self):
-        # "NASA" → exact_name geo.admin4 "Nasa" must be suppressed.
+        # "NASA" must not match the geo.admin4 "Nasa" by exact name.
         from resolvekit.packs.geo.scoring import FALLBACK_SCORE, GeoScorer
 
         scorer = GeoScorer()
@@ -401,7 +400,7 @@ class TestAcronymAdminBlock:
         assert score <= FALLBACK_SCORE + 0.01
 
     def test_exact_name_city_blocked_on_uppercase_acronym(self):
-        # "SWIFT" → exact_name geo.city "Swift" must be suppressed.
+        # "SWIFT" must not match the geo.city "Swift" by exact name.
         from resolvekit.packs.geo.scoring import FALLBACK_SCORE, GeoScorer
 
         scorer = GeoScorer()
@@ -415,7 +414,7 @@ class TestAcronymAdminBlock:
         assert score <= FALLBACK_SCORE + 0.01
 
     def test_fuzzy_organization_allowed_on_uppercase_acronym(self):
-        # "NATO" / "ASEAN" → geo.organization candidates must NOT be blocked.
+        # geo.organization candidates are allowed for "NATO" or "ASEAN".
         from resolvekit.packs.geo.scoring import GeoScorer
 
         scorer = GeoScorer()
@@ -457,7 +456,7 @@ class TestAcronymAdminBlock:
         assert score >= EXACT_CODE_SCORE
 
     def test_lowercase_query_not_blocked(self):
-        # The block only fires on all-uppercase queries — lowercase is safe.
+        # The block fires only on all-uppercase queries.
         from resolvekit.packs.geo.scoring import GeoScorer
 
         scorer = GeoScorer()
@@ -471,7 +470,7 @@ class TestAcronymAdminBlock:
         assert score > 0.7  # not suppressed
 
     def test_short_query_below_range_not_blocked(self):
-        # 3-char queries (ISO-2-ish) are below the acronym range — not blocked.
+        # 3-character queries are below the acronym range.
         from resolvekit.packs.geo.scoring import GeoScorer
 
         scorer = GeoScorer()
@@ -485,7 +484,7 @@ class TestAcronymAdminBlock:
         assert score > 0.7  # not suppressed
 
     def test_long_query_above_range_not_blocked(self):
-        # Queries longer than 10 chars are above the acronym range — not blocked.
+        # Queries longer than 10 characters are above the acronym range.
         from resolvekit.packs.geo.scoring import GeoScorer
 
         scorer = GeoScorer()
@@ -499,9 +498,8 @@ class TestAcronymAdminBlock:
         assert score > 0.7  # not suppressed
 
     def test_exact_name_subregion_allowed_on_uppercase_acronym(self):
-        # "MENA"-style exact name on geo.subregion (rank 0.78) must not be
-        # suppressed — sub-regions sit in the same region tier (0.75-0.80) that
-        # allows exact-name hits through while blocking fuzzy misroutings.
+        # An exact name on geo.subregion (rank 0.78) is allowed. It is in the
+        # region tier (0.75-0.80), which allows exact names and blocks fuzzy ones.
         from resolvekit.packs.geo.scoring import FALLBACK_SCORE, GeoScorer
 
         scorer = GeoScorer()
@@ -512,11 +510,11 @@ class TestAcronymAdminBlock:
             hierarchy_rank=0.78,  # geo.subregion
         )
         score = scorer.score(features, _STUB_RETRIEVAL)
-        assert score > FALLBACK_SCORE + 0.01  # NOT clamped — allowed through
+        assert score > FALLBACK_SCORE + 0.01  # not clamped
 
     def test_fuzzy_subregion_blocked_on_uppercase_acronym(self):
-        # A fuzzy match to geo.subregion (rank 0.78) on an all-uppercase acronym
-        # query must be suppressed — same region-tier fuzzy suppression as geo.region.
+        # A fuzzy match to geo.subregion (rank 0.78) is suppressed, as for
+        # geo.region.
         from resolvekit.packs.geo.scoring import FALLBACK_SCORE, GeoScorer
 
         scorer = GeoScorer()
@@ -594,7 +592,7 @@ class TestGeoDecisionPolicy:
             normalized=NormalizedText(original="Springfield", normalized="springfield"),
         )
 
-        # Both candidates above the confidence threshold, gap < 0.1 → AMBIGUOUS.
+        # Both candidates above the confidence threshold, and their gap is 0.01.
         candidates = [
             Candidate(
                 entity_id="city/Springfield_IL",
@@ -654,10 +652,10 @@ class TestGeoDecisionPolicy:
         )
 
     def test_hierarchy_tiebreak_continent_beats_same_named_region(self):
-        """A near-tie is resolved to the higher-ranked geo entity.
+        """A near-tie goes to the higher-ranked geo entity.
 
-        "Antarctica" matches both a continent (rank 1.0) and a same-named UN
-        region (rank 0.75) within min_gap; the continent wins.
+        "Antarctica" matches a continent (rank 1.0) and a UN region of the same
+        name (rank 0.75) within min_gap.
         """
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
@@ -686,7 +684,7 @@ class TestGeoDecisionPolicy:
         assert ReasonCode.HIERARCHY_PREFERENCE_TIEBREAK in result.reasons
 
     def test_hierarchy_tiebreak_skipped_for_equal_ranks(self):
-        """Equal-rank near-ties stay AMBIGUOUS (no false hierarchy winner)."""
+        """Near-ties of equal rank stay AMBIGUOUS."""
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
             NormalizedText,
@@ -777,7 +775,7 @@ class TestGeoDecisionPolicy:
             query, ResolutionContext(), candidates, NullTraceSink()
         )
 
-        # Default (0.9): 0.8 < 0.9, so it goes through normal path -> RESOLVED via threshold check
+        # 0.8 is below 0.9, so the confidence threshold resolves it.
         assert result_default.status == ResolutionStatus.RESOLVED
         # Low (0.75): 0.8 >= 0.75, early accept via exact code
         assert result_low.status == ResolutionStatus.RESOLVED
@@ -826,11 +824,10 @@ class TestGeoDecisionPolicy:
         assert result.status == ResolutionStatus.NO_MATCH
 
     def test_no_match_below_threshold_beats_ambiguous_gap(self):
-        """A candidate just below the confidence threshold yields NO_MATCH.
+        """A candidate below the confidence threshold gives NO_MATCH.
 
-        The threshold check takes precedence over the gap check: two tied
-        candidates below the confidence threshold produce NO_MATCH (with
-        BELOW_CONFIDENCE_THRESHOLD), not AMBIGUOUS.
+        The threshold check runs before the gap check, so two tied candidates
+        below it are NO_MATCH with BELOW_CONFIDENCE_THRESHOLD.
         """
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (

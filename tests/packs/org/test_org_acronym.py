@@ -6,8 +6,6 @@ from typing import ClassVar
 
 
 class TestOrgAcronymSource:
-    """Tests for OrgAcronymSource."""
-
     def test_source_properties(self):
         from resolvekit.packs.org.sources.acronym import OrgAcronymSource
 
@@ -104,7 +102,6 @@ class TestOrgAcronymSource:
 
         source = OrgAcronymSource()
 
-        # All uppercase should get 1.0
         query_upper = Query(
             raw_text="EU",
             normalized=NormalizedText(original="EU", normalized="eu"),
@@ -119,7 +116,6 @@ class TestOrgAcronymSource:
         evidence_upper = source.generate(ctx_upper)
         assert evidence_upper[0].raw_score == 1.0
 
-        # Mixed case should get 0.95
         query_mixed = Query(
             raw_text="Eu",
             normalized=NormalizedText(original="Eu", normalized="eu"),
@@ -148,10 +144,10 @@ def _resolution_side_predicates():
 
 
 class TestAcronymPredicateTruthTable:
-    """Pin the canonical loose _is_acronym_like truth table.
+    """Truth table of ``_is_acronym_like``.
 
-    All three resolution-side copies (decision.py, feature_extractor.py,
-    sources/acronym.py) share identical semantics and must agree on every row.
+    The methods on the decision policy, the feature extractor and the acronym
+    source must give the same result on every row.
     """
 
     # (input, expected, reason)
@@ -169,9 +165,6 @@ class TestAcronymPredicateTruthTable:
     ]
 
     def test_loose_truth_table_resolution_side(self) -> None:
-        """Parametrized inline so a single failure names both the predicate index
-        and the failing input without requiring pytest.mark.parametrize imports.
-        """
         predicates = _resolution_side_predicates()
         failures: list[str] = []
         for text, expected, reason in self._TABLE:
@@ -184,14 +177,12 @@ class TestAcronymPredicateTruthTable:
         assert not failures, "\n".join(failures)
 
     def test_routing_divergence_is_documented_delta(self) -> None:
-        """Routing is_acronym_like (routing.py) agrees with the canonical resolution-side copies."""
+        """Neither routing nor the resolution side has a first-character gate."""
         from resolvekit.packs.org._acronym import (
             is_acronym_like as routing_is_acronym_like,
         )
 
-        # routing has no first-char gate, allowing iMAC to pass
         assert routing_is_acronym_like("iMAC") is True
 
-        # resolution-side: no first-char gate (unchanged)
         for pred in _resolution_side_predicates():
             assert pred("iMAC") is True

@@ -21,7 +21,7 @@ pytestmark = pytest.mark.calibration
 
 
 def _make_zero_model(domain: str = "geo", n: int = 100) -> LogisticScoringModel:
-    """Model with all-zero weights and zero bias -> always predicts 0.5."""
+    """Model with all-zero weights and bias, which predicts 0.5."""
     return LogisticScoringModel(
         feature_names=GEO_FEATURE_NAMES,
         weights=[0.0] * len(GEO_FEATURE_NAMES),
@@ -66,7 +66,6 @@ class TestLogisticScoringModelPredict:
         assert abs(result - expected) < 1e-9
 
     def test_known_weights_exact_code_hit(self):
-        """Weight only on exact_code_hit: predict(exact_code_hit=True) > predict(False)."""
         idx = GEO_FEATURE_NAMES.index("exact_code_hit")
         weights = [0.0] * len(GEO_FEATURE_NAMES)
         weights[idx] = 5.0
@@ -83,7 +82,7 @@ class TestLogisticScoringModelPredict:
         feat_miss = GeoFeaturesV1(exact_code_hit=False)
 
         assert model.predict(feat_hit) > model.predict(feat_miss)
-        # With weight=5, logit=5 -> sigmoid(5) ≈ 0.9933
+        # With weight=5, logit=5, so sigmoid(5) ≈ 0.9933
         assert model.predict(feat_hit) > 0.99
 
     def test_output_bounded_0_1(self):
@@ -97,7 +96,6 @@ class TestLogisticScoringModelPredict:
             assert 0.0 <= result <= 1.0
 
     def test_overflow_safety_large_positive(self):
-        """Very large logit: no NaN or inf."""
         weights = [100.0] * len(GEO_FEATURE_NAMES)
         model = LogisticScoringModel(
             feature_names=GEO_FEATURE_NAMES,
@@ -110,10 +108,9 @@ class TestLogisticScoringModelPredict:
         result = model.predict(features)
         assert not math.isnan(result)
         assert not math.isinf(result)
-        assert result < 1.0  # sigmoid(30) not 1.0
+        assert result < 1.0  # the logit is clamped to 30
 
     def test_overflow_safety_large_negative(self):
-        """Very negative logit: no NaN or inf."""
         weights = [-100.0] * len(GEO_FEATURE_NAMES)
         model = LogisticScoringModel(
             feature_names=GEO_FEATURE_NAMES,
@@ -126,7 +123,7 @@ class TestLogisticScoringModelPredict:
         result = model.predict(features)
         assert not math.isnan(result)
         assert not math.isinf(result)
-        assert result > 0.0  # sigmoid(-30) not 0.0
+        assert result > 0.0  # the logit is clamped to -30
 
 
 class TestLogisticScoringModelVersion:

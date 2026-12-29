@@ -1,7 +1,6 @@
-"""Characterization tests for benchmarks.build.cldr.build().
+"""Tests for benchmarks.build.cldr.build().
 
-Network/pooch is mocked at benchmarks.build.sources.cldr._download; real zipfile/JSON
-parsing runs against fixture zips to characterize the actual parse logic.
+The download is mocked. Zip and JSON parsing run against fixture zips.
 """
 
 from __future__ import annotations
@@ -12,10 +11,6 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from benchmarks.build.sources.cldr import CLDR_VERSION, build
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def _make_mock_store(mapping: dict[tuple[str, str], list[str]]) -> MagicMock:
@@ -34,8 +29,8 @@ def _build_cldr_zip(
 ) -> Path:
     """Write a minimal CLDR zip fixture at ``tmp_path/cldr.zip``.
 
-    ``territories_by_lang`` maps lang code → {territory_code: name} dict.
-    The inner zip path matches cldr.py:49-51 (version-sensitive).
+    ``territories_by_lang`` maps lang code to a {territory_code: name} dict.
+    The inner zip path matches the cldr source and depends on CLDR_VERSION.
     """
     zip_path = tmp_path / "cldr.zip"
     with zipfile.ZipFile(zip_path, "w") as zf:
@@ -57,13 +52,7 @@ def _build_cldr_zip(
     return zip_path
 
 
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
-
-
 def test_build_maps_iso2_to_dcid(tmp_path: Path) -> None:
-    """Territories US and FR are mapped to dcids via iso2 lookup."""
     zip_path = _build_cldr_zip(
         tmp_path, {"en": {"US": "United States", "FR": "France"}}
     )
@@ -94,7 +83,6 @@ def test_build_maps_iso2_to_dcid(tmp_path: Path) -> None:
 
 
 def test_build_skips_numeric_and_alt(tmp_path: Path) -> None:
-    """Numeric codes (e.g. '001') and alt-variant codes (e.g. 'US-alt-short') produce no rows."""
     zip_path = _build_cldr_zip(tmp_path, {"en": {"001": "World", "US-alt-short": "US"}})
     store = _make_mock_store(
         {
@@ -110,7 +98,6 @@ def test_build_skips_numeric_and_alt(tmp_path: Path) -> None:
 
 
 def test_build_skips_unmapped_iso2(tmp_path: Path) -> None:
-    """store.lookup_code returns [] for a code → no row emitted."""
     zip_path = _build_cldr_zip(tmp_path, {"en": {"ZZ": "Neverland"}})
     store = _make_mock_store({})  # nothing mapped
 
@@ -121,7 +108,6 @@ def test_build_skips_unmapped_iso2(tmp_path: Path) -> None:
 
 
 def test_build_multilingual_capability(tmp_path: Path) -> None:
-    """lang='de' → capabilities==('multilingual',); lang='en' → ()."""
     zip_path = _build_cldr_zip(
         tmp_path, {"de": {"DE": "Deutschland"}, "en": {"DE": "Germany"}}
     )
@@ -141,7 +127,6 @@ def test_build_multilingual_capability(tmp_path: Path) -> None:
 
 
 def test_build_dedupes(tmp_path: Path) -> None:
-    """Same (lang, name.lower(), dcid) twice → one row."""
     # Two territory codes that map to the same dcid and same name
     zip_path = _build_cldr_zip(
         tmp_path, {"en": {"US": "United States", "USA": "United States"}}
@@ -161,7 +146,6 @@ def test_build_dedupes(tmp_path: Path) -> None:
 
 
 def test_build_respects_limit(tmp_path: Path) -> None:
-    """limit=1 with multiple territory entries returns exactly 1 row."""
     zip_path = _build_cldr_zip(
         tmp_path, {"en": {"US": "United States", "FR": "France"}}
     )
@@ -179,7 +163,6 @@ def test_build_respects_limit(tmp_path: Path) -> None:
 
 
 def test_build_returns_empty_on_download_failure() -> None:
-    """_download raising → build() logs a warning and returns []."""
     store = _make_mock_store({})
 
     with patch(

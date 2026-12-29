@@ -1,7 +1,4 @@
-"""Unit tests for FuzzyRetrievalBruteSource.
-
-Covers: typo evidence shape, short-input gates, cap, memoization, warm(),
-store-error degradation, and the backward-compatible choices= param on
+"""Unit tests for FuzzyRetrievalBruteSource and the choices= argument of
 fuzzy_candidates.
 """
 
@@ -26,13 +23,9 @@ from resolvekit.shared.sources.fuzzy_retrieval_brute_base import (
     FuzzyRetrievalBruteSource,
 )
 
-# ---------------------------------------------------------------------------
-# Stub store
-# ---------------------------------------------------------------------------
-
 
 class _StubStore(EntityStore):
-    """Minimal stub: returns a fixed name list from iter_suggest_names."""
+    """Returns a fixed name list from iter_suggest_names."""
 
     def __init__(
         self,
@@ -51,7 +44,7 @@ class _StubStore(EntityStore):
         self.iter_suggest_names_call_count += 1
         yield from self._names
 
-    # EntityStore ABC stubs -----------------------------------------------
+    # EntityStore ABC stubs
     def get_entity(self, entity_id):
         return None
 
@@ -76,10 +69,6 @@ class _RaisingStore(_StubStore):
     ):
         raise NotImplementedError("store does not support enumeration")
 
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 # 5-tuple shape: (value_norm, entity_id, name_kind, is_preferred, value)
 _ANDEAN_ROW = ("andean water trust", "A5", "canonical", True, "Andean Water Trust")
@@ -112,11 +101,6 @@ def _make_source(**kwargs) -> FuzzyRetrievalBruteSource:
     return FuzzyRetrievalBruteSource(**defaults)
 
 
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
-
-
 class TestTypoEvidence:
     def test_typo_query_yields_evidence_for_correct_entity(self) -> None:
         store = _StubStore(_ROWS_2)
@@ -126,7 +110,6 @@ class TestTypoEvidence:
         evidence = source.generate(ctx)
 
         assert len(evidence) >= 1
-        # The closest match must be A5 (Andean Water Trust)
         eid = evidence[0].entity_id
         assert eid == "A5"
 
@@ -161,7 +144,7 @@ class TestTypoEvidence:
         evidence = source.generate(ctx)
 
         assert evidence
-        # matched_value must be the original-cased string, not the norm
+        # matched_value keeps the original casing.
         matched = {ev.matched_value for ev in evidence}
         assert "Andean Water Trust" in matched
 
@@ -205,7 +188,6 @@ class TestShortInputGates:
         assert source.generate(_make_ctx("x", store)) == []
 
     def test_single_uppercase_letter_returns_empty(self) -> None:
-        # Single letter, any case, should be blocked.
         store = _StubStore(_ROWS_2)
         source = _make_source()
         assert source.generate(_make_ctx("A", store)) == []
@@ -213,7 +195,7 @@ class TestShortInputGates:
 
 class TestCapCheck:
     def test_cap_exceeded_returns_empty(self) -> None:
-        # max_names=1 but store has 2 rows → skip brute-force.
+        # Two rows exceed max_names=1, so the brute-force pass is skipped.
         store = _StubStore(_ROWS_2)
         source = _make_source(max_names=1)
         ctx = _make_ctx("andean watr trust", store)
@@ -221,7 +203,7 @@ class TestCapCheck:
         assert source.generate(ctx) == []
 
     def test_cap_at_limit_still_runs(self) -> None:
-        # max_names=2, store has exactly 2 rows → runs.
+        # Two rows are within max_names=2, so the pass runs.
         store = _StubStore(_ROWS_2)
         source = _make_source(max_names=2)
         ctx = _make_ctx("andean watr trust", store)
@@ -242,29 +224,23 @@ class TestMemoization:
         assert store.iter_suggest_names_call_count == 1
 
     def test_memoization_across_generate_calls(self) -> None:
-        """Two generate() calls must call iter_suggest_names exactly once.
+        """Two generate() calls call iter_suggest_names once.
 
-        warm() is a no-op (CandidateSource.warm() has no store param), so the
-        cache is built on the first generate() call and reused on subsequent ones.
+        CandidateSource.warm() has no store argument, so the first generate()
+        builds the cache.
         """
         store = _StubStore(_ROWS_2)
         source = _make_source()
         ctx = _make_ctx("andean watr trust", store)
 
-        # First generate builds the cache.
         source.generate(ctx)
         assert store.iter_suggest_names_call_count == 1
 
-        # Second generate must not re-build.
         source.generate(ctx)
         assert store.iter_suggest_names_call_count == 1
 
     def test_warm_is_noop(self) -> None:
-        """warm() must not populate the cache (no store reference is available).
-
-        The real build happens on the first generate() call; warm() on the base
-        CandidateSource interface has no store parameter, so it cannot pre-build.
-        """
+        """warm() leaves the cache empty, as it has no store argument."""
         source = _make_source()
 
         source.warm()
@@ -292,7 +268,6 @@ class TestStoreError:
         source = _make_source()
         ctx = _make_ctx("andean watr trust", store)
 
-        # Must not raise; must return [].
         result = source.generate(ctx)
         assert result == []
 
@@ -301,7 +276,6 @@ class TestStoreError:
         source = _make_source()
         ctx = _make_ctx("andean watr trust", store)
 
-        # Monkey-patch fuzzy_candidates to raise an unexpected error.
         with patch(
             "resolvekit.shared.sources.fuzzy_retrieval_brute_base.fuzzy_candidates",
             side_effect=RuntimeError("unexpected"),
@@ -312,7 +286,7 @@ class TestStoreError:
 
 
 class TestChoicesParam:
-    """The additive choices= param on fuzzy_candidates is behavior-preserving."""
+    """The choices= argument does not change the result of fuzzy_candidates."""
 
     def test_choices_param_same_result_as_without(self) -> None:
         names = _ROWS_2
@@ -337,7 +311,6 @@ class TestChoicesParam:
             assert a.matched_value == b.matched_value
 
     def test_choices_none_is_backward_compatible(self) -> None:
-        """Calling without choices= (None default) must work as before."""
         names = _ROWS_2
         result = fuzzy_candidates("andean watr trust", names, top_k=10, choices=None)
         assert len(result) >= 1

@@ -2,8 +2,6 @@
 
 
 class TestOrgExactNameSource:
-    """Tests for OrgExactNameSource."""
-
     def test_source_properties(self):
         from resolvekit.packs.org.sources.exact_name import OrgExactNameSource
 

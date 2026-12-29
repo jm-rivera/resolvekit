@@ -1,4 +1,4 @@
-"""Unit tests for calibrator artifact registration in the builder pipeline."""
+"""Tests for calibrator artifact registration in the builder pipeline."""
 
 from __future__ import annotations
 
@@ -16,13 +16,8 @@ from resolvekit.builder.pipeline.packaging import (
 )
 from resolvekit.core.store.sqlite_helpers import ensure_sqlite_schema
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 
 def _minimal_source_db(tmp_path: Path) -> Path:
-    """Create a minimal staging SQLite with one geo.country entity."""
     db_path = tmp_path / "source.sqlite"
     ensure_sqlite_schema(db_path)
     with sqlite3.connect(db_path) as conn:
@@ -62,7 +57,6 @@ def _minimal_recipe(include_symspell: bool = False) -> ModuleRecipe:
 
 
 def _tiny_platt_json(path: Path) -> Path:
-    """Write a minimal Platt calibrator JSON fixture to *path*."""
     path.write_text(
         json.dumps({"a": -3.5, "b": 0.1, "type": "platt", "version": "1"}),
         encoding="utf-8",
@@ -75,7 +69,6 @@ def _minimal_metadata_payload(
     domain: str = "geo",
     include_calibrator_artifact: bool = False,
 ) -> dict:
-    """Build a metadata payload suitable for validate_packaged_artifacts tests."""
     artifacts: dict[str, str] = {}
     checksums: dict[str, str] = {"sqlite": "aabbccdd"}
     if include_calibrator_artifact:
@@ -98,13 +91,7 @@ def _minimal_metadata_payload(
     }
 
 
-# ---------------------------------------------------------------------------
-# export_domain_datapack calibrator registration
-# ---------------------------------------------------------------------------
-
-
 def test_export_registers_calibrator(tmp_path: Path) -> None:
-    """With calibrator_source_path supplied, metadata registers artifact + checksum."""
     source_db = _minimal_source_db(tmp_path)
     output_dir = tmp_path / "output"
     output_dir.mkdir()
@@ -137,7 +124,6 @@ def test_export_registers_calibrator(tmp_path: Path) -> None:
 
 
 def test_export_omits_calibrator_when_source_none(tmp_path: Path) -> None:
-    """When calibrator_source_path is None, no calibrator key appears."""
     source_db = _minimal_source_db(tmp_path)
     output_dir = tmp_path / "output"
     output_dir.mkdir()
@@ -162,13 +148,7 @@ def test_export_omits_calibrator_when_source_none(tmp_path: Path) -> None:
     assert "calibrator" not in checksums
 
 
-# ---------------------------------------------------------------------------
-# validate_packaged_artifacts calibrator presence check
-# ---------------------------------------------------------------------------
-
-
 def test_validate_flags_missing_calibrator(tmp_path: Path) -> None:
-    """include_calibrator=True but no artifact → issue list is non-empty."""
     domain_dir = tmp_path / "geo"
     domain_dir.mkdir()
 
@@ -191,7 +171,6 @@ def test_validate_flags_missing_calibrator(tmp_path: Path) -> None:
 
 
 def test_validate_passes_when_calibrator_disabled(tmp_path: Path) -> None:
-    """include_calibrator=False (default) ignores absent calibrator artifact."""
     domain_dir = tmp_path / "geo"
     domain_dir.mkdir()
 
@@ -208,13 +187,11 @@ def test_validate_passes_when_calibrator_disabled(tmp_path: Path) -> None:
         include_calibrator=False,
     )
 
-    # Only non-calibrator issues (e.g. checksum mismatch on the sqlite stub) may
-    # appear; no calibrator-specific complaint should be present.
+    # Other issues, such as a checksum mismatch on the sqlite stub, may appear.
     assert not any("calibrator" in issue.lower() for issue in issues)
 
 
 def test_validate_flags_missing_calibrator_file(tmp_path: Path) -> None:
-    """Artifact registered in metadata but file absent → file-missing issue."""
     domain_dir = tmp_path / "geo"
     domain_dir.mkdir()
 
@@ -222,7 +199,7 @@ def test_validate_flags_missing_calibrator_file(tmp_path: Path) -> None:
     sqlite_path.write_bytes(b"x")
 
     payload = _minimal_metadata_payload(include_calibrator_artifact=True)
-    # Do NOT create geo_calibrator.json in domain_dir — file is absent.
+    # geo_calibrator.json is left out.
     (domain_dir / "metadata.json").write_text(json.dumps(payload))
 
     issues = validate_packaged_artifacts(
@@ -237,13 +214,7 @@ def test_validate_flags_missing_calibrator_file(tmp_path: Path) -> None:
     )
 
 
-# ---------------------------------------------------------------------------
-# module_recipe propagates include_calibrator from catalog entry
-# ---------------------------------------------------------------------------
-
-
 def test_module_recipe_propagates_include_calibrator() -> None:
-    """geo.countries catalog entry has include_calibrator=True; recipe reflects it."""
     countries_entry = module_entry("geo.countries")
     assert countries_entry.include_calibrator is True, (
         "geo.countries catalog entry must set include_calibrator=True"
@@ -266,7 +237,6 @@ def test_module_recipe_propagates_include_calibrator() -> None:
     ],
 )
 def test_non_countries_entries_have_include_calibrator_false(module_id: str) -> None:
-    """Non-countries entries must default include_calibrator to False."""
     entry = module_entry(module_id)
     recipe = module_recipe(entry)
     assert entry.include_calibrator is False, (

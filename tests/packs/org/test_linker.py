@@ -6,8 +6,6 @@ from resolvekit.core.store.interface import EntityStore
 
 
 class MockOrgStore(EntityStore):
-    """Minimal EntityStore stub for testing OrgLinker."""
-
     def __init__(self):
         self._entities_by_code: dict[str, list[str]] = {}
         self._entities: dict[str, dict] = {}
@@ -18,7 +16,6 @@ class MockOrgStore(EntityStore):
         codes: dict[str, str] | None = None,
         entity_type: str = "Company",
     ) -> None:
-        """Add an entity to the mock store."""
         self._entities[entity_id] = {"entity_type": entity_type}
         if codes:
             for system, value in codes.items():
@@ -52,17 +49,13 @@ class MockOrgStore(EntityStore):
 
 
 class TestOrgLinker:
-    """Tests for OrgLinker protocol compliance and behavior."""
-
     def test_satisfies_linker_protocol(self):
-        """OrgLinker satisfies the Linker protocol."""
         from resolvekit.packs.org.linker import OrgLinker
 
         linker = OrgLinker()
         assert isinstance(linker, Linker)
 
     def test_resolve_by_dcid_single_match(self):
-        """Resolves link when dcid matches exactly one entity."""
         from resolvekit.packs.org.linker import OrgLinker
 
         store = MockOrgStore()
@@ -81,7 +74,6 @@ class TestOrgLinker:
         assert result.entity_id == "org/AAPL"
 
     def test_resolve_by_lei_single_match(self):
-        """Resolves link when LEI matches exactly one entity."""
         from resolvekit.packs.org.linker import OrgLinker
 
         store = MockOrgStore()
@@ -100,7 +92,6 @@ class TestOrgLinker:
         assert result.entity_id == "org/MSFT"
 
     def test_resolve_by_duns_single_match(self):
-        """Resolves link when DUNS matches exactly one entity."""
         from resolvekit.packs.org.linker import OrgLinker
 
         store = MockOrgStore()
@@ -117,7 +108,6 @@ class TestOrgLinker:
         assert result.entity_id == "org/GOOGL"
 
     def test_resolve_by_permid_single_match(self):
-        """Resolves link when PermID matches exactly one entity."""
         from resolvekit.packs.org.linker import OrgLinker
 
         store = MockOrgStore()
@@ -134,7 +124,6 @@ class TestOrgLinker:
         assert result.entity_id == "org/META"
 
     def test_resolve_tries_keys_in_order(self):
-        """Tries link keys in order until one succeeds."""
         from resolvekit.packs.org.linker import OrgLinker
 
         store = MockOrgStore()
@@ -156,22 +145,19 @@ class TestOrgLinker:
     def test_not_found_when_no_keys_match(self):
         """Returns not_found when no link keys produce a match.
 
-        ``lei`` must be a known system in the store (so the open-gate accepts
-        it) but the supplied value must not match any entity.  Without a real
-        ``lei`` entry in the store ``code_systems()`` would not return "lei",
-        turning a mere miss into an ``invalid_key`` error.
+        The store needs a ``lei`` entry, or ``code_systems()`` omits "lei" and
+        the miss becomes ``invalid_key``.
         """
         from resolvekit.packs.org.linker import OrgLinker
 
         store = MockOrgStore()
-        # Give TSLA a dcid and a lei so both systems are in code_systems().
         store.add_entity(
             "org/TSLA", codes={"dcid": "org/TSLA", "lei": "00EHHQ2ZHDCFXJCPCL46"}
         )
 
         linker = OrgLinker()
         result = linker.resolve_link(
-            # dcid absent from row (skipped); lei value present but no entity matches.
+            # The row has no dcid, and its lei matches no entity.
             overlay_row={"lei": "NONEXISTENT12345678XX"},
             link_keys=["dcid", "lei"],
             base_store=store,
@@ -180,11 +166,10 @@ class TestOrgLinker:
         assert result.status == "not_found"
 
     def test_ambiguous_when_multiple_matches(self):
-        """Returns ambiguous when multiple entities match."""
         from resolvekit.packs.org.linker import OrgLinker
 
         store = MockOrgStore()
-        # Two entities with same LEI (shouldn't happen but handle it)
+        # Two entities with same LEI
         store.add_entity("org/ACME", codes={"lei": "SAME123456789012XXXX"})
         store.add_entity("org/ACME-subsidiary", codes={"lei": "SAME123456789012XXXX"})
 
@@ -199,7 +184,6 @@ class TestOrgLinker:
         assert set(result.candidates) == {"org/ACME", "org/ACME-subsidiary"}
 
     def test_invalid_key_for_unknown_system(self):
-        """Returns invalid_key for unknown code systems."""
         from resolvekit.packs.org.linker import OrgLinker
 
         store = MockOrgStore()
@@ -216,7 +200,6 @@ class TestOrgLinker:
         assert "unknown_code" in result.message
 
     def test_resolve_by_ticker(self):
-        """Resolves link by ticker."""
         from resolvekit.packs.org.linker import OrgLinker
 
         store = MockOrgStore()

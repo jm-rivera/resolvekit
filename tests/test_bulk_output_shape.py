@@ -1,8 +1,4 @@
-"""Pin output='frame' column names, order, dtypes, and index.
-
-These assertions guard the _build_frame_native / _frame_columns_from_output
-implementation so that behaviour-equivalence is machine-checked.
-"""
+"""Pin output='frame' column names, order, dtypes, and index."""
 
 from __future__ import annotations
 
@@ -11,10 +7,6 @@ import pytest
 from resolvekit.core.api.bulk import _bulk_dispatch
 from resolvekit.core.model.result import ReasonCode, ResolutionResult, ResolutionStatus
 from tests.bulk_stub import mock_resolver as _mock_resolver
-
-# ---------------------------------------------------------------------------
-# Helpers — mirror the mock from test_bulk_dispatch
-# ---------------------------------------------------------------------------
 
 _EXPECTED_COLUMNS = [
     "value",
@@ -64,11 +56,6 @@ def _dispatch_frame(values, *, resolver, to="iso3"):
         on_error="raise",
         on_ambiguous="null",
     )
-
-
-# ---------------------------------------------------------------------------
-# pandas frame: column names, order, dtypes, index
-# ---------------------------------------------------------------------------
 
 
 def test_frame_pandas_column_names_and_order():
@@ -126,7 +113,6 @@ def test_frame_pandas_no_match_row():
 
 
 def test_frame_pandas_mixed_rows():
-    """Resolved and unresolved rows in the same frame — all columns present."""
     pd = pytest.importorskip("pandas")
     entity = _make_entity()
     result_obj = _make_result().model_copy(update={"entity": entity})
@@ -139,11 +125,6 @@ def test_frame_pandas_mixed_rows():
     assert len(df) == 2
     assert df.loc[0, "value"] == "USA"
     assert df.loc[1, "value"] is None
-
-
-# ---------------------------------------------------------------------------
-# polars frame: column names, order, values
-# ---------------------------------------------------------------------------
 
 
 def test_frame_polars_column_names_and_order():
@@ -171,11 +152,6 @@ def test_frame_polars_values():
     assert df["entity_id"][0] == "country/USA"
 
 
-# ---------------------------------------------------------------------------
-# list-kind: list-of-dicts preserved
-# ---------------------------------------------------------------------------
-
-
 def test_frame_list_kind_returns_list_of_dicts():
     entity = _make_entity()
     result_obj = _make_result().model_copy(update={"entity": entity})
@@ -191,13 +167,7 @@ def test_frame_list_kind_returns_list_of_dicts():
     assert list(records[0].keys()) == _EXPECTED_COLUMNS
 
 
-# ---------------------------------------------------------------------------
-# single-pass counter — warn fires when all resolved rows are None
-# ---------------------------------------------------------------------------
-
-
 def test_spec_warn_fires_when_all_resolved_values_are_none():
-    """The single-pass counter warns exactly when every resolved row returned None."""
     import warnings
 
     pd = pytest.importorskip("pandas")
@@ -205,7 +175,7 @@ def test_spec_warn_fires_when_all_resolved_values_are_none():
     from resolvekit.core.api.output_spec import compile_output_spec
     from resolvekit.core.model.entity import EntityRecord
 
-    # Build an entity with no iso3 attribute so apply_output returns None.
+    # The entity has no iso3 code, so apply_output returns None.
     bare_entity = EntityRecord(
         entity_id="country/TST",
         entity_type="geo.country",
@@ -222,7 +192,6 @@ def test_spec_warn_fires_when_all_resolved_values_are_none():
     resolver = _mock_resolver({"Testland": result_obj})
     resolver._runner.available_packs = frozenset({"geo"})
 
-    # Compile a spec that asks for "iso3"; the entity has no iso3 → value=None.
     spec = compile_output_spec(
         "iso3",
         on_missing="null",

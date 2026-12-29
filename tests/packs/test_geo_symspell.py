@@ -40,14 +40,13 @@ class TestGeoSymSpellSource:
                 return {}
 
             def search_prefix(self, query_norm, field, limit=10):
-                # Simulate prefix search finding "united states" from "unti"
                 if query_norm.startswith("unti"):
                     return [("country/USA", 1.0, 1)]
                 return []
 
-        source = GeoSymSpellSource()  # No dictionary path
+        source = GeoSymSpellSource()
         query = Query(
-            raw_text="Untied States",  # Typo - but prefix "unti" matches
+            raw_text="Untied States",  # A typo whose prefix "unti" matches
             normalized=NormalizedText(
                 original="Untied States", normalized="untied states"
             ),
@@ -62,7 +61,6 @@ class TestGeoSymSpellSource:
         )
         evidence = source.generate(ctx)
 
-        # Should find candidates via prefix search fallback
         assert len(evidence) == 1
         assert evidence[0].entity_id == "country/USA"
         assert evidence[0].source_name == "geo_symspell"
@@ -95,12 +93,12 @@ class TestGeoSymSpellSource:
                 return {}
 
             def search_prefix(self, query_norm, field, limit=10):
-                # Should NOT be called for short queries
+                # Should not be called for short queries
                 return [("should/not/reach", 1.0, 1)]
 
         source = GeoSymSpellSource()
         query = Query(
-            raw_text="US",  # Too short - should skip
+            raw_text="US",
             normalized=NormalizedText(original="US", normalized="us"),
         )
 
@@ -113,7 +111,6 @@ class TestGeoSymSpellSource:
         )
         evidence = source.generate(ctx)
 
-        # Should skip and return empty
         assert len(evidence) == 0
 
     def test_skips_code_like_queries(self):
@@ -192,7 +189,6 @@ class TestGeoSymSpellSource:
                 return {}
 
             def search_prefix(self, query_norm, field, limit=10):
-                # Return only up to limit results
                 all_results = [
                     ("country/USA", 1.0, 1),
                     ("country/GBR", 0.9, 2),
@@ -206,7 +202,7 @@ class TestGeoSymSpellSource:
             normalized=NormalizedText(original="United", normalized="united"),
         )
 
-        # Budget of 2 should limit results (budget is passed to store)
+        # The budget of 2 is passed to the store.
         ctx = GenerationContext(
             query=query,
             context=ResolutionContext(),
@@ -265,14 +261,12 @@ class TestGeoSymSpellSource:
         )
         evidence = source.generate(ctx)
 
-        # Score should be discounted (less than 1.0)
         assert len(evidence) == 1
         assert evidence[0].raw_score < 1.0
 
 
 class TestGeoSymSpellSourceWithDictionary:
     def test_loads_dictionary_from_file(self):
-        """Test dictionary loading from a file (lazy — built on first use)."""
         pytest = __import__("pytest")
         try:
             import symspellpy  # noqa: F401
@@ -281,7 +275,6 @@ class TestGeoSymSpellSourceWithDictionary:
 
         from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
 
-        # Create a temporary dictionary file
         with tempfile.NamedTemporaryFile(
             mode="w", suffix=".txt", delete=False
         ) as dict_file:
@@ -292,7 +285,7 @@ class TestGeoSymSpellSourceWithDictionary:
 
         try:
             source = GeoSymSpellSource(dictionary_path=dict_path)
-            # Index is lazy — not built at construction time.
+            # The index is built on first use.
             assert source._sym_spell is None
             source._ensure_built()
             assert source._sym_spell is not None
@@ -300,7 +293,6 @@ class TestGeoSymSpellSourceWithDictionary:
             Path(dict_path).unlink()
 
     def test_typo_correction_with_edit_distance_scoring(self):
-        """Test typo correction returns results with edit-distance-based scores."""
         pytest = __import__("pytest")
         try:
             import symspellpy  # noqa: F401
@@ -317,7 +309,6 @@ class TestGeoSymSpellSourceWithDictionary:
         from resolvekit.core.store import EntityStore
         from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
 
-        # Create a temporary dictionary file
         with tempfile.NamedTemporaryFile(
             mode="w", suffix=".txt", delete=False
         ) as dict_file:
@@ -348,7 +339,6 @@ class TestGeoSymSpellSourceWithDictionary:
 
         try:
             source = GeoSymSpellSource(dictionary_path=dict_path)
-            # Query with typo: "untied" instead of "united"
             query = Query(
                 raw_text="Untied States",
                 normalized=NormalizedText(
@@ -365,13 +355,12 @@ class TestGeoSymSpellSourceWithDictionary:
             )
             evidence = source.generate(ctx)
 
-            # Should find "united states" via typo correction. Distance-1
-            # corrections to indexed exact-name terms emit two evidence records:
-            # the standard symspell hit plus a promoted exact_name hit.
+            # A distance-1 correction to an exact-name term emits two records,
+            # the symspell hit and a promoted exact_name hit.
             assert len(evidence) == 2
             assert all(ev.entity_id == "country/USA" for ev in evidence)
             assert all(ev.matched_value == "united states" for ev in evidence)
-            # Score should be based on edit distance (distance 1 -> 0.9 - 0.15 = 0.75)
+            # The score at edit distance 1 is 0.9 - 0.15 = 0.75.
             assert all(0.7 <= ev.raw_score <= 0.8 for ev in evidence)
             source_names = {ev.source_name for ev in evidence}
             assert "geo_symspell" in source_names
@@ -380,7 +369,6 @@ class TestGeoSymSpellSourceWithDictionary:
             Path(dict_path).unlink()
 
     def test_respects_edit_distance_limit(self):
-        """Test that max edit distance is respected."""
         pytest = __import__("pytest")
         try:
             import symspellpy  # noqa: F401
@@ -397,7 +385,6 @@ class TestGeoSymSpellSourceWithDictionary:
         from resolvekit.core.store import EntityStore
         from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
 
-        # Create a temporary dictionary file
         with tempfile.NamedTemporaryFile(
             mode="w", suffix=".txt", delete=False
         ) as dict_file:
@@ -426,10 +413,8 @@ class TestGeoSymSpellSourceWithDictionary:
                 return []
 
         try:
-            # Max edit distance of 1
             source = GeoSymSpellSource(dictionary_path=dict_path, max_edit_distance=1)
 
-            # Query with 1 edit distance: "untied" (swap t and i)
             query_close = Query(
                 raw_text="Untied States",
                 normalized=NormalizedText(
@@ -444,13 +429,10 @@ class TestGeoSymSpellSourceWithDictionary:
                 trace=NullTraceSink(),
             )
             evidence_close = source.generate(ctx_close)
-            # Should find it (1 edit) — emits both a symspell and a promoted
-            # exact_name evidence record because the corrected term is an
-            # indexed exact-name match.
+            # One edit gives two records, as the corrected term is an exact name.
             assert len(evidence_close) == 2
             assert all(ev.entity_id == "country/USA" for ev in evidence_close)
 
-            # Query with 3+ edit distance: very different
             query_far = Query(
                 raw_text="Xyzabc States",
                 normalized=NormalizedText(
@@ -465,13 +447,11 @@ class TestGeoSymSpellSourceWithDictionary:
                 trace=NullTraceSink(),
             )
             evidence_far = source.generate(ctx_far)
-            # Should NOT find it (too many edits)
             assert len(evidence_far) == 0
         finally:
             Path(dict_path).unlink()
 
     def test_skips_when_correction_equals_original(self):
-        """Test that exact matches (no typo) are skipped."""
         pytest = __import__("pytest")
         try:
             import symspellpy  # noqa: F401
@@ -488,7 +468,6 @@ class TestGeoSymSpellSourceWithDictionary:
         from resolvekit.core.store import EntityStore
         from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
 
-        # Create a temporary dictionary file
         with tempfile.NamedTemporaryFile(
             mode="w", suffix=".txt", delete=False
         ) as dict_file:
@@ -518,7 +497,6 @@ class TestGeoSymSpellSourceWithDictionary:
 
         try:
             source = GeoSymSpellSource(dictionary_path=dict_path)
-            # Query with exact match (no typo)
             query = Query(
                 raw_text="United States",
                 normalized=NormalizedText(
@@ -535,13 +513,13 @@ class TestGeoSymSpellSourceWithDictionary:
             )
             evidence = source.generate(ctx)
 
-            # Should return empty - exact match should be handled by exact sources
+            # Exact sources handle exact matches.
             assert len(evidence) == 0
         finally:
             Path(dict_path).unlink()
 
     def test_graceful_fallback_when_symspellpy_not_available(self):
-        """Fallback to prefix search when the index can't be built (no dict/symspellpy)."""
+        """The source uses prefix search when no index can be built."""
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
             GenerationContext,
@@ -571,8 +549,7 @@ class TestGeoSymSpellSourceWithDictionary:
             def search_prefix(self, query_norm, field, limit=10):
                 return [("country/USA", 0.9, 1)]
 
-        # No dictionary path → lazy build produces no SymSpell instance →
-        # generate() uses the prefix-search fallback.
+        # With no dictionary path the build makes no SymSpell instance.
         source = GeoSymSpellSource(dictionary_path=None)
 
         query = Query(
@@ -591,12 +568,11 @@ class TestGeoSymSpellSourceWithDictionary:
         )
         evidence = source.generate(ctx)
 
-        # Should fall back to prefix search
         assert len(evidence) == 1
         assert evidence[0].entity_id == "country/USA"
 
     def test_load_dictionary_method(self):
-        """load_dictionary() queues a path; index is built on first _ensure_built()."""
+        """load_dictionary() queues a path and _ensure_built() builds the index."""
         pytest = __import__("pytest")
         try:
             import symspellpy  # noqa: F401
@@ -605,7 +581,6 @@ class TestGeoSymSpellSourceWithDictionary:
 
         from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
 
-        # Create a temporary dictionary file
         with tempfile.NamedTemporaryFile(
             mode="w", suffix=".txt", delete=False
         ) as dict_file:
@@ -613,22 +588,18 @@ class TestGeoSymSpellSourceWithDictionary:
             dict_path = dict_file.name
 
         try:
-            # Start without dictionary
             source = GeoSymSpellSource()
             assert source._sym_spell is None
 
-            # Register a dictionary path (lazy — not built yet)
             source.load_dictionary(dict_path)
-            assert source._sym_spell is None  # still lazy
+            assert source._sym_spell is None
 
-            # Trigger the build
             source._ensure_built()
             assert source._sym_spell is not None
         finally:
             Path(dict_path).unlink()
 
     def test_tab_separated_dictionary(self):
-        """Test loading tab-separated dictionary file (lazy build)."""
         pytest = __import__("pytest")
         try:
             import symspellpy  # noqa: F401
@@ -637,7 +608,6 @@ class TestGeoSymSpellSourceWithDictionary:
 
         from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
 
-        # Create a tab-separated dictionary file
         with tempfile.NamedTemporaryFile(
             mode="w", suffix=".txt", delete=False
         ) as dict_file:
@@ -649,7 +619,6 @@ class TestGeoSymSpellSourceWithDictionary:
             source = GeoSymSpellSource(dictionary_path=dict_path)
             source._ensure_built()
             assert source._sym_spell is not None
-            # Verify lookup works
             from symspellpy import Verbosity
 
             suggestions = source._sym_spell.lookup(
@@ -661,7 +630,6 @@ class TestGeoSymSpellSourceWithDictionary:
             Path(dict_path).unlink()
 
     def test_compound_lookup_fallback_for_multiword_typos(self):
-        """Test that lookup_compound is used as fallback for multi-word queries."""
         pytest = __import__("pytest")
         try:
             import symspellpy  # noqa: F401
@@ -678,8 +646,7 @@ class TestGeoSymSpellSourceWithDictionary:
         from resolvekit.core.store import EntityStore
         from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
 
-        # Dictionary contains individual words so lookup_compound can correct
-        # each word independently. "untied" -> "united", "staets" -> "states".
+        # The dictionary holds single words, so lookup_compound can correct each.
         with tempfile.NamedTemporaryFile(
             mode="w", suffix=".txt", delete=False
         ) as dict_file:
@@ -729,7 +696,6 @@ class TestGeoSymSpellSourceWithDictionary:
             )
             evidence = source.generate(ctx)
 
-            # Should find "united states" via lookup_compound fallback
             assert len(evidence) == 1
             assert evidence[0].entity_id == "country/USA"
             assert evidence[0].matched_value == "united states"
@@ -738,7 +704,6 @@ class TestGeoSymSpellSourceWithDictionary:
             Path(dict_path).unlink()
 
     def test_space_separated_dictionary(self):
-        """Test loading space-separated dictionary file with multi-word terms (lazy)."""
         pytest = __import__("pytest")
         try:
             import symspellpy  # noqa: F401
@@ -747,13 +712,12 @@ class TestGeoSymSpellSourceWithDictionary:
 
         from resolvekit.packs.geo.sources.symspell import GeoSymSpellSource
 
-        # Create a space-separated dictionary file with multi-word terms
         with tempfile.NamedTemporaryFile(
             mode="w", suffix=".txt", delete=False
         ) as dict_file:
-            dict_file.write("world bank 500000\n")  # Multi-word term
-            dict_file.write("european union 400000\n")  # Multi-word term
-            dict_file.write("canada 300000\n")  # Single-word term
+            dict_file.write("world bank 500000\n")
+            dict_file.write("european union 400000\n")
+            dict_file.write("canada 300000\n")
             dict_path = dict_file.name
 
         try:
@@ -762,21 +726,18 @@ class TestGeoSymSpellSourceWithDictionary:
             assert source._sym_spell is not None
             from symspellpy import Verbosity
 
-            # Verify multi-word lookup works
             suggestions = source._sym_spell.lookup(
                 "world bank", Verbosity.CLOSEST, max_edit_distance=2
             )
             assert len(suggestions) > 0
             assert suggestions[0].term == "world bank"
 
-            # Verify another multi-word term
             suggestions = source._sym_spell.lookup(
                 "european union", Verbosity.CLOSEST, max_edit_distance=2
             )
             assert len(suggestions) > 0
             assert suggestions[0].term == "european union"
 
-            # Verify single-word term still works
             suggestions = source._sym_spell.lookup(
                 "canada", Verbosity.CLOSEST, max_edit_distance=2
             )

@@ -1,7 +1,7 @@
-"""Backward-compatibility tests for GeoManifest / CoverageUnit pydantic models.
+"""GeoManifest and CoverageUnit compatibility.
 
-Verifies that v1 manifest.json files on user disks round-trip cleanly, and
-that extra keys from future schema versions are silently ignored.
+v1 manifest.json files on users' disks round-trip, and unknown keys from later
+schema versions are ignored.
 """
 
 from __future__ import annotations

@@ -1,20 +1,4 @@
-"""Unit tests for the containment enricher (builder/containment.py).
-
-Mirrors test_groups_loader.py against a minimal staging DB.  Covers:
-- Mints geo.subregion rows for sample sub-regions (incl. m49/419) with correct
-  canonical_name / entity_type.
-- Emits canonical names row (lang en, is_preferred 1) + m49 code row.
-- Emits country→leaf and region→parent contained_in relations with correct
-  target_ids.
-- Enricher does NOT emit CONTINENT_REUSE_EDGES.
-- Idempotent on re-run; unknown iso3 warns + skips.
-- Collision guard: pre-seeded statistical region name does not collide with a
-  minted M.49 canonical name.
-- Completeness guard: every iso3 in M49_COUNTRY_ASSIGNMENTS maps to a valid
-  leaf node; every M49Region.parent_id resolves to a valid node.
-- Continents reuse edges: CONTINENT_REUSE_EDGES constant carries the expected
-  (Q18→m49/419, Q49→Q828) pairs; build_continents_sqlite writes them.
-"""
+"""Tests for the containment enricher (builder/containment.py)."""
 
 from __future__ import annotations
 
@@ -32,10 +16,6 @@ from resolvekit.builder.sources.seed.m49 import (
     M49_COUNTRY_ASSIGNMENTS,
     M49_REGIONS,
 )
-
-# ---------------------------------------------------------------------------
-# Minimal staging-DB schema (matches test_groups_loader.py)
-# ---------------------------------------------------------------------------
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS entities (
@@ -75,7 +55,6 @@ CREATE TABLE IF NOT EXISTS relations (
 CREATE VIRTUAL TABLE IF NOT EXISTS names_fts USING fts5(entity_id, value_norm);
 """
 
-# A small set of countries covering several sub-regions.
 _SEED_COUNTRIES: list[tuple[str, str, str]] = [
     ("country/KEN", "Kenya", "KEN"),  # Eastern Africa
     ("country/AGO", "Angola", "AGO"),  # Middle Africa
@@ -89,7 +68,6 @@ _SEED_COUNTRIES: list[tuple[str, str, str]] = [
 
 
 def _build_staging_db(tmp_path: Path) -> Path:
-    """Create a minimal staging DB with a handful of country entities + iso3 codes."""
     db_path = tmp_path / "geo.sqlite"
     conn = sqlite3.connect(db_path)
     conn.executescript(_SCHEMA)
@@ -108,7 +86,6 @@ def _build_staging_db(tmp_path: Path) -> Path:
 
 
 def _run_enricher(db_path: Path) -> None:
-    """Run build_containment_contribution and apply the result."""
     from resolvekit.builder.containment import build_containment_contribution
     from resolvekit.builder.pipeline.contribution import apply_contribution
     from resolvekit.builder.sqlite.context import connect_sqlite, transaction
@@ -118,14 +95,9 @@ def _run_enricher(db_path: Path) -> None:
         apply_contribution(conn=conn, contribution=contribution)
 
 
-# ---------------------------------------------------------------------------
-# Entity minting tests
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.unit
 def test_mints_geo_region_entities(tmp_path: Path) -> None:
-    """All 22 M49Region entries appear as geo.subregion rows after enrichment."""
+    """All 22 M49Region entries appear as geo.subregion rows."""
     db_path = _build_staging_db(tmp_path)
     _run_enricher(db_path)
 
@@ -146,7 +118,7 @@ def test_mints_geo_region_entities(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 def test_mints_lac_region(tmp_path: Path) -> None:
-    """m49/419 (Latin America & the Caribbean) is minted — it does NOT pre-exist."""
+    """m49/419 (Latin America & the Caribbean) has no earlier entity, so it is minted."""
     db_path = _build_staging_db(tmp_path)
     _run_enricher(db_path)
 
@@ -163,7 +135,6 @@ def test_mints_lac_region(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 def test_canonical_name_and_type(tmp_path: Path) -> None:
-    """Spot-check canonical_name and entity_type for a few sample regions."""
     db_path = _build_staging_db(tmp_path)
     _run_enricher(db_path)
 
@@ -189,14 +160,8 @@ def test_canonical_name_and_type(tmp_path: Path) -> None:
     conn.close()
 
 
-# ---------------------------------------------------------------------------
-# Names and codes rows
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.unit
 def test_canonical_names_row(tmp_path: Path) -> None:
-    """Each minted region has a canonical names row (lang=en, is_preferred=1)."""
     db_path = _build_staging_db(tmp_path)
     _run_enricher(db_path)
 
@@ -218,7 +183,6 @@ def test_canonical_names_row(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 def test_m49_code_row(tmp_path: Path) -> None:
-    """Each minted region has an m49 code row with the correct value."""
     db_path = _build_staging_db(tmp_path)
     _run_enricher(db_path)
 
@@ -237,7 +201,6 @@ def test_m49_code_row(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 def test_alias_names_rows(tmp_path: Path) -> None:
-    """Regions with declared aliases emit alias names rows."""
     db_path = _build_staging_db(tmp_path)
     _run_enricher(db_path)
 
@@ -253,25 +216,19 @@ def test_alias_names_rows(tmp_path: Path) -> None:
     assert "Latin America" in alias_values
 
 
-# ---------------------------------------------------------------------------
-# Relations: contained_in edges
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.unit
 def test_region_parent_contained_in(tmp_path: Path) -> None:
-    """Region→parent contained_in edges are emitted with correct target_ids."""
     db_path = _build_staging_db(tmp_path)
     _run_enricher(db_path)
 
     conn = sqlite3.connect(db_path)
     checks = {
-        "m49/014": "m49/202",  # Eastern Africa → Sub-Saharan Africa
-        "m49/202": "wikidataId/Q15",  # Sub-Saharan Africa → Africa
-        "m49/419": "wikidataId/Q828",  # LAC → Americas
-        "m49/029": "m49/419",  # Caribbean → LAC
-        "m49/155": "wikidataId/Q46",  # Western Europe → Europe
-        "m49/053": "wikidataId/Q55643",  # Australia & NZ → Oceania
+        "m49/014": "m49/202",  # Eastern Africa in Sub-Saharan Africa
+        "m49/202": "wikidataId/Q15",  # Sub-Saharan Africa in Africa
+        "m49/419": "wikidataId/Q828",  # LAC in Americas
+        "m49/029": "m49/419",  # Caribbean in LAC
+        "m49/155": "wikidataId/Q46",  # Western Europe in Europe
+        "m49/053": "wikidataId/Q55643",  # Australia & NZ in Oceania
     }
     for source_id, expected_target in checks.items():
         row = conn.execute(
@@ -290,20 +247,19 @@ def test_region_parent_contained_in(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 def test_country_leaf_contained_in(tmp_path: Path) -> None:
-    """Country→leaf contained_in edges are emitted for seeded iso3 codes."""
     db_path = _build_staging_db(tmp_path)
     _run_enricher(db_path)
 
     conn = sqlite3.connect(db_path)
     checks = {
-        "country/KEN": "m49/014",  # Kenya → Eastern Africa
-        "country/AGO": "m49/017",  # Angola → Middle Africa
-        "country/USA": "wikidataId/Q49",  # USA → Northern America
-        "country/BRA": "wikidataId/Q18",  # Brazil → South America
-        "country/MEX": "m49/013",  # Mexico → Central America
-        "country/DEU": "m49/155",  # Germany → Western Europe
-        "country/JPN": "m49/030",  # Japan → Eastern Asia
-        "country/AUS": "m49/053",  # Australia → Aus+NZ
+        "country/KEN": "m49/014",  # Kenya in Eastern Africa
+        "country/AGO": "m49/017",  # Angola in Middle Africa
+        "country/USA": "wikidataId/Q49",  # USA in Northern America
+        "country/BRA": "wikidataId/Q18",  # Brazil in South America
+        "country/MEX": "m49/013",  # Mexico in Central America
+        "country/DEU": "m49/155",  # Germany in Western Europe
+        "country/JPN": "m49/030",  # Japan in Eastern Asia
+        "country/AUS": "m49/053",  # Australia in Aus+NZ
     }
     for country_eid, expected_leaf in checks.items():
         row = conn.execute(
@@ -322,10 +278,9 @@ def test_country_leaf_contained_in(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 def test_enricher_does_not_emit_continent_reuse_edges(tmp_path: Path) -> None:
-    """The enricher does NOT write the two continent-sourced reuse edges.
+    """geo.continents owns the edges from Q18 to m49/419 and from Q49 to Q828.
 
-    Those edges (Q18→m49/419, Q49→Q828) are owned by geo.continents and must
-    be written by build_continents.py, not by this enricher.
+    build_continents.py writes them.
     """
     db_path = _build_staging_db(tmp_path)
     _run_enricher(db_path)
@@ -345,14 +300,8 @@ def test_enricher_does_not_emit_continent_reuse_edges(tmp_path: Path) -> None:
     conn.close()
 
 
-# ---------------------------------------------------------------------------
-# Idempotency
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.unit
 def test_idempotent_on_rerun(tmp_path: Path) -> None:
-    """Running the enricher twice produces the same row counts."""
     db_path = _build_staging_db(tmp_path)
     _run_enricher(db_path)
 
@@ -375,11 +324,6 @@ def test_idempotent_on_rerun(tmp_path: Path) -> None:
     assert after_first == after_second, (
         f"Enricher is not idempotent: first={after_first}, second={after_second}"
     )
-
-
-# ---------------------------------------------------------------------------
-# Former countries and places outside the current M.49 table
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.unit
@@ -426,30 +370,21 @@ def test_former_countries_and_kosovo_replace_reused_staging_rows(
         ]
 
 
-# ---------------------------------------------------------------------------
-# Unknown iso3 warning + skip
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.unit
 def test_unknown_iso3_warns_and_skips(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """An iso3 not in the DB emits a warning; the enricher still runs for others."""
     db_path = _build_staging_db(tmp_path)
 
-    # The full M49_COUNTRY_ASSIGNMENTS contains hundreds of iso3 codes; the
-    # staging DB only seeds 8 countries.  The enricher must warn about the
-    # unknowns and still produce relations for the 8 seeded ones.
+    # The staging DB seeds 8 of the hundreds of iso3 codes in
+    # M49_COUNTRY_ASSIGNMENTS.
     with caplog.at_level(logging.WARNING):
         _run_enricher(db_path)
 
-    # At least one warning about skipped iso3 codes.
     assert any(
         "iso3" in msg.lower() or "skipped" in msg.lower() for msg in caplog.messages
     ), "Expected a warning about unknown iso3 codes"
 
-    # The 8 seeded countries must still have their relations.
     conn = sqlite3.connect(db_path)
     rows = conn.execute(
         "SELECT entity_id FROM relations WHERE relation_type = 'contained_in'"
@@ -462,24 +397,15 @@ def test_unknown_iso3_warns_and_skips(
     )
 
 
-# ---------------------------------------------------------------------------
-# Collision guard
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.unit
 def test_collision_guard_distinct_from_statistical_region(tmp_path: Path) -> None:
-    """Minted M.49 canonical names do not exactly match a pre-seeded statistical region.
+    """Minted M.49 names differ from the statistical names in geo.regions.
 
-    The existing geo.regions pack contains names like "Eastern Africa, regional"
-    and "Sub-Saharan Africa (incl. Sudan)".  The minted M.49 names are clean
-    short-form ("Eastern Africa", "Sub-Saharan Africa") — they differ and thus
-    do not cause ambiguity with pre-existing statistical entities.
+    geo.regions has names such as "Eastern Africa, regional" and
+    "Sub-Saharan Africa (incl. Sudan)".
     """
     db_path = _build_staging_db(tmp_path)
 
-    # Seed a statistical region with a name that would collide IF we weren't
-    # careful about canonical-name distinctness.
     conn = sqlite3.connect(db_path)
     conn.execute(
         "INSERT OR IGNORE INTO entities VALUES"
@@ -492,7 +418,6 @@ def test_collision_guard_distinct_from_statistical_region(tmp_path: Path) -> Non
     _run_enricher(db_path)
 
     conn = sqlite3.connect(db_path)
-    # The minted entity must have a different entity_id and canonical name.
     row_minted = conn.execute(
         "SELECT canonical_name FROM entities WHERE entity_id = 'm49/014'"
     ).fetchone()
@@ -510,15 +435,9 @@ def test_collision_guard_distinct_from_statistical_region(tmp_path: Path) -> Non
     assert row_stat[0] == "Eastern Africa, regional"
 
 
-# ---------------------------------------------------------------------------
-# Completeness guard (pure seed constants — no DB needed)
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.unit
 def test_completeness_all_assignments_map_to_valid_leaf() -> None:
-    """Every iso3 in M49_COUNTRY_ASSIGNMENTS maps to a node in M49_REGIONS or a
-    known reused continent Q-id."""
+    """Every assigned leaf is in M49_REGIONS or is a reused continent Q-ID."""
     invalid: list[str] = []
     for iso3, leaf_id in M49_COUNTRY_ASSIGNMENTS.items():
         if leaf_id not in _VALID_LEAF_IDS:
@@ -530,7 +449,6 @@ def test_completeness_all_assignments_map_to_valid_leaf() -> None:
 
 @pytest.mark.unit
 def test_completeness_all_region_parents_valid() -> None:
-    """Every M49Region.parent_id resolves to another M49Region or a continent Q-id."""
     invalid: list[str] = []
     for region in M49_REGIONS:
         if region.parent_id not in _VALID_PARENT_IDS:
@@ -540,18 +458,11 @@ def test_completeness_all_region_parents_valid() -> None:
 
 @pytest.mark.unit
 def test_completeness_22_minted_regions() -> None:
-    """M49_REGIONS contains exactly 22 entries."""
     assert len(M49_REGIONS) == 22, f"Expected 22 minted regions, got {len(M49_REGIONS)}"
-
-
-# ---------------------------------------------------------------------------
-# Continent reuse-edge constant + build_continents_sqlite integration
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.unit
 def test_continent_reuse_edges_constant() -> None:
-    """CONTINENT_REUSE_EDGES holds exactly the two expected (source, target) pairs."""
     expected = {
         ("wikidataId/Q18", "m49/419"),
         ("wikidataId/Q49", "wikidataId/Q828"),
@@ -564,7 +475,6 @@ def test_continent_reuse_edges_constant() -> None:
 
 @pytest.mark.unit
 def test_build_continents_writes_reuse_edges(tmp_path: Path) -> None:
-    """build_continents_sqlite writes the two continent-sourced reuse edges."""
     from resolvekit.builder.sqlite import ensure_sqlite_schema
     from resolvekit.builder.sqlite.context import connect_sqlite
     from resolvekit.core.util.normalization import TextNormalizer
@@ -588,19 +498,9 @@ def test_build_continents_writes_reuse_edges(tmp_path: Path) -> None:
         )
 
 
-# ---------------------------------------------------------------------------
-# Region noise-filter pin (R3 guard)
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.unit
 def test_m49_names_survive_noise_filter() -> None:
-    """Clean m49/* canonical names do not match any noise-filter pattern.
-
-    The region filter deletes entities matching ``undata-geo/G009%``,
-    ``%[former]%``, ``%not elsewhere specified%``, or ``%: All cities…%``.
-    None of the M49Region canonical names trigger these patterns.
-    """
+    """No M49Region name or ID matches a region noise-filter pattern."""
     noise_patterns = (
         "[former]",
         "not elsewhere specified",
@@ -612,7 +512,6 @@ def test_m49_names_survive_noise_filter() -> None:
                 f"{region.entity_id!r} canonical name {region.canonical_name!r} "
                 f"matches noise pattern {pattern!r}"
             )
-        # entity_id prefix check: must not start with undata-geo/G009
         assert not region.entity_id.startswith("undata-geo/G009"), (
             f"{region.entity_id!r} matches noise id pattern"
         )

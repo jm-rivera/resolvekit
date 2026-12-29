@@ -16,10 +16,6 @@ from resolvekit.calibration.models import Calibrator, PlattCalibrator
 from resolvekit.core.datapack import NORMALIZER_VERSION
 from scripts.calibrate.calibrate_common import CalibrationRunConfig, run_calibration
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
 
 @pytest.fixture(scope="module")
 def geo_datapack(tmp_path_factory: pytest.TempPathFactory) -> Path:
@@ -95,11 +91,6 @@ def geo_datapack(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return tmp_path
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
 class _StubMethod(StrEnum):
     PLATT = "platt"
 
@@ -140,11 +131,6 @@ def _make_labeled_examples(n: int, tmp_path: Path) -> Path:
     out = tmp_path / "examples.jsonl"
     save_examples_jsonl(examples, out)
     return out
-
-
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
 
 
 def test_run_calibration_constructs_config(

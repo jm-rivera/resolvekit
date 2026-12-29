@@ -7,8 +7,6 @@ import pytest
 
 
 class TestGeoDataPackBuilder:
-    """Tests for builder geo datapacks."""
-
     def test_builds_metadata(self, tmp_path):
         from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
 
@@ -22,7 +20,6 @@ class TestGeoDataPackBuilder:
         assert metadata["domain_pack_id"] == "geo"
         assert metadata["feature_schema_version"] == "geo.features.v1"
 
-        # Verify file was written
         metadata_path = tmp_path / "metadata.json"
         assert metadata_path.exists()
 
@@ -36,10 +33,8 @@ class TestGeoDataPackBuilder:
         builder = GeoDataPackBuilder(output_dir=tmp_path)
         db_path = builder.create_database("test.db")
 
-        # Verify file was created
         assert db_path.exists()
 
-        # Verify schema
         conn = sqlite3.connect(db_path)
         tables = conn.execute(
             "SELECT name FROM sqlite_master WHERE type='table'"
@@ -77,7 +72,6 @@ class TestGeoDataPackBuilder:
         builder = GeoDataPackBuilder(output_dir=tmp_path)
         db_path = builder.create_database("test.db")
 
-        # Add an entity
         builder.add_entity(
             entity_id="country/USA",
             entity_type="geo.country",
@@ -86,7 +80,6 @@ class TestGeoDataPackBuilder:
         )
         builder.close()
 
-        # Verify
         conn = sqlite3.connect(db_path)
         row = conn.execute(
             "SELECT * FROM entities WHERE entity_id = ?", ("country/USA",)
@@ -120,7 +113,6 @@ class TestGeoDataPackBuilder:
         )
         builder.close()
 
-        # Verify
         conn = sqlite3.connect(db_path)
         row = conn.execute(
             "SELECT * FROM names WHERE entity_id = ? AND name_kind = ?",
@@ -153,7 +145,6 @@ class TestGeoDataPackBuilder:
         )
         builder.close()
 
-        # Verify
         conn = sqlite3.connect(db_path)
         row = conn.execute(
             "SELECT * FROM codes WHERE entity_id = ? AND system = ?",
@@ -189,7 +180,6 @@ class TestGeoDataPackBuilder:
         builder.finalize()
         builder.close()
 
-        # Verify FTS index has data
         conn = sqlite3.connect(db_path)
         row = conn.execute(
             "SELECT * FROM names_fts WHERE names_fts MATCH ?",
@@ -202,8 +192,6 @@ class TestGeoDataPackBuilder:
 
 
 class TestGeoOverlayMetadata:
-    """Tests for geo build_overlay_metadata."""
-
     def test_builds_overlay_metadata_with_geo_defaults(self, tmp_path):
         from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
 
@@ -258,10 +246,7 @@ class TestGeoOverlayMetadata:
 
 
 class TestGeoSetBaseModules:
-    """Tests for geo set_base_modules and link_and_add."""
-
     def _create_base_module(self, base_dir):
-        """Create a geo base pack with test entities."""
         from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
 
         base_dir.mkdir(parents=True, exist_ok=True)
@@ -295,7 +280,6 @@ class TestGeoSetBaseModules:
             builder.finalize()
 
     def test_link_and_add_end_to_end(self, tmp_path):
-        """Full workflow: create base, link overlay, build metadata."""
         from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
 
         base_dir = tmp_path / "base"
@@ -330,7 +314,6 @@ class TestGeoSetBaseModules:
         assert result_deu.is_success
         assert result_deu.entity_id == "geo/DEU"
 
-        # Verify overlay database
         conn = sqlite3.connect(overlay_dir / "entities.sqlite")
         rows = conn.execute(
             "SELECT entity_id FROM entities ORDER BY entity_id"
@@ -340,7 +323,6 @@ class TestGeoSetBaseModules:
         assert rows[0][0] == "geo/DEU"
         assert rows[1][0] == "geo/FRA"
 
-        # Verify metadata
         with open(overlay_dir / "metadata.json") as f:
             metadata = json.load(f)
         assert metadata["pack_type"] == "overlay"
