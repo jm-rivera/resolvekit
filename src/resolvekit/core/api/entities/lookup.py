@@ -98,12 +98,18 @@ def _entity_dispatch(
             f"entity() accepts one code-system kwarg at a time; "
             f"got {sorted(named_codes)}"
         )
+    if named_codes and text_or_id is not None:
+        raise ValueError(
+            f"entity() takes text_or_id or a code-system kwarg, not both; "
+            f"got text_or_id={text_or_id!r} and {next(iter(named_codes))}"
+        )
 
     pack_filter = _normalize_domain(domain)
     resolver._query_preparer.validate_domains(pack_filter)
 
     if named_codes:
         system, value = next(iter(named_codes.items()))
+        resolver._code_lookup.validate_system(system)
         matches, _ = resolver._code_lookup._matches(
             system, value, ResolutionContext(), domains=pack_filter, deadline=None
         )

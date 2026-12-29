@@ -260,7 +260,7 @@ This makes resolvekit suitable for reproducible pipelines: the same CSV processe
 ??? abstract "Under the hood"
     The pipeline is implemented in `resolvekit.core.engine`. `PipelineRunner` orchestrates candidate generation, constraint application, feature extraction, and scoring. `ThresholdDecisionPolicy` implements the threshold + gap decision. The scorer gives each pack's candidates a score. For geographic data, coefficients fitted on labelled resolution outcomes put it on its final scale.
 
-    The multi-pack `Resolver` (returned by `Resolver.auto()`) runs each domain pack's pipeline independently and merges results before returning. For a query like `"Germany"`, the geo pack resolves it and the org pack finds no match; the geo result wins.
+    The multi-pack `Resolver` (returned by `Resolver.auto()`) runs each domain pack's pipeline independently and merges results before returning. For a query like `"Germany"`, the geo pack resolves it and the org pack finds no match; the geo result wins. If the pipeline of any pack that ran fails, the merged result has the status `error` and the reasons of the failed pack, because that pack could have held a better match.
 
 ## parse() and the same pipeline
 

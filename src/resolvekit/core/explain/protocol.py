@@ -1,6 +1,6 @@
 """Explainer structural protocol.
 
-Any object that implements ``resolve_explained`` with this signature satisfies
+Any object that implements the methods below with these signatures satisfies
 ``Explainer`` — including ``Resolver`` — without importing the concrete facade.
 """
 
@@ -10,12 +10,15 @@ from resolvekit.core.explain.result_types import ExplainedResolution
 
 if TYPE_CHECKING:
     from resolvekit.core.explain.scorecard import Verbosity
+    from resolvekit.core.model.entity import EntityRecord
     from resolvekit.core.model.query import ResolutionContext
 
 
 @runtime_checkable
 class Explainer(Protocol):
     """Structural protocol satisfied by any object that can explain a resolution.
+
+    A result also reads its entity through it when the caller asked for none.
 
     ``Resolver`` conforms structurally — no explicit ``implements`` needed.
     The weakref in ``ResolutionResult._explainer`` is typed as
@@ -30,3 +33,7 @@ class Explainer(Protocol):
         context: "ResolutionContext | None" = ...,
         verbosity: "Verbosity | str" = ...,
     ) -> ExplainedResolution: ...
+
+    def _read_entity(
+        self, pack_id: str | None, entity_id: str
+    ) -> "EntityRecord | None": ...
