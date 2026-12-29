@@ -2030,6 +2030,9 @@ pandas = [
 polars = [
     { name = "polars" },
 ]
+semantic = [
+    { name = "numpy" },
+]
 
 [package.dev-dependencies]
 benchmark = [
@@ -2072,6 +2075,7 @@ requires-dist = [
     { name = "babel", marker = "extra == 'data'", specifier = ">=2.18.0" },
     { name = "datacommons-client", marker = "extra == 'data'", specifier = ">=2.1.4" },
     { name = "numpy", marker = "extra == 'calibration'", specifier = ">=1.26.4" },
+    { name = "numpy", marker = "extra == 'semantic'", specifier = ">=2.0" },
     { name = "packaging", specifier = ">=24.0" },
     { name = "pandas", marker = "extra == 'calibration'", specifier = ">=2.0" },
     { name = "pandas", marker = "extra == 'pandas'", specifier = ">=2.0" },
@@ -2085,7 +2089,7 @@ requires-dist = [
     { name = "spacy", marker = "extra == 'baselines'", specifier = ">=3.7,<4.0" },
     { name = "symspellpy", specifier = ">=6.7.7,<7.0" },
 ]
-provides-extras = ["calibration", "data", "pandas", "polars", "parsing", "baselines"]
+provides-extras = ["calibration", "data", "pandas", "polars", "parsing", "semantic", "baselines"]
 
 [package.metadata.requires-dev]
 benchmark = [

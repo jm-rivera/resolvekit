@@ -6,7 +6,7 @@ scored and merged, so they never reach a feature extractor or a scorer.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from typing import Final, NamedTuple
 
@@ -78,6 +78,8 @@ class MatcherHit:
         accept_from: The matcher's threshold, or None for an exact matcher.
         outside: Whether the entity lies outside the domain or the types that
             detection gave a mention, so that it cannot be the link by itself.
+        support: How many parts of the text the entity agrees with, or a negative
+            number when the text contradicts it.
     """
 
     matcher: str
@@ -88,10 +90,13 @@ class MatcherHit:
     score: float | None = None
     accept_from: float | None = None
     outside: bool = False
+    support: int = 0
 
     @property
     def accepted(self) -> bool:
-        """Whether the matcher's own threshold lets this hit become the result."""
+        """Whether this hit can become the result."""
+        if self.support < 0:
+            return False
         if self.score is None or self.accept_from is None:
             return True
         return self.score >= self.accept_from
@@ -159,6 +164,57 @@ def settle(
     return settled
 
 
+def apply_support(
+    result: ResolutionResult, support: Mapping[str, int]
+) -> ResolutionResult:
+    """Apply what the text says about each candidate to an inexact result.
+
+    A match that the text contradicts is refused. An ambiguous result becomes a match
+    when one candidate agrees with more of the text than any other, and no candidate
+    that is still possible scores higher. Contradicted candidates stay listed, after
+    the others.
+    """
+
+    def supported(candidate: CandidateSummary) -> int:
+        return support.get(candidate.entity_id, 0)
+
+    possible = [c for c in result.candidates if supported(c) >= 0]
+    refused = [c for c in result.candidates if supported(c) < 0]
+    result = result.model_copy(update={"candidates": (*possible, *refused)})
+    if result.is_resolved and result.entity_id is not None:
+        if support.get(result.entity_id, 0) < 0:
+            return _no_match(result, ReasonCode.CONTRADICTED)
+        return result
+    if (
+        not result.is_ambiguous
+        or ReasonCode.AMBIGUOUS_INCOMPLETE_EVIDENCE in result.reasons
+    ):
+        return result
+    if not possible:
+        return _no_match(result, ReasonCode.CONTRADICTED)
+    best = max(possible, key=supported)
+    if (
+        supported(best) == 0
+        or sum(supported(c) == supported(best) for c in possible) > 1
+        or any((c.confidence or 0) > (best.confidence or 0) for c in possible)
+    ):
+        return result
+    others = [c for c in result.candidates if c is not best]
+    return _decision(
+        result,
+        ResolutionResult(
+            status=ResolutionStatus.RESOLVED,
+            entity_id=best.entity_id,
+            confidence=best.confidence,
+            pack_id=best.pack_id,
+            match_tier=best.match_tier,
+            is_spelling_correction=best.is_spelling_correction,
+            candidates=(best, *others),
+            reasons=(ReasonCode.SUPPORTED,),
+        ),
+    )
+
+
 def _best_hits(hits: Iterable[MatcherHit]) -> list[MatcherHit]:
     """Keep the strongest hit of each entity, best first.
 
@@ -169,6 +225,7 @@ def _best_hits(hits: Iterable[MatcherHit]) -> list[MatcherHit]:
         hits,
         key=lambda hit: (
             not hit.accepted,
+            -hit.support,
             -match_strength(hit.tier, corrected=False),
             -(hit.score or 0.0),
         ),
@@ -217,6 +274,8 @@ def _settle_suggestions(
     get_entity: GetEntity,
 ) -> ResolutionResult:
     accepted = [hit for hit in hits if hit.accepted]
+    # The hits are sorted, so the first has the most support.
+    accepted = [hit for hit in accepted if hit.support == accepted[0].support]
     if result.is_resolved and result.entity_id is not None:
         rivals = [hit for hit in accepted if hit.entity_id != result.entity_id]
         if rivals or evidence.unknown:

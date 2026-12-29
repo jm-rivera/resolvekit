@@ -70,6 +70,7 @@ class RowAnswers:
         preferred: Entity types that settle a tie between the owners of a name, each
             with the domain it applies to, or None for every domain. An explanation
             replays the answers with the preference of the call.
+        compare: Whether capabilities still have to check the candidates.
     """
 
     exact: bool = False
@@ -78,11 +79,14 @@ class RowAnswers:
     unreadable: bool = False
     mention: MentionScope | None = None
     preferred: frozenset[tuple[str | None, str]] = frozenset()
+    compare: bool = False
 
     @property
     def decide_nothing(self) -> bool:
         """Whether the built-in decision stands as it is."""
-        return not self.answers and self.failed is None and not self.unreadable
+        return not (
+            self.answers or self.compare or self.failed is not None or self.unreadable
+        )
 
     def describe(self) -> list[str]:
         """Return each answer as text, or the failure, with the matcher's name."""

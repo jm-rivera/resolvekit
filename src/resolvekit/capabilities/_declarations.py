@@ -6,7 +6,7 @@ import math
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from numbers import Real
-from typing import Annotated, Any, ClassVar, Literal
+from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal, Protocol
 
 from pydantic import (
     BeforeValidator,
@@ -18,14 +18,67 @@ from pydantic import (
 )
 from pydantic_core import CoreSchema
 
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+    from resolvekit.core.model import EntityRecord
+
+
+class Entries(Protocol):
+    """The loaded records that a :class:`Capability` applies to."""
+
+    def names(self) -> Iterator[tuple[str, str]]:
+        """Yield every stored name as written, with the ID of its entity."""
+        ...
+
+    def attributes(self) -> Iterator[tuple[str, Mapping[str, object]]]:
+        """Yield the ID and the attributes of every entity that has attributes."""
+        ...
+
 
 class Capability:
-    """A declaration of matching behavior or decision policy."""
+    """One part of how a resolver matches.
+
+    Subclass it to add your own, and override only the methods you need. The
+    resolver calls ``build`` once when it opens, and passes what it returns to the
+    other two methods. They propose and check. The resolver combines what they say
+    with the built-in matching, applies the filters of the call and decides.
+
+    A subclass is asked under the same conditions as a :class:`Matcher`. Its class
+    name identifies it in profiles, results and explanations.
+
+    Attributes:
+        accept_from: The lowest score at which a match from ``find`` can become the
+            result. ``None`` means that every match is certain and has no score. A
+            subclass with ``find`` must set it.
+    """
 
     __slots__ = ()
+    accept_from: float | None
     __pydantic_config__: ClassVar[ConfigDict] = ConfigDict(
         extra="forbid", revalidate_instances="always"
     )
+
+    def build(self, entries: Entries) -> Any:
+        """Prepare an index of the loaded records."""
+        return None
+
+    def find(self, texts: list[str], index: Any) -> Sequence[Sequence[Match]]:
+        """Propose entities for a batch of texts, one list for each, in order."""
+        return [()] * len(texts)
+
+    def compare(
+        self, text: str, entities: Sequence[EntityRecord], index: Any
+    ) -> Sequence[int]:
+        """Check the candidates for a text that no stored name or code equals.
+
+        Returns:
+            One number for each entity, in order. A negative number means that the
+            text contradicts the entity, which then cannot be the result. Zero says
+            nothing. A positive number counts the parts of the text that the entity
+            agrees with, and decides between candidates that would otherwise tie.
+        """
+        return [0] * len(entities)
 
     @classmethod
     def __get_pydantic_core_schema__(

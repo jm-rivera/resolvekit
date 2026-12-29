@@ -8,8 +8,8 @@ built-in result.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import replace
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, replace
 from functools import partial
 from typing import TYPE_CHECKING
 
@@ -20,8 +20,10 @@ from resolvekit.core.engine.settle import (
     MatcherEvidence,
     MatcherHit,
     StoredText,
+    apply_support,
     settle,
 )
+from resolvekit.core.engine.tier_utils import EXACT_TIERS
 from resolvekit.core.explain.events import EventType, TraceEvent
 from resolvekit.core.explain.helpers import emit_pipeline_error, trace_enabled
 from resolvekit.core.linking.exact_code import check_deadline
@@ -52,6 +54,14 @@ type Row = tuple[Query, ResolutionContext]
 
 # A text, the domains it may match, and the answers that it has so far.
 type _Question = tuple[str, frozenset[str], RowAnswers]
+
+
+@dataclass(frozen=True, slots=True)
+class Check:
+    """The ``compare`` method of a capability with its index bound."""
+
+    compare: Callable[[str, Sequence[EntityRecord]], Sequence[int]]
+    domains: frozenset[str]
 
 
 class MatcherCall:
@@ -159,6 +169,7 @@ class MatcherStep:
         code_lookup: Looks up codes.
         query_preparer: Normalizes the names that matchers return.
         prefer_group: The built-in preference for groups between tied names.
+        checks: The capabilities that compare candidates with the text.
     """
 
     def __init__(
@@ -169,7 +180,9 @@ class MatcherStep:
         code_lookup: CodeLookup,
         query_preparer: QueryPreparer,
         prefer_group: Callable[[ResolutionResult], ResolutionResult],
+        checks: Sequence[Check] = (),
     ) -> None:
+        self._checks = checks
         self._exact = [m for m in matchers if m.matcher.evidence == "exact"]
         self._inexact = [m for m in matchers if m.matcher.evidence == "inexact"]
         self._runner = runner
@@ -179,8 +192,8 @@ class MatcherStep:
 
     @property
     def suggests(self) -> bool:
-        """Whether any of the matchers is inexact."""
-        return bool(self._inexact)
+        """Whether anything but an exact matcher can change a result."""
+        return bool(self._inexact or self._checks)
 
     @property
     def trace_sink(self) -> TraceSink:
@@ -246,7 +259,33 @@ class MatcherStep:
             put([index for index, found in stored.items() if not found], exact=False)
         for index in unreadable:
             answers[index] = RowAnswers(unreadable=True)
+        if self._checks:
+            return [
+                replace(answer, compare=not answer.exact) for answer in answers.values()
+            ]
         return list(answers.values())
+
+    def _support(
+        self, text: str, found: Iterable[tuple[str | None, str]], read: GetEntity
+    ) -> dict[str, int]:
+        """Add up what the checks say about each candidate. A contradiction wins."""
+        known = {eid: (pack, read(pack, eid)) for pack, eid in found}
+        said: dict[str, list[int]] = {eid: [0] for eid in known}
+        for check in self._checks:
+            concerned = {
+                eid: entity
+                for eid, (pack, entity) in known.items()
+                if entity is not None and pack in check.domains
+            }
+            if not concerned:
+                continue
+            reply = check.compare(text, list(concerned.values()))
+            for eid, number in zip(concerned, reply, strict=True):
+                said[eid].append(number)
+        return {
+            eid: min(numbers) if min(numbers) < 0 else sum(numbers)
+            for eid, numbers in said.items()
+        }
 
     def _is_stored(self, row: Row, deadline: float | None) -> bool:
         stored = self._runner.stored_text(*row, deadline=deadline)
@@ -269,7 +308,7 @@ class MatcherStep:
             UnknownCodeSystemError: If an answer uses a code system that no loaded
                 domain has.
         """
-        if not answers.answers:
+        if not answers.answers and not answers.compare:
             return built
         query, context = row
         read = partial(self._get_entity, deadline=deadline)
@@ -335,6 +374,19 @@ class MatcherStep:
                 )
                 filtered |= known
                 unknown |= not known
+        result = built.result
+        # A name or code that equals the text is not judged by its parts.
+        is_exact = (
+            result.match_tier in EXACT_TIERS and not result.is_spelling_correction
+        )
+        if answers.compare and not is_exact:
+            found: dict[str, str | None] = {hit.entity_id: hit.pack_id for hit in hits}
+            found |= {c.entity_id: c.pack_id for c in result.candidates}
+            support = self._support(
+                query.raw_text, ((pack, eid) for eid, pack in found.items()), read
+            )
+            hits = [replace(hit, support=support[hit.entity_id]) for hit in hits]
+            built.result = apply_support(result, support)
         settled = settle(
             built,
             MatcherEvidence(

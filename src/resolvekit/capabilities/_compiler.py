@@ -86,12 +86,33 @@ class BoundMatcher:
 
 
 @dataclass(frozen=True, slots=True)
+class BoundCapability:
+    """A capability with its own methods, and the domains it applies to."""
+
+    capability: Capability
+    domains: frozenset[str]
+
+    @property
+    def name(self) -> str:
+        return type(self.capability).__name__
+
+    @property
+    def finds(self) -> bool:
+        return type(self.capability).find is not Capability.find
+
+    @property
+    def compares(self) -> bool:
+        return type(self.capability).compare is not Capability.compare
+
+
+@dataclass(frozen=True, slots=True)
 class CompiledCapabilities:
     """One validated plan, with author diagnostics kept out of its identity."""
 
     plans: Mapping[str, DomainPlan]
     profile: ResolverProfile
     matchers: tuple[BoundMatcher, ...] = ()
+    extensions: tuple[BoundCapability, ...] = ()
 
     @property
     def identity(self) -> tuple[tuple[object, ...], ...]:
@@ -223,7 +244,9 @@ def _effective_matching(
     """The matching declarations of the domain's own scope, or the unscoped ones."""
     scoped, unscoped = [], []
     for located in selection:
-        if type(located.declaration) not in (*_RULES, Matcher):
+        if type(located.declaration) not in (*_RULES, Matcher) and not _is_extension(
+            located.declaration
+        ):
             (unscoped if located.domain is None else scoped).append(located)
     # Expand both, so that an overridden selection is still checked.
     unscoped_methods = _expand_matching(unscoped, domain)
@@ -248,6 +271,29 @@ def _expand_matching(selection: list[_Located], domain: str) -> dict[Matching, s
         else:
             raise TypeError(f"Unsupported capability at {path}")
     return methods
+
+
+def _is_extension(declaration: Capability) -> bool:
+    """Whether the declaration brings its own behaviour."""
+    bound = BoundCapability(declaration, frozenset())
+    return bound.finds or bound.compares
+
+
+def _bind_extensions(
+    selection: tuple[_Located, ...], domains: Mapping[str, DomainAvailability]
+) -> tuple[BoundCapability, ...]:
+    """Bind each capability with its own methods to the domains it is declared for."""
+    bound: list[BoundCapability] = []
+    for located in selection:
+        if not _is_extension(located.declaration):
+            continue
+        new = BoundCapability(
+            located.declaration, frozenset(filter(located.applies_to, domains))
+        )
+        if any(old.name == new.name and old.domains & new.domains for old in bound):
+            raise ValueError(f"Duplicate {new.name} at {located.path}")
+        bound.append(new)
+    return tuple(bound)
 
 
 def _bind_matchers(
@@ -285,6 +331,7 @@ def compile_capabilities(
     """Validate matching against store facts before building sources or policies."""
     selection = _locate_capabilities(capabilities, domains)
     matchers = _bind_matchers(selection, domains)
+    extensions = _bind_extensions(selection, domains)
     plans = {}
     profiles = {}
     for domain, availability in domains.items():
@@ -321,7 +368,7 @@ def compile_capabilities(
             custom_matching=Feature(
                 True,
                 "available",
-                bool(matchers),
+                bool(matchers or extensions),
                 "Used by resolve(), bulk(), parse(), parse_bulk() and the methods "
                 "built on them. suggest(), snap(), "
                 "from_system= lookups, diagnostics, group labels and country= names "
@@ -329,6 +376,7 @@ def compile_capabilities(
             ),
         ),
         matchers,
+        extensions,
     )
 
 
@@ -361,6 +409,10 @@ def _compile_domain(
         if isinstance(located.declaration, Matcher)
     )
 
+    extensions = tuple(
+        located.path for located in selection if _is_extension(located.declaration)
+    )
+
     if not availability.supports_selection:
         if len(matching) != 1 or type(matching[0].declaration) is not DefaultMatching:
             raise ValueError(
@@ -390,6 +442,7 @@ def _compile_domain(
                 preferred_types=types,
                 preference_declaration=types_path,
                 matchers=matchers,
+                extensions=extensions,
             ),
         )
 
@@ -406,6 +459,11 @@ def _compile_domain(
             detail += f" {fuzzy.reason} ({fuzzy.declaration})."
         if matchers:
             detail += " A Matcher adds to built-in matching, so also select DefaultMatching()."
+        if extensions:
+            detail += (
+                f" {extensions[0]} adds to built-in matching, so also select "
+                "DefaultMatching()."
+            )
         raise ValueError(f"Domain {domain!r} has no candidate generator.{detail}")
 
     if availability.fts == "unavailable" and explicit_fulltext is not None:
@@ -443,6 +501,7 @@ def _compile_domain(
         preferred_types=types,
         preference_declaration=types_path,
         matchers=matchers,
+        extensions=extensions,
     )
     return plan, profile
 

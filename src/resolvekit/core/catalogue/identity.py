@@ -267,6 +267,11 @@ def _matcher_identity(compiled: CompiledCapabilities) -> list[dict[str, object]]
     The order of the selection counts, because it orders equal candidates. The
     batch size is left out, because it changes no answer.
     """
+    if compiled.extensions:
+        names = ", ".join(repr(bound.name) for bound in compiled.extensions)
+        raise FingerprintError(
+            f"Cannot identify a capability that brings its own methods: {names}"
+        )
     unversioned = [b.matcher.name for b in compiled.matchers if not b.matcher.version]
     if unversioned:
         names = ", ".join(map(repr, unversioned))

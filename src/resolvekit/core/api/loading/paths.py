@@ -86,6 +86,7 @@ def _build_resolver_from_paths(
     ]
     | None = None,
 ) -> Resolver:
+    from resolvekit.core.api.loading.extensions import build_extensions
     from resolvekit.core.api.loading.module_catalog import (
         _ensure_remote_data_available,
         _load_and_separate_datapacks,
@@ -251,9 +252,11 @@ def _build_resolver_from_paths(
             key: type(pack) for key, pack in available_packs.items()
         }
         resolver._artifact_uses = tuple(artifacts)
+        built, checks = build_extensions(compiled.extensions, stores)
+        compiled = replace(compiled, matchers=(*compiled.matchers, *built))
         resolver._compiled = compiled
-        if compiled.matchers:
-            resolver._use_matchers(compiled.matchers, runner)
+        if compiled.matchers or checks:
+            resolver._use_matchers(compiled.matchers, runner, checks)
         resolver._profile = compiled.profile_for(
             available_packs,
             settings=resolver._profile_settings(),
