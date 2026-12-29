@@ -117,7 +117,7 @@ def _default_store() -> EntityStore:
     from resolvekit import Resolver
 
     resolver = Resolver.from_modules(module_ids=_modules_on_disk())
-    return resolver.store_for_domain("geo")
+    return resolver._runner.store_for_domain("geo")
 
 
 _SourceCall = Callable[["EntityStore", int], list[Query]]

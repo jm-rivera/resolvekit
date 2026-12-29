@@ -2,17 +2,12 @@
 
 from __future__ import annotations
 
-import json
 import random
-import sqlite3
-from pathlib import Path
 
 import pytest
 
 from resolvekit.calibration.dataset import LabeledExample
 from resolvekit.calibration.train import query_stratified_split
-from resolvekit.core.datapack import NORMALIZER_VERSION
-from resolvekit.core.store import EntityStore
 
 
 def _make_examples(n_pos: int, n_neg: int) -> list[LabeledExample]:
@@ -73,115 +68,3 @@ def test_query_stratified_split_zero_eval() -> None:
 
     assert len(train) == len(examples)
     assert eval_ == []
-
-
-@pytest.fixture(scope="module")
-def geo_datapack(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """Minimal geo DataPack for Resolver construction."""
-    tmp_path = tmp_path_factory.mktemp("geo_seam_datapack")
-    db_path = tmp_path / "entities.sqlite"
-    conn = sqlite3.connect(db_path)
-    conn.executescript(
-        """
-        CREATE TABLE entities (
-            entity_id TEXT PRIMARY KEY,
-            entity_type TEXT NOT NULL,
-            canonical_name TEXT NOT NULL,
-            canonical_name_norm TEXT NOT NULL,
-            valid_from TEXT,
-            valid_until TEXT
-        );
-        CREATE TABLE names (
-            entity_id TEXT NOT NULL,
-            name_kind TEXT NOT NULL,
-            value TEXT NOT NULL,
-            value_norm TEXT NOT NULL,
-            lang TEXT,
-            is_preferred INTEGER DEFAULT 0
-        );
-        CREATE TABLE codes (
-            entity_id TEXT NOT NULL,
-            system TEXT NOT NULL,
-            value TEXT NOT NULL,
-            value_norm TEXT NOT NULL,
-            PRIMARY KEY (entity_id, system)
-        );
-        CREATE TABLE relations (
-            entity_id TEXT NOT NULL,
-            relation_type TEXT NOT NULL,
-            target_id TEXT NOT NULL
-        );
-        CREATE VIRTUAL TABLE names_fts USING fts5(entity_id, value_norm);
-        INSERT INTO entities VALUES
-            ('country/USA', 'geo.country', 'United States', 'united states', NULL, NULL),
-            ('country/GBR', 'geo.country', 'United Kingdom', 'united kingdom', NULL, NULL);
-        INSERT INTO codes VALUES
-            ('country/USA', 'iso2', 'US', 'us'),
-            ('country/USA', 'iso3', 'USA', 'usa'),
-            ('country/GBR', 'iso2', 'GB', 'gb'),
-            ('country/GBR', 'iso3', 'GBR', 'gbr');
-        INSERT INTO names VALUES
-            ('country/USA', 'canonical', 'United States', 'united states', 'en', 1),
-            ('country/GBR', 'canonical', 'United Kingdom', 'united kingdom', 'en', 1);
-        INSERT INTO names_fts(entity_id, value_norm) VALUES
-            ('country/USA', 'united states'),
-            ('country/GBR', 'united kingdom');
-    """
-    )
-    conn.commit()
-    conn.close()
-
-    (tmp_path / "metadata.json").write_text(
-        json.dumps(
-            {
-                "datapack_id": "geo_seam_v1",
-                "module_id": "geo.countries",
-                "domain_pack_id": "geo",
-                "entity_schema_version": "1.0",
-                "feature_schema_version": "geo.features.v1",
-                "normalizer_version": NORMALIZER_VERSION,
-                "index_versions": {"fts": "fts5", "symspell": None},
-                "build_timestamp": "2024-01-15T10:00:00Z",
-                "source_datasets": ["test-fixture"],
-            }
-        ),
-        encoding="utf-8",
-    )
-
-    return tmp_path
-
-
-def test_resolver_store_for_domain_returns_entitystore(geo_datapack: Path) -> None:
-    from resolvekit.core.api.resolver import Resolver
-
-    with Resolver.from_datapacks(datapack_paths=[geo_datapack]) as resolver:
-        store = resolver.store_for_domain("geo")
-        assert isinstance(store, EntityStore)
-
-
-def test_resolver_store_for_domain_same_instance_as_runner(geo_datapack: Path) -> None:
-    """store_for_domain returns the identical object that the runner holds."""
-    from resolvekit.core.api.resolver import Resolver
-
-    with Resolver.from_datapacks(datapack_paths=[geo_datapack]) as resolver:
-        store = resolver.store_for_domain("geo")
-
-        runner = resolver._runner
-        stores: dict = getattr(runner, "_stores", {})
-        expected = stores.get("geo")
-        assert expected is not None, "runner._stores has no geo entry"
-        assert store is expected
-
-
-@pytest.mark.parametrize("domain", ["org", "g", ""])
-def test_resolver_store_for_domain_unknown_raises(
-    geo_datapack: Path, domain: str
-) -> None:
-    """store_for_domain raises ValueError unless the name is a loaded domain."""
-    from resolvekit.core.api.resolver import Resolver
-
-    with (
-        Resolver.from_datapacks(datapack_paths=[geo_datapack]) as resolver,
-        pytest.raises(ValueError),
-    ):
-        resolver.store_for_domain(domain)

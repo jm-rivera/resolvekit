@@ -525,7 +525,9 @@ def test_allowed_agrees_with_the_filter_on_answers(both, context):
             stored = [
                 (domain, entity_id)
                 for domain in sorted(asked)
-                for entity_id in sorted(resolver.store_for(domain).all_entity_ids())
+                for entity_id in sorted(
+                    resolver._runner.store_for_domain(domain).all_entity_ids()
+                )
             ]
             kept = {eid for _, eid in runner.retain_in_scope(query, prepared, stored)}
             allowed = catalogue.allowed(Question(text, context, frozenset(asked)))

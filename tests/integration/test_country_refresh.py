@@ -310,7 +310,7 @@ def test_scoped_code_is_not_reassigned_to_another_country(geo: Resolver) -> None
         "south america": "wikidataId/Q18",
         "americas": "undata-geo/G00134000",
     }
-    countries = geo.store_for("geo").list_entities_by_type("geo.country")
+    countries = geo._runner.store_for_domain("geo").list_entities_by_type("geo.country")
     reassigned = set()
     for system in ("iso2", "iso3"):
         owners: dict[str, set[str]] = {}
@@ -333,6 +333,6 @@ def test_scoped_code_is_not_reassigned_to_another_country(geo: Resolver) -> None
 def test_optional_phrases_match_the_country_names(geo: Resolver) -> None:
     config = BuildConfig()
     shipped = json.loads(config.output.read_text(encoding="utf-8"))
-    assert build(store=geo.store_for("geo"), config=config) == shipped, (
+    assert build(store=geo._runner.store_for_domain("geo"), config=config) == shipped, (
         "rerun scripts/data_maintenance/build_optional_phrases.py"
     )

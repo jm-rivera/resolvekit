@@ -157,7 +157,7 @@ def test_augment_checks_parent_generation_after_reopen(
         original_reopen = Resolver.from_datapacks
 
         def reopen(cls, **kwargs):
-            base.store_for_domain("custom").close()
+            base._runner.store_for_domain("custom").close()
             os.replace(new_file, base_db)
             return original_reopen(**kwargs)
 

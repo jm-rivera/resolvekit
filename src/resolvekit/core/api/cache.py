@@ -12,8 +12,7 @@ The key preserves case for sources such as the geo short-input gate, where
 ``"US"`` and ``"us"`` can produce different decisions. It preserves whitespace
 for sources that report the raw input as matched evidence.
 
-``resolve_explained()`` bypasses the cache because its scorecard contract is
-per-call.
+``result.explain()`` replays the query without the cache, to trace it.
 """
 
 from __future__ import annotations

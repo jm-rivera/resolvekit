@@ -359,12 +359,10 @@ def test_diagnostics_respect_the_implicit_sentinel() -> None:
         sentinel_blocklist=SentinelBlocklist(extra={"France"}),
         warm=False,
     ) as resolver:
-        assert resolver.resolve("France").reasons == (ReasonCode.SENTINEL_BLOCKED,)
-        detailed = resolver.resolve_detailed("France").result
-        explained = resolver.resolve_explained("France").result
-        for result in (detailed, explained):
-            assert result.status is ResolutionStatus.NO_MATCH
-            assert result.reasons == (ReasonCode.SENTINEL_BLOCKED,)
+        result = resolver.resolve("France")
+        for shown in (result, result.explain()):
+            assert shown.status is ResolutionStatus.NO_MATCH
+            assert tuple(shown.reasons) == (ReasonCode.SENTINEL_BLOCKED,)
 
 
 def test_polars_keeps_invalid_values_with_their_type(countries: Resolver) -> None:

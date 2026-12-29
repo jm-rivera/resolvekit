@@ -284,7 +284,7 @@ class TestGenericPackResolution:
                 "&#87;idget",
             )
             assert dropped.reason == "short_input"
-            resolver.pack_normalizers["custom"] = TextNormalizer(
+            resolver._pack_normalizers["custom"] = TextNormalizer(
                 CUSTOM_NORMALIZATION_PROFILE
             )
             assert not resolver.parse(text).dropped_spans

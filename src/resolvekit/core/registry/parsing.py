@@ -9,19 +9,8 @@ from resolvekit.core.registry import ParsePolicy, pack_type_for
 from resolvekit.core.util.normalization import NormalizationProfile
 
 if TYPE_CHECKING:
-    from resolvekit.core.parse.link import ParseBackend
     from resolvekit.core.registry import DomainPack
     from resolvekit.core.util.normalization import TextNormalizer
-
-
-def parse_policy_for(backend: ParseBackend, pack_id: str) -> ParsePolicy:
-    """Return the parse policy of a pack, with the normalizer of the backend."""
-    get_policy = getattr(backend, "_parse_policy_for", None)
-    if callable(get_policy):
-        return get_policy(pack_id)
-
-    normalizer = getattr(backend, "pack_normalizers", {}).get(pack_id)
-    return _resolve_parse_policy(pack_id, normalizer)
 
 
 def _resolve_parse_policy(

@@ -72,7 +72,7 @@ class ResolverCatalogue:
 
     def entities(self) -> Iterator[EntityRecord]:
         for domain in sorted(self.domains):
-            store = self._resolver.store_for(domain)
+            store = self._resolver._runner.store_for_domain(domain)
             for ids in batched(sorted(store.all_entity_ids()), _READ_AT_ONCE):
                 yield from store.bulk_get_entities(list(ids)).values()
 
@@ -80,7 +80,9 @@ class ResolverCatalogue:
         ids = list(entity_ids)
         found: dict[str, EntityRecord] = {}
         for domain in sorted(self.domains):
-            found |= self._resolver.store_for(domain).bulk_get_entities(ids)
+            found |= self._resolver._runner.store_for_domain(domain).bulk_get_entities(
+                ids
+            )
         return found
 
     def allowed(self, question: Question, /) -> frozenset[str] | None:

@@ -120,7 +120,7 @@ resolver.close()
 
 Sources can share a domain. Each `RecordSource` needs an input name and a namespace of its own. Two sources with the same entity ID in one domain raise `ModuleConflictError`. The modules load first, and the other sources follow in the order given.
 
-A recipe without overlays opens through `from_datapacks()`. A subclass that overrides `auto()`, `lite()`, `from_modules()` or `from_records()` does not change how it opens. A recipe with overlays raises `ValueError` if the subclass overrides `from_datapacks()`, `augment()` or `store_for_domain()`.
+A recipe without overlays opens through `from_datapacks()`. A subclass that overrides `auto()`, `lite()`, `from_modules()` or `from_records()` does not change how it opens. A recipe with overlays raises `ValueError` if the subclass overrides `from_datapacks()` or `augment()`.
 
 Put serializable settings in the spec. Pass a custom `trace` sink, `normalizer` or `sqlite_tuning` to `Resolver.from_spec()` in Python. `sentinel_blocklist` in the spec takes a `SentinelBlocklist` or `None`, and the same argument to `Resolver.from_spec()` replaces it.
 
@@ -723,28 +723,6 @@ for edge in dangling:
 
 !!! info "Why"
     Dangling edges reflect targets that are not present in or were not loaded into the current pack set. Whether an edge resolves depends on which modules are loaded and how the data build populated the target IDs. `unresolved_relations` surfaces exactly which edges are affected.
-
----
-
-### `resolve_explained(text, *, domain=None, context=None, verbosity="standard", timeout=None)`
-
-Resolves with full tracing and returns an `ExplainedResolution`. Backs `result.explain()`.
-
-**Parameters**
-
-- **`verbosity`** (`"minimal" | "standard" | "full"`, default: `"standard"`) — Detail level for the explanation. Not case-sensitive.
-
-**Returns** — `ExplainedResolution` with a `.result` attribute (a `ResolutionResult`) and a scorecard.
-
-Prefer calling `result.explain()` on a `ResolutionResult` you already have over calling this directly.
-
----
-
-### `resolve_detailed(text, *, domain=None, context=None, timeout=None)`
-
-Resolves and returns a raw `PipelineResult` instead of a `ResolutionResult`.
-
-**Returns** — `PipelineResult` with `.result`, `.candidates`, and `.pack_id`. Use when you need the unfiltered candidate list or pack-level metadata.
 
 ---
 

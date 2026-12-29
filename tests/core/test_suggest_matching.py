@@ -247,7 +247,7 @@ def test_overlay_narrow_read_agrees_with_merged_records():
             cache=False,
         ) as resolver,
     ):
-        store = resolver.store_for("custom")
+        store = resolver._runner.store_for_domain("custom")
         assert isinstance(store, MergingCompositeStore)
         ids = sorted(store.all_entity_ids())
         assert len(ids) == 3
@@ -273,7 +273,7 @@ def test_one_pass_read_agrees_with_separate_reads(monkeypatch, query, types, joi
         for i in range(40)
     ]
     with _resolver(rows, entity_type=Column("kind"), aliases=["alias"]) as resolver:
-        store = resolver.store_for("custom")
+        store = resolver._runner.store_for_domain("custom")
         assert isinstance(store, SQLiteEntityStore)
         for limit in (1, 5, 12, 100):
             hits = [hit[0] for hit in store._search_suggest_prefix(query, types, limit)]

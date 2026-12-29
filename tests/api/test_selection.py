@@ -84,7 +84,7 @@ def test_close_defers_cleanup_until_private_store_warmup_finishes(
 def test_last_streaming_reader_retains_private_directory():
     resolver = Resolver.from_records([{"name": "North"}], name="name", cache=False)
     path = resolver._selection.bases[0].load_path
-    names = resolver.store_for_domain("custom").iter_names()
+    names = resolver._runner.store_for_domain("custom").iter_names()
     next(names)
     resolver.close()
     assert path.is_dir()
@@ -188,7 +188,7 @@ def test_close_cancels_wait_for_sole_connection_and_drains_iterator(monkeypatch)
         sqlite_tuning=SQLiteTuning(pool_size=1),
     ) as resolver:
         path = resolver._selection.bases[0].load_path
-        store = resolver.store_for_domain("custom")
+        store = resolver._runner.store_for_domain("custom")
         waiting = threading.Event()
         condition = store._pool._available
         original_wait = condition.wait

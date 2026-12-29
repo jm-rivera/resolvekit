@@ -62,7 +62,7 @@ class GazetteerAdapter:
         self._resolver = resolver
         self._domain = domain
 
-        store = resolver.store_for_domain(domain)
+        store = resolver._runner.store_for_domain(domain)
 
         raw: dict[str, list[str]] = {}
         for value_norm, entity_id in store.iter_names():

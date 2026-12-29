@@ -284,13 +284,13 @@ class TestQueryDecisions:
             assert resolver.resolve_id("France") == "country/FRA"
             assert aggregate.get_events() == events
 
-            explained = resolver.resolve_explained("France", verbosity="full")
-            assert explained.result.entity_id == "country/FRA"
-            assert explained.scorecard.trace_events
+            card = resolver.resolve("France").explain(verbosity="full")
+            assert card.entity_id == "country/FRA"
+            assert card.trace_events
             assert aggregate.get_events() == events
             cache = resolver.diagnostics.cache.info()
             assert cache is not None
-            assert (cache.hits, cache.misses, cache.currsize) == (1, 1, 1)
+            assert (cache.hits, cache.misses, cache.currsize) == (2, 1, 1)
 
     def test_detailed_callback_runs_before_group_preference(
         self, monkeypatch: pytest.MonkeyPatch

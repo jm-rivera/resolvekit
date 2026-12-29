@@ -112,6 +112,8 @@
 
 **Removed.** `Resolver.members_of()`, `Resolver.is_member()` and `Resolver.known_groups()`. Using one raises `AttributeError` with its replacement.
 
+**Removed.** `Resolver.resolve_explained()`, `resolve_detailed()`, `available_packs`, `data_version_summary()`, `store_for()`, `store_for_domain()` and `pack_normalizers`, which served other parts of the package. Use `resolve(...).explain()` for the first, which gives the same scorecard. Use `resolve()` and `explain()` for `resolve_detailed()`, `domains` for `available_packs`, and `info.data_version` for `data_version_summary()`. The stores and the normalizers are internal and have no replacement. Read the data with `entity()`, `names()`, `related()` and `within()`. An old name raises `AttributeError` that says what to use. A subclass that overrides `store_for_domain()` gets no error, and its method is no longer called.
+
 | Removed | Use |
 | --- | --- |
 | `members_of("EU")` | `group("EU").countries()`, or `members()` to include what is no country |
@@ -125,7 +127,7 @@ Four results differ from those of the removed methods. The lists of the DAC, the
 
 **Removed.** `resolvekit.calibration.train_model()` and `ModelTrainResult`, the functions `find_f1_threshold()` and `find_exact_code_min_score()` that only it used, `resolvekit.calibration.fitting.fit_stratified()`, and `resolvekit.builder.pipeline.build_inspection_adapter_registry()`. To train a scoring model, pass the examples of `run_adapters()` through `label_examples(include_features=True, context_enrichment_rate=0.1)` to `resolvekit.calibration.fitting.fit_scoring_model()`. That model has no thresholds of its own, so the pack's defaults apply. In place of `fit_stratified()`, build a `StratifiedCalibrator` from two fitted calibrators. In place of the last, use `build_adapter_registry()`.
 
-**Removed.** The helpers of `OrgDataPackBuilder`, such as `add_org()` and `add_acronym()`. Use `add_entity()`, `add_name()`, `add_code()` and `add_relation()`. `GenericDataPackBuilder`, for which `BaseDataPackBuilder` does the same, and `set_base_modules()` on `GeoDataPackBuilder` and `OrgDataPackBuilder` are also removed. To link rows in a builder, call `configure_byod("verified", normalizer=GeoNormalizer())`, with the normalizer of the domain, and pass `borrowed_store=resolver.store_for_domain("geo")` to `link_and_add()`. So are the functions `type_constraint()` and `temporal_constraint()` in `resolvekit.shared`. Use `TypeConstraint` and `TemporalConstraint`. `resolvekit.core.store.CompositeStore` is removed too.
+**Removed.** The helpers of `OrgDataPackBuilder`, such as `add_org()` and `add_acronym()`. Use `add_entity()`, `add_name()`, `add_code()` and `add_relation()`. `GenericDataPackBuilder`, for which `BaseDataPackBuilder` does the same, and `set_base_modules()` on `GeoDataPackBuilder` and `OrgDataPackBuilder` are also removed. To link rows in a builder, call `configure_byod("verified", normalizer=GeoNormalizer())`, with the normalizer of the domain, and pass `borrowed_store=SQLiteEntityStore(path)`, with the `entities.sqlite` of a datapack, to `link_and_add()`. The class is in `resolvekit.core.store`. So are the functions `type_constraint()` and `temporal_constraint()` in `resolvekit.shared`. Use `TypeConstraint` and `TemporalConstraint`. `resolvekit.core.store.CompositeStore` is removed too.
 
 **Changed behaviour.** A row that `augment()` adds as a new entity, and that has no ID of its own, gets an ID such as `my_data/<hash>-0`. It used to be `my_data/0`, which a second table could take as well. The hash changes with the rows, the options and the base data, so name an ID column with `columns={"id": ...}` when you store the IDs.
 
@@ -196,7 +198,7 @@ Text that is part of several names, such as "Development Bank", used to be ambig
 
 **Fixed.** `primary_source` on the scorecard from `explain()` names the source that decided the match. It used to name the source with the highest score, which was often the fuzzy comparison that every candidate gets, even for a stored alias such as "Gates Foundation".
 
-**Fixed.** `diagnostics.inspect()` lists code matches in the order of their code systems' names. The order used to change between runs, and so did the system shown for an entity that several systems match. `Resolver.store_for_domain()` accepts only the exact name of a loaded domain. `store_for_domain("g")` returned the `geo` store and now raises `ValueError`.
+**Fixed.** `diagnostics.inspect()` lists code matches in the order of their code systems' names. The order used to change between runs, and so did the system shown for an entity that several systems match.
 
 **Added.** `prefer_types` on the same calls breaks a tie in favour of an entity type. `prefer_types="org.institution"` resolves "OSCE", the acronym of an institution and of an agency in Peru, to the institution. It applies only when exactly one entity of that type carries the text as a code or name.
 

@@ -884,7 +884,7 @@ class TestUnmatchableContext:
             raise sqlite3.OperationalError("disk I/O error")
 
         with Resolver.from_modules(module_ids=["geo.countries"], warm=False) as broken:
-            store = broken.store_for_domain("geo")
+            store = broken._runner.store_for_domain("geo")
             with pytest.MonkeyPatch.context() as patch:
                 patch.setattr(store, "_connection", fail)
 
@@ -998,7 +998,7 @@ class TestUnmatchableContext:
             default_timeout=1e-12 if surface in _SPENT else None,
         ) as fresh:
             reads = []
-            store = fresh.store_for_domain("geo")
+            store = fresh._runner.store_for_domain("geo")
             for method in ("get_entity", "get_reverse_relations", "lookup_code"):
                 monkeypatch.setattr(store, method, lambda *_, **__: reads.append(1))
             context = ResolutionContext(

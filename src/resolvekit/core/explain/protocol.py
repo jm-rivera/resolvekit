@@ -10,6 +10,7 @@ from resolvekit.core.explain.result_types import ExplainedResolution
 
 if TYPE_CHECKING:
     from resolvekit.core.explain.scorecard import Verbosity
+    from resolvekit.core.model.capability_answers import RowAnswers
     from resolvekit.core.model.entity import EntityRecord
     from resolvekit.core.model.query import ResolutionContext
 
@@ -25,13 +26,15 @@ class Explainer(Protocol):
     facade.
     """
 
-    def resolve_explained(
+    def _resolve_explained(
         self,
         text: str,
         *,
         domain: "str | list[str] | None" = ...,
         context: "ResolutionContext | None" = ...,
         verbosity: "Verbosity | str" = ...,
+        timeout: float | None = ...,
+        capability_answers: "RowAnswers | None" = ...,
     ) -> ExplainedResolution: ...
 
     def _read_entity(

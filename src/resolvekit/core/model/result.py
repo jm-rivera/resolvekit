@@ -689,22 +689,18 @@ class ResolutionResult(BaseModel):
         if not self.query_text:
             raise ExplainNotAvailableError(hint="the original query was unavailable")
 
-        options: dict[str, Any] = {}
-        if self._resolve_timeout is not None:
-            # The traced replay is slower than the original call, so it runs
-            # unbounded. An infinite budget also overrides the resolver's
-            # default timeout.
-            options["timeout"] = math.inf
-        if self._capability_answers is not None:
-            options["_capability_answers"] = self._capability_answers
-        explained = resolver.resolve_explained(
+        explained = resolver._resolve_explained(
             self.query_text,
             domain=list(self._resolve_domain)
             if self._resolve_domain is not None
             else None,
             context=self._resolve_context,
             verbosity=verbosity,
-            **options,
+            # The traced replay is slower than the original call, so it runs
+            # unbounded. An infinite budget also overrides the resolver's
+            # default timeout.
+            timeout=math.inf if self._resolve_timeout is not None else None,
+            capability_answers=self._capability_answers,
         )
         if self._decision_signature() != explained.result._decision_signature():
             raise ExplainNotAvailableError(hint="replay produced a different decision")

@@ -266,7 +266,9 @@ def test_a_failing_table_does_not_stop_a_lookup_in_another_domain(
     table = RecordSource("t", name="n", id="id", domain="projects", cache=False)
     recipe = ResolverSpec(sources=[Modules("geo.countries"), table])
     with Resolver.from_spec(recipe, inputs={"t": [{"n": "Kenya", "id": 1}]}) as both:
-        monkeypatch.setattr(both.store_for_domain("projects"), "_connection", fail)
+        monkeypatch.setattr(
+            both._runner.store_for_domain("projects"), "_connection", fail
+        )
         for options in (
             {"prefer_types": "geo.country"},
             {"context": {"entity_types": ["geo.country"]}},

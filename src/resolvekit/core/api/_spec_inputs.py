@@ -312,7 +312,7 @@ def _overridden_loader(cls: type[Resolver]) -> str | None:
     return next(
         (
             name
-            for name in ("from_datapacks", "augment", "store_for_domain")
+            for name in ("from_datapacks", "augment")
             if getattr_static(cls, name) is not getattr_static(Resolver, name)
         ),
         None,

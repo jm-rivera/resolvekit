@@ -160,7 +160,7 @@ def test_from_records_row_callback_preserves_option_lists() -> None:
         assert resolver.resolve("A1", from_system="sku", to="color") == "red"
 
 
-@pytest.mark.parametrize("hook", ["store_for_domain", "code_systems", "descriptor"])
+@pytest.mark.parametrize("hook", ["store_for_domain", "code_systems"])
 def test_augment_store_callbacks_preserve_options(
     hook: str, base: Resolver, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -177,7 +177,7 @@ def test_augment_store_callbacks_preserve_options(
         add_aliases.clear()
         add_attrs.clear()
 
-    store = base.store_for_domain("custom")
+    store = base._runner.store_for_domain("custom")
     get_systems = store.code_systems
 
     def store_for_domain(domain: str) -> EntityStore:
@@ -189,15 +189,8 @@ def test_augment_store_callbacks_preserve_options(
         mutate()
         return get_systems()
 
-    if hook == "descriptor":
-
-        def bind(_resolver: Resolver) -> Callable[[str], EntityStore]:
-            mutate()
-            return lambda domain: store
-
-        monkeypatch.setattr(Resolver, "store_for_domain", property(bind))
-    elif hook == "store_for_domain":
-        monkeypatch.setattr(base, hook, store_for_domain)
+    if hook == "store_for_domain":
+        monkeypatch.setattr(base._runner, hook, store_for_domain)
     else:
         monkeypatch.setattr(store, hook, code_systems)
 

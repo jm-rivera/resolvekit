@@ -106,7 +106,7 @@ def suggest_observation(resolver: Resolver, case: SuggestCase) -> Observation:
     assert isinstance(prefix, str)
     domain = case._call_domain
     scope = _normalize_domain(domain)
-    available = resolver.available_packs
+    available = resolver._runner.available_packs
     if scope is not None and (unknown := scope - available):
         error = UnknownDomainError(sorted(unknown), sorted(available))
         return Observation(

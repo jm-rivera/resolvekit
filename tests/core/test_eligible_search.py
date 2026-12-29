@@ -13,7 +13,7 @@ def test_fts_name_search_excludes_identifier_tokens():
         cache=False,
         warm=False,
     ) as resolver:
-        store = resolver.store_for("custom")
+        store = resolver._runner.store_for_domain("custom")
         assert store.search_fulltext("bramble") == []
         assert store.search_prefix("bram", "name") == []
         assert store.search_token_infix("bramble") == []
@@ -158,7 +158,10 @@ def test_scoped_overlay_prefix_uses_first_visible_type():
         ) as overlay,
     ):
         store = MergingCompositeStore(
-            [base.store_for("custom"), overlay.store_for("custom")],
+            [
+                base._runner.store_for_domain("custom"),
+                overlay._runner.store_for_domain("custom"),
+            ],
             BaseNormalizer(),
             [None, OverlayPolicy(allow_new_entities=False)],
         )
@@ -316,7 +319,10 @@ def test_scoped_overlay_fulltext_falls_back_when_only_phrase_hit_is_blocked():
         ) as overlay,
     ):
         store = MergingCompositeStore(
-            [base.store_for("custom"), overlay.store_for("custom")],
+            [
+                base._runner.store_for_domain("custom"),
+                overlay._runner.store_for_domain("custom"),
+            ],
             BaseNormalizer(),
             [None, OverlayPolicy(allow_new_entities=False)],
         )
@@ -334,7 +340,7 @@ def test_complete_interior_word_enters_pool_before_better_bm25_partial_hits():
     with Resolver.from_records(
         rows, name="name", id="id", cache=False, warm=False
     ) as resolver:
-        store = resolver.store_for("custom")
+        store = resolver._runner.store_for_domain("custom")
         assert store._search_suggest_prefix("apple", None, 1)[0][0] == "custom/winner"
 
 

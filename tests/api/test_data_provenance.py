@@ -33,7 +33,9 @@ _SKIPPED_CODES = {
 
 def _country_codes(resolver: Resolver) -> dict[str, str]:
     codes = dict(_EXTRA_CODES)
-    for record in resolver.store_for("geo").list_entities_by_type("geo.country"):
+    for record in resolver._runner.store_for_domain("geo").list_entities_by_type(
+        "geo.country"
+    ):
         for code in record.codes:
             if code.system in {"iso2", "iso3"}:
                 codes.setdefault(code.value.upper(), record.entity_id)
@@ -305,7 +307,9 @@ def test_user_rows_composed_with_shipped_rows_keep_their_columns(
         own = resolver.entity("org/0")
         assert own.attributes == {"country_code": "US", "source": "mine"}
         assert own.country_code is None
-        records = resolver.store_for("org").list_entities_by_type("org.political_party")
+        records = resolver._runner.store_for_domain("org").list_entities_by_type(
+            "org.political_party"
+        )
         parties = [party for party in records if party != own]
         assert {party.country_code for party in parties} == {None, "US"}
         assert not any(party.attributes for party in parties)

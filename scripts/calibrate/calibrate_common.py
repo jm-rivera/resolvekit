@@ -111,7 +111,7 @@ def run_calibration[M: StrEnum](
     domain_output_dir.mkdir(parents=True, exist_ok=True)
 
     resolver = config.build_resolver(datapacks_root=datapacks_root)
-    store = resolver.store_for_domain(config.domain)
+    store = resolver._runner.store_for_domain(config.domain)
 
     if config.examples_jsonl is not None:
         labeled: list[LabeledExample] = load_examples_jsonl(config.examples_jsonl)

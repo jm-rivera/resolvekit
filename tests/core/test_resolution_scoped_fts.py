@@ -67,13 +67,13 @@ def test_scoped_fts_checks_eligibility_before_choosing_phrase_or_and(layers):
     winner = {"id": "winner", "name": "Trail Amber East", "kind": "custom.good"}
     base_rows = [{**winner, "name": "Bramble"}] if layers else [wrong, winner]
     with _resolver(base_rows) as resolver:
-        base = resolver.store_for("custom")
+        base = resolver._runner.store_for_domain("custom")
         if not layers:
             assert _resolve_fts(base, "Amber Trail").entity_id == "custom/winner"
             return
         with _resolver([wrong, winner]) as overlay:
             merged = MergingCompositeStore(
-                [base, overlay.store_for("custom")],
+                [base, overlay._runner.store_for_domain("custom")],
                 BaseNormalizer(),
                 [None, OverlayPolicy(allow_new_entities=False)],
             )
@@ -94,7 +94,7 @@ def test_scoped_fts_finds_deep_match_or_reports_bounded_evidence(wrong_count):
         }
     )
     with _resolver(rows) as resolver:
-        result = _resolve_fts(resolver.store_for("custom"), "Apple")
+        result = _resolve_fts(resolver._runner.store_for_domain("custom"), "Apple")
         if wrong_count < 256:
             assert result.entity_id == "custom/winner"
         else:
@@ -110,7 +110,7 @@ def test_truncated_fulltext_does_not_override_an_exact_name():
     rows.append({"id": "winner", "name": "San Jose", "kind": "custom.good"})
     rows.append({"id": "late", "name": "San Jose Harbour Port", "kind": "custom.good"})
     with _resolver(rows) as resolver:
-        store = resolver.store_for("custom")
+        store = resolver._runner.store_for_domain("custom")
         assert not store._search_fulltext_in_scope(
             "san jose", 20, lambda ids: [i for i in ids if i == "custom/winner"]
         )[1]
@@ -154,7 +154,7 @@ def test_scoped_fulltext_keeps_an_augmented_entity():
             cache=False,
         ) as resolver,
     ):
-        store = resolver.store_for("geo")
+        store = resolver._runner.store_for_domain("geo")
         (added,) = store.lookup_name_exact("apple growers port x")
         details = resolver._runner._runners["geo"].resolve_detailed(
             _query("Apple Growers Port"),
@@ -173,7 +173,7 @@ def test_fuzzy_window_is_scoped_before_candidate_limit(wrong_count):
         scope = GenerationContext(
             query=_query("Amber Trail"),
             context=ResolutionContext(entity_types={"custom.good"}),
-            store=resolver.store_for("custom"),
+            store=resolver._runner.store_for_domain("custom"),
             budget=20,
             trace=NullTraceSink(),
             _retain_eligible=lambda ids: [eid for eid in ids if eid == "custom/winner"],
@@ -210,7 +210,9 @@ def test_weak_fulltext_match_does_not_win_when_fuzzy_evidence_was_cut(wrong_coun
         },
     ]
     with _resolver(rows) as resolver:
-        result = _resolve_scoped(resolver.store_for("custom"), "Harbr Lights")
+        result = _resolve_scoped(
+            resolver._runner.store_for_domain("custom"), "Harbr Lights"
+        )
     if wrong_count == 100:
         assert result.entity_id == "custom/right"
     else:

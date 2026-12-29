@@ -160,7 +160,9 @@ def test_a_failure_in_one_domain(monkeypatch):
     with Resolver.from_modules(
         module_ids=["geo.countries", "org.institutions"], warm=False
     ) as resolver:
-        monkeypatch.setattr(resolver.store_for("org"), "search_fulltext", interrupted)
+        monkeypatch.setattr(
+            resolver._runner.store_for_domain("org"), "search_fulltext", interrupted
+        )
         assert resolver.resolve_id("France") == "country/FRA"
         assert resolver.resolve("Zzyzx").reasons == (ReasonCode.STORE_ERROR,)
         with pytest.raises(ResolutionError) as raised:
@@ -196,7 +198,7 @@ def test_a_failed_search_in_a_document(monkeypatch, capability):
     register = {"Aster Marine": ASTER, "Beetle Tools": "company/none"}
     text = "Aster Marine and Beetle Tools"
     with _companies(capability(register), matching=FuzzyMatching()) as resolver:
-        store = resolver.store_for("custom")
+        store = resolver._runner.store_for_domain("custom")
         monkeypatch.setattr(store, "iter_suggest_names", fail)
         parsed = resolver.parse(text, include_nil=True)
     assert [(hit.surface, hit.entity_id) for hit in parsed.entities] == [
