@@ -166,6 +166,8 @@ class Scorecard(BaseModel):
         timing: Pipeline timing breakdown (FULL verbosity only)
         pack_id: Domain pack that handled the query
         matcher_answers: What each custom matcher answered, or that it failed
+        applied_rules: How ``min_tier`` or a type preference changed the outcome.
+            Empty when neither did
     """
 
     model_config = ConfigDict(frozen=True)
@@ -185,6 +187,7 @@ class Scorecard(BaseModel):
     timing: PipelineTiming | None = Field(default=None)
     pack_id: str | None = Field(default=None)
     matcher_answers: list[str] = Field(default_factory=list)
+    applied_rules: list[str] = Field(default_factory=list)
 
     def as_text(self) -> str:
         """Render the scorecard as plain text."""
@@ -208,7 +211,7 @@ class Scorecard(BaseModel):
         """Rich HTML rendering for Jupyter notebooks.
 
         All user-supplied strings (``query_text``, ``normalized_text``,
-        ``entity_id``, ``primary_source``) are HTML-escaped before
+        ``entity_id``, ``primary_source``, ``applied_rules``) are HTML-escaped before
         interpolation.  Wrapped in a per-instance ``rk-scorecard-N``
         container with scoped CSS, matching the other ``_repr_html_``
         renderers.
@@ -234,6 +237,10 @@ class Scorecard(BaseModel):
             rows.append(
                 f"<tr><th>Source</th><td>{escape(self.primary_source)}</td></tr>"
             )
+        rows += [
+            f"<tr><th>Rule Applied</th><td>{escape(rule)}</td></tr>"
+            for rule in self.applied_rules
+        ]
         rows_html = "\n".join(rows)
         return scoped_table(
             prefix="rk-scorecard", rows_html=rows_html, css_class="rk-scorecard"
@@ -368,6 +375,7 @@ class ScorecardBuilder:
             timing=timing,
             pack_id=winner_pack_id,
             matcher_answers=answers.describe() if answers is not None else [],
+            applied_rules=list(result._applied_rules),
         )
 
     def _build_winner_scorecard(

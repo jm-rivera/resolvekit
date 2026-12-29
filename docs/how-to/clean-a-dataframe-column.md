@@ -114,7 +114,8 @@ summary = result.summary()
 # ResolutionSummary(total=5, resolved=4, ambiguous=0, no_match=1, error=0)
 
 detail = result.unnest()
-# pd.DataFrame with columns: status, entity_id, confidence, pack_id, query_text
+# pd.DataFrame with the index of df and the columns:
+# status, entity_id, confidence, pack_id, query_text
 ```
 
 `result.failures` gives a sub-result containing only the non-resolved rows, so you can inspect or re-attempt just the misses.
@@ -139,7 +140,17 @@ df = df.with_columns(
 )
 ```
 
-The accessor accepts the same parameters as `rk.bulk()`. Invalid configuration such as an unknown `from_system` or domain raises even with `on_error="null"` or an empty input. Polars expressions also validate `to=` against their supported scalar targets.
+The accessor accepts the same parameters as `rk.bulk()`, including `crosswalk=` and `timeout=`, except `values` and `on_missing`. The `resolve` methods have no `output` either. Invalid configuration such as an unknown `from_system` or domain raises even with `on_error="null"` or an empty input. Polars expressions also validate `to=` against their supported scalar targets.
+
+### Limit the time spent
+
+`timeout=` sets a budget in seconds for the whole column. Rows not reached in time are errors, so combine it with `on_error="null"` or `"keep"` to get the rows that were:
+
+```python
+iso3 = rk.bulk(values=df["country"], to="iso3", timeout=30, on_error="null")
+```
+
+With `to=None`, each unfinished row in `.source` has the reason `timeout`. In a polars expression the budget applies to each batch that Polars passes in: the whole column, or one group in a grouped or windowed expression.
 
 ### Control per-row errors with `on_error`
 

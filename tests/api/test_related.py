@@ -1001,6 +1001,9 @@ def test_record_keeps_its_pack(shared_id: Resolver) -> None:
         ("geo", "Geo target", "geo/child"),
         ("org", "Org target", "org/child"),
     ):
+        assert (shared_id.entity("geo/child", domain=domain) is None) == (
+            domain == "org"
+        )
         record = shared_id.entity("shared/one", domain=domain)
         assert record is not None
         assert shared_id.related(record, to="name") == [target]

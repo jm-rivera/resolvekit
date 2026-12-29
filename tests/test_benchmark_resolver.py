@@ -1,16 +1,28 @@
 from __future__ import annotations
 
 import dataclasses
+from pathlib import Path
 from unittest.mock import MagicMock
 
+from resolvekit.core.engine import RoutingMode
 from resolvekit.core.model import ResolutionStatus
-from scripts.benchmark.benchmark_common import QueryCase
+from scripts.benchmark.benchmark_common import (
+    BenchmarkRunInputs,
+    QueryCase,
+    validate_inputs,
+)
 from scripts.benchmark.benchmark_resolver import (
     LatencyBlock,
     QualityBlock,
     ResolverBenchmarkMetrics,
     run_worker,
 )
+
+
+def test_domains_are_accepted_with_automatic_routing(tmp_path: Path) -> None:
+    inputs = BenchmarkRunInputs(datapacks=[tmp_path], modules=None, domains=["geo"])
+    assert inputs.routing_mode is RoutingMode.AUTO
+    assert validate_inputs(inputs=inputs) == [tmp_path]
 
 
 def test_resolver_metrics_serializes_to_expected_keys() -> None:

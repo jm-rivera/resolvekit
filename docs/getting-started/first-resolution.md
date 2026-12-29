@@ -192,6 +192,6 @@ dtype: object
 
 [Clean a DataFrame column](../how-to/clean-a-dataframe-column.md) — practical patterns for null handling, sentinel detection, and attaching multiple output columns to a DataFrame.
 
-[Extract entities from text](../how-to/extract-entities-from-text.md) — use `parse()` / `parse_bulk()` to detect and link every entity mention in free text, with character offsets and a confidence score. Requires `resolvekit[parsing]`.
+[Extract entities from text](../how-to/extract-entities-from-text.md) — use `parse()` / `parse_bulk()` to detect and link every entity mention in free text, with character offsets and a confidence score.
 
 [List entities in a region](../how-to/list-entities-in-a-region.md) — use `Resolver.within()` to walk the geographic containment graph and pull every country (or UN M.49 sub-region) inside a continent or sub-region.

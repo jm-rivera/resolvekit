@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import traceback
 
+import pytest
+
 from resolvekit.core.errors import (
     AmbiguousResolutionError,
     UnknownCodeSystemError,
     UnknownDomainError,
+    UnknownOutputError,
 )
 from resolvekit.core.errors_base import ExplainNotAvailableError, ResolverError
 
@@ -51,11 +54,24 @@ def test_unknown_domain_error_close_match_in_hint() -> None:
     assert "geo" in err.hint
 
 
-def test_unknown_code_system_error_hint_includes_close_match() -> None:
-    """Fuzzy suggestion from difflib appears in .hint."""
-    err = UnknownCodeSystemError("iso_3", available=["iso3", "iso2", "numeric"])
+@pytest.mark.parametrize("error_type", [UnknownCodeSystemError, UnknownOutputError])
+@pytest.mark.parametrize(
+    ("name", "suggested"),
+    [
+        ("iso_3", ["iso3", "iso2"]),
+        ("ISO3", ["iso3", "iso2"]),
+        ("wbregion", ["WBREGION"]),
+    ],
+)
+def test_unknown_name_hint_suggests_close_matches(
+    error_type: type[UnknownCodeSystemError | UnknownOutputError],
+    name: str,
+    suggested: list[str],
+) -> None:
+    """The closest names come first in .hint, whatever their letter case."""
+    err = error_type(name, available=["iso3", "iso2", "flag", "WBREGION"])
     assert err.hint is not None
-    assert "iso3" in err.hint
+    assert err.hint.startswith(f"did you mean: {suggested}")
 
 
 def test_unknown_code_system_error_message_style() -> None:
@@ -64,21 +80,6 @@ def test_unknown_code_system_error_message_style() -> None:
     msg = str(err)
     assert msg[0].islower(), f"message should start lowercase, got: {msg!r}"
     assert not msg.endswith("."), f"message should not end with period, got: {msg!r}"
-
-
-def test_existing_errors_inherit_resolver_error() -> None:
-    """All re-parented error subclasses are instances of ResolverError."""
-    ambiguous = AmbiguousResolutionError(candidates=None)
-    assert isinstance(ambiguous, ResolverError)
-
-    unknown_domain = UnknownDomainError(unknown=["foo"], available=["geo"])
-    assert isinstance(unknown_domain, ResolverError)
-
-    unknown_code = UnknownCodeSystemError("bar", available=["iso3"])
-    assert isinstance(unknown_code, ResolverError)
-
-    explain = ExplainNotAvailableError()
-    assert isinstance(explain, ResolverError)
 
 
 def test_ambiguous_resolution_error_inherits_and_has_hint() -> None:

@@ -299,7 +299,6 @@ class TestGenericPackResolution:
             TextNormalizer,
         )
 
-        pytest.importorskip("ahocorasick_rs")
         text = "an &#87;idget"
         with Resolver.from_datapacks(datapack_paths=[pack_dir], warm=False) as resolver:
             assert resolver.parse("Widget").entities

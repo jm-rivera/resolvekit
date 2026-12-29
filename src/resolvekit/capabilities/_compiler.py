@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
-from importlib.util import find_spec
 from inspect import isasyncgenfunction, iscoroutinefunction
 from types import MappingProxyType
 from typing import TYPE_CHECKING, cast
@@ -27,6 +26,7 @@ from resolvekit.capabilities._profile import (
     Feature,
     MatcherProfile,
     ResolverProfile,
+    ResolverSettings,
 )
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
 from resolvekit.core.engine.suggest_rank import FUZZY_AUTO_MAX_NAMES
@@ -127,9 +127,10 @@ class CompiledCapabilities:
         self,
         packs: Mapping[str, DomainPack],
         *,
+        settings: ResolverSettings | None = None,
         decision_policies: Mapping[str, DecisionPolicy] | None = None,
     ) -> ResolverProfile:
-        """Read the score basis and threshold from the effective pack policies."""
+        """Add the settings and each effective pack's score basis and threshold."""
         profiles = dict(self.profile.domains)
         for domain, pack in packs.items():
             scorer = pack.scorer
@@ -154,7 +155,7 @@ class CompiledCapabilities:
                     else None
                 ),
             )
-        return replace(self.profile, domains=profiles)
+        return replace(self.profile, domains=profiles, settings=settings)
 
 
 @dataclass(frozen=True, slots=True)
@@ -216,6 +217,39 @@ def _effective[T: Capability](
     return None if found is None else (cast(T, found.declaration), found.path)
 
 
+def _effective_matching(
+    selection: tuple[_Located, ...], domain: str
+) -> tuple[tuple[_Located, ...], dict[Matching, str]]:
+    """The matching declarations of the domain's own scope, or the unscoped ones."""
+    scoped, unscoped = [], []
+    for located in selection:
+        if type(located.declaration) not in (*_RULES, Matcher):
+            (unscoped if located.domain is None else scoped).append(located)
+    # Expand both, so that an overridden selection is still checked.
+    unscoped_methods = _expand_matching(unscoped, domain)
+    scoped_methods = _expand_matching(scoped, domain)
+    if scoped:
+        return tuple(scoped), scoped_methods
+    return tuple(unscoped), unscoped_methods
+
+
+def _expand_matching(selection: list[_Located], domain: str) -> dict[Matching, str]:
+    """Map each matching method in one scope to the path that declares it."""
+    methods: dict[Matching, str] = {}
+    for located in selection:
+        declaration, path = located.declaration, located.path
+        if type(declaration) is DefaultMatching:
+            for matching in _DEFAULT_MATCHERS:
+                _add_matching(
+                    methods, matching, f"{path} → {matching.__name__}", domain
+                )
+        elif type(declaration) in _DEFAULT_MATCHERS:
+            _add_matching(methods, cast(Matching, type(declaration)), path, domain)
+        else:
+            raise TypeError(f"Unsupported capability at {path}")
+    return methods
+
+
 def _bind_matchers(
     selection: tuple[_Located, ...], domains: Mapping[str, DomainAvailability]
 ) -> tuple[BoundMatcher, ...]:
@@ -247,8 +281,6 @@ def _bind_matchers(
 def compile_capabilities(
     capabilities: tuple[Capability, ...],
     domains: Mapping[str, DomainAvailability],
-    *,
-    legacy_threshold: float | None = None,
 ) -> CompiledCapabilities:
     """Validate matching against store facts before building sources or policies."""
     selection = _locate_capabilities(capabilities, domains)
@@ -260,25 +292,19 @@ def compile_capabilities(
             domain,
             availability,
             tuple(located for located in selection if located.applies_to(domain)),
-            legacy_threshold,
         )
         plans[domain] = plan
         profiles[domain] = profile
 
-    parsing_available = find_spec("ahocorasick_rs") is not None
     return CompiledCapabilities(
         MappingProxyType(plans),
         ResolverProfile(
             domains=profiles,
             parsing=Feature(
                 True,
-                "available" if parsing_available else "unavailable",
-                parsing_available,
-                (
-                    "Span detection uses pack rules and linking uses this matching plan"
-                    if parsing_available
-                    else "Install the parsing extra to detect and link spans"
-                ),
+                "available",
+                True,
+                "Span detection uses pack rules and linking uses this matching plan",
             ),
             explicit_code_lookup=Feature(
                 True,
@@ -310,34 +336,19 @@ def _compile_domain(
     domain: str,
     availability: DomainAvailability,
     selection: tuple[_Located, ...],
-    legacy_threshold: float | None,
 ) -> tuple[DomainPlan, DomainProfile]:
-    declarations: dict[Matching, str] = {}
-    threshold = legacy_threshold
-    threshold_path = (
-        None if legacy_threshold is None else "confidence_threshold (legacy)"
-    )
+    threshold = threshold_path = None
     if declared := _effective(selection, ConfidenceThreshold):
         threshold, threshold_path = declared[0].value, declared[1]
     preference = _effective(selection, PreferTypes)
     types, types_path = (
         (preference[0].types, preference[1]) if preference else ((), None)
     )
-    explicit_fulltext = None
-    for located in selection:
-        declaration, path = located.declaration, located.path
-        if type(declaration) is DefaultMatching:
-            for matching in _DEFAULT_MATCHERS:
-                _add_matching(
-                    declarations, matching, f"{path} → {matching.__name__}", domain
-                )
-        elif type(declaration) in _DEFAULT_MATCHERS:
-            matching = cast(Matching, type(declaration))
-            _add_matching(declarations, matching, path, domain)
-            if matching is FullTextSearch:
-                explicit_fulltext = path
-        elif type(declaration) not in (*_RULES, Matcher):
-            raise TypeError(f"Unsupported capability at {path}")
+    matching, declarations = _effective_matching(selection, domain)
+    explicit_fulltext = next(
+        (item.path for item in matching if type(item.declaration) is FullTextSearch),
+        None,
+    )
     matchers = tuple(
         MatcherProfile(
             located.declaration.name,
@@ -351,11 +362,6 @@ def _compile_domain(
     )
 
     if not availability.supports_selection:
-        matching = [
-            located
-            for located in selection
-            if type(located.declaration) not in (*_RULES, Matcher)
-        ]
         if len(matching) != 1 or type(matching[0].declaration) is not DefaultMatching:
             raise ValueError(
                 f"Domain {domain!r} supports only DefaultMatching(), "

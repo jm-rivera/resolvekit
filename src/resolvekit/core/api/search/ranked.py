@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from resolvekit.core.api.query.context import _normalize_domain
 from resolvekit.core.engine.enrichment import derive_parent_context
+from resolvekit.core.linking.exact_code import check_deadline
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -31,11 +32,15 @@ def ranked_search(
     context: ResolutionContext | None = None,
     allowed_identities: frozenset[tuple[str | None, str]] | None = None,
     with_records: bool = True,
+    deadline: float | None = None,
 ) -> list[CandidateSummary]:
     """Return ranked evidence independently of the verdict's preview.
 
     ``with_records=False`` leaves names, types and parents out of the summaries,
     which saves loading a record and its parents for every hit.
+
+    Raises:
+        TimeoutError: If *deadline* passes before the search is complete.
     """
     from resolvekit.core.engine import build_candidate_summary
     from resolvekit.core.engine.multi_runner import MultiPackRunner
@@ -51,7 +56,7 @@ def ranked_search(
     details = None
     if isinstance(runner, MultiPackRunner):
         details = runner.resolve_detailed(
-            query, ctx, _ranked=True, _allowed=allowed_identities
+            query, ctx, _ranked=True, _allowed=allowed_identities, deadline=deadline
         )
     elif isinstance(runner, PipelineRunner):
         allowed = (
@@ -63,8 +68,11 @@ def ranked_search(
                 if pack_id is None or pack_id == runner.lookup_pack_id()
             )
         )
-        details = runner.resolve_detailed(query, ctx, _ranked=True, _allowed=allowed)
+        details = runner.resolve_detailed(
+            query, ctx, _ranked=True, _allowed=allowed, deadline=deadline
+        )
     if details is not None:
+        check_deadline(deadline)
         candidates = (details.candidates or [])[:top_k]
         # Snap reads only the ID, pack, score, tier and spelling-correction flag
         # of each hit. Diagnostics also displays names, types and parents.
@@ -79,7 +87,8 @@ def ranked_search(
         ]
 
     # Any other backend knows only the public signature.
-    details = runner.resolve_detailed(query, ctx)
+    details = runner.resolve_detailed(query, ctx, deadline=deadline)
+    check_deadline(deadline)
     summaries = list(details.result.candidates)
     seen = {summary.entity_id for summary in summaries}
     extras = [c for c in details.candidates or () if c.entity_id not in seen]

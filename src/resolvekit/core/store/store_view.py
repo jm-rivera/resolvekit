@@ -257,3 +257,9 @@ class StoreView:
         for _, store in self._stores:
             systems.update(store.code_systems())
         return frozenset(systems)
+
+    def available_attributes(self) -> frozenset[str]:
+        """Return the union of attribute names across all stores."""
+        return frozenset().union(
+            *(store.attribute_names() for _, store in self._stores)
+        )

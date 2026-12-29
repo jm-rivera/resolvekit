@@ -26,9 +26,11 @@ from resolvekit.core.api.bulk.native import (
 )
 from resolvekit.core.api.output_spec import UNSET as _UNSET
 from resolvekit.core.api.output_spec import (
+    OnMissing,
     OutputSpec,
     _invalid_policy,
     apply_output,
+    apply_target,
     check_on_missing,
 )
 from resolvekit.core.api.query.codes import select_ambiguous_candidate
@@ -42,7 +44,6 @@ from resolvekit.core.api.query.match_policy import MatchPolicy, warn_caller
 from resolvekit.core.errors import (
     CrosswalkError,
     GroupCoverageError,
-    OutputMissingError,
     ResolutionError,
     ResolverError,
     UnknownCodeSystemError,
@@ -55,10 +56,7 @@ from resolvekit.core.model import (
     ResolutionStatus,
 )
 from resolvekit.core.model.crosswalk import _MISSING, Crosswalk
-from resolvekit.core.model.entity_attributes import (
-    dispatch_pivot,
-    validate_pivot_target,
-)
+from resolvekit.core.model.entity_attributes import validate_pivot_target
 from resolvekit.core.model.result import ReasonCode
 from resolvekit.core.util.lookup_input import coerce_lookup_input
 
@@ -69,7 +67,7 @@ if TYPE_CHECKING:
 # starts after the date of the row.
 type _RowContext = tuple[Any, Any, GroupCoverageError | None]
 # Resolver._ask_matchers, passed only when the resolver has custom matchers.
-type _AskMatchers = Callable[[list[tuple[str, Any, Any]]], list[RowAnswers | None]]
+type _AskMatchers = Callable[..., list[RowAnswers | None]]
 
 
 def _validate_row_policies(
@@ -93,6 +91,15 @@ def _context_has_per_row_value(context: Any) -> bool:
     return isinstance(context, dict) and any(
         _is_per_row_value(v) for v in context.values()
     )
+
+
+def _check_crosswalk_context(crosswalk: Crosswalk | None) -> None:
+    """Refuse a crosswalk in a call whose context differs between rows."""
+    if crosswalk is not None:
+        raise ValueError(
+            "crosswalk= is not supported together with per-row context; "
+            "remove either crosswalk= or the per-row context column(s)"
+        )
 
 
 def _extract_scalar_list(v: Any, n: int, key: str) -> list[Any]:
@@ -197,20 +204,15 @@ def _pivot_result(
     to: Any,
     *,
     spec: OutputSpec | None,
-    on_missing: str = "auto",
-    known_systems: frozenset[str] | None = None,
+    on_missing: OnMissing,
+    resolver: Any,
 ) -> Any:
-    """Apply pivoting when *result* is RESOLVED; else return as-is.
+    """Return the output of a RESOLVED *result*, or ``None`` for any other status.
 
-    With a *spec*, calls ``apply_output`` with ``scalar=False``, so a missing
-    output returns ``None``. If the spec has ``on_missing="raise"``, the first
-    entity with no output at all raises ``OutputMissingError``, which aborts the
-    batch.
-
-    Without a spec (an explicit ``to=``), a code system that no pack has
-    raises ``UnknownCodeSystemError``. When the entity lacks a valid output,
-    ``on_missing="raise"`` raises ``OutputMissingError``, and ``"auto"`` and
-    ``"null"`` return None.
+    A *spec* and an explicit ``to=`` follow the same miss policy: ``"raise"``
+    raises ``OutputMissingError``, which aborts the batch, and ``"auto"`` and
+    ``"null"`` return ``None``. An explicit ``to=`` that nothing loaded has
+    raises ``UnknownCodeSystemError``.
     """
     if result.status != ResolutionStatus.RESOLVED or result.entity is None:
         return None
@@ -218,19 +220,14 @@ def _pivot_result(
     if spec is not None:
         return apply_output(result.entity, spec, scalar=False)
 
-    try:
-        value = dispatch_pivot(result.entity, to)
-    except UnknownCodeSystemError:
-        if known_systems is None or to not in known_systems:
-            raise
-        value = None
-    if value is None and on_missing == "raise":
-        raise OutputMissingError(
-            entity_id=result.entity.entity_id,
-            requested=to,
-            available_codes=sorted(result.entity.codes_dict),
-        )
-    return value
+    return apply_target(
+        result.entity,
+        to,
+        on_missing=on_missing,
+        scalar=False,
+        known_systems=resolver.code_systems(),
+        known_attributes=resolver._attribute_names,
+    )
 
 
 def _crosswalk_results(
@@ -289,10 +286,13 @@ def _ask_ahead(
     reviewed: dict[str, ResolutionResult],
     row_context: Callable[[int], _RowContext] | None,
     fixed_context: Any,
+    deadline: float | None,
 ) -> dict[Hashable, RowAnswers | None]:
     """Ask the custom matchers about every distinct row, keyed as in the row loop.
 
     A row that cannot be prepared is left out. The row loop reports its error.
+    When *deadline* passes there are no answers, and the row loop reports the
+    timeout.
     """
     rows: dict[Hashable, tuple[str, Any, Any]] = {}
     for index, item in enumerate(items):
@@ -309,7 +309,13 @@ def _ask_ahead(
                 rows.setdefault((text, context_key), (text, context, domains))
         except Exception:
             continue
-    return dict(zip(rows, ask(list(rows.values())), strict=True))
+    try:
+        answers = ask(list(rows.values()), deadline=deadline)
+    except TimeoutError:
+        if deadline is None:
+            raise
+        return {}
+    return dict(zip(rows, answers, strict=True))
 
 
 def _coverage_error(context: Any, resolver: Any) -> GroupCoverageError | None:
@@ -355,25 +361,32 @@ def _resolve_rows(
     crosswalk: Crosswalk | None,
     ask_matchers: _AskMatchers | None = None,
     policy: MatchPolicy | None = None,
+    timeout: float | None = None,
+    call_deadline: float | None = None,
 ) -> tuple[list[ResolutionResult], list[Any], list[int | None], ResolutionResult]:
     ref = weakref.ref(resolver)
     missing = ResolutionResult(
         status=ResolutionStatus.NO_MATCH, reasons=(ReasonCode.INVALID_QUERY,)
     )._bind_explanation(ref, source="missing_input")
-    timeout = resolver._lookup_timeout(None)
+    row_budget = resolver._lookup_timeout(None) if call_deadline is None else None
+    if row_budget is not None:
+        timeout = row_budget
+    # The matchers need the context before any row has a time budget.
+    shared_deadline = call_deadline if row_budget is None else math.inf
     fixed_context, country_name = (
         _prepare_context(context) if columns is None else (None, None)
     )
-    if country_name is not None and (timeout is None or ask_matchers is not None):
+    if country_name is not None and (row_budget is None or ask_matchers is not None):
         assert fixed_context is not None
-        fixed_context = _with_resolved_country(
-            fixed_context,
-            country_name,
-            resolver,
-            # The matchers need the context before any row has a time budget.
-            None if timeout is None else math.inf,
-        )
-        country_name = None
+        try:
+            fixed_context = _with_resolved_country(
+                fixed_context, country_name, resolver, shared_deadline
+            )
+            country_name = None
+        except TimeoutError:
+            if call_deadline is None:
+                raise
+            ask_matchers = None  # Every row that needs a lookup times out.
     if error := _coverage_error(fixed_context, resolver):
         raise error
     typed_contexts: dict[Any, _RowContext] = {}
@@ -412,8 +425,9 @@ def _resolve_rows(
             reviewed=reviewed,
             row_context=None
             if columns is None
-            else lambda index: typed_context(index, math.inf),
+            else lambda index: typed_context(index, shared_deadline),
             fixed_context=fixed_context,
+            deadline=call_deadline,
         )
         if ask_matchers is not None
         else {}
@@ -426,16 +440,18 @@ def _resolve_rows(
 
     options = {} if policy is None else {"policy": policy}
     records: dict[tuple[str | None, str], Any] | None = (
-        {} if include_entity and timeout is None else None
+        {} if include_entity and row_budget is None else None
     )
-    fixed = columns is None and timeout is None
+    fixed = columns is None and row_budget is None
     for row_index, original in enumerate(items):
         if fixed and type(original) is str:
             prior = seen.get(original)
             if prior is not None:
                 indexer.append(prior)
                 continue
-        deadline = time.monotonic() + timeout if timeout is not None else None
+        deadline = (
+            call_deadline if row_budget is None else time.monotonic() + row_budget
+        )
         text = None
         key = None
         resolving_fixed_country = False
@@ -456,13 +472,13 @@ def _resolve_rows(
                 row_context, context_key, uncovered = typed_context(row_index, deadline)
                 key = (text, context_key)
             in_scope = country_name is None
-            review_result = reviewed.get(text) if reviewed else None
-            if deadline is not None and review_result is None:
-                check_deadline(deadline)
             prior = seen.get(key) if not fixed or type(original) is not str else None
             if prior is not None:
                 indexer.append(prior)
                 continue
+            review_result = reviewed.get(text) if reviewed else None
+            if deadline is not None and review_result is None:
+                check_deadline(deadline)
             if uncovered is not None:
                 uncovered_at[len(results)] = uncovered
                 result = ResolutionResult(
@@ -580,19 +596,14 @@ def _assemble_output(
     on_ambiguous: str,
     on_error: str,
     resolver: Any,
-    on_missing: str = "auto",
-    known_systems: frozenset[str] | None = None,
+    on_missing: OnMissing,
 ) -> tuple[list[Any], list[ResolutionResult]]:
     """Apply not_found / on_ambiguous contracts, pivot, and broadcast to original order.
 
     Returns ``(out_values, out_source)``.  Entity fetches for ``on_ambiguous="best"``
     happen per-unique (not per-broadcast), so each entity is fetched at most once.
 
-    When ``spec`` is set, pivoting goes through ``apply_output`` (batch-safe:
-    per-entity misses return None unless ``on_missing="raise"`` in the spec).
-    Otherwise uses ``dispatch_pivot``. An unknown code system raises
-    ``UnknownCodeSystemError``, and a known system that the entity lacks follows
-    ``on_missing``.
+    Outputs are read by ``_pivot_result``, which applies ``on_missing``.
     """
     pivoting = spec is not None or to is not None
 
@@ -626,7 +637,7 @@ def _assemble_output(
                     to,
                     spec=spec,
                     on_missing=on_missing,
-                    known_systems=known_systems,
+                    resolver=resolver,
                 )
                 if pivoting
                 else coerced
@@ -662,6 +673,7 @@ def _bulk_dispatch(
     crosswalk: Crosswalk | None = None,
     ask_matchers: _AskMatchers | None = None,
     policy: MatchPolicy | None = None,
+    timeout: float | None = None,
 ) -> Any:
     """Core implementation shared by ``Resolver.bulk()`` and ``resolvekit.bulk()``.
 
@@ -681,8 +693,8 @@ def _bulk_dispatch(
             when ``to`` is not ``UNSET``.
         on_missing: What to do when a resolved entity lacks the output.
             ``"auto"`` (default) and ``"null"`` give null, and ``"raise"`` raises
-            ``OutputMissingError``. An unknown code system in ``to`` raises
-            whatever this is set to.
+            ``OutputMissingError``. A name in ``to`` that is neither a code
+            system nor an attribute raises whatever this is set to.
         crosswalk: Optional :class:`~resolvekit.core.model.crosswalk.Crosswalk`
             mapping.  Matched values bypass code-detection and name resolution
             entirely; IGNORE entries map unconditionally to ``None``.
@@ -690,7 +702,10 @@ def _bulk_dispatch(
             when it has none, or when ``from_system`` is set.
         policy: The call's ``min_tier`` and type preference.  Applied to every
             row the resolver decides, before the ``on_ambiguous`` policy.
+        timeout: Time budget in seconds shared by all rows. ``None`` gives each
+            row the resolver's ``default_timeout``, if it has one.
     """
+    call_deadline = resolver._deadline(timeout) if timeout is not None else None
     if output not in {"series", "record", "frame"}:
         raise ValueError(
             f"output={output!r} is not valid; "
@@ -727,11 +742,7 @@ def _bulk_dispatch(
         validate_pivot_target(to)
     columns = None
     if _context_has_per_row_value(context):
-        if crosswalk is not None:
-            raise ValueError(
-                "crosswalk= is not supported together with per-row context; "
-                "remove either crosswalk= or the per-row context column(s)"
-            )
+        _check_crosswalk_context(crosswalk)
         context, columns = _context_columns(context, len(batch.items))
 
     unique_results, originals, indexer, missing = _resolve_rows(
@@ -746,6 +757,8 @@ def _bulk_dispatch(
         crosswalk=crosswalk,
         ask_matchers=ask_matchers,
         policy=policy,
+        timeout=timeout,
+        call_deadline=call_deadline,
     )
     out_values, out_source = _assemble_output(
         record_output=output in {"record", "frame"},
@@ -759,8 +772,7 @@ def _bulk_dispatch(
         on_ambiguous=on_ambiguous,
         on_error=on_error,
         resolver=resolver,
-        on_missing=on_missing,
-        known_systems=resolver.code_systems() if has_pivot else None,
+        on_missing=check_on_missing(on_missing),
     )
 
     # Warn when every RESOLVED row came back None. A partial miss does not warn.
