@@ -1,7 +1,7 @@
 """Query and Context models for resolution requests."""
 
 import sys
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from datetime import date
 from typing import Annotated, Any
 from uuid import uuid4
@@ -135,7 +135,9 @@ class ResolutionContext(BaseModel):
         checked = {}
         for name, given in value.items():
             wanted = _plain(given)
-            if isinstance(wanted, Iterable) and not isinstance(wanted, (str, bytes)):
+            if isinstance(wanted, Iterable) and not isinstance(
+                wanted, (str, bytes, Mapping)
+            ):
                 checked[name] = tuple(_attribute_value(item) for item in wanted)
             else:
                 checked[name] = _attribute_value(wanted)

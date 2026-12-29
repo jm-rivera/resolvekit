@@ -67,7 +67,9 @@ def test_attributes_keep_only_the_records_that_have_them(
     assert (row.status, row.entity_id) == (result.status, result.entity_id)
 
 
-@pytest.mark.parametrize("value", [Decimal("1.0"), b"Female", None, [], {}, [None]])
+@pytest.mark.parametrize(
+    "value", [Decimal("1.0"), b"Female", None, [], {"eq": 1}, [None]]
+)
 def test_attribute_values_that_nothing_can_equal_are_refused(value):
     with pytest.raises(ValueError, match="attributes"):
         ResolutionContext(attributes={"age": value})
