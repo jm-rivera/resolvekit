@@ -83,6 +83,7 @@ from resolvekit.core.api.query.codes import (
 )
 from resolvekit.core.api.query.context import (
     _normalize_domain,
+    check_context_keys,
     coerce_as_of,
     coerce_context,
 )
@@ -899,7 +900,7 @@ class Resolver:
         deadline: float | None = None,
         checked: set[tuple[str, str]] | None = None,
     ) -> bool:
-        """Warn about entity types, parents and a country that nothing loaded has.
+        """Warn about types, attributes, parents and a country that nothing loaded has.
 
         Does nothing when *text* is answered without a lookup, because the check
         reads the store.
@@ -908,8 +909,8 @@ class Resolver:
             context: The context of a row.
             text: The text of the row.
             deadline: When to stop.
-            checked: The types and parents that the call has checked. The check leaves
-                them out, and adds the new ones.
+            checked: The types, attributes and parents that the call has checked. The
+                check leaves them out, and adds the new ones.
 
         Returns:
             Whether the check is done, so that a context needs it only once.
@@ -922,7 +923,10 @@ class Resolver:
             ValueError: If a ``member_of`` link in the user's data has a bad date.
         """
         if context is None or not (
-            context.entity_types or context.parent_ids or context.country
+            context.entity_types
+            or context.attributes
+            or context.parent_ids
+            or context.country
         ):
             return True
         if self._answers_without_data(text, deadline):
@@ -945,6 +949,17 @@ class Resolver:
                 catalogue=lambda: self._catalogue_modules_by_type,
             )
             checked.update(("entity_types", kind) for kind in kinds)
+        names = {
+            name for name in context.attributes if ("attributes", name) not in checked
+        }
+        if names:
+            # The pipeline reports a failing store.
+            with suppress(sqlite3.Error):
+                for name in sorted(names - self._attribute_names()):
+                    warn_caller(
+                        f"attributes: no loaded record has the attribute {name!r}"
+                    )
+            checked.update(("attributes", name) for name in names)
         if not self._loaded_modules:
             return True
         if context.parent_ids and context.as_of is not None:
@@ -2402,6 +2417,7 @@ class Resolver:
     ) -> ResolutionResult:
         with Operation(self):
             domains = self._validate_lookup_options(domain, from_system)
+            check_context_keys(context, resolver=self, domains=domains)
             # result.explain() replays with an infinite budget, which also
             # overrides the default timeout. Other calls need a finite one.
             effective_timeout = (
@@ -2432,7 +2448,7 @@ class Resolver:
                 )
             try:
                 typed_context = coerce_context(
-                    context, resolver=self, deadline=deadline
+                    context, resolver=self, domains=domains, deadline=deadline
                 )
                 check_deadline(deadline)
             except TimeoutError:
@@ -3391,6 +3407,7 @@ class Resolver:
                 context = coerce_context(
                     context,
                     resolver=self,
+                    domains=_normalize_domain(domain),
                     deadline=math.inf if deadline is None else deadline,
                 )
             except TimeoutError:
@@ -3578,9 +3595,10 @@ class Resolver:
             context: Resolution hints, as a ``ResolutionContext`` or a plain ``dict``.
                 Dict shorthand keys: ``country`` (ISO alpha-2/alpha-3 or a country
                 name like ``"France"``), ``entity_types``, ``parent_ids``,
-                ``languages``, ``attributes`` (pack-specific escape hatch), and
-                ``as_of``. An empty dict is treated as no context. Unknown keys raise
-                ``UnknownContextKeyError`` listing the valid keys.
+                ``attributes`` (values that stored attributes must have) and
+                ``as_of``. An empty dict is treated as no context. Keys that
+                do not exist or that no searched domain can apply raise
+                ``UnknownContextKeyError``.
             timeout: Time budget in seconds for the whole call, including the
                 candidate labels and the context. ``ResolutionError`` is raised when
                 it runs out. ``None`` gives each label and the country name in the
@@ -3731,7 +3749,12 @@ class Resolver:
 
         deadline = self._deadline(timeout) if timeout is not None else None
         try:
-            context = coerce_context(context, resolver=self, deadline=deadline)
+            context = coerce_context(
+                context,
+                resolver=self,
+                domains=self._validate_lookup_options(domain, None),
+                deadline=deadline,
+            )
             candidates = list(candidates)
             if (
                 candidates

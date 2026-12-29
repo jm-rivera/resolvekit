@@ -10,7 +10,7 @@ from time import perf_counter
 from typing import TYPE_CHECKING, Any
 
 from resolvekit.capabilities._compiler import BoundMatcher
-from resolvekit.core.api.query.context import coerce_context
+from resolvekit.core.api.query.context import _normalize_domain, coerce_context
 from resolvekit.core.api.query.matchers import MatcherCall, _checked
 from resolvekit.core.api.query.mentions import ResolverMentionMatchers
 from resolvekit.core.api.query.operation import Operation
@@ -184,7 +184,9 @@ def _ask_about_lookups(
             text = coerce_lookup_input(case.input)
             if text is not None:
                 domains = resolver._validate_lookup_options(case._call_domain, None)
-                context = coerce_context(case.context, resolver=resolver)
+                context = coerce_context(
+                    case.context, resolver=resolver, domains=domains
+                )
                 rows[case.min_tier is None][case.id] = (text, context, domains)
     for suggestions, chosen in rows.items():
         replies = resolver._ask_matchers(
@@ -219,7 +221,12 @@ def _ask_about_mentions(
                 resolver._validate_parse_domain(domain)
                 scope = ParseScope(
                     target_packs(domain, resolver),
-                    coerce_context(case.context, resolver=resolver, deadline=math.inf),
+                    coerce_context(
+                        case.context,
+                        resolver=resolver,
+                        domains=_normalize_domain(domain),
+                        deadline=math.inf,
+                    ),
                     case.confidence_threshold,
                 )
                 documents[case.id] = detect(text, scope, parse_call)

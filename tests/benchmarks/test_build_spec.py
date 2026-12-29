@@ -2,9 +2,19 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 
-from benchmarks.build import DATASET_SPECS, DatasetSpec, build_dataset
+from benchmarks import build
+from benchmarks.build import (
+    DATASET_SPECS,
+    BuildRecord,
+    DatasetSpec,
+    build_all,
+    build_dataset,
+)
 from benchmarks.build.spec import DATASET_NAMES
 
 
@@ -84,3 +94,71 @@ def test_buildable_datasets_have_build_fn() -> None:
 def test_build_dataset_unknown_name_raises_value_error() -> None:
     with pytest.raises(ValueError, match="Unknown dataset"):
         build_dataset(name="nonexistent_v99")
+
+
+@pytest.mark.parametrize("dataset", ["geo_countries_en", "no_match"])
+def test_source_without_rows_stops_the_build(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, dataset: str
+) -> None:
+    monkeypatch.setattr(build.no_match, "build", lambda **_: [])
+    monkeypatch.setattr(
+        build, "_MONO_SOURCES", (("cldr", lambda _store, _seed: [], {}),)
+    )
+    # The stubbed sources do not read the store.
+    store = object()
+
+    with pytest.raises(ValueError):
+        build_dataset(name=dataset, data_dir=tmp_path, store=store)  # type: ignore[arg-type]
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_build_all_keeps_the_old_files_when_a_dataset_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    built: list[str] = []
+
+    def build_one(*, name: str, data_dir: Path, **_: object) -> tuple[list, object]:
+        if built:
+            raise ConnectionError("source is down")
+        built.append(name)
+        (data_dir / f"{name}.parquet").write_text("new")
+        return [], object()
+
+    monkeypatch.setattr(build, "_default_store", object)
+    monkeypatch.setattr(build, "build_dataset", build_one)
+    first = next(name for name in DATASET_NAMES if DATASET_SPECS[name].build_fn)
+    old = {data_dir / f"{first}.parquet", data_dir / "provenance.json"}
+    for path in old:
+        path.write_text("old")
+
+    with pytest.raises(ConnectionError):
+        build_all(data_dir=data_dir)
+
+    assert built == [first]
+    assert set(data_dir.iterdir()) == old
+    assert {path.read_text() for path in old} == {"old"}
+    assert list(tmp_path.iterdir()) == [data_dir]
+
+
+def test_build_all_replaces_the_datasets_and_the_provenance(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def build_one(*, name: str, data_dir: Path, **_: object) -> tuple[list, object]:
+        (data_dir / f"{name}.parquet").write_text("new")
+        return [], BuildRecord(dataset=name, row_count=1, sources=(), seed=1)
+
+    monkeypatch.setattr(build, "_default_store", object)
+    monkeypatch.setattr(build, "build_dataset", build_one)
+    curated = tmp_path / "eval_geo.parquet"
+    curated.write_text("curated")
+
+    build_all(data_dir=tmp_path)
+
+    names = {name for name in DATASET_NAMES if DATASET_SPECS[name].build_fn}
+    for name in names:
+        assert (tmp_path / f"{name}.parquet").read_text() == "new"
+    provenance = json.loads((tmp_path / "provenance.json").read_text())
+    assert set(provenance["datasets"]) == names
+    assert curated.read_text() == "curated"

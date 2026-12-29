@@ -73,12 +73,14 @@ def package_domain(
         existing_meta_path = output_path / "metadata.json"
         if existing_meta_path.exists():
             try:
-                resolved_data_version = (
-                    DataPackMetadata.from_file(existing_meta_path).data_version
-                    or context.options.data_version
-                )
-            except Exception:
-                resolved_data_version = context.options.data_version
+                existing_metadata = DataPackMetadata.from_file(existing_meta_path)
+            except ValueError as exc:
+                raise BuildExecutionError(
+                    f"Cannot read the pack metadata at {existing_meta_path}: {exc}"
+                ) from exc
+            resolved_data_version = (
+                existing_metadata.data_version or context.options.data_version
+            )
         else:
             resolved_data_version = context.options.data_version
 

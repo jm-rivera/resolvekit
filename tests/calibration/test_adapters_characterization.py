@@ -1,6 +1,6 @@
 """Offline characterization tests for the calibration adapters.
 
-The mocks replace ``urlopen``, ``time.sleep`` and the GeoNames ``_download``.
+The mocks replace ``urlopen``, ``time.sleep`` and the GeoNames ``download_geonames``.
 """
 
 from __future__ import annotations
@@ -8,6 +8,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import urllib.error
 import zipfile
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -224,7 +225,8 @@ def test_geonames_adapter_full_flow(tmp_path: Path) -> None:
         raise ValueError(f"unexpected url: {url}")
 
     with patch(
-        "resolvekit.calibration.adapters.geonames._download", side_effect=_fake_download
+        "resolvekit.calibration.adapters.geonames.download_geonames",
+        side_effect=_fake_download,
     ):
         examples = geonames_generate_geo_pairs(store=store, languages=["en"])
 
@@ -250,7 +252,7 @@ def test_geonames_direct_geonames_code_lookup(tmp_path: Path) -> None:
     ]
     zip_path = _build_geonames_zip(tmp_path, tsv_rows)
     # countryInfo has no entry for 9999999, so an iso2 lookup would fail
-    country_info_path = _build_country_info(tmp_path, [])
+    country_info_path = _build_country_info(tmp_path, [("gb", "2635167")])
 
     store = _make_geonames_store(
         entities={"country/TST": "Testlandia"},
@@ -270,7 +272,8 @@ def test_geonames_direct_geonames_code_lookup(tmp_path: Path) -> None:
         raise ValueError(f"unexpected url: {url}")
 
     with patch(
-        "resolvekit.calibration.adapters.geonames._download", side_effect=_fake_download
+        "resolvekit.calibration.adapters.geonames.download_geonames",
+        side_effect=_fake_download,
     ):
         examples = geonames_generate_geo_pairs(store=store, languages=["en"])
 
@@ -280,3 +283,69 @@ def test_geonames_direct_geonames_code_lookup(tmp_path: Path) -> None:
     assert ex.expected_entity_id == "country/TST"
     assert ex.source_adapter == "geonames"
     assert ex.domain == "geo"
+
+
+def test_wikidata_failed_request_raises_and_is_not_cached(tmp_path: Path) -> None:
+    with (
+        patch(_WIKIDATA_SLEEP),
+        patch(_WIKIDATA_URLOPEN, side_effect=OSError("network down")) as urlopen,
+        pytest.raises(OSError, match="network down"),
+    ):
+        wikidata_generate_geo_pairs(
+            store=_make_mock_store({}), languages=["en"], cache_dir=tmp_path
+        )
+
+    assert urlopen.call_count > 1
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_wikidata_client_error_is_not_retried() -> None:
+    error = urllib.error.HTTPError("http://wdqs", 400, "Bad Request", {}, None)  # type: ignore[arg-type]  # urllib accepts a plain dict of headers
+    with (
+        patch(_WIKIDATA_SLEEP),
+        patch(_WIKIDATA_URLOPEN, side_effect=error) as urlopen,
+        pytest.raises(urllib.error.HTTPError),
+    ):
+        wikidata_generate_geo_pairs(store=_make_mock_store({}), languages=["en"])
+
+    assert urlopen.call_count == 1
+
+
+def test_wikidata_unreadable_cache_is_fetched_again(tmp_path: Path) -> None:
+    store = _make_mock_store({})
+    with (
+        patch(_WIKIDATA_SLEEP),
+        patch(_WIKIDATA_URLOPEN, side_effect=lambda *_, **__: _sparql_response_cm([])),
+    ):
+        wikidata_generate_geo_pairs(store=store, languages=["en"], cache_dir=tmp_path)
+        cached = sorted(tmp_path.iterdir())
+        cached[0].write_text("[{", encoding="utf-8")
+        wikidata_generate_geo_pairs(store=store, languages=["en"], cache_dir=tmp_path)
+
+    assert [json.loads(path.read_text()) for path in cached] == [[]] * len(cached)
+
+
+@pytest.mark.parametrize(
+    ("zip_bytes", "countries", "error"),
+    [
+        (b"not a zip", [("gb", "2635167")], zipfile.BadZipFile),
+        (None, [], ValueError),
+    ],
+    ids=["broken_zip", "no_countries"],
+)
+def test_geonames_unreadable_file_raises(
+    tmp_path: Path,
+    zip_bytes: bytes | None,
+    countries: list[tuple[str, str]],
+    error: type[Exception],
+) -> None:
+    zip_path = _build_geonames_zip(tmp_path, [["1", "2635167", "en", "Britain"]])
+    if zip_bytes is not None:
+        zip_path.write_bytes(zip_bytes)
+    info_path = _build_country_info(tmp_path, countries)
+
+    with (
+        patch("pooch.retrieve", side_effect=[str(zip_path), str(info_path)]),
+        pytest.raises(error),
+    ):
+        geonames_generate_geo_pairs(store=_make_mock_store({}), languages=["en"])

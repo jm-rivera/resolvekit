@@ -44,6 +44,8 @@ class TemporalConstraint(Constraint):
     candidates pass through unchanged.
     """
 
+    context_keys = frozenset({"as_of"})
+
     def __init__(
         self,
         name: str,

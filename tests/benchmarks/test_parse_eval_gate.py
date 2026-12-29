@@ -53,6 +53,8 @@ def _write_gate(
         "dataset": dataset,
         "tool": tool,
         "min_precision": min_precision,
+        "min_recall": 0.85,
+        "min_rows": 10,
         "latency_gate": latency_gate,
     }
     if pending:
@@ -125,6 +127,32 @@ def test_check_gate_fails_when_precision_missing(tmp_path: Path) -> None:
     gate = _write_gate(tmp_path, min_precision=0.92)
     config = GateConfig(results_json=results, gate_json=gate)
     assert check_gate(config=config) == 1
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [({"recall": 0.84}, "recall"), ({"row_count": 9}, "rows")],
+)
+def test_check_gate_fails_on_low_recall_or_few_rows(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], change: dict, message: str
+) -> None:
+    results = _write_results(tmp_path, precision=1.0)
+    results.write_text(json.dumps(json.loads(results.read_text()) | change))
+    gate = _write_gate(tmp_path, min_precision=0.92)
+    config = GateConfig(results_json=results, gate_json=gate)
+    assert check_gate(config=config) == 1
+    assert message in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("key", ["min_recall", "min_rows"])
+def test_check_gate_stops_when_the_gate_lacks_a_limit(tmp_path: Path, key: str) -> None:
+    results = _write_results(tmp_path, precision=1.0)
+    gate = _write_gate(tmp_path, min_precision=0.92)
+    data = json.loads(gate.read_text())
+    del data[key]
+    gate.write_text(json.dumps(data))
+    with pytest.raises(KeyError, match=key):
+        check_gate(config=GateConfig(results_json=results, gate_json=gate))
 
 
 def test_gate_config_defaults_to_repo_paths() -> None:

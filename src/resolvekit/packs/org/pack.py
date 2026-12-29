@@ -34,6 +34,7 @@ from resolvekit.packs.org.sources import (
     OrgFuzzySource,
     OrgSymSpellSource,
 )
+from resolvekit.shared.constraints import AttributeConstraint
 from resolvekit.shared.sources.selection import select_sources
 
 # Org normalization profile: aggressive, strips punctuation for matching
@@ -106,6 +107,7 @@ class OrgPack:
             ParentOrgConstraint(),
             OrgTemporalConstraint(),
             CountryRelevanceConstraint(),
+            AttributeConstraint("org_attribute_constraint"),
         ]
 
         self._feature_extractor: FeatureExtractor = OrgFeatureExtractor()

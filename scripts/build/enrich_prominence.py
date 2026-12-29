@@ -40,7 +40,7 @@ import logging
 import sqlite3
 import sys
 import threading
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -112,80 +112,43 @@ def _fetch_bucket(
     ``population_primary``, the order is reversed, and sitelinks are fetched only
     for entities without population.
 
-    Raises ``BuildExecutionError`` if >``failure_threshold`` of entities produce
-    neither signal (network error / malformed payload on both fetches). Entities
-    that legitimately have no sitelinks and no population data are missing, not
-    failed. They produce no prominence key and do not count against the budget.
+    A failed request raises. An entity without sitelinks and population gets no
+    prominence.
+
+    Raises:
+        BuildExecutionError: If the requests succeed, but more than
+            ``failure_threshold`` of the entities have neither signal. This applies
+            to a bucket of 100 or more entities, at least half of them with a
+            Wikidata QID and at least one with a signal.
     """
     total = len(entity_ids)
-
-    sitelinks_by_entity: dict[str, int] = {}
-    populations: dict[str, float] = {}
     bucket_qids: set[str] = {entity_to_qid[eid] for eid in entity_ids if eid in entity_to_qid}
 
+    def _sitelinks(eids: list[str]) -> dict[str, int]:
+        qids = {eid: entity_to_qid[eid] for eid in eids if eid in entity_to_qid}
+        if not qids:
+            return {}
+        counts = wd_sitelinks.fetch_sitelinks_by_qid(
+            qids=set(qids.values()),
+            user_agent=wikidata_user_agent,
+            batch_size=wikidata_batch_size,
+            request_delay=wikidata_request_delay,
+        )
+        return {eid: counts[qid] for eid, qid in qids.items() if qid in counts}
+
     if population_primary:
-        try:
-            populations = fetch_population(dc=dc, entity_ids=entity_ids)
-        except Exception as exc:
-            logger.warning(
-                "bucket %s: population fetch failed (%s); falling back to sitelinks for all entities",
-                entity_type,
-                exc,
-            )
-
-        missing_population = [eid for eid in entity_ids if eid not in populations]
-        if missing_population:
-            missing_qids = {entity_to_qid[eid] for eid in missing_population if eid in entity_to_qid}
-            if missing_qids:
-                try:
-                    sitelinks_by_qid = wd_sitelinks.fetch_sitelinks_by_qid(
-                        qids=missing_qids,
-                        user_agent=wikidata_user_agent,
-                        batch_size=wikidata_batch_size,
-                        request_delay=wikidata_request_delay,
-                    )
-                except Exception as exc:
-                    logger.warning(
-                        "bucket %s: sitelinks fallback fetch failed (%s); proceeding with population only",
-                        entity_type,
-                        exc,
-                    )
-                else:
-                    for eid in missing_population:
-                        qid = entity_to_qid.get(eid)
-                        if qid is not None and qid in sitelinks_by_qid:
-                            sitelinks_by_entity[eid] = sitelinks_by_qid[qid]
+        populations = fetch_population(dc=dc, entity_ids=entity_ids)
+        sitelinks_by_entity = _sitelinks(
+            [eid for eid in entity_ids if eid not in populations]
+        )
     else:
-        if bucket_qids:
-            try:
-                sitelinks_by_qid = wd_sitelinks.fetch_sitelinks_by_qid(
-                    qids=bucket_qids,
-                    user_agent=wikidata_user_agent,
-                    batch_size=wikidata_batch_size,
-                    request_delay=wikidata_request_delay,
-                )
-            except Exception as exc:
-                logger.warning(
-                    "bucket %s: sitelinks fetch failed (%s); falling back to population for all entities",
-                    entity_type,
-                    exc,
-                )
-            else:
-                for eid in entity_ids:
-                    qid = entity_to_qid.get(eid)
-                    if qid is not None and qid in sitelinks_by_qid:
-                        sitelinks_by_entity[eid] = sitelinks_by_qid[qid]
-
+        sitelinks_by_entity = _sitelinks(entity_ids)
         missing_sitelinks = [eid for eid in entity_ids if eid not in sitelinks_by_entity]
-        if missing_sitelinks:
-            try:
-                populations = fetch_population(dc=dc, entity_ids=missing_sitelinks)
-            except Exception as exc:
-                logger.warning(
-                    "bucket %s: population fetch failed (%s); proceeding with sitelinks only",
-                    entity_type,
-                    exc,
-                )
+        populations = (
+            fetch_population(dc=dc, entity_ids=missing_sitelinks)
+            if missing_sitelinks
+            else {}
+        )
 
     missing_any = [
         eid
@@ -195,10 +158,9 @@ def _fetch_bucket(
     missing_pct = len(missing_any) / total if total > 0 else 0.0
     qid_rate = len(bucket_qids) / total if total > 0 else 0.0
 
-    # The threshold guards against partial network failure (rate limits, WDQS
-    # 502s). It applies only to large buckets where most entities have a Wikidata
-    # QID. A small bucket can fail it through a real gap, as Antarctica has no
-    # Count_Person.
+    # A response can succeed and still leave out entities. The threshold applies
+    # only to large buckets where most entities have a Wikidata QID. A small bucket
+    # can fail it through a real gap, as Antarctica has no Count_Person.
     min_qid_rate_for_threshold = 0.5
     min_bucket_size_for_threshold = 100
     if (
@@ -210,7 +172,7 @@ def _fetch_bucket(
         raise BuildExecutionError(
             f"bucket {entity_type!r}: {missing_pct:.1%} of entities produced neither "
             f"sitelinks nor population signal (exceeds {failure_threshold:.1%} failure "
-            f"threshold). Check WDQS/DC connectivity and payload validity."
+            f"threshold). Check the WDQS and DC responses."
         )
     if missing_pct > 0 and (
         missing_pct >= 1.0
@@ -371,47 +333,33 @@ def run(*, settings: EnrichProminenceSettings) -> None:
             len(pending),
         )
 
-    def _checkpoint(entity_type: str, result: dict[str, float]) -> None:
+    def _fetch_and_save(entity_type: str, entity_ids: list[str]) -> None:
+        result = _fetch_bucket(
+            dc=dc,
+            entity_type=entity_type,
+            entity_ids=entity_ids,
+            entity_to_qid=entity_to_qid,
+            failure_threshold=settings.failure_threshold,
+            wikidata_user_agent=settings.wikidata_user_agent,
+            wikidata_batch_size=settings.wikidata_batch_size,
+            wikidata_request_delay=settings.wikidata_request_delay,
+            population_primary=entity_type in settings.population_primary_buckets,
+        )
         with cache_lock:
             prominences_by_bucket[entity_type] = result
             _save_cache(settings.prominence_cache_path, prominences_by_bucket)
 
-    worker_count = min(settings.max_concurrent_requests, max(len(pending), 1))
-
-    if worker_count <= 1:
-        for entity_type, entity_ids in pending:
-            result = _fetch_bucket(
-                dc=dc,
-                entity_type=entity_type,
-                entity_ids=entity_ids,
-                entity_to_qid=entity_to_qid,
-                failure_threshold=settings.failure_threshold,
-                wikidata_user_agent=settings.wikidata_user_agent,
-                wikidata_batch_size=settings.wikidata_batch_size,
-                wikidata_request_delay=settings.wikidata_request_delay,
-                population_primary=entity_type in settings.population_primary_buckets,
-            )
-            _checkpoint(entity_type, result)
-    elif pending:
-        with ThreadPoolExecutor(max_workers=worker_count) as executor:
-            future_to_type = {
-                executor.submit(
-                    _fetch_bucket,
-                    dc=dc,
-                    entity_type=entity_type,
-                    entity_ids=entity_ids,
-                    entity_to_qid=entity_to_qid,
-                    failure_threshold=settings.failure_threshold,
-                    wikidata_user_agent=settings.wikidata_user_agent,
-                    wikidata_batch_size=settings.wikidata_batch_size,
-                    wikidata_request_delay=settings.wikidata_request_delay,
-                    population_primary=entity_type in settings.population_primary_buckets,
-                ): entity_type
-                for entity_type, entity_ids in pending
-            }
-            for future in as_completed(future_to_type):
-                entity_type = future_to_type[future]
-                _checkpoint(entity_type, future.result())
+    # Each worker saves its own bucket, so a failed bucket does not lose the others.
+    with ThreadPoolExecutor(max_workers=settings.max_concurrent_requests) as executor:
+        futures = {
+            entity_type: executor.submit(_fetch_and_save, entity_type, entity_ids)
+            for entity_type, entity_ids in pending
+        }
+    for entity_type, future in futures.items():
+        if error := future.exception():
+            logger.error("bucket %s failed: %s", entity_type, error)
+    for future in futures.values():
+        future.result()
 
     # A region's prominence is the sum over its geo.country members, normalized per
     # bucket. Subregions and continental unions have no Wikidata QIDs, so this is

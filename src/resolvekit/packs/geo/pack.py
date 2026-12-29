@@ -21,7 +21,6 @@ from resolvekit.packs._artifacts import load_scoring_artifacts
 from resolvekit.packs.geo._specificity import geo_candidate_ordering_key
 from resolvekit.packs.geo.constraints import (
     GeoContainmentConstraint,
-    GeoMembershipConstraint,
     GeoTemporalConstraint,
     GeoTypeConstraint,
 )
@@ -46,6 +45,7 @@ from resolvekit.packs.geo.sources.symspell import (
     _SMALL_ENTITY_TYPE_PREFIXES,
     _is_small_only_entity_types,
 )
+from resolvekit.shared.constraints import AttributeConstraint
 from resolvekit.shared.sources.selection import select_sources
 
 if TYPE_CHECKING:
@@ -158,7 +158,7 @@ class GeoPack:
 
     Provides geo-specific:
     - Candidate sources (exact code, exact name, FTS, fuzzy, symspell)
-    - Constraints (type, containment, temporal, membership)
+    - Constraints (type, containment, temporal, attributes)
     - Feature schema (GeoFeaturesV1)
     - Scorer and decision policy
 
@@ -258,7 +258,7 @@ class GeoPack:
             GeoTypeConstraint(),
             GeoContainmentConstraint(),
             GeoTemporalConstraint(),
-            GeoMembershipConstraint(),
+            AttributeConstraint("geo_attribute_constraint"),
             GeoRedirectConstraint(),
         ]
 

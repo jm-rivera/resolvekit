@@ -32,6 +32,8 @@ class DonorScopeConstraint(Constraint):
     organization stay, since they have no donor country.
     """
 
+    context_keys = frozenset({"parent_ids"})
+
     @property
     def name(self) -> str:
         return "org_donor_scope_constraint"
