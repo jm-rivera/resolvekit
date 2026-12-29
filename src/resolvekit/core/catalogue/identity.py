@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict
 
-from resolvekit.core.errors_base import FingerprintError
+from resolvekit.core.errors_base import FingerprintError, ResolverClosedError
 from resolvekit.core.registry import ParsePolicy
 from resolvekit.core.util.normalization import TextNormalizer
 from resolvekit.core.util.sentinel import SentinelBlocklist
@@ -290,7 +290,7 @@ def _matcher_identity(compiled: CompiledCapabilities) -> list[dict[str, object]]
 def fingerprint(resolver: Resolver) -> str:
     """Verify live data generations, then identify the resulting resolver."""
     if resolver._closed:
-        raise FingerprintError("Cannot identify a closed resolver")
+        raise ResolverClosedError("Cannot identify a closed resolver")
     selection = resolver._selection
     compiled = resolver._compiled
     if not selection.bases or compiled is None:

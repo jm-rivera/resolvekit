@@ -175,6 +175,10 @@ The equivalent environment variable:
 RESOLVEKIT_AUTO_DOWNLOAD=1
 ```
 
+`RESOLVEKIT_AUTO_DOWNLOAD` and `RESOLVEKIT_OFFLINE` accept `1`, `true`, `yes` and `on`, or `0`, `false`, `no` and `off`, in any letter case. An empty value counts as unset. Any other value raises `EnvironmentVariableError`, a `ValueError`, when the variable is read. A value passed to `rk.configure(auto_download=...)` takes precedence over `RESOLVEKIT_AUTO_DOWNLOAD`.
+
+A download that fails or arrives corrupt raises [`DownloadError`](../reference/api.md#downloaderror), which names the module and, if one file is at fault, its URL.
+
 ## Clear the cache
 
 `rk.clear_cache()` deletes downloaded data from disk.
@@ -213,7 +217,7 @@ resolver = Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])
 result = resolver.resolve_id("Nairobi")
 ```
 
-To enforce that no network calls happen at all, set `RESOLVEKIT_OFFLINE=1`. resolvekit raises an error if anything attempts a download:
+To enforce that no network calls happen at all, set `RESOLVEKIT_OFFLINE=1`. resolvekit raises `DataPackNotAvailableError` if anything attempts a download:
 
 ```
 RESOLVEKIT_OFFLINE=1 python pipeline.py

@@ -127,6 +127,7 @@ from resolvekit.core.errors import (
     _ambiguous_error,
     _resolution_error,
 )
+from resolvekit.core.errors_base import ResolvekitWarning
 from resolvekit.core.explain import (
     MemoryTraceSink,
     ScorecardBuilder,
@@ -559,7 +560,7 @@ class Resolver:
         Closes all stores owned by the underlying runner and evicts their
         automaton-cache entries so stores can be GC'd after close.
         Safe to call multiple times (idempotent).
-        New queries raise RuntimeError as soon as close is requested. An
+        New queries raise ResolverClosedError as soon as close is requested. An
         already admitted query, including all of its rows or spans, retains
         the runtime until it finishes. A query blocked on an exhausted
         connection pool is cancelled so a borrowed iterator cannot stall
@@ -1146,7 +1147,7 @@ class Resolver:
             resolver.
 
         Raises:
-            RuntimeError: If the resolver has been closed.
+            ResolverClosedError: If the resolver has been closed.
             UnknownDomainError: If ``domain`` names a domain that is not loaded.
         """
         with Operation(self):
@@ -1224,7 +1225,7 @@ class Resolver:
             as_of: Date for the members. None means today. Takes a ``datetime.date``,
                 a ``numpy.datetime64`` or an ISO-8601 string. A year is an error, because
                 members change during a year. A group whose members never change, such
-                as "EU28", ignores the date with a ``UserWarning``.
+                as "EU28", ignores the date with a ``ResolvekitWarning``.
 
         Raises:
             GroupNotFoundError: If no group has the name, or none in the source.
@@ -1233,7 +1234,7 @@ class Resolver:
             UnknownGroupSourceError: If no publisher or list has the source's name.
             GroupCoverageError: If the list does not go back to ``as_of``.
             ValueError: If ``as_of`` is a year, a month or no valid date.
-            RuntimeError: If the resolver has been closed.
+            ResolverClosedError: If the resolver has been closed.
         """
         with Operation(self):
             return self._group_finder.group(
@@ -1262,12 +1263,12 @@ class Resolver:
                 country works too, such as "Indus Basin". Gives the groups that it
                 belongs to.
             as_of: Date for the members. None means today. Lists that do not go back
-                to the date are left out, with a ``UserWarning``.
+                to the date are left out, with a ``ResolvekitWarning``.
             reuse: What the terms of the source must allow. ``"open"`` is any use,
                 including commercial use, with credit at most. ``"restricted"`` asks
                 for permission for some use. ``"unstated"`` means that the source gives
                 no terms. Groups in your own data have no terms, so they are left out.
-                With ``name`` or ``source``, a ``UserWarning`` names each list that is
+                With ``name`` or ``source``, a ``ResolvekitWarning`` names each list that is
                 left out and its terms.
 
         Returns:
@@ -1281,7 +1282,7 @@ class Resolver:
             AmbiguousResolutionError: If ``member`` matches several entities.
             ValueError: If ``as_of`` is a year, a month or no valid date, or ``reuse`` is
                 none of its values.
-            RuntimeError: If the resolver has been closed.
+            ResolverClosedError: If the resolver has been closed.
         """
         with Operation(self):
             return self._group_finder.groups(
@@ -1343,7 +1344,7 @@ class Resolver:
         member of the list has too, such as the World Bank's "CHI". In the World Bank's
         lists, "YUG" and "SUN" mean the country that the list had on the date.
 
-        One ``UserWarning`` counts the rows that have no group because the value was
+        One ``ResolvekitWarning`` counts the rows that have no group because the value was
         not recognized, could mean several places or is a line for no single country,
         because of the date, or because the publisher puts the country in none of its
         groups. A list with one group gives None for other countries without a warning.
@@ -1375,7 +1376,7 @@ class Resolver:
                 another length.
             TypeError: If ``as_of`` holds something else, such as a pandas ``Period``.
             UnknownCodeSystemError: If no loaded pack has the code system.
-            RuntimeError: If the resolver has been closed.
+            ResolverClosedError: If the resolver has been closed.
         """
         with Operation(self):
             return self._group_finder.group_of(
@@ -1503,7 +1504,7 @@ class Resolver:
         Args:
             path: Directory written by ``Snapshot.export()``.
             strict: Refuse a bundle exported from a different runtime. By
-                default, a ``UserWarning`` lists what differs: Python, SQLite,
+                default, a ``ResolvekitWarning`` lists what differs: Python, SQLite,
                 dependency or package versions, or code the bundle uses.
             matchers: The custom matchers of the exported resolver, because a
                 bundle does not hold their functions.
@@ -1576,7 +1577,7 @@ class Resolver:
         by input name. All of them hold the same opened resolver.
 
         Warns:
-            UserWarning: If a record table has no ID column, or if no row of an
+            ResolvekitWarning: If a record table has no ID column, or if no row of an
                 overlay table was linked or added.
 
         Raises:
@@ -1981,7 +1982,7 @@ class Resolver:
             AmbiguousResolutionError: If the lookup matches multiple entities.
             ResolutionError: If the lookup of a free text failed, for example
                 because a custom matcher raised an error.
-            RuntimeError: If the resolver has been closed.
+            ResolverClosedError: If the resolver has been closed.
         """
         with Operation(self):
             from resolvekit.core.api.entities.lookup import _entity_dispatch
@@ -2060,7 +2061,7 @@ class Resolver:
             EntityNotFoundError: String *entity_or_id* matches no entity.
             AmbiguousResolutionError: String *entity_or_id* matches >1 entity.
             UnknownCodeSystemError: *to* is unknown or non-scalar.
-            RuntimeError: Resolver is closed.
+            ResolverClosedError: Resolver is closed.
         """
 
         with Operation(self):
@@ -2218,7 +2219,7 @@ class Resolver:
             GroupCoverageError: *container* is a group whose list does not go
                 back to *as_of*.
             UnknownCodeSystemError: *to* is unknown or non-scalar.
-            RuntimeError: Resolver is closed.
+            ResolverClosedError: Resolver is closed.
 
         Examples:
             >>> r.within("Africa", entity_type="geo.country", to="iso3")   # ~54 ISO3
@@ -2712,15 +2713,15 @@ class Resolver:
                 accepted (coerced), and so is ``None``. Also if *to* is of an
                 unsupported type.
             AmbiguousResolutionError: When pivoting and the result is ambiguous.
-            ResolutionError: When pivoting and the lookup failed, for example by
-                timing out.
+            ResolutionError: When pivoting and the lookup failed.
+            ResolutionTimeoutError: When pivoting and the time ran out.
             OutputMissingError: When the match has no value for ``to=``, or none
                 for any name in a ``to=`` list.
             UnknownCodeSystemError: When the match lacks ``to=`` and nothing
                 loaded has a code system or attribute of that name.
             UnknownOutputError: When a ``to=`` list has such a name, or a
                 ``name:`` token is malformed.
-            RuntimeError: If the resolver has been closed.
+            ResolverClosedError: If the resolver has been closed.
         """
         chain: OutputSpec | None = None
         if isinstance(to, list):
@@ -2828,6 +2829,7 @@ class Resolver:
                 resolution is ambiguous, or if ``"best"`` encounters an
                 explicit code collision.
             ResolutionError: If the resolution pipeline errored.
+            ResolutionTimeoutError: If the time ran out.
             ValueError: If ``on_ambiguous`` is not one of
                 ``"raise"``, ``"null"``, or ``"best"``, or ``min_tier`` is not
                 a known tier.
@@ -2964,7 +2966,7 @@ class Resolver:
             length at most ``top_k``.
 
         Raises:
-            RuntimeError: If the resolver has been closed.
+            ResolverClosedError: If the resolver has been closed.
             ValueError: If *domain* contains dotted names (use *entity_type*
                 instead) or *to* references an unknown code system.
         """
@@ -3088,7 +3090,7 @@ class Resolver:
                 Neither rule applies to values in the crosswalk.
             timeout: Soft time budget in seconds, shared by all rows. Rows not
                 reached in time are errors with the reason ``timeout`` and follow
-                ``on_error``, so the default raises ``ResolutionError``. Rows
+                ``on_error``, so the default raises ``ResolutionTimeoutError``. Rows
                 finished in time, repeats of them and crosswalk entries are kept.
                 Custom matchers are asked about all rows first, so if the budget
                 ends during those calls no row is matched. ``None`` gives each row the
@@ -3181,7 +3183,7 @@ class Resolver:
             debug channel.
 
         Raises:
-            RuntimeError: If the resolver has been closed.
+            ResolverClosedError: If the resolver has been closed.
             ValueError: If ``confidence_threshold`` is not a number in
                 ``[0.0, 1.0]``.
             UnknownDomainError: If ``domain`` names an unavailable pack.
@@ -3252,7 +3254,7 @@ class Resolver:
                     warnings.warn(
                         "parse_bulk(dict) parses the keys and will no longer be supported. "
                         "Pass list(mapping) for keys or list(mapping.values()) for values.",
-                        DeprecationWarning,
+                        ResolvekitWarning,
                         stacklevel=3,
                     )
                 rows = coerce_to_str_list(
@@ -3366,7 +3368,7 @@ class Resolver:
             concatenated.  Each entity carries its ``row_idx``.
 
         Raises:
-            RuntimeError: If the resolver has been closed.
+            ResolverClosedError: If the resolver has been closed.
             TypeError: If ``values`` is an unsupported type.
             ValueError: If ``confidence_threshold`` is not a number in
                 ``[0.0, 1.0]``.
@@ -3434,8 +3436,8 @@ class Resolver:
             ``to``.  ``None`` when no candidate is accepted.
 
         Raises:
-            ResolutionError: If ``timeout`` runs out, or the lookup of a
-                candidate label fails.
+            ResolutionTimeoutError: If ``timeout`` runs out.
+            ResolutionError: If the lookup of a candidate label fails.
             TypeError: If *to* is of an unsupported type.
         """
         if to is not None:
@@ -3604,7 +3606,7 @@ class Resolver:
                 list (e.g. ``"iso3"`` or ``["iso3", "name"]``). The view returns
                 every value as text.
             on_missing: Miss policy — ``"auto"`` (default) raises for one value and
-                gives null for ``bulk()``, with a ``UserWarning`` when no resolved
+                gives null for ``bulk()``, with a ``ResolvekitWarning`` when no resolved
                 row has the output.  ``"raise"`` always raises
                 ``OutputMissingError``, and ``"null"`` always gives ``None``.
 
@@ -3962,7 +3964,7 @@ class Resolver:
             ``return_report=True``) composing the original base + overlay.
 
         Warns:
-            UserWarning: If no row was linked or added, or if the table has no column for an
+            ResolvekitWarning: If no row was linked or added, or if the table has no column for an
                 entry in *link_on*. The message gives the row counts.
 
         Raises:
@@ -3975,7 +3977,7 @@ class Resolver:
             ValueError: If *namespace* contains disallowed characters.
             ValueError: If this resolver has more than one domain and the
                 target domain is ambiguous.
-            RuntimeError: If the resolver has been closed.
+            ResolverClosedError: If the resolver has been closed.
         """
         from resolvekit.core.byod.prepare import (
             cleanup_failed_open,

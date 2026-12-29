@@ -199,7 +199,7 @@ r.related("Netherlands Antilles", relation="contained_in", as_of=date(2018, 1, 1
 # []
 ```
 
-For the groups of a country on a date, call `groups()`. A `UserWarning` names the lists that start after the date:
+For the groups of a country on a date, call `groups()`. A `ResolvekitWarning` names the lists that start after the date:
 
 ```python
 rk.groups(member="Germany", as_of="2018-01-01")

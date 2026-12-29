@@ -633,11 +633,9 @@ class MultiPackRunner:
 
         except Exception as e:
             emit_pipeline_error(trace, e)
-            error_result = ResolutionResult(
-                status=ResolutionStatus.ERROR,
-                reasons=(ReasonCode.INTERNAL_ERROR,),
+            return PipelineResult(
+                result=ResolutionResult._from_error(e), candidates=None
             )
-            return PipelineResult(result=error_result, candidates=None)
 
     def _query_for_pack(self, pack_id: str, query: Query) -> Query:
         """Normalize *query* the way *pack_id* stores its names."""
@@ -839,7 +837,7 @@ class MultiPackRunner:
         rules, so every owner of the name counts.
 
         Raises:
-            RuntimeError: If a pack fails.
+            Exception: What a pack failed with, or a RuntimeError if that is unknown.
             TimeoutError: If *deadline* passes.
         """
         ruled = frozenset(p for p in packs if self._runners[p]._finds_names)
@@ -863,7 +861,13 @@ class MultiPackRunner:
         ).result
         check_deadline(deadline)
         if result.status is ResolutionStatus.ERROR or result._pack_failures:
-            raise RuntimeError("A domain failed to look up a name from a matcher")
+            failure = result._cause.error if result._cause is not None else None
+            if failure is None or isinstance(failure, TimeoutError):
+                # A TimeoutError from here would mean that *deadline* passed.
+                raise RuntimeError(
+                    "A domain failed to look up a name from a matcher"
+                ) from failure
+            raise failure
         result = break_tie(result)
         if result.is_resolved and result.pack_id and result.entity_id:
             return [*found, (result.pack_id, result.entity_id)]

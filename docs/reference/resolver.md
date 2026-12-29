@@ -119,7 +119,7 @@ resolver.close()
 
 Python recipes can infer `source` from exactly one of `module_ids`, `datapack_paths`, or `records`. Set `source` explicitly for `"auto"` and `"lite"`. Put serializable settings in the spec. Pass a custom `trace` sink, `normalizer` or `sqlite_tuning` to `Resolver.from_spec()` in Python. `sentinel_blocklist` in the spec takes a `SentinelBlocklist` or `None`, and the same argument to `Resolver.from_spec()` replaces it.
 
-`inputs` binds each named table. A recipe stores a custom `Matcher` without its function, so pass the same [matchers](api.md#matcher) again with `matchers=[...]`. Opening raises `ValueError` if one is missing, unknown or different from the saved one. `return_report=True` returns a dictionary with an [`AugmentResult`](api.md#augmentresult) for each overlay, and each one holds the opened resolver.
+`inputs` binds each named table. A recipe stores a custom `Matcher` without its function, so pass the same [matchers](api.md#matcher) again with `matchers=[...]`. Opening raises `MatcherBindingError`, also a `ValueError`, if one is missing, unknown or different from the saved one. `return_report=True` returns a dictionary with an [`AugmentResult`](api.md#augmentresult) for each overlay, and each one holds the opened resolver.
 
 See [Rebuild a resolver from a recipe](../how-to/rebuild-a-resolver.md) for versioned JSON, named records, and ordered overlays.
 
@@ -192,7 +192,7 @@ with Resolver.from_modules(module_ids=["geo.countries"]) as r:
 # r is closed here
 ```
 
-`close()` releases the underlying SQLite stores. It's idempotent — calling it twice is safe. Calling `resolve()` after `close()` raises `RuntimeError`.
+`close()` releases the underlying SQLite stores. It's idempotent — calling it twice is safe. Calling `resolve()` after `close()` raises `ResolverClosedError`.
 
 ---
 
@@ -207,12 +207,12 @@ Resolves a single string.
 - **`text`** (`str | int | float | None`) — The text or code to resolve. `None` is a text without a match. Required.
 - **`to`** (`str | list[str] | type[EntityRecord] | None`, default: `None`) — Controls the return type. `None` returns a `ResolutionResult`. A code system name (`"iso3"`, `"dcid"`) returns that code string. An attribute name (`"flag"`, `"name"`, or one from your own data) returns that attribute in its stored type. `EntityRecord` returns the full entity object. A list such as `["iso3", "name"]` is a fallback chain: the first value the entity has is returned as text, and the chain takes the same names as [`to()`](#resolver-to).
 - **`domain`** (`str | list[str] | None`, default: `None`) — Search only this domain (`"geo"`) or list of domains. It takes precedence over the domains that `entity_types` implies. A domain that is not loaded raises `UnknownDomainError`.
-- **`context`** (`ResolutionContext | dict | None`, default: `None`) — Resolution hints. Accepts a [`ResolutionContext`](api.md#resolutioncontext) or a plain `dict` with shorthand keys (`country`, `entity_types`, `parent_ids`, `attributes`, `as_of`). Unknown dict keys, and keys that none of the searched domains can apply, raise `UnknownContextKeyError`. `parent_ids` takes the ID or the name of a group or region, by the [rule of `within()`](#what-the-name-of-a-region-means). An entity type or parent ID that nothing loaded can match, or a country code that no loaded country has, raises a `UserWarning`. When `as_of` is set, acts as a hard point-in-time filter: entities outside their `[valid_from, valid_until)` window are dropped, and a closed organization found by exact name or explicit code is replaced by its recorded successor.
+- **`context`** (`ResolutionContext | dict | None`, default: `None`) — Resolution hints. Accepts a [`ResolutionContext`](api.md#resolutioncontext) or a plain `dict` with shorthand keys (`country`, `entity_types`, `parent_ids`, `attributes`, `as_of`). Unknown dict keys, and keys that none of the searched domains can apply, raise `UnknownContextKeyError`. `parent_ids` takes the ID or the name of a group or region, by the [rule of `within()`](#what-the-name-of-a-region-means). An entity type or parent ID that nothing loaded can match, or a country code that no loaded country has, raises a `ResolvekitWarning`. When `as_of` is set, acts as a hard point-in-time filter: entities outside their `[valid_from, valid_until)` window are dropped, and a closed organization found by exact name or explicit code is replaced by its recorded successor.
 - **`from_system`** (`str | None`, default: `None`) — Treat the input as a code in this system. Accepts any system known to the loaded packs (`code_systems()` lists them); common ones are `"iso2"`, `"iso3"`, `"iso_numeric"`, `"dcid"`, `"wikidata"`. An unknown system raises `UnknownCodeSystemError`. Skips name resolution.
 - **`include_entity`** (`bool`, default: `False`) — Populate `result.entity` with the full `EntityRecord`. Without it, `result.iso2`, `.iso3`, `.name` and `.flag` read the entity when you use them, so the resolver must still be open. It has no effect with `to=`. Note: the module-level `rk.resolve()` defaults this to `True` for notebook ergonomics; `Resolver.resolve()` defaults to `False`.
 - **`timeout`** (`float | None`, default: `None`) — Per-call limit in seconds. Overrides `default_timeout`. Must be positive if set. The deadline is cooperative. A blocking store operation, including a wait for a SQLite connection, can delay the timeout response.
 - **`min_tier`** (`"exact" | "acronym" | "fts" | None`, default: `None`) — Weakest kind of match to accept. `"exact"` accepts codes and names, including aliases. `"acronym"` adds acronym matches and `"fts"` adds full-text matches. Fuzzy matches, spelling corrections and [suggestions](api.md#matcher) never qualify, even when a weaker full-text match supports them. A national agency's abbreviation of up to three letters, such as `"KFW"`, counts as a name only when `country` or `parent_ids` gives its donor. Weaker candidates are dropped, and an input with none left returns no match with the reason `below_min_tier`. Any other value raises `ValueError`.
-- **`prefer_types`** (`str | Collection[str] | None`, default: `UNSET`) — Entity type, or a collection of them, that breaks a tie, such as `"org.development_finance_provider"`. An ambiguous result resolves when exactly one entity that carries the query as a code or name has one of these types or a subtype. Duplicate records of one institution are merged first, so use `entity_types` to reach a merged one. A type that no loaded module has does nothing and raises a `UserWarning`. Other results do not change. When omitted, the resolver's [`PreferTypes`](../how-to/configure-matching.md#prefer-an-entity-type) capability applies. `None` leaves ties unbroken.
+- **`prefer_types`** (`str | Collection[str] | None`, default: `UNSET`) — Entity type, or a collection of them, that breaks a tie, such as `"org.development_finance_provider"`. An ambiguous result resolves when exactly one entity that carries the query as a code or name has one of these types or a subtype. Duplicate records of one institution are merged first, so use `entity_types` to reach a merged one. A type that no loaded module has does nothing and raises a `ResolvekitWarning`. Other results do not change. When omitted, the resolver's [`PreferTypes`](../how-to/configure-matching.md#prefer-an-entity-type) capability applies. `None` leaves ties unbroken.
 
 **Returns**
 
@@ -227,10 +227,10 @@ With `to=`, no match gives `None`.
 
 - **`AmbiguousResolutionError`** — When `to=` is set and the result is ambiguous.
 - **`OutputMissingError`** — When the entity has no value for `to=`, or for any name in a `to=` list. For `None` instead, use [`to(..., on_missing="null")`](#resolver-to).
-- **`ResolutionError`** — When an output was requested and the lookup failed, for example by exceeding `timeout`. With `to=None` the result has status `error` instead.
+- **`ResolutionError`** — When an output was requested and the lookup failed. Exceeding `timeout` raises its subclass `ResolutionTimeoutError`. With `to=None` the result has status `error` instead.
 - **`UnknownCodeSystemError`** — When the entity lacks `to=` and nothing loaded has a code system or attribute of that name. A list with such a name raises `UnknownOutputError`.
 - **`ValueError`** — When `timeout <= 0`, or when `min_tier` is not a known tier.
-- **`RuntimeError`** — When the resolver has been closed.
+- **`ResolverClosedError`** — When the resolver has been closed.
 
 !!! note
     `resolve_id()` and `require_id()` always return the entity ID string.
@@ -252,7 +252,7 @@ Return an `OutputView` bound to `output`. All resolution calls through the view 
 **Parameters**
 
 - **`output`** (`str | list[str]`) — Target code system, attribute or name variant (e.g. `"iso3"`, `["iso3", "name"]`, `"name:fr"`). The name grammar accepts `name`, `name:<lang>`, `name:<kind>`, and optionally `name:<kind>:<script>`. `<kind>` ∈ {`canonical`, `alias`, `endonym`, `exonym`, `acronym`} (`abbr` is accepted as an alias for `acronym`). Kind tokens resolve only for packs that carry the corresponding name kind; the bundled packs provide canonical names, per-language names (`en`, `fr`, `es`, `de`, `ru`, `ja`, `it`, `pt`, `zh`, `ar`), and aliases. Required.
-- **`on_missing`** (`"raise" | "null" | "auto"`, default: `"auto"`) — Miss policy. `"auto"` = raise for scalar, null + `UserWarning` for bulk; `"raise"` = always raise `OutputMissingError`; `"null"` = always return `None`.
+- **`on_missing`** (`"raise" | "null" | "auto"`, default: `"auto"`) — Miss policy. `"auto"` = raise for scalar, null + `ResolvekitWarning` for bulk; `"raise"` = always raise `OutputMissingError`; `"null"` = always return `None`.
 
 **Returns** — `OutputView`.
 
@@ -317,7 +317,7 @@ Like `resolve_id()`, but raises instead of returning `None`. The resolver's `Pre
 
 - **`AmbiguousResolutionError`** — When resolution is ambiguous.
 - **`ResolutionError`** — For any non-resolved result (no match, error).
-- **`RuntimeError`** — When the resolver has been closed.
+- **`ResolverClosedError`** — When the resolver has been closed.
 
 Use this when a missing match should be treated as a pipeline error rather than handled inline.
 
@@ -331,10 +331,10 @@ Resolves a collection of values.
 
 - **`values`** — Input collection: `pd.Series`, `pl.Series`, `numpy.ndarray`, `list`, or `tuple`. Required.
 - **`to`** — Output of each row. `None` (default) returns a `BulkResult`. A scalar code or attribute name returns the native shape directly, and so does a list of names, which is a fallback chain.
-- **`on_missing`** (`"raise" | "null" | "auto" | UNSET`, default: `UNSET`) — Miss policy of `to=`. `"raise"` aborts the batch on the first resolved-but-missing entity; `"null"` returns `None` per row silently; omitted or `"auto"` returns `None`, with a `UserWarning` when `to` is a list and no resolved row has a value.
+- **`on_missing`** (`"raise" | "null" | "auto" | UNSET`, default: `UNSET`) — Miss policy of `to=`. `"raise"` aborts the batch on the first resolved-but-missing entity; `"null"` returns `None` per row silently; omitted or `"auto"` returns `None`, with a `ResolvekitWarning` when `to` is a list and no resolved row has a value.
 - **`output`** (`"series" | "record" | "frame"`, default: `"series"`) — Output shape when `to=None`. Ignored when `to=` is a scalar.
 - **`domain`** — Optional domain filter.
-- **`context`** (`ResolutionContext | dict | None`) — Resolution hints, broadcast to every row. Dict shorthand keys: `country` (ISO alpha-2/alpha-3 or a country name), `entity_types`, `parent_ids`, `attributes`, `as_of`. Dict values may be a `pd.Series` or `pl.Series` for per-row context. Each distinct parent and entity type is checked once for a call. A parent name that several groups share raises `AmbiguousGroupError` in any row, whatever `on_error` is, and a parent or type that nothing loaded has gives a `UserWarning`. Unknown keys, and keys that none of the searched domains can apply, raise `UnknownContextKeyError`, whatever `on_error` is.
+- **`context`** (`ResolutionContext | dict | None`) — Resolution hints, broadcast to every row. Dict shorthand keys: `country` (ISO alpha-2/alpha-3 or a country name), `entity_types`, `parent_ids`, `attributes`, `as_of`. Dict values may be a `pd.Series` or `pl.Series` for per-row context. Each distinct parent and entity type is checked once for a call. A parent name that several groups share raises `AmbiguousGroupError` in any row, whatever `on_error` is, and a parent or type that nothing loaded has gives a `ResolvekitWarning`. Unknown keys, and keys that none of the searched domains can apply, raise `UnknownContextKeyError`, whatever `on_error` is.
 - **`from_system`** — Force code-system interpretation for all inputs.
 - **`not_found`** (`"null" | "raise"`, default: `"null"`) — What to do when a value has no match. `"null"` → `None`. `"raise"` → `ResolutionError`. Any other value raises `ValueError`.
 - **`fill_value`** (`str | None`, default: `None`) — String to write in rows without a match. Cannot be combined with `not_found="raise"`.
@@ -342,7 +342,7 @@ Resolves a collection of values.
 - **`on_ambiguous`** (`"null" | "raise" | "best"`, default: `"null"`) — What to do on ambiguous inputs. `"best"` requires a ranked candidate and raises for an unranked exact-code tie. `BulkResult.source` retains the raw ambiguity for review.
 - **`crosswalk`** (`Crosswalk | None`, default: `None`) — Reviewed mappings that bypass resolution. Not supported together with per-row context.
 - **`min_tier`**, **`prefer_types`** — Same as `resolve()`, applied to every row before `on_ambiguous`. A row below `min_tier` follows `not_found` and `fill_value`. Entries in `crosswalk` are not checked.
-- **`timeout`** (`float | None`, default: `None`) — Soft time budget in seconds, shared by all rows. Must be positive if set. Rows not reached in time are errors with the reason `timeout` and follow `on_error`, so the default raises `ResolutionError`. Rows finished in time, repeats of them and `crosswalk` entries are kept. Custom matchers are asked about all rows first, so if the budget ends during those calls no row is matched. `None` gives each row the resolver's `default_timeout`, if set.
+- **`timeout`** (`float | None`, default: `None`) — Soft time budget in seconds, shared by all rows. Must be positive if set. Rows not reached in time are errors with the reason `timeout` and follow `on_error`, so the default raises `ResolutionTimeoutError`. Rows finished in time, repeats of them and `crosswalk` entries are kept. Custom matchers are asked about all rows first, so if the budget ends during those calls no row is matched. `None` gives each row the resolver's `default_timeout`, if set.
 
 **Returns** — Native shape (e.g. `pd.Series`) when `to=` is given; `BulkResult` otherwise.
 
@@ -377,7 +377,7 @@ Returns the closest match among `candidates`, or `None` when nothing clears the 
 
 **Returns** — The matching candidate (entity ID or pivoted form), or `None`.
 
-**Raises** — `OutputMissingError` when the matched entity has no value for `to`, and `ResolutionError` when `timeout` runs out or the lookup of a candidate label fails.
+**Raises** — `OutputMissingError` when the matched entity has no value for `to`, `ResolutionTimeoutError` when `timeout` runs out, and `ResolutionError` when the lookup of a candidate label fails.
 
 **Example**
 
@@ -436,7 +436,7 @@ Returns a ranked typeahead suggestion list for `prefix`. Built for per-keystroke
 
 - **`ValueError`** — When `domain` contains a dotted name, or `to=` names an unknown code system or an attribute from the loaded data (an `UnknownOutputError`, which subclasses `ValueError`).
 - **`TypeError`** — When `context=` is passed. Narrow the suggestions with `domain` or `entity_type`.
-- **`RuntimeError`** — When the resolver has been closed.
+- **`ResolverClosedError`** — When the resolver has been closed.
 
 **Example**
 
@@ -490,7 +490,7 @@ Resolution order: (1) code kwarg if provided, (2) entity ID if `text_or_id` look
 - **`UnknownCodeSystemError`** — When no loaded pack has the code system of the kwarg. A code that matches nothing returns `None`.
 - **`UnknownDomainError`** — When `domain` names a domain that is not loaded.
 - **`AmbiguousResolutionError`** — When the lookup matches multiple entities.
-- **`RuntimeError`** — When the resolver has been closed.
+- **`ResolverClosedError`** — When the resolver has been closed.
 
 **Example**
 
@@ -516,7 +516,7 @@ Iterates over the stored names, as written, with their entity IDs. Use it to [bu
 **Raises**
 
 - **`UnknownDomainError`** — When `domain` names a domain that is not loaded.
-- **`RuntimeError`** — When the resolver has been closed.
+- **`ResolverClosedError`** — When the resolver has been closed.
 
 **Example**
 
@@ -558,7 +558,7 @@ r.group_of(["Kenya", "France"], source="World Bank income groups")
 # ['Lower middle income', 'High income']
 ```
 
-These methods also raise `RuntimeError` when the resolver has been closed. Published groups are available in every resolver. `Group.countries()`, and names in `contains()` and `group_of()`, need a module that has countries, such as `geo.countries`.
+These methods also raise `ResolverClosedError` when the resolver has been closed. Published groups are available in every resolver. `Group.countries()`, and names in `contains()` and `group_of()`, need a module that has countries, such as `geo.countries`.
 
 ---
 
@@ -580,7 +580,7 @@ Follow an entity's relation edges and return the resolved target entities, dedup
 - **`EntityNotFoundError`** — String `entity_or_id` matches no entity.
 - **`AmbiguousResolutionError`** — String `entity_or_id` matches more than one entity by exact name.
 - **`UnknownCodeSystemError`** — `to=` names an unknown or non-scalar system.
-- **`RuntimeError`** — When the resolver has been closed.
+- **`ResolverClosedError`** — When the resolver has been closed.
 
 **Example**
 
@@ -633,7 +633,7 @@ Walk the containment graph and return entities geographically contained in `cont
 - **`AmbiguousGroupError`** — `container` is a name that several groups have, and no region with that name has any of their members.
 - **`GroupCoverageError`** — `container` is a group whose published list does not go back to `as_of`.
 - **`UnknownCodeSystemError`** — `to=` names an unknown or non-scalar system.
-- **`RuntimeError`** — When the resolver has been closed.
+- **`ResolverClosedError`** — When the resolver has been closed.
 
 A group whose source does not allow every use gives a [`GroupTermsWarning`](api.md#grouptermswarning).
 
@@ -694,7 +694,7 @@ This is a diagnostics method, not a traversal method. It surfaces dangling edges
 
 **Returns** — `list[dict[str, object]]`. Each dict has keys `"relation_type"`, `"target_id"`, `"valid_from"`, `"valid_until"`.
 
-**Raises** — `EntityNotFoundError`, `AmbiguousResolutionError`, `RuntimeError` (same conditions as `related()`).
+**Raises** — `EntityNotFoundError`, `AmbiguousResolutionError`, `ResolverClosedError` (same conditions as `related()`).
 
 **Example**
 
