@@ -31,7 +31,6 @@ from resolvekit.core.model import (
     NormalizedText,
     Query,
     ReasonCode,
-    RefinementHint,
     ResolutionResult,
     ResolutionStatus,
     RetrievalSummary,
@@ -111,13 +110,11 @@ class TestDataModels:
             score=0.985,
             match_tier=MatchTier.EXACT_NAME,
             reasons=[ReasonCode.EXACT_NAME_MATCH],
-            refinement_hints=[RefinementHint.COUNTRY],
         )
         assert scorecard.query_text == "United States"
         assert scorecard.status == ResolutionStatus.RESOLVED
         assert scorecard.entity_id == "country/USA"
         assert scorecard.match_tier == MatchTier.EXACT_NAME
-        assert scorecard.refinement_hints == [RefinementHint.COUNTRY]
 
 
 class TestScorecardBuilder:
@@ -139,7 +136,6 @@ class TestScorecardBuilder:
             pack_id="geo",
             match_tier=MatchTier.EXACT_NAME,
             reasons=[ReasonCode.EXACT_NAME_MATCH],
-            refinement_hints=[RefinementHint.COUNTRY],
             candidates=[
                 CandidateSummary(
                     entity_id=entity_id,
@@ -178,7 +174,6 @@ class TestScorecardBuilder:
         assert scorecard.entity_id == "country/USA"
         assert scorecard.score == 0.985
         assert scorecard.match_tier == MatchTier.EXACT_NAME
-        assert scorecard.refinement_hints == [RefinementHint.COUNTRY]
 
         assert scorecard.alternatives == []
 
@@ -643,7 +638,6 @@ def test_every_readable_form_has_the_same_header(sources, entity_id):
         score=0.947,
         match_tier=MatchTier.FUZZY,
         reasons=[ReasonCode.BELOW_THRESHOLD],
-        refinement_hints=[RefinementHint.COUNTRY],
         primary_source="geo_symspell",
         winner=CandidateScorecard(entity_id="country/DEU", rank=1, sources=sources),
         pack_id="geo",
@@ -660,7 +654,6 @@ def test_every_readable_form_has_the_same_header(sources, entity_id):
         "Primary Source": "geo_symspell",
         "Pack": "geo",
         "Match Tier": "fuzzy",
-        "Refinement Hints": "country",
     }
     if entity_id:
         header |= {"Entity": entity_id, "Score": "94.7%"}

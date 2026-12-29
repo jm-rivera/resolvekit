@@ -167,7 +167,7 @@ Three verbosity levels exist:
 
 | Level | What's included |
 |-------|-----------------|
-| `"minimal"` | The decision: query, status, entity ID, score, reasons, capability answers, applied rules, primary source, pack, match tier, refinement hints |
+| `"minimal"` | The decision: query, status, entity ID, score, reasons, capability answers, applied rules, primary source, pack, match tier |
 | `"standard"` (default) | + source contributions, constraints, key features, why the name matched, alternatives |
 | `"full"` | + raw trace events, per-stage timing |
 

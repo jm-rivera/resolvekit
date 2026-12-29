@@ -349,7 +349,7 @@ class TestMultiPackRunner:
         assert result.pack_id == "geo"
         assert result.match_tier == MatchTier.EXACT_CODE
 
-    def test_cross_pack_exact_name_collision_returns_type_hint(self):
+    def test_cross_pack_exact_name_collision_is_ambiguous(self):
         from resolvekit.core.engine.multi_runner import MultiPackRunner
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
@@ -358,7 +358,6 @@ class TestMultiPackRunner:
             NormalizedText,
             Query,
             ReasonCode,
-            RefinementHint,
             ResolutionContext,
             ResolutionStatus,
         )
@@ -432,5 +431,4 @@ class TestMultiPackRunner:
         assert result.status == ResolutionStatus.AMBIGUOUS
         assert result.match_tier == MatchTier.EXACT_NAME
         assert result.reasons == (ReasonCode.AMBIGUOUS_DOMAIN_COLLISION,)
-        assert RefinementHint.ENTITY_TYPES in result.refinement_hints
         assert {candidate.pack_id for candidate in result.candidates} == {"geo", "org"}

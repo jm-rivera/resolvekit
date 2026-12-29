@@ -64,7 +64,6 @@ from resolvekit.core.model import (
     MatchTier,
     Query,
     ReasonCode,
-    RefinementHint,
     ResolutionContext,
     ResolutionResult,
     ResolutionStatus,
@@ -147,8 +146,6 @@ class PipelineRunner:
         decision_policy: DecisionPolicy,
         group_entity_types: frozenset[str] = frozenset(),
         type_prefixes: frozenset[str] = frozenset(),
-        country_relation_prefixes: frozenset[str] = frozenset(),
-        country_scoped_type_prefixes: frozenset[str] = frozenset(),
         groups: LoadedGroups | None = None,
         retired: RetiredRecords | None = None,
     ) -> None:
@@ -182,8 +179,6 @@ class PipelineRunner:
         )
         self._group_entity_types = group_entity_types
         self._type_prefixes = type_prefixes
-        self._country_relation_prefixes = country_relation_prefixes
-        self._country_scoped_type_prefixes = country_scoped_type_prefixes
         from resolvekit.core.engine.enrichment import (
             ResultEnricher,
         )  # local to avoid circular
@@ -193,9 +188,6 @@ class PipelineRunner:
             sources=self._sources,
             pack_id=pack_id,
             candidate_ordering_key=candidate_ordering_key,
-            country_scoped_type_prefixes=country_scoped_type_prefixes,
-            country_relation_prefixes=country_relation_prefixes,
-            context_keys=self.context_keys(),
         )
         self._view = StoreView(
             [(pack_id, store)] if store is not None else [], retired=retired
@@ -1354,7 +1346,6 @@ class PipelineRunner:
                 "entity_id": None,
                 "score": candidates[0].scores.calibrated_score,
                 "reasons": (reason,),
-                "refinement_hints": (RefinementHint.DID_YOU_MEAN,),
             }
         )
         rejected._rejected_ids = frozenset(refused)

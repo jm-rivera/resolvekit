@@ -267,11 +267,7 @@ class GeoPack:
             exact_code_min_score=t.exact_code_min_score,
         )
 
-        self._routing_hints = RoutingHints(
-            type_prefixes=["geo"],
-            country_relation_prefixes=frozenset({"country/"}),
-            country_scoped_type_prefixes=frozenset({"geo"}),
-        )
+        self._routing_hints = RoutingHints(type_prefixes=["geo"])
 
         self._merge_normalizer: Normalizer = GeoNormalizer()
 

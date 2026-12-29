@@ -52,27 +52,25 @@ entity_id = rk.resolve_id("Congo", on_ambiguous="best")
 
 *Added in v0.1.3.*
 
-When a result is `AMBIGUOUS`, its repr lists the top candidates with their containing region and ends with copy-pasteable resolution hints:
+When a result is `AMBIGUOUS`, its repr lists the top candidates with their containing region and their IDs:
 
 ```python
 r = rk.resolve("Congo")
 print(repr(r))
 # AMBIGUOUS — candidates:
-#   Congo [DRC], CD (score=0.94)
-#   Congo [Republic], CG (score=0.93)
-#   try:
-#     resolvekit.resolve(text='Congo [DRC]')
-#   resolvekit.resolve(text='Congo [Republic]')
+#   Congo [DRC], CD: country/COD (score=0.94)
+#   Congo [Republic], CG: country/COG (score=0.93)
+# Pass the ID of the one you mean to entity(). If it is not listed, add context.
 ```
 
-For city-level ambiguity where candidates span multiple countries (requires remote geo data), the hint ends with a `context={'country': ...}` line you can paste directly into the next call.
-
-The `refinement_hints` tuple lists the context keys that could break the tie:
+Pass the ID of the one you mean to [`entity()`](../reference/api.md#entity):
 
 ```python
-r.refinement_hints
-# (RefinementHint.PARENT_IDS, RefinementHint.COUNTRY, RefinementHint.LANGUAGES)
+rk.entity("country/COG").to("iso3")
+# 'COG'
 ```
+
+To settle the same name in a whole column, record the choice in a [crosswalk](reconcile-a-column-with-review.md). When the rows have a column that tells the candidates apart, such as a country, pass it as [context](refine-resolution-with-context.md) instead. `r.candidates` holds the best candidates only, so the one you mean can be missing when many entities share a name. Context can find it: `country` for places, and `parent_ids` with the ID of the country for national agencies.
 
 ## Inspecting ambiguity without resolving
 

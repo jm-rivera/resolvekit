@@ -45,7 +45,6 @@ from resolvekit.core.model import (
     MatchTier,
     Query,
     ReasonCode,
-    RefinementHint,
     ResolutionContext,
     ResolutionResult,
     ResolutionStatus,
@@ -185,16 +184,6 @@ class MultiPackRunner:
             type_prefixes: frozenset[str] = (
                 frozenset(hints.type_prefixes) if hints is not None else frozenset()
             )
-            country_relation_prefixes: frozenset[str] = (
-                frozenset(hints.country_relation_prefixes)
-                if hints is not None
-                else frozenset()
-            )
-            country_scoped_type_prefixes: frozenset[str] = (
-                frozenset(hints.country_scoped_type_prefixes)
-                if hints is not None
-                else frozenset()
-            )
             group_entity_types: frozenset[str] = getattr(
                 pack, "group_entity_types", frozenset()
             )
@@ -212,26 +201,12 @@ class MultiPackRunner:
                 code_normalizer=self._pack_code_normalizers.get(pack_id),
                 group_entity_types=group_entity_types,
                 type_prefixes=type_prefixes,
-                country_relation_prefixes=country_relation_prefixes,
-                country_scoped_type_prefixes=country_scoped_type_prefixes,
                 groups=self.groups,
                 retired=self._view.retired,
             )
             scorer = pack.scorer
             if scorer is not None and scorer.score_band is not None:
                 self._score_bands[pack_id] = scorer.score_band
-
-        # Collect country-scoped type prefixes across all packs for refinement hints.
-        # A COUNTRY refinement hint is only actionable for these types, so
-        # non-country domains (e.g. org) are excluded.
-        all_country_scoped_type_prefixes: set[str] = set()
-        for pack in packs.values():
-            h = pack.routing_hints
-            if h is not None:
-                all_country_scoped_type_prefixes.update(h.country_scoped_type_prefixes)
-        self._all_country_scoped_type_prefixes: frozenset[str] = frozenset(
-            all_country_scoped_type_prefixes
-        )
 
     def warm(self) -> None:
         """Eagerly build all lazily-constructed source indexes across every pack runner."""
@@ -1135,7 +1110,7 @@ class MultiPackRunner:
             pack_id = next(iter(results))
             return results[pack_id], pack_id
 
-        return self._merge_multiple_results(results, context)
+        return self._merge_multiple_results(results)
 
     def _may_hold_types(self, pack_id: str, context: ResolutionContext) -> bool:
         """Whether a pack can hold the requested entity types.
@@ -1159,7 +1134,6 @@ class MultiPackRunner:
     def _merge_multiple_results(
         self,
         results: dict[str, ResolutionResult],
-        context: ResolutionContext,
     ) -> tuple[ResolutionResult, str | None]:
         """Merge results when multiple packs ran and none failed.
 
@@ -1202,23 +1176,22 @@ class MultiPackRunner:
             for item in contenders
             if any(self._yields_to(item, winner) for _, winner in contenders)
         ]
-        merged, winner = self._settle(contenders, yielding, context)
+        merged, winner = self._settle(contenders, yielding)
         places = [item for item in yielding if item[1]._place_in_capitals]
         if places:
             others = [item for item in yielding if item not in places]
             merged = merged.model_copy()
-            merged._before_yield, _ = self._settle(contenders, others, context)
+            merged._before_yield, _ = self._settle(contenders, others)
         return merged, winner
 
     def _settle(
         self,
         contenders: list[tuple[str, ResolutionResult]],
         yielding: list[tuple[str, ResolutionResult]],
-        context: ResolutionContext,
     ) -> tuple[ResolutionResult, str | None]:
         """Merge the contenders that do not yield, and keep the others in view."""
         merged, winner = self._merge_contenders(
-            [item for item in contenders if item not in yielding], context
+            [item for item in contenders if item not in yielding]
         )
         # Entities that own the name but lost to a resolved match stay visible.
         beaten = contenders if merged.is_resolved else yielding
@@ -1295,7 +1268,6 @@ class MultiPackRunner:
     def _merge_contenders(
         self,
         contenders: list[tuple[str, ResolutionResult]],
-        context: ResolutionContext,
     ) -> tuple[ResolutionResult, str | None]:
         """Pick the strongest contender, or report the ones that tie with it."""
         if len(contenders) == 1:
@@ -1311,7 +1283,7 @@ class MultiPackRunner:
             )
             for _, result in ranked
         ):
-            return self._build_ambiguous_result(ranked, context), None
+            return self._build_ambiguous_result(ranked), None
 
         # A user's exact alias can be a homonym of a code in another domain.
         # Do not let the score calibration silently choose between the
@@ -1335,7 +1307,7 @@ class MultiPackRunner:
             ]
             if conflicts:
                 return self._build_ambiguous_result(
-                    [(code_pack, code), *conflicts], context
+                    [(code_pack, code), *conflicts]
                 ), None
 
         leading = ranked[0]
@@ -1364,7 +1336,7 @@ class MultiPackRunner:
                 competing.append(item)
         if len(competing) == 1 or all(_is_rejected(r) for _, r in competing):
             return result, pack_id
-        return self._build_ambiguous_result(competing, context), None
+        return self._build_ambiguous_result(competing), None
 
     def _has_user_alias_hit(self, pack_id: str, candidate: CandidateSummary) -> bool:
         """Return whether *candidate* matched on an alias that is user data."""
@@ -1450,7 +1422,6 @@ class MultiPackRunner:
     def _build_ambiguous_result(
         self,
         resolved_results: list[tuple[str, ResolutionResult]],
-        context: ResolutionContext,
     ) -> ResolutionResult:
         """Build ambiguous result by interleaving candidates from multiple packs.
 
@@ -1478,14 +1449,6 @@ class MultiPackRunner:
             )
         )
 
-        hints: list[RefinementHint] = []
-        if not context.entity_types:
-            hints.append(RefinementHint.ENTITY_TYPES)
-        if not context.country and self._any_candidate_matches_country_scoped_prefix(
-            interleaved
-        ):
-            hints.append(RefinementHint.COUNTRY)
-
         strongest = sorted_results[0][1]
 
         reasons = (ReasonCode.AMBIGUOUS_DOMAIN_COLLISION,)
@@ -1501,7 +1464,6 @@ class MultiPackRunner:
             match_tier=strongest.match_tier,
             is_spelling_correction=strongest.is_spelling_correction,
             reasons=reasons,
-            refinement_hints=tuple(hints),
         )
         merged._rejected_ids = frozenset().union(
             *(result._rejected_ids for _, result in sorted_results)
@@ -1537,27 +1499,6 @@ class MultiPackRunner:
                 if score in visible
             )
         return merged
-
-    def _any_candidate_matches_country_scoped_prefix(
-        self, candidates: list[CandidateSummary]
-    ) -> bool:
-        """Return True when any candidate's entity_type is country-scoped.
-
-        Uses the aggregate ``_all_country_scoped_type_prefixes`` across all loaded
-        packs, so a COUNTRY refinement hint is only offered when at least one
-        candidate belongs to a type for which country context is actionable.
-        """
-        if not self._all_country_scoped_type_prefixes:
-            return False
-        for candidate in candidates:
-            if not candidate.entity_type:
-                continue
-            for prefix in self._all_country_scoped_type_prefixes:
-                if candidate.entity_type.startswith(f"{prefix}.") or (
-                    candidate.entity_type == prefix
-                ):
-                    return True
-        return False
 
     def _interleave_candidates(
         self, sorted_results: list[tuple[str, ResolutionResult]]

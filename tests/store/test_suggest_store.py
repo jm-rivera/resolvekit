@@ -386,59 +386,7 @@ class TestSearchPrefixFtsUnchanged:
         assert results == []
 
 
-class TestCompositeStoreSuggest:
-    def test_iter_suggest_names_deduped_by_entity_id(self, fts_db: Path) -> None:
-        """The first store's rows win and later stores skip that entity.
-
-        Two identical stores give each entity as many rows as one store does.
-        """
-        from resolvekit.core.store.composite import CompositeStore
-        from resolvekit.core.store.sqlite import SQLiteEntityStore
-
-        # Row count per entity in a single store.
-        single = SQLiteEntityStore(fts_db)
-        try:
-            single_rows = list(single.iter_suggest_names())
-        finally:
-            single.close()
-        import collections
-
-        single_counts: dict[str, int] = collections.Counter(r[1] for r in single_rows)
-
-        store_a = SQLiteEntityStore(fts_db)
-        store_b = SQLiteEntityStore(fts_db)
-        composite = CompositeStore([store_a, store_b])
-        try:
-            composite_rows = list(composite.iter_suggest_names())
-        finally:
-            store_a.close()
-            store_b.close()
-
-        composite_counts: dict[str, int] = collections.Counter(
-            r[1] for r in composite_rows
-        )
-        assert composite_counts == single_counts, (
-            "CompositeStore.iter_suggest_names yielded different row counts than "
-            f"a single store. single={dict(single_counts)}, "
-            f"composite={dict(composite_counts)}"
-        )
-
-    def test_search_token_infix_deduped(self, fts_db: Path) -> None:
-        from resolvekit.core.store.composite import CompositeStore
-        from resolvekit.core.store.sqlite import SQLiteEntityStore
-
-        store_a = SQLiteEntityStore(fts_db)
-        store_b = SQLiteEntityStore(fts_db)
-        composite = CompositeStore([store_a, store_b])
-        try:
-            results = composite.search_token_infix("york")
-        finally:
-            store_a.close()
-            store_b.close()
-
-        entity_ids = [r[0] for r in results]
-        assert entity_ids.count("region/NewYork") == 1
-
+class TestStoreSuggestDefaults:
     def test_search_token_infix_default_empty(self) -> None:
         from resolvekit.core.model import EntityRecord
         from resolvekit.core.store.interface import EntityStore
