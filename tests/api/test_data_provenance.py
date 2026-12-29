@@ -171,7 +171,7 @@ def test_shipped_module_classification(
 ) -> None:
     from types import SimpleNamespace
 
-    from resolvekit.core.api.loading.store_builder import _is_shipped
+    from resolvekit.core.api.loading.store_builder import is_shipped
     from resolvekit.core.module_registry import get_canonical_manifest_paths
 
     module_id, canonical = next(iter(get_canonical_manifest_paths().items()))
@@ -186,4 +186,4 @@ def test_shipped_module_classification(
         base_path=base_path,
         metadata=SimpleNamespace(distribution=distribution),
     )
-    assert _is_shipped(loaded) is shipped  # type: ignore[arg-type]
+    assert is_shipped(loaded) is shipped  # type: ignore[arg-type]
