@@ -1,6 +1,7 @@
 """The context on the caller's own records, alone and beside the countries."""
 
 from collections.abc import Iterator
+from decimal import Decimal
 from importlib.resources import files
 from pathlib import Path
 
@@ -46,7 +47,9 @@ def mixed(own) -> Iterator[Resolver]:
         ({"total": 1}, set()),
         ({"total": np.bool_(True)}, {"custom/f"}),
         ({"total": [np.bool_(True)]}, {"custom/f"}),
+        ({"total": np.array([True])}, {"custom/f"}),
         ({"age": np.bool_(True)}, set()),
+        ({"age": np.array([True])}, set()),
         ({"age": 15.0}, {"custom/f"}),
     ],
 )
@@ -62,6 +65,12 @@ def test_attributes_keep_only_the_records_that_have_them(
     assert found == expected
     [row] = resolver.bulk(values=["Enrolment"], context=context, output="record").source
     assert (row.status, row.entity_id) == (result.status, result.entity_id)
+
+
+@pytest.mark.parametrize("value", [Decimal("1.0"), b"Female", None, [], {}, [None]])
+def test_attribute_values_that_nothing_can_equal_are_refused(value):
+    with pytest.raises(ValueError, match="attributes"):
+        ResolutionContext(attributes={"age": value})
 
 
 def test_attributes_filter_every_domain(mixed):

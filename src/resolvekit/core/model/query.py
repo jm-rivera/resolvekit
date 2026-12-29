@@ -1,23 +1,14 @@
 """Query and Context models for resolution requests."""
 
 import sys
+from collections.abc import Iterable
 from datetime import date
 from typing import Annotated, Any
 from uuid import uuid4
 
-from pydantic import (
-    BaseModel,
-    ConfigDict,
-    Field,
-    StrictBool,
-    StrictFloat,
-    StrictInt,
-    StrictStr,
-    field_validator,
-)
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-# Strict, because bytes or a Decimal that became text or a float could match by chance.
-AttributeValue = StrictStr | StrictInt | StrictFloat | StrictBool
+AttributeValue = str | int | float | bool
 
 
 class NormalizedText(BaseModel):
@@ -58,11 +49,25 @@ class Query(BaseModel):
     )
 
 
-def _unwrapped(value: Any) -> Any:
-    """Return the Python value of a NumPy scalar, and anything else as it is."""
+def _plain(value: Any) -> Any:
+    """Return the Python value of a NumPy scalar or array, and anything else as it is."""
     numpy = sys.modules.get("numpy")
-    if numpy is not None and isinstance(value, numpy.generic):
-        return value.item()
+    if numpy is not None and isinstance(value, (numpy.generic, numpy.ndarray)):
+        return value.tolist()
+    return value
+
+
+def _attribute_value(value: Any) -> AttributeValue:
+    """Return *value*, or refuse a type that Pydantic would turn into another one.
+
+    ``Decimal("1.0")`` would become a float and could then match a stored ``1``.
+    """
+    value = _plain(value)
+    if not isinstance(value, AttributeValue):
+        raise ValueError(
+            "attribute values must be text, numbers or booleans, "
+            f"got {type(value).__name__}"
+        )
     return value
 
 
@@ -124,15 +129,17 @@ class ResolutionContext(BaseModel):
 
     @field_validator("attributes", mode="before")
     @classmethod
-    def _unwrap_numpy_scalars(cls, value: Any) -> Any:
+    def _check_attribute_values(cls, value: Any) -> Any:
         if not isinstance(value, dict):
             return value
-        return {
-            name: [_unwrapped(item) for item in given]
-            if isinstance(given, (list, tuple, set, frozenset))
-            else _unwrapped(given)
-            for name, given in value.items()
-        }
+        checked = {}
+        for name, given in value.items():
+            wanted = _plain(given)
+            if isinstance(wanted, Iterable) and not isinstance(wanted, (str, bytes)):
+                checked[name] = tuple(_attribute_value(item) for item in wanted)
+            else:
+                checked[name] = _attribute_value(wanted)
+        return checked
 
     @field_validator("country", mode="before")
     @classmethod
