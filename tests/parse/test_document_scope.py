@@ -12,8 +12,6 @@ from resolvekit.core.model import ReasonCode
 from resolvekit.core.parse.automaton import PackAutomaton
 from resolvekit.specs import Column, EntityType
 
-pytest.importorskip("ahocorasick_rs")
-
 
 def documents():
     return Resolver.from_records(

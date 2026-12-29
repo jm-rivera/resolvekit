@@ -203,6 +203,14 @@ class ResolverBackend(Protocol):
         """Return all code systems available across loaded stores."""
         ...
 
+    @property
+    def available_attributes(self) -> frozenset[str]:
+        """Return all attribute names in the loaded stores.
+
+        The first read may scan every entity. Implementations keep the answer.
+        """
+        ...
+
     def get_reverse_relations(
         self,
         *,

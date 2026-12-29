@@ -82,14 +82,14 @@ def test_config_and_reset_own_only_the_process_default(country_resolvers):
     outer, _ = country_resolvers
     baseline = rk.default()
     with rk.override(outer):
-        rk.configure(default_to="iso3")
+        rk.configure()
         assert baseline._closed
         assert not outer._closed
         assert rk.resolve("France") == "FR"
         rk.reset()
         assert rk.default() is outer
     assert rk.default() is not baseline
-    assert rk.resolve("France") == "FRA"
+    assert rk.resolve("France").entity_id == "country/FRA"
 
 
 def test_async_siblings_and_child_task_context(country_resolvers):

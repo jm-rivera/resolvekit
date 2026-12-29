@@ -2,16 +2,6 @@
 
 `parse()` and `parse_bulk()` scan free text and link every mention of a pack-known entity to a canonical ID, with character offsets and a confidence score — offline, no model download required.
 
-## Before you start
-
-`parse()` requires the `[parsing]` extra, which installs `ahocorasick_rs` for the Aho-Corasick dictionary scan. Without it, calling `parse()` raises `ImportError`.
-
-```bash
-pip install 'resolvekit[parsing]'
-# or
-uv add 'resolvekit[parsing]'
-```
-
 ## Output format
 
 Given the text `"The summit in Nairobi gathered leaders from Kenya, Uganda and the United States."`, `parse()` returns one `ParsedEntity` per linked span. Linked spans have `entity_id` set; ambiguous ones have `entity_id=None` and `confidence=None`:
@@ -28,7 +18,7 @@ Given the text `"The summit in Nairobi gathered leaders from Kenya, Uganda and t
 ## Basic usage
 
 ```python
-import resolvekit as rk   # pip install 'resolvekit[parsing]'
+import resolvekit as rk
 
 result = rk.parse("The summit in Nairobi gathered leaders from Kenya, Uganda and the United States.")
 for e in result:

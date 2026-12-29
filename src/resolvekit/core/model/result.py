@@ -258,7 +258,9 @@ class ResolutionResult(BaseModel):
     Attributes:
         status: RESOLVED, AMBIGUOUS, NO_MATCH, or ERROR
         entity_id: The resolved entity ID (only if RESOLVED)
-        entity: Full entity record (optional, only if requested)
+        entity: Full entity record (optional, only if requested). ``iso2``,
+            ``iso3``, ``name`` and ``flag`` work without it while the resolver
+            is open.
         confidence: Confidence score (only if RESOLVED)
         candidates: Top-k candidate summaries (bounded)
         reasons: Reason codes explaining the result
@@ -268,6 +270,10 @@ class ResolutionResult(BaseModel):
     """
 
     model_config = ConfigDict(frozen=True)
+
+    # The entity read for the shortcuts. Pydantic leaves a slot out of copies,
+    # equality, dumps and pickles.
+    __slots__ = ("_loaded_entity",)
 
     status: ResolutionStatus = Field(..., description="Explicit status, never None")
     entity_id: str | None = Field(default=None)
@@ -296,7 +302,8 @@ class ResolutionResult(BaseModel):
     _calibrated_scores: tuple[tuple[str, str, float], ...] = PrivateAttr(default=())
     _candidate_preview_complete: bool = PrivateAttr(default=False)
 
-    # Preserve errors hidden by a successful cross-pack decision for evaluation.
+    # The packs that failed, and the packs that answered although a retrieval
+    # source failed. Evaluation reports both.
     _pack_failures: tuple[tuple[str, tuple[ReasonCode, ...]], ...] = PrivateAttr(
         default=()
     )
@@ -323,6 +330,10 @@ class ResolutionResult(BaseModel):
 
     # What the custom matchers answered, so that explain() does not ask again.
     _matcher_answers: RowAnswers | None = PrivateAttr(default=None)
+
+    # How ``min_tier`` or a type preference changed the outcome, one sentence or
+    # two for each change. explain() shows them.
+    _applied_rules: tuple[str, ...] = PrivateAttr(default=())
 
     # True when the query is in capitals and this pack read it as the name of a
     # place. The match yields when another pack has the text as a name or acronym.
@@ -382,40 +393,107 @@ class ResolutionResult(BaseModel):
         return state
 
     # ------------------------------------------------------------------
-    # Proxy properties — delegate to self.entity when present
+    # Entity shortcuts
     # ------------------------------------------------------------------
+
+    def _shortcut_entity(self) -> EntityRecord | None:
+        """Return the entity behind the shortcuts, or None without a match.
+
+        Reads the record from the live resolver when ``entity`` is not attached,
+        and keeps it for later calls. ``entity`` itself stays unset.
+        """
+        if self.entity is not None:
+            return self.entity
+        if not self.is_resolved:
+            return None
+        try:
+            return object.__getattribute__(self, "_loaded_entity")
+        except AttributeError:
+            entity = self._read_entity()
+        # The model is frozen, so its own __setattr__ refuses.
+        object.__setattr__(self, "_loaded_entity", entity)
+        return entity
+
+    def _read_entity(self) -> EntityRecord:
+        from resolvekit.core.errors import ResolutionError
+
+        resolver = self._explainer() if self._explainer is not None else None
+        cause: RuntimeError | None = None
+        reason = "the result has no live resolver"
+        if resolver is not None and self.entity_id is not None:
+            try:
+                entity = resolver._read_entity(self.pack_id, self.entity_id)
+            except RuntimeError as exc:  # The resolver has been closed.
+                cause = exc
+                reason = str(exc)
+            else:
+                if entity is not None:
+                    return entity
+                reason = "the resolver holds no such record"
+        raise ResolutionError(
+            status=self.status,
+            candidates=self.candidates,
+            message=f"cannot read the entity {self.entity_id!r}: {reason}",
+            hint=(
+                "keep the resolver in a variable and open while you use the "
+                "result, or call resolve() with include_entity=True"
+            ),
+        ) from cause
 
     @property
     def iso2(self) -> str | None:
-        """ISO 3166-1 alpha-2 code, proxied from ``entity``.
+        """ISO 3166-1 alpha-2 code of the matched entity.
 
-        Returns None when ``entity`` is not populated (``include_entity=False``).
+        Read from the live resolver when ``entity`` is not attached. None when
+        there is no match or the entity has no such code.
+
+        Raises:
+            ResolutionError: If the result is resolved and its entity cannot be
+                read, because the result is detached or its resolver is closed.
         """
-        return self.entity.iso2 if self.entity is not None else None
+        entity = self._shortcut_entity()
+        return entity.iso2 if entity is not None else None
 
     @property
     def iso3(self) -> str | None:
-        """ISO 3166-1 alpha-3 code, proxied from ``entity``.
+        """ISO 3166-1 alpha-3 code of the matched entity.
 
-        Returns None when ``entity`` is not populated (``include_entity=False``).
+        Read from the live resolver when ``entity`` is not attached. None when
+        there is no match or the entity has no such code.
+
+        Raises:
+            ResolutionError: If the result is resolved and its entity cannot be
+                read, because the result is detached or its resolver is closed.
         """
-        return self.entity.iso3 if self.entity is not None else None
+        entity = self._shortcut_entity()
+        return entity.iso3 if entity is not None else None
 
     @property
     def name(self) -> str | None:
-        """Canonical name, proxied from ``entity``.
+        """Canonical name of the matched entity, or None when there is no match.
 
-        Returns None when ``entity`` is not populated (``include_entity=False``).
+        Read from the live resolver when ``entity`` is not attached.
+
+        Raises:
+            ResolutionError: If the result is resolved and its entity cannot be
+                read, because the result is detached or its resolver is closed.
         """
-        return self.entity.canonical_name if self.entity is not None else None
+        entity = self._shortcut_entity()
+        return entity.canonical_name if entity is not None else None
 
     @property
     def flag(self) -> str | None:
-        """Flag emoji, proxied from ``entity``.
+        """Flag emoji of the matched entity.
 
-        Returns None when ``entity`` is not populated (``include_entity=False``).
+        Read from the live resolver when ``entity`` is not attached. None when
+        there is no match or the entity has no flag.
+
+        Raises:
+            ResolutionError: If the result is resolved and its entity cannot be
+                read, because the result is detached or its resolver is closed.
         """
-        return self.entity.flag if self.entity is not None else None
+        entity = self._shortcut_entity()
+        return entity.flag if entity is not None else None
 
     # ------------------------------------------------------------------
     # Serialisation helpers
@@ -449,8 +527,9 @@ class ResolutionResult(BaseModel):
         except that a timed call replays without a time budget. Custom matchers
         are not asked again, because the result keeps their answers.
         A bulk display value selected by ``on_ambiguous="best"`` explains the
-        underlying ambiguous decision. A result changed by ``min_tier`` or
-        ``prefer_types`` explains the decision those rules were applied to.
+        underlying ambiguous decision. When ``min_tier``, ``prefer_types`` or
+        ``PreferTypes`` changed the outcome, the scorecard describes the decision
+        the rule was applied to, and ``applied_rules`` says what the rule did.
 
         Args:
             verbosity: Scorecard detail level.  Accepts the ``Verbosity`` enum
@@ -480,7 +559,10 @@ class ResolutionResult(BaseModel):
         from resolvekit.core.explain.scorecard import ScorecardBuilder
 
         if self._raw_decision is not None:
-            return self._raw_decision.explain(verbosity=verbosity)
+            card = self._raw_decision.explain(verbosity=verbosity)
+            if not self._applied_rules:
+                return card
+            return card.model_copy(update={"applied_rules": list(self._applied_rules)})
         if isinstance(verbosity, str):
             verbosity = _Verbosity(verbosity)
 
