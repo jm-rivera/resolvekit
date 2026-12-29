@@ -397,6 +397,7 @@ _INTENDED_OPTIONS = {
     ("Resolver.bulk", "output"): "the shape of a batch",
     ("Resolver.bulk", "on_missing"): _BATCH_POLICY,
     ("Resolver.bulk", "not_found"): _BATCH_POLICY,
+    ("Resolver.bulk", "fill_value"): _BATCH_POLICY,
     ("Resolver.bulk", "on_error"): _BATCH_POLICY,
     ("Resolver.bulk", "on_ambiguous"): _BATCH_POLICY,
     ("Resolver.bulk", "crosswalk"): "a table of reviewed values for a column",

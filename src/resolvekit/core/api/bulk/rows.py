@@ -71,7 +71,12 @@ type _AskMatchers = Callable[..., list[RowAnswers | None]]
 
 
 def _validate_row_policies(
-    *, on_error: str, on_ambiguous: str, on_missing: str = "auto"
+    *,
+    on_error: str,
+    on_ambiguous: str,
+    on_missing: str = "auto",
+    not_found: str = "null",
+    fill_value: str | None = None,
 ) -> None:
     """Check policy names before capturing inputs or building lazy expressions."""
     if on_error not in {"raise", "null", "keep"}:
@@ -80,6 +85,13 @@ def _validate_row_policies(
         raise _invalid_policy("on_ambiguous", on_ambiguous, ("raise", "null", "best"))
     if on_missing not in {"raise", "null", "auto"}:
         raise _invalid_policy("on_missing", on_missing, ("raise", "null", "auto"))
+    if not_found not in {"null", "raise"}:
+        error = _invalid_policy("not_found", not_found, ("null", "raise"))
+        raise ValueError(
+            f"{error}. To write a string in rows without a match, pass fill_value="
+        )
+    if fill_value is not None and not_found == "raise":
+        raise ValueError("fill_value= cannot be combined with not_found='raise'")
 
 
 def _context_has_per_row_value(context: Any) -> bool:
@@ -159,13 +171,14 @@ def _apply_not_found(
     original: str,
     not_found: str,
     on_ambiguous: str,
+    fill_value: str | None,
 ) -> Any:
     """Convert a ResolutionResult to the caller's desired value.
 
     Returns a resolved result as it is, to be pivoted later. An ambiguous result
     follows *on_ambiguous*, which gives a resolved copy, gives ``None`` or raises.
-    Any other result gives ``None`` or the *not_found* string, or raises when
-    *not_found* is ``"raise"``.
+    Any other result gives *fill_value*, or raises when *not_found* is
+    ``"raise"``.
     """
     if result.status == ResolutionStatus.RESOLVED:
         return result  # pivot applied later
@@ -194,9 +207,7 @@ def _apply_not_found(
             message=f"no match for {original!r}",
             hint=_matcher_hint(result),
         )
-    if not_found == "null":
-        return None
-    return not_found  # literal sentinel string
+    return fill_value
 
 
 def _pivot_result(
@@ -597,6 +608,7 @@ def _assemble_output(
     on_error: str,
     resolver: Any,
     on_missing: OnMissing,
+    fill_value: str | None = None,
 ) -> tuple[list[Any], list[ResolutionResult]]:
     """Apply not_found / on_ambiguous contracts, pivot, and broadcast to original order.
 
@@ -617,7 +629,7 @@ def _assemble_output(
             unique_out.append(originals[i] if on_error == "keep" else None)
             continue
         coerced = _apply_not_found(
-            r, r.query_text or str(originals[i]), not_found, on_ambiguous
+            r, r.query_text or str(originals[i]), not_found, on_ambiguous, fill_value
         )
         if coerced is None or isinstance(coerced, str):
             unique_out.append(coerced)
@@ -673,6 +685,7 @@ def _bulk_dispatch(
     crosswalk: Crosswalk | None = None,
     ask_matchers: _AskMatchers | None = None,
     policy: MatchPolicy | None = None,
+    fill_value: str | None = None,
     timeout: float | None = None,
 ) -> Any:
     """Core implementation shared by ``Resolver.bulk()`` and ``resolvekit.bulk()``.
@@ -686,7 +699,7 @@ def _bulk_dispatch(
         domain: Domain filter forwarded to resolver.
         context: Resolution context forwarded to resolver.
         from_system: Source code system forwarded to resolver.
-        not_found: Policy for NO_MATCH rows (``"null"``, ``"raise"``, or a literal).
+        not_found: Policy for NO_MATCH rows (``"null"`` or ``"raise"``).
         on_error: Policy for ERROR rows (``"null"``, ``"raise"``, or ``"keep"``).
         on_ambiguous: Policy for AMBIGUOUS rows (``"null"``, ``"raise"``, or ``"best"``).
         output_spec: Compiled ``OutputSpec`` for the default-output path.  Ignored
@@ -702,6 +715,8 @@ def _bulk_dispatch(
             when it has none, or when ``from_system`` is set.
         policy: The call's ``min_tier`` and type preference.  Applied to every
             row the resolver decides, before the ``on_ambiguous`` policy.
+        fill_value: String to write in rows without a match. Cannot be combined
+            with ``not_found="raise"``.
         timeout: Time budget in seconds shared by all rows. ``None`` gives each
             row the resolver's ``default_timeout``, if it has one.
     """
@@ -712,7 +727,11 @@ def _bulk_dispatch(
             "expected one of 'series', 'record', 'frame'"
         )
     _validate_row_policies(
-        on_error=on_error, on_ambiguous=on_ambiguous, on_missing=on_missing
+        on_error=on_error,
+        on_ambiguous=on_ambiguous,
+        on_missing=on_missing,
+        not_found=not_found,
+        fill_value=fill_value,
     )
 
     batch = _capture_input(values)
@@ -769,6 +788,7 @@ def _bulk_dispatch(
         to=to if has_pivot else None,
         spec=effective_spec,
         not_found=not_found,
+        fill_value=fill_value,
         on_ambiguous=on_ambiguous,
         on_error=on_error,
         resolver=resolver,

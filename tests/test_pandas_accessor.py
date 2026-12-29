@@ -130,6 +130,9 @@ def test_resolve_valid_call_still_works():
     assert result.tolist() == ["FRA", "DEU"]
     chain = s.resolvekit.resolve(to=["iso3", "name"])
     assert chain.tolist() == ["FRA", "DEU"]
+    unmatched = pd.Series(["zzznotacountry"])
+    for call in (unmatched.resolvekit.resolve, unmatched.resolvekit.bulk):
+        assert call(to="iso3", fill_value="?").tolist() == ["?"]
 
 
 def test_resolve_on_error_null_returns_none_rows():

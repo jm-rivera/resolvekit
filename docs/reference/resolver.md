@@ -318,7 +318,7 @@ Use this when a missing match should be treated as a pipeline error rather than 
 
 ---
 
-### `bulk(*, values, to=UNSET, on_missing=UNSET, output="series", domain=None, context=None, from_system=None, not_found="null", on_error="raise", on_ambiguous="null", crosswalk=None, min_tier=None, prefer_types=UNSET, timeout=None)`
+### `bulk(*, values, to=UNSET, on_missing=UNSET, output="series", domain=None, context=None, from_system=None, not_found="null", fill_value=None, on_error="raise", on_ambiguous="null", crosswalk=None, min_tier=None, prefer_types=UNSET, timeout=None)`
 
 Resolves a collection of values.
 
@@ -331,11 +331,12 @@ Resolves a collection of values.
 - **`domain`** — Optional domain filter.
 - **`context`** (`ResolutionContext | dict | None`) — Resolution hints, broadcast to every row. Dict shorthand keys: `country` (ISO alpha-2/alpha-3 or a country name), `entity_types`, `parent_ids`, `languages`, `attributes`, `as_of`. Dict values may be a `pd.Series` or `pl.Series` for per-row context. Each distinct parent and entity type is checked once for a call. A parent name that several groups share raises `AmbiguousGroupError` in any row, whatever `on_error` is, and a parent or type that nothing loaded has gives a `UserWarning`. Unknown keys raise `UnknownContextKeyError`.
 - **`from_system`** — Force code-system interpretation for all inputs.
-- **`not_found`** (`"null" | "raise" | str`, default: `"null"`) — What to do when a value has no match. `"null"` → `None`. `"raise"` → `ValueError`. Any other string is used as a literal sentinel in the output.
-- **`on_error`** (`"raise" | "null" | "keep"`, default: `"raise"`) — Raise for a failed row, return `None`, or keep the original input value. Diagnostic results report `error` for these rows. Configuration errors always raise. A valid input with no match follows `not_found`.
+- **`not_found`** (`"null" | "raise"`, default: `"null"`) — What to do when a value has no match. `"null"` → `None`. `"raise"` → `ResolutionError`. Any other value raises `ValueError`.
+- **`fill_value`** (`str | None`, default: `None`) — String to write in rows without a match. Cannot be combined with `not_found="raise"`.
+- **`on_error`** (`"raise" | "null" | "keep"`, default: `"raise"`) — Raise for a failed row, return `None`, or keep the original input value. Diagnostic results report `error` for these rows. Configuration errors always raise. A valid input with no match follows `not_found` and `fill_value`.
 - **`on_ambiguous`** (`"null" | "raise" | "best"`, default: `"null"`) — What to do on ambiguous inputs. `"best"` requires a ranked candidate and raises for an unranked exact-code tie. `BulkResult.source` retains the raw ambiguity for review.
 - **`crosswalk`** (`Crosswalk | None`, default: `None`) — Reviewed mappings that bypass resolution. Not supported together with per-row context.
-- **`min_tier`**, **`prefer_types`** — Same as `resolve()`, applied to every row before `on_ambiguous`. A row below `min_tier` follows `not_found`. Entries in `crosswalk` are not checked.
+- **`min_tier`**, **`prefer_types`** — Same as `resolve()`, applied to every row before `on_ambiguous`. A row below `min_tier` follows `not_found` and `fill_value`. Entries in `crosswalk` are not checked.
 - **`timeout`** (`float | None`, default: `None`) — Soft time budget in seconds, shared by all rows. Must be positive if set. Rows not reached in time are errors with the reason `timeout` and follow `on_error`, so the default raises `ResolutionError`. Rows finished in time, repeats of them and `crosswalk` entries are kept. Custom matchers are asked about all rows first, so if the budget ends during those calls no row is matched. `None` gives each row the resolver's `default_timeout`, if set.
 
 **Returns** — Native shape (e.g. `pd.Series`) when `to=` is given or a `default_to` spec is active; `BulkResult` otherwise.

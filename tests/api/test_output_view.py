@@ -119,6 +119,8 @@ def test_view_bulk_applies_a_crosswalk(r_geo: Resolver) -> None:
     crosswalk = Crosswalk.from_dict({"Frogland": "country/FRA"})
     values = ["Frogland", "Germany"]
     assert r_geo.to("iso3").bulk(values=values, crosswalk=crosswalk) == ["FRA", "DEU"]
+    filled = r_geo.to("iso3").bulk(values=["zzznotacountry"], fill_value="?")
+    assert filled == ["?"]
 
 
 @pytest.mark.parametrize(

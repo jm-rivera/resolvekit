@@ -123,8 +123,8 @@ rk.bulk(values=iso2_codes, from_system="iso2", to="iso3")
 
 ### Handling unresolved rows
 
-By default, unresolved rows produce `None`. Use `not_found` to replace them
-with a sentinel string instead:
+By default, unresolved rows produce `None`. Use `fill_value` to write a string in
+the rows without a match. Ambiguous and empty rows keep `None`:
 
 ```python
 rk.bulk(values=pd.Series(["Germany", "zzznotacountry", "France"]), to="iso3")
@@ -133,7 +133,7 @@ rk.bulk(values=pd.Series(["Germany", "zzznotacountry", "France"]), to="iso3")
 # 2     FRA
 # dtype: object
 
-rk.bulk(values=pd.Series(["Germany", "zzznotacountry", "France"]), to="iso3", not_found="UNKNOWN")
+rk.bulk(values=pd.Series(["Germany", "zzznotacountry", "France"]), to="iso3", fill_value="UNKNOWN")
 # 0        DEU
 # 1    UNKNOWN
 # 2        FRA

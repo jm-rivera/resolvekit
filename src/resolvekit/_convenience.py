@@ -365,7 +365,8 @@ def bulk(
     domain: str | list[str] | None = None,
     context: ResolutionContext | dict[str, Any] | None = None,
     from_system: str | None = None,
-    not_found: str = "null",
+    not_found: Literal["null", "raise"] = "null",
+    fill_value: str | None = None,
     on_error: Literal["raise", "null", "keep"] = "raise",
     on_ambiguous: Literal["null", "raise", "best"] = "null",
     crosswalk: Crosswalk | None = None,
@@ -395,8 +396,9 @@ def bulk(
             (Series-of-struct), or ``"frame"`` (DataFrame for pandas/polars
             input, list-of-dict otherwise).  Ignored when ``to`` is a scalar.
         from_system: Force code-system for lookup (skips auto-detect).
-        not_found: ``"null"`` (default) → ``None``; ``"raise"`` → raises;
-            any other string → literal sentinel.
+        not_found: ``"null"`` (default) → ``None``; ``"raise"`` → raises.
+        fill_value: String to write in rows without a match. Cannot be combined
+            with ``not_found="raise"``.
         on_error: ``"raise"`` (default), ``"null"``, or ``"keep"``.
         on_ambiguous: ``"null"`` (default), ``"raise"``, or ``"best"``.
         crosswalk: Optional :class:`~resolvekit.Crosswalk` that short-circuits
@@ -438,6 +440,7 @@ def bulk(
         context=context,
         from_system=from_system,
         not_found=not_found,
+        fill_value=fill_value,
         on_error=on_error,
         on_ambiguous=on_ambiguous,
         crosswalk=crosswalk,

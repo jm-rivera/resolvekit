@@ -64,10 +64,10 @@ The `apply` path also returns entity IDs (`country/USA`), not code values, which
 
 ## Handle unresolved rows
 
-By default, unresolved rows get `None`. Use `not_found` to replace them with a literal sentinel instead:
+By default, unresolved rows get `None`. Use `fill_value` to write a string in the rows without a match. Ambiguous and empty rows keep `None`:
 
 ```python
-df["iso3"] = rk.bulk(values=df["country"], to="iso3", not_found="???")
+df["iso3"] = rk.bulk(values=df["country"], to="iso3", fill_value="???")
 # n/a -> "???" instead of None
 ```
 
@@ -98,7 +98,7 @@ rk.bulk(values=names, to="iso3", min_tier="exact")
 # ['FRA', None, None]
 ```
 
-`min_tier="acronym"` also accepts acronym matches, and `min_tier="fts"` adds full-text matches such as `Mali Republic`. A corrected typo never qualifies. The dropped rows follow `not_found`. They list no candidates below the tier, so run them again without `min_tier` to see what they would have matched.
+`min_tier="acronym"` also accepts acronym matches, and `min_tier="fts"` adds full-text matches such as `Mali Republic`. A corrected typo never qualifies. The dropped rows follow `not_found` and `fill_value`. They list no candidates below the tier, so run them again without `min_tier` to see what they would have matched.
 
 A national agency's abbreviation of up to three letters, such as `"KFW"`, matches exactly only when the context gives its donor, for example `context={"country": "DE"}`.
 
@@ -167,7 +167,7 @@ With `to=None`, each unfinished row in `.source` has the reason `timeout`. In a 
 df["iso3"] = df["country"].resolvekit.resolve(to="iso3", on_error="null")
 ```
 
-A missing match follows `not_found`. A failed row follows `on_error`. Polars expressions use a String output column, so `"keep"` represents a retained non-string input as text there.
+A missing match follows `not_found` and `fill_value`. A failed row follows `on_error`. Polars expressions use a String output column, so `"keep"` represents a retained non-string input as text there.
 
 ## Per-row context
 

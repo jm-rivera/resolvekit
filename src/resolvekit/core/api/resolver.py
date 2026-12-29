@@ -3160,7 +3160,8 @@ class Resolver:
         domain: str | list[str] | None = None,
         context: ResolutionContext | dict[str, Any] | None = None,
         from_system: str | None = None,
-        not_found: str = "null",
+        not_found: "Literal['null', 'raise']" = "null",
+        fill_value: str | None = None,
         on_error: "Literal['raise', 'null', 'keep']" = "raise",
         on_ambiguous: "Literal['null', 'raise', 'best']" = "null",
         crosswalk: "Crosswalk | None" = None,
@@ -3205,7 +3206,9 @@ class Resolver:
                 be a column with one entry for each row. A parent name that several
                 groups share raises ``AmbiguousGroupError``, whatever ``on_error`` is.
             from_system: Force code-system for lookup.
-            not_found: ``"null"`` (default), ``"raise"``, or a sentinel string.
+            not_found: ``"null"`` (default) or ``"raise"``.
+            fill_value: String to write in rows without a match. Cannot be
+                combined with ``not_found="raise"``.
             on_error: ``"raise"`` (default), ``"null"``, or ``"keep"``.
             on_ambiguous: ``"null"`` (default), ``"raise"``, or ``"best"``.
             crosswalk: Optional :class:`~resolvekit.Crosswalk` that short-circuits
@@ -3247,6 +3250,7 @@ class Resolver:
             context=context,
             from_system=from_system,
             not_found=not_found,
+            fill_value=fill_value,
             on_error=on_error,
             on_ambiguous=on_ambiguous,
             crosswalk=crosswalk,
@@ -3640,6 +3644,7 @@ class Resolver:
         context: "ResolutionContext | dict | None" = None,
         from_system: str | None = None,
         not_found: str = "null",
+        fill_value: str | None = None,
         on_error: str = "raise",
         on_ambiguous: str = "null",
         crosswalk: "Crosswalk | None" = None,
@@ -3682,6 +3687,7 @@ class Resolver:
                 context=context,
                 from_system=from_system,
                 not_found=not_found,
+                fill_value=fill_value,
                 on_error=on_error,
                 on_ambiguous=on_ambiguous,
                 crosswalk=crosswalk,

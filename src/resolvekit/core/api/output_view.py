@@ -174,7 +174,8 @@ class OutputView:
         domain: str | list[str] | None = None,
         context: Any = None,
         from_system: str | None = None,
-        not_found: str = "null",
+        not_found: Literal["null", "raise"] = "null",
+        fill_value: str | None = None,
         on_error: str = "raise",
         on_ambiguous: str = "null",
         crosswalk: Crosswalk | None = None,
@@ -193,7 +194,9 @@ class OutputView:
             domain: Optional domain(s) to route to.
             context: Optional resolution context.
             from_system: Force-disambiguate inputs as a code system.
-            not_found: How to handle unresolved inputs.
+            not_found: ``"null"`` (default) or ``"raise"``.
+            fill_value: String to write in rows without a match. See
+                :meth:`Resolver.bulk`.
             on_error: How to handle pipeline errors.
             on_ambiguous: How to handle ambiguous inputs.
             crosswalk: Reviewed mappings that bypass resolution. See
@@ -216,6 +219,7 @@ class OutputView:
             context=context,
             from_system=from_system,
             not_found=not_found,
+            fill_value=fill_value,
             on_error=on_error,
             on_ambiguous=on_ambiguous,
             crosswalk=crosswalk,
