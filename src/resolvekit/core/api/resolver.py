@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from resolvekit.core.api.groups import Group, GroupFinder, GroupList
     from resolvekit.core.api.info import ResolverInfo
     from resolvekit.core.api.output_view import OutputView
-    from resolvekit.core.api.query.matchers import Check, MatcherCall
+    from resolvekit.core.api.query.matchers import MatcherCall
     from resolvekit.core.api.query.mentions import ResolverMentionMatchers
     from resolvekit.core.byod.prepare import AugmentPrep
     from resolvekit.core.byod.result import AugmentResult
@@ -505,10 +505,7 @@ class Resolver:
             self._start_background_warmup()
 
     def _use_matchers(
-        self,
-        matchers: tuple[BoundMatcher, ...],
-        runner: MultiPackRunner,
-        checks: "Sequence[Check]" = (),
+        self, matchers: tuple[BoundMatcher, ...], runner: MultiPackRunner
     ) -> None:
         """Ask *matchers* in resolve(). The loader calls this once, on opening."""
         from resolvekit.core.api.query.matchers import MatcherStep
@@ -519,7 +516,6 @@ class Resolver:
             code_lookup=self._code_lookup,
             query_preparer=self._query_preparer,
             prefer_group=self._group_api.apply_group_preference_tiebreak,
-            checks=checks,
         )
 
     def _ask_matchers(

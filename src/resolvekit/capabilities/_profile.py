@@ -60,8 +60,6 @@ class DomainProfile:
     preferred_types: tuple[str, ...] = ()
     preference_declaration: str | None = None
     matchers: tuple[MatcherProfile, ...] = ()
-    # The path of each declared capability that brings its own methods.
-    extensions: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

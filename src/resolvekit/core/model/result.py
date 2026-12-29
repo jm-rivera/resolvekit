@@ -126,8 +126,6 @@ class ReasonCode(StrEnum):
     # A custom matcher named the entity as certain, or suggested it.
     MATCHER_EXACT = "matcher_exact"
     MATCHER_SUGGESTION = "matcher_suggestion"
-    # A capability found that the text agrees most with this one of several matches.
-    SUPPORTED = "supported"
 
     # No match reasons
     NO_CANDIDATES = "no_candidates"
@@ -141,8 +139,6 @@ class ReasonCode(StrEnum):
     BELOW_MIN_TIER = "below_min_tier"
     # A custom matcher named an entity that no loaded domain holds.
     MATCHER_UNKNOWN_ENTITY = "matcher_unknown_entity"
-    # A capability found that the text contradicts the best match.
-    CONTRADICTED = "contradicted"
 
     # Ambiguous reasons
     AMBIGUOUS_LOW_GAP = "ambiguous_low_gap"
