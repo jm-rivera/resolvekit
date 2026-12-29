@@ -33,6 +33,8 @@ from itertools import repeat
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from resolvekit.core.errors_base import ResolvekitWarning
+
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Iterator
 
@@ -894,7 +896,7 @@ def _warn_lost(documents: Iterable[list[DroppedSpan]]) -> None:
         warnings.warn(
             f"{lost} mention(s) dropped because a custom matcher failed; "
             "see dropped_spans and the log",
-            UserWarning,
+            ResolvekitWarning,
             skip_file_prefixes=(_PACKAGE,),
         )
 

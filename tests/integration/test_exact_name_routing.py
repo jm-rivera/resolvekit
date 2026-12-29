@@ -1,6 +1,9 @@
 """Which loaded domain answers for a name that several of them could match."""
 
+import gc
+import pickle
 import sqlite3
+import weakref
 from collections.abc import Iterator
 from contextlib import closing
 from importlib.resources import files
@@ -14,6 +17,7 @@ from resolvekit.core.model import (
     ReasonCode,
     ResolutionStatus,
 )
+from resolvekit.core.store.sqlite import SQLiteEntityStore
 from resolvekit.errors import ResolutionError
 from resolvekit.specs import EntityType
 
@@ -598,8 +602,10 @@ def test_search_hits_carry_the_flag(bundled):
 
 
 def test_failing_domain_makes_the_result_an_error(bundled, monkeypatch):
+    fault = OSError("disk")
+
     def fail(*args, **kwargs):
-        raise OSError("disk")
+        raise fault
 
     monkeypatch.setattr(bundled._runner._stores["org"], "lookup_name_exact", fail)
     query, context = bundled._query_preparer.prepare_query("Finland", None, None)
@@ -607,6 +613,8 @@ def test_failing_domain_makes_the_result_an_error(bundled, monkeypatch):
     assert "org" in dict(result._pack_failures)
     assert result.status is ResolutionStatus.ERROR
     assert result.reasons == (ReasonCode.INTERNAL_ERROR,)
+    assert pickle.loads(pickle.dumps(result)) == result
+    assert bundled._runner.resolve(query, context) == result
 
     # Geo alone can answer this name.
     text = "Burkina Faso"
@@ -616,8 +624,9 @@ def test_failing_domain_makes_the_result_an_error(bundled, monkeypatch):
         lambda: bundled.resolve(text, to="iso3"),
         lambda: bundled.bulk(values=[text], to="iso3"),
     ):
-        with pytest.raises(ResolutionError):
+        with pytest.raises(ResolutionError) as raised:
             lookup()
+        assert raised.value.__cause__ is fault
     assert bundled.bulk(values=[text], to="iso3", on_error="null") == [None]
     assert bundled.bulk(values=[text], to="iso3", on_error="keep") == [text]
 
@@ -668,3 +677,33 @@ def test_failing_custom_domain_can_hold_any_type(monkeypatch):
             "Franceville", context={"entity_types": ["geo.country"]}
         )
         assert result.status is ResolutionStatus.ERROR
+
+
+def test_error_result_does_not_keep_the_resolver_alive(monkeypatch):
+    def fail(*args, **kwargs):
+        try:
+            try:
+                raise ValueError("page")
+            except ValueError:
+                raise OSError("disk")  # noqa: B904 (the implicit chain is under test)
+        except OSError as inner:
+            outer = sqlite3.DatabaseError("read")
+            inner.__cause__ = outer  # A cycle must not hang the call.
+            raise outer from inner
+
+    resolver = Resolver.from_records(
+        [{"name": "Copper Finch"}], name="name", warm=False
+    )
+    with monkeypatch.context() as patch:
+        patch.setattr(SQLiteEntityStore, "lookup_name_exact", fail)
+        try:
+            raise KeyError("caller")
+        except KeyError as handled:
+            result = resolver.resolve("Copper Finch")
+            assert handled.__traceback__ is not None
+    assert result.status is ResolutionStatus.ERROR
+    resolver.close()
+    alive = weakref.ref(resolver)
+    del resolver
+    gc.collect()
+    assert alive() is None

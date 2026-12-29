@@ -42,7 +42,7 @@ except rk.UnknownContextKeyError as e:
 
 The same error is raised for a valid key that none of the searched data can apply. Your own records from `from_records()` have no country, parent or dates, so with those records alone only `entity_types` and `attributes` work. Beside the bundled countries, `country` limits the countries and leaves your records as they are. Filter your records by [their attributes](#filter-by-attributes).
 
-A value that nothing loaded can match raises a `UserWarning`. The warning does not change the result. Calls that look nothing up, such as those with empty text or a spent `timeout`, do not warn.
+A value that nothing loaded can match raises a `ResolvekitWarning`. The warning does not change the result. Calls that look nothing up, such as those with empty text or a spent `timeout`, do not warn.
 
 - `entity_types` takes full types, so `{"geo"}` warns. Some types also match others. `geo.city`, for example, also matches `geo.admin1` to `geo.admin5`, so it does not warn while one of those is loaded. The warning names the module that holds the type, such as `geo.cities` for `geo.city`, or the nearest loaded type. A resolver that loads data outside the catalogue, such as one from `from_records()`, does not check types.
 - A name that publishers use for different countries, such as `"MENA"`, raises `AmbiguousGroupError` if no region with that name has any of them.

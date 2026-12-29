@@ -49,10 +49,10 @@ The bundle can move to another path without changing its fingerprint.
 
 `Resolver.from_bundle()` always checks the data files and settings against the digests recorded at export, and raises `BundleError` if they differ. A bundle in a later format, or with data packs that need a later resolvekit, also raises `BundleError`, and the message names the version.
 
-The bundle also records the runtime that exported it: the Python minor version, the SQLite, Unicode, resolvekit and dependency versions, and the resolvekit code that the bundle uses. If any of these differ, the resolver opens and a `UserWarning` lists them:
+The bundle also records the runtime that exported it: the Python minor version, the SQLite, Unicode, resolvekit and dependency versions, and the resolvekit code that the bundle uses. If any of these differ, the resolver opens and a `ResolvekitWarning` lists them:
 
 ```text
-UserWarning: The bundle was exported from a different runtime: python (bundle CPython 3.12, runtime CPython 3.13); sqlite (bundle 3.45.1, runtime 3.53.1); resolvekit code: geo. Its answers may differ.
+ResolvekitWarning: The bundle was exported from a different runtime: python (bundle CPython 3.12, runtime CPython 3.13); sqlite (bundle 3.45.1, runtime 3.53.1); resolvekit code: geo. Its answers may differ.
 ```
 
 Pass `strict=True` to raise `BundleError` instead:

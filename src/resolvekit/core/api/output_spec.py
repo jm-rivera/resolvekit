@@ -276,7 +276,8 @@ def resolved_entity(result: ResolutionResult) -> EntityRecord | None:
 
     Raises:
         AmbiguousResolutionError: When the result is ambiguous.
-        ResolutionError: When the lookup failed, for example by timing out.
+        ResolutionError: When the lookup failed. Running out of time raises
+            ``ResolutionTimeoutError``.
     """
     if result.is_resolved and result.entity is not None:
         return result.entity

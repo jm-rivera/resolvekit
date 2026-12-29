@@ -23,6 +23,7 @@ from resolvekit.core.engine.tier_utils import (
     match_tier_rank,
 )
 from resolvekit.core.errors import GroupTermsWarning
+from resolvekit.core.errors_base import ResolvekitWarning
 from resolvekit.core.model import (
     CandidateSummary,
     EntityRecord,
@@ -498,7 +499,7 @@ def warnings_at(site: CallSite) -> Iterator[None]:
         _call_site.reset(token)
 
 
-def warn_caller(message: str, category: type[Warning] = UserWarning) -> None:
+def warn_caller(message: str, category: type[Warning] = ResolvekitWarning) -> None:
     """Issue a warning at the first caller outside this package."""
     if (site := _call_site.get()) is not None:
         site.warn(message, category)

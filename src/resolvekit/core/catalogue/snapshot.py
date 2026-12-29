@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Self
 from resolvekit.core.catalogue.identity import fingerprint
 from resolvekit.core.catalogue.opening import open_catalogue
 from resolvekit.core.catalogue.retained import RetainedCatalogue, retain_catalogue
-from resolvekit.core.errors_base import FingerprintError
+from resolvekit.core.errors_base import FingerprintError, ResolverClosedError
 
 if TYPE_CHECKING:
     from resolvekit.core.api.resolver import Resolver
@@ -87,7 +87,7 @@ class Snapshot:
             raise RuntimeError("Open a new snapshot after fork")
         with self._lock:
             if not self._release.alive:
-                raise RuntimeError("The snapshot is closed")
+                raise ResolverClosedError("The snapshot is closed")
             return self._directory.acquire()
 
     def open(self) -> Resolver:

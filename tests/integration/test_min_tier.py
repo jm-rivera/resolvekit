@@ -34,6 +34,7 @@ from resolvekit.core.model import (
     ResolutionResult,
     ResolutionStatus,
 )
+from resolvekit.errors import ResolvekitWarning
 from tests.core.test_context_input import _build_country_datapack
 
 TYPO = "Frnace"
@@ -765,11 +766,11 @@ _SPENT = {
 
 
 def _context_warnings(call) -> list[str]:
-    """Run *call* and return the ``UserWarning`` messages raised at this file."""
+    """Run *call* and return the ``ResolvekitWarning`` messages raised at this file."""
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         call()
-    found = [w for w in caught if issubclass(w.category, UserWarning)]
+    found = [w for w in caught if issubclass(w.category, ResolvekitWarning)]
     assert all(w.filename == __file__ for w in found)
     return [str(w.message) for w in found]
 

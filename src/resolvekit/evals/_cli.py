@@ -9,8 +9,8 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from resolvekit import Resolver, ResolverSpec
-from resolvekit.capabilities._saved import MatcherBindingError
 from resolvekit.core.api._spec_inputs import validate_input_bindings
+from resolvekit.core.errors_base import MatcherBindingError
 from resolvekit.core.util.saved_format import UNSUPPORTED_VERSION
 from resolvekit.evals._dataset import Dataset
 from resolvekit.evals._results.comparison import Comparison

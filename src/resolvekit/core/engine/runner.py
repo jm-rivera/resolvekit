@@ -1173,12 +1173,7 @@ class PipelineRunner:
 
         except Exception as e:
             emit_pipeline_error(trace, e)
-            return _make_result(
-                ResolutionResult(
-                    status=ResolutionStatus.ERROR,
-                    reasons=(ReasonCode.INTERNAL_ERROR,),
-                )
-            )
+            return _make_result(ResolutionResult._from_error(e))
         finally:
             retrieval_failures.reset(token)
 

@@ -7,6 +7,8 @@ from contextlib import closing
 
 import pytest
 
+from resolvekit.errors import ResolverClosedError
+
 
 @pytest.fixture
 def test_db(tmp_path):
@@ -305,7 +307,7 @@ class TestSQLiteEntityStore:
         store = SQLiteEntityStore(test_db)
         store.close()
 
-        with pytest.raises(RuntimeError, match="closed"):
+        with pytest.raises(ResolverClosedError):
             store.get_entity("country/USA")
 
     def test_search_fulltext_token_and_fallback(self, tmp_path):
@@ -633,7 +635,7 @@ def test_temp_cleanup_after_stream_close(test_db, monkeypatch, kind):
     store.close()
     store.close()
     assert database.exists()
-    with pytest.raises(RuntimeError, match="closed"):
+    with pytest.raises(ResolverClosedError):
         store.all_entity_ids()
     assert isinstance(rows, Generator)
     rows.close()
@@ -692,7 +694,7 @@ def test_closing_wakes_blocked_reader_without_waiting_for_lease(test_db, monkeyp
         future = workers.submit(store.all_entity_ids)
         assert blocked.wait(3)
         store.close()
-        with pytest.raises(RuntimeError, match="closed"):
+        with pytest.raises(ResolverClosedError):
             future.result(timeout=2)
         assert held.execute("SELECT 1").fetchone()[0] == 1
 
@@ -836,7 +838,7 @@ def test_snapshot_code_inventory_seeks_and_caches(test_db):
         assert store.code_systems() == expected
     finally:
         store.close()
-    with pytest.raises(RuntimeError, match="closed"):
+    with pytest.raises(ResolverClosedError):
         store.code_systems()
 
 

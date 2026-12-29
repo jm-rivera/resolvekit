@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any
 from resolvekit.core.linking.exact_code import check_deadline
 from resolvekit.core.linking.retired import retired_records
 from resolvekit.core.model.query import ResolutionContext
-from resolvekit.core.model.result import ReasonCode, ResolutionStatus
+from resolvekit.core.model.result import ResolutionStatus
 from resolvekit.core.util.lookup_input import coerce_lookup_input
 
 if TYPE_CHECKING:
@@ -191,8 +191,6 @@ def _resolve_country_name(
         timeout=timeout,
     )
     check_deadline(deadline)
-    if ReasonCode.TIMEOUT in result.reasons:
-        raise TimeoutError("country name lookup timed out")
     if result.status is ResolutionStatus.ERROR:
         raise _resolution_error(name, result)
 

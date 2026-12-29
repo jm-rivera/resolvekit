@@ -107,14 +107,16 @@ def override(resolver: Resolver) -> Iterator[Resolver]:
 
     Raises:
         TypeError: If ``resolver`` is not a :class:`Resolver`.
-        RuntimeError: If ``resolver`` is closed.
+        ResolverClosedError: If ``resolver`` is closed.
     """
     from resolvekit.core.api.resolver import Resolver
 
     if not isinstance(resolver, Resolver):
         raise TypeError("resolver must be a Resolver")
     if resolver._closed:
-        raise RuntimeError("Cannot override with a closed Resolver")
+        from resolvekit.core.errors_base import ResolverClosedError
+
+        raise ResolverClosedError("Cannot override with a closed Resolver")
     token = _override.set((os.getpid(), resolver))
     try:
         yield resolver
@@ -159,7 +161,8 @@ def configure(
     Args:
         auto_download: If True, opening a resolver that names a remote module
             downloads its data when it is missing. The default resolver names
-            none, so it never downloads. ``None`` resets to the default (disabled).
+            none, so it never downloads. ``None`` resets to the environment
+            variable ``RESOLVEKIT_AUTO_DOWNLOAD``, and to disabled when it is unset.
             Omitting leaves the current setting unchanged.
         cache_dir: Custom cache directory for remote data packs.
             ``None`` resets to the platform default (removes any custom path).
@@ -208,7 +211,7 @@ def to(
             ``["iso3", "name"]``, ``"name:fr"``).
         on_missing: Miss policy for the output chain.
             ``"auto"`` (default) = raise for scalar resolve/snap, null +
-            ``UserWarning`` for bulk; ``"raise"`` always raises
+            ``ResolvekitWarning`` for bulk; ``"raise"`` always raises
             ``OutputMissingError``; ``"null"`` always returns ``None``.
 
     Returns:
@@ -403,7 +406,7 @@ def bulk(
             Neither rule applies to values in the crosswalk.
         timeout: Soft time budget in seconds, shared by all rows. Rows not
             reached in time are errors with the reason ``timeout`` and follow
-            ``on_error``, so the default raises ``ResolutionError``. Rows
+            ``on_error``, so the default raises ``ResolutionTimeoutError``. Rows
             finished in time, repeats of them and crosswalk entries are kept.
             Custom matchers are asked about all rows first, so if the budget
             ends during those calls no row is matched. ``None`` gives each row the
@@ -469,8 +472,8 @@ def snap(
         ``to``. ``None`` when no candidate is accepted.
 
     Raises:
-        ResolutionError: If ``timeout`` runs out, or the lookup of a candidate
-            label fails.
+        ResolutionTimeoutError: If ``timeout`` runs out.
+        ResolutionError: If the lookup of a candidate label fails.
     """
     return _get_default().snap(
         query=query,
@@ -642,6 +645,10 @@ def download(target: str, *, force: bool = False) -> dict[str, Path]:
 
     Returns:
         Dict of module_id -> cache_path for downloaded modules
+
+    Raises:
+        DataPackNotAvailableError: If ``RESOLVEKIT_OFFLINE`` is on.
+        DownloadError: If the download fails for any reason.
     """
     load_core()
     from resolvekit.core.download_api import download as _download
@@ -659,6 +666,10 @@ def download_all(*, force: bool = False) -> dict[str, Path]:
 
     Returns:
         Dict of module_id -> cache_path for downloaded modules
+
+    Raises:
+        DataPackNotAvailableError: If ``RESOLVEKIT_OFFLINE`` is on.
+        DownloadError: If the download fails for any reason.
     """
     load_core()
     from resolvekit.core.download_api import download_all as _download_all
