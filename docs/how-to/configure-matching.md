@@ -144,7 +144,7 @@ print(resolver.profile.for_domain("org").fuzzy_retrieval.enabled)  # True
 resolver.close()
 ```
 
-Use domain names such as `geo`, `org`, or `custom` in `ForDomain`. The place of `ForDomain` in the list does not affect what it overrides.
+Use the names in `resolver.domains` in `ForDomain`, such as `geo`, `org`, `custom`, or the `domain` you gave to `from_records()`. The place of `ForDomain` in the list does not affect what it overrides.
 
 | Kind | Effect in `ForDomain` | Declared twice in one scope |
 | --- | --- | --- |

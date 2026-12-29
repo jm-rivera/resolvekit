@@ -1,7 +1,7 @@
 """Result enrichment for pipeline outputs.
 
-`ResultEnricher` is constructed once per `PipelineRunner` (not per call) and
-holds all post-decision enrichment logic.
+`ResultEnricher` holds all post-decision enrichment logic. It is constructed
+once per `PipelineRunner`.
 """
 
 from __future__ import annotations
@@ -57,13 +57,8 @@ def derive_parent_context(
     Follows relations through *get_entity* only when the entity carries no
     country of its own.
     """
-    # Country: if the entity itself carries an ISO alpha-2 code it IS the
-    # country-level entity (country records have iso2; cities/regions do not —
-    # their country affiliation lives in a 'country_code' attribute instead).
-    # Fall back to the attribute, then to relation traversal below.
-    #
-    # Normalize subdivision codes (e.g. "US-VT") to their country prefix
-    # ("US") — data-derived check only (string shape), no domain strings.
+    # Country records carry iso2. Cities and regions hold their country in the
+    # country_code attribute. A subdivision code such as "US-VT" is cut to "US".
     if entity.iso2 is not None:
         raw = entity.iso2
         parent_country: str | None = raw.split("-", 1)[0] if "-" in raw else raw
@@ -89,7 +84,7 @@ def derive_parent_context(
                 parent_country = raw.split("-", 1)[0] if "-" in raw else raw
                 parent_name = parent_entity.canonical_name
                 break
-            # Not a country itself; keep looking one more level (city → region → country)
+            # Not a country, so look one level further, as from city to region to country.
             for rel2 in parent_entity.relations:
                 if rel2.relation_type not in PARENT_RELATION_TYPES:
                     continue
@@ -130,10 +125,9 @@ def _rests_on_correction(
 class ResultEnricher:
     """Attaches user-facing metadata to a raw pipeline result.
 
-    Constructed once per `PipelineRunner` in its `__init__` — not per resolve call.
-    All domain knowledge is expressed through the declared
-    `country_scoped_type_prefixes` and `country_relation_prefixes`; no literal
-    pack-name or entity-type strings appear here.
+    Domain knowledge comes only from the declared `country_scoped_type_prefixes`
+    and `country_relation_prefixes`. No pack names or entity types are written
+    here.
     """
 
     def __init__(
@@ -151,10 +145,6 @@ class ResultEnricher:
         self._candidate_ordering_key = candidate_ordering_key
         self._country_scoped_type_prefixes = country_scoped_type_prefixes
         self._country_relation_prefixes = country_relation_prefixes
-
-    # ------------------------------------------------------------------
-    # Public entry point
-    # ------------------------------------------------------------------
 
     def finalize_result(
         self,
@@ -218,10 +208,6 @@ class ResultEnricher:
             }
         )
 
-    # ------------------------------------------------------------------
-    # Recovery / enrichment helpers
-    # ------------------------------------------------------------------
-
     def _attach_recovery_candidates(
         self,
         result: ResolutionResult,
@@ -277,8 +263,7 @@ class ResultEnricher:
         if not result.candidates:
             return result
 
-        # For AMBIGUOUS results, resolve parent names for distinguishable display.
-        # Guard here so the hot RESOLVED path pays zero extra lookups.
+        # Only AMBIGUOUS results look up parents, so RESOLVED pays no extra reads.
         parent_context: dict[str, tuple[str | None, str | None]] = {}
         if result.status == ResolutionStatus.AMBIGUOUS:
             parent_context = self._resolve_parent_context(
@@ -317,8 +302,8 @@ class ResultEnricher:
                 )
             )
 
-        # Re-order so specific types precede aggregating ones when confidence buckets
-        # are equal. Guard fires only when both specificity classes are present.
+        # Specific types precede aggregating ones when confidence buckets are
+        # equal. Applies only when both classes are present.
         if self._candidate_ordering_key is not None:
             ordering_key = self._candidate_ordering_key
 
@@ -348,8 +333,7 @@ class ResultEnricher:
     ) -> dict[str, tuple[str | None, str | None]]:
         """Derive (parent_name, parent_country) for each candidate in *summaries*.
 
-        Only called for AMBIGUOUS results (top-3 candidates), so extra point
-        reads here are on the cold path.  Absent entities are omitted.
+        Absent entities are omitted.
         """
         get_entity = self._store.get_entity if self._store is not None else None
         return {
@@ -468,7 +452,7 @@ class ResultEnricher:
                 continue
             for suggestion in suggestions:
                 if suggestion.term == query_text:
-                    continue  # zero-edit suggestion — useless
+                    continue
                 entity_ids = without_replaced_names(
                     query_text,
                     suggestion.term,
@@ -579,11 +563,7 @@ class ResultEnricher:
         ]
 
     def _has_parent_constraint_data(self, candidates: list[Candidate]) -> bool:
-        """Return True when candidates include parent-related constraint outcomes.
-
-        Uses ``outcome.role`` (ConstraintRole.PARENT_SCOPE / CONTAINMENT_SCOPE)
-        instead of ``outcome.constraint_name`` string checks.
-        """
+        """Return True when candidates include parent-related constraint outcomes."""
         for candidate in candidates:
             for outcome in candidate.constraint_outcomes:
                 if outcome.role in {
@@ -598,10 +578,7 @@ class ResultEnricher:
         candidates: list[Candidate],
         context: ResolutionContext,
     ) -> bool:
-        """Return True when provided parent context does not isolate a winner.
-
-        Uses ``outcome.role`` instead of ``outcome.constraint_name`` string checks.
-        """
+        """Return True when provided parent context does not isolate a winner."""
         if not context.parent_ids or not candidates:
             return False
         parent_outcomes = [
@@ -621,11 +598,7 @@ class ResultEnricher:
         candidates: list[Candidate],
         context: ResolutionContext,
     ) -> bool:
-        """Return True when provided country context still leaves a collision.
-
-        Uses ``outcome.role == ConstraintRole.COUNTRY_SCOPE`` instead of
-        constraint-name string comparisons.
-        """
+        """Return True when provided country context still leaves a collision."""
         if not context.country or not candidates:
             return False
         country_outcomes = [
@@ -653,10 +626,6 @@ class ResultEnricher:
             for summary in result.candidates
             if summary.pack_id is not None
         )
-
-    # ------------------------------------------------------------------
-    # Internal helpers
-    # ------------------------------------------------------------------
 
     def _require_store(self) -> EntityStore:
         """Return the configured store or raise if missing."""

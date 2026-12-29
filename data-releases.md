@@ -187,7 +187,7 @@ uv run python -m scripts.data_maintenance.check_dfo_geography ../apis
     - `release-manifest.json` at repo root — local asset map.
       Gitignored.
     - One row per module appended to `data/build/registry/releases.json`
-      — local ledger consumed by benchmarks and `list_releases()`.
+      — local ledger read by `list_releases()`.
       Gitignored.
 
     Drop `RESOLVEKIT_RELEASE_EXECUTE=1` for a dry run that prints the

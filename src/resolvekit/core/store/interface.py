@@ -129,9 +129,9 @@ class EntityStore(ABC):
     ) -> tuple[list[tuple[str, float, int]], bool]:
         """Return scoped hits and whether the backend could honor the scope.
 
-        Legacy stores may hide fallback results behind a rejected leading hit.
-        Keep what is visible and mark that result incomplete when scope removed
-        any match, even if the request reached fewer rows than its limit.
+        A store without scoped search may hide fallback results behind a
+        rejected leading hit. The result is therefore marked incomplete when
+        scope removes any match, even below the limit.
         """
         hits = self.search_fulltext(query_norm, limit=limit)
         eligible = set(retain_eligible([entity_id for entity_id, _, _ in hits]))
@@ -272,19 +272,17 @@ class EntityStore(ABC):
         """Yield name rows for every name in the store.
 
         The automaton-based parser builds its pattern set from this stream. One
-        ``value_norm`` may yield multiple rows (surface→entity is many-to-one is
-        normal: collisions like "Georgia" the country vs a region). When
-        ``entity_type_prefixes`` is given, only names whose entity's type starts with
-        one of the prefixes are yielded — this powers the SMALL/LARGE automaton
-        gating (e.g. country-only resolvers never enumerate city names).
+        ``value_norm`` may yield several rows, because names collide, as for
+        "Georgia" the country and a region. ``entity_type_prefixes`` lets
+        the SMALL and LARGE automatons differ, so that country-only resolvers
+        never read city names.
 
         Args:
             entity_type_prefixes: Optional set of entity-type prefixes (e.g.
                 ``{"geo.country", "geo.admin1"}``) to restrict enumeration.
             with_name_meta: When ``False`` (default), yield 2-tuples
-                ``(value_norm, entity_id)`` — byte-identical to the original
-                contract, preserving all existing callers. When ``True``, yield
-                4-tuples ``(value_norm, entity_id, name_kind, value)`` where
+                ``(value_norm, entity_id)``. When ``True``, yield 4-tuples
+                ``(value_norm, entity_id, name_kind, value)`` where
                 ``value`` is the original-cased name (e.g. ``"AND"`` for
                 Andorra's ISO alias). Used by the automaton builder to
                 construct the code-shaped-alias side-table.
@@ -318,9 +316,9 @@ class EntityStore(ABC):
     def relation_types(self) -> frozenset[str] | None:
         """Return the distinct relation types stored, or None if unknown.
 
-        None means "this store cannot characterize its relation types, so callers
-        must not prune it" — the default. SQL backends override with a concrete set
-        (possibly empty, meaning known to hold no relations).
+        None, the default, means that the store cannot list its relation types,
+        so callers must not prune it. SQL backends return a set. An empty set
+        means that the store holds no relations.
         """
         return None
 
@@ -532,8 +530,8 @@ class EntityStore(ABC):
         """Yield name rows for suggest() candidate materialization.
 
         Streams 5-tuples for every name in the store, optionally filtered by
-        entity type prefix.  The caller memoizes the resulting list; this
-        method should not be called per-keystroke.
+        entity type prefix.  The caller memoizes the resulting list, so this
+        method should not be called on every keystroke.
 
         Yields:
             ``(value_norm, entity_id, name_kind, is_preferred, value)`` where
@@ -567,9 +565,7 @@ class EntityStore(ABC):
         finding "New York").  FTS5 stores use a bare-token MATCH; non-FTS stores
         fall back to a ``LIKE %query%`` scan.
 
-        Interior-substring (mid-token) infix matching is out of scope — this
-        matches whole FTS5 tokens only.  Document callers that expect mid-token
-        matches as a known limitation.
+        Only whole FTS5 tokens match, not substrings inside a token.
 
         Args:
             query_norm: Normalized query token.

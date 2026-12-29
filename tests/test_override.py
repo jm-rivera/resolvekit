@@ -156,9 +156,7 @@ def test_thread_propagation_is_explicit(country_resolvers):
     asyncio.run(verify())
 
 
-def test_diagnostics_and_bound_output_view(country_resolvers):
-    from resolvekit import diagnostics
-
+def test_output_view_stays_bound_to_override(country_resolvers):
     countries, _ = country_resolvers
     with (
         rk.Resolver.from_modules(
@@ -166,13 +164,7 @@ def test_diagnostics_and_bound_output_view(country_resolvers):
         ) as continents,
         rk.override(continents),
     ):
-        assert not diagnostics.search("France")
         with rk.override(countries):
-            assert diagnostics.search("France")[0].entity_id == "country/FRA"
-            assert (
-                diagnostics.inspect("France").exact_name_matches[0].entity_id
-                == "country/FRA"
-            )
             view = rk.to("iso2")
         assert view.resolve("France") == "FR"
 

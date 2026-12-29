@@ -16,19 +16,16 @@ if TYPE_CHECKING:
     from resolvekit.builder.pipeline.core import BuildContext
 
 STAGES: tuple[str, ...] = (
-    # Ordered stage names — position equals execution order.
+    # Stage names in execution order.
     #
     # Adding a new pipeline stage requires THREE coordinated edits:
-    #   1. ``STAGES`` (here) — insert the stage name at the desired position.
-    #   2. ``STAGE_FUNCTIONS`` in ``core.py`` — add the stage name → callable
-    #      mapping.
+    #   1. ``STAGES`` (here): insert the stage name in position.
+    #   2. ``STAGE_FUNCTIONS`` in ``core.py``: map the stage name to its
+    #      callable.
     #   3. A ``stage_*`` implementation function in ``stages.py``.
     #
-    # Resume / done-skipping semantics:
-    #   ``run_stage`` (``core.py``) checks the stage's persisted status before
-    #   calling its function.  A stage already marked ``"done"`` in the run
-    #   state is skipped on resume, so the three edits above must be present
-    #   before the first run that is expected to execute the new stage.
+    # On resume, ``run_stage`` (``core.py``) skips stages marked ``"done"``. A new
+    # stage has no status, so it runs even if later stages are done.
     #
     # Conditional 4th edit site:
     #   If the new stage packages a domain artifact whose feature schema differs
@@ -86,15 +83,13 @@ class ReleaseCandidate:
     version: str
     output_path: Path
     domain_artifacts: dict[str, DomainArtifacts]
-    # Snapshot of the on-disk datapack this build replaced, captured before
-    # overwrite; the baseline for the drift gate and changelog diff. ``None``
-    # on a first build (nothing to compare against).
+    # Copy of the datapack this build overwrites, used by the drift gate and the
+    # changelog diff. ``None`` on a first build.
     previous_db_path: Path | None
 
 
 class LastError(BaseModel):
-    """Snapshot of the most recent build-stage failure (persisted to state.sqlite
-    and surfaced in build_report.json)."""
+    """Most recent build-stage failure, saved to state.sqlite and build_report.json."""
 
     model_config = ConfigDict(frozen=True, extra="ignore")
 
@@ -103,33 +98,26 @@ class LastError(BaseModel):
     message: str
     timestamp: str = Field(default_factory=utc_now_iso)
 
-    # Kept as plain @property — adding @computed_field would auto-serialize it
-    # and break the legacy-error-only-at-write-boundary intent (state.sqlite
-    # stores only the error_type and message to avoid redundancy with the dict field).
+    # A plain property keeps ``error`` out of model_dump, so state.sqlite does not
+    # store it beside error_type and message.
     @property
     def error(self) -> str:
-        """Legacy `error = f'{error_type}: {message}'` string for build_report.json."""
+        """The ``error_type: message`` string for build_report.json."""
         return f"{self.error_type}: {self.message}"
 
     def dump_for_build_report(self) -> dict[str, Any]:
-        """Serialize to JSON dict including the legacy `error` field.
+        """Serialize for build_report.json, including ``error``.
 
-        Use this at the build_report.json write boundary (NOT for state.sqlite
-        persistence — that path uses `model_dump(mode='json')` directly so `error`
-        is not stored redundantly).
+        state.sqlite uses ``model_dump(mode='json')``, which leaves it out.
         """
         payload = self.model_dump(mode="json")
         payload["error"] = self.error
         return payload
 
 
-# ---------------------------------------------------------------------------
-# ReleaseCandidate serialization helpers
-# ---------------------------------------------------------------------------
-# Used by stage_package (persist) and load_release_candidates (reload on
-# resume).  JSON-serializable dicts so RunStateStore.set_meta / get_meta
-# can round-trip them without a custom encoder.
-# ---------------------------------------------------------------------------
+# ``stage_package`` saves release candidates and ``load_release_candidates``
+# reloads them on resume. Plain dicts let RunStateStore.set_meta and get_meta
+# round-trip them without a custom encoder.
 
 
 def _serialize_domain_artifacts(
@@ -189,14 +177,9 @@ def deserialize_release_candidate(data: dict[str, Any]) -> ReleaseCandidate:
 def load_release_candidates(context: BuildContext) -> list[ReleaseCandidate]:
     """Return release candidates, reloading from persisted state if needed.
 
-    On a fresh run the candidates are already in-memory.  On a resume where
-    the ``package`` stage was already ``done``, they were never re-populated
-    from the stage function, so we reload from the ``"release_candidates"``
-    meta key that ``stage_package`` persisted at end of its first (successful)
-    run.
-
-    The reloaded candidates are also written back onto ``context.release_candidates``
-    so downstream stages (changelog, execute_build) see them without re-calling.
+    A resumed build skips a ``done`` package stage, so the candidates come from
+    the ``"release_candidates"`` meta key. They are also stored on
+    ``context.release_candidates`` for later stages.
     """
     if context.release_candidates:
         return context.release_candidates

@@ -1,15 +1,8 @@
 """Name-grammar primitives for the ``name[:<lang|kind>][:<script>]`` selector.
 
 These helpers are used by both ``read_output`` (model layer, one output) and
-``apply_output`` (api layer, compiled ``OutputSpec`` chain).  Keeping them in the model layer avoids a model→api import.
-
-Public symbols
---------------
-KNOWN_KINDS             — closed set of name-kind strings
-OutputTarget            — one link in an output chain (name variant fields)
-parse_name_grammar      — parse a ``name[:<lang|kind>][:<script>]`` token
-apply_name              — resolve a name-kind OutputTarget against entity.names
-_raise_bad_name_grammar — raise UnknownOutputError for malformed tokens
+``apply_output`` (api layer, compiled ``OutputSpec`` chain). Keeping them in the model layer
+avoids an import from model to api.
 """
 
 from __future__ import annotations
@@ -23,10 +16,6 @@ from resolvekit.core.errors import UnknownOutputError
 if TYPE_CHECKING:
     from resolvekit.core.model.entity import EntityRecord
 
-# ---------------------------------------------------------------------------
-# Known name kinds and aliases
-# ---------------------------------------------------------------------------
-
 KNOWN_KINDS: frozenset[str] = frozenset(
     {"canonical", "alias", "endonym", "exonym", "acronym"}
 )
@@ -38,10 +27,6 @@ _KIND_ALIASES: dict[str, str] = {"abbr": "acronym"}
 # Whitespace, locale tags (en-US), and other non-alpha segments are rejected.
 _LANG_RE = re.compile(r"^[a-z]{2,3}$")
 
-# ---------------------------------------------------------------------------
-# OutputTarget dataclass
-# ---------------------------------------------------------------------------
-
 
 @dataclass(frozen=True, slots=True)
 class OutputTarget:
@@ -49,7 +34,7 @@ class OutputTarget:
 
     Attributes:
         raw: Original token string, preserved for error messages.
-        kind: Routing category — ``"computed"`` (KNOWN_PIVOTS), ``"code"``
+        kind: Routing category, ``"computed"`` (KNOWN_PIVOTS), ``"code"``
             (a code system or an attribute), or ``"name"`` (name-grammar selector).
         name_lang: ISO 639-1 language code when kind is ``"name"``.
         name_kind: One of ``KNOWN_KINDS`` when kind is ``"name"``.
@@ -63,18 +48,12 @@ class OutputTarget:
     name_script: str | None = None
 
 
-# ---------------------------------------------------------------------------
-# Name-grammar parser
-# ---------------------------------------------------------------------------
-
-
 def parse_name_grammar(token: str) -> OutputTarget:
     """Parse a ``name[:<lang|kind>][:<script>]`` token into a name OutputTarget.
 
     Middle-token disambiguation (kind wins): if the middle segment is in
-    ``KNOWN_KINDS`` (after folding ``abbr``→``acronym``), it is treated as a
-    kind selector; otherwise it is validated as a language code (must match
-    ``^[a-z]{2,3}$``).
+    ``KNOWN_KINDS``, with ``abbr`` read as ``acronym``, it selects a kind.
+    Otherwise it must be a language code matching ``^[a-z]{2,3}$``.
 
     Args:
         token: A raw token starting with ``"name"`` (e.g. ``"name"``,
@@ -90,7 +69,7 @@ def parse_name_grammar(token: str) -> OutputTarget:
             language code shape).
     """
     if token == "name":
-        # Bare ``name`` — computed terminal, never misses.
+        # Bare ``name`` is a computed output and never misses.
         return OutputTarget(raw=token, kind="computed")
 
     if not token.startswith("name:"):
@@ -110,16 +89,14 @@ def parse_name_grammar(token: str) -> OutputTarget:
     if script == "":
         _raise_bad_name_grammar(token)
 
-    # Fold ``abbr``→``acronym`` before kind test.
     folded = _KIND_ALIASES.get(middle, middle)
     if folded in KNOWN_KINDS:
         return OutputTarget(
             raw=token, kind="name", name_kind=folded, name_script=script
         )
 
-    # Validate language shape: must be 2-3 lowercase ASCII letters (ISO 639-1/2).
-    # Reject whitespace ('name: en'), locale tags ('name:en-US'), and other
-    # invalid shapes that can never match stored language codes.
+    # Other shapes, such as 'name: en' or 'name:en-US', match no stored
+    # language code.
     if not _LANG_RE.match(middle):
         raise UnknownOutputError(
             token,
@@ -132,7 +109,6 @@ def parse_name_grammar(token: str) -> OutputTarget:
             ),
         )
 
-    # Treat as language selector.
     return OutputTarget(raw=token, kind="name", name_lang=middle, name_script=script)
 
 
@@ -149,19 +125,13 @@ def _raise_bad_name_grammar(token: str) -> None:
     )
 
 
-# ---------------------------------------------------------------------------
-# apply_name
-# ---------------------------------------------------------------------------
-
-
 def apply_name(entity: EntityRecord, target: OutputTarget) -> str | None:
     """Resolve a name-kind OutputTarget against entity.names.
 
     Filters ``entity.names`` to records matching the target's lang, kind, and
     script (each filter applied only when the corresponding field is set).
-    Returns the first survivor by ``(not is_preferred, original_index)`` — i.e.
-    preferred names surface first, then declaration order.  Zero-length values
-    are filtered out (treated as a miss).
+    Preferred names come first, then declaration order. Empty values are
+    skipped.
 
     ``None`` return means the entity has no matching name (a miss); the caller
     treats this as ``_MISS`` for chain-walk purposes or returns ``None`` for
@@ -178,21 +148,16 @@ def apply_name(entity: EntityRecord, target: OutputTarget) -> str | None:
         (i, nr)
         for i, nr in enumerate(entity.names)
         if (
-            # Non-empty value check.
             nr.value
-            # Lang filter (only when requested).
             and (target.name_lang is None or nr.lang == target.name_lang)
-            # Kind filter (only when requested; _KIND_ALIASES already folded in parse).
             and (
                 target.name_kind is None
                 or _KIND_ALIASES.get(nr.kind, nr.kind) == target.name_kind
             )
-            # Script filter (only when requested).
             and (target.name_script is None or nr.script == target.name_script)
         )
     ]
     if not candidates:
         return None
-    # Stable sort: preferred first, then declaration order.
     candidates.sort(key=lambda pair: (not pair[1].is_preferred, pair[0]))
     return candidates[0][1].value

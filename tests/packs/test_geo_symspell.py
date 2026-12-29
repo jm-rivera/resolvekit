@@ -518,8 +518,12 @@ class TestGeoSymSpellSourceWithDictionary:
         finally:
             Path(dict_path).unlink()
 
-    def test_graceful_fallback_when_symspellpy_not_available(self):
-        """The source uses prefix search when no index can be built."""
+    def test_graceful_fallback_when_symspellpy_not_available(
+        self, monkeypatch, tmp_path
+    ):
+        """The source uses prefix search when symspellpy cannot be imported."""
+        import sys
+
         from resolvekit.core.explain import NullTraceSink
         from resolvekit.core.model import (
             GenerationContext,
@@ -549,8 +553,15 @@ class TestGeoSymSpellSourceWithDictionary:
             def search_prefix(self, query_norm, field, limit=10):
                 return [("country/USA", 0.9, 1)]
 
-        # With no dictionary path the build makes no SymSpell instance.
-        source = GeoSymSpellSource(dictionary_path=None)
+        # The index module imports symspellpy, so drop it to make it import again.
+        monkeypatch.setitem(sys.modules, "symspellpy", None)
+        monkeypatch.delitem(
+            sys.modules, "resolvekit.shared.sources._symspell_index", raising=False
+        )
+
+        dictionary = tmp_path / "symspell.dict"
+        dictionary.write_text("united states\t10\n", encoding="utf-8")
+        source = GeoSymSpellSource(dictionary_path=str(dictionary))
 
         query = Query(
             raw_text="United States",

@@ -17,7 +17,6 @@ from resolvekit.core.datapack import (
     _overlay_manifest_if_canonical,
 )
 from resolvekit.core.errors import (
-    DataModuleNotFoundError,
     NoModulesInstalledError,
     OverlayConstraintError,
     UnknownDomainError,
@@ -304,6 +303,7 @@ def _module_paths_with_bases(
     from resolvekit.core.module_registry import (
         get_manifest_overrides,
         load_module_metadata,
+        missing_module_error,
     )
 
     manifest_overrides = get_manifest_overrides()
@@ -314,7 +314,7 @@ def _module_paths_with_bases(
         if module_id in resolved:
             continue
         if module_id not in available:
-            raise DataModuleNotFoundError(module_id, searched=sorted(available))
+            raise missing_module_error(module_id, available)
         path = available[module_id]
         resolved[module_id] = path
         metadata = load_module_metadata(module_id, path, overrides=manifest_overrides)

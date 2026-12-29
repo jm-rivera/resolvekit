@@ -68,6 +68,10 @@ _WHOLE_NAME_TYPES = frozenset(
 )
 
 
+def _exact_code_hit(candidate: Candidate) -> bool:
+    return any(e.match_tier == MatchTier.EXACT_CODE for e in candidate.sources)
+
+
 class GeoDecisionPolicy(ThresholdDecisionPolicy):
     """Decision policy for geographic entity resolution.
 
@@ -128,6 +132,12 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
         shared by an equal-rank rival, or an unrated alias that would displace
         a canonical name (see ``_local_name_collision``). The candidates are
         listed with canonical-name hits first.
+
+        A code collides when it belongs to several entities, such as "76", which
+        is Brazil in ISO 3166 and Norway in the railway codes. The source reads
+        ISO codes in their standard form first, so "076" is Brazil. An owner that
+        ranks above the others in the hierarchy wins, so "ALA" is the country and
+        not the Finnish region with the same code.
         """
         refused = self._refused_place(query, candidates)
         if refused is not None:
@@ -140,6 +150,11 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
                 candidates,
                 key=lambda c: (_canonical_hit(c), c.scores.calibrated_score),
                 reverse=True,
+            )
+            return self._ambiguous(ranked, trace)
+        if self._shared_code(candidates, context):
+            ranked = sorted(
+                candidates, key=lambda c: c.scores.calibrated_score, reverse=True
             )
             return self._ambiguous(ranked, trace)
         return super().decide(query, context, candidates, trace)
@@ -259,16 +274,24 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
                 return False
         return True
 
+    def _shared_code(
+        self, candidates: list[Candidate], context: ResolutionContext
+    ) -> bool:
+        """Return True when several entities own the code and none outranks the rest."""
+        owners = sorted(
+            (c for c in candidates if _exact_code_hit(c)),
+            key=lambda c: c.scores.calibrated_score,
+            reverse=True,
+        )
+        return len(owners) > 1 and self._tiebreak(owners, context, 1.0) is None
+
     @override
     def _early_accept(
         self, top: Candidate, all_candidates: list[Candidate]
     ) -> ReasonCode | None:
         """Early accept for exact-code matches with high confidence."""
         top_score = top.scores.calibrated_score
-        has_exact_code = any(
-            ev.match_tier == MatchTier.EXACT_CODE for ev in top.sources
-        )
-        if has_exact_code and top_score >= self._exact_code_min_score:
+        if _exact_code_hit(top) and top_score >= self._exact_code_min_score:
             return ReasonCode.EXACT_CODE_MATCH
         return None
 

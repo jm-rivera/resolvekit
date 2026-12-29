@@ -1,22 +1,15 @@
 """Store-backed brute-force fuzzy retrieval source.
 
-Retrieves candidates by running RapidFuzz ``partial_ratio`` over the store's
-materialized name list, reusing the same ``fuzzy_candidates`` / ``iter_suggest_names``
-mechanism the ``suggest()`` path already uses.  Unlike the SymSpell-backed
-``FuzzyRetrievalSource``, this source needs no prebuilt dictionary — it operates
-directly over whatever names are in the store, making it suitable for
-programmatically-built packs (``Resolver.from_records``, ``domain="custom"``).
+Runs RapidFuzz ``partial_ratio`` over the store's name list, as ``suggest()``
+does. It needs no prebuilt dictionary, unlike the SymSpell-backed
+``FuzzyRetrievalSource``, so it suits packs built in code
+(``Resolver.from_records``, ``domain="custom"``).
 
-``should_skip()`` leaves this source out when exactly one entity already has the
-query as its name, so the always-on registration is free on clean canonical-name
-queries.
+``should_skip()`` leaves it out when exactly one entity already has the query as
+its name.
 
-Short-input guard
------------------
-The self-contained guard helper at the bottom of this module rejects degenerate
-inputs before the name list is built.  It is intentionally domain-agnostic:
-no geo entity-type hint logic, no ISO-code unlocking.  Add domain-specific
-unlocking in a subclass override if needed.
+The short-input guard is domain-agnostic, with no entity-type hints or ISO-code
+unlocking. A subclass can add them.
 """
 
 from __future__ import annotations
@@ -51,10 +44,6 @@ from resolvekit.core.util.normalization import without_accents
 logger = logging.getLogger(__name__)
 
 
-# ---------------------------------------------------------------------------
-# Short-input guard (domain-agnostic)
-# ---------------------------------------------------------------------------
-
 # Common spreadsheet / dataframe missing-value markers.  Compared casefolded.
 _DEGENERATE_TOKENS: frozenset[str] = frozenset(
     {
@@ -84,7 +73,7 @@ _DEGENERATE_TOKENS: frozenset[str] = frozenset(
 def _is_degenerate_token(text: str) -> bool:
     """Return True for known missing-value markers (``NA``, ``#N/A``, ``--`` …).
 
-    The check is casefolded; surrounding ASCII whitespace is stripped first.
+    Ignores case and surrounding whitespace.
     """
     return text.strip().casefold() in _DEGENERATE_TOKENS
 
@@ -92,10 +81,9 @@ def _is_degenerate_token(text: str) -> bool:
 def _is_punctuation_noise(text: str) -> bool:
     """Return True for short tokens dominated by punctuation or symbols.
 
-    Strips common spreadsheet punctuation and checks whether the residual
-    is empty or a very short alpha fragment (≤ 3 chars).  Does not need a
-    dotted-initialism exemption because those pass the ``min_query_length``
-    gate upstream (``U.S.A.`` is 5 chars with dots).
+    True if stripping spreadsheet punctuation leaves nothing, or leaves at most
+    3 letters where some punctuation was removed. Dotted initialisms such as
+    ``U.S.A.`` need no exemption.
     """
     if not text:
         return True
@@ -118,18 +106,10 @@ def _is_single_letter(text: str) -> bool:
 
 
 def _short_input_blocked(query_norm: str) -> bool:
-    """Domain-agnostic short-input gate.
+    """Return True for missing-value markers, single letters and punctuation noise.
 
-    Returns True when the source should suppress itself for this query.
-
-    Checks (earlier wins):
-      1. Degenerate missing-value markers — always blocked.
-      2. Single ASCII letter (any case) — too ambiguous for brute-force fuzzy.
-      3. Punctuation-noise tokens.
-
-    ``min_query_length`` is checked separately in ``generate()`` before this
-    helper is called so callers that relax the default minimum still get the
-    degenerate-token and single-letter blocks.
+    Separate from ``min_query_length``, so these stay blocked when a caller
+    lowers the minimum.
     """
     if _is_degenerate_token(query_norm):
         return True
@@ -165,28 +145,12 @@ def _edits_to_words(words: list[str], targets: list[str]) -> int:
     return sum(min(OSA.distance(word, target) for target in targets) for word in words)
 
 
-# ---------------------------------------------------------------------------
-# Source
-# ---------------------------------------------------------------------------
-
-
 class FuzzyRetrievalBruteSource(CandidateSource):
     """Store-backed generating fuzzy source using brute-force RapidFuzz.
 
-    Materializes the store's name list once, lazily on the first
-    ``generate()`` call (``warm()`` cannot pre-build it because
-    ``CandidateSource.warm()`` receives no store reference), then runs
-    ``fuzzy_candidates`` over it on every query that is not short-circuited by
-    the short-input guard or ``should_skip()``.
-
-    The name list is keyed by the fixed ``entity_type_prefixes`` passed at
-    construction time.  For a custom pack (``entity_type_prefixes=None``) there
-    is exactly one cache entry per instance.  The store is treated as immutable
-    for the resolver's lifetime, so no invalidation is performed.
-
-    Both ``_names_cache`` and ``_choices_cache`` (the extracted ``value_norm``
-    strings) are memoized to avoid rebuilding the ``choices`` list on every
-    call to ``fuzzy_candidates``.
+    Builds the name list once, on the first ``generate()`` call, because
+    ``CandidateSource.warm()`` receives no store. The store is treated as
+    immutable for the resolver's lifetime, so the list is never invalidated.
 
     Configurable parameters
     -----------------------
@@ -223,18 +187,11 @@ class FuzzyRetrievalBruteSource(CandidateSource):
         self._top_k = top_k
         self._entity_type_prefixes = entity_type_prefixes
 
-        # Memoized name list and choices, keyed by entity_type_prefixes.
-        # Built lazily on first generate() / warm(); never invalidated.
         self._names_cache: list[tuple[str, str, str, bool, str]] | None = None
         self._choices_cache: list[str] | None = None
 
-        # Guards the one-time build (mirrors SymSpellSource pattern).
         self._build_lock = threading.Lock()
         self._built = False
-
-    # ------------------------------------------------------------------
-    # CandidateSource properties
-    # ------------------------------------------------------------------
 
     @property
     def name(self) -> str:
@@ -244,16 +201,10 @@ class FuzzyRetrievalBruteSource(CandidateSource):
     def should_skip(self, found: Mapping[str, Sequence[CandidateEvidence]]) -> bool:
         return one_entity_named(found)
 
-    # ------------------------------------------------------------------
-    # Cache build (thread-safe)
-    # ------------------------------------------------------------------
-
     def _ensure_built(self, store: Any) -> None:
         """Build name and choices caches if not already built.
 
-        Double-checked locking: cheap lock-free fast-path once built.
-        Any exception during build is swallowed so ``generate()`` can
-        return ``[]`` gracefully (never raise contract).
+        Never raises. A failed build is retried on the next call.
         """
         if self._built:
             return
@@ -277,28 +228,14 @@ class FuzzyRetrievalBruteSource(CandidateSource):
                     self._name,
                     exc,
                 )
-                # Leave _built=False so callers see None caches and return [].
                 return
             self._built = True
 
     def warm(self) -> None:
-        """No-op: cache is built on first ``generate()`` call.
+        """Do nothing, because ``warm()`` receives no store.
 
-        ``CandidateSource.warm()`` receives no store reference, so the name
-        list cannot be pre-built here.  The build is deferred to the first
-        ``generate()`` call, which receives the store via ``ctx.store``.
-
-        Subclasses that have access to the store at warm time can override
-        ``warm()`` to call ``_ensure_built(store)`` directly.
+        A subclass that has the store can call ``_ensure_built(store)``.
         """
-        # ``CandidateSource.warm()`` has no store parameter — actual build
-        # deferred to first generate() call.  The warm() contract still holds:
-        # if the runner calls warm() and then generate(), the first generate()
-        # call will build and subsequent calls skip the lock.
-
-    # ------------------------------------------------------------------
-    # generate
-    # ------------------------------------------------------------------
 
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         """Generate FUZZY-tier evidence via brute-force RapidFuzz.
@@ -325,17 +262,14 @@ class FuzzyRetrievalBruteSource(CandidateSource):
             return []
 
     def _generate_inner(self, ctx: GenerationContext) -> list[CandidateEvidence]:
-        # 1. Cooperative deadline check.
         if ctx.deadline is not None and time.monotonic() >= ctx.deadline:
             return []
 
         query_norm = ctx.text_norm
 
-        # 2. Min-length gate.
         if len(query_norm) < self._min_query_length:
             return []
 
-        # 3. Degenerate-token / punctuation-noise / single-letter check.
         if _short_input_blocked(query_norm):
             return []
 
@@ -376,7 +310,6 @@ class FuzzyRetrievalBruteSource(CandidateSource):
             )
             return []
 
-        # 5. Brute-force fuzzy candidates.
         raw = fuzzy_candidates(
             query_norm,
             names,
@@ -394,8 +327,8 @@ class FuzzyRetrievalBruteSource(CandidateSource):
             )
             return []
 
-        # 6. Dedupe: keep best hit per entity_id (lowest typo_count wins, then
-        #    highest match_score, mirroring runner.suggest_prefix dedup logic).
+        # Keep the best hit per entity: fewest typos, then highest match_score,
+        # as runner.suggest_prefix does.
         best: dict[str, Any] = {}
         for cand in raw:
             eid = cand.entity_id
@@ -409,7 +342,6 @@ class FuzzyRetrievalBruteSource(CandidateSource):
                 ):
                     best[eid] = cand
 
-        # 7. Map to CandidateEvidence.
         evidence: list[CandidateEvidence] = []
         for rank, cand in enumerate(best.values(), start=1):
             evidence.append(

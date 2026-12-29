@@ -234,13 +234,11 @@ class SQLiteEntityStore(EntityStore):
     - Indexed exact name lookups
     - FTS5 full-text search
 
-    Features:
-    - Connection pooling for improved throughput
-    - Optimized SQLite pragmas (WAL mode, appropriate cache size)
+    Connections are pooled. Writable databases are opened in WAL mode.
     """
 
     DEFAULT_POOL_SIZE = (
-        2  # exported for callers; authoritative default lives in SQLiteTuning
+        2  # exported for callers. SQLiteTuning.pool_size holds the default in use.
     )
 
     # Sorts the relations of an entity, for a layout without the packs' index.
@@ -351,7 +349,7 @@ class SQLiteEntityStore(EntityStore):
         return existing
 
     def _migrate_relations_temporal_if_writable(self) -> None:
-        """Add missing date columns for directly opened, writable legacy databases."""
+        """Add missing date columns for directly opened, writable older databases."""
         self._relation_start = self._relation_end = "NULL"
         try:
             conn = sqlite3.connect(self._db_path)
@@ -416,7 +414,7 @@ class SQLiteEntityStore(EntityStore):
             )
         return sqlite3.connect(
             self._db_path,
-            check_same_thread=False,  # Allow multi-threaded access
+            check_same_thread=False,
         )
 
     def _configure_connection(
@@ -586,8 +584,7 @@ class SQLiteEntityStore(EntityStore):
 
         When ``with_name_meta=True``, selects two extra columns (``name_kind``
         and the original-cased ``value``) and yields 4-tuples instead of
-        2-tuples. The 2-tuple default is byte-identical to the original
-        contract; every existing caller is unaffected.
+        2-tuples.
         """
         if with_name_meta:
             yield from self._iter_names_meta(entity_type_prefixes=entity_type_prefixes)
@@ -623,7 +620,7 @@ class SQLiteEntityStore(EntityStore):
         """Yield ``(value_norm, entity_id, name_kind, value)`` 4-tuples.
 
         ``value`` is the original-cased name string (e.g. ``"AND"`` for
-        Andorra's ISO alias) — used by the automaton builder to identify
+        Andorra's ISO alias). The automaton builder uses it to identify
         code-shaped patterns.
         """
         with self._connection() as conn:
@@ -728,7 +725,7 @@ class SQLiteEntityStore(EntityStore):
     def _read_code_systems(conn: sqlite3.Connection) -> frozenset[str]:
         # DISTINCT can walk every entry in an index even when only a few
         # systems exist. On canonical schemas, seek directly to each next
-        # system. Legacy schemas without a suitable index use ordinary DISTINCT.
+        # system. Schemas without a suitable index use ordinary DISTINCT.
         plan = conn.execute(
             "EXPLAIN QUERY PLAN "
             "SELECT system FROM codes WHERE system > ? ORDER BY system LIMIT 1",
@@ -799,7 +796,7 @@ class SQLiteEntityStore(EntityStore):
                     "SELECT DISTINCT relation_type FROM relations"
                 ).fetchall()
             except sqlite3.OperationalError:
-                rows = []  # legacy DB with no relations table
+                rows = []  # database with no relations table
         types = frozenset(r["relation_type"] for r in rows)
         if self._snapshot is not None:
             self._snapshot_relation_types = types
@@ -930,8 +927,7 @@ class SQLiteEntityStore(EntityStore):
         skip_phrase: bool = False,
         _eligible_ids: frozenset[str] | None = None,
     ) -> list[tuple[str, float, int]]:
-        # `fields` is intentionally unused: SQLite only FTS-indexes the "name" field;
-        # field-level filtering is not implemented for this backend.
+        # `fields` is unused because SQLite full-text indexes only the "name" field.
         _ = fields
         if not query_norm or not self._has_fts or _eligible_ids == frozenset():
             return []
@@ -940,7 +936,7 @@ class SQLiteEntityStore(EntityStore):
             if not self._fulltext_may_match(conn, query_norm):
                 return []
             if not skip_phrase:
-                # Exact phrase match first — most queries match this way.
+                # Most queries match on the exact phrase.
                 escaped_phrase = escape_fts5_query(query_norm)
                 results = self._execute_fts_query(conn, escaped_phrase, limit, *scope)
                 if results:
@@ -1297,14 +1293,10 @@ class SQLiteEntityStore(EntityStore):
     ) -> list[tuple[str, float, int]]:
         """Fallback prefix search using diacritic-folded LIKE on names table.
 
-        Compares a diacritic-folded projection of ``value_norm`` against the
-        folded query so that ``"sao"`` finds ``"são"``-normalised rows.
-        Since ``value_norm`` is NFKC+lower (not diacritic-folded), the fold is
-        applied in Python after fetching all rows — acceptable because this path
-        is only hit on non-FTS stores (rare; shipped packs use FTS5).
-
-        Note: the asymmetry is fully closed on this LIKE fallback only; the FTS5
-        path is unchanged (diacritic handling there is a separate corpus concern).
+        Folds accents on both sides, so that ``"sao"`` finds ``"são"``.
+        ``value_norm`` keeps accents, so the fold runs in Python over all rows.
+        This is acceptable because only stores without FTS use this path, and
+        shipped packs have FTS5.
         """
         query_folded = fold_for_match(query_norm)
         with self._connection() as conn:
@@ -1371,7 +1363,7 @@ class SQLiteEntityStore(EntityStore):
                     chunk,
                 ).fetchall()
                 # attrs_json is absent in older stores.
-                has_attrs = bool(rows) and "attrs_json" in rows[0].keys()  # noqa: SIM118 — sqlite3.Row iterates values, not keys
+                has_attrs = bool(rows) and "attrs_json" in rows[0].keys()  # noqa: SIM118 - sqlite3.Row iterates values, not keys
                 for row in rows:
                     attrs: dict[str, Any] = {}
                     attrs_json = row["attrs_json"] if has_attrs else None
@@ -1476,9 +1468,9 @@ class SQLiteEntityStore(EntityStore):
     ) -> Generator[tuple[str, str, str, bool, str], None, None]:
         """Yield ``(value_norm, entity_id, name_kind, is_preferred, value)`` 5-tuples.
 
-        Extends the ``_iter_names_meta`` join shape to also select ``is_preferred``.
-        Filtered by ``entity_type_prefixes`` when provided; rows whose entity type
-        matches ``entity_type_exclude_prefixes`` are skipped (exclude wins over include).
+        Filtered by ``entity_type_prefixes`` when provided. Rows whose entity type
+        matches ``entity_type_exclude_prefixes`` are skipped, so exclude wins over
+        include.
         """
         if entity_type_prefixes == frozenset():
             return
@@ -1508,12 +1500,8 @@ class SQLiteEntityStore(EntityStore):
     ) -> list[tuple[str, float, int]]:
         """Search for entities where ``query_norm`` appears as an FTS5 token.
 
-        FTS stores: bare-token MATCH via ``escape_fts5_query(query_norm,
-        prefix=False)`` — no standalone ``LIKE %q%`` scan.
-        Non-FTS fallback: ``LIKE %query%`` with ``%``/``_`` escaped via
-        ``ESCAPE '\\'`` and bound params, scoped by ``entity_type_prefixes``.
-
-        Interior-substring (mid-token) infix matching is out of scope.
+        FTS stores match whole tokens, not substrings inside a token. Other
+        stores scan with ``LIKE %query%``.
         """
         if not query_norm or entity_type_prefixes == frozenset():
             return []

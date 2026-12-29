@@ -46,7 +46,7 @@ def test_import_loads_neither_pydantic_nor_the_engine() -> None:
     )
     assert loaded.splitlines() == [
         "resolvekit resolvekit._convenience resolvekit._lazy resolvekit.core"
-        " resolvekit.core.config",
+        " resolvekit.core.arguments resolvekit.core.config",
         "set()",
     ]
 

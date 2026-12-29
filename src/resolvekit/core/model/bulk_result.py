@@ -45,15 +45,9 @@ if TYPE_CHECKING:
     from resolvekit.core.explain.scorecard import Scorecard, Verbosity
 
 
-# Explanation sources of rows that end before the resolver uses domain or context.
-_PRE_LOOKUP_SOURCES = frozenset({"invalid_input", "sentinel_blocklist"})
-
-
 class _TextOutcome(NamedTuple):
     status: ResolutionStatus
     entity_id: str | None
-    domain: tuple[str, ...] | None
-    context_key: tuple[Any, ...] | None
     ignored: bool
     pack_id: str | None
     candidates: tuple[tuple[str | None, str], ...]
@@ -374,39 +368,23 @@ class BulkResult:
     def _text_outcomes(
         self, *, values: set[str] | None = None
     ) -> tuple[dict[str, _TextOutcome], set[str]]:
-        """Find values whose recorded outcomes cannot share one text-keyed choice.
+        """Find values whose rows gave answers that one choice per text cannot hold.
 
-        An ERROR row supplies no outcome. It conflicts only when it failed under
-        a different domain or context; one whose context could not be built is
-        left out. Blank and blocklisted inputs end before lookup, so their domain
-        and context do not count towards a conflict.
+        An ERROR row gives no answer, so it is left out.
         """
         outcomes: dict[str, _TextOutcome] = {}
         conflicts: set[str] = set()
-        failed_scopes: dict[str, set[tuple[Any, Any]]] = {}
-        pre_lookup: set[str] = set()
         for row in self.source:
             value = row.query_text
-            if value is None or (values is not None and value not in values):
+            if (
+                value is None
+                or (values is not None and value not in values)
+                or row.status is ResolutionStatus.ERROR
+            ):
                 continue
-            if row.status is ResolutionStatus.ERROR:
-                if row._failed_in_scope:
-                    failed_scopes.setdefault(value, set()).add(
-                        (row._resolve_domain, row._recorded_context_key)
-                    )
-                continue
-            before_lookup = row._explanation_source in _PRE_LOOKUP_SOURCES
-            if before_lookup:
-                pre_lookup.add(value)
             outcome = _TextOutcome(
                 row.status,
                 row.entity_id,
-                None if before_lookup else row._resolve_domain,
-                None
-                if before_lookup
-                else row._resolve_context._cache_key()
-                if row._resolve_context is not None
-                else row._recorded_context_key,
                 row._explanation_source == "crosswalk_ignore",
                 row.pack_id,
                 tuple((c.pack_id, c.entity_id) for c in row.candidates)
@@ -414,12 +392,6 @@ class BulkResult:
                 else (),
             )
             if outcomes.setdefault(value, outcome) != outcome:
-                conflicts.add(value)
-        for value, scopes in failed_scopes.items():
-            outcome = outcomes.get(value)
-            if outcome is None or value in pre_lookup:
-                continue
-            if scopes != {(outcome.domain, outcome.context_key)}:
                 conflicts.add(value)
         return outcomes, conflicts
 
@@ -477,9 +449,9 @@ class BulkResult:
         ------
         ValueError
             When *min_tier* is not a known tier, or when a value to review also
-            occurs with a different recorded context or resolution outcome in
-            this result. The CSV represents one decision per value. Review the
-            conflicting rows separately.
+            occurs with a different resolution outcome in this result. The CSV
+            represents one decision per value. Review the conflicting rows
+            separately.
         """
         path = Path(path)
 
@@ -519,8 +491,8 @@ class BulkResult:
             if conflicts:
                 raise ValueError(
                     f"Cannot export review for {min(conflicts)!r}: rows with this "
-                    "value have conflicting recorded contexts or resolution outcomes. "
-                    "Review the rows separately."
+                    "value have conflicting resolution outcomes. Review the rows "
+                    "separately."
                 )
 
         with path.open("w", newline="", encoding="utf-8") as fh:
@@ -538,8 +510,9 @@ class BulkResult:
         """Merge certain matches with a filled review file into a Crosswalk.
 
         A resolved row is certain when its match reaches *min_tier* or when a
-        crosswalk decided it. Certain rows are stored when the value has one
-        outcome and one context. Values that a crosswalk ignored stay ignored.
+        crosswalk decided it. Certain rows are stored when every row of the
+        value gave the same outcome, whatever its domain or context. ERROR rows
+        do not count. Values that a crosswalk ignored stay ignored.
 
         If *review* is given, each row with a non-empty ``chosen`` column
         overrides (or adds to) these entries: ``chosen == "IGNORE"`` maps the
@@ -580,7 +553,7 @@ class BulkResult:
         ValueError
             When *min_tier* is not a known tier, or *review* lacks required
             columns (``value``, ``chosen``), contains conflicting choices for one
-            value, or supplies a decision for a value with conflicting contexts,
+            value, or supplies a decision for a value with conflicting outcomes,
             targets, or candidate IDs. Also when a choice is ``IGNORE`` and a
             candidate of that value has this ID.
         """
@@ -626,8 +599,8 @@ class BulkResult:
                     if value in conflicts:
                         raise ValueError(
                             f"Cannot apply review decision for {value!r}: rows with "
-                            "this value have conflicting recorded contexts or "
-                            "resolution outcomes. Review the rows separately."
+                            "this value have conflicting resolution outcomes. "
+                            "Review the rows separately."
                         )
                     if chosen == "IGNORE" and chosen in listed:
                         raise ValueError(
@@ -658,7 +631,7 @@ class BulkResult:
             if blocked := len(undecided) - writable:
                 message += (
                     f" to_review() cannot write {blocked}, because the rows failed "
-                    "or have conflicting contexts or outcomes."
+                    "or have conflicting outcomes."
                 )
             warnings.warn(message, UserWarning, stacklevel=2)
         return Crosswalk.from_dict(merged, strict=strict)

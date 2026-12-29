@@ -133,7 +133,7 @@ class TestSentinelBlocklistCustomisation:
         assert not bl.is_blocked("unknown")
         assert not bl.is_blocked("null")
 
-    def test_none_blocklist_disables(self) -> None:
+    def test_empty_replace_blocks_nothing(self) -> None:
         """A replace= with an empty set blocks nothing."""
         bl = SentinelBlocklist(replace=set())
         assert not bl.is_blocked("unknown")
