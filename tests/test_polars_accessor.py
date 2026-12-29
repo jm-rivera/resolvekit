@@ -9,6 +9,7 @@ Verifies:
 from __future__ import annotations
 
 import sys
+import warnings
 
 import pytest
 
@@ -573,3 +574,36 @@ def test_resolver_preference_yields_to_the_call(rule, expected):
         frame = pl.DataFrame({"name": ["Twin"]})
         found = frame.select(pl.col("name").resolvekit.resolve(to="ref", **rule))
         assert found["name"].to_list() == [expected]
+
+
+def test_the_terms_warning_points_at_the_line_of_the_expression():
+    """Polars runs several expressions, and each group of rows, in other threads."""
+    import resolvekit as rk
+    import resolvekit.polars
+
+    scope = rk.ResolutionContext(parent_ids=["groups/IMF.Region.SSA"])
+    frame = pl.DataFrame({"a": ["Kenya", "Ghana"], "b": ["Chad", "Mali"], "g": [1, 2]})
+
+    def expressions():
+        return [
+            pl.col("a").resolvekit.resolve(to="iso3", context=scope),
+            pl.col("b").resolvekit.resolve(to="iso3", context=scope),
+        ]
+
+    first = expressions.__code__.co_firstlineno + 2
+    for run in (
+        lambda: frame.select(expressions()),
+        lambda: frame.lazy().select(expressions()).collect(),
+        lambda: frame.group_by("g").agg(expressions()),
+    ):
+        with pytest.warns(rk.GroupTermsWarning) as caught:
+            run()
+        assert {warning.filename for warning in caught} == {__file__}
+        assert sorted(warning.lineno for warning in caught) == [first, first + 1]
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", rk.GroupTermsWarning)
+        [expression, _] = expressions()
+        for _ in range(2):
+            with pytest.raises(rk.GroupTermsWarning):
+                frame.select(expression)

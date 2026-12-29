@@ -20,7 +20,7 @@ def _pack_available() -> bool:
 
         r = Resolver.from_modules(module_ids=["geo.continental_unions"])
         try:
-            return len(r.known_groups()) > 0
+            return r.entity("EuropeanUnion") is not None
         finally:
             r.close()
     except Exception:

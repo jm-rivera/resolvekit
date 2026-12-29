@@ -1155,10 +1155,6 @@ class TestConfidenceThresholdOverride:
             def available_code_systems(self):
                 return frozenset()
 
-            @property
-            def available_group_types(self):
-                return frozenset()
-
             def resolve(self, query, context, *, deadline=None):
                 from resolvekit.core.model import ResolutionResult, ResolutionStatus
 
@@ -1260,10 +1256,6 @@ class TestConfidenceThresholdOverride:
 
             @property
             def available_code_systems(self):
-                return frozenset()
-
-            @property
-            def available_group_types(self):
                 return frozenset()
 
             def resolve(self, query, context, *, deadline=None):

@@ -1,0 +1,46 @@
+id: Schengen
+publisher: EU
+name: Schengen Area
+edition: January 2025
+published: 2025-01-01
+read: 2026-12-24
+url: https://home-affairs.ec.europa.eu/policies/schengen/schengen-area_en
+licence: CC BY 4.0
+reuse: open
+history_from: 1995-03-26
+check_after: 2027-07-01
+note: Countries count from the end of checks at internal borders. Bulgaria and Romania are dated from the end of checks at land borders. Checks at air and sea borders ended on 31 March 2024.
+groups:
+- id: groups/Schengen
+  name: Schengen Area
+  names: [Schengen zone, Schengen countries]
+  members:
+  - {iso3: AUT, from: 1997-12-01}
+  - {iso3: BEL, from: 1995-03-26}
+  - {iso3: BGR, from: 2025-01-01}
+  - {iso3: CHE, from: 2008-12-12}
+  - {iso3: CZE, from: 2007-12-21}
+  - {iso3: DEU, from: 1995-03-26}
+  - {iso3: DNK, from: 2001-03-25}
+  - {iso3: ESP, from: 1995-03-26}
+  - {iso3: EST, from: 2007-12-21}
+  - {iso3: FIN, from: 2001-03-25}
+  - {iso3: FRA, from: 1995-03-26}
+  - {iso3: GRC, from: 2000-01-01}
+  - {iso3: HRV, from: 2023-01-01}
+  - {iso3: HUN, from: 2007-12-21}
+  - {iso3: ISL, from: 2001-03-25}
+  - {iso3: ITA, from: 1997-10-26}
+  - {iso3: LIE, from: 2011-12-19}
+  - {iso3: LTU, from: 2007-12-21}
+  - {iso3: LUX, from: 1995-03-26}
+  - {iso3: LVA, from: 2007-12-21}
+  - {iso3: MLT, from: 2007-12-21}
+  - {iso3: NLD, from: 1995-03-26}
+  - {iso3: NOR, from: 2001-03-25}
+  - {iso3: POL, from: 2007-12-21}
+  - {iso3: PRT, from: 1995-03-26}
+  - {iso3: ROU, from: 2025-01-01}
+  - {iso3: SVK, from: 2007-12-21}
+  - {iso3: SVN, from: 2007-12-21}
+  - {iso3: SWE, from: 2001-03-25}

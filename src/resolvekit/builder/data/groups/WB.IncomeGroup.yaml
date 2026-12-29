@@ -1,0 +1,605 @@
+id: WB.IncomeGroup
+publisher: World Bank
+name: Income groups
+names: [Income classification, Income levels]
+edition: FY27
+published: 2026-07-01
+read: 2026-12-24
+url: https://datacatalogfiles.worldbank.org/ddh-published/0037712/DR0095334/OGHIST_2026_10_08.xlsx
+licence: CC BY 4.0
+reuse: open
+history_from: 1988-07-01
+check_after: 2027-07-01
+partition: true
+default: true
+note: The classification in force in each fiscal year, which starts on 1 July. An economy without a group was not classified. The Channel Islands, the USSR, and Serbia and Montenegro have no record in the packs.
+groups:
+- id: groups/WB.IncomeGroup.High
+  code: HIC
+  name: High income
+  names: [High-income countries, High income countries, High income economies]
+  members:
+  - {iso3: ABW, until: 1992-07-01}
+  - {iso3: ABW, from: 1995-07-01}
+  - {iso3: AND, from: 1991-07-01}
+  - {iso3: ANT, label: Netherlands Antilles (former), from: 1995-07-01, until: 2011-07-01}
+  - {iso3: ARE}
+  - {iso3: ARG, from: 2015-07-01, until: 2016-07-01}
+  - {iso3: ARG, from: 2018-07-01, until: 2019-07-01}
+  - {iso3: ASM, until: 1991-07-01}
+  - {iso3: ASM, from: 2023-07-01}
+  - {iso3: ATG, from: 2003-07-01, until: 2004-07-01}
+  - {iso3: ATG, from: 2006-07-01, until: 2010-07-01}
+  - {iso3: ATG, from: 2013-07-01}
+  - {iso3: AUS}
+  - {iso3: AUT}
+  - {iso3: BEL}
+  - {iso3: BGR, from: 2024-07-01}
+  - {iso3: BHR, until: 1991-07-01}
+  - {iso3: BHR, from: 2002-07-01}
+  - {iso3: BHS, label: 'Bahamas, The'}
+  - {iso3: BMU}
+  - {iso3: BRB, from: 1990-07-01, until: 1991-07-01}
+  - {iso3: BRB, from: 2001-07-01, until: 2002-07-01}
+  - {iso3: BRB, from: 2003-07-01, until: 2004-07-01}
+  - {iso3: BRB, from: 2007-07-01}
+  - {iso3: BRN, label: Brunei Darussalam, until: 1989-07-01}
+  - {iso3: BRN, label: Brunei Darussalam, from: 1991-07-01}
+  - {iso3: CAN}
+  - {iso3: CHE}
+  - {iso3: CHL, from: 2013-07-01}
+  - {iso3: CRI, from: 2025-07-01}
+  - {iso3: CUW, from: 2011-07-01}
+  - {iso3: CYM, from: 1994-07-01}
+  - {iso3: CYP, from: 1989-07-01}
+  - {iso3: CZE, label: Czechia, from: 2007-07-01}
+  - {iso3: DEU}
+  - {iso3: DNK}
+  - {iso3: ESP}
+  - {iso3: EST, from: 2007-07-01}
+  - {iso3: FIN}
+  - {iso3: FRA}
+  - {iso3: FRO, label: Faeroe Islands}
+  - {iso3: GBR}
+  - {iso3: GIB, from: 2010-07-01, until: 2012-07-01}
+  - {iso3: GIB, from: 2016-07-01}
+  - {iso3: GNQ, from: 2008-07-01, until: 2016-07-01}
+  - {iso3: GRC, from: 1997-07-01}
+  - {iso3: GRL}
+  - {iso3: GUM, until: 1991-07-01}
+  - {iso3: GUM, from: 1996-07-01}
+  - {iso3: GUY, from: 2023-07-01}
+  - {iso3: HKG, label: 'Hong Kong SAR, China'}
+  - {iso3: HRV, from: 2009-07-01, until: 2017-07-01}
+  - {iso3: HRV, from: 2018-07-01}
+  - {iso3: HUN, from: 2008-07-01, until: 2013-07-01}
+  - {iso3: HUN, from: 2015-07-01}
+  - {iso3: IMN, until: 1991-07-01}
+  - {iso3: IMN, from: 2003-07-01}
+  - {iso3: IRL}
+  - {iso3: ISL}
+  - {iso3: ISR}
+  - {iso3: ITA}
+  - {iso3: JPN}
+  - {iso3: KNA, label: St. Kitts and Nevis, from: 2012-07-01}
+  - {iso3: KOR, label: 'Korea, Rep.', from: 1996-07-01, until: 1999-07-01}
+  - {iso3: KOR, label: 'Korea, Rep.', from: 2002-07-01}
+  - {iso3: KWT}
+  - {iso3: LIE, from: 1995-07-01}
+  - {iso3: LTU, from: 2013-07-01}
+  - {iso3: LUX}
+  - {iso3: LVA, from: 2010-07-01, until: 2011-07-01}
+  - {iso3: LVA, from: 2013-07-01}
+  - {iso3: MAC, label: 'Macao SAR, China', from: 1995-07-01}
+  - {iso3: MAF, label: St. Martin (French part), from: 2011-07-01}
+  - {iso3: MCO, from: 1995-07-01}
+  - {iso3: MLT, from: 1990-07-01, until: 1991-07-01}
+  - {iso3: MLT, from: 1999-07-01, until: 2000-07-01}
+  - {iso3: MLT, from: 2001-07-01, until: 2002-07-01}
+  - {iso3: MLT, from: 2003-07-01}
+  - {iso3: MNP, from: 1996-07-01, until: 2003-07-01}
+  - {iso3: MNP, from: 2008-07-01}
+  - {iso3: MUS, from: 2020-07-01, until: 2021-07-01}
+  - {iso3: MYT, from: 1991-07-01, until: 1992-07-01}
+  - {iso3: NCL, from: 1996-07-01}
+  - {iso3: NLD}
+  - {iso3: NOR}
+  - {iso3: NRU, label: Naoero, from: 2016-07-01, until: 2017-07-01}
+  - {iso3: NRU, label: Naoero, from: 2020-07-01}
+  - {iso3: NZL}
+  - {iso3: OMN, from: 2008-07-01}
+  - {iso3: PAN, from: 2018-07-01, until: 2021-07-01}
+  - {iso3: PAN, from: 2022-07-01}
+  - {iso3: PLW, from: 2017-07-01, until: 2022-07-01}
+  - {iso3: PLW, from: 2024-07-01}
+  - {iso3: POL, from: 2010-07-01}
+  - {iso3: PRI, label: Puerto Rico (U.S.), from: 1990-07-01, until: 1991-07-01}
+  - {iso3: PRI, label: Puerto Rico (U.S.), from: 2003-07-01}
+  - {iso3: PRT, from: 1995-07-01}
+  - {iso3: PYF, from: 1991-07-01}
+  - {iso3: QAT}
+  - {iso3: ROU, from: 2020-07-01, until: 2021-07-01}
+  - {iso3: ROU, from: 2022-07-01}
+  - {iso3: RUS, label: Russian Federation, from: 2013-07-01, until: 2016-07-01}
+  - {iso3: RUS, label: Russian Federation, from: 2024-07-01}
+  - {iso3: SAU, until: 1991-07-01}
+  - {iso3: SAU, from: 2005-07-01}
+  - {iso3: SGP}
+  - {iso3: SMR, from: 1992-07-01, until: 1995-07-01}
+  - {iso3: SMR, from: 2001-07-01}
+  - {iso3: SVK, label: Slovak Republic, from: 2008-07-01}
+  - {iso3: SVN, from: 1998-07-01}
+  - {iso3: SWE}
+  - {iso3: SXM, label: Sint Maarten (Dutch part), from: 2011-07-01}
+  - {iso3: SYC, from: 2015-07-01}
+  - {iso3: TCA, from: 2010-07-01}
+  - {iso3: TTO, from: 2007-07-01}
+  - {iso3: TWN, label: 'Taiwan, China'}
+  - {iso3: URY, from: 2013-07-01}
+  - {iso3: USA}
+  - {iso3: VEN, label: 'Venezuela, RB', from: 2015-07-01, until: 2016-07-01}
+  - {iso3: VGB, from: 2016-07-01}
+  - {iso3: VIR, label: Virgin Islands (U.S.)}
+  - {code: CHI, label: Channel Islands}
+- id: groups/WB.IncomeGroup.UpperMiddle
+  code: UMC
+  name: Upper middle income
+  names: [Upper middle-income countries, Upper middle income countries, Upper middle income economies]
+  members:
+  - {iso3: ABW, from: 1992-07-01, until: 1995-07-01}
+  - {iso3: AGO, from: 2012-07-01, until: 2017-07-01}
+  - {iso3: ALB, from: 2010-07-01, until: 2012-07-01}
+  - {iso3: ALB, from: 2013-07-01}
+  - {iso3: ANT, label: Netherlands Antilles (former), until: 1995-07-01}
+  - {iso3: ARG, until: 1990-07-01}
+  - {iso3: ARG, from: 1992-07-01, until: 2015-07-01}
+  - {iso3: ARG, from: 2016-07-01, until: 2018-07-01}
+  - {iso3: ARG, from: 2019-07-01}
+  - {iso3: ARM, from: 2018-07-01}
+  - {iso3: ASM, from: 1991-07-01, until: 2023-07-01}
+  - {iso3: ATG, until: 2003-07-01}
+  - {iso3: ATG, from: 2004-07-01, until: 2006-07-01}
+  - {iso3: ATG, from: 2010-07-01, until: 2013-07-01}
+  - {iso3: AZE, from: 2010-07-01}
+  - {iso3: BGR, from: 2007-07-01, until: 2024-07-01}
+  - {iso3: BHR, from: 1991-07-01, until: 2002-07-01}
+  - {iso3: BIH, from: 2009-07-01}
+  - {iso3: BLR, from: 1992-07-01, until: 1995-07-01}
+  - {iso3: BLR, from: 2008-07-01}
+  - {iso3: BLZ, from: 2003-07-01, until: 2009-07-01}
+  - {iso3: BLZ, from: 2013-07-01, until: 2021-07-01}
+  - {iso3: BLZ, from: 2022-07-01}
+  - {iso3: BRA, until: 1989-07-01}
+  - {iso3: BRA, from: 1990-07-01, until: 2003-07-01}
+  - {iso3: BRA, from: 2007-07-01}
+  - {iso3: BRB, until: 1990-07-01}
+  - {iso3: BRB, from: 1991-07-01, until: 2001-07-01}
+  - {iso3: BRB, from: 2002-07-01, until: 2003-07-01}
+  - {iso3: BRB, from: 2004-07-01, until: 2007-07-01}
+  - {iso3: BWA, from: 1992-07-01, until: 1994-07-01}
+  - {iso3: BWA, from: 1998-07-01}
+  - {iso3: CHL, from: 1994-07-01, until: 2013-07-01}
+  - {iso3: CHN, from: 2011-07-01}
+  - {iso3: COL, from: 2009-07-01}
+  - {iso3: CPV, label: Cabo Verde, from: 2025-07-01}
+  - {iso3: CRI, from: 2001-07-01, until: 2025-07-01}
+  - {iso3: CSK, label: Czechoslovakia (former), from: 1991-07-01, until: 1993-07-01}
+  - {iso3: CUB, from: 2008-07-01}
+  - {iso3: CYP, until: 1989-07-01}
+  - {iso3: CZE, label: Czechia, from: 1995-07-01, until: 2007-07-01}
+  - {iso3: DMA, from: 2000-07-01}
+  - {iso3: DOM, from: 2009-07-01}
+  - {iso3: DZA, until: 1990-07-01}
+  - {iso3: DZA, from: 2009-07-01, until: 2020-07-01}
+  - {iso3: DZA, from: 2024-07-01}
+  - {iso3: ECU, from: 2011-07-01}
+  - {iso3: EST, from: 1992-07-01, until: 1995-07-01}
+  - {iso3: EST, from: 1998-07-01, until: 2007-07-01}
+  - {iso3: FJI, from: 2008-07-01, until: 2011-07-01}
+  - {iso3: FJI, from: 2013-07-01}
+  - {iso3: FSM, label: 'Micronesia, Fed. Sts.', from: 2026-07-01}
+  - {iso3: GAB}
+  - {iso3: GEO, from: 2016-07-01, until: 2017-07-01}
+  - {iso3: GEO, from: 2019-07-01}
+  - {iso3: GIB, until: 1995-07-01}
+  - {iso3: GNQ, from: 2005-07-01, until: 2008-07-01}
+  - {iso3: GNQ, from: 2016-07-01}
+  - {iso3: GRC, until: 1997-07-01}
+  - {iso3: GRD, from: 1998-07-01}
+  - {iso3: GTM, from: 2018-07-01}
+  - {iso3: GUM, from: 1991-07-01, until: 1996-07-01}
+  - {iso3: GUY, from: 2016-07-01, until: 2023-07-01}
+  - {iso3: HRV, from: 1996-07-01, until: 2009-07-01}
+  - {iso3: HRV, from: 2017-07-01, until: 2018-07-01}
+  - {iso3: HUN, until: 2008-07-01}
+  - {iso3: HUN, from: 2013-07-01, until: 2015-07-01}
+  - {iso3: IDN, from: 2020-07-01, until: 2021-07-01}
+  - {iso3: IDN, from: 2023-07-01}
+  - {iso3: IMN, from: 1991-07-01, until: 2003-07-01}
+  - {iso3: IRN, label: 'Iran, Islamic Rep.', until: 1991-07-01}
+  - {iso3: IRN, label: 'Iran, Islamic Rep.', from: 2010-07-01, until: 2021-07-01}
+  - {iso3: IRN, label: 'Iran, Islamic Rep.', from: 2024-07-01}
+  - {iso3: IRQ, until: 1992-07-01}
+  - {iso3: IRQ, from: 2013-07-01}
+  - {iso3: JAM, from: 2008-07-01}
+  - {iso3: JOR, from: 2011-07-01, until: 2017-07-01}
+  - {iso3: JOR, from: 2018-07-01, until: 2023-07-01}
+  - {iso3: JOR, from: 2026-07-01}
+  - {iso3: KAZ, from: 2007-07-01}
+  - {iso3: KNA, label: St. Kitts and Nevis, until: 2012-07-01}
+  - {iso3: KOR, label: 'Korea, Rep.', until: 1996-07-01}
+  - {iso3: KOR, label: 'Korea, Rep.', from: 1999-07-01, until: 2002-07-01}
+  - {iso3: LBN, from: 1998-07-01, until: 2022-07-01}
+  - {iso3: LBY}
+  - {iso3: LCA, label: St. Lucia, from: 1993-07-01}
+  - {iso3: LKA, from: 2019-07-01, until: 2020-07-01}
+  - {iso3: LKA, from: 2026-07-01}
+  - {iso3: LTU, from: 1992-07-01, until: 1993-07-01}
+  - {iso3: LTU, from: 2002-07-01, until: 2013-07-01}
+  - {iso3: LVA, from: 1992-07-01, until: 1993-07-01}
+  - {iso3: LVA, from: 2002-07-01, until: 2010-07-01}
+  - {iso3: LVA, from: 2011-07-01, until: 2013-07-01}
+  - {iso3: MAC, label: 'Macao SAR, China', until: 1995-07-01}
+  - {iso3: MDA, from: 2021-07-01}
+  - {iso3: MDV, from: 2011-07-01}
+  - {iso3: MEX, from: 1991-07-01}
+  - {iso3: MHL, from: 2013-07-01}
+  - {iso3: MKD, label: North Macedonia, from: 2009-07-01}
+  - {iso3: MLT, until: 1990-07-01}
+  - {iso3: MLT, from: 1991-07-01, until: 1999-07-01}
+  - {iso3: MLT, from: 2000-07-01, until: 2001-07-01}
+  - {iso3: MLT, from: 2002-07-01, until: 2003-07-01}
+  - {iso3: MNE, from: 2007-07-01}
+  - {iso3: MNG, from: 2015-07-01, until: 2016-07-01}
+  - {iso3: MNG, from: 2024-07-01}
+  - {iso3: MNP, from: 2003-07-01, until: 2008-07-01}
+  - {iso3: MUS, from: 1993-07-01, until: 2020-07-01}
+  - {iso3: MUS, from: 2021-07-01}
+  - {iso3: MYS, from: 1993-07-01}
+  - {iso3: MYT, from: 1992-07-01, until: 2012-07-01}
+  - {iso3: NAM, from: 2009-07-01, until: 2025-07-01}
+  - {iso3: NCL, until: 1996-07-01}
+  - {iso3: NRU, label: Naoero, from: 2017-07-01, until: 2020-07-01}
+  - {iso3: OMN, until: 2008-07-01}
+  - {iso3: PAN, until: 1989-07-01}
+  - {iso3: PAN, from: 1999-07-01, until: 2018-07-01}
+  - {iso3: PAN, from: 2021-07-01, until: 2022-07-01}
+  - {iso3: PER, from: 2009-07-01}
+  - {iso3: PHL, from: 2026-07-01}
+  - {iso3: PLW, from: 1997-07-01, until: 2017-07-01}
+  - {iso3: PLW, from: 2022-07-01, until: 2024-07-01}
+  - {iso3: POL, from: 1997-07-01, until: 2010-07-01}
+  - {iso3: PRI, label: Puerto Rico (U.S.), until: 1990-07-01}
+  - {iso3: PRI, label: Puerto Rico (U.S.), from: 1991-07-01, until: 2003-07-01}
+  - {iso3: PRT, until: 1995-07-01}
+  - {iso3: PRY, from: 2015-07-01}
+  - {iso3: PSE, label: West Bank and Gaza, from: 2023-07-01, until: 2024-07-01}
+  - {iso3: ROU, until: 1991-07-01}
+  - {iso3: ROU, from: 2006-07-01, until: 2020-07-01}
+  - {iso3: ROU, from: 2021-07-01, until: 2022-07-01}
+  - {iso3: RUS, label: Russian Federation, from: 1992-07-01, until: 1993-07-01}
+  - {iso3: RUS, label: Russian Federation, from: 2005-07-01, until: 2013-07-01}
+  - {iso3: RUS, label: Russian Federation, from: 2016-07-01, until: 2024-07-01}
+  - {iso3: SAU, from: 1991-07-01, until: 2005-07-01}
+  - {iso3: SLV, from: 2023-07-01}
+  - {iso3: SRB, from: 2007-07-01}
+  - {iso3: SUR, until: 1994-07-01}
+  - {iso3: SUR, from: 2008-07-01}
+  - {iso3: SVK, label: Slovak Republic, from: 1997-07-01, until: 2008-07-01}
+  - {iso3: SVN, from: 1993-07-01, until: 1998-07-01}
+  - {iso3: SYC, until: 2015-07-01}
+  - {iso3: THA, from: 2011-07-01}
+  - {iso3: TKM, from: 2012-07-01}
+  - {iso3: TON, from: 2013-07-01, until: 2016-07-01}
+  - {iso3: TON, from: 2017-07-01}
+  - {iso3: TTO, until: 2007-07-01}
+  - {iso3: TUN, from: 2011-07-01, until: 2016-07-01}
+  - {iso3: TUR, label: Türkiye, from: 1998-07-01, until: 2000-07-01}
+  - {iso3: TUR, label: Türkiye, from: 2001-07-01, until: 2002-07-01}
+  - {iso3: TUR, label: Türkiye, from: 2005-07-01}
+  - {iso3: TUV, from: 2012-07-01}
+  - {iso3: UKR, from: 2024-07-01}
+  - {iso3: URY, until: 2013-07-01}
+  - {iso3: VCT, label: St. Vincent and the Grenadines, from: 2004-07-01}
+  - {iso3: VEN, label: 'Venezuela, RB', until: 1995-07-01}
+  - {iso3: VEN, label: 'Venezuela, RB', from: 1998-07-01, until: 2015-07-01}
+  - {iso3: VEN, label: 'Venezuela, RB', from: 2016-07-01, until: 2021-07-01}
+  - {iso3: VNM, label: Viet Nam, from: 2026-07-01}
+  - {iso3: WSM, from: 2017-07-01, until: 2021-07-01}
+  - {iso3: WSM, from: 2025-07-01}
+  - {iso3: XKX, from: 2019-07-01}
+  - {iso3: YUG, label: Yugoslavia (former), until: 1993-07-01}
+  - {iso3: ZAF, from: 1989-07-01, until: 1999-07-01}
+  - {iso3: ZAF, from: 2000-07-01, until: 2002-07-01}
+  - {iso3: ZAF, from: 2005-07-01}
+  - {code: SUN, label: USSR (former), from: 1991-07-01, until: 1992-07-01}
+- id: groups/WB.IncomeGroup.LowerMiddle
+  code: LMC
+  name: Lower middle income
+  names: [Lower middle-income countries, Lower middle income countries, Lower middle income economies]
+  shared_names: [LMIC, LMICs]
+  members:
+  - {iso3: AGO, from: 1989-07-01, until: 1996-07-01}
+  - {iso3: AGO, from: 2005-07-01, until: 2012-07-01}
+  - {iso3: AGO, from: 2017-07-01}
+  - {iso3: ALB, from: 1991-07-01, until: 1994-07-01}
+  - {iso3: ALB, from: 1997-07-01, until: 1998-07-01}
+  - {iso3: ALB, from: 1999-07-01, until: 2010-07-01}
+  - {iso3: ALB, from: 2012-07-01, until: 2013-07-01}
+  - {iso3: ARG, from: 1990-07-01, until: 1992-07-01}
+  - {iso3: ARM, from: 1992-07-01, until: 1994-07-01}
+  - {iso3: ARM, from: 2003-07-01, until: 2018-07-01}
+  - {iso3: AZE, from: 1992-07-01, until: 1995-07-01}
+  - {iso3: AZE, from: 2004-07-01, until: 2010-07-01}
+  - {iso3: BEN, from: 2020-07-01}
+  - {iso3: BGD, from: 2015-07-01}
+  - {iso3: BGR, from: 1990-07-01, until: 2007-07-01}
+  - {iso3: BIH, from: 1993-07-01, until: 1994-07-01}
+  - {iso3: BIH, from: 1999-07-01, until: 2009-07-01}
+  - {iso3: BLR, from: 1995-07-01, until: 2008-07-01}
+  - {iso3: BLZ, until: 2003-07-01}
+  - {iso3: BLZ, from: 2009-07-01, until: 2013-07-01}
+  - {iso3: BLZ, from: 2021-07-01, until: 2022-07-01}
+  - {iso3: BOL}
+  - {iso3: BRA, from: 1989-07-01, until: 1990-07-01}
+  - {iso3: BRA, from: 2003-07-01, until: 2007-07-01}
+  - {iso3: BTN, from: 2007-07-01}
+  - {iso3: BWA, until: 1992-07-01}
+  - {iso3: BWA, from: 1994-07-01, until: 1998-07-01}
+  - {iso3: CHL, until: 1994-07-01}
+  - {iso3: CHN, from: 1998-07-01, until: 1999-07-01}
+  - {iso3: CHN, from: 2000-07-01, until: 2011-07-01}
+  - {iso3: CIV, until: 1994-07-01}
+  - {iso3: CIV, from: 2009-07-01}
+  - {iso3: CMR, until: 1995-07-01}
+  - {iso3: CMR, from: 2006-07-01}
+  - {iso3: COG, label: 'Congo, Rep.', until: 1995-07-01}
+  - {iso3: COG, label: 'Congo, Rep.', from: 2006-07-01}
+  - {iso3: COL, until: 2009-07-01}
+  - {iso3: COM, from: 2019-07-01}
+  - {iso3: CPV, label: Cabo Verde, from: 1989-07-01, until: 2025-07-01}
+  - {iso3: CRI, until: 2001-07-01}
+  - {iso3: CUB, from: 1991-07-01, until: 2008-07-01}
+  - {iso3: CZE, label: Czechia, from: 1993-07-01, until: 1995-07-01}
+  - {iso3: DJI, from: 1991-07-01}
+  - {iso3: DMA, until: 2000-07-01}
+  - {iso3: DOM, until: 2009-07-01}
+  - {iso3: DZA, from: 1990-07-01, until: 2009-07-01}
+  - {iso3: DZA, from: 2020-07-01, until: 2024-07-01}
+  - {iso3: ECU, until: 2011-07-01}
+  - {iso3: EGY, label: 'Egypt, Arab Rep.', until: 1991-07-01}
+  - {iso3: EGY, label: 'Egypt, Arab Rep.', from: 1996-07-01}
+  - {iso3: EST, from: 1995-07-01, until: 1998-07-01}
+  - {iso3: FJI, until: 2008-07-01}
+  - {iso3: FJI, from: 2011-07-01, until: 2013-07-01}
+  - {iso3: FSM, label: 'Micronesia, Fed. Sts.', from: 1992-07-01, until: 2026-07-01}
+  - {iso3: GEO, from: 1992-07-01, until: 1994-07-01}
+  - {iso3: GEO, from: 1997-07-01, until: 2000-07-01}
+  - {iso3: GEO, from: 2004-07-01, until: 2016-07-01}
+  - {iso3: GEO, from: 2017-07-01, until: 2019-07-01}
+  - {iso3: GHA, from: 2011-07-01}
+  - {iso3: GIN, from: 2023-07-01}
+  - {iso3: GNQ, from: 1998-07-01, until: 2002-07-01}
+  - {iso3: GRD, until: 1998-07-01}
+  - {iso3: GTM, until: 2018-07-01}
+  - {iso3: GUY, from: 1998-07-01, until: 2016-07-01}
+  - {iso3: HND, until: 1991-07-01}
+  - {iso3: HND, from: 2000-07-01}
+  - {iso3: HRV, from: 1993-07-01, until: 1996-07-01}
+  - {iso3: HTI, from: 2021-07-01}
+  - {iso3: IDN, from: 1994-07-01, until: 1999-07-01}
+  - {iso3: IDN, from: 2004-07-01, until: 2020-07-01}
+  - {iso3: IDN, from: 2021-07-01, until: 2023-07-01}
+  - {iso3: IND, from: 2008-07-01}
+  - {iso3: IRN, label: 'Iran, Islamic Rep.', from: 1991-07-01, until: 2010-07-01}
+  - {iso3: IRN, label: 'Iran, Islamic Rep.', from: 2021-07-01, until: 2024-07-01}
+  - {iso3: IRQ, from: 1992-07-01, until: 2013-07-01}
+  - {iso3: JAM, until: 2008-07-01}
+  - {iso3: JOR, until: 2011-07-01}
+  - {iso3: JOR, from: 2017-07-01, until: 2018-07-01}
+  - {iso3: JOR, from: 2023-07-01, until: 2026-07-01}
+  - {iso3: KAZ, from: 1992-07-01, until: 2007-07-01}
+  - {iso3: KEN, from: 2015-07-01}
+  - {iso3: KGZ, label: Kyrgyz Republic, from: 1992-07-01, until: 1995-07-01}
+  - {iso3: KGZ, label: Kyrgyz Republic, from: 2014-07-01}
+  - {iso3: KHM, from: 2016-07-01}
+  - {iso3: KIR}
+  - {iso3: LAO, label: Lao PDR, from: 2011-07-01}
+  - {iso3: LBN, until: 1998-07-01}
+  - {iso3: LBN, from: 2022-07-01}
+  - {iso3: LCA, label: St. Lucia, until: 1993-07-01}
+  - {iso3: LKA, from: 1998-07-01, until: 2019-07-01}
+  - {iso3: LKA, from: 2020-07-01, until: 2026-07-01}
+  - {iso3: LSO, from: 1996-07-01, until: 1997-07-01}
+  - {iso3: LSO, from: 2006-07-01}
+  - {iso3: LTU, from: 1993-07-01, until: 2002-07-01}
+  - {iso3: LVA, from: 1993-07-01, until: 2002-07-01}
+  - {iso3: MAR}
+  - {iso3: MDA, from: 1992-07-01, until: 1997-07-01}
+  - {iso3: MDA, from: 2006-07-01, until: 2021-07-01}
+  - {iso3: MDV, from: 1994-07-01, until: 2011-07-01}
+  - {iso3: MEX, until: 1991-07-01}
+  - {iso3: MHL, from: 1992-07-01, until: 2013-07-01}
+  - {iso3: MKD, label: North Macedonia, from: 1993-07-01, until: 2009-07-01}
+  - {iso3: MMR, from: 2015-07-01}
+  - {iso3: MNG, from: 1990-07-01, until: 1994-07-01}
+  - {iso3: MNG, from: 2008-07-01, until: 2015-07-01}
+  - {iso3: MNG, from: 2016-07-01, until: 2024-07-01}
+  - {iso3: MNP, from: 1993-07-01, until: 1996-07-01}
+  - {iso3: MRT, from: 2011-07-01, until: 2012-07-01}
+  - {iso3: MRT, from: 2013-07-01}
+  - {iso3: MUS, until: 1993-07-01}
+  - {iso3: MYS, until: 1993-07-01}
+  - {iso3: NAM, from: 1990-07-01, until: 2009-07-01}
+  - {iso3: NAM, from: 2025-07-01}
+  - {iso3: NGA, from: 2009-07-01}
+  - {iso3: NIC, until: 1992-07-01}
+  - {iso3: NIC, from: 2006-07-01}
+  - {iso3: NPL, from: 2020-07-01}
+  - {iso3: PAK, from: 2009-07-01}
+  - {iso3: PAN, from: 1989-07-01, until: 1999-07-01}
+  - {iso3: PER, until: 2009-07-01}
+  - {iso3: PHL, until: 2026-07-01}
+  - {iso3: PNG, until: 2002-07-01}
+  - {iso3: PNG, from: 2009-07-01}
+  - {iso3: POL, until: 1997-07-01}
+  - {iso3: PRK, label: 'Korea, Dem. Rep.', from: 1991-07-01, until: 1999-07-01}
+  - {iso3: PRY, until: 2015-07-01}
+  - {iso3: PSE, label: West Bank and Gaza, from: 1995-07-01, until: 2023-07-01}
+  - {iso3: PSE, label: West Bank and Gaza, from: 2024-07-01}
+  - {iso3: ROU, from: 1991-07-01, until: 2006-07-01}
+  - {iso3: RUS, label: Russian Federation, from: 1993-07-01, until: 2005-07-01}
+  - {iso3: SDN, from: 2008-07-01, until: 2020-07-01}
+  - {iso3: SEN, until: 1995-07-01}
+  - {iso3: SEN, from: 2010-07-01, until: 2016-07-01}
+  - {iso3: SEN, from: 2019-07-01}
+  - {iso3: SLB, from: 1989-07-01, until: 1990-07-01}
+  - {iso3: SLB, from: 1993-07-01, until: 1999-07-01}
+  - {iso3: SLB, from: 2009-07-01, until: 2010-07-01}
+  - {iso3: SLB, from: 2011-07-01}
+  - {iso3: SLV, until: 2023-07-01}
+  - {iso3: SSD, from: 2012-07-01, until: 2013-07-01}
+  - {iso3: SSD, from: 2014-07-01, until: 2015-07-01}
+  - {iso3: STP, from: 2009-07-01}
+  - {iso3: SUR, from: 1994-07-01, until: 2008-07-01}
+  - {iso3: SVK, label: Slovak Republic, from: 1993-07-01, until: 1997-07-01}
+  - {iso3: SWZ}
+  - {iso3: SYR, label: Syrian Arab Republic, until: 2018-07-01}
+  - {iso3: TGO, from: 2026-07-01}
+  - {iso3: THA, until: 2011-07-01}
+  - {iso3: TJK, from: 1992-07-01, until: 1993-07-01}
+  - {iso3: TJK, from: 2015-07-01, until: 2018-07-01}
+  - {iso3: TJK, from: 2021-07-01}
+  - {iso3: TKM, from: 1992-07-01, until: 1998-07-01}
+  - {iso3: TKM, from: 2001-07-01, until: 2012-07-01}
+  - {iso3: TLS, label: Timor-Leste, from: 2008-07-01}
+  - {iso3: TON, until: 2013-07-01}
+  - {iso3: TON, from: 2016-07-01, until: 2017-07-01}
+  - {iso3: TUN, until: 2011-07-01}
+  - {iso3: TUN, from: 2016-07-01}
+  - {iso3: TUR, label: Türkiye, until: 1998-07-01}
+  - {iso3: TUR, label: Türkiye, from: 2000-07-01, until: 2001-07-01}
+  - {iso3: TUR, label: Türkiye, from: 2002-07-01, until: 2005-07-01}
+  - {iso3: TUV, from: 2010-07-01, until: 2012-07-01}
+  - {iso3: TZA, from: 2020-07-01}
+  - {iso3: UKR, from: 1992-07-01, until: 2000-07-01}
+  - {iso3: UKR, from: 2003-07-01, until: 2024-07-01}
+  - {iso3: UZB, from: 1992-07-01, until: 2000-07-01}
+  - {iso3: UZB, from: 2010-07-01}
+  - {iso3: VCT, label: St. Vincent and the Grenadines, until: 2004-07-01}
+  - {iso3: VEN, label: 'Venezuela, RB', from: 1995-07-01, until: 1998-07-01}
+  - {iso3: VEN, label: 'Venezuela, RB', from: 2026-07-01}
+  - {iso3: VNM, label: Viet Nam, from: 2010-07-01, until: 2026-07-01}
+  - {iso3: VUT}
+  - {iso3: WSM, until: 2017-07-01}
+  - {iso3: WSM, from: 2021-07-01, until: 2025-07-01}
+  - {iso3: XKX, from: 2009-07-01, until: 2019-07-01}
+  - {iso3: YEM, label: 'Yemen, Rep.', until: 1992-07-01}
+  - {iso3: YEM, label: 'Yemen, Rep.', from: 2010-07-01, until: 2018-07-01}
+  - {iso3: ZAF, until: 1989-07-01}
+  - {iso3: ZAF, from: 1999-07-01, until: 2000-07-01}
+  - {iso3: ZAF, from: 2002-07-01, until: 2005-07-01}
+  - {iso3: ZMB, from: 2011-07-01, until: 2022-07-01}
+  - {iso3: ZMB, from: 2023-07-01}
+  - {iso3: ZWE, until: 1992-07-01}
+  - {iso3: ZWE, from: 2019-07-01}
+  - {code: YUG, label: Serbia and Montenegro (former), from: 1993-07-01, until: 2007-07-01}
+- id: groups/WB.IncomeGroup.Low
+  code: LIC
+  name: Low income
+  names: [Low-income countries, Low income countries, Low income economies]
+  members:
+  - {iso3: AFG}
+  - {iso3: AGO, from: 1996-07-01, until: 2005-07-01}
+  - {iso3: ALB, from: 1994-07-01, until: 1997-07-01}
+  - {iso3: ALB, from: 1998-07-01, until: 1999-07-01}
+  - {iso3: ARM, from: 1994-07-01, until: 2003-07-01}
+  - {iso3: AZE, from: 1995-07-01, until: 2004-07-01}
+  - {iso3: BDI}
+  - {iso3: BEN, until: 2020-07-01}
+  - {iso3: BFA}
+  - {iso3: BGD, until: 2015-07-01}
+  - {iso3: BIH, from: 1994-07-01, until: 1999-07-01}
+  - {iso3: BTN, until: 2007-07-01}
+  - {iso3: CAF}
+  - {iso3: CHN, until: 1998-07-01}
+  - {iso3: CHN, from: 1999-07-01, until: 2000-07-01}
+  - {iso3: CIV, from: 1994-07-01, until: 2009-07-01}
+  - {iso3: CMR, from: 1995-07-01, until: 2006-07-01}
+  - {iso3: COD, label: 'Congo, Dem. Rep.'}
+  - {iso3: COG, label: 'Congo, Rep.', from: 1995-07-01, until: 2006-07-01}
+  - {iso3: COM, until: 2019-07-01}
+  - {iso3: EGY, label: 'Egypt, Arab Rep.', from: 1991-07-01, until: 1996-07-01}
+  - {iso3: ERI, from: 1993-07-01}
+  - {iso3: ETH, until: 2025-07-01}
+  - {iso3: ETH, from: 2026-07-01}
+  - {iso3: GEO, from: 1994-07-01, until: 1997-07-01}
+  - {iso3: GEO, from: 2000-07-01, until: 2004-07-01}
+  - {iso3: GHA, until: 2011-07-01}
+  - {iso3: GIN, until: 2023-07-01}
+  - {iso3: GMB, label: 'Gambia, The'}
+  - {iso3: GNB}
+  - {iso3: GNQ, until: 1998-07-01}
+  - {iso3: GNQ, from: 2002-07-01, until: 2005-07-01}
+  - {iso3: GUY, until: 1998-07-01}
+  - {iso3: HND, from: 1991-07-01, until: 2000-07-01}
+  - {iso3: HTI, until: 2021-07-01}
+  - {iso3: IDN, until: 1994-07-01}
+  - {iso3: IDN, from: 1999-07-01, until: 2004-07-01}
+  - {iso3: IND, until: 2008-07-01}
+  - {iso3: KEN, until: 2015-07-01}
+  - {iso3: KGZ, label: Kyrgyz Republic, from: 1995-07-01, until: 2014-07-01}
+  - {iso3: KHM, until: 2016-07-01}
+  - {iso3: LAO, label: Lao PDR, until: 2011-07-01}
+  - {iso3: LBR}
+  - {iso3: LKA, until: 1998-07-01}
+  - {iso3: LSO, until: 1996-07-01}
+  - {iso3: LSO, from: 1997-07-01, until: 2006-07-01}
+  - {iso3: MDA, from: 1997-07-01, until: 2006-07-01}
+  - {iso3: MDG}
+  - {iso3: MDV, until: 1994-07-01}
+  - {iso3: MLI}
+  - {iso3: MMR, until: 2015-07-01}
+  - {iso3: MNG, from: 1994-07-01, until: 2008-07-01}
+  - {iso3: MOZ}
+  - {iso3: MRT, until: 2011-07-01}
+  - {iso3: MRT, from: 2012-07-01, until: 2013-07-01}
+  - {iso3: MWI}
+  - {iso3: NER}
+  - {iso3: NGA, until: 2009-07-01}
+  - {iso3: NIC, from: 1992-07-01, until: 2006-07-01}
+  - {iso3: NPL, until: 2020-07-01}
+  - {iso3: PAK, until: 2009-07-01}
+  - {iso3: PNG, from: 2002-07-01, until: 2009-07-01}
+  - {iso3: PRK, label: 'Korea, Dem. Rep.', from: 1999-07-01}
+  - {iso3: RWA}
+  - {iso3: SDN, until: 2008-07-01}
+  - {iso3: SDN, from: 2020-07-01}
+  - {iso3: SEN, from: 1995-07-01, until: 2010-07-01}
+  - {iso3: SEN, from: 2016-07-01, until: 2019-07-01}
+  - {iso3: SLB, until: 1989-07-01}
+  - {iso3: SLB, from: 1990-07-01, until: 1993-07-01}
+  - {iso3: SLB, from: 1999-07-01, until: 2009-07-01}
+  - {iso3: SLB, from: 2010-07-01, until: 2011-07-01}
+  - {iso3: SLE}
+  - {iso3: SOM, label: 'Somalia, Fed. Rep.'}
+  - {iso3: SSD, from: 2013-07-01, until: 2014-07-01}
+  - {iso3: SSD, from: 2015-07-01}
+  - {iso3: STP, until: 2009-07-01}
+  - {iso3: SYR, label: Syrian Arab Republic, from: 2018-07-01}
+  - {iso3: TCD}
+  - {iso3: TGO, until: 2026-07-01}
+  - {iso3: TJK, from: 1993-07-01, until: 2015-07-01}
+  - {iso3: TJK, from: 2018-07-01, until: 2021-07-01}
+  - {iso3: TKM, from: 1998-07-01, until: 2001-07-01}
+  - {iso3: TLS, label: Timor-Leste, from: 2002-07-01, until: 2008-07-01}
+  - {iso3: TZA, until: 2020-07-01}
+  - {iso3: UGA}
+  - {iso3: UKR, from: 2000-07-01, until: 2003-07-01}
+  - {iso3: UZB, from: 2000-07-01, until: 2010-07-01}
+  - {iso3: VNM, label: Viet Nam, until: 2010-07-01}
+  - {iso3: YEM, label: 'Yemen, Rep.', from: 1992-07-01, until: 2010-07-01}
+  - {iso3: YEM, label: 'Yemen, Rep.', from: 2018-07-01}
+  - {iso3: ZMB, until: 2011-07-01}
+  - {iso3: ZMB, from: 2022-07-01, until: 2023-07-01}
+  - {iso3: ZWE, from: 1992-07-01, until: 2019-07-01}
