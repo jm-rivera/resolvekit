@@ -246,7 +246,7 @@ rk.snap(
 ) -> Any
 ```
 
-Return the closest matching candidate from a caller-supplied list, or `None` when nothing clears the threshold.
+Return the closest matching candidate from a caller-supplied list, or `None` when no candidate is accepted.
 
 `snap` is for constrained matching: you already know the valid options and want to map a messy input onto one of them. It differs from `resolve`, which searches the full installed catalog.
 
@@ -262,7 +262,7 @@ Return the closest matching candidate from a caller-supplied list, or `None` whe
 | `context` | Resolution hints. |
 | `timeout` | Time budget in seconds for the whole call, including the candidate labels and the context. `None` gives each label, and a country name in `context`, the resolver's `default_timeout`, if set. |
 
-**Returns** The best matching candidate (entity ID or pivot value). `None` when every candidate is below the threshold, or when the query is a name or code of several candidates and `resolve()` would find it ambiguous among them, such as `"Congo"` with both Congos.
+**Returns** The best matching candidate (entity ID or pivot value). When the query is a name or code of several candidates, the answer is the one `resolve()` would choose if only the candidates existed. `None` when every candidate is below the threshold, or when that choice is ambiguous, such as `"Congo"` with both Congos.
 
 **Raises** [`OutputMissingError`](#outputmissingerror) when the matched entity has no value for `to`, [`ResolutionTimeoutError`](#resolutiontimeouterror) when `timeout` runs out, and [`ResolutionError`](#resolutionerror) when the lookup of a candidate label fails, or when nothing matches and part of the search failed.
 

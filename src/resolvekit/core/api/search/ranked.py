@@ -103,7 +103,7 @@ def ranked_search(
     return summaries[:top_k]
 
 
-def is_ambiguous_among(
+def decide_among(
     runner: ResolverBackend,
     preparer: QueryPreparer,
     text: str,
@@ -112,8 +112,10 @@ def is_ambiguous_among(
     context: ResolutionContext | None,
     allowed_identities: frozenset[tuple[str | None, str]],
     deadline: float | None,
-) -> bool:
-    """Return whether *text* is ambiguous when only the allowed entities exist.
+) -> ResolutionResult | None:
+    """Decide what *text* means when only the allowed entities exist.
+
+    Returns None for a backend that cannot limit its search.
 
     Raises:
         TimeoutError: If *deadline* passes before the search is complete.
@@ -123,7 +125,7 @@ def is_ambiguous_among(
         runner, query, ctx, allowed_identities, ranked=False, deadline=deadline
     )
     check_deadline(deadline)
-    return details is not None and details.result.is_ambiguous
+    return None if details is None else details.result
 
 
 def _run_among(

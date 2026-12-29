@@ -14,7 +14,8 @@ from typing import TYPE_CHECKING, Any
 
 from resolvekit.core.api.output_spec import apply_output, apply_target
 from resolvekit.core.api.query.context import _normalize_domain
-from resolvekit.core.api.search.ranked import is_ambiguous_among
+from resolvekit.core.api.search.ranked import decide_among
+from resolvekit.core.config import UNSET
 from resolvekit.core.errors import _resolution_error
 from resolvekit.core.linking.retired import replacement_of
 from resolvekit.core.model import MatchTier, ResolutionStatus
@@ -151,21 +152,13 @@ def _is_named(resolver: Resolver, query: str, hit: CandidateSummary) -> bool:
     return query_norm in names
 
 
-def _is_undecided(
+def _names_several(
     resolver: Resolver,
     query: str,
     best: CandidateSummary,
     ranked: list[CandidateSummary],
-    *,
-    candidates: frozenset[tuple[str | None, str]],
-    domain: str | list[str] | None,
-    context: ResolutionContext | None,
-    deadline: float | None,
 ) -> bool:
-    """Return whether the query names several candidates and none of them wins.
-
-    ``resolve()`` would find the query ambiguous if only the candidates existed.
-    """
+    """Return whether the query is a code or name of *best* and of another hit."""
     rivals = [
         hit
         for hit in ranked
@@ -176,16 +169,39 @@ def _is_undecided(
         bool(rivals)
         and _is_named(resolver, query, best)
         and any(_is_named(resolver, query, hit) for hit in rivals)
-        and is_ambiguous_among(
-            resolver._runner,
-            resolver._query_preparer,
-            query,
-            domain=domain,
-            context=context,
-            allowed_identities=candidates,
-            deadline=deadline,
-        )
     )
+
+
+def _decide_as_resolve(
+    resolver: Resolver,
+    query: str,
+    *,
+    candidates: frozenset[tuple[str | None, str]],
+    domain: str | list[str] | None,
+    context: ResolutionContext | None,
+    deadline: float | None,
+) -> ResolutionResult | None:
+    """Return what ``resolve()`` would answer if only the candidates existed.
+
+    Returns None for a backend that cannot limit its search.
+    """
+    result = decide_among(
+        resolver._runner,
+        resolver._query_preparer,
+        query,
+        domain=domain,
+        context=context,
+        allowed_identities=candidates,
+        deadline=deadline,
+    )
+    if result is None:
+        return None
+    if result.status is ResolutionStatus.ERROR:
+        raise _resolution_error(query, result)
+    policy = resolver._match_rules(None, UNSET).get("policy")
+    if policy is None:
+        return result
+    return policy.apply(result, get_entity=resolver._code_lookup.get_entity)
 
 
 def _is_candidate(
@@ -334,21 +350,26 @@ def _snap_dispatch(
 
     if best is None and failed:
         raise _resolution_error(query, failed[0])
-    if best is None or _is_undecided(
-        resolver,
-        query,
-        best,
-        ranked,
-        candidates=candidate_set,
-        domain=domain,
-        context=context,
-        deadline=deadline,
-    ):
+    if best is None:
         return None
+    entity_id, pack_id = best.entity_id, best.pack_id
+    if _names_several(resolver, query, best, ranked):
+        decision = _decide_as_resolve(
+            resolver,
+            query,
+            candidates=candidate_set,
+            domain=domain,
+            context=context,
+            deadline=deadline,
+        )
+        if decision is None or decision.is_ambiguous:
+            return None
+        if decision.entity_id is not None:
+            entity_id, pack_id = decision.entity_id, decision.pack_id
 
     if output_spec is None:
-        return _apply_to(resolver, best.entity_id, to, pack_id=best.pack_id)
-    entity = _entity_for_hit(resolver, best.entity_id, best.pack_id)
+        return _apply_to(resolver, entity_id, to, pack_id=pack_id)
+    entity = _entity_for_hit(resolver, entity_id, pack_id)
     if entity is None:
         return None
     return apply_output(entity, output_spec)

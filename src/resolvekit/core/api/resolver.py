@@ -3458,9 +3458,10 @@ class Resolver:
 
         Returns:
             The entity ID of the closest matching candidate, or its output for
-            ``to``.  ``None`` when no candidate is accepted, or when the query is a
-            name or code of several candidates and :meth:`resolve` would find it
-            ambiguous among them.
+            ``to``.  ``None`` when no candidate is accepted.
+            When the query is a name or code of several candidates, the answer is
+            the one :meth:`resolve` would choose if only the candidates existed, or
+            ``None`` if it would find the query ambiguous.
 
         Raises:
             ResolutionTimeoutError: If ``timeout`` runs out.

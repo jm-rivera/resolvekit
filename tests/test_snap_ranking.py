@@ -1,6 +1,7 @@
 """Snap acceptance and the ranked search path it shares with diagnostics."""
 
 from resolvekit import Resolver
+from resolvekit.capabilities import PreferTypes
 
 
 def test_default_snap_rejects_one_shared_word():
@@ -67,6 +68,19 @@ def test_snap_decides_among_candidates_that_share_a_name_as_resolve_does():
             ("BMF", ["org/oecd:agency:AUT:1", "org/oecd:agency:DEU:5"], None),
             ("Cyprus", ["org/oecd:agency:CYP:1", "country/CYP"], "country/CYP"),
         ):
+            assert resolver.snap(query=query, candidates=candidates) == expected
+
+
+def test_snap_applies_the_type_preference_to_candidates_that_share_a_name():
+    candidates = ["country/PSE", "org/oecd:provider:551"]
+    for preferred, expected in (
+        ("org.institution", "org/oecd:provider:551"),
+        ("geo.country", "country/PSE"),
+    ):
+        with Resolver.auto(
+            warm=False, capabilities=[PreferTypes(preferred)]
+        ) as resolver:
+            query = "Palestinian Authority"
             assert resolver.snap(query=query, candidates=candidates) == expected
 
 

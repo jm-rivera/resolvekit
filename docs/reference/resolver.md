@@ -368,7 +368,7 @@ r.bulk(
 
 ### `snap(*, query, candidates, max_distance=0.5, to=None, domain=None, context=None, timeout=None)`
 
-Returns the closest match among `candidates`, or `None` when nothing clears the threshold.
+Returns the closest match among `candidates`, or `None` when nothing clears the threshold. When the query is a name or code of several candidates, the answer is the one `resolve()` would choose if only the candidates existed, or `None` if it would find the query ambiguous.
 
 **Parameters**
 
