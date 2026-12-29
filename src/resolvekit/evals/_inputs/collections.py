@@ -9,8 +9,8 @@ from typing import Literal
 
 from pydantic import ConfigDict, StrictInt, with_config
 
-from resolvekit.core.model import ResolutionContext
 from resolvekit.core.arguments import refuse_arguments
+from resolvekit.core.model import ResolutionContext
 from resolvekit.evals._inputs.resolution import CaseId, Resolved, _CaseInput
 from resolvekit.evals._inputs.values import Scalar
 

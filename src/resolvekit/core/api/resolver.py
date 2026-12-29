@@ -103,6 +103,7 @@ from resolvekit.core.api.resolver_spec import (
     ResolverSpec,
 )
 from resolvekit.core.api.search.suggest import SuggestFlow
+from resolvekit.core.arguments import refuse_arguments
 from resolvekit.core.catalogue.options import (
     THRESHOLD_REPLACEMENT,
     MatchingOptions,
@@ -159,7 +160,6 @@ from resolvekit.core.model.entity_attributes import (
 )
 from resolvekit.core.model.name_grammar import parse_name_grammar
 from resolvekit.core.store.sqlite import SQLiteEntityStore, SQLiteTuning
-from resolvekit.core.arguments import refuse_arguments
 from resolvekit.core.util.lookup_input import _LookupText, coerce_lookup_input
 from resolvekit.core.util.normalization import (
     NormalizationError,
