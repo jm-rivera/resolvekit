@@ -136,8 +136,28 @@ def refinement_hint(result: ResolutionResult) -> str | None:
     return None
 
 
+def _code_system_lines(result: ResolutionResult) -> str | None:
+    """Return one ``from_system=`` call for each code system that owns the text."""
+    systems = list(
+        dict.fromkeys(
+            evidence.matched_field.removeprefix("code.")
+            for candidate in result.candidates
+            for evidence in candidate.top_evidence
+            if evidence.matched_field and evidence.matched_field.startswith("code.")
+        )
+    )
+    if len(systems) < 2:
+        return None
+    return "\n    ".join(
+        f"resolvekit.resolve(text={result.query_text!r}, from_system={system!r})"
+        for system in systems
+    )
+
+
 def disambiguate_hint(result: ResolutionResult) -> str | None:
     """Return a runnable disambiguation hint when query_text is available.
+
+    A code that several systems give to different entities needs the system.
 
     Prefer exact-name selectors (one ``resolve()`` call per candidate
     canonical name) — they're the most precise proven fix and avoid
@@ -150,7 +170,7 @@ def disambiguate_hint(result: ResolutionResult) -> str | None:
 
     if result.query_text is None:
         return None
-    lines = did_you_mean_lines(result)
+    lines = _code_system_lines(result) or did_you_mean_lines(result)
     if lines is not None:
         return lines
     disambiguating_type = _single_candidate_type(result.candidates)
