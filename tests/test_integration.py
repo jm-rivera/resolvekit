@@ -1,6 +1,5 @@
 """Integration tests for resolution."""
 
-from resolvekit.core.engine import PipelineRunner
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
 from resolvekit.core.explain.events import EventType
 from resolvekit.core.model import (
@@ -8,7 +7,7 @@ from resolvekit.core.model import (
     ResolutionStatus,
 )
 from resolvekit.packs.geo import GeoExactCodeSource
-from tests.conftest import make_query
+from tests.conftest import make_query, single_pack_runner
 
 _DEFAULT_POLICY = ThresholdDecisionPolicy(
     score_threshold=0.8, min_gap=0.1, gap_inclusive=True
@@ -17,7 +16,7 @@ _DEFAULT_POLICY = ThresholdDecisionPolicy(
 
 class TestEndToEndResolution:
     def test_resolve_usa_by_iso2_code(self, usa_store, memory_trace, empty_context):
-        runner = PipelineRunner(
+        runner = single_pack_runner(
             trace_sink=memory_trace,
             store=usa_store,
             sources=[GeoExactCodeSource()],
@@ -38,7 +37,7 @@ class TestEndToEndResolution:
     def test_resolve_no_match_returns_explicit_status(
         self, empty_store, null_trace, empty_context
     ):
-        runner = PipelineRunner(
+        runner = single_pack_runner(
             trace_sink=null_trace,
             store=empty_store,
             sources=[GeoExactCodeSource()],
@@ -55,7 +54,7 @@ class TestEndToEndResolution:
     def test_trace_shows_sources_that_ran(
         self, empty_store, memory_trace, empty_context
     ):
-        runner = PipelineRunner(
+        runner = single_pack_runner(
             trace_sink=memory_trace,
             store=empty_store,
             sources=[GeoExactCodeSource()],

@@ -8,8 +8,7 @@ import pytest
 
 from resolvekit import Resolver
 from resolvekit.core._warmup import background_warmup, in_background_warmup
-from resolvekit.core.engine.decision import ThresholdDecisionPolicy
-from resolvekit.core.engine.runner import PipelineRunner
+from resolvekit.core.engine.multi_runner import MultiPackRunner
 from resolvekit.errors import ResolvekitWarning
 from resolvekit.shared.sources import symspell_base
 from resolvekit.shared.sources.symspell_base import SymSpellSource
@@ -131,14 +130,11 @@ def test_explicit_warm_up_overtakes_the_background_one(
     assert finished
 
 
-class _ExclusiveBackend(PipelineRunner):
+class _ExclusiveBackend(MultiPackRunner):
     """An injected backend whose ``warm()`` rejects overlapping builds."""
 
     def __init__(self) -> None:
-        super().__init__(
-            store=None,
-            decision_policy=ThresholdDecisionPolicy(score_threshold=0.7, min_gap=0.1),
-        )
+        super().__init__(packs={}, stores={})
         self.busy = threading.Lock()
         self.started, self.release = threading.Event(), threading.Event()
 
