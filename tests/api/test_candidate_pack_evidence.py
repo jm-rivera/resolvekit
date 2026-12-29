@@ -9,7 +9,7 @@ import pytest
 from pydantic.json_schema import GenerateJsonSchema
 
 from resolvekit import Resolver
-from resolvekit.core.engine import HybridRouter, MultiPackRunner
+from resolvekit.core.engine import MultiPackRunner
 from resolvekit.core.engine.interfaces import PipelineResult
 from resolvekit.core.model import (
     Candidate,
@@ -37,7 +37,6 @@ def _runner(
     order: tuple[str, ...], stores: dict[str, MockEntityStore]
 ) -> MultiPackRunner:
     return MultiPackRunner(
-        router=HybridRouter(packs=list(order)),
         packs={"geo": GeoPack(), "org": OrgPack()},
         stores=stores,
     )

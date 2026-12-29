@@ -5,11 +5,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from benchmarks.build.sources._geo_common import _download
 from benchmarks.core.kernel import Query
-from resolvekit.calibration.adapters._cldr_source import read_cldr_territories
+from resolvekit.calibration.adapters._cldr_source import (
+    download_cldr_zip,
+    read_cldr_territories,
+)
 from resolvekit.calibration.adapters.cldr import (
-    CLDR_URL,
     CLDR_VERSION,  # noqa: F401 (re-exported: benchmarks/build/__init__.py reads cldr.CLDR_VERSION)
 )
 
@@ -30,7 +31,7 @@ def build(
     del seed
     langs = tuple(languages) if languages is not None else DEFAULT_LANGUAGES
 
-    zip_path = _download(url=CLDR_URL, cache_dir=cache_dir)
+    zip_path = download_cldr_zip(cache_dir)
 
     rows: list[Query] = []
     seen: set[tuple[str, str, str]] = set()

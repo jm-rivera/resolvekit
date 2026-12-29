@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from datetime import date
@@ -18,8 +19,7 @@ from resolvekit.core.engine.interfaces import (
     PipelineResult,
 )
 from resolvekit.core.engine.loaded_groups import LoadedGroups
-from resolvekit.core.engine.name_lookup import has_user_alias_hit, holds_exact_name
-from resolvekit.core.engine.router import AutoRouter, Router, RoutingDecision
+from resolvekit.core.engine.name_lookup import has_user_alias_hit, is_short_word
 from resolvekit.core.engine.runner import PipelineRunner
 from resolvekit.core.engine.settle import StoredText
 from resolvekit.core.engine.suggest_rank import SuggestCandidate
@@ -37,7 +37,7 @@ from resolvekit.core.explain import NullTraceSink, TraceSink
 from resolvekit.core.explain.events import EventType, TraceEvent
 from resolvekit.core.explain.helpers import emit_pipeline_error, trace_enabled
 from resolvekit.core.linking import BaseNormalizer, Normalizer
-from resolvekit.core.linking.exact_code import check_deadline
+from resolvekit.core.linking.exact_code import check_deadline, lookup_exact_code
 from resolvekit.core.model import (
     Candidate,
     CandidateSummary,
@@ -108,6 +108,10 @@ _YIELDING_STRENGTH: Final = (
 ) / 2
 
 
+def _words(text: str) -> frozenset[str]:
+    return frozenset(re.findall(r"\w+", text))
+
+
 def _may_reuse_code(result: ResolutionResult) -> bool:
     """Whether a result can stand for a code another pack placed out of scope.
 
@@ -120,28 +124,10 @@ def _may_reuse_code(result: ResolutionResult) -> bool:
     return _is_literal(result)
 
 
-def _literal_matches(details: PipelineResult, *, ranked: bool) -> PipelineResult | None:
-    """Return what a skipped pack may add beside a place in capitals.
-
-    That is a match on the text as typed, or an error. Anything weaker would not
-    have been found for the same name in title case.
-    """
-    if details.result.status is ResolutionStatus.ERROR:
-        return details
-    if not ranked:
-        return details if _may_reuse_code(details.result) else None
-    literal = [
-        candidate
-        for candidate in details.candidates or ()
-        if _is_literal(build_candidate_summary(candidate))
-    ]
-    return PipelineResult(result=details.result, candidates=literal)
-
-
 class MultiPackRunner:
     """Orchestrates multi-domain resolution.
 
-    1. Routes query to target pack(s)
+    1. Selects every pack, or those of the requested domains or types
     2. Runs each pack's pipeline
     3. Merges results across packs
     4. Returns best result or AMBIGUOUS, or ERROR if a pack's pipeline failed
@@ -149,7 +135,6 @@ class MultiPackRunner:
 
     def __init__(
         self,
-        router: Router,
         packs: dict[str, DomainPack],
         stores: dict[str, EntityStore],
         trace_sink: TraceSink | None = None,
@@ -163,7 +148,6 @@ class MultiPackRunner:
         """Initialize MultiPackRunner.
 
         Args:
-            router: Router to determine which packs to query
             packs: Mapping of pack_id to DomainPack instances
             stores: Mapping of pack_id to EntityStore instances
             trace_sink: Optional trace sink for event collection
@@ -178,7 +162,6 @@ class MultiPackRunner:
         Raises:
             ValueError: If a pack has no corresponding store configured
         """
-        self._router = router
         self._packs = packs
         self._stores = stores
         self._trace = trace_sink if trace_sink is not None else NullTraceSink()
@@ -269,7 +252,7 @@ class MultiPackRunner:
 
     @property
     def available_packs(self) -> frozenset[str]:
-        """Return the set of valid pack IDs for explicit routing."""
+        """Return the set of valid pack IDs for ``domain=``."""
         return frozenset(self._packs)
 
     def _pack_definition(self, pack_id: str) -> DomainPack | None:
@@ -501,41 +484,18 @@ class MultiPackRunner:
         tracing = trace_enabled(trace)
         try:
             if _names_in is not None:
-                decision = RoutingDecision(
-                    target_packs=sorted(_names_in), reason="Name from a matcher"
-                )
-            elif isinstance(context, _SpanContext):
-                decision = RoutingDecision(
-                    target_packs=[context.detected_pack], reason="Detected mention"
-                )
+                target_packs, reason = sorted(_names_in), "Name from a matcher"
             else:
-                decision = self._router.route(query, context)
-            target_packs = decision.target_packs
-            if _allowed is not None:
-                if query.domains:
-                    target_packs = sorted(query.domains)
-                elif not context.entity_types:
-                    target_packs = sorted(self._runners)
-
-            routed = list(target_packs)
-            named = (
-                self._packs_naming(query, context, routed) if _names_in is None else []
-            )
-            reason = decision.reason
-            if named:
-                target_packs = sorted([*target_packs, *named])
-                reason = f"{reason}; exact name in {', '.join(named)}"
+                target_packs, reason = self._select_packs(
+                    query, context, listed_only=_allowed is not None
+                )
 
             if tracing:
                 trace.emit(
                     TraceEvent(
                         event_type=EventType.DECIDED,
-                        source="router",
-                        data={
-                            "target_packs": list(target_packs),
-                            "confidence": decision.confidence,
-                            "reason": reason,
-                        },
+                        source="multi_runner",
+                        data={"target_packs": list(target_packs), "reason": reason},
                     )
                 )
 
@@ -544,27 +504,9 @@ class MultiPackRunner:
             failures: list[tuple[str, tuple[ReasonCode, ...]]] = []
             pack_normalizations: list[tuple[str, str]] = []
 
-            for pack_id in (
-                self._packs_to_run(target_packs, candidates_by_pack, query, context)
-                if _names_in is None
-                else target_packs
-            ):
+            for pack_id in target_packs:
                 if deadline is not None and time.monotonic() >= deadline:
                     return PipelineResult(result=_TIMEOUT_RESULT, candidates=None)
-
-                if pack_id not in self._runners:
-                    failures.append((pack_id, (ReasonCode.INTERNAL_ERROR,)))
-                    if tracing:
-                        trace.emit(
-                            TraceEvent(
-                                event_type=EventType.ERROR,
-                                source="multi_runner",
-                                data={
-                                    "error": f"Router returned unknown pack_id: {pack_id}"
-                                },
-                            )
-                        )
-                    continue
 
                 try:
                     pack_query = self._query_for_pack(pack_id, query)
@@ -619,10 +561,6 @@ class MultiPackRunner:
                         trace_sink=trace,
                         deadline=deadline,
                     )
-                if pack_id not in target_packs:
-                    run_result = _literal_matches(run_result, ranked=_ranked)
-                    if run_result is None:
-                        continue
                 results[pack_id] = run_result.result
                 if run_result.result.status is ResolutionStatus.ERROR:
                     failures.append((pack_id, run_result.result.reasons))
@@ -653,19 +591,26 @@ class MultiPackRunner:
                 result._pack_failures = tuple(failures)
                 return PipelineResult(result=result, candidates=candidates)
 
-            if _names_in is not None:
-                named = routed
-            elif query.domains:
-                routed, named = self._split_by_shape(query, context, routed)
-            answered = {result.entity_id for result in results.values()}
-            for pack_id in named:
-                result = results.get(pack_id)
-                if (
-                    result is not None
-                    and result._named_after not in answered
-                    and self._stands_in(result, query, context, routed)
-                ):
-                    del results[pack_id]
+            answered = {r.entity_id for r in results.values() if r.is_resolved}
+            stand_ins = [
+                pack_id
+                for pack_id, result in results.items()
+                if result._named_after not in answered
+                and self._stands_in(pack_id, results, query, context)
+            ]
+            for pack_id in stand_ins:
+                del results[pack_id]
+                if tracing:
+                    trace.emit(
+                        TraceEvent(
+                            event_type=EventType.DECIDED,
+                            source="multi_runner",
+                            data={
+                                "dropped_pack": pack_id,
+                                "reason": "The context rules out the entity named",
+                            },
+                        )
+                    )
 
             merged_result, winning_pack_id = self._merge_results(
                 results, trace, context
@@ -709,107 +654,117 @@ class MultiPackRunner:
             normalized = normalized.model_copy(update={"original": query.raw_text})
         return query.model_copy(update={"normalized": normalized})
 
-    def _router_guessed(self, query: Query, context: ResolutionContext) -> bool:
-        """Whether the packs were chosen by the shape of the text alone.
+    def _select_packs(
+        self, query: Query, context: ResolutionContext, *, listed_only: bool
+    ) -> tuple[list[str], str]:
+        """Return the packs to search, and why, for the trace.
 
-        A custom router, a requested domain or type and a detected mention are
-        choices the caller made, and stay as they are.
+        Without a requested domain or type, a short word such as "in" or "Aus" is
+        not looked up in a pack whose abbreviations are written in capitals,
+        unless the caller's own data has it as a name or code there. *listed_only* turns
+        that off for a search among listed entities.
+
+        Raises:
+            ValueError: If ``query.domains`` names a pack that is not loaded.
         """
-        return not (
-            type(self._router) is not AutoRouter
-            or query.domains
-            or context.entity_types
-            or isinstance(context, _SpanContext)
-        )
+        if isinstance(context, _SpanContext):
+            return [context.detected_pack], "Detected mention"
+        if query.domains:
+            if unknown := sorted(query.domains - self._runners.keys()):
+                raise ValueError(
+                    f"Unknown domains: {unknown}. "
+                    f"Available packs: {sorted(self._runners)}"
+                )
+            return sorted(query.domains), "Requested domains"
+        if context.entity_types:
+            return sorted(
+                p for p in self._runners if self._may_hold_types(p, context)
+            ), "Requested types"
+        packs = sorted(self._runners)
+        if len(packs) > 1 and not listed_only and is_short_word(query.raw_text):
+            reading = [p for p in packs if self._reads_short_word(p, query)]
+            if len(reading) < len(packs):
+                return reading, "Short word outside capitals"
+        return packs, "All domains"
 
-    def _packs_to_run(
-        self,
-        target_packs: list[str],
-        found: dict[str, list[Candidate]],
-        query: Query,
-        context: ResolutionContext,
-    ) -> Iterator[str]:
-        """Yield the routed packs, then the skipped ones that a place asks for.
-
-        A place in capitals gives way to a code, name or acronym in any other
-        pack, so every pack has to be asked. *found* fills up while the routed
-        packs run.
-        """
-        yield from target_packs
-        if self._router_guessed(query, context) and any(
-            hits[0]._place_in_capitals for hits in found.values()
-        ):
-            yield from sorted(self._runners.keys() - set(target_packs))
-
-    def _packs_naming(
-        self, query: Query, context: ResolutionContext, routed: list[str]
-    ) -> list[str]:
-        """Return packs the heuristic router skipped that hold *query* as a name.
-
-        ``AutoRouter`` judges the shape of the text, so it can skip the pack that
-        owns the name.
-        """
-        if not self._router_guessed(query, context):
-            return []
-        named = []
-        for pack_id, store in self._stores.items():
-            if pack_id in routed or pack_id not in self._runners:
-                continue
-            try:
-                if holds_exact_name(store, self._query_for_pack(pack_id, query)):
-                    named.append(pack_id)
-            except NormalizationError:
-                continue
-            except Exception:
-                # Run the pack, so that its pipeline reports the failing store.
-                named.append(pack_id)
-        return named
-
-    def _split_by_shape(
-        self, query: Query, context: ResolutionContext, requested: list[str]
-    ) -> tuple[list[str], list[str]]:
-        """Split the packs of ``domain=`` as routing without it would.
-
-        The first list holds the packs that the shape of the text selects. The
-        second holds those that ``AutoRouter`` would have skipped.
-        """
-        unscoped = query.model_copy(update={"domains": None})
-        if not self._router_guessed(unscoped, context):
-            return requested, []
-        guessed = set(self._router.route(unscoped, context).target_packs)
-        return (
-            [pack_id for pack_id in requested if pack_id in guessed],
-            [pack_id for pack_id in requested if pack_id not in guessed],
-        )
+    def _reads_short_word(self, pack_id: str, query: Query) -> bool:
+        """Whether a short word outside capitals can mean an entity of the pack."""
+        hints = self._packs[pack_id].routing_hints
+        if hints is None or not hints.abbreviations_in_capitals:
+            return True
+        runner, store = self._runners[pack_id], self._stores[pack_id]
+        try:
+            key = self._query_for_pack(pack_id, query).normalized.normalized
+            return bool(store.lookup_user_name_exact(key)) or any(
+                lookup_exact_code(
+                    system,
+                    query.raw_text,
+                    normalize=runner._code_normalizer.normalize_code,
+                    lookup=store.lookup_user_code,
+                )[1]
+                for system in runner.available_code_systems
+            )
+        except NormalizationError:
+            return False
+        except Exception:
+            return True  # The pack's own pipeline reports the failing store.
 
     def _stands_in(
         self,
-        result: ResolutionResult,
+        pack_id: str,
+        results: dict[str, ResolutionResult],
         query: Query,
         context: ResolutionContext,
-        routed: list[str],
     ) -> bool:
-        """Whether a match only replaces the entity it is named after.
+        """Whether a match only replaces an entity that the context ruled out.
 
-        "Russia" with the country FR matches no place. The routed pack owns the
-        name and the context ruled its entity out, so the agency reported as
-        "Russia" is not what the text means.
-        ``parent_ids`` asks for what belongs to the country, agencies included.
+        With the country FR, "Russia" is neither the agency reported as "Russia"
+        nor "Greenland" the company Greenland Holdings, because another searched
+        pack owns the name. "International Monetary Fund (IMF)" is still the
+        organization, because the text has its whole name. ``parent_ids`` asks for
+        what belongs to the country, agencies included.
         """
+        result = results[pack_id]
         namesake = result._named_after
-        if namesake is None or namesake in (context.parent_ids or ()):
+        if namesake is not None and namesake in (context.parent_ids or ()):
             return False
-        for pack_id in routed:
-            store = self._stores.get(pack_id)
-            if store is None:
-                continue
+        partial = self._is_partial(pack_id, result, query)
+        if namesake is None and not partial:
+            return False
+        for other, found in results.items():
             try:
-                key = self._query_for_pack(pack_id, query).normalized.normalized
-                if namesake in store.lookup_name_exact(key):
-                    return True
+                key = self._query_for_pack(other, query).normalized.normalized
+                owners = self._stores[other].lookup_name_exact(key)
             except Exception:
                 continue  # The pack's own pipeline reported the failing store.
+            ruled_out = (
+                found.status is ResolutionStatus.NO_MATCH
+                and ReasonCode.FILTERED_BY_CONSTRAINT in found.reasons
+            )
+            if namesake in owners or (partial and ruled_out and owners):
+                return True
         return False
+
+    def _is_partial(self, pack_id: str, result: ResolutionResult, query: Query) -> bool:
+        """Whether each match has only names with words that the text lacks."""
+        if result.is_resolved:
+            matches = [c for c in result.candidates if c.entity_id == result.entity_id]
+        elif result.is_ambiguous:
+            matches = list(result.candidates)
+        else:
+            return False
+        if _is_literal(result) or any(map(_is_literal, matches)):
+            return False
+        words = _words(self._query_for_pack(pack_id, query).normalized.normalized)
+        entities = self._stores[pack_id].bulk_get_entities(
+            [match.entity_id for match in matches]
+        )
+        # A name equal to the text would be an exact match, so the text has more words.
+        return not any(
+            _words(name.value_norm) < words
+            for entity in entities.values()
+            for name in entity.names
+        )
 
     # ------------------------------------------------------------------
     # Lookups for custom matchers
@@ -820,14 +775,11 @@ class MultiPackRunner:
     ) -> frozenset[str]:
         """Return the packs whose entities the row may match.
 
-        ``domain=``, a detected mention and a custom router restrict them.
-        Automatic routing only judges the shape of the text, so it does not.
+        Only ``domain=`` and a detected mention restrict them.
         """
         available = frozenset(self._runners)
         if isinstance(context, _SpanContext):
             return available & {context.detected_pack}
-        if type(self._router) is not AutoRouter:
-            return available & set(self._router.route(query, context).target_packs)
         return available & query.domains if query.domains else available
 
     def stored_text(
@@ -988,7 +940,7 @@ class MultiPackRunner:
             deadline: Absolute ``time.monotonic()`` deadline; checks after each
                 pack's fan-out and returns partial rather than raising.
             pack_filter: When set, only query packs whose ID is in this set
-                (mirrors the resolve loop's domain routing).
+                (mirrors ``domain=`` in the resolve loop).
 
         Returns:
             Sorted ``list[SuggestCandidate]``, at most ``top_k`` entries.
@@ -1078,7 +1030,7 @@ class MultiPackRunner:
             if pack_id is not None:
                 candidate = candidates_by_identity.get((pack_id, summary.entity_id))
             else:
-                # With no routed pack, only an unambiguous ID may supply evidence.
+                # Without a winning pack, only an unambiguous ID may supply evidence.
                 matches = [
                     full
                     for (_, entity_id), full in candidates_by_identity.items()
@@ -1359,7 +1311,7 @@ class MultiPackRunner:
                 other.is_ambiguous or other._part_of_several
             ):
                 # Only an ambiguity at least as strong can unsettle a match.
-                competes = gap <= 0
+                competes = gap <= 0 and (both_exact or other_tier <= tier)
             elif tier == other_tier:
                 competes = gap < CROSS_PACK_AMBIGUITY_GAP
             elif result.is_ambiguous and not other.is_ambiguous:

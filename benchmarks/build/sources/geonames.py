@@ -8,12 +8,12 @@ from io import TextIOWrapper
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from benchmarks.build.sources._geo_common import _download
 from benchmarks.core.kernel import Query
 from resolvekit.calibration.adapters.geonames import (
     _SKIP_ISOLANGUAGES,
     COUNTRY_INFO_URL,
     GEONAMES_URL,
+    download_geonames,
     read_country_info,
 )
 
@@ -36,9 +36,9 @@ def build(
         frozenset(languages) if languages is not None else frozenset(DEFAULT_LANGUAGES)
     )
 
-    zip_path = _download(url=GEONAMES_URL, cache_dir=cache_dir)
+    zip_path = download_geonames(GEONAMES_URL, cache_dir)
     geoname_to_iso2 = read_country_info(
-        _download(url=COUNTRY_INFO_URL, cache_dir=cache_dir)
+        download_geonames(COUNTRY_INFO_URL, cache_dir)
     )
 
     canonical_names = _canonical_names(store=store, iso2s=set(geoname_to_iso2.values()))

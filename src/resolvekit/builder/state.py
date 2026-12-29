@@ -207,17 +207,6 @@ class RunStateStore:
         with self._connect() as conn:
             conn.execute("DELETE FROM chunks WHERE domain = ?", (domain,))
 
-    def list_chunks(self, domain: str | None = None) -> list[dict[str, Any]]:
-        query = "SELECT * FROM chunks"
-        params: tuple[Any, ...] = ()
-        if domain:
-            query += " WHERE domain = ?"
-            params = (domain,)
-        query += " ORDER BY domain, chunk_id"
-        with self._connect(read_only=True) as conn:
-            rows = conn.execute(query, params).fetchall()
-            return [dict(row) for row in rows]
-
     def domains(self) -> list[str]:
         """Return discovered chunk domains in stable order."""
         with self._connect(read_only=True) as conn:

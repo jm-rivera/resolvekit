@@ -9,7 +9,7 @@ from __future__ import annotations
 import random
 import sqlite3
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from benchmarks.core.kernel import Query
 
@@ -18,20 +18,6 @@ if TYPE_CHECKING:
     from resolvekit.core.store import EntityStore
 
 SHARED_SQLITE_PATH = Path("data/build/shared/geo/entities.sqlite")
-
-
-def _download(*, url: str, cache_dir: Path | None) -> Path:
-    """Fetch ``url`` via pooch (no hash check); return the local Path."""
-    import pooch
-
-    kwargs: dict[str, Any] = {"url": url, "known_hash": None}
-    if cache_dir is not None:
-        kwargs["path"] = cache_dir
-    path = pooch.retrieve(**kwargs)
-    if isinstance(path, list):
-        path = path[0]
-    return Path(path)
-
 
 BENCHMARK_TYPE_BY_STORE: dict[str, str] = {
     "geo.country": "country",

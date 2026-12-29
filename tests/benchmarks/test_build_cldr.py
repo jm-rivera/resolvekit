@@ -65,7 +65,9 @@ def test_build_maps_iso2_to_dcid(tmp_path: Path) -> None:
         }
     )
 
-    with patch("benchmarks.build.sources.cldr._download", return_value=zip_path):
+    with patch(
+        "benchmarks.build.sources.cldr.download_cldr_zip", return_value=zip_path
+    ):
         rows = build(store=store, languages=["en"])
 
     queries = {r.text for r in rows}
@@ -93,7 +95,9 @@ def test_build_skips_numeric_and_alt(tmp_path: Path) -> None:
         }
     )
 
-    with patch("benchmarks.build.sources.cldr._download", return_value=zip_path):
+    with patch(
+        "benchmarks.build.sources.cldr.download_cldr_zip", return_value=zip_path
+    ):
         rows = build(store=store, languages=["en"])
 
     assert rows == []
@@ -103,7 +107,9 @@ def test_build_skips_unmapped_iso2(tmp_path: Path) -> None:
     zip_path = _build_cldr_zip(tmp_path, {"en": {"ZZ": "Neverland"}})
     store = _make_mock_store({})  # nothing mapped
 
-    with patch("benchmarks.build.sources.cldr._download", return_value=zip_path):
+    with patch(
+        "benchmarks.build.sources.cldr.download_cldr_zip", return_value=zip_path
+    ):
         rows = build(store=store, languages=["en"])
 
     assert rows == []
@@ -115,7 +121,9 @@ def test_build_multilingual_capability(tmp_path: Path) -> None:
     )
     store = _make_mock_store({("iso2", "de"): ["country/DEU"]})
 
-    with patch("benchmarks.build.sources.cldr._download", return_value=zip_path):
+    with patch(
+        "benchmarks.build.sources.cldr.download_cldr_zip", return_value=zip_path
+    ):
         rows_de = build(store=store, languages=["de"])
         rows_en = build(store=store, languages=["en"])
 
@@ -140,7 +148,9 @@ def test_build_dedupes(tmp_path: Path) -> None:
         }
     )
 
-    with patch("benchmarks.build.sources.cldr._download", return_value=zip_path):
+    with patch(
+        "benchmarks.build.sources.cldr.download_cldr_zip", return_value=zip_path
+    ):
         rows = build(store=store, languages=["en"])
 
     assert len(rows) == 1
@@ -158,7 +168,9 @@ def test_build_respects_limit(tmp_path: Path) -> None:
         }
     )
 
-    with patch("benchmarks.build.sources.cldr._download", return_value=zip_path):
+    with patch(
+        "benchmarks.build.sources.cldr.download_cldr_zip", return_value=zip_path
+    ):
         rows = build(store=store, languages=["en"], limit=1)
 
     assert len(rows) == 1
@@ -176,7 +188,7 @@ def test_build_raises_on_missing_language(tmp_path: Path) -> None:
     zip_path = _build_cldr_zip(tmp_path, {"en": {"US": "United States"}})
 
     with (
-        patch("benchmarks.build.sources.cldr._download", return_value=zip_path),
+        patch("benchmarks.build.sources.cldr.download_cldr_zip", return_value=zip_path),
         pytest.raises(KeyError, match="main/de/"),
     ):
         build(store=_make_mock_store({}), languages=["en", "de"])

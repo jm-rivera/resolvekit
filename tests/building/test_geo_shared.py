@@ -102,38 +102,29 @@ class TestTypeMapping:
 class TestRefreshLifecycle:
     def test_mark_refreshing(self, store: GeoSharedStore):
         store.mark_refreshing("admin1", "run-1")
-        assert store.unit_state("admin1") == UNIT_STATE_REFRESHING
+        assert store.coverage_units()["admin1"].state == UNIT_STATE_REFRESHING
         units = store.coverage_units()
         assert units["admin1"].run_id == "run-1"
 
     def test_mark_ready(self, store: GeoSharedStore):
         store.mark_refreshing("admin1", "run-1")
         store.mark_ready("admin1", "run-1", entity_count=5000)
-        assert store.unit_state("admin1") == UNIT_STATE_READY
+        assert store.coverage_units()["admin1"].state == UNIT_STATE_READY
         units = store.coverage_units()
         assert units["admin1"].entity_count == 5000
         assert units["admin1"].refreshed_at is not None
 
-    def test_mark_invalid(self, store: GeoSharedStore):
-        store.mark_ready("countries", "run-1", entity_count=200)
-        store.mark_invalid("countries")
-        assert store.unit_state("countries") == UNIT_STATE_INVALID
-
     def test_can_claim_refresh_when_invalid(self, store: GeoSharedStore):
-        assert store.can_claim_refresh("admin1", "run-1") is True
+        assert store.can_claim_refresh("admin1") is True
 
     def test_cannot_claim_refresh_when_ready(self, store: GeoSharedStore):
         store.mark_ready("admin1", "run-1")
-        assert store.can_claim_refresh("admin1", "run-2") is False
+        assert store.can_claim_refresh("admin1") is False
 
     def test_can_claim_stale_refreshing(self, store: GeoSharedStore):
         store.mark_refreshing("admin1", "run-1")
-        # Another run can claim a stale refresh.
-        assert store.can_claim_refresh("admin1", "run-2") is True
-
-    def test_can_claim_own_refreshing(self, store: GeoSharedStore):
-        store.mark_refreshing("admin1", "run-1")
-        assert store.can_claim_refresh("admin1", "run-1") is True
+        # A run can claim a refresh that another run left unfinished.
+        assert store.can_claim_refresh("admin1") is True
 
 
 class TestSourceInstance:
@@ -145,16 +136,16 @@ class TestSourceInstance:
     def test_change_source_instance_invalidates_coverage(self, store: GeoSharedStore):
         store.set_source_instance("instance-a")
         store.mark_ready("countries", "run-1", entity_count=200)
-        assert store.unit_state("countries") == UNIT_STATE_READY
+        assert store.coverage_units()["countries"].state == UNIT_STATE_READY
 
         store.set_source_instance("instance-b")
-        assert store.unit_state("countries") == UNIT_STATE_INVALID
+        assert store.coverage_units()["countries"].state == UNIT_STATE_INVALID
 
     def test_same_source_instance_preserves_coverage(self, store: GeoSharedStore):
         store.set_source_instance("instance-a")
         store.mark_ready("countries", "run-1", entity_count=200)
         store.set_source_instance("instance-a")
-        assert store.unit_state("countries") == UNIT_STATE_READY
+        assert store.coverage_units()["countries"].state == UNIT_STATE_READY
 
 
 def _make_payload(entity_id: str, entity_type: str) -> dict[str, list[dict[str, Any]]]:
@@ -194,15 +185,15 @@ class TestMergeTempDb:
 
         count = store.merge_temp_db(temp_db, "countries")
         assert count == 1
-        assert store.entity_count_for_unit("countries") == 1
-        assert store.entity_count_for_unit("admin1") == 0
+        assert len(store.query_entity_ids_by_type("geo.country")) == 1
+        assert len(store.query_entity_ids_by_type("geo.admin1")) == 0
 
     def test_merge_replaces_existing_data(self, store: GeoSharedStore, tmp_path: Path):
         temp1 = tmp_path / "temp1.sqlite"
         ensure_sqlite_schema(temp1)
         insert_normalized_payload(temp1, _make_payload("country/USA", "geo.country"))
         store.merge_temp_db(temp1, "countries")
-        assert store.entity_count_for_unit("countries") == 1
+        assert len(store.query_entity_ids_by_type("geo.country")) == 1
 
         temp2 = tmp_path / "temp2.sqlite"
         ensure_sqlite_schema(temp2)
@@ -210,7 +201,7 @@ class TestMergeTempDb:
         insert_normalized_payload(temp2, _make_payload("country/GBR", "geo.country"))
         count = store.merge_temp_db(temp2, "countries")
         assert count == 2
-        assert store.entity_count_for_unit("countries") == 2
+        assert len(store.query_entity_ids_by_type("geo.country")) == 2
 
     def test_merge_replacement_removes_orphaned_auxiliary_rows(
         self, store: GeoSharedStore, tmp_path: Path
@@ -404,15 +395,6 @@ class TestMergeTempDb:
         temp = tmp_path / "temp.sqlite"
         ensure_sqlite_schema(temp)
         assert store.merge_temp_db(temp, "unknown_unit") == 0
-
-
-class TestTempStagingDb:
-    def test_temp_db_created_and_cleaned_up(self, store: GeoSharedStore):
-        with store.temp_staging_db() as temp_path:
-            temp_path.touch()
-            assert temp_path.exists()
-            temp_name = temp_path.name
-        assert not (store.root / temp_name).exists()
 
 
 class TestCoverageUnitModel:

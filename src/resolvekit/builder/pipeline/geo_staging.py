@@ -101,8 +101,8 @@ def _compute_geo_seed_frontier(
 def _geo_merge_to_shared_store(context: BuildContext) -> None:
     """Merge run-local geo staging into the shared geo store.
 
-    Each refreshed coverage unit is validated in a temporary DB, then merged
-    atomically, so an interruption cannot leave a unit half written.
+    Each coverage unit is replaced in one transaction, so an interruption cannot
+    leave a unit half written.
     """
     run_staging_db = staging_db_path(context.staging_dir, "geo")
     if not run_staging_db.exists():
@@ -120,7 +120,7 @@ def _geo_merge_to_shared_store(context: BuildContext) -> None:
 
     with shared.refresh_lock():
         for unit_name in sorted(missing_units):
-            if not shared.can_claim_refresh(unit_name, context.run_id):
+            if not shared.can_claim_refresh(unit_name):
                 continue
 
             shared.mark_refreshing(unit_name, context.run_id, locked=True)

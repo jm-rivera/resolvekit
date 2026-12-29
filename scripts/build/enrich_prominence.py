@@ -351,11 +351,14 @@ def run(*, settings: EnrichProminenceSettings) -> None:
 
     # Each worker saves its own bucket, so a failed bucket does not lose the others.
     with ThreadPoolExecutor(max_workers=settings.max_concurrent_requests) as executor:
-        futures = [
-            executor.submit(_fetch_and_save, entity_type, entity_ids)
+        futures = {
+            entity_type: executor.submit(_fetch_and_save, entity_type, entity_ids)
             for entity_type, entity_ids in pending
-        ]
-    for future in futures:
+        }
+    for entity_type, future in futures.items():
+        if error := future.exception():
+            logger.error("bucket %s failed: %s", entity_type, error)
+    for future in futures.values():
         future.result()
 
     # A region's prominence is the sum over its geo.country members, normalized per
