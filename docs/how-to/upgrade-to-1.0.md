@@ -131,7 +131,7 @@ resolver = Resolver.from_modules(module_ids=["geo.countries", "geo.cities"])
 
 ## You review columns
 
-`Corrections` replaces `Crosswalk`. It holds only the answers that a person gave, and reads the review file itself, so there is no second file. A resolver opened with it follows the answers in every call:
+`Corrections` replaces `Crosswalk`. It holds only the answers that a person gave, and reads the review file itself, so there is no second file. A resolver opened with it follows the answers in `resolve()`, `bulk()`, `parse()`, `entity()` and `group_of()`. `snap()` and `suggest()` do not use them:
 
 ```python
 import resolvekit as rk
