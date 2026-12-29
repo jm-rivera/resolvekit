@@ -7,7 +7,7 @@ from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from typing import Any
 
-from resolvekit.core.api.output_spec import OutputSpec
+from resolvekit.core.api.output_spec import OutputSpec, OutputTarget
 from resolvekit.core.api.query.match_policy import warn_caller
 from resolvekit.core.errors import GroupCoverageError
 from resolvekit.core.model import ResolutionResult
@@ -89,7 +89,7 @@ def _warn_rows(
             entity_id, entity_id
         )
 
-    label = target
+    label = target.raw if isinstance(target, OutputTarget) else target
     if isinstance(target, OutputSpec):
         chain = [one.raw for one in target.chain]
         label = chain[0] if len(chain) == 1 else chain

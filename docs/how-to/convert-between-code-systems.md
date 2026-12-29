@@ -33,7 +33,7 @@ rk.resolve("Germany", to="flag")   # "🇩🇪"
 rk.resolve("Tanzania", to="dcid")  # "country/TZA"
 ```
 
-The `to` parameter accepts any code system the loaded packs carry — the same open-ended set as `from_system` — and any attribute in the loaded data. Common values: `"iso3"`, `"iso2"`, `"name"`, `"flag"`, `"aliases"`, `"dcid"`, `"iso_numeric"`, `"wikidata"`. An unknown name raises `UnknownOutputError` before any lookup, in every call that takes `to=`, and the hint gives the nearest name.
+The `to` parameter accepts any code system the loaded packs carry — the same open-ended set as `from_system` — and any attribute in the loaded data. Common values: `"iso3"`, `"iso2"`, `"name"`, `"flag"`, `"aliases"`, `"dcid"`, `"iso_numeric"`, `"wikidata"`. An unknown name raises `UnknownOutputError` before any lookup, in every call that takes `to=`, and the hint gives the nearest name. If your own data has a `flag` or `numeric` column, [`to=` returns that column](bring-your-own-data.md) in place of the built-in one.
 
 `"aliases"` returns a list of multilingual names:
 

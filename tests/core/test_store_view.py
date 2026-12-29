@@ -13,6 +13,7 @@ from resolvekit.core.api.entities.containment import (
     StartNode,
     output_values,
 )
+from resolvekit.core.api.output_spec import OutputTarget
 from resolvekit.core.model import EntityRecord
 from resolvekit.core.model.entity import CodeRecord
 from resolvekit.core.store.store_view import StoreView
@@ -424,9 +425,11 @@ class TestWithinMultiPackFirstWins:
     def test_same_id_in_two_packs_first_store_wins(self) -> None:
         ids = self.api.contained_ids([_REGION])
         assert ids == ["country/L"]
-        assert output_values(ids, "name", runner=self.view) == ["Leaf from A"]
+        name = OutputTarget(raw="name", kind="computed")
+        assert output_values(ids, name, runner=self.view) == ["Leaf from A"]
         # Store B has a code for the ID, but store A describes the entity.
-        assert output_values(ids, "iso3", runner=self.view) == [None]
+        iso3 = OutputTarget(raw="iso3", kind="computed")
+        assert output_values(ids, iso3, runner=self.view) == [None]
 
     def test_entity_type_filter_applies_to_the_output(self) -> None:
         for entity_type, expected in (

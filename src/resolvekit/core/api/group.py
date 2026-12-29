@@ -332,14 +332,14 @@ class Group:
         resolver = self._resolver()
         with Operation(resolver):
             runner = resolver._runner
-            resolver._check_scalar_output(to)
+            target = resolver._scalar_target(to)
             ids = {member.entity_id for member in members if member.entity_id}
             held = sorted(runner.entity_types_by_id(ids))
             found: Mapping[str, str | None]
             if to in runner.available_code_systems:
                 found = runner.codes_by_id(set(held), to)
             else:
-                values_held = output_values(held, to, runner=runner)
+                values_held = output_values(held, target, runner=runner)
                 found = dict(zip(held, values_held, strict=True))
         values: list[str] = []
         missing: list[Member] = []

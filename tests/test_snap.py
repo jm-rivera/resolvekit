@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
+from resolvekit.core.api.output_spec import OutputTarget
 from resolvekit.core.api.search.snap import _snap_dispatch
 from resolvekit.core.model.entity import CodeRecord, EntityRecord
 from resolvekit.core.model.result import (
@@ -138,7 +139,7 @@ def test_snap_with_to_returns_pivoted_value():
         query="United States",
         candidates=candidates_input,
         max_distance=0.5,
-        to="iso3",
+        to=OutputTarget(raw="iso3", kind="computed"),
         domain=None,
         context=None,
     )
@@ -157,7 +158,7 @@ def test_snap_with_to_returns_none_when_entity_missing():
         query="United States",
         candidates=candidates_input,
         max_distance=0.5,
-        to="iso3",
+        to=OutputTarget(raw="iso3", kind="computed"),
         domain=None,
         context=None,
     )

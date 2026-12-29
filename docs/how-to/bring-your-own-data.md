@@ -118,17 +118,24 @@ codes={"iso3": "country_code"}   # r.entity(iso3="KEN")
     `r.entity(sku="abc")` both match. Store code values in whatever case your data
     uses; resolvekit casefolds on lookup.
 
-**Names that `to=` already uses.** `name`, `flag`, `continent`, `iso2`, `iso3`,
-`numeric`, `aliases` and every name that starts with `name:` are built-in outputs.
-A code or attribute that one of them would hide raises `ValueError`. Give the code
-system another name, or rename the attribute column in the data:
+**Names that `to=` already uses.** Your columns come first. `flag` and `numeric` are
+worked out from the ISO codes, and an output like them applies only where no loaded
+data has a code or attribute of that name. If one table has a `flag` column,
+`to="flag"` gives your value for every entity that has one and nothing for the others.
+`entity.flag` is still the emoji.
+
+`name`, `aliases` and every name that starts with `name:` always read the names of the
+entity. A column with one of these names raises `ValueError` when you list it in
+`codes` or `attrs`. So does a code called `continent` or `numeric`, and an attribute
+called `iso2` or `iso3`. The error lists every such column with what to do about it.
+Give a code system another name, or rename the attribute column in the data:
 
 ```python
-codes={"flag_code": "flag"}   # r.resolve("Aster Marine", to="flag_code")
+codes={"iso_numeric": "numeric"}   # r.resolve("Kenya", to="iso_numeric")
 ```
 
-Codes can be called `iso2` and `iso3`, and an attribute can be called `continent`,
-because the built-in outputs read them.
+With `attrs="rest"` such columns are loaded with one warning. Read them from
+`entity.attributes`.
 
 **Empty columns.** A column that you list in `codes` or `attrs`, or that
 `attrs="rest"` picks up, is an output even when all its cells are empty, so

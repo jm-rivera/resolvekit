@@ -145,8 +145,8 @@ def _observe_projection(
             update={"projection_issue": "the case has no to= to give a projection"}
         )
     try:
-        resolver._output_target(case.to)
-        value = resolver._resolve_output(result, to=case.to)
+        target = resolver._output_target(case.to)
+        value = resolver._resolve_output(result, target)
         return observed.model_copy(update={"projection_evidence": capture(value)})
     except OutputMissingError:
         return observed.model_copy(update={"projection_evidence": capture(None)})

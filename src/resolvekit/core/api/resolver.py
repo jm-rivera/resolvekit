@@ -69,10 +69,11 @@ from resolvekit.core.api.loading import (
 )
 from resolvekit.core.api.output_spec import (
     OutputSpec,
+    OutputTarget,
     apply_output,
     apply_target,
-    check_output_name,
     compile_output_spec,
+    compile_target,
     list_output_error,
     read_target,
     resolved_entity,
@@ -1147,8 +1148,8 @@ class Resolver:
 
     def _output_target(
         self, to: str | list[str] | type[EntityRecord]
-    ) -> OutputSpec | str | type[EntityRecord]:
-        """Check an output against the loaded data, and compile a fallback chain.
+    ) -> OutputSpec | OutputTarget | type[EntityRecord]:
+        """Check an output against the loaded data, and compile it.
 
         Callers use it before the lookup, so that a wrong name raises the same error
         whether or not something matches.
@@ -1161,16 +1162,16 @@ class Resolver:
         if isinstance(to, list):
             return self._compile_output(to, "auto")
         validate_pivot_target(to)
-        if isinstance(to, str):
-            check_output_name(
-                to,
-                known_names=self._declared_names,
-                known_attributes=self._attribute_names,
-            )
-        return to
+        if not isinstance(to, str):
+            return to
+        return compile_target(
+            to,
+            known_names=self._declared_names,
+            known_attributes=self._attribute_names,
+        )
 
-    def _check_scalar_output(self, to: str) -> None:
-        """Check an output of ``related()``, ``within()`` or a group.
+    def _scalar_target(self, to: str) -> OutputTarget:
+        """Compile an output of ``related()``, ``within()`` or a group.
 
         Raises:
             UnknownOutputError: As in :meth:`_output_target`, and for an output that
@@ -1178,8 +1179,9 @@ class Resolver:
         """
         if not isinstance(to, str):
             raise TypeError(f"to= must be a string or None; got {type(to).__name__}")
-        if self._output_target(to) == "aliases":
+        if to == "aliases":
             raise list_output_error(to)
+        return cast(OutputTarget, self._output_target(to))
 
     def names(
         self, *, domain: str | list[str] | None = None
@@ -2097,8 +2099,7 @@ class Resolver:
         """
 
         with Operation(self):
-            if to is not None:
-                self._check_scalar_output(to)
+            target = None if to is None else self._scalar_target(to)
 
             entity = self._resolve_entity_arg(entity_or_id)
 
@@ -2106,10 +2107,12 @@ class Resolver:
             records = related_entities(
                 entity, runner=self._runner, relation=relation, as_of=as_of_date
             )
-            if to is None:
+            if target is None:
                 return records
 
-            return cast("list[str | None]", [read_target(one, to) for one in records])
+            return cast(
+                "list[str | None]", [read_target(one, target) for one in records]
+            )
 
     _GEO_HIERARCHY_TYPES: frozenset[str] = HIERARCHY_TYPES
 
@@ -2237,8 +2240,7 @@ class Resolver:
         """
 
         with Operation(self):
-            if to is not None:
-                self._check_scalar_output(to)
+            target = None if to is None else self._scalar_target(to)
 
             as_of = coerce_as_of(as_of)
             start = self._group_finder.containment_start(container, as_of)
@@ -2265,8 +2267,8 @@ class Resolver:
                 ),
             )
             values: list[EntityRecord] | list[str | None]
-            if to is not None:
-                values = output_values(entity_ids, to, runner=self._runner)
+            if target is not None:
+                values = output_values(entity_ids, target, runner=self._runner)
             else:
                 records = self._runner.bulk_get_entities(entity_ids)
                 values = [records[eid] for eid in entity_ids if eid in records]
@@ -2665,11 +2667,12 @@ class Resolver:
                 :class:`ResolutionResult`.
                 A code-system name (``"iso3"``, ``"dcid"``) returns the matching
                 code string.  An attribute name (``"continent"``, ``"name"``,
-                ``"flag"``) returns that attribute.  ``EntityRecord`` returns the
-                full entity record.  A list of names (``["iso3", "name"]``) is a
-                fallback chain: the first name the entity has a value for wins,
-                and the call returns that one string.  A chain takes the same
-                names as :meth:`to`.
+                ``"flag"``) returns that attribute.  A ``flag`` or ``numeric``
+                column in the loaded data takes the place of the built-in one.
+                ``EntityRecord`` returns the full entity record.  A list of names
+                (``["iso3", "name"]``) is a fallback chain: the first name the
+                entity has a value for wins, and the call returns that one string.
+                A chain takes the same names as :meth:`to`.
                 IDE-known canonical values: ``"iso3"``, ``"iso2"``, ``"numeric"``,
                 ``"name"``, ``"flag"``, ``"continent"``, ``"aliases"``.
             domain: Optional domain pack(s) — ``"geo"`` or ``["geo", "org"]``.
@@ -2743,24 +2746,20 @@ class Resolver:
                 raise code_collision_error(result._explicit_candidates)
             if target is None:
                 return result
-            if isinstance(target, OutputSpec):
-                return self._apply_chain(result, target)
-            return self._resolve_output(result, to=target)
-
-    @staticmethod
-    def _apply_chain(result: ResolutionResult, spec: OutputSpec) -> str | None:
-        """Return the output of a single lookup, or raise the lookup's error."""
-        entity = resolved_entity(result)
-        return None if entity is None else apply_output(entity, spec)
+            return self._resolve_output(result, target)
 
     def _resolve_output(
-        self, result: ResolutionResult, *, to: str | type[EntityRecord]
+        self,
+        result: ResolutionResult,
+        target: OutputSpec | OutputTarget | type[EntityRecord],
     ) -> _ResolveValue:
-        """Finish a scalar decision after callers have captured any literal tie."""
+        """Return the output of a single lookup, or raise the lookup's error."""
         entity = resolved_entity(result)
         if entity is None:
             return None
-        return cast(_ResolveValue, apply_target(entity, to))
+        if isinstance(target, OutputSpec):
+            return apply_output(entity, target)
+        return cast(_ResolveValue, apply_target(entity, target))
 
     def resolve_id(
         self,
@@ -3501,7 +3500,7 @@ class Resolver:
         )
         if from_system is not None and result._explicit_candidates:
             raise code_collision_error(result._explicit_candidates)
-        return self._apply_chain(result, spec)
+        return cast("str | None", self._resolve_output(result, spec))
 
     def _snap_with_spec(
         self,
@@ -3804,8 +3803,8 @@ class Resolver:
                 characters (path-traversal guard).
             ValueError: If *name* is missing or a *codes* column does not exist
                 in the records.
-            ValueError: If a code system or attribute has the name of a built-in
-                output that would hide it from ``to=``, such as ``"flag"``.
+            ValueError: If a listed code system or attribute has a name for which
+                ``to=`` returns a built-in output, such as ``"name"``.
         """
         from resolvekit.core.api._spec_inputs import RecordTable, open_sources
 
@@ -3940,8 +3939,8 @@ class Resolver:
             ValueError: If the table lacks a column named in *add_codes*,
                 *add_aliases* or *add_attrs*, or one that *columns* maps to.
                 *columns* does not apply to *add_attrs*.
-            ValueError: If an added code system or attribute has the name of a
-                built-in output that would hide it from ``to=``.
+            ValueError: If an added code system or attribute has a name for which
+                ``to=`` returns a built-in output, such as ``"name"``.
             ValueError: If *namespace* contains disallowed characters.
             ValueError: If this resolver has more than one domain and the
                 target domain is ambiguous.

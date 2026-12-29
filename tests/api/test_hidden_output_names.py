@@ -1,27 +1,23 @@
-"""A stored code or attribute can be read with ``to=``, or it is refused."""
+"""The user's codes and attributes come before the outputs that are worked out.
+
+An output that reads the entity's own names or ISO codes keeps its meaning. A listed
+column with such a name is refused.
+"""
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import pytest
 
-from resolvekit import Resolver
-from resolvekit.core.model.entity import CodeRecord, EntityRecord
-from resolvekit.core.model.entity_attributes import KNOWN_PIVOTS, read_output
+from resolvekit import EntityRecord, OutputMissingError, Resolver
+from resolvekit.core.model.entity_attributes import KNOWN_PIVOTS
+from resolvekit.errors import ResolvekitWarning
 
-
-def _to_reads_the_stored_value(role: str, column: str) -> bool:
-    stored = {
-        "codes": {"codes": [CodeRecord(system=column, value="x", value_norm="x")]},
-        "attrs": {"attributes": {column: "x"}},
-    }[role]
-    entity = EntityRecord(
-        entity_id="custom/0",
-        entity_type="custom",
-        canonical_name="Aster Marine",
-        canonical_name_norm="aster marine",
-        **stored,
-    )
-    return read_output(entity, column) == "x"
+READABLE = {
+    "codes": {"flag", "iso2", "iso3"},
+    "attrs": {"flag", "numeric", "continent"},
+}
 
 
 @pytest.mark.parametrize("role", ["codes", "attrs"])
@@ -29,40 +25,89 @@ def _to_reads_the_stored_value(role: str, column: str) -> bool:
 def test_a_built_in_output_name_is_readable_or_refused(role: str, column: str) -> None:
     rows = [{"label": "Aster Marine", column: "stored"}]
     options = {role: [column]}
-    if _to_reads_the_stored_value(role, column):
+    if column in READABLE[role]:
         with Resolver.from_records(rows, name="label", cache=False, **options) as own:
             assert own.resolve("Aster Marine", to=column) == "stored"
+            assert own.entity("Aster Marine").to(column) == "stored"
         return
     with pytest.raises(ValueError, match=column):
         Resolver.from_records(rows, name="label", cache=False, **options)
 
 
-def test_attrs_rest_refuses_a_hidden_column_but_not_the_name_column() -> None:
-    rows = [{"name": "Aster Marine", "colour": "red"}]
-    with Resolver.from_records(rows, name="name", attrs="rest", cache=False) as own:
-        assert own.resolve("Aster Marine", to="colour") == "red"
-    with pytest.raises(ValueError, match="flag"):
+@pytest.fixture(scope="module")
+def own_flags() -> Iterator[Resolver]:
+    """Countries with a flag and a number of the user's own for Kenya alone."""
+    rows = [
+        {"iso3": "KEN", "flag": "red", "numeric": 7},
+        {"iso3": "UGA", "flag": None, "numeric": None},
+    ]
+    with (
+        Resolver.lite() as base,
+        base.augment(
+            rows, link_on=["iso3"], add_attrs=["flag", "numeric"], cache=False
+        ) as own,
+    ):
+        yield own
+
+
+@pytest.mark.parametrize("output, value", [("flag", "red"), ("numeric", 7)])
+def test_a_column_never_mixes_the_users_values_with_derived_ones(
+    own_flags: Resolver, output: str, value: object
+) -> None:
+    names = ["Kenya", "Uganda", "France"]
+    column = own_flags.bulk(values=names, to=output, on_no_value="null")
+    assert column == [value, None, None]
+    text = str(value)
+    chain = own_flags.bulk(values=names, to=[output, "iso3"])
+    assert chain == [text, "UGA", "FRA"]
+    parsed = own_flags.parse("Kenya and France", to=output).entities
+    assert [entity.output for entity in parsed] == [text, None]
+    group = own_flags.within("Eastern Africa", entity_type="geo.country", to=output)
+    assert [one for one in group if one is not None] == [value]
+    with pytest.raises(OutputMissingError):
+        own_flags.resolve("France", to=output)
+    with pytest.raises(OutputMissingError):
+        own_flags.group("G7").members(to=output)
+
+
+def test_the_entity_still_gives_its_own_flag_and_number(own_flags: Resolver) -> None:
+    kenya = own_flags.resolve("Kenya", to=EntityRecord)
+    assert (kenya.flag, kenya.numeric) == ("🇰🇪", "404")
+
+
+def test_an_unlisted_column_with_a_reserved_name_loads_with_one_warning() -> None:
+    rows = [
+        {"label": "Aster Marine", "name": "x", "aliases": "y", "flag": "red", "size": 3}
+    ]
+    with pytest.warns(ResolvekitWarning) as caught:
+        own = Resolver.from_records(rows, name="label", attrs="rest", cache=False)
+    [warning] = caught
+    assert "'aliases'" in str(warning.message)
+    assert "'name'" in str(warning.message)
+    assert "'flag'" not in str(warning.message)
+    with own:
+        assert own.resolve("Aster Marine", to="name") == "Aster Marine"
+        assert own.resolve("Aster Marine", to="flag") == "red"
+        entity = own.entity("Aster Marine")
+        assert entity.attributes["aliases"] == "y"
+
+
+def test_every_refused_column_is_named() -> None:
+    rows = [{"label": "Aster Marine", "aliases": "x", "iso2": "y", "numeric": "7"}]
+    with pytest.raises(ValueError, match=r"numeric.*aliases.*iso2"):
         Resolver.from_records(
-            [{**rows[0], "flag": "red"}], name="name", attrs="rest", cache=False
+            rows, name="label", codes=["numeric"], attrs=["aliases", "iso2"]
         )
-
-
-def test_a_hidden_column_can_be_stored_under_another_system() -> None:
-    rows = [{"label": "Aster Marine", "flag": "red"}]
-    with Resolver.from_records(
-        rows, name="label", codes={"flag_code": "flag"}, cache=False
-    ) as own:
-        assert own.resolve("Aster Marine", to="flag_code") == "red"
 
 
 @pytest.mark.parametrize("option", ["add_codes", "add_attrs"])
 def test_augment_refuses_a_hidden_column(option: str) -> None:
-    rows = [{"iso3": "KEN", "flag": "red"}]
+    rows = [{"iso3": "KEN", "aliases": "red"}]
     with (
         Resolver.lite() as base,
-        pytest.raises(ValueError, match="flag"),
+        pytest.raises(ValueError, match="aliases"),
     ):
-        base.augment(rows, link_on=["iso3"], cache=False, **{option: ["flag"]})
+        base.augment(rows, link_on=["iso3"], cache=False, **{option: ["aliases"]})
 
 
 def test_an_attribute_may_repeat_a_column_that_an_output_reads() -> None:

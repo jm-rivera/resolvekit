@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any, Literal, cast
 
 from resolvekit.core.errors import RecordProblem, RecordsError
-from resolvekit.core.model.entity_attributes import hidden_outputs
+from resolvekit.core.model.entity_attributes import DERIVED_OUTPUTS, hidden_outputs
 from resolvekit.core.util.lookup_input import coerce_lookup_input
 
 # ---------------------------------------------------------------------------
@@ -284,6 +284,10 @@ def _read_file(path: Path, *, strict_columns: bool = False) -> list[dict[str, An
     )
 
 
+def _other_name(system: str) -> str:
+    return "iso_numeric" if system == "numeric" else f"my_{system.replace(':', '_')}"
+
+
 # ---------------------------------------------------------------------------
 # RecordSchema
 # ---------------------------------------------------------------------------
@@ -541,23 +545,25 @@ class RecordSchema:
         return schema
 
     def _check_output_names(self, available: set[str], *, link_on: list[str]) -> None:
-        """Raise ``ValueError`` for a stored name that ``to=`` could not return."""
-        if hidden := hidden_outputs(codes=self.codes):
-            system = hidden[0]
-            remedy = (
-                f"Give the system another name, such as "
-                f"{{'my_{system}': {self.codes[system]!r}}}"
-                if hidden_outputs(attributes=[system])
-                else "Declare the column as an attribute"
+        """Refuse a code or attribute that ``to=`` could not return, by its name.
+
+        ``attrs="rest"`` takes whatever the table holds, so it warns instead.
+        """
+        hidden = hidden_outputs(codes=self.codes)
+        problems = [
+            f"code system {system!r}: "
+            + (
+                "declare the column as an attribute"
+                if not hidden_outputs(attributes=[system])
+                and system not in DERIVED_OUTPUTS
+                else f"use another name, such as {{{_other_name(system)!r}: "
+                f"{self.codes[system]!r}}}"
             )
-            raise ValueError(
-                f"code system {system!r} has the name of a built-in output, so "
-                f"to={system!r} would not return it. {remedy}"
-            )
+            for system in hidden
+        ]
+        rest = self.attrs == "rest"
         attributes = (
-            available - self._assigned_columns
-            if self.attrs == "rest"
-            else set(self._listed_attrs)
+            available - self._assigned_columns if rest else set(self._listed_attrs)
         )
         # An attribute that repeats a stored code, or the only link column, has the
         # value that to= returns. With several link columns, a row can link by another.
@@ -566,16 +572,30 @@ class RecordSchema:
             codes = (self.lookup_codes or {}) | codes
         repeated = {system for system, column in codes.items() if system == column}
         repeated.difference_update(hidden_outputs(codes=repeated))
-        if hidden := hidden_outputs(attributes=attributes - repeated):
-            column = hidden[0]
-            remedy = (
-                "Rename the column in the data, or leave it out of the attributes"
-                if hidden_outputs(codes=[column])
-                else "Declare the column as a code"
+        names = {name for name in attributes - repeated if isinstance(name, str)}
+        hidden = hidden_outputs(attributes=names)
+        if rest and hidden:
+            from resolvekit.core.byod.prepare import warn_user
+
+            warn_user(
+                f"the columns {hidden!r} have the names of built-in outputs, which "
+                "to= returns. The columns are loaded as attributes. Rename them in "
+                "the data to read them with to="
             )
+        elif hidden:
+            problems += [
+                f"attribute column {column!r}: "
+                + (
+                    "rename it in the data, or leave it out of the attributes"
+                    if hidden_outputs(codes=[column])
+                    else "declare it as a code"
+                )
+                for column in hidden
+            ]
+        if problems:
             raise ValueError(
-                f"attribute column {column!r} has the name of a built-in output, "
-                f"so to={column!r} would not return it. {remedy}"
+                "to= would return a built-in output for these names. "
+                + "; ".join(problems)
             )
 
     @cached_property

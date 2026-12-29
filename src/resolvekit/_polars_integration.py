@@ -190,7 +190,8 @@ def register() -> None:
             resolver = _get_default()
             if isinstance(to, list):
                 to = list(to)
-            if resolver._output_target(to) == "aliases":
+            resolver._output_target(to)
+            if to == "aliases":
                 raise list_output_error(to)
             domains = list(domain) if isinstance(domain, list) else domain
             searched = resolver._validate_lookup_options(domains, from_system)
