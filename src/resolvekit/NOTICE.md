@@ -94,10 +94,10 @@ and reuse policy](https://ec.europa.eu/eurostat/about-us/policies/copyright).
   code lists) and the DAC and CRS code workbook, updated January 2026
   (https://webfs.oecd.org/oda/DataCollection/Resources/DAC-CRS-CODES.xlsx), for
   French channel names, channel acronyms and the provider codes of channels.
-- **License:** OECD Terms and Conditions. Since 1 July 2024 most OECD data and
-  content is published under Creative Commons Attribution 4.0 International
-  (CC BY 4.0), which permits reuse — including commercial use — with
-  attribution; earlier content is available on terms similar to CC BY 4.0.
+- **License:** OECD Terms and Conditions. The terms for data allow any use,
+  including commercial use, with attribution. Most written content published
+  since 1 July 2024 is under Creative Commons Attribution 4.0 International
+  (CC BY 4.0), and earlier written content can be reused with attribution.
   https://www.oecd.org/en/about/terms-conditions.html
   https://creativecommons.org/licenses/by/4.0/
   The workbook states no licence of its own, and we have not confirmed with the
@@ -106,7 +106,7 @@ and reuse policy](https://ec.europa.eu/eurostat/about-us/policies/copyright).
   were extracted and repackaged; no OECD statistical, financial, or aid-flow
   data is redistributed.
 - **Attribution required:** OECD DAC codelists are used under the OECD Terms
-  and Conditions (CC BY 4.0). Source: OECD Development Assistance Committee
+  and Conditions. Source: OECD Development Assistance Committee
   (DAC). The OECD logo and branding are not covered by this license and are
   not used.
 
@@ -189,7 +189,7 @@ resolvekit changes what it reads: it matches members to its own entity IDs, adds
 
 - European Union: member states, euro area and Schengen Area.
 - New Zealand Ministry of Foreign Affairs and Trade: parties to the CPTPP, and signatories of RCEP.
-- OECD: all OECD lists.
+- OECD: all OECD lists. The [OECD terms](https://www.oecd.org/en/about/terms-conditions.html) put most written content under this licence and allow any use of data with attribution.
 - World Bank: all World Bank lists.
 - Ember, FAO, ILO, Maddison Project and UCDP: regions, read from the file of Our World in Data. The terms are those of [Ember](https://ember-energy.org/creative-commons/), the [FAO databases](https://www.fao.org/contact-us/terms/db-terms-of-use/en/), the [ILO](https://www.ilo.org/rights-and-permissions), the [Maddison Project Database](https://www.rug.nl/ggdc/historicaldevelopment/maddison/releases/maddison-project-database-2023) and [UCDP](https://ucdp.uu.se/downloads/).
 
@@ -225,7 +225,7 @@ Works of the United States Government have no copyright protection in the United
 
 ### Restricted: the source asks for permission for some use
 
-- IMF: all IMF lists, from the statistical appendix of the World Economic Outlook, October 2026. The [IMF terms](https://www.imf.org/en/about/copyright-and-terms) allow reuse with attribution and ask users to request permission for commercial reuse.
+- IMF: all IMF lists, from the statistical appendix of the World Economic Outlook, October 2026. The [IMF terms](https://www.imf.org/en/about/copyright-and-terms) allow reuse of statistical data with attribution, and ask users to request permission for commercial reuse. For other content, such as the text of a publication, they require permission beyond personal, non-commercial use and fair use. They do not say which of the two a list of countries is.
 - IHME: regions and super-regions of the Global Burden of Disease study. The [IHME terms](https://www.healthdata.org/data-tools-practices/data-practices/terms-and-conditions) allow non-commercial use.
 - WHO: regions. The [WHO terms](https://www.who.int/about/policies/publishing/copyright) require permission for commercial use.
 - United Nations: small island developing States, and regional groups of Member States. The [UN terms](https://www.un.org/en/about-us/terms-of-use) allow personal, non-commercial use of material from its website, without redistribution.
