@@ -43,7 +43,6 @@ class ModuleCatalogEntry:
     module_id: str
     domain: str
     include_entity_types: tuple[str, ...]
-    include_in_geo_base: bool = False
     include_in_geo: bool = False
     include_in_org: bool = False
     default_module_dependencies: tuple[str, ...] = ()
@@ -75,7 +74,6 @@ def catalog_entries() -> tuple[ModuleCatalogEntry, ...]:
             module_id="geo.countries",
             domain="geo",
             include_entity_types=("geo.country",),
-            include_in_geo_base=True,
             include_in_geo=True,
             include_calibrator=True,
         )
@@ -86,7 +84,6 @@ def catalog_entries() -> tuple[ModuleCatalogEntry, ...]:
                 module_id=f"geo.admin{level}",
                 domain="geo",
                 include_entity_types=(f"geo.admin{level}",),
-                include_in_geo_base=True,
                 include_in_geo=True,
                 default_module_dependencies=(
                     ("geo.countries",) if level == 1 else (f"geo.admin{level - 1}",)
@@ -99,7 +96,6 @@ def catalog_entries() -> tuple[ModuleCatalogEntry, ...]:
                 module_id="geo.cities",
                 domain="geo",
                 include_entity_types=("geo.city",),
-                include_in_geo_base=True,
                 include_in_geo=True,
                 default_module_dependencies=(f"geo.admin{GEO_MAX_ADMIN_DEPTH}",),
             ),
@@ -226,11 +222,6 @@ def module_entry(module_id: str) -> ModuleCatalogEntry:
 def module_id_for_entity_type(entity_type: str) -> str | None:
     """Return the owning module ID for a canonical entity type."""
     return _catalog_by_entity_type().get(entity_type.strip())
-
-
-@lru_cache(maxsize=1)
-def geo_base_entries() -> tuple[ModuleCatalogEntry, ...]:
-    return tuple(entry for entry in catalog_entries() if entry.include_in_geo_base)
 
 
 @lru_cache(maxsize=1)

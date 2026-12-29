@@ -6,14 +6,13 @@ before the pipeline runs, and return a NO_MATCH / SENTINEL_BLOCKED result.
 
 The default blocklist targets:
 - Common placeholder strings ("unknown", "none", "null", "n/a", ...)
-- Keyboard-mash / obvious test strings ("qwerty", "test", "foo", ...)
+- Keyboard-mash / obvious test strings ("qwerty", "test", ...)
 - Pure punctuation / separator sequences ("---", "...", "###", "????")
-- Pure-digit patterns that are not valid ISO/OECD codes ("000", "999",
-  "00", "9999")
+- Junk digit strings ("000", "999", "00", "9999")
 
 What is explicitly NOT blocked:
-- Legitimate 2-3-letter ISO country codes ("US", "DE", "Mali", "Chad")
-- Short but real names ("Niue", "Oman", "Iran")
+- ISO country codes ("US", "DE")
+- Short but real names ("Mali", "Chad", "Niue", "Oman", "Iran")
 - Any string longer than 20 characters (blocklist is for short junk only)
 
 Matching is performed on the casefold-stripped form so "Unknown",
@@ -22,11 +21,8 @@ Matching is performed on the casefold-stripped form so "Unknown",
 
 from __future__ import annotations
 
-# ---------------------------------------------------------------------------
-# Default blocklist — normalized forms (casefold + strip).
-# Callers may extend or replace this via ``SentinelBlocklist``.
-# ---------------------------------------------------------------------------
-
+# Normalized forms (casefold and strip). ``SentinelBlocklist`` can extend or
+# replace them.
 _DEFAULT_BLOCKED: frozenset[str] = frozenset(
     {
         # Generic placeholders
@@ -34,8 +30,8 @@ _DEFAULT_BLOCKED: frozenset[str] = frozenset(
         "none",
         "null",
         "n/a",
-        # NOTE: bare "na" is NOT blocked — it is also the ISO 3166-1 alpha-2
-        # code for Namibia.  Block the slash form "n/a" only.
+        # Bare "na" is not blocked because it is the ISO 3166-1 alpha-2 code for
+        # Namibia.
         "n.a.",
         "n.a",
         "not applicable",
@@ -61,9 +57,8 @@ _DEFAULT_BLOCKED: frozenset[str] = frozenset(
         "miscellaneous",
         "worldwide",
         "international",
-        # Test / dev junk  — multi-word phrases only; bare "foo"/"bar"/"baz"
-        # are intentionally omitted: they are too short (≤ 3 chars) and can
-        # collide with legitimate ICAO / other short codes (e.g. BAR→Barbados).
+        # Test junk. Bare "foo", "bar" and "baz" are left out because short
+        # strings can be real codes, such as BAR for Barbados.
         "test",
         "testing",
         "test string",
@@ -101,10 +96,8 @@ _DEFAULT_BLOCKED: frozenset[str] = frozenset(
     }
 )
 
-# Pure-digit strings that should be blocked.
-# Ranges chosen to exclude valid ISO numeric codes (001-999) and OECD codes
-# while still catching obvious junk: "000", "999", "00", "9999", "0".
-# A digit string is blocked when it normalises to one of these exact values.
+# Digit strings blocked on exact match. "001" to "998" stay open because they are
+# ISO 3166-1 numeric codes.
 _DEFAULT_BLOCKED_DIGITS: frozenset[str] = frozenset(
     {
         "0",
@@ -113,10 +106,8 @@ _DEFAULT_BLOCKED_DIGITS: frozenset[str] = frozenset(
         "0000",
         "9999",
         "999",
-        # Note: "999" is a real OECD region code that resolves via oecd:999 —
-        # exactly the failure case we want to block.
-        # We intentionally do NOT block "001"-"998" because those are valid
-        # ISO 3166-1 numeric codes.
+        # "999" is also a real OECD region code (oecd:999). It is blocked on
+        # purpose.
     }
 )
 
@@ -160,11 +151,10 @@ class SentinelBlocklist:
         """Return True if *text* normalizes to a blocked sentinel value.
 
         Matching is case-insensitive and strips leading/trailing whitespace.
-        Only strings of 20 characters or fewer (after stripping) are tested —
-        longer inputs are never blocked regardless of content.
+        Only strings of 20 characters or fewer (after stripping) are tested.
+        Longer inputs are never blocked.
         """
         stripped = text.strip()
-        # Long strings are never sentinels — skip the set lookup.
         if len(stripped) > 20:
             return False
         return stripped.casefold() in self._blocked
@@ -188,5 +178,5 @@ class SentinelBlocklist:
         return f"SentinelBlocklist(size={len(self._blocked)})"
 
 
-# Module-level singleton — used by Resolver when no custom blocklist is given.
+# Used by Resolver when no custom blocklist is given.
 DEFAULT_BLOCKLIST = SentinelBlocklist()

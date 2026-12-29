@@ -38,7 +38,6 @@ logger = logging.getLogger(__name__)
 # Bump this when composition logic or schema changes incompatibly.
 CACHE_FORMAT_VERSION = "6"
 
-# Sub-directory inside the resolvekit cache dir for composed DBs.
 _COMPOSED_SUBDIR = "composed"
 
 # Between the cache key and the random part of a staging directory's name.
@@ -47,11 +46,6 @@ _STAGE_INFIX = ".tmp."
 
 # The order that the omitted idx_relations_entity gives.
 _RELATION_ORDER = "ORDER BY entity_id, relation_type, rowid"
-
-
-# ---------------------------------------------------------------------------
-# Persistent store (cache hits) — does NOT delete the file on close
-# ---------------------------------------------------------------------------
 
 
 class PersistentSQLiteEntityStore(SQLiteEntityStore):
@@ -75,11 +69,6 @@ class PersistentSQLiteEntityStore(SQLiteEntityStore):
         # No index of the composed layout starts with the system, so listing the
         # systems reads the whole codes table.
         self._snapshot_code_systems = code_systems
-
-
-# ---------------------------------------------------------------------------
-# Temporary store (cache miss — cleanup on close)
-# ---------------------------------------------------------------------------
 
 
 class _StageLock:
@@ -149,11 +138,6 @@ class TemporarySQLiteEntityStore(SQLiteEntityStore):
         self.on_drained(lambda: _discard(directory, lock))
 
 
-# ---------------------------------------------------------------------------
-# Cache key
-# ---------------------------------------------------------------------------
-
-
 def _compose_cache_key(domain: str, loaded_packs: list[LoadedDataPack]) -> str:
     """Key the physical composition by verified content in copy order."""
     ordered = sorted(loaded_packs, key=lambda pack: pack.module_id)
@@ -166,11 +150,6 @@ def _compose_cache_key(domain: str, loaded_packs: list[LoadedDataPack]) -> str:
         sort_keys=True,
     )
     return hashlib.sha256(payload.encode()).hexdigest()
-
-
-# ---------------------------------------------------------------------------
-# Cache I/O helpers
-# ---------------------------------------------------------------------------
 
 
 def _composed_cache_dir() -> Path:
@@ -520,11 +499,6 @@ def _open_cached(
     return cached
 
 
-# ---------------------------------------------------------------------------
-# Public API
-# ---------------------------------------------------------------------------
-
-
 def compose_base_module_store(
     *,
     domain: str,
@@ -585,11 +559,6 @@ def compose_base_module_store(
     return _compose_in_temporary_directory(
         domain=domain, loaded_packs=loaded_packs, tuning=sqlite_tuning
     )
-
-
-# ---------------------------------------------------------------------------
-# Internal helpers
-# ---------------------------------------------------------------------------
 
 
 def _create_tables(conn: sqlite3.Connection) -> list[str]:

@@ -1,16 +1,4 @@
-"""Tests for per-call ``to=`` name-grammar support and list chains.
-
-Coverage:
-- resolve(to="name:fr") → localized name string
-- resolve(to="name:es") → localized name string
-- bulk(to="name:fr") → series of localized names
-- EntityRecord.to("name:fr") → localized name string
-- Per-entity miss: resolve raises, bulk and EntityRecord.to() give None
-- Malformed grammar via resolve: resolve(to="name:") → UnknownOutputError
-- Malformed grammar via entity.to(): entity.to("name:") → UnknownOutputError
-- Per-call list: resolve/bulk(to=["iso3","name"]) → fallback chain
-- Regression: existing view/default_to grammar + chain still works
-"""
+"""Tests for per-call ``to=`` name grammar and list chains."""
 
 from __future__ import annotations
 
@@ -20,20 +8,11 @@ from resolvekit import OutputMissingError, Resolver
 from resolvekit.core.errors import UnknownOutputError
 from resolvekit.core.model.entity import CodeRecord, EntityRecord, NameRecord
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
 
 @pytest.fixture(scope="module")
 def r_geo() -> Resolver:
-    """Resolver over geo.countries — no default output."""
+    """Resolver over geo.countries with no default output."""
     return Resolver.from_modules(module_ids=["geo.countries"])
-
-
-# ---------------------------------------------------------------------------
-# Helper: build a minimal EntityRecord
-# ---------------------------------------------------------------------------
 
 
 def _make_entity(
@@ -75,24 +54,16 @@ def _name(
     )
 
 
-# ---------------------------------------------------------------------------
-# resolve(to="name:<lang>") — per-call grammar
-# ---------------------------------------------------------------------------
-
-
 class TestResolveNameGrammarPerCall:
     def test_germany_french_name(self, r_geo: Resolver) -> None:
-        """resolve(to='name:fr') returns the French name 'Allemagne'."""
         result = r_geo.resolve("Germany", to="name:fr")
         assert result == "Allemagne"
 
     def test_spain_spanish_name(self, r_geo: Resolver) -> None:
-        """resolve(to='name:es') returns the Spanish name 'España'."""
         result = r_geo.resolve("Spain", to="name:es")
         assert result == "España"
 
     def test_no_match_returns_none(self, r_geo: Resolver) -> None:
-        """Unresolved input with name grammar → None (not raise)."""
         result = r_geo.resolve("zzz_not_a_place_xyzzy", to="name:fr")
         assert result is None
 
@@ -103,28 +74,16 @@ class TestResolveNameGrammarPerCall:
             r_geo.resolve("Germany", to="name:tlh")
 
 
-# ---------------------------------------------------------------------------
-# bulk(to="name:fr") — per-call grammar for batch
-# ---------------------------------------------------------------------------
-
-
 class TestBulkNameGrammarPerCall:
     def test_bulk_french_names_series(self, r_geo: Resolver) -> None:
-        """bulk(to='name:fr') returns French names for Germany and France."""
         result = r_geo.bulk(values=["Germany", "France"], to="name:fr")
         values = list(result)
         assert "Allemagne" in values
         assert "France" in values  # French name of France is also "France"
 
 
-# ---------------------------------------------------------------------------
-# EntityRecord.to("name:fr") — model-layer per-entity grammar
-# ---------------------------------------------------------------------------
-
-
 class TestEntityRecordToNameGrammar:
     def test_entity_to_french_name(self, r_geo: Resolver) -> None:
-        """entity.to('name:fr') returns the French name."""
         result = r_geo.resolve("Germany", to=None, include_entity=True)
         assert result.is_resolved
         entity = result.entity
@@ -133,7 +92,6 @@ class TestEntityRecordToNameGrammar:
         assert fr_name == "Allemagne"
 
     def test_entity_to_name_lang_miss_returns_none(self) -> None:
-        """entity.to('name:tlh') → None when the entity has no Klingon names."""
         entity = _make_entity(
             canonical_name="Germany",
             names=[_name("Allemagne", lang="fr")],
@@ -141,16 +99,13 @@ class TestEntityRecordToNameGrammar:
         assert entity.to("name:tlh") is None
 
     def test_entity_to_name_miss_does_not_raise(self) -> None:
-        """A valid grammar token for a missing lang → None (quiet miss)."""
         entity = _make_entity(
             canonical_name="Germany",
             names=[_name("Allemagne", lang="fr")],
         )
-        # Valid grammar, entity simply lacks 'zh' → None
         assert entity.to("name:zh") is None
 
     def test_entity_to_name_fr_hit(self) -> None:
-        """Hand-built entity with French name → entity.to('name:fr') returns it."""
         entity = _make_entity(
             canonical_name="Germany",
             names=[_name("Allemagne", lang="fr", is_preferred=True)],
@@ -158,19 +113,12 @@ class TestEntityRecordToNameGrammar:
         assert entity.to("name:fr") == "Allemagne"
 
 
-# ---------------------------------------------------------------------------
-# Malformed grammar raises UnknownOutputError (loud — programming error)
-# ---------------------------------------------------------------------------
-
-
 class TestMalformedGrammarRaises:
     def test_resolve_malformed_name_empty_middle(self, r_geo: Resolver) -> None:
-        """resolve(to='name:') → UnknownOutputError (not None, not UnknownCodeSystemError)."""
         with pytest.raises(UnknownOutputError):
             r_geo.resolve("Germany", to="name:")
 
     def test_entity_to_malformed_name_empty_middle(self) -> None:
-        """entity.to('name:') → UnknownOutputError (not None)."""
         entity = _make_entity(
             canonical_name="Germany",
             names=[_name("Allemagne", lang="fr")],
@@ -179,14 +127,8 @@ class TestMalformedGrammarRaises:
             entity.to("name:")
 
     def test_resolve_malformed_name_too_many_parts(self, r_geo: Resolver) -> None:
-        """resolve(to='name:fr:Latn:extra') → UnknownOutputError."""
         with pytest.raises(UnknownOutputError):
             r_geo.resolve("Germany", to="name:fr:Latn:extra")
-
-
-# ---------------------------------------------------------------------------
-# Per-call list to= is a fallback chain
-# ---------------------------------------------------------------------------
 
 
 class TestPerCallChain:
@@ -240,35 +182,26 @@ class TestPerCallChain:
             r_geo.bulk(values=["Germany"], to=chain)
 
 
-# ---------------------------------------------------------------------------
-# Regression: existing view/default_to grammar + chain path still works
-# ---------------------------------------------------------------------------
-
-
 class TestRegressionViewPathUnchanged:
     def test_view_name_fr_resolve(self, r_geo: Resolver) -> None:
-        """rk.to('name:fr').resolve('Germany') == 'Allemagne' (unchanged)."""
         view = r_geo.to("name:fr")
         assert view.resolve("Germany") == "Allemagne"
 
     def test_view_chain_falls_through(self, r_geo: Resolver) -> None:
-        """rk.to(['iso3','name']).resolve() still works (chain via view)."""
         view = r_geo.to(["iso3", "name"])
         result = view.resolve("Germany")
         assert result == "DEU"
 
     def test_default_to_name_fr_works(self) -> None:
-        """Resolver.from_modules(default_to='name:fr') still works."""
         r = Resolver.from_modules(module_ids=["geo.countries"], default_to="name:fr")
         assert r.resolve("Germany") == "Allemagne"
 
     def test_default_to_chain_iso3_name_works(self) -> None:
-        """Resolver.from_modules(default_to=['iso3','name']) still works."""
         r = Resolver.from_modules(
             module_ids=["geo.countries", "geo.continental_unions"],
             default_to=["iso3", "name"],
         )
         assert r.resolve("Germany") == "DEU"
-        # European Union has no iso3, falls through to name.
+        # The European Union has no iso3 code.
         result = r.resolve("European Union")
         assert isinstance(result, str) and len(result) > 0

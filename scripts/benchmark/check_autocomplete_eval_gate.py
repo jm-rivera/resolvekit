@@ -7,9 +7,8 @@ country success@1, success@5, and MRR against committed thresholds.
 Accuracy (success@1, success@5, MRR) is always blocking and deterministic.
 Latency is measured and printed but not gated, because wall-clock timing on
 shared CI runners varies too much (cold first call 250 ms to 1.2 s under load,
-warm p95 8-25 ms). Performance benchmarks run in ``benchmark.yml``. Set a
-``max_*_ms`` field to a float to gate latency locally. Do not set one in
-``test.yml``.
+warm p95 8-25 ms). Set a ``max_*_ms`` field to a float to gate latency
+locally. Do not set one in ``test.yml``.
 
 Configuration: edit ``GateConfig`` directly in ``__main__`` (no argparse).
 Run: uv run python -m scripts.benchmark.check_autocomplete_eval_gate

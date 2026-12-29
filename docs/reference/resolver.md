@@ -413,7 +413,7 @@ To warm the active resolver, use [`rk.warm()`](api.md#warm).
 
 ---
 
-### `suggest(prefix, *, top_k=10, domain=None, entity_type=None, context=None, to=None, fuzzy="auto", timeout=None)` { #resolversuggest }
+### `suggest(prefix, *, top_k=10, domain=None, entity_type=None, to=None, fuzzy="auto", timeout=None)` { #resolversuggest }
 
 Returns a ranked typeahead suggestion list for `prefix`. Built for per-keystroke autocomplete: it bypasses the resolve pipeline and the query cache, never raises a thresholded verdict, and returns `[]` for empty, whitespace-only, or below-floor prefixes. A module-level `rk.suggest()` wrapper is also available — see [`rk.suggest`](api.md#suggest).
 
@@ -423,7 +423,6 @@ Returns a ranked typeahead suggestion list for `prefix`. Built for per-keystroke
 - **`top_k`** (`int`, default: `10`) — Maximum suggestions to return. Clamped to `[1, 100]`.
 - **`domain`** (`str | list[str] | None`, default: `None`) — Pack filter by simple domain name (`"geo"`, `"org"`). A dotted value like `"geo.country"` raises `ValueError` — pass it via `entity_type=` instead.
 - **`entity_type`** (`str | list[str] | None`, default: `None`) — Entity-type prefix filter (`"geo.country"`, `["geo.country", "geo.region"]`).
-- **`context`** (`ResolutionContext | None`, default: `None`) — Accepted but ignored in this cut; reserved for future caller hints.
 - **`to`** (`str | list[str] | None`, default: `None`) — Output code system or name variant for the `display` field (`"iso3"`, `"name:fr"`), or a list of them as a fallback chain. Unlike in `resolve(to=...)` and [`Resolver.to()`](#resolver-to), attribute names from the loaded data are not accepted. Overrides any configured `default_to` for this call. `None` renders `display` with `default_to`, or from the `canonical_name` when the resolver has none. Output misses are coerced to `None` (`on_missing="null"`) and never raised, even on a resolver built with `on_missing="raise"`.
 - **`fuzzy`** (`"auto" | "always" | "never"`, default: `"auto"`) — Fuzzy-matching policy. `"auto"` runs fuzzy on tiers with at most 25,000 eligible names, excluding the denylisted `geo.city` and `geo.admin2`–`geo.admin5` (those still get exact/prefix matching). `"always"` forces fuzzy regardless of the gate. `"never"` does prefix/infix only.
 - **`timeout`** (`float | None`, default: `None`) — Per-call time budget in seconds. Exceeding it returns partial results rather than raising, and `0` returns `[]`. `None` = the resolver's `default_timeout`, if set. Negative, infinite and NaN values raise `ValueError`.
@@ -433,6 +432,7 @@ Returns a ranked typeahead suggestion list for `prefix`. Built for per-keystroke
 **Raises**
 
 - **`ValueError`** — When `domain` contains a dotted name, or `to=` names an unknown code system or an attribute from the loaded data (an `UnknownOutputError`, which subclasses `ValueError`).
+- **`TypeError`** — When `context=` is passed. Narrow the suggestions with `domain` or `entity_type`.
 - **`RuntimeError`** — When the resolver has been closed.
 
 **Example**

@@ -1,7 +1,6 @@
 """Tests for ParsedEntity / ParseResult / DroppedSpan result types.
 
-All fixtures are constructed directly — no engine, no Resolver
-needed.  Pandas-dependent tests are gated via
+All fixtures are constructed directly, without an engine or Resolver.  Pandas-dependent tests are gated via
 ``pytest.importorskip("pandas")``.
 """
 
@@ -11,10 +10,6 @@ import pytest
 
 from resolvekit.core.model.result import ResolutionResult, ResolutionStatus
 from resolvekit.core.parse.result import DroppedSpan, ParsedEntity, ParseResult
-
-# ---------------------------------------------------------------------------
-# Helpers — build minimal ParsedEntity / ResolutionResult without a resolver
-# ---------------------------------------------------------------------------
 
 
 def _nil_resolution() -> ResolutionResult:
@@ -66,40 +61,27 @@ def _entity(
     )
 
 
-# ---------------------------------------------------------------------------
-# Ordering invariant — caller sorts, ParseResult trusts that order
-# ---------------------------------------------------------------------------
-
-
 class TestOrdering:
     """ParseResult preserves insertion order (caller is responsible for sorting)."""
 
     def test_presorted_roundtrips(self):
-        """A pre-sorted list of entities round-trips unchanged."""
         e1 = _entity("Kenya", 0, 5)
         e2 = _entity("Uganda", 10, 16)
         result = ParseResult(entities=[e1, e2], dropped_spans=[])
         assert list(result) == [e1, e2]
 
     def test_iteration_preserves_insertion_order(self):
-        """Iteration returns entities in the order they were stored."""
         e1 = _entity("B", 5, 6)
         e2 = _entity("A", 0, 1)
-        # Deliberately out of offset order — caller did not sort
+        # Out of offset order on purpose.
         result = ParseResult(entities=[e1, e2], dropped_spans=[])
         assert [e.surface for e in result] == ["B", "A"]
-
-
-# ---------------------------------------------------------------------------
-# to_dataframe() — columns, order, row_idx present/absent
-# ---------------------------------------------------------------------------
 
 
 class TestToDataframe:
     """to_dataframe() column set and the row_idx omission/inclusion logic."""
 
     def test_requires_pandas(self, monkeypatch):
-        """Raises a helpful ImportError when pandas is absent."""
         import sys
 
         # Stub out pandas so the import fails
@@ -116,7 +98,6 @@ class TestToDataframe:
                 sys.modules["pandas"] = original
 
     def test_row_idx_absent_on_single_text_path(self):
-        """row_idx column is absent when all entities have row_idx=None."""
         pytest.importorskip("pandas")
         e = _entity("Kenya", 0, 5, row_idx=None, output="KE")
         result = ParseResult(entities=[e], dropped_spans=[])
@@ -124,7 +105,6 @@ class TestToDataframe:
         assert "row_idx" not in df.columns, "row_idx must be absent on single-text path"
 
     def test_row_idx_present_on_bulk_path(self):
-        """row_idx column is present when any entity has a non-None row_idx."""
         pytest.importorskip("pandas")
         e = _entity("Kenya", 0, 5, row_idx=2, output="KE")
         result = ParseResult(entities=[e], dropped_spans=[])
@@ -135,7 +115,6 @@ class TestToDataframe:
         assert df["row_idx"].iloc[0] == 2
 
     def test_column_order_without_row_idx(self):
-        """Columns are in the expected order when row_idx is omitted."""
         pytest.importorskip("pandas")
         e = _entity("Kenya", 0, 5, output="KE")
         result = ParseResult(entities=[e], dropped_spans=[])
@@ -155,7 +134,6 @@ class TestToDataframe:
         assert list(df.columns) == expected
 
     def test_column_order_with_row_idx(self):
-        """row_idx is prepended when present."""
         pytest.importorskip("pandas")
         e = _entity("Kenya", 0, 5, row_idx=0, output="KE")
         result = ParseResult(entities=[e], dropped_spans=[])
@@ -176,7 +154,6 @@ class TestToDataframe:
         assert list(df.columns) == expected
 
     def test_to_column_holds_output(self):
-        """The 'to' column holds ParsedEntity.output."""
         pytest.importorskip("pandas")
         e = _entity("Kenya", 0, 5, output="KE")
         result = ParseResult(entities=[e], dropped_spans=[])
@@ -205,7 +182,6 @@ class TestToDataframe:
         assert df["end"].iloc[0] == 22
 
     def test_empty_result_returns_empty_dataframe(self):
-        """Empty entities list returns a DataFrame with the correct columns."""
         pytest.importorskip("pandas")
         result = ParseResult(entities=[], dropped_spans=[])
         df = result.to_dataframe()
@@ -223,11 +199,6 @@ class TestToDataframe:
         ]
         assert list(df.columns) == expected
         assert len(df) == 0
-
-
-# ---------------------------------------------------------------------------
-# summary() — counts match a hand-built mix
-# ---------------------------------------------------------------------------
 
 
 class TestSummary:
@@ -268,11 +239,6 @@ class TestSummary:
         assert s.resolved == 0
 
 
-# ---------------------------------------------------------------------------
-# _repr_html_ — non-empty str, escaped surfaces, span visible, empty safe
-# ---------------------------------------------------------------------------
-
-
 class TestReprHtml:
     """_repr_html_ renders non-raising HTML with expected content."""
 
@@ -282,9 +248,7 @@ class TestReprHtml:
         html = result._repr_html_()
         assert isinstance(html, str)
         assert len(html) > 0
-        # Surface is HTML-escaped
         assert "&lt;Kenya&gt;" in html
-        # Span notation visible
         assert "19:24" in html
 
     def test_empty_entities_does_not_raise(self):
@@ -309,11 +273,6 @@ class TestReprHtml:
         assert "include_nil=True" not in html
 
 
-# ---------------------------------------------------------------------------
-# dropped_spans — accessible as-is, DroppedSpan fields accessible
-# ---------------------------------------------------------------------------
-
-
 class TestDroppedSpans:
     """DroppedSpan fields are accessible and round-trip through ParseResult."""
 
@@ -336,11 +295,6 @@ class TestDroppedSpans:
         result = ParseResult(entities=[], dropped_spans=[drop])
         assert result.dropped_spans == [drop]
         assert result.dropped_spans[0].reason == "sentinel"
-
-
-# ---------------------------------------------------------------------------
-# Iteration / len / __getitem__ — parity with a plain list
-# ---------------------------------------------------------------------------
 
 
 class TestCollectionProtocol:
@@ -370,7 +324,6 @@ class TestCollectionProtocol:
         assert self.result[:] == [self.e1, self.e2]
 
     def test_import_from_barrel(self):
-        """Types importable from resolvekit.core.parse."""
         from resolvekit.core.parse import DroppedSpan, ParsedEntity, ParseResult
 
         assert ParsedEntity is not None
