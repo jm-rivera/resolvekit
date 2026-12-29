@@ -69,7 +69,7 @@ def test_enrich_adds_country_formal_aliases_to_packaged_sqlite(
     assert enricher_results["build_formal_name_contribution"]["names"] > 0
 
     sqlite_path = outcome.releases[0].output_path / "entities.sqlite"
-    with sqlite3.connect(sqlite_path) as conn:
+    with contextlib.closing(sqlite3.connect(sqlite_path)) as conn:
         names = {
             row[0]
             for row in conn.execute(
@@ -207,7 +207,7 @@ def test_enrich_country_st_aliases_emits_abbreviated_variants(
     assert outcome.status.value == "success"
 
     sqlite_path = outcome.releases[0].output_path / "entities.sqlite"
-    with sqlite3.connect(sqlite_path) as conn:
+    with contextlib.closing(sqlite3.connect(sqlite_path)) as conn:
         names = {
             row[0]
             for row in conn.execute(
@@ -283,7 +283,7 @@ def test_enrich_region_filter_removes_known_placeholder_patterns(
     assert outcome.status.value == "success"
 
     sqlite_path = outcome.releases[0].output_path / "entities.sqlite"
-    with sqlite3.connect(sqlite_path) as conn:
+    with contextlib.closing(sqlite3.connect(sqlite_path)) as conn:
         ids = {row[0] for row in conn.execute("SELECT entity_id FROM entities")}
     # Genuine regions are kept; the three pattern matches are removed.
     assert "region/EU" in ids

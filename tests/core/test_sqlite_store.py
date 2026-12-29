@@ -795,7 +795,7 @@ def test_child_does_not_touch_parent_pool_or_cleanup(test_db):
 def test_code_systems_listing_handles_repeated_keys_and_empty_table(test_db):
     from resolvekit.core.store.sqlite import SQLiteEntityStore
 
-    with sqlite3.connect(test_db) as conn:
+    with closing(sqlite3.connect(test_db)) as conn, conn:
         conn.execute("INSERT INTO codes VALUES ('other','iso2','AA','aa')")
     store = SQLiteEntityStore(test_db)
     try:
@@ -803,7 +803,7 @@ def test_code_systems_listing_handles_repeated_keys_and_empty_table(test_db):
     finally:
         store.close()
 
-    with sqlite3.connect(test_db) as conn:
+    with closing(sqlite3.connect(test_db)) as conn, conn:
         conn.execute("DELETE FROM codes")
     empty_store = SQLiteEntityStore(test_db)
     try:

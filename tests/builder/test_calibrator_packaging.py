@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -20,7 +21,7 @@ from resolvekit.core.store.sqlite_helpers import ensure_sqlite_schema
 def _minimal_source_db(tmp_path: Path) -> Path:
     db_path = tmp_path / "source.sqlite"
     ensure_sqlite_schema(db_path)
-    with sqlite3.connect(db_path) as conn:
+    with closing(sqlite3.connect(db_path)) as conn, conn:
         conn.execute(
             """
             INSERT INTO entities

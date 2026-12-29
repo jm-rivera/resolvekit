@@ -2,6 +2,8 @@
 
 ## 0.1.14 (unreleased)
 
+[How to upgrade to 1.0](docs/how-to/upgrade-to-1.0.md) lists what to change in code and files written for 0.1.
+
 **Data snapshot 2026.12** covers 260 country, territory and historical records. All 249 current ISO 3166-1 entries have alpha-2, alpha-3 and numeric codes. Twelve territories moved from `geo.admin1` to `geo.countries`. We replaced 64,865 geographic ID placeholders with language-tagged names across admin1–5 and cities. We added 5,158 administrative records, restored 83 Greek and three Yemeni parent links and supplied 4,825 city Wikidata codes and 4,431 missing coordinate pairs. We also linked 2,190 previously unanchored admin1–4 records to verified ancestors and removed four self-links. The snapshot also restores seven search keys and recomputes country and regional prominence. See the [reconciliation inventory](scripts/data_maintenance/snapshots/README.md) for sources and qualifications. Country names now include Swahili and use CLDR 49 and updated GeoNames and Wikidata aliases.
 
 **Geography and groups** now include 86 World Bank high-income economies and 43 least developed countries after Lao PDR's graduation. Czechoslovakia, East Germany and Yugoslavia have dated regional and UN memberships. M49 searches ignore political links between countries to avoid counting overseas territories in two regions. The OECD DAC source lists, government names, geographic regions and data sources have been refreshed.
@@ -30,9 +32,15 @@
 
 **Changed behaviour.** `EntityRecord` has the fields `prominence` and `country_code`, which only resolvekit's own data sets. Read `entity.prominence` in place of `entity.attributes["prominence"]`. The build fields `source`, `source_reference`, `raw_entity_type`, `source_class_family` and `snapshot` of resolvekit's own data are no longer in `attributes`, and have no replacement. `to=` and `attributes` in `context=` no longer accept any of the seven names unless your own data has a column with that name. `centroid_lat` and `centroid_lon` stay.
 
+**Fixed.** `GenericPack` registered for `geo` or `org` searches for misspelt names as it does for other domains. The profile no longer describes the spelling dictionaries of `GeoPack` or `OrgPack` for it, and for `org` the search was off without a dictionary. Above 25,000 names the search is off for `geo` and `org` too, so `FuzzyMatching()` alone raises `ValueError`.
+
+**Changed behaviour.** A `SymSpellSource` that you create with `domain="org"` no longer returns only the entity types in the context. Pass `filter_entity_types=True` to keep that. `OrgSymSpellSource` passes it already.
+
 **Changed behaviour.** `parse()` uses the `parse_policy` of a pack class that you register for a domain, without adding rules for places. If your pack holds continents, set `excluded_types=frozenset({"geo.continent"})` to leave them out as before. Subclasses of `GenericPack` that do not set `parse_policy` keep their results, unless they are registered for `geo` or `org`.
 
 **Changed behaviour.** A subclass of a built-in pack that you register for another domain stores your records by the rules of the built-in pack. `from_records()` with an `OrgPack` subclass, or with a `GenericPack` subclass registered for `geo` or `org`, used to raise `IncompatibleFeatureSchemaError`. The `GenericPack` subclass reads a column such as `iso3` as a code only if you list it in `codes`.
+
+**Changed behaviour.** In `suggest()`, the rules for the types of places apply only in the `geo` domain. They used to apply to every record with a type such as `geo.city`, also in your own domain or in `org`. For `from_records()` with `domain="custom"` and such types, three things change. `fuzzy="auto"` corrects misspelt names of cities and of `geo.admin2` to `geo.admin5`. These names count towards its limit, so with more than 25,000 names in the domain it corrects no name of any type, unless you pass an `entity_type` with fewer. A complete name or alias, such as "Germ", always comes before longer names that start with it. `ranking_quality` is `"unranked"`, because your records have no prominence. To keep the old rules, load the records with `domain="geo"`, which also applies the other matching rules of places. A pack class registered for `geo` has them if it is a subclass of `GeoPack` or declares `suggest_rules`. Results over the bundled data do not change.
 
 **Changed behaviour.** Review files start with a byte order mark, so Excel shows accents correctly. To read one with the `csv` module, use `encoding="utf-8-sig"`. `Corrections.from_csv()` reads files that Excel saved, with a byte order mark or with semicolons. `Crosswalk.from_csv()` used to raise `ValueError` for them. `to_review()` and `Corrections.from_csv()` raise `ValueError` for a row with more cells than the header, because an unquoted comma moves the choice to another column, and for two columns with the same name.
 

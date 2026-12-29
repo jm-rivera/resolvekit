@@ -79,10 +79,9 @@ class SuggestionResult(BaseModel):
         match_class: How the candidate was found (prefix, infix, fuzzy).
         fuzzy_score: Raw ``partial_ratio`` score 0-100 from RapidFuzz.
             ``None`` unless ``match_class == FUZZY``; not a calibrated probability.
-        ranking_quality: Tier-based honesty hint.  ``"ranked"`` when the tier
-            has live prominence data (currently ``geo.country``); ``"unranked"``
-            otherwise.  A country with no prominence value still reports
-            ``"ranked"`` — the hint is tier-based, not per-candidate.
+        ranking_quality: ``"ranked"`` when the entity type has prominence data,
+            as most places do; ``"unranked"`` otherwise. A country without a
+            prominence value is also ``"ranked"``.
         display: ``to=``-rendered output string, or None when the entity
             has no such output.
         highlight_ranges: Unicode **code-point** offsets (NOT UTF-16),

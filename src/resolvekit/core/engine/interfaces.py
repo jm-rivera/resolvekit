@@ -332,15 +332,18 @@ class ResolverBackend(Protocol):
             top_k: Maximum number of candidates to return.
             entity_type_prefixes: When set, restrict candidates to entity types
                 that start with one of these prefixes.
-            fuzzy: ``"auto"`` runs fuzzy only on small non-denylisted tiers;
+            fuzzy: ``"auto"`` runs fuzzy only on small sets of names, without
+                the ``skip_fuzzy_types`` of a pack;
                 ``"always"`` forces fuzzy regardless; ``"never"`` skips fuzzy.
             deadline: Absolute ``time.monotonic()`` deadline.  When exceeded
                 before the fuzzy phase, return partial results rather than
                 raising.
             pack_filter: When set, restrict to these pack IDs.
+            _every: Return every candidate that was read, also after ``top_k``.
 
         Returns:
-            Sorted ``list[SuggestCandidate]``, at most ``top_k`` entries.
+            Sorted ``list[SuggestCandidate]``, at most ``top_k`` entries unless
+            *_every* is set.
         """
         return []
 

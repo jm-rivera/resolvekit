@@ -13,13 +13,13 @@ from resolvekit import Resolver
 from resolvekit.core.engine import runner as runner_module
 from resolvekit.core.engine import suggest_rank
 from resolvekit.core.engine.suggest_rank import (
-    FUZZY_DENYLIST_PREFIXES,
     FuzzyMatch,
     FuzzyNameIndex,
     SuggestCandidate,
     fuzzy_matches,
     sort_key,
 )
+from resolvekit.packs.geo import GeoPack
 
 type Hits = list[tuple[str, float, int]]
 
@@ -58,10 +58,7 @@ def bundled_names() -> dict[str, list[str]]:
     with Resolver.auto() as resolver:
         return {
             pack_id: [
-                row[0]
-                for row in runner._require_store().iter_suggest_names(
-                    entity_type_exclude_prefixes=FUZZY_DENYLIST_PREFIXES
-                )
+                row[0] for row in runner._suggest_names_cache(None, True)(None)[0]
             ]
             for pack_id, runner in resolver._runner._runners.items()
         }
@@ -204,6 +201,7 @@ def test_suggest_fuzzy_ranks_as_if_it_read_every_entity(query: str):
                     pack_id="geo",
                     entity_type=entity.entity_type,
                     canonical_name=entity.canonical_name,
+                    ranked=entity.entity_type in GeoPack.suggest_rules.ranked_types,
                 )
                 everything.append(candidate)
             unique: dict[str, SuggestCandidate] = {}

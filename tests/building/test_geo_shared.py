@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -294,7 +295,7 @@ class TestMergeTempDb:
         )
         store.merge_temp_db(temp2, "countries")
 
-        with sqlite3.connect(store.db_path) as conn:
+        with closing(sqlite3.connect(store.db_path)) as conn:
             assert (
                 conn.execute(
                     "SELECT COUNT(*) FROM entities WHERE entity_id = 'country/USA'"
@@ -365,7 +366,7 @@ class TestMergeTempDb:
         store.merge_temp_db(country_db, "countries")
         store.merge_temp_db(admin_db, "admin1")
 
-        with sqlite3.connect(store.db_path) as conn:
+        with closing(sqlite3.connect(store.db_path)) as conn:
             assert (
                 conn.execute(
                     "SELECT COUNT(*) FROM relations WHERE target_id = 'country/USA'"
@@ -381,7 +382,7 @@ class TestMergeTempDb:
         )
         store.merge_temp_db(country_db2, "countries")
 
-        with sqlite3.connect(store.db_path) as conn:
+        with closing(sqlite3.connect(store.db_path)) as conn:
             assert (
                 conn.execute(
                     "SELECT COUNT(*) FROM relations WHERE target_id = 'country/USA'"

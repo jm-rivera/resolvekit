@@ -29,6 +29,7 @@ class OrgSymSpellSource(SymSpellSource):
             dictionary_path=dictionary_path,
             matched_field="symspell_correction",
             min_query_length=_MIN_QUERY_LENGTH,
+            filter_entity_types=True,
         )
 
     @override
