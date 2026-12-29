@@ -2,9 +2,8 @@
 
 from typing import override
 
-from resolvekit.core.model import CandidateEvidence, EntityRecord, GenerationContext
+from resolvekit.core.model import EntityRecord
 from resolvekit.core.store import EntityStore
-from resolvekit.core.util.name_words import adds_legal_form
 from resolvekit.shared.sources import SymSpellSource
 
 # One edit turns most three-letter acronyms into another organization's:
@@ -38,18 +37,6 @@ class OrgSymSpellSource(SymSpellSource):
             matched_field="symspell_correction",
             min_query_length=_MIN_QUERY_LENGTH,
         )
-
-    @override
-    def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
-        """Leave out corrections that make another word of a legal form.
-
-        "World Bank Inc" is not a misspelt "World Bank IDA".
-        """
-        return [
-            evidence
-            for evidence in super().generate(ctx)
-            if not adds_legal_form(ctx.text_norm, evidence.matched_value or "")
-        ]
 
     @override
     def _owners(

@@ -27,6 +27,7 @@ from resolvekit.core.datapack import ByodOverlayMetadata, DataPackLoader, Loaded
 from resolvekit.core.linking import Normalizer
 from resolvekit.core.linking.base_linker import NameLinkKey
 from resolvekit.core.overlay_loader import OverlayLoader, is_legacy_byod
+from resolvekit.core.util.name_words import adds_legal_form
 from resolvekit.core.util.normalization import NormalizationError, TextNormalizer
 
 if TYPE_CHECKING:
@@ -325,10 +326,13 @@ def _run_build(
             raise RuntimeError("Entity ID allocator exhausted")
 
         query_normalizer = None
+        company_types: frozenset[str] = frozenset()
         if domain == "org":
+            from resolvekit.packs.org._company import COMPANY_TYPES
             from resolvekit.packs.org.pack import ORG_NORMALIZATION_PROFILE
 
             query_normalizer = TextNormalizer(ORG_NORMALIZATION_PROFILE)
+            company_types = COMPANY_TYPES
 
         def name_forms(name: str) -> tuple[str, ...]:
             stored = normalizer.normalize_name(name)
@@ -364,7 +368,13 @@ def _run_build(
             name_value_norm: tuple[str, ...] | NameLinkKey = forms
             if canonical_name is not None and len(forms) == 2:
                 name_value_norm = NameLinkKey(
-                    current=forms[0], legacy=forms[1], original=canonical_name
+                    current=forms[0],
+                    legacy=forms[1],
+                    original=canonical_name,
+                    # "Danone SAS" is Danone, but "World Bank SAS" is another owner.
+                    legacy_types=company_types
+                    if adds_legal_form(canonical_name, forms[1])
+                    else None,
                 )
             link_keys = resolved_link_on
             if not verified:

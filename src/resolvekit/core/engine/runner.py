@@ -1340,6 +1340,7 @@ class PipelineRunner:
                             *(code.value_norm for code in entity.codes),
                         ),
                         entity.entity_type,
+                        typed=query.normalized.normalized,
                         runner_up=runner_up,
                     )
                     for text in texts[entity_id]

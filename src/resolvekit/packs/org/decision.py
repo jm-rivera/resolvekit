@@ -21,21 +21,18 @@ from resolvekit.core.model import (
     ResolutionStatus,
 )
 from resolvekit.core.util.name_words import (
-    adds_legal_form,
     identifies_owner,
     starts_name,
     without_end_bracket,
 )
 from resolvekit.packs.org._acronym import is_acronym_like
+from resolvekit.packs.org._company import COMPANY_TYPES, names_for
 from resolvekit.packs.org._donor import agency_donor, context_names_donor
 
 DEFAULT_CONFIDENCE_THRESHOLD = 0.7
 DEFAULT_MIN_GAP = 0.1
 ACRONYM_MIN_GAP = 0.15  # Stricter gap for acronym queries
 DEFAULT_MAX_CANDIDATES = 5
-
-# A record of the general type "org" may be a company.
-_COMPANY_TYPES = frozenset({"org", "org.company"})
 
 _SEARCH_TIERS = frozenset({MatchTier.FTS, MatchTier.FUZZY, MatchTier.FALLBACK})
 
@@ -74,7 +71,13 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
 
     @override
     def _text_identifies(
-        self, text: str, names: Sequence[str], entity_type: str, *, runner_up: bool
+        self,
+        text: str,
+        names: Sequence[str],
+        entity_type: str,
+        *,
+        typed: str,
+        runner_up: bool,
     ) -> bool:
         """Refuse "Aviation" for an aviation agency, and accept "Samsung".
 
@@ -82,11 +85,9 @@ class OrgDecisionPolicy(ThresholdDecisionPolicy):
         but "World Bank Ltd" is not the World Bank. A bracket at the end of a name
         holds an acronym or a remark, and may be left out.
         """
-        if entity_type in _COMPANY_TYPES:
-            if any(starts_name(text, name) for name in names):
-                return True
-        elif all(adds_legal_form(text, name) for name in names):
-            return False
+        names = names_for(typed, names, entity_type)
+        if entity_type in COMPANY_TYPES and any(starts_name(text, n) for n in names):
+            return True
         return any(
             identifies_owner(text, form)
             for name in names

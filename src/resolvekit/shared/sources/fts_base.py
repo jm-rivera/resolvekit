@@ -5,6 +5,7 @@ Uses FTS5 BM25 for ranked candidate retrieval.
 
 import re
 import time
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from resolvekit.core.engine import CandidateSource
@@ -64,6 +65,13 @@ def retrieve_fulltext(
     if not complete:
         ctx.mark_incomplete()
     return results
+
+
+def retrieve_first(
+    ctx: GenerationContext, texts: Iterable[str]
+) -> list[tuple[str, float, int]]:
+    """Return the hits of the first of *texts* that has any."""
+    return next(filter(None, (retrieve_fulltext(ctx, text) for text in texts)), [])
 
 
 def _may_identify(word: str, typed: str) -> bool:
@@ -204,7 +212,6 @@ class FTSSource(CandidateSource):
         The index splits "u.s. census bureau" at its full stops, so it does not hold
         the word "us" that a normalizer without punctuation makes of them.
         """
-        for key in name_keys(ctx.query):
-            if hits := retrieve_fulltext(ctx, key):
-                return hits
-        return retrieve_labelled(ctx, text_norm)
+        return retrieve_first(ctx, name_keys(ctx.query)) or retrieve_labelled(
+            ctx, text_norm
+        )

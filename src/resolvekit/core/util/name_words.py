@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from itertools import dropwhile, takewhile
+from itertools import dropwhile
 from typing import Final
 
 from resolvekit.core.util.normalization import fold_for_match
@@ -24,11 +24,13 @@ _LEGAL_FORMS_BY_LANGUAGE: Final = {
     "EU": "se",
 }
 _LEGAL_FORMS: Final = frozenset(" ".join(_LEGAL_FORMS_BY_LANGUAGE.values()).split())
+# One or more legal forms after a name, at the end or before a bracket. "AG" alone and
+# the "SAS" of "SAS Institute" are names.
 _LEGAL_SUFFIX: Final = re.compile(
     # The letters of an abbreviation may have full stops or a slash between them.
-    r"(?<=\S)(?:[\s,]+(?:"
+    r"(?<=\S)(?:[\s,&/]+(?:(?:and|de|und)\s+)?(?:public limited company|"
     + "|".join("[./]?".join(form) for form in sorted(_LEGAL_FORMS))
-    + r")\.?)+\s*$",
+    + r")\.?)+(?=\s*(?:[()\[\]]|$))",
     re.IGNORECASE,
 )
 
@@ -60,8 +62,6 @@ _KINDS: Final = frozenset(" ".join(_KINDS_BY_LANGUAGE.values()).split())
 
 _WORD: Final = re.compile(r"[^\W_]+")
 _POSSESSIVE: Final = re.compile(r"['\u2019]s\b")
-_SPELT_OUT_PLC: Final = "public limited company"
-_BRACKET: Final = re.compile(r"[()\[\]]")
 _END_BRACKET: Final = re.compile(r"\s*(?:\([^()]*\)|\[[^\[\]]*\])\s*$")
 
 # Fewest letters of a word cut short, and fewest identifying words in part of a name.
@@ -78,7 +78,7 @@ def _words(text: str) -> list[str]:
     folded = _POSSESSIVE.sub("", fold_for_match(text))
     words: list[str] = []
     after_initial = False
-    for word in _WORD.findall(folded.replace(_SPELT_OUT_PLC, "plc")):
+    for word in _WORD.findall(folded):
         initial = len(word) == 1 and word.isalpha()
         if initial and after_initial:
             words[-1] += word
@@ -88,31 +88,13 @@ def _words(text: str) -> list[str]:
     return words
 
 
-def _split_legal_form(name: str) -> tuple[list[str], list[str]]:
-    """Split *name* into its words and the legal forms at its end.
-
-    Common words between the forms stay with the name, and a bracket ends a name too.
-    The "SAS" of "SAS Institute" is no legal form.
-    """
-    rest: list[str] = []
-    forms: list[str] = []
-    for part in _BRACKET.split(name):
-        words = _words(part)
-        tail = list(takewhile(_NEVER_IDENTIFY.__contains__, reversed(words)))
-        end = len(words) - len(tail)
-        rest += words[:end]
-        for word in words[end:]:
-            (forms if word in _LEGAL_FORMS else rest).append(word)
-    return rest, forms
-
-
 def _identifying_words(name: str) -> set[str]:
     """Return the words of *name* that identify its owner.
 
     Some names have only common words. All of them count then, as in "E.ON SE", and
     with a single one the legal form counts too, as in "On AG".
     """
-    words, _ = _split_legal_form(name)
+    words = _words(_LEGAL_SUFFIX.sub("", name))
     return {word for word in words if word not in _COMMON_WORDS} or set(
         words if len(words) > 1 else _words(name)
     )
@@ -162,12 +144,26 @@ def starts_name(text: str, name: str) -> bool:
     )
 
 
+def ends_in_name(text: str, name: str) -> bool:
+    """Tell whether the last word of *text* is an identifying word of *name*."""
+    return not _identifying_words(name).isdisjoint(_words(text)[-1:])
+
+
 def adds_legal_form(text: str, name: str) -> bool:
     """Tell whether *text* ends in a legal form and *name* does not.
 
     "Canon Ltd" adds one to "Canon", and "Danone Ltd" none to "Danone SAS".
     """
-    return bool(_split_legal_form(text)[1]) and not _split_legal_form(name)[1]
+    return bool(legal_form(text)) and not legal_form(name)
+
+
+def legal_form(name: str) -> str:
+    """Return the legal form at the end of *name* in one spelling, or an empty string.
+
+    "S.A." and "SA" both give "sa".
+    """
+    found = _LEGAL_SUFFIX.search(name)
+    return " ".join(_words(found.group())) if found else ""
 
 
 def without_legal_form(name: str) -> str:
@@ -187,7 +183,9 @@ def without_end_bracket(name: str) -> str:
 
 __all__ = [
     "adds_legal_form",
+    "ends_in_name",
     "identifies_owner",
+    "legal_form",
     "starts_name",
     "without_end_bracket",
     "without_legal_form",

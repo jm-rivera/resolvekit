@@ -69,6 +69,16 @@ def test_table_labels_do_not_resolve(resolvers: dict[str, Resolver]) -> None:
         ("org", "The Bank", "figi/BBG001S5P6Q6"),
         # A legal form is not a misspelt "IDA", and no part of the name.
         ("org", "World Bank, Inc.", "dc/s/WorldBank"),
+        # Its acronym "AG" is a name and no legal form.
+        ("org", "Attorney-General Ltd", "org/oecd:agency:AUS:2"),
+        # Another of its names ends in "Corporation".
+        ("org", "MCC Ltd", "org/oecd:agency:USA:18"),
+        # Without the form, the text is a misspelt name of a group.
+        (
+            "geo",
+            "Organisation for Economic Co-operation and Development Ltd",
+            "undata-geo/G00406000",
+        ),
     ],
 )
 def test_a_partial_name_is_listed_and_does_not_match(
@@ -93,6 +103,12 @@ def test_a_partial_name_is_listed_and_does_not_match(
         # Another legal form, or one that is not stored.
         ("org", "Canon Ltd", "figi/BBG001S5YD27"),
         ("org", "Danone Ltd", "figi/BBG001S67TP5"),
+        # The full name of GIZ ends in "GmbH".
+        ("org", "GIZ GmbH", "org/oecd:agency:DEU:52"),
+        # A name with punctuation, and another legal form.
+        ("org", "Amazon.com Ltd", "figi/BBG001S5PQL7"),
+        # Two agencies have the name "BP", without a legal form.
+        ("org", "BP plc", "figi/BBG001S61CN0"),
         # Initials with full stops, in a name without its bracket.
         ("org", "U.S. Department of Labor", "dc/s/UsDepartmentOfLaborDol"),
         # The text has the shape of a place, so the geo pack is asked first.
@@ -117,6 +133,8 @@ def test_a_partial_name_is_listed_and_does_not_match(
             "German Investment and Development Company",
             "org/oecd:agency:DEU:4",
         ),
+        # "Asa" is a misspelt "Asia", and no legal form.
+        ("geo", "MDG Region: Southern Asa", "undata-geo/G01100250"),
         # A country needs only part of its name.
         ("geo", "Czech", "country/CZE"),
     ],
@@ -215,6 +233,25 @@ def test_a_tier_that_drops_the_best_match_leaves_no_partial_name(
         not_found="null",
     )
     assert list(ids) == [None] * len(texts)
+
+
+@pytest.mark.parametrize("form", ["", " Ltd", ", Inc.", " SAS"])
+def test_a_row_with_a_legal_form_links_only_to_a_company(
+    resolvers: dict[str, Resolver], form: str
+) -> None:
+    names = ["Danone", "World Bank", "KfW", "Millennium Challenge Corporation"]
+    rows = [{"name": name + form, "mine": f"row-{i}"} for i, name in enumerate(names)]
+    with resolvers["org"].augment(
+        rows, link_on=["name"], add_codes=["mine"], on_miss="skip"
+    ) as own:
+        found = [own.resolve_id(row["mine"]) for row in rows]
+    company, *others = (
+        "figi/BBG001S67TP5",
+        "dc/s/WorldBank",
+        "org/oecd:agency:DEU:2",
+        "org/oecd:agency:USA:18",
+    )
+    assert found == [company, *([None] * 3 if form else others)]
 
 
 def test_records_of_your_own_match_on_the_first_words() -> None:

@@ -15,7 +15,11 @@ from resolvekit.core.model import (
     ResolutionResult,
     ResolutionStatus,
 )
-from resolvekit.core.util.name_words import identifies_owner
+from resolvekit.core.util.name_words import (
+    adds_legal_form,
+    ends_in_name,
+    identifies_owner,
+)
 from resolvekit.packs.geo.extractor import GEO_HIERARCHY_RANK
 from resolvekit.packs.geo.scoring import is_acronym_shaped
 from resolvekit.packs.geo.sources.folded_name import FOLDED_NAME_SOURCE
@@ -169,7 +173,13 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
 
     @override
     def _text_identifies(
-        self, text: str, names: Sequence[str], entity_type: str, *, runner_up: bool
+        self,
+        text: str,
+        names: Sequence[str],
+        entity_type: str,
+        *,
+        typed: str,
+        runner_up: bool,
     ) -> bool:
         """Refuse part of a group's name, but not of a country's or place's.
 
@@ -177,10 +187,19 @@ class GeoDecisionPolicy(ThresholdDecisionPolicy):
         it does not name the Central African Republic either.
 
         A bracket is part of the name, because the group "Middle East (DAC)" has
-        other members than the region "Middle East".
+        other members than the region "Middle East". A legal form does not belong to
+        the name of a group.
         """
-        part_is_enough = entity_type not in _WHOLE_NAME_TYPES and not runner_up
-        return part_is_enough or any(identifies_owner(text, name) for name in names)
+        if entity_type in _WHOLE_NAME_TYPES:
+            # The "Asa" of "Southern Asa" is corrected to a word of the name, "Asia".
+            names = [
+                name
+                for name in names
+                if not adds_legal_form(typed, name) or ends_in_name(text, name)
+            ]
+        elif not runner_up:
+            return True
+        return any(identifies_owner(text, name) for name in names)
 
     def _ambiguous(self, ranked: list[Candidate], trace: TraceSink) -> ResolutionResult:
         result = ResolutionResult(

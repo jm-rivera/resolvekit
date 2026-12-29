@@ -19,11 +19,14 @@ class NameLinkKey(NamedTuple):
         current: Name normalized with the current query profile.
         legacy: Name normalized with the older deduplication normalizer.
         original: The display text as the caller supplied it.
+        legacy_types: Types of entity a row may link to when only the legacy key
+            finds them. None allows any type.
     """
 
     current: str
     legacy: str
     original: str
+    legacy_types: frozenset[str] | None = None
 
 
 def _link_name(key: NameLinkKey, base_store: "EntityStore") -> list[str]:
@@ -31,13 +34,13 @@ def _link_name(key: NameLinkKey, base_store: "EntityStore") -> list[str]:
 
     A display name equal (casefolded) to the original text wins first, since
     the current and legacy keys can point at different owners. Without such a
-    match, current-key hits win, and legacy-key hits count only when the
-    current key misses.
+    match, current-key hits win, and legacy-key hits of an allowed type count
+    only when the current key misses.
     """
     current_hits = base_store.lookup_name_exact(key.current)
     legacy_hits = base_store.lookup_name_exact(key.legacy)
     matches = list(dict.fromkeys([*current_hits, *legacy_hits]))
-    if len(matches) <= 1:
+    if current_hits and len(matches) == 1:
         return matches
     original = key.original.casefold()
     entities = base_store.bulk_get_entities(matches)
@@ -50,7 +53,16 @@ def _link_name(key: NameLinkKey, base_store: "EntityStore") -> list[str]:
             or any(name.value.casefold() == original for name in entity.names)
         )
     ]
-    return exact or list(current_hits) or list(legacy_hits)
+    return (
+        exact
+        or list(current_hits)
+        or [
+            eid
+            for eid in legacy_hits
+            if key.legacy_types is None
+            or ((found := entities.get(eid)) and found.entity_type in key.legacy_types)
+        ]
+    )
 
 
 class BaseLinker:
