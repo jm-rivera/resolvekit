@@ -3281,8 +3281,6 @@ class Resolver:
 
         Raises:
             RuntimeError: If the resolver has been closed.
-            ImportError: If ``ahocorasick_rs`` is not installed; install with
-                ``pip install 'resolvekit[parsing]'``.
             ValueError: If ``confidence_threshold`` is not a number in
                 ``[0.0, 1.0]``.
             UnknownDomainError: If ``domain`` names an unavailable pack.
@@ -3468,8 +3466,6 @@ class Resolver:
         Raises:
             RuntimeError: If the resolver has been closed.
             TypeError: If ``values`` is an unsupported type.
-            ImportError: If ``ahocorasick_rs`` is not installed; install with
-                ``pip install 'resolvekit[parsing]'``.
             ValueError: If ``confidence_threshold`` is not a number in
                 ``[0.0, 1.0]``.
             UnknownDomainError: If ``domain`` names an unavailable pack.

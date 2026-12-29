@@ -21,4 +21,4 @@ import resolvekit
 - resolvekit version (`resolvekit.__version__`):
 - Python version:
 - OS:
-- Installed extras (pandas/polars/parsing/...):
+- Installed extras (pandas/polars/...):

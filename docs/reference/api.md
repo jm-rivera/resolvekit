@@ -746,9 +746,6 @@ rk.parse(
 
 Extract and link every pack-known entity mention in free text, returning character offsets and a confidence score for each span. Detection is dictionary-first over the loaded packs.
 
-!!! warning "Heads up"
-    Requires the `[parsing]` extra: `pip install 'resolvekit[parsing]'`. Without it, calling `parse()` raises `ImportError`.
-
 **Parameters**
 
 | Name | Meaning |
@@ -764,12 +761,10 @@ Extract and link every pack-known entity mention in free text, returning charact
 
 **Returns** [`ParseResult`](#parseresult).
 
-**Raises** `ImportError` when the `[parsing]` extra is not installed.
-
 **Example**
 
 ```python
-import resolvekit as rk   # pip install 'resolvekit[parsing]'
+import resolvekit as rk
 
 result = rk.parse("The summit in Nairobi gathered leaders from Kenya, Uganda and the United States.")
 for e in result:
@@ -807,9 +802,6 @@ rk.parse_bulk(
 
 Extract entities from a collection of text strings. Each `ParsedEntity` carries a `row_idx` field identifying its source row.
 
-!!! warning "Heads up"
-    Requires the `[parsing]` extra: `pip install 'resolvekit[parsing]'`. Without it, raises `ImportError`.
-
 **Parameters**
 
 | Name | Meaning |
@@ -827,13 +819,12 @@ Extract entities from a collection of text strings. Each `ParsedEntity` carries 
 
 **Raises**
 
-- **`ImportError`** — When the `[parsing]` extra is not installed.
 - **`TypeError`** — When `values` is not a `list`, `tuple`, `pd.Series`, or `pl.Series`.
 
 **Example**
 
 ```python
-import resolvekit as rk   # pip install 'resolvekit[parsing]'
+import resolvekit as rk
 
 df = rk.parse_bulk(values=["Visited Kenya and Peru", "Meeting in Japan"]).to_dataframe()
 list(df.columns)
@@ -1132,7 +1123,7 @@ Frozen dataclass. Returned by `bulk()` when `to=None`.
 |---|---|---|
 | `.summary()` | `ResolutionSummary` | Per-status counts: `total`, `resolved`, `ambiguous`, `no_match`, `error`. |
 | `.failures` | `BulkResult` | Sub-result containing only non-RESOLVED rows. |
-| `.unnest()` | `pd.DataFrame | pl.DataFrame | list[dict]` | Flatten `source` into columns: `status`, `entity_id`, `confidence`, `pack_id`, `query_text`. |
+| `.unnest()` | `pd.DataFrame | pl.DataFrame | list[dict]` | Flatten `source` into columns: `status`, `entity_id`, `confidence`, `pack_id`, `query_text`. A pandas result keeps the index of `values`. |
 | `.to_list()` | `list` | Convert `values` to a plain Python list. |
 | `.to_pandas()` | `pd.Series` | Convert to pandas. Raises `ImportError` if pandas isn't installed. |
 | `.to_polars()` | `pl.Series` | Convert to polars. |
