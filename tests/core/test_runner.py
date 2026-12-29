@@ -3,6 +3,7 @@
 import pytest
 
 from resolvekit.core.model import MatchTier
+from tests.conftest import single_pack_runner
 
 
 class TestPipelineRunner:
@@ -41,14 +42,13 @@ class TestPipelineRunner:
         context = ResolutionContext()
 
         with pytest.raises(ValueError, match="store"):
-            runner.resolve(query, context)
+            runner.resolve_detailed(query, context)
 
     def test_runner_with_mock_source_and_store(self):
         from resolvekit.core.engine.interfaces import (
             CandidateSource,
             DecisionPolicy,
         )
-        from resolvekit.core.engine.runner import PipelineRunner
         from resolvekit.core.explain import MemoryTraceSink
         from resolvekit.core.model import (
             CandidateEvidence,
@@ -136,7 +136,7 @@ class TestPipelineRunner:
                 )
 
         trace_sink = MemoryTraceSink()
-        runner = PipelineRunner(
+        runner = single_pack_runner(
             trace_sink=trace_sink,
             store=MockStore(),
             sources=[MockCodeSource()],
@@ -225,11 +225,11 @@ class TestPipelineRunner:
         past_deadline = time.monotonic() - 1.0
 
         start = time.monotonic()
-        result = runner.resolve(
+        result = runner.resolve_detailed(
             query=query,
             context=ResolutionContext(),
             deadline=past_deadline,
-        )
+        ).result
         elapsed = time.monotonic() - start
 
         assert result.status == ResolutionStatus.ERROR
@@ -316,11 +316,11 @@ class TestPipelineRunner:
         )
 
         start = time.monotonic()
-        result = runner.resolve(
+        result = runner.resolve_detailed(
             query=query,
             context=ResolutionContext(),
             deadline=time.monotonic() + 0.05,
-        )
+        ).result
         elapsed = time.monotonic() - start
 
         assert result.status == ResolutionStatus.ERROR
@@ -339,10 +339,9 @@ class TestSuggestNamesCacheBound:
 
     def _make_runner(self, store):
         from resolvekit.core.engine.decision import ThresholdDecisionPolicy
-        from resolvekit.core.engine.runner import PipelineRunner
         from resolvekit.core.explain import NullTraceSink
 
-        return PipelineRunner(
+        return single_pack_runner(
             trace_sink=NullTraceSink(),
             store=store,
             decision_policy=ThresholdDecisionPolicy(
@@ -399,7 +398,7 @@ class TestSuggestNamesCacheBound:
             )
 
         assert (
-            runner._suggest_names_cache.cache_info().currsize
+            runner._runners["test"]._suggest_names_cache.cache_info().currsize
             <= _SUGGEST_NAMES_CACHE_MAX
         )
 

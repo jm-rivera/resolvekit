@@ -412,6 +412,7 @@ def _gate(
         ctx_cache=call.contexts,
         policy=policy,
         entity_types=entity_types,
+        ask_blocked=call.capabilities is not None and call.capabilities.overrides,
     )
     if isinstance(gated, DroppedSpan):
         return gated
@@ -787,13 +788,14 @@ def _open_mentions(document: Document) -> list[_Mention]:
 
     A mention is closed when it is linked, when it is ambiguous between entities
     that share its name, when a match() named an entity, when it is rejected
-    in every domain of the call, or when its lookup failed. It is also closed when
+    in every domain of the call, when it is blocklisted, or when its lookup failed. It is also closed when
     another link or ambiguity overlaps it, since a suggestion loses to both. A
     corrected spelling stays open after its link, because the text as typed is not
     a stored name. Every mention is closed when the caller's threshold is above the
     score of any suggestion.
     """
     from resolvekit.core.engine.settle import MAX_SUGGESTION_SCORE
+    from resolvekit.core.model.result import ReasonCode
 
     if (document.scope.min_score or 0.0) > MAX_SUGGESTION_SCORE:
         return []
@@ -805,6 +807,8 @@ def _open_mentions(document: Document) -> list[_Mention]:
     for mention in mentions:
         result, exact = mention.result, mention.answers
         if result is None or not _can_combine(result):
+            continue
+        if ReasonCode.SENTINEL_BLOCKED in result.reasons:
             continue
         if exact is None or exact.answers:
             continue

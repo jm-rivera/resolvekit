@@ -23,7 +23,7 @@ If you add a [capability of your own](../how-to/write-your-own-capability.md), R
 
 ## Sentinel check
 
-Before the pipeline runs, the input is tested against a blocklist of known placeholder strings: `"unknown"`, `"n/a"`, `"null"`, `"tbd"`, `"999"`, and similar. These return `no_match` immediately.
+Before the pipeline runs, the input is tested against a blocklist of known placeholder strings: `"unknown"`, `"n/a"`, `"null"`, `"tbd"`, `"999"`, and similar. These return `no_match` immediately, unless a capability of your own that sets `overrides_stored` answers for them.
 
 ```python
 import resolvekit as rk

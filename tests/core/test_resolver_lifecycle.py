@@ -3,19 +3,18 @@
 import pytest
 
 from resolvekit.core.api import Resolver
-from resolvekit.core.engine import PipelineRunner
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
 from resolvekit.core.explain import NullTraceSink
 from resolvekit.core.model import ResolutionStatus
 from resolvekit.core.util import TextNormalizer
 from resolvekit.errors import ResolverClosedError
-from tests.conftest import MockEntityStore
+from tests.conftest import MockEntityStore, single_pack_runner
 
 
 def _make_resolver() -> Resolver:
     """Create a minimal resolver for lifecycle tests."""
     store = MockEntityStore(codes={("iso2", "us"): ["country/USA"]})
-    runner = PipelineRunner(
+    runner = single_pack_runner(
         trace_sink=NullTraceSink(),
         store=store,
         sources=[],

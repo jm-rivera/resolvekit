@@ -22,6 +22,7 @@ def link_span(
         ctx_cache=ctx_cache,
         policy=parse_policy_for(backend, hit.pack_id),
         entity_types=frozenset(types.values()),
+        ask_blocked=False,
     )
     if isinstance(context, DroppedSpan):
         return context
