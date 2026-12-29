@@ -91,7 +91,7 @@ A function or class of your own cannot be inspected, so these resolvers have no 
 | --- | --- |
 | A `Matcher` without a `version` | `Matcher(..., version=...)` |
 | A domain pack of your own | `Resolver.from_records()` for the data, and a `Matcher` with a version for the rules |
-| A normalizer class of your own | `TextNormalizer` with a `NormalizationProfile`, or text changed before the call |
+| A normalizer class of your own | Text changed before the call |
 | A `SentinelBlocklist` subclass | `SentinelBlocklist(extra=...)` or `SentinelBlocklist(replace=...)` |
 | A trace sink passed as `trace=` | `trace=True` |
 | A `Resolver` subclass that replaces a method | A class that holds a resolver |

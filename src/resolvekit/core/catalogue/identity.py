@@ -216,10 +216,7 @@ def _policy_identity(resolver: Resolver) -> dict[str, Any]:
     if type(normalizer) is not TextNormalizer:
         raise FingerprintError(
             "Cannot identify a custom text normalizer",
-            hint=(
-                "use TextNormalizer with a NormalizationProfile, or change the text "
-                "before you pass it to the resolver"
-            ),
+            hint="change the text before you pass it to the resolver",
         )
     sentinels = resolver._sentinel_blocklist
     if sentinels is not None and type(sentinels) is not SentinelBlocklist:
