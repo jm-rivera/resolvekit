@@ -33,6 +33,12 @@ def legacy_name_key(query: Query) -> str | None:
     return legacy if legacy != key else None
 
 
+def name_keys(query: Query) -> list[str]:
+    """Return the keys under which packs may have stored the text of *query*."""
+    key, legacy = query.normalized.normalized, legacy_name_key(query)
+    return [key] if legacy is None else [key, legacy]
+
+
 def has_user_alias_hit(candidate: CandidateSummary, store: EntityStore) -> bool:
     """Return whether *candidate* matched on an alias that is user data."""
     return any(

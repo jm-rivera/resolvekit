@@ -123,7 +123,7 @@ def _patch_enrich_for_geo(monkeypatch: pytest.MonkeyPatch, geo_db: Path) -> None
     monkeypatch.setattr(
         enrich_mod,
         "canonical_staging_db",
-        lambda ctx, domain, *, phase: geo_db if domain == "geo" else None,
+        lambda ctx, domain: geo_db if domain == "geo" else None,
     )
     monkeypatch.setattr(
         enrich_mod,

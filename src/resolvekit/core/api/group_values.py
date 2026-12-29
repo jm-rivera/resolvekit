@@ -176,7 +176,7 @@ class TextMatcher:
             return matches
         resolver = self._resolver
         # The preference warns when no loaded module has countries.
-        held = resolver._full_entity_types
+        held = resolver._known_types()
         countries = held is None or COUNTRY_TYPE in held
         results = resolver._bulk_with_spec(
             values=new,

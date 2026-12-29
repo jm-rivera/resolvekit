@@ -8,30 +8,34 @@ from typing import Final
 
 from resolvekit.core.util.normalization import fold_for_match
 
-# The legal form at the end of a company's name.
-LEGAL_SUFFIX: Final = re.compile(
-    r",?\s*\b(?:"
-    r"inc\.?|"
-    r"incorporated|"
-    r"corp\.?|"
-    r"corporation|"
-    r"ltd\.?|"
-    r"limited|"
-    r"llc\.?|"
-    r"l\.l\.c\.?|"
-    r"plc\.?|"
-    r"ag|"
-    r"gmbh|"
-    r"sa|"
-    r"s\.a\.?|"
-    r"co\.?|"
-    r"company"
-    r")\s*$",
+# Common legal forms, without accents and punctuation. Source: the terms by type and
+# country of cleanco 2.3, https://github.com/psolin/cleanco (cleanco/termdata.py).
+_LEGAL_FORMS_BY_LANGUAGE: Final = {
+    "en": "co company corp corporation inc incorporated limited llc llp lp ltd plc "
+    "pte pty pvt",
+    "de": "ag ev gmbh kg kgaa mbh",
+    "nl": "bv bvba nv",
+    "fr": "sa sarl sas sasu sca",
+    "es, pt": "cv lda ltda sab sl",
+    "it": "spa srl",
+    "Nordic languages": "ab aps as asa oy oyj",
+    "ms": "bhd sdn",
+    "ru": "oao ooo",
+    "EU": "se",
+}
+_LEGAL_FORMS: Final = frozenset(" ".join(_LEGAL_FORMS_BY_LANGUAGE.values()).split())
+# One or more legal forms after a name, at the end or before a bracket. "AG" alone and
+# the "SAS" of "SAS Institute" are names.
+_LEGAL_SUFFIX: Final = re.compile(
+    # The letters of an abbreviation may have full stops or a slash between them.
+    r"(?<=\S)(?:[\s,&/]+(?:(?:and|de|und)\s+)?(?:public limited company|"
+    + "|".join("[./]?".join(form) for form in sorted(_LEGAL_FORMS))
+    + r")\.?)+(?=\s*(?:[()\[\]]|$))",
     re.IGNORECASE,
 )
 
-# Words that identify nothing, without accents. LEGAL_SUFFIX holds the other legal
-# forms. "countries" ends the names of groups, as in "High income countries".
+# Words that identify nothing, without accents. "countries" ends the names of groups,
+# as in "High income countries".
 _FUNCTION_WORDS: Final = {
     "en": "a an and at by for from in of on or the to with",
     "fr": "au aux d de des du en et l la le les ou par pour sur",
@@ -39,17 +43,25 @@ _FUNCTION_WORDS: Final = {
     "de, nl": "das dem den der die fur im und van von voor zu zum zur",
     "sv": "av for och",
 }
-_LEGAL_FORMS: Final = frozenset(
-    {
-        *("ab", "asa", "kgaa", "mbh", "nv", "oyj", "se", "spa"),
-        *("companies", "group", "groupe", "holding", "holdings"),
-    }
-)
 _ALL_FUNCTION_WORDS: Final = frozenset(" ".join(_FUNCTION_WORDS.values()).split())
-_COMMON_WORDS: Final = _ALL_FUNCTION_WORDS | {"countries"}
+_BEFORE_NAME: Final = _ALL_FUNCTION_WORDS | {"ab"}
+_COMMON_WORDS: Final = _ALL_FUNCTION_WORDS | {
+    *("companies", "countries", "group", "groupe", "holding", "holdings")
+}
+_NEVER_IDENTIFY: Final = _COMMON_WORDS | _LEGAL_FORMS
 
-_WORD: Final = re.compile(r"\w+")
-_SPELT_OUT_PLC: Final = "public limited company"
+# Kinds of organization. Each begins the names of many, as in "Bank of America".
+_KINDS_BY_LANGUAGE: Final = {
+    "en": "agency association authority bank board bureau center centre commission "
+    "committee council department federation foundation fund institute ministry office "
+    "organisation organization society trust union university",
+    "fr": "banque fondation",
+    "es, it, pt": "banca banco fundacion",
+}
+_KINDS: Final = frozenset(" ".join(_KINDS_BY_LANGUAGE.values()).split())
+
+_WORD: Final = re.compile(r"[^\W_]+")
+_POSSESSIVE: Final = re.compile(r"['\u2019]s\b")
 _END_BRACKET: Final = re.compile(r"\s*(?:\([^()]*\)|\[[^\[\]]*\])\s*$")
 
 # Fewest letters of a word cut short, and fewest identifying words in part of a name.
@@ -57,23 +69,16 @@ _CUT_WORD_LETTERS: Final = 3
 _PART_OF_NAME_WORDS: Final = 3
 
 
-def _is_legal_form(word: str) -> bool:
-    return word in _LEGAL_FORMS or LEGAL_SUFFIX.fullmatch(word) is not None
-
-
-def _identifies(word: str) -> bool:
-    return word not in _COMMON_WORDS and not _is_legal_form(word)
-
-
 def _words(text: str) -> list[str]:
     """Split *text* into words without accents.
 
     Neighbouring single letters are one word, so "U.S.", "U. S." and "U S" are all
-    "us".
+    "us". The "s" of "children's" is left out.
     """
+    folded = _POSSESSIVE.sub("", fold_for_match(text))
     words: list[str] = []
     after_initial = False
-    for word in _WORD.findall(fold_for_match(text).replace(_SPELT_OUT_PLC, "plc")):
+    for word in _WORD.findall(folded):
         initial = len(word) == 1 and word.isalpha()
         if initial and after_initial:
             words[-1] += word
@@ -83,16 +88,15 @@ def _words(text: str) -> list[str]:
     return words
 
 
-def _identifying_words(words: list[str]) -> set[str]:
-    """Return the words of a name that identify its owner.
+def _identifying_words(name: str) -> set[str]:
+    """Return the words of *name* that identify its owner.
 
-    The name "E.ON SE" has only common words. They all count then, except for the
-    legal form.
+    Some names have only common words. All of them count then, as in "E.ON SE", and
+    with a single one the legal form counts too, as in "On AG".
     """
-    return (
-        {word for word in words if _identifies(word)}
-        or {word for word in words if not _is_legal_form(word)}
-        or set(words)
+    words = _words(_LEGAL_SUFFIX.sub("", name))
+    return {word for word in words if word not in _COMMON_WORDS} or set(
+        words if len(words) > 1 else _words(name)
     )
 
 
@@ -104,42 +108,77 @@ def _held(typed: list[str], needed: set[str]) -> set[str]:
     return held
 
 
-def is_whole_name(text: str, name: str) -> bool:
-    """Tell whether *text* leaves out only words of *name* that identify nothing.
-
-    Those are function words, legal forms, and "countries". "Canon" is the whole
-    name of Canon Inc.
-    """
-    needed = _identifying_words(_words(name))
-    return bool(needed) and _held(_words(text), needed) == needed
-
-
 def identifies_owner(text: str, name: str) -> bool:
     """Tell whether *text*, which consists of words of *name*, identifies its owner.
 
-    It does when it is the whole name, or holds at least three identifying words of
-    the name and at least half of them. "Croatian Civil Aviation" identifies the
-    Croatian Civil Aviation Agency, and "Aviation" does not.
+    It does when the words it leaves out identify nothing: function words, legal
+    forms, "group" and "countries". "Canon" identifies Canon Inc. It also does with at
+    least three identifying words of the name and at least half of them. "Croatian
+    Civil Aviation" identifies the Croatian Civil Aviation Agency, and "Aviation" does
+    not.
 
     The last word of *text* may be cut short, as in "European Uni".
     """
-    needed = _identifying_words(_words(name))
+    needed = _identifying_words(name)
     held = _held(_words(text), needed)
-    return is_whole_name(text, name) or (
-        len(held) >= _PART_OF_NAME_WORDS and 2 * len(held) >= len(needed)
-    )
+    if held == needed:
+        return bool(needed)
+    return len(held) >= _PART_OF_NAME_WORDS and 2 * len(held) >= len(needed)
+
+
+def has_every_word(text: str, name: str) -> bool:
+    """Tell whether *text* has all the words of *name* that identify its owner."""
+    needed = _identifying_words(name)
+    return bool(needed) and _held(_words(text), needed) == needed
 
 
 def starts_name(text: str, name: str) -> bool:
     """Tell whether *name* begins with the words of *text*, as "Samsung" does.
 
-    A function word before either is skipped. *text* needs an identifying word.
+    A function word before either is skipped, and so is "AB", which Swedish companies
+    may put first, as in "AB Volvo". *text* needs a word that is neither a
+    common word nor a kind of organization, so "The Bank" does not start "The Bank of
+    New York Mellon".
     """
     typed, stored = (
-        list(dropwhile(_ALL_FUNCTION_WORDS.__contains__, _words(value)))
+        list(dropwhile(_BEFORE_NAME.__contains__, _words(value)))
         for value in (text, name)
     )
-    return any(map(_identifies, typed)) and stored[: len(typed)] == typed
+    return (
+        not (_NEVER_IDENTIFY | _KINDS).issuperset(typed)
+        and stored[: len(typed)] == typed
+    )
+
+
+def ends_in_name(text: str, name: str) -> bool:
+    """Tell whether the last word of *text* is an identifying word of *name*."""
+    return not _identifying_words(name).isdisjoint(_words(text)[-1:])
+
+
+def adds_legal_form(text: str, name: str) -> bool:
+    """Tell whether *text* ends in a legal form and *name* does not.
+
+    "Canon Ltd" adds one to "Canon", and "Danone Ltd" none to "Danone SAS".
+    """
+    return bool(legal_forms(text)) and not legal_forms(name)
+
+
+def legal_forms(name: str) -> set[str]:
+    """Return the legal forms in *name*, at its end and beside a bracket.
+
+    "S.A." and "SA" both give "sa".
+    """
+    return {" ".join(_words(found[0])) for found in _LEGAL_SUFFIX.finditer(name)}
+
+
+def without_legal_form(name: str) -> str:
+    """Return *name* without the legal forms at its end, such as "Co., Ltd.".
+
+    "The Company" stays whole, because "The" identifies nothing.
+    """
+    rest = _LEGAL_SUFFIX.sub("", name)
+    words = _words(rest)
+    return name if len(words) == 1 and words[0] in _COMMON_WORDS else rest
 
 
 def without_end_bracket(name: str) -> str:
@@ -148,9 +187,12 @@ def without_end_bracket(name: str) -> str:
 
 
 __all__ = [
-    "LEGAL_SUFFIX",
+    "adds_legal_form",
+    "ends_in_name",
+    "has_every_word",
     "identifies_owner",
-    "is_whole_name",
+    "legal_forms",
     "starts_name",
     "without_end_bracket",
+    "without_legal_form",
 ]

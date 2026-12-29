@@ -823,9 +823,13 @@ class Resolver:
         resolver holds other data, such as your own records, the types are read
         from the loaded records. A resolver built from your own runner gives the
         prefixes that the runner declares.
+
+        Raises:
+            ResolverClosedError: If the resolver has been closed.
         """
-        full = self._full_entity_types
-        return full if full is not None else self._runner.available_entity_types
+        with Operation(self):
+            full = self._full_entity_types
+            return full if full is not None else self._runner.available_entity_types
 
     def _match_rules(
         self, min_tier: MinTier | None, prefer_types: TypePreference
@@ -885,18 +889,15 @@ class Resolver:
             for kind in context.entity_types
             if ("entity_types", kind) not in checked
         }
-        if kinds:
-            # The pipeline reports a failing store.
-            with suppress(sqlite3.Error):
-                if (known := self._full_entity_types) is not None:
-                    warn_unknown_types(
-                        self._unmatchable_types(frozenset(kinds), known),
-                        available=known,
-                        argument="entity_types",
-                        allow_prefix=False,
-                        catalogue=lambda: self._catalogue_modules_by_type,
-                    )
-                    checked.update(("entity_types", kind) for kind in kinds)
+        if kinds and (known := self._known_types()) is not None:
+            warn_unknown_types(
+                self._unmatchable_types(frozenset(kinds), known),
+                available=known,
+                argument="entity_types",
+                allow_prefix=False,
+                catalogue=lambda: self._catalogue_modules_by_type,
+            )
+            checked.update(("entity_types", kind) for kind in kinds)
         names = {
             name for name in context.attributes if ("attributes", name) not in checked
         }
@@ -1079,8 +1080,15 @@ class Resolver:
         return self._compiled.preferred_types
 
     def _warn_unknown_types(self, kinds: Collection[str], name: str) -> None:
-        if kinds and (known := self._full_entity_types) is not None:
+        if kinds and (known := self._known_types()) is not None:
             warn_unknown_types(kinds, available=known, argument=name)
+
+    def _known_types(self) -> frozenset[str] | None:
+        """The entity types to check a call against, or None if they are unknown."""
+        try:
+            return self._full_entity_types
+        except sqlite3.Error:
+            return None  # The lookup reports a failing store.
 
     @cached_property
     def _full_entity_types(self) -> frozenset[str] | None:
@@ -3733,7 +3741,9 @@ class Resolver:
     # ------------------------------------------------------------------
 
     @classmethod
-    @refuse_arguments(**REMOVED_OPTIONS)
+    @refuse_arguments(
+        **REMOVED_OPTIONS | {"domains": "a table has one domain; set it with domain="}
+    )
     def from_records(
         cls,
         data: Any,
