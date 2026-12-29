@@ -31,13 +31,6 @@ from resolvekit.builder.sources.protocol import SourceAdapter
 from resolvekit.builder.state import RunStateStore
 from resolvekit.builder.utils import utc_now_iso
 
-# A new domain source adapter must be added to both dicts. Builds use
-# ADAPTER_FACTORIES and read-only inspection uses INSPECTION_ADAPTER_FACTORIES.
-# Each maps a domain name to a factory for a SourceAdapter.
-ADAPTER_FACTORIES: dict[str, Callable[[BuildOptions], SourceAdapter]] = {}
-INSPECTION_ADAPTER_FACTORIES: dict[str, Callable[[BuildOptions], SourceAdapter]] = {}
-UNAVAILABLE_BUILTIN_DOMAINS: dict[str, str] = {}
-
 
 @dataclass(slots=True)
 class BuildContext:
@@ -46,7 +39,6 @@ class BuildContext:
     plan: BuildPlan
     run_id: str
     started_at: str
-    resume_mode: bool = False
     adapter_builder: Callable[[BuildPlan], dict[str, SourceAdapter]] | None = None
     options: BuildOptions = field(init=False)
     run_dir: Path = field(init=False)
@@ -92,46 +84,6 @@ STAGE_FUNCTIONS: dict[str, Callable[[BuildContext], None]] = {
 }
 
 
-def _build_registry(
-    plan: BuildPlan,
-    factories: dict[str, Callable[[BuildOptions], SourceAdapter]],
-    fallback_errors: dict[str, str] | None = None,
-) -> dict[str, SourceAdapter]:
-    """Create source adapters from a factory dict for requested domains."""
-    requested_domains = {
-        recipe.domain for recipe in plan.recipes if recipe.domain.strip()
-    }
-    adapters: dict[str, SourceAdapter] = {}
-    errors: list[str] = []
-
-    for domain in sorted(requested_domains):
-        factory = factories.get(domain)
-        if factory is not None:
-            adapters[domain] = factory(plan.options)
-            continue
-        errors.append(
-            (fallback_errors or {}).get(
-                domain,
-                f"No built-in source adapter registered for domain '{domain}'.",
-            )
-        )
-
-    if errors:
-        raise NotImplementedError(" ".join(errors))
-
-    return adapters
-
-
-def build_adapter_registry(plan: BuildPlan) -> dict[str, SourceAdapter]:
-    """Create source adapters required by requested domains."""
-    return _build_registry(plan, ADAPTER_FACTORIES, UNAVAILABLE_BUILTIN_DOMAINS)
-
-
-def build_inspection_adapter_registry(plan: BuildPlan) -> dict[str, SourceAdapter]:
-    """Create adapters required for non-mutating inspection."""
-    return _build_registry(plan, INSPECTION_ADAPTER_FACTORIES)
-
-
 def _build_datacommons_geo_adapter(options: BuildOptions) -> SourceAdapter:
     return DataCommonsGeoSourceAdapter(
         dc_instance=options.datacommons_instance,
@@ -149,18 +101,32 @@ def _build_datacommons_org_adapter(options: BuildOptions) -> SourceAdapter:
     )
 
 
-ADAPTER_FACTORIES.update(
-    {
-        "geo": _build_datacommons_geo_adapter,
-        "org": _build_datacommons_org_adapter,
-    }
-)
-INSPECTION_ADAPTER_FACTORIES.update(
-    {
-        "geo": _build_datacommons_geo_adapter,
-        "org": _build_datacommons_org_adapter,
-    }
-)
+# Maps a domain name to the factory for its source adapter. Builds and inspection
+# both use it.
+ADAPTER_FACTORIES: dict[str, Callable[[BuildOptions], SourceAdapter]] = {
+    "geo": _build_datacommons_geo_adapter,
+    "org": _build_datacommons_org_adapter,
+}
+
+
+def build_adapter_registry(plan: BuildPlan) -> dict[str, SourceAdapter]:
+    """Create the source adapters that the plan's domains need."""
+    domains = sorted(
+        {recipe.domain for recipe in plan.recipes if recipe.domain.strip()}
+    )
+    unknown = [domain for domain in domains if domain not in ADAPTER_FACTORIES]
+    if unknown:
+        raise NotImplementedError(
+            " ".join(
+                f"No built-in source adapter registered for domain '{domain}'."
+                for domain in unknown
+            )
+        )
+    return {domain: ADAPTER_FACTORIES[domain](plan.options) for domain in domains}
+
+
+# Public name for the same function.
+build_inspection_adapter_registry = build_adapter_registry
 
 
 def execute_build(context: BuildContext) -> BuildOutcome:

@@ -10,7 +10,6 @@ from resolvekit.builder.sources.datacommons.geo._streaming import (
 )
 from resolvekit.builder.sources.datacommons.geo.dc_api import GeoDcApi
 from resolvekit.builder.sources.datacommons.geo.mappings import (
-    DISCOVERY_PARENT_BATCH_SIZE,
     PLACE_TYPE_ADMINISTRATIVE_AREA,
     PLACE_TYPE_CITY,
 )
@@ -37,7 +36,7 @@ def discover_requested_admin_entities_incremental(
     countries: Callable[[], list[str]],
     emit_entities: DiscoveryBatchFn,
     emit_progress: DiscoveryProgressFn,
-    discovery_parent_batch_size: int = DISCOVERY_PARENT_BATCH_SIZE,
+    discovery_parent_batch_size: int,
     seed_frontier: dict[str, list[str]] | None = None,
 ) -> None:
     if not requested_admin_levels and PLACE_TYPE_CITY not in requested_raw_types:
@@ -212,7 +211,7 @@ def _discover_admin_hierarchy_by_specific_types_incremental(
     emit_entities: DiscoveryBatchFn,
     emit_progress: DiscoveryProgressFn,
     max_admin_level: int | None = None,
-    discovery_parent_batch_size: int = DISCOVERY_PARENT_BATCH_SIZE,
+    discovery_parent_batch_size: int,
     seed_frontier: dict[str, list[str]] | None = None,
 ) -> None:
     discovered_cities: set[str] = set()
@@ -223,7 +222,7 @@ def _discover_admin_hierarchy_by_specific_types_incremental(
     )
     # Typed containedInPlace+ is transitive on the public graph. Looking up
     # each tier from countries also reaches places that skip a parent level.
-    transitive = _supports_typed_descendants(dc_api)
+    transitive = dc_api.supports_typed_descendants
     frontier, start_level, city_scanned_levels = _apply_seed_frontier_prepass(
         dc_api=dc_api,
         with_retries=with_retries,
@@ -307,7 +306,7 @@ def _discover_admin_hierarchy_by_generic_type_incremental(
     emit_entities: DiscoveryBatchFn,
     emit_progress: DiscoveryProgressFn,
     max_admin_level: int | None = None,
-    discovery_parent_batch_size: int = DISCOVERY_PARENT_BATCH_SIZE,
+    discovery_parent_batch_size: int,
     seed_frontier: dict[str, list[str]] | None = None,
 ) -> None:
     discovered_admins: set[str] = set()
@@ -317,7 +316,7 @@ def _discover_admin_hierarchy_by_generic_type_incremental(
         if seed_frontier and "countries" in seed_frontier
         else list(countries)
     )
-    transitive = _supports_typed_descendants(dc_api)
+    transitive = dc_api.supports_typed_descendants
     frontier, start_level, city_scanned_levels = _apply_seed_frontier_prepass(
         dc_api=dc_api,
         with_retries=with_retries,
@@ -393,10 +392,6 @@ def _discover_admin_hierarchy_by_generic_type_incremental(
             break
         frontier = next_frontier
         level += 1
-
-
-def _supports_typed_descendants(dc_api: GeoDcApi) -> bool:
-    return getattr(dc_api, "supports_typed_descendants", False) is True
 
 
 def _transitive_batch_size(discovery_parent_batch_size: int) -> int:

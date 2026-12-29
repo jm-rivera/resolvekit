@@ -8,7 +8,6 @@ if TYPE_CHECKING:
     from resolvekit.core.api.info import ResolverInfo
     from resolvekit.core.api.resolver import Resolver
     from resolvekit.core.api.resolver_spec import ResolverSpec
-    from resolvekit.core.engine import RoutingMode
 else:
     __getattr__, __dir__ = lazy_exports(
         __name__,
@@ -16,7 +15,6 @@ else:
             "resolvekit.core.api.info": ["ResolverInfo"],
             "resolvekit.core.api.resolver": ["Resolver"],
             "resolvekit.core.api.resolver_spec": ["ResolverSpec"],
-            "resolvekit.core.engine": ["RoutingMode"],
         },
         submodules=[
             "_pivot",
@@ -33,4 +31,4 @@ else:
         ],
     )
 
-__all__ = ["Resolver", "ResolverInfo", "ResolverSpec", "RoutingMode"]
+__all__ = ["Resolver", "ResolverInfo", "ResolverSpec"]

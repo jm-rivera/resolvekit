@@ -99,7 +99,7 @@ def test_local_name_collision_builds_event_only_for_live_sink(enabled):
         assert event.data == {"status": "ambiguous"}
 
 
-@pytest.mark.parametrize("stage", ["router", "source"])
+@pytest.mark.parametrize("stage", ["select", "source"])
 @pytest.mark.parametrize("enabled", [False, True])
 def test_failure_formats_traceback_only_for_live_sink(stage, enabled):
     class ObservedError(ValueError):
@@ -116,8 +116,8 @@ def test_failure_formats_traceback_only_for_live_sink(stage, enabled):
     ) as resolver:
         runner = resolver._runner
         failing_object, method = (
-            (runner._router, "route")
-            if stage == "router"
+            (runner, "_select_packs")
+            if stage == "select"
             else (runner._runners["geo"]._sources[0], "generate")
         )
         with (

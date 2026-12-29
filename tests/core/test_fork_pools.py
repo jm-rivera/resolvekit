@@ -10,10 +10,12 @@ import warnings
 
 import pytest
 
+from resolvekit.core.store._sqlite_pool import SQLitePool
 from resolvekit.core.store.composed_sqlite import (
     TemporarySQLiteEntityStore,
     _StageLock,
 )
+from resolvekit.core.store.sqlite import SQLiteEntityStore
 
 # Registers the shared ``test_db`` fixture in this module.
 from tests.core.test_sqlite_store import test_db  # noqa: F401
@@ -148,3 +150,29 @@ def test_child_does_not_deadlock_on_lock_held_at_fork(temporary_store):
     assert exitcode == 0
     assert result == expected
     assert _lookups(store) == expected
+
+
+def test_child_does_not_deadlock_when_the_reset_collects_a_store(
+    test_db,  # noqa: F811 (the fixture imported above)
+    monkeypatch,
+):
+    store = SQLiteEntityStore(test_db)
+    new_lock = SQLitePool._new_lock
+
+    def new_lock_and_collect(pool):
+        new_lock(pool)
+        gc.collect()  # Any allocation during the reset can do this.
+
+    gc.disable()
+    try:
+        unreachable = SQLiteEntityStore(test_db)
+        unreachable.itself = unreachable
+        del unreachable
+        monkeypatch.setattr(SQLitePool, "_new_lock", new_lock_and_collect)
+        exitcode, result = _run_in_child(store.all_entity_ids, store.close)
+    finally:
+        gc.enable()
+    store.close()
+
+    assert exitcode == 0
+    assert result

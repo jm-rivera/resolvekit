@@ -165,7 +165,6 @@ class TestResolverFromModules:
 
     def test_from_modules_loads_all_registered_modules_when_none(self, tmp_path: Path):
         from resolvekit import Resolver
-        from resolvekit.types import RoutingMode
 
         geo_dir = _make_full_datapack(
             tmp_path / "geo_countries",
@@ -181,9 +180,7 @@ class TestResolverFromModules:
         register_module("geo.countries", geo_dir)
         register_module("org.igos", org_dir)
 
-        with Resolver.from_modules(
-            module_ids=None, routing_mode=RoutingMode.EXPLICIT
-        ) as resolver:
+        with Resolver.from_modules(module_ids=None) as resolver:
             assert (
                 resolver.resolve("United States", domain="geo").entity_id
                 == "country/USA"
@@ -329,7 +326,6 @@ class TestResolverFromModules:
 class TestResolverAuto:
     def test_auto_filters_registered_modules_by_domain(self, tmp_path: Path):
         from resolvekit import Resolver
-        from resolvekit.types import RoutingMode
 
         geo_dir = _make_full_datapack(
             tmp_path / "geo_countries",
@@ -345,9 +341,7 @@ class TestResolverAuto:
         register_module("geo.countries", geo_dir)
         register_module("org.igos", org_dir)
 
-        with Resolver.auto(
-            domains=["geo"], routing_mode=RoutingMode.EXPLICIT
-        ) as resolver:
+        with Resolver.auto(domains=["geo"]) as resolver:
             assert resolver.domains == ["geo"]
             assert (
                 resolver.resolve("United States", domain="geo").entity_id
@@ -599,7 +593,6 @@ class TestResolverFromDatapacks:
 
     def test_from_datapacks_loads_multiple_explicit_paths(self, tmp_path: Path):
         from resolvekit import Resolver
-        from resolvekit.types import RoutingMode
 
         _make_full_datapack(
             tmp_path / "geo",
@@ -615,7 +608,6 @@ class TestResolverFromDatapacks:
 
         with Resolver.from_datapacks(
             datapack_paths=[tmp_path / "geo", tmp_path / "org"],
-            routing_mode=RoutingMode.EXPLICIT,
         ) as resolver:
             assert (
                 resolver.resolve("United States", domain="geo").entity_id

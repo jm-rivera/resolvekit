@@ -213,7 +213,7 @@ def places(paths, request) -> Iterator[Resolver]:
 @pytest.fixture(scope="module")
 def with_orgs(paths) -> Iterator[Resolver]:
     with Resolver.from_datapacks(
-        datapack_paths=list(paths.values()), routing_mode="explicit", warm=False
+        datapack_paths=list(paths.values()), warm=False
     ) as resolver:
         yield resolver
 
@@ -411,7 +411,7 @@ def test_error_candidates_stay_out_of_the_cache(with_orgs):
 def warehouses() -> Iterator[str]:
     with Resolver.from_records(
         [
-            {"id": "first", "name": "Depot One", "code": "DENVER"},
+            {"id": "first", "name": "Harbour Depot", "code": "DENVER"},
             {"id": "second", "name": "Depot Two", "code": "NEW YORK"},
             {"id": "named", "name": "Taos"},
         ],
@@ -433,21 +433,21 @@ def test_custom_code_or_name_wins_over_the_town(paths, warehouses, packs):
         "NEW YORK": "custom/second",
         "TAOS": "custom/named",
         "SWIFT": "geo/swift",
+        # The rules are the same in title case, and for a misspelt name.
+        "Denver": "custom/first",
+        "Harbour Depto": "custom/first",
     }
     ids = [*expected.values(), "geo/denver", "geo/nyc", "geo/taos1"]
-    for mode in ("auto", "explicit"):
-        with Resolver.from_datapacks(
-            datapack_paths=selected, routing_mode=mode, warm=False
-        ) as mixed:
-            for text, owner in expected.items():
-                assert mixed.resolve_id(text) == owner
-                [row] = mixed.bulk(values=[text], to=None, output="record").source
-                assert row.entity_id == owner
-                assert mixed.snap(query=text, candidates=ids) == owner
-                assert mixed.diagnostics.search(text)[0].entity_id == owner
-            # The caller can still ask for the city.
-            city = {"entity_types": {"geo.city"}}
-            assert mixed.resolve_id("DENVER", context=city) == "geo/denver"
+    with Resolver.from_datapacks(datapack_paths=selected, warm=False) as mixed:
+        for text, owner in expected.items():
+            assert mixed.resolve_id(text) == owner
+            [row] = mixed.bulk(values=[text], to=None, output="record").source
+            assert row.entity_id == owner
+            assert mixed.snap(query=text, candidates=ids) == owner
+            assert mixed.diagnostics.search(text)[0].entity_id == owner
+        # The caller can still ask for the city.
+        city = {"entity_types": {"geo.city"}}
+        assert mixed.resolve_id("DENVER", context=city) == "geo/denver"
 
 
 def test_place_does_not_yield_when_the_caller_gave_it_the_name(with_orgs):

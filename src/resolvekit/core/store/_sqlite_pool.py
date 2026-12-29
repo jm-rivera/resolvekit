@@ -7,7 +7,7 @@ import weakref
 from collections import deque
 from collections.abc import Callable
 from contextlib import ExitStack
-from threading import Condition, Lock, RLock
+from threading import Condition, RLock
 
 _pools: weakref.WeakSet["SQLitePool"] = weakref.WeakSet()
 
@@ -18,8 +18,9 @@ _pools: weakref.WeakSet["SQLitePool"] = weakref.WeakSet()
 _inherited: list[sqlite3.Connection | ExitStack] = []
 
 
-# Held while one pool is reset, so that threads of a child do it only once.
-_reset_lock = Lock()
+# Held while one pool is reset, so that threads of a child do it only once. A
+# finalizer can close another pool on the thread that holds it.
+_reset_lock = RLock()
 
 
 def _reset_if_inherited(pool: "SQLitePool") -> None:
@@ -30,7 +31,7 @@ def _reset_if_inherited(pool: "SQLitePool") -> None:
 
 def _reset_pools_after_fork() -> None:
     global _reset_lock
-    _reset_lock = Lock()
+    _reset_lock = RLock()
     for pool in list(_pools):
         _reset_if_inherited(pool)
 

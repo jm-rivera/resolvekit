@@ -7,7 +7,7 @@ import pytest
 
 from resolvekit import Resolver
 from resolvekit.core._retrieval_health import retrieval_failures
-from resolvekit.core.engine import HybridRouter, suggest_rank
+from resolvekit.core.engine import suggest_rank
 from resolvekit.core.engine.decision import ThresholdDecisionPolicy
 from resolvekit.core.engine.multi_runner import MultiPackRunner
 from resolvekit.core.engine.runner import PipelineRunner
@@ -312,7 +312,6 @@ def test_packs_share_one_decision_about_fuzzy(tmp_path, monkeypatch, fuzzy):
         }.items()
     }
     multi = MultiPackRunner(
-        router=HybridRouter(packs=["one", "two"]),
         packs={"one": OrgPack(), "two": OrgPack()},
         stores=stores,
     )

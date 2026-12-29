@@ -16,8 +16,8 @@
   "both": {
     "wrong_missing": 3,
     "wrong_known": 9,
-    "correct_known": 1252,
-    "correct_typo1": 236,
-    "correct_typo2": 163
+    "correct_known": 1259,
+    "correct_typo1": 240,
+    "correct_typo2": 166
   }
 }

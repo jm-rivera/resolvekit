@@ -12,7 +12,6 @@ from resolvekit.core.util.normalization import TextNormalizer
 
 if TYPE_CHECKING:
     from resolvekit.capabilities import Capability
-    from resolvekit.core.engine.router import RoutingMode
     from resolvekit.core.explain.sink import TraceSink
     from resolvekit.core.store.sqlite import SQLiteTuning
     from resolvekit.core.util.sentinel import SentinelBlocklist
@@ -20,6 +19,8 @@ if TYPE_CHECKING:
 
 # Replaces the removed confidence_threshold argument and recipe field.
 THRESHOLD_REPLACEMENT = "capabilities=[DefaultMatching(), ConfidenceThreshold(...)]"
+# Replaces the removed routing_mode argument and recipe field.
+ROUTING_REPLACEMENT = "every loaded domain is searched, and domain= limits a call"
 
 
 def check_timeout(value: object, *, name: str = "timeout") -> float:
@@ -44,7 +45,6 @@ class MatchingOptions(TypedDict, total=False):
 class ResolverLoadOptions(MatchingOptions):
     """Keyword arguments at the public factory dispatch boundary."""
 
-    routing_mode: RoutingMode
     trace: bool | TraceSink
     normalizer: TextNormalizer | None
     max_query_length: int
@@ -61,7 +61,6 @@ class ResolverLoadOptions(MatchingOptions):
 class OpenOptions:
     """Own values across opens while preserving explicitly supplied collaborators."""
 
-    routing_mode: RoutingMode
     trace: bool | TraceSink
     normalizer: TextNormalizer | None
     max_query_length: int
@@ -87,7 +86,6 @@ class OpenOptions:
             normalizer = TextNormalizer(normalizer._profile)
         target = self.default_to
         options = ResolverLoadOptions(
-            routing_mode=self.routing_mode,
             trace=self.trace,
             normalizer=normalizer,
             max_query_length=self.max_query_length,

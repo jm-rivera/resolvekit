@@ -19,9 +19,7 @@ def resolver_from_fixture(geo_test_datapack: Path) -> Resolver:
 def test_resolver_repr_contains_data_version_field_for_default_auto() -> None:
     r = Resolver.auto()
     r_repr = repr(r)
-    pattern = (
-        r"Resolver\(domains=\[.*\], routing='auto', state='open', data_version=.*\)$"
-    )
+    pattern = r"Resolver\(domains=\[.*\], state='open', data_version=.*\)$"
     assert re.match(pattern, r_repr), f"repr did not match expected pattern: {r_repr!r}"
     assert "data_version=" in r_repr
 
@@ -48,5 +46,4 @@ def test_resolver_repr_preserves_existing_fields_unchanged(
 ) -> None:
     r_repr = repr(resolver_from_fixture)
     assert r_repr.startswith("Resolver(domains=")
-    assert "routing='auto'" in r_repr
     assert "state='open'" in r_repr
