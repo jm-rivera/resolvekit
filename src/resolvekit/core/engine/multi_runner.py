@@ -1363,8 +1363,9 @@ class MultiPackRunner:
             if not result.is_ambiguous and (
                 other.is_ambiguous or other._part_of_several
             ):
-                # Only an ambiguity at least as strong can unsettle a match.
-                competes = gap <= 0
+                # Only an ambiguity at least as strong can unsettle a match. Names
+                # that contain the text cannot unsettle the owner of the name.
+                competes = gap <= 0 and (_is_exact(other) or not _is_exact(result))
             elif tier == other_tier:
                 competes = gap < CROSS_PACK_AMBIGUITY_GAP
             elif result.is_ambiguous and not other.is_ambiguous:

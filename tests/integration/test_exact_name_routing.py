@@ -261,6 +261,20 @@ def test_code_match_lists_the_organizations_sharing_it(bundled, text, country):
     assert others and all(c.match_tier is MatchTier.EXACT_NAME for c in others)
 
 
+@pytest.mark.parametrize(
+    ("text", "place"),
+    [
+        # Two agencies have CARICOM in a longer name.
+        ("CARICOM", "undata-geo/G00500130"),
+        ("Dubai", "undata-geo/G00000860"),
+    ],
+)
+def test_longer_names_in_another_domain_do_not_unsettle_an_exact_one(
+    bundled, text, place
+):
+    assert bundled.resolve_id(text) == place
+
+
 def test_country_is_routed_when_the_text_looks_like_an_acronym(bundled):
     assert bundled.resolve_id("G B") == "country/GBR"
 
