@@ -1,7 +1,7 @@
 """Dotted abbreviations and mixed-case names through the full Resolver.
 
-Null markers stay blocked, and a bare acronym such as "NASA" does not resolve to
-a town.
+Null markers stay blocked. With only the bundled packs, a bare acronym such as
+"NASA" does not resolve to an admin area.
 """
 
 from __future__ import annotations

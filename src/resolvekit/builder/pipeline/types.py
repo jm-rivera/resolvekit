@@ -19,14 +19,14 @@ STAGES: tuple[str, ...] = (
     # Stage names in execution order.
     #
     # Adding a new pipeline stage requires THREE coordinated edits:
-    #   1. ``STAGES`` (here) — insert the stage name in position.
-    #   2. ``STAGE_FUNCTIONS`` in ``core.py`` — map the stage name to its
+    #   1. ``STAGES`` (here): insert the stage name in position.
+    #   2. ``STAGE_FUNCTIONS`` in ``core.py``: map the stage name to its
     #      callable.
     #   3. A ``stage_*`` implementation function in ``stages.py``.
     #
     # On resume, ``run_stage`` (``core.py``) skips a stage marked ``"done"`` in
-    #   the run state, so all three edits must be in place before the first run
-    #   that should execute the new stage.
+    # the run state, so all three edits must be in place before the first run
+    # that should execute the new stage.
     #
     # Conditional 4th edit site:
     #   If the new stage packages a domain artifact whose feature schema differs

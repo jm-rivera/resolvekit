@@ -101,11 +101,7 @@ class TestAugmentAddsAlias:
 
 class TestAugmentAddCodes:
     def test_added_code_queryable_via_entity(self, tmp_path: Path) -> None:
-        """After augment with add_codes, resolver.entity(internal_id=...) works.
-
-        The code is lowercase because entity() casefolds the lookup value while
-        BaseNormalizer stores a custom code as written, so "X42" would not match.
-        """
+        """After augment with add_codes, resolver.entity(internal_id=...) works."""
         pack_dir = _write_geo_base(tmp_path)
         r0 = Resolver.from_datapacks(datapack_paths=[pack_dir], domains=["geo"])
 
