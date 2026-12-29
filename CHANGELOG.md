@@ -89,6 +89,8 @@ Four results differ from those of the removed methods. The lists of the DAC, the
 
 **Fixed.** `primary_source` on the scorecard from `explain()` names the source that decided the match. It used to name the source with the highest score, which was often the fuzzy comparison that every candidate gets, even for a stored alias such as "Gates Foundation".
 
+**Fixed.** `diagnostics.inspect()` lists code matches in the order of their code systems' names. The order used to change between runs, and so did the system shown for an entity that several systems match. `Resolver.store_for_domain()` accepts only the exact name of a loaded domain. `store_for_domain("g")` returned the `geo` store and now raises `ValueError`.
+
 **Added.** `prefer_types` on the same calls breaks a tie in favour of an entity type. `prefer_types="org.development_finance_provider"` resolves a donor name shared by a provider, its reporting agency and a lender to the provider. It applies only when exactly one entity of that type carries the text as a code or name.
 
 **Added.** `explain()` says when `min_tier`, `prefer_types` or `PreferTypes` changed the outcome, in the new field `Scorecard.applied_rules` and in every rendered form. For `min_tier` it names the entities refused, the tier they matched at and the tier required. For a type preference it names the type, the entity chosen and the entities it was chosen over. The scorecard used to show only the decision before the rule, so a result with no match could be explained as resolved. Its other fields still describe that decision.

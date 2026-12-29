@@ -766,7 +766,7 @@ r.info.cache                # CacheInfo(hits=..., misses=..., maxsize=1024, curr
 
 Debugging namespace. Not for production resolution.
 
-**`diagnostics.inspect(text, *, domain=None)`** — Returns an `InspectionReport` showing exact code matches, exact name matches, and top-5 fuzzy candidates, unfiltered by the confidence threshold. Useful when a query resolves unexpectedly.
+**`diagnostics.inspect(text, *, domain=None)`** — Returns an `InspectionReport` showing exact code matches, exact name matches, and top-5 fuzzy candidates, unfiltered by the confidence threshold. Code matches are ordered by the name of the code system, and each entity is listed once. Useful when a query resolves unexpectedly.
 
 **`diagnostics.search(text, *, top_k=10, domain=None, context=None)`** — Runs the full pipeline without the decision step. Returns a `list[CandidateSummary]`, bypassing the cache. With one pack, the list is ordered by confidence. Across packs, it is ordered by match tier, then confidence.
 

@@ -152,6 +152,32 @@ def test_inspect_code_match_carries_system():
     assert any("iso2" in f for f in fields)
 
 
+def test_inspect_orders_code_matches_by_system():
+    """The order does not depend on the hash seed, which orders the set of systems."""
+    # Eight systems, so an unsorted set is in this order for 1 seed in 40,320.
+    systems = [f"system_{letter}" for letter in "abcdefgh"]
+    entities = {
+        entity_id: EntityRecord(
+            entity_id=entity_id,
+            entity_type="geo.country",
+            canonical_name=entity_id,
+            canonical_name_norm=entity_id,
+        )
+        for entity_id in ["country/shared", *(f"country/{s}" for s in systems)]
+    }
+    store = MockEntityStoreWithSystems(
+        entities=entities,
+        codes={(s, "42"): ["country/shared", f"country/{s}"] for s in systems},
+    )
+
+    report = _make_resolver(store).diagnostics.inspect("42")
+
+    assert [(m.entity_id, m.matched_field) for m in report.exact_code_matches] == [
+        ("country/shared", "code.system_a"),
+        *((f"country/{s}", f"code.{s}") for s in systems),
+    ]
+
+
 def test_inspect_code_match_carries_pack_id():
     """Code matches preserve pack attribution via lookup_code_attributed.
 

@@ -165,6 +165,18 @@ class TestGetPackGroupTypes:
         assert result == frozenset()
 
 
+class TestStoreForDomain:
+    """store_for_domain accepts only the exact pack ID."""
+
+    def test_exact_name_returns_store(self, runner: PipelineRunner) -> None:
+        assert runner.store_for_domain("geo").get_entity("country/USA") is not None
+
+    @pytest.mark.parametrize("domain", ["g", "", "geo_v2", "org"])
+    def test_other_name_raises(self, runner: PipelineRunner, domain: str) -> None:
+        with pytest.raises(ValueError):
+            runner.store_for_domain(domain)
+
+
 class TestLookupPackId:
     """lookup_pack_id returns the configured pack_id."""
 
@@ -564,3 +576,36 @@ class TestMultiPackNormalizeCodeValue:
     ) -> None:
         result = two_pack_runner.normalize_code_value("unknown_system", " value ")
         assert result == "value"
+
+    @pytest.mark.parametrize(
+        ("order", "expected"),
+        [(("geo", "org"), "12-345"), (("org", "geo"), "12345")],
+    )
+    def test_shared_system_uses_first_loaded_pack(
+        self,
+        order: tuple[str, str],
+        expected: str,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Only the org normalizer strips the dash from a DUNS number."""
+        from resolvekit.core.engine import HybridRouter
+        from resolvekit.packs.geo import GeoPack
+        from resolvekit.packs.geo.normalizer import GeoNormalizer
+        from resolvekit.packs.org import OrgPack
+        from resolvekit.packs.org.normalizer import OrgNormalizer
+
+        packs = {"geo": GeoPack(), "org": OrgPack()}
+        stores = {"geo": _GeoStore(), "org": _OrgStore()}
+        for store in stores.values():
+            monkeypatch.setattr(store, "code_systems", lambda: frozenset({"duns"}))
+        runner = MultiPackRunner(
+            router=HybridRouter(packs=list(order)),
+            packs={pack_id: packs[pack_id] for pack_id in order},
+            stores={pack_id: stores[pack_id] for pack_id in order},
+            pack_code_normalizers={"geo": GeoNormalizer(), "org": OrgNormalizer()},
+        )
+        for pack_filter in (None, frozenset(order)):
+            assert (
+                runner.normalize_code_value("duns", "12-345", pack_filter=pack_filter)
+                == expected
+            )

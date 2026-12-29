@@ -302,9 +302,9 @@ class MultiPackRunner:
         """Normalize *value* for *system* using the owning pack's code normalizer.
 
         Walks the in-scope packs (``pack_filter`` when provided, otherwise all
-        loaded packs) and returns the normalization from the first pack whose
-        ``available_code_systems`` declares *system*.  Falls back to
-        ``BaseNormalizer().normalize_code`` when no pack owns the system.
+        loaded packs) in loading order and returns the normalization from the
+        first pack whose ``available_code_systems`` declares *system*.  Falls
+        back to ``BaseNormalizer().normalize_code`` when no pack owns the system.
 
         This mirrors how ``pack_normalizers`` wires the text normalizer through
         the runner — the code normalizer is resolved per-domain so that
@@ -319,12 +319,8 @@ class MultiPackRunner:
         Returns:
             Normalized code value ready for a single ``lookup_code`` call.
         """
-        candidate_ids = (
-            pack_filter if pack_filter is not None else frozenset(self._runners)
-        )
-        for pack_id in candidate_ids:
-            runner = self._runners.get(pack_id)
-            if runner is None:
+        for pack_id, runner in self._runners.items():
+            if pack_filter is not None and pack_id not in pack_filter:
                 continue
             if system in runner.available_code_systems:
                 normalizer = self._pack_code_normalizers.get(pack_id)
@@ -1708,11 +1704,8 @@ class MultiPackRunner:
     def store_for_domain(self, domain: str) -> EntityStore:
         """Return the EntityStore for *domain*.
 
-        Checks for an exact key match first, then falls back to the first store
-        whose pack ID starts with *domain* (e.g. ``"geo"`` matches ``"geo_v2"``).
-
         Args:
-            domain: Domain pack ID (e.g. ``"geo"`` or ``"org"``).
+            domain: Exact domain pack ID (e.g. ``"geo"`` or ``"org"``).
 
         Raises:
             ValueError: If *domain* is empty or no store is found for it.
@@ -1721,10 +1714,6 @@ class MultiPackRunner:
             raise ValueError("store_for_domain requires a non-empty domain pack ID")
         if domain in self._stores:
             return self._stores[domain]
-        if domain not in self._packs:
-            for pack_id, store in self._stores.items():
-                if pack_id.startswith(domain):
-                    return store
         raise ValueError(
             f"Cannot find EntityStore for domain '{domain}'. "
             f"Available packs: {list(self._stores)}"
