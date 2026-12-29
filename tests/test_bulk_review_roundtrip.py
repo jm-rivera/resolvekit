@@ -653,11 +653,20 @@ def test_a_file_that_cannot_be_read_as_a_review_is_left_as_it_is(
     assert path.read_text(encoding="utf-8") == text
 
 
-def test_a_failed_write_keeps_the_choices(tmp_path: pathlib.Path) -> None:
-    path = tmp_path / "review.csv"
-    path.write_text("value,chosen\nCongo,country/COG\n", encoding="utf-8")
+def test_only_a_complete_file_replaces_the_review(tmp_path: pathlib.Path) -> None:
+    target, path = tmp_path / "shared.csv", tmp_path / "review.csv"
+    target.write_text("value,chosen\nCongo,country/COG\n", encoding="utf-8")
+    try:
+        path.symlink_to(target)
+    except OSError:  # Windows allows links only to some users.
+        path = target
     # A lone surrogate cannot be written as UTF-8.
     with pytest.raises(UnicodeEncodeError):
         _make_bulk_result([_make_ambiguous("\ud800")]).to_review(path)
-    assert "country/COG" in path.read_text(encoding="utf-8")
-    assert list(tmp_path.iterdir()) == [path]
+    assert "country/COG" in target.read_text(encoding="utf-8")
+
+    _make_bulk_result([_make_ambiguous("Mali")]).to_review(path)
+    written = target.read_text(encoding="utf-8")
+    assert "country/COG" in written
+    assert "Mali" in written
+    assert set(tmp_path.iterdir()) == {target, path}

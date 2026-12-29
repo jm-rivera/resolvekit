@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import csv
+import shutil
+import tempfile
 from collections.abc import Collection
 from pathlib import Path
 from typing import NamedTuple
@@ -70,14 +72,15 @@ def write_csv_table(path: Path, table: CsvTable) -> None:
 
     The file at *path* stays as it was if the write fails.
     """
-    unfinished = path.with_name(f"{path.name}.tmp")
-    try:
+    target = path.resolve()
+    with tempfile.TemporaryDirectory(dir=target.parent) as folder:
+        unfinished = Path(folder) / target.name
         with unfinished.open("w", newline="", encoding="utf-8-sig") as fh:
             writer = csv.DictWriter(
                 fh, table.columns, delimiter=table.delimiter, restval=""
             )
             writer.writeheader()
             writer.writerows(table.rows)
-        unfinished.replace(path)
-    finally:
-        unfinished.unlink(missing_ok=True)
+        if target.exists():
+            shutil.copymode(target, unfinished)
+        unfinished.replace(target)
