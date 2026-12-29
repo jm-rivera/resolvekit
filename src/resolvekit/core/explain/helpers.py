@@ -133,28 +133,3 @@ def emit_constraint_applied(
     trace.emit(
         TraceEvent(event_type=EventType.CONSTRAINT_APPLIED, source=source, data=data)
     )
-
-
-def emit_features_extracted(
-    trace: TraceSink,
-    source: str,
-    entity_id: str,
-    **extra: Any,
-) -> None:
-    """Emit FEATURES_EXTRACTED event.
-
-    Args:
-        trace: Trace sink to emit to
-        source: Name of the feature extractor
-        entity_id: ID of the entity whose features were extracted
-        **extra: Additional data fields to include
-    """
-    if not trace_enabled(trace):
-        return
-    trace.emit(
-        TraceEvent(
-            event_type=EventType.FEATURES_EXTRACTED,
-            source=source,
-            data={"entity_id": entity_id, **extra},
-        )
-    )
