@@ -22,6 +22,7 @@ from numbers import Integral, Real
 from pathlib import Path
 from typing import Any, Literal, cast
 
+from resolvekit.core.model.entity_attributes import hidden_outputs
 from resolvekit.core.util.lookup_input import coerce_lookup_input
 
 # ---------------------------------------------------------------------------
@@ -363,8 +364,9 @@ class RecordSchema:
             A frozen ``RecordSchema`` instance.
 
         Raises:
-            ValueError: When *name* is missing, or a dict-form *codes* column is
-                absent from the records.
+            ValueError: When *name* is missing, a declared column is absent from the
+                records, or a code system or attribute has the name of a built-in
+                output that would hide it.
         """
         if not name:
             raise ValueError("'name' is required and must name at least one column")
@@ -514,7 +516,7 @@ class RecordSchema:
         else:
             resolved_attrs = None
 
-        return cls(
+        schema = cls(
             id=id,
             names=name_cols,
             aliases=alias_cols,
@@ -526,6 +528,46 @@ class RecordSchema:
                 dict(sorted(lookup_codes.items())) if lookup_codes is not None else None
             ),
         )
+        schema._check_output_names(avail, link_on=link_on or [])
+        return schema
+
+    def _check_output_names(self, available: set[str], *, link_on: list[str]) -> None:
+        """Raise ``ValueError`` for a stored name that ``to=`` could not return."""
+        if hidden := hidden_outputs(codes=self.codes):
+            system = hidden[0]
+            remedy = (
+                f"Give the system another name, such as "
+                f"{{'my_{system}': {self.codes[system]!r}}}"
+                if hidden_outputs(attributes=[system])
+                else "Declare the column as an attribute"
+            )
+            raise ValueError(
+                f"code system {system!r} has the name of a built-in output, so "
+                f"to={system!r} would not return it. {remedy}"
+            )
+        attributes = (
+            available - self._assigned_columns
+            if self.attrs == "rest"
+            else set(self._listed_attrs)
+        )
+        # An attribute that repeats a stored code, or the only link column, has the
+        # value that to= returns. With several link columns, a row can link by another.
+        codes = dict(self.codes)
+        if len(link_on) == 1:
+            codes = (self.lookup_codes or {}) | codes
+        repeated = {system for system, column in codes.items() if system == column}
+        repeated.difference_update(hidden_outputs(codes=repeated))
+        if hidden := hidden_outputs(attributes=attributes - repeated):
+            column = hidden[0]
+            remedy = (
+                "Rename the column in the data, or leave it out of the attributes"
+                if hidden_outputs(codes=[column])
+                else "Declare the column as a code"
+            )
+            raise ValueError(
+                f"attribute column {column!r} has the name of a built-in output, "
+                f"so to={column!r} would not return it. {remedy}"
+            )
 
     @cached_property
     def _assigned_columns(self) -> frozenset[str]:
