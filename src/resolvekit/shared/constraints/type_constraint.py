@@ -30,6 +30,8 @@ class TypeConstraint(Constraint):
     stays strict.
     """
 
+    context_keys = frozenset({"entity_types"})
+
     def __init__(
         self,
         name: str,
@@ -127,23 +129,3 @@ class TypeConstraint(Constraint):
         )
 
         return result
-
-
-def type_constraint(
-    name: str,
-    *,
-    role: ConstraintRole | None = None,
-    compatibility: dict[str, frozenset[str]] | None = None,
-) -> Constraint:
-    """Create a type constraint with the given name.
-
-    Args:
-        name: Unique name for the constraint
-        role: Semantic role to stamp on emitted ConstraintOutcome records.
-        compatibility: Optional map from requested entity_type to the set of
-            stored entity_types considered compatible (see TypeConstraint).
-
-    Returns:
-        Configured TypeConstraint instance
-    """
-    return TypeConstraint(name, role=role, compatibility=compatibility)

@@ -12,7 +12,6 @@ from resolvekit.capabilities import (
     ExactMatching,
 )
 from resolvekit.core import overlay_loader
-from resolvekit.core.byod import build
 from resolvekit.core.byod.builder import GenericDataPackBuilder
 from resolvekit.core.errors import UnknownOutputError
 from resolvekit.specs import Overlay, RecordSource
@@ -240,17 +239,15 @@ def test_restricted_overlay_vocabulary_matches_visibility(tmp_path, visible):
             with Resolver.from_datapacks(
                 datapack_paths=paths,
                 capabilities=[ExactMatching()],
-                default_to="reg",
                 warm=False,
             ) as resolver:
-                assert resolver.resolve("Visible") == "R18"
+                assert resolver.to("reg").resolve("Visible") == "R18"
                 assert resolver.to("fleet").resolve("Visible") == "8"
         else:
-            for name in ("reg", "fleet"):
-                with pytest.raises(UnknownOutputError):
-                    Resolver.from_datapacks(
-                        datapack_paths=paths, default_to=name, warm=False
-                    )
+            with Resolver.from_datapacks(datapack_paths=paths, warm=False) as resolver:
+                for name in ("reg", "fleet"):
+                    with pytest.raises(UnknownOutputError):
+                        resolver.to(name)
 
 
 @pytest.mark.parametrize(
@@ -289,7 +286,6 @@ def test_recipe_overlays_keep_a_subclass_and_its_settings():
     spec = ResolverSpec(
         records=RecordSource("base", name="name", cache=False),
         overlays=[Overlay("layer", link_on=["name"], add_codes=["reg"], cache=False)],
-        default_to="reg",
         capabilities=[ExactMatching()],
     )
     with LocalResolver.from_spec(
@@ -301,7 +297,7 @@ def test_recipe_overlays_keep_a_subclass_and_its_settings():
     ) as resolver:
         assert isinstance(resolver, LocalResolver)
         assert resolver.tenant == "x"
-        assert resolver.resolve("Lunar") == "L17"
+        assert resolver.resolve("Lunar", to="reg") == "L17"
         assert calls == ["warm"]
     assert all(not Path(pack.load_path).exists() for pack in resolver._selection.packs)
 
@@ -355,31 +351,3 @@ def test_recipe_validates_each_new_overlay_once(tmp_path, monkeypatch, cache):
             assert resolver.resolve_id("layer3") == "custom/0"
         assert len(calls) == len(overlays)
         calls.clear()
-
-
-def test_recipe_closes_private_layers_after_final_open_failure(monkeypatch):
-    paths = []
-    prepare_build_dir = build.prepare_build_dir
-
-    def track_directory(*args, **kwargs):
-        directory, final = prepare_build_dir(*args, **kwargs)
-        paths.append(directory)
-        return directory, final
-
-    monkeypatch.setattr(build, "prepare_build_dir", track_directory)
-    spec = ResolverSpec(
-        records=RecordSource("base", name="name", cache=False),
-        overlays=[Overlay("layer", link_on=["name"], add_codes=["reg"], cache=False)],
-        default_to="unavailable",
-        warm=False,
-    )
-    with pytest.raises(UnknownOutputError):
-        Resolver.from_spec(
-            spec,
-            inputs={
-                "base": [{"name": "Lunar"}],
-                "layer": [{"name": "Lunar", "reg": "L17"}],
-            },
-        )
-    assert len(paths) == 2
-    assert all(not directory.exists() for directory in paths)

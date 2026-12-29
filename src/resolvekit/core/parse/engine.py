@@ -638,11 +638,24 @@ def _ask(
     if call.matchers is None:
         yield from repeat(RowAnswers(), len(mentions))
         return
-    questions = [(m.hit.surface, m.scope.for_matchers) for m in mentions]
+    questions = [
+        (m.hit.surface, m.scope.for_matchers if exact else _open_scope(m))
+        for m in mentions
+    ]
     replies = call.matchers.ask(questions, exact=exact)
     for mention, answers in zip(mentions, replies, strict=True):
-        mention.answers = answers
-        yield answers
+        mention.answers = (
+            answers if exact else answers.after_rejections(mention.answers)
+        )
+        yield mention.answers
+
+
+def _open_scope(mention: _Mention) -> MentionScope:
+    """Return the scope of the call without the domains that reject the mention."""
+    scope = mention.scope.for_matchers
+    if mention.answers is None or not mention.answers.rejections:
+        return scope
+    return replace(scope, domains=mention.answers.open_domains(scope.domains))
 
 
 def _combine(
@@ -677,6 +690,7 @@ def _combine(
     if (
         not failed
         and _is_left_out(mention)
+        and ReasonCode.MATCHER_REJECTED not in result.reasons
         and not _names_another(result, answers, built.entity_id)
     ):
         return
@@ -744,11 +758,12 @@ def _open_mentions(document: Document) -> list[_Mention]:
     """Return the mentions that a suggestion can still link.
 
     A mention is closed when it is linked, when it is ambiguous between entities
-    that share its name, when an exact matcher answered, or when its lookup
-    failed. It is also closed when another link or ambiguity overlaps it, since a
-    suggestion loses to both. A corrected spelling stays open after its link,
-    because the text as typed is not a stored name. Every mention is closed when
-    the caller's threshold is above the score of any suggestion.
+    that share its name, when an exact matcher named an entity, when it is rejected
+    in every domain of the call, or when its lookup failed. It is also closed when
+    another link or ambiguity overlaps it, since a suggestion loses to both. A
+    corrected spelling stays open after its link, because the text as typed is not
+    a stored name. Every mention is closed when the caller's threshold is above the
+    score of any suggestion.
     """
     from resolvekit.core.engine.settle import MAX_SUGGESTION_SCORE
 
@@ -762,6 +777,8 @@ def _open_mentions(document: Document) -> list[_Mention]:
     for mention in mentions:
         result, exact = mention.result, mention.answers
         if result is None or _failed(result) or exact is None or exact.answers:
+            continue
+        if not _open_scope(mention).domains:
             continue
         is_settled = _is_settled(mention)
         if (
@@ -838,7 +855,8 @@ def _assemble(document: Document) -> tuple[list[ParsedEntity], list[DroppedSpan]
             end=span.end,
             entity_id=span.entity_id,
             entity_type=span.entity_type,
-            pack_id=span.pack_id,
+            # Without the domain that detected it, a mention can link to another one.
+            pack_id=(span.entity_id and span.result.pack_id) or span.pack_id,
             status=span.status,
             confidence=span.confidence,
             resolution=span.result,

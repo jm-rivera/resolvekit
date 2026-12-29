@@ -58,8 +58,7 @@ GATES = FIXTURES / "gates.json"
 SURFACES = ("resolve", "suggest", "snap", "parse")
 SEED = 20261223
 
-# The bundled modules that Resolver.auto() loads when no remote pack is cached.
-# They are listed so that a cached remote pack cannot change the answers.
+# The modules that Resolver.auto() loads, by domain.
 _GEO = ("geo.countries", "geo.regions", "geo.continents", "geo.continental_unions")
 _ORG = (
     "org.providers",

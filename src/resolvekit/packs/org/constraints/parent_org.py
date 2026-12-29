@@ -14,21 +14,19 @@ from resolvekit.core.store import EntityStore
 
 
 class ParentOrgConstraint(Constraint):
-    """Boost/filter by parent organization context.
+    """Record whether each candidate belongs to a parent organization in the context.
 
-    Soft constraint: boosts candidates matching parent org.
-    Hard mode: filters candidates not under specified parent.
+    Soft constraint: every candidate is kept.
     """
 
-    def __init__(self, hard_filter: bool = False):
-        self._hard = hard_filter
+    context_keys = frozenset({"parent_ids"})
 
     @property
     def name(self) -> str:
         return "org_parent_constraint"
 
     def retrieval_scope(self, context: ResolutionContext) -> bool:
-        return self._hard and bool(context.parent_ids)
+        return False
 
     def apply(
         self,
@@ -42,8 +40,6 @@ class ParentOrgConstraint(Constraint):
             return candidates
 
         parent_ids = set(context.parent_ids)
-        result = []
-        filtered_count = 0
 
         for candidate in candidates:
             relations = store.get_relations(candidate.entity_id, "subsidiary_of")
@@ -55,19 +51,12 @@ class ParentOrgConstraint(Constraint):
                 ConstraintOutcome(
                     constraint_name=self.name,
                     passed=matched,
-                    severity=Severity.HARD if self._hard else Severity.SOFT,
+                    severity=Severity.SOFT,
                     reason=None if matched else "Parent org mismatch",
                     role=ConstraintRole.PARENT_SCOPE,
                 )
             )
 
-            if not self._hard or matched:
-                result.append(candidate)
-            else:
-                filtered_count += 1
+        emit_constraint_applied(trace, self.name, filtered=0, remaining=len(candidates))
 
-        emit_constraint_applied(
-            trace, self.name, filtered=filtered_count, remaining=len(result)
-        )
-
-        return result
+        return candidates

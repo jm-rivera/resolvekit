@@ -44,9 +44,10 @@ def test_dotted_dc_never_surfaces_an_org_entity(resolver):
 
 
 @pytest.mark.requires_remote_data
-def test_dotted_dc_resolves_to_washington_dc(resolver):
-    """With the admin tiers cached, 'D.C.' resolves to Washington, D.C."""
-    result = resolver.resolve("D.C.")
+def test_dotted_dc_resolves_to_washington_dc():
+    """With the first admin tier loaded, 'D.C.' resolves to Washington, D.C."""
+    with Resolver.from_modules(module_ids=["geo.countries", "geo.admin1"]) as resolver:
+        result = resolver.resolve("D.C.")
     assert result.candidates
     assert result.candidates[0].entity_id == "geoId/11001"
 
@@ -237,10 +238,10 @@ def _verdict(result) -> tuple:
     ],
 )
 def test_place_in_capitals_matches_as_in_title_case(places, text, expected):
-    result = places.resolve(text, as_result=True)
+    result = places.resolve(text)
     assert result.is_ambiguous == (expected is None)
     assert result.entity_id == expected
-    assert _verdict(result) == _verdict(places.resolve(text.title(), as_result=True))
+    assert _verdict(result) == _verdict(places.resolve(text.title()))
 
     [row] = places.bulk(values=[text], to=None, output="record").source
     assert _verdict(row) == _verdict(result)
@@ -324,12 +325,12 @@ def test_region_with_the_name_wins_over_the_town(places):
 
 
 def test_organization_with_the_name_wins_over_the_town(with_orgs):
-    assert with_orgs.resolve("Irena", as_result=True).is_ambiguous
-    result = with_orgs.resolve("IRENA", as_result=True)
+    assert with_orgs.resolve("Irena").is_ambiguous
+    result = with_orgs.resolve("IRENA")
     assert result.entity_id == "org/irena"
     assert "geo/irena" in {c.entity_id for c in result.candidates}
 
-    shared = with_orgs.resolve("DESA", as_result=True)
+    shared = with_orgs.resolve("DESA")
     assert shared.is_ambiguous
     assert [c.entity_id for c in shared.candidates[:2]] == ["org/desa1", "org/desa2"]
 
@@ -366,7 +367,7 @@ def test_organization_with_the_name_wins_over_the_town(with_orgs):
 def test_place_yields_only_to_a_match_the_rules_accept(
     with_orgs, text, rules, expected
 ):
-    result = with_orgs.resolve(text, as_result=True, **rules)
+    result = with_orgs.resolve(text, **rules)
     assert result.entity_id == expected
     assert result.query_text == text
     [row] = with_orgs.bulk(values=[text], to=None, output="record", **rules).source
@@ -376,11 +377,11 @@ def test_place_yields_only_to_a_match_the_rules_accept(
     found = [c.model_copy(deep=True) for c in result.candidates]
     for candidate in (*result.candidates, *row.candidates):
         candidate.key_features.clear()
-    again = with_orgs.resolve(text, as_result=True, **rules)
+    again = with_orgs.resolve(text, **rules)
     [row] = with_orgs.bulk(values=[text], to=None, output="record", **rules).source
     assert list(again.candidates) == list(row.candidates) == found
 
-    default = with_orgs.resolve(text, as_result=True)
+    default = with_orgs.resolve(text)
     applied = result.explain().applied_rules
     if (result.status, result.entity_id) == (default.status, default.entity_id):
         assert applied == []
@@ -450,10 +451,10 @@ def test_custom_code_or_name_wins_over_the_town(paths, warehouses, packs):
 
 
 def test_place_does_not_yield_when_the_caller_gave_it_the_name(with_orgs):
-    result = with_orgs.resolve("HALO", as_result=True)
+    result = with_orgs.resolve("HALO")
     assert result.is_ambiguous
     assert {c.entity_id for c in result.candidates} == {"org/halo", "geo/menatown"}
-    assert _verdict(result) == _verdict(with_orgs.resolve("Halo", as_result=True))
+    assert _verdict(result) == _verdict(with_orgs.resolve("Halo"))
     ids = ["org/halo", "geo/menatown"]
     snapped = [with_orgs.snap(query=q, candidates=ids) for q in ("HALO", "Halo")]
     assert snapped == ["geo/menatown"] * 2

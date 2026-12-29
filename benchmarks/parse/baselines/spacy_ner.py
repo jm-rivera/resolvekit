@@ -89,11 +89,8 @@ class SpacyNerAdapter:
             if ent.label_ not in _GEO_ORG_LABELS:
                 continue
 
-            # as_result=True returns a ResolutionResult regardless of the
-            # resolver's default_to setting, preventing silent span drops when
-            # the caller has configured a non-None default_to pivot.
-            res = self._resolver.resolve(ent.text, as_result=True)
-            if res is None or res.entity_id is None:
+            res = self._resolver.resolve(ent.text)
+            if res.entity_id is None:
                 continue
 
             # entity_type lives on the resolved candidate, not on ResolutionResult.

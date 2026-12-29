@@ -27,8 +27,6 @@ class SuggestFlow:
         runner: ``ResolverBackend`` for the suggest fan-out path.
         query_preparer: Normalization helper (shared with ``ResolveFlow``).
         max_query_length: Longest prefix read. Applied before normalization.
-        default_output_spec: Compiled ``OutputSpec`` from ``Resolver.default_to``,
-            or ``None`` when no default is configured.
     """
 
     def __init__(
@@ -37,21 +35,10 @@ class SuggestFlow:
         runner: ResolverBackend,
         query_preparer: QueryPreparer,
         max_query_length: int,
-        default_output_spec: OutputSpec | None,
     ) -> None:
         self._runner = runner
         self._query_preparer = query_preparer
         self._max_query_length = max_query_length
-        # A suggestion without the code has ``display`` None, as with ``to=``. The
-        # default spec may carry on_missing="raise", or "auto", which raises for a
-        # scalar, so force "null".
-        if default_output_spec is not None and default_output_spec.on_missing != "null":
-            import dataclasses
-
-            default_output_spec = dataclasses.replace(
-                default_output_spec, on_missing="null"
-            )
-        self._default_output_spec = default_output_spec
 
     def suggest(
         self,
@@ -74,7 +61,7 @@ class SuggestFlow:
             top_k: Maximum results to return, clamped to [1, 100].
             domain: Pack filter (same validation as ``resolve()``).
             entity_type: Entity-type filter (e.g. ``"geo.country"``).
-            to: Per-call output override. ``None`` keeps ``default_to``.
+            to: Output for ``display``. ``None`` gives the canonical name.
             fuzzy: Fuzzy policy propagated to the runner.
             deadline: Absolute monotonic deadline. ``None`` means no limit.
 
@@ -118,11 +105,11 @@ class SuggestFlow:
             pack_filter=pack_filter,
         )
 
-        effective_spec = self._default_output_spec
+        spec = None
         if to is not None:
             from resolvekit.core.api.output_spec import compile_output_spec
 
-            effective_spec = compile_output_spec(
+            spec = compile_output_spec(
                 to,
                 "null",  # on_missing for suggest is always "null"
                 known_systems=self._runner.available_code_systems,
@@ -132,9 +119,7 @@ class SuggestFlow:
 
         results: list[SuggestionResult] = []
         for cand in candidates:
-            display = _render_display(
-                cand=cand, runner=self._runner, spec=effective_spec
-            )
+            display = _render_display(cand=cand, runner=self._runner, spec=spec)
             highlight_ranges = _compute_highlight_ranges(
                 query_norm=query_norm,
                 display=display,
@@ -169,8 +154,8 @@ def _render_display(
 ) -> str | None:
     """Render the ``display`` field for *cand*.
 
-    The spec is the call's ``to=`` or the resolver's ``default_to``. With
-    neither, ``display`` is ``canonical_name``.
+    The spec is the call's ``to=``. Without it, ``display`` is
+    ``canonical_name``.
     """
     if spec is None:
         return cand.canonical_name

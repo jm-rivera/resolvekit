@@ -16,7 +16,9 @@ from resolvekit import Resolver
 from resolvekit.core.datapack import NORMALIZER_VERSION, DataPackLoader
 from resolvekit.core.errors import OverlayConstraintError
 from resolvekit.core.overlay_loader import OverlayLoader
+from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
 from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
+from resolvekit.packs.geo.normalizer import GeoNormalizer
 from resolvekit.shared.build.schema import SCHEMA_SQL
 
 
@@ -334,7 +336,11 @@ def test_legacy_and_generic_layers_keep_reading(
 def test_builder_actions_preserve_lookup_status_and_ignore_id_equality(tmp_path, base):
     builder = GeoDataPackBuilder(output_dir=tmp_path / "build")
     builder.create_database()
-    builder.set_base_modules([base])
+    builder.configure_byod(
+        "legacy",
+        normalizer=GeoNormalizer(),
+        base_snapshots=[SQLiteSnapshot.capture(base / "entities.sqlite")],
+    )
     try:
         linked = builder.link_and_add(
             codes={"iso3": "FRA"}, link_keys=["iso3"], mint_entity_id="geo/FRA"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 from pathlib import Path
@@ -12,6 +13,7 @@ from resolvekit.core.api.loading import _resolve_datapack_path
 from resolvekit.core.datapack import NORMALIZER_VERSION
 from resolvekit.core.errors import (
     DataModuleNotFoundError,
+    MissingModuleDependencyError,
     ModuleConflictError,
     UnknownDomainError,
 )
@@ -394,7 +396,7 @@ class TestResolverAuto:
                     "build_timestamp": "2024-01-01T00:00:00Z",
                     "source_datasets": ["test"],
                     # bundled but sqlite is intentionally absent, so
-                    # _module_data_locally_available returns False
+                    # the module has no data to load
                 }
             )
         )
@@ -405,6 +407,110 @@ class TestResolverAuto:
         # The uncached module is skipped without DataPackNotAvailableError.
         with Resolver.auto(domains=["geo"]) as resolver:
             assert resolver.domains == ["geo"]
+
+    def test_a_downloaded_module_loads_only_by_name(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        from resolvekit import Resolver, ResolverSpec
+
+        monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path / "cache"))
+        countries = _make_full_datapack(
+            tmp_path / "countries",
+            module_id="geo.countries",
+            entity_rows=[("country/FRA", "geo.country", "France")],
+        )
+        cached = _make_full_datapack(
+            tmp_path / "cache" / "geo.cities",
+            module_id="geo.cities",
+            entity_rows=[("city/Lyon", "geo.city", "Lyon")],
+        )
+        digest = hashlib.sha256((cached / "entities.sqlite").read_bytes()).hexdigest()
+        metadata = json.loads((cached / "metadata.json").read_text())
+        metadata["distribution"] = "remote"
+        metadata["remote_artifacts"] = {
+            "sqlite": {
+                "url": "https://example.org/cities.sqlite.gz",
+                "sha256": digest,
+                "gz_sha256": "0" * 64,
+                "size_mb": 1.0,
+            }
+        }
+        cities = tmp_path / "cities"
+        cities.mkdir()
+        (cities / "metadata.json").write_text(json.dumps(metadata))
+        register_module("geo.countries", countries)
+        register_module("geo.cities", cities)
+
+        for opened in (
+            Resolver.auto(warm=False),
+            Resolver.auto(domains=["geo"], warm=False),
+            Resolver.from_modules(warm=False),
+            Resolver.from_spec(ResolverSpec(source="auto", warm=False)),
+            Resolver.from_spec(
+                ResolverSpec(source="auto", domains=["geo"], warm=False)
+            ),
+        ):
+            with opened:
+                assert opened.resolve_id("France") == "country/FRA"
+                assert opened.resolve_id("Lyon") is None
+        with Resolver.from_modules(
+            module_ids=["geo.countries", "geo.cities"], warm=False
+        ) as named:
+            assert named.resolve_id("France") == "country/FRA"
+            assert named.resolve_id("Lyon") == "city/Lyon"
+
+    @pytest.mark.parametrize("domains", [None, ["geo"]])
+    @pytest.mark.parametrize("base", ["not installed", "no data file", "remote"])
+    def test_default_open_with_an_overlay_whose_base_cannot_load(
+        self,
+        tmp_path: Path,
+        caplog: pytest.LogCaptureFixture,
+        base: str,
+        domains: list[str] | None,
+    ):
+        """Only a base that is downloaded makes the overlay load by name."""
+        from resolvekit import Resolver
+
+        for module_id in ("geo.countries", "geo.base", "acme.extra"):
+            path = _make_full_datapack(
+                tmp_path / module_id,
+                module_id=module_id,
+                entity_rows=[(f"country/{module_id}", "geo.country", module_id)],
+            )
+            metadata = json.loads((path / "metadata.json").read_text())
+            if module_id == "acme.extra":
+                metadata.update(
+                    pack_type="overlay",
+                    base_module_ids=["geo.base"],
+                    link_keys=["iso3"],
+                )
+            if module_id == "geo.base":
+                if base == "not installed":
+                    continue
+                (path / "entities.sqlite").unlink()
+                if base == "remote":
+                    metadata["distribution"] = "remote"
+                    metadata["remote_artifacts"] = {
+                        "sqlite": {
+                            "url": "https://example.org/base.sqlite.gz",
+                            "sha256": "0" * 64,
+                            "gz_sha256": "0" * 64,
+                            "size_mb": 1.0,
+                        }
+                    }
+            (path / "metadata.json").write_text(json.dumps(metadata))
+            register_module(module_id, path)
+
+        if base == "remote":
+            with Resolver.auto(domains=domains, warm=False) as resolver:
+                assert resolver.domains == ["geo"]
+            assert "acme.extra" in caplog.text
+            return
+        with pytest.raises(MissingModuleDependencyError) as exc_info:
+            Resolver.auto(domains=domains, warm=False)
+        assert exc_info.value.module_id == "acme.extra"
+        assert exc_info.value.missing_module_ids == ["geo.base"]
+        assert not caplog.records
 
 
 class TestResolverFromDatapacks:

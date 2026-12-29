@@ -40,6 +40,10 @@ MAX_SUGGESTION_SCORE: Final[float] = 0.89
 # Most candidates that suggestions can add to a result.
 _MAX_SUGGESTIONS: Final[int] = 5
 
+_NOTHING: Final = ResolutionResult(
+    status=ResolutionStatus.NO_MATCH, reasons=(ReasonCode.MATCHER_REJECTED,)
+)
+
 type GetEntity = Callable[[str | None, str], EntityRecord | None]
 
 
@@ -121,6 +125,10 @@ class MatcherEvidence:
             threshold, names an entity that no loaded domain holds.
         filtered: Whether the row's filters exclude an entity that such an answer
             names.
+        rejected_domains: The domains in which an exact matcher rejected the text.
+        some_rejected: Whether the row may match one of them. The built-in result
+            leaves them out, unless ``all_rejected`` is set.
+        all_rejected: Whether the row may match no other domain.
     """
 
     exact: bool
@@ -128,6 +136,9 @@ class MatcherEvidence:
     hits: tuple[MatcherHit, ...] = ()
     unknown: bool = False
     filtered: bool = False
+    rejected_domains: frozenset[str] = frozenset()
+    some_rejected: bool = False
+    all_rejected: bool = False
 
 
 def settle(
@@ -145,18 +156,53 @@ def settle(
     result = built.result
     if result.status is ResolutionStatus.ERROR:
         return built
+    known = built.candidates
+    if evidence.all_rejected:
+        # Nothing that built-in matching found counts.
+        result = _decision(result, _NOTHING.model_copy())
+        known = None
     hits = _best_hits(evidence.hits)
     decided = (_settle_exact if evidence.exact else _settle_suggestions)(
         result, evidence, hits, get_entity
     )
+    if (
+        evidence.some_rejected
+        and not evidence.unknown
+        and decided.status is ResolutionStatus.NO_MATCH
+    ):
+        decided = _no_match(decided, ReasonCode.MATCHER_REJECTED)
     settled = replace(
         built,
         result=decided,
-        candidates=_with_evidence(built.candidates, hits, decided),
+        candidates=_with_evidence(known, hits, decided),
         pack_id=decided.pack_id if decided.is_resolved else built.pack_id,
     )
     settled._set_pack_normalizations(built._pack_normalizations)
     return settled
+
+
+def list_guesses(settled: PipelineResult, guesses: PipelineResult) -> PipelineResult:
+    """List what built-in matching finds for a text that has no match.
+
+    Args:
+        settled: The decision, whose candidates are suggestions or come from the
+            domains in which the text was not rejected.
+        guesses: The built-in result with every domain of the row.
+    """
+    if guesses.result.status is ResolutionStatus.ERROR:
+        return settled
+    listed = {c.entity_id for c in guesses.result.candidates}
+    own = [c for c in settled.result.candidates if c.entity_id not in listed]
+    kept = guesses.result.candidates[: MAX_RESULT_CANDIDATES - len(own)]
+    known = {c.entity_id for c in settled.candidates or ()}
+    found = [c for c in guesses.candidates or () if c.entity_id not in known]
+    listing = replace(
+        settled,
+        result=settled.result.model_copy(update={"candidates": (*kept, *own)}),
+        candidates=[*(settled.candidates or ()), *found],
+    )
+    listing._set_pack_normalizations(guesses._pack_normalizations)
+    return listing
 
 
 def _best_hits(hits: Iterable[MatcherHit]) -> list[MatcherHit]:
@@ -185,11 +231,15 @@ def _settle_exact(
     hits: list[MatcherHit],
     get_entity: GetEntity,
 ) -> ResolutionResult:
-    owners = {owner.entity_id for owner in evidence.stored.owners}
+    owners = {
+        owner.entity_id
+        for owner in evidence.stored.owners
+        if owner.pack_id not in evidence.rejected_domains
+    }
     named = {hit.entity_id for hit in hits}
     if not named and not evidence.unknown:
-        # The row's filters exclude every entity the matchers named.
-        if owners:
+        # The row's filters exclude every entity the matchers named, if any.
+        if owners or not evidence.filtered:
             return result
         return _no_match(result, ReasonCode.FILTERED_BY_CONSTRAINT)
     if evidence.unknown and not named and not owners:
@@ -199,12 +249,14 @@ def _settle_exact(
         or len(named) > 1
         or (owners and named.isdisjoint(owners))
         or hits[0].outside
+        # One matcher names an entity where another says that there is none.
+        or any(hit.pack_id in evidence.rejected_domains for hit in hits)
     ):
         listed = {c.entity_id: c for c in result.candidates}
         rivals = [
             listed.get(owner.entity_id) or _owner_summary(owner, get_entity)
             for owner in evidence.stored.owners[:MAX_RESULT_CANDIDATES]
-            if owner.entity_id not in named
+            if owner.entity_id in owners - named
         ]
         return _conflict(result, rivals, hits, get_entity)
     return _resolved(result, hits[0], ReasonCode.MATCHER_EXACT, get_entity)

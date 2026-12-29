@@ -25,6 +25,8 @@ class CountryRelevanceConstraint(Constraint):
     boost "ICRC" but not exclude "American Red Cross".
     """
 
+    context_keys = frozenset({"country"})
+
     @property
     def name(self) -> str:
         return "org_country_relevance"

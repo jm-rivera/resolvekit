@@ -89,7 +89,6 @@ class RefinementHint(StrEnum):
     ENTITY_TYPES = "entity_types"
     PARENT_IDS = "parent_ids"
     COUNTRY = "country"
-    LANGUAGES = "languages"
     DID_YOU_MEAN = "did_you_mean"
 
 
@@ -99,7 +98,6 @@ _REFINEMENT_HINT_PRIORITY: tuple[RefinementHint, ...] = (
     RefinementHint.ENTITY_TYPES,
     RefinementHint.COUNTRY,
     RefinementHint.PARENT_IDS,
-    RefinementHint.LANGUAGES,
     RefinementHint.DID_YOU_MEAN,
 )
 
@@ -139,6 +137,8 @@ class ReasonCode(StrEnum):
     BELOW_MIN_TIER = "below_min_tier"
     # A custom matcher named an entity that no loaded domain holds.
     MATCHER_UNKNOWN_ENTITY = "matcher_unknown_entity"
+    # An exact custom matcher said that the text names no entity.
+    MATCHER_REJECTED = "matcher_rejected"
 
     # Ambiguous reasons
     AMBIGUOUS_LOW_GAP = "ambiguous_low_gap"

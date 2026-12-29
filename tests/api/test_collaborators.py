@@ -74,6 +74,9 @@ class _StubRunner:
     def get_entity(self, entity_id: str) -> EntityRecord | None:
         return None
 
+    def context_keys(self, domains: frozenset[str] | None = None) -> frozenset[str]:
+        return frozenset({"country"})
+
     def store_for_domain(self, _domain: str) -> _StubRunner:
         return self
 
@@ -202,10 +205,8 @@ class TestQueryDecisions:
         monkeypatch.setattr(runner, "lookup_code", lookup_code)
         with Resolver(runner=runner, max_query_length=4, cache_size=8) as resolver:
             for _ in range(2):
-                inferred = resolver.resolve("LONG-CODE", as_result=True)
-                literal = resolver.resolve(
-                    "LONG-CODE", from_system="iso2", as_result=True
-                )
+                inferred = resolver.resolve("LONG-CODE")
+                literal = resolver.resolve("LONG-CODE", from_system="iso2")
                 assert inferred.entity_id == "entity/LONG"
                 assert literal.entity_id == "country/USA"
                 assert inferred.query_text == literal.query_text == "LONG-CODE"
@@ -220,7 +221,7 @@ class TestQueryDecisions:
     ) -> None:
         runner = _StubRunner(_available_packs=frozenset({"geo"}))
         with Resolver(runner=runner, cache_size=8) as resolver:
-            assert resolver.resolve("France", domain="geo", as_result=True).is_resolved
+            assert resolver.resolve("France", domain="geo").is_resolved
             cache = resolver.diagnostics.cache.info()
             monkeypatch.setattr(runner, "_available_packs", frozenset({"org"}))
             with pytest.raises(UnknownDomainError, match="geo"):
