@@ -5,10 +5,10 @@ from __future__ import annotations
 import pytest
 
 from resolvekit.packs.geo.sources._short_input import (
-    is_degenerate_token,
     is_dotted_initialism,
     is_punctuation_noise,
 )
+from resolvekit.shared.sources.short_input import is_degenerate_token
 
 # Dotted letter initialisms must pass the punctuation-noise gate.
 _DOTTED_INITIALISMS = ["u.s.a.", "u.s.a", "u.k.", "d.c.", "e.u.", "n.z."]

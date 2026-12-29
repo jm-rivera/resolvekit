@@ -23,6 +23,9 @@ SYMSPELL_EXACT_NAME_MAX_EDIT_DISTANCE = 1
 # Turkey or Turks, "Neth" to Niger), so their hits are not promoted to exact_name.
 SYMSPELL_EXACT_NAME_MIN_QUERY_LEN = 5
 
+# Applied to prefix search scores when no dictionary is available.
+_PREFIX_SCORE_FACTOR = 0.8
+
 # Entity-type prefixes that belong to the SMALL index group (countries, admin1,
 # regions, continents, continental unions). Used to gate the LARGE index.
 _SMALL_ENTITY_TYPE_PREFIXES: frozenset[str] = frozenset(
@@ -72,7 +75,6 @@ class GeoSymSpellSource(SymSpellSource):
         dictionary_path: str | None = None,
         max_edit_distance: int = 2,
         prefix_length: int = 7,
-        discount_factor: float = 0.8,
         name: str = "geo_symspell",
         large_tier: bool = False,
         use_compiled_cache: bool = False,
@@ -85,7 +87,6 @@ class GeoSymSpellSource(SymSpellSource):
             prefix_length=prefix_length,
             use_compiled_cache=use_compiled_cache,
         )
-        self._discount = discount_factor
         self._large_tier = large_tier
 
     def _generate_fallback(
@@ -99,7 +100,7 @@ class GeoSymSpellSource(SymSpellSource):
         results = store.search_prefix(prefix, "name", limit=budget)
 
         for entity_id, score, rank in results:
-            edit_score = score * self._discount
+            edit_score = score * _PREFIX_SCORE_FACTOR
 
             evidence.append(
                 CandidateEvidence(

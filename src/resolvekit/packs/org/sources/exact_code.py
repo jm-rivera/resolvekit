@@ -69,8 +69,7 @@ class OrgExactCodeSource(CandidateSource):
                 hits,
                 source_name=self.name,
                 matched_value=ctx.query.raw_text,
-                budget=ctx.budget,
-                context=ctx,
+                ctx=ctx,
             )
 
         emit_candidate_evidence(
