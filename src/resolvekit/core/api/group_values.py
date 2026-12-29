@@ -632,7 +632,7 @@ def report_unread(
         notes.append(note)
     ambiguous = {text: ids for text, ids in reading.ambiguous.items() if rows.get(text)}
     if ambiguous:
-        notes.append(ambiguous_note(count(ambiguous), ambiguous, ambiguous.__getitem__))
+        notes.append(ambiguous_note(count(ambiguous), ambiguous.items()))
 
     outside = {
         text: key
@@ -713,11 +713,8 @@ def report_guesses(
     notes = []
     if reading.corrected:
         rows = column.number(sum(reading.counts[text] for text in reading.corrected))
-        notes.append(
-            corrected_note(
-                rows, reading.corrected, lambda text: name(reading.keys[text])
-            )
-        )
+        readings = [(text, reading.keys[text]) for text in reading.corrected]
+        notes.append(corrected_note(rows, readings, name))
     if shared:
         read = [
             f"{text!r} read as {name(reading.keys[text])}, also a code of "

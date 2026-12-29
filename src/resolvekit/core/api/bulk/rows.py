@@ -198,12 +198,15 @@ def _settle(
         chosen._raw_decision = decision
         return chosen
     if on_no_match == "raise":
+        message = f"no match for {decision.query_text or str(original)!r}"
+        hint = _matcher_hint(decision)
+        cause = decision._cause.error if decision._cause is not None else None
+        if isinstance(cause, GroupCoverageError):
+            message = f"{message}: {cause}"
+            hint = cause.hint
         raise ResolutionError(
-            status=decision.status,
-            candidates=(),
-            message=f"no match for {decision.query_text or str(original)!r}",
-            hint=_matcher_hint(decision),
-        ) from (decision._cause.error if decision._cause is not None else None)
+            status=decision.status, candidates=(), message=message, hint=hint
+        ) from cause
     return None
 
 
@@ -461,6 +464,7 @@ def _resolve_rows(
                     source="group_coverage",
                 )
                 result._cause = Cause(uncovered)
+                result._applied_rules = (f"{uncovered}.",)
             elif review_result is not None:
                 result = review_result._bind_explanation(
                     ref, source=review_result._explanation_source

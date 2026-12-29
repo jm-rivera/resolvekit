@@ -37,7 +37,9 @@ class _Rows:
 
 
 def _was_asked(decision: ResolutionResult) -> bool:
-    """Whether a row has text to look up, and no crosswalk says to ignore it."""
+    """Whether a row has text to look up, or a crosswalk gives its entity."""
+    if decision.is_resolved:
+        return True
     if decision._explanation_source in ("missing_input", "crosswalk_ignore"):
         return False
     return decision.query_text is None or decision.query_text.strip() != ""
@@ -72,14 +74,16 @@ def _warn_rows(
     def count(positions: Iterable[int]) -> str:
         return counted(sum(counts[position] for position in positions))
 
-    def by_text(positions: Iterable[int]) -> dict[str, int]:
-        texts: dict[str, int] = {}
-        for position in positions:
-            texts.setdefault(decisions[position].query_text or "", position)
-        return texts
+    def text(position: int) -> str:
+        return decisions[position].query_text or ""
 
-    def name(position: int) -> str:
-        entity_id = rows.answers[position].entity_id
+    def read_as(positions: Iterable[int]) -> dict[tuple[str, str], None]:
+        # The context of a row can change what its text means.
+        return dict.fromkeys(
+            (text(position), rows.answers[position].entity_id) for position in positions
+        )
+
+    def name(entity_id: str) -> str:
         return resolver._runner.canonical_names_by_id({entity_id}).get(
             entity_id, entity_id
         )
@@ -109,21 +113,16 @@ def _warn_rows(
         )
         unmatched = sorted({*unmatched} - {*uncovered})
     if unmatched:
-        notes.append(
-            f"{count(unmatched)} without a match: {listed(by_text(unmatched), repr)}."
-        )
+        texts = dict.fromkeys(map(text, unmatched))
+        notes.append(f"{count(unmatched)} without a match: {listed(texts, repr)}.")
     if ambiguous := causes.get("on_ambiguous"):
-        texts = by_text(ambiguous)
-        notes.append(
-            ambiguous_note(
-                count(ambiguous),
-                texts,
-                lambda text: (c.entity_id for c in decisions[texts[text]].candidates),
-            )
+        meanings = dict.fromkeys(
+            (text(position), tuple(c.entity_id for c in decisions[position].candidates))
+            for position in ambiguous
         )
+        notes.append(ambiguous_note(count(ambiguous), meanings))
     if lacking := causes.get("on_no_value"):
-        texts = by_text(lacking)
-        found = listed(texts, lambda text: f"{text!r} ({name(texts[text])})")
+        found = listed(read_as(lacking), lambda one: f"{one[0]!r} ({name(one[1])})")
         notes.append(f"{count(lacking)} matched, but without {label}: {found}.")
     if failed := causes.get("on_error"):
         reasons = dict.fromkeys(
@@ -140,10 +139,7 @@ def _warn_rows(
         notes.append(f"{count(failed)} with an error: {found}.")
     guesses = []
     if corrected:
-        texts = by_text(corrected)
-        guesses.append(
-            corrected_note(count(corrected), texts, lambda text: name(texts[text]))
-        )
+        guesses.append(corrected_note(count(corrected), read_as(corrected), name))
     if causes:
         accept = " or ".join(f'{policy}="null"' for policy in causes)
         advice += f" To accept rows without a value, pass {accept}."

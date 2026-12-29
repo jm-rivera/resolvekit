@@ -386,8 +386,8 @@ class ResolutionResult(BaseModel):
     # What the custom matchers answered, so that explain() does not ask again.
     _matcher_answers: RowAnswers | None = PrivateAttr(default=None)
 
-    # How ``min_tier`` or a type preference changed the outcome, one sentence or
-    # two for each change. explain() shows them.
+    # How ``min_tier``, a type preference or the first date of a group changed the
+    # outcome, one sentence or two for each change. explain() shows them.
     _applied_rules: tuple[str, ...] = PrivateAttr(default=())
 
     # True when the query is in capitals and this pack read it as the name of a

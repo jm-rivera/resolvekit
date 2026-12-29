@@ -1100,6 +1100,10 @@ def test_parent_groups_and_a_column_of_dates(geo, order, on_error):
         batch = geo.bulk(values=list(values), on_error=on_error, context=context)
     explained = [(card.status, card.entity_id) for card in batch.explain()]
     assert explained == [(row.status, row.entity_id) for row in batch.source]
+    for card, code in zip(batch.explain(), expected, strict=True):
+        assert ("1958-01-01" in card.as_text()) is (code is None)
+    with pytest.raises(ResolutionError, match="1958-01-01"):
+        geo.bulk(values=list(values), on_no_match="raise", context=context)
 
     # One date for the call is an error of the call, whatever the rows hold.
     for context in (

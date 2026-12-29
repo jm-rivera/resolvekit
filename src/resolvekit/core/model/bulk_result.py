@@ -6,7 +6,7 @@ import csv
 import warnings
 import weakref
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple, overload
 
@@ -111,6 +111,9 @@ class BulkResult:
     def __getstate__(self) -> list[Any]:
         """Leave out the weak reference, which cannot be pickled."""
         return [self.values, self.source, self.kind, None]
+
+    def __copy__(self) -> BulkResult:
+        return replace(self)
 
     # ------------------------------------------------------------------
     # Conversion helpers

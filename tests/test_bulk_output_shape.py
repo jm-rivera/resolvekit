@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import pickle
 import warnings
 from collections.abc import Callable, Iterator
@@ -82,6 +83,31 @@ def test_one_warning_counts_the_rows_of_each_cause(birds: Resolver) -> None:
     for policy in ("on_no_match", "on_ambiguous", "on_no_value", "on_error"):
         assert f'{policy}="null"' in lines[-1]
     assert "bulk() without to=" in lines[-1]
+
+
+def test_a_warning_names_each_reading_of_a_text() -> None:
+    values = ["Congoo", "Congoo"]
+    context = {"country": pd.Series(["CD", "CG"])}
+    with Resolver.lite() as resolver:
+        for target, names in (
+            ("iso3", "'Congoo' read as {}"),
+            ("oecd:provider", "'Congoo' ({})"),
+        ):
+            with pytest.warns(ResolvekitWarning) as caught:
+                resolver.bulk(values=values, to=target, context=context)
+            message = _message(caught)
+            for name in ("Congo [DRC]", "Congo [Republic]"):
+                assert names.format(name) in message
+
+
+@pytest.mark.parametrize("text", ["", " "])
+def test_a_crosswalk_can_give_the_entity_of_blank_text(
+    birds: Resolver, text: str
+) -> None:
+    crosswalk = rk.Crosswalk.from_dict({text: "custom/finch"})
+    [found] = birds.bulk(values=[text], crosswalk=crosswalk).values
+    assert found.entity_id == "custom/finch"
+    assert birds.bulk(values=[text], to="code", crosswalk=crosswalk) == ["CF"]
 
 
 def test_an_accepted_cause_is_not_counted(birds: Resolver) -> None:
@@ -187,7 +213,9 @@ def test_a_result_without_its_resolver_gives_no_column() -> None:
             detached = pickle.loads(pickle.dumps(resolver.bulk(values=["Twin"])))
             with pytest.raises(ResolverClosedError):
                 detached.to("name")
-            return resolver.bulk(values=["Copper Finch"])
+            found = resolver.bulk(values=["Copper Finch"])
+            assert copy.copy(found).to("name") == ["Copper Finch"]
+            return found
 
     closed = result()
     with pytest.raises(ResolverClosedError):

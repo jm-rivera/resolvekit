@@ -21,34 +21,32 @@ def counted(count: int, noun: str = "row") -> str:
     return f"{count:,} {noun}{'' if count == 1 else 's'}"
 
 
-def ambiguous_note(
-    rows: str, texts: Collection[str], meanings: Callable[[str], Iterable[str]]
-) -> str:
+def ambiguous_note(rows: str, readings: Collection[tuple[str, Iterable[str]]]) -> str:
     """Describe the rows whose text could mean several entities.
 
     Args:
         rows: The number of rows, in words.
-        texts: The distinct texts.
-        meanings: Gives the IDs of the entities that a text could mean.
+        readings: The distinct texts, each with the IDs of the entities it could mean.
     """
 
-    def say(text: str) -> str:
-        return f"{text!r} ({' or '.join(islice(meanings(text), LISTED))})"
+    def say(reading: tuple[str, Iterable[str]]) -> str:
+        text, meanings = reading
+        return f"{text!r} ({' or '.join(islice(meanings, LISTED))})"
 
-    return f"{rows} ambiguous: {listed(texts, say)}."
+    return f"{rows} ambiguous: {listed(readings, say)}."
 
 
 def corrected_note(
-    rows: str, texts: Collection[str], name: Callable[[str], str]
+    rows: str, readings: Collection[tuple[str, str]], name: Callable[[str], str]
 ) -> str:
     """Describe the rows that were read by correcting the spelling.
 
     Args:
         rows: The number of rows, in words.
-        texts: The distinct texts.
-        name: Gives the name of the entity that a text was read as.
+        readings: The distinct texts, each with the ID of the entity it was read as.
+        name: Gives the name of an entity.
     """
-    read = listed(texts, lambda text: f"{text!r} read as {name(text)}")
+    read = listed(readings, lambda one: f"{one[0]!r} read as {name(one[1])}")
     return f"{rows} with a spelling correction: {read}."
 
 
