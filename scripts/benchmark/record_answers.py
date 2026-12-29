@@ -4,7 +4,8 @@
 compares them with the files in ``tests/fixtures/recorded_answers/``. There is one
 JSON Lines file for each surface, and one row per input. A row holds the input, its
 labels and the answer of three resolvers over the bundled packs: ``geo``, ``org`` and
-``both``.
+``both``. The rows of ``custom`` have two others. The answers are those that the
+package gives, and not all of them are correct.
 
 Answers, by file:
 
@@ -801,7 +802,11 @@ def _draw_context(resolve: list[Row], cat: _Catalogue) -> list[Row]:
             ask("type", text, entity_types=[kind if i % 3 else "geo.region"])
     for i, row in enumerate(pick("shared_name", 40)):
         text = row["q"]
-        ask("shared_type", text, entity_types=["geo.country" if i % 2 else "org"])
+        ask(
+            "shared_type",
+            text,
+            entity_types=[("org.institution", "geo.country")[i % 2]],
+        )
         ask("shared_country", text, country=("USA", "DEU", "MEX", "KOR")[i % 4])
     for text in cat.dated:
         for year in (1960, 1992, 2015):

@@ -2,7 +2,7 @@
 
 Verifies that each introspection method returns the correct type and that
 ``resolve_detailed`` returns a ``PipelineResult`` with a ``.candidates`` attribute.
-Each method is tested with one pack and with two, over ``MockEntityStore``.
+The stores are ``MockEntityStore``.
 """
 
 from __future__ import annotations
