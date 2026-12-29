@@ -112,7 +112,6 @@ class ResolvekitAdapter:
 
             internal_type = _ENTITY_TYPE_MAP.get(query.entity_type)
             context = ResolutionContext(
-                languages=[query.language],
                 # Only pass entity_types when we have a known mapping; passing an
                 # unmapped type would cause the TypeConstraint to reject all candidates.
                 entity_types=frozenset({internal_type}) if internal_type else None,

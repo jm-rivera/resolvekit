@@ -113,7 +113,7 @@ def run_calibration[M: StrEnum](
     resolver = config.build_resolver(datapacks_root=datapacks_root)
     store = resolver.store_for_domain(config.domain)
 
-    if config.examples_jsonl is not None and config.examples_jsonl.exists():
+    if config.examples_jsonl is not None:
         labeled: list[LabeledExample] = load_examples_jsonl(config.examples_jsonl)
         logger.info(
             "Loaded %d labeled examples from %s", len(labeled), config.examples_jsonl

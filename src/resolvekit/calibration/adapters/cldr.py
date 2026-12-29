@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -17,8 +16,6 @@ from resolvekit.calibration.adapters._cldr_source import (
 if TYPE_CHECKING:
     from resolvekit.calibration.dataset import LabeledExample
     from resolvekit.core.store import EntityStore
-
-logger = logging.getLogger(__name__)
 
 # Tests patch ``adapters.cldr._download``, so calls go through this name.
 _download = download_cldr_zip
@@ -46,50 +43,40 @@ def cldr_generate_geo_pairs(
     cache_path = Path(cache_dir) if cache_dir else None
 
     zip_path = _download(cache_path)
-    if zip_path is None:
-        return []
 
     examples: list[LabeledExample] = []
     seen: set[tuple[str, str]] = set()
 
-    try:
-        for lang in selected_langs:
-            territories = read_cldr_territories(zip_path, lang)
-            if territories is None:
+    for lang in selected_langs:
+        for code, name in read_cldr_territories(zip_path, lang).items():
+            # Numeric codes are UN M.49 regions, such as "001" and "150".
+            if code.isdigit():
+                continue
+            # Skip variant markers (e.g. "US-alt-short")
+            if "-alt-" in code:
                 continue
 
-            for code, name in territories.items():
-                # Numeric codes are UN M.49 regions, such as "001" and "150".
-                if code.isdigit():
-                    continue
-                # Skip variant markers (e.g. "US-alt-short")
-                if "-alt-" in code:
-                    continue
+            key = (code, name)
+            if key in seen:
+                continue
+            seen.add(key)
 
-                key = (code, name)
-                if key in seen:
-                    continue
-                seen.add(key)
+            entity_ids = store.lookup_code("iso2", code.lower())
+            if not entity_ids:
+                continue
 
-                entity_ids = store.lookup_code("iso2", code.lower())
-                if not entity_ids:
-                    continue
-
-                dcid = entity_ids[0]
-                examples.append(
-                    LabeledExample(
-                        query_text=name,
-                        expected_entity_id=dcid,
-                        source_adapter="cldr",
-                        domain="geo",
-                    )
+            dcid = entity_ids[0]
+            examples.append(
+                LabeledExample(
+                    query_text=name,
+                    expected_entity_id=dcid,
+                    source_adapter="cldr",
+                    domain="geo",
                 )
+            )
 
-                if limit is not None and len(examples) >= limit:
-                    return examples
-
-    except Exception as exc:
-        logger.warning("CLDR: error processing zip: %s", exc)
+            if limit is not None and len(examples) >= limit:
+                return examples
 
     return examples
 

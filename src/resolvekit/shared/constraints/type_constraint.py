@@ -30,6 +30,8 @@ class TypeConstraint(Constraint):
     stays strict.
     """
 
+    context_keys = frozenset({"entity_types"})
+
     def __init__(
         self,
         name: str,
