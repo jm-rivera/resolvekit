@@ -10,6 +10,7 @@ import pytest
 from resolvekit.core.api.bulk import _bulk_dispatch
 from resolvekit.core.api.bulk.native import _detect_input_kind
 from resolvekit.core.model.bulk_result import BulkResult
+from resolvekit.core.model.entity import CodeRecord, EntityRecord
 from resolvekit.core.model.result import ReasonCode, ResolutionResult, ResolutionStatus
 from tests.bulk_stub import mock_resolver as _mock_resolver
 
@@ -38,24 +39,32 @@ def _dispatch(
     values: Any,
     *,
     to: Any = None,
-    output: str = "series",
     on_error: str = "raise",
     on_ambiguous: str = "null",
-    on_missing: str = "auto",
-    not_found: str = "null",
+    on_no_value: str = "warn",
+    on_no_match: str = "warn",
 ) -> Any:
     return _bulk_dispatch(
         resolver=resolver,
         values=values,
         to=to,
-        output=output,
         domain=None,
         context=None,
         from_system=None,
-        not_found=not_found,
+        on_no_match=on_no_match,
         on_error=on_error,
         on_ambiguous=on_ambiguous,
-        on_missing=on_missing,
+        on_no_value=on_no_value,
+    )
+
+
+def _make_entity(entity_id: str, iso3: str) -> EntityRecord:
+    return EntityRecord(
+        entity_id=entity_id,
+        entity_type="geo.country",
+        canonical_name="France",
+        canonical_name_norm="france",
+        codes=[CodeRecord(system="iso3", value=iso3, value_norm=iso3.lower())],
     )
 
 
@@ -75,14 +84,6 @@ class TestFinding3PolarsNameError:
         assert isinstance(result, BulkResult)
         assert result.values.dtype == pl.Object
 
-    def test_polars_output_record_no_crash(self) -> None:
-        pl = pytest.importorskip("polars")
-        resolver = _mock_resolver({"France": _make_resolved()})
-        result = _dispatch(resolver, pl.Series(["France"]), output="record")
-        assert isinstance(result, BulkResult)
-        assert isinstance(result.values[0], dict)
-        assert isinstance(result.values[0]["value"], str | type(None))
-
 
 class TestFinding22PandasNone:
     def test_none_preserved_not_nan(self) -> None:
@@ -90,7 +91,9 @@ class TestFinding22PandasNone:
         from resolvekit import Resolver
 
         with Resolver.from_modules(module_ids=["geo.countries"]) as resolver:
-            series = resolver.bulk(values=pd.Series(["France", "n/a"]), to="iso3")
+            series = resolver.bulk(
+                values=pd.Series(["France", "n/a"]), to="iso3", on_no_match="null"
+            )
 
         assert isinstance(series, pd.Series)
         assert series.dtype == object
@@ -144,37 +147,6 @@ class TestFinding24Pickle:
             unpickled.explain()
 
 
-class TestFinding25RecordPrimitives:
-    def test_record_value_is_entity_id_when_no_pivot(self) -> None:
-        resolver = _mock_resolver({"France": _make_resolved()})
-        result = _dispatch(resolver, ["France"], output="record")
-        assert isinstance(result, BulkResult)
-        records = result.to_list()
-        assert records[0]["value"] == "country/FRA"
-
-    def test_record_value_none_when_no_match(self) -> None:
-        resolver = _mock_resolver({})
-        result = _dispatch(resolver, ["unknown"], output="record")
-        records = result.to_list()
-        assert records[0]["value"] is None
-
-    def test_to_polars_on_record_result_no_crash(self) -> None:
-        pl = pytest.importorskip("polars")
-        resolver = _mock_resolver({"France": _make_resolved()})
-        result = _dispatch(resolver, ["France"], output="record")
-        # This must not raise 'nested objects are not allowed'.
-        polars_series = result.to_polars()
-        assert isinstance(polars_series, pl.Series)
-
-    def test_pandas_record_to_polars_no_crash(self) -> None:
-        pl = pytest.importorskip("polars")
-        pd = pytest.importorskip("pandas")
-        resolver = _mock_resolver({"France": _make_resolved()})
-        result = _dispatch(resolver, pd.Series(["France"]), output="record")
-        polars_series = result.to_polars()
-        assert isinstance(polars_series, pl.Series)
-
-
 class TestFinding30ParamValidation:
     def _base_dispatch(self, **kwargs: Any) -> Any:
         resolver = _mock_resolver({"France": _make_resolved()})
@@ -196,22 +168,35 @@ class TestFinding30ParamValidation:
         with pytest.raises(ValueError, match="did you mean 'null'"):
             self._base_dispatch(on_ambiguous="Null")
 
-    def test_on_missing_invalid_raises(self) -> None:
-        with pytest.raises(ValueError, match="on_missing="):
-            self._base_dispatch(on_missing="Raise")
+    def test_on_no_value_invalid_raises(self) -> None:
+        with pytest.raises(ValueError, match="on_no_value="):
+            self._base_dispatch(on_no_value="Raise")
 
-    def test_on_missing_did_you_mean(self) -> None:
+    def test_on_no_value_did_you_mean(self) -> None:
         with pytest.raises(ValueError, match="did you mean 'raise'"):
-            self._base_dispatch(on_missing="Raise")
+            self._base_dispatch(on_no_value="Raise")
+
+    def test_on_no_match_invalid_raises(self) -> None:
+        with pytest.raises(ValueError, match="on_no_match="):
+            self._base_dispatch(on_no_match="auto")
 
     def test_valid_values_do_not_raise(self) -> None:
-        resolver = _mock_resolver({"France": _make_resolved()})
-        for on_error in ("raise", "null", "keep"):
-            _dispatch(resolver, ["France"], on_error=on_error)
-        for on_ambiguous in ("raise", "null", "best"):
-            _dispatch(resolver, ["France"], on_ambiguous=on_ambiguous)
-        for on_missing in ("raise", "null", "auto"):
-            _dispatch(resolver, ["France"], on_missing=on_missing)
+        resolver = _mock_resolver(
+            {
+                "France": _make_resolved().model_copy(
+                    update={"entity": _make_entity("country/FRA", "FRA")}
+                )
+            }
+        )
+        for name, choices in {
+            "on_no_match": ("warn", "null", "raise"),
+            "on_ambiguous": ("warn", "null", "raise", "best"),
+            "on_no_value": ("warn", "null", "raise"),
+            "on_error": ("raise", "warn", "null", "keep"),
+        }.items():
+            for choice in choices:
+                options = {name: choice}
+                assert _dispatch(resolver, ["France"], to="iso3", **options) == ["FRA"]
 
 
 class TestFinding34BulkResultRepr:

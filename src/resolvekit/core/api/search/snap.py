@@ -67,7 +67,6 @@ def _apply_to(
     return apply_target(
         entity,
         to,
-        scalar=True,
         known_systems=resolver.code_systems(),
         known_attributes=resolver._attribute_names,
     )
@@ -304,4 +303,4 @@ def _snap_dispatch(
     entity = _entity_for_hit(resolver, best.entity_id, best.pack_id)
     if entity is None:
         return None
-    return apply_output(entity, output_spec, scalar=True)
+    return apply_output(entity, output_spec)

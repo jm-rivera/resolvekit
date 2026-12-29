@@ -114,7 +114,7 @@ def _build_multilingual_names_contribution(db_path: Path) -> GraphContribution:
 
     Source rows come from
     :func:`resolvekit.calibration.adapters.multilingual_names.generate_name_rows`,
-    which reads the pooch-cached CLDR zip, with Babel as fallback.
+    which reads the pooch-cached CLDR zip.
     """
     # Import the leaf module. The adapters package imports NumPy and pandas via
     # synthetic.py, which a geo build with only the `data` extra lacks.
@@ -339,7 +339,7 @@ def stage_enrich(context: BuildContext) -> None:
 
     domains_in_plan = sorted({recipe.domain for recipe in context.plan.recipes})
     for domain in domains_in_plan:
-        db_path = canonical_staging_db(context, domain, phase="enrich")
+        db_path = canonical_staging_db(context, domain)
         if db_path is None:
             continue
 
@@ -351,7 +351,7 @@ def stage_enrich(context: BuildContext) -> None:
     databases = {
         domain: db
         for domain in ("geo", "org")
-        if (db := canonical_staging_db(context, domain, phase="enrich")) is not None
+        if (db := canonical_staging_db(context, domain)) is not None
     }
     if databases:
         organization_report, renamed = enrich_organizations(databases)

@@ -232,7 +232,7 @@ def test_a_tier_that_drops_the_best_match_leaves_no_partial_name(
         to="name",
         on_ambiguous="best",
         min_tier="fts",
-        not_found="null",
+        on_no_match="null",
     )
     assert list(ids) == [None] * len(texts)
 

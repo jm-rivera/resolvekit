@@ -1,6 +1,6 @@
 # resolvekit competitive benchmark
 
-A public, reproducible comparison of resolvekit against eight other name-resolution libraries and APIs. Everything here — datasets, adapter shims, runner, and committed results — is independent of the main resolvekit package at runtime. Nothing in this folder is imported by `resolvekit.*`; it exists to generate the numbers that back the README, the launch post, and the CI accuracy gate.
+A public, reproducible comparison of resolvekit against seven other name-resolution libraries and APIs. Everything here — datasets, adapter shims, and runner — is independent of the main resolvekit package at runtime. Nothing in this folder is imported by `resolvekit.*`; it exists to generate the numbers that back the README, the launch post, and the CI accuracy gate.
 
 ## Quick start
 
@@ -24,7 +24,7 @@ report = run_benchmark(
 print(report.to_markdown())
 ```
 
-`python -m benchmarks` writes `results/latest.json` (the stable machine-readable artifact) and `results/latest.md` (a rendered summary). Both are committed. The `RunConfig` in `benchmarks/__main__.py` is the canonical CI configuration; edit it there for reproducible scheduled runs. On pull requests, `benchmark.yml` leaves out `geonamescache`, which takes over five minutes. Start the workflow by hand to run every tool.
+`python -m benchmarks` writes `results/latest.json` (the stable machine-readable artifact) and `results/latest.md` (a rendered summary). Git ignores both. CI attaches them to the workflow run. The `RunConfig` in `benchmarks/__main__.py` is the canonical CI configuration; edit it there for reproducible scheduled runs. On pull requests, `benchmark.yml` leaves out `geonamescache`, which takes over five minutes. Start the workflow by hand to run every tool.
 
 ## Layout
 
@@ -53,7 +53,6 @@ benchmarks/
   data/                  committed Parquet datasets + provenance.json + ATTRIBUTION.md
   cache/                 SHA256-keyed JSON caches for online adapters
   results/               latest.json, latest.md, and a history/ folder
-  versions.lock          pinned competitor versions (plain text)
 ```
 
 ## Datasets
@@ -115,7 +114,7 @@ uv run python -m scripts.benchmark.check_capitals_eval_gate
 
 ## Competitors
 
-Eight adapters are in the active comparative set. The `name` column matches the argument accepted by `run_benchmark(tools=[...])`; `offline` indicates whether the adapter hits the network at query time; `supports` lists the entity types the adapter answers for. Pinned versions live in `versions.lock` — treat that file as the source of truth, not the table below.
+Nine adapters are in the active comparative set. The `name` column matches the argument accepted by `run_benchmark(tools=[...])`; `offline` indicates whether the adapter hits the network at query time; `supports` lists the entity types the adapter answers for. `uv.lock` pins their versions.
 
 Each tool is scored only on rows whose `entity_type` falls within its declared `supports` set. A `coverage` column in the results reports what fraction of each dataset the tool attempted. A tool with 90% accuracy at 30% coverage is a different proposition from one with 60% accuracy at 100% coverage.
 
@@ -234,7 +233,7 @@ administrative, city, ambiguous, no-match and evaluation sets.
 
 ## Footprint
 
-resolvekit's footprint scales with use case. Numbers below come from the committed `results/latest.json` run (macOS arm64, Python 3.12.13).
+resolvekit's footprint scales with use case. Numbers below come from a run on macOS arm64 with Python 3.12.13.
 
 **Wheel size** — ~9 MB (code + bundled country pack). The deep geo data pack is ~807 MB, downloaded on demand. Both figures are reported in `results/latest.json` as `wheel_size_mb` and `data_size_mb`.
 
@@ -256,7 +255,7 @@ resolvekit's footprint scales with use case. Numbers below come from the committ
 - **Install footprint is approximate.** The runner sums `importlib.metadata.distribution().files`. Tools that download data outside the wheel (resolvekit's ~807 MB geo pack, some GeoNames variants) understate disk usage in that figure. resolvekit reports `wheel_size_mb` (~9 MB) and `data_size_mb` (~807 MB) separately.
 - **Calibrated score is a resolvekit-only signal.** No other adapter emits scores today, so the calibration table only lists resolvekit.
 - **Ranking quality isn't measured.** Top-1 accuracy only; nDCG and MRR aren't comparable across tools with different corpora.
-- **Parse precision is data-tier dependent.** CI installs the bundled data only, which is what `Resolver.auto()` loads. There, `python -m benchmarks.parse` gives precision **0.9552**, recall **0.9275** and F1 **0.9412** on 50 rows (64 true positives, 3 false positives, 5 false negatives). `parse_eval_gate.json` requires precision of at least 0.95 (`min_precision`), recall of at least 0.88 (`min_recall`) and at least 50 scored rows (`min_rows`). With the deep geo tiers loaded by name, a resolver matches common English words (`"deal"`, `"energy"`, `"long"`) against obscure admin/city names, dropping parse precision to ~0.86. Closing that gap is the deferred Phase-3 coherence work; until then, callers using deep tiers with `parse()` should expect lower precision than the bundled-only gate reports.
+- **Parse precision is data-tier dependent.** CI installs the bundled data only, which is what `Resolver.auto()` loads. There, `python -m benchmarks.parse` gives precision **1.0**, recall **0.9306** and F1 **0.9640** on 50 rows (67 true positives, no false positives, 5 false negatives). `parse_eval_gate.json` requires precision of at least 0.95 (`min_precision`), recall of at least 0.88 (`min_recall`) and at least 50 scored rows (`min_rows`). With the deep geo tiers loaded by name, a resolver matches common English words (`"deal"`, `"energy"`, `"long"`) against obscure admin/city names, dropping parse precision to ~0.86. Closing that gap is the deferred Phase-3 coherence work; until then, callers using deep tiers with `parse()` should expect lower precision than the bundled-only gate reports.
 - **Misspelt names are scored apart.** The rows of `eval_parse` in the categories `misspelling` and `spelling_near_miss` test `parse(correct_spelling=True)` and fill the `spelling` block of `parse_latest.json`. The other scores there leave them out. The gate fails when a near-miss word links to a country or when recall on misspelt names drops below its floor.
 - **`rapidfuzz_dict` accuracy on `ambiguous` is expected to be poor.** It has no ambiguity mechanism; the low score is a property of the tool, not the slice.
 
@@ -264,6 +263,5 @@ resolvekit's footprint scales with use case. Numbers below come from the committ
 
 - `data/provenance.json` — per-dataset row counts, source breakdown, SHA256 digests, and upstream versions.
 - `data/ATTRIBUTION.md` — upstream licences and attribution statements.
-- `results/latest.md` — rendered summary of the most recent committed run.
+- `results/latest.md` — rendered summary of the last local run.
 - `results/latest.json` — the same numbers in stable machine-readable form.
-- `versions.lock` — pinned competitor versions for the current committed run.

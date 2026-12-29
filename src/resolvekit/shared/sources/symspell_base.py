@@ -752,14 +752,9 @@ class SymSpellSource(CandidateSource):
         if verbosity is None:
             return []
         distance = self._max_edit if max_edit_distance is None else max_edit_distance
-        try:
-            return list(
-                self._sym_spell.lookup(
-                    text, verbosity.CLOSEST, max_edit_distance=distance
-                )
-            )
-        except Exception:
-            return []
+        return list(
+            self._sym_spell.lookup(text, verbosity.CLOSEST, max_edit_distance=distance)
+        )
 
     def generate(self, ctx: GenerationContext) -> list[CandidateEvidence]:
         text_norm = ctx.text_norm

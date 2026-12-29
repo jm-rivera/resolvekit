@@ -13,7 +13,7 @@ import json
 import math
 import re
 import sys
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import date, time
 from decimal import Decimal
@@ -22,6 +22,8 @@ from numbers import Integral, Real
 from pathlib import Path
 from typing import Any, Literal, cast
 
+from resolvekit.core.errors import RecordProblem, RecordsError
+from resolvekit.core.model.entity_attributes import hidden_outputs
 from resolvekit.core.util.lookup_input import coerce_lookup_input
 
 # ---------------------------------------------------------------------------
@@ -159,17 +161,20 @@ def _attribute_value(column: str, value: object) -> str | int | float | bool | N
     )
 
 
-def missing_declared_id(rows: list[dict[str, Any]], column: str) -> str | None:
-    """Identify the first row with a missing explicit key."""
-    for row_number, row in enumerate(rows, start=1):
-        if column not in row:
-            return f"ID column {column!r} is missing in row {row_number}"
-        value = row[column]
-        if type(value) is str and value.strip():
+def missing_declared_ids(
+    rows: list[dict[str, Any]], column: str
+) -> list[RecordProblem]:
+    """Find the records with no value in the ID column."""
+    problems = []
+    for index, row in enumerate(rows):
+        value = row.get(column)
+        if (type(value) is str and value.strip()) or not is_missing_record_value(value):
             continue
-        if is_missing_record_value(value):
-            return f"ID column {column!r} is null or blank in row {row_number}"
-    return None
+        fault = "is null or blank" if column in row else "is missing"
+        problems.append(
+            RecordProblem(index, column, "missing_id", f"ID column {column!r} {fault}")
+        )
+    return problems
 
 
 # ---------------------------------------------------------------------------
@@ -363,8 +368,9 @@ class RecordSchema:
             A frozen ``RecordSchema`` instance.
 
         Raises:
-            ValueError: When *name* is missing, or a dict-form *codes* column is
-                absent from the records.
+            ValueError: When *name* is missing, a declared column is absent from the
+                records, or a code system or attribute has the name of a built-in
+                output that would hide it.
         """
         if not name:
             raise ValueError("'name' is required and must name at least one column")
@@ -514,7 +520,7 @@ class RecordSchema:
         else:
             resolved_attrs = None
 
-        return cls(
+        schema = cls(
             id=id,
             names=name_cols,
             aliases=alias_cols,
@@ -526,6 +532,46 @@ class RecordSchema:
                 dict(sorted(lookup_codes.items())) if lookup_codes is not None else None
             ),
         )
+        schema._check_output_names(avail, link_on=link_on or [])
+        return schema
+
+    def _check_output_names(self, available: set[str], *, link_on: list[str]) -> None:
+        """Raise ``ValueError`` for a stored name that ``to=`` could not return."""
+        if hidden := hidden_outputs(codes=self.codes):
+            system = hidden[0]
+            remedy = (
+                f"Give the system another name, such as "
+                f"{{'my_{system}': {self.codes[system]!r}}}"
+                if hidden_outputs(attributes=[system])
+                else "Declare the column as an attribute"
+            )
+            raise ValueError(
+                f"code system {system!r} has the name of a built-in output, so "
+                f"to={system!r} would not return it. {remedy}"
+            )
+        attributes = (
+            available - self._assigned_columns
+            if self.attrs == "rest"
+            else set(self._listed_attrs)
+        )
+        # An attribute that repeats a stored code, or the only link column, has the
+        # value that to= returns. With several link columns, a row can link by another.
+        codes = dict(self.codes)
+        if len(link_on) == 1:
+            codes = (self.lookup_codes or {}) | codes
+        repeated = {system for system, column in codes.items() if system == column}
+        repeated.difference_update(hidden_outputs(codes=repeated))
+        if hidden := hidden_outputs(attributes=attributes - repeated):
+            column = hidden[0]
+            remedy = (
+                "Rename the column in the data, or leave it out of the attributes"
+                if hidden_outputs(codes=[column])
+                else "Declare the column as a code"
+            )
+            raise ValueError(
+                f"attribute column {column!r} has the name of a built-in output, "
+                f"so to={column!r} would not return it. {remedy}"
+            )
 
     @cached_property
     def _assigned_columns(self) -> frozenset[str]:
@@ -558,21 +604,24 @@ class RecordSchema:
     def _code_columns(self) -> tuple[tuple[str, str], ...]:
         return tuple(self.codes.items())
 
-    def row_to_record(self, row: dict[str, Any]) -> ByodRecord:
-        """Convert one raw row dict into a ``ByodRecord``.
+    def _attribute_columns(self, row: dict[str, Any]) -> Sequence[str]:
+        if self.attrs == "rest":
+            return sorted(row.keys() - self._assigned_columns)
+        return self._listed_attrs
 
-        Empty cells (None, NaN, empty/whitespace strings) are treated as absent
-        and excluded from codes, aliases, and attrs.
+    def attribute_faults(self, row: dict[str, Any]) -> Iterator[tuple[str, str]]:
+        """Give the column and the fault of each attribute that cannot be stored."""
+        for column in dict.fromkeys(self._attribute_columns(row)):
+            value = row.get(column)
+            if is_missing_record_value(value):
+                continue
+            try:
+                _attribute_value(column, value)
+            except ValueError as exc:
+                yield column, str(exc)
 
-        Args:
-            row: A single row dict from ``read_records``.
-
-        Returns:
-            A ``ByodRecord`` ready for the builder.
-        """
-        # This runs for every cell, cache hits included. In each role a non-blank
-        # exact ``str`` is stored unchanged, and so is an ordinary number in attrs.
-        # Every other value, subclasses included, goes through the helpers.
+    def identity(self, row: dict[str, Any]) -> tuple[str | None, str | None]:
+        """Return the entity ID and the name that *row* gives, or None for each."""
         get = row.get
 
         seed: str | None = None
@@ -601,6 +650,25 @@ class RecordSchema:
             if not is_missing_record_value(val):
                 canonical_name = str(val)
                 break
+        return seed, canonical_name
+
+    def row_to_record(self, row: dict[str, Any]) -> ByodRecord:
+        """Convert one raw row dict into a ``ByodRecord``.
+
+        Empty cells (None, NaN, empty/whitespace strings) are treated as absent
+        and excluded from codes, aliases, and attrs.
+
+        Args:
+            row: A single row dict from ``read_records``.
+
+        Returns:
+            A ``ByodRecord`` ready for the builder.
+        """
+        # This runs for every cell, cache hits included. In each role a non-blank
+        # exact ``str`` is stored unchanged, and so is an ordinary number in attrs.
+        # Every other value, subclasses included, goes through the helpers.
+        get = row.get
+        seed, canonical_name = self.identity(row)
 
         # Alias columns accept a scalar or a list of aliases.
         aliases: list[str] = []
@@ -646,13 +714,8 @@ class RecordSchema:
                         lookup_values[system] = False
 
         # attrs
-        columns = (
-            sorted(row.keys() - self._assigned_columns)
-            if self.attrs == "rest"
-            else self._listed_attrs
-        )
         attrs: dict[str, str | int | float | bool] = {}
-        for col in columns:
+        for col in self._attribute_columns(row):
             val: Any = get(col)
             kind = type(val)
             if (
@@ -697,13 +760,61 @@ class RecordSchema:
 
 
 def normalize_records(
-    rows: list[dict[str, Any]], schema: RecordSchema
+    rows: list[dict[str, Any]], schema: RecordSchema, *, all_new: bool = False
 ) -> list[ByodRecord]:
-    """Freeze configured row values with the context needed to report errors."""
-    records = []
+    """Convert rows to records, and report every row that cannot be used.
+
+    Args:
+        rows: Row dicts from ``read_records``.
+        schema: Column roles of the table.
+        all_new: Each row creates an entity, so it needs a name and an ID of
+            its own.
+
+    Raises:
+        RecordsError: If a row holds a value that cannot be stored, or breaks a
+            rule of ``all_new``.
+    """
+    records: list[ByodRecord] = []
+    problems: list[RecordProblem] = []
+    first_rows: dict[str, int] = {}
     for index, row in enumerate(rows):
         try:
-            records.append(schema.row_to_record(row))
+            record = schema.row_to_record(row)
         except ValueError as exc:
-            raise ValueError(f"record {index}: {exc}") from exc
+            faults = list(schema.attribute_faults(row))
+            if not faults:  # The ID, a name or a code cannot be read.
+                problems.append(RecordProblem(index, None, "invalid_value", str(exc)))
+                continue
+            problems.extend(
+                RecordProblem(index, column, "invalid_value", message)
+                for column, message in faults
+            )
+            seed, name = schema.identity(row)
+        else:
+            records.append(record)
+            seed, name = record.entity_id_seed, record.canonical_name
+        if not all_new:
+            continue
+        if name is None:
+            problems.append(_empty_name(index, schema.names))
+        if seed is not None and (first := first_rows.setdefault(seed, index)) != index:
+            problems.append(
+                RecordProblem(
+                    index,
+                    schema.id,
+                    "repeated_id",
+                    f"ID {seed!r} is already used by record {first}",
+                )
+            )
+    if problems:
+        raise RecordsError(problems)
     return records
+
+
+def _empty_name(row: int, columns: list[str]) -> RecordProblem:
+    if len(columns) == 1:
+        message = f"name column {columns[0]!r} is empty"
+        return RecordProblem(row, columns[0], "empty_name", message)
+    return RecordProblem(
+        row, None, "empty_name", f"name columns {columns!r} are all empty"
+    )

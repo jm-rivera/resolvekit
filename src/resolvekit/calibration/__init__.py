@@ -38,14 +38,10 @@ if TYPE_CHECKING:
         load_scoring_model,
         save_scoring_model,
     )
-    from resolvekit.calibration.train import (
-        ModelTrainResult,
-        run_adapters,
-        train_model,
-    )
+    from resolvekit.calibration.train import run_adapters
 else:
-    # Loading a calibrator needs one of these modules. ``train`` needs NumPy, pandas
-    # and scikit-learn, which are not runtime dependencies.
+    # Loading a calibrator needs one of these modules. ``train`` needs NumPy and
+    # pandas, which are not runtime dependencies.
     __getattr__, __dir__ = lazy_exports(
         __name__,
         {
@@ -77,9 +73,7 @@ else:
                 "save_scoring_model",
             ],
             "resolvekit.calibration.train": [
-                "ModelTrainResult",
                 "run_adapters",
-                "train_model",
             ],
         },
         submodules=["dataset", "evaluation", "models", "scoring_model", "vectorize"],
@@ -92,7 +86,6 @@ __all__ = [
     "IsotonicCalibrator",
     "LabeledExample",
     "LogisticScoringModel",
-    "ModelTrainResult",
     "PlattCalibrator",
     "StratifiedCalibrator",
     "brier_score",
@@ -107,5 +100,4 @@ __all__ = [
     "save_calibrator",
     "save_examples_jsonl",
     "save_scoring_model",
-    "train_model",
 ]

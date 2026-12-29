@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import Any
 
+import pandas as pd
 import pytest
 
 from resolvekit import Resolver
@@ -52,13 +53,12 @@ def test_bulk_resolves_each_typed_pair_once(
 
     result = resolver.bulk(
         values=values,
-        context={"country": list(countries)},
-        output="record",
+        context={"country": pd.Series(countries)},
         on_error="raise",
     )
 
     assert calls == list(dict.fromkeys(typed_pairs))
-    assert [row["value"] for row in result.values] == expected_ids
+    assert [row.entity_id for row in result.values] == expected_ids
     assert [row.entity_id for row in result.source] == expected_ids
 
 
@@ -78,8 +78,10 @@ def test_bulk_mixed_context_retains_types_and_canonical_deduplication(
     monkeypatch.setattr(resolver, "_resolve_inner", resolve_row)
     results = resolver.bulk(
         values=["France"] * 4,
-        context={"as_of": [0, False, "1970-01-01", 0], "country": "FR"},
-        output="record",
+        context={
+            "as_of": pd.Series([0, False, "1970-01-01", 0], dtype=object),
+            "country": "FR",
+        },
         on_error="null",
     )
     assert [row.status for row in results.source] == [
@@ -110,8 +112,10 @@ def test_fixed_attributes_are_captured_once_per_bulk_call(
     monkeypatch.setattr(resolver, "_resolve_inner", resolve_row)
     resolver.bulk(
         values=["France"] * 3,
-        context={"country": ["FR", "FR", "ES"], "attributes": attributes},
-        output="record",
+        context={
+            "country": pd.Series(["FR", "FR", "ES"]),
+            "attributes": attributes,
+        },
         on_error="raise",
     )
     assert captured == ["before", "before"]

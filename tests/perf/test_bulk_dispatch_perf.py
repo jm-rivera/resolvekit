@@ -92,11 +92,10 @@ def test_bulk_dispatch_pandas_overhead_and_throughput() -> None:
                 resolver=resolver,
                 values=v,
                 to="iso3",
-                output="series",
                 domain=None,
                 context=None,
                 from_system=None,
-                not_found="null",
+                on_no_match="null",
                 on_error="null",
                 on_ambiguous="null",
             )

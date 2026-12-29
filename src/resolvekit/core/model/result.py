@@ -74,7 +74,8 @@ class SuggestionResult(BaseModel):
             has live prominence data (currently ``geo.country``); ``"unranked"``
             otherwise.  A country with no prominence value still reports
             ``"ranked"`` — the hint is tier-based, not per-candidate.
-        display: ``to=``-rendered output string; follows ``on_missing="null"``.
+        display: ``to=``-rendered output string, or None when the entity
+            has no such output.
         highlight_ranges: Unicode **code-point** offsets (NOT UTF-16),
             end-exclusive, into ``display``; JS/browser callers must convert.
             Empty list when no reliable span is available (e.g. fuzzy matches).
@@ -383,8 +384,8 @@ class ResolutionResult(BaseModel):
     # What the custom matchers answered, so that explain() does not ask again.
     _matcher_answers: RowAnswers | None = PrivateAttr(default=None)
 
-    # How ``min_tier`` or a type preference changed the outcome, one sentence or
-    # two for each change. explain() shows them.
+    # How ``min_tier``, a type preference or the first date of a group changed the
+    # outcome, one sentence or two for each change. explain() shows them.
     _applied_rules: tuple[str, ...] = PrivateAttr(default=())
 
     # True when the query is in capitals and this pack read it as the name of a
@@ -612,6 +613,8 @@ class ResolutionResult(BaseModel):
         underlying ambiguous decision. When ``min_tier``, ``prefer_types`` or
         ``PreferTypes`` changed the outcome, the scorecard describes the decision
         the rule was applied to, and ``applied_rules`` says what the rule did.
+        For a ``bulk()`` row before the first date of a group in ``parent_ids``,
+        ``applied_rules`` names the group and the date.
 
         Args:
             verbosity: Scorecard detail level.  Accepts the ``Verbosity`` enum

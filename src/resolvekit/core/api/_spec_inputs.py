@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
-from contextlib import ExitStack
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import ExitStack, contextmanager
 from copy import deepcopy
 from dataclasses import replace
 from inspect import getattr_static
@@ -11,10 +11,11 @@ from typing import TYPE_CHECKING, Any
 
 from resolvekit.core.byod.intake import (
     is_missing_record_value,
-    missing_declared_id,
+    missing_declared_ids,
     read_records,
 )
 from resolvekit.core.byod.prepare import warn_user
+from resolvekit.core.errors import RecordsError
 from resolvekit.specs import Column, Overlay, RecordSource
 
 if TYPE_CHECKING:
@@ -141,42 +142,34 @@ def _freeze_records(
 
     available: set[str] = set()
     frozen: list[dict[str, Any]] = []
-    for row_number, row in enumerate(rows, start=1):
+    for index, row in enumerate(rows):
         if not isinstance(row, Mapping):
             raise ValueError(
-                f"Input {binding!r} row {row_number} must be a record mapping"
+                f"Input {binding!r} record {index} must be a record mapping"
             )
         if any(not isinstance(col, str) or not col.strip() for col in row):
             raise ValueError(
-                f"Input {binding!r} row {row_number} has an invalid column name"
+                f"Input {binding!r} record {index} has an invalid column name"
             )
         available.update(row)
         try:
             frozen.append(deepcopy(dict(row)))
         except Exception as exc:
             raise ValueError(
-                f"Cannot copy record input {binding!r} row {row_number}: {exc}"
+                f"Cannot copy record input {binding!r} record {index}: {exc}"
             ) from exc
 
     if (
         isinstance(declaration, RecordSource)
         and declaration.id is not None
-        and (problem := missing_declared_id(frozen, declaration.id))
+        and (problems := missing_declared_ids(frozen, declaration.id))
     ):
-        raise ValueError(f"Input {binding!r}: {problem}")
+        raise RecordsError(problems, table=binding)
     if frame_columns is not None and not frozen:
         available.update(columns)
     # Plain rows carry the only schema, so an empty table has none to check.
     if frozen or frame_columns is not None:
         _check_columns(binding, available, required)
-
-    if isinstance(declaration, RecordSource):
-        names = _columns(declaration.name)
-        for row_number, row in enumerate(frozen, start=1):
-            if all(is_missing_record_value(row.get(col)) for col in names):
-                raise ValueError(
-                    f"Input {binding!r} row {row_number} has no name in columns {names!r}"
-                )
     return frozen
 
 
@@ -199,6 +192,15 @@ def _warn_unstable_ids(source: RecordSource, rows: list[dict[str, Any]]) -> None
             f"Input {source.input!r} has no id= column, so entity IDs follow the row "
             "order. Saved IDs can point to other entities when the table changes"
         )
+
+
+@contextmanager
+def _named_in_errors(table: str) -> Iterator[None]:
+    """Add the name of the recipe input to the problems found in its records."""
+    try:
+        yield
+    except RecordsError as exc:
+        raise RecordsError(exc.problems, table=table) from None
 
 
 def _source_paths(cls: type[Resolver], spec: ResolverSpec) -> list[str | Path]:
@@ -288,15 +290,17 @@ def open_with_inputs(
             source = spec.records
             _warn_unstable_ids(source, frozen[source.input])
             if not spec.overlays:
-                resolver = cls.from_records(
-                    frozen[source.input],
-                    **source._loader_options(),
-                    **options.factory_kwargs(),
-                )
+                with _named_in_errors(source.input):
+                    resolver = cls.from_records(
+                        frozen[source.input],
+                        **source._loader_options(),
+                        **options.factory_kwargs(),
+                    )
                 return resolver, outcomes
-            outcome = prepare_standalone_pack(
-                data=frozen[source.input], **source._loader_options()
-            )
+            with _named_in_errors(source.input):
+                outcome = prepare_standalone_pack(
+                    data=frozen[source.input], **source._loader_options()
+                )
             retain(outcome.pack_dir, source.cache)
             paths: list[str | Path] = [outcome.pack_dir]
             selected = [source.domain]
@@ -319,15 +323,16 @@ def open_with_inputs(
             )
             _, normalizer = _builder_for_domain(domain)
             for layer in spec.overlays:
-                prep = prepare_augment_pack(
-                    data=tables[layer.input],
-                    loaded_modules={domain: list(stores.bases)},
-                    loaded_overlays=list(overlays.values()),
-                    store_for_domain=lambda _: stores.merged(normalizer),
-                    parents_verified=True,
-                    table=f"Input {layer.input!r}",
-                    **layer._loader_options(),
-                )
+                with _named_in_errors(layer.input):
+                    prep = prepare_augment_pack(
+                        data=tables[layer.input],
+                        loaded_modules={domain: list(stores.bases)},
+                        loaded_overlays=list(overlays.values()),
+                        store_for_domain=lambda _: stores.merged(normalizer),
+                        parents_verified=True,
+                        table=f"Input {layer.input!r}",
+                        **layer._loader_options(),
+                    )
                 retain(prep.outcome.pack_dir, layer.cache)
                 outcomes[layer.input] = prep.outcome
                 pack = prep.output

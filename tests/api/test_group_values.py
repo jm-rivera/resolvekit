@@ -419,7 +419,7 @@ def test_unknown_codes_name_the_system_that_has_them(geo):
 
 def test_a_spelling_correction_is_named(geo):
     guesses = ["Frnace", "Atlantis", "France", "Atlantis"]
-    names = dict(zip(guesses, geo.bulk(values=guesses, to="name"), strict=True))
+    names = {text: geo.resolve(text, to="name") for text in guesses}
     for ask, answer in (
         (geo.group("High income").contains, True),
         (lambda one: geo.group_of(one, source=INCOME), HIGH),
@@ -552,13 +552,13 @@ def test_a_former_member_is_no_line_of_another_list(small):
 def matched(monkeypatch) -> list[list[str]]:
     """The texts of each call that matches names."""
     calls: list[list[str]] = []
-    bulk = Resolver._bulk_with_spec
+    bulk = Resolver.bulk
 
     def spy(self, *, values, **options):
         calls.append(list(values))
         return bulk(self, values=values, **options)
 
-    monkeypatch.setattr(Resolver, "_bulk_with_spec", spy)
+    monkeypatch.setattr(Resolver, "bulk", spy)
     return calls
 
 

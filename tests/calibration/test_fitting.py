@@ -4,11 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from resolvekit.calibration.fitting import fit_isotonic, fit_platt, fit_stratified
+from resolvekit.calibration.fitting import fit_isotonic, fit_platt
 from resolvekit.calibration.models import (
     IsotonicCalibrator,
     PlattCalibrator,
-    StratifiedCalibrator,
 )
 
 pytestmark = pytest.mark.calibration
@@ -97,45 +96,3 @@ class TestFitIsotonic:
     def test_fit_isotonic_requires_min_examples(self):
         with pytest.raises(ValueError, match="at least 2"):
             fit_isotonic([0.5], [1], domain="geo")
-
-
-@pytest.mark.skipif(
-    not _has_sklearn, reason="scikit-learn required for stratified fitting"
-)
-class TestFitStratified:
-    def test_fit_stratified_basic(self):
-        scores = [0.8, 0.9, 0.85, 0.95, 0.1, 0.2, 0.15, 0.05] * 5
-        labels = [1, 1, 1, 1, 0, 0, 0, 0] * 5
-        query_lens = [3, 3, 3, 3, 3, 3, 3, 3] * 2 + [12, 12, 12, 12, 12, 12, 12, 12] * 3
-
-        cal = fit_stratified(scores, labels, query_lens, domain="geo")
-
-        assert isinstance(cal, StratifiedCalibrator)
-        assert cal.domain == "geo"
-        assert cal.fit_n_samples == 40
-        assert isinstance(cal.short_calibrator, PlattCalibrator)
-        assert isinstance(cal.long_calibrator, PlattCalibrator)
-
-    def test_fit_stratified_fallback_small_group(self):
-        # Two short examples are too few, so that group falls back to the full dataset
-        scores = [0.8, 0.2] + [0.9, 0.85, 0.1, 0.2, 0.15, 0.05] * 5
-        labels = [1, 0] + [1, 1, 0, 0, 0, 0] * 5
-        query_lens = [3, 3] + [12] * 30
-
-        cal = fit_stratified(scores, labels, query_lens, domain="geo")
-
-        assert isinstance(cal, StratifiedCalibrator)
-        assert isinstance(cal.short_calibrator, PlattCalibrator)
-
-    def test_fit_stratified_isotonic_sub_method(self):
-        scores = [0.8, 0.9, 0.85, 0.95, 0.1, 0.2, 0.15, 0.05] * 5
-        labels = [1, 1, 1, 1, 0, 0, 0, 0] * 5
-        query_lens = [3, 3, 3, 3, 3, 3, 3, 3] * 2 + [12, 12, 12, 12, 12, 12, 12, 12] * 3
-
-        cal = fit_stratified(
-            scores, labels, query_lens, domain="geo", sub_method="isotonic"
-        )
-
-        assert isinstance(cal, StratifiedCalibrator)
-        assert isinstance(cal.short_calibrator, IsotonicCalibrator)
-        assert isinstance(cal.long_calibrator, IsotonicCalibrator)
