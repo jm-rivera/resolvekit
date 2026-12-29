@@ -312,8 +312,8 @@ class TestResolveDetailedFinalization:
     def test_resolve_detailed_applies_group_preference_tiebreak(self) -> None:
         """resolve() and resolve_detailed().result both promote the group candidate."""
         with Resolver(_AmbiguousGroupBackend(), cache_size=8) as resolver:
-            simple = resolver.resolve("EU", as_result=True)
-            cached = resolver.resolve("EU", as_result=True)
+            simple = resolver.resolve("EU")
+            cached = resolver.resolve("EU")
             detailed = resolver.resolve_detailed("EU")
             explained = resolver.resolve_explained("EU")
 

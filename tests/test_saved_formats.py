@@ -163,7 +163,7 @@ def test_a_later_bundle_is_refused_before_its_fields(tmp_path):
     shutil.copytree(SAVED / "bundle", path)
     later = _saved("bundle/manifest.json") | {"version": 3, "later": True}
     (path / "manifest.json").write_text(json.dumps(later), encoding="utf-8")
-    with pytest.raises(BundleError, match=r"unsupported bundle version 3; .* 1 and 2"):
+    with pytest.raises(BundleError, match=r"unsupported bundle version 3; .* reads 2"):
         Resolver.from_bundle(path)
 
 

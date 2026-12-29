@@ -135,5 +135,5 @@ def test_regular_scalar_preserves_narrow_resolve_inner_override() -> None:
             return _no_match(text)
 
     with NarrowResolver(runner=MagicMock(), cache_size=0) as resolver:
-        result = resolver.resolve("France", as_result=True)
+        result = resolver.resolve("France")
         assert result == _no_match("France")

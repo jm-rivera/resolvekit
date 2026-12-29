@@ -35,7 +35,7 @@ def test_recipient_string_resolves(auto: Resolver, text: str, expected: str) -> 
     "text", ["CONGO REP", "Congo Rep", "CONGO, REP.", "CONGO REP."]
 )
 def test_congo_rep_is_not_the_democratic_republic(auto: Resolver, text: str) -> None:
-    result = auto.resolve(text, as_result=True)
+    result = auto.resolve(text)
     assert result.entity_id == "country/COG"
 
 

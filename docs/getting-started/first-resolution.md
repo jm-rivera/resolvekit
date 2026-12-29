@@ -56,22 +56,22 @@ BRA
 
 `rk.resolve(..., to="iso3")` returns the code string (or `None` if unresolved), bypassing the result object entirely. Other useful pivots on country data: `"iso2"`, `"name"`, `"flag"`, `"dcid"`.
 
-## Set a default output once
+## Use one output for many calls
 
-Passing `to="iso3"` on every call works, but if your whole script wants ISO codes you can set that once at construction time with `default_to=`:
+Passing `to="iso3"` on every call works, but if your whole script wants ISO codes you can bind the output once with `to()`:
 
 ```python
-from resolvekit import Resolver
+import resolvekit as rk
 
-r = Resolver.auto(default_to="iso3")
-print(r.resolve("Spain"))          # "ESP"
-print(r.resolve("Brasil"))         # "BRA"
-print(r.resolve("XYZZY"))          # None
+iso3 = rk.to("iso3")
+print(iso3.resolve("Spain"))       # "ESP"
+print(iso3.resolve("Brasil"))      # "BRA"
+print(iso3.resolve("XYZZY"))       # None
 ```
 
-After that, every `r.resolve(...)` call returns the ISO 3166-1 alpha-3 code (or `None` on no match) without repeating the `to=` argument. If you need the raw result object for a specific call, pass `to=None` or `as_result=True` to bypass the default. And `r.resolve_id(...)` always returns the canonical entity ID regardless of the configured default — `default_to` never affects it.
+Every `iso3.resolve(...)` call returns the ISO 3166-1 alpha-3 code (or `None` on no match) without repeating the `to=` argument. For the result object, call `rk.resolve(...)` without `to=`. `iso3.resolve_id(...)` returns the canonical entity ID.
 
-For a list of available code systems, fallback chains (`default_to=["iso3", "name"]`), and what happens when an entity lacks the requested code, see [Convert between code systems](../how-to/convert-between-code-systems.md).
+For a list of available code systems, fallback chains (`rk.to(["iso3", "name"])`), and what happens when an entity lacks the requested code, see [Convert between code systems](../how-to/convert-between-code-systems.md).
 
 ## Inspect a result
 

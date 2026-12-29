@@ -100,7 +100,7 @@ def test_g7_resolve_cached_returns_resolved_twice() -> None:
         warm=False,
     ) as resolver:
         for _ in range(2):
-            result = resolver.resolve("G7", as_result=True)
+            result = resolver.resolve("G7")
             assert result.is_resolved
             assert result.entity_id == "groups/G7"
         info = resolver.diagnostics.cache.info()
