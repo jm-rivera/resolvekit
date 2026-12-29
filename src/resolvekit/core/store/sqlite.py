@@ -563,10 +563,9 @@ class SQLiteEntityStore(EntityStore):
         """Yield name rows for every name in the store.
 
         Streams rows from the ``names`` table; does not materialise a list.
-        When ``entity_type_prefixes`` is given, the query joins to ``entities``
-        and filters by ``entity_type`` prefix so only matching entity types
-        are enumerated — this avoids loading city-tier rows for country-only
-        automaton builds.
+        When ``entity_type_prefixes`` is given, only names of entities whose
+        type starts with one of the prefixes are yielded, so a country-only
+        build does not load the names of cities.
 
         When ``with_name_meta=True``, selects two extra columns (``name_kind``
         and the original-cased ``value``) and yields 4-tuples instead of
@@ -583,23 +582,23 @@ class SQLiteEntityStore(EntityStore):
     ) -> Iterator[tuple[str, str]]:
         """Yield ``(value_norm, entity_id)`` 2-tuples."""
         with self._connection() as conn:
+            cur = conn.cursor()
+            cur.row_factory = None  # plain tuples are cheaper to read
             if entity_type_prefixes:
                 predicates = " OR ".join(
-                    "e.entity_type LIKE ?" for _ in entity_type_prefixes
+                    "entity_type LIKE ?" for _ in entity_type_prefixes
                 )
                 params = tuple(f"{prefix}%" for prefix in entity_type_prefixes)
-                cur = conn.execute(
-                    f"SELECT n.value_norm, n.entity_id"
-                    f" FROM names n"
-                    f" JOIN entities e ON n.entity_id = e.entity_id"
-                    f" WHERE {predicates}",
+                # Looks up the names of the wanted entities instead of reading all names.
+                cur.execute(
+                    f"SELECT value_norm, entity_id FROM names WHERE entity_id IN"
+                    f" (SELECT entity_id FROM entities WHERE {predicates})",
                     params,
                 )
             else:
-                cur = conn.execute("SELECT value_norm, entity_id FROM names")
+                cur.execute("SELECT value_norm, entity_id FROM names")
             with contextlib.closing(cur):
-                for row in cur:
-                    yield row[0], row[1]
+                yield from cur
 
     def _iter_names_meta(
         self, *, entity_type_prefixes: frozenset[str] | None
@@ -611,12 +610,14 @@ class SQLiteEntityStore(EntityStore):
         code-shaped patterns.
         """
         with self._connection() as conn:
+            cur = conn.cursor()
+            cur.row_factory = None  # plain tuples are cheaper to read
             if entity_type_prefixes:
                 predicates = " OR ".join(
                     "e.entity_type LIKE ?" for _ in entity_type_prefixes
                 )
                 params = tuple(f"{prefix}%" for prefix in entity_type_prefixes)
-                cur = conn.execute(
+                cur.execute(
                     f"SELECT n.value_norm, n.entity_id, n.name_kind, n.value"
                     f" FROM names n"
                     f" JOIN entities e ON n.entity_id = e.entity_id"
@@ -624,12 +625,9 @@ class SQLiteEntityStore(EntityStore):
                     params,
                 )
             else:
-                cur = conn.execute(
-                    "SELECT value_norm, entity_id, name_kind, value FROM names"
-                )
+                cur.execute("SELECT value_norm, entity_id, name_kind, value FROM names")
             with contextlib.closing(cur):
-                for row in cur:
-                    yield row[0], row[1], row[2], row[3]
+                yield from cur
 
     def get_entity(self, entity_id: str) -> EntityRecord | None:
         self._require_open()
@@ -751,6 +749,28 @@ class SQLiteEntityStore(EntityStore):
             return conn.execute(
                 "SELECT COUNT(*) FROM (SELECT 1 FROM names LIMIT ?)", (limit,)
             ).fetchone()[0]
+
+    @override
+    def attribute_names(self) -> frozenset[str]:
+        with self._connection() as conn:
+            columns = {
+                row["name"] for row in conn.execute("PRAGMA table_info(entities)")
+            }
+            if "attrs_json" not in columns:  # absent in older stores
+                return frozenset()
+            rows = conn.execute(
+                "SELECT DISTINCT attribute.key FROM entities, json_each("
+                "CASE WHEN json_valid(attrs_json) THEN attrs_json ELSE '{}' END"
+                ") AS attribute"
+            )
+            names = {row[0] for row in rows}
+            # Python reads and writes NaN and Infinity. json_valid rejects them.
+            for row in conn.execute(
+                "SELECT attrs_json FROM entities WHERE NOT json_valid(attrs_json)"
+            ):
+                with contextlib.suppress(json.JSONDecodeError):
+                    names.update(json.loads(row[0]))
+            return frozenset(names)
 
     @override
     def relation_types(self) -> frozenset[str]:

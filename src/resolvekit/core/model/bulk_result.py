@@ -249,7 +249,7 @@ class BulkResult:
         ``RESOLVED``.  ``values`` is a plain ``list`` in the returned instance.
 
         For ``output='frame'`` results, ``values`` is sliced as a DataFrame
-        (preserving columns) and ``kind`` is preserved so downstream code
+        (preserving columns and index) and ``kind`` is preserved so downstream code
         keeps working with the same shape.
         """
         fail_indices = [
@@ -265,7 +265,7 @@ class BulkResult:
 
                 if isinstance(self.values, pd.DataFrame):
                     return BulkResult(
-                        values=self.values.iloc[fail_indices].reset_index(drop=True),
+                        values=self.values.iloc[fail_indices],
                         source=fail_source,
                         kind=self.kind,
                     )
@@ -334,8 +334,8 @@ class BulkResult:
         """Flatten ``self.source`` into columns: status, entity_id, confidence, pack_id, query_text.
 
         Returns:
-            ``pd.DataFrame`` when ``kind == "pandas"``; ``pl.DataFrame`` when
-            ``kind == "polars"``; otherwise a list of dicts (one per row).
+            ``pd.DataFrame`` with the index of ``values`` when
+            ``kind == "pandas"``; ``pl.DataFrame`` when ``kind == "polars"``; otherwise a list of dicts (one per row).
         """
         records = [
             {
@@ -355,7 +355,7 @@ class BulkResult:
                     "unnest() with kind='pandas' requires pandas. "
                     "Install with: pip install 'resolvekit[pandas]'"
                 ) from exc
-            return pd.DataFrame.from_records(records)
+            return pd.DataFrame(records, index=self.values.index)
         if self.kind == "polars":
             try:
                 import polars as pl

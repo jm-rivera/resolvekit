@@ -465,8 +465,6 @@ def test_truncated_exact_evidence_cannot_be_promoted_or_certify_ambiguity():
     "operation", ["parse", "parse_bulk", "bulk", "view", "resolve"]
 )
 def test_close_drains_entire_operation(monkeypatch, operation):
-    if operation.startswith("parse"):
-        pytest.importorskip("ahocorasick_rs")
     started, resume = Event(), Event()
     names = ["Aster Marine", "Aster Tools"]
     calls = []

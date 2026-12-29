@@ -198,7 +198,7 @@ To keep suggestions out, skip the entities whose `resolution.match_tier` is `"su
 
 ## Limit it to one domain
 
-By default, answers are looked up in every loaded domain. Put the matcher in `ForDomain` to look them up in one:
+By default, answers are looked up in every loaded domain. Put the matcher in `ForDomain` to look them up in one. It is added to the matchers declared outside `ForDomain`, and does not replace them:
 
 ```python
 from resolvekit.capabilities import ForDomain

@@ -1,8 +1,7 @@
 """Name-grammar primitives for the ``name[:<lang|kind>][:<script>]`` selector.
 
-These helpers are used by both ``dispatch_pivot`` (model layer, per-call ``to=``
-and ``EntityRecord.to()``) and ``_resolve_target`` (api layer, compiled
-``OutputSpec`` chain).  Keeping them in the model layer avoids a model→api import.
+These helpers are used by both ``read_output`` (model layer, one output) and
+``apply_output`` (api layer, compiled ``OutputSpec`` chain).  Keeping them in the model layer avoids a model→api import.
 
 Public symbols
 --------------
@@ -51,7 +50,7 @@ class OutputTarget:
     Attributes:
         raw: Original token string, preserved for error messages.
         kind: Routing category — ``"computed"`` (KNOWN_PIVOTS), ``"code"``
-            (code-system dict lookup), or ``"name"`` (name-grammar selector).
+            (a code system or an attribute), or ``"name"`` (name-grammar selector).
         name_lang: ISO 639-1 language code when kind is ``"name"``.
         name_kind: One of ``KNOWN_KINDS`` when kind is ``"name"``.
         name_script: ISO 15924 script code (best-effort) when kind is ``"name"``.

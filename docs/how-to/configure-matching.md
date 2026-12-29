@@ -93,7 +93,7 @@ A tie resolves when exactly one of the exact matches has a preferred type or a s
 
 ## Select behavior for each domain
 
-Declarations outside `ForDomain` apply to every selected domain. A scoped declaration contributes only to its named active domain. If a selection names any matcher, every active domain needs at least one candidate generator.
+Declarations outside `ForDomain` apply to every selected domain. A declaration in `ForDomain` applies only to the domain it names, and overrides the outside declaration of the same kind. This example matches exactly in every domain except organizations:
 
 ```python
 from resolvekit import Resolver
@@ -107,18 +107,28 @@ from resolvekit.capabilities import (
 resolver = Resolver.auto(
     domains=["geo", "org"],
     capabilities=[
-        ForDomain("geo", [ExactMatching()]),
+        ExactMatching(),
         ForDomain("org", [DefaultMatching(), ConfidenceThreshold(0.8)]),
     ],
 )
 
 print(resolver.profile.for_domain("geo").fuzzy_retrieval.enabled)  # False
+print(resolver.profile.for_domain("org").fuzzy_retrieval.enabled)  # True
 resolver.close()
 ```
 
-Use domain names such as `geo`, `org`, or `custom` in `ForDomain`. If two declarations select the same matcher for one domain, opening raises an error. For example, `[DefaultMatching(), ForDomain("geo", [ExactMatching()])]` declares exact matching twice for Geo.
+Use domain names such as `geo`, `org`, or `custom` in `ForDomain`. The place of `ForDomain` in the list does not affect what it overrides.
 
-`ConfidenceThreshold` and `PreferTypes` each have one value per domain. A declaration in `ForDomain` overrides one outside it, whatever their order. Otherwise the later one wins. A scoped preference applies only to candidates from its domain. When entities from several domains tie, each candidate is checked against the preference of its own domain, and the tie resolves if exactly one is preferred.
+| Kind | Effect in `ForDomain` | Declared twice in one scope |
+| --- | --- | --- |
+| `ExactMatching`, `FullTextSearch`, `FuzzyMatching`, `DefaultMatching` | Together they form one matching selection, which replaces the whole outside selection. | The same method twice raises `ValueError`. `DefaultMatching` includes the other three. |
+| `ConfidenceThreshold` | Replaces the outside threshold. | The later one wins. |
+| `PreferTypes` | Replaces the outside preference. | The later one wins. |
+| `Matcher` | Is added to the outside matchers. | The same name twice raises `ValueError`, also when one is outside `ForDomain`. |
+
+To add a method for one domain, repeat the others in its scope. `[ExactMatching(), ForDomain("org", [FuzzyMatching()])]` uses only fuzzy matching for organizations, and `[ExactMatching(), ForDomain("org", [ExactMatching(), FuzzyMatching()])]` uses both. A scope without a matching method keeps the outside selection. If a selection names any matching method or `Matcher`, every active domain needs at least one matching method that can find candidates.
+
+A scoped preference applies only to candidates from its domain. When entities from several domains tie, each candidate is checked against the preference of its own domain, and the tie resolves if exactly one is preferred.
 
 ## Inspect and compare selections
 
