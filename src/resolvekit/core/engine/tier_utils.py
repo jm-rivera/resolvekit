@@ -276,14 +276,14 @@ def build_candidate_summary(
     top_evidence = [
         CandidateEvidenceSummary(
             source_name=ev.source_name,
-            matched_field=getattr(ev, "matched_field", None) or "",
+            matched_field=ev.matched_field or "",
             matched_value=ev.matched_value,
         )
         for ev in sorted_evidence[:max_evidence]
     ]
 
     key_features: dict[str, float | bool | None] = {}
-    if candidate.features is not None and hasattr(candidate.features, "to_dict"):
+    if candidate.features is not None:
         feat_dict = candidate.features.to_dict()
         for k, v in feat_dict.items():
             if k == "schema_version" or v is None:

@@ -37,10 +37,8 @@ from resolvekit.core.model.result import (
     MatchTier,
     ReasonCode,
     ResolutionResult,
-    ResolutionResultList,
     ResolutionStatus,
     SuggestionResult,
-    Trace,
 )
 
 __all__ = [
@@ -69,12 +67,10 @@ __all__ = [
     "RelationRecord",
     "ResolutionContext",
     "ResolutionResult",
-    "ResolutionResultList",
     "ResolutionStatus",
     "ResolutionSummary",
     "RetrievalSummary",
     "ScoreSummary",
     "Severity",
     "SuggestionResult",
-    "Trace",
 ]

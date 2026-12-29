@@ -1,4 +1,4 @@
-"""HTML and repr rendering for ResolutionResult and ResolutionResultList.
+"""HTML and repr rendering for ResolutionResult.
 
 ``model/result.py`` imports this module inside functions, because ``explain``
 imports ``model``.
@@ -8,12 +8,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from resolvekit.core.model._repr import escape, next_container_id, scoped_table
+from resolvekit.core.model._repr import escape, scoped_table
 
 if TYPE_CHECKING:
     from resolvekit.core.model.result import (
         ResolutionResult,
-        ResolutionResultList,
         ResolutionStatus,
     )
 
@@ -65,47 +64,3 @@ def result_repr_html(result: ResolutionResult) -> str:
         table_rows.append(f"<tr><th>next</th><td>{escape(NEXT_STEP)}</td></tr>")
     rows_html = "\n".join(table_rows)
     return scoped_table(prefix="rk-result", rows_html=rows_html, css_class="rk-result")
-
-
-def result_list_repr_html(result_list: ResolutionResultList) -> str:
-    """Sklearn-scoped HTML rendering for Jupyter notebooks.
-
-    Each call gets a unique container ID (``rk-resultlist-N``) so the
-    ``rk-results`` table styles never leak across cells; user-supplied
-    strings are HTML-escaped.
-    """
-    container_id = next_container_id("rk-resultlist")
-    scope = f"#{container_id} >"
-
-    rows = []
-    for r in result_list:
-        entity_id = escape(r.entity_id or "")
-        score = f"{r.score:.2f}" if r.score is not None else ""
-        canonical = escape((r.entity.canonical_name if r.entity else None) or "")
-        pack_id = escape(r.pack_id or "")
-        sv = r.status.value
-        rows.append(
-            f"<tr>"
-            f'<td class="rk-status rk-{sv}">{sv}</td>'
-            f"<td>{entity_id}</td>"
-            f"<td>{score}</td>"
-            f"<td>{canonical}</td>"
-            f"<td>{pack_id}</td>"
-            f"</tr>"
-        )
-    body = "\n".join(rows)
-    rows_html = (
-        "<thead><tr><th>status</th><th>entity_id</th><th>score</th>\n"
-        f"<th>canonical_name</th><th>pack_id</th></tr></thead>\n"
-        f"<tbody>{body}</tbody>"
-    )
-    extra_style = (
-        f"  {scope} table.rk-results th {{\n    border-bottom: 1px solid #ddd;\n  }}"
-    )
-    return scoped_table(
-        prefix="rk-resultlist",
-        rows_html=rows_html,
-        css_class="rk-results",
-        extra_style=extra_style,
-        _container_id=container_id,
-    )

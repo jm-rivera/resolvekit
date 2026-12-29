@@ -144,11 +144,6 @@ class TestGenericPackProtocol:
         )
         assert pack.pack_id == "custom"
 
-    def test_get_source_by_name(self) -> None:
-        pack = GenericPack()
-        assert pack.get_source("custom_fts") is not None
-        assert pack.get_source("nonexistent") is None
-
 
 class TestCustomScorer:
     def _features(self, **kwargs: object) -> CustomFeaturesV1:

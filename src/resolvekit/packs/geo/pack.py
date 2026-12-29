@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from functools import cache
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from resolvekit.capabilities import ExactMatching, FullTextSearch, FuzzyMatching
@@ -180,7 +179,6 @@ class GeoPack:
     """
 
     parse_policy = _GEO_PARSE_POLICY
-    DATAPACK_DIR: Path = Path(__file__).parent / "data"
     GROUP_ENTITY_TYPES: frozenset[str] = frozenset(
         {"geo.organization", "geo.continental_union"}
     )
@@ -192,13 +190,11 @@ class GeoPack:
 
     def __init__(
         self,
-        symspell_dict_path: str | None = None,
-        symspell_dict_paths: list[str] | None = None,
+        *,
         symspell_dict_paths_small: list[str] | None = None,
         symspell_dict_paths_large: list[str] | None = None,
         calibrator_path: str | None = None,
         model_path: str | None = None,
-        *,
         plan: DomainPlan | None = None,
     ):
         """Initialize GeoPack.
@@ -214,24 +210,16 @@ class GeoPack:
           that actually needs it; often never built. Also full params (7, 2).
 
         Args:
-            symspell_dict_path: A single path for the SMALL group.
-            symspell_dict_paths: Paths for the SMALL group, used when
-                ``symspell_dict_paths_small`` is None.
             symspell_dict_paths_small: Paths for the SMALL tier SymSpell index.
             symspell_dict_paths_large: Paths for the LARGE tier SymSpell index.
             calibrator_path: Optional path to a JSON calibrator file.
             model_path: Optional path to a JSON logistic scoring model file.
         """
-        small_paths = symspell_dict_paths_small
-        if small_paths is None:
-            small_paths = symspell_dict_paths
-        if small_paths is None:
-            small_paths = [symspell_dict_path] if symspell_dict_path else []
 
         @cache
         def small_pair() -> tuple[GeoSymSpellSource, GeoFuzzyRetrievalSource]:
             return _build_symspell_pair(
-                paths=small_paths,
+                paths=symspell_dict_paths_small or [],
                 symspell_name="geo_symspell",
                 fuzzy_name="geo_fuzzy_retrieval",
                 large_tier=False,
@@ -330,7 +318,3 @@ class GeoPack:
         Returns None for unrecognized entity types.
         """
         return geo_candidate_ordering_key(entity_type)
-
-    def get_source(self, name: str) -> CandidateSource | None:
-        """Get a source by name."""
-        return next((s for s in self.sources if s.name == name), None)

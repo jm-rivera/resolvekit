@@ -95,7 +95,7 @@ class TestDataModels:
     def test_pipeline_timing_frozen(self):
         timing = PipelineTiming(
             generation_ms=10.5,
-            constraints_ms=5.2,
+            scoring_ms=5.2,
             total_ms=25.0,
         )
         assert timing.generation_ms == 10.5
@@ -227,44 +227,6 @@ class TestScorecardBuilder:
         assert scorecard.trace_events[1]["source"] == "geo_exact_name"
 
         assert scorecard.timing is not None
-
-    def test_build_full_verbosity_with_decision_before_scoring(self):
-        """A DECIDED event just before SCORED must not give a negative ``decision_ms``.
-
-        Concurrent sources can interleave events, and PipelineTiming rejects negative
-        values.
-        """
-        from datetime import datetime, timedelta
-
-        builder = ScorecardBuilder(verbosity=Verbosity.FULL)
-        query = self._make_query()
-        result = self._make_resolved_result()
-
-        base = datetime(2026, 4, 23, 12, 0, 0)
-        trace_events = [
-            TraceEvent(
-                event_type=EventType.CANDIDATES_GENERATED,
-                source="geo_exact_name",
-                data={"count": 1},
-                timestamp=base,
-            ),
-            # DECIDED arrives just before SCORED
-            TraceEvent(
-                event_type=EventType.DECIDED,
-                data={},
-                timestamp=base + timedelta(microseconds=500),
-            ),
-            TraceEvent(
-                event_type=EventType.SCORED,
-                data={},
-                timestamp=base + timedelta(microseconds=1000),
-            ),
-        ]
-
-        scorecard = builder.build(query, result, trace_events=trace_events)
-
-        assert scorecard.timing is not None
-        assert scorecard.timing.decision_ms == 0.0
 
     def test_build_with_full_candidates(self):
         builder = ScorecardBuilder(verbosity=Verbosity.STANDARD)

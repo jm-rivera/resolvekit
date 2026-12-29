@@ -8,7 +8,6 @@ from resolvekit.core.model.result import (
     CandidateSummary,
     ReasonCode,
     ResolutionResult,
-    ResolutionResultList,
     ResolutionStatus,
 )
 
@@ -242,98 +241,3 @@ class TestCandidateSummaryRepr:
         cs = CandidateSummary(entity_id="country/USA", score=0.80)
         r = repr(cs)
         assert "evidence" not in r
-
-
-class TestResolutionResultList:
-    def test_empty_list(self):
-        rrl = ResolutionResultList()
-        assert len(rrl) == 0
-        assert repr(rrl) == "ResolutionResultList(0 results, 0 resolved)"
-
-    def test_repr_counts(self):
-        rrl = ResolutionResultList(
-            [
-                ResolutionResult(
-                    status=ResolutionStatus.RESOLVED,
-                    entity_id="a",
-                    score=0.9,
-                    pack_id="geo",
-                ),
-                ResolutionResult(status=ResolutionStatus.NO_MATCH),
-                ResolutionResult(status=ResolutionStatus.AMBIGUOUS),
-            ]
-        )
-        assert repr(rrl) == "ResolutionResultList(3 results, 1 resolved)"
-
-    def test_resolved_property(self):
-        rrl = ResolutionResultList(
-            [
-                ResolutionResult(
-                    status=ResolutionStatus.RESOLVED,
-                    entity_id="a",
-                    score=0.9,
-                    pack_id="geo",
-                ),
-                ResolutionResult(status=ResolutionStatus.NO_MATCH),
-            ]
-        )
-        resolved = rrl.resolved
-        assert isinstance(resolved, ResolutionResultList)
-        assert len(resolved) == 1
-        assert resolved[0].entity_id == "a"
-
-    def test_entity_ids_property(self):
-        rrl = ResolutionResultList(
-            [
-                ResolutionResult(
-                    status=ResolutionStatus.RESOLVED,
-                    entity_id="country/USA",
-                    score=0.9,
-                    pack_id="geo",
-                ),
-                ResolutionResult(status=ResolutionStatus.NO_MATCH),
-            ]
-        )
-        assert rrl.entity_ids == ["country/USA", None]
-
-    def test_statuses_property(self):
-        rrl = ResolutionResultList(
-            [
-                ResolutionResult(
-                    status=ResolutionStatus.RESOLVED,
-                    entity_id="a",
-                    score=0.9,
-                    pack_id="geo",
-                ),
-                ResolutionResult(status=ResolutionStatus.NO_MATCH),
-            ]
-        )
-        assert rrl.statuses == [ResolutionStatus.RESOLVED, ResolutionStatus.NO_MATCH]
-
-    def test_repr_html_returns_table(self):
-        rrl = ResolutionResultList(
-            [
-                ResolutionResult(
-                    status=ResolutionStatus.RESOLVED,
-                    entity_id="country/USA",
-                    score=0.9,
-                    pack_id="geo",
-                ),
-            ]
-        )
-        html = rrl._repr_html_()
-        assert "<table" in html
-        assert "country/USA" in html
-        assert "resolved" in html
-
-    def test_list_operations(self):
-        r1 = ResolutionResult(
-            status=ResolutionStatus.RESOLVED,
-            entity_id="a",
-            score=0.9,
-            pack_id="geo",
-        )
-        r2 = ResolutionResult(status=ResolutionStatus.NO_MATCH)
-        rrl = ResolutionResultList([r1])
-        rrl.append(r2)
-        assert len(rrl) == 2

@@ -4,6 +4,8 @@ import sqlite3
 
 import pytest
 
+from tests.packs.sources import find_source
+
 
 @pytest.fixture
 def org_test_db(tmp_path):
@@ -105,7 +107,7 @@ class TestOrgIntegration:
         store = SQLiteEntityStore(org_test_db)
         trace = NullTraceSink()
 
-        source = pack.get_source("org_acronym")
+        source = find_source(pack, "org_acronym")
         assert source is not None
         query = Query(
             raw_text="EU",
@@ -139,7 +141,7 @@ class TestOrgIntegration:
         store = SQLiteEntityStore(org_test_db)
         trace = NullTraceSink()
 
-        source = pack.get_source("org_exact_name")
+        source = find_source(pack, "org_exact_name")
         assert source is not None
         query = Query(
             raw_text="World Bank",
@@ -173,7 +175,7 @@ class TestOrgIntegration:
         store = SQLiteEntityStore(org_test_db)
         trace = NullTraceSink()
 
-        source = pack.get_source("org_acronym")
+        source = find_source(pack, "org_acronym")
         assert source is not None
         query = Query(
             raw_text="IBRD",
@@ -207,7 +209,7 @@ class TestOrgIntegration:
         store = SQLiteEntityStore(org_test_db)
         trace = NullTraceSink()
 
-        source = pack.get_source("org_fts")
+        source = find_source(pack, "org_fts")
         assert source is not None
         query = Query(
             raw_text="European",
@@ -241,7 +243,7 @@ class TestOrgIntegration:
         store = SQLiteEntityStore(org_test_db)
         trace = NullTraceSink()
 
-        source = pack.get_source("org_exact_code")
+        source = find_source(pack, "org_exact_code")
         assert source is not None
         query = Query(
             raw_text="Q458",
@@ -286,7 +288,7 @@ class TestOrgIntegration:
 
         pack = OrgPack()
         store = SQLiteEntityStore(org_test_db)
-        source = pack.get_source("org_acronym")
+        source = find_source(pack, "org_acronym")
         assert source is not None
 
         query_upper = Query(
