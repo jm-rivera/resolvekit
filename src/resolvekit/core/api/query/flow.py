@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 from resolvekit.core.engine.interfaces import _TIMEOUT_RESULT, PipelineResult
 from resolvekit.core.errors import UnknownCodeSystemError
 from resolvekit.core.explain.helpers import emit_pipeline_error
+from resolvekit.core.explain.sink import NullTraceSink
 from resolvekit.core.linking.exact_code import check_deadline
 from resolvekit.core.model import (
     ReasonCode,
@@ -114,10 +115,10 @@ class ResolveFlow:
             result._capability_answers = capability_answers
             return result
         capabilities = self.capabilities if use_capabilities else None
+        if from_system is not None and capabilities and not capabilities.overrides:
+            capabilities = None
         if capabilities is not None:
             capabilities.prepare()
-            if from_system is not None and not capabilities.overrides:
-                capabilities = None
         # No tier admits a suggestion, so a call with min_tier asks for none.
         suggestions = policy is None or policy.weakest is None
         preferred = policy.preferred if policy is not None else None
@@ -215,9 +216,30 @@ class ResolveFlow:
         """Ask the custom capabilities, run the built-in matching and combine both."""
         from resolvekit.core.util.normalization import NormalizationError
 
-        look_up_code = partial(
-            self._look_up_code, text, context=context, deadline=deadline
-        )
+        def match(
+            domains: frozenset[str] | None, trace_sink: TraceSink | None
+        ) -> PipelineResult:
+            """Return what decides the row without capabilities, in some domains."""
+            if built is not None and ReasonCode.SENTINEL_BLOCKED in built.reasons:
+                return PipelineResult(result=built)
+            if from_system is not None:
+                found = self._look_up_code(
+                    text,
+                    from_system,
+                    normalized_domain=domains,
+                    context=context,
+                    deadline=deadline,
+                )
+                return PipelineResult(result=found)
+            details = self._runner.resolve_detailed(
+                query.model_copy(update={"domains": domains}),
+                ctx,
+                deadline=deadline,
+                trace_sink=trace_sink,
+            )
+            details.result = self._prefer_group(details.result)
+            return details
+
         try:
             query, ctx = self._query_preparer.prepare_query(
                 text, context, normalized_domain
@@ -226,7 +248,7 @@ class ResolveFlow:
             if built is not None:
                 return built
             if from_system is not None:
-                return look_up_code(from_system, normalized_domain=normalized_domain)
+                return match(normalized_domain, None).result
             return self._query_preparer.invalid_query_result()
 
         row = (query, ctx)
@@ -251,27 +273,20 @@ class ResolveFlow:
             elif answers.unreadable is not None:
                 result = ResolutionResult._from_error(answers.unreadable.error)
             else:
-                if built is not None:
-                    details = PipelineResult(result=built)
-                elif from_system is not None:
-                    details = PipelineResult(
-                        result=look_up_code(
-                            from_system,
-                            normalized_domain=capabilities.open_query(
-                                row, answers
-                            ).domains,
-                        )
+                details = (
+                    PipelineResult(result=built)
+                    if built is not None
+                    else match(
+                        capabilities.open_query(row, answers).domains, trace_sink
                     )
-                else:
-                    details = self._runner.resolve_detailed(
-                        capabilities.open_query(row, answers),
-                        ctx,
-                        deadline=deadline,
-                        trace_sink=trace_sink,
-                    )
-                    details.result = self._prefer_group(details.result)
+                )
                 details = capabilities.settle(
-                    row, answers, details, trace=trace, deadline=deadline
+                    row,
+                    answers,
+                    details,
+                    guess=partial(match, query.domains, NullTraceSink()),
+                    trace=trace,
+                    deadline=deadline,
                 )
                 check_deadline(deadline)
                 matched = built is None and from_system is None

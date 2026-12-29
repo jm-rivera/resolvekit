@@ -480,6 +480,7 @@ class Resolver:
             query_preparer=self._query_preparer,
             prefer_group=self._group_api.apply_group_preference_tiebreak,
             is_blocked=self._is_blocked,
+            overrides=any(bound.capability.overrides_stored for bound in declared),
         )
         return self._open_capabilities
 
@@ -2340,9 +2341,19 @@ class Resolver:
         return time.monotonic() + budget if budget is not None else None
 
     def _is_blocked(self, text: str) -> bool:
+        """Whether the part of the text that is matched is blocklisted."""
         return (
             self._sentinel_blocklist is not None
-            and self._sentinel_blocklist.is_blocked(text)
+            and self._sentinel_blocklist.is_blocked(text[: self._max_query_length])
+        )
+
+    def _uses_context(self, text: str, from_system: str | None) -> bool:
+        """Whether the context can change the result for a text or a code."""
+        step = self._resolve_flow.capabilities
+        return (
+            from_system is not None
+            or (step is not None and step.overrides)
+            or not self._is_blocked(text)
         )
 
     def _sentinel_result(self, text: str) -> ResolutionResult | None:
@@ -2412,7 +2423,7 @@ class Resolver:
                 return result._bind_explanation(weakref.ref(self), source="timeout")
             if on_context is not None:
                 on_context(self._query_preparer.effective_context(typed_context))
-            if from_system is not None or self._sentinel_result(value) is None:
+            if self._uses_context(value, from_system):
                 checked = self._warn_unmatchable_context(
                     typed_context, value, deadline=deadline
                 )
@@ -3165,7 +3176,8 @@ class Resolver:
                     from_system=from_system,
                     suggestions=min_tier is None,
                 )
-                if self._resolve_flow.capabilities is not None
+                if (step := self._resolve_flow.capabilities) is not None
+                and (from_system is None or step.overrides)
                 else None,
                 timeout=timeout,
                 **self._match_rules(min_tier, prefer_types),

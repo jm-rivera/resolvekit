@@ -27,7 +27,6 @@ from resolvekit.core.engine.settle import (
 )
 from resolvekit.core.explain.events import EventType, TraceEvent
 from resolvekit.core.explain.helpers import emit_pipeline_error, trace_enabled
-from resolvekit.core.explain.sink import NullTraceSink
 from resolvekit.core.linking.exact_code import check_deadline
 from resolvekit.core.model import (
     EntityRecord,
@@ -220,6 +219,11 @@ class CapabilityCall:
             if any(reply for reply in replies.values())
         )
 
+    @property
+    def overrides(self) -> bool:
+        """Whether an answer can win over stored names, the blocklist and codes."""
+        return any(method.overrides for method in self._methods)
+
     def asks_only_overriding(self, question: Question) -> bool:
         """Whether something other than matching decides the text."""
         return question.from_system is not None or self._is_blocked(question.text)
@@ -330,6 +334,8 @@ class CapabilityStep:
         query_preparer: Normalizes the names that capabilities return.
         prefer_group: The built-in preference for groups between tied names.
         is_blocked: Whether a text is blocklisted.
+        overrides: Whether a declared capability wins over stored names, the blocklist
+            and codes. It is known without opening the capabilities.
     """
 
     def __init__(
@@ -341,7 +347,9 @@ class CapabilityStep:
         query_preparer: QueryPreparer,
         prefer_group: Callable[[ResolutionResult], ResolutionResult],
         is_blocked: Callable[[str], bool],
+        overrides: bool,
     ) -> None:
+        self.overrides = overrides
         self._methods = methods
         self._is_blocked = is_blocked
         self._runner = runner
@@ -363,11 +371,6 @@ class CapabilityStep:
     def suggests(self) -> bool:
         """Whether any capability has a search method."""
         return any(method.kind == "search" for method in self.methods)
-
-    @property
-    def overrides(self) -> bool:
-        """Whether any capability wins over stored names, the blocklist and codes."""
-        return any(method.overrides for method in self.methods)
 
     def prepare(self) -> None:
         """Open the capabilities if this process has not, and raise their errors."""
@@ -488,10 +491,14 @@ class CapabilityStep:
         answers: RowAnswers,
         built: PipelineResult,
         *,
+        guess: Callable[[], PipelineResult],
         trace: TraceSink,
         deadline: float | None = None,
     ) -> PipelineResult:
         """Combine the answers for one row with its merged built-in result.
+
+        *guess* returns the built-in result in every domain of the row. It is called if
+        a domain rejected the text and the others have no match.
 
         Raises:
             TimeoutError: If a lookup has to start after *deadline*.
@@ -593,14 +600,7 @@ class CapabilityStep:
             get_entity=read,
         )
         if some_rejected and settled.result.status is ResolutionStatus.NO_MATCH:
-            settled = list_guesses(
-                settled,
-                built
-                if all_rejected
-                else self._runner.resolve_detailed(
-                    *row, deadline=deadline, trace_sink=NullTraceSink()
-                ),
-            )
+            settled = list_guesses(settled, built if all_rejected else guess())
         result = settled.result
         if result.is_resolved and result.reasons in _CAPABILITY_REASONS:
             result._applied_rules = chosen.get(result.entity_id, ())

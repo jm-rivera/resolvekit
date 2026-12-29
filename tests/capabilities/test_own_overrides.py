@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 import pandas as pd
 import pytest
 
-from resolvekit import Resolver
+from resolvekit import Resolver, SentinelBlocklist
 from resolvekit.capabilities import (
     Candidate,
     Capability,
@@ -248,6 +248,67 @@ def test_an_overriding_answer_wins_over_the_blocklist(base):
         assert unanswered[0] == unanswered[1]
         assert not ordinary.asked
         assert not search.asked
+
+
+@pytest.mark.parametrize("domains", [["geo"], ["geo", "org"]])
+def test_an_overriding_answer_wins_over_the_blocklist_in_parse(domains):
+    text = "Kenya, France, Ghana, Uganda"
+    blocklist = SentinelBlocklist(extra={"Kenya", "France", "Ghana"})
+    reviewed = Reviewed({"Kenya": Match(id=FRANCE), "France": Reject()})
+    ordinary = Ordinary({"Ghana": Match(id=FRANCE)})
+    search = Searches()
+    selection = [DefaultMatching(), reviewed, ordinary, search]
+    with Resolver.auto(
+        domains=domains,
+        capabilities=selection,
+        sentinel_blocklist=blocklist,
+        warm=False,
+    ) as resolver:
+        for include_nil in (False, True):
+            parsed = resolver.parse(text, include_nil=include_nil)
+            linked = {one.surface: one.entity_id for one in parsed.entities}
+            assert linked == {"Kenya": FRANCE, "Uganda": "country/UGA"}
+            dropped = {(one.surface, one.reason) for one in parsed.dropped_spans}
+            assert dropped == {
+                ("France", "capability_rejected"),
+                ("Ghana", "sentinel"),
+            }
+        assert set(ordinary.asked) == {"Uganda"}
+        assert not search.asked
+
+
+def test_the_blocklist_judges_the_part_of_a_text_that_is_matched(base):
+    """Otherwise a text is blocked for one step of the call and not for another."""
+    text = "unknown" + " " * 1_000 + "and more"
+    ordinary = Ordinary({text[:1_000]: Match(id=KENYA)})
+    with base.variant(capabilities=[DefaultMatching(), ordinary]) as resolver:
+        for result in (resolver.resolve(text), *resolver.bulk(values=[text])):
+            assert result.reasons == (ReasonCode.SENTINEL_BLOCKED,)
+
+
+def test_a_context_that_matches_nothing_warns_when_a_blocked_text_is_asked(base):
+    reviewed = Reviewed({"unknown": Match(id=KENYA)})
+    context = {"parent_ids": ["Nowhere at all"]}
+    with base.variant(capabilities=[DefaultMatching(), reviewed]) as resolver:
+        with pytest.warns(UserWarning, match="Nowhere at all"):
+            resolver.resolve("unknown", context=context)
+        with pytest.warns(UserWarning, match="Nowhere at all"):
+            resolver.bulk(values=["unknown"], context=context)
+
+
+def test_a_scoped_rejection_of_a_code_or_blocked_text_lists_no_guesses():
+    rejected = ForDomain("geo", [Reviewed({"FRA": Reject(), "Kenya": Reject()})])
+    blocklist = SentinelBlocklist(extra={"Kenya"})
+    with Resolver.auto(
+        domains=["geo", "org"],
+        capabilities=[DefaultMatching(), rejected],
+        sentinel_blocklist=blocklist,
+        warm=False,
+    ) as resolver:
+        for text, system in (("FRA", "iso2"), ("FRA", "iso3"), ("Kenya", None)):
+            result = resolver.resolve(text, from_system=system)
+            assert result.status is NO_MATCH
+            assert not result.candidates
 
 
 def test_an_overriding_answer_wins_over_a_given_code_system(base):
