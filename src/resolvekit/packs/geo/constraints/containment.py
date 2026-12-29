@@ -25,7 +25,7 @@ from resolvekit.core.model import (
 )
 from resolvekit.core.store import EntityStore
 from resolvekit.core.util.normalization import without_accents
-from resolvekit.packs.geo.sources.exact_code import _MATCHABLE_CATCHALL_SYSTEMS
+from resolvekit.packs.geo.sources.exact_code import find_code_owners
 from resolvekit.packs.geo.sources.optional_phrase import _split_phrases
 
 
@@ -251,7 +251,8 @@ def _named_by(
     is allowed only when there are none. Accents do not count as wrong letters.
     """
     text = query.normalized.normalized
-    named = countries & (namesakes | _code_owners(text, store))
+    _, code_owners = find_code_owners(query.raw_text, text, store)
+    named = countries & namesakes.union(entity_id for entity_id, _ in code_owners)
     if namesakes:
         return named
     typed = without_accents(text)
@@ -272,12 +273,3 @@ def _matched_elsewhere(candidate: Candidate) -> bool:
     A candidate from the stored names has no evidence yet when it is checked.
     """
     return any(e.match_tier is MatchTier.EXACT_CODE for e in candidate.sources)
-
-
-def _code_owners(text: str, store: EntityStore) -> set[str]:
-    """Return the entities that have the text as a code a query can match."""
-    return {
-        entity_id
-        for entity_id, system in store.lookup_code_any(text)
-        if system in _MATCHABLE_CATCHALL_SYSTEMS
-    }
