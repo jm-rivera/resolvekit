@@ -214,12 +214,24 @@ unchanged.
 **Large geographic packs.** With the admin2 to admin5 and cities packs, the first
 lookup that needs them takes about 0.1 seconds in each process instead of about
 6 seconds, and the process uses about 170 MB of memory instead of 1.5 GB. The
-first use after an install takes about 18 seconds instead of 49 seconds. The
+first use after an install takes about 20 seconds instead of 49 seconds. The
 spelling index is rebuilt once after the upgrade.
+
+**No parsing extra.** `parse()` and `parse_bulk()` work without the `parsing`
+extra. `resolvekit[parsing]` is still accepted and installs nothing.
+
+**First `parse()` and phrase suggestions.** With the admin1 to admin5 and cities
+packs, the first `parse()` takes about 2.5 seconds instead of 5.5 seconds with
+`correct_spelling=True`, and the process needs about 345 MB of memory at its peak
+instead of 530 MB. `suggest()` is faster for text that ends in a one- or two-letter
+word: "Large M" takes about 1 ms instead of 64 ms. A misspelt name in a
+`from_records()` resolver with 20,000 names takes 10 to 15% less time. Results are
+unchanged. `parse()` no longer raises an error when the text holds an unpaired
+surrogate outside a name.
 
 **Memory and disk space.** After 10,000 lookups in the admin1 to admin5 and cities
 packs, a process uses about 470 MB instead of 1 GB. `SQLiteTuning.cache_size_mb` is 8 by default instead of 64, for
-each connection. The combined database of these packs takes 674 MB on disk instead
+each connection. The combined database of these packs takes about 690 MB on disk instead
 of 807 MB, and building it needs less than half the temporary space. It is rebuilt
 once after the upgrade. The old file stays, because another process may be using it.
 `resolvekit.clear_cache()` deletes it along with all downloaded data.
