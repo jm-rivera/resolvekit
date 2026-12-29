@@ -8,15 +8,6 @@ The functions below are the primary entry point for most use cases. Lookups use 
 import resolvekit as rk
 ```
 
-!!! warning "Heads up"
-    These module-level functions run on a shared `Resolver` built with the default
-    `AUTO` routing mode, where the per-call `domain=` argument raises `ValueError`.
-    To restrict resolution to one domain, build a resolver with only the modules you
-    need — `Resolver.from_modules(module_ids=["geo.countries"])` or
-    `Resolver.auto(domains=["geo"])` — or construct one with
-    `routing_mode=RoutingMode.EXPLICIT` to enable per-call `domain=`. See the
-    [`Resolver` reference](resolver.md).
-
 !!! note
     **`within()` and `related()`** are not module-level functions. Call them on a `Resolver` instance: `rk.default().within(...)`, or build one with `Resolver.auto()`. See the [`Resolver` reference](resolver.md).
 

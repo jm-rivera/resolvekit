@@ -468,7 +468,6 @@ class Resolver:
             normalizer=self._normalizer,
             pack_normalizers=self._pack_normalizers,
             max_query_length=max_query_length,
-            routing_mode=routing_mode,
             default_context=_DEFAULT_CONTEXT,
         )
         self._code_lookup = CodeLookup(runner=runner)
@@ -2044,8 +2043,8 @@ class Resolver:
             iso2: ISO 3166-1 alpha-2 code (alias for ``alpha_2``).
             iso3: ISO 3166-1 alpha-3 code (alias for ``alpha_3``).
             dcid: Data Commons ID.
-            domain: Optional domain filter. For an entity ID, it selects one
-                record when several domains hold the ID.
+            domain: Optional domain filter. A record from another domain is not
+                returned.
             **code_kwargs: Any other code system by name (e.g.
                 ``wikidata="Q30"``).
 
@@ -2057,6 +2056,7 @@ class Resolver:
                 both ``text_or_id`` and a code-system kwarg.
             UnknownCodeSystemError: If no loaded pack has the code system of
                 the kwarg. A code that matches nothing returns ``None``.
+            UnknownDomainError: If ``domain`` names a domain that is not loaded.
             AmbiguousResolutionError: If the lookup matches multiple entities.
             ResolutionError: If the lookup of a free text failed, for example
                 because a custom matcher raised an error.
@@ -2356,9 +2356,7 @@ class Resolver:
         if domain is None and from_system is None:
             return None
         domains = _normalize_domain(domain)
-        self._query_preparer.validate_domains(
-            domains, explicit_system=from_system is not None
-        )
+        self._query_preparer.validate_domains(domains)
         self._code_lookup.validate_system(from_system)
         return domains
 
@@ -2804,6 +2802,7 @@ class Resolver:
                 Raises ``ValueError`` when combined with an explicit non-None
                 ``to=`` (contradictory).
             domain: Optional domain pack(s) — ``"geo"`` or ``["geo", "org"]``.
+                Only these are searched, whichever routing mode the resolver uses.
             context: Optional resolution context (as_of date, entity_types, etc.).
             from_system: Match only this exact code system. When omitted,
                 use the normal pack rules for the query, independent of output.

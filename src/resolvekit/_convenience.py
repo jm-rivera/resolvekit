@@ -256,7 +256,8 @@ def resolve(
         as_result: Return the full :class:`ResolutionResult` even when a
             default output is configured — the readable equivalent of
             ``to=None``.
-        domain: Optional domain pack(s) to route to.
+        domain: Optional domain pack(s) — ``"geo"`` or ``["geo", "org"]``.
+            Only these are searched.
         context: Optional resolution context.
         from_system: Force-disambiguate input as a specific code system.
         include_entity: Populate ``result.entity``. Defaults to ``True``

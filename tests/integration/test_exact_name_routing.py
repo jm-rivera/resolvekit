@@ -130,6 +130,26 @@ def test_country_name_within_itself_is_not_its_agency(bundled, text, country):
     assert result.status is ResolutionStatus.NO_MATCH
 
 
+@pytest.mark.parametrize(
+    ("text", "answers"),
+    [
+        ("Russia", {None}),
+        # Automatic routing searches both domains for a name this short.
+        ("Malta", {"org/oecd:agency:MLT:1"}),
+    ],
+)
+def test_naming_both_domains_keeps_the_country_rule_for_exact_names(
+    bundled, text, answers
+):
+    france = {"country": "FR"}
+    assert {
+        bundled.resolve_id(text, context=france, domain=domain)
+        for domain in (None, ["geo", "org"])
+    } == answers
+    agency = bundled.resolve_id(text, context=france, domain="org")
+    assert agency is not None and agency.startswith("org/oecd:agency:")
+
+
 def test_user_alias_of_a_national_agency_still_ties_with_the_code():
     governments = _COUNTRIES.parents[1] / "org" / "governments"
     with (
