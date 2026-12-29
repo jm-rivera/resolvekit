@@ -11,10 +11,11 @@ from resolvekit.core.engine import (
     FeatureExtractor,
 )
 from resolvekit.core.linking import Normalizer
-from resolvekit.core.registry import ParsePolicy, RoutingHints
+from resolvekit.core.registry import ParsePolicy, RecordRules, RoutingHints
 from resolvekit.core.util.normalization import NormalizationProfile
 from resolvekit.packs._artifacts import load_scoring_artifacts
 from resolvekit.packs._places import UNREPORTED_PLACES, small_place_scope
+from resolvekit.packs.org._company import may_name
 from resolvekit.packs.org.constraints import (
     CountryRelevanceConstraint,
     DonorScopeConstraint,
@@ -24,7 +25,7 @@ from resolvekit.packs.org.constraints import (
 )
 from resolvekit.packs.org.decision import OrgDecisionPolicy
 from resolvekit.packs.org.feature_extractor import OrgFeatureExtractor
-from resolvekit.packs.org.normalizer import OrgNormalizer
+from resolvekit.packs.org.normalizer import ORG_CODE_COLUMNS, OrgNormalizer
 from resolvekit.packs.org.scoring import OrgScorer
 from resolvekit.packs.org.sources import (
     OrgAcronymSource,
@@ -54,6 +55,14 @@ _ORG_PARSE_POLICY = ParsePolicy(
     tie_rank=1,
 )
 
+_ORG_RECORD_RULES = RecordRules(
+    feature_schema_version="org.features.v1",
+    normalizer=OrgNormalizer(),
+    code_columns=ORG_CODE_COLUMNS,
+    name_profile=ORG_NORMALIZATION_PROFILE,
+    may_link=may_name,
+)
+
 
 def _symspell_source(paths: list[str]) -> OrgSymSpellSource:
     source = OrgSymSpellSource(dictionary_path=paths[0] if paths else None)
@@ -73,6 +82,7 @@ class OrgPack:
     """
 
     parse_policy = _ORG_PARSE_POLICY
+    record_rules = _ORG_RECORD_RULES
     GROUP_ENTITY_TYPES: frozenset[str] = frozenset()
 
     def __init__(

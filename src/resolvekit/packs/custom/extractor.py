@@ -8,8 +8,7 @@ from resolvekit.core.model import Candidate, MatchTier, Query, ResolutionContext
 from resolvekit.core.store import EntityStore
 from resolvekit.packs.custom.features import CustomFeaturesV1
 
-# This must match GenericDataPackBuilder.FEATURE_SCHEMA_VERSION exactly.
-# _validate_feature_schema raises IncompatibleFeatureSchemaError if they drift.
+# GenericPack.record_rules writes the same version into the packs built from records.
 _SCHEMA_VERSION = "custom.features.v1"
 
 

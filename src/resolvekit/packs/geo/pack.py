@@ -14,7 +14,7 @@ from resolvekit.core.engine import (
     FeatureExtractor,
 )
 from resolvekit.core.linking import Normalizer
-from resolvekit.core.registry import ParsePolicy, RoutingHints
+from resolvekit.core.registry import ParsePolicy, RecordRules, RoutingHints
 from resolvekit.core.util.normalization import NormalizationProfile
 from resolvekit.packs._artifacts import load_scoring_artifacts
 from resolvekit.packs._places import UNREPORTED_PLACES, small_place_scope
@@ -28,7 +28,7 @@ from resolvekit.packs.geo.constraints.redirects import GeoRedirectConstraint
 from resolvekit.packs.geo.constraints.type_constraint import _GEO_TYPE_COMPATIBILITY
 from resolvekit.packs.geo.decision import GeoDecisionPolicy
 from resolvekit.packs.geo.extractor import GeoFeatureExtractor
-from resolvekit.packs.geo.normalizer import GeoNormalizer
+from resolvekit.packs.geo.normalizer import GEO_CODE_COLUMNS, GeoNormalizer
 from resolvekit.packs.geo.scoring import GeoScorer
 from resolvekit.packs.geo.sources import (
     GeoExactCodeSource,
@@ -83,6 +83,13 @@ _GEO_PARSE_POLICY = ParsePolicy(
     excluded_types=UNREPORTED_PLACES,
     # Geo has a calibrator and org does not.
     tie_rank=0,
+)
+
+
+_GEO_RECORD_RULES = RecordRules(
+    feature_schema_version="geo.features.v1",
+    normalizer=GeoNormalizer(),
+    code_columns=GEO_CODE_COLUMNS,
 )
 
 
@@ -169,6 +176,7 @@ class GeoPack:
     """
 
     parse_policy = _GEO_PARSE_POLICY
+    record_rules = _GEO_RECORD_RULES
     GROUP_ENTITY_TYPES: frozenset[str] = frozenset(
         {"geo.organization", "geo.continental_union"}
     )

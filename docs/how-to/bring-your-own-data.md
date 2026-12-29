@@ -257,6 +257,8 @@ The BYOD build cache checks the contents of source datapacks and verifies the
 saved build report before reuse. An unchanged copy of a source pack can reuse
 the same build. Resolver subclasses and custom lookup backends use private
 augmentation builds because their lookup rules can differ from the stored data.
+A pack class of your own with other storage rules than the built-in pack of its
+domain is also built each time.
 If a cached entry is incomplete, the error identifies its directory. Pass
 `cache=False` to build a fresh pack while leaving that entry available for
 inspection. Keep SQLite source packs finalized before loading

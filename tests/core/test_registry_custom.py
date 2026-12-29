@@ -1,6 +1,13 @@
 """Tests for the built-in ``custom`` factory registration in core.registry."""
 
+from dataclasses import replace
+
 import pytest
+
+from resolvekit import Resolver
+from resolvekit.core.registry import register_pack_factory
+from resolvekit.packs.custom import GenericPack
+from resolvekit.packs.org import OrgNormalizer, OrgPack
 
 
 @pytest.fixture(autouse=True)
@@ -67,3 +74,60 @@ class TestCustomFactoryRegistration:
         pack = registry.get("custom")
         assert pack is not None
         assert pack.pack_id == "custom"
+
+
+class TestRecordRulesOfARegisteredPack:
+    """A pack registered by the user declares how its records are stored."""
+
+    class CurrencyPack(GenericPack):
+        # OrgNormalizer removes the dashes of a "duns" code.
+        record_rules = replace(
+            GenericPack.record_rules,
+            normalizer=OrgNormalizer(),
+            code_columns=frozenset({"duns"}),
+        )
+
+        def __init__(self) -> None:
+            super().__init__(domain="currency")
+
+    @pytest.mark.parametrize("codes", [None, ["duns"]])
+    def test_a_cached_build_is_not_used_for_other_rules(
+        self, codes, tmp_path, monkeypatch
+    ):
+        monkeypatch.setenv("RESOLVEKIT_CACHE_DIR", str(tmp_path))
+
+        def resolve_code():
+            with Resolver.from_records(
+                [{"name": "Krone", "duns": "15-048"}],
+                name="name",
+                codes=codes,
+                domain="currency",
+                warm=False,
+            ) as resolver:
+                return resolver.resolve_id("15048")
+
+        assert resolve_code() is None
+        register_pack_factory("currency", self.CurrencyPack)
+        assert resolve_code() == "currency/0"
+
+        # The same class with other rules, as after an edit.
+        edited = replace(
+            self.CurrencyPack.record_rules,
+            normalizer=GenericPack.record_rules.normalizer,
+        )
+        monkeypatch.setattr(self.CurrencyPack, "record_rules", edited)
+        assert resolve_code() is None
+
+    def test_undeclared_rules_are_those_of_the_domain(self):
+        class UndeclaredPack(OrgPack):
+            record_rules = None
+
+        register_pack_factory("org", UndeclaredPack)
+        with Resolver.from_records(
+            [{"name": "Canon", "lei": "X1", "iso3": "ABC"}],
+            name="name",
+            domain="org",
+            cache=False,
+            warm=False,
+        ) as resolver:
+            assert resolver.code_systems() == {"lei"}

@@ -18,6 +18,7 @@ from resolvekit.core.byod.intake import (
 )
 from resolvekit.core.byod.prepare import warn_user
 from resolvekit.core.errors import RecordsError
+from resolvekit.core.registry import record_rules_for
 from resolvekit.specs import Column, Datapacks, Modules, Overlay, RecordSource
 
 if TYPE_CHECKING:
@@ -234,7 +235,6 @@ def open_sources(
     resolver owns the private builds, and a failed open deletes them.
     """
     from resolvekit.core.api.loading.paths import _build_resolver_from_paths
-    from resolvekit.core.byod.build import _builder_for_domain
     from resolvekit.core.byod.prepare import (
         prepare_augment_pack,
         prepare_standalone_pack,
@@ -246,8 +246,8 @@ def open_sources(
     with ExitStack() as pending:
         directories: list[SharedDirectory] = []
 
-        def retain(outcome: ByodBuildOutcome, cache: bool) -> Path:
-            if not cache:
+        def retain(outcome: ByodBuildOutcome) -> Path:
+            if outcome.private:
                 directory = SharedDirectory(outcome.pack_dir)
                 pending.callback(directory.acquire())
                 directories.append(directory)
@@ -263,7 +263,7 @@ def open_sources(
                 )
             domain, stores = next(iter(domains.items()))
             tables = read_overlays()
-            _, normalizer = _builder_for_domain(domain)
+            normalizer = record_rules_for(domain).normalizer
             for layer in overlays:
                 with _named_in_errors(layer.input):
                     prep = prepare_augment_pack(
@@ -275,7 +275,7 @@ def open_sources(
                         table=f"Input {layer.input!r}",
                         **layer._loader_options(),
                     )
-                retain(prep.outcome, layer.cache)
+                retain(prep.outcome)
                 outcomes[layer.input] = prep.outcome
                 pack = prep.output
                 stores.append_overlay(pack, load_options["sqlite_tuning"])
@@ -284,7 +284,7 @@ def open_sources(
         def build(table: RecordTable) -> Path:
             with _named_in_errors(table.input):
                 outcome = prepare_standalone_pack(data=table.data, **table.options)
-            return retain(outcome, table.options["cache"])
+            return retain(outcome)
 
         paths = [
             build(part) if isinstance(part, RecordTable) else part for part in parts
