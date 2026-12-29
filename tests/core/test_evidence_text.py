@@ -96,7 +96,7 @@ def _make_scorecard(
     ]
     winner = CandidateScorecard(
         entity_id="country/ITA",
-        confidence=0.99,
+        score=0.99,
         rank=1,
         sources=sources,
         evidence_text=evidence_text or [],
@@ -106,7 +106,7 @@ def _make_scorecard(
         normalized_text="italy",
         status=ResolutionStatus.RESOLVED,
         entity_id="country/ITA",
-        confidence=0.99,
+        score=0.99,
         winner=winner,
     )
 

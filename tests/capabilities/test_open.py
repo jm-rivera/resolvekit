@@ -11,7 +11,6 @@ import pytest
 import resolvekit as rk
 from resolvekit import AmbiguousResolutionError, Resolver, SentinelBlocklist
 from resolvekit.capabilities import (
-    ConfidenceThreshold,
     DefaultMatching,
     ExactMatching,
     ForDomain,
@@ -107,7 +106,7 @@ def test_profile_shows_open_settings():
             assert not settings.default_blocklist
 
 
-def test_all_family_selections_and_thresholds():
+def test_all_family_selections():
     with catalogue() as baseline:
         for exact, full_text, fuzzy in list(product([False, True], repeat=3))[1:]:
             matching = [
@@ -119,24 +118,20 @@ def test_all_family_selections_and_thresholds():
                 )
                 if enabled
             ]
-            for threshold in (None, 0.9, 0.91):
-                rules = [] if threshold is None else [ConfidenceThreshold(threshold)]
-                with baseline.variant(capabilities=[*matching, *rules]) as candidate:
-                    assert candidate.resolve_id("777") == (
-                        "company/A17" if exact else None
-                    )
-                    assert candidate.resolve_id("Astar Marine") == (
-                        "company/A17" if fuzzy and threshold is None else None
-                    )
-                    assert candidate.resolve_id("Tester Tools") == (
-                        "company/B28" if fuzzy and threshold is None else None
-                    )
+            with baseline.variant(capabilities=matching) as candidate:
+                assert candidate.resolve_id("777") == ("company/A17" if exact else None)
+                assert candidate.resolve_id("Astar Marine") == (
+                    "company/A17" if fuzzy else None
+                )
+                assert candidate.resolve_id("Tester Tools") == (
+                    "company/B28" if fuzzy else None
+                )
         assert baseline.resolve_id("Astar Marine") == "company/A17"
 
 
-def test_reopen_preserves_threshold_and_aliases():
+def test_reopen_preserves_matching_and_aliases():
     with (
-        catalogue(capabilities=[ExactMatching(), ConfidenceThreshold(0)]) as resolver,
+        catalogue(capabilities=[ExactMatching()]) as resolver,
         resolver.augment(
             [{"reg": "777", "alias": "Trawler"}],
             link_on=["reg"],
@@ -145,7 +140,6 @@ def test_reopen_preserves_threshold_and_aliases():
         ) as child,
     ):
         assert child.capabilities == resolver.capabilities
-        assert child.profile.for_domain("custom").confidence_threshold == 0
         assert child.resolve_id("Trawler") == "company/A17"
         assert child.resolve_id("Astar Marine") is None
 
@@ -175,14 +169,28 @@ def test_bad_plan_fails_without_losing_baseline(selection):
     ],
 )
 def test_removed_argument_names_its_replacement(constructor):
-    with pytest.raises(TypeError, match=r"ConfidenceThreshold\(\.\.\.\)"):
+    with pytest.raises(TypeError, match="min_tier="):
         constructor(confidence_threshold=None)
     # Resolver() takes a runner and no capabilities.
-    with pytest.raises(TypeError, match="decision policy of the runner"):
+    with pytest.raises(TypeError, match="score_threshold="):
         Resolver(confidence_threshold=None)
     for opened in (constructor, Resolver):
         with pytest.raises(TypeError, match="domain="):
             opened(routing_mode="auto")
+
+
+def test_confidence_names_its_replacement():
+    with catalogue() as resolver:
+        with pytest.raises(TypeError, match="min_score="):
+            resolver.parse("Aster Boats", confidence_threshold=0.5)
+        with pytest.raises(TypeError, match="min_score="):
+            resolver.parse_bulk(values=["Aster Boats"], confidence_threshold=0.5)
+        result = resolver.resolve("Aster Boats")
+        (mention,) = resolver.parse("Aster Boats").entities
+        for scored in (result, result.candidates[0], mention):
+            assert scored.score is not None
+            with pytest.raises(AttributeError, match="is now score"):
+                _ = scored.confidence
 
 
 def test_capabilities_cannot_be_none():
@@ -212,7 +220,7 @@ def twins(**kwargs):
 
 def test_resolver_preference_yields_to_the_call():
     with (
-        twins(attrs=["key"], capabilities=[ConfidenceThreshold(0.5)]) as base,
+        twins(attrs=["key"]) as base,
         base.variant(
             capabilities=[*base.capabilities, PreferTypes("fund")]
         ) as resolver,
@@ -400,7 +408,7 @@ def test_registered_pack_on_another_domain(monkeypatch, tmp_path, subclassed):
     from resolvekit.packs.custom import GenericPack
 
     class ProductPack(GenericPack):
-        """A subclass owns its matching, so only a threshold can be declared."""
+        """A subclass owns its matching, so only the default can be declared."""
 
         def __init__(self):
             super().__init__()
@@ -409,31 +417,18 @@ def test_registered_pack_on_another_domain(monkeypatch, tmp_path, subclassed):
     monkeypatch.setitem(
         registry._pack_factories, "products", ProductPack if subclassed else GenericPack
     )
-    matching_and_threshold = [
-        DefaultMatching() if subclassed else ExactMatching(),
-        ConfidenceThreshold(0.8),
-    ]
+    matching = [DefaultMatching() if subclassed else ExactMatching()]
     with catalogue() as records:
         pack = shutil.copytree(records._selection.bases[0].load_path, tmp_path / "pack")
     metadata = json.loads((pack / "metadata.json").read_text())
     metadata["domain_pack_id"] = "products"
     (pack / "metadata.json").write_text(json.dumps(metadata))
     with Resolver.from_datapacks(datapack_paths=[pack], warm=False) as resolver:
-        candidate = resolver.variant(capabilities=matching_and_threshold)
+        candidate = resolver.variant(capabilities=matching)
     with candidate:
-        profile = candidate.profile.for_domain("products")
-        assert profile.confidence_threshold == 0.8
         assert candidate.resolve_id("Aster Marine") == "company/A17"
         with candidate.variant(capabilities=candidate.capabilities) as again:
             assert again.capabilities == candidate.capabilities
-
-    if subclassed:
-        # A pack with its own policy type cannot honour a threshold.
-        monkeypatch.setattr(ProductPack, "decision_policy", object())
-        with pytest.raises(ValueError, match="'products' has no decision policy"):
-            Resolver.from_datapacks(
-                datapack_paths=[pack], capabilities=matching_and_threshold, warm=False
-            )
 
 
 def test_truncated_exact_evidence_cannot_be_promoted_or_certify_ambiguity():

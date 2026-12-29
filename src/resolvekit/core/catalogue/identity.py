@@ -320,7 +320,7 @@ def fingerprint(resolver: Resolver) -> str:
             # Present only when used, as for the preferences in the plan.
             **({"matchers": matchers} if matchers else {}),
             "decisions": {
-                domain: (_number(profile.confidence_threshold), profile.score_basis)
+                domain: (_number(profile.threshold), profile.score_basis)
                 for domain, profile in resolver.profile.domains.items()
             },
             "policies": _policy_identity(resolver),

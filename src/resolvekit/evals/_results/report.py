@@ -173,7 +173,7 @@ class Observation(_Evidence):
     candidates: tuple[Resolved, ...] = ()
     candidate_order: Literal["ranked", "unranked", "interleaved"] | None = None
     candidates_complete: bool = True
-    confidence: float | None = None
+    score: float | None = None
     verified_probability: float | None = Field(default=None, ge=0, le=1)
     spans: tuple[SpanObservation, ...] = ()
     suggestions: tuple[SuggestionObservation, ...] = ()
@@ -477,7 +477,7 @@ class Report(_Evidence):
                 "entity_id": row.observed.identity.entity_id
                 if row.observed.identity
                 else None,
-                "confidence": row.observed.confidence,
+                "score": row.observed.score,
                 "passed": row.passed,
                 "reason": row.reason,
                 **row._frame_labels(),

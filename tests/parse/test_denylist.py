@@ -43,7 +43,7 @@ def test_common_noun_place_alias_homographs_are_denied() -> None:
     """Common English nouns that collide with foreign-language place aliases are denied.
 
     "island" and "islands" match Iceland's Danish/German/Norwegian alias "Island"
-    (country/ISL) at high confidence.  The bare noun must be denied so sentences
+    (country/ISL) at high score.  The bare noun must be denied so sentences
     like "a small island off Norway" do not produce a country/ISL entity.
     """
     from resolvekit.core.parse.denylist import is_denied
@@ -154,7 +154,7 @@ def test_all_caps_forms_bypass_deny_gate() -> None:
 
             return ResolutionResult(
                 status=ResolutionStatus.NO_MATCH,
-                confidence=None,
+                score=None,
                 candidates=[],
                 reasons=[],
                 query_text=text,
@@ -189,7 +189,7 @@ def test_all_caps_forms_bypass_deny_gate() -> None:
             hit,
             backend=stub,
             base_context=None,
-            confidence_threshold=None,
+            min_score=None,
             ctx_cache={},
             include_nil=True,
         )
@@ -211,7 +211,7 @@ def test_all_caps_forms_bypass_deny_gate() -> None:
             hit,
             backend=stub,
             base_context=None,
-            confidence_threshold=None,
+            min_score=None,
             ctx_cache={},
             include_nil=True,
         )
@@ -235,7 +235,7 @@ def test_all_caps_forms_bypass_deny_gate() -> None:
             hit,
             backend=stub,
             base_context=None,
-            confidence_threshold=None,
+            min_score=None,
             ctx_cache={},
             include_nil=True,
         )
@@ -302,7 +302,7 @@ def test_deny_list_gate_fires_in_parse_pipeline(parse_geo_resolver) -> None:
         hit,
         backend=adapter,
         base_context=None,
-        confidence_threshold=None,
+        min_score=None,
         ctx_cache={},
         include_nil=True,
     )
@@ -369,7 +369,7 @@ def test_deny_list_gate_fires_for_the(parse_geo_resolver) -> None:
         hit,
         backend=adapter,
         base_context=None,
-        confidence_threshold=None,
+        min_score=None,
         ctx_cache={},
         include_nil=True,
     )
@@ -434,7 +434,7 @@ def test_entity_names_pass_deny_gate(parse_geo_resolver) -> None:
             hit,
             backend=adapter,
             base_context=None,
-            confidence_threshold=None,
+            min_score=None,
             ctx_cache={},
             include_nil=True,
         )

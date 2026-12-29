@@ -269,7 +269,7 @@ def _assemble_native(
                 value,
                 result.status.value,
                 result.entity_id,
-                result.confidence,
+                result.score,
                 result.pack_id,
                 result.query_text,
             )
@@ -289,7 +289,7 @@ def _record_fields(
     value: Any,
     status: Any,
     entity_id: Any,
-    confidence: Any,
+    score: Any,
     pack_id: Any,
     query_text: Any,
 ) -> dict[str, Any]:
@@ -298,7 +298,7 @@ def _record_fields(
         "value": value,
         "status": status,
         "entity_id": entity_id,
-        "confidence": confidence,
+        "score": score,
         "pack_id": pack_id,
         "query_text": query_text,
     }
@@ -330,21 +330,21 @@ def _frame_columns_from_output(
     col_value: list[Any] = []
     col_status: list[Any] = []
     col_entity_id: list[Any] = []
-    col_confidence: list[Any] = []
+    col_score: list[Any] = []
     col_pack_id: list[Any] = []
     col_query_text: list[Any] = []
     for result, value in zip(source, values, strict=True):
         col_value.append(value)
         col_status.append(result.status.value)
         col_entity_id.append(result.entity_id)
-        col_confidence.append(result.confidence)
+        col_score.append(result.score)
         col_pack_id.append(result.pack_id)
         col_query_text.append(result.query_text)
     return _record_fields(
         col_value,
         col_status,
         col_entity_id,
-        col_confidence,
+        col_score,
         col_pack_id,
         col_query_text,
     )

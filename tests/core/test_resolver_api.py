@@ -30,7 +30,7 @@ from tests.conftest import MockEntityStore
 
 # Threshold 0.8 and an inclusive 0.1 gap.
 _DEFAULT_POLICY = ThresholdDecisionPolicy(
-    confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
+    score_threshold=0.8, min_gap=0.1, gap_inclusive=True
 )
 
 
@@ -93,7 +93,7 @@ class MockAmbiguousSource(CandidateSource):
         ]
 
 
-class MockLowConfidenceFTSSource(CandidateSource):
+class MockLowScoreFTSSource(CandidateSource):
     """Mock source that returns a near-miss candidate below threshold."""
 
     tier = MatchTier.FTS
@@ -275,7 +275,7 @@ def test_no_match_keeps_recovery_candidates_and_hints():
     runner = PipelineRunner(
         trace_sink=NullTraceSink(),
         store=store,
-        sources=[MockLowConfidenceFTSSource()],
+        sources=[MockLowScoreFTSSource()],
         pack_id="geo",
         constraints=[GeoContainmentConstraint()],
         decision_policy=_DEFAULT_POLICY,
@@ -289,7 +289,7 @@ def test_no_match_keeps_recovery_candidates_and_hints():
     assert result.status == ResolutionStatus.NO_MATCH
     assert result.pack_id == "geo"
     assert result.match_tier == MatchTier.FTS
-    assert result.reasons == (ReasonCode.BELOW_CONFIDENCE_THRESHOLD,)
+    assert result.reasons == (ReasonCode.BELOW_THRESHOLD,)
     assert [candidate.entity_id for candidate in result.candidates] == [
         "city/Springfield_US"
     ]

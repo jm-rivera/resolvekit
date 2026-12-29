@@ -192,10 +192,8 @@ def result_repr_html(result: ResolutionResult) -> str:
         table_rows.append(
             f"<tr><th>entity</th><td><code>{escape(result.entity_id)}</code></td></tr>"
         )
-    if result.confidence is not None:
-        table_rows.append(
-            f"<tr><th>confidence</th><td>{result.confidence:.3f}</td></tr>"
-        )
+    if result.score is not None:
+        table_rows.append(f"<tr><th>score</th><td>{result.score:.3f}</td></tr>")
     if result.pack_id:
         table_rows.append(f"<tr><th>pack</th><td>{escape(result.pack_id)}</td></tr>")
     if result.candidates:
@@ -231,7 +229,7 @@ def result_list_repr_html(result_list: ResolutionResultList) -> str:
     rows = []
     for r in result_list:
         entity_id = escape(r.entity_id or "")
-        conf = f"{r.confidence:.2f}" if r.confidence is not None else ""
+        score = f"{r.score:.2f}" if r.score is not None else ""
         canonical = escape((r.entity.canonical_name if r.entity else None) or "")
         pack_id = escape(r.pack_id or "")
         sv = r.status.value
@@ -239,14 +237,14 @@ def result_list_repr_html(result_list: ResolutionResultList) -> str:
             f"<tr>"
             f'<td class="rk-status rk-{sv}">{sv}</td>'
             f"<td>{entity_id}</td>"
-            f"<td>{conf}</td>"
+            f"<td>{score}</td>"
             f"<td>{canonical}</td>"
             f"<td>{pack_id}</td>"
             f"</tr>"
         )
     body = "\n".join(rows)
     rows_html = (
-        "<thead><tr><th>status</th><th>entity_id</th><th>confidence</th>\n"
+        "<thead><tr><th>status</th><th>entity_id</th><th>score</th>\n"
         f"<th>canonical_name</th><th>pack_id</th></tr></thead>\n"
         f"<tbody>{body}</tbody>"
     )

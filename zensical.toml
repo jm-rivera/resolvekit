@@ -49,7 +49,7 @@ nav = [
     { "Explanation" = [
         { "How resolution works" = "explanation/how-resolution-works.md" },
         { "Offline-first and data packs" = "explanation/offline-and-data-packs.md" },
-        { "Confidence and calibration" = "explanation/confidence.md" },
+        { "Scores" = "explanation/scores.md" },
         { "Entities, modules, and domains" = "explanation/entities-and-modules.md" },
         { "The entity graph" = "explanation/knowledge-graph.md" },
     ] },

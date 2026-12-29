@@ -18,7 +18,7 @@ from resolvekit.core.model import EntityRecord, ResolutionContext, ResolutionRes
 from tests.conftest import MockEntityStore, make_query
 
 _DEFAULT_POLICY = ThresholdDecisionPolicy(
-    confidence_threshold=0.8, min_gap=0.1, gap_inclusive=True
+    score_threshold=0.8, min_gap=0.1, gap_inclusive=True
 )
 
 

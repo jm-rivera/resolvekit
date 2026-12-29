@@ -1,10 +1,10 @@
 # How to extract entities from free text
 
-`parse()` and `parse_bulk()` scan free text and link every mention of a pack-known entity to a canonical ID, with character offsets and a confidence score — offline, no model download required.
+`parse()` and `parse_bulk()` scan free text and link every mention of a pack-known entity to a canonical ID, with character offsets and a score — offline, no model download required.
 
 ## Output format
 
-Given the text `"The summit in Nairobi gathered leaders from Kenya, Uganda and the United States."`, `parse()` returns one `ParsedEntity` per linked span. Linked spans have `entity_id` set; ambiguous ones have `entity_id=None` and `confidence=None`:
+Given the text `"The summit in Nairobi gathered leaders from Kenya, Uganda and the United States."`, `parse()` returns one `ParsedEntity` per linked span. Linked spans have `entity_id` set; ambiguous ones have `entity_id=None` and `score=None`:
 
 ```
 'Kenya' [44:49] -> country/KEN (geo.country) 0.94
@@ -23,7 +23,7 @@ import resolvekit as rk
 result = rk.parse("The summit in Nairobi gathered leaders from Kenya, Uganda and the United States.")
 for e in result:
     if e.entity_id:
-        print(f"{e.surface!r} [{e.start}:{e.end}] -> {e.entity_id} ({e.entity_type}) {e.confidence:.2f}")
+        print(f"{e.surface!r} [{e.start}:{e.end}] -> {e.entity_id} ({e.entity_type}) {e.score:.2f}")
 # 'Kenya' [44:49] -> country/KEN (geo.country) 0.94
 # 'Uganda' [51:57] -> country/UGA (geo.country) 0.94
 # 'the United States' [62:79] -> country/USA (geo.country) 0.96
@@ -43,7 +43,7 @@ Each item yielded from a `ParseResult` is a `ParsedEntity`:
 | `entity_type` | Pack type, e.g. `"geo.country"`. |
 | `pack_id` | The data pack that matched this span. |
 | `status` | Resolution status (same enum as `resolve()`). |
-| `confidence` | Confidence score (0–1). |
+| `score` | From 0 to 1. |
 | `resolution` | Full `ResolutionResult`; call `.resolution.explain()` to inspect scoring. |
 | `output` | The `to=` pivot value — `None` unless you passed `to=`. |
 | `is_spelling_correction` | `True` for a name typed [without its accents](#names-typed-without-accents), or a misspelt name found with [`correct_spelling=True`](#find-misspelt-country-names). |
@@ -103,7 +103,7 @@ result.dropped_spans
 # [('and', 'code_case_mismatch'), ('in', 'deny_list')]
 ```
 
-The `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold` (matched but confidence under the abstain floor), `deny_list` (a common word, or an [organization name typed as the ordinary word](#organization-names-that-are-ordinary-words)), `code_case_mismatch` (code-channel candidate rejected for wrong case), `continent_excluded` (a continent or a union such as the European Union), `lookup_failed` (a timeout or store error ended the lookup, or came before it), `matcher_failed` (your own function failed), `matcher_rejected` (your own function said that the text names no entity), or `spelling_unconfirmed` (a correction did not lead to the entity it was found for).
+The `reason` is one of `short_input`, `sentinel`, `word_boundary`, `below_threshold` (matched, but its score is under the abstain floor), `deny_list` (a common word, or an [organization name typed as the ordinary word](#organization-names-that-are-ordinary-words)), `code_case_mismatch` (code-channel candidate rejected for wrong case), `continent_excluded` (a continent or a union such as the European Union), `lookup_failed` (a timeout or store error ended the lookup, or came before it), `matcher_failed` (your own function failed), or `spelling_unconfirmed` (a correction did not lead to the entity it was found for).
 
 ## Organization names that are ordinary words
 
@@ -123,21 +123,21 @@ The rule covers one-word names in the bundled organization data. Any capitals st
 
 ## NIL spans with `include_nil`
 
-By default, spans detected but below the confidence threshold go to `dropped_spans`, not to the entity list. Set `include_nil=True` to receive them as entities instead. NIL entities have `status == ResolutionStatus.NO_MATCH`, `entity_id` of `None`, and a near-miss `confidence` float. A misspelt name below the threshold always goes to `dropped_spans`.
+By default, spans detected but below the score threshold go to `dropped_spans`, not to the entity list. Set `include_nil=True` to receive them as entities instead. NIL entities have `status == ResolutionStatus.NO_MATCH`, `entity_id` of `None`, and a near-miss `score` float. A misspelt name below the threshold always goes to `dropped_spans`.
 
-To see what a NIL entity looks like, raise `confidence_threshold` above any span's calibrated score:
+To see what a NIL entity looks like, raise `min_score` above any span's calibrated score:
 
 ```python
 import resolvekit as rk
 
-result = rk.parse("Travel from France to Brazil", include_nil=True, confidence_threshold=0.999)
+result = rk.parse("Travel from France to Brazil", include_nil=True, min_score=0.999)
 for e in result:
     print(e.surface, e.status, e.entity_id)
 # France no_match None
 # Brazil no_match None
 ```
 
-In production, `include_nil=True` surfaces spans that matched a known entity but fell below the default abstain floor — useful for auditing low-confidence detections that would otherwise be silently routed to `dropped_spans` with `reason="below_threshold"`.
+In production, `include_nil=True` surfaces spans that matched a known entity but fell below the default abstain floor — useful for auditing low-score detections that would otherwise be silently routed to `dropped_spans` with `reason="below_threshold"`.
 
 ## Bulk over a column with `parse_bulk()`
 
@@ -148,7 +148,7 @@ import resolvekit as rk
 
 df = rk.parse_bulk(values=["Visited Kenya and Peru", "Meeting in Japan"]).to_dataframe()
 list(df.columns)
-# ['row_idx', 'surface', 'entity_id', 'entity_type', 'pack_id', 'status', 'confidence', 'start', 'end', 'to', 'is_spelling_correction']
+# ['row_idx', 'surface', 'entity_id', 'entity_type', 'pack_id', 'status', 'score', 'start', 'end', 'to', 'is_spelling_correction']
 ```
 
 `row_idx` is the zero-based index into `values`, so you can join the entity DataFrame back onto the original table.
