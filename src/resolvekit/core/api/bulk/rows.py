@@ -438,8 +438,8 @@ def _resolve_rows(
                     resolving_fixed_country = False
                     country_name = None
                     row_context = fixed_context
-                if context_key not in checked_contexts and (
-                    from_system is not None or resolver._sentinel_result(text) is None
+                if context_key not in checked_contexts and resolver._uses_context(
+                    text, from_system
                 ):
                     checking_context = True
                     checked = resolver._warn_unmatchable_context(

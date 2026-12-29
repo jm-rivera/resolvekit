@@ -281,7 +281,8 @@ FORK = dedent(
 
     case = sys.argv[1]
     resolver = Resolver.from_records(
-        [{"id": "A17", "name": "Aster Marine"}], id="id", name="name",
+        [{"id": "A17", "name": "Aster Marine", "reg": "777"}],
+        id="id", name="name", codes=["reg"],
         capabilities=[Service()], cache=False, warm=False,
     )
     resolver.resolve_id("first text")
@@ -292,6 +293,10 @@ FORK = dedent(
                     resolver.resolve("second text")
                 except ConnectionError:
                     say("raised")
+        elif case == "not asked":
+            resolver.resolve("unknown")
+            resolver.resolve("777", from_system="reg")
+            resolver.bulk(values=["777"], from_system="reg")
         elif case != "unused":
             resolver.resolve_id("second text")
         if case != "used":
@@ -311,6 +316,7 @@ FORK = dedent(
     [
         ("closed", ["open", "asked", "close"]),
         ("unused", []),
+        ("not asked", []),
         ("fails", ["open", "raised"] * 2),
     ],
 )

@@ -412,6 +412,7 @@ def _gate(
         ctx_cache=call.contexts,
         policy=policy,
         entity_types=entity_types,
+        ask_blocked=call.capabilities is not None and call.capabilities.overrides,
     )
     if isinstance(gated, DroppedSpan):
         return gated

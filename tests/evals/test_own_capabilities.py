@@ -92,6 +92,23 @@ def test_capabilities_are_asked_in_batches_before_matching(register, capability)
     assert frame.loc["repeat", "capabilities"] == ["register"]
 
 
+def test_a_text_and_a_code_are_different_questions():
+    def answer(questions):
+        return [Match(id=B28.entity_id) if q.from_system else None for q in questions]
+
+    cases = [
+        Case("777", expected=A17, id="text"),
+        Case("777", expected=B28, id="code", from_system="reg"),
+    ]
+    reviewed = Exact("reviewed", answer, version="1", overrides_stored=True)
+    with opened(reviewed) as resolver:
+        report = Dataset(cases=cases).evaluate(resolver)
+    report.assert_passed()
+    used = [row.observed.capabilities for row in report.rows]
+    assert used == [(), ("reviewed",)]
+    assert report.capabilities[0].texts == 2
+
+
 def test_an_evaluation_uses_its_own_answers_and_not_cached_ones(register, capability):
     with opened(capability) as resolver:
         assert resolver.resolve_id("KX-1") == A17.entity_id
