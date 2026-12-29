@@ -27,8 +27,9 @@ public Data Commons graph requires `DATACOMMONS_API_KEY` or `DATA_COMMONS`.
 The key is only needed during the build.
 
 GeoNames replaces its files at the same address, and the build reuses a downloaded
-copy. Delete the cached `alternateNames.zip` and `countryInfo.txt` before a release
-build. The build logs the SHA-256 of both files. Record them in the pull request.
+copy. Before a release build, delete the cached files, whose names end in
+`-alternateNames.zip` and `-countryInfo.txt`, from the pooch cache (`~/.cache/pooch`
+on Linux). The build logs the path and the SHA-256 of both files. Record them in the pull request.
 
 Refresh the UN dimension lists and the offline catalogue from a local
 [DFO APIs checkout](https://github.com/DevelopmentFinanceObservatory/apis).
