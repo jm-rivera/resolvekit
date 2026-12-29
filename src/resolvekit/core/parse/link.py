@@ -10,8 +10,9 @@
 3. ``finish_span`` returns a ``_LinkedSpan`` for a RESOLVED or AMBIGUOUS result.
    A RESOLVED result below the caller's score threshold counts as NO_MATCH.
    A NO_MATCH result becomes a NIL ``_LinkedSpan`` when ``include_nil`` is True
-   and a ``DroppedSpan`` otherwise. Failed lookups, continents and mentions that
-   a custom capability rejects are dropped.
+   and a ``DroppedSpan`` otherwise. Failed lookups, links to a type in
+   ``ParsePolicy.excluded_types`` and mentions that a custom capability rejects are
+   dropped.
 
 A name typed without its accents carries the stored names it stands for. The pack
 links their owners under the caller's scope, whatever else the text as typed would
@@ -40,11 +41,6 @@ if TYPE_CHECKING:
     from resolvekit.core.store.interface import EntityStore
     from resolvekit.core.util.normalization import TextNormalizer
     from resolvekit.core.util.sentinel import SentinelBlocklist
-
-
-# Dropped from parse output, because a text such as "South America" rarely means the
-# continent as a mention.
-_CONTINENT_TYPE = "geo.continent"
 
 
 @runtime_checkable
@@ -230,6 +226,7 @@ def finish_span(
     """
     from resolvekit.core.model.result import ReasonCode, ResolutionStatus
     from resolvekit.core.parse.detect import _LinkedSpan
+    from resolvekit.core.registry.parsing import parse_policy_for
 
     def _dropped(reason: str) -> DroppedSpan:
         return dropped_span(hit, reason)
@@ -289,6 +286,7 @@ def finish_span(
             score=result.score,
             entity_id=None,
             entity_type=None,
+            tie_rank=parse_policy_for(backend, hit.pack_id).tie_rank,
         )
 
     entity_type: str | None = None
@@ -303,7 +301,10 @@ def finish_span(
             None,
         )
 
-    if entity_type == _CONTINENT_TYPE:
+    # Without the domain that detected it, a mention can link to another one.
+    pack_id = result.pack_id or hit.pack_id
+    policy = parse_policy_for(backend, pack_id)
+    if entity_type in policy.excluded_types:
         return _dropped("continent_excluded")
 
     return _LinkedSpan(
@@ -311,12 +312,13 @@ def finish_span(
         end=hit.end,
         surface=hit.surface,
         entity_ids=hit.entity_ids,
-        pack_id=result.pack_id or hit.pack_id,
+        pack_id=pack_id,
         result=result,
         status=result.status,
         score=result.score,
         entity_id=result.entity_id,
         entity_type=entity_type,
+        tie_rank=policy.tie_rank,
         yields_to_place=result._named_after is not None
         and not any(
             has_user_alias_hit(candidate, backend.store_for(hit.pack_id))
