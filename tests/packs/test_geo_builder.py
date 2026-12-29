@@ -291,26 +291,26 @@ class TestGeoLinkAndAdd:
         overlay_dir = tmp_path / "overlay"
         with GeoDataPackBuilder(output_dir=overlay_dir) as builder:
             builder.create_database()
-            link_to_base(builder, base_dir, GeoNormalizer())
+            with link_to_base(builder, base_dir, GeoNormalizer()) as store:
+                result_fra = builder.link_and_add(
+                    borrowed_store=store,
+                    codes={"iso3": "FRA"},
+                    attrs={"gdp_usd": 2700000000000},
+                )
 
-            result_fra = builder.link_and_add(
-                codes={"iso3": "FRA"},
-                canonical_name="French Republic",
-                attrs={"gdp_usd": 2700000000000},
-            )
+                result_deu = builder.link_and_add(
+                    borrowed_store=store,
+                    codes={"iso3": "DEU"},
+                    attrs={"gdp_usd": 4200000000000},
+                )
 
-            result_deu = builder.link_and_add(
-                codes={"iso3": "DEU"},
-                attrs={"gdp_usd": 4200000000000},
-            )
-
-            builder.finalize()
-            builder.build_overlay_metadata(
-                datapack_id="geo_enrichment_v1",
-                base_module_ids=["geo.base"],
-                source_datasets=["custom_data"],
-                link_keys=["iso3"],
-            )
+                builder.finalize()
+                builder.build_overlay_metadata(
+                    datapack_id="geo_enrichment_v1",
+                    base_module_ids=["geo.base"],
+                    source_datasets=["custom_data"],
+                    link_keys=["iso3"],
+                )
 
         assert result_fra.is_success
         assert result_fra.entity_id == "geo/FRA"
@@ -330,18 +330,3 @@ class TestGeoLinkAndAdd:
             metadata = json.load(f)
         assert metadata["pack_type"] == "overlay"
         assert metadata["base_module_ids"] == ["geo.base"]
-
-    def test_context_manager_cleans_up_base_store(self, tmp_path):
-        from resolvekit.packs.geo.build.builder import GeoDataPackBuilder
-
-        base_dir = tmp_path / "base"
-        self._create_base_module(base_dir)
-
-        overlay_dir = tmp_path / "overlay"
-        builder = GeoDataPackBuilder(output_dir=overlay_dir)
-        builder.create_database()
-        link_to_base(builder, base_dir, GeoNormalizer())
-        assert builder._base_store is not None
-
-        builder.close()
-        assert builder._base_store is None

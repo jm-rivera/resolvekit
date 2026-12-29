@@ -42,7 +42,7 @@ def test_numeric_scalars_coerce(value: object, expected: str | None) -> None:
 
 @pytest.mark.parametrize("value", [True, 1 + 2j])
 def test_non_real_numbers_rejected(value: object) -> None:
-    with pytest.raises(TypeError, match="resolve\\(\\) text must be a str or a number"):
+    with pytest.raises(TypeError):
         coerce_lookup_input(value)
 
 

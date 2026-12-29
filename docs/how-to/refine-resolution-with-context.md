@@ -198,29 +198,27 @@ rk.resolve("South Sudan", context={"as_of": date(2020, 1, 1)}).entity_id
 # 'country/SSD'
 ```
 
-## Handle AMBIGUOUS results: reading the hint
+## Settle an ambiguous result
 
-When resolution stays `AMBIGUOUS`, the repr tells you which inputs to try next and, when candidates span different countries, ends with a copy-pasteable `context=` hint:
+When resolution stays `AMBIGUOUS`, the repr lists the candidates with their IDs:
 
 ```python
 r = rk.resolve("Congo")
 print(repr(r))
 # AMBIGUOUS — candidates:
-#   Congo [DRC], CD (score=0.94)
-#   Congo [Republic], CG (score=0.93)
-#   try:
-#     resolvekit.resolve(text='Congo [DRC]')
-#   resolvekit.resolve(text='Congo [Republic]')
+#   Congo [DRC], CD: country/COD (score=0.94)
+#   Congo [Republic], CG: country/COG (score=0.93)
+# Pass the ID of the one you mean to entity(). If it is not listed, add context.
 ```
 
-The `refinement_hints` tuple on the result lists the constraints that could break the tie — `country`, `parent_ids`, `entity_types`, etc.:
+If you know which one you mean, pass its ID to `entity()`. If you know something about it, such as its country, add that to the context:
 
 ```python
-r.refinement_hints
-# (RefinementHint.PARENT_IDS, RefinementHint.COUNTRY)
+rk.entity("country/COG").name
+# 'Congo [Republic]'
+rk.resolve("Congo", context={"country": "CG"}).entity_id
+# 'country/COG'
 ```
-
-For country-level ambiguity, the most direct fix is to use the more specific canonical name shown in the hint, or to add a `country=` context when the right country is known.
 
 ## Next
 

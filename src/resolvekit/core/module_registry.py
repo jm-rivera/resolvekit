@@ -19,7 +19,7 @@ from itertools import chain
 from pathlib import Path
 from typing import Any
 
-from resolvekit.core.datapack import DataPackMetadata
+from resolvekit.core.datapack import DataPackMetadata, _is_missing
 from resolvekit.core.errors import (
     DataModuleNotFoundError,
     DataPackError,
@@ -136,7 +136,7 @@ def missing_module_error(
 ) -> ResolverError:
     """Return the error for a module that is not in *available*.
 
-    An installed module that this version cannot read gives its version error.
+    An installed module that cannot be read gives the error that says why.
     """
     for _, path in _iter_module_dirs(skip=lambda found: found != module_id):
         try:
@@ -368,14 +368,18 @@ def _holds_module(path: Path, module_id: str) -> bool:
     """Tell whether *path* holds readable metadata of the module.
 
     Raises:
+        ModuleRegistryError: The metadata file is there and cannot be read.
         DataPackError: The metadata needs another version of resolvekit.
     """
+    metadata_path = path / "metadata.json"
     try:
-        metadata = DataPackMetadata.from_file(path / "metadata.json")
-    except DataPackError:
-        raise
-    except Exception:
-        return False
+        metadata = DataPackMetadata.from_file(metadata_path)
+    except (OSError, RecursionError, TypeError, ValueError) as exc:
+        if isinstance(exc, OSError) and _is_missing(exc):
+            return False
+        raise ModuleRegistryError(
+            f"cannot read {metadata_path} of module '{module_id}': {exc}"
+        ) from exc
     if metadata.module_id != module_id:
         return False
     metadata.check_readable()

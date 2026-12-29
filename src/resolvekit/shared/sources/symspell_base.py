@@ -376,8 +376,10 @@ class SymSpellSource(CandidateSource):
                 try:
                     self._do_build()
                 except Exception as error:
-                    logger.debug(
-                        "Could not build the index of %r", self._name, exc_info=True
+                    logger.warning(
+                        "Could not build the index of %r, so it corrects no spelling: %s",
+                        self._name,
+                        error,
                     )
                     self._build_error = Cause(error)
                     for file in self._observed_dicts.values():
@@ -746,9 +748,7 @@ class SymSpellSource(CandidateSource):
     ) -> list[Any]:
         """Return SymSpell suggestions for *text*, or [] if unavailable.
 
-        Public interface used by the runner to produce ``DID_YOU_MEAN`` hints
-        without reaching into the source's internal dictionary.
-        Triggers the lazy build on first call.
+        The runner uses it to suggest candidates for a miss. Triggers the lazy build on first call.
         """
         self._ensure_built()
         if self._sym_spell is None:

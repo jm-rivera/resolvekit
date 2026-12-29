@@ -446,7 +446,7 @@ class ResolutionError(ResolverError):
         self.candidates = candidates or []
         msg = message or (
             f"resolution failed with status '{status}'; "
-            "use resolver.resolve() for full result with candidates and refinement hints"
+            "use resolver.resolve() for the full result with its candidates"
         )
         super().__init__(msg, hint=hint)
 
@@ -458,25 +458,6 @@ class ResolutionTimeoutError(ResolutionError, TimeoutError):
 
     def __init__(self, message: str, *, hint: str | None = None) -> None:
         super().__init__(status=ResolutionStatus.ERROR, message=message, hint=hint)
-
-
-def _single_candidate_type(
-    candidates: Sequence[CandidateSummary] | None,
-) -> str | None:
-    """Return an entity type carried by exactly one candidate, else ``None``.
-
-    Such a type uniquely identifies one candidate, so narrowing to it reduces
-    the set to that single entry — the precise condition under which an
-    ``entity_types`` filter is a proven fix. Shared by the HTML disambiguation
-    hint (``explain.result_html``) and reused for candidate-aware error advice.
-    """
-    if not candidates:
-        return None
-    type_counts: dict[str, int] = {}
-    for c in candidates:
-        if c.entity_type:
-            type_counts[c.entity_type] = type_counts.get(c.entity_type, 0) + 1
-    return next((t for t, n in type_counts.items() if n == 1), None)
 
 
 def separating_code_systems(
@@ -503,54 +484,19 @@ def separating_code_systems(
     return systems if len(systems) > 1 else []
 
 
-def entity_types_would_disambiguate(
-    candidates: Sequence[CandidateSummary] | None,
-) -> bool:
-    """True when an ``entity_types`` filter could break the *contended* tie.
-
-    The ambiguity is driven by the two highest-ranked, near-tied candidates,
-    not the long tail. A type filter only helps when those finalists carry
-    different entity types. When they share a type (e.g. ``country/COD`` vs
-    ``country/COG`` for ``"Congo"``, both ``geo.country``) the filter provably
-    cannot separate them — even if a lower-ranked outlier carries a different
-    type — so we report ``False``.
-
-    Candidates are assumed score-ordered, which the pipeline guarantees.
-    """
-    if not candidates or len(candidates) < 2:
-        return False
-    first, second = candidates[0], candidates[1]
-    if first.entity_type is None or second.entity_type is None:
-        return False
-    return first.entity_type != second.entity_type
-
-
 def _ambiguous_resolution_hint(
     candidates: Sequence[CandidateSummary] | None,
 ) -> str:
-    """Candidate-aware disambiguation advice for ``AmbiguousResolutionError``.
+    """Return how to settle the tie.
 
-    Suggests ``entity_types`` only when a single-type filter would actually
-    reduce the candidate set (see :func:`entity_types_would_disambiguate`).
-    For same-type ambiguity it points callers at the candidate set itself
-    instead of steering them to a filter that cannot help. A code that belongs to
-    several entities needs its code system.
+    A code that belongs to several entities needs its code system.
     """
     if systems := separating_code_systems(candidates):
         return (
             f"the text is a code in several systems; pass from_system= with one of "
             f"{', '.join(map(repr, systems))}"
         )
-    if entity_types_would_disambiguate(candidates):
-        return (
-            "use context={'entity_types': {...}} to keep the matching type, "
-            "or inspect .candidates and pass on_ambiguous='best' to take the top match"
-        )
-    return (
-        "the candidates share one entity type, so entity_types cannot separate them; "
-        "inspect .candidates and select an entity_id, refine the query text, or pass "
-        "on_ambiguous='best' to take the top match"
-    )
+    return "pass the ID of the one you mean to entity(), or for a column to crosswalk="
 
 
 def _candidate_preview(

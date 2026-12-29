@@ -1,4 +1,4 @@
-"""Tests for DID_YOU_MEAN candidate population.
+"""Tests for the candidates that spelling suggestions add to a miss.
 
 The unit tests (capped/dedup/drops/zero-edit) use a lightweight mock
 source and store so they don't require a full geo DataPack on disk.
@@ -15,7 +15,6 @@ from resolvekit.core.model import (
     GenerationContext,
     MatchTier,
     ReasonCode,
-    RefinementHint,
     ResolutionContext,
     ResolutionResult,
     ResolutionStatus,
@@ -204,7 +203,6 @@ class TestDidYouMeanCandidatePopulation:
             query=make_query("untied sttas"),
         )
 
-        assert RefinementHint.DID_YOU_MEAN in finalized.refinement_hints
         assert len(finalized.candidates) >= 1
         assert finalized.candidates[0].entity_id == "country/USA"
 
@@ -237,7 +235,6 @@ def test_undeclared_constraint_keeps_did_you_mean() -> None:
     result = runner.resolve(make_query("untied sttas"), ResolutionContext())
 
     assert [c.entity_id for c in result.candidates] == ["country/USA"]
-    assert RefinementHint.DID_YOU_MEAN in result.refinement_hints
 
 
 def test_no_match_with_typo_emits_did_you_mean_candidates(

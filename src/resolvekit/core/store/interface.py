@@ -3,7 +3,7 @@
 Candidate sources MUST use EntityStore for all data access.
 They must NOT run ad-hoc SQL directly. This abstraction enables:
 - Swappable backends (SQLite, Postgres, search indexes)
-- Overlay support via CompositeStore
+- Overlay support via MergingCompositeStore
 - Consistent caching and connection management
 """
 

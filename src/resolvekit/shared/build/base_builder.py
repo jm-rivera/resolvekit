@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -16,7 +16,6 @@ from resolvekit.core.datapack import (
     ByodOverlayMetadata,
     DataPackMetadata,
 )
-from resolvekit.core.sqlite_snapshot import SQLiteSnapshot
 from resolvekit.core.util.lookup_input import coerce_lookup_input
 from resolvekit.shared.build.schema import SCHEMA_SQL
 
@@ -26,7 +25,7 @@ if TYPE_CHECKING:
     from resolvekit.core.store.interface import EntityStore
 
 
-type ByodWriteMode = Literal["standalone", "verified", "legacy"]
+type ByodWriteMode = Literal["standalone", "verified"]
 
 
 class _RowWrite(NamedTuple):
@@ -57,7 +56,6 @@ class BaseDataPackBuilder:
         self._output_dir.mkdir(parents=True, exist_ok=True)
         self._db_path: Path | None = None
         self._conn: sqlite3.Connection | None = None
-        self._base_store: EntityStore | None = None
         self._linker: Any = None
         self._normalizer: Any = None
         self._byod_write_mode: ByodWriteMode | None = None
@@ -68,31 +66,20 @@ class BaseDataPackBuilder:
         self._written_entity_ids: set[str] = set()
         self._written_aliases: set[tuple[str, str, str, str]] = set()
 
-    def configure_byod(
-        self,
-        mode: ByodWriteMode,
-        *,
-        normalizer: Any,
-        base_snapshots: Sequence[SQLiteSnapshot] = (),
-    ) -> frozenset[str] | None:
-        """Set BYOD row policy and return code systems from any owned stores.
+    def configure_byod(self, mode: ByodWriteMode, *, normalizer: Any) -> None:
+        """Set the BYOD row policy.
 
-        Verified augmentation supplies its visible store to ``link_and_add``.
-        Only legacy BYOD builds open and own their base stores here.
+        ``"verified"`` rows link to the store given to ``link_and_add``.
+        ``"standalone"`` rows are minted without linking.
         """
         from resolvekit.core.linking.base_linker import BaseLinker
 
-        if self._byod_write_mode is not None or self._base_store is not None:
+        if self._byod_write_mode is not None:
             raise RuntimeError("Builder already configured for linking")
         self._byod_write_mode = mode
         self._normalizer = normalizer
-        if mode != "standalone":
+        if mode == "verified":
             self._linker = BaseLinker()
-        if mode == "legacy":
-            self._open_base_stores(base_snapshots)
-            assert self._base_store is not None
-            return self._base_store.code_systems()
-        return None
 
     def create_database(self, db_name: str = "entities.sqlite") -> Path:
         """Create SQLite database with schema."""
@@ -385,40 +372,6 @@ class BaseDataPackBuilder:
             declared_outputs=declared_outputs,
         )
 
-    def _open_base_stores(
-        self, base_paths: Sequence[str | Path | SQLiteSnapshot]
-    ) -> None:
-        """Open read-only stores for a base module composition."""
-        from resolvekit.core.store import CompositeStore
-        from resolvekit.core.store.sqlite import SQLiteEntityStore, SQLiteTuning
-
-        single_conn_tuning = SQLiteTuning(pool_size=1)
-        stores: list[EntityStore] = []
-        try:
-            for base_path in base_paths:
-                snapshot = (
-                    base_path
-                    if isinstance(base_path, SQLiteSnapshot)
-                    else SQLiteSnapshot.capture(
-                        Path(base_path) / _read_store_file(Path(base_path))
-                    )
-                )
-                stores.append(
-                    SQLiteEntityStore(
-                        snapshot.path, tuning=single_conn_tuning, snapshot=snapshot
-                    )
-                )
-        except BaseException:
-            for store in stores:
-                store.close()
-            raise
-        if not stores:
-            raise ValueError("base_paths must not be empty")
-        if len(stores) == 1:
-            self._base_store = stores[0]
-            return
-        self._base_store = CompositeStore(stores)
-
     def _write_row(
         self,
         entity_id: str,
@@ -519,23 +472,21 @@ class BaseDataPackBuilder:
         borrowed_store: EntityStore | None = None,
         lookup_codes: Mapping[str, object] | None = None,
     ) -> LinkResult:
-        """Resolve codes to a base entity_id via linker, then add overlay data.
+        """Link a row to a base entity or mint one, then add its data.
 
-        Requires ``_normalizer`` to always be set (for code/name normalization).
-        ``_base_store`` and ``_linker`` may be ``None`` only when minting
-        without linking: ``on_miss="mint"`` and ``link_keys`` empty or ``None``.
-        Any call with non-empty ``link_keys`` but missing base storage raises.
+        Call ``configure_byod()`` first. Linking needs its ``"verified"`` mode and
+        ``borrowed_store``. In ``"standalone"`` mode, only ``on_miss="mint"`` with
+        ``link_keys`` empty or ``None`` works.
 
         Args:
-            codes: Values to write. Independent builds also use these as
-                lookup inputs when no separate mapping is supplied.
-            canonical_name: Override canonical name (fetched from base if None
-                and a base store is available; required when minting without a
-                base).
+            codes: Values to write. They are also the lookup inputs when
+                ``lookup_codes`` is not given.
+            canonical_name: Canonical name of a minted entity. A linked row
+                ignores it and keeps the base entity's name.
             canonical_name_norm: Normalized canonical name.  Computed from
                 ``canonical_name`` when ``None`` and a normalizer is available.
-            entity_type: Override entity type (fetched from base if None and a
-                base store is available).
+            entity_type: Entity type of a minted entity. A linked row ignores
+                it and keeps the base entity's type.
             valid_from: Temporal validity start (ISO date string).
             valid_until: Temporal validity end (ISO date string).
             attrs: Attributes to set on the overlay entity.
@@ -547,7 +498,7 @@ class BaseDataPackBuilder:
                 ``on_miss``, all ``codes`` keys are tried.
             name_value_norm: Normalized canonical name used when ``"name"`` is
                 in ``link_keys`` (the ``"name"`` strategy performs an exact
-                normalized-name lookup on the base store). A ``NameLinkKey``
+                normalized-name lookup on the borrowed store). A ``NameLinkKey``
                 carries the current key, legacy key and original display text.
             valid_systems: Pre-computed ``frozenset`` of accepted code systems
                 passed through to ``resolve_link`` (avoids a per-row
@@ -558,13 +509,13 @@ class BaseDataPackBuilder:
                 ``"mint"``: create a new entity using ``mint_entity_id``.
             mint_entity_id: Entity ID or allocator used when a row mints.
             mint_canonical_name: Canonical name for a minted entity when
-                ``canonical_name`` is ``None``.  A linked row ignores it and
-                keeps the base entity's name.
+                ``canonical_name`` is ``None``.  A linked row ignores it.
             mint_canonical_name_norm: Normalized form of ``mint_canonical_name``.
             mint_entity_type: Entity type for a minted entity when
                 ``entity_type`` is ``None``.  A linked row ignores it.
-            borrowed_store: Live read-only store. Linked rows preserve its
-                visible entity name and type. This builder does not close it.
+            borrowed_store: Live read-only store to link against. Linked rows
+                keep its visible entity name and type. This builder does not
+                close it.
             lookup_codes: Values for the declared lookup systems.
                 On a mint they become codes unless overridden by ``codes``.
 
@@ -573,22 +524,17 @@ class BaseDataPackBuilder:
             status ``"linked"`` and action ``"mint"``.
 
         Raises:
-            RuntimeError: If ``_normalizer`` is not set, or if ``_base_store``
-                / ``_linker`` are ``None`` but ``link_keys`` is non-empty.
+            RuntimeError: If the builder is not configured, or if the row needs
+                linking and the builder or call cannot link.
             ValueError: If ``on_miss="error"`` and resolution fails.
         """
-        if self._normalizer is None:
-            raise RuntimeError(
-                "Base modules not set. Call configure_byod() before link_and_add()."
-            )
+        mode = self._byod_write_mode
+        if mode is None:
+            raise RuntimeError("Call configure_byod() before link_and_add().")
         if not self._conn:
             raise RuntimeError("Database not created. Call create_database first.")
 
-        mode = self._byod_write_mode
-        if mode is None:
-            # Independent callers chose verified policy by passing a store.
-            mode = "verified" if borrowed_store is not None else "legacy"
-        base_store = borrowed_store if mode == "verified" else self._base_store
+        base_store = borrowed_store if mode == "verified" else None
         result, write = self._plan_row(
             mode=mode,
             base_store=base_store,
@@ -648,7 +594,7 @@ class BaseDataPackBuilder:
 
         if not pure_mint and (base_store is None or self._linker is None):
             raise RuntimeError(
-                "Base modules not set. Call configure_byod() before link_and_add()."
+                "Linking needs configure_byod('verified', ...) and borrowed_store=."
             )
 
         from resolvekit.core.linking.linker import LinkResult
@@ -657,30 +603,15 @@ class BaseDataPackBuilder:
             result: LinkResult = LinkResult.not_found("Pure-mint path: no link keys")
         else:
             link_codes = lookup_codes if lookup_codes is not None else codes
-            # Keep the independent builder's linker convention.
-            lookup_kwargs = {}
-            if verified:
-                lookup_kwargs["name_value_norm"] = name_value_norm or ()
-                lookup_kwargs["normalize_code"] = self._normalizer.normalize_code
-                lookup_values = link_codes
-            else:
-                lookup_values = {
-                    system: self._normalizer.normalize_code(system, value)
-                    for system, value in link_codes.items()
-                }
-                if name_value_norm is not None:
-                    lookup_values["__name__"] = name_value_norm
-
-            resolve_keys = list(link_keys) if link_keys else list(link_codes)
-
             result = cast(
                 "LinkResult",
                 self._linker.resolve_link(
-                    lookup_values,
-                    resolve_keys,
+                    link_codes,
+                    list(link_keys) if link_keys else list(link_codes),
                     base_store,
                     valid_systems=valid_systems,
-                    **lookup_kwargs,
+                    name_value_norm=name_value_norm,
+                    normalize_code=self._normalizer.normalize_code,
                 ),
             )
 
@@ -690,33 +621,16 @@ class BaseDataPackBuilder:
                 raise RuntimeError(
                     "Successful link result did not include an entity_id"
                 )
-
-            # Fetch base entity data for defaults when not supplied
-            if base_store is not None and (
-                verified or canonical_name is None or entity_type is None
-            ):
-                base_entity = base_store.get_entity(entity_id)
-                if verified and base_entity is None:
-                    raise ValueError(
-                        f"Linked entity {entity_id!r} is no longer visible"
-                    )
-                if base_entity is not None:
-                    if verified or canonical_name is None:
-                        canonical_name = base_entity.canonical_name
-                        canonical_name_norm = base_entity.canonical_name_norm
-                    if verified or entity_type is None:
-                        entity_type = base_entity.entity_type
-
-            if canonical_name is None or entity_type is None:
-                raise RuntimeError(
-                    f"Could not determine canonical_name/entity_type for {entity_id}"
-                )
-
-            if canonical_name_norm is None:
-                canonical_name_norm = self._normalizer.normalize_name(canonical_name)
-
+            assert base_store is not None
+            base_entity = base_store.get_entity(entity_id)
+            if base_entity is None:
+                raise ValueError(f"Linked entity {entity_id!r} is no longer visible")
             return replace(result, action="link"), _RowWrite(
-                codes, canonical_name, canonical_name_norm, entity_type, not verified
+                codes,
+                base_entity.canonical_name,
+                base_entity.canonical_name_norm,
+                base_entity.entity_type,
+                write_canonical=False,
             )
 
         if on_miss == "error":
@@ -724,7 +638,7 @@ class BaseDataPackBuilder:
                 f"Entity linking failed ({result.status}): {result.message}"
             )
 
-        if on_miss == "mint" and (not verified or result.status == "not_found"):
+        if on_miss == "mint" and result.status == "not_found":
             if mint_entity_id is None:
                 raise ValueError("mint_entity_id must be provided when on_miss='mint'")
 
@@ -741,9 +655,7 @@ class BaseDataPackBuilder:
                         ),
                         None,
                     )
-                raise RuntimeError(
-                    "canonical_name is required for minting (no base to fetch from)"
-                )
+                raise RuntimeError("canonical_name is required for minting")
 
             if canonical_name_norm is None:
                 canonical_name_norm = self._normalizer.normalize_name(canonical_name)
@@ -774,10 +686,7 @@ class BaseDataPackBuilder:
             self._conn.commit()
 
     def close(self) -> None:
-        """Close the database connection and base store."""
-        if self._base_store:
-            self._base_store.close()
-            self._base_store = None
+        """Close the database connection."""
         if self._conn:
             self._conn.commit()
             self._conn.close()
@@ -794,15 +703,3 @@ class BaseDataPackBuilder:
 
 def _utc_now_iso() -> str:
     return datetime.now(UTC).isoformat()
-
-
-def _read_store_file(base_path: Path) -> str:
-    metadata_path = base_path / "metadata.json"
-    if not metadata_path.is_file():
-        return "entities.sqlite"
-
-    payload = json.loads(metadata_path.read_text(encoding="utf-8"))
-    store_file = payload.get("store_file")
-    if isinstance(store_file, str) and store_file.strip():
-        return store_file
-    return "entities.sqlite"

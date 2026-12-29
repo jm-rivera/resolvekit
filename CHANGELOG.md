@@ -14,6 +14,8 @@
 
 **Changed behaviour.** `Resolver.from_records()` raises `ValueError` for a column in `attrs` that is not in the data. It used to ignore it. A column that is listed but empty in every row is saved with the data, and `to=` accepts its name.
 
+**Removed.** `ResolutionResult.refinement_hints`, `Scorecard.refinement_hints`, `RefinementHint`, and `country_relation_prefixes` and `country_scoped_type_prefixes` of `RoutingHints`. The hints named a filter without trying it, and the calls printed for an ambiguous result were often ambiguous again. An ambiguous result now prints the ID of each candidate. Pass the one you mean to `entity()`, or use it in a crosswalk for a column. A result with no match prints its closest candidates.
+
 **Fixed.** `BulkResult.to_review()` keeps the rows that a person filled in when the review file exists. It used to replace the file and lose every choice. New values are added below the filled rows, and columns that a person added stay. The old file is replaced only when the new one is complete. A CSV without the columns `value` and `chosen` is no longer overwritten, and raises `ValueError`.
 
 **Changed behaviour.** Review files start with a byte order mark, so Excel shows accents correctly. To read one with the `csv` module, use `encoding="utf-8-sig"`. `to_crosswalk()` and `Crosswalk.from_csv()` read files that Excel saved, with a byte order mark or with semicolons. They used to raise `ValueError`. Both raise `ValueError` for a row with more cells than the header, because an unquoted comma moves the choice to another column, and for two columns with the same name.
@@ -91,7 +93,9 @@ Four results differ from those of the removed methods. The lists of the DAC, the
 
 **Removed.** `resolvekit.calibration.train_model()` and `ModelTrainResult`, the functions `find_f1_threshold()` and `find_exact_code_min_score()` that only it used, `resolvekit.calibration.fitting.fit_stratified()`, and `resolvekit.builder.pipeline.build_inspection_adapter_registry()`. To train a scoring model, pass the examples of `run_adapters()` through `label_examples(include_features=True, context_enrichment_rate=0.1)` to `resolvekit.calibration.fitting.fit_scoring_model()`. That model has no thresholds of its own, so the pack's defaults apply. In place of `fit_stratified()`, build a `StratifiedCalibrator` from two fitted calibrators. In place of the last, use `build_adapter_registry()`.
 
-**Removed.** The helpers of `OrgDataPackBuilder`, such as `add_org()` and `add_acronym()`. Use `add_entity()`, `add_name()`, `add_code()` and `add_relation()`. `set_base_modules()` on `GeoDataPackBuilder` and `OrgDataPackBuilder` is also removed. Use `configure_byod()`. So are the functions `type_constraint()` and `temporal_constraint()` in `resolvekit.shared`. Use `TypeConstraint` and `TemporalConstraint`.
+**Removed.** The helpers of `OrgDataPackBuilder`, such as `add_org()` and `add_acronym()`. Use `add_entity()`, `add_name()`, `add_code()` and `add_relation()`. `set_base_modules()` on `GeoDataPackBuilder`, `OrgDataPackBuilder` and `GenericDataPackBuilder` is also removed. To link rows in a builder, call `configure_byod("verified", normalizer=GeoNormalizer())`, with the normalizer of the domain, and pass `borrowed_store=resolver.store_for_domain("geo")` to `link_and_add()`. So are the functions `type_constraint()` and `temporal_constraint()` in `resolvekit.shared`. Use `TypeConstraint` and `TemporalConstraint`. `resolvekit.core.store.CompositeStore` is removed too.
+
+**Changed behaviour.** A row that `augment()` adds as a new entity, and that has no ID of its own, gets an ID such as `my_data/<hash>-0`. It used to be `my_data/0`, which a second table could take as well. The hash changes with the rows, the options and the base data, so name an ID column with `columns={"id": ...}` when you store the IDs.
 
 **Removed.** Names that nothing used, or that held wrong values:
 
@@ -163,6 +167,8 @@ Text that is part of several names, such as "Development Bank", used to be ambig
 **Added.** `prefer_types` on the same calls breaks a tie in favour of an entity type. `prefer_types="org.institution"` resolves "OSCE", the acronym of an institution and of an agency in Peru, to the institution. It applies only when exactly one entity of that type carries the text as a code or name.
 
 **Added.** `explain()` says when `min_tier`, `prefer_types` or `PreferTypes` changed the outcome, in the new field `Scorecard.applied_rules` and in every rendered form. For `min_tier` it names the entities refused, the tier they matched at and the tier required. For a type preference it names the type, the entity chosen and the entities it was chosen over. The scorecard used to show only the decision before the rule, so a result with no match could be explained as resolved. Its other fields still describe that decision.
+
+**Added.** When a filter, such as `entity_types` in the context, removed candidates and the reasons include `filtered_by_constraint`, `Scorecard.applied_rules` names the filter. Lookups with `from_system=` do not name it, and neither does a custom matcher's answer that a filter removed.
 
 **Fixed.** `explain()` gives the name that matched, as in `matched name "holland" exactly`. It used to say that the canonical name matched, also for an alias. "Primary Source" in the rendered forms is the source that decided the match.
 
@@ -263,6 +269,12 @@ With admin or city packs loaded, an unaccented place name can be one typing erro
 **Fixed.** A lookup that searches several domains returns the status `error` when one of them fails, with the reasons of the failed domain. It used to return the answer of the other domains as if nothing had failed. `resolve_id()` and `resolve(to=...)` now raise `ResolutionError`, and `bulk()` follows `on_error=`, as they do with a single domain. `entity()`, `groups(member=...)` and `Group.contains()` raise it too when they are given a name. If a domain still answers after one of its searches fails, its answer counts as before.
 
 **Changed behaviour.** A text without a match is an error when part of its search failed. If the full-text or the spelling search could not run, for example because a data file was damaged, `resolve()` used to return `no_match`, as for an unknown name. The status is now `error`, with one reason for each kind of failure, such as `store_error`, and `result.candidates` keeps the near misses. `resolve_id()`, `resolve(to=...)`, `entity()`, `Group.contains()` and `group_of()` raise `ResolutionError` with the original exception as `__cause__`, `bulk()` follows `on_error=`, and `parse()` lists the mention in `dropped_spans` with the reason `lookup_failed`. `snap()` raises `ResolutionError` where it returned `None` after a failed search. The same applies when `min_tier=` or `min_score=` refuses the only match. A match from another search, or the answer of a custom matcher, stands, and so does a `Reject()`. A failed domain that cannot hold the requested `entity_types` is left out.
+
+**Fixed.** `parse()` lists a mention as `lookup_failed` when a database error stops it from reading the types of the entities. It used to raise. If the names of a domain cannot be read, `parse()` raises the original exception, also with `correct_spelling=True`, where it used to leave out the corrections without a sign for some errors. A mistake in the code of a custom store that `parse()` meets while it looks for names is raised, and no longer counts as a failed lookup.
+
+**Added.** A warning in the log when a spelling index cannot be built.
+
+**Fixed.** A data module whose `metadata.json` cannot be read raises `ModuleRegistryError` with the path of the file and the fault. The error used to say that the module was not found. A list of the available modules leaves the module out with a warning in the log.
 
 **Fixed.** Full-text search reads a NUL character in a text as a space. It used to fail on such a text.
 
@@ -405,6 +417,10 @@ opening resolver configuration from dictionaries or JSON. Construction uses the
 existing module and datapack loaders, with Python arguments for runtime objects.
 
 **Added.** `ResolverSpec` accepts `sentinel_blocklist` and saves it in the recipe, so a blocked name stays blocked when the recipe is reopened. It used to be lost without a warning. A recipe without the field opens with the default blocklist, and `null` blocks nothing. `sentinel_blocklist=` on `Resolver.from_spec()` replaces the saved one. `SentinelBlocklist` objects that block the same texts now compare equal.
+
+**Changed behaviour.** `parse()` and `parse_bulk()` follow the `sentinel_blocklist` of the resolver, as `resolve()` does, and `None` turns it off. They used to apply the default blocklist always.
+
+**Fixed.** `SentinelBlocklist` blocks entries of more than 20 characters. It used to ignore them without an error.
 
 **Added.** `with rk.override(resolver):` temporarily uses an existing resolver
 for module-level lookups in the current Python context.

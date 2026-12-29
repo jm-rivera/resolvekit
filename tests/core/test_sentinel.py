@@ -2,6 +2,7 @@
 
 import pytest
 
+from resolvekit import Resolver
 from resolvekit.core.util.sentinel import DEFAULT_BLOCKLIST, SentinelBlocklist
 
 
@@ -103,11 +104,8 @@ class TestSentinelBlocklistDefaults:
         assert DEFAULT_BLOCKLIST.is_blocked("  unknown  ")
         assert DEFAULT_BLOCKLIST.is_blocked("\tunknown\n")
 
-    def test_long_strings_never_blocked(self) -> None:
-        # Even if the content looks like a placeholder, strings > 20 chars pass through.
-        long_unknown = "unknown unknown unknown"
-        assert len(long_unknown.strip()) > 20
-        assert not DEFAULT_BLOCKLIST.is_blocked(long_unknown)
+    def test_text_that_only_contains_entries_is_not_blocked(self) -> None:
+        assert not DEFAULT_BLOCKLIST.is_blocked("unknown unknown unknown")
 
     def test_membership_syntax(self) -> None:
         assert "unknown" in DEFAULT_BLOCKLIST
@@ -259,3 +257,37 @@ class TestResolverSentinelIntegration:
         result = resolver.resolve("my_custom_junk")
         assert result.reasons[0] == ReasonCode.SENTINEL_BLOCKED
         backend.resolve.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ("blocklist", "blocked"),
+        [
+            (DEFAULT_BLOCKLIST, {"Placeholder"}),
+            (None, set()),
+            (SentinelBlocklist(replace={"bluebird"}), {"Bluebird"}),
+            (
+                SentinelBlocklist(replace={"Fund for Projects without a Name"}),
+                {"Fund for Projects without a Name"},
+            ),
+        ],
+    )
+    def test_resolve_and_parse_block_the_same_texts(
+        self, blocklist: SentinelBlocklist | None, blocked: set[str]
+    ) -> None:
+        names = ["Placeholder", "Bluebird", "Fund for Projects without a Name"]
+        with Resolver.from_records(
+            [{"name": name} for name in names],
+            name="name",
+            sentinel_blocklist=blocklist,
+            cache=False,
+            warm=False,
+        ) as resolver:
+            for name in names:
+                expected = None if name in blocked else name
+                assert resolver.resolve(name).name == expected
+                parsed = resolver.parse(name, to="name")
+                assert [e.output for e in parsed.entities] == [expected] * (
+                    expected is not None
+                )
+                assert [span.reason for span in parsed.dropped_spans] == [
+                    "sentinel"
+                ] * (expected is None)
